@@ -1,0 +1,4 @@
+# Keep the UTF-8 bytes of the original request and generated artifacts reproducible.
+*.md text eol=lf
+*.json text eol=lf
+*.py text eol=lf
