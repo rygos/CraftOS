@@ -32,7 +32,9 @@ Mit rootlosem Podman und `podman-compose`: `python3 tools/dev.py up`. Status: `p
 
 ## Projektbasis lokal prüfen
 
-Benötigt Python 3.10+ ohne externe Pakete. Im Repository-Root ausführen:
+Für den GitHub-Workflow, Sicherheitsberichte und Build-Kandidaten siehe [CI und Build-Kandidaten](docs/operations/CI.md).
+
+Benötigt Python 3.10+ ohne externe Python-Pakete und Ruby mit Psych für die Prüfung der Workflow-Regeln. Im Repository-Root ausführen:
 
 ```sh
 python3 tools/project_baseline.py --check
