@@ -1,0 +1,81 @@
+# Strictly local development; never expose or reuse these services in production.
+services:
+  postgres:
+    image: docker.io/library/postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    environment:
+      POSTGRES_DB: craftos
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/craftos-postgres-password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=peer
+    ports:
+      - "127.0.0.1:${CRAFTOS_POSTGRES_PORT:-15432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ../../.craftos-dev/postgres-password:/run/craftos-postgres-password:ro,Z
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: [CMD-SHELL, 'PGPASSWORD="$$(cat /run/craftos-postgres-password)" psql -X -w -h 127.0.0.1 -U postgres -d craftos -Atc "SELECT 1" | grep -qx 1']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  valkey:
+    image: docker.io/valkey/valkey@sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91
+    command: [valkey-server, --save, "", --appendonly, "no", --maxmemory, 128mb, --maxmemory-policy, allkeys-lru, --aclfile, /run/craftos-valkey.acl]
+    ports:
+      - "127.0.0.1:${CRAFTOS_VALKEY_PORT:-16379}:6379"
+    volumes:
+      - ../../.craftos-dev/valkey-users.acl:/run/craftos-valkey.acl:ro,Z
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: [CMD-SHELL, 'VALKEYCLI_AUTH="$$(sed -n "s/^user craftos on >\([^ ]*\).*/\1/p" /run/craftos-valkey.acl)" valkey-cli --no-auth-warning --user craftos ping | grep -qx PONG']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  s3:
+    image: docker.io/chrislusf/seaweedfs@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168
+    command:
+      - mini
+      - -dir=/data
+      - -ip=s3
+      - -ip.bind=0.0.0.0
+      - -bucket=craftos-dev
+      - -s3.config=/run/craftos-s3.json
+      - -s3.region=us-east-1
+      - -s3.iam=false
+      - -s3.port.iceberg=0
+      - -s3.port.lance=0
+      - -s3.autoCreateBucket=false
+      - -master.telemetry=false
+      - -master.volumeSizeLimitMB=64
+      - -volume.max=4
+      - -admin.allowInsecureBind=false
+      - -admin.ui=false
+      - -webdav=false
+      - -mq.broker=false
+      - -vector=false
+    ports:
+      - "127.0.0.1:${CRAFTOS_S3_PORT:-18333}:8333"
+    volumes:
+      - s3data:/data
+      - ../../.craftos-dev/s3.json:/run/craftos-s3.json:ro,Z
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          wget -q -O /dev/null http://127.0.0.1:8333/healthz &&
+          wget -q -O /dev/null http://127.0.0.1:8888/buckets/craftos-dev/
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+volumes:
+  pgdata:
+  s3data:

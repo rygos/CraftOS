@@ -6,6 +6,7 @@ __pycache__/
 .env
 .env.*
 !.env.example
+/.craftos-dev/
 *.key
 *.pfx
 *.p12
