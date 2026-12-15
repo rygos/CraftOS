@@ -9,7 +9,10 @@ Prüfkommandos aus dem Repository-Root:
 ```sh
 python3 tools/project_baseline.py --check
 python3 -B -m unittest discover -s tests/project -v
-python3 -B -m unittest discover -s tests/architecture -v
+python3.12 -m venv .venv
+.venv/bin/python -m pip --isolated --disable-pip-version-check install --index-url https://pypi.org/simple \
+  --require-hashes --only-binary=:all: -r tests/architecture/requirements.txt
+.venv/bin/python -B -m unittest discover -s tests/architecture -v
 ```
 
-Die Schema-Prüfung benötigt die lokale Testabhängigkeit `jsonschema` (geprüft mit `4.26.0` und dessen `referencing`-Bibliothek). Sie ist kein ERP-Runtime-Paket. Die Prüfung erwartet einen UUID-Checker und validiert UTC-Zeit und Datum über Python `datetime`; zusätzliche Format-Plugins werden nicht vorausgesetzt. Keine externe Datenbank und kein Netzwerkzugriff erforderlich.
+Die [Testabhängigkeiten](../../../tests/architecture/requirements.txt) sind für CPython 3.12 auf Linux-amd64 als Wheels mit Prüfsummen gesperrt. `jsonschema` und `referencing` sind keine ERP-Runtime-Pakete. Die Prüfung erwartet einen UUID-Checker und validiert UTC-Zeit und Datum über Python `datetime`; zusätzliche Format-Plugins werden nicht vorausgesetzt. Nach dem Download der Testabhängigkeiten benötigen die Tests weder externe Datenbank noch Netzwerk.

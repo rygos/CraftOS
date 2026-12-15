@@ -28,7 +28,13 @@ jobs:
           persist-credentials: false
       - run: python3 tools/project_baseline.py --check
       - run: python3 -m unittest discover -s tests/project
-      - run: python3 -m unittest discover -s tests/architecture
+      - name: Validate event contracts in an isolated Python environment
+        run: |
+          python3.12 -m venv "$RUNNER_TEMP/architecture-venv"
+          python="$RUNNER_TEMP/architecture-venv/bin/python"
+          "$python" -m pip --isolated --disable-pip-version-check install --index-url https://pypi.org/simple \
+            --require-hashes --only-binary=:all: -r tests/architecture/requirements.txt
+          "$python" -m unittest discover -s tests/architecture
       - run: python3 tools/secret_scan.py
       - run: python3 tools/check_workflow.py
       - name: Validate workflow syntax and scan tracked files for secrets
