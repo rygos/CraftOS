@@ -58,8 +58,14 @@ jobs:
       - name: Install PostgreSQL and rootless Compose tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends podman podman-compose postgresql-client uidmap slirp4netns passt fuse-overlayfs
+          sudo apt-get install -y --no-install-recommends podman postgresql-client uidmap slirp4netns passt fuse-overlayfs
           podman info --format '{{.Host.Security.Rootless}}' | grep -Fx true
+          python3.12 -m venv "$RUNNER_TEMP/compose-venv"
+          "$RUNNER_TEMP/compose-venv/bin/python" -m pip --isolated --disable-pip-version-check install \
+            --index-url https://pypi.org/simple --require-hashes --only-binary=:all: \
+            -r tests/integration/requirements-podman-compose.txt
+          "$RUNNER_TEMP/compose-venv/bin/podman-compose" --version
+          printf '%s\n' "$RUNNER_TEMP/compose-venv/bin" >> "$GITHUB_PATH"
       - run: dotnet restore CraftOS.slnx --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
       - run: dotnet build CraftOS.slnx --configuration Release --no-restore
       - run: dotnet test --solution CraftOS.slnx --configuration Release --no-build

@@ -26,4 +26,11 @@ Trivy 0.77.0, Vulnerability-DB `UpdatedAt: 2026-12-15T19:06:38.998832223Z` für 
 
 Die Entwicklungsimages sind nicht Teil des Backend-Kandidaten; BL-004 bleibt offen. SeaweedFS: Trivy meldet eine Lücke in der EOL-Liste für Alpine 3.25. Im Web-Laufzeitgraphen wurden drei Komponenten mit Lizenzmetadaten inventarisiert. Flutter-Notices, ELF-Abhängigkeiten und Pub-Graph sind getrennte Nachweise, keine vollständige Lizenzprüfung der Distribution. Siehe [CI-Betriebsdokument](../operations/CI.md) und [Lizenzregister](../compliance/THIRD-PARTY-LICENSES.md).
 
-Offen: gehosteter GitHub-Lauf und beobachtete Pflichtcheck-Namen, BL-002 (GitHub antwortet für Branchschutz und Rulesets weiterhin mit HTTP 403), Browser-E2E (P00-11), produktive Mandantentrennung (P01), Geräte-Builds und produktive Release-/Lizenzfreigabe. Keine Paketabnahme nach § 13 ohne diese jeweils erforderlichen Nachweise.
+## GitHub-Nachweis
+
+[Draft-PR #18](https://github.com/rygos/CraftOS/pull/18) gegen P00-09, [Issue #17](https://github.com/rygos/CraftOS/issues/17). Maßgeblich sind die Checks des aktuellen PR-Commits.
+
+- [Erster Lauf](https://github.com/rygos/CraftOS/actions/runs/49667119126): Auf dem Runner fehlten Python-Testabhängigkeiten für die Ereignisverträge. Ein gesondertes Python-3.12-Environment installiert seitdem nur Wheels mit versionierten Prüfsummen; die sechs Architekturtests liefen damit auf GitHub erfolgreich.
+- [Zweiter Lauf](https://github.com/rygos/CraftOS/actions/runs/49667452064): `source`, `web` und `flutter` erfolgreich. Im Backend liefen die HTTP-/PostgreSQL-Prüfungen durch; das anschließende Cleanup schlug fehl, da der Ubuntu-Compose-Provider 1.0.6 das Standardnetz stehen ließ. Der Runner verwendet jetzt einen isoliert und per Hash installierten `podman-compose` 1.6.0. Die unveränderte Cleanup-Prüfung bestand damit lokal.
+
+Offen bis zur Abnahme: grüne Pflichtchecks am relevanten Stand und BL-002 (GitHub antwortet für Branchschutz und Rulesets weiterhin mit HTTP 403), Browser-E2E (P00-11), produktive Mandantentrennung (P01), Geräte-Builds und produktive Release-/Lizenzfreigabe. Keine Paketabnahme nach § 13 ohne die jeweils erforderlichen Nachweise.
