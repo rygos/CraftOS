@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:craftos:events:envelope:v1",
+  "title": "CraftOS – internes Ereignisformat v1",
+  "description": "Nachweisformat der initialen Architektur; kein API-Endpunkt.",
+  "type": "object",
+  "required": [
+    "envelopeVersion",
+    "eventId",
+    "eventType",
+    "occurredAt",
+    "scope",
+    "aggregate",
+    "correlationId",
+    "payload"
+  ],
+  "properties": {
+    "envelopeVersion": {
+      "const": 1
+    },
+    "eventId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "eventType": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*\\.[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*\\.v[1-9][0-9]*$",
+      "maxLength": 120
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$"
+    },
+    "scope": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "level",
+            "tenantId"
+          ],
+          "properties": {
+            "level": {
+              "const": "tenant"
+            },
+            "tenantId": {
+              "$ref": "#/$defs/uuid"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "level",
+            "tenantId",
+            "companyId"
+          ],
+          "properties": {
+            "level": {
+              "const": "company"
+            },
+            "tenantId": {
+              "$ref": "#/$defs/uuid"
+            },
+            "companyId": {
+              "$ref": "#/$defs/uuid"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "aggregate": {
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "version"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*$",
+          "maxLength": 80
+        },
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false
+    },
+    "correlationId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "causationId": {
+      "$ref": "#/$defs/uuid"
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "not": {
+        "const": "00000000-0000-0000-0000-000000000000"
+      }
+    }
+  }
+}

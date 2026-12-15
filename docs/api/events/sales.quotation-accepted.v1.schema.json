@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:craftos:events:payload:sales.quotation-accepted.v1",
+  "description": "Payload von sales.quotation-accepted.v1.",
+  "type": "object",
+  "required": [
+    "quotationId",
+    "quotationRevisionId"
+  ],
+  "properties": {
+    "quotationId": {
+      "$ref": "urn:craftos:events:envelope:v1#/$defs/uuid"
+    },
+    "quotationRevisionId": {
+      "$ref": "urn:craftos:events:envelope:v1#/$defs/uuid"
+    }
+  },
+  "additionalProperties": false
+}
