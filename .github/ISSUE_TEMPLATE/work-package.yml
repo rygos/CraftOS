@@ -1,0 +1,78 @@
+name: Arbeitspaket
+description: Fachliches oder technisches Arbeitspaket mit prüfbaren Abnahmekriterien.
+title: "[PXX-YY] "
+body:
+  - type: input
+    id: backlog-id
+    attributes:
+      label: Backlog-ID
+      placeholder: P01-01
+    validations:
+      required: true
+  - type: input
+    id: module
+    attributes:
+      label: Modul
+      description: Modul-ID M01–M37 oder Querschnitt bei phasenweiten Arbeiten.
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Zielsetzung
+    validations:
+      required: true
+  - type: textarea
+    id: requirements
+    attributes:
+      label: Fachliche und technische Anforderungen
+      description: In getrennten Abschnitten erfassen; Original- und Feature-Referenzen angeben, soweit verfügbar.
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Abhängigkeiten und erforderliche Freigaben
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Akzeptanzkriterien
+      description: Formuliere beobachtbare und überprüfbare Ergebnisse.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Test- und Sicherheitsanforderungen
+      description: Positive und negative Fälle, Rechte und Mandantengrenzen angeben, soweit anwendbar.
+    validations:
+      required: true
+  - type: textarea
+    id: docs
+    attributes:
+      label: Dokumentationsanforderungen
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Nachweise
+      description: Commits, Prüfprotokolle, CI und Abnahmen verlinken; keine personenbezogenen Daten oder Zugangsdaten einfügen.
+  - type: dropdown
+    id: status
+    attributes:
+      label: Bearbeitungsstatus
+      options:
+        - PLANNED
+        - READY
+        - IN_PROGRESS
+        - REVIEW
+        - TESTING
+        - TECHNICALLY_COMPLETE
+        - WAITING_FOR_EXTERNAL_APPROVAL
+        - BLOCKED
+        - DONE
+    validations:
+      required: true
