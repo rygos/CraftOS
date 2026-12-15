@@ -1,6 +1,6 @@
-# HandwerkERP
+# CraftOS
 
-HandwerkERP ist der Arbeitsname eines modularen ERP-Systems für Handwerksbetriebe. Das lokale Projekt liegt im Verzeichnis `CraftOS`; das ist kein Produktname oder Rebranding.
+CraftOS ist ein modulares ERP-System für Handwerksbetriebe.
 
 ## Projektstart
 
