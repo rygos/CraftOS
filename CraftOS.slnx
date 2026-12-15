@@ -1,0 +1,20 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/Api/">
+    <Project Path="src/Api/CraftOS.Api.csproj" />
+  </Folder>
+  <Folder Name="/src/Host/" />
+  <Folder Name="/src/Host/Migrator/">
+    <Project Path="src/Host/Migrator/CraftOS.Host.Migrator.csproj" />
+  </Folder>
+  <Folder Name="/src/Host/Persistence/">
+    <Project Path="src/Host/Persistence/CraftOS.Host.Persistence.csproj" />
+  </Folder>
+  <Folder Name="/src/Host/Web/">
+    <Project Path="src/Host/Web/CraftOS.Host.csproj" />
+  </Folder>
+  <Folder Name="/tests/" />
+  <Folder Name="/tests/unit/">
+    <Project Path="tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj" />
+  </Folder>
+</Solution>
