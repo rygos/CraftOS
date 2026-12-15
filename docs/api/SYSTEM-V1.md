@@ -9,4 +9,4 @@ P00-07 · Ausschließlich technische Endpunkte ohne Kundendaten, Benutzeridentit
 | GET | `/health/ready` | `200`, `Healthy`, wenn die vorgesehene PostgreSQL-Identität, ihre Laufzeitgrenzen und die erwartete Host-Schemaversion geprüft sind; sonst `503`, `Unhealthy`. Keine Fehlerursache im HTTP-Body. |
 | GET | `/openapi/v1.json` | OpenAPI 3.1 und Vertrag der System-API, nur in `Development`. Health-Endpunkte werden separat hier dokumentiert. |
 
-P00-08 darf Systeminformationen zum Verbindungscheck verwenden; das ist weder eine Anmeldesitzung noch eine Mandantenfreigabe. Der Default für lokale Tests ist `http://127.0.0.1:5180`; Anleitung: [Backend lokal starten](../operations/LOCAL-BACKEND.md).
+P00-08 und P00-09 dürfen Systeminformationen zum Verbindungscheck verwenden; das ist weder eine Anmeldesitzung noch eine Mandantenfreigabe. Der Default für lokale Tests ist `http://127.0.0.1:5180`; Anleitung: [Backend lokal starten](../operations/LOCAL-BACKEND.md).
