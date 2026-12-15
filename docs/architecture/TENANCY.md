@@ -1,6 +1,6 @@
 # Fachliche Mandanten- und Gesellschaftsgrenzen
 
-P00-04 · Zielarchitektur. Die Datenbankmechanik, Constraints, RLS-Rollen und Migrationspfade bleiben P00-05; die reale Schutzprüfung folgt in P01.
+P00-04 · Zielarchitektur. P00-05 konkretisiert [Datenmodell und Constraints](DATA-MODEL.md) sowie [RLS-Rollen](../adr/0005-postgres-isolation.md). Die produktnahe Schutzprüfung mit echten Anwendungskontexten folgt in P01.
 
 ## Zuordnung
 
