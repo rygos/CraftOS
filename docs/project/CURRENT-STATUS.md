@@ -1,6 +1,6 @@
 # Aktueller Projektstatus
 
-Stand: 2026-12-16 · Phase P00 · Arbeitsbranch `docs/p00-15-compliance-register`
+Stand: 2026-12-16 · Phase P00 · Arbeitsbranch `docs/p00-16-feature-backlog`
 
 | Paket | Status | Nachweis bzw. Voraussetzung |
 | --- | --- | --- |
@@ -17,16 +17,17 @@ Stand: 2026-12-16 · Phase P00 · Arbeitsbranch `docs/p00-15-compliance-register
 | P00-11 | TECHNICALLY_COMPLETE | [Testinfrastruktur](../testing/TEST-INFRASTRUCTURE.md) lokal und gehostet geprüft; über [Sammel-PR #21](https://github.com/rygos/CraftOS/pull/21) in `main` integriert. |
 | P00-12 | TECHNICALLY_COMPLETE | [Designsystem für React und Flutter](../architecture/DESIGN-SYSTEM.md), [lokale Prüfung](../testing/P00-12-ACCEPTANCE.md) und [grüne GitHub-CI](https://github.com/rygos/CraftOS/actions/runs/49772752067). [PR #22](https://github.com/rygos/CraftOS/pull/22) ist in `main` integriert. |
 | P00-13 | TECHNICALLY_COMPLETE | [PR #23](https://github.com/rygos/CraftOS/pull/23) in `main`; [CI grün](https://github.com/rygos/CraftOS/actions/runs/49790375607). [Monitoring-Prüfprotokoll](../testing/P00-13-ACCEPTANCE.md); keine Produktionsfreigabe. |
-| P00-14 | TECHNICALLY_COMPLETE | [PR #24](https://github.com/rygos/CraftOS/pull/24) mit [grüner CI](https://github.com/rygos/CraftOS/actions/runs/49798751819), Integration offen (Review/BL-002). [Prüfprotokoll](../testing/P00-14-ACCEPTANCE.md); keine fachliche oder produktive Sicherheitsabnahme. |
-| P00-15 | TESTING | [Compliance-Register](../compliance/REGISTER.md) mit [lokalem Prüfprotokoll](../testing/P00-15-ACCEPTANCE.md). Baut auf P00-14 auf; Fachprüfungen und Integration offen. |
-| P00-16–P00-18 | PLANNED | Fortsetzung gemäß [Backlog](BACKLOG.md). |
+| P00-14 | TECHNICALLY_COMPLETE | [PR #24](https://github.com/rygos/CraftOS/pull/24) in `main` (`cd13c04`), [CI grün](https://github.com/rygos/CraftOS/actions/runs/49798751819). [Prüfprotokoll](../testing/P00-14-ACCEPTANCE.md); keine fachliche oder produktive Sicherheitsabnahme. |
+| P00-15 | TECHNICALLY_COMPLETE | [Compliance-Register](../compliance/REGISTER.md) über [PR #25](https://github.com/rygos/CraftOS/pull/25) in `main` (`0104bd6`). [Prüfprotokoll](../testing/P00-15-ACCEPTANCE.md); Fachprüfungen offen. |
+| P00-16 | TESTING | [Feature-Backlog M01–M37](FEATURE-BACKLOG.md): 779 Zeilen vollständig und eindeutig zugeordnet. [Lokal geprüft](../testing/P00-16-ACCEPTANCE.md); Integration und Original-IDs (BL-001) offen. |
+| P00-17–P00-18 | PLANNED | Fortsetzung gemäß [Backlog](BACKLOG.md). |
 | P01–P19 | PLANNED | P00-Abnahme und jeweilige Vorgängerphasen erforderlich. |
 
 ## Nächste freigegebene Arbeiten
 
-1. P00-14 unabhängig reviewen und Integration klären. P00-15 anschließend auf dem integrierten Stand prüfen.
+1. P00-16 reviewen und integrieren. P00-17: Referenzdaten und Lasttestprofile auf Basis von P00-05, P00-06, P00-07 und P00-11.
 2. Prüfrollen je Compliance-Bereich besetzen; fachliche Nachweise bei den Folgepaketen führen. Monitoring-Image-Befunde vor jeder Produktionsfreigabe abarbeiten.
-3. P00-16 nach P00-15 fortsetzen. Die Zuordnung der Original-Feature-IDs bleibt von BL-001 abhängig.
+3. Nach Übergabe des Katalogs Original-IDs zusätzlich zu den lokalen Referenzen übernehmen (BL-001). P00-18 setzt die Abnahme sämtlicher vorheriger P00-Pakete voraus.
 
 Ein grüner GitHub-Lauf ersetzt weder Review noch serverseitigen Branchschutz (BL-002). Manuelle Screenreader- und Geräteabnahmen sind separat durchzuführen.
 

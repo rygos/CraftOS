@@ -2,7 +2,7 @@
 
 Automatisch aus § 11 der [Anforderungsbaseline](../requirements/MASTER-PROMPT.md) erzeugt.
 Explizite Abhängigkeiten für P00 auf Paketebene und im Gesamtprogramm auf Phasenebene (Abnahme der Vorgängerphase).
-Andere Paketabhängigkeiten und Feature-Zuordnungen werden in P00-16 konkretisiert.
+[Feature-Backlog](FEATURE-BACKLOG.md): federführende und mitwirkende Pakete je Anforderung. Mitwirkung ist keine Vorgängerbeziehung.
 Abnahmen gemäß Auftrag, keine Umsetzungsnachweise. Tatsächlicher Stand: [Statusübersicht](CURRENT-STATUS.md).
 
 ## P00

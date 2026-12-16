@@ -1,0 +1,114 @@
+{
+  "groups": [
+    {
+      "lines": [540, 559],
+      "ownerPackage": "P04-13",
+      "contributors": ["P04-11", "P04-12"],
+      "acceptance": "Die Integrationsplattform kann Lieferantenadapter über versionierte Modulverträge hinzufügen und unabhängig vom Anwendungskern aktualisieren.",
+      "positiveTest": "Einen Testadapter neu registrieren und durch eine kompatible Version ersetzen; denselben Import ohne Änderung am Anwendungskern ausführen.",
+      "negativeTest": "Eine inkompatible Adapterversion deaktiviert lassen; bestehende Adapter und Fachdaten bleiben unverändert.",
+      "security": "Nur freigegebene Adapter und mandantengebundene Verbindungen zulassen; keine direkten Schreibrechte auf Fachtabellen vergeben.",
+      "documentation": "Adaptervertrag, Versionskompatibilität und Aktualisierung mit Rückkehr zur vorherigen Version dokumentieren."
+    },
+    {
+      "lines": [542],
+      "ownerPackage": "P04-11",
+      "contributors": [],
+      "acceptance": "DATANORM 4 und 5 importieren Artikel und Konditionen nach dem jeweils unterstützten Format; Importfehler sind je Datensatz nachvollziehbar.",
+      "positiveTest": "Je eine Referenzdatei für Version 4 und 5 einlesen und Artikelnummer, Einheit und Kondition mit der Vorlage vergleichen.",
+      "negativeTest": "Eine fehlerhafte Satzlänge und eine unbekannte Version melden, ohne aus den ungültigen Daten Artikel anzulegen.",
+      "security": "Dateigröße, Format und Mandantenzuordnung vor dem Import prüfen; Zugangsdaten nicht protokollieren.",
+      "documentation": "Unterstützte Versionen, Satzarten und Fehlerprotokoll mit Testdateien beschreiben."
+    },
+    {
+      "lines": [543, 554],
+      "ownerPackage": "P04-12",
+      "contributors": ["P04-02"],
+      "acceptance": "IDS Connect übernimmt einen Lieferantenwarenkorb mit Artikelreferenzen, Mengen und Einheiten in einen prüfbaren Entwurf; die Übernahme löst keine Bestellung aus.",
+      "positiveTest": "Einen Testwarenkorb mit zwei Positionen zurückgeben und die Zuordnung sowie Mengen im Entwurf prüfen.",
+      "negativeTest": "Eine Rückgabe ohne passende Sitzung oder mit anderem Mandanten erzeugt keinen Entwurf.",
+      "security": "Rückgaben an Mandant, Lieferant und gestartete Sitzung binden; Preise und Mengen serverseitig validieren.",
+      "documentation": "Sitzungsablauf, Artikelzuordnung und getrennte Bestellfreigabe dokumentieren."
+    },
+    {
+      "lines": [544, 556, 557],
+      "ownerPackage": "P04-13",
+      "contributors": [],
+      "acceptance": "Open Masterdata ordnet Produktstammdaten dem passenden Artikel zu; verfügbare Datenblätter, Explosionszeichnungen und Ersatzteillisten sind am Produkt abrufbar.",
+      "positiveTest": "Eine Testantwort mit Produktdaten und allen drei Dokument- bzw. Informationsarten einlesen und die Zuordnung zum richtigen Artikel prüfen.",
+      "negativeTest": "Unbekannte Produktreferenzen und fehlende Dokumente melden, statt sie einem anderen Produkt zuzuweisen.",
+      "security": "Abruf auf freigegebene Endpunkte und berechtigte Artikel beschränken; externe Dateitypen prüfen.",
+      "documentation": "Feldzuordnung, Dokumentarten und Verhalten bei unvollständigen Anbieterdaten festhalten."
+    },
+    {
+      "lines": [545, 546, 547, 548],
+      "ownerPackage": "P04-13",
+      "contributors": ["P04-12", "P04-15"],
+      "acceptance": "SHK-Connect, UGL, OCI und Open Connect sind getrennt konfigurierbare Adapter; sie übernehmen die je Spezifikation freigegebenen Stammdaten, Einkaufsdaten oder Warenkörbe.",
+      "positiveTest": "Je Adapter eine spezifikationskonforme Referenz gegen einen Testendpunkt verarbeiten und Ergebnis, externe Referenz sowie Übertragungszustand prüfen.",
+      "negativeTest": "Je Adapter eine nicht unterstützte Version oder Nachrichtenart ablehnen; keinen Einkaufsbeleg schreiben.",
+      "security": "Anbieterendpunkte, Rückrufe und Eingaben je Adapter prüfen; Anbieterschlüssel je Mandant trennen.",
+      "documentation": "Je Schnittstelle Versionen, Nachrichtenarten, Feldzuordnungen und erforderliche Freigaben aufführen."
+    },
+    {
+      "lines": [549, 551],
+      "ownerPackage": "P04-13",
+      "contributors": [],
+      "acceptance": "ELDANORM und BMEcat übernehmen spezifikationskonforme Katalogdaten nachvollziehbar in den Artikelstamm.",
+      "positiveTest": "Je Format einen Referenzkatalog importieren und Artikelkennung, Bezeichnung und Einheit mit der Vorlage vergleichen.",
+      "negativeTest": "Ein unvollständiges ELDANORM-Element und einen ungültigen BMEcat-Datensatz melden, ohne einen gültigen Artikel zu überschreiben.",
+      "security": "Upload und Parser-Ressourcen begrenzen; bei XML keine externen Entitäten auflösen.",
+      "documentation": "Unterstützte Formate und Felder sowie Konflikt- und Importregeln dokumentieren."
+    },
+    {
+      "lines": [550],
+      "ownerPackage": "P04-13",
+      "contributors": ["P04-02", "P04-15"],
+      "acceptance": "EDIFACT/EDI tauscht die pro Lieferant spezifizierten Einkaufsnachrichten aus; Empfangs- und Verarbeitungsstatus sind am internen Vorgang nachvollziehbar.",
+      "positiveTest": "Eine synthetische Bestellung und ihre Testantwort mit freigegebenem Nachrichtenprofil derselben internen Bestellung zuordnen.",
+      "negativeTest": "Eine Antwort mit unbekannter Referenz in Klärung stellen, ohne einen Bestellstatus zu ändern.",
+      "security": "Absender und Nachrichtenprofil prüfen; Nachrichtenzuordnungen und Wiederholungen mandantengebunden verarbeiten.",
+      "documentation": "EDIFACT/EDI-Profile, Referenzzuordnung und Rückmeldungen je Lieferant aufführen."
+    },
+    {
+      "lines": [552],
+      "ownerPackage": "P04-13",
+      "contributors": [],
+      "acceptance": "Freigegebene Herstellerkonfigurationen übernehmen die ausgewählte Variante und ihre Referenz; xi:opd wird verwendet, sofern verfügbar und freigegeben.",
+      "positiveTest": "Eine Variante über einen freigegebenen Testadapter übernehmen und Referenz, Positionen und Mengen mit der Antwort vergleichen.",
+      "negativeTest": "Bei nicht verfügbarem xi:opd oder unvollständiger Rückgabe die Ursache anzeigen und keine Position übernehmen.",
+      "security": "Nur notwendige Konfigurationsdaten an freigegebene Anbieter geben; Rückgaben vor der Übernahme validieren.",
+      "documentation": "Hersteller, unterstützte Profile, Verfügbarkeit von xi:opd und Aktivierungsvoraussetzungen festhalten."
+    },
+    {
+      "lines": [553],
+      "ownerPackage": "P04-14",
+      "contributors": [],
+      "acceptance": "Eine Lieferantenabfrage liefert aktuelle Preise und Verfügbarkeiten mit Quelle, Zeitpunkt, Einheit und Währung.",
+      "positiveTest": "Eine geänderte Testantwort abrufen und neuen Preis, verfügbare Menge und Zeitstempel angezeigt bekommen.",
+      "negativeTest": "Bei Zeitüberschreitung keinen alten Preis oder Lagerwert als live ausgeben.",
+      "security": "Kundenspezifische Konditionen nur im zugeordneten Mandanten- und Lieferantenkonto anzeigen.",
+      "documentation": "Preisbezug, Datenalter und Ausfallanzeige dokumentieren."
+    },
+    {
+      "lines": [555],
+      "ownerPackage": "P04-02",
+      "contributors": ["P04-13", "P04-15"],
+      "acceptance": "Eine freigegebene Bestellung wird elektronisch übermittelt; externe Referenz, Übertragungsstatus und Lieferantenantwort bleiben nachvollziehbar.",
+      "positiveTest": "Eine Testbestellung absenden und die Lieferantenantwort der richtigen Bestellrevision zuordnen.",
+      "negativeTest": "Einen nicht freigegebenen Entwurf nicht senden; nach unklarem Versandstatus keinen zweiten Auftrag ungeprüft auslösen.",
+      "security": "Bestellfreigabe, Empfänger und Mandant serverseitig prüfen; Wiederholungen gegen Doppelversand absichern.",
+      "documentation": "Freigabe, Versandstatus, Wiederholungen und manuelle Klärung erläutern."
+    },
+    {
+      "lines": [561, 563],
+      "ownerPackage": "P04-13",
+      "contributors": ["P04-11", "P04-12"],
+      "acceptance": "Fehlende Spezifikationen, Herstellerfreigaben und Zugänge sind je Adapter als externe Abhängigkeit dokumentiert. Isolierte Tests nutzen Testadapter und weisen Simulationen nicht als produktiv aus.",
+      "positiveTest": "Einen isolierten Lauf mit Testadapter durchführen und Testkennzeichnung sowie dokumentierte fehlende Freigaben abgleichen.",
+      "negativeTest": "Bei fehlender Freigabe den Produktivmodus nicht aktivieren; ein erfolgreicher Testlauf ändert den Freigabestatus nicht.",
+      "security": "Test- und Produktivzugänge trennen; Nachweis- und Fehlerdokumentation ohne Zugangsdaten führen.",
+      "documentation": "Je Anbieter Spezifikationsstand, fehlende Freigaben und Zugänge sowie die Grenzen des Testadapters festhalten."
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "groups": [
+    {
+      "lines": [735, 746, 747],
+      "ownerPackage": "P06-13",
+      "contributors": ["P03-06", "P06-05"],
+      "acceptance": "Das Bautagebuch verknüpft Tagesberichte und Behinderungen samt Ursache, Zeitraum und Auswirkung mit der Baustelle; Wetterwerte nennen Ort, Zeitpunkt und Quelle.",
+      "positiveTest": "Offline einen Verzug erfassen und nach Sync samt zugeordneten Wetterdaten im Tagesbericht prüfen.",
+      "negativeTest": "Bei fehlendem Wetterbezug bleibt der Wetterstand unbekannt; der Bericht bleibt speicherbar.",
+      "security": "Nur Projektberechtigte dürfen Einträge lesen oder ändern; Wetterdiensten keine Kundendaten übermitteln.",
+      "documentation": "Eintragstypen, Wetterherkunft und Korrekturen erläutern."
+    },
+    {
+      "lines": [736, 738],
+      "ownerPackage": "P06-08",
+      "contributors": ["P02-08", "P02-09"],
+      "acceptance": "Fotos lassen sich als Vorher-Nachher-Paar anzeigen; Markierungen und Zeichnungen werden getrennt vom Original gespeichert.",
+      "positiveTest": "Ein Paar aufnehmen, im Nachher-Foto einen Bereich markieren und Original sowie markierte Ansicht vergleichen.",
+      "negativeTest": "Ein beschädigter Bildimport wird abgewiesen; keine leere Datei erscheint im Fotopaar.",
+      "security": "Dateityp und Projektzugriff prüfen; nicht freigegebene Bilder nicht exportieren.",
+      "documentation": "Aufnahme, Paarbildung und Bearbeitungsebenen beschreiben."
+    },
+    {
+      "lines": [737, 740],
+      "ownerPackage": "P06-13",
+      "contributors": ["P02-03", "P06-08"],
+      "acceptance": "Einträge und Fotos lassen sich Räumen und Bauteilen zuordnen; der Verlauf verdeckter Leitungen bleibt nach dem Verschließen mit Lagebezug abrufbar.",
+      "positiveTest": "Eine vor dem Verschließen aufgenommene Leitung am zugeordneten Wandbauteil wiederfinden.",
+      "negativeTest": "Ein Bauteil aus einem anderen Projekt wird nicht als Zuordnungsziel angenommen.",
+      "security": "Objektberechtigung auf Medien und Lageinformationen anwenden.",
+      "documentation": "Raum-, Bauteil- und Leitungsbezug mit Beispiel erklären."
+    },
+    {
+      "lines": [739],
+      "ownerPackage": "P06-11",
+      "contributors": ["P03-16"],
+      "acceptance": "Die digitale Mängelliste zeigt Befund, Ort, Verantwortlichen und Status; Behebung und Nachprüfung bleiben nachvollziehbar.",
+      "positiveTest": "Einen Mangel mit Foto erfassen, zur Behebung zuweisen und nach Nachprüfung schließen.",
+      "negativeTest": "Wird ein Nachweis verlangt und fehlt er, bleibt der Mangel offen.",
+      "security": "Nachprüfung und Statuswechsel rollenbezogen protokollieren.",
+      "documentation": "Statusfolge und Nachweisregeln beschreiben."
+    },
+    {
+      "lines": [741, 743],
+      "ownerPackage": "P06-14",
+      "contributors": ["P02-08"],
+      "acceptance": "Importierte Grundrisse und einfache Skizzen dienen als Aufmaßbasis; Längen, Flächen und Volumen werden mit Einheit und Herleitung ausgegeben.",
+      "positiveTest": "Einen Grundriss kalibrieren, ein Rechteck von 4 m × 3 m skizzieren und daraus bei 2,5 m Höhe 12 m² und 30 m³ erhalten.",
+      "negativeTest": "Ohne gesicherten Maßstab keine Maße aus dem Grundriss ableiten; eine offene Kontur liefert keine Fläche.",
+      "security": "Dateiformat und Größenlimits vor Verarbeitung prüfen.",
+      "documentation": "Importformate, Kalibrierung, Einheiten und Rechenregeln beschreiben."
+    },
+    {
+      "lines": [742, 744],
+      "ownerPackage": "P06-15",
+      "contributors": ["P06-14", "P06-17"],
+      "acceptance": "Unterstützte Geräte liefern Bluetooth-Laserwerte und LiDAR-/AR-Aufmaße mit Gerätequelle, Einheit und bestätigter Übernahme.",
+      "positiveTest": "Einen Laserwert und auf einem unterstützten Gerät ein LiDAR-/AR-Maß übernehmen und die Herkunft im Aufmaß prüfen.",
+      "negativeTest": "Verbindungsabbruch oder fehlende Sensorfreigabe erzeugt keinen Messwert; manuelle Eingabe bleibt möglich.",
+      "security": "Nur explizit gekoppelte Geräte und erteilte Sensorrechte verwenden.",
+      "documentation": "Geräte- und Plattformmatrix, Genauigkeitsgrenzen und Ausweichweg dokumentieren."
+    },
+    {
+      "lines": [745],
+      "ownerPackage": "P06-14",
+      "contributors": ["P03-02", "P03-09"],
+      "acceptance": "Freigegebene Aufmaßpositionen werden automatisch in Angebots- und Rechnungsentwürfe übernommen; Menge, Einheit und Aufmaßrevision bleiben verknüpft.",
+      "positiveTest": "Ein freigegebenes Flächenaufmaß in beide Entwurfsarten übernehmen und Position sowie Revisionsbezug abgleichen.",
+      "negativeTest": "Wiederholung erzeugt keine Dubletten und ein neues Aufmaß ändert keinen ausgestellten Beleg.",
+      "security": "Projekt- und Belegrechte getrennt prüfen; keine automatische Belegfreigabe.",
+      "documentation": "Zuordnung, Rundung und Korrekturpfad der Übernahme beschreiben."
+    },
+    {
+      "lines": [748, 752],
+      "ownerPackage": "P06-13",
+      "contributors": ["P02-08", "P02-09"],
+      "acceptance": "Baupläne sind je Revision abrufbar; Originaldateien bleiben bei Bearbeitungen unverändert, Fassungen tragen Herkunft, Urheber und Zeit.",
+      "positiveTest": "Original und revidierten Plan sowie die markierte Fassung eines Fotos getrennt abrufen; Originaldateien byteweise abgleichen.",
+      "negativeTest": "Überschreiben des Originals oder Entfernen einer aufbewahrungspflichtigen Fassung wird abgewiesen.",
+      "security": "Zugriff auf alte und neue Fassungen prüfen; Versionswechsel protokollieren.",
+      "documentation": "Revisionskette, Originalschutz und Aufbewahrung erklären."
+    },
+    {
+      "lines": [749],
+      "ownerPackage": "P06-14",
+      "contributors": ["P02-08"],
+      "acceptance": "Eine IFC-/BIM-Schnittstelle tauscht unterstützte Plandaten mit erkennbarer Schemaversion, Einheiten und nachvollziehbarem Bauteilbezug aus.",
+      "positiveTest": "Ein unterstütztes IFC-Referenzmodell einlesen und Maßstab sowie übertragene Bauteilbezüge beim Austausch prüfen.",
+      "negativeTest": "Ein unbekanntes Schema wird gemeldet; unverstandene Geometrie fließt nicht ins Aufmaß.",
+      "security": "Externe Dateien isoliert und unter Ressourcenlimits verarbeiten; Export auf das Projekt beschränken.",
+      "documentation": "Unterstützte IFC-Schemata, Austauschrichtung und Grenzen dokumentieren."
+    },
+    {
+      "lines": [750],
+      "ownerPackage": "P06-09",
+      "contributors": ["P06-11", "P02-10"],
+      "acceptance": "Beim Projektabschluss wird aus freigegebenen Berichten, Plänen, Fotos und Abnahmen eine Abschlussdokumentation mit Versionsbezügen erzeugt.",
+      "positiveTest": "Mit vollständiger Projektakte abschließen und Inhaltsverzeichnis sowie referenzierte Fassungen abgleichen.",
+      "negativeTest": "Ein fehlender Pflichtnachweis wird angezeigt; kein unvollständiges Paket wird als vollständig ausgegeben.",
+      "security": "Export enthält nur im Projekt für Empfänger freigegebene Daten.",
+      "documentation": "Auslöser, Vorlagen und Vollständigkeitsprüfung dokumentieren."
+    }
+  ]
+}

@@ -1,0 +1,114 @@
+{
+  "groups": [
+    {
+      "lines": [569, 570],
+      "ownerPackage": "P04-04",
+      "contributors": ["P04-10"],
+      "acceptance": "Haupt-, Außen-, Fahrzeug- und Baustellenlager sind mit getrennten Lagerorten und Lagerplätzen führbar; die Zuordnung zum jeweiligen Fahrzeug oder zur Baustelle bleibt sichtbar.",
+      "positiveTest": "Je Lagertyp einen Ort und Platz anlegen und die vier Bestände getrennt abrufen.",
+      "negativeTest": "Einen Platz aus einem anderen Lager oder Mandanten nicht der Lagerbuchung zuordnen.",
+      "security": "Lager-, Gesellschafts- und Standortrechte bei Abfrage und Zuordnung prüfen.",
+      "documentation": "Lagertypen, Hierarchie und Zuordnung zu Fahrzeugen und Baustellen beschreiben."
+    },
+    {
+      "lines": [571, 577, 585],
+      "ownerPackage": "P04-05",
+      "contributors": ["P04-06", "P04-07"],
+      "acceptance": "Bestände und Verläufe ergeben sich aus nachvollziehbaren Ein-, Ausgangs- und Umlagerungsbuchungen; eine wiederholte Abbuchung und eine konkurrierende Überreservierung verändern den Bestand nicht unzulässig.",
+      "positiveTest": "Eingang, Ausgang und Umlagerung buchen; Bewegungsverlauf und Salden an Quell- und Zielplatz aus den Buchungen reproduzieren.",
+      "negativeTest": "Denselben Ausgang erneut senden und gleichzeitig mehr reservieren als verfügbar ist; ein Ausgang erscheint genau einmal, die Summe der Reservierungen überschreitet den verfügbaren Bestand nicht.",
+      "security": "Buchung und Bestandsprüfung atomar durchführen; Idempotenzkennung an Mandant, Vorgang und Inhalt binden; Korrekturen nachvollziehbar buchen.",
+      "documentation": "Bewegungsjournal, transaktionale Regeln, Idempotenz und Korrekturbuchungen dokumentieren."
+    },
+    {
+      "lines": [572, 573],
+      "ownerPackage": "P04-03",
+      "contributors": ["P04-02", "P04-05"],
+      "acceptance": "Mindest- und Meldebestände sind je Artikel und Lager pflegbar; die Bedarfsermittlung erzeugt bei Auslösung einen erklärbaren Bestellvorschlag, keine freigegebene Bestellung.",
+      "positiveTest": "Bestand unter den Meldebestand senken und den Vorschlag mit Lager, Artikel und nachvollziehbarer Menge prüfen.",
+      "negativeTest": "Oberhalb des Meldebestands keinen Vorschlag erzeugen und einen erneuten Lauf nicht doppelt vorschlagen lassen.",
+      "security": "Schwellenänderungen und Bestellfreigaben getrennt berechtigen; nur Bestände im erlaubten Scope verwenden.",
+      "documentation": "Schwellen, verfügbare Menge, offene Zugänge und Behandlung wiederholter Bedarfsläufe beschreiben."
+    },
+    {
+      "lines": [574],
+      "ownerPackage": "P04-08",
+      "contributors": ["P04-05", "P06-08"],
+      "acceptance": "Inventuren unterstützen die Barcode-Erfassung per Smartphone; gezählte Bestände werden je Platz verglichen und freigegebene Differenzen als Bewegung gebucht.",
+      "positiveTest": "Einen Artikel per Smartphone scannen, die Zählmenge erfassen und die freigegebene Differenz im Bewegungsverlauf finden.",
+      "negativeTest": "Unbekannten Barcode oder falschen Lagerplatz melden; eine nicht freigegebene Differenz verändert den Bestand nicht.",
+      "security": "Zählung und Buchungsfreigabe getrennt autorisieren; Barcode als Eingabe, nicht als Berechtigungsnachweis behandeln.",
+      "documentation": "Erfassung, Nachzählung, Differenzfreigabe und Korrekturbuchung erläutern."
+    },
+    {
+      "lines": [575, 576],
+      "ownerPackage": "P04-06",
+      "contributors": ["P04-05"],
+      "acceptance": "Material lässt sich für einen Auftrag reservieren und aus der Reservierung mit Platz und Menge kommissionieren; die kommissionierte Menge bleibt bis zur Ausgabebuchung im physischen Bestand.",
+      "positiveTest": "Teilmenge reservieren, vom angegebenen Platz kommissionieren und ausgeben; freien Bestand, Restreservierung und Bewegung prüfen.",
+      "negativeTest": "Eine Kommissionierung über die reservierte Menge oder für einen anderen Auftrag nicht verbuchen.",
+      "security": "Auftrag, Lager und Reservierung serverseitig gemeinsam prüfen; Änderungen konkurrierender Vorgänge absichern.",
+      "documentation": "Statusfolge, Teilmengen und Freigabe ungenutzter Reservierungen beschreiben."
+    },
+    {
+      "lines": [578],
+      "ownerPackage": "P04-05",
+      "contributors": ["P04-07"],
+      "acceptance": "Lagerbewertung ermittelt je Stichtag den Bestand und seinen Wert aus den bis dahin nachvollziehbar bewerteten Bewegungen.",
+      "positiveTest": "Zugänge mit unterschiedlichen Preisen und einen Abgang buchen; die Stichtagswerte gegen die dokumentierte Bewertungsregel rechnen.",
+      "negativeTest": "Fehlende Bewertungsgrundlage offen melden, statt automatisch einen Wert von null als vollständiges Ergebnis auszugeben.",
+      "security": "Bewertungsdaten und Bewertungsänderungen gesondert berechtigen und protokollieren.",
+      "documentation": "Bewertungsverfahren, Stichtag, Rundung und Behandlung fehlender Preise festhalten."
+    },
+    {
+      "lines": [579],
+      "ownerPackage": "P04-05",
+      "contributors": ["P04-07"],
+      "acceptance": "Bei serien- oder chargenpflichtigen Artikeln ist der Weg von Wareneingang über Lagerplätze bis Ausgabe und Auftrag nach beiden Kennzeichen nachvollziehbar.",
+      "positiveTest": "Je einen serien- und chargenpflichtigen Artikel einlagern, umlagern und ausgeben; vom Auftrag zum Wareneingang zurückverfolgen.",
+      "negativeTest": "Eine fehlende Pflichtkennung oder eine zweite aktive Einheit mit derselben Seriennummer nicht buchen.",
+      "security": "Rückverfolgung auf berechtigte Lager und Aufträge begrenzen; Kennzeichenänderungen nachvollziehbar machen.",
+      "documentation": "Pflichtkennzeichen, Eindeutigkeitsbereich und Rückverfolgung beschreiben."
+    },
+    {
+      "lines": [580],
+      "ownerPackage": "P04-05",
+      "contributors": ["P04-09", "P04-10"],
+      "acceptance": "Verwendbares Restmaterial lässt sich mit Menge, Einheit und Herkunft aus dem Auftrag auf einen Lagerplatz zurückbuchen.",
+      "positiveTest": "Einen Materialrest von der Baustelle zurücknehmen und Herkunft, Restmenge und neuen Lagerplatz im Journal prüfen.",
+      "negativeTest": "Eine Rücknahme oberhalb der belegten Restmenge oder mit nicht passender Einheit ablehnen.",
+      "security": "Rückbuchung nur zum berechtigten Auftrag und Ziellager zulassen; Herkunftsbeleg erhalten.",
+      "documentation": "Restmaterial, Mengeneinheiten und Abgrenzung zur Lieferantenretoure erklären."
+    },
+    {
+      "lines": [581],
+      "ownerPackage": "P04-04",
+      "contributors": ["P04-05", "P13-12"],
+      "acceptance": "Gefahrstoffbestände sind je Lagerplatz gekennzeichnet und mit dem zugehörigen Gefahrstoffeintrag und einer freigegebenen Sicherheitsinformation verknüpft.",
+      "positiveTest": "Einen gekennzeichneten Artikel einlagern und Bestand, Gefahrstoffmerkmal und Sicherheitsinformation beim Lagerplatz abrufen.",
+      "negativeTest": "Einen gesperrten Platz für die Gefahrstoffbuchung ablehnen; fehlende Sicherheitsinformation sichtbar melden.",
+      "security": "Pflege von Gefahrstoffmerkmalen und Platzfreigaben gesondert berechtigen; Änderungen protokollieren.",
+      "documentation": "Kennzeichnung, Platzfreigaben und Zuständigkeit für Sicherheitsinformationen beschreiben."
+    },
+    {
+      "lines": [582],
+      "ownerPackage": "P04-04",
+      "contributors": ["P04-01", "P04-05"],
+      "acceptance": "Konsignationsbestände sind mit Lieferant und Eigentumsstatus getrennt vom Eigenbestand sichtbar; Entnahme und Eigentumsübergang bleiben nachvollziehbar.",
+      "positiveTest": "Eigen- und Konsignationsware desselben Artikels einlagern und nach Entnahme Bestände und Eigentumsstatus getrennt prüfen.",
+      "negativeTest": "Eine Konsignationsbuchung ohne zulässigen Lieferanten nicht dem Eigenbestand zuschlagen.",
+      "security": "Eigentumsstatus und Entnahmen rollen- und mandantengebunden ändern und protokollieren.",
+      "documentation": "Bestandstrennung, Eigentumsübergang und Folgen für die Bewertung erläutern."
+    },
+    {
+      "lines": [583],
+      "ownerPackage": "P04-10",
+      "contributors": ["P04-03", "P04-05"],
+      "acceptance": "Für ein unterversorgtes Fahrzeug entsteht automatisch ein Nachfüllvorschlag mit Artikel, Menge und möglichem Quelllager, ohne den Bestand zu verändern.",
+      "positiveTest": "Den Fahrzeugbestand unter den Sollwert senken und einen Vorschlag für die fehlende Menge aus einem freigegebenen Lager prüfen.",
+      "negativeTest": "Bei ausreichendem Fahrzeugbestand keinen Vorschlag erzeugen; bei fehlender Quelle keine Umlagerung buchen.",
+      "security": "Fahrzeug, Quelle und Ziel auf zulässige Lager beschränken; Vorschlag nicht als Buchungsfreigabe behandeln.",
+      "documentation": "Sollbestand, Quellenauswahl und Übergang vom Vorschlag zur Umlagerung beschreiben."
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "groups": [
+    {
+      "lines": [972, 980, 981, 982],
+      "ownerPackage": "P11-05",
+      "contributors": ["P11-01"],
+      "acceptance": "Der Wartungsvertrag verknüpft Kunde und Anlage, weist gewähltes Leistungspaket, Laufzeit und Kündigungsfrist aus und übernimmt Preisänderungen nur nach hinterlegter Vertragsregel zum wirksamen Datum.",
+      "positiveTest": "Vertrag mit Wartungspaket und Kündigungsfrist anlegen; zulässigen Preiswechsel vormerken und Preise vor und ab Stichtag sowie Fristdatum prüfen.",
+      "negativeTest": "Eine nicht vom Vertrag gedeckte oder rückwirkend unzulässige Preisanpassung wird abgelehnt; der gültige Preis bleibt unverändert.",
+      "security": "Vertrags- und Preisänderungen nur mit Fachrecht; Änderung mit altem und neuem Stand, Zeitpunkt und Akteur protokollieren.",
+      "documentation": "Vertragspflege, Paketumfang, Fristberechnung und Gültigkeitsregeln für Preise beschreiben."
+    },
+    {
+      "lines": [973, 985],
+      "ownerPackage": "P11-06",
+      "contributors": ["P11-05"],
+      "acceptance": "Je Anlage gilt das konfigurierte Wartungsintervall; noch offene Wartungen werden nach Ablauf ihres Fälligkeitsdatums als überfällig ausgewiesen.",
+      "positiveTest": "Zwei Anlagen mit unterschiedlichen Intervallen aus derselben Ausgangswartung planen; nächste Termine und Überfälligkeitsfilter nach Ablauf des früheren Termins prüfen.",
+      "negativeTest": "Eine rechtzeitig abgeschlossene Wartung erscheint nicht als überfällig; ein Intervall ohne positive Dauer wird nicht gespeichert.",
+      "security": "Intervalländerungen auf berechtigte Vertragsverantwortliche begrenzen und protokollieren.",
+      "documentation": "Bezugsdatum, Intervallberechnung und Statuswechsel von fällig zu überfällig erläutern."
+    },
+    {
+      "lines": [974],
+      "ownerPackage": "P11-07",
+      "contributors": ["P11-06"],
+      "acceptance": "Ein Planungslauf erzeugt für jede fällige Wartung eines aktiven Vertrags genau einen mit Anlage und Fälligkeit verknüpften Wartungsauftrag.",
+      "positiveTest": "Einen fälligen aktiven Vertrag zweimal verarbeiten; anschließend genau einen referenzierten Auftrag finden.",
+      "negativeTest": "Ein beendeter Vertrag und eine erst künftig fällige Wartung erzeugen keinen Auftrag.",
+      "security": "Planungsläufe verarbeiten nur Daten ihres Mandanten; parallel gestartete Läufe erzeugen keine Doppelaufträge.",
+      "documentation": "Laufauslösung, Entdoppelungsmerkmal und Behandlung inaktiver Verträge dokumentieren."
+    },
+    {
+      "lines": [975],
+      "ownerPackage": "P11-06",
+      "contributors": ["P14-05"],
+      "acceptance": "Vor einer fälligen Wartung erhält der Kunde zum eingestellten Vorlauf eine Erinnerung über einen zulässigen Kanal; der Versandstatus ist am Wartungsfall sichtbar.",
+      "positiveTest": "Die Testzeit auf den konfigurierten Vorlauf stellen und Zustellung an den hinterlegten Kundenkontakt sowie den protokollierten Status prüfen.",
+      "negativeTest": "Bei gesperrtem Kanal oder unzulässiger Kontaktaufnahme erfolgt kein Versand; der Grund ist intern sichtbar.",
+      "security": "Vor dem Versand Berechtigung und Kommunikationspräferenz prüfen; nur erforderliche Termin- und Kontaktdaten übermitteln.",
+      "documentation": "Vorlauf, Empfängerauswahl, Kanalsperre und Versandstatus erläutern."
+    },
+    {
+      "lines": [976, 977, 984],
+      "ownerPackage": "P11-08",
+      "contributors": ["P11-02"],
+      "acceptance": "Zum Hersteller der Anlage wird die passende Checkliste im digitalen Wartungsprotokoll angeboten. Nach Abschluss ist ein zur Anlage und Wartung passender Aufkleber druckbar.",
+      "positiveTest": "Wartung für einen hinterlegten Hersteller mit passender Checkliste abschließen; Protokoll öffnen und Aufkleber mit Anlagenkennung und Wartungsdatum prüfen.",
+      "negativeTest": "Bei offenem Pflichtpunkt bleibt der Abschluss gesperrt; für den Entwurf wird kein Aufkleber für eine erledigte Wartung erzeugt.",
+      "security": "Protokolle nur mit Anlagen- und Auftragsrecht einsehen; auf dem Aufkleber keine Kundendaten ausgeben.",
+      "documentation": "Checklistenpflege, Abschluss des Protokolls und Inhalt des Aufklebers beschreiben."
+    },
+    {
+      "lines": [978],
+      "ownerPackage": "P11-08",
+      "contributors": ["P11-03"],
+      "acceptance": "Das Wartungsprotokoll zeigt aktuelle und historische Werte desselben Messpunkts mit Datum und Einheit vergleichbar an.",
+      "positiveTest": "Zwei Messungen am selben Anlagenmesspunkt erfassen und im Vergleich Werte, Einheit und zeitliche Zuordnung prüfen.",
+      "negativeTest": "Fehlende Vorwerte werden als fehlend angezeigt; Werte fremder Anlagen oder nicht vergleichbarer Messgrößen fließen nicht in die Differenz ein.",
+      "security": "Historische Messwerte nur bei Leserecht auf die Anlage und den jeweiligen Nachweis ausgeben.",
+      "documentation": "Messpunktbezug, Einheiten und Darstellung fehlender oder unvergleichbarer Vorwerte erklären."
+    },
+    {
+      "lines": [979],
+      "ownerPackage": "P11-05",
+      "contributors": ["P11-08", "P03-09"],
+      "acceptance": "Für abrechenbare Wartungen gelangen Vertragsleistung und freigegebene Zusatzpositionen mit Wartungsreferenz in die Rechnungsengine; diese erstellt den Beleg.",
+      "positiveTest": "Eine erledigte Wartung mit Pauschale und einer freigegebenen Zusatzleistung abrechnen und Rechnungspositionen, Preisstand und Auftragsbezug vergleichen.",
+      "negativeTest": "Eine bereits abgerechnete Wartung erzeugt durch erneute Übergabe keine zweite Rechnung; nicht freigegebene Zusatzpositionen fehlen im Beleg.",
+      "security": "Übergabe nur mit Abrechnungsrecht; Vertrags- und Preisstand der Übergabe nachvollziehbar halten.",
+      "documentation": "Übergabe an die Rechnungsengine und Abgrenzung von Pauschale, Zusatzleistung und Korrektur erläutern."
+    },
+    {
+      "lines": [983, 986],
+      "ownerPackage": "P11-06",
+      "contributors": ["P05-04", "P05-11"],
+      "acceptance": "Wartungen sind nach Region und Zeitraum planbar; die Prognose stellt erwarteten Zeitbedarf der verfügbaren Teamkapazität gegenüber und markiert Überlast.",
+      "positiveTest": "Wartungen in zwei Regionen mit bekannten Dauern einplanen; regionale Gruppierung und Engpass einer Region gegen die Teamkapazität prüfen.",
+      "negativeTest": "Stornierte Wartungen erhöhen den Bedarf nicht; fehlende Kapazitätsdaten werden nicht als freie Kapazität gewertet.",
+      "security": "Regionale Planung und Kapazitätsansichten nur für berechtigte Disponenten im jeweiligen Zuständigkeitsbereich.",
+      "documentation": "Regionenzuordnung, Prognosehorizont, Kapazitätsquellen und Behandlung fehlender Daten erläutern."
+    },
+    {
+      "lines": [987],
+      "ownerPackage": "P11-06",
+      "contributors": ["P11-14"],
+      "acceptance": "Ein verwertbarer Anlagenzustand, der die konfigurierte Wartungsregel erfüllt, löst eine nachvollziehbare zustandsbasierte Wartungsfälligkeit aus.",
+      "positiveTest": "Gültigen Betriebswert einer zugeordneten Anlage über den hinterlegten Grenzwert anheben; Fälligkeit samt Auslösewert und Regel prüfen.",
+      "negativeTest": "Veraltete oder ungültige Betriebswerte erzeugen keine Fälligkeit; die Wiederholung desselben Ereignisses legt keine zweite an.",
+      "security": "Betriebsdaten nur aus freigegebener Quelle für die zugeordnete Anlage annehmen; Regeländerungen auditieren.",
+      "documentation": "Datenqualität, Auslösebedingungen und Verhältnis zwischen Intervall- und Zustandswartung beschreiben."
+    }
+  ]
+}

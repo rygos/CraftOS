@@ -1,0 +1,84 @@
+{
+  "groups": [
+    {
+      "lines": [1031, 1032],
+      "ownerPackage": "P13-05",
+      "contributors": ["P05-01", "P05-04"],
+      "acceptance": "Der Fahrzeugstamm führt eindeutige Fahrzeugkennungen und zeigt aktuelle sowie beendete Mitarbeiter- und Teamzuordnungen.",
+      "positiveTest": "Ein Fahrzeug anlegen, Mitarbeiter und Team zuordnen und nach einem Wechsel den aktuellen und früheren Stand prüfen.",
+      "negativeTest": "Eine doppelte Fahrzeugkennung oder Referenz auf ein Team eines anderen Mandanten wird abgelehnt.",
+      "security": "Stammdaten- und Zuweisungsrechte getrennt prüfen; personenbezogene Zuordnungen nur Berechtigten anzeigen.",
+      "documentation": "Fahrzeugkennung, Mitarbeiter- und Teambezug sowie Beginn und Ende einer Zuordnung erläutern."
+    },
+    {
+      "lines": [1033],
+      "ownerPackage": "P13-06",
+      "contributors": [],
+      "acceptance": "Wartung, Inspektion und Hauptuntersuchung führen je Fahrzeug eigene Termine, Ergebnisse und Folgefristen; fällige und überfällige Einträge sind erkennbar.",
+      "positiveTest": "Für alle drei Terminarten unterschiedliche Fristen anlegen, eine bestandene HU erfassen und die HU-Folgefrist sowie unveränderte andere Fristen prüfen.",
+      "negativeTest": "Eine Terminbuchung oder nicht bestandene HU ersetzt keinen gültigen Untersuchungsnachweis und setzt die Frist nicht zurück.",
+      "security": "Fristen und abgeschlossene Prüfnachweise nur berechtigt ändern; Änderungen nachvollziehbar halten.",
+      "documentation": "Terminarten, Fristquellen, Fälligkeitsanzeige und Nachweispflege beschreiben."
+    },
+    {
+      "lines": [1034, 1036],
+      "ownerPackage": "P13-07",
+      "contributors": ["P13-05"],
+      "acceptance": "Das digitale Fahrtenbuch speichert Fahrt, Fahrzeug, Datum und Kilometerstände; die Strecke ist aus Start- und Endstand nachvollziehbar und der Fahrzeugkilometerstand bleibt konsistent.",
+      "positiveTest": "Fahrt mit Anfangs- und Endstand erfassen und anschließend Strecke sowie aktuellen Fahrzeugstand im Verlauf prüfen.",
+      "negativeTest": "Ein Endstand unter dem Anfangsstand wird abgelehnt; eine Korrektur bereits erfasster Fahrten überschreibt nicht unbemerkt den ursprünglichen Stand.",
+      "security": "Fahrtdetails nur zweckgebunden berechtigten Rollen anzeigen; Korrekturen mit Anlass und Akteur protokollieren.",
+      "documentation": "Fahrteintrag, Kilometerstand und dokumentierten Korrekturprozess erklären."
+    },
+    {
+      "lines": [1035, 1038, 1043],
+      "ownerPackage": "P13-08",
+      "contributors": ["P13-07", "P13-06"],
+      "acceptance": "Tank- und Ladekosten sowie weitere Fahrzeugkosten sind je Fahrzeug und Zeitraum auswertbar; Verbrauch und Kosten je Strecke lassen sich aus erfasster Menge und Fahrleistung nachvollziehen.",
+      "positiveTest": "Tank-, Lade- und Wartungsbelege für passende Fahrzeuge erfassen und Kosten, Verbrauch je Antriebsart und Kosten je Kilometer gegen Belege und Fahrleistung prüfen.",
+      "negativeTest": "Bei fehlender Fahrstrecke wird keine Kennzahl je Kilometer errechnet; Liter und Kilowattstunden werden nicht als gleiche Einheit addiert.",
+      "security": "Belege und Kostenkennzahlen nur für berechtigte Rollen ausgeben; Belegkorrekturen nachvollziehbar halten.",
+      "documentation": "Kostenarten, Periodenabgrenzung, Einheiten und Berechnungsregeln der Kennzahlen festhalten."
+    },
+    {
+      "lines": [1037],
+      "ownerPackage": "P13-05",
+      "contributors": ["P02-08"],
+      "acceptance": "Schaden und Unfall lassen sich am Fahrzeug mit Datum, Bearbeitungsstatus und geschützten Nachweisen erfassen und bis zum Abschluss verfolgen.",
+      "positiveTest": "Einen Schaden und einen Unfall erfassen, zum Unfall einen Nachweis hinterlegen und Statusverlauf sowie Fahrzeugbezug prüfen.",
+      "negativeTest": "Ein Nutzer ohne Fallzugriff kann weder Unfallakte noch zugehörigen Anhang öffnen.",
+      "security": "Personen- und Unfalldetails auf fallberechtigte Rollen begrenzen, Anhangzugriff separat prüfen und Änderungen auditieren.",
+      "documentation": "Meldearten, Status, Nachweisablage und Datenschutz bei Unfallakten erläutern."
+    },
+    {
+      "lines": [1039, 1042],
+      "ownerPackage": "P13-05",
+      "contributors": ["P05-04", "P13-07"],
+      "acceptance": "Fahrzeuge sind konfliktgeprüft reservierbar; Übergabe und Rückgabe dokumentieren Zeitpunkt, Beteiligte, Zustand und Kilometerstand am zugehörigen Fahrzeug.",
+      "positiveTest": "Fahrzeug reservieren, übernehmen und zurückgeben; Belegung sowie beide Protokolle mit Kilometerstand und Zustand prüfen.",
+      "negativeTest": "Eine überlappende Reservierung wird abgelehnt; eine Reservierung allein gilt nicht als bestätigte Übergabe.",
+      "security": "Übergaben nur Beteiligten und zuständigen Rollen zugänglich machen; bestätigte Protokolle nur nachvollziehbar korrigieren.",
+      "documentation": "Reservierungskonflikte, Protokollpflichten und Korrektur einer Übergabe erklären."
+    },
+    {
+      "lines": [1040],
+      "ownerPackage": "P13-09",
+      "contributors": ["P13-05", "P19-06"],
+      "acceptance": "GPS-Daten sind nur bei freigegebenem Zweck und aktivierter Fahrzeugortung im erlaubten Zeitraum sichtbar; Privatmodus und Aufbewahrungsgrenze werden durchgesetzt.",
+      "positiveTest": "Für ein freigegebenes Fahrzeug im zulässigen Betriebszeitraum einen Testpunkt liefern; berechtigte Ansicht und Löschung nach Fristablauf prüfen.",
+      "negativeTest": "Ein Testpunkt im Privatmodus wird nicht gespeichert; unberechtigte Rollen erhalten weder Live-Position noch Verlauf.",
+      "security": "Rechtsgrundlage und betriebliche Freigabe vor Aktivierung prüfen; Ortungsdaten minimieren und Zugriff sowie Konfigurationsänderungen auditieren.",
+      "documentation": "Zweck, Freigaben, Ortungszeitraum, Privatmodus und Löschfrist beschreiben."
+    },
+    {
+      "lines": [1041],
+      "ownerPackage": "P13-05",
+      "contributors": ["P02-08"],
+      "acceptance": "Versicherungs- und Leasingverträge sind am Fahrzeug mit Vertragsreferenz, Laufzeit und zugehörigen Nachweisen getrennt einsehbar.",
+      "positiveTest": "Je einen Versicherungs- und Leasingvertrag zu einem Fahrzeug hinterlegen und Laufzeit, Vertragsart und verknüpften Nachweis prüfen.",
+      "negativeTest": "Ein Vertragsende vor Vertragsbeginn wird abgelehnt; ein abgelaufener Vertrag erscheint nicht als aktiv.",
+      "security": "Vertragsdetails und Dokumente nur für berechtigte Fuhrpark- oder Finanzrollen freigeben.",
+      "documentation": "Vertragszuordnung, Laufzeitstatus und Berechtigungen für Vertragsnachweise erläutern."
+    }
+  ]
+}

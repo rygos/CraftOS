@@ -1,0 +1,114 @@
+{
+  "groups": [
+    {
+      "lines": [591, 597],
+      "ownerPackage": "P05-02",
+      "contributors": [],
+      "acceptance": "Betriebs- und Mitarbeiterkalender führen einzelne und wiederkehrende Termine mit eindeutigem Kalenderbezug und Zeitzone.",
+      "positiveTest": "Einen Betriebseintrag und eine wöchentliche Mitarbeiterserie anlegen; beide Kalender und die Serientermine über eine Zeitumstellung hinweg vergleichen.",
+      "negativeTest": "Eine ungültige Serienregel ablehnen; ein Benutzer ohne Kalenderrecht sieht keine privaten Termine.",
+      "security": "Lesen und Bearbeiten je Kalender autorisieren; private Termine in der Disposition gegebenenfalls nur als belegt zeigen.",
+      "documentation": "Kalenderarten, Wiederholungsregeln, Ausnahmen und Zeitzonen erläutern."
+    },
+    {
+      "lines": [592, 593],
+      "ownerPackage": "P05-03",
+      "contributors": ["P05-02", "P05-04"],
+      "acceptance": "Dieselbe Belegung ist in Tages-, Wochen- und Monatsansicht sichtbar und lässt sich auf der grafischen Plantafel per Drag-and-drop umplanen.",
+      "positiveTest": "Einen Termin auf der Plantafel verschieben und die gespeicherte neue Zeit in allen drei Ansichten prüfen.",
+      "negativeTest": "Eine gleichzeitige Umplanung auf Basis einer alten Version zurückweisen; die Plantafel zeigt danach den gültigen Stand.",
+      "security": "Änderungsrechte und Konflikte serverseitig prüfen; keine Clientposition als bestätigte Buchung behandeln.",
+      "documentation": "Ansichten, Interaktionen und Verhalten bei konkurrierender Umplanung beschreiben."
+    },
+    {
+      "lines": [594, 595, 600],
+      "ownerPackage": "P05-04",
+      "contributors": ["P05-02", "P05-03", "P13-01", "P13-05"],
+      "acceptance": "Die Planung belegt Teams, Fahrzeuge, Werkzeuge und weitere Ressourcen; sie zeigt freie und belegte Kapazität und erkennt sich überschneidende Buchungen.",
+      "positiveTest": "Einen Einsatz mit Team, Fahrzeug, Werkzeug und weiterer Ressource planen und die betroffenen Kapazitäten vor und nach Buchung vergleichen.",
+      "negativeTest": "Dasselbe Fahrzeug in zwei überlappenden Einsätzen buchen; Konflikt anzeigen und keine zweite Belegung festschreiben.",
+      "security": "Jede Ressourcenreferenz und Änderungsbefugnis prüfen; Konflikte auch bei parallelen Buchungen erkennen.",
+      "documentation": "Ressourcentypen, Kapazitätsberechnung, Konfliktregeln und Rückmeldung beschreiben."
+    },
+    {
+      "lines": [596],
+      "ownerPackage": "P05-08",
+      "contributors": ["P05-02", "P05-04", "P12-03"],
+      "acceptance": "Urlaub, Krankheit und Berufsschule werden als Nichtverfügbarkeit bei der Disposition berücksichtigt.",
+      "positiveTest": "Je eine Abwesenheit der drei Arten erfassen und prüfen, dass die zugehörigen Zeiten aus der disponierbaren Kapazität fallen.",
+      "negativeTest": "Während einer erfassten Abwesenheit nicht konfliktfrei zuteilen; vertrauliche Abwesenheitsdetails nicht an den Disponenten ausgeben.",
+      "security": "An die Disposition nur erforderliche Verfügbarkeitsdaten weitergeben; Gesundheitsdetails abschirmen.",
+      "documentation": "Abwesenheitsarten, Wirkung auf verfügbare Zeit und Sichtbarkeit erklären."
+    },
+    {
+      "lines": [598],
+      "ownerPackage": "P05-05",
+      "contributors": ["P05-01", "P12-04"],
+      "acceptance": "Ein Einsatz berücksichtigt die für seinen Zeitpunkt erforderlichen gültigen Qualifikationen.",
+      "positiveTest": "Für einen Einsatz mit Pflichtqualifikation eine am Einsatzdatum qualifizierte Person als verfügbar anzeigen und zuteilen.",
+      "negativeTest": "Eine fehlende oder bis zum Einsatz abgelaufene Qualifikation als Konflikt melden und die reguläre Zuteilung ablehnen.",
+      "security": "Nur erforderliche Qualifikationsmerkmale anzeigen; Zugriff auf Nachweise getrennt autorisieren.",
+      "documentation": "Pflichtqualifikationen, Stichtag und Konfliktanzeige beschreiben."
+    },
+    {
+      "lines": [599],
+      "ownerPackage": "P05-11",
+      "contributors": ["P05-02", "P05-04"],
+      "acceptance": "Die Routenplanung berechnet Fahrzeiten zwischen Einsatzorten und schlägt eine unter den hinterlegten Zeitfenstern günstigere Reihenfolge vor.",
+      "positiveTest": "Drei Testeinsätze mit bekannter Fahrzeitmatrix optimieren und Reihenfolge, Fahrzeiten sowie eingehaltene Zeitfenster prüfen.",
+      "negativeTest": "Bei nicht auflösbarer Adresse oder fehlender Providerantwort keine scheinbar verlässliche Fahrzeit oder neue Buchung erzeugen.",
+      "security": "Nur für die Berechnung erforderliche Adressdaten an freigegebene Dienste geben; keine Mitarbeiterortung voraussetzen.",
+      "documentation": "Optimierungsziel, Provider, Fahrzeitannahmen und Ausfallverhalten beschreiben."
+    },
+    {
+      "lines": [601],
+      "ownerPackage": "P05-10",
+      "contributors": ["P05-04", "P11-11"],
+      "acceptance": "Notdienst und Bereitschaft sind mit Zeitfenster, zuständiger Person oder Team und erkennbaren Lücken planbar.",
+      "positiveTest": "Einen Wochenenddienst mit Übergabe an das Folgeteam planen und die zuständige Besetzung für beide Zeitfenster abfragen.",
+      "negativeTest": "Bei einer unbesetzten Schicht keine Person als zuständig ausgeben und die Lücke anzeigen.",
+      "security": "Dienstpläne und Kontaktdaten nur der zuständigen Disposition und den berechtigten Beteiligten zeigen.",
+      "documentation": "Diensttypen, Übergaben, Lücken und Eskalationsbezug erläutern."
+    },
+    {
+      "lines": [602],
+      "ownerPackage": "P05-02",
+      "contributors": ["P14-05"],
+      "acceptance": "Bestätigung, Änderung oder Absage eines Kundentermins löst nach den Kanalregeln automatisch die passende Nachricht aus; der Versandstatus ist sichtbar.",
+      "positiveTest": "Einen Kundentermin bestätigen und verschieben; im Testkanal je eine Nachricht an den richtigen Empfänger mit der jeweils gültigen Zeit nachweisen.",
+      "negativeTest": "Bei deaktiviertem Kanal oder nicht zulässigem Empfänger keine Nachricht senden; dasselbe Terminereignis nicht doppelt versenden.",
+      "security": "Empfänger und Kanalberechtigung prüfen; interne Planungs- und Beschäftigtendaten vom Kundeninhalt trennen.",
+      "documentation": "Auslöser, Empfängerregeln, Vorlagen und Zustellfehler dokumentieren."
+    },
+    {
+      "lines": [603],
+      "ownerPackage": "P05-12",
+      "contributors": ["P05-02"],
+      "acceptance": "Outlook und Google Kalender tauschen über getrennt autorisierte Verbindungen die jeweils freigegebenen Termine aus; Synchronisationsstatus ist sichtbar.",
+      "positiveTest": "Je Anbieter einen erlaubten Termin über einen Testadapter abgleichen; Zeit, externe IDs und Status prüfen.",
+      "negativeTest": "Ein widerrufener Zugriff oder ein nicht freigegebener Kalender wird nicht weiter synchronisiert und meldet den Grund.",
+      "security": "Kleinsten notwendigen Zugriffsumfang wählen; Tokens geschützt und je Verbindung getrennt speichern.",
+      "documentation": "Provider, Synchronisationsrichtung, Feldfreigaben und Wiederverbindung festhalten."
+    },
+    {
+      "lines": [604, 605],
+      "ownerPackage": "P05-04",
+      "contributors": ["P05-03", "P05-05", "P05-11"],
+      "acceptance": "Automatische Terminvorschläge berücksichtigen verfügbare Ressourcen, Qualifikationen und bei wetterabhängigen Einsätzen die hinterlegten Wetterkriterien; sie buchen nicht selbstständig.",
+      "positiveTest": "Zwei freie Zeitfenster vorgeben, davon eines mit ungeeignetem Testwetter; nur das geeignete Fenster als passend vorschlagen.",
+      "negativeTest": "Bei fehlenden oder veralteten Wetterdaten den Wetterstatus als unbekannt kennzeichnen; keinen Termin ohne Bestätigung buchen.",
+      "security": "Nur berechtigte Ressourcen in Vorschläge aufnehmen und beim Bestätigen alle Bedingungen erneut prüfen.",
+      "documentation": "Vorschlagskriterien, Wetterquelle, Gültigkeit der Daten und manuelle Freigabe erläutern."
+    },
+    {
+      "lines": [607],
+      "ownerPackage": "P05-03",
+      "contributors": ["P01-02", "P05-04"],
+      "acceptance": "Berechtigte Disponenten planen mehrere Niederlassungen zentral; Herkunft und Ziel jeder Belegung bleiben erkennbar.",
+      "positiveTest": "Zwei erlaubte Niederlassungen in der Plantafel öffnen, filtern und eine zulässige gemeinsame Ressource verplanen.",
+      "negativeTest": "Eine nicht freigegebene Niederlassung weder in Belegungen noch in Kapazitätssummen sichtbar machen.",
+      "security": "Niederlassungs- und Gesellschaftsrechte auf Abfragen, Projektionen und Änderungen anwenden; Mandanten strikt trennen.",
+      "documentation": "Niederlassungsfilter, zentrale Rollen und Standortwechsel beschreiben."
+    }
+  ]
+}

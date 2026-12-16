@@ -18,5 +18,6 @@
 - P00-13: Strukturierte Host-Logs, optionaler lokaler OpenTelemetry-Export und separater Monitoring-Pod mit Prometheus und Grafana-Dashboard. Keine Produktionsfreigabe für die Monitoring-Images.
 - P00-14: Initiales Bedrohungsmodell mit Vertrauensgrenzen, priorisiertem Risikoregister sowie zugeordneten Kontrollen und Prüfkriterien ergänzt.
 - P00-15: Quellenbasiertes Compliance-Register mit Modulzuordnung, Stichtagen, Pflegeverfahren und Prüfpflichten gemäß § 9.4 ergänzt. Keine fachliche oder produktive Freigabe.
+- P00-16: Alle 779 Anforderungszeilen in M01–M37 mit Arbeitspaketen, Prüffällen und technischen Zuständigkeiten verknüpft. Schreibgeschützter JSON-Export und Projekttests prüfen Abdeckung und Nachweisreferenzen.
 
 Noch keine öffentliche oder produktive Version.

@@ -1,0 +1,84 @@
+{
+  "groups": [
+    {
+      "lines": [1013, 1014],
+      "ownerPackage": "P13-01",
+      "contributors": ["P13-04", "P06-08"],
+      "acceptance": "Werkzeuge und Maschinen sind mit eindeutiger Inventarkennung erfasst und über QR-Code oder Barcode dem richtigen Bestandseintrag zuzuordnen.",
+      "positiveTest": "Werkzeug und Maschine inventarisieren, Kennzeichen ausgeben und für beide Codearten prüfen, dass der Scan den richtigen Datensatz öffnet.",
+      "negativeTest": "Doppelte Kennungen werden abgelehnt; ein fremder oder unbekannter Code gibt keine Gerätedaten preis.",
+      "security": "Kennzeichen enthalten keine Personendaten; der Scan ersetzt die Prüfung der Datensatzrechte nicht.",
+      "documentation": "Inventarisierung, unterstützte Codearten und Verfahren für Ersatzetiketten beschreiben."
+    },
+    {
+      "lines": [1015, 1016, 1017],
+      "ownerPackage": "P13-02",
+      "contributors": ["P05-01", "P05-04", "P03-06", "P13-05"],
+      "acceptance": "Ein Werkzeug kann zeitlich reserviert, ausgegeben und zurückgenommen werden. Mitarbeiter, Fahrzeug und Baustelle können der Ausgabe zugeordnet und in ihrem Verlauf nachvollzogen werden.",
+      "positiveTest": "Gerät für einen Zeitraum reservieren, an einen Mitarbeiter mit Fahrzeug und Baustelle ausgeben, danach zurücknehmen und Belegung, Zuordnungen und erneute Verfügbarkeit prüfen.",
+      "negativeTest": "Eine kollidierende Reservierung oder zweite gleichzeitige Ausgabe wird abgelehnt; der laufende Vorgang bleibt unverändert.",
+      "security": "Ausgabe und Rücknahme erfordern Fachrecht und gültige Referenzen aus demselben Mandanten; Akteur und Zeitpunkt werden protokolliert.",
+      "documentation": "Reservierung, Geschäftsregeln für Überschneidungen, Zuordnung und Rücknahme erklären."
+    },
+    {
+      "lines": [1018],
+      "ownerPackage": "P13-02",
+      "contributors": [],
+      "acceptance": "Ein Verlust oder Schaden kann mit Zeitpunkt und Zustand am betroffenen Gerät gemeldet werden; gemeldete nicht einsatzfähige Geräte bleiben bis zur Freigabe gesperrt.",
+      "positiveTest": "Einen Verlust und einen ausgabesperrenden Schaden an zwei Geräten melden und Status, Verlauf und Ausgabesperre prüfen.",
+      "negativeTest": "Eine Rücknahme hebt die Schadenssperre nicht automatisch auf; eine unberechtigte Freigabe wird verweigert.",
+      "security": "Melde- und Freigaberecht trennen; Zuordnungsdaten des betroffenen Mitarbeiters nur Berechtigten anzeigen.",
+      "documentation": "Meldungsarten, Sperrstatus und Freigabe nach Wiederfund oder Reparatur erläutern."
+    },
+    {
+      "lines": [1019, 1021],
+      "ownerPackage": "P13-04",
+      "contributors": ["P13-14"],
+      "acceptance": "Maschinenwartungen und Messgerätekalibrierungen sind je Betriebsmittel terminierbar; letzte Durchführung, Nachweis und nächste Fälligkeit bleiben getrennt sichtbar.",
+      "positiveTest": "Maschinenwartung planen und eine fällige Kalibrierung mit Nachweis abschließen; beim Messgerät den alten und neuen Kalibrierstand sowie die Folgefrist prüfen.",
+      "negativeTest": "Eine bloße Terminbuchung oder nicht bestandene Kalibrierung setzt keinen gültigen Kalibrierstand.",
+      "security": "Kalibrierstand nur durch berechtigte Prüfer ändern; freigegebene Nachweise versioniert erhalten.",
+      "documentation": "Wartungsplan, Kalibrierstatus, Fristberechnung und Nachweiszuordnung erläutern."
+    },
+    {
+      "lines": [1020, 1023],
+      "ownerPackage": "P13-03",
+      "contributors": ["P13-14", "P14-05"],
+      "acceptance": "Elektrische Betriebsmittelprüfungen hinterlegen ein Ergebnis mit Nachweis und Folgefrist; vor Fristablauf erhält die zuständige Person eine Erinnerung.",
+      "positiveTest": "Prüfung mit Ergebnis und Folgefrist erfassen, die Testzeit auf den Vorlauf stellen und Nachweis sowie zugestellte Erinnerung prüfen.",
+      "negativeTest": "Eine nicht bestandene Prüfung setzt keinen gültigen Prüfstatus; eine durch Folgeprüfung ersetzte Frist löst keine alte Erinnerung aus.",
+      "security": "Prüfergebnis nur mit Prüfberechtigung freigeben; Erinnerungen ohne unnötige personenbezogene oder technische Details senden.",
+      "documentation": "Elektrische Prüfung, Ergebnisstatus, Nachweis und Erinnerungsregeln beschreiben."
+    },
+    {
+      "lines": [1022],
+      "ownerPackage": "P13-04",
+      "contributors": ["P13-02"],
+      "acceptance": "Mietgeräte sind von eigenen Geräten unterscheidbar und mit Vermieter, Mietzeitraum und Rückgabestatus erfasst; ihre Verfügbarkeit berücksichtigt das Mietende.",
+      "positiveTest": "Mietmaschine erfassen, während der Mietzeit ausgeben und zurücknehmen; Rückgabe an den Vermieter und die endende Verfügbarkeit prüfen.",
+      "negativeTest": "Eine Ausgabe mit geplanter Rückgabe nach Mietende wird ohne eingetragene Verlängerung abgelehnt.",
+      "security": "Mietkonditionen nur berechtigten Rollen anzeigen; Verlängerung und Rückgabe protokollieren.",
+      "documentation": "Mietstamm, Mietdauer, Verlängerung und Unterschied zwischen interner und externer Rückgabe erklären."
+    },
+    {
+      "lines": [1024],
+      "ownerPackage": "P13-02",
+      "contributors": ["P15-04"],
+      "acceptance": "Werkzeugkosten werden aus der dokumentierten Nutzung und dem zugehörigen Kostensatz dem Auftrag zugeordnet und sind in der Nachkalkulation nachvollziehbar.",
+      "positiveTest": "Eine beendete Gerätenutzung mit bekanntem Satz einem Auftrag zuordnen und Kostenbetrag samt Gerätenachweis in der Nachkalkulation prüfen.",
+      "negativeTest": "Eine Reservierung ohne Nutzung erzeugt keine Kosten; erneute Übernahme derselben Nutzung verdoppelt den Betrag nicht.",
+      "security": "Kostensätze und Nachkalkulation auf zuständige Rollen begrenzen; Berechnungsgrundlage aufbewahren.",
+      "documentation": "Umlagebasis, Satzgültigkeit und Korrektur einer Fehlzuordnung beschreiben."
+    },
+    {
+      "lines": [1025],
+      "ownerPackage": "P13-09",
+      "contributors": ["P13-01"],
+      "acceptance": "Aktivierte Bluetooth- und RFID-Adapter liefern eine Gerätekennung, die einem Werkzeug oder einer Maschine im Inventar zugeordnet werden kann.",
+      "positiveTest": "Je einen registrierten Bluetooth-Sender und RFID-Tag einlesen und die Zuordnung zum vorgesehenen Bestandseintrag prüfen.",
+      "negativeTest": "Unbekannte Tags und Ereignisse eines deaktivierten Adapters ändern keine Gerätezuordnung oder Ausgabe.",
+      "security": "Adapter und Kennungen mandantenbezogen registrieren; ein Funksignal allein darf keine Ausgabe autorisieren.",
+      "documentation": "Kopplung, Zuordnung, Deaktivierung und Behandlung unbekannter Kennungen erklären."
+    }
+  ]
+}

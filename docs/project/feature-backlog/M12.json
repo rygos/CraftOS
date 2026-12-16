@@ -1,0 +1,84 @@
+{
+  "groups": [
+    {
+      "lines": [668],
+      "ownerPackage": "P05-06",
+      "contributors": ["P05-07"],
+      "acceptance": "Arbeitszeit und Auftragszeit werden für dieselbe Person getrennt erfasst und ausgewertet; die Zuordnung zum Auftrag verdoppelt nicht die Arbeitszeit.",
+      "positiveTest": "Eine Arbeitsschicht mit einer kürzeren Auftragszeit erfassen und beide Summen samt Zuordnung vergleichen.",
+      "negativeTest": "Eine Zeitbuchung auf einen fremden Auftrag ablehnen und die vorhandene Arbeitszeit unverändert lassen.",
+      "security": "Person, Auftrag und Mandant serverseitig gegen die Erfassungsberechtigung prüfen.",
+      "documentation": "Arbeits- und Auftragszeit, Zuordnung und getrennte Summen erläutern."
+    },
+    {
+      "lines": [669, 672],
+      "ownerPackage": "P05-07",
+      "contributors": ["P03-06"],
+      "acceptance": "Projekt- und Tätigkeitszeiten werden mit Projekt und Tätigkeit erfasst und als abrechenbar oder nicht abrechenbar ausgewiesen.",
+      "positiveTest": "Zwei Tätigkeiten eines Projekts mit unterschiedlicher Abrechenbarkeit buchen; Gesamtzeit und abrechenbare Summe getrennt prüfen.",
+      "negativeTest": "Eine nicht zum Projekt gehörende Tätigkeit ablehnen; nicht abrechenbare Zeit nicht in die abrechenbare Summe einrechnen.",
+      "security": "Projektzugriff und Recht zur Änderung der Abrechenbarkeit getrennt prüfen.",
+      "documentation": "Projektbezug, Tätigkeitscodes und Abrechenbarkeitsregeln beschreiben."
+    },
+    {
+      "lines": [670, 671],
+      "ownerPackage": "P05-06",
+      "contributors": ["P05-01", "P05-09"],
+      "acceptance": "Fahrzeiten und Pausen bleiben unterscheidbar; Überstunden ergeben sich nachvollziehbar aus anrechenbaren Ist-Zeiten und dem gültigen Arbeitszeitmodell.",
+      "positiveTest": "Eine Schicht mit Fahrzeit und Pause einem gültigen Soll gegenüberstellen; Zeitarten, anrechenbare Stunden und Überstunden nachrechnen.",
+      "negativeTest": "Eine außerhalb der Schicht liegende Pause oder einen Tag ohne gültiges Modell als Fehler melden, statt falsche Überstunden zu berechnen.",
+      "security": "Änderungen an Arbeitszeitmodell und an Freigabestand nur berechtigt und nachvollziehbar zulassen.",
+      "documentation": "Zeitarten, Soll-/Ist-Vergleich, Rundung und Berechnungsstichtag erläutern."
+    },
+    {
+      "lines": [673, 674],
+      "ownerPackage": "P05-06",
+      "contributors": ["P06-03"],
+      "acceptance": "Mobile und stationäre Stempelungen, einschließlich registrierter NFC-Stempelkarten, erscheinen im selben Zeitkonto mit Quelle und Zeitpunkt.",
+      "positiveTest": "Mobil einstempeln und am stationären NFC-Terminal mit zugeordneter Karte ausstempeln; eine vollständige Schicht prüfen.",
+      "negativeTest": "Eine gesperrte oder unbekannte NFC-Karte erzeugt keine Stempelung; ein erneut gesendetes Ereignis wird nicht doppelt erfasst.",
+      "security": "Terminalanbindung authentifizieren und Kartenzuordnung sowie Sperrstatus serverseitig prüfen; keine Klartext-Kartenkennungen protokollieren.",
+      "documentation": "Erfassungskanäle, Einrichtung und Sperrung der Karte sowie Wiederholungsverhalten erläutern."
+    },
+    {
+      "lines": [675, 681],
+      "ownerPackage": "P05-06",
+      "contributors": ["P01-13", "P06-03"],
+      "acceptance": "Standortnachweise sind standardmäßig aus und bei berechtigter Aktivierung nur punktuell zur Zeitbuchung möglich; keine dauerhafte Standortüberwachung.",
+      "positiveTest": "Eine Zeitbuchung in der Standardeinstellung ohne Standort erfassen; nach Aktivierung einen einzelnen Standortnachweis zur konkreten Buchung prüfen.",
+      "negativeTest": "Bei deaktivierter Funktion, verweigerter Gerätefreigabe oder im Leerlauf keine Standortdaten erfassen oder übertragen.",
+      "security": "Zweck und Zugriff auf Nachweise begrenzen, Erfassung transparent anzeigen und Aufbewahrung beschränken.",
+      "documentation": "Standardzustand, Aktivierung, Zweck, Aufbewahrung und Verhalten ohne Nachweis erklären."
+    },
+    {
+      "lines": [676],
+      "ownerPackage": "P05-09",
+      "contributors": ["P01-10", "P05-06"],
+      "acceptance": "Zeitkorrekturen behalten Original, beantragte Änderung, Begründung und Freigabeentscheidung; nur genehmigte Änderungen wirken im Freigabestand.",
+      "positiveTest": "Ein falsches Zeitende korrigieren, genehmigen und Original, korrigierten Stand und Freigabehistorie prüfen.",
+      "negativeTest": "Eine unberechtigte Freigabe ablehnen; eine abgelehnte Korrektur verändert den freigegebenen Stand nicht.",
+      "security": "Korrektur- und Freigaberechte trennen; Historie gegen nachträgliche Änderung schützen.",
+      "documentation": "Korrekturantrag, Freigabeschritte und Sichtbarkeit der Historie beschreiben."
+    },
+    {
+      "lines": [677, 678],
+      "ownerPackage": "P05-06",
+      "contributors": ["P05-01", "P05-09"],
+      "acceptance": "Die Zeiterfassung erkennt unplausible Intervalle und warnt bei Verstößen gegen die anwendbaren Arbeits- und Ruhezeitvorgaben.",
+      "positiveTest": "Mit einem dokumentierten Regelprofil Überschreitung der Arbeitszeit und zu kurze Ruhezeit erfassen; für beide Fälle die passende Warnung prüfen.",
+      "negativeTest": "Ein unmögliches Intervall (Ende vor Start) zurückweisen; für einen regelkonformen Kontrolltag keine Warnung ausgeben.",
+      "security": "Plausibilität serverseitig prüfen und Änderungen am Regelprofil sowie Warnungsbearbeitung protokollieren.",
+      "documentation": "Prüfregeln, Gültigkeit, Warnungsbedeutung und Bearbeitung beschreiben."
+    },
+    {
+      "lines": [679],
+      "ownerPackage": "P05-09",
+      "contributors": ["P12-10", "P15-04"],
+      "acceptance": "Lohnbuchhaltung und Projektkalkulation erhalten denselben freigegebenen, unveränderlichen Zeitstand mit den jeweils erforderlichen Feldern und eindeutiger Referenz.",
+      "positiveTest": "Eine Periode freigeben, übergeben und Lohnstunden sowie Projekt-Iststunden mit der jeweiligen Zeitbasis abgleichen.",
+      "negativeTest": "Nicht freigegebene Zeiten nicht übernehmen; die erneute Zustellung desselben Standes erhöht keine Summen.",
+      "security": "Empfängerspezifische Daten minimieren und getrennt berechtigen; Freigabestand und Übergaben nachvollziehbar halten.",
+      "documentation": "Stichtag, Schnittstellenfelder, Korrektur, Versionsbezug und Wiederholung dokumentieren."
+    }
+  ]
+}
