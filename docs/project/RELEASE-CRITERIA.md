@@ -12,3 +12,5 @@ Maßgeblich sind [Originalauftrag](../requirements/MASTER-PROMPT.md) §§ 8–14
 | Betriebsübergabe | Installations- und Benutzerdokumentation, Pilotbelege, Fehlerbehebungen, autorisierte Produktivfreigabe und versionierte Release-Artefakte mit Prüfsummen | P19-17–P19-22, § 14.2 |
 
 Die Definition of Done gilt je Arbeitspaket. `TECHNICALLY_COMPLETE` ist kein Synonym für produktiv freigegeben. Ein erfolgreicher Build ersetzt weder fachliche Abnahmen noch Mandanten-, Sicherheits-, Restore- oder Geräteprüfungen. Nicht ausgeführte Prüfungen werden explizit mit Grund ausgewiesen.
+
+Vor Freigabe den betroffenen Funktions- und Vertriebsumfang gegen das [Compliance-Register](../compliance/REGISTER.md) prüfen. Anwendbarkeit, aktuelle Quellenstände, fachliche Prüfungen und gegebenenfalls externe Freigaben nachvollziehbar belegen. Ein Registereintrag oder eine technische Teilprüfung ersetzt keinen dieser Nachweise.

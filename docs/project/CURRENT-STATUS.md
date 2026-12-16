@@ -1,6 +1,6 @@
 # Aktueller Projektstatus
 
-Stand: 2026-12-16 · Phase P00 · Arbeitsbranch `docs/p00-14-bedrohungsmodell`
+Stand: 2026-12-16 · Phase P00 · Arbeitsbranch `docs/p00-15-compliance-register`
 
 | Paket | Status | Nachweis bzw. Voraussetzung |
 | --- | --- | --- |
@@ -17,14 +17,16 @@ Stand: 2026-12-16 · Phase P00 · Arbeitsbranch `docs/p00-14-bedrohungsmodell`
 | P00-11 | TECHNICALLY_COMPLETE | [Testinfrastruktur](../testing/TEST-INFRASTRUCTURE.md) lokal und gehostet geprüft; über [Sammel-PR #21](https://github.com/rygos/CraftOS/pull/21) in `main` integriert. |
 | P00-12 | TECHNICALLY_COMPLETE | [Designsystem für React und Flutter](../architecture/DESIGN-SYSTEM.md), [lokale Prüfung](../testing/P00-12-ACCEPTANCE.md) und [grüne GitHub-CI](https://github.com/rygos/CraftOS/actions/runs/49772752067). [PR #22](https://github.com/rygos/CraftOS/pull/22) ist in `main` integriert. |
 | P00-13 | TECHNICALLY_COMPLETE | [PR #23](https://github.com/rygos/CraftOS/pull/23) in `main`; [CI grün](https://github.com/rygos/CraftOS/actions/runs/49790375607). [Monitoring-Prüfprotokoll](../testing/P00-13-ACCEPTANCE.md); keine Produktionsfreigabe. |
-| P00-14 | TESTING | [Bedrohungsmodell](../security/THREAT-MODEL.md), Risikoregister und [lokales Prüfprotokoll](../testing/P00-14-ACCEPTANCE.md). Keine fachliche oder produktive Sicherheitsabnahme. |
-| P00-15–P00-18 | PLANNED | Fortsetzung gemäß [Backlog](BACKLOG.md). |
+| P00-14 | TECHNICALLY_COMPLETE | [PR #24](https://github.com/rygos/CraftOS/pull/24) mit [grüner CI](https://github.com/rygos/CraftOS/actions/runs/49798751819), Integration offen (Review/BL-002). [Prüfprotokoll](../testing/P00-14-ACCEPTANCE.md); keine fachliche oder produktive Sicherheitsabnahme. |
+| P00-15 | TESTING | [Compliance-Register](../compliance/REGISTER.md) mit [lokalem Prüfprotokoll](../testing/P00-15-ACCEPTANCE.md). Baut auf P00-14 auf; Fachprüfungen und Integration offen. |
+| P00-16–P00-18 | PLANNED | Fortsetzung gemäß [Backlog](BACKLOG.md). |
 | P01–P19 | PLANNED | P00-Abnahme und jeweilige Vorgängerphasen erforderlich. |
 
 ## Nächste freigegebene Arbeiten
 
-1. P00-14: Modell und Zuständigkeiten reviewen; bei neuen Datenflüssen nachführen.
-2. P00-15: Compliance-Register ausarbeiten. Monitoring-Image-Befunde vor jeder Produktionsfreigabe abarbeiten.
+1. P00-14 unabhängig reviewen und Integration klären. P00-15 anschließend auf dem integrierten Stand prüfen.
+2. Prüfrollen je Compliance-Bereich besetzen; fachliche Nachweise bei den Folgepaketen führen. Monitoring-Image-Befunde vor jeder Produktionsfreigabe abarbeiten.
+3. P00-16 nach P00-15 fortsetzen. Die Zuordnung der Original-Feature-IDs bleibt von BL-001 abhängig.
 
 Ein grüner GitHub-Lauf ersetzt weder Review noch serverseitigen Branchschutz (BL-002). Manuelle Screenreader- und Geräteabnahmen sind separat durchzuführen.
 

@@ -17,5 +17,6 @@
 - P00-12: Gemeinsame Designregeln und wiederverwendbare Statusbausteine in React und Flutter eingeführt. Tastaturbedienung, schmale Ansicht, Statussemantik und automatisierte Kontrastprüfung abgesichert.
 - P00-13: Strukturierte Host-Logs, optionaler lokaler OpenTelemetry-Export und separater Monitoring-Pod mit Prometheus und Grafana-Dashboard. Keine Produktionsfreigabe für die Monitoring-Images.
 - P00-14: Initiales Bedrohungsmodell mit Vertrauensgrenzen, priorisiertem Risikoregister sowie zugeordneten Kontrollen und Prüfkriterien ergänzt.
+- P00-15: Quellenbasiertes Compliance-Register mit Modulzuordnung, Stichtagen, Pflegeverfahren und Prüfpflichten gemäß § 9.4 ergänzt. Keine fachliche oder produktive Freigabe.
 
 Noch keine öffentliche oder produktive Version.

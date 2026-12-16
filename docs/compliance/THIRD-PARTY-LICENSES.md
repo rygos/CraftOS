@@ -36,7 +36,7 @@ Stand: 2026-12-15 · Technische und quellengestützte Vorprüfung. Die Einstufun
 
 1. [P00-10](../operations/CI.md) erzeugt eine SBOM aus dem tatsächlichen Backend-OCI-Image und seinen OS-Layern, eigene SBOMs für die Entwicklungsimages sowie Eingabe-SBOMs für die Clients. Der vollständige Abgleich der Web-/Flutter-Auslieferungsdateien, nativen Zielpakete, Codegeneratoren, transitiven Hinweise und fremden Assets bleibt Prüftor vor Verteilung. Lockfiles der [Proben](../../tools/probes/p00-03/README.md) sind keine Produkt-SBOM.
 2. Für MIT/BSD/PostgreSQL erforderliche Notices mitführen; für Apache-2.0 zusätzlich mitgelieferte NOTICE-Dateien und Änderungsvermerke prüfen. Unbekannte, widersprüchliche, nur nichtkommerziell nutzbare oder reziproke Lizenzen nicht stillschweigend freigeben. Grafana-Verteilung vor einer produktiven Paketierung klären.
-3. P00-15 pflegt die Compliance-Nachweise. Für Windows-/Mac-Betrieb, App-Stores, Pay-APIs, Hersteller-Assets, technische Normen und Anbieter-Support gelten eigene Rechte und Kostenfreigaben. Es wurden keine Verträge, Abonnements oder proprietären Produktlizenzen erworben.
+3. Das [Compliance-Register](REGISTER.md) verknüpft einschlägige Prüfungen mit den Modulen. Für Windows-/Mac-Betrieb, App-Stores, Pay-APIs, Hersteller-Assets, technische Normen und Anbieter-Support gelten eigene Rechte und Kostenfreigaben. Es wurden keine Verträge, Abonnements oder proprietären Produktlizenzen erworben.
 
 ## Sources
 
