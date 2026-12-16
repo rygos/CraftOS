@@ -32,6 +32,8 @@ public sealed class TenancyDbContext(DbContextOptions<TenancyDbContext> options)
         {
             table.ToTable("membership");
             table.HasKey(x => new { x.TenantId, x.UserId }).HasName("pk_membership");
+            table.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("pg_catalog.uuidv7()");
+            table.HasIndex(x => x.Id).IsUnique().HasDatabaseName("uq_membership_id");
             table.Property(x => x.TenantId).HasColumnName("tenant_id");
             table.Property(x => x.UserId).HasColumnName("user_id");
             table.HasIndex(x => x.UserId).HasDatabaseName("ix_membership_user");
@@ -66,7 +68,10 @@ public sealed class TenancyDbContext(DbContextOptions<TenancyDbContext> options)
 }
 
 internal sealed record Tenant(Guid Id, string Name, long Revision, Guid CreatorId, Guid RequestId);
-internal sealed record Membership(Guid TenantId, Guid UserId);
+internal sealed record Membership(Guid TenantId, Guid UserId)
+{
+    public Guid Id { get; init; }
+}
 internal sealed record Change(Guid TenantId, long Revision, Guid ActorId, string Action, Guid? SubjectId,
     DateTime OccurredAt, Guid? CompanyId);
 internal sealed record Activation(Guid TenantId, Guid EventId, string Envelope);

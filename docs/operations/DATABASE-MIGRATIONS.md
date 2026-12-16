@@ -32,6 +32,8 @@ P01-03 ergänzt `20261216230257_OrganizationUnits` im Tenancy-Journal. Die Tabel
 
 P01-04 legt mit `20261216231632_InitialIdentity` ein eigenes Journal sowie die Tabellen `identity.account` und `identity.account_audit` an. Zuerst über [Bootstrap und Migrator](LOCAL-BACKEND.md) die neue Owner-Rolle, das Schema und die Rechte einrichten. Für den Wechsel die bisherigen Webprozesse beenden, denn diese berücksichtigen keine Kontosperren. Bei Fehlern den Zugang geschlossen halten, die Ursache klären und die Migration wiederholen. Eine Rückkehr zum vorherigen Host würde Kontosperren ignorieren. Vor einer Wiederherstellung Kontostand und seitdem erfasste Sperren abgleichen. [Upgrade-Prüfung](../testing/P01-04-ACCEPTANCE.md).
 
+P01-05 ergänzt über `20261216233239_MembershipBinding` im Tenancy-Journal eine dauerhafte Kennung je bestehender Mitgliedschaft und über `20261216233236_LoginAccess` in Identity Zugangsdaten, Sitzungen, API-Zugänge und deren Audit. Vor dem Wechsel sichern, den Webhost stoppen, Rollen erneut bereitstellen, beide Journalstände und Readiness prüfen. Der Altbestand erhält weder Passwörter noch Freigaben. Bei Teilfehlern geschlossen halten und nach Korrektur den Migrator wiederholen. Keine Rückmigration mit laufenden Sitzungen. Bei Wiederherstellung vor Wiederöffnung seit der Sicherung erfasste Sperren abgleichen, offene Codes und Zugänge widerrufen. [Upgrade-Prüfung](../testing/P01-05-ACCEPTANCE.md).
+
 ## Quellen
 
 [1] PostgreSQL 18: [CREATE INDEX – Building Indexes Concurrently](https://www.postgresql.org/docs/18/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY).

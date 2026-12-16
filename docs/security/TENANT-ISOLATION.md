@@ -4,9 +4,11 @@ P01-01 · [Zielbild](../architecture/TENANCY.md) · [ADR-0005](../adr/0005-postg
 
 ## Identität und Rechte
 
-Der [Hostadapter](../../src/Host/Web/LocalTenantAccess.cs) stellt `ITenantActor` je HTTP-Anfrage bereit. Nur `Development`, explizit konfiguriertes Manifest und Loopback sind gemeinsam zulässig. Zwei zufällige Testzugänge sind jeweils eine Stunde gültig. Der Host liest bei jeder Anfrage das private Manifest mit IDs, Ablauf, Plattformberechtigung und SHA-256-Prüfwerten. Kein Standardkonto, kein Login über Nutzer-ID, kein Fallback bei fehlender Konfiguration. Das lokale Modell ist für einen vertrauenswürdigen Entwicklungsrechner ohne öffentliche Weiterleitung bestimmt: derselbe Unix-Benutzer kontrolliert beide Konten und die Datenbank. Es ersetzt keine sichere Identitätsverwaltung für Dritte.
+Der [Hostadapter](../../src/Host/Web/LocalTenantAccess.cs) stellt `ITenantActor` je HTTP-Anfrage bereit. Für den gesonderten Testzugang sind `Development`, explizit konfiguriertes Manifest und Loopback gemeinsam erforderlich. Zwei zufällige Testzugänge sind jeweils eine Stunde gültig. Der Host liest bei jeder Anfrage das private Manifest mit IDs, Ablauf, Plattformberechtigung und SHA-256-Prüfwerten. Kein Standardkonto, kein Login über Nutzer-ID, kein Fallback bei fehlender Konfiguration. Das lokale Modell ist für einen vertrauenswürdigen Entwicklungsrechner ohne öffentliche Weiterleitung bestimmt: derselbe Unix-Benutzer kontrolliert beide Konten und die Datenbank. Es ersetzt keine sichere Identitätsverwaltung für Dritte.
 
 Seit P01-04 prüft der Host zusätzlich den [Plattformstatus](../architecture/IDENTITY.md). Eine Kontosperre verhindert auch bei fortbestehenden Mitgliedschaften die nächste geschützte Anfrage. Die Benutzerverwaltung erhält keinen fachlichen Zugang zu Mandanten durch das Plattformrecht.
+
+Bei [persönlichen Sitzungen und API-Zugängen](../api/ACCESS-V1.md) prüft Identity die gespeicherte Freigabe und das Konto neu. Der HTTP-Adapter begrenzt den API-Zugang auf die markierte Einzelroute und die freigegebene Mandanten-ID. Tenancy vergleicht unter der Mandantensperre zusätzlich die Kennung der aktuellen Mitgliedschaft. Beim Wiedereintritt entsteht eine neue Kennung. Der Zugriff auf Mitgliederlisten bleibt gesperrt.
 
 | Aktion | Ohne Zugang | Konto ohne Zugehörigkeit | Mitglied | Anlegendes Mitglied |
 | --- | --- | --- | --- | --- |
@@ -33,4 +35,4 @@ Die [Organisations-API](../api/ORGANIZATION-V1.md) prüft nach derselben Zeilens
 
 ## Ausstehende Nachweise
 
-Keine Freigabe für echte Betriebsdaten. Produktionsidentitäten, Sitzungswiderruf, Rollen, Datensatz-/Feldrechte und übergreifendes Audit einschließlich abgewiesener Aktionen sind getrennte Arbeitspakete. Auch Retention, Rechte bei Hintergrundarbeit, Cache, Suche, Export, Dateiablage, Benachrichtigungen, Echtzeitkommunikation, Plugins und KI müssen bei ihrer Einführung separat geprüft werden. Keine Zusage einer Ereigniszustellung oder Lizenzvergabe. P01-15 prüft die kombinierte Isolation; Wiederherstellung und Produktivbetrieb brauchen eigene Nachweise.
+Keine Freigabe für echte Betriebsdaten. Produktionsidentitäten, Rollen, Datensatz-/Feldrechte und übergreifendes Audit einschließlich abgewiesener Aktionen sind getrennte Arbeitspakete. Auch Retention, Rechte bei Hintergrundarbeit, Cache, Suche, Export, Dateiablage, Benachrichtigungen, Echtzeitkommunikation, Plugins und KI müssen bei ihrer Einführung separat geprüft werden. Keine Zusage einer Ereigniszustellung oder Lizenzvergabe. P01-15 prüft die kombinierte Isolation; Wiederherstellung und Produktivbetrieb brauchen eigene Nachweise.

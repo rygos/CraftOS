@@ -6,15 +6,29 @@ namespace CraftOS.Identity;
 
 internal static class AccountScope
 {
-    internal static async Task<T> Run<T>(this IdentityDbContext db, Guid actorId, bool manage,
+    internal static Task<T> Run<T>(this IdentityDbContext db, Guid actorId, bool manage,
+        Func<Task<T>> execute, CancellationToken ct) =>
+        Transaction(db, actorId, manage, "", execute, ct);
+
+    internal static Task<T> Lookup<T>(this IdentityDbContext db, string lookup, Func<Task<T>> execute, CancellationToken ct) =>
+        Transaction(db, null, false, lookup, execute, ct);
+
+    internal static Task SelectActor(this IdentityDbContext db, Guid id, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"""
+            SELECT pg_catalog.set_config('craftos.actor_id', {id.ToString()}, true),
+                   pg_catalog.set_config('craftos.login_lookup', '', true)
+            """, ct);
+
+    private static async Task<T> Transaction<T>(IdentityDbContext db, Guid? actorId, bool manage, string lookup,
         Func<Task<T>> execute, CancellationToken ct)
     {
-        if (actorId == Guid.Empty) throw new AccountException(AccountError.Forbidden);
+        if (actorId == Guid.Empty || actorId is null && (manage || lookup.Length == 0)) throw new AccountException(AccountError.Forbidden);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         try
         {
             await db.Database.ExecuteSqlAsync($"""
-                SELECT pg_catalog.set_config('craftos.actor_id', {actorId.ToString()}, true),
+                SELECT pg_catalog.set_config('craftos.actor_id', {actorId?.ToString() ?? string.Empty}, true),
+                       pg_catalog.set_config('craftos.login_lookup', {lookup}, true),
                        pg_catalog.set_config('craftos.user_admin', {(manage ? "yes" : "no")}, true),
                        pg_catalog.set_config('craftos.account_lookup_id', '', true)
                 """, ct);

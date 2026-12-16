@@ -4,7 +4,7 @@ public sealed record UserView(Guid Id, string Handle, string DisplayName, bool E
 public sealed record MyProfile(UserView Account, string Theme, string Density, bool CanManageUsers);
 public sealed record UserPage(UserView[] Accounts, bool HasMore);
 
-public enum AccountError { Invalid, NotFound, Forbidden, Conflict }
+public enum AccountError { Unauthorized, Invalid, NotFound, Forbidden, Conflict }
 public sealed class AccountException(AccountError error) : Exception
 {
     public AccountError Error { get; } = error;

@@ -1,0 +1,28 @@
+# Konto aktivieren und Geräte verwalten
+
+Diese Schritte gelten für die lokale Testumgebung und synthetische Daten. [Benutzerverwaltung](BENUTZER.md) · [API-Vertrag](../api/ACCESS-V1.md)
+
+## Erstmalige Anmeldung
+
+1. Die Plattformverwaltung legt unter „Mein Profil“ und „Benutzerverwaltung“ ein Konto an. Über „Aktivierungscode“ stellt sie einen Code für dieses Konto aus. Jeder neue Code ersetzt den vorherigen. Der Code ist 15 Minuten gültig.
+2. Geben Sie ihn ausschließlich über einen vertraulichen Weg an die vorgesehene Person weiter und schließen Sie die Anzeige. Der Code kann nicht erneut angezeigt werden.
+3. Die Person öffnet „Konto aktivieren“, trägt den Code ein, wählt ein eigenes Passwort mit 15 bis 256 Zeichen und nennt das Gerät beispielsweise „Bürorechner“. Dann „Aktivieren und anmelden“ wählen.
+4. Zum erneuten Anmelden „Benutzername“, „Passwort“ und „Gerätename“ ausfüllen. Verwenden Sie für verschiedene Geräte unterschiedliche, leicht erkennbare Namen.
+
+Die Anlage und Aktivierung eines Kontos vergibt keine [Mitgliedschaft](MANDANTEN.md). Eine bereits erfolgte Aktivierung kann mit der Funktion für den Erstzugang nicht überschrieben werden. Die beiden lokalen Entwicklungskonten verwenden weiter den gesonderten Testzugang.
+
+## Sitzungen und Geräteverlust
+
+Unter „Geräte und Sitzungen“ zeigt „Sitzungen anzeigen“ die aktiven Zugänge des eigenen Kontos. Die aktuelle Sitzung trägt den Hinweis „Dieses Gerät“. Der Gerätename ist die bei der Anmeldung festgelegte Beschreibung.
+
+- Eine Sitzung gilt 30 Minuten. Über „Sitzung verlängern“ erneuern Sie sie vor Ablauf um bis zu 30 Minuten ab jetzt. Spätestens zwölf Stunden nach der Anmeldung ist ein neuer Login nötig.
+- „Abmelden“ auf einem anderen Gerät beendet nur dessen Sitzung. „Abmelden“ beim eigenen Zugang beendet die aktuelle Sitzung. Schließen des Tabs allein entfernt lediglich den lokalen Zugriff. Bei fehlender Bestätigung prüfen Sie die Liste von einem anderen Gerät.
+- Bei Geräteverlust melden Sie sich auf einem anderen Gerät an, widerrufen alle betroffenen Sitzungen und prüfen auch die API-Zugänge. Bereits gelesene Daten verschwinden nicht aus fremden Kopien. Falls das Passwort offengelegt wurde, lassen Sie das Konto durch die Plattformverwaltung sperren. Die Sperre beendet alle Sitzungen und API-Zugänge. Diese bleiben auch nach einer erneuten Freigabe widerrufen.
+
+## Lesezugang für eine Schnittstelle
+
+Wählen Sie den Mandanten und „API-Zugänge“. Geben Sie eine Bezeichnung und eine Gültigkeit von 1 bis 720 Stunden an. „Token ausstellen“ zeigt das Geheimnis genau einmal. Speichern Sie es ausschließlich im vorgesehenen geschützten Speicher der angebundenen Anwendung. Schließen Sie die Anzeige anschließend.
+
+Der Zugang darf den Namen, die Kennung und den Stand dieses Mandanten lesen. Er darf weder Mitglieder noch Gesellschaften auflisten und keine Änderungen durchführen. Er ist unabhängig von der Sitzung, in der er erstellt wurde.
+
+„Rotieren“ ersetzt den Wert sofort bei unverändertem Ablauf. Hinterlegen Sie den neuen Wert direkt bei der vorgesehenen Schnittstelle. „Widerrufen“ beendet den Zugang. Wird die zugehörige Mitgliedschaft beendet, kann der Zugang auch bei einem späteren Wiedereintritt keine Daten mehr abrufen.

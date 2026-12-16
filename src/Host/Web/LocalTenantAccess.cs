@@ -10,13 +10,18 @@ using Npgsql;
 
 namespace CraftOS.Host;
 
-// Development-only identity adapter. The normal host has no bootstrap identity.
-internal sealed class LocalTenantActor(IAccountRegistry registry) : ITenantActor, IUserActor
+// One verified principal per request. Local manifests are restricted to Development loopback.
+internal sealed class RequestActor(IAccountRegistry registry, ISignIn login) : ITenantActor, ILoginActor
 {
     private sealed record Entry(Guid Id, string Digest, DateTimeOffset Expires, bool CanManageUsers);
     private Entry[] accounts = [];
     public Guid UserId { get; private set; }
-    public bool CanCreate => UserId != Guid.Empty;
+    public bool CanCreate => UserId != Guid.Empty && Kind != AccessKind.ApiToken;
+    public Guid? TokenMembershipId { get; private set; }
+    public AccessKind Kind { get; private set; }
+    public Guid AccessId { get; private set; }
+    public string? AccessDigest { get; private set; }
+    public Guid? TokenTenantId { get; private set; }
     public bool CanManageUsers { get; private set; }
 
     public Task<bool> IsKnownAccount(Guid id, CancellationToken ct)
@@ -28,9 +33,22 @@ internal sealed class LocalTenantActor(IAccountRegistry registry) : ITenantActor
 
     public async Task<bool> Authenticate(HttpContext context, string? path)
     {
+        var header = context.Request.Headers.Authorization.ToString();
+        if (header.Length == 74 && header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            var principal = await login.Authenticate(header[7..], context.RequestAborted);
+            if (principal is null) return false;
+            UserId = principal.UserId;
+            CanManageUsers = principal.CanManageUsers;
+            Kind = principal.Kind;
+            AccessId = principal.AccessId;
+            AccessDigest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(header[7..])));
+            TokenTenantId = principal.TenantId;
+            TokenMembershipId = principal.MembershipId;
+            return true;
+        }
         if (string.IsNullOrWhiteSpace(path) || context.Connection.RemoteIpAddress is not { } address || !IPAddress.IsLoopback(address))
             return false;
-        var header = context.Request.Headers.Authorization.ToString();
         if (header.Length != 71 || !header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return false;
         var digest = SHA256.HashData(Encoding.UTF8.GetBytes(header[7..]));
         try
@@ -64,19 +82,38 @@ internal static class LocalTenantAccess
         var path = app.Environment.IsDevelopment() ? app.Configuration["CRAFTOS_DEV_ACCOUNTS"] : null;
         app.Use(async (context, next) =>
         {
-            if (context.GetEndpoint()?.Metadata.GetMetadata<AccountAccess>() is null)
+            var endpoint = context.GetEndpoint();
+            var publicLogin = endpoint?.Metadata.GetMetadata<PublicSignIn>() is not null;
+            if (!publicLogin && endpoint?.Metadata.GetMetadata<AccountAccess>() is null)
             {
                 await next(context);
                 return;
             }
             context.Response.Headers.CacheControl = "no-store";
-            var actor = context.RequestServices.GetRequiredService<LocalTenantActor>();
+            var local = app.Environment.IsDevelopment() && context.Connection.RemoteIpAddress is { } address
+                && IPAddress.IsLoopback(address);
+            if ((!context.Request.IsHttps && !local) ||
+                string.Equals(context.Request.Headers["Sec-Fetch-Site"], "cross-site", StringComparison.OrdinalIgnoreCase))
+            {
+                context.Response.StatusCode = !context.Request.IsHttps && !local ? 401 : 403;
+                return;
+            }
+            var actor = context.RequestServices.GetRequiredService<RequestActor>();
             try
             {
-                if (!await actor.Authenticate(context, path))
+                if (!publicLogin && !await actor.Authenticate(context, path))
                 {
                     context.Response.Headers.WWWAuthenticate = "Bearer";
                     context.Response.StatusCode = 401;
+                    return;
+                }
+                if (actor.Kind == AccessKind.ApiToken &&
+                    (endpoint?.Metadata.GetMetadata<TenantTokenRead>() is null ||
+                     !HttpMethods.IsGet(context.Request.Method) ||
+                     !Guid.TryParse(context.Request.RouteValues["id"]?.ToString(), out var id) ||
+                     actor.TokenTenantId != id || actor.TokenMembershipId is null))
+                {
+                    context.Response.StatusCode = 403;
                     return;
                 }
                 await next(context);
@@ -85,6 +122,7 @@ internal static class LocalTenantAccess
             {
                 context.Response.StatusCode = e.Error switch
                 {
+                    AccountError.Unauthorized => 401,
                     AccountError.Invalid => 400, AccountError.NotFound => 404, AccountError.Conflict => 409,
                     _ => 403
                 };

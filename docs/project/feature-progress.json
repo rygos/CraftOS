@@ -73,6 +73,67 @@
         }
       ]
     },
+    "REQ-M33-L1307": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Identity/Infrastructure/SignInService.cs",
+        "src/Modules/Identity/Infrastructure/SessionService.cs",
+        "src/Api/SessionEndpoints.cs",
+        "apps/web/src/AccessPanels.tsx",
+        "apps/web/src/SignInPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-05-ACCEPTANCE.md",
+          "result": "Geräte und Sitzungen",
+          "limits": "Zwei lokale Browserprofile. Gerätemerkmal ist die Sitzungsbezeichnung, keine Hardwarebindung."
+        }
+      ]
+    },
+    "REQ-M33-L1308": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Identity/Infrastructure/SessionService.cs",
+        "src/Api/SessionEndpoints.cs",
+        "apps/web/src/AccessPanels.tsx",
+        "src/Modules/Identity/Infrastructure/UserService.cs",
+        "src/Host/Web/LocalTenantAccess.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-05-ACCEPTANCE.md",
+          "result": "Geräte und Sitzungen",
+          "limits": "Geschützte HTTP-Anfragen und Erneuerung. Für spätere Echtzeitkanäle ist ein weiterer Nachweis nötig."
+        },
+        {
+          "path": "docs/testing/P01-05-ACCEPTANCE.md",
+          "result": "Ablauf und Sperre",
+          "limits": "Lokale Datenbank mit synthetischen Konten."
+        }
+      ]
+    },
+    "REQ-M33-L1312": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Identity/Infrastructure/SessionService.cs",
+        "src/Api/SessionEndpoints.cs",
+        "apps/web/src/AccessPanels.tsx",
+        "src/Host/Web/LocalTenantAccess.cs",
+        "src/Modules/Tenancy/Infrastructure/TenantService.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-05-ACCEPTANCE.md",
+          "result": "API-Zugänge",
+          "limits": "Nur tenant:read für den Einzelabruf ohne Mitglieder."
+        },
+        {
+          "path": "docs/testing/P01-05-ACCEPTANCE.md",
+          "result": "Betriebsdaten",
+          "limits": "Lokales Hostprotokoll des HTTP-Tests."
+        }
+      ]
+    },
     "REQ-M35-L1347": {
       "status": "IN_PROGRESS",
       "implementations": [
@@ -126,7 +187,7 @@
       ]
     },
     "REQ-M35-L1360": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Identity/Infrastructure/UserService.cs",
         "src/Api/UserEndpoints.cs",
@@ -143,7 +204,7 @@
       ]
     },
     "REQ-M35-L1361": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Identity/Infrastructure/UserService.cs",
         "src/Api/UserEndpoints.cs",

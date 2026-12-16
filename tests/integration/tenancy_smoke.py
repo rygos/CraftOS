@@ -11,9 +11,11 @@ from uuid import uuid4
 def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
     opener = build_opener(ProxyHandler({}))
 
-    def call(account, path='', *, collection='tenants', method='GET', body=None, expected=200):
+    def call(account, path='', *, collection='tenants', access=None, method='GET', body=None, expected=200):
         headers = {'Content-Type': 'application/json'}
-        if account:
+        if access:
+            headers['Authorization'] = 'Bearer ' + access
+        elif account:
             headers['Authorization'] = 'Bearer ' + (directory / account).read_text().strip()
         req = Request(base + '/api/v1/' + collection + path, headers=headers, method=method,
                       data=json.dumps(body).encode() if body is not None else None)
@@ -139,3 +141,5 @@ def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
     verify_units(call, sql, require)
     from identity_smoke import verify_users
     verify_users(call, sql, require)
+    from access_smoke import verify_access
+    return verify_access(call, sql, require)

@@ -2,7 +2,7 @@
 
 [P01-04](../project/BACKLOG.md#p01-04) · [HTTP-Adapter](../../src/Api/UserEndpoints.cs) · [Vertrag](../../src/Modules/Identity/Contracts/Users.cs)
 
-Die Basis ist `/api/v1/users`. Es gilt der bisherige [lokale Zugang](TENANCY-V1.md) mit einem eigenen Prüfpfad für das Plattformrecht. Antworten sind nicht zu speichern. Die API arbeitet ohne ausgewählten Mandanten. UUIDs in Anfragen sind Zielkennungen und gewähren keine Rechte.
+Die Basis ist `/api/v1/users`. Es gilt eine [persönliche Sitzung](ACCESS-V1.md) oder der [lokale Testzugang](TENANCY-V1.md) mit einem eigenen Prüfpfad für das Plattformrecht. Antworten sind nicht zu speichern. Die API arbeitet ohne ausgewählten Mandanten. UUIDs in Anfragen sind Zielkennungen und gewähren keine Rechte.
 
 | Methode und Pfad relativ zur Basis | Eingabe und Ergebnis |
 | --- | --- |

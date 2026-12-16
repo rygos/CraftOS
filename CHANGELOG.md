@@ -26,5 +26,6 @@
 - P01-02: Gruppen, Gesellschaften und Niederlassungen verwalten. Rechtsdaten und Niederlassungen benötigen eine eigene Gesellschaftsfreigabe.
 - P01-03: Abteilungen und Teams anlegen, bearbeiten und einer Niederlassung bzw. Abteilung zuordnen.
 - P01-04: Plattformkonten mit eigenem Profil, Benutzerverwaltung, Sperren und Reaktivierung. Farbschema und Abstände werden pro Konto gespeichert.
+- P01-05: Persönlicher Erstzugang, Anmeldung und einzeln widerrufbare Gerätesitzungen. Zeitlich begrenzte API-Lesezugänge lassen sich pro Mitgliedschaft ausstellen, rotieren und zurücknehmen.
 
 Noch keine öffentliche oder produktive Version.

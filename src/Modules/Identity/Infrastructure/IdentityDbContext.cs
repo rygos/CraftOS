@@ -17,6 +17,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.HasDefaultSchema("identity");
+        AccessModel.Configure(builder);
         builder.Entity<UserAccount>(table =>
         {
             table.ToTable("account", t =>

@@ -6,7 +6,7 @@
 
 Identity führt Konten, Anzeigenamen, persönliche Anzeigeoptionen, Sperrstatus und die plattformweite Änderungshistorie. Die Konto-ID ist stabil. Mitarbeiterstamm, Kundenportal, Mandantenmitgliedschaft und Gesellschaftsfreigabe sind eigene Beziehungen der jeweiligen Module. Es gibt keine Fremdschlüssel in ein anderes Modul und keinen Zugriff auf dessen Tabellen. Webhost und HTTP-Adapter verbinden die getrennten Verträge. Die geprüften Projekt- und Assemblygrenzen schließen EF-Referenzen in beiden Vertragsprojekten und der API aus.
 
-Die lokale Anmeldung prüft das Entwicklungsmanifest bei jeder Anfrage. Erst nach gültiger Prüfung werden die zwei synthetischen Konten anhand ihrer IDs einmalig registriert. Die Registrierung legt nur fehlende Zeilen an. Eine Erneuerung der lokalen Zugangsmittel überschreibt weder Einstellungen noch Sperren. Ein abgelaufenes oder unbekanntes Anmeldemittel genügt nicht für eine Sitzung. Das Manifest enthält ein gesondertes Merkmal für die Plattformverwaltung. Ohne Merkmal besteht dieses Recht nicht.
+Der separate Entwicklungszugang prüft das Entwicklungsmanifest bei jeder Anfrage. Erst nach gültiger Prüfung werden die zwei synthetischen Konten anhand ihrer IDs einmalig registriert. Die Registrierung legt nur fehlende Zeilen an. Eine Erneuerung der lokalen Zugangsmittel überschreibt weder Einstellungen noch Sperren. Ein abgelaufenes oder unbekanntes Anmeldemittel genügt nicht für eine Sitzung. Das Manifest enthält ein gesondertes Merkmal für die Plattformverwaltung. Ohne Merkmal besteht dieses Recht nicht.
 
 ## Durchsetzung
 
@@ -16,6 +16,12 @@ Die lokale Anmeldung prüft das Entwicklungsmanifest bei jeder Anfrage. Erst nac
 - Unter `identity` arbeiten Konten und Audit mit erzwungener PostgreSQL-Zeilensicherheit. Der Dienst setzt Akteur, Sichtbarkeit der Verwaltung und gegebenenfalls das nachzuschlagende Konto nur in der jeweiligen Transaktion. Diese Angaben kommen aus dem vertrauenswürdigen Adapter. Die Datenbank prüft keine Anmeldemittel.
 - Die Laufzeitrolle darf keine Kennungen umschreiben und den Audit nur ergänzen. Erfolgreiche Änderungen protokollieren Konto, Akteur, Aktion, Zeit und Kontorevision in derselben Transaktion. Es werden keine Zugangsmittel, Anzeigenamen oder Profilwerte in den Audit übernommen. Ein Versionskonflikt oder Schreibfehler verwirft die gesamte Transaktion.
 
-## Grenzen in P01-04
+## Persönlicher Zugang
 
-Die lokale Plattformverwaltung dient der Entwicklung. Anmeldung und Sitzungswiderruf, weitere Rollen, fachliche Datensatzrechte und die autorisierte Auditansicht folgen in den eigenen Paketen. Das Betriebsmodell erfordert weiterhin getrennte Berechtigungen und eine fachliche Abnahme.
+Die [Anmeldung](../api/ACCESS-V1.md) trennt Aktivierung, Sitzungen und API-Zugänge. Ein kurzlebiger Code wird unter Kontosperre gegen das erste Passwort eingetauscht. Der Dienst normalisiert das Passwort und verwendet den [ASP.NET-Core-Passworthasher](https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/consumer-apis/password-hashing?view=aspnetcore-10.0) mit 220 000 Iterationen. Der lokale Mindestwert beträgt 15 Unicode-Codepunkte. Anmeldung und Aktivierung teilen ein [Limit](https://learn.microsoft.com/en-us/aspnet/core/performance/rate-limit?view=aspnetcore-10.0) von 20 Anfragen je Minute, IP-Adresse und Hostprozess. Außerhalb der lokalen Entwicklung verlangt der Adapter HTTPS.
+
+Die Datenbank speichert für zufällige Zugangswerte mit 256 Bit nur SHA-256-Prüfwerte. Der erste RLS-Kontext begrenzt die Suche auf den Prüfwert oder den Anmeldenamen. Erst danach wird der Kontokontext gesetzt. `LoginContext` übergibt die geprüften IDs und die Zugangsart an den Host. Persönliche Sitzungen und API-Zugänge verleihen kein Plattformrecht. Die Web-App hält die Sitzung nur im Arbeitsspeicher. Bei Erneuerung wechselt der Zugangswert, die absolute Zeitgrenze bleibt bestehen. Eine Kontosperre widerruft auch offene Aktivierungen und alle Freigaben. Das Zugangsprotokoll erfasst Aktion, Zeit und beteiligte IDs in derselben Transaktion.
+
+## Grenzen in P01-05
+
+Die lokale Plattformverwaltung dient der Entwicklung. Rollen, fachliche Datensatzrechte und die autorisierte Auditansicht folgen in eigenen Paketen. Vor Produktion sind unter anderem die Ersteinrichtung ohne Entwicklungsmanifest, die Prüfung häufig verwendeter oder kompromittierter Passwörter, Kontowiederherstellung, Lastgrenzen über mehrere Instanzen und externe Abnahme offen. [NIST SP 800-63B](https://pages.nist.gov/800-63-4/sp800-63b.html) und [OWASP zur Sitzungsverwaltung](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) dienen der Orientierung. Eine Konformität ist nicht nachgewiesen.

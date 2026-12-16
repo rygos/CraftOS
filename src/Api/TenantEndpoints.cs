@@ -23,7 +23,7 @@ public static class TenantEndpoints
             var tenant = await tenants.Create(body.RequestId, body.Name, ct);
             return TypedResults.Created($"/api/v1/tenants/{tenant.Id}", tenant);
         });
-        group.MapGet("/{id:guid}", (Guid id, ITenants tenants, CancellationToken ct) => tenants.Read(id, ct));
+        group.MapGet("/{id:guid}", (Guid id, ITenants tenants, CancellationToken ct) => tenants.Read(id, ct)).WithMetadata(new TenantTokenRead());
         group.MapPut("/{id:guid}", (Guid id, RenameTenant body, ITenants tenants, CancellationToken ct) =>
             tenants.Rename(id, body.Revision, body.Name, ct));
         group.MapPut("/{id:guid}/members/{userId:guid}", (Guid id, Guid userId, long revision, ITenants tenants, CancellationToken ct) =>
