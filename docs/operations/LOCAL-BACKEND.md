@@ -38,7 +38,9 @@ CRAFTOS_DB_RUNTIME_FILE="$PWD/.craftos-dev/host-runtime.conn" \
   dotnet src/Host/Web/bin/Release/net10.0/CraftOS.Host.dll --urls http://127.0.0.1:5180
 ```
 
-Die Zugangsdateien `a` und `b` liegen in `.craftos-dev/accounts/` (Verzeichnis `0700`, Dateien `0600`). Ein neuer Aufruf des Generators ersetzt beide Zugänge bei gleichbleibenden Konto-IDs. Den Host dafür nicht neu starten. Das Manifest enthält nur Prüfsummen, IDs und Ablaufzeit; für dieselben Zuordnungen nicht löschen. Ohne konfiguriertes Manifest oder außerhalb von `Development` ist kein Zugang zur Mandanten-API möglich. [Sicherheitsgrenzen](../security/TENANT-ISOLATION.md).
+Die Zugangsdateien `a` und `b` liegen in `.craftos-dev/accounts/` (Verzeichnis `0700`, Dateien `0600`). Ein neuer Aufruf des Generators ersetzt beide Zugänge bei gleichbleibenden Konto-IDs. Den Host dafür nicht neu starten. Das Manifest enthält Prüfsummen, IDs, Ablauf und das separate Verwaltungsmerkmal. Für dieselben Zuordnungen nicht löschen. Ohne konfiguriertes Manifest oder außerhalb von `Development` ist kein Zugang zur Mandanten-API möglich. [Sicherheitsgrenzen](../security/TENANT-ISOLATION.md).
+
+Für P01-04 den Bootstrap und Migrator erneut ausführen und die Testzugänge neu ausstellen. Testkonto `a` erhält das Entwicklungsrecht zur [Benutzerverwaltung](../user/BENUTZER.md), `b` kann das eigene Profil pflegen. Bei alten Manifesten ohne dieses Merkmal fehlt das Verwaltungsrecht. Die erste berechtigte Anfrage registriert die beiden Testkonten. Erneuern der Zugänge hebt keine Sperren auf.
 
 ## Datenbankrollen und Konfiguration
 
@@ -47,13 +49,14 @@ Die Zugangsdateien `a` und `b` liegen in `.craftos-dev/accounts/` (Verzeichnis `
 - `postgres`: lokaler Entwicklungs-Bootstrap; nicht als ERP-Verbindung verwendbar.
 - `craftos_host_owner`: `NOLOGIN`, Eigentümer des Schemas und der Objekte. `craftos_host_migrator` kann die Rolle gezielt annehmen; er erbt ihre Rechte nicht.
 - `craftos_tenancy_owner`: separater `NOLOGIN`-Owner von `tenancy`. Der Migrator wechselt nach dem Hostschritt gezielt auf diese Rolle.
+- `craftos_identity_owner` ist der getrennte `NOLOGIN`-Owner des Schemas `identity`. Der Migrator übernimmt diese Rolle nach dem Tenancy-Schritt. Für Konten und die Änderungshistorie gelten die [Identity-Regeln](../architecture/IDENTITY.md).
 - `craftos_host_runtime`: liest im Host-Schema nur die Capability. Im Schema `tenancy` gelten RLS und gezielte Rechte für Stamm, Mitgliedschaften, Audit und Outbox. Keine Journalrechte, kein DDL und keine Rollenmitgliedschaft. Readiness und Bootstrap prüfen auch unerwartete Spaltenrechte. Der Host migriert beim Start nicht.[1]
 
 Lokal wird eine numerische Loopback-Adresse verwendet. Verbindungen außerhalb des numerischen Loopbacks verlangen `SSL Mode=VerifyFull` in der Connection-Datei; optional `Root Certificate`. Npgsql prüft bei `VerifyFull` Zertifikat und Hostnamen.[3] Ein externes TLS-Deployment wurde in diesem Paket nicht abgenommen.
 
-Der Migrator hält die Sperre auf genau einer offenen, nicht gepoolten PostgreSQL-Verbindung. Eine konkurrierende Instanz beendet sich mit Exitcode `2`; Fehler beenden sich mit `1`. Die Session-Sperre endet automatisch mit der Verbindung.[2] EF führt `__ef_migrations_history` getrennt in `craftos_host` und `tenancy`. Bei bestehenden P00-Stacks den Bootstrap erneut ausführen, dann den Migrator. Weder `EnsureCreated` noch Auto-Apply im Webprozess verwenden. Nach einem Teilfehler die Ursache klären und den Migrator erneut starten; bereits bestätigte Schritte bleiben erhalten. Keine Tabellen oder Journalstände manuell löschen.
+Der Migrator hält die Sperre auf genau einer offenen, nicht gepoolten PostgreSQL-Verbindung. Eine konkurrierende Instanz beendet sich mit Exitcode `2`; Fehler beenden sich mit `1`. Die Session-Sperre endet automatisch mit der Verbindung.[2] EF führt `__ef_migrations_history` getrennt in `craftos_host`, `tenancy` und `identity`. Bei bestehenden Stacks den Bootstrap erneut ausführen, dann den Migrator. Weder `EnsureCreated` noch Auto-Apply im Webprozess verwenden. Nach einem Teilfehler die Ursache klären und den Migrator erneut starten; bereits bestätigte Schritte bleiben erhalten. Keine Tabellen oder Journalstände manuell löschen.
 
-Neue Migrationen mit `dotnet tool restore` und `dotnet ef migrations add <Name> --context TenancyDbContext --project src/Modules/Tenancy/Infrastructure --startup-project src/Host/Migrator` generieren. Für den Host `HostDbContext` und `src/Host/Persistence` einsetzen. Nach dem Release-Build mit `dotnet ef migrations has-pending-model-changes --configuration Release --no-build` und denselben Kontext- und Projektparametern prüfen. Anwenden nur über den CraftOS-Migrator mit eigenen Rechten.
+Neue Migrationen mit `dotnet tool restore` und `dotnet ef migrations add <Name> --context TenancyDbContext --project src/Modules/Tenancy/Infrastructure --startup-project src/Host/Migrator` generieren. Für die Benutzerverwaltung `IdentityDbContext` und `src/Modules/Identity/Infrastructure` einsetzen. Für den Host `HostDbContext` und `src/Host/Persistence` einsetzen. Nach dem Release-Build mit `dotnet ef migrations has-pending-model-changes --configuration Release --no-build` und denselben Kontext- und Projektparametern prüfen. Anwenden nur über den CraftOS-Migrator mit eigenen Rechten.
 
 ## Abnahme reproduzieren
 

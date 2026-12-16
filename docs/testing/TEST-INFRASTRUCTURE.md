@@ -17,6 +17,8 @@ P01-01 erweitert den Host-Smoke um [Mandanten- und Mitgliedschaftstests](../../t
 
 Die [Organisationsfälle](../../tests/integration/organization_smoke.py) verwenden denselben Wegwerfstack. Mit `--browser` prüfen [drei Chromium-Fälle](../../tests/e2e/organization.spec.ts) außerdem die Zuordnung und Lesefreigaben. [Prüfprotokoll P01-02](P01-02-ACCEPTANCE.md). [Abteilungen und Teams](../../tests/integration/units_smoke.py) prüfen auch Fremdschlüssel und RLS. [Prüfprotokoll P01-03](P01-03-ACCEPTANCE.md).
 
+Der Hostlauf prüft außerdem [Benutzerkonten und Sperrstatus](../../tests/integration/identity_smoke.py), der Browserlauf [Kontoverwaltung und Anzeigeoptionen](../../tests/e2e/users.spec.ts). [Prüfprotokoll P01-04](P01-04-ACCEPTANCE.md).
+
 ## Browser und Flutter lokal ausführen
 
 1. Den .NET-Release-Build und die Rootless-Podman-Werkzeuge gemäß [Backend-Anleitung](../operations/LOCAL-BACKEND.md) bereitstellen. Den persönlichen Entwicklungstack nicht für den Test starten.

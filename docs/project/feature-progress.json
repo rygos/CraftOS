@@ -32,7 +32,7 @@
       ]
     },
     "REQ-M32-L1276": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Tenancy/Infrastructure/OrganizationService.cs",
         "src/Modules/Tenancy/Infrastructure/UnitService.cs",
@@ -122,6 +122,40 @@
           "path": "docs/testing/P00-13-ACCEPTANCE.md",
           "result": "OTLP",
           "limits": "Lokale Host-Telemetrie; kein Nachweis für Produktivbetrieb oder Hochverfügbarkeit."
+        }
+      ]
+    },
+    "REQ-M35-L1360": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Identity/Infrastructure/UserService.cs",
+        "src/Api/UserEndpoints.cs",
+        "apps/web/src/UserPanel.tsx",
+        "apps/web/src/TenantPage.tsx",
+        "apps/web/src/style.css"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-04-ACCEPTANCE.md",
+          "result": "Profil und Anzeige",
+          "limits": "Persönliche Anzeigeoptionen für die angemeldete Web-App. Keine mobile Geräteabnahme."
+        }
+      ]
+    },
+    "REQ-M35-L1361": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Identity/Infrastructure/UserService.cs",
+        "src/Api/UserEndpoints.cs",
+        "apps/web/src/UserPanel.tsx",
+        "apps/web/src/TenantPage.tsx",
+        "apps/web/src/style.css"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-04-ACCEPTANCE.md",
+          "result": "Profil und Anzeige",
+          "limits": "Persönliche Anzeigeoptionen für die angemeldete Web-App. Keine mobile Geräteabnahme."
         }
       ]
     },

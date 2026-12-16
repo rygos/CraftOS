@@ -195,6 +195,9 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                 require(all(set(spec['paths'][f'/api/v1/tenants{path}']) >= operations for path, operations in (
                     ('', {'get', 'post'}), ('/{id}', {'get', 'put'}), ('/{id}/members/{userId}', {'put', 'delete'})
                 )), 'OpenAPI includes all tenancy operations')
+                require(all(set(spec['paths'][f'/api/v1/users{path}']) >= operations for path, operations in (
+                    ('', {'get', 'post'}), ('/me', {'get', 'put'}), ('/{userId}', {'put'})
+                )), 'OpenAPI includes directory administration and profile operations')
                 directory = '/api/v1/tenants/{tenantId}/organization'
                 require(all(set(spec['paths'][directory + path]) >= operations for path, operations in (
                     ('', {'get'}), ('/groups', {'post'}), ('/groups/{groupId}', {'put'}),
@@ -243,13 +246,23 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                 require([entry.split('_', 1)[1] for entry in journal] == ['InitialTenancy', 'Organization', 'OrganizationUnits']
                         and all(entry in first.stdout for entry in journal),
                         'Tenancy migration has its own idempotent journal')
+                users = sql('SELECT "MigrationId" FROM identity.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
+                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity']
+                        and all(entry in first.stdout for entry in users), 'Identity has its own idempotent journal')
+                require(sql("""SELECT count(*) FROM pg_class WHERE relnamespace = 'identity'::regnamespace
+                            AND relname IN ('account','account_audit') AND relrowsecurity
+                            AND relforcerowsecurity AND relowner = 'craftos_identity_owner'::regrole""").stdout.strip() == '2',
+                        'Platform accounts and audit enforce row security and separate ownership')
                 require(sql("""SELECT count(*) FROM pg_class WHERE relnamespace = 'tenancy'::regnamespace
                             AND relname IN ('tenant','membership','audit','outbox') AND relrowsecurity
                             AND relforcerowsecurity AND relowner = 'craftos_tenancy_owner'::regrole""").stdout.strip() == '4',
                         'Tenancy tables have a separate owner and forced row security')
                 require(get(base + '/health/ready') == (200, b'Healthy'), 'Readiness verifies migration and runtime login without restarting')
                 run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env)
-                require(get(base + '/health/ready')[0] == 200, 'Bootstrap also succeeds after both migrations')
+                require(get(base + '/health/ready')[0] == 200, 'Bootstrap also succeeds after all migrations')
+                sql('ALTER TABLE identity.account NO FORCE ROW LEVEL SECURITY')
+                require(get(base + '/health/ready')[0] == 503, 'Readiness detects missing account row security')
+                sql('ALTER TABLE identity.account FORCE ROW LEVEL SECURITY')
                 require(get(base + '/api/v1/tenants')[0] == 401, 'No tenant data without an authenticated account')
                 sql('ALTER TABLE tenancy.membership NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Tenancy requires forced RLS even on the module owner')
@@ -288,6 +301,11 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                 for statement in ('CREATE TABLE craftos_host.forbidden(id int)',
                                   'SET ROLE craftos_tenancy_owner',
                                   'SELECT * FROM tenancy.__ef_migrations_history',
+                                  'SET ROLE craftos_identity_owner',
+                                  'SELECT * FROM identity.__ef_migrations_history',
+                                  'UPDATE identity.account SET handle = \'invalid\'',
+                                  'DELETE FROM identity.account',
+                                  'SELECT * FROM identity.account_audit',
                                   'UPDATE tenancy.audit SET revision = 99',
                                   'DELETE FROM tenancy.outbox',
                                   'UPDATE craftos_host.capability SET version=999',
@@ -311,6 +329,15 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                         require(rejected.returncode == 1, f'Bootstrap rejects excess rights on tenancy.{table}')
                     finally:
                         sql(f'REVOKE {privilege} ON tenancy.{table} FROM craftos_host_runtime')
+                for table, privilege in (('account', 'UPDATE (handle)'), ('account_audit', 'SELECT')):
+                    sql(f'GRANT {privilege} ON identity.{table} TO craftos_host_runtime')
+                    try:
+                        require(get(base + '/health/ready')[0] == 503, f'Readiness rejects excess rights on identity.{table}')
+                        rejected = run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env,
+                                       capture_output=True, check=False)
+                        require(rejected.returncode == 1, f'Bootstrap rejects excess rights on identity.{table}')
+                    finally:
+                        sql(f'REVOKE {privilege} ON identity.{table} FROM craftos_host_runtime')
                 for table, privilege in (('capability', 'UPDATE (version)'), ('__ef_migrations_history', 'SELECT')):
                     sql(f'GRANT {privilege} ON craftos_host.{table} TO craftos_host_runtime')
                     try:

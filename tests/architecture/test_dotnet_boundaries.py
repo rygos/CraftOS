@@ -19,12 +19,21 @@ from check_dotnet_boundaries import (
 
 CONTRACTS = 'src/Modules/Tenancy/Contracts/CraftOS.Tenancy.Contracts.csproj'
 TENANCY = 'src/Modules/Tenancy/Infrastructure/CraftOS.Tenancy.csproj'
+IDENTITY_CONTRACTS = "src/Modules/Identity/Contracts/CraftOS.Identity.Contracts.csproj"
+IDENTITY = "src/Modules/Identity/Infrastructure/CraftOS.Identity.csproj"
 
 
 class ProjectGraphTests(unittest.TestCase):
     def setUp(self):
-        self.graph = {API: {CONTRACTS}, PERSISTENCE: set(), WEB: {API, PERSISTENCE, TENANCY, CONTRACTS},
-                      MIGRATOR: {PERSISTENCE, TENANCY}, TENANCY: {CONTRACTS}, CONTRACTS: set()}
+        self.graph = {API: {CONTRACTS, IDENTITY_CONTRACTS}, PERSISTENCE: set(),
+                      WEB: {API, PERSISTENCE, TENANCY, CONTRACTS, IDENTITY, IDENTITY_CONTRACTS},
+                      MIGRATOR: {PERSISTENCE, TENANCY, IDENTITY}, TENANCY: {CONTRACTS}, CONTRACTS: set(),
+                      IDENTITY: {IDENTITY_CONTRACTS}, IDENTITY_CONTRACTS: set()}
+
+    def test_tenancy_cannot_bypass_host_to_read_users(self):
+        self.graph[TENANCY].add(IDENTITY)
+        with self.assertRaisesRegex(BoundaryError, r"Tenancy.*forbidden ProjectReference.*Identity"):
+            verify_project_graph(self.graph)
 
     def test_api_cannot_use_tenancy_infrastructure(self):
         self.graph[API].add(TENANCY)
@@ -58,15 +67,19 @@ class ProjectGraphTests(unittest.TestCase):
 class AssemblyMetadataTests(unittest.TestCase):
     def setUp(self):
         self.reports = {
-            API: self.report("CraftOS.Api", ["System.Runtime", "CraftOS.Tenancy.Contracts"]),
+            API: self.report("CraftOS.Api", ["System.Runtime", "CraftOS.Tenancy.Contracts", "CraftOS.Identity.Contracts"]),
             CONTRACTS: self.report("CraftOS.Tenancy.Contracts"),
+            IDENTITY_CONTRACTS: self.report("CraftOS.Identity.Contracts"),
+            IDENTITY: self.report("CraftOS.Identity", ["CraftOS.Identity.Contracts", "Microsoft.EntityFrameworkCore"],
+                                  ["DbContext", "Migration", "ModelSnapshot"]),
             TENANCY: self.report("CraftOS.Tenancy", ["CraftOS.Tenancy.Contracts", "Microsoft.EntityFrameworkCore"],
                                  ["DbContext", "Migration", "ModelSnapshot"]),
             PERSISTENCE: self.report("CraftOS.Host.Persistence", ["Microsoft.EntityFrameworkCore"],
                                      ["DbContext", "Migration", "ModelSnapshot"]),
             WEB: self.report("CraftOS.Host", ["CraftOS.Api", "CraftOS.Host.Persistence", "Npgsql",
-                                             "CraftOS.Tenancy.Contracts", "CraftOS.Tenancy"]),
-            MIGRATOR: self.report("CraftOS.Host.Migrator", ["CraftOS.Host.Persistence", "CraftOS.Tenancy"],
+                                             "CraftOS.Tenancy.Contracts", "CraftOS.Tenancy",
+                                             "CraftOS.Identity.Contracts", "CraftOS.Identity"]),
+            MIGRATOR: self.report("CraftOS.Host.Migrator", ["CraftOS.Host.Persistence", "CraftOS.Tenancy", "CraftOS.Identity"],
                                   operations=["MigrateAsync"]),
         }
 
@@ -84,6 +97,16 @@ class AssemblyMetadataTests(unittest.TestCase):
     def test_contract_assembly_must_not_depend_on_database(self):
         self.reports[CONTRACTS]['references'].append('Npgsql')
         with self.assertRaisesRegex(BoundaryError, r"Contracts.*database AssemblyRef.*Npgsql"):
+            self.verify()
+
+    def test_user_contract_cannot_use_ef(self):
+        self.reports[IDENTITY_CONTRACTS]["references"].append("Microsoft.EntityFrameworkCore")
+        with self.assertRaisesRegex(BoundaryError, r"Identity.*Contracts.*database AssemblyRef"):
+            self.verify()
+
+    def test_identity_cannot_migrate_at_runtime(self):
+        self.reports[IDENTITY]["schemaOperations"].append("MigrateAsync")
+        with self.assertRaisesRegex(BoundaryError, r"Identity.*forbidden EF schema operations.*MigrateAsync"):
             self.verify()
 
     def test_tenancy_cannot_migrate_at_runtime(self):

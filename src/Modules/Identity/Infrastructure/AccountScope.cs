@@ -1,0 +1,70 @@
+using CraftOS.Identity.Contracts.V1;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace CraftOS.Identity;
+
+internal static class AccountScope
+{
+    internal static async Task<T> Run<T>(this IdentityDbContext db, Guid actorId, bool manage,
+        Func<Task<T>> execute, CancellationToken ct)
+    {
+        if (actorId == Guid.Empty) throw new AccountException(AccountError.Forbidden);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            await db.Database.ExecuteSqlAsync($"""
+                SELECT pg_catalog.set_config('craftos.actor_id', {actorId.ToString()}, true),
+                       pg_catalog.set_config('craftos.user_admin', {(manage ? "yes" : "no")}, true),
+                       pg_catalog.set_config('craftos.account_lookup_id', '', true)
+                """, ct);
+            var result = await execute();
+            await tx.CommitAsync(ct);
+            return result;
+        }
+        catch (DbUpdateConcurrencyException) { throw new AccountException(AccountError.Conflict); }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException
+            { ConstraintName: "uq_account_handle" or "pk_account_audit" })
+        {
+            throw new AccountException(AccountError.Conflict);
+        }
+        finally { db.ChangeTracker.Clear(); }
+    }
+}
+
+public sealed class AccountRegistry(IdentityDbContext db) : IAccountRegistry
+{
+    public Task<bool> IsEnabled(Guid actorId, Guid id, CancellationToken ct) =>
+        db.Run(actorId, false, async () =>
+        {
+            await db.Database.ExecuteSqlAsync(
+                $"SELECT pg_catalog.set_config('craftos.account_lookup_id', {id.ToString()}, true)", ct);
+            return await db.Set<UserAccount>().AnyAsync(a => a.Id == id && a.Enabled, ct);
+        }, ct);
+
+    // Called only for IDs from the verified local manifest. Renewal must never reactivate a suspended account.
+    public Task<bool> AcceptDevelopmentAccount(Guid actorId, Guid[] accountIds, CancellationToken ct) =>
+        db.Run(actorId, true, async () =>
+        {
+            if (accountIds.Length != 2 || !accountIds.Contains(actorId) || accountIds.Contains(Guid.Empty)
+                || accountIds[0] == accountIds[1]) return false;
+            var known = await db.Set<UserAccount>().Where(a => accountIds.Contains(a.Id))
+                .Select(a => new { a.Id, a.Enabled }).ToArrayAsync(ct);
+            foreach (var id in accountIds.Order())
+            {
+                if (known.Any(a => a.Id == id)) continue;
+                var handle = $"dev-{id:N}";
+                var name = $"Testkonto {id.ToString("N")[..8]}";
+                await db.Database.ExecuteSqlAsync($"""
+                    WITH added AS (
+                        INSERT INTO identity.account (id, handle, display_name, theme, density, enabled, revision)
+                        VALUES ({id}, {handle}, {name}, 'system', 'standard', true, 1)
+                        ON CONFLICT (id) DO NOTHING RETURNING id
+                    )
+                    INSERT INTO identity.account_audit (user_id, revision, actor_id, action, occurred_at)
+                    SELECT id, 1, {actorId}, 'account.provisioned', now() FROM added
+                    """, ct);
+            }
+            return await db.Set<UserAccount>().AnyAsync(a => a.Id == actorId && a.Enabled, ct);
+        }, ct);
+}

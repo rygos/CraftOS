@@ -30,6 +30,8 @@ P01-02 fügt die Migration `20261216224144_Organization` im bestehenden Tenancy-
 
 P01-03 ergänzt `20261216230257_OrganizationUnits` im Tenancy-Journal. Die Tabellen `department` und `team` sind zunächst leer. Bootstrap und Readiness prüfen die Rechte über `tenancy.unit_grants_ok()`. Den Migrator vor dem neuen Host starten. Der bisherige Host bleibt mit der Erweiterung lauffähig. Eine Rücknahme der Tabellen würde neue Zuordnungen entfernen. Vor einer Wiederherstellung daher die seit der Sicherung erfassten Änderungen abgleichen. [Upgrade-Prüfung](../testing/P01-03-ACCEPTANCE.md).
 
+P01-04 legt mit `20261216231632_InitialIdentity` ein eigenes Journal sowie die Tabellen `identity.account` und `identity.account_audit` an. Zuerst über [Bootstrap und Migrator](LOCAL-BACKEND.md) die neue Owner-Rolle, das Schema und die Rechte einrichten. Für den Wechsel die bisherigen Webprozesse beenden, denn diese berücksichtigen keine Kontosperren. Bei Fehlern den Zugang geschlossen halten, die Ursache klären und die Migration wiederholen. Eine Rückkehr zum vorherigen Host würde Kontosperren ignorieren. Vor einer Wiederherstellung Kontostand und seitdem erfasste Sperren abgleichen. [Upgrade-Prüfung](../testing/P01-04-ACCEPTANCE.md).
+
 ## Quellen
 
 [1] PostgreSQL 18: [CREATE INDEX – Building Indexes Concurrently](https://www.postgresql.org/docs/18/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY).

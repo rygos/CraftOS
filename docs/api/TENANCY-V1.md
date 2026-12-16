@@ -12,7 +12,7 @@ Für Gruppen, Gesellschaften, Niederlassungen und Lesefreigaben gilt der [Organi
 | `POST` Basis | JSON `requestId` (neue, nicht leere UUID je Anlage), `name` | `201` mit `Location` und Mandant. Das anlegende Konto wird erstes Mitglied mit Verwaltung. |
 | `GET /{id}` | angeforderte Mandanten-ID | `200` mit Mandant nach Prüfung der aktuellen Mitgliedschaft. |
 | `PUT /{id}` | JSON `name` und `revision` | `200` mit aktualisiertem Mandanten. |
-| `PUT /{id}/members/{userId}?revision=N` | Konto-ID und aktueller Stand, kein Body nötig | `200` mit Mandant nach Aufnahme des bekannten Kontos. |
+| `PUT /{id}/members/{userId}?revision=N` | Konto-ID und aktueller Stand, kein Body nötig | `200` mit Mandant nach Aufnahme eines aktiven [Benutzerkontos](USERS-V1.md). |
 | `DELETE /{id}/members/{userId}?revision=N` | Konto-ID und aktueller Stand | `200` mit Mandant nach Entzug. |
 
 Die Mandantenansicht besteht aus `id` (UUID), `name` (Text), `revision` (positive Ganzzahl ab 1), `canManage` (Boolean) und `members` (Array von Konto-UUIDs, für Leser immer leer). Der Name darf nach Entfernen äußerer Leerzeichen 1–120 UTF-16-Codeeinheiten enthalten. Steuerzeichen sind auch am Rand unzulässig. Namen sind keine Schlüssel. Zusätzliche JSON-Felder in Anlage und Umbenennung sind nicht zulässig. Keine durch den Client gesetzten Rechte, Eigentümer oder Mandanten-IDs bei der Anlage.
@@ -21,7 +21,7 @@ Die Mandantenansicht besteht aus `id` (UUID), `name` (Text), `revision` (positiv
 
 | Status | Bedeutung |
 | --- | --- |
-| `400` | Formfehler, ungültiger Name, leere Request-ID, unbekanntes Konto bei Aufnahme oder fehlender erforderlicher Query-Parameter. |
+| `400` | Formfehler, ungültiger Name, leere Request-ID, unbekanntes oder gesperrtes Konto bei Aufnahme oder fehlender erforderlicher Query-Parameter. |
 | `401` | Fehlender, abgelaufener oder nicht aktivierter Zugang. `WWW-Authenticate: Bearer`. |
 | `403` | Zugehörigkeit allein berechtigt nicht zur Verwaltung. |
 | `404` | Unbekannter oder nicht zugänglicher Mandant; keine Unterscheidung nach außen. Ungültige UUID-Routen werden nicht gebunden. |

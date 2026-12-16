@@ -1,0 +1,32 @@
+namespace CraftOS.Identity.Contracts.V1;
+
+public sealed record UserView(Guid Id, string Handle, string DisplayName, bool Enabled, long Revision);
+public sealed record MyProfile(UserView Account, string Theme, string Density, bool CanManageUsers);
+public sealed record UserPage(UserView[] Accounts, bool HasMore);
+
+public enum AccountError { Invalid, NotFound, Forbidden, Conflict }
+public sealed class AccountException(AccountError error) : Exception
+{
+    public AccountError Error { get; } = error;
+}
+
+public interface IUserActor
+{
+    Guid UserId { get; }
+    bool CanManageUsers { get; }
+}
+
+public interface IUsers
+{
+    Task<MyProfile> ReadProfile(CancellationToken ct);
+    Task<MyProfile> UpdateProfile(long revision, string? displayName, string? theme, string? density, CancellationToken ct);
+    Task<UserPage> List(string? search, int? offset, CancellationToken ct);
+    Task<UserView> Create(string? handle, string? displayName, CancellationToken ct);
+    Task<UserView> Update(Guid userId, long revision, string? displayName, bool? enabled, CancellationToken ct);
+}
+
+public interface IAccountRegistry
+{
+    Task<bool> AcceptDevelopmentAccount(Guid actorId, Guid[] accountIds, CancellationToken ct);
+    Task<bool> IsEnabled(Guid actorId, Guid id, CancellationToken ct);
+}

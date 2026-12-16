@@ -11,11 +11,11 @@ from uuid import uuid4
 def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
     opener = build_opener(ProxyHandler({}))
 
-    def call(account, path='', *, method='GET', body=None, expected=200):
+    def call(account, path='', *, collection='tenants', method='GET', body=None, expected=200):
         headers = {'Content-Type': 'application/json'}
         if account:
             headers['Authorization'] = 'Bearer ' + (directory / account).read_text().strip()
-        req = Request(base + '/api/v1/tenants' + path, headers=headers, method=method,
+        req = Request(base + '/api/v1/' + collection + path, headers=headers, method=method,
                       data=json.dumps(body).encode() if body is not None else None)
         try:
             response = opener.open(req, timeout=5)
@@ -25,7 +25,7 @@ def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
             if expected is None:
                 return response.status
             if response.status != expected:
-                raise RuntimeError(f'Tenancy {method}: expected {expected}, got {response.status}')
+                raise RuntimeError(f'{collection} {method}: expected {expected}, got {response.status}')
             if response.headers.get('Cache-Control') != 'no-store':
                 raise RuntimeError('Tenant data must not be cached')
             return json.loads(response.read() or 'null')
@@ -137,3 +137,5 @@ def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
     verify_organization(call, sql, require)
     from units_smoke import verify_units
     verify_units(call, sql, require)
+    from identity_smoke import verify_users
+    verify_users(call, sql, require)

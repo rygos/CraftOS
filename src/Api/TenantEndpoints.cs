@@ -15,7 +15,7 @@ public static class TenantEndpoints
 {
     public static void MapTenantEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/api/v1/tenants").WithTags("Tenancy").WithMetadata(new TenantAccess());
+        var group = endpoints.MapGroup("/api/v1/tenants").WithTags("Tenancy").WithMetadata(new AccountAccess());
         group.MapOrganization();
         group.MapGet("", (ITenants tenants, CancellationToken ct) => tenants.List(ct));
         group.MapPost("", async (CreateTenant body, ITenants tenants, CancellationToken ct) =>
@@ -33,4 +33,4 @@ public static class TenantEndpoints
     }
 }
 
-public sealed class TenantAccess;
+public sealed class AccountAccess;

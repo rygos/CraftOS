@@ -9,7 +9,7 @@ public sealed class TenantTests
 {
     private sealed record Actor(Guid UserId, bool CanCreate) : ITenantActor
     {
-        public bool IsKnownAccount(Guid id) => id == UserId;
+        public Task<bool> IsKnownAccount(Guid id, CancellationToken ct) => Task.FromResult(id == UserId);
     }
 
     // No provider: these preconditions have to hold even before opening a connection.
