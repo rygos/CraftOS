@@ -26,7 +26,7 @@ Die `IN_PROGRESS`-Einträge in M35 belegen Teilfunktionen aus P00, darunter den 
 
 Der Prüfer kontrolliert Referenzen und Struktur. Im Review prüfen, ob der Nachweis tatsächlich zur Zeile passt, der Test bestanden ist und nötige externe Freigaben vorliegen.
 
-Die Zuordnungen sind lokale Planung und keine Implementierung der Fachfunktionen. Beim Anlegen eines GitHub-Issues die Paketansicht nutzen und die [Arbeitspaket-Vorlage](../../.github/ISSUE_TEMPLATE/work-package.yml) um konkrete Vorgänger, Nachweise und erforderliche Freigaben ergänzen. Es findet kein automatischer GitHub-Abgleich statt. Original-Feature-IDs bleiben bis zur Vorlage des freigegebenen Funktionskatalogs offen ([BL-001](BLOCKERS.md)). Vor der Übernahme keine IDs aus Modulnummer, Reihenfolge oder Quellzeile ableiten.
+Die Paketzuordnungen sind Planung und keine Implementierung der Fachfunktionen. Für die Rückverfolgung gelten die bestehenden `REQ-Mnn-L<Zeile>`-IDs gemäß [Projektauftrag](PROJECT-SCOPE.md). Beim Anlegen eines GitHub-Issues die Paketansicht nutzen und die [Arbeitspaket-Vorlage](../../.github/ISSUE_TEMPLATE/work-package.yml) um konkrete Vorgänger, Nachweise und erforderliche Freigaben ergänzen. Es findet kein automatischer GitHub-Abgleich statt.
 
 Aus dem Repository-Root:
 

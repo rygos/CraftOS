@@ -23,10 +23,10 @@ Für Umfang, Reihenfolge und Abnahme gilt der [unveränderte Auftrag](../require
 - P00-04/P00-05 legen Modulgrenzen, versionierte Ereignisse, Outbox, Tenancy, Datenverantwortung und Datenbankkonventionen als ADRs fest. Grundlage für den Start der Runtime ohne vorschnelle fachliche Implementierung.
 - P00-06 bis P00-11 liefern reproduzierbare Entwicklungsumgebung, startbare Anwendungen, CI und Testinfrastruktur. CI- und Geräte-Nachweise sind nicht durch einen lokalen Toolfund ersetzt.
 - P00-12 bis P00-17 liefern Designsystem, Observability, Bedrohungsmodell, Compliance-Register, detaillierten Feature-Backlog und Referenz-/Lastprofil. Sicherheitsregeln gelten bereits beim Aufbau; das spätere formale Bedrohungsmodell ist keine Freigabe zur Vorab-Exposition eines Entwicklungsdienstes.
-- P00-18 akzeptiert P00 erst, wenn die Kriterien aus § 11 belegt sind. P01 baut auf dieser Abnahme auf.
+- P00-18: Die [Architekturabnahme](../testing/P00-18-ACCEPTANCE.md) belegt die Kriterien aus § 11 für `4abb335`. Die [Abnahmematrix](../testing/ACCEPTANCE-MATRIX.md) verknüpft die Einzelprüfungen. P01 beginnt mit der Mandantenverwaltung.
 
 ## Abnahme und Fortsetzung
 
 Vor jeder Runde: Git-Arbeitsbaum, Branches, letzte Commits, Issues und CI prüfen. Regressionen priorisieren; unabhängige freigegebene Arbeiten bei externen Blockern fortsetzen. Ein Paket wird mit Implementierung, positiven und negativen Tests, überprüften Nachweisen, Dokumentation und Commit bewertet. Regeln und Status siehe §§ 13, 14.3 und 16. Fachliche bzw. regulatorische Freigaben bleiben von Code-, CI- und Architekturabnahmen getrennt. Es werden keine Verkaufs-, Freigabe- oder Liefertermine ohne Nachweis angenommen.
 
-Das generierte Paketverzeichnis ist die Auftragsübersicht. Der [Feature-Backlog P00-16](FEATURE-BACKLOG.md) ordnet jeder Anforderung ein federführendes Paket, Prüffälle, Sicherheits- und Dokumentationsaufgaben zu. Implementierung und ausgeführte Prüfungen werden getrennt nachgeführt. Die Original-IDs bleiben bis zur Übergabe des Katalogs offen ([BL-001](BLOCKERS.md)).
+Das generierte Paketverzeichnis ist die Auftragsübersicht. Der [Feature-Backlog P00-16](FEATURE-BACKLOG.md) ordnet jeder Anforderung ein federführendes Paket, Prüffälle, Sicherheits- und Dokumentationsaufgaben zu. Implementierung und ausgeführte Prüfungen werden getrennt nachgeführt. Verbindlich sind die bestehenden Anforderungsreferenzen der Feature-Matrix gemäß [Projektauftrag](PROJECT-SCOPE.md).

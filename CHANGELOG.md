@@ -20,5 +20,7 @@
 - P00-15: Quellenbasiertes Compliance-Register mit Modulzuordnung, Stichtagen, Pflegeverfahren und Prüfpflichten gemäß § 9.4 ergänzt. Keine fachliche oder produktive Freigabe.
 - P00-16: Alle 779 Anforderungszeilen in M01–M37 mit Arbeitspaketen, Prüffällen und technischen Zuständigkeiten verknüpft. Schreibgeschützter JSON-Export und Projekttests prüfen Abdeckung und Nachweisreferenzen.
 - P00-17: Reproduzierbare synthetische Demoexporte und fünf Lastprofile ergänzt. Isolierter PostgreSQL-Runner misst Auftragsdetail und SKU-Bereichssuche getrennt, ohne eine bestehende Datenbank zu verwenden.
+- P00-10: Die Backend-CI verwendet für öffentliche Images eine eigene leere Registry-Konfiguration, damit eine fehlerhafte Runner-Anmeldung den Compose-Start nicht blockiert.
+- P00-18: Architektur am Stand `4abb335` technisch abgenommen. Abnahmematrix und Tests verknüpfen die P00-Pakete und die sieben Phasenkriterien mit ihren Nachweisen.
 
 Noch keine öffentliche oder produktive Version.
