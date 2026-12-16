@@ -14,5 +14,6 @@
 - P00-09: Flutter-Grundanwendung für Linux. Sie prüft die System-API und wurde lokal analysiert, getestet und als Release gebaut. Android und iOS sind nicht enthalten.
 - P00-10: GitHub-Workflow für Projekt-, Backend-, Web- und Flutter-Linux-Prüfungen, PostgreSQL-Integration und versionierte Build-Kandidaten mit Prüfsummen. Scannerberichte und SBOMs; gehosteter CI-Lauf verifiziert.
 - P00-11: Testinfrastruktur für reale .NET-Architekturgrenzen, isolierte PostgreSQL-Regressionen mit Testcontainers und Chromium-Prüfungen des Clients vor und nach der Migration. Flutter-Live-Test nutzt denselben temporären Host; kein Geräte-Build.
+- P00-12: Gemeinsame Designregeln und wiederverwendbare Statusbausteine in React und Flutter eingeführt. Tastaturbedienung, schmale Ansicht, Statussemantik und automatisierte Kontrastprüfung abgesichert.
 
 Noch keine öffentliche oder produktive Version.

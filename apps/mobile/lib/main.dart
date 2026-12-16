@@ -1,3 +1,4 @@
+import 'package:craftos_mobile/design_system.dart';
 import 'package:craftos_mobile/system_connection.dart';
 import 'package:craftos_mobile/system_panel.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,6 +22,10 @@ class _MainAppState extends State<MainApp> {
   @override
   void initState() {
     super.initState();
+    _checkConnection();
+  }
+
+  void _checkConnection() {
     _load().then((value) {
       if (mounted) setState(() => _status = value);
     });
@@ -31,7 +36,12 @@ class _MainAppState extends State<MainApp> {
       final supplied = widget.connection;
       if (supplied != null) return await supplied();
       return await readSystemConnection(
-        Uri.parse(const String.fromEnvironment('CRAFTOS_API_BASE', defaultValue: 'http://127.0.0.1:5180')),
+        Uri.parse(
+          const String.fromEnvironment(
+            'CRAFTOS_API_BASE',
+            defaultValue: 'http://127.0.0.1:5180',
+          ),
+        ),
       );
     } catch (_) {
       return const SystemConnection.unreachable();
@@ -40,6 +50,16 @@ class _MainAppState extends State<MainApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(title: 'CraftOS', home: SystemPanel(status: _status));
+    return MaterialApp(
+      title: 'CraftOS',
+      theme: CraftDesign.theme(),
+      home: SystemPanel(status: _status, onRetry: _retry),
+    );
+  }
+
+  void _retry() {
+    if (_status == null) return;
+    setState(() => _status = null);
+    _checkConnection();
   }
 }

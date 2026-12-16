@@ -101,12 +101,18 @@ jobs:
           npm audit --registry=https://registry.npmjs.org --audit-level=moderate
           npm run typecheck
           npm exec --no -- playwright install --with-deps --only-shell chromium
+      - name: Check the web design system in Chromium
+        working-directory: tests/e2e
+        run: npm run test:design
       - run: python3 tests/integration/host_smoke.py --browser
       - name: Collect browser test results
         if: ${{ !cancelled() }}
         run: |
           shopt -s nullglob
           reports=(tests/e2e/test-results/browser-*.xml)
+          if [[ -f tests/e2e/test-results/design.xml ]]; then
+            reports+=(tests/e2e/test-results/design.xml)
+          fi
           if (( ${#reports[@]} )); then
             mkdir -p "$RUNNER_TEMP/backend-reports"
             cp -- "${reports[@]}" "$RUNNER_TEMP/backend-reports/"
