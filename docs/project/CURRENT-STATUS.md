@@ -1,6 +1,6 @@
 # Aktueller Projektstatus
 
-Stand: 2026-12-16 · Phase P00 · Arbeitsbranch `feature/p00-17-referenzdaten`
+Stand: 2026-12-16 · P00 technisch abgenommen auf `4abb335` · [Abnahmematrix](../testing/ACCEPTANCE-MATRIX.md)
 
 | Paket | Status | Nachweis bzw. Voraussetzung |
 | --- | --- | --- |
@@ -19,17 +19,18 @@ Stand: 2026-12-16 · Phase P00 · Arbeitsbranch `feature/p00-17-referenzdaten`
 | P00-13 | TECHNICALLY_COMPLETE | [PR #23](https://github.com/rygos/CraftOS/pull/23) in `main`; [CI grün](https://github.com/rygos/CraftOS/actions/runs/49790375607). [Monitoring-Prüfprotokoll](../testing/P00-13-ACCEPTANCE.md); keine Produktionsfreigabe. |
 | P00-14 | TECHNICALLY_COMPLETE | [PR #24](https://github.com/rygos/CraftOS/pull/24) in `main` (`cd13c04`), [CI grün](https://github.com/rygos/CraftOS/actions/runs/49798751819). [Prüfprotokoll](../testing/P00-14-ACCEPTANCE.md); keine fachliche oder produktive Sicherheitsabnahme. |
 | P00-15 | TECHNICALLY_COMPLETE | [Compliance-Register](../compliance/REGISTER.md) über [PR #25](https://github.com/rygos/CraftOS/pull/25) in `main` (`0104bd6`). [Prüfprotokoll](../testing/P00-15-ACCEPTANCE.md); Fachprüfungen offen. |
-| P00-16 | TECHNICALLY_COMPLETE | [Feature-Backlog M01–M37](FEATURE-BACKLOG.md): 779 Zeilen zugeordnet. [Lokale Prüfung](../testing/P00-16-ACCEPTANCE.md), [PR-CI grün](https://github.com/rygos/CraftOS/actions/runs/49893212339), [PR #26](https://github.com/rygos/CraftOS/pull/26) in `main` (`72ee726`). Original-IDs offen (BL-001). |
-| P00-17 | TESTING | [Synthetische Referenzdaten und fünf Lastprofile](../testing/REFERENCE-DATA.md). [Lokale Prüfung](../testing/P00-17-ACCEPTANCE.md) einschließlich PostgreSQL-Kurztests und längerem SQL-Lauf für `medium`; keine ERP-Leistungsabnahme. |
-| P00-18 | PLANNED | Architekturabnahme nach P00-01 bis P00-17. |
-| P01–P19 | PLANNED | P00-Abnahme und jeweilige Vorgängerphasen erforderlich. |
+| P00-16 | TECHNICALLY_COMPLETE | [Feature-Backlog M01–M37](FEATURE-BACKLOG.md): 779 Zeilen zugeordnet. [Lokale Prüfung](../testing/P00-16-ACCEPTANCE.md), [PR-CI grün](https://github.com/rygos/CraftOS/actions/runs/49893212339), [PR #26](https://github.com/rygos/CraftOS/pull/26) in `main` (`72ee726`). [Bestehende IDs verbindlich](PROJECT-SCOPE.md), BL-001 geschlossen. |
+| P00-17 | TECHNICALLY_COMPLETE | [Referenzdaten und fünf Lastprofile](../testing/REFERENCE-DATA.md), [Prüfprotokoll](../testing/P00-17-ACCEPTANCE.md). [PR #27](https://github.com/rygos/CraftOS/pull/27) mit CI-Korrektur in `main` (`4abb335`); keine ERP-Leistungsabnahme. |
+| P00-18 | TECHNICALLY_COMPLETE | [Architekturabnahme](../testing/P00-18-ACCEPTANCE.md): alle sieben P00-Kriterien am gemeinsamen Stand belegt. [CI auf main](https://github.com/rygos/CraftOS/actions/runs/49899623847) vollständig erfolgreich. Keine Produktionsfreigabe. |
+| P01-01 | READY | [Mandantenverwaltung](BACKLOG.md#p01-01) – Voraussetzung P00 erfüllt. |
+| Übrige Pakete P01–P19 | PLANNED | Jeweilige Vorgänger und Freigaben gemäß [Backlog](BACKLOG.md). |
 
 ## Nächste freigegebene Arbeiten
 
-1. Nach den [fehlgeschlagenen Compose-Starts auf `main`](https://github.com/rygos/CraftOS/actions/runs/49894374642) die leere Registry-Konfiguration im PR und auf `main` prüfen. Für P00-18 die Abnahmen und verbleibenden Grenzen der Grundlagenpakete zusammenführen.
+1. P01-01: [Mandantenverwaltung](../requirements/MASTER-PROMPT.md#L1274) auf Basis der [Mandantengrenzen](../architecture/TENANCY.md) umsetzen. Positive Fälle und abgewiesene mandantenfremde Zugriffe im Anwendungskontext prüfen.
 2. Prüfrollen je Compliance-Bereich besetzen; fachliche Nachweise bei den Folgepaketen führen. Monitoring-Image-Befunde vor jeder Produktionsfreigabe abarbeiten.
-3. Nach Übergabe des Katalogs Original-IDs zusätzlich zu den lokalen Referenzen übernehmen (BL-001). P00-18 setzt die Abnahme sämtlicher vorheriger P00-Pakete voraus.
+3. Podman bleibt Standard; native Docker-Kompatibilität ist optional. Android- und iOS-Geräteabnahme in [P06-17](BACKLOG.md#p06-17) durchführen (BL-003). Die betroffenen Container-Images bleiben für Produktion gesperrt (BL-004).
 
-Ein grüner GitHub-Lauf ersetzt weder Review noch serverseitigen Branchschutz (BL-002). Manuelle Screenreader- und Geräteabnahmen sind separat durchzuführen.
+Der bisherige [PR-Prozess](../../CONTRIBUTING.md#review-und-branchschutz) bleibt ohne Tarifwechsel verbindlich. Review und alle vier CI-Jobs vor dem Merge manuell prüfen; serverseitiger Branchschutz fehlt weiterhin (BL-002). Die manuelle Screenreader-Abnahme bleibt separat.
 
 Siehe [Blocker und externe Voraussetzungen](BLOCKERS.md).

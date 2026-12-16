@@ -9,7 +9,9 @@
 
 ## Review und Branchschutz
 
-Ein Merge auf `main` beziehungsweise Release-Branches erfordert einen geprüften Pull Request und grüne Pflichtprüfungen, sobald diese existieren. Nicht vorhandene CI ist kein grüner Check. Zur Absicherung werden nach Einrichtung des GitHub-Ziels serverseitige Regeln geprüft: Pull Requests und Review erzwingen, Force-Pushes und Löschung geschützter Branches verhindern. Nach P00-10 werden die tatsächlich vorhandenen Check-Namen als Pflichtprüfungen hinterlegt und die Regeln nachgelesen. Bis dahin den lokalen Branchprozess einhalten; Git-Konventionen ersetzen keine serverseitige Durchsetzung.
+Vor einem Merge auf `main` oder einen Release-Branch den Zielbranch, den vollständigen PR-Diff und das Review prüfen. Die vier [CI-Jobs](docs/operations/CI.md) `source`, `backend`, `web` und `flutter` müssen für den aktuellen PR-Commit erfolgreich sein. Fehlende, übersprungene oder noch laufende Jobs zählen nicht als bestanden. Bei Änderungen am PR die Prüfung wiederholen und nur den geprüften Commit mergen. Anschließend den Merge und die CI auf dem Zielbranch kontrollieren.
+
+Der Auftraggeber hat diesen manuellen Prozess für das private Repository ohne Tarifwechsel bestätigt. GitHub erzwingt die Regeln derzeit nicht ([BL-002](docs/project/BLOCKERS.md)).
 
 ## Arbeitspakete und Nachweise
 

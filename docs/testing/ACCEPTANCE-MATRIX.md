@@ -1,0 +1,30 @@
+# Abnahmematrix
+
+Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfprotokollen. Die Einzelprotokolle geben den jeweiligen Prüfzeitpunkt wieder. Für die gemeinsame Revision und den Übergang zu P01 gilt die [Architekturabnahme P00-18](P00-18-ACCEPTANCE.md). Aktueller Bearbeitungsstand: [Projektstatus](../project/CURRENT-STATUS.md).
+
+## P00 – Projektinitialisierung und Architektur
+
+| Paket | Geprüfter Umfang | Abgrenzung und Folgeprüfung |
+| --- | --- | --- |
+| [P00-01](P00-01-ACCEPTANCE.md) | Original, Plan, Abhängigkeiten und generierte Verzeichnisse | [Master-Prompt und bestehende Feature-IDs verbindlich](../project/PROJECT-SCOPE.md); BL-001 geschlossen. |
+| [P00-02](P00-02-ACCEPTANCE.md) | Monorepo, privates Git-Ziel und PR-Verfahren | Manueller PR-Prozess bestätigt, kein serverseitiger Branchschutz (BL-002). |
+| [P00-03](P00-03-ACCEPTANCE.md) | Toolchains, Paketstände, Lizenzen und Kompatibilitätsproben | Distributionsumfang vor Auslieferung neu bewerten. |
+| [P00-04](P00-04-ACCEPTANCE.md) | Modulverantwortung, Vertragsentwürfe und Ereignisschemas | Keine Zusage über eine laufende Outbox oder Zustellung. |
+| [P00-05](P00-05-ACCEPTANCE.md) | Datenmodell, PostgreSQL-Constraints, RLS und Rollback | P01 prüft Mandantengrenzen zusätzlich im Anwendungskontext. |
+| [P00-06](P00-06-ACCEPTANCE.md) | Start, Zugriff und Lebenszyklus der drei Compose-Dienste | Rootless Podman; native Docker Engine optional und nicht geprüft (BL-003). |
+| [P00-07](P00-07-ACCEPTANCE.md) | Kestrel, System-API v1 und separater EF-Migrator | Kein fachlicher Endpunkt und keine Benutzerverwaltung. |
+| [P00-08](P00-08-ACCEPTANCE.md) | React, Typprüfung und API-Proxy | Systemansicht, keine Fachprozesse. |
+| [P00-09](P00-09-ACCEPTANCE.md) | Flutter-Client, System-API und Linux-Build | Android, iOS und Offline-Synchronisation folgen in P06. |
+| [P00-10](P00-10-ACCEPTANCE.md) | CI, Scans, Inventare und Build-Kandidaten | Kein Deployment; Entwicklungsimages nicht für Produktion (BL-004). |
+| [P00-11](P00-11-ACCEPTANCE.md) | Kompilierte Architekturtests, PostgreSQL-Testcontainers und Browser-Smoke | Der Browser prüft den realen Systemstatus, nicht das vollständige ERP. |
+| [P00-12](P00-12-ACCEPTANCE.md) | Zustände, Tastatur, Reflow und automatisierte Barrierefreiheitsprüfungen | Manuelle Screenreader- und Geräteprüfung offen. |
+| [P00-13](P00-13-ACCEPTANCE.md) | Lokales Monitoring, OTLP-Korrelation und begrenzte Logdaten | Offene Image-Befunde; kein produktiver Monitoringbetrieb. |
+| [P00-14](P00-14-ACCEPTANCE.md) | Bedrohungsmodell, Vertrauensgrenzen und Risikoregister | Externe Sicherheitsprüfung und Wirksamkeitsnachweise getrennt führen. |
+| [P00-15](P00-15-ACCEPTANCE.md) | Compliance-Register, Anwendbarkeit und Prüfpflichten | Keine rechtliche oder fachliche Freigabe. |
+| [P00-16](P00-16-ACCEPTANCE.md) | Jede vorliegende Anforderungszeile einem konkreten Paket zugeordnet | Zuordnung ist kein Implementierungsnachweis. |
+| [P00-17](P00-17-ACCEPTANCE.md) | Synthetische Daten, fünf Lastprofile und isolierte SQL-Messungen | Kein Nachweis von ERP-Latenzen auf Zielhardware. |
+| [P00-18](P00-18-ACCEPTANCE.md) | Gemeinsamer Nachweis der sieben Kriterien aus § 11/P00 | Technischer Phasenübergang, keine Freigabe für Produktion. |
+
+## Fortschreibung
+
+Für jedes weitere Paket den tatsächlichen Prüfstand, positive und negative Fälle, Ergebnis und offene Nachweise verlinken. Die [Feature-Zuordnung](../project/FEATURE-BACKLOG.md) führt Implementierungen und ausgeführte Nachweise je Anforderung. Die Abnahme einer Phase ersetzt keine Einzelprüfung in den Folgephasen. Für die Produktfreigabe gelten die [Kriterien für 1.0](../project/RELEASE-CRITERIA.md).

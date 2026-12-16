@@ -27,4 +27,6 @@ Die Beispielpläne nutzten in jedem Profil `work_order_pkey`, `product_pkey` und
 
 `bash tests/performance/run.sh medium reference` auf demselben lokalen Host: 20 Clients, Ziel 10 Tx/s. Nach 60 s Aufwärmen (570 Transaktionen, nicht mitgezählt) wurden in 300 s 2.920 Transaktionen ohne Fehler verarbeitet, effektiv 9,735849 Tx/s. Auftragsdetail: 2.032 Messungen, p95 0,311 ms. SKU-Bereichssuche: 888 Messungen, p95 0,283 ms. Nach den Läufen zeigte `podman ps --all --filter label=org.craftos.test=p00-17` keine Testcontainer.
 
-Nicht ausgeführt: vollständige Messserie auf allen fünf Zielhardwareprofilen, ERP-Import und geschützter Demo-Reset, produktive Mandantentrennung, Fach-API, Browser- und Worker-Last. Diese Messung bestätigt nicht die Produktziele aus § 10.2. Kein gehosteter Lauf für P00-17 und keine Produktionsfreigabe.
+Nicht ausgeführt: vollständige Messserie auf allen fünf Zielhardwareprofilen, ERP-Import und geschützter Demo-Reset, produktive Mandantentrennung, Fach-API, Browser- und Worker-Last. Diese Messung bestätigt nicht die Produktziele aus § 10.2.
+
+Nachtrag zur Integration: [PR #27](https://github.com/rygos/CraftOS/pull/27) mit `78c114e` und der CI-Korrektur `3fe855d` wurde als `4abb335` integriert. [PR-CI](https://github.com/rygos/CraftOS/actions/runs/49898447528) und [main-CI](https://github.com/rygos/CraftOS/actions/runs/49899623847) bestanden einschließlich der Projekttests. Die SQL-Lastmessungen liefen lokal, nicht auf GitHub. Keine Produktionsfreigabe.
