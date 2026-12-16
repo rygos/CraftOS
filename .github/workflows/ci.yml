@@ -68,6 +68,7 @@ jobs:
           printf '%s\n' "$RUNNER_TEMP/compose-venv/bin" >> "$GITHUB_PATH"
       - run: dotnet restore CraftOS.slnx --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
       - run: dotnet build CraftOS.slnx --configuration Release --no-restore
+      - run: python3 -B tests/integration/monitoring_smoke.py
       - run: python3 tests/architecture/check_dotnet_boundaries.py
       - run: python3 -B tests/architecture/compiled_dotnet_boundaries.py
       - run: dotnet test --solution CraftOS.slnx --configuration Release --no-build

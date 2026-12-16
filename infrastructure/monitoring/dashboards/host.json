@@ -1,0 +1,35 @@
+{
+  "uid": "craftos-host",
+  "title": "CraftOS · Host",
+  "editable": false,
+  "schemaVersion": 39,
+  "tags": ["CraftOS", "development"],
+  "time": {"from": "now-15m", "to": "now"},
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Anfragen pro Sekunde nach Status",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "craftos-prometheus"},
+      "targets": [{"refId": "A", "expr": "sum by (http_response_status_code) (rate(craftos_http_requests_total[2m]))", "legendFormat": "{{http_response_status_code}}"}]
+    },
+    {
+      "id": 2,
+      "title": "Antwortzeit p95 nach Route (Sekunden)",
+      "type": "timeseries",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "craftos-prometheus"},
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, http_route) (rate(craftos_http_duration_seconds_bucket[2m])))", "legendFormat": "{{http_route}}"}]
+    },
+    {
+      "id": 3,
+      "title": "Readiness: HTTP 503 in zwei Minuten",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 8, "w": 24, "h": 7},
+      "datasource": {"type": "prometheus", "uid": "craftos-prometheus"},
+      "targets": [{"refId": "A", "expr": "sum(increase(craftos_http_requests_total{http_route=\"/health/ready\",http_response_status_code=\"503\"}[2m]))"}]
+    }
+  ]
+}

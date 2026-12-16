@@ -1,4 +1,5 @@
 using CraftOS.Api;
+using CraftOS.Host;
 using CraftOS.Host.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -21,11 +22,18 @@ catch (InvalidOperationException error)
     return 1;
 }
 
+if (!Monitoring.Configure(builder))
+{
+    Console.Error.WriteLine("CraftOS Host: CRAFTOS_OTLP_ENDPOINT must be an HTTP loopback origin with a non-privileged port.");
+    return 1;
+}
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi("v1");
 builder.Services.AddDbContext<HostDbContext>(options => HostDbContext.Configure(options, settings.ConnectionString));
 builder.Services.AddHealthChecks().AddCheck<DatabaseReadiness>("postgresql", HealthStatus.Unhealthy, ["ready"], TimeSpan.FromSeconds(5));
 var app = builder.Build();
+app.UseRouting();
+Monitoring.MapLogging(app);
 app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
     app.MapOpenApi().ExcludeFromDescription();
@@ -57,7 +65,8 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     WHERE key = {HostDbContext.FoundationKey} AND version = {HostDbContext.FoundationVersion}) AS "Value"
                 """).SingleAsync(cancellationToken) ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy();
         }
-        catch (Exception error) when (error is NpgsqlException or TimeoutException or OperationCanceledException)
+        catch (Exception error) when (error is NpgsqlException or TimeoutException or OperationCanceledException or
+            InvalidOperationException { InnerException: NpgsqlException or TimeoutException or OperationCanceledException })
         {
             // No provider exception, server details or credentials in the public health response.
             return HealthCheckResult.Unhealthy();

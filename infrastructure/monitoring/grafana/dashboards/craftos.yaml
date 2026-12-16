@@ -1,0 +1,10 @@
+apiVersion: 1
+
+providers:
+  - name: craftos
+    folder: CraftOS
+    type: file
+    disableDeletion: true
+    editable: false
+    options:
+      path: /etc/grafana/craftos-dashboards
