@@ -7,5 +7,6 @@
 - P00-02: Monorepo-Verzeichnisse gemäß § 4.3, lokale Git- und Review-Konventionen, GitHub-Vorlagen und Strukturprüfungen ergänzt.
 - P00-03: Stabile Referenzversionen, Lizenz- und Sicherheitsprüfung, Registry-Digests sowie reproduzierbare Kompatibilitätsproben mit Lockfiles dokumentiert.
 - P00-04: Fach- und Mandantengrenzen, Vertragsentwürfe, versionierte Ereignisschemas und Outbox-Semantik als prüfbare Architekturgrundlage festgelegt.
+- P00-05: Führende Kontexte und Geltungsbereiche der Kernentitäten, PostgreSQL- und Migrationskonventionen sowie eine ausführbare RLS- und Rollback-Referenz ergänzt.
 
 Noch keine öffentliche oder produktive Version.
