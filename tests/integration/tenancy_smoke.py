@@ -135,3 +135,5 @@ def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
 
     from organization_smoke import verify_organization
     verify_organization(call, sql, require)
+    from units_smoke import verify_units
+    verify_units(call, sql, require)

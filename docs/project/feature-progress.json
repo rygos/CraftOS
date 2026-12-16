@@ -17,7 +17,7 @@
       ]
     },
     "REQ-M32-L1275": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Tenancy/Infrastructure/OrganizationService.cs",
         "src/Api/OrganizationEndpoints.cs",
@@ -32,22 +32,34 @@
       ]
     },
     "REQ-M32-L1276": {
-      "status": "IN_PROGRESS",
+      "status": "TESTING",
       "implementations": [
         "src/Modules/Tenancy/Infrastructure/OrganizationService.cs",
+        "src/Modules/Tenancy/Infrastructure/UnitService.cs",
         "src/Api/OrganizationEndpoints.cs",
-        "apps/web/src/OrganizationPanel.tsx"
+        "apps/web/src/OrganizationPanel.tsx",
+        "apps/web/src/OrganizationUnits.tsx"
       ],
       "executedEvidence": [
         {
           "path": "docs/testing/P01-02-ACCEPTANCE.md",
           "result": "Niederlassungen",
-          "limits": "Niederlassungen innerhalb von Gesellschaften. Abteilungen und Teams folgen in P01-03."
+          "limits": "Niederlassungen innerhalb von Gesellschaften."
+        },
+        {
+          "path": "docs/testing/P01-03-ACCEPTANCE.md",
+          "result": "Abteilungen und Teams",
+          "limits": "Zuordnung der Einheiten in der Gesellschaft. Personalzuweisungen und Rollen sind separat."
+        },
+        {
+          "path": "docs/testing/P01-03-ACCEPTANCE.md",
+          "result": "Unzulässige Zuordnung",
+          "limits": "HTTP-Prüfung mit synthetischen Konten, keine Produktivfreigabe."
         }
       ]
     },
     "REQ-M32-L1281": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Tenancy/Infrastructure/OrganizationService.cs",
         "src/Api/OrganizationEndpoints.cs",

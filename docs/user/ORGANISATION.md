@@ -14,9 +14,19 @@ Die Gruppe dient der Organisation. Sie gewährt keinen Zugriff auf die darin gef
 
 Öffnen Sie die Gesellschaft und wählen Sie „Neue Niederlassung“. Tragen Sie den Namen und das Kürzel ein. Innerhalb derselben Gesellschaft darf beispielsweise „HQ“ nur einmal vorkommen. Eine andere Gesellschaft darf dasselbe Kürzel nutzen. Über „Bearbeiten“ ändern Sie den Namen und das Kürzel. Die zugehörige Gesellschaft bleibt fest.
 
+## Abteilungen und Teams
+
+Öffnen Sie zuerst die gewünschte Gesellschaft. Nur die Mandantenverwaltung kann die Struktur ändern. Mit einer Lesefreigabe sehen Sie die Zuordnung unter jedem Eintrag.
+
+1. Wählen Sie „Neue Abteilung“. Tragen Sie zum Beispiel „Service“ ein und wählen Sie die Niederlassung anhand von Kürzel und Name. Speichern Sie die Abteilung.
+2. Legen Sie über „Neues Team“ ein Team an und wählen Sie die Abteilung. Im Auswahlfeld steht neben „Service“ auch die Niederlassung. Gibt es dort mehrere gleichnamige Abteilungen, erscheint zusätzlich das Ende der jeweiligen Kennung.
+3. Über „Bearbeiten“ ändern Sie den Namen oder die Zuordnung. Wenn eine Abteilung die Niederlassung wechselt, folgen ihre Teams automatisch.
+
+Mit „Gesellschaftsweit“ führen Sie eine Abteilung ohne feste Niederlassung oder ein Team ohne feste Abteilung. Die Gesellschaft bleibt fest. Eine Zuordnung ändert keine Berechtigung und weist keine Mitarbeitenden zu.
+
 ## Leserechte
 
-Nehmen Sie das Konto zuerst in der Mandantenverwaltung auf. Öffnen Sie anschließend die Gesellschaft und klappen Sie „Lesefreigaben für diese Gesellschaft“ auf. Prüfen Sie die Konto-ID und wählen Sie „Lesen erlauben“. Das Mitglied sieht nach „Aktualisieren“ diese Firma samt Rechtsdaten und Niederlassungen. Andere Gesellschaften müssen Sie einzeln freigeben.
+Nehmen Sie das Konto zuerst in der Mandantenverwaltung auf. Öffnen Sie anschließend die Gesellschaft und klappen Sie „Lesefreigaben für diese Gesellschaft“ auf. Prüfen Sie die Konto-ID und wählen Sie „Lesen erlauben“. Das Mitglied sieht nach „Aktualisieren“ diese Firma samt Rechtsdaten, Niederlassungen, Abteilungen und Teams. Andere Gesellschaften müssen Sie einzeln freigeben.
 
 „Freigabe entziehen“ nimmt dieses Leserecht zurück. Entfernen Sie das Mitglied aus dem Mandanten, verliert es alle zugehörigen Gesellschaftsfreigaben. Nach einem Wiedereintritt müssen Sie sie neu erteilen. Bereits angezeigte Angaben werden bei der nächsten Abfrage neu geprüft.
 

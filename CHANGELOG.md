@@ -24,5 +24,6 @@
 - P00-18: Architektur am Stand `4abb335` technisch abgenommen. Abnahmematrix und Tests verknüpfen die P00-Pakete und die sieben Phasenkriterien mit ihren Nachweisen.
 - P01-01: Mandanten und Mitgliedschaften mit lokalen Testkonten per Web und API verwalten. Eigene Tenancy-Migration, PostgreSQL-RLS, Revisionsprüfung und transaktionale Änderungsnachweise. Keine produktive Anmeldung.
 - P01-02: Gruppen, Gesellschaften und Niederlassungen verwalten. Rechtsdaten und Niederlassungen benötigen eine eigene Gesellschaftsfreigabe.
+- P01-03: Abteilungen und Teams anlegen, bearbeiten und einer Niederlassung bzw. Abteilung zuordnen.
 
 Noch keine öffentliche oder produktive Version.

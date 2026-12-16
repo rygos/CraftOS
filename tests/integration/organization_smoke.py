@@ -72,6 +72,10 @@ def verify_organization(call, sql, require):
             and shared['selected']['seat'] == 'Köln', 'A grant reveals one company and hides its access list')
     call('b', base + second, expected=404)
     call('b', base + company + '/branches', method='POST', body=branch | {'revision': state['revision']}, expected=403)
+    for path_segment in ('/departments', '/teams'):
+        call('b', base + company + path_segment, method='POST',
+             body={'name': 'Fremd', 'revision': state['revision']}, expected=403)
+    require(call('a', base + company) == state, 'Company read access cannot create organizational units')
     change(path, {}, 'DELETE')
     call('b', base + company, expected=404)
     change(path, {}, 'PUT')

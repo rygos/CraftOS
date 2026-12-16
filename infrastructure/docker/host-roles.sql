@@ -83,6 +83,11 @@ BEGIN
             RAISE EXCEPTION 'Existing tenancy runtime grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('tenancy.unit_grants_ok()') IS NOT NULL THEN
+        IF tenancy.unit_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing unit runtime grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('tenancy.organization_grants_ok()') IS NOT NULL THEN
         IF tenancy.organization_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing organization runtime grants differ from the module contract';

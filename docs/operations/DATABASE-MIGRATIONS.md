@@ -28,6 +28,8 @@ P01-01 ergänzt nach dem unveränderten Hostschritt `InitialTenancy` unter separ
 
 P01-02 fügt die Migration `20261216224144_Organization` im bestehenden Tenancy-Journal hinzu. Sie legt fünf Tabellen und die Funktion `tenancy.organization_grants_ok()` an. Bestehende Audits erhalten ein optionales Gesellschaftsfeld. Bei einer Aktualisierung zuerst [Bootstrap und Migrator](LOCAL-BACKEND.md) ausführen. Die neue Readiness verlangt die Tabellen, ihre Owner, erzwungene RLS und passende Rechte. Tabellen und Spalten enthalten nach Nutzung Geschäftsdaten. Für eine Rückkehr zum vorherigen Stand eine geprüfte Sicherung verwenden. [Prüfung des Upgrades](../testing/P01-02-ACCEPTANCE.md).
 
+P01-03 ergänzt `20261216230257_OrganizationUnits` im Tenancy-Journal. Die Tabellen `department` und `team` sind zunächst leer. Bootstrap und Readiness prüfen die Rechte über `tenancy.unit_grants_ok()`. Den Migrator vor dem neuen Host starten. Der bisherige Host bleibt mit der Erweiterung lauffähig. Eine Rücknahme der Tabellen würde neue Zuordnungen entfernen. Vor einer Wiederherstellung daher die seit der Sicherung erfassten Änderungen abgleichen. [Upgrade-Prüfung](../testing/P01-03-ACCEPTANCE.md).
+
 ## Quellen
 
 [1] PostgreSQL 18: [CREATE INDEX – Building Indexes Concurrently](https://www.postgresql.org/docs/18/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY).
