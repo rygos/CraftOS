@@ -68,8 +68,49 @@ jobs:
           printf '%s\n' "$RUNNER_TEMP/compose-venv/bin" >> "$GITHUB_PATH"
       - run: dotnet restore CraftOS.slnx --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
       - run: dotnet build CraftOS.slnx --configuration Release --no-restore
+      - run: python3 tests/architecture/check_dotnet_boundaries.py
+      - run: python3 -B tests/architecture/compiled_dotnet_boundaries.py
       - run: dotnet test --solution CraftOS.slnx --configuration Release --no-build
-      - run: python3 tests/integration/host_smoke.py
+      - name: Run isolated PostgreSQL Testcontainers regressions
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          suite=tests/integration/CraftOS.PostgreSql.Tests
+          python3 -B "$suite/test_run_podman.py"
+          project="$suite/CraftOS.PostgreSql.Tests.csproj"
+          dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+          dotnet package list --project "$project" --include-transitive --vulnerable --format json --output-version 1 --no-restore \
+            | python3 tools/nuget_audit.py
+          dotnet build "$project" --configuration Release --no-restore
+          bash "$suite/run-podman.sh"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - name: Build the web client for browser integration
+        working-directory: apps/web
+        env:
+          VITE_API_BASE: ''
+        run: |
+          npm ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org
+          npm run build
+      - name: Install and verify the browser test toolchain
+        working-directory: tests/e2e
+        run: |
+          npm ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org
+          npm audit --registry=https://registry.npmjs.org --audit-level=moderate
+          npm run typecheck
+          npm exec --no -- playwright install --with-deps --only-shell chromium
+      - run: python3 tests/integration/host_smoke.py --browser
+      - name: Collect browser test results
+        if: ${{ !cancelled() }}
+        run: |
+          shopt -s nullglob
+          reports=(tests/e2e/test-results/browser-*.xml)
+          if (( ${#reports[@]} )); then
+            mkdir -p "$RUNNER_TEMP/backend-reports"
+            cp -- "${reports[@]}" "$RUNNER_TEMP/backend-reports/"
+          fi
       - run: bash tools/probes/p00-05/run.sh podman
       - name: Inventory the locked NuGet graph
         run: |

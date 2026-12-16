@@ -11,6 +11,6 @@ flutter --suppress-analytics build linux
 
 Die App spricht `http://127.0.0.1:5180` an, den [lokalen ASP.NET-Core-Host](LOCAL-BACKEND.md). Ein anderer Ursprung wird zur Build-Zeit über `--dart-define=CRAFTOS_API_BASE=...` gesetzt. Angezeigt werden nur CraftOS und `v1`, wenn die [System-API v1](../api/SYSTEM-V1.md) genau diesen Vertrag liefert. Fehlertexte und Weiterleitungen bleiben unsichtbar. Das ist kein Login und keine Mandantenfreigabe.
 
-`flutter test` prüft den Client gegen einen lokalen HTTP-Dienst. Zusätzlich prüft ein Test den laufenden Host, aber nur mit `CRAFTOS_LIVE_API=1`. Ohne diese Variable wird er übersprungen.
+`flutter test` prüft den Client gegen einen lokalen HTTP-Testdienst. Der zusätzliche Live-Test gegen den realen Host bleibt ohne `CRAFTOS_LIVE_API=1` übersprungen (manuell standardmäßig Port `5180`). Der [P00-11-Testlauf](../testing/TEST-INFRASTRUCTURE.md) löst ihn mit einem isolierten, migrierten Host und einem dynamischen Loopback-Port aus.
 
 Gebaut wurde nur das Linux-Release. Android, iOS und Geräteabnahmen sind nicht Teil dieses Pakets. SQLite und SQLCipher folgen erst mit der Offline-App.

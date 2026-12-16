@@ -1,0 +1,160 @@
+"""SDK-free tests for the .NET architecture gate's policies and input validation."""
+
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from check_dotnet_boundaries import (
+    API,
+    MIGRATOR,
+    PERSISTENCE,
+    WEB,
+    BoundaryError,
+    parse_evaluation,
+    verify_assemblies,
+    verify_project_graph,
+)
+
+
+class ProjectGraphTests(unittest.TestCase):
+    def setUp(self):
+        self.graph = {API: set(), PERSISTENCE: set(), WEB: {API, PERSISTENCE}, MIGRATOR: {PERSISTENCE}}
+
+    def test_allows_only_declared_production_edges(self):
+        verify_project_graph(self.graph)
+
+    def test_rejects_api_to_persistence_edge(self):
+        self.graph[API].add(PERSISTENCE)
+        with self.assertRaisesRegex(BoundaryError, r"Api.*forbidden ProjectReference.*Persistence"):
+            verify_project_graph(self.graph)
+
+    def test_rejects_persistence_to_api_edge(self):
+        self.graph[PERSISTENCE].add(API)
+        with self.assertRaisesRegex(BoundaryError, r"Persistence.*forbidden ProjectReference.*Api"):
+            verify_project_graph(self.graph)
+
+    def test_rejects_missing_migrator_to_persistence_edge(self):
+        self.graph[MIGRATOR].clear()
+        with self.assertRaisesRegex(BoundaryError, r"Migrator.*missing ProjectReference.*Persistence"):
+            verify_project_graph(self.graph)
+
+    def test_rejects_new_project_without_policy_even_without_references(self):
+        self.graph["src/Modules/Example/CraftOS.Example.csproj"] = set()
+        with self.assertRaisesRegex(BoundaryError, r"unclassified production project: .*Example"):
+            verify_project_graph(self.graph)
+
+
+class AssemblyMetadataTests(unittest.TestCase):
+    def setUp(self):
+        self.reports = {
+            API: self.report("CraftOS.Api", ["System.Runtime"]),
+            PERSISTENCE: self.report("CraftOS.Host.Persistence", ["Microsoft.EntityFrameworkCore"],
+                                     ["DbContext", "Migration", "ModelSnapshot"]),
+            WEB: self.report("CraftOS.Host", ["CraftOS.Api", "CraftOS.Host.Persistence", "Npgsql"]),
+            MIGRATOR: self.report("CraftOS.Host.Migrator", ["CraftOS.Host.Persistence"],
+                                  operations=["MigrateAsync"]),
+        }
+
+    @staticmethod
+    def report(name, references=(), types=(), operations=()):
+        return {"name": name, "references": list(references), "databaseTypes": list(types),
+                "schemaOperations": list(operations)}
+
+    def verify(self):
+        verify_assemblies(self.reports)
+
+    def test_accepts_current_assembly_and_database_boundaries(self):
+        self.verify()
+
+    def test_rejects_forbidden_binary_reference_without_project_edge(self):
+        self.reports[API]["references"].append("craftos.host.persistence")
+        with self.assertRaisesRegex(BoundaryError, r"Api.*forbidden AssemblyRef.*persistence"):
+            self.verify()
+
+    def test_rejects_unknown_internal_assembly(self):
+        self.reports[WEB]["references"].append("CraftOS.Unclassified")
+        with self.assertRaisesRegex(BoundaryError, r"forbidden AssemblyRef.*unclassified"):
+            self.verify()
+
+    def test_rejects_missing_binary_dependency(self):
+        self.reports[MIGRATOR]["references"].remove("CraftOS.Host.Persistence")
+        with self.assertRaisesRegex(BoundaryError, r"Migrator.*missing AssemblyRef.*persistence"):
+            self.verify()
+
+    def test_rejects_database_driver_in_api(self):
+        self.reports[API]["references"].append("Npgsql")
+        with self.assertRaisesRegex(BoundaryError, r"Api.*database AssemblyRef.*Npgsql"):
+            self.verify()
+
+    def test_rejects_ef_migration_outside_persistence(self):
+        self.reports[WEB]["databaseTypes"].append("Migration")
+        with self.assertRaisesRegex(BoundaryError, r"Web.*must not own EF database types.*Migration"):
+            self.verify()
+
+    def test_rejects_persistence_without_its_migrations(self):
+        self.reports[PERSISTENCE]["databaseTypes"].remove("Migration")
+        with self.assertRaisesRegex(BoundaryError, r"Persistence.*missing EF database types.*Migration"):
+            self.verify()
+
+    def test_rejects_web_app_migrating_its_database(self):
+        self.reports[WEB]["schemaOperations"].append("MigrateAsync")
+        with self.assertRaisesRegex(BoundaryError, r"Web.*forbidden EF schema operations.*MigrateAsync"):
+            self.verify()
+
+    def test_rejects_migrator_without_migration_operation(self):
+        self.reports[MIGRATOR]["schemaOperations"].clear()
+        with self.assertRaisesRegex(BoundaryError, r"Migrator.*missing EF migration operation"):
+            self.verify()
+
+    def test_rejects_assembly_with_wrong_identity(self):
+        self.reports[API]["name"] = "Unrelated"
+        with self.assertRaisesRegex(BoundaryError, r"Api.*assembly identity.*Unrelated"):
+            self.verify()
+
+    def test_rejects_incomplete_assembly_evidence(self):
+        del self.reports[API]["references"]
+        with self.assertRaisesRegex(BoundaryError, r"Api.*invalid .*references"):
+            self.verify()
+
+
+class EvaluationTests(unittest.TestCase):
+    def test_extracts_reference_paths_from_evaluated_msbuild_items(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            output = root / "bin/Custom/CraftOS.Host.dll"
+            evidence = {
+                "Properties": {"AssemblyName": "CraftOS.Host", "TargetPath": str(output),
+                               "TargetFramework": "net10.0", "TargetFrameworks": ""},
+                "Items": {"ProjectReference": [{"Identity": "not-the-path", "FullPath": str(root / API)}],
+                          "PackageReference": []},
+            }
+            self.assertEqual(parse_evaluation(root, WEB, evidence), ({API}, output))
+
+            evidence["Items"]["ProjectReference"][0].pop("FullPath")
+            with self.assertRaisesRegex(BoundaryError, r"Web.*invalid.*ProjectReference"):
+                parse_evaluation(root, WEB, evidence)
+
+    def test_rejects_database_package_in_evaluated_api_project(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            evidence = {
+                "Properties": {"AssemblyName": "CraftOS.Api", "TargetPath": str(root / "CraftOS.Api.dll"),
+                               "TargetFramework": "net10.0", "TargetFrameworks": ""},
+                "Items": {"ProjectReference": [], "PackageReference": [{"Identity": "Microsoft.EntityFrameworkCore"}]},
+            }
+            with self.assertRaisesRegex(BoundaryError, r"Api.*database PackageReference.*Microsoft.EntityFrameworkCore"):
+                parse_evaluation(root, API, evidence)
+
+    def test_cli_fails_closed_when_production_projects_are_missing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(__file__).with_name("check_dotnet_boundaries.py")
+            process = subprocess.run([sys.executable, str(script), "--root", directory],
+                                     capture_output=True, text=True, timeout=30)
+        self.assertEqual(process.returncode, 1, (process.stdout, process.stderr))
+        self.assertIn("missing production project", process.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -126,8 +126,22 @@ void main() {
     }
   });
 
-  test('reads a running local host when explicitly enabled', () async {
-    if (Platform.environment['CRAFTOS_LIVE_API'] != '1') return;
-    expect(await readSystemConnection(Uri.parse('http://127.0.0.1:5180')), const SystemConnection.ready());
-  });
+  test(
+    'reads a running local host when explicitly enabled',
+    () async {
+      final port = int.tryParse(
+        Platform.environment['CRAFTOS_LIVE_API_PORT'] ?? '5180',
+      );
+      if (port == null || port < 1024 || port > 65535) {
+        fail('CRAFTOS_LIVE_API_PORT must be a non-privileged loopback port');
+      }
+      expect(
+        await readSystemConnection(Uri.parse('http://127.0.0.1:$port')),
+        const SystemConnection.ready(),
+      );
+    },
+    skip: Platform.environment['CRAFTOS_LIVE_API'] != '1'
+        ? 'Requires a migrated test host'
+        : false,
+  );
 }
