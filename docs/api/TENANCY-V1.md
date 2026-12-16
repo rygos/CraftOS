@@ -15,7 +15,7 @@ Für Gruppen, Gesellschaften, Niederlassungen und Lesefreigaben gilt der [Organi
 | `PUT /{id}/members/{userId}?revision=N` | Konto-ID und aktueller Stand, kein Body nötig | `200` mit Mandant nach Aufnahme eines aktiven [Benutzerkontos](USERS-V1.md). |
 | `DELETE /{id}/members/{userId}?revision=N` | Konto-ID und aktueller Stand | `200` mit Mandant nach Entzug. |
 
-Die Mandantenansicht besteht aus `id` (UUID), `name` (Text), `revision` (positive Ganzzahl ab 1), `canManage` (Boolean) und `members` (Array von Konto-UUIDs, für Leser immer leer). Der Name darf nach Entfernen äußerer Leerzeichen 1–120 UTF-16-Codeeinheiten enthalten. Steuerzeichen sind auch am Rand unzulässig. Namen sind keine Schlüssel. Zusätzliche JSON-Felder in Anlage und Umbenennung sind nicht zulässig. Keine durch den Client gesetzten Rechte, Eigentümer oder Mandanten-IDs bei der Anlage.
+Die Mandantenansicht besteht aus `id` (UUID), `name` (Text), `revision` (positive Ganzzahl ab 1), `canManage`, `canRename`, `canEditGroups` (jeweils Boolean) und `members` (Array von Konto-UUIDs, für Leser immer leer). Nur die Verwaltung erhält die Liste. Die beiden [delegierbaren Rechte](PERMISSIONS-V1.md) erweitern den Lesezugang. Beim API-Lesezugang sind alle drei Schalter aus. Der Name darf nach Entfernen äußerer Leerzeichen 1–120 UTF-16-Codeeinheiten enthalten. Steuerzeichen sind auch am Rand unzulässig. Namen sind keine Schlüssel. Zusätzliche JSON-Felder in Anlage und Umbenennung sind nicht zulässig. Keine durch den Client gesetzten Rechte, Eigentümer oder Mandanten-IDs bei der Anlage.
 
 ## Fehler und Wiederholungen
 

@@ -15,7 +15,8 @@ Bei [persönlichen Sitzungen und API-Zugängen](../api/ACCESS-V1.md) prüft Iden
 | Eigene Zuordnungen listen | nein | ja | ja | ja |
 | Neuen Mandanten anlegen | nein | mit `CanCreate` | mit `CanCreate` | mit `CanCreate` |
 | Gewählten Stamm lesen | nein | nein | ja | ja |
-| Mitglieder sehen, Namen ändern, fremdes Mitglied hinzufügen/entfernen | nein | nein | nein | ja |
+| Namen ändern, Gruppen pflegen | nein | nein | je nach [Recht](../user/RECHTE.md) | ja |
+| Mitglieder sehen, Rechte vergeben, fremdes Mitglied hinzufügen/entfernen | nein | nein | nein | ja |
 | Eigene Verwaltung entfernen oder übertragen | nein | nein | nein | nein |
 
 ## Datenzugriff
@@ -35,4 +36,4 @@ Die [Organisations-API](../api/ORGANIZATION-V1.md) prüft nach derselben Zeilens
 
 ## Ausstehende Nachweise
 
-Keine Freigabe für echte Betriebsdaten. Produktionsidentitäten, Rollen, Datensatz-/Feldrechte und übergreifendes Audit einschließlich abgewiesener Aktionen sind getrennte Arbeitspakete. Auch Retention, Rechte bei Hintergrundarbeit, Cache, Suche, Export, Dateiablage, Benachrichtigungen, Echtzeitkommunikation, Plugins und KI müssen bei ihrer Einführung separat geprüft werden. Keine Zusage einer Ereigniszustellung oder Lizenzvergabe. P01-15 prüft die kombinierte Isolation; Wiederherstellung und Produktivbetrieb brauchen eigene Nachweise.
+Keine Freigabe für echte Betriebsdaten. Produktionsidentitäten, Datensatz-/Feldrechte und übergreifendes Audit einschließlich abgewiesener Aktionen sind getrennte Arbeitspakete. Auch Retention, Rechte bei Hintergrundarbeit, Cache, Suche, Export, Dateiablage, Benachrichtigungen, Echtzeitkommunikation, Plugins und KI müssen bei ihrer Einführung separat geprüft werden. Keine Zusage einer Ereigniszustellung oder Lizenzvergabe. P01-15 prüft die kombinierte Isolation; Wiederherstellung und Produktivbetrieb brauchen eigene Nachweise.

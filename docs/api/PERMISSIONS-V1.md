@@ -1,0 +1,31 @@
+# Rollen, Zuweisungen und Netzregeln v1
+
+[P01-06](../project/BACKLOG.md#p01-06) · [HTTP-Adapter](../../src/Api/PermissionEndpoints.cs) · [Identity-Vertrag](../../src/Modules/Identity/Contracts/Permissions.cs) · [Bedienung](../user/RECHTE.md)
+
+Alle Routen verlangen eine [Anmeldung](ACCESS-V1.md). API-Lesezugänge sind ausgeschlossen. Erfolgreich ist HTTP 200 mit vollständiger aktualisierter Sicht. Keine Speicherung durch Zwischenstationen. Zusätzliche Eingabefelder sind unzulässig.
+
+## Mandantenweite Rechte
+
+Basis `/api/v1/tenants/{tenantId}/permissions`. Nur die Verwaltung dieses Mandanten darf lesen und schreiben. Alle IDs sind UUIDs. Die Revision der Rechte beginnt bei 0 und ist unabhängig vom Stand des Mandantenstamms.
+
+| Methode und Pfad | Eingabe |
+| --- | --- |
+| GET Basis | Keine |
+| POST `/roles` | `revision`, eindeutiger `name` mit 1–80 Zeichen nach Trimmen, `permissions` als Liste |
+| PUT `/roles/{roleId}` | Wie bei POST. Ersetzt Name und Rollenrechte. |
+| PUT `/members/{userId}` | `revision`, aktuelle `membershipId`, `roleIds` mit bis zu 64 Rollen des Mandanten, `allow` und `deny` als Rechte-Listen. Ersetzt die gesamte Zuweisung. |
+
+Sicht mit `revision`, `roles` (jeweils `id`, `name`, `permissions`) und `members` (jeweils `userId`, `membershipId`, `roleIds`, `allow`, `deny`, `effective`). Die Verwaltung selbst fehlt in dieser Liste. Zuordnungen zu früheren Mitgliedschaften sind unwirksam. Für vollständigen Entzug alle drei Listen leer übergeben. Weder doppelte Einträge noch Überschneidungen zwischen Erlaubnis und Sperre sind zulässig.
+
+- `tenant.rename` erlaubt das Umbenennen über die [Mandanten-API](TENANCY-V1.md).
+- `groups.edit` erlaubt Anlage und Umbenennung von Gruppen über die [Organisations-API](ORGANIZATION-V1.md).
+
+Die wirksamen Rechte sind die Vereinigung der Rollen und persönlichen Freigaben abzüglich persönlicher Sperren. Die serverseitige Prüfung erfolgt für die aktuelle Mitgliedschaft. Die Hinweise `canRename` und `canEditGroups` in der Mandantenansicht gelten zum Abrufzeitpunkt.
+
+## Netzregeln
+
+GET und PUT `/api/v1/network-policy` sind der Plattformverwaltung vorbehalten. Sicht und Eingabe enthalten `revision`, `allow` und `deny`. Beide Listen enthalten jeweils bis zu 64 eindeutige kanonische IPv4- oder IPv6-Netze in CIDR-Schreibweise. Vollständiger Ersatz mit Konfliktprüfung. Die [Netzregeln](../operations/NETWORK-POLICY.md) stehen vor der fachlichen Berechtigung.
+
+## Fehler
+
+400 bei ungültigen Rechten, unzulässigen Netzen oder Ausschluss der aktuellen Verbindung, 401 ohne gültige Anmeldung, 403 bei fehlender Berechtigung oder gesperrtem Netz, 404 bei nicht zugänglichem Mandanten oder fehlendem Ziel, 409 bei belegtem Rollennamen oder geänderter Revision bzw. Mitgliedschaft, 503 bei Datenbankfehler. Vor Wiederholung den aktuellen Stand lesen.

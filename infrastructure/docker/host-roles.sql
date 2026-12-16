@@ -93,6 +93,11 @@ END $$;
 SET LOCAL ROLE craftos_host_runtime;
 DO $$
 BEGIN
+    IF to_regprocedure('identity.permission_grants_ok()') IS NOT NULL THEN
+        IF identity.permission_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing permission runtime grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('identity.access_grants_ok()') IS NOT NULL THEN
         IF identity.access_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing access runtime grants differ from the module contract';

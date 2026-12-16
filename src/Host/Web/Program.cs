@@ -17,6 +17,13 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
     Args = args,
     ContentRootPath = AppContext.BaseDirectory
 });
+// The direct peer is authoritative. This host has no configured trusted proxy chain.
+if (string.Equals(builder.Configuration["FORWARDEDHEADERS_ENABLED"], "true", StringComparison.OrdinalIgnoreCase)
+    || string.Equals(builder.Configuration["ASPNETCORE_FORWARDEDHEADERS_ENABLED"], "true", StringComparison.OrdinalIgnoreCase))
+{
+    Console.Error.WriteLine("CraftOS Host: automatic address forwarding is not supported.");
+    return 1;
+}
 var connectionFile = builder.Configuration["CRAFTOS_DB_RUNTIME_FILE"];
 NpgsqlConnectionStringBuilder settings;
 try
@@ -36,11 +43,17 @@ if (!Monitoring.Configure(builder))
 }
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi("v1");
+// Tenancy holds its scope while Identity checks rights. Reserve an independent pool for those reads.
+settings.MaxPoolSize = 32;
+var identityConnection = new NpgsqlConnectionStringBuilder(settings.ConnectionString)
+{
+    ApplicationName = "CraftOS.Identity"
+}.ConnectionString;
 builder.Services.AddDbContext<HostDbContext>(options => HostDbContext.Configure(options, settings.ConnectionString));
 builder.Services.AddScoped(_ => new NpgsqlConnection(settings.ConnectionString));
 builder.Services.AddDbContext<TenancyDbContext>((services, options) =>
     TenancyDbContext.Configure(options, services.GetRequiredService<NpgsqlConnection>()));
-builder.Services.AddDbContext<IdentityDbContext>(options => IdentityDbContext.Configure(options, settings.ConnectionString));
+builder.Services.AddDbContext<IdentityDbContext>(options => IdentityDbContext.Configure(options, identityConnection));
 builder.Services.AddScoped<IAccountRegistry, AccountRegistry>();
 builder.Services.AddScoped<IUserActor>(services => services.GetRequiredService<RequestActor>());
 builder.Services.AddScoped<IUsers, UserService>();
@@ -48,6 +61,10 @@ builder.Services.AddScoped<RequestActor>();
 builder.Services.AddScoped<ILoginActor>(services => services.GetRequiredService<RequestActor>());
 builder.Services.AddScoped<ISignIn, SignInService>();
 builder.Services.AddScoped<ISessions, SessionService>();
+builder.Services.AddScoped<IPermissionReader, PermissionReader>();
+builder.Services.AddScoped<IRoleAdministration, RoleAdministration>();
+builder.Services.AddScoped<IPermissions, PermissionService>();
+builder.Services.AddScoped<INetworkPolicy, NetworkPolicyService>();
 builder.Services.Configure<PasswordHasherOptions>(options => options.IterationCount = 220000);
 builder.Services.AddSingleton<PasswordHasher<string>>();
 builder.Services.AddRateLimiter(options =>
@@ -78,6 +95,7 @@ app.MapSystemEndpoints();
 app.MapTenantEndpoints();
 app.MapUserEndpoints();
 app.MapSessionEndpoints();
+app.MapPermissionEndpoints();
 await app.RunAsync();
 return 0;
 
@@ -101,6 +119,8 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND tenancy.runtime_grants_ok()
                     AND identity.runtime_grants_ok()
                     AND identity.access_grants_ok()
+                    AND identity.permission_grants_ok()
+                    AND EXISTS (SELECT 1 FROM identity.network_policy WHERE id = 1)
                     AND tenancy.organization_grants_ok()
                     AND tenancy.unit_grants_ok()
                     AND NOT pg_catalog.has_table_privilege(current_user, 'tenancy.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')

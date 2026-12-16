@@ -4,9 +4,13 @@ import { OrganizationPanel, type Organization, type OrganizationRequest } from '
 import { UserPanel, type Profile } from './UserPanel';
 import { SignInPanel, type Session } from './SignInPanel';
 import { ApiTokens, DevicePanel } from './AccessPanels';
+import { NetworkRules, Permissions } from './PermissionPanels';
 
 type Account = { userId: string; tenantIds: string[] };
-type Tenant = { id: string; name: string; revision: number; canManage: boolean; members: string[] };
+type Tenant = {
+  id: string; name: string; revision: number; canManage: boolean; members: string[];
+  canRename: boolean; canEditGroups: boolean;
+};
 const messages: Record<number, string> = {
   400: 'Eingaben prüfen: Name oder Konto-ID ist ungültig.',
   401: 'Zugang ungültig oder abgelaufen. Bitte erneut anmelden.',
@@ -199,11 +203,12 @@ export function TenantPage() {
         })}>Aktualisieren</button>
       </div>
       <header className="craft-intro"><h1>Unternehmensstruktur</h1>
-        <p>{tenant.name} · Stand {organization.revision} · {tenant.canManage ? 'Verwaltung' : 'Lesezugriff'}</p>
+        <p>{tenant.name} · Stand {organization.revision} · {tenant.canManage ? 'Verwaltung' :
+          tenant.canEditGroups ? 'Gruppen bearbeiten' : 'Lesezugriff'}</p>
       </header>
       <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
       <OrganizationPanel key={`${organization.revision}:${organization.selected?.id ?? ''}`}
-        view={organization} canManage={tenant.canManage}
+        view={organization} canManage={tenant.canManage} canEditGroups={tenant.canEditGroups}
         busy={busy} request={structure} clearMessage={() => { setError(''); setNotice(''); }} />
     </main>
   </>;
@@ -216,11 +221,11 @@ export function TenantPage() {
       {!account ? <>
         <SignInPanel busy={busy} submit={signIn} />
         <Panel titleId="connect" title="Testkonto verbinden">
-        <p>Verwenden Sie den einstündigen Zugang aus der lokalen Testumgebung. Er wird nicht im Browser gespeichert.</p>
-        <form onSubmit={connect} autoComplete="off">
-          <label>Lokaler Zugang<input type="password" name="access" autoComplete="off" required maxLength={64} /></label>
-          <button className="craft-action primary" disabled={busy}>Verbinden</button>
-        </form>
+          <p>Verwenden Sie den einstündigen Zugang aus der lokalen Testumgebung. Er wird nicht im Browser gespeichert.</p>
+          <form onSubmit={connect} autoComplete="off">
+            <label>Lokaler Zugang<input type="password" name="access" autoComplete="off" required maxLength={64} /></label>
+            <button className="craft-action primary" disabled={busy}>Verbinden</button>
+          </form>
         </Panel>
       </> : <>
         <Panel titleId="account" title="Mein Zugang">
@@ -241,6 +246,7 @@ export function TenantPage() {
             <button className="craft-action" disabled={busy} onClick={() => refresh(tenant?.id)}>Aktualisieren</button>
           </div>
         </Panel>
+        {profile?.canManageUsers && <NetworkRules api={send} run={perform} busy={busy} />}
         {session && <DevicePanel api={send} run={perform} busy={busy} current={session} onRenew={setLogin} />}
         <Panel titleId="create" title="Neuer Mandant">
           <form onSubmit={create}>
@@ -256,8 +262,9 @@ export function TenantPage() {
         <div><button className="craft-action" disabled={busy} onClick={() => structure({
           path: '', method: 'GET', notice: 'Unternehmensstruktur geladen.'
         })}>Unternehmensstruktur</button></div>
-        {!tenant.canManage ? <p>Sie haben Lesezugriff.</p> : <>
-          <form onSubmit={event => {
+        {!tenant.canRename && !tenant.canEditGroups && <p>Sie haben Lesezugriff.</p>}
+        {tenant.canEditGroups && !tenant.canManage && <p>Sie können Unternehmensgruppen bearbeiten.</p>}
+        {tenant.canRename && <form onSubmit={event => {
             event.preventDefault();
             void perform(async () => show(await api<Tenant>(`/${tenant.id}`, 'PUT', {
               name: nextName, revision: tenant.revision
@@ -265,7 +272,9 @@ export function TenantPage() {
           }}>
             <label>Anzeigename<input required maxLength={120} disabled={busy} value={nextName} onChange={e => setNextName(e.target.value)} /></label>
             <button className="craft-action" disabled={busy}>Name speichern</button>
-          </form>
+          </form>}
+        {tenant.canManage && <>
+          <Permissions key={tenant.id + ':' + tenant.revision} api={send} run={perform} busy={busy} tenantId={tenant.id} />
           <h3>Mitglieder</h3>
           <ul>{tenant.members.map(id => <li key={id} className="tenant-row"><code>{id}</code>
             {id === account?.userId ? <span>Verwaltung (Sie)</span> : <button className="craft-action" disabled={busy}

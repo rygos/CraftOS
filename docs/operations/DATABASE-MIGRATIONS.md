@@ -34,6 +34,8 @@ P01-04 legt mit `20261216231632_InitialIdentity` ein eigenes Journal sowie die T
 
 P01-05 ergänzt über `20261216233239_MembershipBinding` im Tenancy-Journal eine dauerhafte Kennung je bestehender Mitgliedschaft und über `20261216233236_LoginAccess` in Identity Zugangsdaten, Sitzungen, API-Zugänge und deren Audit. Vor dem Wechsel sichern, den Webhost stoppen, Rollen erneut bereitstellen, beide Journalstände und Readiness prüfen. Der Altbestand erhält weder Passwörter noch Freigaben. Bei Teilfehlern geschlossen halten und nach Korrektur den Migrator wiederholen. Keine Rückmigration mit laufenden Sitzungen. Bei Wiederherstellung vor Wiederöffnung seit der Sicherung erfasste Sperren abgleichen, offene Codes und Zugänge widerrufen. [Upgrade-Prüfung](../testing/P01-05-ACCEPTANCE.md).
 
+P01-06 ergänzt `20261216235000_PermissionPolicies` im Identity-Journal. Die Rollen und persönlichen Rechte starten leer. Die Plattformregel mit Revision 0 lässt zunächst alle Netze zu. Vor dem Wechsel sichern, den bisherigen Host stoppen, Bootstrap und Migrator ausführen und Readiness prüfen. Danach den Verwaltungszugang und die [Netzregeln](NETWORK-POLICY.md) prüfen. Alte Webprozesse würden die neuen Sperren ignorieren. Bei Fehlern den Zugang geschlossen halten und vor Wiederöffnung den aktuellen Rechte- und Sperrstand abgleichen. [Upgrade-Prüfung](../testing/P01-06-ACCEPTANCE.md).
+
 ## Quellen
 
 [1] PostgreSQL 18: [CREATE INDEX – Building Indexes Concurrently](https://www.postgresql.org/docs/18/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY).

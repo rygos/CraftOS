@@ -1,0 +1,32 @@
+# Rollen und persönliche Rechte
+
+Öffnen Sie in der [Mandantenverwaltung](MANDANTEN.md) den richtigen Betrieb. Wer diesen Betrieb angelegt hat, findet unter „Rollen und Rechte“ die Zuweisungen für die aktuellen Mitglieder. Prüfen Sie die vollständige Konto-ID vor jeder Änderung.
+
+## Rolle anlegen und zuweisen
+
+1. Nehmen Sie die Person als Mitglied auf. Eine Mitgliedschaft ermöglicht zunächst nur das Lesen des Mandantenstamms und der Gruppen. Gesellschaftsdaten erfordern eine eigene [Lesefreigabe](ORGANISATION.md).
+2. Legen Sie mit „Neue Rolle“ etwa die Rolle „Koordination“ an. Wählen Sie „Mandant umbenennen“ und dann „Rolle speichern“.
+3. Wählen Sie unter „Mitglied auswählen“ die vorgesehene Konto-ID. Setzen Sie das Häkchen bei „Koordination“. Mit „Rechte speichern“ wird die Zuweisung wirksam. Die Zeile „Aktuell wirksam“ zeigt den gespeicherten Stand.
+4. Über „Bearbeiten“ ändern Sie den Namen oder die Rechte der Rolle für alle zugewiesenen Mitglieder dieses Mandanten. Zum Entzug entfernen Sie die Zuweisung und prüfen weitere Rollen und persönliche Freigaben.
+
+## Vorrang und Beispiele
+
+Jede zugewiesene Rolle darf weitere Rechte ergänzen. „Persönlich erlauben“ gibt das ausgewählte Recht unabhängig von den Rollen. „Sperren“ entzieht es auch bei mehreren erlaubenden Rollen. „Aus Rollen übernehmen“ entfernt die persönliche Ausnahme. Ohne eine Freigabe bleibt die Aktion gesperrt.
+
+| Aktion | Mitglied ohne Zusatzrecht | Koordination | Koordination mit persönlicher Sperre für den Namen und Freigabe für Gruppen | Mandantenverwaltung |
+| --- | --- | --- | --- | --- |
+| Mandantenstamm lesen | ja | ja | ja | ja |
+| Mandant umbenennen | nein | ja | nein | ja |
+| Gruppe anlegen und umbenennen | nein | nein | ja | ja |
+| Mitglieder und Rechte verwalten | nein | nein | nein | ja |
+| Gesellschaften verwalten | nein | nein | nein | ja |
+
+Die geschützte Mandantenverwaltung bleibt beim anlegenden Konto. Rechte dieses Mandanten ändern weder die Plattformverwaltung noch Freigaben in anderen Betrieben. API-Lesezugänge bleiben auf ihren festen Umfang begrenzt.
+
+Nach dem Speichern gelten die Rechte für die nächste Anfrage. Im anderen Browser „Aktualisieren“ wählen. Beim Wiedereintritt ist eine neue Zuweisung nötig. Zeigt die Anwendung einen Konflikt, laden Sie die Ansicht erneut und prüfen die aktuelle Mitgliedschaft und Rechte vor dem Speichern.
+
+## Netzregeln der Plattform
+
+Die Plattformverwaltung findet direkt unter „Mein Zugang“ die Schaltfläche „Netzregeln“. Die Regeln gelten für Anmeldungen und geschützte API-Aufrufe aller Betriebe. Sperren haben Vorrang. „Erlaubte Netze“ leer zu lassen erlaubt alle nicht gesperrten Netze. Andernfalls müssen Verbindungen aus mindestens einem erlaubten Netz kommen. Die aktuelle Verbindung muss nach der Änderung zulässig bleiben.
+
+Vor jeder Änderung die [Betriebsgrenzen und den Wiederzugang](../operations/NETWORK-POLICY.md) prüfen. Die lokale Web-Vorschau verbindet sich selbst über die Loopback-Adresse zum Host. Verwenden Sie für die Prüfung verschiedener Adressen den direkten API-Test im [Prüfprotokoll](../testing/P01-06-ACCEPTANCE.md).

@@ -191,6 +191,27 @@ button.craft-link, .organization summary { min-block-size: 2.75rem; cursor: poin
 .org-profile { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
 .organization li { padding-block: var(--craft-space-1); }
 .organization .craft-link { max-inline-size: 100%; }
+.permission-editor, .tenancy .permission-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--craft-space-3);
+  min-width: 0;
+  align-items: start;
+}
+.permission-editor { border-block: 1px solid var(--craft-border); padding-block: var(--craft-space-4); }
+.permission-editor h3 { font-weight: 700; }
+.tenancy .permission-check {
+  min-block-size: 2.75rem;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  cursor: pointer;
+}
+.tenancy .permission-check input {
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  accent-color: var(--craft-brand);
+}
 
 @media (forced-colors: active) {
   .craft-badge { border: 1px solid currentColor; }

@@ -21,6 +21,8 @@ Der Hostlauf prüft außerdem [Benutzerkonten und Sperrstatus](../../tests/integ
 
 [Zugangstests](../../tests/integration/access_smoke.py) und [Gerätewechsel im Browser](../../tests/e2e/access.spec.ts) erzeugen kurzlebige Testdaten. Die Logkontrolle umfasst die im HTTP-Test ausgegebenen Werte. Keine Playwright-Traces oder Screenshots von angezeigten Codes aufnehmen. [Prüfprotokoll P01-05](P01-05-ACCEPTANCE.md).
 
+[Rechte- und Netztests](../../tests/integration/permissions_smoke.py) verwenden mehrere direkte Loopback-Adressen. Der [Browserablauf](../../tests/e2e/permissions.spec.ts) prüft Zuweisung und Entzug mit zwei Profilen und die Darstellung der Konto-ID. Für den Browserlauf eine andere Vite-Vorschau desselben Checkouts zuvor beenden. [Prüfprotokoll P01-06](P01-06-ACCEPTANCE.md).
+
 ## Browser und Flutter lokal ausführen
 
 1. Den .NET-Release-Build und die Rootless-Podman-Werkzeuge gemäß [Backend-Anleitung](../operations/LOCAL-BACKEND.md) bereitstellen. Den persönlichen Entwicklungstack nicht für den Test starten.
