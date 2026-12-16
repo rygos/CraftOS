@@ -7,6 +7,7 @@ CraftOS ist ein modulares ERP-System für Handwerksbetriebe.
 - [Mandanten verwalten](docs/user/MANDANTEN.md) · [Lokale Testkonten](docs/operations/LOCAL-BACKEND.md#lokale-testkonten) · [API v1](docs/api/TENANCY-V1.md) · [Grenzen der Mandantentrennung](docs/security/TENANT-ISOLATION.md)
 - [Unternehmensstruktur mit Niederlassungen, Abteilungen und Teams](docs/user/ORGANISATION.md) · [Organisations-API](docs/api/ORGANIZATION-V1.md)
 - [Profile und Benutzerverwaltung](docs/user/BENUTZER.md) · [API v1](docs/api/USERS-V1.md) · [Identitätsmodell](docs/architecture/IDENTITY.md)
+- [Anmelden und Geräte verwalten](docs/user/ANMELDUNG.md) · [Sitzungen und API-Zugänge](docs/api/ACCESS-V1.md)
 
 - [Verbindliche Originalanforderungen](docs/requirements/MASTER-PROMPT.md)
 - [Projektauftrag](docs/project/PROJECT-SCOPE.md) und [Masterplan](docs/project/MASTER-PLAN.md)

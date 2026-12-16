@@ -198,6 +198,12 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                 require(all(set(spec['paths'][f'/api/v1/users{path}']) >= operations for path, operations in (
                     ('', {'get', 'post'}), ('/me', {'get', 'put'}), ('/{userId}', {'put'})
                 )), 'OpenAPI includes directory administration and profile operations')
+                require(all(set(spec['paths']['/api/v1' + path]) >= operations for path, operations in (
+                    ('/auth/login', {'post'}), ('/auth/activate', {'post'}), ('/users/{userId}/activation', {'post'}),
+                    ('/sessions', {'get'}), ('/sessions/renew', {'post'}), ('/sessions/{sessionId}', {'delete'}),
+                    ('/tenants/{tenantId}/tokens', {'get', 'post'}), ('/tenants/{tenantId}/tokens/{tokenId}', {'delete'}),
+                    ('/tenants/{tenantId}/tokens/{tokenId}/rotate', {'post'})
+                )), 'OpenAPI includes account activation, sign-in, session management and API grants')
                 directory = '/api/v1/tenants/{tenantId}/organization'
                 require(all(set(spec['paths'][directory + path]) >= operations for path, operations in (
                     ('', {'get'}), ('/groups', {'post'}), ('/groups/{groupId}', {'put'}),
@@ -243,11 +249,11 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                 require('schema current' in second.stdout, 'The same migration is idempotent on a second invocation')
                 require(sql('SELECT count(*) FROM craftos_host.__ef_migrations_history').stdout.strip() == '1', 'Host schema history contains one recorded migration')
                 journal = sql('SELECT "MigrationId" FROM tenancy.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in journal] == ['InitialTenancy', 'Organization', 'OrganizationUnits']
+                require([entry.split('_', 1)[1] for entry in journal] == ['InitialTenancy', 'Organization', 'OrganizationUnits', 'MembershipBinding']
                         and all(entry in first.stdout for entry in journal),
                         'Tenancy migration has its own idempotent journal')
                 users = sql('SELECT "MigrationId" FROM identity.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity']
+                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess']
                         and all(entry in first.stdout for entry in users), 'Identity has its own idempotent journal')
                 require(sql("""SELECT count(*) FROM pg_class WHERE relnamespace = 'identity'::regnamespace
                             AND relname IN ('account','account_audit') AND relrowsecurity
@@ -289,7 +295,7 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                         finally:
                             holder.stdin.close()
 
-                verify_tenancy(base, accounts, sql, require, hold_tenant_writes)
+                login_values = verify_tenancy(base, accounts, sql, require, hold_tenant_writes)
                 if browser:
                     with tempfile.TemporaryDirectory(prefix='craftos-e2e-accounts-') as browser_dir:
                         for user in ('a', 'b'):
@@ -329,7 +335,9 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                         require(rejected.returncode == 1, f'Bootstrap rejects excess rights on tenancy.{table}')
                     finally:
                         sql(f'REVOKE {privilege} ON tenancy.{table} FROM craftos_host_runtime')
-                for table, privilege in (('account', 'UPDATE (handle)'), ('account_audit', 'SELECT')):
+                for table, privilege in (('account', 'UPDATE (handle)'), ('account_audit', 'SELECT'),
+                                         ('access_grant', 'UPDATE (user_id)'), ('access_audit', 'SELECT'),
+                                         ('login_key', 'UPDATE (user_id)')):
                     sql(f'GRANT {privilege} ON identity.{table} TO craftos_host_runtime')
                     try:
                         require(get(base + '/health/ready')[0] == 503, f'Readiness rejects excess rights on identity.{table}')
@@ -376,6 +384,8 @@ def verify(checkout, artifacts, env, *, browser, flutter):
         text = log.read()
         require(all((accounts / user).read_text().strip() not in text for user in ('a', 'b')) and
                 'Musterbetrieb' not in text, 'Host log excludes account credentials and tenant names')
+        require(all(value not in text for value in login_values),
+                'Host log excludes test passwords, activation codes, sessions and API values')
         require(f'Content root path: {host.parent}' in text, 'Host loads its artifact configuration from a different working directory')
         require(all(value not in text for value in (bootstrap_password, password(state, runtime_file.name), password(state, migration_file.name))),
                 'No database secret in Host log')

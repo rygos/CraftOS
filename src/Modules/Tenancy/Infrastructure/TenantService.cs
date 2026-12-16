@@ -41,6 +41,13 @@ public sealed partial class TenantService(TenancyDbContext db, ITenantActor acto
         return new TenantView(tenant.Id, tenant.Name, tenant.Revision, true, [actor.UserId]);
     }
 
+    public Task<Guid> MembershipId(Guid id, CancellationToken ct) => InTransaction(async () =>
+    {
+        await Load(id, false, ct);
+        return await db.Set<Membership>().Where(m => m.TenantId == id && m.UserId == actor.UserId)
+            .Select(m => m.Id).SingleAsync(ct);
+    }, ct);
+
     public Task<TenantView> Read(Guid id, CancellationToken ct) => InTransaction(async () =>
         await View(await Load(id, false, ct), ct), ct);
 
@@ -93,6 +100,7 @@ public sealed partial class TenantService(TenancyDbContext db, ITenantActor acto
     {
         // First resolve the selection with only the account's own memberships visible.
         var current = db.Set<Membership>().Where(m => m.TenantId == id && m.UserId == actor.UserId);
+        if (actor.TokenMembershipId is Guid binding) current = current.Where(m => m.Id == binding);
         if (id == Guid.Empty || !await current.AnyAsync(ct)) throw new TenantException(Reason.NotFound);
         await SelectScope(id, ct);
         // Membership changes serialize on this same row. Recheck after any lock wait
@@ -107,7 +115,7 @@ public sealed partial class TenantService(TenancyDbContext db, ITenantActor acto
 
     private async Task<TenantView> View(Tenant tenant, CancellationToken ct)
     {
-        var manages = tenant.CreatorId == actor.UserId;
+        var manages = actor.TokenMembershipId is null && tenant.CreatorId == actor.UserId;
         Guid[] members = manages ? await db.Set<Membership>().Where(m => m.TenantId == tenant.Id)
             .OrderBy(m => m.UserId).Select(m => m.UserId).ToArrayAsync(ct) : [];
         return new(tenant.Id, tenant.Name, tenant.Revision, manages, members);

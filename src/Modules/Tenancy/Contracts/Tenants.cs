@@ -14,6 +14,7 @@ public interface ITenantActor
 {
     Guid UserId { get; }
     bool CanCreate { get; }
+    Guid? TokenMembershipId { get; }
     Task<bool> IsKnownAccount(Guid id, CancellationToken ct);
 }
 
@@ -22,6 +23,7 @@ public interface ITenants
     Task<AccountTenants> List(CancellationToken ct);
     Task<TenantView> Create(Guid requestId, string? name, CancellationToken ct);
     Task<TenantView> Read(Guid id, CancellationToken ct);
+    Task<Guid> MembershipId(Guid id, CancellationToken ct);
     Task<TenantView> Rename(Guid id, long revision, string? name, CancellationToken ct);
     Task<TenantView> SetMember(Guid id, long revision, Guid userId, bool include, CancellationToken ct);
 }

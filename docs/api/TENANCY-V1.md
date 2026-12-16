@@ -2,7 +2,7 @@
 
 P01-01 · [REQ-M32-L1274](../requirements/MASTER-PROMPT.md#L1274) · [HTTP-Adapter](../../src/Api/TenantEndpoints.cs) · [Modulvertrag](../../src/Modules/Tenancy/Contracts/Tenants.cs)
 
-Basis `/api/v1/tenants`. Routen in `/openapi/v1.json` unter `Development`. Der [lokale Testzugang](../operations/LOCAL-BACKEND.md#lokale-testkonten) wird als `Authorization: Bearer …` übergeben, nicht als Cookie, URL-Parameter oder Konto-ID. Jede Anfrage benötigt eine gültige Identität. Die Auswahl ist kein dauerhaft gespeicherter Sitzungskontext. Antworten sind mit `Cache-Control: no-store` gekennzeichnet. Keine automatische Weiterleitung oder Wiederholung durch die Web-App.
+Basis `/api/v1/tenants`. Routen in `/openapi/v1.json` unter `Development`. Eine [Sitzung oder ein API-Zugang](ACCESS-V1.md) oder der [lokale Testzugang](../operations/LOCAL-BACKEND.md#lokale-testkonten) wird als `Authorization: Bearer …` übergeben, nicht als Cookie, URL-Parameter oder Konto-ID. API-Zugänge erlauben nur die Einzelansicht ihres Mandanten ohne Mitglieder. Jede Anfrage benötigt eine gültige Identität. Die Auswahl ist kein dauerhaft gespeicherter Sitzungskontext. Antworten sind mit `Cache-Control: no-store` gekennzeichnet. Keine automatische Weiterleitung oder Wiederholung durch die Web-App.
 
 Für Gruppen, Gesellschaften, Niederlassungen und Lesefreigaben gilt der [Organisationsvertrag](ORGANIZATION-V1.md). Änderungen dort und an Mitgliedschaften teilen sich dieselbe Mandantenrevision.
 

@@ -25,12 +25,13 @@ Stand: 2026-12-16 · P00 technisch abgenommen auf `4abb335`, integriert über `c
 | P01-01 | TECHNICALLY_COMPLETE | [Mandantenverwaltung](../testing/P01-01-ACCEPTANCE.md) über [PR #31](https://github.com/rygos/CraftOS/pull/31) in `main` (`fbcf893`), [alle vier CI-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49923231951). |
 | P01-02 | TECHNICALLY_COMPLETE | [Gesellschaften und Niederlassungen](../testing/P01-02-ACCEPTANCE.md) über [PR #33](https://github.com/rygos/CraftOS/pull/33) in `main` (`f5bf103`), [alle vier CI-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49927255372). |
 | P01-03 | TECHNICALLY_COMPLETE | [Abteilungen und Teams](../testing/P01-03-ACCEPTANCE.md) über [PR #36](https://github.com/rygos/CraftOS/pull/36) in `main` (`dd3dd48`), [alle vier CI-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49929713485). |
-| P01-04 | TESTING | [Benutzerverwaltung #35](https://github.com/rygos/CraftOS/issues/35) mit [lokalem Nachweis](../testing/P01-04-ACCEPTANCE.md). |
+| P01-04 | TECHNICALLY_COMPLETE | [Benutzerverwaltung](../testing/P01-04-ACCEPTANCE.md) über [PR #38](https://github.com/rygos/CraftOS/pull/38) in `main` (`578dadf`), [alle vier CI-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49932490104). |
+| P01-05 | TESTING | [Authentifizierung #37](https://github.com/rygos/CraftOS/issues/37) mit [lokalem Nachweis](../testing/P01-05-ACCEPTANCE.md). |
 | Übrige Pakete P01–P19 | PLANNED | Jeweilige Vorgänger und Freigaben gemäß [Backlog](BACKLOG.md). |
 
 ## Nächste freigegebene Arbeiten
 
-1. Nach der Integration von P01-04 folgt das Paket [Authentifizierung](BACKLOG.md#p01-05).
+1. Nach der Integration von P01-05 folgt das Paket [Rollen und Rechte](BACKLOG.md#p01-06).
 2. Prüfrollen je Compliance-Bereich besetzen; fachliche Nachweise bei den Folgepaketen führen. Monitoring-Image-Befunde vor jeder Produktionsfreigabe abarbeiten.
 3. Podman bleibt Standard; native Docker-Kompatibilität ist optional. Android- und iOS-Geräteabnahme in [P06-17](BACKLOG.md#p06-17) durchführen (BL-003). Die betroffenen Container-Images bleiben für Produktion gesperrt (BL-004).
 

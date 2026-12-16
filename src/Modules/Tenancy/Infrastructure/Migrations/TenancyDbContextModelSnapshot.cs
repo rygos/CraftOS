@@ -280,8 +280,18 @@ namespace CraftOS.Tenancy.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("pg_catalog.uuidv7()");
+
                     b.HasKey("TenantId", "UserId")
                         .HasName("pk_membership");
+
+                    b.HasIndex("Id")
+                        .IsUnique()
+                        .HasDatabaseName("uq_membership_id");
 
                     b.HasIndex("UserId")
                         .HasDatabaseName("ix_membership_user");

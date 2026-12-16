@@ -17,4 +17,4 @@ Die Schaltfläche „Benutzerverwaltung“ im Profil erscheint bei gesonderter P
 3. Über „Bearbeiten“ ändern Sie den Anzeigenamen oder den Kontostatus. Eine Sperre gilt bei der nächsten Anfrage für alle Mandanten. Zum Reaktivieren setzen Sie den Status auf „Aktiv“. Vor der Reaktivierung bestehende Mitgliedschaften prüfen, da diese erhalten bleiben.
 4. Über „Zur Mandantenverwaltung“ wechseln Sie zurück. Verwenden Sie die Konto-ID bei Bedarf für eine [Mitgliedschaft](MANDANTEN.md). [Gesellschaften](ORGANISATION.md) benötigen eigene Freigaben.
 
-Die Kontoanlage bereitet eine Identität vor. Erst ein Anmeldemittel ermöglicht den Zugang. In P01-04 können sich nur die beiden lokalen Entwicklungskonten verbinden. Bei einem Konflikt laden Sie den aktuellen Stand neu, vergleichen die Werte und übernehmen die gewünschte Änderung erneut.
+Die Kontoanlage bereitet eine Identität vor. Erst ein Anmeldemittel ermöglicht den Zugang. Für ein neues Konto folgen Sie der Anleitung für [Aktivierung und Anmeldung](ANMELDUNG.md). Bei einem Konflikt laden Sie den aktuellen Stand neu, vergleichen die Werte und übernehmen die gewünschte Änderung erneut.

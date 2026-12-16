@@ -61,7 +61,17 @@ public sealed class UserService(IdentityDbContext db, IUserActor actor) : IUsers
             var updated = current with { DisplayName = Name(displayName), Enabled = enabled.Value };
             var action = current.Enabled == updated.Enabled ? "account.renamed"
                 : updated.Enabled ? "account.enabled" : "account.suspended";
-            return await Save(current, updated, revision, action, ct);
+            var saved = await Save(current, updated, revision, action, ct);
+            if (!updated.Enabled)
+            {
+                var now = DateTime.UtcNow;
+                await db.Set<AccessGrant>().Where(g => g.UserId == userId && g.RevokedAt == null)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(g => g.RevokedAt, now), ct);
+                await db.Set<LoginKey>().Where(k => k.UserId == userId && k.PasswordHash == null).ExecuteDeleteAsync(ct);
+                db.Record(userId, actor.UserId, null, "access.suspended");
+                await db.SaveChangesAsync(ct);
+            }
+            return saved;
         }, ct);
 
     private Task<T> Manage<T>(Func<Task<T>> execute, CancellationToken ct) => actor.CanManageUsers

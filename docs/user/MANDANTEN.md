@@ -1,13 +1,13 @@
 # Mandanten verwalten
 
-Die [lokale Web-App](../operations/LOCAL-WEB.md) erlaubt in P01-01 die Arbeit mit zwei synthetischen Testkonten. Verwenden Sie keine echten Betriebs- oder Personendaten. Ein Mandant grenzt Daten voneinander ab. Er ist weder eine Gesellschaft noch ein Benutzerkonto.
+Die [lokale Web-App](../operations/LOCAL-WEB.md) erlaubt die Arbeit mit synthetischen Testkonten. Verwenden Sie keine echten Betriebs- oder Personendaten. Ein Mandant grenzt Daten voneinander ab. Er ist weder eine Gesellschaft noch ein Benutzerkonto.
 
 Über „Mein Profil“ gelangen Sie zu den [persönlichen Einstellungen](BENUTZER.md). Verwenden Sie für die Aufnahme eines Mitglieds die ID eines aktiven Benutzerkontos.
 
 ## Ersten Betrieb einrichten
 
 1. Auf der Statusseite „Zur Mandantenverwaltung“ öffnen. „Bereit“ zeigt den technischen Zustand, keine Anmeldung.
-2. Den von der lokalen Entwicklung bereitgestellten Testzugang in „Lokaler Zugang“ eingeben und „Verbinden“ wählen. „Meine Konto-ID“ ist die Kennung für Mitgliedschaften. Geben Sie nur die ID weiter, nie den Zugang selbst.
+2. Mit dem [eigenen Konto anmelden](ANMELDUNG.md) oder den von der lokalen Entwicklung bereitgestellten Testzugang in „Lokaler Zugang“ eingeben und „Verbinden“ wählen. „Meine Konto-ID“ ist die Kennung für Mitgliedschaften. Geben Sie nur die ID weiter, nie den Zugang selbst.
 3. Unter „Neuer Mandant“ einen Anzeigenamen eingeben und „Mandant anlegen“ wählen. Die Ansicht zeigt die neue Mandanten-ID und Stand 1 an. Das anlegende Konto verwaltet den Mandanten. Unter „Anzeigename“ lässt sich der Name ändern. „Name speichern“ übernimmt die Änderung.
 4. Zwei Betriebe dürfen gleich heißen. Notieren Sie für den Wechsel die jeweilige Mandanten-ID. „Aktiver Mandant“ zeigt ausschließlich die IDs Ihrer Zugehörigkeiten. Nach Auswahl lädt CraftOS den aktuellen Stand. Eine leere Auswahl hebt die Anzeige auf, ohne eine Mitgliedschaft zu ändern.
 

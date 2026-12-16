@@ -2,12 +2,15 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { OrganizationPanel, type Organization, type OrganizationRequest } from './OrganizationPanel';
 import { UserPanel, type Profile } from './UserPanel';
+import { SignInPanel, type Session } from './SignInPanel';
+import { ApiTokens, DevicePanel } from './AccessPanels';
 
 type Account = { userId: string; tenantIds: string[] };
 type Tenant = { id: string; name: string; revision: number; canManage: boolean; members: string[] };
 const messages: Record<number, string> = {
   400: 'Eingaben prüfen: Name oder Konto-ID ist ungültig.',
-  401: 'Zugang ungültig oder abgelaufen. Bitte erneut verbinden.',
+  401: 'Zugang ungültig oder abgelaufen. Bitte erneut anmelden.',
+  429: 'Zu viele Anmeldungen. Warten Sie eine Minute und versuchen Sie es erneut.',
   403: 'Diese Änderung ist für Ihr Konto nicht erlaubt.',
   404: 'Mandant nicht verfügbar. Bitte die Liste aktualisieren.',
   409: 'Stand oder Mitgliedschaft hat sich geändert. Bitte aktualisieren.'
@@ -15,6 +18,7 @@ const messages: Record<number, string> = {
 
 export function TenantPage() {
   const access = useRef('');
+  const [session, setSession] = useState<Session>();
   const [account, setAccount] = useState<Account>();
   const [profile, setProfile] = useState<Profile>();
   const [showUsers, setShowUsers] = useState(false);
@@ -45,7 +49,29 @@ export function TenantPage() {
     setNextName('');
   }
 
+  function setLogin(current: Session) {
+    access.current = current.access;
+    setSession(current);
+  }
+
+  async function logout() {
+    if (busy) return;
+    if (!session) { disconnect(); return; }
+    setBusy(true);
+    let ended = false;
+    try {
+      await send('/sessions/' + session.sessionId, 'DELETE');
+      ended = true;
+    } catch (reason) { ended = reason === 401 || reason === 404; }
+    finally {
+      disconnect();
+      if (!ended) setError('Lokal abgemeldet. Der Server konnte die Abmeldung nicht bestätigen. Prüfen Sie Ihre Geräte.');
+      setBusy(false);
+    }
+  }
+
   function disconnect() {
+    setSession(undefined);
     clearSelection();
     access.current = '';
     request.current = '';
@@ -64,17 +90,17 @@ export function TenantPage() {
     return send<T>('/users' + path, method, body);
   }
 
-  async function send<T>(path: string, method: string, body?: object): Promise<T> {
+  async function send<T>(path: string, method = 'GET', body?: object): Promise<T> {
     const response = await fetch(`/api/v1${path}`, {
       method, redirect: 'error', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(12000),
-      headers: { Authorization: `Bearer ${access.current}`, 'Content-Type': 'application/json' },
+      headers: { ...(access.current ? { Authorization: `Bearer ${access.current}` } : {}), 'Content-Type': 'application/json' },
       body: body && JSON.stringify(body)
     });
     if (!response.ok) throw response.status;
-    return response.json();
+    return response.status === 204 ? undefined as T : response.json();
   }
 
-  async function perform(action: () => Promise<void>, success: string) {
+  async function perform(action: () => Promise<void>, success: string, invalid?: string) {
     if (busy) return;
     setBusy(true);
     setError('');
@@ -89,7 +115,7 @@ export function TenantPage() {
           : 'Der Stand hat sich geändert oder das Kürzel ist belegt. Eingabe prüfen oder aktualisieren.');
         return;
       } else if (reason !== 400) clearSelection();
-      setError((typeof reason === 'number' && messages[reason]) || 'Anfrage fehlgeschlagen. Verbindung prüfen und aktualisieren.');
+      setError(reason === 400 && invalid ? invalid : (typeof reason === 'number' && messages[reason]) || 'Anfrage fehlgeschlagen. Verbindung prüfen und aktualisieren.');
     } finally { setBusy(false); }
   }
 
@@ -107,6 +133,14 @@ export function TenantPage() {
       setAccount(current);
       if (id && current.tenantIds.includes(id)) show(await api<Tenant>(`/${id}`));
     }, 'Zugehörigkeiten aktualisiert.');
+  }
+
+  function signIn(mode: 'login' | 'activate', values: FormData) {
+    void perform(async () => {
+      setLogin(await send<Session>('/auth/' + mode, 'POST', Object.fromEntries(values)));
+      setProfile(await users<Profile>('/me'));
+      setAccount(await api<Account>());
+    }, 'Angemeldet.', 'Prüfen Sie Gerätename und Eingaben. Verwenden Sie für ein neues Passwort 15 bis 256 Zeichen.');
   }
 
   function connect(event: FormEvent<HTMLFormElement>) {
@@ -148,7 +182,7 @@ export function TenantPage() {
   }
 
   if (account && showUsers && profile) return <UserPanel profile={profile} setProfile={setProfile}
-    api={users} disconnect={disconnect} close={() => {
+    api={users} disconnect={logout} expired={disconnect} close={() => {
       setShowUsers(false);
       refresh(tenant?.id);
     }} />;
@@ -156,7 +190,7 @@ export function TenantPage() {
   if (account && tenant && organization) return <>
     <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
     <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><span>{tenant.name}</span>
-      <button className="craft-link" disabled={busy} onClick={disconnect}>Abmelden</button></div></header>
+      <button className="craft-link" disabled={busy} onClick={logout}>Abmelden</button></div></header>
     <main className="craft-wrap craft-main tenancy organization" id="inhalt" tabIndex={-1}>
       <div className="tenant-row">
         <button className="craft-link" disabled={busy} onClick={() => refresh(tenant.id)}>Zur Mandantenverwaltung</button>
@@ -179,18 +213,21 @@ export function TenantPage() {
     <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><a className="craft-link" href="/">Systemstatus</a></div></header>
     <main className="craft-wrap craft-main tenancy" id="inhalt" tabIndex={-1}>
       <header className="craft-intro"><h1>Mandantenverwaltung</h1><p>Lokale Entwicklung · Nur synthetische Daten verwenden.</p></header>
-      {!account ? <Panel titleId="connect" title="Testkonto verbinden">
+      {!account ? <>
+        <SignInPanel busy={busy} submit={signIn} />
+        <Panel titleId="connect" title="Testkonto verbinden">
         <p>Verwenden Sie den einstündigen Zugang aus der lokalen Testumgebung. Er wird nicht im Browser gespeichert.</p>
         <form onSubmit={connect} autoComplete="off">
           <label>Lokaler Zugang<input type="password" name="access" autoComplete="off" required maxLength={64} /></label>
           <button className="craft-action primary" disabled={busy}>Verbinden</button>
         </form>
-      </Panel> : <>
+        </Panel>
+      </> : <>
         <Panel titleId="account" title="Mein Zugang">
           <div className="tenant-row"><strong>{profile?.account.displayName}</strong>
             <button type="button" className="craft-action" disabled={busy} onClick={() => setShowUsers(true)}>Mein Profil</button></div>
           <div className="tenant-row"><div><p>Meine Konto-ID</p><code data-testid="account-id">{account.userId}</code></div>
-            <button className="craft-action" disabled={busy} onClick={disconnect}>Abmelden</button></div>
+            <button className="craft-action" disabled={busy} onClick={logout}>Abmelden</button></div>
           <div className="tenant-row">
             <label>Aktiver Mandant<select disabled={busy} value={tenant?.id ?? ''} onChange={event => {
               const id = event.target.value;
@@ -204,6 +241,7 @@ export function TenantPage() {
             <button className="craft-action" disabled={busy} onClick={() => refresh(tenant?.id)}>Aktualisieren</button>
           </div>
         </Panel>
+        {session && <DevicePanel api={send} run={perform} busy={busy} current={session} onRenew={setLogin} />}
         <Panel titleId="create" title="Neuer Mandant">
           <form onSubmit={create}>
             <label>Neuer Mandantenname<input name="name" required maxLength={120} disabled={busy} onChange={() => { request.current = ''; }} /></label>
@@ -214,6 +252,7 @@ export function TenantPage() {
       <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
       {tenant && <Panel titleId="tenant" title={tenant.name}>
         <p>Mandanten-ID: <code data-testid="tenant-id">{tenant.id}</code> · Stand {tenant.revision}</p>
+        <ApiTokens key={tenant.id} api={send} run={perform} busy={busy} tenantId={tenant.id} />
         <div><button className="craft-action" disabled={busy} onClick={() => structure({
           path: '', method: 'GET', notice: 'Unternehmensstruktur geladen.'
         })}>Unternehmensstruktur</button></div>

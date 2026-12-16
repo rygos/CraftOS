@@ -33,6 +33,7 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P01-02](P01-02-ACCEPTANCE.md) | Gruppenwechsel, getrennte Rechtsdaten und Niederlassungen, Freigabe und Entzug, Upgrade | Lokale Konten. Keine Vollmacht durch Gruppenzugehörigkeit. |
 | [P01-03](P01-03-ACCEPTANCE.md) | Zwei Niederlassungen mit Abteilungen und Teams, Wechsel, unzulässige Zuordnung, Upgrade | Keine Personalzuweisung oder Rollenerteilung. |
 | [P01-04](P01-04-ACCEPTANCE.md) | Plattformkonto, Benutzerverwaltung und Profil, Sperre und Reaktivierung, Farbschema und Layout | Lokale Identitäten. Keine produktive Anmeldung, Sitzung oder Rollenfreigabe. |
+| [P01-05](P01-05-ACCEPTANCE.md) | Erstzugang, zwei Geräte, Erneuerung, Widerruf, Rotation, Ablauf, Mitgliedschaftswechsel und Upgrade | Lokale Web- und HTTP-Clients. Echtzeitkanäle und mobile Nutzung separat prüfen. |
 
 ## Fortschreibung
 

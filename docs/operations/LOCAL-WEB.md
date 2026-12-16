@@ -23,3 +23,5 @@ Zuerst die [lokalen Testkonten](LOCAL-BACKEND.md#lokale-testkonten) aktivieren. 
 Bei aktivem Mandanten führt „Unternehmensstruktur“ zu [Gesellschaften, Niederlassungen, Abteilungen und Teams](../user/ORGANISATION.md). Dazu die Migrationen bis einschließlich `OrganizationUnits` anwenden.
 
 Nach „Verbinden“ führt „Mein Profil“ zu den [Anzeigeoptionen und der Benutzerverwaltung](../user/BENUTZER.md). Dafür die Identity-Migration und das neue [Entwicklungsmanifest](LOCAL-BACKEND.md#lokale-testkonten) verwenden.
+
+Für ein persönliches Testkonto mit `a` einen [Erstzugang](../user/ANMELDUNG.md) ausstellen. In einem zweiten Browserprofil „Konto aktivieren“ wählen. Vorher `MembershipBinding` und `LoginAccess` anwenden. Alle Aufrufe bleiben auf demselben Ursprung. Die Web-App hält die aktuelle Sitzung im Arbeitsspeicher. Vor dem Schließen des Tabs abmelden.

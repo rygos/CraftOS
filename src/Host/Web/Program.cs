@@ -1,3 +1,6 @@
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using CraftOS.Api;
 using CraftOS.Host;
 using CraftOS.Host.Persistence;
@@ -39,10 +42,27 @@ builder.Services.AddDbContext<TenancyDbContext>((services, options) =>
     TenancyDbContext.Configure(options, services.GetRequiredService<NpgsqlConnection>()));
 builder.Services.AddDbContext<IdentityDbContext>(options => IdentityDbContext.Configure(options, settings.ConnectionString));
 builder.Services.AddScoped<IAccountRegistry, AccountRegistry>();
-builder.Services.AddScoped<IUserActor>(services => services.GetRequiredService<LocalTenantActor>());
+builder.Services.AddScoped<IUserActor>(services => services.GetRequiredService<RequestActor>());
 builder.Services.AddScoped<IUsers, UserService>();
-builder.Services.AddScoped<LocalTenantActor>();
-builder.Services.AddScoped<ITenantActor>(services => services.GetRequiredService<LocalTenantActor>());
+builder.Services.AddScoped<RequestActor>();
+builder.Services.AddScoped<ILoginActor>(services => services.GetRequiredService<RequestActor>());
+builder.Services.AddScoped<ISignIn, SignInService>();
+builder.Services.AddScoped<ISessions, SessionService>();
+builder.Services.Configure<PasswordHasherOptions>(options => options.IterationCount = 220000);
+builder.Services.AddSingleton<PasswordHasher<string>>();
+builder.Services.AddRateLimiter(options =>
+{
+    options.OnRejected = (context, _) =>
+    {
+        context.HttpContext.Response.Headers.CacheControl = "no-store";
+        context.HttpContext.Response.StatusCode = 429;
+        return ValueTask.CompletedTask;
+    };
+    options.AddPolicy("sign-in", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+});
+builder.Services.AddScoped<ITenantActor>(services => services.GetRequiredService<RequestActor>());
 builder.Services.AddScoped<ITenants, TenantService>();
 builder.Services.AddScoped<IOrganizations, TenantService>();
 builder.Services.AddHealthChecks().AddCheck<DatabaseReadiness>("postgresql", HealthStatus.Unhealthy, ["ready"], TimeSpan.FromSeconds(5));
@@ -50,12 +70,14 @@ var app = builder.Build();
 app.UseRouting();
 Monitoring.MapLogging(app);
 app.UseExceptionHandler();
+app.UseRateLimiter();
 app.UseTenantAccess();
 if (app.Environment.IsDevelopment())
     app.MapOpenApi().ExcludeFromDescription();
 app.MapSystemEndpoints();
 app.MapTenantEndpoints();
 app.MapUserEndpoints();
+app.MapSessionEndpoints();
 await app.RunAsync();
 return 0;
 
@@ -78,6 +100,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'identity', 'CREATE')
                     AND tenancy.runtime_grants_ok()
                     AND identity.runtime_grants_ok()
+                    AND identity.access_grants_ok()
                     AND tenancy.organization_grants_ok()
                     AND tenancy.unit_grants_ok()
                     AND NOT pg_catalog.has_table_privilege(current_user, 'tenancy.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')

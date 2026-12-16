@@ -23,6 +23,148 @@ namespace CraftOS.Identity.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("CraftOS.Identity.AccessEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<Guid?>("GrantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grant_id");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_access_audit");
+
+                    b.ToTable("access_audit", "identity");
+                });
+
+            modelBuilder.Entity("CraftOS.Identity.AccessGrant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("AbsoluteEnd")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("absolute_end");
+
+                    b.Property<string>("Digest")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("digest");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<DateTime>("IssuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("issued_at");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("label");
+
+                    b.Property<Guid?>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_access_grant");
+
+                    b.HasIndex("Digest")
+                        .IsUnique()
+                        .HasDatabaseName("uq_grant_digest");
+
+                    b.HasIndex("UserId", "TenantId", "ExpiresAt")
+                        .HasDatabaseName("ix_grant_user");
+
+                    b.ToTable("access_grant", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_grant_kind", "(tenant_id IS NULL) = (membership_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_grant_label", "length(btrim(label)) > 0");
+
+                            t.HasCheckConstraint("ck_grant_time", "issued_at < expires_at AND expires_at <= absolute_end");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Identity.LoginKey", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTime?>("ActivateBefore")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("activate_before");
+
+                    b.Property<string>("CodeDigest")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("code_digest");
+
+                    b.Property<string>("PasswordHash")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("password_hash");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.HasKey("UserId")
+                        .HasName("pk_login_key");
+
+                    b.HasIndex("CodeDigest")
+                        .IsUnique()
+                        .HasDatabaseName("uq_code_digest");
+
+                    b.ToTable("login_key", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_key_mode", "(password_hash IS NOT NULL AND code_digest IS NULL AND activate_before IS NULL) OR\n(password_hash IS NULL AND code_digest IS NOT NULL AND activate_before IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_key_revision", "revision > 0");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Identity.UserAccount", b =>
                 {
                     b.Property<Guid>("Id")
@@ -111,6 +253,26 @@ namespace CraftOS.Identity.Migrations
                         .HasName("pk_account_audit");
 
                     b.ToTable("account_audit", "identity");
+                });
+
+            modelBuilder.Entity("CraftOS.Identity.AccessGrant", b =>
+                {
+                    b.HasOne("CraftOS.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_grant_account");
+                });
+
+            modelBuilder.Entity("CraftOS.Identity.LoginKey", b =>
+                {
+                    b.HasOne("CraftOS.Identity.UserAccount", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.Identity.LoginKey", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_login_key_account");
                 });
 
             modelBuilder.Entity("CraftOS.Identity.UserChange", b =>
