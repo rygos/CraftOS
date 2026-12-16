@@ -258,6 +258,17 @@
           "Microsoft.EntityFrameworkCore": "[10.0.16, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
         }
+      },
+      "craftos.tenancy": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.Tenancy.Contracts": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
+        }
+      },
+      "craftos.tenancy.contracts": {
+        "type": "Project"
       }
     }
   }

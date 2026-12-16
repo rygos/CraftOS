@@ -1,0 +1,173 @@
+import { useRef, useState, type FormEvent } from 'react';
+import { Panel } from './design';
+
+type Account = { userId: string; tenantIds: string[] };
+type Tenant = { id: string; name: string; revision: number; canManage: boolean; members: string[] };
+const messages: Record<number, string> = {
+  400: 'Eingaben prüfen: Name oder Konto-ID ist ungültig.',
+  401: 'Zugang ungültig oder abgelaufen. Bitte erneut verbinden.',
+  403: 'Diese Änderung ist für Ihr Konto nicht erlaubt.',
+  404: 'Mandant nicht verfügbar. Bitte die Liste aktualisieren.',
+  409: 'Stand oder Mitgliedschaft hat sich geändert. Bitte aktualisieren.'
+};
+
+export function TenantPage() {
+  const access = useRef('');
+  const [account, setAccount] = useState<Account>();
+  const [tenant, setTenant] = useState<Tenant>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [nextName, setNextName] = useState('');
+  const [member, setMember] = useState('');
+  const request = useRef('');
+
+  function clearSelection() {
+    setTenant(undefined);
+    setMember('');
+    setNextName('');
+  }
+
+  function disconnect() {
+    clearSelection();
+    access.current = '';
+    request.current = '';
+    setAccount(undefined);
+    setNotice('');
+    setError('');
+  }
+
+  async function api<T>(path = '', method = 'GET', body?: object): Promise<T> {
+    const response = await fetch(`/api/v1/tenants${path}`, {
+      method, redirect: 'error', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(12000),
+      headers: { Authorization: `Bearer ${access.current}`, 'Content-Type': 'application/json' },
+      body: body && JSON.stringify(body)
+    });
+    if (!response.ok) throw response.status;
+    return response.json();
+  }
+
+  async function perform(action: () => Promise<void>, success: string) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await action();
+      setNotice(success);
+    } catch (reason) {
+      if (!account || reason === 401) disconnect();
+      else if (reason !== 400) clearSelection();
+      setError((typeof reason === 'number' && messages[reason]) || 'Anfrage fehlgeschlagen. Verbindung prüfen und aktualisieren.');
+    } finally { setBusy(false); }
+  }
+
+  function show(view: Tenant) {
+    setTenant(view);
+    setNextName(view.name);
+    setMember('');
+  }
+
+  function refresh(id?: string) {
+    clearSelection();
+    void perform(async () => {
+      const current = await api<Account>();
+      setAccount(current);
+      if (id && current.tenantIds.includes(id)) show(await api<Tenant>(`/${id}`));
+    }, 'Zugehörigkeiten aktualisiert.');
+  }
+
+  function connect(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    access.current = String(new FormData(event.currentTarget).get('access')).trim();
+    event.currentTarget.reset();
+    refresh();
+  }
+
+  function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const name = new FormData(form).get('name');
+    request.current ||= crypto.randomUUID();
+    void perform(async () => {
+      const view = await api<Tenant>('', 'POST', { name, requestId: request.current });
+      request.current = '';
+      form.reset();
+      setAccount(current => {
+        if (!current || current.tenantIds.includes(view.id)) return current;
+        return { ...current, tenantIds: [...current.tenantIds, view.id] };
+      });
+      show(view);
+    }, 'Mandant angelegt.');
+  }
+
+  function membership(userId: string, method: 'PUT' | 'DELETE') {
+    if (!tenant) return;
+    const path = `/${tenant.id}/members/${encodeURIComponent(userId.trim())}?revision=${tenant.revision}`;
+    void perform(async () => show(await api<Tenant>(path, method)),
+      method === 'PUT' ? 'Mitglied hinzugefügt.' : 'Mitglied entfernt.');
+  }
+
+  return <>
+    <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
+    <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><a className="craft-link" href="/">Systemstatus</a></div></header>
+    <main className="craft-wrap craft-main tenancy" id="inhalt" tabIndex={-1}>
+      <header className="craft-intro"><h1>Mandantenverwaltung</h1><p>Lokale Entwicklung · Nur synthetische Daten verwenden.</p></header>
+      {!account ? <Panel titleId="connect" title="Testkonto verbinden">
+        <p>Verwenden Sie den einstündigen Zugang aus der lokalen Testumgebung. Er wird nicht im Browser gespeichert.</p>
+        <form onSubmit={connect} autoComplete="off">
+          <label>Lokaler Zugang<input type="password" name="access" autoComplete="off" required maxLength={64} /></label>
+          <button className="craft-action primary" disabled={busy}>Verbinden</button>
+        </form>
+      </Panel> : <>
+        <Panel titleId="account" title="Mein Zugang">
+          <div className="tenant-row"><div><p>Meine Konto-ID</p><code data-testid="account-id">{account.userId}</code></div>
+            <button className="craft-action" disabled={busy} onClick={disconnect}>Abmelden</button></div>
+          <div className="tenant-row">
+            <label>Aktiver Mandant<select disabled={busy} value={tenant?.id ?? ''} onChange={event => {
+              const id = event.target.value;
+              clearSelection();
+              setNotice('');
+              if (id) void perform(async () => show(await api<Tenant>(`/${id}`)), 'Mandant gewechselt.');
+            }}>
+              <option value="">{account.tenantIds.length ? 'Bitte auswählen' : 'Noch keine Zugehörigkeit'}</option>
+              {account.tenantIds.map(id => <option key={id}>{id}</option>)}
+            </select></label>
+            <button className="craft-action" disabled={busy} onClick={() => refresh(tenant?.id)}>Aktualisieren</button>
+          </div>
+        </Panel>
+        <Panel titleId="create" title="Neuer Mandant">
+          <form onSubmit={create}>
+            <label>Neuer Mandantenname<input name="name" required maxLength={120} disabled={busy} onChange={() => { request.current = ''; }} /></label>
+            <button className="craft-action primary" disabled={busy}>Mandant anlegen</button>
+          </form>
+        </Panel>
+      </>}
+      <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
+      {tenant && <Panel titleId="tenant" title={tenant.name}>
+        <p>Mandanten-ID: <code data-testid="tenant-id">{tenant.id}</code> · Stand {tenant.revision}</p>
+        {!tenant.canManage ? <p>Sie haben Lesezugriff.</p> : <>
+          <form onSubmit={event => {
+            event.preventDefault();
+            void perform(async () => show(await api<Tenant>(`/${tenant.id}`, 'PUT', {
+              name: nextName, revision: tenant.revision
+            })), 'Name gespeichert.');
+          }}>
+            <label>Anzeigename<input required maxLength={120} disabled={busy} value={nextName} onChange={e => setNextName(e.target.value)} /></label>
+            <button className="craft-action" disabled={busy}>Name speichern</button>
+          </form>
+          <h3>Mitglieder</h3>
+          <ul>{tenant.members.map(id => <li key={id} className="tenant-row"><code>{id}</code>
+            {id === account?.userId ? <span>Verwaltung (Sie)</span> : <button className="craft-action" disabled={busy}
+              aria-label={`Entfernen: ${id}`} onClick={() => membership(id, 'DELETE')}>Entfernen</button>}
+          </li>)}</ul>
+          <form onSubmit={event => { event.preventDefault(); membership(member, 'PUT'); }}>
+            <label>Konto-ID des neuen Mitglieds<input required maxLength={36} pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}" disabled={busy}
+              value={member} onChange={e => setMember(e.target.value)} /></label>
+            <button className="craft-action" disabled={busy}>Mitglied hinzufügen</button>
+          </form>
+        </>}
+      </Panel>}
+    </main>
+  </>;
+}

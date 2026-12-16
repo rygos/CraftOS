@@ -1,0 +1,26 @@
+# Mandantentrennung – implementierter Umfang
+
+P01-01 · [Zielbild](../architecture/TENANCY.md) · [ADR-0005](../adr/0005-postgres-isolation.md) · [Prüfprotokoll](../testing/P01-01-ACCEPTANCE.md)
+
+## Identität und Rechte
+
+Der [Hostadapter](../../src/Host/Web/LocalTenantAccess.cs) stellt `ITenantActor` je HTTP-Anfrage bereit. Nur `Development`, explizit konfiguriertes Manifest und Loopback sind gemeinsam zulässig. Zwei zufällige Testzugänge sind jeweils eine Stunde gültig. Der Host liest bei jeder Anfrage das private Manifest mit IDs, Ablauf und SHA-256-Prüfwerten. Kein Standardkonto, kein Login über Nutzer-ID, kein Fallback bei fehlender Konfiguration. Das lokale Modell ist für einen vertrauenswürdigen Entwicklungsrechner ohne öffentliche Weiterleitung bestimmt: derselbe Unix-Benutzer kontrolliert beide Konten und die Datenbank. Es ersetzt keine sichere Identitätsverwaltung für Dritte.
+
+| Aktion | Ohne Zugang | Konto ohne Zugehörigkeit | Mitglied | Anlegendes Mitglied |
+| --- | --- | --- | --- | --- |
+| Eigene Zuordnungen listen | nein | ja | ja | ja |
+| Neuen Mandanten anlegen | nein | mit `CanCreate` | mit `CanCreate` | mit `CanCreate` |
+| Gewählten Stamm lesen | nein | nein | ja | ja |
+| Mitglieder sehen, Namen ändern, fremdes Mitglied hinzufügen/entfernen | nein | nein | nein | ja |
+| Eigene Verwaltung entfernen oder übertragen | nein | nein | nein | nein |
+
+## Datenzugriff
+
+1. Der [Tenancy-Dienst](../../src/Modules/Tenancy/Infrastructure/TenantService.cs) öffnet eine Transaktion, setzt `craftos.actor_id` aus dem geprüften Konto und initialisiert `craftos.tenant_id` und `craftos.company_id` ausdrücklich leer. Nur die eigenen Mitgliedschaften sind zur Auswahl lesbar. Keine allgemeine Verzeichnisabfrage über Mandantenstämme.
+2. Bei der Anlage erzeugt der Server die neue ID. Bei bestehenden Mandanten prüft er die Zugehörigkeit **vor** Auswahl des Scopes, sperrt den Stamm für Lesen bzw. Schreiben und prüft die Mitgliedschaft nach einer möglichen Wartezeit erneut. Änderungen an Mitgliedschaften nehmen dieselbe Schreibsperre. Der Standard `READ COMMITTED` liefert die neue Sicht je Statement. Keine aus einer früheren Anfrage übernommenen Rechte.
+3. Die vier Tabellen `tenant`, `membership`, `audit` und `outbox` unterliegen erzwungener PostgreSQL-RLS. Die Laufzeitrolle darf keine DDL ausführen und keinen Owner annehmen. Die Datenbank beschränkt den Scope zusätzlich zur Anwendung. Sie authentifiziert aber keine Benutzer anhand der transaktionslokalen Settings. Nur der vertrauenswürdige Adapter darf SQL ausführen. Readiness ist ein Betriebsindikator, kein Ersatz für die Autorisierung.
+4. Änderungen schreiben Aktion, Akteur, ggf. betroffenes Konto, Zeitpunkt und Revision in derselben Transaktion. Bei Anlage entsteht auch ein `tenancy.tenant-activated.v1`-Datensatz ohne Nutzdaten in der Outbox. Die Laufzeitrolle hat auf beide Tabellen nur Einfügerechte. Rücknahme bei Fehler, danach kein wiederverwendeter EF-Trackingzustand. Die Anwendung protokolliert weder Namen noch Zugangsmittel als Betriebsdaten.
+
+## Ausstehende Nachweise
+
+Keine Freigabe für echte Betriebsdaten. Gesellschaften und Niederlassungen folgen ab P01-02. Produktionsidentitäten, Sitzungswiderruf, Rollen, Datensatz-/Feldrechte und übergreifendes Audit einschließlich abgewiesener Aktionen sind getrennte Arbeitspakete. Auch Retention, Rechte bei Hintergrundarbeit, Cache, Suche, Export, Dateiablage, Benachrichtigungen, Echtzeitkommunikation, Plugins und KI müssen bei ihrer Einführung separat geprüft werden. Keine Zusage einer Ereigniszustellung oder Lizenzvergabe. P01-15 prüft die kombinierte Isolation; Wiederherstellung und Produktivbetrieb brauchen eigene Nachweise.

@@ -1,6 +1,6 @@
 # Modulübergreifende Verträge
 
-P00-04 · Vertragsentwürfe; keine implementierten C#-Interfaces und keine öffentlich erreichbaren Endpunkte.
+P00-04 · Die unten aufgeführten Verträge sind Entwürfe. Ab P01-01 verwendet die [Mandanten-API](../api/TENANCY-V1.md) die separaten [Tenancy-Verträge v1](../../src/Modules/Tenancy/Contracts/Tenants.cs). Die API kennt keine Tenancy-Entities. Der Host registriert die Implementierung und liefert pro Anfrage den geprüften Akteur.
 
 ## Form des Vertrags
 

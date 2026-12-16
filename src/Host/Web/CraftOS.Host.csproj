@@ -4,6 +4,8 @@
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
     <ProjectReference Include="../../Api/CraftOS.Api.csproj" />
+    <ProjectReference Include="../../Modules/Tenancy/Contracts/CraftOS.Tenancy.Contracts.csproj" />
+    <ProjectReference Include="../../Modules/Tenancy/Infrastructure/CraftOS.Tenancy.csproj" />
     <ProjectReference Include="../Persistence/CraftOS.Host.Persistence.csproj" />
   </ItemGroup>
 </Project>

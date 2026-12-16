@@ -21,6 +21,10 @@ Eine PostgreSQL-Datenbank für den regulären Einzelbetrieb. Jedes Fachmodul bes
 
 Die [Referenzprobe](../../tools/probes/p00-05/README.md) übt Schema- und Rollenregeln sowie RLS an synthetischen Organisationen auf PostgreSQL aus. Die Probe belegt weder die Autorisierung des ERP noch tatsächliches Npgsql-Pooling. P00-07/P00-11 integrieren und testen diesen Pfad; P01 prüft API, Worker, Pooling, Datensatz-/Feldrechte und Mandantenwechsel mit echten Anwendungskontexten. Weitere Betriebsregeln siehe [Migrationsverfahren](../operations/DATABASE-MIGRATIONS.md).
 
+### Konkretisierung P01-01
+
+Für die erste Auswahl darf der Adapter im leeren Mandantenkontext ausschließlich eigene Mitgliedschaften über `craftos.actor_id` ermitteln. Erst die geprüfte Auswahl setzt `craftos.tenant_id`; der leere Gesellschaftswert bleibt ohne Zugriffsrecht auf Gesellschaftsdaten. Die Anlage erhält einen neuen serverseitigen Scope und eigene Erstellberechtigung. Der [Anwendungsnachweis](../testing/P01-01-ACCEPTANCE.md) nutzt lokale Testidentitäten, einen eigenen Tenancy-Owner und einen gemeinsamen Runtime-Zugang ohne Owner-Mitgliedschaft. [Grenzen und Folgeprüfungen](../security/TENANT-ISOLATION.md).
+
 ## Quellen
 
 [1] PostgreSQL 18: [Row Security Policies](https://www.postgresql.org/docs/18/ddl-rowsecurity.html).

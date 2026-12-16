@@ -32,6 +32,7 @@ export function SystemPanel({ status, onRetry }: { status: PanelStatus; onRetry?
             <ActionButton disabled={status.state === 'loading'} onClick={onRetry}>Verbindung erneut prüfen</ActionButton>
           </div>}
         </Panel>
+        <p className="craft-panel-actions"><a className="craft-link" href="/mandanten">Zur Mandantenverwaltung</a></p>
       </main>
     </>
   );

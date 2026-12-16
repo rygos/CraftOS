@@ -13,6 +13,8 @@ P00-11 verbindet die vorhandenen Anwendungen mit wiederholbaren Prüfungen für 
 | Browser | Playwright und Chromium Headless, gebauter React-Bundle über den Vite-Preview-Proxy; tatsächliche Antworten des ASP.NET-Core-Hosts vor und nach der Migration | Kein Mock der HTTP-Antworten, aber auch kein Fach-End-to-End-Prozess oder vollständiger Barrierefreiheitsnachweis. |
 | Mobiler Client | Flutter-Client gegen den gleichen kurzlebigen realen Host (`--flutter`); ohne Flag bleibt der Live-Test sichtbar übersprungen | Linux-Entwicklungssystem, kein Android-/iOS-Gerät, keine Offline- oder Synchronisationsfreigabe. |
 
+P01-01 erweitert den Host-Smoke um [Mandanten- und Mitgliedschaftstests](../../tests/integration/tenancy_smoke.py) im selben Wegwerfstack. Mit `--browser` läuft nach der Migration zusätzlich der [Zwei-Konten-Fall](../../tests/e2e/tenancy.spec.ts). Temporäre Testzugänge bleiben außerhalb der Berichtsverzeichnisse. [Prüfprotokoll](P01-01-ACCEPTANCE.md).
+
 ## Browser und Flutter lokal ausführen
 
 1. Den .NET-Release-Build und die Rootless-Podman-Werkzeuge gemäß [Backend-Anleitung](../operations/LOCAL-BACKEND.md) bereitstellen. Den persönlichen Entwicklungstack nicht für den Test starten.
@@ -33,7 +35,7 @@ Für zusätzliche lokale Flutter-Live-Integration das [Flutter-SDK](../operation
 
 ## .NET-Architektur und isolierte Datenbanktests
 
-Nach `dotnet build CraftOS.slnx --configuration Release --no-restore` aus einem frischen Checkout: `python3 tests/architecture/check_dotnet_boundaries.py`. Das Gate akzeptiert Web → API, Web → Persistence und Migrator → Persistence. Die API greift nicht direkt auf Datenbankpakete zu; Persistence besitzt EF-Kontext, Migrationen und Snapshot. Von den geprüften EF-Operationen ist die Migration nur im Migrator zulässig. Neue Produktionsprojekte brauchen eine explizite Regel. Richtlinien- und Fehlertests laufen unabhängig vom SDK in der Architektursuite. Der Backend-Job führt die Metadatenprüfung nach dem Build aus und testet sie mit `python3 -B tests/architecture/compiled_dotnet_boundaries.py` gegen eigens kompilierte Fälle: indirekte EF-Migration im Web-Host, Schemaaufrufe am EF-Basistyp und am Npgsql-Provider.
+Nach `dotnet build CraftOS.slnx --configuration Release --no-restore` aus einem frischen Checkout: `python3 tests/architecture/check_dotnet_boundaries.py`. Ab P01-01 gelten acht Kanten: Web → API, Host.Persistence, Tenancy und Tenancy.Contracts; Migrator → Host.Persistence und Tenancy; API und Tenancy jeweils → Tenancy.Contracts. API und Contracts bleiben ohne direkte Datenbankabhängigkeiten. Host.Persistence und Tenancy besitzen jeweils EF-Kontext, Migrationen und Snapshot. Nur der Migrator darf Migrationen anwenden. Neue Produktionsprojekte brauchen eine explizite Regel. Die Architektursuite prüft die Richtlinie unabhängig vom SDK. Der Backend-Job führt die Metadatenprüfung nach dem Build aus und prüft mit `python3 -B tests/architecture/compiled_dotnet_boundaries.py` auch eigens kompilierte Negativfälle.
 
 Die [Testcontainers-Tests](../../tests/integration/CraftOS.PostgreSql.Tests/README.md) werden mit Locked Restore, eigenem Release-Build und einem kurzlebigen Unix-Socket der rootlosen Podman-API ausgeführt. Sie sind bewusst nicht in der Default-Solution. Keine TCP-API, kein bestehender Docker-Socket und keine produktiven DB-Zugänge. Jeder Container bindet den dynamischen Datenbankport auf `127.0.0.1`; die Tests prüfen das per Inspect. Der Runner prüft das Entfernen der Ressourcen auch dann, wenn der Test fehlschlägt.
 

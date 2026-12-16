@@ -17,10 +17,19 @@ from check_dotnet_boundaries import (
     verify_project_graph,
 )
 
+CONTRACTS = 'src/Modules/Tenancy/Contracts/CraftOS.Tenancy.Contracts.csproj'
+TENANCY = 'src/Modules/Tenancy/Infrastructure/CraftOS.Tenancy.csproj'
+
 
 class ProjectGraphTests(unittest.TestCase):
     def setUp(self):
-        self.graph = {API: set(), PERSISTENCE: set(), WEB: {API, PERSISTENCE}, MIGRATOR: {PERSISTENCE}}
+        self.graph = {API: {CONTRACTS}, PERSISTENCE: set(), WEB: {API, PERSISTENCE, TENANCY, CONTRACTS},
+                      MIGRATOR: {PERSISTENCE, TENANCY}, TENANCY: {CONTRACTS}, CONTRACTS: set()}
+
+    def test_api_cannot_use_tenancy_infrastructure(self):
+        self.graph[API].add(TENANCY)
+        with self.assertRaisesRegex(BoundaryError, r"Api.*forbidden ProjectReference.*Tenancy"):
+            verify_project_graph(self.graph)
 
     def test_allows_only_declared_production_edges(self):
         verify_project_graph(self.graph)
@@ -49,11 +58,15 @@ class ProjectGraphTests(unittest.TestCase):
 class AssemblyMetadataTests(unittest.TestCase):
     def setUp(self):
         self.reports = {
-            API: self.report("CraftOS.Api", ["System.Runtime"]),
+            API: self.report("CraftOS.Api", ["System.Runtime", "CraftOS.Tenancy.Contracts"]),
+            CONTRACTS: self.report("CraftOS.Tenancy.Contracts"),
+            TENANCY: self.report("CraftOS.Tenancy", ["CraftOS.Tenancy.Contracts", "Microsoft.EntityFrameworkCore"],
+                                 ["DbContext", "Migration", "ModelSnapshot"]),
             PERSISTENCE: self.report("CraftOS.Host.Persistence", ["Microsoft.EntityFrameworkCore"],
                                      ["DbContext", "Migration", "ModelSnapshot"]),
-            WEB: self.report("CraftOS.Host", ["CraftOS.Api", "CraftOS.Host.Persistence", "Npgsql"]),
-            MIGRATOR: self.report("CraftOS.Host.Migrator", ["CraftOS.Host.Persistence"],
+            WEB: self.report("CraftOS.Host", ["CraftOS.Api", "CraftOS.Host.Persistence", "Npgsql",
+                                             "CraftOS.Tenancy.Contracts", "CraftOS.Tenancy"]),
+            MIGRATOR: self.report("CraftOS.Host.Migrator", ["CraftOS.Host.Persistence", "CraftOS.Tenancy"],
                                   operations=["MigrateAsync"]),
         }
 
@@ -67,6 +80,16 @@ class AssemblyMetadataTests(unittest.TestCase):
 
     def test_accepts_current_assembly_and_database_boundaries(self):
         self.verify()
+
+    def test_contract_assembly_must_not_depend_on_database(self):
+        self.reports[CONTRACTS]['references'].append('Npgsql')
+        with self.assertRaisesRegex(BoundaryError, r"Contracts.*database AssemblyRef.*Npgsql"):
+            self.verify()
+
+    def test_tenancy_cannot_migrate_at_runtime(self):
+        self.reports[TENANCY]['schemaOperations'].append('Migrate')
+        with self.assertRaisesRegex(BoundaryError, r"Tenancy.*forbidden EF schema operations.*Migrate"):
+            self.verify()
 
     def test_rejects_forbidden_binary_reference_without_project_edge(self):
         self.reports[API]["references"].append("craftos.host.persistence")

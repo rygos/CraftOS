@@ -1,0 +1,23 @@
+# Mandanten verwalten
+
+Die [lokale Web-App](../operations/LOCAL-WEB.md) erlaubt in P01-01 die Arbeit mit zwei synthetischen Testkonten. Verwenden Sie keine echten Betriebs- oder Personendaten. Ein Mandant grenzt Daten voneinander ab. Er ist weder eine Gesellschaft noch ein Benutzerkonto.
+
+## Ersten Betrieb einrichten
+
+1. Auf der Statusseite „Zur Mandantenverwaltung“ öffnen. „Bereit“ zeigt den technischen Zustand, keine Anmeldung.
+2. Den von der lokalen Entwicklung bereitgestellten Testzugang in „Lokaler Zugang“ eingeben und „Verbinden“ wählen. „Meine Konto-ID“ ist die Kennung für Mitgliedschaften. Geben Sie nur die ID weiter, nie den Zugang selbst.
+3. Unter „Neuer Mandant“ einen Anzeigenamen eingeben und „Mandant anlegen“ wählen. Die Ansicht zeigt die neue Mandanten-ID und Stand 1 an. Das anlegende Konto verwaltet den Mandanten. Unter „Anzeigename“ lässt sich der Name ändern. „Name speichern“ übernimmt die Änderung.
+4. Zwei Betriebe dürfen gleich heißen. Notieren Sie für den Wechsel die jeweilige Mandanten-ID. „Aktiver Mandant“ zeigt ausschließlich die IDs Ihrer Zugehörigkeiten. Nach Auswahl lädt CraftOS den aktuellen Stand. Eine leere Auswahl hebt die Anzeige auf, ohne eine Mitgliedschaft zu ändern.
+
+## Lesezugriff vergeben und zurücknehmen
+
+Das zweite Konto in einem getrennten Browserprofil verbinden. Dessen Konto-ID im ersten Profil unter „Konto-ID des neuen Mitglieds“ einsetzen und „Mitglied hinzufügen“ wählen. Im zweiten Profil „Aktualisieren“ wählen und die freigegebene Mandanten-ID auswählen. Dieses Konto darf den Namen lesen, aber weder Mitglieder einsehen noch Änderungen vornehmen.
+
+Um das Recht zurückzunehmen, im ersten Profil neben der betreffenden ID „Entfernen“ wählen. Das eigene Verwaltungskonto kann nicht entfernt werden. Der Entzug gilt bei der nächsten Anfrage. Bereits angezeigte Inhalte verschwinden im anderen Profil nach „Aktualisieren“, nicht per Fernlöschung.
+
+## Wenn etwas nicht klappt
+
+- Kein Mandant in der Liste: Konto-ID und Zuordnung prüfen lassen oder selbst einen Mandanten anlegen.
+- Änderungskonflikt: „Aktualisieren“, Stand prüfen und erst dann erneut bearbeiten. Nach einer unterbrochenen Anlage zuerst die Liste prüfen; nicht blind einen weiteren Betrieb anlegen.
+- Zugang abgelaufen: lokale Testzugänge erneuern lassen und neu verbinden. Eine Erneuerung betrifft beide Konten, ihre IDs bleiben gleich.
+- „Abmelden“ entfernt die aktuelle Ansicht und den Zugang aus dem Anwendungsspeicher dieses Tabs. Es widerruft nicht die Testdatei. Keine Passwörter im Browser speichern. Diese Testanmeldung ist nicht für den Produktivbetrieb vorgesehen.

@@ -2,6 +2,8 @@
 
 P00-04 · Semantik und Referenzverträge, noch keine laufende Infrastruktur. Maßgeblich: [ADR-0004](../adr/0004-transaktionale-outbox.md), [Ereigniskatalog](../api/events/catalog.v1.json) und [Envelope v1](../api/events/envelope.v1.schema.json).
 
+P01-01 schreibt `tenancy.tenant-activated.v1` bei der Anlage mit leerer Payload in die eigene Outbox. [Geprüft](../testing/P01-01-ACCEPTANCE.md) ist die lokale Speicherung, nicht die Zustellung an Licensing, eine Inbox oder ein Replay.
+
 ## Ereignisgrenze
 
 Domain Events sind interne Fakten des Eigentümers. Nur eine ausdrücklich publizierte, minimale Projektion wird zum Integration Event. Ein interner Entity- oder EF-Snapshot ist kein Transportformat. Vertrauliche Inhalte (z. B. Personaldetails, Bankdaten, vollständige Dokumente, Zugangsmittel) gehören nicht in die Beispielereignisse. Berechtigte Konsumenten lesen bei Bedarf über einen veröffentlichten, mandantengeprüften Versionsvertrag. Veröffentlicht wird erst nach Commit der auslösenden Fachänderung. Clients und Drittanbieter veröffentlichen nicht in den internen Ereigniskanal.

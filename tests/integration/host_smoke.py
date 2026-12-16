@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import socket
@@ -15,7 +16,7 @@ import sys
 import tempfile
 import time
 from urllib.error import HTTPError
-from urllib.request import build_opener, ProxyHandler
+from urllib.request import build_opener, ProxyHandler, Request
 
 ROOT = Path(__file__).resolve().parents[2]
 OPENER = build_opener(ProxyHandler({}))
@@ -77,7 +78,7 @@ def browser_process(args, *, interrupt, **options):
                     process.wait()
 
 
-def verify_browser(phase, env):
+def verify_browser(phase, env, accounts=None):
     api_port, web_port = env['CRAFTOS_HTTP_TEST_PORT'], env['CRAFTOS_E2E_WEB_PORT']
     if api_port == web_port:
         raise RuntimeError('Backend and browser ports must differ')
@@ -100,7 +101,8 @@ def verify_browser(phase, env):
             raise RuntimeError('Vite preview did not start in time')
         command = ['node', 'node_modules/@playwright/test/cli.js', 'test']
         with browser_process(command, interrupt=signal.SIGINT, cwd=ROOT / 'tests/e2e', env=client_env(
-                CRAFTOS_E2E_PHASE=phase, CRAFTOS_E2E_WEB_PORT=web_port)) as browser:
+                CRAFTOS_E2E_PHASE=phase, CRAFTOS_E2E_WEB_PORT=web_port,
+                CRAFTOS_E2E_ACCOUNTS=str(accounts) if accounts else '')) as browser:
             status = browser.wait(timeout=90)
             if status:
                 raise subprocess.CalledProcessError(status, command)
@@ -133,7 +135,9 @@ def verify(checkout, artifacts, env, *, browser, flutter):
     def migrate(expected=0):
         result = run(['dotnet', str(migrator)], env=env, capture_output=True, check=False)
         if result.returncode != expected:
-            raise RuntimeError(f'Migrator exit {result.returncode}, expected {expected}')
+            state_code = re.search(r'SQLSTATE [A-Z0-9]{5}', result.stderr)
+            detail = state_code.group() if state_code else 'no SQLSTATE'
+            raise RuntimeError(f'Migrator exit {result.returncode}, expected {expected} ({detail})')
         require(all(value not in result.stdout + result.stderr for value in (
             bootstrap_password, password(state, runtime_file.name), password(state, migration_file.name))),
             'Migrator output contains no database secret')
@@ -143,6 +147,29 @@ def verify(checkout, artifacts, env, *, browser, flutter):
     web_env = env.copy()
     del web_env['CRAFTOS_DB_MIGRATION_FILE']
     web_env['ASPNETCORE_ENVIRONMENT'] = 'Development'
+    from tenancy_smoke import verify_tenancy
+    accounts = state / 'accounts'
+    run([sys.executable, '-B', str(checkout / 'tools/dev_accounts.py')])
+    web_env['CRAFTOS_DEV_ACCOUNTS'] = str(accounts / 'accounts.json')
+    # An opt-in flag alone must not enable the development adapter outside Development.
+    for mode, manifest in [('Production', web_env['CRAFTOS_DEV_ACCOUNTS']), ('Development', '')]:
+        disabled = web_env | {'DOTNET_ENVIRONMENT': mode, 'ASPNETCORE_ENVIRONMENT': mode, 'CRAFTOS_DEV_ACCOUNTS': manifest}
+        with browser_process(['dotnet', str(host), '--urls', base], cwd=checkout, env=disabled,
+                             interrupt=signal.SIGTERM, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as probe:
+            for _ in range(60):
+                if probe.poll() is not None:
+                    raise RuntimeError('Test host stopped unexpectedly')
+                try:
+                    if get(base + '/health/live')[0] == 200:
+                        break
+                except OSError:
+                    pass
+                time.sleep(.2)
+            else:
+                raise RuntimeError('Test host did not start')
+            request = Request(base + '/api/v1/tenants', headers={'Authorization': 'Bearer ' + (accounts / 'a').read_text().strip()})
+            require(get(request)[0] == 401, f'Local accounts unavailable in {mode} without both opt-ins')
+    web_env['DOTNET_ENVIRONMENT'] = 'Development'
     # The ASP.NET process sees only the runtime connection setting.
     with (checkout / 'host.log').open('w+') as log:
         with subprocess.Popen(['dotnet', str(host), '--urls', base], cwd=checkout,
@@ -165,6 +192,9 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                 require(json.loads(get(base + '/api/v1/system/info')[1]) == {'product': 'CraftOS', 'apiVersion': 'v1'}, 'Versioned system API responds over HTTP')
                 spec = json.loads(get(base + '/openapi/v1.json')[1])
                 require(spec['openapi'].startswith('3.1.') and '/api/v1/system/info' in spec['paths'], 'OpenAPI v1 documents system API')
+                require(all(set(spec['paths'][f'/api/v1/tenants{path}']) >= operations for path, operations in (
+                    ('', {'get', 'post'}), ('/{id}', {'get', 'put'}), ('/{id}/members/{userId}', {'put', 'delete'})
+                )), 'OpenAPI includes all tenancy operations')
                 if browser:
                     verify_browser('before', env)
                 lock_client = [shutil.which('psql') or 'psql', '-X', '-w', '-qAt', '-h', '127.0.0.1', '-p', db_port, '-d', 'craftos', '-U', 'postgres']
@@ -188,18 +218,64 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                 require(history == 't' or sql('SELECT count(*) FROM craftos_host.__ef_migrations_history').stdout.strip() == '0',
                         'Failed DDL is not recorded as applied')
                 sql('DROP TABLE craftos_host.capability')
+                sql('CREATE TABLE tenancy.outbox (test int)')
+                partial = migrate(1)
+                require('42P07' in partial.stderr and sql("SELECT to_regclass('tenancy.tenant') IS NULL").stdout.strip() == 't',
+                        'Failed module migration rolls back its own tables')
+                require(sql('SELECT "MigrationId" FROM craftos_host.__ef_migrations_history').stdout.strip().endswith('InitialHostFoundation')
+                        and get(base + '/health/ready')[0] == 503, 'Host alone migrated is not ready')
+                sql('DROP TABLE tenancy.outbox')
                 first = migrate()
-                require('InitialHostFoundation' in first.stdout, 'Initial EF migration applied')
+                require('InitialHostFoundation' not in first.stdout, 'Recovery skips the applied host migration')
                 second = migrate()
                 require('schema current' in second.stdout, 'The same migration is idempotent on a second invocation')
                 require(sql('SELECT count(*) FROM craftos_host.__ef_migrations_history').stdout.strip() == '1', 'Host schema history contains one recorded migration')
+                require('InitialTenancy' in first.stdout and
+                        sql('SELECT count(*) FROM tenancy.__ef_migrations_history').stdout.strip() == '1',
+                        'Tenancy migration has its own idempotent journal')
+                require(sql("""SELECT count(*) FROM pg_class WHERE relnamespace = 'tenancy'::regnamespace
+                            AND relname IN ('tenant','membership','audit','outbox') AND relrowsecurity
+                            AND relforcerowsecurity AND relowner = 'craftos_tenancy_owner'::regrole""").stdout.strip() == '4',
+                        'Tenancy tables have a separate owner and forced row security')
                 require(get(base + '/health/ready') == (200, b'Healthy'), 'Readiness verifies migration and runtime login without restarting')
+                run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env)
+                require(get(base + '/health/ready')[0] == 200, 'Bootstrap also succeeds after both migrations')
+                require(get(base + '/api/v1/tenants')[0] == 401, 'No tenant data without an authenticated account')
+                sql('ALTER TABLE tenancy.membership NO FORCE ROW LEVEL SECURITY')
+                require(get(base + '/health/ready')[0] == 503, 'Tenancy requires forced RLS even on the module owner')
+                sql('ALTER TABLE tenancy.membership FORCE ROW LEVEL SECURITY')
+                require(get(base + '/health/ready')[0] == 200, 'Readiness recovers after restoring forced RLS')
+
+                @contextlib.contextmanager
+                def hold_tenant_writes():
+                    # Queue the actual HTTP writer, then the reader, in a known order.
+                    with subprocess.Popen(lock_client, env={'PGPASSWORD': bootstrap_password, 'PGCONNECT_TIMEOUT': '5'},
+                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as holder:
+                        assert holder.stdin is not None and holder.stdout is not None
+                        try:
+                            holder.stdin.write("BEGIN; SET LOCAL lock_timeout = '3s'; "
+                                               "SELECT count(*) FROM (SELECT id FROM tenancy.tenant FOR UPDATE) rows;\n")
+                            holder.stdin.flush()
+                            if holder.stdout.readline().strip() != '2':
+                                raise RuntimeError('Could not hold tenant lock')
+                            yield
+                        finally:
+                            holder.stdin.close()
+
+                verify_tenancy(base, accounts, sql, require, hold_tenant_writes)
                 if browser:
-                    verify_browser('after', env)
+                    with tempfile.TemporaryDirectory(prefix='craftos-e2e-accounts-') as browser_dir:
+                        for user in ('a', 'b'):
+                            shutil.copy(accounts / user, browser_dir)
+                        verify_browser('after', env, browser_dir)
                 if flutter:
                     verify_flutter(env)
                 role = 'craftos_host_runtime'
                 for statement in ('CREATE TABLE craftos_host.forbidden(id int)',
+                                  'SET ROLE craftos_tenancy_owner',
+                                  'SELECT * FROM tenancy.__ef_migrations_history',
+                                  'UPDATE tenancy.audit SET revision = 99',
+                                  'DELETE FROM tenancy.outbox',
                                   'UPDATE craftos_host.capability SET version=999',
                                   'SELECT * FROM craftos_host.__ef_migrations_history',
                                   'SET ROLE craftos_host_owner'):
@@ -210,6 +286,15 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                 sql('GRANT CREATE ON SCHEMA craftos_host TO craftos_host_runtime')
                 require(get(base + '/health/ready') == (503, b'Unhealthy'), 'Overprivileged runtime role makes readiness fail')
                 sql('REVOKE CREATE ON SCHEMA craftos_host FROM craftos_host_runtime')
+                for table, privilege in (('audit', 'UPDATE (revision)'), ('outbox', 'DELETE'), ('tenant', 'UPDATE (creator_id)')):
+                    sql(f'GRANT {privilege} ON tenancy.{table} TO craftos_host_runtime')
+                    try:
+                        require(get(base + '/health/ready')[0] == 503, f'Readiness rejects excess rights on tenancy.{table}')
+                        rejected = run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env,
+                                       capture_output=True, check=False)
+                        require(rejected.returncode == 1, f'Bootstrap rejects excess rights on tenancy.{table}')
+                    finally:
+                        sql(f'REVOKE {privilege} ON tenancy.{table} FROM craftos_host_runtime')
                 for table, privilege in (('capability', 'UPDATE (version)'), ('__ef_migrations_history', 'SELECT')):
                     sql(f'GRANT {privilege} ON craftos_host.{table} TO craftos_host_runtime')
                     try:
@@ -246,6 +331,8 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                         process.wait(timeout=5)
         log.seek(0)
         text = log.read()
+        require(all((accounts / user).read_text().strip() not in text for user in ('a', 'b')) and
+                'Musterbetrieb' not in text, 'Host log excludes account credentials and tenant names')
         require(f'Content root path: {host.parent}' in text, 'Host loads its artifact configuration from a different working directory')
         require(all(value not in text for value in (bootstrap_password, password(state, runtime_file.name), password(state, migration_file.name))),
                 'No database secret in Host log')
@@ -260,7 +347,7 @@ def main():
     # Both programs live under different project folders, not a shared output directory.
     with tempfile.TemporaryDirectory(prefix='craftos-host-smoke-') as name:
         checkout = Path(name).resolve()
-        for name in ('tools/dev.py', 'tools/bootstrap_host_db.py', 'infrastructure/docker/compose.dev.yaml',
+        for name in ('tools/dev.py', 'tools/dev_accounts.py', 'tools/bootstrap_host_db.py', 'infrastructure/docker/compose.dev.yaml',
                      'infrastructure/docker/host-roles.sql'):
             target = checkout / name
             target.parent.mkdir(parents=True, exist_ok=True)
