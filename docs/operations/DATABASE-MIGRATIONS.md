@@ -22,6 +22,8 @@ P00-05 · Konventionen; die heute ausführbare [SQL-Referenzprobe](../../tools/p
 
 P00-05 deckt frische transaktionale SQL-Anwendung, Rechte/RLS sowie einen absichtlich fehlschlagenden transaktionalen DDL-Schritt ab. EF-Upgrade, Koordination, Application-Verbindungspool und Restore sind spätere Abnahmen in P00-07/P00-11/P01/P19 und nicht durch diese Probe erfüllt.
 
+P00-07 setzt den separaten [Host-Migrator](LOCAL-BACKEND.md) mit erstem EF-Modell, Journal und einer PostgreSQL-Sessionsperre um. Die [Abnahme](../testing/P00-07-ACCEPTANCE.md) deckt Initialisierung, Wiederholung, belegte Sperre und einen DDL-Fehler ohne falschen Journaleintrag ab. Noch kein Nachweis für Produkt-Upgrades, eine Mandantenmigration oder Restore.
+
 ## Quellen
 
 [1] PostgreSQL 18: [CREATE INDEX – Building Indexes Concurrently](https://www.postgresql.org/docs/18/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY).

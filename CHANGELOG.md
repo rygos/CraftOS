@@ -9,5 +9,6 @@
 - P00-04: Fach- und Mandantengrenzen, Vertragsentwürfe, versionierte Ereignisschemas und Outbox-Semantik als prüfbare Architekturgrundlage festgelegt.
 - P00-05: Führende Kontexte und Geltungsbereiche der Kernentitäten, PostgreSQL- und Migrationskonventionen sowie eine ausführbare RLS- und Rollback-Referenz ergänzt.
 - P00-06: PostgreSQL, Valkey und S3 mit einer gemeinsamen Compose-Datei eingerichtet. Rootloses Podman ist Standard; Start, Zugriff und Persistenz wurden lokal geprüft.
+- P00-07: ASP.NET-Core-Host mit versionierter System-API, OpenAPI und getrennten Healthchecks hinzugefügt. Erste EF-Migration, lokaler Rollen-Bootstrap und separater Migrator mit PostgreSQL-Sperre.
 
 Noch keine öffentliche oder produktive Version.

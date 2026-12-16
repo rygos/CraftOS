@@ -1,6 +1,6 @@
 # Aktueller Projektstatus
 
-Stand: 2026-12-15 · Phase P00 · Arbeitsbranch `feat/p00-06-dev-compose`
+Stand: 2026-12-15 · Phase P00 · Arbeitsbranch `feat/p00-07-aspnet-host`
 
 | Paket | Status | Nachweis bzw. Voraussetzung |
 | --- | --- | --- |
@@ -10,15 +10,16 @@ Stand: 2026-12-15 · Phase P00 · Arbeitsbranch `feat/p00-06-dev-compose`
 | P00-04 | TECHNICALLY_COMPLETE | [Modularchitektur](../architecture/OVERVIEW.md), [Modulregister](../architecture/module-registry.json), [Ereignisverträge](../api/events/README.md) und [Abnahmeprotokoll](../testing/P00-04-ACCEPTANCE.md). Geprüfte Entwurfsartefakte, keine Zustellungsruntime. |
 | P00-05 | TECHNICALLY_COMPLETE | [Datenmodell](../architecture/DATA-MODEL.md), Entitätenkatalog und Migrationskonventionen; PostgreSQL-Referenz lokal ausgeführt. [Abnahmeprotokoll](../testing/P00-05-ACCEPTANCE.md). Keine Produktionsmigrationen. |
 | P00-06 | TECHNICALLY_COMPLETE | [Entwicklungsumgebung](../operations/INSTALLATION.md) mit Rootless Podman, drei gepinnten Diensten und [lokaler Abnahme](../testing/P00-06-ACCEPTANCE.md). Native Docker Engine nicht geprüft; keine Produktivfreigabe. |
-| P00-07 | READY | ASP.NET-Core-Host, PostgreSQL-/EF-Anbindung und getrennte Laufzeit-/Migrationsrollen auf dieser Umgebung aufsetzen. |
-| P00-08–P00-18 | PLANNED | Fortsetzung gemäß [Backlog](BACKLOG.md); insbesondere ersetzt dieser Stand nicht das detaillierte Feature-Backlog aus P00-16 oder die Architekturabnahme aus P00-18. |
+| P00-07 | TECHNICALLY_COMPLETE | [Startbarer ASP.NET-Core-Host](../operations/LOCAL-BACKEND.md), System-API und erster EF-Migrator mit getrennten DB-Rollen. [Lokale Abnahme](../testing/P00-07-ACCEPTANCE.md), keine Fachanwendung. |
+| P00-08 | READY | React-Grundanwendung mit TypeScript, initialer Oberfläche und geprüfter Anbindung der System-API. |
+| P00-09–P00-18 | PLANNED | Fortsetzung gemäß [Backlog](BACKLOG.md); insbesondere ersetzt dieser Stand nicht das detaillierte Feature-Backlog aus P00-16 oder die Architekturabnahme aus P00-18. |
 | P01–P19 | PLANNED | P00-Abnahme und jeweilige Vorgängerphasen erforderlich. |
 
 ## Nächste freigegebene Arbeiten
 
-1. P00-07: ASP.NET-Core-Grundanwendung mit PostgreSQL-/EF-Anbindung und getrennten Datenbankrollen umsetzen.
-2. P00-08: React-Grundanwendung auf vorbereiteter API-Basis anbinden.
+1. P00-08: React-Grundanwendung mit gepinnter Web-Toolchain auf der System-API aufsetzen.
+2. P00-09: Initiale Flutter-Anwendung nach dem Backlog umsetzen.
 
-P00-06 baut auf dem noch nicht in `main` integrierten Stand aus P00-02 bis P00-05 auf. Pull Requests und serverseitiger Branchschutz bleiben getrennt von der technischen Abnahme. GitHub Actions wird in P00-10 eingerichtet.
+P00-07 baut auf dem noch nicht in `main` integrierten Stand aus P00-02 bis P00-06 auf. Pull Requests und serverseitiger Branchschutz bleiben getrennt von der technischen Abnahme. GitHub Actions wird in P00-10 eingerichtet.
 
 Siehe [Blocker und externe Voraussetzungen](BLOCKERS.md).
