@@ -2,6 +2,8 @@
 
 Die [lokale Web-App](../operations/LOCAL-WEB.md) erlaubt in P01-01 die Arbeit mit zwei synthetischen Testkonten. Verwenden Sie keine echten Betriebs- oder Personendaten. Ein Mandant grenzt Daten voneinander ab. Er ist weder eine Gesellschaft noch ein Benutzerkonto.
 
+Über „Mein Profil“ gelangen Sie zu den [persönlichen Einstellungen](BENUTZER.md). Verwenden Sie für die Aufnahme eines Mitglieds die ID eines aktiven Benutzerkontos.
+
 ## Ersten Betrieb einrichten
 
 1. Auf der Statusseite „Zur Mandantenverwaltung“ öffnen. „Bereit“ zeigt den technischen Zustand, keine Anmeldung.

@@ -32,7 +32,7 @@ def issue(directory):
                 os.fchmod(stream.fileno(), 0o600)
                 stream.write(value + '\n')
             entries.append({'id': str(account), 'digest': sha256(value.encode()).hexdigest(),
-                            'expires': expires.isoformat()})
+                            'expires': expires.isoformat(), 'canManageUsers': name == 'a'})
         with (Path(tmp) / manifest.name).open('x') as stream:
             os.fchmod(stream.fileno(), 0o600)
             json.dump(entries, stream)

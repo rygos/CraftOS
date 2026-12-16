@@ -25,5 +25,6 @@
 - P01-01: Mandanten und Mitgliedschaften mit lokalen Testkonten per Web und API verwalten. Eigene Tenancy-Migration, PostgreSQL-RLS, Revisionsprüfung und transaktionale Änderungsnachweise. Keine produktive Anmeldung.
 - P01-02: Gruppen, Gesellschaften und Niederlassungen verwalten. Rechtsdaten und Niederlassungen benötigen eine eigene Gesellschaftsfreigabe.
 - P01-03: Abteilungen und Teams anlegen, bearbeiten und einer Niederlassung bzw. Abteilung zuordnen.
+- P01-04: Plattformkonten mit eigenem Profil, Benutzerverwaltung, Sperren und Reaktivierung. Farbschema und Abstände werden pro Konto gespeichert.
 
 Noch keine öffentliche oder produktive Version.

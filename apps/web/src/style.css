@@ -3,23 +3,23 @@
 /* CraftOS semantic tokens. Flutter counterparts: apps/mobile/lib/design_system.dart. */
 :root {
   color-scheme: light;
-  --craft-canvas: #f6f3ec;
-  --craft-surface: #fffdf8;
-  --craft-ink: #1d1a16;
-  --craft-muted: #565049;
-  --craft-border: #b7ad9e;
-  --craft-brand: #214e42;
-  --craft-brand-ink: #ffffff;
-  --craft-action-hover: #e0ede6;
-  --craft-focus: #194f89;
-  --craft-neutral-bg: #ece9e1;
-  --craft-neutral-ink: #4b453c;
-  --craft-success-bg: #e0ede6;
-  --craft-success-ink: #214e42;
-  --craft-warning-bg: #fff1d4;
-  --craft-warning-ink: #68460a;
-  --craft-danger-bg: #f8e6e2;
-  --craft-danger-ink: #862c23;
+  --craft-canvas: light-dark(#f6f3ec, #131a18);
+  --craft-surface: light-dark(#fffdf8, #1c2623);
+  --craft-ink: light-dark(#1d1a16, #f5f3ed);
+  --craft-muted: light-dark(#565049, #bdc9c3);
+  --craft-border: light-dark(#b7ad9e, #61736b);
+  --craft-brand: light-dark(#214e42, #9ce0c7);
+  --craft-brand-ink: light-dark(#ffffff, #102c22);
+  --craft-action-hover: light-dark(#e0ede6, #2d473c);
+  --craft-focus: light-dark(#194f89, #7bc9ff);
+  --craft-neutral-bg: light-dark(#ece9e1, #303c38);
+  --craft-neutral-ink: light-dark(#4b453c, #e7e9e6);
+  --craft-success-bg: light-dark(#e0ede6, #214237);
+  --craft-success-ink: light-dark(#214e42, #aff2d5);
+  --craft-warning-bg: light-dark(#fff1d4, #4d381b);
+  --craft-warning-ink: light-dark(#68460a, #ffdc99);
+  --craft-danger-bg: light-dark(#f8e6e2, #542b2b);
+  --craft-danger-ink: light-dark(#862c23, #ffb8af);
   --craft-font: 'Segoe UI', sans-serif;
   --craft-radius: 0.5rem;
   --craft-space-1: 0.25rem;
@@ -29,6 +29,12 @@
   --craft-space-6: 1.5rem;
   --craft-space-8: 2rem;
 }
+
+:root[data-appearance=system] { color-scheme: light dark; }
+:root[data-appearance=dark] { color-scheme: dark; }
+:root[data-density=compact] .tenancy { padding-block: var(--craft-space-4); gap: var(--craft-space-2); }
+:root[data-density=compact] .tenancy .craft-panel { padding: var(--craft-space-3); gap: var(--craft-space-2); }
+:root[data-density=compact] .tenancy li { padding-block: var(--craft-space-1); }
 
 @theme inline {
   --color-craft-canvas: var(--craft-canvas);
@@ -160,7 +166,9 @@ body {
 .craft-bar button.craft-link { margin-inline-start: auto; overflow-wrap: anywhere; }
 button.craft-link, .organization summary { min-block-size: 2.75rem; cursor: pointer; text-align: start; }
 .craft-bar span { min-inline-size: 0; overflow-wrap: anywhere; }
-.organization button.craft-link { color: var(--craft-brand); }
+.organization button.craft-link, .users button.craft-link { color: var(--craft-brand); }
+.users .craft-intro h1 { font-size: clamp(1.375rem, 7.5vw, 2.25rem); }
+.users .craft-intro p, .tenancy strong { min-width: 0; overflow-wrap: anywhere; }
 .organization .craft-intro h1 { font-size: clamp(1.375rem, 7.5vw, 2.25rem); }
 .organization button[aria-current=true], .organization h3, .organization summary { font-weight: 700; }
 .organization summary { padding-block: var(--craft-space-3); }

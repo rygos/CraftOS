@@ -14,7 +14,7 @@ public interface ITenantActor
 {
     Guid UserId { get; }
     bool CanCreate { get; }
-    bool IsKnownAccount(Guid id);
+    Task<bool> IsKnownAccount(Guid id, CancellationToken ct);
 }
 
 public interface ITenants

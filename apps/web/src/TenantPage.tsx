@@ -1,6 +1,7 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { OrganizationPanel, type Organization, type OrganizationRequest } from './OrganizationPanel';
+import { UserPanel, type Profile } from './UserPanel';
 
 type Account = { userId: string; tenantIds: string[] };
 type Tenant = { id: string; name: string; revision: number; canManage: boolean; members: string[] };
@@ -15,6 +16,19 @@ const messages: Record<number, string> = {
 export function TenantPage() {
   const access = useRef('');
   const [account, setAccount] = useState<Account>();
+  const [profile, setProfile] = useState<Profile>();
+  const [showUsers, setShowUsers] = useState(false);
+  useEffect(() => {
+    const root = document.documentElement;
+    if (profile) {
+      root.dataset.appearance = profile.theme;
+      root.dataset.density = profile.density;
+    }
+    return () => {
+      delete root.dataset.appearance;
+      delete root.dataset.density;
+    };
+  }, [profile]);
   const [tenant, setTenant] = useState<Tenant>();
   const [organization, setOrganization] = useState<Organization>();
   const [busy, setBusy] = useState(false);
@@ -36,12 +50,22 @@ export function TenantPage() {
     access.current = '';
     request.current = '';
     setAccount(undefined);
+    setProfile(undefined);
+    setShowUsers(false);
     setNotice('');
     setError('');
   }
 
-  async function api<T>(path = '', method = 'GET', body?: object): Promise<T> {
-    const response = await fetch(`/api/v1/tenants${path}`, {
+  function api<T>(path = '', method = 'GET', body?: object): Promise<T> {
+    return send<T>('/tenants' + path, method, body);
+  }
+
+  function users<T>(path: string, method = 'GET', body?: object): Promise<T> {
+    return send<T>('/users' + path, method, body);
+  }
+
+  async function send<T>(path: string, method: string, body?: object): Promise<T> {
+    const response = await fetch(`/api/v1${path}`, {
       method, redirect: 'error', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(12000),
       headers: { Authorization: `Bearer ${access.current}`, 'Content-Type': 'application/json' },
       body: body && JSON.stringify(body)
@@ -79,6 +103,7 @@ export function TenantPage() {
     clearSelection();
     void perform(async () => {
       const current = await api<Account>();
+      setProfile(await users<Profile>('/me'));
       setAccount(current);
       if (id && current.tenantIds.includes(id)) show(await api<Tenant>(`/${id}`));
     }, 'Zugehörigkeiten aktualisiert.');
@@ -122,6 +147,12 @@ export function TenantPage() {
     void perform(async () => setOrganization(await api<Organization>(url, method, body)), notice);
   }
 
+  if (account && showUsers && profile) return <UserPanel profile={profile} setProfile={setProfile}
+    api={users} disconnect={disconnect} close={() => {
+      setShowUsers(false);
+      refresh(tenant?.id);
+    }} />;
+
   if (account && tenant && organization) return <>
     <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
     <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><span>{tenant.name}</span>
@@ -156,6 +187,8 @@ export function TenantPage() {
         </form>
       </Panel> : <>
         <Panel titleId="account" title="Mein Zugang">
+          <div className="tenant-row"><strong>{profile?.account.displayName}</strong>
+            <button type="button" className="craft-action" disabled={busy} onClick={() => setShowUsers(true)}>Mein Profil</button></div>
           <div className="tenant-row"><div><p>Meine Konto-ID</p><code data-testid="account-id">{account.userId}</code></div>
             <button className="craft-action" disabled={busy} onClick={disconnect}>Abmelden</button></div>
           <div className="tenant-row">

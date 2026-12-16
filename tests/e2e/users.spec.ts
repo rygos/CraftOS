@@ -1,0 +1,80 @@
+import { expect, test, type Page } from '@playwright/test';
+import axeCore from 'axe-core';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+declare const axe: typeof axeCore;
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+async function connect(page: Page, account: 'a' | 'b') {
+  const directory = process.env.CRAFTOS_E2E_ACCOUNTS;
+  if (!directory) throw new Error('Expected development accounts');
+  await page.goto('/mandanten');
+  await page.getByLabel('Lokaler Zugang').fill(readFileSync(join(directory, account), 'utf8').trim());
+  await button(page, 'Verbinden').click();
+  await button(page, 'Mein Profil').click();
+}
+
+test('retains a personal theme without granting directory access after migration', async ({ page }) => {
+  await connect(page, 'b');
+  await expect(button(page, 'Benutzerverwaltung')).toHaveCount(0);
+  await page.getByLabel('Mein Anzeigename').fill('Alex Nord');
+  await page.getByLabel('Farbschema').selectOption('dark');
+  await page.getByLabel('Abstände').selectOption('compact');
+  await button(page, 'Profil speichern').click();
+  await expect(page.getByRole('status')).toHaveText('Profil gespeichert.');
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+  await button(page, 'Abmelden').click();
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
+  await connect(page, 'b');
+  await expect(page.getByLabel('Mein Anzeigename')).toHaveValue('Alex Nord');
+  await expect(page.getByLabel('Farbschema')).toHaveValue('dark');
+  await expect(page.getByLabel('Abstände')).toHaveValue('compact');
+  await expect(page.locator('html')).toHaveAttribute('data-density', 'compact');
+  await page.addScriptTag({ content: axeCore.source });
+  const errors = await page.evaluate(async () => (await axe.run({
+    runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+  })).violations.map(v => v.id));
+  expect(errors).toEqual([]);
+  await page.getByLabel('Farbschema').selectOption('system');
+  await page.getByLabel('Abstände').selectOption('standard');
+  await button(page, 'Profil speichern').click();
+  await expect(page.getByRole('status')).toHaveText('Profil gespeichert.');
+});
+
+test('manages a user independently of tenant membership after migration', async ({ page }) => {
+  await connect(page, 'a');
+  await expect(page.getByLabel('Abstände')).toHaveValue('standard');
+  await expect(page.getByLabel('Farbschema')).toHaveValue('system');
+  await button(page, 'Benutzerverwaltung').click();
+  await button(page, 'Neuer Benutzer').click();
+  await page.getByLabel('Benutzername', { exact: true }).fill('bau.nord');
+  await page.getByLabel('Anzeigename', { exact: true }).fill('Bau Nord');
+  await button(page, 'Benutzer speichern').click();
+  await expect(page.getByText('bau.nord · Aktiv')).toBeVisible();
+  await button(page, 'bau.nord bearbeiten').click();
+  await page.getByLabel('Anzeigename').fill('Leitung Nord');
+  await page.getByLabel('Kontostatus').selectOption('no');
+  await button(page, 'Benutzer speichern').click();
+  await expect(page.getByText('bau.nord · Gesperrt')).toBeVisible();
+  await button(page, 'Alle anzeigen').click();
+  await expect(page.getByText('Mein Konto')).toBeVisible();
+  await page.getByLabel('Name oder Benutzername').fill('Leitung Nord');
+  await button(page, 'Suchen').click();
+  await expect(page.getByRole('listitem')).toHaveCount(1);
+  await button(page, 'bau.nord bearbeiten').click();
+  await page.getByLabel('Kontostatus').selectOption('yes');
+  await button(page, 'Benutzer speichern').click();
+  await expect(page.getByText('bau.nord · Aktiv')).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await button(page, 'Neuer Benutzer').click();
+  await page.getByLabel('Benutzername', { exact: true }).fill('BAU.NORD');
+  await page.getByLabel('Anzeigename', { exact: true }).fill('Zweiter Name');
+  await button(page, 'Benutzer speichern').click();
+  await expect(page.getByRole('alert')).toContainText('belegt');
+  await expect(page.getByLabel('Anzeigename')).toHaveValue('Zweiter Name');
+  await button(page, 'Abbrechen').click();
+  await button(page, 'Zur Mandantenverwaltung').click();
+  await expect(page.getByTestId('account-id')).toBeVisible();
+});

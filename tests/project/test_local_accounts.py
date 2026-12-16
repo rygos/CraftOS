@@ -15,6 +15,7 @@ class LocalAccountTests(unittest.TestCase):
             before = json.loads((path / 'accounts.json').read_text())
             dev_accounts.issue(path)
             after = json.loads((path / 'accounts.json').read_text())
+            self.assertEqual([entry['canManageUsers'] for entry in after], [True, False])
             self.assertEqual(len(set(x['id'] for x in after)), 2)
             self.assertEqual([x['id'] for x in before], [x['id'] for x in after])
             for i, user in enumerate(('a', 'b')):

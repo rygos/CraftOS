@@ -60,7 +60,7 @@ public sealed partial class TenantService(TenancyDbContext db, ITenantActor acto
             if (include == (member is not null)) throw new TenantException(Reason.Conflict);
             if (include)
             {
-                if (userId == Guid.Empty || !actor.IsKnownAccount(userId)) throw new TenantException(Reason.Invalid);
+                if (userId == Guid.Empty || !await actor.IsKnownAccount(userId, ct)) throw new TenantException(Reason.Invalid);
                 db.Add(new Membership(id, userId));
             }
             else

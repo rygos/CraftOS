@@ -1,4 +1,5 @@
 using CraftOS.Host.Persistence;
+using CraftOS.Identity;
 using CraftOS.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -15,6 +16,7 @@ try
         SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = current_user AND current_user = session_user
             AND rolname = {DatabaseAccess.MigrationRole} AND NOT rolsuper AND NOT rolbypassrls
             AND NOT rolcreaterole AND NOT rolcreatedb AND NOT rolreplication
+            AND pg_catalog.pg_has_role(current_user, 'craftos_identity_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_tenancy_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_host_owner', 'SET')) AS "Value"
         """).SingleAsync();
@@ -39,7 +41,13 @@ try
     await using var tenancy = new TenancyDbContext(moduleOptions.Options);
     var modulePending = await tenancy.Database.GetPendingMigrationsAsync();
     await tenancy.Database.MigrateAsync();
-    var applied = pending.Concat(modulePending).ToArray();
+    await database.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_identity_owner;");
+    var identityOptions = new DbContextOptionsBuilder<IdentityDbContext>();
+    IdentityDbContext.Configure(identityOptions, database.Database.GetDbConnection());
+    await using var identity = new IdentityDbContext(identityOptions.Options);
+    var identityPending = await identity.Database.GetPendingMigrationsAsync();
+    await identity.Database.MigrateAsync();
+    var applied = pending.Concat(modulePending).Concat(identityPending).ToArray();
     Console.WriteLine(applied.Length == 0 ? "CraftOS Migrator: schema current." : $"CraftOS Migrator: applied {string.Join(", ", applied)}.");
     return 0;
 }

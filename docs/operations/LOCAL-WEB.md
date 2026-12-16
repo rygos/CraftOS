@@ -21,3 +21,5 @@ Die Statusansicht nutzt die eigenen HTML-Bausteine des [CraftOS-Designsystems](.
 Zuerst die [lokalen Testkonten](LOCAL-BACKEND.md#lokale-testkonten) aktivieren. Dann `http://127.0.0.1:5173/mandanten` öffnen. Die Seite verwendet ausschließlich den eigenen Ursprung mit `/api/v1/tenants`, nicht `VITE_API_BASE`. Die Dateien `.craftos-dev/accounts/a` und `b` enthalten je einen privaten Testzugang. Nur im vorgesehenen lokalen Eingabefeld verwenden, nicht in Skriptargumente, Nachrichten, Tickets oder Screenshots übernehmen. [Anlage, Kontextwechsel und Entzug](../user/MANDANTEN.md).
 
 Bei aktivem Mandanten führt „Unternehmensstruktur“ zu [Gesellschaften, Niederlassungen, Abteilungen und Teams](../user/ORGANISATION.md). Dazu die Migrationen bis einschließlich `OrganizationUnits` anwenden.
+
+Nach „Verbinden“ führt „Mein Profil“ zu den [Anzeigeoptionen und der Benutzerverwaltung](../user/BENUTZER.md). Dafür die Identity-Migration und das neue [Entwicklungsmanifest](LOCAL-BACKEND.md#lokale-testkonten) verwenden.

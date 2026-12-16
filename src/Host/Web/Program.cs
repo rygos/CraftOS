@@ -1,6 +1,8 @@
 using CraftOS.Api;
 using CraftOS.Host;
 using CraftOS.Host.Persistence;
+using CraftOS.Identity;
+using CraftOS.Identity.Contracts.V1;
 using CraftOS.Tenancy;
 using CraftOS.Tenancy.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
@@ -35,6 +37,10 @@ builder.Services.AddDbContext<HostDbContext>(options => HostDbContext.Configure(
 builder.Services.AddScoped(_ => new NpgsqlConnection(settings.ConnectionString));
 builder.Services.AddDbContext<TenancyDbContext>((services, options) =>
     TenancyDbContext.Configure(options, services.GetRequiredService<NpgsqlConnection>()));
+builder.Services.AddDbContext<IdentityDbContext>(options => IdentityDbContext.Configure(options, settings.ConnectionString));
+builder.Services.AddScoped<IAccountRegistry, AccountRegistry>();
+builder.Services.AddScoped<IUserActor>(services => services.GetRequiredService<LocalTenantActor>());
+builder.Services.AddScoped<IUsers, UserService>();
 builder.Services.AddScoped<LocalTenantActor>();
 builder.Services.AddScoped<ITenantActor>(services => services.GetRequiredService<LocalTenantActor>());
 builder.Services.AddScoped<ITenants, TenantService>();
@@ -49,6 +55,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi().ExcludeFromDescription();
 app.MapSystemEndpoints();
 app.MapTenantEndpoints();
+app.MapUserEndpoints();
 await app.RunAsync();
 return 0;
 
@@ -68,11 +75,15 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members AS membership WHERE membership.member = runtime.oid)
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'craftos_host', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'tenancy', 'CREATE')
+                    AND NOT pg_catalog.has_schema_privilege(current_user, 'identity', 'CREATE')
                     AND tenancy.runtime_grants_ok()
+                    AND identity.runtime_grants_ok()
                     AND tenancy.organization_grants_ok()
                     AND tenancy.unit_grants_ok()
                     AND NOT pg_catalog.has_table_privilege(current_user, 'tenancy.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                    AND NOT pg_catalog.has_table_privilege(current_user, 'identity.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'tenancy.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
+                    AND NOT pg_catalog.has_any_column_privilege(current_user, 'identity.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND (SELECT count(*) FROM pg_catalog.pg_class WHERE relnamespace = 'tenancy'::regnamespace
                         AND relname IN ('tenant','membership','audit','outbox') AND relrowsecurity AND relforcerowsecurity
                         AND relowner = 'craftos_tenancy_owner'::regrole) = 4
