@@ -1,0 +1,17 @@
+{
+  "envelopeVersion": 1,
+  "eventId": "13572468-0246-4ace-8753-00000000001f",
+  "eventType": "tenancy.tenant-activated.v1",
+  "occurredAt": "2026-12-15T10:00:00Z",
+  "scope": {
+    "level": "tenant",
+    "tenantId": "13572468-0246-4ace-8753-000000000001"
+  },
+  "aggregate": {
+    "type": "tenant",
+    "id": "13572468-0246-4ace-8753-000000000001",
+    "version": 1
+  },
+  "correlationId": "13572468-0246-4ace-8753-000000000028",
+  "payload": {}
+}

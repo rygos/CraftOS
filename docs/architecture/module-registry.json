@@ -1,0 +1,661 @@
+{
+  "registryVersion": 1,
+  "contexts": {
+    "Accounting": {
+      "path": "src/Modules/Accounting",
+      "eventNamespace": "accounting",
+      "owns": "Buchungssätze, Nebenbücher, Kontenplan, Perioden und buchhalterischer Zahlungsabgleich",
+      "syncReads": [
+        "Billing",
+        "Purchasing"
+      ]
+    },
+    "ArtificialIntelligence": {
+      "path": "src/Modules/ArtificialIntelligence",
+      "eventNamespace": "ai",
+      "owns": "Mandantengebundene Modellkonfiguration, KI-Ausführungen, Budget und Quellenverweise",
+      "syncReads": []
+    },
+    "AssetManagement": {
+      "path": "src/Modules/AssetManagement",
+      "eventNamespace": "assets",
+      "owns": "Anlagenidentität, Komponenten, Seriennummer und Lebenszyklus",
+      "syncReads": [
+        "CRM"
+      ]
+    },
+    "Automation": {
+      "path": "src/Modules/Automation",
+      "eventNamespace": "automation",
+      "owns": "Formular- und Workflow-Versionen, Ausführungen und Freigabezustand",
+      "syncReads": []
+    },
+    "BathroomPlanning": {
+      "path": "src/Modules/BathroomPlanning",
+      "eventNamespace": "bathroom-planning",
+      "owns": "Planvarianten, Revisionen, kanonische Geometrie und Auswertung der Mengen",
+      "syncReads": [
+        "CRM",
+        "Catalog"
+      ]
+    },
+    "Billing": {
+      "path": "src/Modules/Billing",
+      "eventNamespace": "billing",
+      "owns": "Ausgestellte Ausgangsrechnungen, Korrekturdokumente, Belegnummer und Mahnstufen",
+      "syncReads": [
+        "CRM",
+        "Projects"
+      ]
+    },
+    "CRM": {
+      "path": "src/Modules/CRM",
+      "eventNamespace": "crm",
+      "owns": "Kunden, Kontakte, Objektstruktur und Vertrieb vor dem Angebot",
+      "syncReads": []
+    },
+    "Catalog": {
+      "path": "src/Modules/Catalog",
+      "eventNamespace": "catalog",
+      "owns": "Artikelvarianten, Hersteller, Einheiten, Staffelpreise und Katalogversionen",
+      "syncReads": []
+    },
+    "Communication": {
+      "path": "src/Modules/Communication",
+      "eventNamespace": "communication",
+      "owns": "Nachrichten, Konversationen, Versandversuche und Kommunikationspräferenzen",
+      "syncReads": [
+        "CRM"
+      ]
+    },
+    "CustomerPortal": {
+      "path": "src/Modules/CustomerPortal",
+      "eventNamespace": "customer-portal",
+      "owns": "Portal-Leseansichten, Freigabezuordnungen und kanalspezifischer Ablauf",
+      "syncReads": [
+        "CRM",
+        "Sales",
+        "Projects",
+        "Billing",
+        "Documents",
+        "AssetManagement",
+        "Maintenance",
+        "BathroomPlanning",
+        "Scheduling",
+        "FieldService"
+      ]
+    },
+    "Documents": {
+      "path": "src/Modules/Documents",
+      "eventNamespace": "documents",
+      "owns": "Objektreferenzen, Dokumentversionen, Archivierungs- und Freigabestatus",
+      "syncReads": []
+    },
+    "FieldService": {
+      "path": "src/Modules/FieldService",
+      "eventNamespace": "field-service",
+      "owns": "Kundendiensttickets, Außendienst-Ausführung, Arbeitsberichte und erlaubte Offline-Zuweisungen",
+      "syncReads": [
+        "CRM",
+        "Projects",
+        "AssetManagement",
+        "Maintenance"
+      ]
+    },
+    "Fleet": {
+      "path": "src/Modules/Fleet",
+      "eventNamespace": "fleet",
+      "owns": "Fahrzeuge, Flottenkosten, Übergaben und Prüfzustand",
+      "syncReads": []
+    },
+    "Funding": {
+      "path": "src/Modules/Funding",
+      "eventNamespace": "funding",
+      "owns": "Förderprogramme, versionierte Bedingungen, Förderfälle und Nachweise",
+      "syncReads": [
+        "CRM"
+      ]
+    },
+    "HeatPumps": {
+      "path": "src/Modules/HeatPumps",
+      "eventNamespace": "heat-pumps",
+      "owns": "Geräteauswahl, Simulation, Herstellerdatenstand und Freigabe der Auslegung",
+      "syncReads": [
+        "Heating",
+        "Catalog"
+      ]
+    },
+    "Heating": {
+      "path": "src/Modules/Heating",
+      "eventNamespace": "heating",
+      "owns": "Gebäude-Berechnungsstände, Heizlast, Hydraulik und fachlicher Prüfstatus",
+      "syncReads": [
+        "CRM"
+      ]
+    },
+    "Host": {
+      "path": "src/Host",
+      "eventNamespace": "platform",
+      "owns": "Bereitstellungskonfiguration, Betriebsoberfläche und mandantengebundene Prozesskomposition",
+      "syncReads": []
+    },
+    "HumanResources": {
+      "path": "src/Modules/HumanResources",
+      "eventNamespace": "human-resources",
+      "owns": "Mitarbeiter, Personalakte, Verträge, Abwesenheiten und Qualifikationen",
+      "syncReads": []
+    },
+    "Identity": {
+      "path": "src/Modules/Identity",
+      "eventNamespace": "identity",
+      "owns": "Benutzeridentität, Zugangsmittel, Sitzungen, Rollen und Rechtezuweisung",
+      "syncReads": []
+    },
+    "Integrations": {
+      "path": "src/Integrations",
+      "eventNamespace": "integrations",
+      "owns": "Externe Verbindungsdefinitionen, Adapterläufe, Zuordnung und Übertragungszustände",
+      "syncReads": []
+    },
+    "Inventory": {
+      "path": "src/Modules/Inventory",
+      "eventNamespace": "inventory",
+      "owns": "Lagerorte, Bestandsbewegungen, Reservierungen und Inventuren",
+      "syncReads": [
+        "Catalog"
+      ]
+    },
+    "Licensing": {
+      "path": "src/Modules/Licensing",
+      "eventNamespace": "licensing",
+      "owns": "Abonnements, Lizenzen und Modulberechtigungen; keine Fachrechte",
+      "syncReads": [
+        "Tenancy"
+      ]
+    },
+    "Maintenance": {
+      "path": "src/Modules/Maintenance",
+      "eventNamespace": "maintenance",
+      "owns": "Wartungsverträge, Fälligkeiten, Wartungsaufträge und Wartungszustand",
+      "syncReads": [
+        "AssetManagement"
+      ]
+    },
+    "Marketing": {
+      "path": "src/Modules/Marketing",
+      "eventNamespace": "marketing",
+      "owns": "Kampagnen, Einwilligungsnachweis und Referenzfreigaben",
+      "syncReads": [
+        "CRM"
+      ]
+    },
+    "Payroll": {
+      "path": "src/Modules/Payroll",
+      "eventNamespace": "payroll",
+      "owns": "Lohnarten, Regelversionen, Abrechnungsläufe, Korrekturen und Meldestatus",
+      "syncReads": [
+        "HumanResources",
+        "TimeTracking"
+      ]
+    },
+    "Projects": {
+      "path": "src/Modules/Projects",
+      "eventNamespace": "projects",
+      "owns": "Aufträge, Projektakte, Arbeitspakete, Soll-/Ist-Verknüpfungen, Nachträge und Abnahmen",
+      "syncReads": [
+        "CRM",
+        "Sales"
+      ]
+    },
+    "Purchasing": {
+      "path": "src/Modules/Purchasing",
+      "eventNamespace": "purchasing",
+      "owns": "Lieferantenbeziehung, Bestellungen, Wareneingangsbelege, Retouren und Rechnungsabgleich",
+      "syncReads": [
+        "Catalog",
+        "Projects",
+        "Inventory"
+      ]
+    },
+    "Quality": {
+      "path": "src/Modules/Quality",
+      "eventNamespace": "quality",
+      "owns": "Prüfprogramme, Abweichungen, Nachweise zur Arbeitssicherheit und Prüffreigaben",
+      "syncReads": [
+        "Projects",
+        "Tools",
+        "Fleet"
+      ]
+    },
+    "Reporting": {
+      "path": "src/Modules/Reporting",
+      "eventNamespace": "reporting",
+      "owns": "Versionierte Kennzahlen, mandantengebundene Projektionen und Berichtssnapshots",
+      "syncReads": []
+    },
+    "Sales": {
+      "path": "src/Modules/Sales",
+      "eventNamespace": "sales",
+      "owns": "Kalkulation, Angebotsrevision und unwiderruflicher Annahmenachweis je Revision",
+      "syncReads": [
+        "CRM",
+        "Catalog"
+      ]
+    },
+    "Scheduling": {
+      "path": "src/Modules/Scheduling",
+      "eventNamespace": "scheduling",
+      "owns": "Kalender, Ressourcenbelegung und Konfliktprüfung",
+      "syncReads": [
+        "HumanResources",
+        "Projects",
+        "Maintenance",
+        "Fleet",
+        "Tools"
+      ]
+    },
+    "Tenancy": {
+      "path": "src/Modules/Tenancy",
+      "eventNamespace": "tenancy",
+      "owns": "Mandanten, Zugehörigkeit, Unternehmensgruppen, Gesellschaften und organisatorische Einheiten",
+      "syncReads": []
+    },
+    "TimeTracking": {
+      "path": "src/Modules/TimeTracking",
+      "eventNamespace": "time-tracking",
+      "owns": "Arbeitszeiten, Zuordnung, Korrekturen, Zeitfreigaben und Abrechnungssnapshots",
+      "syncReads": [
+        "HumanResources",
+        "Projects",
+        "FieldService"
+      ]
+    },
+    "Tools": {
+      "path": "src/Modules/Tools",
+      "eventNamespace": "tools",
+      "owns": "Werkzeuge, Ausgabe, Rückgabe und Prüf- bzw. Kalibrierzustand",
+      "syncReads": []
+    }
+  },
+  "modules": {
+    "M01": {
+      "title": "Kundenverwaltung und CRM",
+      "owner": "CRM",
+      "contributors": [
+        "Communication",
+        "Documents"
+      ],
+      "boundary": "CRM führt Kunden und Objekte. Kommunikations- und Datei-Originale verbleiben bei ihren jeweiligen Eigentümern."
+    },
+    "M02": {
+      "title": "Angebotswesen und Kalkulation",
+      "owner": "Sales",
+      "contributors": [
+        "Catalog",
+        "CRM",
+        "CustomerPortal"
+      ],
+      "boundary": "Angebotsrevision und Annahme sind bindende Sales-Daten; das Portal erfasst nur über den Fachvertrag."
+    },
+    "M03": {
+      "title": "Auftrags- und Projektmanagement",
+      "owner": "Projects",
+      "contributors": [
+        "Sales",
+        "Billing",
+        "Documents"
+      ],
+      "boundary": "Auftrag und Projektzustand gehören zu Projects. Die angenommene Angebotsrevision bleibt bei Sales; ausgestellte Belege bleiben bei Billing."
+    },
+    "M04": {
+      "title": "Rechnungswesen",
+      "owner": "Billing",
+      "contributors": [
+        "Accounting",
+        "Documents"
+      ],
+      "boundary": "Billing verantwortet Ausgangsbelege. Buchung, Nebenbuch und Kontenabgleich gehören nicht zur Rechnung."
+    },
+    "M05": {
+      "title": "Vollständige Finanzbuchhaltung",
+      "owner": "Accounting",
+      "contributors": [
+        "Billing",
+        "Purchasing",
+        "Payroll"
+      ],
+      "boundary": "Accounting bucht Belegschnappschüsse. Kein Zugriff auf fremde Belegtabellen und keine fachliche Buchung durch KI."
+    },
+    "M06": {
+      "title": "Artikel- und Materialstamm",
+      "owner": "Catalog",
+      "contributors": [
+        "Purchasing",
+        "Integrations"
+      ],
+      "boundary": "Artikel und Preise gehören zu Catalog; Lieferantenbeziehungen und Live-Angebote sind keine zweite Artikelwahrheit."
+    },
+    "M07": {
+      "title": "Einkauf und Lieferanten",
+      "owner": "Purchasing",
+      "contributors": [
+        "Inventory",
+        "Catalog",
+        "Accounting"
+      ],
+      "boundary": "Der Wareneingangsbeleg gehört zu Purchasing; eine Bestandsbewegung wird separat durch Inventory gebucht. Kreditorische Zahlung gehört zu Accounting."
+    },
+    "M08": {
+      "title": "Großhandels- und Branchenschnittstellen",
+      "owner": "Integrations",
+      "contributors": [
+        "Catalog",
+        "Purchasing"
+      ],
+      "boundary": "Adapter importieren durch versionierte Modulschnittstellen. Externe IDs und Übertragungszustände ersetzen keinen internen Fachzustand."
+    },
+    "M09": {
+      "title": "Lagerverwaltung",
+      "owner": "Inventory",
+      "contributors": [
+        "Purchasing",
+        "Catalog",
+        "Fleet"
+      ],
+      "boundary": "Lager und Reservierungen gehören zu Inventory, auch wenn Fahrzeug oder Baustelle als Standort referenziert werden."
+    },
+    "M10": {
+      "title": "Disposition und Terminplanung",
+      "owner": "Scheduling",
+      "contributors": [
+        "HumanResources",
+        "Projects",
+        "Fleet",
+        "Tools",
+        "Maintenance"
+      ],
+      "boundary": "Scheduling besitzt Belegungen, nicht Mitarbeiter-, Werkzeug- oder Fahrzeugstammdaten."
+    },
+    "M11": {
+      "title": "Personalverwaltung und Lohnbuchhaltung",
+      "owner": "HumanResources",
+      "contributors": [
+        "Payroll",
+        "TimeTracking",
+        "Accounting"
+      ],
+      "boundary": "HumanResources führt Personalakte und Vertrag; ausschließlich Payroll berechnet und finalisiert Abrechnungen und Meldungen. Accounting bucht die freigegebene Übergabe."
+    },
+    "M12": {
+      "title": "Zeiterfassung",
+      "owner": "TimeTracking",
+      "contributors": [
+        "HumanResources",
+        "Projects",
+        "Payroll"
+      ],
+      "boundary": "Freigabestand und Korrekturen gehören zu TimeTracking; Payroll übernimmt einen unveränderlichen Zeitstand."
+    },
+    "M13": {
+      "title": "Mobile Monteur-App",
+      "owner": "FieldService",
+      "contributors": [
+        "Identity",
+        "TimeTracking",
+        "Inventory",
+        "Documents",
+        "Billing"
+      ],
+      "boundary": "FieldService führt Einsatz und Sync-Aufträge. Zeit, Verbrauch, Datei und Vor-Ort-Rechnung werden jeweils beim fachlichen Eigentümer verbucht."
+    },
+    "M14": {
+      "title": "Baustellendokumentation und Aufmaß",
+      "owner": "FieldService",
+      "contributors": [
+        "Projects",
+        "Documents"
+      ],
+      "boundary": "FieldService erfasst Bericht und Aufmaß; Projects führt verbindliche Projektzuordnung und Abnahmen, Documents speichert Originale und Versionen."
+    },
+    "M15": {
+      "title": "Heizungsplanung",
+      "owner": "Heating",
+      "contributors": [
+        "CRM",
+        "Catalog",
+        "Documents"
+      ],
+      "boundary": "Stamm-Geometrie gehört zu CRM, Heating besitzt versionierten Berechnungseingang, Verfahren, Ergebnis und fachliche Freigabe."
+    },
+    "M16": {
+      "title": "Wärmepumpenplanung",
+      "owner": "HeatPumps",
+      "contributors": [
+        "Heating",
+        "Funding",
+        "Catalog",
+        "Sales"
+      ],
+      "boundary": "HeatPumps verantwortet Auswahl, Auslegung und Simulation; Förderung, Artikel und Angebot werden über Verträge referenziert."
+    },
+    "M17": {
+      "title": "Fördermittel und gesetzliche Nachweise",
+      "owner": "Funding",
+      "contributors": [
+        "HeatPumps",
+        "Documents"
+      ],
+      "boundary": "Förderregeln und gewählter Regelstand verbleiben bei Funding, keine Förderzusage durch das Planungsmodul."
+    },
+    "M18": {
+      "title": "2D- und 3D-Badplaner",
+      "owner": "BathroomPlanning",
+      "contributors": [
+        "Catalog",
+        "Sales",
+        "Documents",
+        "CustomerPortal"
+      ],
+      "boundary": "2D und 3D verwenden dieselbe Planrevision; ein daraus erzeugtes Angebot ist eine eigene Sales-Revision."
+    },
+    "M19": {
+      "title": "Digitale Anlagenakte",
+      "owner": "AssetManagement",
+      "contributors": [
+        "CRM",
+        "Projects",
+        "Maintenance"
+      ],
+      "boundary": "AssetManagement führt die Anlagenakte unabhängig vom Projekt; Wartungen referenzieren Anlagen per ID."
+    },
+    "M20": {
+      "title": "Wartungsmanagement",
+      "owner": "Maintenance",
+      "contributors": [
+        "AssetManagement",
+        "FieldService",
+        "Scheduling",
+        "Billing"
+      ],
+      "boundary": "Wartungsvertrag und Fälligkeit bleiben bei Maintenance; Einsatz, Disposition und Rechnung sind separate Zustände."
+    },
+    "M21": {
+      "title": "Kundendienst und Störungsmanagement",
+      "owner": "FieldService",
+      "contributors": [
+        "AssetManagement",
+        "Maintenance",
+        "Scheduling"
+      ],
+      "boundary": "FieldService besitzt Störung, Ticket und Ausführung. Wartungsvertrag und Anlagenhistorie verbleiben bei den jeweiligen Eigentümern."
+    },
+    "M22": {
+      "title": "Werkzeug- und Maschinenverwaltung",
+      "owner": "Tools",
+      "contributors": [
+        "Quality",
+        "Fleet"
+      ],
+      "boundary": "Geräteausgabe und Gerätezustand gehören zu Tools; Qualitätsprüfungen hinterlegen einen verknüpften Nachweis."
+    },
+    "M23": {
+      "title": "Fuhrparkverwaltung",
+      "owner": "Fleet",
+      "contributors": [
+        "Scheduling",
+        "Quality",
+        "Inventory"
+      ],
+      "boundary": "Fleet führt Fahrzeugzustand und Fahrtenbuch; Fahrzeuglager ist ein Inventory-Lager, nicht ein zweiter Fahrzeugstamm."
+    },
+    "M24": {
+      "title": "Qualitätsmanagement und Arbeitssicherheit",
+      "owner": "Quality",
+      "contributors": [
+        "Projects",
+        "Tools",
+        "Fleet",
+        "Documents"
+      ],
+      "boundary": "Quality besitzt Prüf- und Freigabenachweise. Die betroffene Anlage, Maschine oder Projektakte bleibt im Quellkontext."
+    },
+    "M25": {
+      "title": "Kommunikationsplattform",
+      "owner": "Communication",
+      "contributors": [
+        "CRM",
+        "Projects",
+        "Integrations"
+      ],
+      "boundary": "Kommunikationsinhalt und Zustellung in Communication, Kanalverbindung und externe Übertragung in Integrations."
+    },
+    "M26": {
+      "title": "Kundenportal",
+      "owner": "CustomerPortal",
+      "contributors": [
+        "Identity",
+        "CRM",
+        "Sales",
+        "Projects",
+        "Billing",
+        "Scheduling",
+        "AssetManagement",
+        "Maintenance",
+        "Documents",
+        "BathroomPlanning",
+        "FieldService"
+      ],
+      "boundary": "Das Portal arbeitet mit explizit freigegebenen Projektionen und ruft Modul-Commands auf, nie interne DTOs oder Tabellen."
+    },
+    "M27": {
+      "title": "Marketing",
+      "owner": "Marketing",
+      "contributors": [
+        "CRM",
+        "Communication",
+        "CustomerPortal"
+      ],
+      "boundary": "Marketing besitzt Kampagne und Einwilligungsnachweis; CRM führt Leads, Communication prüft Freigaben beim Versand."
+    },
+    "M28": {
+      "title": "Dokumentenmanagement",
+      "owner": "Documents",
+      "contributors": [
+        "Identity",
+        "Integrations"
+      ],
+      "boundary": "Documents besitzt Inhalt, Version, Archivstatus und Zugriffshüllen. Der aufrufende Kontext muss Datensatzrecht und Zweck selbst prüfen."
+    },
+    "M29": {
+      "title": "Controlling",
+      "owner": "Reporting",
+      "contributors": [
+        "Accounting",
+        "Projects",
+        "TimeTracking",
+        "Inventory",
+        "Licensing"
+      ],
+      "boundary": "Reporting besitzt Projektionen und Kennzahldefinitionen, nie Buchungen oder Verrechnungssätze als zweite Fachwahrheit."
+    },
+    "M30": {
+      "title": "Künstliche Intelligenz",
+      "owner": "ArtificialIntelligence",
+      "contributors": [
+        "Documents",
+        "Automation",
+        "Integrations"
+      ],
+      "boundary": "KI greift nur über mandantengeprüfte Funktionen zu; keine direkte Datenbank und keine automatischen endgültigen Buchungen."
+    },
+    "M31": {
+      "title": "Workflow-Engine",
+      "owner": "Automation",
+      "contributors": [
+        "Integrations",
+        "Communication"
+      ],
+      "boundary": "Workflow-Version und Ausführung in Automation. Finanzielle oder kritische Wirkungen über geprüfte Fach-Commands mit Freigabe."
+    },
+    "M32": {
+      "title": "Unternehmensstruktur und Mandantenfähigkeit",
+      "owner": "Tenancy",
+      "contributors": [
+        "Identity",
+        "Licensing",
+        "Accounting"
+      ],
+      "boundary": "Tenancy führt Mandant und rechtliche/organisatorische Struktur. Fachrechte, kommerzielle Berechtigungen und Bücher bleiben getrennt."
+    },
+    "M33": {
+      "title": "Benutzerverwaltung und IT-Sicherheit",
+      "owner": "Identity",
+      "contributors": [
+        "Tenancy",
+        "Host"
+      ],
+      "boundary": "Identity führt Zugang, Sitzungen und zentrale Autorisierungsdaten; jedes Fachmodul entscheidet eigene Objekt- und Feldberechtigungen."
+    },
+    "M34": {
+      "title": "Schnittstellen und Plugins",
+      "owner": "Integrations",
+      "contributors": [
+        "Host",
+        "Automation",
+        "Identity"
+      ],
+      "boundary": "Schnittstellenadapter in Integrations; PluginSdk beschreibt versionierte Fähigkeiten, nicht freies Ausführen im ERP-Prozess."
+    },
+    "M35": {
+      "title": "Installation, Betrieb und Benutzeroberfläche",
+      "owner": "Host",
+      "contributors": [
+        "Identity",
+        "Tenancy",
+        "Reporting"
+      ],
+      "boundary": "Runtime, Konfiguration und gemeinsame Bedienhülle im Host; Fachlogik bleibt in Modulen, skalierbare Worker übernehmen keine Fachzustände."
+    },
+    "M36": {
+      "title": "Low-Code und individuelle Anpassbarkeit",
+      "owner": "Automation",
+      "contributors": [
+        "Host",
+        "Identity",
+        "Reporting"
+      ],
+      "boundary": "Low-Code besitzt Schemata, Versionen und Regeln. Jedes Fachmodul validiert seine zulässigen Erweiterungswerte; keine beliebige Codeausführung."
+    },
+    "M37": {
+      "title": "Kommerzielle Vermarktung",
+      "owner": "Licensing",
+      "contributors": [
+        "Host",
+        "Tenancy",
+        "Identity",
+        "CustomerPortal"
+      ],
+      "boundary": "Lizenzen und Betreiber-Onboarding sind vom Kundenportal, Fachrechten und ERP-Daten getrennt. Geregelter Export bleibt bei Lizenzende möglich."
+    }
+  }
+}

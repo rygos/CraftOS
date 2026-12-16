@@ -1,0 +1,21 @@
+{
+  "envelopeVersion": 1,
+  "eventId": "13572468-0246-4ace-8753-000000000022",
+  "eventType": "inventory.stock-movement-posted.v1",
+  "occurredAt": "2026-12-15T10:00:00Z",
+  "scope": {
+    "level": "company",
+    "tenantId": "13572468-0246-4ace-8753-000000000001",
+    "companyId": "13572468-0246-4ace-8753-000000000002"
+  },
+  "aggregate": {
+    "type": "stock-movement",
+    "id": "13572468-0246-4ace-8753-00000000008c",
+    "version": 1
+  },
+  "correlationId": "13572468-0246-4ace-8753-000000000028",
+  "payload": {
+    "stockMovementId": "13572468-0246-4ace-8753-00000000008c",
+    "warehouseId": "13572468-0246-4ace-8753-00000000008d"
+  }
+}

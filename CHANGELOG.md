@@ -6,5 +6,6 @@
 - P00-01: Master-Prompt bytegenau übernommen; Projektauftrag, Masterplan, Feature-Matrix, Backlog und dokumentierte Baseline-Prüfungen hinzugefügt.
 - P00-02: Monorepo-Verzeichnisse gemäß § 4.3, lokale Git- und Review-Konventionen, GitHub-Vorlagen und Strukturprüfungen ergänzt.
 - P00-03: Stabile Referenzversionen, Lizenz- und Sicherheitsprüfung, Registry-Digests sowie reproduzierbare Kompatibilitätsproben mit Lockfiles dokumentiert.
+- P00-04: Fach- und Mandantengrenzen, Vertragsentwürfe, versionierte Ereignisschemas und Outbox-Semantik als prüfbare Architekturgrundlage festgelegt.
 
 Noch keine öffentliche oder produktive Version.

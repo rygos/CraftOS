@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:craftos:events:payload:billing.invoice-issued.v1",
+  "description": "Payload von billing.invoice-issued.v1.",
+  "type": "object",
+  "required": [
+    "invoiceId"
+  ],
+  "properties": {
+    "invoiceId": {
+      "$ref": "urn:craftos:events:envelope:v1#/$defs/uuid"
+    }
+  },
+  "additionalProperties": false
+}

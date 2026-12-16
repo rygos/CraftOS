@@ -1,0 +1,16 @@
+# ADR-0003: Modularer Monolith und veröffentlichte Fachverträge
+
+Status: angenommen für die Zielarchitektur · P00-04 · 2026-12-15
+
+Grundlage: [Master-Prompt §§ 4.2, 4.3, 5 und 9](../requirements/MASTER-PROMPT.md#L148), [ADR-0002](0002-stabile-technologiebasis.md)
+
+## Entscheidung
+
+- Eine Backend-Komposition mit Modulen; Domain und Application besitzen die Fachregeln. Infrastructure implementiert Adapter. `Contracts` enthält veröffentlichte, versionierte DTOs und Ports ohne EF-Modelle und Runtime-Abhängigkeit auf einen anderen Kontext. Host/Worker sind Eintrittspunkte, nicht Eigentümer beliebiger Fachdaten. Host besitzt ausschließlich technische Betriebs- und Kompositionszustände.
+- [Modulregister](../architecture/module-registry.json) ordnet alle Fachmodule einem federführenden Kontext zu. Für geteilte Produktfunktionen werden weitere Eigentümer explizit dokumentiert. Nur aufgeführte synchrone Lesebeziehungen; der Graph ist azyklisch. Commands mit fachlicher Wirkung immer beim einzigen verantwortlichen Modul ausführen und dort autorisieren.
+- Jedes Modul besitzt seine Daten, Persistenzarrangements und Migrationsverantwortung. Keine SQL-Verknüpfungen zu fremden internen Tabellen. Physische Konventionen und zulässige Datenbank-Constraints werden in P00-05 innerhalb dieser Grenzen konkretisiert. Verteilte Workflows verwenden eine verbuchte Prozessfolge statt einer gemeinsamen Transaktion über die Eigentümergrenzen.
+- Mandant, Gesellschaft und Fachautorisation sind unabhängig von der Host-/Instanzgrenze. APIs, Jobs, Cache, Blob, Portale und Auswertungen müssen ihren [Scope](../architecture/TENANCY.md) eigenständig bewahren und prüfen.
+
+## Alternativen und Folgen
+
+Ein unstrukturierter Monolith würde kurzfristig direkte Joins erleichtern, aber Querveränderungen, Mandantentrennung und spätere Extraktion erschweren. Sofortige Microservices zwingten auch den Einzelbetrieb zu verteiltem Betrieb, Deployments und Fehlerbehandlung. Eine spätere Extraktion eines Moduls bleibt möglich, wenn sein Vertrags-, Daten- und Betriebsverhalten unabhängig nachgewiesen ist. P00-11 ergänzt echte Referenztests; die P00-04-Prüfungen prüfen nur die vereinbarte Architektur und referenzierte Verzeichnisse.

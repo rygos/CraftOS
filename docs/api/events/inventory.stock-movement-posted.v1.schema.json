@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:craftos:events:payload:inventory.stock-movement-posted.v1",
+  "description": "Payload von inventory.stock-movement-posted.v1.",
+  "type": "object",
+  "required": [
+    "stockMovementId",
+    "warehouseId"
+  ],
+  "properties": {
+    "stockMovementId": {
+      "$ref": "urn:craftos:events:envelope:v1#/$defs/uuid"
+    },
+    "warehouseId": {
+      "$ref": "urn:craftos:events:envelope:v1#/$defs/uuid"
+    }
+  },
+  "additionalProperties": false
+}
