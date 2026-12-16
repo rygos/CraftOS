@@ -27,3 +27,7 @@ node_modules/
 /tests/**/TestResults/
 /tests/e2e/playwright-report/
 /tests/e2e/test-results/
+/tools/probes/**/bin/
+/tools/probes/**/obj/
+/tools/probes/**/dist/
+/tools/probes/**/TestResults/
