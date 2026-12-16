@@ -19,7 +19,7 @@ Beispiel: [REQ-M01-L365](../requirements/MASTER-PROMPT.md#L365) führt über [M0
 
 ## Fortschritt und Nachweise
 
-Die sieben `IN_PROGRESS`-Einträge in M35 belegen Teilfunktionen aus P00. Für `TECHNICALLY_COMPLETE` oder `DONE` sind beide Nachweisarten erforderlich:
+Die `IN_PROGRESS`-Einträge in M35 belegen Teilfunktionen aus P00, darunter den [synthetischen Demoexport](../testing/REFERENCE-DATA.md). Für `TECHNICALLY_COMPLETE` oder `DONE` sind beide Nachweisarten erforderlich:
 
 - `implementations`: nicht leere Dateien unter `apps`, `src`, `packages`, `infrastructure`, `tools` oder `tests`. Keine Markdown-Dokumente, Platzhalter oder Symlinks.
 - `executedEvidence`: je Prüfung `path` zum Protokoll `docs/testing/Pnn-nn-ACCEPTANCE.md`, `result` als eindeutige erste Spalte einer Ergebniszeile und `limits` für die Aussagegrenzen. Beispiel: `REQ-M35-L1357` verweist auf „OTLP“ in [P00-13](../testing/P00-13-ACCEPTANCE.md), nicht auf eine Produktionsfreigabe.

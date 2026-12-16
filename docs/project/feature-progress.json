@@ -81,6 +81,19 @@
         }
       ]
     },
+    "REQ-M35-L1368": {
+      "status": "IN_PROGRESS",
+      "implementations": [
+        "tests/performance/reference.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P00-17-ACCEPTANCE.md",
+          "result": "Demoexport",
+          "limits": "Nur synthetischer JSON-Ausgangsbestand; Bereitstellung im ERP und autorisiertes Zurücksetzen noch offen."
+        }
+      ]
+    },
     "REQ-M35-L1369": {
       "status": "IN_PROGRESS",
       "implementations": [

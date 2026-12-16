@@ -1,4 +1,8 @@
+import json
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
 from tools.check_workflow import problems
 from tools.nuget_audit import vulnerable
@@ -41,9 +45,27 @@ class WorkflowPinTests(unittest.TestCase):
         self.assertIn('example: checkout must disable persist-credentials', problems(sample))
 
     def test_checked_in_workflow_is_pinned(self):
-        from pathlib import Path
         text = Path('.github/workflows/ci.yml').read_text(encoding='utf-8')
         self.assertEqual(problems(text), [])
+
+    def test_public_image_pulls_use_an_empty_job_private_registry_config(self):
+        parsed = subprocess.run(['ruby', 'tools/ci_yaml.rb'], text=True, capture_output=True,
+                                input=Path('.github/workflows/ci.yml').read_text(), check=True)
+        steps = json.loads(parsed.stdout)['jobs']['backend']['steps']
+        smoke = next(i for i, step in enumerate(steps) if 'host_smoke.py' in step.get('run', ''))
+        setup = [step['run'] for step in steps[:smoke] if 'REGISTRY_AUTH_FILE' in step.get('run', '')]
+        self.assertEqual(len(setup), 1)
+        with tempfile.TemporaryDirectory() as work:
+            exports = Path(work) / 'github-env'
+            subprocess.run(['bash', '-eu', '-c', setup[0]], cwd=work, check=True, timeout=5,
+                           env={'RUNNER_TEMP': work, 'GITHUB_ENV': str(exports),
+                                'DOCKER_CONFIG': '/unused', 'REGISTRY_AUTH_FILE': '/unused/auth.json'})
+            env = dict(line.split('=', 1) for line in exports.read_text().splitlines())
+            directory = Path(env['DOCKER_CONFIG'])
+            self.assertEqual(directory.resolve().parent, Path(work).resolve())
+            self.assertEqual(directory.stat().st_mode & 0o077, 0)
+            self.assertEqual(Path(env['REGISTRY_AUTH_FILE']), directory / 'config.json')
+            self.assertEqual(json.loads((directory / 'config.json').read_text()), {'auths': {}})
 
 
 class NugetAuditTests(unittest.TestCase):

@@ -105,6 +105,11 @@ jobs:
       - name: Check the web design system in Chromium
         working-directory: tests/e2e
         run: npm run test:design
+      - name: Use anonymous registry access for public images
+        run: |
+          registry=$(mktemp -d "$RUNNER_TEMP/craftos-registry.XXXXXXXX")
+          printf '%s\n' '{"auths":{}}' > "$registry/config.json"
+          printf 'REGISTRY_AUTH_FILE=%s/config.json\nDOCKER_CONFIG=%s\n' "$registry" "$registry" >> "$GITHUB_ENV"
       - run: python3 tests/integration/host_smoke.py --browser
       - name: Collect browser test results
         if: ${{ !cancelled() }}

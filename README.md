@@ -38,6 +38,8 @@ Mit rootlosem Podman und `podman-compose`: `python3 tools/dev.py up`. Status: `p
 
 Für den GitHub-Workflow, Sicherheitsberichte und Build-Kandidaten siehe [CI und Build-Kandidaten](docs/operations/CI.md). Die [Testinfrastruktur](docs/testing/TEST-INFRASTRUCTURE.md) beschreibt die lokalen Integrations- und Browserprüfungen.
 
+[Referenzdaten und Lasttestprofile](docs/testing/REFERENCE-DATA.md): `python3 -B tests/performance/reference.py demo solo` erzeugt synthetische Beispieldaten als JSON. `bash tests/performance/run.sh solo smoke` prüft die SQL-Lesepfade in einer isolierten PostgreSQL-Instanz mit rootlosem Podman.
+
 Benötigt Python 3.10+ ohne externe Python-Pakete und Ruby mit Psych für die Prüfung der Workflow-Regeln. Im Repository-Root ausführen:
 
 ```sh
