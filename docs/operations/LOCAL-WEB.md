@@ -14,4 +14,4 @@ Der Entwicklungsserver und `npm run preview` binden nur das Loopback. Leere `VIT
 
 Die Seite zeigt Produkt und API-Version ausschließlich, wenn die Antwort genau `CraftOS` und `v1` enthält. Weitere JSON-Felder, Fehlertexte und Weiterleitungsziele werden nicht angezeigt. Das ist ein Verbindungscheck, keine Anmeldung und keine Mandantenfreigabe. Vertrag: [System-API v1](../api/SYSTEM-V1.md).
 
-Planungsbibliotheken, shadcn-Komponenten und Browser-End-to-End-Tests gehören nicht in diesen Einstieg. Komponenten und Barrierefreiheit folgen in P00-12, Playwright in P00-11.
+Planungsbibliotheken und shadcn-Komponenten gehören nicht in diesen Einstieg. Komponenten und Barrierefreiheit folgen in P00-12. [P00-11-Browsertest](../testing/TEST-INFRASTRUCTURE.md) gegen den realen Host: Chromium über den Preview-Proxy vor und nach der Migration.

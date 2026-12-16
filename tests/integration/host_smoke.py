@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -30,10 +31,10 @@ def run(args, *, check=True, **options):
     return subprocess.run(args, check=check, timeout=120, text=True, **options)
 
 
-def free_ports():
+def free_ports(count):
     with contextlib.ExitStack() as stack:
         ports = []
-        for _ in range(4):
+        for _ in range(count):
             sock = stack.enter_context(socket.socket())
             sock.bind(('127.0.0.1', 0))
             ports.append(sock.getsockname()[1])
@@ -53,7 +54,66 @@ def password(state, filename):
     return (state / filename).read_text().split('Password=')[1].strip()
 
 
-def verify(checkout, artifacts, env):
+def client_env(**values):
+    # Client subprocesses never inherit the fixture's database configuration.
+    return {key: value for key, value in os.environ.items()
+            if key not in ('CRAFTOS_DB_RUNTIME_FILE', 'CRAFTOS_DB_MIGRATION_FILE')} | values
+
+
+@contextlib.contextmanager
+def browser_process(args, *, interrupt, **options):
+    with subprocess.Popen(args, start_new_session=True, **options) as process:
+        try:
+            yield process
+        finally:
+            if process.poll() is None:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(process.pid, interrupt)
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    with contextlib.suppress(ProcessLookupError):
+                        os.killpg(process.pid, signal.SIGKILL)
+                    process.wait()
+
+
+def verify_browser(phase, env):
+    api_port, web_port = env['CRAFTOS_HTTP_TEST_PORT'], env['CRAFTOS_E2E_WEB_PORT']
+    if api_port == web_port:
+        raise RuntimeError('Backend and browser ports must differ')
+    web_origin = f'http://127.0.0.1:{web_port}'
+    # Own the Vite process directly so even a hard Playwright timeout cannot orphan it.
+    with browser_process(['node', 'node_modules/vite/bin/vite.js', 'preview', '--port', web_port],
+                         interrupt=signal.SIGTERM, cwd=ROOT / 'apps/web',
+                         env=client_env(CRAFTOS_DEV_API_TARGET=f'http://127.0.0.1:{api_port}')) as preview:
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            if preview.poll() is not None:
+                raise RuntimeError(f'Vite preview exited with {preview.returncode}')
+            try:
+                if get(web_origin)[0] == 200 and preview.poll() is None:
+                    break
+            except OSError:
+                pass
+            time.sleep(.2)
+        else:
+            raise RuntimeError('Vite preview did not start in time')
+        command = ['node', 'node_modules/@playwright/test/cli.js', 'test']
+        with browser_process(command, interrupt=signal.SIGINT, cwd=ROOT / 'tests/e2e', env=client_env(
+                CRAFTOS_E2E_PHASE=phase, CRAFTOS_E2E_WEB_PORT=web_port)) as browser:
+            status = browser.wait(timeout=90)
+            if status:
+                raise subprocess.CalledProcessError(status, command)
+
+
+def verify_flutter(env):
+    run(['flutter', '--suppress-analytics', 'test', '--no-pub',
+         'test/system_connection_test.dart', '--plain-name', 'reads a running local host when explicitly enabled'],
+        cwd=ROOT / 'apps/mobile', env=client_env(
+            CRAFTOS_LIVE_API='1', CRAFTOS_LIVE_API_PORT=env['CRAFTOS_HTTP_TEST_PORT']))
+
+
+def verify(checkout, artifacts, env, *, browser, flutter):
     state = checkout / '.craftos-dev'
     db_port, web_port = env['CRAFTOS_POSTGRES_PORT'], env['CRAFTOS_HTTP_TEST_PORT']
     host = artifacts / 'Web' / 'CraftOS.Host.dll'
@@ -105,6 +165,8 @@ def verify(checkout, artifacts, env):
                 require(json.loads(get(base + '/api/v1/system/info')[1]) == {'product': 'CraftOS', 'apiVersion': 'v1'}, 'Versioned system API responds over HTTP')
                 spec = json.loads(get(base + '/openapi/v1.json')[1])
                 require(spec['openapi'].startswith('3.1.') and '/api/v1/system/info' in spec['paths'], 'OpenAPI v1 documents system API')
+                if browser:
+                    verify_browser('before', env)
                 lock_client = [shutil.which('psql') or 'psql', '-X', '-w', '-qAt', '-h', '127.0.0.1', '-p', db_port, '-d', 'craftos', '-U', 'postgres']
                 with subprocess.Popen(lock_client, env={'PGPASSWORD': bootstrap_password, 'PGCONNECT_TIMEOUT': '5'},
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as locker:
@@ -132,6 +194,10 @@ def verify(checkout, artifacts, env):
                 require('schema current' in second.stdout, 'The same migration is idempotent on a second invocation')
                 require(sql('SELECT count(*) FROM craftos_host.__ef_migrations_history').stdout.strip() == '1', 'Host schema history contains one recorded migration')
                 require(get(base + '/health/ready') == (200, b'Healthy'), 'Readiness verifies migration and runtime login without restarting')
+                if browser:
+                    verify_browser('after', env)
+                if flutter:
+                    verify_flutter(env)
                 role = 'craftos_host_runtime'
                 for statement in ('CREATE TABLE craftos_host.forbidden(id int)',
                                   'UPDATE craftos_host.capability SET version=999',
@@ -188,6 +254,8 @@ def verify(checkout, artifacts, env):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--configuration', default='Release', choices=('Debug', 'Release'))
+    parser.add_argument('--browser', action='store_true', help='Exercise the built React app in Chromium')
+    parser.add_argument('--flutter', action='store_true', help='Run the Flutter client against the migrated host')
     args = parser.parse_args()
     # Both programs live under different project folders, not a shared output directory.
     with tempfile.TemporaryDirectory(prefix='craftos-host-smoke-') as name:
@@ -202,7 +270,9 @@ def main():
             shutil.copytree(ROOT / 'src/Host' / project / 'bin' / args.configuration / 'net10.0', artifacts / project)
         project = 'craftos-dev-' + hashlib.sha256(os.fsencode(checkout)).hexdigest()[:16]
         keys = ('CRAFTOS_POSTGRES_PORT', 'CRAFTOS_VALKEY_PORT', 'CRAFTOS_S3_PORT', 'CRAFTOS_HTTP_TEST_PORT')
-        env = os.environ | dict(zip(keys, map(str, free_ports())))
+        if args.browser:
+            keys += ('CRAFTOS_E2E_WEB_PORT',)
+        env = os.environ | dict(zip(keys, map(str, free_ports(len(keys)))))
         cli = [sys.executable, '-B', str(checkout / 'tools/dev.py')]
         try:
             run([*cli, 'up'], env=env)
@@ -249,7 +319,7 @@ def main():
             run([*db_admin, 'ALTER ROLE postgres IN DATABASE craftos RESET log_min_duration_statement'])
             require(all(path.read_bytes() == value and path.stat().st_mode & 0o777 == 0o600 for path, value in snapshots.items()),
                     'Local bootstrap preserves separate private connection files')
-            verify(checkout, artifacts, env)
+            verify(checkout, artifacts, env, browser=args.browser, flutter=args.flutter)
         finally:
             test_error = sys.exc_info()[1]
             try:

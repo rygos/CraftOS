@@ -5,7 +5,7 @@ P00-10 setzt [§ 14.2 des Auftrags](../requirements/MASTER-PROMPT.md#L2358) für
 | Job | Prüft und baut |
 | --- | --- |
 | `source` | Projektbaseline, Repository- und Architekturprüfungen, YAML-Prüfung auf unveränderliche Action-Referenzen und reine Leserechte ohne Job-Overrides, `actionlint`, Secret-Scan der versionierten Dateien (Marker und Trivy) |
-| `backend` | Locked Restore mit transitivem NuGet-Audit, Release-Build, xUnit, echter HTTP-/PostgreSQL-Smoke-Test mit Migrationen und Rollen; separate RLS-/Rollback-Referenz P00-05; nichtprivilegiertes OCI-Image für Host und Migrator. Der Runner verwendet den per Hash gepinnten [Compose-Provider](../../tests/integration/requirements-podman-compose.txt). |
+| `backend` | Locked Restore und NuGet-Audit, Release-Build, MSBuild-/Assembly-Architekturprüfung und xUnit. Isolierte PostgreSQL-Testcontainers sowie HTTP-/PostgreSQL-Smoke-Test, Migrationen und Rollen. Chromium prüft den gebauten Web-Client am echten Host vor und nach der Migration; JUnit-Nachweise fließen in `backend-reports`. Nichtprivilegierter OCI-Kandidat für Host und Migrator. Der Runner verwendet den per Hash gepinnten [Compose-Provider](../../tests/integration/requirements-podman-compose.txt). |
 | `web` | Lockfile-Installation ohne Lifecycle-Skripte, Vitest, TypeScript, Vite-Release-Build, Dev-/Preview-Proxy gegen einen API-Testdienst; npm-Audit und Trivy |
 | `flutter` | Lockfile, Analyse, Tests und Linux-amd64-Release; Pub-, native ELF-/Linker- und Flutter-Notice-Nachweise |
 

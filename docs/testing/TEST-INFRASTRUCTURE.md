@@ -1,0 +1,42 @@
+# Testinfrastruktur
+
+P00-11 verbindet die vorhandenen Anwendungen mit wiederholbaren Prüfungen für den Projektstand. Es wird keine vorhandene Entwicklungsdatenbank verwendet. Fachfunktionen, die noch nicht implementiert sind, werden weder fingiert noch als abgenommen geführt. Maßgeblich sind [§ 12](../requirements/MASTER-PROMPT.md#L2244) und [§ 14.2](../requirements/MASTER-PROMPT.md#L2358) des Auftrags.
+
+## Prüftypen
+
+| Ebene | Nachweis in P00 | Bewusste Grenze |
+| --- | --- | --- |
+| Unit und Vertrag | xUnit/Microsoft.Testing.Platform, Vitest, Flutter-Unit-/Widgettests, Ereignisschemas und System-API v1 | Ereignisverträge belegen keine Zustellung und die System-API ist keine Mandanten-API. |
+| HTTP, Migration und DB-Rollen | `tests/integration/host_smoke.py`: echter ASP.NET-Core-Host, separater Migrator und PostgreSQL; Rollback, Idempotenz, Sperre und Rollen-Negativfälle | Der P00-05-RLS-Test ist ein SQL-Referenzfall, kein Nachweis echter ERP-Mandantentrennung. |
+| Isolierter Datenbanktest | Zwei xUnit-/Testcontainers-Tests gegen gepinntes PostgreSQL 18.7: P00-05-RLS und transaktionaler DDL-Rollback, pro Test ein eigener Container | SQL-Referenz, keine EF-Upgrade-, Pooling- oder Produkt-Autorisierungsabnahme. |
+| .NET-Architektur | Effektive `ProjectReference`-Kanten via MSBuild, `AssemblyRef`-Kanten aus gebauten DLLs, verbotene Datenbankabhängigkeiten der API sowie EF-Migrationszuständigkeit | Keine dynamisch geladenen Abhängigkeiten und kein Ersatz für DB-Rollen- oder Laufzeittests. |
+| Browser | Playwright und Chromium Headless, gebauter React-Bundle über den Vite-Preview-Proxy; tatsächliche Antworten des ASP.NET-Core-Hosts vor und nach der Migration | Kein Mock der HTTP-Antworten, aber auch kein Fach-End-to-End-Prozess oder vollständiger Barrierefreiheitsnachweis. |
+| Mobiler Client | Flutter-Client gegen den gleichen kurzlebigen realen Host (`--flutter`); ohne Flag bleibt der Live-Test sichtbar übersprungen | Linux-Entwicklungssystem, kein Android-/iOS-Gerät, keine Offline- oder Synchronisationsfreigabe. |
+
+## Browser und Flutter lokal ausführen
+
+1. Den .NET-Release-Build und die Rootless-Podman-Werkzeuge gemäß [Backend-Anleitung](../operations/LOCAL-BACKEND.md) bereitstellen. Den persönlichen Entwicklungstack nicht für den Test starten.
+2. Mit Node `24.24.0` und npm `11.21.3` im Repository-Root:
+
+```sh
+npm --prefix apps/web ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org
+VITE_API_BASE= npm --prefix apps/web run build
+npm --prefix tests/e2e ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org
+npm --prefix tests/e2e run typecheck
+npm --prefix tests/e2e exec --no -- playwright install --only-shell chromium
+python3 tests/integration/host_smoke.py --browser
+```
+
+Das Testskript erstellt einen temporären Compose-Stack mit synthetischen Daten und vergibt unterschiedliche Loopback-Ports. Chromium lädt das gebaute Web-Frontend und prüft Darstellung, API-Vertrag und HTTP-Status. Vor der Migration muss der Browser `503` als „erreichbar, nicht bereit“ anzeigen. Nach der Migration muss derselbe Host `200` liefern und die Seite „bereit“ anzeigen. Das Verfahren registriert keine echten Kunden oder Benutzer. Aufruf ohne `--browser` erhält den bisherigen Backend-Smoke-Test. Die CI hinterlegt die JUnit-Berichte `browser-before.xml` und `browser-after.xml` im Backend-Artefakt `backend-reports`; lokal liegen sie unter `tests/e2e/test-results/`. Keine Playwright-Traces oder Datenbanklogs werden hierfür hochgeladen.
+
+Für zusätzliche lokale Flutter-Live-Integration das [Flutter-SDK](../operations/LOCAL-MOBILE.md) bereitstellen und `flutter --suppress-analytics pub get --enforce-lockfile` in `apps/mobile` ausführen. Obigen Test mit `--browser --flutter` starten (oder `--flutter` allein). Der Live-Test erhält ausschließlich den Port der temporären API; die Test-Clients erhalten keine Datenbankdateien oder Verbindungsparameter. Der gehostete Flutter-Job führt die regulären Tests aus und überspringt diesen lokalen Live-Fall bewusst.
+
+## .NET-Architektur und isolierte Datenbanktests
+
+Nach `dotnet build CraftOS.slnx --configuration Release --no-restore` aus einem frischen Checkout: `python3 tests/architecture/check_dotnet_boundaries.py`. Das Gate akzeptiert Web → API, Web → Persistence und Migrator → Persistence. Die API greift nicht direkt auf Datenbankpakete zu; Persistence besitzt EF-Kontext, Migrationen und Snapshot. Von den geprüften EF-Operationen ist die Migration nur im Migrator zulässig. Neue Produktionsprojekte brauchen eine explizite Regel. Richtlinien- und Fehlertests laufen unabhängig vom SDK in der Architektursuite. Der Backend-Job führt die Metadatenprüfung nach dem Build aus und testet sie mit `python3 -B tests/architecture/compiled_dotnet_boundaries.py` gegen eigens kompilierte Fälle: indirekte EF-Migration im Web-Host, Schemaaufrufe am EF-Basistyp und am Npgsql-Provider.
+
+Die [Testcontainers-Tests](../../tests/integration/CraftOS.PostgreSql.Tests/README.md) werden mit Locked Restore, eigenem Release-Build und einem kurzlebigen Unix-Socket der rootlosen Podman-API ausgeführt. Sie sind bewusst nicht in der Default-Solution. Keine TCP-API, kein bestehender Docker-Socket und keine produktiven DB-Zugänge. Jeder Container bindet den dynamischen Datenbankport auf `127.0.0.1`; die Tests prüfen das per Inspect. Der Runner prüft das Entfernen der Ressourcen auch dann, wenn der Test fehlschlägt.
+
+## Ausbau und Abnahmegrenzen
+
+§ 12 gilt fortlaufend. Synthetische fachliche Testmandanten und Lastprofile folgen in P00-17. Anwendungsautorisierung, Mandanten-/Gesellschaftstrennung, Offline, Geräte, regulierte Berechnungen, Backup-Restore und die verbindlichen Fach-End-to-End-Prozesse werden erst gegen die jeweilige lauffähige Implementierung abgenommen. Ein grüner Smoke-Test ersetzt keine dieser Abnahmen.

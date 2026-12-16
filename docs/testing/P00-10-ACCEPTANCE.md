@@ -1,6 +1,6 @@
 # Prüfprotokoll P00-10 – CI/CD-Pipeline
 
-Prüfdatum: 2026-12-15 · Arbeitsbranch `feat/p00-10-ci` auf P00-09 · Linux/amd64, lokal. Stand: `TESTING`. GitHub Actions ist im privaten Repository aktiviert; vor dem ersten Push des Pakets waren keine Workflows bzw. Runs registriert. Keine Releases oder Tarifänderungen.
+Prüfdatum: 2026-12-15 · Arbeitsbranch `feat/p00-10-ci` auf P00-09 · Linux/amd64. Stand: `TECHNICALLY_COMPLETE` für den geprüften CI-Umfang. GitHub Actions ist im privaten Repository aktiviert. Keine Releases oder Tarifänderungen.
 
 | Prüfpfad | Lokaler Nachweis |
 | --- | --- |
@@ -33,4 +33,6 @@ Die Entwicklungsimages sind nicht Teil des Backend-Kandidaten; BL-004 bleibt off
 - [Erster Lauf](https://github.com/rygos/CraftOS/actions/runs/49667119126): Auf dem Runner fehlten Python-Testabhängigkeiten für die Ereignisverträge. Ein gesondertes Python-3.12-Environment installiert seitdem nur Wheels mit versionierten Prüfsummen; die sechs Architekturtests liefen damit auf GitHub erfolgreich.
 - [Zweiter Lauf](https://github.com/rygos/CraftOS/actions/runs/49667452064): `source`, `web` und `flutter` erfolgreich. Im Backend liefen die HTTP-/PostgreSQL-Prüfungen durch; das anschließende Cleanup schlug fehl, da der Ubuntu-Compose-Provider 1.0.6 das Standardnetz stehen ließ. Der Runner verwendet jetzt einen isoliert und per Hash installierten `podman-compose` 1.6.0. Die unveränderte Cleanup-Prüfung bestand damit lokal.
 
-Offen bis zur Abnahme: grüne Pflichtchecks am relevanten Stand und BL-002 (GitHub antwortet für Branchschutz und Rulesets weiterhin mit HTTP 403), Browser-E2E (P00-11), produktive Mandantentrennung (P01), Geräte-Builds und produktive Release-/Lizenzfreigabe. Keine Paketabnahme nach § 13 ohne die jeweils erforderlichen Nachweise.
+- [Grüner Nachweislauf](https://github.com/rygos/CraftOS/actions/runs/49668504876) für `5f11be3f404b0bd8ac0548606a69c95bf412f48e`: `source`, `backend`, `web` und `flutter` erfolgreich. Die drei Berichtsartefakte wurden gelesen und geprüft. Die Kandidaten wurden gebaut und gehasht, aber aus dem PR bewusst nicht veröffentlicht.
+
+Offen für die Integration: Review der gestapelten PRs und BL-002 (Branchschutz und Rulesets liefern weiterhin HTTP 403). Browser-E2E (P00-11), produktive Mandantentrennung (P01), Geräte-Builds und produktive Release-/Lizenzfreigabe sind keine Nachweise dieses Laufs.
