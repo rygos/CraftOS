@@ -9,11 +9,13 @@
   },
   "scripts": {
     "test": "playwright test",
+    "test:design": "playwright test --config playwright.design.config.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
     "@types/node": "24.19.5",
+    "axe-core": "4.14.1",
     "typescript": "7.0.2"
   }
 }

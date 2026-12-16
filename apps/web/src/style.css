@@ -1,8 +1,143 @@
 @import 'tailwindcss';
 
+/* CraftOS semantic tokens. Flutter counterparts: apps/mobile/lib/design_system.dart. */
+:root {
+  color-scheme: light;
+  --craft-canvas: #f6f3ec;
+  --craft-surface: #fffdf8;
+  --craft-ink: #1d1a16;
+  --craft-muted: #565049;
+  --craft-border: #b7ad9e;
+  --craft-brand: #214e42;
+  --craft-brand-ink: #ffffff;
+  --craft-action-hover: #e0ede6;
+  --craft-focus: #194f89;
+  --craft-neutral-bg: #ece9e1;
+  --craft-neutral-ink: #4b453c;
+  --craft-success-bg: #e0ede6;
+  --craft-success-ink: #214e42;
+  --craft-warning-bg: #fff1d4;
+  --craft-warning-ink: #68460a;
+  --craft-danger-bg: #f8e6e2;
+  --craft-danger-ink: #862c23;
+  --craft-font: 'Segoe UI', sans-serif;
+  --craft-radius: 0.5rem;
+  --craft-space-1: 0.25rem;
+  --craft-space-2: 0.5rem;
+  --craft-space-3: 0.75rem;
+  --craft-space-4: 1rem;
+  --craft-space-6: 1.5rem;
+  --craft-space-8: 2rem;
+}
+
+@theme inline {
+  --color-craft-canvas: var(--craft-canvas);
+  --color-craft-surface: var(--craft-surface);
+  --color-craft-ink: var(--craft-ink);
+  --color-craft-muted: var(--craft-muted);
+  --color-craft-brand: var(--craft-brand);
+}
+
 body {
-  margin: 0;
-  background: #f6f3ec;
-  color: #1d1a16;
-  font-family: 'Segoe UI', sans-serif;
+  background: var(--craft-canvas);
+  color: var(--craft-ink);
+  font-family: var(--craft-font);
+  line-height: 1.5;
+}
+
+:focus-visible, .craft-skip:focus {
+  outline: 3px solid var(--craft-focus);
+  outline-offset: 3px;
+}
+
+.craft-skip {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: var(--craft-space-2);
+  inset-inline-start: var(--craft-space-2);
+  padding: var(--craft-space-3) var(--craft-space-4);
+  color: var(--craft-ink);
+  background: var(--craft-surface);
+  transform: translateY(calc(-100% - var(--craft-space-4)));
+}
+
+.craft-skip:focus { transform: none; }
+
+.craft-wrap {
+  width: min(100%, 56rem);
+  margin-inline: auto;
+  padding-inline: var(--craft-space-4);
+}
+
+.craft-bar {
+  background: var(--craft-brand);
+  color: var(--craft-brand-ink);
+}
+
+.craft-bar .craft-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--craft-space-2) var(--craft-space-6);
+  padding-block: var(--craft-space-3);
+}
+
+.craft-bar span:first-child { font-weight: 700; }
+.craft-bar span + span { font-size: 0.875rem; }
+.craft-main { padding-block: var(--craft-space-8); }
+.craft-main:focus-visible { outline-offset: -3px; }
+.craft-intro { margin-block-end: var(--craft-space-6); }
+.craft-intro h1 { font-size: clamp(1.75rem, 3vw, 2.25rem); font-weight: 700; }
+.craft-intro p { margin-block-start: var(--craft-space-1); color: var(--craft-muted); }
+
+.craft-panel {
+  background: var(--craft-surface);
+  border: 1px solid var(--craft-border);
+  border-radius: var(--craft-radius);
+  padding: clamp(var(--craft-space-4), 4vw, var(--craft-space-6));
+}
+
+.craft-panel h2 { font-size: 1.125rem; font-weight: 700; }
+.craft-status { margin-block-start: var(--craft-space-3); }
+.craft-status p { margin-block-start: var(--craft-space-2); overflow-wrap: anywhere; }
+.craft-status--neutral { --status-bg: var(--craft-neutral-bg); --status-ink: var(--craft-neutral-ink); }
+.craft-status--success { --status-bg: var(--craft-success-bg); --status-ink: var(--craft-success-ink); }
+.craft-status--warning { --status-bg: var(--craft-warning-bg); --status-ink: var(--craft-warning-ink); }
+.craft-status--danger { --status-bg: var(--craft-danger-bg); --status-ink: var(--craft-danger-ink); }
+
+.craft-badge {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--craft-space-2);
+  padding: var(--craft-space-1) var(--craft-space-2);
+  border-radius: var(--craft-radius);
+  background: var(--status-bg);
+  color: var(--status-ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.craft-dot { flex: 0 0 0.5em; height: 0.5em; border-radius: 50%; background: currentColor; }
+.craft-panel-actions { margin-block-start: var(--craft-space-6); }
+
+.craft-action {
+  min-block-size: 2.75rem;
+  max-inline-size: 100%;
+  padding: var(--craft-space-2) var(--craft-space-4);
+  border: 1px solid var(--craft-brand);
+  border-radius: var(--craft-radius);
+  color: var(--craft-brand);
+  background: var(--craft-surface);
+  font-weight: 700;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.craft-action:not([aria-disabled]):hover { background: var(--craft-action-hover); }
+.craft-action[aria-disabled] { color: var(--craft-muted); border-color: var(--craft-border); cursor: default; }
+
+@media (forced-colors: active) {
+  .craft-badge { border: 1px solid currentColor; }
+  :focus-visible, .craft-skip:focus { outline-color: Highlight; }
 }
