@@ -11,6 +11,7 @@ public sealed class TenancyDbContext(DbContextOptions<TenancyDbContext> options)
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.HasDefaultSchema("tenancy");
+        OrganizationModel.Configure(builder);
         builder.Entity<Tenant>(table =>
         {
             table.ToTable("tenant", t =>
@@ -45,6 +46,7 @@ public sealed class TenancyDbContext(DbContextOptions<TenancyDbContext> options)
             table.Property(x => x.ActorId).HasColumnName("actor_id");
             table.Property(x => x.Action).HasColumnName("action").HasMaxLength(40);
             table.Property(x => x.SubjectId).HasColumnName("subject_id");
+            table.Property(x => x.CompanyId).HasColumnName("company_id");
             table.Property(x => x.OccurredAt).HasColumnName("occurred_at");
             table.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("fk_audit_tenant");
@@ -64,7 +66,8 @@ public sealed class TenancyDbContext(DbContextOptions<TenancyDbContext> options)
 
 internal sealed record Tenant(Guid Id, string Name, long Revision, Guid CreatorId, Guid RequestId);
 internal sealed record Membership(Guid TenantId, Guid UserId);
-internal sealed record Change(Guid TenantId, long Revision, Guid ActorId, string Action, Guid? SubjectId, DateTime OccurredAt);
+internal sealed record Change(Guid TenantId, long Revision, Guid ActorId, string Action, Guid? SubjectId,
+    DateTime OccurredAt, Guid? CompanyId);
 internal sealed record Activation(Guid TenantId, Guid EventId, string Envelope);
 
 public sealed class TenancyDesignTimeFactory : IDesignTimeDbContextFactory<TenancyDbContext>

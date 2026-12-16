@@ -5,7 +5,7 @@ using Npgsql;
 
 namespace CraftOS.Tenancy;
 
-public sealed class TenantService(TenancyDbContext db, ITenantActor actor) : ITenants
+public sealed partial class TenantService(TenancyDbContext db, ITenantActor actor) : ITenants, IOrganizations
 {
     public Task<AccountTenants> List(CancellationToken ct) => InTransaction(async () =>
     {
@@ -63,21 +63,31 @@ public sealed class TenantService(TenancyDbContext db, ITenantActor actor) : ITe
                 if (userId == Guid.Empty || !actor.IsKnownAccount(userId)) throw new TenantException(Reason.Invalid);
                 db.Add(new Membership(id, userId));
             }
-            else db.Remove(member!);
+            else
+            {
+                await db.Set<CompanyAccess>().Where(a => a.TenantId == id && a.UserId == userId).ExecuteDeleteAsync(ct);
+                db.Remove(member!);
+            }
             Record(tenant, include ? "membership.added" : "membership.removed", userId);
         }, ct);
 
     private Task<TenantView> Update(Guid id, long revision, Func<Tenant, Task> apply, CancellationToken ct) =>
         InTransaction(async () =>
         {
-            var tenant = await Load(id, true, ct);
-            if (tenant.CreatorId != actor.UserId) throw new TenantException(Reason.Forbidden);
-            if (tenant.Revision != revision) throw new TenantException(Reason.Conflict);
-            db.Entry(tenant).Property(t => t.Revision).CurrentValue = checked(revision + 1);
+            var tenant = await BeginChange(id, revision, ct);
             await apply(tenant);
             await db.SaveChangesAsync(ct);
             return await View(tenant, ct);
         }, ct);
+
+    private async Task<Tenant> BeginChange(Guid id, long revision, CancellationToken ct)
+    {
+        var tenant = await Load(id, true, ct);
+        if (tenant.CreatorId != actor.UserId) throw new TenantException(Reason.Forbidden);
+        if (tenant.Revision != revision) throw new TenantException(Reason.Conflict);
+        db.Entry(tenant).Property(t => t.Revision).CurrentValue = checked(revision + 1);
+        return tenant;
+    }
 
     private async Task<Tenant> Load(Guid id, bool write, CancellationToken ct)
     {
@@ -103,8 +113,8 @@ public sealed class TenantService(TenancyDbContext db, ITenantActor actor) : ITe
         return new(tenant.Id, tenant.Name, tenant.Revision, manages, members);
     }
 
-    private void Record(Tenant tenant, string action, Guid? subject) =>
-        db.Add(new Change(tenant.Id, tenant.Revision, actor.UserId, action, subject, DateTime.UtcNow));
+    private void Record(Tenant tenant, string action, Guid? subject, Guid? companyId = null) =>
+        db.Add(new Change(tenant.Id, tenant.Revision, actor.UserId, action, subject, DateTime.UtcNow, companyId));
 
     private static string Normalize(string? name)
     {
@@ -133,7 +143,8 @@ public sealed class TenantService(TenancyDbContext db, ITenantActor actor) : ITe
             return result;
         }
         catch (DbUpdateConcurrencyException) { throw new TenantException(Reason.Conflict); }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { ConstraintName: "uq_tenant_request" })
+        catch (DbUpdateException e) when (e.InnerException is PostgresException
+            { ConstraintName: "uq_tenant_request" or "uq_branch_code" })
         {
             throw new TenantException(Reason.Conflict);
         }

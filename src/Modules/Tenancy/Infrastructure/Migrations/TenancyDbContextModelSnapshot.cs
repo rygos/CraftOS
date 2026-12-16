@@ -44,6 +44,47 @@ namespace CraftOS.Tenancy.Migrations
                     b.ToTable("outbox", "tenancy");
                 });
 
+            modelBuilder.Entity("CraftOS.Tenancy.Branch", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.HasKey("TenantId", "CompanyId", "Id")
+                        .HasName("pk_branch");
+
+                    b.HasIndex("TenantId", "CompanyId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("uq_branch_code");
+
+                    b.ToTable("branch", "tenancy", t =>
+                        {
+                            t.HasCheckConstraint("ck_branch_code", "code ~ '^[A-Z0-9_-]{1,24}$'");
+
+                            t.HasCheckConstraint("ck_branch_name", "length(btrim(name)) > 0");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Tenancy.Change", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -64,6 +105,10 @@ namespace CraftOS.Tenancy.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("actor_id");
 
+                    b.Property<Guid?>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
                     b.Property<DateTime>("OccurredAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("occurred_at");
@@ -76,6 +121,117 @@ namespace CraftOS.Tenancy.Migrations
                         .HasName("pk_audit");
 
                     b.ToTable("audit", "tenancy");
+                });
+
+            modelBuilder.Entity("CraftOS.Tenancy.Company", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("GroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("group_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_company");
+
+                    b.HasIndex("TenantId", "GroupId")
+                        .HasDatabaseName("ix_company_group");
+
+                    b.ToTable("company", "tenancy", t =>
+                        {
+                            t.HasCheckConstraint("ck_company_name", "length(btrim(name)) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Tenancy.CompanyAccess", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("TenantId", "CompanyId", "UserId")
+                        .HasName("pk_company_access");
+
+                    b.HasIndex("TenantId", "UserId")
+                        .HasDatabaseName("ix_access_member");
+
+                    b.ToTable("company_access", "tenancy");
+                });
+
+            modelBuilder.Entity("CraftOS.Tenancy.CompanyGroup", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_company_group");
+
+                    b.ToTable("company_group", "tenancy", t =>
+                        {
+                            t.HasCheckConstraint("ck_group_name", "length(btrim(name)) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Tenancy.CompanyProfile", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<string>("LegalForm")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("legal_form");
+
+                    b.Property<string>("Seat")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("seat");
+
+                    b.HasKey("TenantId", "CompanyId")
+                        .HasName("pk_company_profile");
+
+                    b.ToTable("company_profile", "tenancy", t =>
+                        {
+                            t.HasCheckConstraint("ck_profile_fields", "length(btrim(legal_form)) > 0 AND length(btrim(seat)) > 0");
+                        });
                 });
 
             modelBuilder.Entity("CraftOS.Tenancy.Membership", b =>
@@ -147,6 +303,16 @@ namespace CraftOS.Tenancy.Migrations
                         .HasConstraintName("fk_outbox_tenant");
                 });
 
+            modelBuilder.Entity("CraftOS.Tenancy.Branch", b =>
+                {
+                    b.HasOne("CraftOS.Tenancy.Company", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_branch_company");
+                });
+
             modelBuilder.Entity("CraftOS.Tenancy.Change", b =>
                 {
                     b.HasOne("CraftOS.Tenancy.Tenant", null)
@@ -155,6 +321,59 @@ namespace CraftOS.Tenancy.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_audit_tenant");
+                });
+
+            modelBuilder.Entity("CraftOS.Tenancy.Company", b =>
+                {
+                    b.HasOne("CraftOS.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_company_tenant");
+
+                    b.HasOne("CraftOS.Tenancy.CompanyGroup", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_company_group");
+                });
+
+            modelBuilder.Entity("CraftOS.Tenancy.CompanyAccess", b =>
+                {
+                    b.HasOne("CraftOS.Tenancy.Company", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_access_company");
+
+                    b.HasOne("CraftOS.Tenancy.Membership", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_access_membership");
+                });
+
+            modelBuilder.Entity("CraftOS.Tenancy.CompanyGroup", b =>
+                {
+                    b.HasOne("CraftOS.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_group_tenant");
+                });
+
+            modelBuilder.Entity("CraftOS.Tenancy.CompanyProfile", b =>
+                {
+                    b.HasOne("CraftOS.Tenancy.Company", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.Tenancy.CompanyProfile", "TenantId", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_profile_company");
                 });
 
             modelBuilder.Entity("CraftOS.Tenancy.Membership", b =>

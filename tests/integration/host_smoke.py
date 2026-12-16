@@ -195,6 +195,13 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                 require(all(set(spec['paths'][f'/api/v1/tenants{path}']) >= operations for path, operations in (
                     ('', {'get', 'post'}), ('/{id}', {'get', 'put'}), ('/{id}/members/{userId}', {'put', 'delete'})
                 )), 'OpenAPI includes all tenancy operations')
+                directory = '/api/v1/tenants/{tenantId}/organization'
+                require(all(set(spec['paths'][directory + path]) >= operations for path, operations in (
+                    ('', {'get'}), ('/groups', {'post'}), ('/groups/{groupId}', {'put'}),
+                    ('/companies', {'post'}), ('/companies/{companyId}', {'get', 'put'}),
+                    ('/companies/{companyId}/branches', {'post'}), ('/companies/{companyId}/branches/{branchId}', {'put'}),
+                    ('/companies/{companyId}/members/{userId}', {'put', 'delete'})
+                )), 'OpenAPI includes group, company, access and branch operations')
                 if browser:
                     verify_browser('before', env)
                 lock_client = [shutil.which('psql') or 'psql', '-X', '-w', '-qAt', '-h', '127.0.0.1', '-p', db_port, '-d', 'craftos', '-U', 'postgres']
@@ -230,8 +237,8 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                 second = migrate()
                 require('schema current' in second.stdout, 'The same migration is idempotent on a second invocation')
                 require(sql('SELECT count(*) FROM craftos_host.__ef_migrations_history').stdout.strip() == '1', 'Host schema history contains one recorded migration')
-                require('InitialTenancy' in first.stdout and
-                        sql('SELECT count(*) FROM tenancy.__ef_migrations_history').stdout.strip() == '1',
+                require('InitialTenancy' in first.stdout and 'Organization' in first.stdout and
+                        sql('SELECT count(*) FROM tenancy.__ef_migrations_history').stdout.strip() == '2',
                         'Tenancy migration has its own idempotent journal')
                 require(sql("""SELECT count(*) FROM pg_class WHERE relnamespace = 'tenancy'::regnamespace
                             AND relname IN ('tenant','membership','audit','outbox') AND relrowsecurity
@@ -245,6 +252,10 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                 require(get(base + '/health/ready')[0] == 503, 'Tenancy requires forced RLS even on the module owner')
                 sql('ALTER TABLE tenancy.membership FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 200, 'Readiness recovers after restoring forced RLS')
+                sql('ALTER TABLE tenancy.company_profile NO FORCE ROW LEVEL SECURITY')
+                require(get(base + '/health/ready')[0] == 503, 'Readiness rejects missing company isolation')
+                sql('ALTER TABLE tenancy.company_profile FORCE ROW LEVEL SECURITY')
+                require(get(base + '/health/ready')[0] == 200, 'Company isolation recovers without restarting')
 
                 @contextlib.contextmanager
                 def hold_tenant_writes():
@@ -286,7 +297,8 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                 sql('GRANT CREATE ON SCHEMA craftos_host TO craftos_host_runtime')
                 require(get(base + '/health/ready') == (503, b'Unhealthy'), 'Overprivileged runtime role makes readiness fail')
                 sql('REVOKE CREATE ON SCHEMA craftos_host FROM craftos_host_runtime')
-                for table, privilege in (('audit', 'UPDATE (revision)'), ('outbox', 'DELETE'), ('tenant', 'UPDATE (creator_id)')):
+                for table, privilege in (('audit', 'UPDATE (revision)'), ('outbox', 'DELETE'), ('tenant', 'UPDATE (creator_id)'),
+                                         ('company_access', 'UPDATE (user_id)'), ('branch', 'UPDATE (company_id)')):
                     sql(f'GRANT {privilege} ON tenancy.{table} TO craftos_host_runtime')
                     try:
                         require(get(base + '/health/ready')[0] == 503, f'Readiness rejects excess rights on tenancy.{table}')

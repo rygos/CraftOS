@@ -30,6 +30,7 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | Paket | Nachweis | Grenze |
 | --- | --- | --- |
 | [P01-01](P01-01-ACCEPTANCE.md) | Zwei unabhängige Mandanten, Zugehörigkeit, Kontextwechsel, Entzug und konkurrierende Änderungen | Lokal mit Testkonten. Keine Produktividentitäten oder vollständige P01-Abnahme. |
+| [P01-02](P01-02-ACCEPTANCE.md) | Gruppenwechsel, getrennte Rechtsdaten und Niederlassungen, Freigabe und Entzug, Upgrade | Lokale Konten. Keine Vollmacht durch Gruppenzugehörigkeit. |
 
 ## Fortschreibung
 

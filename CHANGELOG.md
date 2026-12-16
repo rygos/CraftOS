@@ -23,5 +23,6 @@
 - P00-10: Die Backend-CI verwendet für öffentliche Images eine eigene leere Registry-Konfiguration, damit eine fehlerhafte Runner-Anmeldung den Compose-Start nicht blockiert.
 - P00-18: Architektur am Stand `4abb335` technisch abgenommen. Abnahmematrix und Tests verknüpfen die P00-Pakete und die sieben Phasenkriterien mit ihren Nachweisen.
 - P01-01: Mandanten und Mitgliedschaften mit lokalen Testkonten per Web und API verwalten. Eigene Tenancy-Migration, PostgreSQL-RLS, Revisionsprüfung und transaktionale Änderungsnachweise. Keine produktive Anmeldung.
+- P01-02: Gruppen, Gesellschaften und Niederlassungen verwalten. Rechtsdaten und Niederlassungen benötigen eine eigene Gesellschaftsfreigabe.
 
 Noch keine öffentliche oder produktive Version.

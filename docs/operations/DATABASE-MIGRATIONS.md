@@ -26,6 +26,8 @@ P00-07 setzt den separaten [Host-Migrator](LOCAL-BACKEND.md) mit erstem EF-Model
 
 P01-01 ergänzt nach dem unveränderten Hostschritt `InitialTenancy` unter separater Owner-Rolle und eigenem Journal. Die Sperre gilt über beide Schritte, nicht aber eine Gesamttransaktion. Die [lokale Prüfung](../testing/P01-01-ACCEPTANCE.md) erzwingt einen DDL-Fehler im zweiten Schritt und prüft den Wiederanlauf. Kein Restore-, PITR- oder Mischbetriebsnachweis. [Befehle und Rollen](LOCAL-BACKEND.md).
 
+P01-02 fügt die Migration `20261216224144_Organization` im bestehenden Tenancy-Journal hinzu. Sie legt fünf Tabellen und die Funktion `tenancy.organization_grants_ok()` an. Bestehende Audits erhalten ein optionales Gesellschaftsfeld. Bei einer Aktualisierung zuerst [Bootstrap und Migrator](LOCAL-BACKEND.md) ausführen. Die neue Readiness verlangt die Tabellen, ihre Owner, erzwungene RLS und passende Rechte. Tabellen und Spalten enthalten nach Nutzung Geschäftsdaten. Für eine Rückkehr zum vorherigen Stand eine geprüfte Sicherung verwenden. [Prüfung des Upgrades](../testing/P01-02-ACCEPTANCE.md).
+
 ## Quellen
 
 [1] PostgreSQL 18: [CREATE INDEX – Building Indexes Concurrently](https://www.postgresql.org/docs/18/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY).

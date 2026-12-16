@@ -132,3 +132,6 @@ def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
         require(call('b')['userId'] == member, 'Expired test account denied independently')
     finally:
         manifest.write_bytes(original)
+
+    from organization_smoke import verify_organization
+    verify_organization(call, sql, require)

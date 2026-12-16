@@ -16,6 +16,7 @@ public static class TenantEndpoints
     public static void MapTenantEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/v1/tenants").WithTags("Tenancy").WithMetadata(new TenantAccess());
+        group.MapOrganization();
         group.MapGet("", (ITenants tenants, CancellationToken ct) => tenants.List(ct));
         group.MapPost("", async (CreateTenant body, ITenants tenants, CancellationToken ct) =>
         {

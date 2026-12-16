@@ -157,6 +157,27 @@ body {
 .tenancy li { padding-block: var(--craft-space-3); border-top: 1px solid var(--craft-border); }
 .tenancy [role=alert] { color: var(--craft-danger-ink); }
 .tenancy [role=status] { color: var(--craft-brand); }
+.craft-bar button.craft-link { margin-inline-start: auto; overflow-wrap: anywhere; }
+button.craft-link, .organization summary { min-block-size: 2.75rem; cursor: pointer; text-align: start; }
+.craft-bar span { min-inline-size: 0; overflow-wrap: anywhere; }
+.organization button.craft-link { color: var(--craft-brand); }
+.organization .craft-intro h1 { font-size: clamp(1.375rem, 7.5vw, 2.25rem); }
+.organization button[aria-current=true], .organization h3, .organization summary { font-weight: 700; }
+.organization summary { padding-block: var(--craft-space-3); }
+.org-columns, .org-fields, .org-profile {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--craft-space-4);
+  min-width: 0;
+  width: 100%;
+}
+.org-fields { align-items: start; }
+.org-field { display: grid; gap: var(--craft-space-2); min-width: 0; }
+.org-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--craft-space-3); grid-column: 1 / -1; }
+.org-fields small, .org-profile dt { color: var(--craft-muted); font-weight: 400; font-size: .875rem; }
+.org-profile { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.organization li { padding-block: var(--craft-space-1); }
+.organization .craft-link { max-inline-size: 100%; }
 
 @media (forced-colors: active) {
   .craft-badge { border: 1px solid currentColor; }

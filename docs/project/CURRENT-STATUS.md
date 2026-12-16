@@ -22,12 +22,13 @@ Stand: 2026-12-16 · P00 technisch abgenommen auf `4abb335`, integriert über `c
 | P00-16 | TECHNICALLY_COMPLETE | [Feature-Backlog M01–M37](FEATURE-BACKLOG.md): 779 Zeilen zugeordnet. [Lokale Prüfung](../testing/P00-16-ACCEPTANCE.md), [PR-CI grün](https://github.com/rygos/CraftOS/actions/runs/49893212339), [PR #26](https://github.com/rygos/CraftOS/pull/26) in `main` (`72ee726`). [Bestehende IDs verbindlich](PROJECT-SCOPE.md), BL-001 geschlossen. |
 | P00-17 | TECHNICALLY_COMPLETE | [Referenzdaten und fünf Lastprofile](../testing/REFERENCE-DATA.md), [Prüfprotokoll](../testing/P00-17-ACCEPTANCE.md). [PR #27](https://github.com/rygos/CraftOS/pull/27) mit CI-Korrektur in `main` (`4abb335`); keine ERP-Leistungsabnahme. |
 | P00-18 | TECHNICALLY_COMPLETE | [Architekturabnahme](../testing/P00-18-ACCEPTANCE.md): alle sieben Kriterien belegt. [PR #29](https://github.com/rygos/CraftOS/pull/29) in `main` (`cd88938`), [alle vier CI-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49910944413). Keine Produktionsfreigabe. |
-| P01-01 | TESTING | [Mandantenverwaltung #30](https://github.com/rygos/CraftOS/issues/30) – [lokaler Nachweis](../testing/P01-01-ACCEPTANCE.md) für API, Web und PostgreSQL mit Testkonten. Gehostete CI und Integration stehen aus. |
+| P01-01 | TECHNICALLY_COMPLETE | [Mandantenverwaltung](../testing/P01-01-ACCEPTANCE.md) über [PR #31](https://github.com/rygos/CraftOS/pull/31) in `main` (`fbcf893`), [alle vier CI-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49923231951). |
+| P01-02 | TESTING | [Gesellschaften und Niederlassungen #32](https://github.com/rygos/CraftOS/issues/32) mit [lokalem Nachweis](../testing/P01-02-ACCEPTANCE.md) und Upgrade von P01-01. |
 | Übrige Pakete P01–P19 | PLANNED | Jeweilige Vorgänger und Freigaben gemäß [Backlog](BACKLOG.md). |
 
 ## Nächste freigegebene Arbeiten
 
-1. P01-01 nach Review und erfolgreicher CI integrieren. [P01-02](BACKLOG.md#p01-02) erweitert den geprüften Mandantenkontext um Gruppen, Gesellschaften und Niederlassungen. Die Zuordnung zu einer Gruppe darf keine Gesellschaftsrechte erteilen.
+1. Nach der Integration von P01-02 die [Abteilungen und Teams](BACKLOG.md#p01-03) im geprüften Gesellschaftskontext ergänzen.
 2. Prüfrollen je Compliance-Bereich besetzen; fachliche Nachweise bei den Folgepaketen führen. Monitoring-Image-Befunde vor jeder Produktionsfreigabe abarbeiten.
 3. Podman bleibt Standard; native Docker-Kompatibilität ist optional. Android- und iOS-Geräteabnahme in [P06-17](BACKLOG.md#p06-17) durchführen (BL-003). Die betroffenen Container-Images bleiben für Produktion gesperrt (BL-004).
 

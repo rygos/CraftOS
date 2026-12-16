@@ -4,6 +4,8 @@ P01-01 · [REQ-M32-L1274](../requirements/MASTER-PROMPT.md#L1274) · [HTTP-Adapt
 
 Basis `/api/v1/tenants`. Routen in `/openapi/v1.json` unter `Development`. Der [lokale Testzugang](../operations/LOCAL-BACKEND.md#lokale-testkonten) wird als `Authorization: Bearer …` übergeben, nicht als Cookie, URL-Parameter oder Konto-ID. Jede Anfrage benötigt eine gültige Identität. Die Auswahl ist kein dauerhaft gespeicherter Sitzungskontext. Antworten sind mit `Cache-Control: no-store` gekennzeichnet. Keine automatische Weiterleitung oder Wiederholung durch die Web-App.
 
+Für Gruppen, Gesellschaften, Niederlassungen und Lesefreigaben gilt der [Organisationsvertrag](ORGANIZATION-V1.md). Änderungen dort und an Mitgliedschaften teilen sich dieselbe Mandantenrevision.
+
 | Methode und relativer Pfad | Eingabe | Erfolg |
 | --- | --- | --- |
 | `GET` Basis | keine | `200` mit `userId` und `tenantIds` (UUID-Array, ggf. leer); nur eigene Zuordnungen, keine Stammdaten. |
