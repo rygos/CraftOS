@@ -1,6 +1,29 @@
 __pycache__/
 *.py[cod]
 .venv/
+
+# Lokale Konfiguration und Schlüssel. Beispiele nur mit ungefährlichen Werten.
 .env
 .env.*
 !.env.example
+*.key
+*.pfx
+*.p12
+*.jks
+*.keystore
+
+# Lokale Builds und Abhängigkeiten, nicht deren Lockfiles oder Migrationen.
+/src/**/bin/
+/src/**/obj/
+/tests/**/bin/
+/tests/**/obj/
+node_modules/
+/apps/**/dist/
+/apps/**/build/
+/apps/**/.dart_tool/
+/apps/**/.flutter-plugins-dependencies
+/apps/**/android/local.properties
+/packages/**/dist/
+/tests/**/TestResults/
+/tests/e2e/playwright-report/
+/tests/e2e/test-results/

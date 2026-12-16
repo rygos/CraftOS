@@ -8,10 +8,20 @@ CraftOS ist ein modulares ERP-System für Handwerksbetriebe.
 - [Projektauftrag](docs/project/PROJECT-SCOPE.md) und [Masterplan](docs/project/MASTER-PLAN.md)
 - [Backlog](docs/project/BACKLOG.md) und [Feature-Matrix](docs/project/FEATURE-MATRIX.md)
 - [Aktueller Stand](docs/project/CURRENT-STATUS.md), [Blocker](docs/project/BLOCKERS.md) und [Abnahmekriterien für 1.0](docs/project/RELEASE-CRITERIA.md)
+- [Mitwirken](CONTRIBUTING.md), [Sicherheitsmeldungen](SECURITY.md) und [Änderungsverlauf](CHANGELOG.md)
 
-Dieses Repository enthält zunächst die Anforderungsbaseline aus P00-01, keine startbare ERP-Anwendung.
+## Monorepo
 
-## Dokumentation lokal prüfen
+- `src/`: Backend-Hosts, gemeinsame Bausteine, Module und Integrationsgrenzen.
+- `apps/`: Web, Mobile, Kundenportal und Betreiberportal.
+- `packages/`: wiederverwendbare UI, API-Client und Planungsengine.
+- `tests/`: Produktprüfungen, synthetische Fixtures und lokale Repository-Prüfungen.
+- `infrastructure/`: Installations-, Betriebs-, Monitoring- und Sicherungsartefakte.
+- `docs/`, `tools/`, `.github/`: Dokumentation, Entwicklungswerkzeuge und GitHub-Konfiguration.
+
+Leere Bereiche sind mit `.gitkeep` gekennzeichnet und enthalten noch keine Produktimplementierung. Es gibt noch keine startbare ERP-Anwendung. Details: [ADR-0001](docs/adr/0001-monorepo-struktur.md).
+
+## Projektbasis lokal prüfen
 
 Benötigt Python 3.10+ ohne externe Pakete. Im Repository-Root ausführen:
 
