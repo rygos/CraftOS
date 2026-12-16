@@ -35,6 +35,8 @@ Die Registry hat für die folgenden Tags die angegebenen Index-/Listen-Digests g
 | `docker.io/prom/prometheus:v3.17.0` | `sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c` | [151] |
 | `docker.io/grafana/grafana:13.4.0` | `sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2` | [152] |
 
+P00-06: Podman mit `podman-compose` ist der getestete lokale Standard ohne Docker Engine. Die Entwicklungs-Compose-Datei verwendet PostgreSQL 18.7 auf Debian Trixie statt Bookworm; Version, neuer Digest und verbleibende Befunde sind in der [Image-Scan-Evidenz](../testing/P00-06-IMAGE-SCAN.md) dokumentiert. Die P00-05-Referenzprobe behält ihren Bookworm-Pin.
+
 ## Sicherheitsbefunde und Freigabegrenzen
 
 - .NET `10.0.16` ist ein nachgewiesenes Security-Release; es wurde statt der älteren lokal vorhandenen Runtime verwendet. PostgreSQL `18.7` enthält laut Upstream Sicherheitskorrekturen. React Server Components und deren `react-server-dom-*`-Pakete sind nicht Teil des Probe-Lockfiles; späterer Einsatz erfordert eine neue Security-Prüfung.[1][94][61]

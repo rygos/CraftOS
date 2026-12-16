@@ -22,7 +22,11 @@ CraftOS ist ein modulares ERP-System für Handwerksbetriebe.
 - `infrastructure/`: Installations-, Betriebs-, Monitoring- und Sicherungsartefakte.
 - `docs/`, `tools/`, `.github/`: Dokumentation, Entwicklungswerkzeuge und GitHub-Konfiguration.
 
-Leere Bereiche sind mit `.gitkeep` gekennzeichnet und enthalten noch keine Produktimplementierung. Es gibt noch keine startbare ERP-Anwendung. Details: [ADR-0001](docs/adr/0001-monorepo-struktur.md).
+Leere Bereiche sind mit `.gitkeep` gekennzeichnet. Es gibt noch keine startbare ERP-Anwendung. Details: [ADR-0001](docs/adr/0001-monorepo-struktur.md).
+
+## Lokale Entwicklungsumgebung
+
+Mit rootlosem Podman und `podman-compose`: `python3 tools/dev.py up`. Status: `python3 tools/dev.py ps`. Stoppen ohne Datenverlust in PostgreSQL und S3: `python3 tools/dev.py down`. Docker ist nicht nötig. [Voraussetzungen, Ports und Docker-Alternative](docs/operations/INSTALLATION.md).
 
 ## Projektbasis lokal prüfen
 
