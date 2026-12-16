@@ -1,6 +1,6 @@
 # Aktueller Projektstatus
 
-Stand: 2026-12-15 · Phase P00 · Arbeitsbranch `feat/p00-07-aspnet-host`
+Stand: 2026-12-15 · Phase P00 · Arbeitsbranch `feat/p00-08-react-web`
 
 | Paket | Status | Nachweis bzw. Voraussetzung |
 | --- | --- | --- |
@@ -11,15 +11,14 @@ Stand: 2026-12-15 · Phase P00 · Arbeitsbranch `feat/p00-07-aspnet-host`
 | P00-05 | TECHNICALLY_COMPLETE | [Datenmodell](../architecture/DATA-MODEL.md), Entitätenkatalog und Migrationskonventionen; PostgreSQL-Referenz lokal ausgeführt. [Abnahmeprotokoll](../testing/P00-05-ACCEPTANCE.md). Keine Produktionsmigrationen. |
 | P00-06 | TECHNICALLY_COMPLETE | [Entwicklungsumgebung](../operations/INSTALLATION.md) mit Rootless Podman, drei gepinnten Diensten und [lokaler Abnahme](../testing/P00-06-ACCEPTANCE.md). Native Docker Engine nicht geprüft; keine Produktivfreigabe. |
 | P00-07 | TECHNICALLY_COMPLETE | [Startbarer ASP.NET-Core-Host](../operations/LOCAL-BACKEND.md), System-API und erster EF-Migrator mit getrennten DB-Rollen. [Lokale Abnahme](../testing/P00-07-ACCEPTANCE.md), keine Fachanwendung. |
-| P00-08 | READY | React-Grundanwendung mit TypeScript, initialer Oberfläche und geprüfter Anbindung der System-API. |
+| P00-08 | TECHNICALLY_COMPLETE | [Startbare React-Grundanwendung](../operations/LOCAL-WEB.md) mit Typprüfung, Vitest und geprüftem System-API-Check. [Lokale Abnahme](../testing/P00-08-ACCEPTANCE.md). Kein Designsystem und kein Browser-E2E. |
 | P00-09–P00-18 | PLANNED | Fortsetzung gemäß [Backlog](BACKLOG.md); insbesondere ersetzt dieser Stand nicht das detaillierte Feature-Backlog aus P00-16 oder die Architekturabnahme aus P00-18. |
 | P01–P19 | PLANNED | P00-Abnahme und jeweilige Vorgängerphasen erforderlich. |
 
 ## Nächste freigegebene Arbeiten
 
-1. P00-08: React-Grundanwendung mit gepinnter Web-Toolchain auf der System-API aufsetzen.
-2. P00-09: Initiale Flutter-Anwendung nach dem Backlog umsetzen.
+1. P00-09: Initiale Flutter-Anwendung nach dem Backlog umsetzen. Flutter fehlt lokal (BL-003).
 
-P00-07 baut auf dem noch nicht in `main` integrierten Stand aus P00-02 bis P00-06 auf. Pull Requests und serverseitiger Branchschutz bleiben getrennt von der technischen Abnahme. GitHub Actions wird in P00-10 eingerichtet.
+P00-08 baut auf dem noch nicht in `main` integrierten Stand aus P00-02 bis P00-07 auf. Pull Requests und serverseitiger Branchschutz bleiben getrennt von der technischen Abnahme. GitHub Actions wird in P00-10 eingerichtet.
 
 Siehe [Blocker und externe Voraussetzungen](BLOCKERS.md).

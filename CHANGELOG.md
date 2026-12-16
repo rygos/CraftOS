@@ -10,5 +10,6 @@
 - P00-05: Führende Kontexte und Geltungsbereiche der Kernentitäten, PostgreSQL- und Migrationskonventionen sowie eine ausführbare RLS- und Rollback-Referenz ergänzt.
 - P00-06: PostgreSQL, Valkey und S3 mit einer gemeinsamen Compose-Datei eingerichtet. Rootloses Podman ist Standard; Start, Zugriff und Persistenz wurden lokal geprüft.
 - P00-07: ASP.NET-Core-Host mit versionierter System-API, OpenAPI und getrennten Healthchecks hinzugefügt. Erste EF-Migration, lokaler Rollen-Bootstrap und separater Migrator mit PostgreSQL-Sperre.
+- P00-08: React-Grundanwendung mit TypeScript, Tailwind und lokalem Vite-Proxy. Die Seite prüft die System-API und zeigt nur den erlaubten Vertrag an.
 
 Noch keine öffentliche oder produktive Version.
