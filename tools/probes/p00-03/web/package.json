@@ -1,0 +1,32 @@
+{
+  "name": "craftos-p00-03-web-probe",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.24.0",
+    "npm": "11.21.3"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "konva": "10.14.0",
+    "react-konva": "19.3.2",
+    "three": "0.187.0",
+    "@react-three/fiber": "9.8.2",
+    "@microsoft/signalr": "10.0.11"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "vite": "8.4.4",
+    "@vitejs/plugin-react": "6.3.1",
+    "tailwindcss": "4.3.5",
+    "@tailwindcss/vite": "4.3.5",
+    "shadcn": "4.24.1",
+    "@types/three": "0.187.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "vitest": "5.1.2",
+    "@playwright/test": "1.66.0"
+  }
+}

@@ -1,0 +1,349 @@
+{
+  "checked_on": "2026-12-15",
+  "scope": "P00-03 isolated toolchain probes and selected upstream metadata; no production authorization",
+  "verified_linux_x64_assets": {
+    "dotnet_sdk": {
+      "version": "10.0.405",
+      "runtime": "10.0.16",
+      "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-x64.tar.gz",
+      "sha512": "04194d97c08e371b9a91fa0617ad23dc6b228d3f7c776201c01af1433d569f95f3f30c88c6617c3bbc70f54eb8b4c4333a8b02bdb3ec80fb684dce54e2a37da5"
+    },
+    "node": {
+      "version": "24.24.0",
+      "npm": "11.21.3",
+      "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz",
+      "sha256": "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17"
+    }
+  },
+  "nuget_audit": {
+    "command": "dotnet list package --vulnerable --include-transitive --no-restore --format json",
+    "resolved": 44,
+    "report": {
+      "parameters": "--vulnerable --include-transitive",
+      "sources": [
+        "https://api.nuget.org/v3/index.json"
+      ],
+      "advisories_reported": 0
+    }
+  },
+  "npm_audit": {
+    "full": {
+      "vulnerabilities": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 0,
+        "critical": 0,
+        "total": 0
+      },
+      "dependencies": {
+        "prod": 41,
+        "dev": 337,
+        "optional": 67,
+        "peer": 0,
+        "peerOptional": 0,
+        "total": 377
+      }
+    },
+    "prod": {
+      "vulnerabilities": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 0,
+        "critical": 0,
+        "total": 0
+      },
+      "dependencies": {
+        "prod": 41,
+        "dev": 337,
+        "optional": 67,
+        "peer": 0,
+        "peerOptional": 0,
+        "total": 377
+      }
+    }
+  },
+  "osv": {
+    "endpoint": "https://api.osv.dev/v1/querybatch",
+    "infrastructure": [
+      {
+        "component": "sqlcipher",
+        "source": "https://api.github.com/repos/sqlcipher/sqlcipher/commits/v4.21.0",
+        "commit": "367f8d64f4252a7c1dd478a56ebe4b31c66b1867",
+        "advisories": []
+      },
+      {
+        "component": "valkey",
+        "source": "https://api.github.com/repos/valkey-io/valkey/commits/9.2.2",
+        "commit": "c949477343c6fcdd984530d905f8b73f35951da8",
+        "advisories": []
+      },
+      {
+        "component": "seaweedfs",
+        "source": "https://api.github.com/repos/seaweedfs/seaweedfs/commits/4.58",
+        "commit": "de24ffb097c85e6db7facb198439db38c8952b3a",
+        "advisories": []
+      },
+      {
+        "component": "compose",
+        "source": "https://api.github.com/repos/docker/compose/commits/v5.8.1",
+        "commit": "60046ef6022f64924562cb01806aaee0353ea5a1",
+        "advisories": []
+      },
+      {
+        "component": "helm",
+        "source": "https://api.github.com/repos/helm/helm/commits/v4.3.3",
+        "commit": "cd79a8946f4c14b5c153fe988f14d0b2fe32f11c",
+        "advisories": []
+      },
+      {
+        "component": "prometheus",
+        "source": "https://api.github.com/repos/prometheus/prometheus/commits/v3.17.0",
+        "commit": "09044a3c117f4690a75518ae0ef591a9c7181939",
+        "advisories": []
+      },
+      {
+        "component": "grafana",
+        "source": "https://api.github.com/repos/grafana/grafana/commits/v13.4.0",
+        "commit": "4382f47d9e675888cc1d547a3c6dd559b255a358",
+        "advisories": []
+      },
+      {
+        "component": "podman",
+        "source": "https://api.github.com/repos/containers/podman/commits/v6.2.1",
+        "commit": "3471162efb28760529d852706c493c29245def6d",
+        "advisories": []
+      },
+      {
+        "component": "gh",
+        "source": "https://api.github.com/repos/cli/cli/commits/v2.107.0",
+        "commit": "402901daf95f1035868ff9b3ca73ed4e5a9c9e5c",
+        "advisories": []
+      },
+      {
+        "component": "moby",
+        "source": "https://api.github.com/repos/moby/moby/commits/docker-v29.10.2",
+        "commit": "d47b4722349508a1cdad9fe684a649feedec33de",
+        "advisories": []
+      },
+      {
+        "component": "postgres",
+        "source": "https://api.github.com/repos/postgres/postgres/commits/REL_18_7",
+        "commit": "f5c41f6681c910b3f69951bf6fb97c6d74605d25",
+        "advisories": []
+      },
+      {
+        "component": "kubernetes",
+        "source": "https://api.github.com/repos/kubernetes/kubernetes/commits/v1.36.8",
+        "commit": "1abd67dc4ffb0df7ceec088d2235ed34f0e2f398",
+        "advisories": []
+      },
+      {
+        "component": "git",
+        "source": "https://api.github.com/repos/git/git/commits/v2.56.1",
+        "commit": "03b41523c576f26ad34085378717a0c1b287470f",
+        "advisories": []
+      }
+    ],
+    "pub": {
+      "endpoint": "https://api.osv.dev/v1/query",
+      "package": "sqlite3",
+      "version": "3.9.3",
+      "advisories": []
+    }
+  },
+  "transitive_license_metadata": {
+    "npm": {
+      "metadata": "license from each non-root entry in the tested package-lock.json",
+      "counts": {
+        "(MIT OR CC0-1.0)": 1,
+        "0BSD": 2,
+        "Apache-2.0": 33,
+        "BSD-2-Clause": 5,
+        "BSD-3-Clause": 8,
+        "BlueOak-1.0.0": 4,
+        "CC-BY-4.0": 1,
+        "ISC": 14,
+        "MIT": 296,
+        "MPL-2.0": 12,
+        "Unlicense": 1
+      },
+      "review_items": [
+        {
+          "lock_path": "node_modules/@isaacs/nonrecursive-glob-match",
+          "version": "1.1.0",
+          "license": "BlueOak-1.0.0",
+          "dev": true,
+          "optional": false
+        },
+        {
+          "lock_path": "node_modules/caniuse-lite",
+          "version": "1.0.30001833",
+          "license": "CC-BY-4.0",
+          "dev": true,
+          "optional": false
+        },
+        {
+          "lock_path": "node_modules/fetch-cookie",
+          "version": "2.2.0",
+          "license": "Unlicense",
+          "dev": false,
+          "optional": false
+        },
+        {
+          "lock_path": "node_modules/graceful-fs",
+          "version": "4.2.12",
+          "license": "BlueOak-1.0.0",
+          "dev": true,
+          "optional": false
+        },
+        {
+          "lock_path": "node_modules/isexe",
+          "version": "3.1.5",
+          "license": "BlueOak-1.0.0",
+          "dev": true,
+          "optional": false
+        },
+        {
+          "lock_path": "node_modules/lightningcss",
+          "version": "1.33.0",
+          "license": "MPL-2.0",
+          "dev": true,
+          "optional": false
+        },
+        {
+          "lock_path": "node_modules/lightningcss-android-arm64",
+          "version": "1.33.0",
+          "license": "MPL-2.0",
+          "dev": true,
+          "optional": true
+        },
+        {
+          "lock_path": "node_modules/lightningcss-darwin-arm64",
+          "version": "1.33.0",
+          "license": "MPL-2.0",
+          "dev": true,
+          "optional": true
+        },
+        {
+          "lock_path": "node_modules/lightningcss-darwin-x64",
+          "version": "1.33.0",
+          "license": "MPL-2.0",
+          "dev": true,
+          "optional": true
+        },
+        {
+          "lock_path": "node_modules/lightningcss-freebsd-x64",
+          "version": "1.33.0",
+          "license": "MPL-2.0",
+          "dev": true,
+          "optional": true
+        },
+        {
+          "lock_path": "node_modules/lightningcss-linux-arm-gnueabihf",
+          "version": "1.33.0",
+          "license": "MPL-2.0",
+          "dev": true,
+          "optional": true
+        },
+        {
+          "lock_path": "node_modules/lightningcss-linux-arm64-gnu",
+          "version": "1.33.0",
+          "license": "MPL-2.0",
+          "dev": true,
+          "optional": true
+        },
+        {
+          "lock_path": "node_modules/lightningcss-linux-arm64-musl",
+          "version": "1.33.0",
+          "license": "MPL-2.0",
+          "dev": true,
+          "optional": true
+        },
+        {
+          "lock_path": "node_modules/lightningcss-linux-x64-gnu",
+          "version": "1.33.0",
+          "license": "MPL-2.0",
+          "dev": true,
+          "optional": true
+        },
+        {
+          "lock_path": "node_modules/lightningcss-linux-x64-musl",
+          "version": "1.33.0",
+          "license": "MPL-2.0",
+          "dev": true,
+          "optional": true
+        },
+        {
+          "lock_path": "node_modules/lightningcss-win32-arm64-msvc",
+          "version": "1.33.0",
+          "license": "MPL-2.0",
+          "dev": true,
+          "optional": true
+        },
+        {
+          "lock_path": "node_modules/lightningcss-win32-x64-msvc",
+          "version": "1.33.0",
+          "license": "MPL-2.0",
+          "dev": true,
+          "optional": true
+        },
+        {
+          "lock_path": "node_modules/minimatch",
+          "version": "11.0.13",
+          "license": "BlueOak-1.0.0",
+          "dev": true,
+          "optional": false
+        },
+        {
+          "lock_path": "node_modules/type-fest",
+          "version": "4.41.0",
+          "license": "(MIT OR CC0-1.0)",
+          "dev": true,
+          "optional": false
+        }
+      ]
+    },
+    "nuget": {
+      "metadata": "license expressions from installed .nuspec files of all 44 resolved packages",
+      "counts": {
+        "Apache-2.0": 15,
+        "MIT": 27,
+        "PostgreSQL": 2
+      }
+    }
+  },
+  "oci_indexes": {
+    "postgres": {
+      "image": "docker.io/library/postgres:18.7-bookworm",
+      "digest": "sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35",
+      "media_type": "application/vnd.oci.image.index.v1+json",
+      "registry_url": "https://registry-1.docker.io/v2/library/postgres/manifests/18.7-bookworm"
+    },
+    "valkey": {
+      "image": "docker.io/valkey/valkey:9.2.2",
+      "digest": "sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91",
+      "media_type": "application/vnd.oci.image.index.v1+json",
+      "registry_url": "https://registry-1.docker.io/v2/valkey/valkey/manifests/9.2.2"
+    },
+    "seaweedfs": {
+      "image": "docker.io/chrislusf/seaweedfs:4.58",
+      "digest": "sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168",
+      "media_type": "application/vnd.oci.image.index.v1+json",
+      "registry_url": "https://registry-1.docker.io/v2/chrislusf/seaweedfs/manifests/4.58"
+    },
+    "prometheus": {
+      "image": "docker.io/prom/prometheus:v3.17.0",
+      "digest": "sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c",
+      "media_type": "application/vnd.oci.image.index.v1+json",
+      "registry_url": "https://registry-1.docker.io/v2/prom/prometheus/manifests/v3.17.0"
+    },
+    "grafana": {
+      "image": "docker.io/grafana/grafana:13.4.0",
+      "digest": "sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2",
+      "media_type": "application/vnd.docker.distribution.manifest.list.v2+json",
+      "registry_url": "https://registry-1.docker.io/v2/grafana/grafana/manifests/13.4.0"
+    }
+  }
+}

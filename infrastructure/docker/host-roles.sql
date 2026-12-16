@@ -1,0 +1,60 @@
+-- Run only against the dedicated local development DB as bootstrap postgres.
+-- The bootstrap tool wraps this and password assignment in one transaction.
+DO $$
+BEGIN
+    IF current_database() <> 'craftos' OR session_user <> 'postgres' THEN
+        RAISE EXCEPTION 'This bootstrap is limited to the local CraftOS database';
+    END IF;
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'craftos_host_owner') THEN
+        CREATE ROLE craftos_host_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+    END IF;
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'craftos_host_migrator') THEN
+        CREATE ROLE craftos_host_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+    END IF;
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'craftos_host_runtime') THEN
+        CREATE ROLE craftos_host_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+    END IF;
+    IF EXISTS (SELECT FROM pg_roles WHERE rolname IN ('craftos_host_owner','craftos_host_migrator','craftos_host_runtime')
+        AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls OR rolinherit
+            OR rolcanlogin = (rolname = 'craftos_host_owner'))) THEN
+        RAISE EXCEPTION 'Existing Host roles have unexpected attributes';
+    END IF;
+    IF EXISTS (SELECT FROM pg_auth_members membership JOIN pg_roles member ON member.oid = membership.member
+        JOIN pg_roles granted ON granted.oid = membership.roleid
+        WHERE member.rolname IN ('craftos_host_owner','craftos_host_migrator','craftos_host_runtime')
+        AND NOT (member.rolname = 'craftos_host_migrator' AND granted.rolname = 'craftos_host_owner'
+            AND NOT membership.inherit_option AND NOT membership.admin_option AND membership.set_option)) THEN
+        RAISE EXCEPTION 'Existing Host roles have unexpected memberships';
+    END IF;
+END $$;
+REVOKE ALL ON DATABASE craftos FROM PUBLIC;
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT CONNECT ON DATABASE craftos TO craftos_host_runtime, craftos_host_migrator;
+GRANT craftos_host_owner TO craftos_host_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
+CREATE SCHEMA IF NOT EXISTS craftos_host AUTHORIZATION craftos_host_owner;
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM pg_namespace WHERE nspname = 'craftos_host'
+                  AND nspowner = 'craftos_host_owner'::regrole) THEN
+        RAISE EXCEPTION 'Existing Host schema has unexpected owner';
+    END IF;
+END $$;
+REVOKE ALL ON SCHEMA craftos_host FROM PUBLIC;
+GRANT USAGE ON SCHEMA craftos_host TO craftos_host_runtime;
+ALTER DEFAULT PRIVILEGES FOR ROLE craftos_host_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+
+DO $$
+DECLARE
+    runtime CONSTANT name := 'craftos_host_runtime';
+    capability regclass := to_regclass('craftos_host.capability');
+    journal regclass := to_regclass('craftos_host.__ef_migrations_history');
+BEGIN
+    IF has_database_privilege(runtime, current_database(), 'CREATE,TEMP')
+       OR has_schema_privilege(runtime, 'craftos_host', 'CREATE')
+       OR has_table_privilege(runtime, capability, 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN,SELECT WITH GRANT OPTION')
+       OR has_any_column_privilege(runtime, capability, 'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
+       OR has_table_privilege(runtime, journal, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+       OR has_any_column_privilege(runtime, journal, 'SELECT,INSERT,UPDATE,REFERENCES') THEN
+        RAISE EXCEPTION 'Existing Host runtime role has unexpected effective privileges';
+    END IF;
+END $$;

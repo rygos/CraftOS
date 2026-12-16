@@ -8,6 +8,9 @@ CraftOS ist ein modulares ERP-System für Handwerksbetriebe.
 - [Projektauftrag](docs/project/PROJECT-SCOPE.md) und [Masterplan](docs/project/MASTER-PLAN.md)
 - [Backlog](docs/project/BACKLOG.md) und [Feature-Matrix](docs/project/FEATURE-MATRIX.md)
 - [Aktueller Stand](docs/project/CURRENT-STATUS.md), [Blocker](docs/project/BLOCKERS.md) und [Abnahmekriterien für 1.0](docs/project/RELEASE-CRITERIA.md)
+- [Technologiebaseline](docs/project/TECHNOLOGY-BASELINE.md), [Drittanbieter-Lizenzen](docs/compliance/THIRD-PARTY-LICENSES.md) und [Kompatibilitätsproben](tools/probes/p00-03/README.md)
+- [Architekturüberblick](docs/architecture/OVERVIEW.md), [Modulgrenzen](docs/architecture/MODULES.md) und [Ereignisverträge](docs/api/events/README.md)
+- [Datenmodell](docs/architecture/DATA-MODEL.md), [Migrationskonventionen](docs/operations/DATABASE-MIGRATIONS.md) und [lokale PostgreSQL-Referenzprobe](tools/probes/p00-05/README.md)
 - [Mitwirken](CONTRIBUTING.md), [Sicherheitsmeldungen](SECURITY.md) und [Änderungsverlauf](CHANGELOG.md)
 
 ## Monorepo
@@ -19,11 +22,19 @@ CraftOS ist ein modulares ERP-System für Handwerksbetriebe.
 - `infrastructure/`: Installations-, Betriebs-, Monitoring- und Sicherungsartefakte.
 - `docs/`, `tools/`, `.github/`: Dokumentation, Entwicklungswerkzeuge und GitHub-Konfiguration.
 
-Leere Bereiche sind mit `.gitkeep` gekennzeichnet und enthalten noch keine Produktimplementierung. Es gibt noch keine startbare ERP-Anwendung. Details: [ADR-0001](docs/adr/0001-monorepo-struktur.md).
+Leere Bereiche sind mit `.gitkeep` gekennzeichnet. Backend, Web und die Linux-Flutter-Grundanwendung sind lokal startbar; ERP-Fachfunktionen sowie Android und iOS folgen. Details: [ADR-0001](docs/adr/0001-monorepo-struktur.md).
+
+## Lokale Entwicklungsumgebung
+
+Mit rootlosem Podman und `podman-compose`: `python3 tools/dev.py up`. Status: `python3 tools/dev.py ps`. Stoppen ohne Datenverlust in PostgreSQL und S3: `python3 tools/dev.py down`. Docker ist nicht nötig. [Voraussetzungen, Ports und Docker-Alternative](docs/operations/INSTALLATION.md).
+
+[ASP.NET-Core-Host und PostgreSQL-Migration lokal starten](docs/operations/LOCAL-BACKEND.md) · [System-API v1](docs/api/SYSTEM-V1.md) · [React-Grundanwendung](docs/operations/LOCAL-WEB.md) · [Flutter-Grundanwendung](docs/operations/LOCAL-MOBILE.md)
 
 ## Projektbasis lokal prüfen
 
-Benötigt Python 3.10+ ohne externe Pakete. Im Repository-Root ausführen:
+Für den GitHub-Workflow, Sicherheitsberichte und Build-Kandidaten siehe [CI und Build-Kandidaten](docs/operations/CI.md). Die [Testinfrastruktur](docs/testing/TEST-INFRASTRUCTURE.md) beschreibt die lokalen Integrations- und Browserprüfungen.
+
+Benötigt Python 3.10+ ohne externe Python-Pakete und Ruby mit Psych für die Prüfung der Workflow-Regeln. Im Repository-Root ausführen:
 
 ```sh
 python3 tools/project_baseline.py --check

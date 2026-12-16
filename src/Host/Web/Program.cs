@@ -1,0 +1,66 @@
+using CraftOS.Api;
+using CraftOS.Host.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Npgsql;
+
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = AppContext.BaseDirectory
+});
+var connectionFile = builder.Configuration["CRAFTOS_DB_RUNTIME_FILE"];
+NpgsqlConnectionStringBuilder settings;
+try
+{
+    settings = DatabaseAccess.ReadFile(connectionFile, DatabaseAccess.RuntimeRole);
+}
+catch (InvalidOperationException error)
+{
+    Console.Error.WriteLine($"CraftOS Host: {error.Message}");
+    return 1;
+}
+
+builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi("v1");
+builder.Services.AddDbContext<HostDbContext>(options => HostDbContext.Configure(options, settings.ConnectionString));
+builder.Services.AddHealthChecks().AddCheck<DatabaseReadiness>("postgresql", HealthStatus.Unhealthy, ["ready"], TimeSpan.FromSeconds(5));
+var app = builder.Build();
+app.UseExceptionHandler();
+if (app.Environment.IsDevelopment())
+    app.MapOpenApi().ExcludeFromDescription();
+app.MapSystemEndpoints();
+await app.RunAsync();
+return 0;
+
+internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var database = scope.ServiceProvider.GetRequiredService<HostDbContext>();
+        try
+        {
+            // Both checks must see the same server and identity, even with pooling.
+            return await database.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS runtime WHERE rolname = current_user AND current_user = session_user
+                    AND rolname = {DatabaseAccess.RuntimeRole} AND rolcanlogin AND NOT rolinherit
+                    AND NOT rolsuper AND NOT rolbypassrls AND NOT rolcreaterole AND NOT rolcreatedb AND NOT rolreplication
+                    AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members AS membership WHERE membership.member = runtime.oid)
+                    AND NOT pg_catalog.has_schema_privilege(current_user, 'craftos_host', 'CREATE')
+                    AND NOT pg_catalog.has_database_privilege(current_user, current_database(), 'CREATE,TEMP')
+                    AND NOT pg_catalog.has_table_privilege(current_user, 'craftos_host.capability', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN,SELECT WITH GRANT OPTION')
+                    AND NOT pg_catalog.has_any_column_privilege(current_user, 'craftos_host.capability', 'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
+                    AND NOT pg_catalog.has_table_privilege(current_user, 'craftos_host.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                    AND NOT pg_catalog.has_any_column_privilege(current_user, 'craftos_host.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES'))
+                AND EXISTS (SELECT 1 FROM craftos_host.capability
+                    WHERE key = {HostDbContext.FoundationKey} AND version = {HostDbContext.FoundationVersion}) AS "Value"
+                """).SingleAsync(cancellationToken) ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy();
+        }
+        catch (Exception error) when (error is NpgsqlException or TimeoutException or OperationCanceledException)
+        {
+            // No provider exception, server details or credentials in the public health response.
+            return HealthCheckResult.Unhealthy();
+        }
+    }
+}

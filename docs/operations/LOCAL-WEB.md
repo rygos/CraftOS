@@ -1,0 +1,17 @@
+# React-Grundanwendung lokal starten
+
+P00-08 · Node.js `24.24.0` und npm `11.21.3` aus der [Technologiebaseline](../project/TECHNOLOGY-BASELINE.md). Die Systeminstallation kann älter sein; dann das geprüfte Node-Archiv im `PATH` verwenden. Docker ist nicht nötig. Im Verzeichnis `apps/web`:
+
+```sh
+npm ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org
+npm test
+npm run typecheck
+npm run build
+npm run dev
+```
+
+Der Entwicklungsserver und `npm run preview` binden nur das Loopback. Leere `VITE_API_BASE` lässt den Browser die System-API über denselben Ursprung ansprechen. Vite leitet `/api` und `/health` an `http://127.0.0.1:5180` weiter, also an den [lokalen ASP.NET-Core-Host](LOCAL-BACKEND.md). `CRAFTOS_DEV_API_TARGET` darf nur einen HTTP-Loopback mit explizitem Port ersetzen. Der Wert wird nicht in den Build eingebettet; ein gesetztes `VITE_API_BASE` schon.
+
+Die Seite zeigt Produkt und API-Version ausschließlich, wenn die Antwort genau `CraftOS` und `v1` enthält. Weitere JSON-Felder, Fehlertexte und Weiterleitungsziele werden nicht angezeigt. Das ist ein Verbindungscheck, keine Anmeldung und keine Mandantenfreigabe. Vertrag: [System-API v1](../api/SYSTEM-V1.md).
+
+Planungsbibliotheken und shadcn-Komponenten gehören nicht in diesen Einstieg. Komponenten und Barrierefreiheit folgen in P00-12. [P00-11-Browsertest](../testing/TEST-INFRASTRUCTURE.md) gegen den realen Host: Chromium über den Preview-Proxy vor und nach der Migration.

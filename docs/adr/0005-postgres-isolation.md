@@ -1,0 +1,30 @@
+# ADR-0005: Modul-Schemas, expliziter Scope und PostgreSQL-RLS
+
+- Status: Angenommen als Entwicklungsbaseline; Produktnachweis folgt in P01.
+- Datum: 2026-12-15
+- Arbeitspaket: P00-05
+
+## Entscheidung
+
+Eine PostgreSQL-Datenbank für den regulären Einzelbetrieb. Jedes Fachmodul besitzt sein Schema und seine Migrationen; private Tabellen anderer Module sind keine Schnittstelle. Mandanten- und Gesellschaftsdaten tragen den Scope physisch, werden durch passende Schlüssel/Constraints geschützt und erhalten `ENABLE` und `FORCE ROW LEVEL SECURITY`. SQL-Rollen sind nicht ERP-Rollen. Die Anwendung prüft weiterhin Identität, Aktion, Gesellschaft, Datensatz und Feld. Plattformregister und Betreiberzugänge werden gesondert behandelt, nie über eine NULL-Ausnahme in einer Gesellschaftspolicy.
+
+1. Der Modul-Owner ist `NOLOGIN`; nur der getrennte, begrenzte Migrationszugang darf dessen DDL-Rechte gezielt annehmen. API und Worker haben keine Eigentümermitgliedschaft, keine DDL-Rechte, weder Superuser noch `BYPASSRLS`. Entziehe implizite `PUBLIC`-Rechte, vergib Schema-, Tabellen-, Spalten- und Funktionsrechte explizit. Für Querschnittsaufgaben zweckgebundene Schnittstellen bzw. separat autorisierte, protokollierte Betriebszugänge; kein globaler Routine-Bypass. `FORCE` betrifft normale Zugriffe des Owners; der Owner kann die Policy ändern, Superuser und `BYPASSRLS` umgehen sie [1].
+2. Nach explizitem `BEGIN` und vor jeder geschützten Abfrage auf derselben physischen Verbindung setzt nur der vertrauenswürdige Anwendungsadapter `craftos.tenant_id` und `craftos.company_id` per parametrisiertem `pg_catalog.set_config(..., true)`. Die Werte stammen aus dem serverseitig autorisierten Kontext. Für reine Mandantenarbeit leere Gesellschaft explizit setzen. Leseregel und `WITH CHECK` verlangen bei Gesellschaftsdaten die Übereinstimmung beider IDs. Abwesende/leer gesetzte Werte ergeben keinen Treffer, ungültige Werte werden abgewiesen. Keine sessionweite Scope-Setzung und kein Rollenwechsel auf Pool-Verbindungen. Commit/Rollback und bestehender Pool-Reset gehören zum Pflichtpfad [2–3]. Berichte über mehrere Firmen verwenden explizit autorisierte Teilabfragen je Gesellschaft oder eine eigens abgesicherte Projektion.
+3. Custom Settings sind keine Authentifizierung: Wer beliebiges SQL unter der Laufzeitrolle ausführen kann, kann auch den Scope ändern. RLS hilft gegen fehlende Anwendungsfilter, nicht gegen SQL-Injection oder kompromittierte DB-Anmeldedaten. Keine SQL-Funktion für Clients, Plugins, Formeln oder KI; parameterisierte Abfragen, minimaler Rollen-Scope, keine privilegierten Funktionen/Views als Ausweichpfad. Technische Constraint-Fehler, Details und Abfragekontext nicht offenlegen; PostgreSQLs Integritätsprüfungen können RLS umgehen und sonst Rückschlüsse ermöglichen [1].
+
+## Abgewogene Optionen
+
+- Nur ORM-Filter: einfach, aber vergessene Filter, Bulk-Operationen und Worker-Abfragen hätten keinen zusätzlichen Schutz im Datenbankpfad.
+- Schema bzw. Datenbank pro Mandant: betrieblich aufwendiger bei Updates und gemeinsamen Auswertungen; dedizierte Installationen können dennoch separat betrieben werden. Kein transparenter Sharding-Mechanismus zugesagt.
+
+## Folgen und Nachweis
+
+Die [Referenzprobe](../../tools/probes/p00-05/README.md) übt Schema- und Rollenregeln sowie RLS an synthetischen Organisationen auf PostgreSQL aus. Die Probe belegt weder die Autorisierung des ERP noch tatsächliches Npgsql-Pooling. P00-07/P00-11 integrieren und testen diesen Pfad; P01 prüft API, Worker, Pooling, Datensatz-/Feldrechte und Mandantenwechsel mit echten Anwendungskontexten. Weitere Betriebsregeln siehe [Migrationsverfahren](../operations/DATABASE-MIGRATIONS.md).
+
+## Quellen
+
+[1] PostgreSQL 18: [Row Security Policies](https://www.postgresql.org/docs/18/ddl-rowsecurity.html).
+
+[2] PostgreSQL 18: [SET](https://www.postgresql.org/docs/18/sql-set.html), Transaktionsgrenzen.
+
+[3] PostgreSQL 18: [Server Administration Functions](https://www.postgresql.org/docs/18/functions-admin.html), Konfiguration über `set_config` und `current_setting`.

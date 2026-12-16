@@ -1,0 +1,23 @@
+# Modulübergreifende Verträge
+
+P00-04 · Vertragsentwürfe; keine implementierten C#-Interfaces und keine öffentlich erreichbaren Endpunkte.
+
+## Form des Vertrags
+
+Provider veröffentlichen schmale Commands und Queries in `Contracts` mit namentlicher Version, stabilen IDs und transportneutralen DTOs. Der Empfänger verwendet seinen verifizierten Mandantenkontext und prüft Objekt-/Feldrechte und Gesellschaft. Aufrufe liefern einen eindeutig typisierten Erfolg oder Fehler; keine EF-Entities, `IQueryable`, Lazy-Loading-Objekte, Verbindung, Transaktion oder Storage-Schlüssel über die Modulgrenze geben. REST wird später in OpenAPI angegeben, nicht aus Tabellen und nicht durch unverarbeitete Innenmodelle generiert.
+
+| Entwurf (nicht implementiert) | Consumer → Provider | Schlüssel und lesbares Ergebnis | Invariante |
+| --- | --- | --- | --- |
+| `Sales.GetAcceptedRevision.v1` | Projects → Sales | `quotationId` plus exakte `revisionId`; unveränderliche fachliche Angebotsgrundlage inkl. Währung, Preis-/Mengen-/Steuer-Snapshots und Annahmenevidenz im erlaubten Umfang | Nur angenommene, zum Event und Scope passende Revision; keine Auflösung auf „neueste Revision“. |
+| `Projects.GetBillableBasis.v1` | Billing → Projects | `projectId` und konkrete freigegebene Abrechnungsgrundlage; Basisversion, Leistungen und Prüfreferenzen | Billing entscheidet und versioniert eigene Rechnung, Projects besitzt die Leistung und Freigabe. |
+| `Billing.GetIssuedInvoice.v1` | Accounting → Billing | `invoiceId`; unveränderliche Beleggrundlage im erforderlichen Umfang, u. a. Gesellschaft, Belegnummer, Bewertungsbeträge, Steuerinformationen und Belegreferenz | Keine Entwürfe. Accounting prüft die Buchungsregeln, Konten, Zeit und die bereits vorhandene Belegbuchung. |
+| `Catalog.GetArticleSnapshot.v1` | Sales/Purchasing/Inventory → Catalog | Konkreter Artikel mit Version oder für den Abruf zulässigem Gültigkeitsstichtag; identifizierende Einheiten/Produktdaten als Snapshot | Bestände bleiben in Inventory, historische Belege behalten ihre eingefrorenen Werte. |
+
+Die Berechtigungsprüfung setzt keinen frei übergebenen Scope voraus. Wenn der Katalog noch keinen passenden versionierten Vertrag bietet, wird keine neue Abhängigkeit durch einen Tabellenzugriff „überbrückt“. Cross-Context-Reads sind schmal, zeitlich begrenzt und bei großen Selektionen stapelbar. Paginierung oder projektübergreifende Aggregation folgt einer autorisierten Projektionsstrategie, nicht beliebigen Browser-IDs.
+
+## Writes, Fehler und Versionierung
+
+- Beispielkette: Der Host ruft nach serverseitiger Prüfung `Sales.AcceptQuotation.v1` auf. Sales registriert genau diese Annahme mit einer lokalen Transaktion. Ein späterer Projects-Handler verarbeitet das [Faktum](../api/events/catalog.v1.json), lädt ggf. den freigegebenen Snapshot und führt eine **eigene** Transaktion aus. Bei unterschiedlichen Zuständen ist der Prozess „Angebot angenommen, Auftrag noch nicht übernommen“ sichtbar.
+- Eingabe- und Geschäftsfehler sind unterschieden, ebenso konkurrierende Versionskonflikte und temporäre Infrastrukturfehler. Ein abgelehnter Scope darf für einen unberechtigten Aufrufer keine zusätzliche Existenzinformation über andere Mandanten verraten. HTTP-Fehlerabbildung und Timeout-Policy werden mit dem ersten Host konkretisiert.
+- Ein wiederholbarer oder finanziell wirksamer Command arbeitet mit einer stabilen fachlichen Kennung und aussagekräftigem Wiederholungsverhalten. Scope, Operation und Request-Inhalt sind Teil der Idempotenzprüfung; dieselbe Kennung für abweichende Eingaben wird nicht als bereits erfolgreicher Command akzeptiert. Automatische Retries nur für idempotente Operationen und klar definierte technische Fehler, niemals für fachliche Ablehnungen.
+- Inkompatible Änderungen benötigen einen neuen Versionsvertrag, Kompatibilitätszeitraum, Verbraucherplan und Tests. Geld und Mengen bleiben semantisch dezimal mit festgelegter Rundung und expliziter Einheit/Währung; das Transportformat wird getrennt entschieden. Dokumente erhalten Referenzen statt Byte-Inhalt oder global nutzbarer Links.

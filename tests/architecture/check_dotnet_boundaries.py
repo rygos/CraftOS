@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""Check production architecture against evaluated MSBuild and PE metadata from a fresh .NET build."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+API = "src/Api/CraftOS.Api.csproj"
+PERSISTENCE = "src/Host/Persistence/CraftOS.Host.Persistence.csproj"
+MIGRATOR = "src/Host/Migrator/CraftOS.Host.Migrator.csproj"
+WEB = "src/Host/Web/CraftOS.Host.csproj"
+
+# A new production project needs an explicit policy, not just a solution entry.
+PROJECT_EDGES = {
+    API: set(),
+    PERSISTENCE: set(),
+    MIGRATOR: {PERSISTENCE},
+    WEB: {API, PERSISTENCE},
+}
+ASSEMBLY_NAMES = {project: Path(project).stem for project in PROJECT_EDGES}
+DATABASE_TYPES = {"DbContext", "Migration", "ModelSnapshot"}
+MIGRATION_OPERATIONS = {"Migrate", "MigrateAsync"}
+DB_DEPENDENCIES = (
+    "microsoft.entityframeworkcore", "npgsql", "system.data", "microsoft.data.sqlclient", "microsoft.data.sqlite",
+    "dapper",
+)
+
+
+class BoundaryError(Exception):
+    """A violation or unavailable/inconsistent architecture evidence."""
+
+
+def verify_project_inventory(projects):
+    actual = set(projects)
+    unknown = actual - PROJECT_EDGES.keys()
+    missing = PROJECT_EDGES.keys() - actual
+    if unknown:
+        raise BoundaryError(f"unclassified production project: {', '.join(sorted(unknown))}")
+    if missing:
+        raise BoundaryError(f"missing production project: {', '.join(sorted(missing))}")
+
+
+def verify_edges(owner, actual, expected, kind):
+    forbidden = actual - expected
+    missing = expected - actual
+    if forbidden:
+        raise BoundaryError(f"{owner}: forbidden {kind}: {', '.join(sorted(forbidden))}")
+    if missing:
+        raise BoundaryError(f"{owner}: missing {kind}: {', '.join(sorted(missing))}")
+
+
+def verify_project_graph(graph):
+    verify_project_inventory(graph)
+    for project, expected in PROJECT_EDGES.items():
+        verify_edges(project, graph[project], expected, "ProjectReference")
+
+
+def verify_db_free(project, references, kind):
+    forbidden = {
+        name for name in references
+        if any(name.casefold() == prefix or name.casefold().startswith(prefix + ".") for prefix in DB_DEPENDENCIES)
+    }
+    if forbidden:
+        raise BoundaryError(f"{project}: database {kind} is forbidden: {', '.join(sorted(forbidden))}")
+
+
+def read_names(project, report, field):
+    values = report.get(field)
+    if not isinstance(values, list) or not all(isinstance(value, str) and value.strip() for value in values):
+        raise BoundaryError(f"{project}: invalid assembly evidence for {field}")
+    return set(values)
+
+
+def verify_assemblies(reports):
+    verify_project_inventory(reports)
+    for project, expected_name in ASSEMBLY_NAMES.items():
+        report = reports[project]
+        if not isinstance(report, dict):
+            raise BoundaryError(f"{project}: invalid assembly evidence")
+        if report.get("name") != expected_name:
+            raise BoundaryError(f"{project}: expected assembly identity {expected_name}, got {report.get('name')!r}")
+
+        references = read_names(project, report, "references")
+        craftos = {name.casefold() for name in references if name.casefold().split(".")[0] == "craftos"}
+        expected = {ASSEMBLY_NAMES[dependency].casefold() for dependency in PROJECT_EDGES[project]}
+        verify_edges(project, craftos, expected, "AssemblyRef")
+        if project == API:
+            verify_db_free(project, references, "AssemblyRef")
+
+        types = read_names(project, report, "databaseTypes")
+        if project == PERSISTENCE:
+            verify_edges(project, types, DATABASE_TYPES, "EF database types")
+        elif types:
+            raise BoundaryError(f"{project}: must not own EF database types: {', '.join(sorted(types))}")
+
+        operations = read_names(project, report, "schemaOperations")
+        allowed = MIGRATION_OPERATIONS if project == MIGRATOR else set()
+        forbidden = operations - allowed
+        if forbidden:
+            raise BoundaryError(f"{project}: forbidden EF schema operations: {', '.join(sorted(forbidden))}")
+        if project == MIGRATOR and not operations:
+            raise BoundaryError(f"{project}: missing EF migration operation")
+
+
+def discover_projects(root):
+    def raise_error(error):
+        raise error
+
+    projects = set()
+    if (root / "src").is_dir():
+        for directory, children, files in os.walk(root / "src", onerror=raise_error):
+            children[:] = [child for child in children if child not in {"bin", "obj"}]
+            for filename in files:
+                path = Path(directory) / filename
+                if path.suffix.casefold() in {".csproj", ".fsproj", ".vbproj"}:
+                    projects.add(path.relative_to(root).as_posix())
+    verify_project_inventory(projects)
+    return sorted(projects)
+
+
+def run_json(root, description, *arguments):
+    environment = {**os.environ, "DOTNET_NOLOGO": "1", "DOTNET_CLI_TELEMETRY_OPTOUT": "1"}
+    result = subprocess.run(["dotnet", *arguments], cwd=root, env=environment,
+                            capture_output=True, text=True, encoding="utf-8", timeout=120)
+    if result.returncode:
+        details = "\n".join(text.strip() for text in (result.stdout, result.stderr) if text.strip())
+        raise BoundaryError(f"{description} failed (exit {result.returncode}):\n{details}")
+    try:
+        return json.loads(result.stdout)
+    except ValueError as error:
+        raise BoundaryError(f"{description}: invalid JSON evidence ({error})") from error
+
+
+def evaluated_items(items, project, kind, field):
+    records = items.get(kind)
+    if not isinstance(records, list):
+        raise BoundaryError(f"{project}: invalid MSBuild {kind} evidence")
+    values = set()
+    for record in records:
+        value = record.get(field) if isinstance(record, dict) else None
+        if not isinstance(value, str) or not value.strip():
+            raise BoundaryError(f"{project}: invalid MSBuild {kind}.{field}")
+        values.add(value)
+    return values
+
+
+def parse_evaluation(root, project, evaluation):
+    properties = evaluation.get("Properties") if isinstance(evaluation, dict) else None
+    items = evaluation.get("Items") if isinstance(evaluation, dict) else None
+    if not isinstance(properties, dict) or not isinstance(items, dict):
+        raise BoundaryError(f"{project}: missing evaluated MSBuild Properties or Items")
+    if properties.get("AssemblyName") != ASSEMBLY_NAMES[project]:
+        raise BoundaryError(f"{project}: unexpected MSBuild AssemblyName {properties.get('AssemblyName')!r}")
+    if properties.get("TargetFramework") != "net10.0" or properties.get("TargetFrameworks") != "":
+        raise BoundaryError(f"{project}: expected one target framework (net10.0)")
+
+    references = set()
+    for value in evaluated_items(items, project, "ProjectReference", "FullPath"):
+        path = Path(value)
+        if not path.is_absolute():
+            raise BoundaryError(f"{project}: invalid MSBuild ProjectReference.FullPath {value!r}")
+        path = path.resolve()
+        references.add(path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path))
+    packages = evaluated_items(items, project, "PackageReference", "Identity")
+    if project == API:
+        verify_db_free(project, packages, "PackageReference")
+
+    value = properties.get("TargetPath")
+    if not isinstance(value, str) or not Path(value).is_absolute() or Path(value).suffix != ".dll":
+        raise BoundaryError(f"{project}: invalid MSBuild TargetPath {value!r}")
+    return references, Path(value)
+
+
+def check(root, configuration):
+    graph, paths = {}, {}
+    for project in discover_projects(root):
+        evaluation = run_json(
+            root, f"MSBuild evaluation of {project}", "msbuild", project, "-nologo",
+            f"-property:Configuration={configuration}",
+            "-getProperty:AssemblyName,TargetPath,TargetFramework,TargetFrameworks",
+            "-getItem:ProjectReference,PackageReference",
+        )
+        graph[project], paths[project] = parse_evaluation(root, project, evaluation)
+    verify_project_graph(graph)
+
+    for project, path in paths.items():
+        if not path.is_file():
+            raise BoundaryError(f"{project}: missing built assembly {path}; build {configuration} first")
+
+    reader = Path(__file__).resolve().with_name("ReadAssemblyMetadata.cs")
+    with tempfile.TemporaryDirectory(prefix="craftos-architecture-") as directory:
+        # Isolate the package-free reader from the repository's build imports/lock policy.
+        program = Path(shutil.copyfile(reader, Path(directory) / reader.name))
+        source = Path(directory) / "offline-feed"
+        source.mkdir()
+        reports = run_json(
+            root, "PE metadata reader", "run", "--file", str(program), "--no-launch-profile",
+            "-p:NuGetAudit=false", f"-p:RestoreSources={source}", "--", *(str(path) for path in paths.values()),
+        )
+    if not isinstance(reports, list) or len(reports) != len(paths):
+        raise BoundaryError("PE metadata reader: missing or unexpected assembly reports")
+    verify_assemblies(dict(zip(paths, reports, strict=True)))
+
+    edges = sum(map(len, graph.values()))  # The verified internal AssemblyRef graph matches these edges.
+    print(f".NET architecture OK ({configuration}): {len(graph)} projects, {edges} ProjectReference / AssemblyRef edges.")
+    print("EF ownership: Persistence (DbContext, Migration, ModelSnapshot); schema migration: Migrator only.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2],
+                        help="repository root (defaults to this checkout)")
+    parser.add_argument("--configuration", choices=("Release", "Debug"), default="Release",
+                        help="configuration of a fresh build (default: Release)")
+    options = parser.parse_args()
+    try:
+        check(options.root.resolve(), options.configuration)
+    except (BoundaryError, OSError, subprocess.SubprocessError) as error:
+        print(f".NET architecture check failed: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

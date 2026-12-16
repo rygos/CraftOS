@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <ProjectReference Include="../../Api/CraftOS.Api.csproj" />
+    <ProjectReference Include="../Persistence/CraftOS.Host.Persistence.csproj" />
+  </ItemGroup>
+</Project>

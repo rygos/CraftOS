@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:craftos:events:payload:tenancy.tenant-activated.v1",
+  "description": "Payload von tenancy.tenant-activated.v1.",
+  "type": "object",
+  "required": [],
+  "properties": {},
+  "additionalProperties": false
+}

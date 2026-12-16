@@ -1,0 +1,342 @@
+#!/usr/bin/env python3
+"""Verify built P00-07 binaries with a disposable rootless Podman database."""
+
+import argparse
+import contextlib
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.error import HTTPError
+from urllib.request import build_opener, ProxyHandler
+
+ROOT = Path(__file__).resolve().parents[2]
+OPENER = build_opener(ProxyHandler({}))
+
+
+def require(condition, label):
+    if not condition:
+        raise RuntimeError(label)
+    print(f'ok - {label}', flush=True)
+
+
+def run(args, *, check=True, **options):
+    return subprocess.run(args, check=check, timeout=120, text=True, **options)
+
+
+def free_ports(count):
+    with contextlib.ExitStack() as stack:
+        ports = []
+        for _ in range(count):
+            sock = stack.enter_context(socket.socket())
+            sock.bind(('127.0.0.1', 0))
+            ports.append(sock.getsockname()[1])
+        return ports
+
+
+def get(url):
+    try:
+        with OPENER.open(url, timeout=3) as response:
+            return response.status, response.read()
+    except HTTPError as error:
+        with error:
+            return error.code, error.read()
+
+
+def password(state, filename):
+    return (state / filename).read_text().split('Password=')[1].strip()
+
+
+def client_env(**values):
+    # Client subprocesses never inherit the fixture's database configuration.
+    return {key: value for key, value in os.environ.items()
+            if key not in ('CRAFTOS_DB_RUNTIME_FILE', 'CRAFTOS_DB_MIGRATION_FILE')} | values
+
+
+@contextlib.contextmanager
+def browser_process(args, *, interrupt, **options):
+    with subprocess.Popen(args, start_new_session=True, **options) as process:
+        try:
+            yield process
+        finally:
+            if process.poll() is None:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(process.pid, interrupt)
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    with contextlib.suppress(ProcessLookupError):
+                        os.killpg(process.pid, signal.SIGKILL)
+                    process.wait()
+
+
+def verify_browser(phase, env):
+    api_port, web_port = env['CRAFTOS_HTTP_TEST_PORT'], env['CRAFTOS_E2E_WEB_PORT']
+    if api_port == web_port:
+        raise RuntimeError('Backend and browser ports must differ')
+    web_origin = f'http://127.0.0.1:{web_port}'
+    # Own the Vite process directly so even a hard Playwright timeout cannot orphan it.
+    with browser_process(['node', 'node_modules/vite/bin/vite.js', 'preview', '--port', web_port],
+                         interrupt=signal.SIGTERM, cwd=ROOT / 'apps/web',
+                         env=client_env(CRAFTOS_DEV_API_TARGET=f'http://127.0.0.1:{api_port}')) as preview:
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            if preview.poll() is not None:
+                raise RuntimeError(f'Vite preview exited with {preview.returncode}')
+            try:
+                if get(web_origin)[0] == 200 and preview.poll() is None:
+                    break
+            except OSError:
+                pass
+            time.sleep(.2)
+        else:
+            raise RuntimeError('Vite preview did not start in time')
+        command = ['node', 'node_modules/@playwright/test/cli.js', 'test']
+        with browser_process(command, interrupt=signal.SIGINT, cwd=ROOT / 'tests/e2e', env=client_env(
+                CRAFTOS_E2E_PHASE=phase, CRAFTOS_E2E_WEB_PORT=web_port)) as browser:
+            status = browser.wait(timeout=90)
+            if status:
+                raise subprocess.CalledProcessError(status, command)
+
+
+def verify_flutter(env):
+    run(['flutter', '--suppress-analytics', 'test', '--no-pub',
+         'test/system_connection_test.dart', '--plain-name', 'reads a running local host when explicitly enabled'],
+        cwd=ROOT / 'apps/mobile', env=client_env(
+            CRAFTOS_LIVE_API='1', CRAFTOS_LIVE_API_PORT=env['CRAFTOS_HTTP_TEST_PORT']))
+
+
+def verify(checkout, artifacts, env, *, browser, flutter):
+    state = checkout / '.craftos-dev'
+    db_port, web_port = env['CRAFTOS_POSTGRES_PORT'], env['CRAFTOS_HTTP_TEST_PORT']
+    host = artifacts / 'Web' / 'CraftOS.Host.dll'
+    migrator = artifacts / 'Migrator' / 'CraftOS.Host.Migrator.dll'
+    bootstrap_password = (state / 'postgres-password').read_text().strip()
+    runtime_file, migration_file = state / 'host-runtime.conn', state / 'host-migration.conn'
+    env = env | {'CRAFTOS_DB_RUNTIME_FILE': str(runtime_file), 'CRAFTOS_DB_MIGRATION_FILE': str(migration_file)}
+
+    def sql(statement, role='postgres', *, allow_error=False):
+        key = bootstrap_password if role == 'postgres' else password(state, runtime_file.name)
+        result = run(['psql', '-X', '-w', '-h', '127.0.0.1', '-p', db_port, '-d', 'craftos',
+                      '-U', role, '-v', 'ON_ERROR_STOP=1', '-Atc', statement],
+                     env={'PGPASSWORD': key, 'PGCONNECT_TIMEOUT': '5', 'LC_ALL': 'C'},
+                     capture_output=True, check=not allow_error)
+        return result
+
+    def migrate(expected=0):
+        result = run(['dotnet', str(migrator)], env=env, capture_output=True, check=False)
+        if result.returncode != expected:
+            raise RuntimeError(f'Migrator exit {result.returncode}, expected {expected}')
+        require(all(value not in result.stdout + result.stderr for value in (
+            bootstrap_password, password(state, runtime_file.name), password(state, migration_file.name))),
+            'Migrator output contains no database secret')
+        return result
+
+    base = f'http://127.0.0.1:{web_port}'
+    web_env = env.copy()
+    del web_env['CRAFTOS_DB_MIGRATION_FILE']
+    web_env['ASPNETCORE_ENVIRONMENT'] = 'Development'
+    # The ASP.NET process sees only the runtime connection setting.
+    with (checkout / 'host.log').open('w+') as log:
+        with subprocess.Popen(['dotnet', str(host), '--urls', base], cwd=checkout,
+                              env=web_env, stdout=log, stderr=subprocess.STDOUT) as process:
+            try:
+                for _ in range(60):
+                    if process.poll() is not None:
+                        break
+                    try:
+                        if get(base + '/health/live')[0] == 200:
+                            break
+                    except OSError:
+                        pass
+                    time.sleep(.2)
+                else:
+                    raise RuntimeError('Kestrel did not start in time')
+                require(process.poll() is None and get(base + '/health/live') == (200, b'Healthy'), 'Kestrel liveness does not require the schema')
+                require(get(base + '/health/ready') == (503, b'Unhealthy'), 'Unmigrated database is not ready and error response is minimal')
+                require(sql("SELECT to_regclass('craftos_host.capability') IS NULL").stdout.strip() == 't', 'Starting the host never migrates automatically')
+                require(json.loads(get(base + '/api/v1/system/info')[1]) == {'product': 'CraftOS', 'apiVersion': 'v1'}, 'Versioned system API responds over HTTP')
+                spec = json.loads(get(base + '/openapi/v1.json')[1])
+                require(spec['openapi'].startswith('3.1.') and '/api/v1/system/info' in spec['paths'], 'OpenAPI v1 documents system API')
+                if browser:
+                    verify_browser('before', env)
+                lock_client = [shutil.which('psql') or 'psql', '-X', '-w', '-qAt', '-h', '127.0.0.1', '-p', db_port, '-d', 'craftos', '-U', 'postgres']
+                with subprocess.Popen(lock_client, env={'PGPASSWORD': bootstrap_password, 'PGCONNECT_TIMEOUT': '5'},
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as locker:
+                    assert locker.stdin is not None and locker.stdout is not None
+                    try:
+                        locker.stdin.write("SET lock_timeout = '4s'; SELECT pg_advisory_lock(147546112, 7); SELECT 'locked';\n")
+                        locker.stdin.flush()
+                        if locker.stdout.readline().strip() or locker.stdout.readline().strip() != 'locked':
+                            raise RuntimeError('Failed to reserve test migration lock')
+                        migrate(2)
+                        require(sql("SELECT to_regclass('craftos_host.capability') IS NULL").stdout.strip() == 't',
+                                'A second migrator stops without creating the schema table')
+                    finally:
+                        locker.stdin.close()
+                sql('CREATE TABLE craftos_host.capability (test int)')
+                failed = migrate(1)
+                require('42P07' in failed.stderr, 'A genuine duplicate-table DDL error aborts the migration')
+                history = sql("SELECT to_regclass('craftos_host.__ef_migrations_history') IS NULL").stdout.strip()
+                require(history == 't' or sql('SELECT count(*) FROM craftos_host.__ef_migrations_history').stdout.strip() == '0',
+                        'Failed DDL is not recorded as applied')
+                sql('DROP TABLE craftos_host.capability')
+                first = migrate()
+                require('InitialHostFoundation' in first.stdout, 'Initial EF migration applied')
+                second = migrate()
+                require('schema current' in second.stdout, 'The same migration is idempotent on a second invocation')
+                require(sql('SELECT count(*) FROM craftos_host.__ef_migrations_history').stdout.strip() == '1', 'Host schema history contains one recorded migration')
+                require(get(base + '/health/ready') == (200, b'Healthy'), 'Readiness verifies migration and runtime login without restarting')
+                if browser:
+                    verify_browser('after', env)
+                if flutter:
+                    verify_flutter(env)
+                role = 'craftos_host_runtime'
+                for statement in ('CREATE TABLE craftos_host.forbidden(id int)',
+                                  'UPDATE craftos_host.capability SET version=999',
+                                  'SELECT * FROM craftos_host.__ef_migrations_history',
+                                  'SET ROLE craftos_host_owner'):
+                    result = sql(statement, role, allow_error=True)
+                    require(result.returncode != 0 and 'permission denied' in result.stderr, f'Runtime denies {statement.split()[0:2]}')
+                require(sql("SELECT tableowner FROM pg_tables WHERE schemaname='craftos_host' AND tablename='capability'").stdout.strip() == 'craftos_host_owner',
+                        'Migrated objects belong to NOLOGIN owner')
+                sql('GRANT CREATE ON SCHEMA craftos_host TO craftos_host_runtime')
+                require(get(base + '/health/ready') == (503, b'Unhealthy'), 'Overprivileged runtime role makes readiness fail')
+                sql('REVOKE CREATE ON SCHEMA craftos_host FROM craftos_host_runtime')
+                for table, privilege in (('capability', 'UPDATE (version)'), ('__ef_migrations_history', 'SELECT')):
+                    sql(f'GRANT {privilege} ON craftos_host.{table} TO craftos_host_runtime')
+                    try:
+                        require(get(base + '/health/ready') == (503, b'Unhealthy'),
+                                f'Readiness rejects an unexpected {privilege} grant on {table}')
+                        rejected = run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env,
+                                       capture_output=True, check=False)
+                        require(rejected.returncode == 1, 'Existing unexpected grants cause bootstrap to fail closed')
+                    finally:
+                        sql(f'REVOKE {privilege} ON craftos_host.{table} FROM craftos_host_runtime')
+                sql('CREATE ROLE craftos_test_extra NOLOGIN; '
+                    'GRANT USAGE ON SCHEMA craftos_host TO craftos_test_extra; '
+                    'GRANT SELECT ON craftos_host.__ef_migrations_history TO craftos_test_extra; '
+                    'GRANT craftos_test_extra TO craftos_host_runtime WITH INHERIT FALSE, SET TRUE, ADMIN FALSE')
+                try:
+                    require(get(base + '/health/ready') == (503, b'Unhealthy'),
+                            'Readiness rejects assumable role memberships even without inherited rights')
+                    rejected = run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env,
+                                   capture_output=True, check=False)
+                    require(rejected.returncode == 1, 'Bootstrap also rejects unexpected role memberships')
+                finally:
+                    sql('REVOKE craftos_test_extra FROM craftos_host_runtime')
+                require(get(base + '/health/ready') == (200, b'Healthy'), 'Readiness recovers when the unexpected membership is revoked')
+                sql("UPDATE craftos_host.capability SET version=2 WHERE key='foundation'")
+                require(get(base + '/health/ready') == (503, b'Unhealthy') and get(base + '/health/live') == (200, b'Healthy'),
+                        'Incompatible schema is unhealthy without affecting liveness')
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=5)
+        log.seek(0)
+        text = log.read()
+        require(f'Content root path: {host.parent}' in text, 'Host loads its artifact configuration from a different working directory')
+        require(all(value not in text for value in (bootstrap_password, password(state, runtime_file.name), password(state, migration_file.name))),
+                'No database secret in Host log')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--configuration', default='Release', choices=('Debug', 'Release'))
+    parser.add_argument('--browser', action='store_true', help='Exercise the built React app in Chromium')
+    parser.add_argument('--flutter', action='store_true', help='Run the Flutter client against the migrated host')
+    args = parser.parse_args()
+    # Both programs live under different project folders, not a shared output directory.
+    with tempfile.TemporaryDirectory(prefix='craftos-host-smoke-') as name:
+        checkout = Path(name).resolve()
+        for name in ('tools/dev.py', 'tools/bootstrap_host_db.py', 'infrastructure/docker/compose.dev.yaml',
+                     'infrastructure/docker/host-roles.sql'):
+            target = checkout / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, target)
+        artifacts = checkout / 'artifacts'
+        for project in ('Web', 'Migrator'):
+            shutil.copytree(ROOT / 'src/Host' / project / 'bin' / args.configuration / 'net10.0', artifacts / project)
+        project = 'craftos-dev-' + hashlib.sha256(os.fsencode(checkout)).hexdigest()[:16]
+        keys = ('CRAFTOS_POSTGRES_PORT', 'CRAFTOS_VALKEY_PORT', 'CRAFTOS_S3_PORT', 'CRAFTOS_HTTP_TEST_PORT')
+        if args.browser:
+            keys += ('CRAFTOS_E2E_WEB_PORT',)
+        env = os.environ | dict(zip(keys, map(str, free_ports(len(keys)))))
+        cli = [sys.executable, '-B', str(checkout / 'tools/dev.py')]
+        try:
+            run([*cli, 'up'], env=env)
+            bootstrap = [sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')]
+            run(bootstrap, env=env)
+            snapshots = {(checkout / '.craftos-dev' / name): (checkout / '.craftos-dev' / name).read_bytes()
+                         for name in ('host-runtime.conn', 'host-migration.conn')}
+            container = run(['podman', 'ps', '-q', '--filter', f'label=com.docker.compose.project={project}',
+                             '--filter', 'label=com.docker.compose.service=postgres'], capture_output=True).stdout.strip()
+            require(bool(container) and '\n' not in container, 'Resolved the disposable PostgreSQL container')
+            db_admin = ['podman', 'exec', '--user', 'postgres', container, 'psql', '-X', '-qAt', '-w',
+                        '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'craftos', '-c']
+            run([*db_admin, 'ALTER ROLE postgres IN DATABASE craftos SET log_min_duration_statement = 0'])
+            require(run([*db_admin, 'SHOW log_min_duration_statement'], capture_output=True).stdout.strip() == '0',
+                    'Server statement-duration logging is enabled for the bootstrap login')
+            with tempfile.TemporaryDirectory(dir=checkout) as capture:
+                # Exercise the real bootstrap with normal local execution, but observe
+                # the data piped to psql through a narrowly scoped test shim.
+                bindir = Path(capture)
+                real_podman = shutil.which('podman')
+                if not real_podman:
+                    raise RuntimeError('Podman is unavailable')
+                shim = bindir / 'podman'
+                shim.write_text(f'#!{sys.executable}\n'
+                                'import pathlib, subprocess, sys\n'
+                                'args = sys.argv[1:]\n'
+                                'if args[1:3] == ["exec", "-i"]:\n'
+                                '    data = sys.stdin.buffer.read()\n'
+                                f'    pathlib.Path({str(bindir / "sql")!r}).write_bytes(data)\n'
+                                f'    sys.exit(subprocess.run([{real_podman!r}, *args], input=data).returncode)\n'
+                                f'sys.exit(subprocess.run([{real_podman!r}, *args]).returncode)\n')
+                shim.chmod(0o700)
+                run(bootstrap, env=env | {'PATH': f'{bindir}{os.pathsep}{env.get("PATH", "")}'})
+                sql_sent = (bindir / 'sql').read_text()
+                keys = [password(checkout / '.craftos-dev', name) for name in ('host-runtime.conn', 'host-migration.conn')]
+                require('SCRAM-SHA-256$' in sql_sent and all(key not in sql_sent for key in keys),
+                        'Bootstrap passes SCRAM verifiers, not cleartext passwords, to PostgreSQL')
+                server_logs = run(['podman', 'logs', container], capture_output=True)
+                server_text = server_logs.stdout + server_logs.stderr
+                require('statement: SHOW log_min_duration_statement' in server_text
+                        and all(key not in server_text for key in keys)
+                        and 'PASSWORD \'SCRAM-SHA-256$' not in server_text,
+                        'PostgreSQL duration logging exposes neither passwords nor bootstrap verifiers')
+            run([*db_admin, 'ALTER ROLE postgres IN DATABASE craftos RESET log_min_duration_statement'])
+            require(all(path.read_bytes() == value and path.stat().st_mode & 0o777 == 0o600 for path, value in snapshots.items()),
+                    'Local bootstrap preserves separate private connection files')
+            verify(checkout, artifacts, env, browser=args.browser, flutter=args.flutter)
+        finally:
+            test_error = sys.exc_info()[1]
+            try:
+                run([*cli, 'down'], env=env)
+                labels = ['--filter', f'label=com.docker.compose.project={project}']
+                volumes = run(['podman', 'volume', 'ls', '-q', *labels], capture_output=True).stdout.splitlines()
+                if not set(volumes) <= {f'{project}_pgdata', f'{project}_s3data'}:
+                    raise RuntimeError('Unexpected volumes; no data deleted')
+                if volumes:
+                    run(['podman', 'volume', 'rm', *volumes])
+                require(not run(['podman', 'volume', 'ls', '-q', *labels], capture_output=True).stdout.strip(),
+                        'Disposable integration volumes removed')
+            except Exception as cleanup_error:
+                print(f'Cleanup for {project} failed: {cleanup_error}', file=sys.stderr)
+                if test_error is None:
+                    raise
+
+
+if __name__ == '__main__':
+    main()

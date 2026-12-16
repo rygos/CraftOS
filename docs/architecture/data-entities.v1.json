@@ -1,0 +1,420 @@
+{
+  "entities": {
+    "Tenant": {
+      "owner": "Tenancy",
+      "scope": "platform"
+    },
+    "CompanyGroup": {
+      "owner": "Tenancy",
+      "scope": "tenant"
+    },
+    "Company": {
+      "owner": "Tenancy",
+      "scope": "tenant"
+    },
+    "Branch": {
+      "owner": "Tenancy",
+      "scope": "company"
+    },
+    "Department": {
+      "owner": "Tenancy",
+      "scope": "company"
+    },
+    "Team": {
+      "owner": "Tenancy",
+      "scope": "company"
+    },
+    "User": {
+      "owner": "Identity",
+      "scope": "platform"
+    },
+    "Role": {
+      "owner": "Identity",
+      "scope": "tenant"
+    },
+    "Permission": {
+      "owner": "Identity",
+      "scope": "platform"
+    },
+    "Employee": {
+      "owner": "HumanResources",
+      "scope": "tenant"
+    },
+    "Qualification": {
+      "owner": "HumanResources",
+      "scope": "tenant"
+    },
+    "Customer": {
+      "owner": "CRM",
+      "scope": "tenant"
+    },
+    "Contact": {
+      "owner": "CRM",
+      "scope": "tenant"
+    },
+    "Address": {
+      "owner": "CRM",
+      "scope": "tenant"
+    },
+    "Property": {
+      "owner": "CRM",
+      "scope": "tenant"
+    },
+    "Building": {
+      "owner": "CRM",
+      "scope": "tenant"
+    },
+    "Floor": {
+      "owner": "CRM",
+      "scope": "tenant"
+    },
+    "Room": {
+      "owner": "CRM",
+      "scope": "tenant"
+    },
+    "Lead": {
+      "owner": "CRM",
+      "scope": "tenant"
+    },
+    "Opportunity": {
+      "owner": "CRM",
+      "scope": "tenant"
+    },
+    "CustomerCommunication": {
+      "owner": "Communication",
+      "scope": "explicit_tenant_or_company"
+    },
+    "Product": {
+      "owner": "Catalog",
+      "scope": "tenant"
+    },
+    "ProductVariant": {
+      "owner": "Catalog",
+      "scope": "tenant"
+    },
+    "Manufacturer": {
+      "owner": "Catalog",
+      "scope": "tenant"
+    },
+    "Supplier": {
+      "owner": "Purchasing",
+      "scope": "tenant"
+    },
+    "PriceList": {
+      "owner": "Catalog",
+      "scope": "tenant"
+    },
+    "BillOfMaterials": {
+      "owner": "Catalog",
+      "scope": "tenant"
+    },
+    "ServiceItem": {
+      "owner": "Catalog",
+      "scope": "tenant"
+    },
+    "WorkPackage": {
+      "owner": "Projects",
+      "scope": "company"
+    },
+    "Quotation": {
+      "owner": "Sales",
+      "scope": "company"
+    },
+    "QuotationRevision": {
+      "owner": "Sales",
+      "scope": "company"
+    },
+    "QuotationItem": {
+      "owner": "Sales",
+      "scope": "company"
+    },
+    "Order": {
+      "owner": "Projects",
+      "scope": "company"
+    },
+    "Project": {
+      "owner": "Projects",
+      "scope": "company"
+    },
+    "ProjectPhase": {
+      "owner": "Projects",
+      "scope": "company"
+    },
+    "WorkOrder": {
+      "owner": "Projects",
+      "scope": "company"
+    },
+    "Task": {
+      "owner": "Projects",
+      "scope": "company"
+    },
+    "ChangeOrder": {
+      "owner": "Projects",
+      "scope": "company"
+    },
+    "Acceptance": {
+      "owner": "Projects",
+      "scope": "company"
+    },
+    "Defect": {
+      "owner": "Projects",
+      "scope": "company"
+    },
+    "WarrantyCase": {
+      "owner": "Projects",
+      "scope": "company"
+    },
+    "Appointment": {
+      "owner": "Scheduling",
+      "scope": "company"
+    },
+    "ResourceBooking": {
+      "owner": "Scheduling",
+      "scope": "company"
+    },
+    "EmployeeAssignment": {
+      "owner": "Scheduling",
+      "scope": "company"
+    },
+    "PurchaseOrder": {
+      "owner": "Purchasing",
+      "scope": "company"
+    },
+    "GoodsReceipt": {
+      "owner": "Purchasing",
+      "scope": "company"
+    },
+    "SupplierInvoice": {
+      "owner": "Purchasing",
+      "scope": "company"
+    },
+    "Return": {
+      "owner": "Purchasing",
+      "scope": "company"
+    },
+    "Warehouse": {
+      "owner": "Inventory",
+      "scope": "company"
+    },
+    "StorageLocation": {
+      "owner": "Inventory",
+      "scope": "company"
+    },
+    "StockMovement": {
+      "owner": "Inventory",
+      "scope": "company"
+    },
+    "StockReservation": {
+      "owner": "Inventory",
+      "scope": "company"
+    },
+    "Vehicle": {
+      "owner": "Fleet",
+      "scope": "company"
+    },
+    "Tool": {
+      "owner": "Tools",
+      "scope": "company"
+    },
+    "Equipment": {
+      "owner": "Tools",
+      "scope": "company"
+    },
+    "Inspection": {
+      "owner": "Quality",
+      "scope": "company"
+    },
+    "TimeEntry": {
+      "owner": "TimeTracking",
+      "scope": "company"
+    },
+    "Timesheet": {
+      "owner": "TimeTracking",
+      "scope": "company"
+    },
+    "Absence": {
+      "owner": "HumanResources",
+      "scope": "company"
+    },
+    "Vacation": {
+      "owner": "HumanResources",
+      "scope": "company"
+    },
+    "Shift": {
+      "owner": "Scheduling",
+      "scope": "company"
+    },
+    "Invoice": {
+      "owner": "Billing",
+      "scope": "company"
+    },
+    "InvoiceItem": {
+      "owner": "Billing",
+      "scope": "company"
+    },
+    "CreditNote": {
+      "owner": "Billing",
+      "scope": "company"
+    },
+    "Payment": {
+      "owner": "Billing",
+      "scope": "company"
+    },
+    "Reminder": {
+      "owner": "Billing",
+      "scope": "company"
+    },
+    "LedgerAccount": {
+      "owner": "Accounting",
+      "scope": "company"
+    },
+    "Journal": {
+      "owner": "Accounting",
+      "scope": "company"
+    },
+    "JournalEntry": {
+      "owner": "Accounting",
+      "scope": "company"
+    },
+    "PostingLine": {
+      "owner": "Accounting",
+      "scope": "company"
+    },
+    "FiscalYear": {
+      "owner": "Accounting",
+      "scope": "company"
+    },
+    "AccountingPeriod": {
+      "owner": "Accounting",
+      "scope": "company"
+    },
+    "TaxCode": {
+      "owner": "Accounting",
+      "scope": "company"
+    },
+    "CostCenter": {
+      "owner": "Accounting",
+      "scope": "company"
+    },
+    "PayrollRun": {
+      "owner": "Payroll",
+      "scope": "company"
+    },
+    "PayrollStatement": {
+      "owner": "Payroll",
+      "scope": "company"
+    },
+    "EmploymentContract": {
+      "owner": "HumanResources",
+      "scope": "company"
+    },
+    "Asset": {
+      "owner": "AssetManagement",
+      "scope": "tenant"
+    },
+    "AssetComponent": {
+      "owner": "AssetManagement",
+      "scope": "tenant"
+    },
+    "ServiceContract": {
+      "owner": "Maintenance",
+      "scope": "company"
+    },
+    "MaintenanceOrder": {
+      "owner": "Maintenance",
+      "scope": "company"
+    },
+    "HeatingSystem": {
+      "owner": "Heating",
+      "scope": "company"
+    },
+    "HeatPump": {
+      "owner": "HeatPumps",
+      "scope": "company"
+    },
+    "HeatingCircuit": {
+      "owner": "Heating",
+      "scope": "company"
+    },
+    "Calculation": {
+      "owner": "Heating",
+      "scope": "company"
+    },
+    "BathroomPlan": {
+      "owner": "BathroomPlanning",
+      "scope": "company"
+    },
+    "PlanRevision": {
+      "owner": "BathroomPlanning",
+      "scope": "company"
+    },
+    "PlanningObject": {
+      "owner": "BathroomPlanning",
+      "scope": "company"
+    },
+    "FundingCase": {
+      "owner": "Funding",
+      "scope": "company"
+    },
+    "FundingProgram": {
+      "owner": "Funding",
+      "scope": "platform"
+    },
+    "FundingRuleVersion": {
+      "owner": "Funding",
+      "scope": "platform"
+    },
+    "Document": {
+      "owner": "Documents",
+      "scope": "explicit_tenant_or_company"
+    },
+    "DocumentVersion": {
+      "owner": "Documents",
+      "scope": "explicit_tenant_or_company"
+    },
+    "Attachment": {
+      "owner": "Documents",
+      "scope": "explicit_tenant_or_company"
+    },
+    "Signature": {
+      "owner": "Documents",
+      "scope": "explicit_tenant_or_company"
+    },
+    "Workflow": {
+      "owner": "Automation",
+      "scope": "explicit_tenant_or_company"
+    },
+    "WorkflowVersion": {
+      "owner": "Automation",
+      "scope": "explicit_tenant_or_company"
+    },
+    "WorkflowExecution": {
+      "owner": "Automation",
+      "scope": "explicit_tenant_or_company"
+    },
+    "Notification": {
+      "owner": "Communication",
+      "scope": "explicit_tenant_or_company"
+    },
+    "AuditEvent": {
+      "owner": "Host",
+      "scope": "separate_audit_scopes"
+    },
+    "IntegrationCredential": {
+      "owner": "Integrations",
+      "scope": "explicit_tenant_or_company"
+    },
+    "Subscription": {
+      "owner": "Licensing",
+      "scope": "tenant"
+    },
+    "License": {
+      "owner": "Licensing",
+      "scope": "tenant"
+    },
+    "FeatureEntitlement": {
+      "owner": "Licensing",
+      "scope": "tenant"
+    }
+  }
+}

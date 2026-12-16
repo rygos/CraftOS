@@ -1,0 +1,11 @@
+import { createRoot } from 'react-dom/client';
+import { Stage, Layer, Rect } from 'react-konva';
+import { Canvas } from '@react-three/fiber';
+import { Vector3 } from 'three';
+import { HubConnectionBuilder } from '@microsoft/signalr';
+import './style.css';
+const endpoint = new HubConnectionBuilder().withUrl('/events').build();
+const sample = new Vector3(3, 4, 0).length();
+const element = document.getElementById('root');
+if (!element) throw new Error('Missing root');
+createRoot(element).render(<main className="p-4"><h1>CraftOS</h1><p>{endpoint.state}: {sample}</p><Stage width={100} height={100}><Layer><Rect width={5} height={10}/></Layer></Stage><Canvas><mesh><boxGeometry/><meshBasicMaterial/></mesh></Canvas></main>);

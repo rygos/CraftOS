@@ -1,0 +1,67 @@
+{
+  "catalogVersion": 1,
+  "status": "design",
+  "envelopeSchema": "envelope.v1.schema.json",
+  "events": {
+    "tenancy.tenant-activated.v1": {
+      "producer": "Tenancy",
+      "scope": "tenant",
+      "aggregateType": "tenant",
+      "aggregateIdPayloadField": null,
+      "payloadSchema": "tenancy.tenant-activated.v1.schema.json",
+      "subscribers": [
+        {
+          "context": "Licensing",
+          "id": "licensing.tenant-activation"
+        }
+      ]
+    },
+    "sales.quotation-accepted.v1": {
+      "producer": "Sales",
+      "scope": "company",
+      "aggregateType": "quotation",
+      "aggregateIdPayloadField": "quotationId",
+      "payloadSchema": "sales.quotation-accepted.v1.schema.json",
+      "subscribers": [
+        {
+          "context": "Projects",
+          "id": "projects.quotation-intake"
+        },
+        {
+          "context": "Reporting",
+          "id": "reporting.quotation-acceptance"
+        }
+      ]
+    },
+    "billing.invoice-issued.v1": {
+      "producer": "Billing",
+      "scope": "company",
+      "aggregateType": "invoice",
+      "aggregateIdPayloadField": "invoiceId",
+      "payloadSchema": "billing.invoice-issued.v1.schema.json",
+      "subscribers": [
+        {
+          "context": "Accounting",
+          "id": "accounting.invoice-intake"
+        },
+        {
+          "context": "Reporting",
+          "id": "reporting.invoice-issued"
+        }
+      ]
+    },
+    "inventory.stock-movement-posted.v1": {
+      "producer": "Inventory",
+      "scope": "company",
+      "aggregateType": "stock-movement",
+      "aggregateIdPayloadField": "stockMovementId",
+      "payloadSchema": "inventory.stock-movement-posted.v1.schema.json",
+      "subscribers": [
+        {
+          "context": "Reporting",
+          "id": "reporting.stock-movement"
+        }
+      ]
+    }
+  }
+}
