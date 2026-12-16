@@ -39,4 +39,4 @@ Die [Testcontainers-Tests](../../tests/integration/CraftOS.PostgreSql.Tests/READ
 
 ## Ausbau und Abnahmegrenzen
 
-§ 12 gilt fortlaufend. Synthetische fachliche Testmandanten und Lastprofile folgen in P00-17. Anwendungsautorisierung, Mandanten-/Gesellschaftstrennung, Offline, Geräte, regulierte Berechnungen, Backup-Restore und die verbindlichen Fach-End-to-End-Prozesse werden erst gegen die jeweilige lauffähige Implementierung abgenommen. Ein grüner Smoke-Test ersetzt keine dieser Abnahmen.
+§ 12 gilt fortlaufend. [P00-17](REFERENCE-DATA.md) stellt synthetische Demoexporte und fünf Lastprofile bereit. Die Projekttests prüfen die Exporte und die Logauswertung; der isolierte PostgreSQL-Lauf wird separat gestartet. Anwendungsautorisierung, Mandanten-/Gesellschaftstrennung, Offline, Geräte, regulierte Berechnungen, Backup-Restore und die verbindlichen Fach-End-to-End-Prozesse werden erst gegen die jeweilige lauffähige Implementierung abgenommen. Ein grüner Smoke-Test ersetzt keine dieser Abnahmen.
