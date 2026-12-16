@@ -22,13 +22,13 @@ CraftOS ist ein modulares ERP-System für Handwerksbetriebe.
 - `infrastructure/`: Installations-, Betriebs-, Monitoring- und Sicherungsartefakte.
 - `docs/`, `tools/`, `.github/`: Dokumentation, Entwicklungswerkzeuge und GitHub-Konfiguration.
 
-Leere Bereiche sind mit `.gitkeep` gekennzeichnet. Backend-Host und Web-Grundanwendung sind lokal startbar; ERP-Fachfunktionen und Mobile folgen. Details: [ADR-0001](docs/adr/0001-monorepo-struktur.md).
+Leere Bereiche sind mit `.gitkeep` gekennzeichnet. Backend, Web und die Linux-Flutter-Grundanwendung sind lokal startbar; ERP-Fachfunktionen sowie Android und iOS folgen. Details: [ADR-0001](docs/adr/0001-monorepo-struktur.md).
 
 ## Lokale Entwicklungsumgebung
 
 Mit rootlosem Podman und `podman-compose`: `python3 tools/dev.py up`. Status: `python3 tools/dev.py ps`. Stoppen ohne Datenverlust in PostgreSQL und S3: `python3 tools/dev.py down`. Docker ist nicht nötig. [Voraussetzungen, Ports und Docker-Alternative](docs/operations/INSTALLATION.md).
 
-[ASP.NET-Core-Host und PostgreSQL-Migration lokal starten](docs/operations/LOCAL-BACKEND.md) · [System-API v1](docs/api/SYSTEM-V1.md) · [React-Grundanwendung](docs/operations/LOCAL-WEB.md)
+[ASP.NET-Core-Host und PostgreSQL-Migration lokal starten](docs/operations/LOCAL-BACKEND.md) · [System-API v1](docs/api/SYSTEM-V1.md) · [React-Grundanwendung](docs/operations/LOCAL-WEB.md) · [Flutter-Grundanwendung](docs/operations/LOCAL-MOBILE.md)
 
 ## Projektbasis lokal prüfen
 
