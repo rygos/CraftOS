@@ -1,6 +1,21 @@
 {
   "version": 1,
   "requirements": {
+    "REQ-M32-L1274": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Tenancy/Infrastructure/TenantService.cs",
+        "src/Api/TenantEndpoints.cs",
+        "apps/web/src/TenantPage.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-01-ACCEPTANCE.md",
+          "result": "Mandantentrennung",
+          "limits": "Lokale synthetische Konten und Mandantenstämme, keine produktive Identitäts- oder Gesellschaftsprüfung."
+        }
+      ]
+    },
     "REQ-M35-L1347": {
       "status": "IN_PROGRESS",
       "implementations": [

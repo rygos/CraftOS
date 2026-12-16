@@ -1,6 +1,8 @@
 using CraftOS.Api;
 using CraftOS.Host;
 using CraftOS.Host.Persistence;
+using CraftOS.Tenancy;
+using CraftOS.Tenancy.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
@@ -30,14 +32,22 @@ if (!Monitoring.Configure(builder))
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi("v1");
 builder.Services.AddDbContext<HostDbContext>(options => HostDbContext.Configure(options, settings.ConnectionString));
+builder.Services.AddScoped(_ => new NpgsqlConnection(settings.ConnectionString));
+builder.Services.AddDbContext<TenancyDbContext>((services, options) =>
+    TenancyDbContext.Configure(options, services.GetRequiredService<NpgsqlConnection>()));
+builder.Services.AddScoped<LocalTenantActor>();
+builder.Services.AddScoped<ITenantActor>(services => services.GetRequiredService<LocalTenantActor>());
+builder.Services.AddScoped<ITenants, TenantService>();
 builder.Services.AddHealthChecks().AddCheck<DatabaseReadiness>("postgresql", HealthStatus.Unhealthy, ["ready"], TimeSpan.FromSeconds(5));
 var app = builder.Build();
 app.UseRouting();
 Monitoring.MapLogging(app);
 app.UseExceptionHandler();
+app.UseTenantAccess();
 if (app.Environment.IsDevelopment())
     app.MapOpenApi().ExcludeFromDescription();
 app.MapSystemEndpoints();
+app.MapTenantEndpoints();
 await app.RunAsync();
 return 0;
 
@@ -56,6 +66,13 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND NOT rolsuper AND NOT rolbypassrls AND NOT rolcreaterole AND NOT rolcreatedb AND NOT rolreplication
                     AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members AS membership WHERE membership.member = runtime.oid)
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'craftos_host', 'CREATE')
+                    AND NOT pg_catalog.has_schema_privilege(current_user, 'tenancy', 'CREATE')
+                    AND tenancy.runtime_grants_ok()
+                    AND NOT pg_catalog.has_table_privilege(current_user, 'tenancy.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                    AND NOT pg_catalog.has_any_column_privilege(current_user, 'tenancy.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
+                    AND (SELECT count(*) FROM pg_catalog.pg_class WHERE relnamespace = 'tenancy'::regnamespace
+                        AND relname IN ('tenant','membership','audit','outbox') AND relrowsecurity AND relforcerowsecurity
+                        AND relowner = 'craftos_tenancy_owner'::regrole) = 4
                     AND NOT pg_catalog.has_database_privilege(current_user, current_database(), 'CREATE,TEMP')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'craftos_host.capability', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN,SELECT WITH GRANT OPTION')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'craftos_host.capability', 'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')

@@ -26,17 +26,34 @@ curl -fsS http://127.0.0.1:5180/openapi/v1.json
 
 Zum Stoppen `Ctrl+C` im Host-Terminal, danach `python3 tools/dev.py down`. `down` erhält die Datenvolumes. Einen neuen Podman-Hostport nach Einrichtung nicht mit bestehenden Verbindungsdateien vermischen: Der Bootstrap meldet bewusst einen Konflikt, statt bestehende Credentials still zu ersetzen. Für einen zweiten Stack einen separaten Checkout und separate Ports verwenden.
 
+## Lokale Testkonten
+
+Optional für die [Mandantenverwaltung](LOCAL-WEB.md#mandantenverwaltung): Nach dem Bootstrap und der Migration statt des normalen Hoststarts im Repository-Root ausführen. Nur lokal mit synthetischen Daten, ohne externe Weiterleitung oder Tunnel.
+
+```sh
+python3 -B tools/dev_accounts.py
+DOTNET_ENVIRONMENT=Development ASPNETCORE_ENVIRONMENT=Development \
+CRAFTOS_DEV_ACCOUNTS="$PWD/.craftos-dev/accounts/accounts.json" \
+CRAFTOS_DB_RUNTIME_FILE="$PWD/.craftos-dev/host-runtime.conn" \
+  dotnet src/Host/Web/bin/Release/net10.0/CraftOS.Host.dll --urls http://127.0.0.1:5180
+```
+
+Die Zugangsdateien `a` und `b` liegen in `.craftos-dev/accounts/` (Verzeichnis `0700`, Dateien `0600`). Ein neuer Aufruf des Generators ersetzt beide Zugänge bei gleichbleibenden Konto-IDs. Den Host dafür nicht neu starten. Das Manifest enthält nur Prüfsummen, IDs und Ablaufzeit; für dieselben Zuordnungen nicht löschen. Ohne konfiguriertes Manifest oder außerhalb von `Development` ist kein Zugang zur Mandanten-API möglich. [Sicherheitsgrenzen](../security/TENANT-ISOLATION.md).
+
 ## Datenbankrollen und Konfiguration
 
 `bootstrap_host_db.py` ist ausschließlich für diesen lokalen Rootless-Podman-Checkout vorgesehen. Es ermittelt den PostgreSQL-Container anhand der projektspezifischen Compose-Labels und stellt die Rollen vom Container aus bereit. Die beiden zufälligen Passwörter werden in separaten, Git-ignorierten Dateien mit Modus `0600` gespeichert. Die Rollenprovisionierung sendet nur gesalzene SCRAM-Verifier an PostgreSQL, keine Klartextpasswörter. Verifier bleiben vertraulich und dürfen auch durch externe SQL- oder Audit-Logger nicht aufgezeichnet werden. `CRAFTOS_DB_RUNTIME_FILE` und `CRAFTOS_DB_MIGRATION_FILE` enthalten nur Dateipfade. Keine Dateiwerte in Logs, Tickets oder Shell-Argumente kopieren. Der Host bekommt nur den Pfad zur Runtime-Datei; derselbe lokale Unix-Benutzer kann technisch beide Dateien lesen. Für echte Betriebssystem-Isolation sind getrennte Dienstidentitäten oder getrennte Secret-Mounts nötig.
 
 - `postgres`: lokaler Entwicklungs-Bootstrap; nicht als ERP-Verbindung verwendbar.
 - `craftos_host_owner`: `NOLOGIN`, Eigentümer des Schemas und der Objekte. `craftos_host_migrator` kann die Rolle gezielt annehmen; er erbt ihre Rechte nicht.
-- `craftos_host_runtime`: liest nur das für Readiness nötige Host-Artefakt. Kein Zugriff auf das Migrationsjournal, kein DDL und keine Mitgliedschaft in anderen Rollen, auch nicht ohne Rechtevererbung. Bootstrap und Readiness lehnen unerwartete Laufzeitrechte auf Capability und Journal auch auf Spaltenebene ab. Der Host migriert beim Start nicht.[1]
+- `craftos_tenancy_owner`: separater `NOLOGIN`-Owner von `tenancy`. Der Migrator wechselt nach dem Hostschritt gezielt auf diese Rolle.
+- `craftos_host_runtime`: liest im Host-Schema nur die Capability. Im Schema `tenancy` gelten RLS und gezielte Rechte für Stamm, Mitgliedschaften, Audit und Outbox. Keine Journalrechte, kein DDL und keine Rollenmitgliedschaft. Readiness und Bootstrap prüfen auch unerwartete Spaltenrechte. Der Host migriert beim Start nicht.[1]
 
 Lokal wird eine numerische Loopback-Adresse verwendet. Verbindungen außerhalb des numerischen Loopbacks verlangen `SSL Mode=VerifyFull` in der Connection-Datei; optional `Root Certificate`. Npgsql prüft bei `VerifyFull` Zertifikat und Hostnamen.[3] Ein externes TLS-Deployment wurde in diesem Paket nicht abgenommen.
 
-Der Migrator setzt die Sperre und die Owner-Rolle auf genau einer offenen, nicht gepoolten PostgreSQL-Verbindung. Eine konkurrierende Instanz beendet sich mit Exitcode `2`; Fehler beenden sich mit `1`. Die Session-Sperre endet automatisch mit der Verbindung.[2] EF führt das Journal unter `craftos_host.__ef_migrations_history`; weder `EnsureCreated` noch ein Auto-Apply im Webprozess sind erlaubt. Zur Generierung einer neuen Migration `dotnet tool restore` und `dotnet ef migrations add <Name> --project src/Host/Persistence --startup-project src/Host/Migrator` verwenden. Anwenden nur über den CraftOS-Migrator mit eigenen Rechten.
+Der Migrator hält die Sperre auf genau einer offenen, nicht gepoolten PostgreSQL-Verbindung. Eine konkurrierende Instanz beendet sich mit Exitcode `2`; Fehler beenden sich mit `1`. Die Session-Sperre endet automatisch mit der Verbindung.[2] EF führt `__ef_migrations_history` getrennt in `craftos_host` und `tenancy`. Bei bestehenden P00-Stacks den Bootstrap erneut ausführen, dann den Migrator. Weder `EnsureCreated` noch Auto-Apply im Webprozess verwenden. Nach einem Teilfehler die Ursache klären und den Migrator erneut starten; bereits bestätigte Schritte bleiben erhalten. Keine Tabellen oder Journalstände manuell löschen.
+
+Neue Migrationen mit `dotnet tool restore` und `dotnet ef migrations add <Name> --context TenancyDbContext --project src/Modules/Tenancy/Infrastructure --startup-project src/Host/Migrator` generieren. Für den Host `HostDbContext` und `src/Host/Persistence` einsetzen. Nach dem Release-Build mit `dotnet ef migrations has-pending-model-changes --configuration Release --no-build` und denselben Kontext- und Projektparametern prüfen. Anwenden nur über den CraftOS-Migrator mit eigenen Rechten.
 
 ## Abnahme reproduzieren
 

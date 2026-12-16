@@ -24,6 +24,8 @@ P00-05 deckt frische transaktionale SQL-Anwendung, Rechte/RLS sowie einen absich
 
 P00-07 setzt den separaten [Host-Migrator](LOCAL-BACKEND.md) mit erstem EF-Modell, Journal und einer PostgreSQL-Sessionsperre um. Die [Abnahme](../testing/P00-07-ACCEPTANCE.md) deckt Initialisierung, Wiederholung, belegte Sperre und einen DDL-Fehler ohne falschen Journaleintrag ab. Noch kein Nachweis für Produkt-Upgrades, eine Mandantenmigration oder Restore.
 
+P01-01 ergänzt nach dem unveränderten Hostschritt `InitialTenancy` unter separater Owner-Rolle und eigenem Journal. Die Sperre gilt über beide Schritte, nicht aber eine Gesamttransaktion. Die [lokale Prüfung](../testing/P01-01-ACCEPTANCE.md) erzwingt einen DDL-Fehler im zweiten Schritt und prüft den Wiederanlauf. Kein Restore-, PITR- oder Mischbetriebsnachweis. [Befehle und Rollen](LOCAL-BACKEND.md).
+
 ## Quellen
 
 [1] PostgreSQL 18: [CREATE INDEX – Building Indexes Concurrently](https://www.postgresql.org/docs/18/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY).

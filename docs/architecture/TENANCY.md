@@ -2,6 +2,10 @@
 
 P00-04 · Zielarchitektur. P00-05 konkretisiert [Datenmodell und Constraints](DATA-MODEL.md) sowie [RLS-Rollen](../adr/0005-postgres-isolation.md). Die produktnahe Schutzprüfung mit echten Anwendungskontexten folgt in P01.
 
+## Umsetzungsstand P01-01
+
+Die [Mandanten-API](../api/TENANCY-V1.md) und die [Webansicht](../user/MANDANTEN.md) verwenden das erste Tenancy-Modul mit eigenem EF-Kontext. Der [Anwendungsnachweis](../testing/P01-01-ACCEPTANCE.md) betrifft Mandantenstamm und Mitgliedschaften mit synthetischer Identität. Die folgenden Grenzen sind das Zielbild; insbesondere Gesellschaftsrechte und phasenweite Abnahme sind offen. [Umgesetzte Prüfungen und Einschränkungen](../security/TENANT-ISOLATION.md).
+
 ## Zuordnung
 
 - Plattformbetrieb ist eine separate Zugriffsebene, kein allmächtiger Mandant. Betreiber-, Kundenportal- und Fachzugriff nutzen unterschiedliche Berechtigungsräume. Betreiberaktionen auf Kundendaten sind eng autorisiert, zweckgebunden und auditiert; kein Zugriff allein durch eine Betreiberrolle.

@@ -1,0 +1,35 @@
+using System.Text.Json.Serialization;
+using CraftOS.Tenancy.Contracts.V1;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace CraftOS.Api;
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record CreateTenant(Guid RequestId, string? Name);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record RenameTenant(long Revision, string? Name);
+
+public static class TenantEndpoints
+{
+    public static void MapTenantEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        var group = endpoints.MapGroup("/api/v1/tenants").WithTags("Tenancy").WithMetadata(new TenantAccess());
+        group.MapGet("", (ITenants tenants, CancellationToken ct) => tenants.List(ct));
+        group.MapPost("", async (CreateTenant body, ITenants tenants, CancellationToken ct) =>
+        {
+            var tenant = await tenants.Create(body.RequestId, body.Name, ct);
+            return TypedResults.Created($"/api/v1/tenants/{tenant.Id}", tenant);
+        });
+        group.MapGet("/{id:guid}", (Guid id, ITenants tenants, CancellationToken ct) => tenants.Read(id, ct));
+        group.MapPut("/{id:guid}", (Guid id, RenameTenant body, ITenants tenants, CancellationToken ct) =>
+            tenants.Rename(id, body.Revision, body.Name, ct));
+        group.MapPut("/{id:guid}/members/{userId:guid}", (Guid id, Guid userId, long revision, ITenants tenants, CancellationToken ct) =>
+            tenants.SetMember(id, revision, userId, true, ct));
+        group.MapDelete("/{id:guid}/members/{userId:guid}", (Guid id, Guid userId, long revision, ITenants tenants, CancellationToken ct) =>
+            tenants.SetMember(id, revision, userId, false, ct));
+    }
+}
+
+public sealed class TenantAccess;

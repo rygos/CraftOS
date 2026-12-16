@@ -15,3 +15,7 @@ Der Entwicklungsserver und `npm run preview` binden nur das Loopback. Leere `VIT
 Die Seite zeigt Produkt und API-Version ausschließlich, wenn die Antwort genau `CraftOS` und `v1` enthält. Weitere JSON-Felder, Fehlertexte und Weiterleitungsziele werden nicht angezeigt. Das ist ein Verbindungscheck, keine Anmeldung und keine Mandantenfreigabe. Vertrag: [System-API v1](../api/SYSTEM-V1.md).
 
 Die Statusansicht nutzt die eigenen HTML-Bausteine des [CraftOS-Designsystems](../architecture/DESIGN-SYSTEM.md). Die [P00-12-Designprüfungen](../testing/P00-12-ACCEPTANCE.md) laufen getrennt vom [P00-11-Browsertest](../testing/TEST-INFRASTRUCTURE.md) gegen den realen Host. Planungsbibliotheken sind in dieser Grundansicht nicht enthalten.
+
+## Mandantenverwaltung
+
+Für P01-01 zuerst die [lokalen Testkonten](LOCAL-BACKEND.md#lokale-testkonten) aktivieren. Dann `http://127.0.0.1:5173/mandanten` öffnen. Die Seite verwendet ausschließlich den eigenen Ursprung mit `/api/v1/tenants`, nicht `VITE_API_BASE`. Die Dateien `.craftos-dev/accounts/a` und `b` enthalten je einen privaten Testzugang. Nur im vorgesehenen lokalen Eingabefeld verwenden, nicht in Skriptargumente, Nachrichten, Tickets oder Screenshots übernehmen. [Anlage, Kontextwechsel und Entzug](../user/MANDANTEN.md).

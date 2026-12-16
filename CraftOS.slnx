@@ -13,6 +13,11 @@
   <Folder Name="/src/Host/Web/">
     <Project Path="src/Host/Web/CraftOS.Host.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Tenancy/">
+    <Project Path="src/Modules/Tenancy/Contracts/CraftOS.Tenancy.Contracts.csproj" />
+    <Project Path="src/Modules/Tenancy/Infrastructure/CraftOS.Tenancy.csproj" />
+  </Folder>
   <Folder Name="/tests/" />
   <Folder Name="/tests/unit/">
     <Project Path="tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj" />

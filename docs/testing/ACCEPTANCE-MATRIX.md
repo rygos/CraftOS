@@ -25,6 +25,12 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P00-17](P00-17-ACCEPTANCE.md) | Synthetische Daten, fünf Lastprofile und isolierte SQL-Messungen | Kein Nachweis von ERP-Latenzen auf Zielhardware. |
 | [P00-18](P00-18-ACCEPTANCE.md) | Gemeinsamer Nachweis der sieben Kriterien aus § 11/P00 | Technischer Phasenübergang, keine Freigabe für Produktion. |
 
+## P01 – Mandanten, Benutzer und Berechtigungen
+
+| Paket | Nachweis | Grenze |
+| --- | --- | --- |
+| [P01-01](P01-01-ACCEPTANCE.md) | Zwei unabhängige Mandanten, Zugehörigkeit, Kontextwechsel, Entzug und konkurrierende Änderungen | Lokal mit Testkonten. Keine Produktividentitäten oder vollständige P01-Abnahme. |
+
 ## Fortschreibung
 
 Für jedes weitere Paket den tatsächlichen Prüfstand, positive und negative Fälle, Ergebnis und offene Nachweise verlinken. Die [Feature-Zuordnung](../project/FEATURE-BACKLOG.md) führt Implementierungen und ausgeführte Nachweise je Anforderung. Die Abnahme einer Phase ersetzt keine Einzelprüfung in den Folgephasen. Für die Produktfreigabe gelten die [Kriterien für 1.0](../project/RELEASE-CRITERIA.md).

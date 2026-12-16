@@ -2,6 +2,8 @@
 
 Geltungsbereich: CraftOS bis P00-13 in `main`. Maßgeblich sind [§ 9 des Auftrags](../requirements/MASTER-PROMPT.md#L1543), [§ 10.3](../requirements/MASTER-PROMPT.md#L1693) und [P00-14](../project/BACKLOG.md#p00-14). Die [Zielarchitektur](../architecture/OVERVIEW.md), [Mandantenkonventionen](../architecture/TENANCY.md) und [Ereignisverträge](../architecture/EVENTS.md) sind Entwurfsgrundlagen, keine laufenden Sicherheitskontrollen. OWASP ASVS und für mobile Clients MASVS dienen als Prüfreferenzen, nicht als Konformitätsaussage.
 
+Nachtrag P01-01: Für die lokale Mandantenverwaltung gelten die [konkreten Grenzen des Testzugangs und der Datenbankisolation](TENANT-ISOLATION.md). Der historische Prüfstand dieses Modells bleibt unverändert.
+
 ## Schutzgüter und Akteure
 
 Zu schützen sind Firmen- und Mandantendaten, Kundendokumente, Personal- und Lohninformationen, Identitäten und Schlüssel, geschäftliche Integrität, Beweiswert von Auditdaten und Wiederanlauffähigkeit. Nutzer A und B, Portalnutzer, Betreiber, Hintergrunddienst, Deployment-Identität und externe Anbieter besitzen getrennte Rechte; weder ein Netzstandort noch eine vom Client gelieferte ID beweist Berechtigung. Betrachtet werden nicht angemeldete Akteure, berechtigte Nutzer mit zu engem Zugriff, kompromittierte Clients/Integrationen, Fehlkonfigurationen und Lieferkettenrisiken. OS-/DB-Superuser sind ein besonders zu kontrollierender Betriebszugriff, kein Gegner, den RLS allein isoliert.

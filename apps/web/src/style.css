@@ -137,6 +137,27 @@ body {
 .craft-action:not([aria-disabled]):hover { background: var(--craft-action-hover); }
 .craft-action[aria-disabled] { color: var(--craft-muted); border-color: var(--craft-border); cursor: default; }
 
+.craft-link { text-decoration: underline; text-underline-offset: 0.2em; }
+.tenancy { display: grid; gap: var(--craft-space-4); overflow-wrap: anywhere; }
+.tenancy .craft-intro { margin: 0; }
+.tenancy .craft-panel, .tenancy label { display: grid; min-width: 0; gap: var(--craft-space-2); }
+.tenancy .craft-panel { gap: var(--craft-space-4); align-content: start; }
+.tenancy form, .tenant-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--craft-space-3); }
+.tenancy label { flex: 1 1 16rem; font-weight: 600; }
+.tenancy input, .tenancy select {
+  width: 100%; min-width: 0; min-height: 2.75rem; background: var(--craft-surface);
+  border: 1px solid var(--craft-muted); border-radius: var(--craft-radius);
+  padding: var(--craft-space-2); font-weight: 400;
+}
+.tenancy .primary { background: var(--craft-brand); color: var(--craft-brand-ink); }
+.tenancy .primary:enabled:hover { color: var(--craft-brand); }
+.tenancy :disabled { cursor: wait; }
+.tenancy code { font-size: .875rem; overflow-wrap: anywhere; }
+.tenancy .tenant-row { justify-content: space-between; align-items: center; }
+.tenancy li { padding-block: var(--craft-space-3); border-top: 1px solid var(--craft-border); }
+.tenancy [role=alert] { color: var(--craft-danger-ink); }
+.tenancy [role=status] { color: var(--craft-brand); }
+
 @media (forced-colors: active) {
   .craft-badge { border: 1px solid currentColor; }
   :focus-visible, .craft-skip:focus { outline-color: Highlight; }

@@ -1,0 +1,27 @@
+namespace CraftOS.Tenancy.Contracts.V1;
+
+public sealed record AccountTenants(Guid UserId, Guid[] TenantIds);
+public sealed record TenantView(Guid Id, string Name, long Revision, bool CanManage, Guid[] Members);
+
+public enum Reason { Invalid, NotFound, Forbidden, Conflict }
+public sealed class TenantException(Reason reason) : Exception
+{
+    public Reason Reason { get; } = reason;
+}
+
+// Supplied by the host for the lifetime of one request, never bound from a DTO.
+public interface ITenantActor
+{
+    Guid UserId { get; }
+    bool CanCreate { get; }
+    bool IsKnownAccount(Guid id);
+}
+
+public interface ITenants
+{
+    Task<AccountTenants> List(CancellationToken ct);
+    Task<TenantView> Create(Guid requestId, string? name, CancellationToken ct);
+    Task<TenantView> Read(Guid id, CancellationToken ct);
+    Task<TenantView> Rename(Guid id, long revision, string? name, CancellationToken ct);
+    Task<TenantView> SetMember(Guid id, long revision, Guid userId, bool include, CancellationToken ct);
+}

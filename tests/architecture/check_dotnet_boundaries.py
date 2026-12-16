@@ -15,13 +15,17 @@ API = "src/Api/CraftOS.Api.csproj"
 PERSISTENCE = "src/Host/Persistence/CraftOS.Host.Persistence.csproj"
 MIGRATOR = "src/Host/Migrator/CraftOS.Host.Migrator.csproj"
 WEB = "src/Host/Web/CraftOS.Host.csproj"
+CONTRACTS = "src/Modules/Tenancy/Contracts/CraftOS.Tenancy.Contracts.csproj"
+TENANCY = "src/Modules/Tenancy/Infrastructure/CraftOS.Tenancy.csproj"
 
 # A new production project needs an explicit policy, not just a solution entry.
 PROJECT_EDGES = {
-    API: set(),
+    API: {CONTRACTS},
+    CONTRACTS: set(),
+    TENANCY: {CONTRACTS},
     PERSISTENCE: set(),
-    MIGRATOR: {PERSISTENCE},
-    WEB: {API, PERSISTENCE},
+    MIGRATOR: {PERSISTENCE, TENANCY},
+    WEB: {API, PERSISTENCE, CONTRACTS, TENANCY},
 }
 ASSEMBLY_NAMES = {project: Path(project).stem for project in PROJECT_EDGES}
 DATABASE_TYPES = {"DbContext", "Migration", "ModelSnapshot"}
@@ -90,11 +94,11 @@ def verify_assemblies(reports):
         craftos = {name.casefold() for name in references if name.casefold().split(".")[0] == "craftos"}
         expected = {ASSEMBLY_NAMES[dependency].casefold() for dependency in PROJECT_EDGES[project]}
         verify_edges(project, craftos, expected, "AssemblyRef")
-        if project == API:
+        if project in (API, CONTRACTS):
             verify_db_free(project, references, "AssemblyRef")
 
         types = read_names(project, report, "databaseTypes")
-        if project == PERSISTENCE:
+        if project in (PERSISTENCE, TENANCY):
             verify_edges(project, types, DATABASE_TYPES, "EF database types")
         elif types:
             raise BoundaryError(f"{project}: must not own EF database types: {', '.join(sorted(types))}")
@@ -168,7 +172,7 @@ def parse_evaluation(root, project, evaluation):
         path = path.resolve()
         references.add(path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path))
     packages = evaluated_items(items, project, "PackageReference", "Identity")
-    if project == API:
+    if project in (API, CONTRACTS):
         verify_db_free(project, packages, "PackageReference")
 
     value = properties.get("TargetPath")
@@ -209,7 +213,7 @@ def check(root, configuration):
 
     edges = sum(map(len, graph.values()))  # The verified internal AssemblyRef graph matches these edges.
     print(f".NET architecture OK ({configuration}): {len(graph)} projects, {edges} ProjectReference / AssemblyRef edges.")
-    print("EF ownership: Persistence (DbContext, Migration, ModelSnapshot); schema migration: Migrator only.")
+    print("EF ownership: Host.Persistence and Tenancy (DbContext, Migration, ModelSnapshot); schema migration: Migrator only.")
 
 
 def main():
