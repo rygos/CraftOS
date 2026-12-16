@@ -1,0 +1,184 @@
+{
+  "groups": [
+    {
+      "lines": [1347, 1348],
+      "ownerPackage": "P00-08",
+      "contributors": ["P00-12", "P01-05", "P19-02"],
+      "acceptance": "Die ERP-Oberfläche unterstützt die festgelegten Browser unter Windows, Linux und macOS ohne lokalen ERP-Client.",
+      "positiveTest": "Je Plattform in den freigegebenen Browsern anmelden, zwischen Modulen wechseln und einen festgelegten Fachvorgang abschließen.",
+      "negativeTest": "Nicht unterstützte Browser erhalten einen verständlichen Hinweis; ein geschützter Direktlink ohne Sitzung gibt keine Fachdaten aus.",
+      "security": "Serverseitige Zugriffskontrolle auf allen Browserpfaden; sensible Antworten nicht gemeinsam cachen.",
+      "documentation": "Supportmatrix, Browserkonfiguration und bekannte Einschränkungen veröffentlichen."
+    },
+    {
+      "lines": [1349],
+      "ownerPackage": "P06-17",
+      "contributors": ["P00-09", "P00-12", "P06-02", "P19-16"],
+      "acceptance": "Vorgesehene mobile ERP-Abläufe funktionieren auf unterstützten Smartphones und Tablets einschließlich touchgerechter Ansichten.",
+      "positiveTest": "Einen mobilen Auftragsablauf auf unterstützten Android- und iOS-Geräten in Smartphone- und Tabletgröße absolvieren.",
+      "negativeTest": "Ein unberechtigtes Profil sieht beim Profilwechsel auch auf der Tablet-Ansicht keine vorherigen Auftragsdaten.",
+      "security": "Geräte- und Benutzerkontext durchsetzen; temporäre Ansichten und lokale Daten zwischen Profilen trennen.",
+      "documentation": "Geräte-, Plattform- und Funktionsmatrix sowie Bedienhinweise für Mobilgeräte pflegen."
+    },
+    {
+      "lines": [1350, 1352],
+      "ownerPackage": "P00-06",
+      "contributors": ["P00-10", "P01-14", "P18-15", "P19-17"],
+      "acceptance": "Ein Betrieb kann CraftOS nach Anleitung mit der freigegebenen Docker-Installation selbst hosten, ohne Kubernetes oder externe Cloud zu benötigen.",
+      "positiveTest": "Auf sauberem Referenzhost mit unterstützter Docker Engine installieren, anmelden, Daten anlegen und Persistenz nach Neustart prüfen.",
+      "negativeTest": "Fehlendes Pflichtgeheimnis oder inkompatible Datenbankversion verhindert Betriebsbereitschaft mit verwertbarem Hinweis.",
+      "security": "Standardmäßig minimale Ports und Prozessrechte; Geheimnisse getrennt und persistente Daten geschützt halten.",
+      "documentation": "Docker-Voraussetzungen, Start, Netzgrenzen, Datensicherung und Betrieb ohne Cloud dokumentieren."
+    },
+    {
+      "lines": [1351],
+      "ownerPackage": "P18-07",
+      "contributors": ["P01-01", "P01-14", "P18-11", "P19-12"],
+      "acceptance": "Im SaaS-Betriebsprofil werden mehrere Kundenmandanten bereitgestellt und getrennt betrieben; der Betreiber kann ihren Betriebszustand verfolgen.",
+      "positiveTest": "Zwei SaaS-Testmandanten bereitstellen; je einen Fachvorgang durchführen und Betriebsstatus sowie Datenisolation prüfen.",
+      "negativeTest": "Fehlgeschlagene Bereitstellung meldet keinen aktiven Mandanten; fremde Kundendaten erscheinen weder im Kundenbereich noch ohne Einzelfreigabe im Betreiberbereich.",
+      "security": "Betreiber- und Kundenrechte trennen, privilegierte Vorgänge zweckgebunden begrenzen und protokollieren.",
+      "documentation": "SaaS-Betriebsmodell, Mandantenlebenszyklus und Verantwortlichkeiten beschreiben."
+    },
+    {
+      "lines": [1353],
+      "ownerPackage": "P00-10",
+      "contributors": ["P19-12", "P19-17"],
+      "acceptance": "Für Großinstallationen stellt ein versioniertes Helm-Chart CraftOS auf einer unterstützten Kubernetes-Version reproduzierbar bereit.",
+      "positiveTest": "Chart in einem Testcluster installieren und Dienste, Readiness, persistente Volumes und Konfigurationsvarianten prüfen.",
+      "negativeTest": "Fehlende Secrets oder inkompatible Einstellungen führen nicht zu einer betriebsbereiten Freigabe.",
+      "security": "Minimale Clusterrechte und Netzfreigaben; Secrets nicht in Chart-Standardwerten oder Logs ablegen.",
+      "documentation": "Chart-Versionen, Kubernetes-Voraussetzungen, Werte und Betriebsgrenzen dokumentieren."
+    },
+    {
+      "lines": [1354, 1355],
+      "ownerPackage": "P00-07",
+      "contributors": ["P00-05", "P00-10", "P01-14", "P19-14"],
+      "acceptance": "Updates können nach Betriebsprofil planmäßig automatisch oder kontrolliert ausgelöst werden; versionierte DB-Migrationen laufen geordnet und nachvollziehbar.",
+      "positiveTest": "Unterstützten Altstand mit Testdaten in automatischem und manuellem Modus aktualisieren; Version, Migrationsjournal, Daten und Fachsmoke prüfen.",
+      "negativeTest": "Nicht freigegebener Kandidat oder fehlgeschlagene Migration aktiviert keine inkompatible Runtime; Wiederanlauf oder Rückkehr bleibt nach Runbook möglich.",
+      "security": "Artefaktintegrität vor Installation prüfen; DDL nur mit separater Migratorrolle und gesichertem Wiederanlaufpfad.",
+      "documentation": "Update-Auslösung, Versionspfade, Migrationsreihenfolge und Wiederanlauf dokumentieren."
+    },
+    {
+      "lines": [1356],
+      "ownerPackage": "P00-10",
+      "contributors": ["P00-06", "P19-17"],
+      "acceptance": "DEV, QA, STAGING und PROD sind getrennte Betriebsprofile; derselbe geprüfte Kandidat kann über die vorgesehenen Freigaben befördert werden.",
+      "positiveTest": "Einen Kandidaten über alle vier isolierten Profile des Prüfaufbaus befördern und Artefaktidentität, Freigaben und eigene Konfiguration abgleichen.",
+      "negativeTest": "Fehlende Freigabe oder Verweis auf Daten einer fremden Umgebung verhindert die Beförderung bzw. den Start.",
+      "security": "Zugänge, Datenspeicher und Secrets je Umgebung trennen; keine echten Produktionsdaten in Testprofilen.",
+      "documentation": "Umgebungszwecke, Freigaben, Konfigurationsquellen und Rückkehrpfad beschreiben."
+    },
+    {
+      "lines": [1357],
+      "ownerPackage": "P00-13",
+      "contributors": ["P19-04", "P19-12"],
+      "acceptance": "Betrieb sieht Verfügbarkeit, Fehler, Latenz und Ressourcenverbrauch in den vorgesehenen Profilen; Logs, Metriken und Traces sind korrelierbar.",
+      "positiveTest": "Synthetische Betriebsstörung erzeugen; passende Signale und Korrelations-ID im autorisierten Monitoring finden.",
+      "negativeTest": "Abgewiesener Gastzugriff zeigt keine Betriebsdaten; ein synthetischer Geheimnismarker erscheint in keiner Telemetrieausgabe.",
+      "security": "Monitoring nicht öffentlich exponieren; Daten minimieren und Ziele, Zugriff und Aufbewahrung explizit freigeben.",
+      "documentation": "Signaldefinitionen, Dashboards, Alarmwege und Profile dokumentieren."
+    },
+    {
+      "lines": [1358],
+      "ownerPackage": "P00-07",
+      "contributors": ["P00-17", "P19-11", "P19-12"],
+      "acceptance": "Zusätzliche Instanzen erhöhen den Durchsatz im vereinbarten Lastprofil, ohne Datenkonsistenz oder Mandantentrennung zu verlieren.",
+      "positiveTest": "Identisches Referenzprofil mit einer und mit mehreren Instanzen messen; Durchsatz, Latenz und korrekte Ergebnisse vergleichen.",
+      "negativeTest": "Überlast bleibt begrenzt und sichtbar; parallele Verarbeitung erzeugt keine doppelten fachlichen Effekte oder fremden Ergebnisse.",
+      "security": "Mandantenkontext und Idempotenz auch über Instanzgrenzen erzwingen; Ressourcenverbrauch begrenzen.",
+      "documentation": "Referenzlast, Messergebnis, Engpässe und Skalierungsgrenzen festhalten."
+    },
+    {
+      "lines": [1359],
+      "ownerPackage": "P00-10",
+      "contributors": ["P00-13", "P19-12", "P19-13"],
+      "acceptance": "Großinstallationen halten beim Ausfall einer vorgesehenen Komponente die vereinbarten Verfügbarkeits- und Fehlergrenzen ein.",
+      "positiveTest": "Im Referenzprofil eine Instanz und den vorgesehenen Datenbank-Failover getrennt auslösen; Dienstkontinuität und erhaltene bestätigte Schreibvorgänge prüfen.",
+      "negativeTest": "Ohne sichere Schreibinstanz werden Schreibvorgänge abgewiesen, statt parallele widersprüchliche Zustände zu erzeugen.",
+      "security": "Failover darf Zugriffspolitiken und Identität nicht abschwächen; fehlerhafte Instanzen aus dem Verkehr nehmen.",
+      "documentation": "HA-Topologie, Ausfallszenarien, Zielwerte und Betriebsmaßnahmen dokumentieren."
+    },
+    {
+      "lines": [1360, 1361],
+      "ownerPackage": "P00-12",
+      "contributors": ["P00-08", "P00-09", "P01-04"],
+      "acceptance": "Dark- und Light-Mode sowie erlaubte persönliche Layout- oder Anzeigeeinstellungen bleiben pro Nutzer gespeichert.",
+      "positiveTest": "Modus und Layout ändern, erneut anmelden und beide Einstellungen wiederfinden; beide Modi auf Lesbarkeit prüfen.",
+      "negativeTest": "Zweites Konto übernimmt die Präferenzen nicht; ausgeblendete oder personalisierte Anzeige ändert keine Fachrechte.",
+      "security": "Präferenzen am Benutzerkontext speichern und nur erlaubte Layoutwerte anwenden.",
+      "documentation": "Einstellmöglichkeiten, Speicherung und Rücksetzen erläutern."
+    },
+    {
+      "lines": [1362],
+      "ownerPackage": "P02-11",
+      "contributors": ["P01-07", "P01-15"],
+      "acceptance": "Globale Suche findet freigegebene Inhalte über die angebundenen Module und zeigt nur autorisierte Treffer, Vorschauen und Trefferzahlen.",
+      "positiveTest": "Berechtigte Beispieldaten aus zwei Modulen über dieselbe Suchmaske finden und zum erlaubten Treffer navigieren.",
+      "negativeTest": "Rechte entziehen und erneut suchen; gesperrte Daten fehlen auch in Indexvorschlägen, Ausschnitten und Trefferzahlen.",
+      "security": "Mandanten-, Datensatz- und Feldrechte vor Ausgabe und Aggregation prüfen; Suchcache scopen.",
+      "documentation": "Durchsuchte Module, Filter, Berechtigungswirkung und Indexaktualisierung erläutern."
+    },
+    {
+      "lines": [1363, 1364],
+      "ownerPackage": "P00-12",
+      "contributors": ["P06-17", "P19-15"],
+      "acceptance": "Die freigegebenen Oberflächen erfüllen die festgelegten Barrierefreiheitskriterien; zentrale Vorgänge sind mit Tastatur und assistiver Technik nutzbar.",
+      "positiveTest": "Relevante Abläufe nur per Tastatur und exemplarisch mit Screenreader prüfen; Fokus, Namen, Fehlermeldungen, Kontrast und Zoom beurteilen.",
+      "negativeTest": "Tastaturfalle, unbenannte Aktion oder fehlerhafter Fokus lässt die zugehörige Abnahme fehlschlagen.",
+      "security": "Assistive Ausgaben dürfen keine verborgenen bzw. nicht freigegebenen Inhalte offenlegen.",
+      "documentation": "Tastaturbefehle, Prüfkriterien, bekannte Einschränkungen und Meldeweg dokumentieren."
+    },
+    {
+      "lines": [1365],
+      "ownerPackage": "P00-12",
+      "contributors": ["P00-08", "P00-09", "P19-18"],
+      "acceptance": "Die Oberfläche unterstützt mehrere freigegebene Sprachen und stellt Texte, Datum und Zahlen passend zur gewählten Locale dar.",
+      "positiveTest": "Dieselben Ansichten und Validierungsmeldungen in zwei freigegebenen Sprachen prüfen; Locale nach erneutem Anmelden beibehalten.",
+      "negativeTest": "Nicht unterstützte Sprache nutzt die dokumentierte Standardsprache; fehlende Pflichtübersetzung verhindert die entsprechende Sprachfreigabe.",
+      "security": "Lokalisierte Platzhalter sicher rendern; Locale ändert keine Rechte oder steuerlichen Berechnungsregeln.",
+      "documentation": "Unterstützte Sprachen, Fallbacks und Übersetzungspflege dokumentieren."
+    },
+    {
+      "lines": [1366],
+      "ownerPackage": "P00-12",
+      "contributors": ["P19-17", "P19-18"],
+      "acceptance": "Versionspassende kontextbezogene Hilfe und Benutzerdokumentation sind aus den freigegebenen Oberflächen erreichbar.",
+      "positiveTest": "Hilfe aus Einrichtungsassistent und Fachansicht öffnen und Beispielablauf mit derselben Produktversion nachvollziehen.",
+      "negativeTest": "Fehlende Hilfeseite erzeugt einen verständlichen Rückweg; Hilfe zeigt keine mandantenspezifischen Inhalte ohne Rechte.",
+      "security": "Beispiele verwenden synthetische Daten; Hilfelinks enthalten keine Sitzung, Geheimnisse oder Kundeninhalte.",
+      "documentation": "Benutzerhandbuch, Hilfethemen, Versionszuordnung und Pflegeprozess veröffentlichen."
+    },
+    {
+      "lines": [1367],
+      "ownerPackage": "P01-12",
+      "contributors": ["P01-01", "P01-02", "P01-11"],
+      "acceptance": "Einrichtungsassistent führt Berechtigte von einem leeren Mandanten bis zur gültigen Grundkonfiguration einschließlich Gesellschaft.",
+      "positiveTest": "Mehrstufige Einrichtung unterbrechen, fortsetzen und mit korrekt gespeicherter Gesellschaft und Grundkonfiguration abschließen.",
+      "negativeTest": "Fehlende Pflichtangabe verhindert Abschluss; fremdes Konto kann einen begonnenen Ablauf nicht fortsetzen.",
+      "security": "Einrichtungsschritte an autorisierten Kontext binden und wiederholte Übermittlung ohne Doppelanlage abwickeln.",
+      "documentation": "Schritte, Pflichtangaben, Fortsetzung und Fehlerbehandlung erläutern."
+    },
+    {
+      "lines": [1368],
+      "ownerPackage": "P00-17",
+      "contributors": ["P01-01", "P01-12"],
+      "acceptance": "Ein gekennzeichneter, getrennt bereitstellbarer Demo-Mandant enthält synthetische Referenzdaten und lässt sich gezielt zurücksetzen.",
+      "positiveTest": "Demo bereitstellen, Beispielvorgang abschließen und nur die Demo auf den Ausgangsbestand zurücksetzen.",
+      "negativeTest": "Demo-Initialisierung oder Rücksetzen mit produktivem Mandantenkontext wird abgewiesen; Echtdaten bleiben unverändert.",
+      "security": "Ausschließlich synthetische Daten; externe Nebenwirkungen der Demo sperren und Reset-Rolle beschränken.",
+      "documentation": "Demo-Inhalt, Zugang, Reset und Abgrenzung zum Produktivbetrieb beschreiben."
+    },
+    {
+      "lines": [1369],
+      "ownerPackage": "P00-11",
+      "contributors": ["P00-10", "P01-15", "P19-02"],
+      "acceptance": "Automatisierte Unit-, Integrations-, Browser- und Sicherheitsregressionen laufen reproduzierbar und liefern auswertbare Berichte.",
+      "positiveTest": "Freigegebene Prüfsuite am festgelegten Kandidaten in isolierter Umgebung ausführen und Bericht auf ausgeführte Pflichtfälle prüfen.",
+      "negativeTest": "Ein gezielt fehlschlagender oder fehlender Pflichtfall verhindert einen grünen Gesamtstatus.",
+      "security": "Teststapel isolieren und nur synthetische Daten und kurzlebige Testzugänge verwenden.",
+      "documentation": "Startbefehle, Pflichtsuiten, Fixtures, Auswertung und Grenzen der Testabdeckung pflegen."
+    }
+  ]
+}

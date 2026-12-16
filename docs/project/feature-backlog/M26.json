@@ -1,0 +1,256 @@
+{
+  "groups": [
+    {
+      "lines": [
+        1092
+      ],
+      "ownerPackage": "P14-08",
+      "contributors": [
+        "P01-05",
+        "P02-01"
+      ],
+      "acceptance": "Kunden melden sich mit eigenem Konto an und sehen nur die ihnen zugeordneten freigegebenen Inhalte.",
+      "positiveTest": "Zwei Kundenkonten anmelden und je nur die eigene Übersicht abrufen.",
+      "negativeTest": "Gesperrtes Konto kann weder eine neue noch eine bestehende Sitzung nutzen.",
+      "security": "Portal-Anmeldung und Kundenbindung serverseitig gegen Mandant und Konto prüfen.",
+      "documentation": "Einladung, Anmeldung und Kontosperre beschreiben."
+    },
+    {
+      "lines": [
+        1093
+      ],
+      "ownerPackage": "P14-10",
+      "contributors": [
+        "P03-03",
+        "P03-04"
+      ],
+      "acceptance": "Kunden sehen ein freigegebenes Angebot und nehmen genau dessen Version digital an; die Annahme erscheint im Vertrieb.",
+      "positiveTest": "Angebot öffnen, aktuelle Version bestätigen und Annahme im Angebotsverlauf sehen.",
+      "negativeTest": "Zurückgezogene Version bleibt unverändert und ist nicht annehmbar.",
+      "security": "Berechtigung, Version und Status bei Annahme erneut prüfen; Entscheidung protokollieren.",
+      "documentation": "Sichtbarkeit, Version und Nachweis der Annahme erläutern."
+    },
+    {
+      "lines": [
+        1094
+      ],
+      "ownerPackage": "P14-12",
+      "contributors": [
+        "P03-06",
+        "P03-07"
+      ],
+      "acceptance": "Das Portal zeigt den veröffentlichten Stand und die freigegebenen Meilensteine eigener Projekte.",
+      "positiveTest": "Einen Meilenstein intern freigeben und im Portal mit aktualisiertem Status sehen.",
+      "negativeTest": "Ein interner Meilenstein erscheint weder in der Zeitleiste noch im Fortschrittsdetail.",
+      "security": "Nur explizit freigegebene Projektdaten in die Portalansicht übernehmen.",
+      "documentation": "Fortschrittslogik und Veröffentlichungsregeln erläutern."
+    },
+    {
+      "lines": [
+        1095
+      ],
+      "ownerPackage": "P14-09",
+      "contributors": [
+        "P03-09",
+        "P02-08"
+      ],
+      "acceptance": "Kunden können freigegebene eigene Rechnungen als PDF herunterladen.",
+      "positiveTest": "Freigegebene Rechnung öffnen und PDF mit passender Rechnungsnummer laden.",
+      "negativeTest": "Direktabruf einer fremden oder nicht freigegebenen Rechnung liefert weder PDF noch Metadaten.",
+      "security": "Downloadrecht bei jedem Abruf prüfen; keine öffentlich abrufbaren Rechnungsdateien.",
+      "documentation": "Rechnungsfreigabe und Download erklären."
+    },
+    {
+      "lines": [
+        1096
+      ],
+      "ownerPackage": "P14-16",
+      "contributors": [
+        "P03-14",
+        "P07-07"
+      ],
+      "acceptance": "Kunden sehen offene Beträge und den aktuellen Status eigener Rechnungen.",
+      "positiveTest": "Teilzahlung zuordnen und den verbleibenden Betrag im Portal prüfen.",
+      "negativeTest": "Eine vollständig ausgeglichene Rechnung darf nicht als offen erscheinen.",
+      "security": "Nur freigegebene Zahlungsinformationen des Rechnungskontos projizieren.",
+      "documentation": "Datenquelle, Restbetrag und Aktualisierungszeitpunkt beschreiben."
+    },
+    {
+      "lines": [
+        1097
+      ],
+      "ownerPackage": "P14-11",
+      "contributors": [
+        "P05-02",
+        "P05-04"
+      ],
+      "acceptance": "Kunden können angezeigte freie Termine online verbindlich buchen und erhalten eine Bestätigung.",
+      "positiveTest": "Freien Termin wählen und dieselbe Buchung im Portal und im Betriebskalender finden.",
+      "negativeTest": "Eine zeitgleiche zweite Buchung desselben Platzes wird abgewiesen.",
+      "security": "Verfügbarkeit und Objektbezug serverseitig prüfen; keine internen Kalenderdetails offenlegen.",
+      "documentation": "Buchungsregeln, Bestätigung und Konflikte erklären."
+    },
+    {
+      "lines": [
+        1098
+      ],
+      "ownerPackage": "P14-13",
+      "contributors": [
+        "P11-09"
+      ],
+      "acceptance": "Eine Störungsmeldung zu einem erlaubten Objekt erzeugt ein zugeordnetes Ticket mit Referenz im Portal.",
+      "positiveTest": "Störung melden und dieselbe Referenz im Ticketsystem und im Portal sehen.",
+      "negativeTest": "Meldung zu einem nicht zugeordneten Objekt erzeugt kein Ticket.",
+      "security": "Meldungsrecht und Objektzuordnung serverseitig prüfen.",
+      "documentation": "Meldeformular und Ticketzuordnung erklären."
+    },
+    {
+      "lines": [
+        1099
+      ],
+      "ownerPackage": "P14-13",
+      "contributors": [
+        "P02-08"
+      ],
+      "acceptance": "Kunden können Dateien und Fotos hochladen und nach Sicherheitsprüfung der eigenen Störungsmeldung zuordnen.",
+      "positiveTest": "Ein zulässiges PDF und Foto hochladen und beide im zugeordneten Ticket sehen.",
+      "negativeTest": "Abgewiesener Anhang und Upload für fremdes Ticket bleiben unveröffentlicht.",
+      "security": "Typ, Größe, Schadsoftware und Zugriffsrechte prüfen; Inhalte bis zur Freigabe isolieren.",
+      "documentation": "Unterstützte Formate, Grenzen und Prüfstatus erläutern."
+    },
+    {
+      "lines": [
+        1100
+      ],
+      "ownerPackage": "P14-10",
+      "contributors": [
+        "P03-08"
+      ],
+      "acceptance": "Kunden können eine konkret ausgewiesene Zusatzarbeit digital freigeben; der freigegebene Nachtrag ist im Projekt nachvollziehbar.",
+      "positiveTest": "Nachtragsumfang und Preis prüfen, bestätigen und die identische Fassung im Projekt sehen.",
+      "negativeTest": "Ein inzwischen geänderter Nachtrag kann über die alte Ansicht nicht freigegeben werden.",
+      "security": "Rechte, Version und Kostenbezug bei Bestätigung prüfen; Vorgang auditieren.",
+      "documentation": "Nachtragsansicht, Bestätigung und Änderungsfall beschreiben."
+    },
+    {
+      "lines": [
+        1101,
+        1102
+      ],
+      "ownerPackage": "P14-14",
+      "contributors": [
+        "P11-01",
+        "P11-08",
+        "P02-08"
+      ],
+      "acceptance": "Kunden sehen ihre freigegebenen Anlagen und können zugeordnete Bedienungsanleitungen und Wartungsprotokolle öffnen.",
+      "positiveTest": "Bei einer Anlage beide freigegebenen Dokumentarten öffnen und Anlagenbezug prüfen.",
+      "negativeTest": "Fremde Anlage und internes Protokoll erscheinen weder in der Übersicht noch beim Direktabruf.",
+      "security": "Anlagenrecht und Dokumentfreigabe für Ansicht und Download getrennt prüfen.",
+      "documentation": "Anlagenübersicht und Freigabe der Dokumentarten erklären."
+    },
+    {
+      "lines": [
+        1103
+      ],
+      "ownerPackage": "P14-14",
+      "contributors": [
+        "P11-05"
+      ],
+      "acceptance": "Kunden können die ausgewiesenen Konditionen eines Wartungsvertrags bestätigen und den Abschluss im Portal sehen.",
+      "positiveTest": "Freigegebenes Vertragsangebot bestätigen und Vertragsfassung mit Abschlussreferenz in der Wartungsverwaltung finden.",
+      "negativeTest": "Abgelaufenes Vertragsangebot erzeugt keinen Wartungsvertrag.",
+      "security": "Vertragsversion, Konto und Annahmezeitpunkt nachvollziehbar halten.",
+      "documentation": "Vertragsangebot, Bestätigung und Abschlussstatus beschreiben."
+    },
+    {
+      "lines": [
+        1104
+      ],
+      "ownerPackage": "P14-15",
+      "contributors": [
+        "P10-15",
+        "P10-18"
+      ],
+      "acceptance": "Kunden öffnen eine freigegebene Badplanungsansicht und entscheiden über genau die angezeigte Revision.",
+      "positiveTest": "Veröffentlichte Revision ansehen, freigeben und den Entscheid an derselben Revision sehen.",
+      "negativeTest": "Ersetzte Revision kann nicht als aktuelle Planung freigegeben werden.",
+      "security": "Externe Ansicht von interner Planung trennen; Revision und Freigaberecht serverseitig prüfen.",
+      "documentation": "Veröffentlichung, Revisionswechsel und Freigabestatus erklären."
+    },
+    {
+      "lines": [
+        1105
+      ],
+      "ownerPackage": "P14-02",
+      "contributors": [
+        "P14-08"
+      ],
+      "acceptance": "Kunden und Betrieb tauschen Nachrichten in einem dem eigenen Vorgang zugeordneten Verlauf aus.",
+      "positiveTest": "Portalnachricht senden, im zugeordneten betrieblichen Vorgang beantworten und Antwort im Portal abrufen.",
+      "negativeTest": "Interne Notiz und fremder Nachrichtenverlauf bleiben im Portal verborgen.",
+      "security": "Teilnehmerkreis und Vorgangsrechte bei Versand und Abruf prüfen.",
+      "documentation": "Portalverlauf, Benachrichtigungen und interne Notizen abgrenzen."
+    },
+    {
+      "lines": [
+        1106
+      ],
+      "ownerPackage": "P02-04",
+      "contributors": [
+        "P14-08"
+      ],
+      "acceptance": "Kunden können Zufriedenheit zu einem eigenen Vorgang im Portal bewerten; die Rückmeldung ist im CRM zugeordnet auswertbar.",
+      "positiveTest": "Bewertung abgeben und beim passenden Kunden und Vorgang auswerten.",
+      "negativeTest": "Bewertung für fremden Vorgang oder außerhalb der Skala wird nicht gespeichert.",
+      "security": "Zugriff auf personenbezogenes Feedback beschränken; nicht automatisch veröffentlichen.",
+      "documentation": "Bewertungsskala, Sichtbarkeit und Auswertung erläutern."
+    },
+    {
+      "lines": [
+        1107
+      ],
+      "ownerPackage": "P14-16",
+      "contributors": [
+        "P03-14",
+        "P07-09"
+      ],
+      "acceptance": "Kunden können eine offene Rechnung online bezahlen; erst der bestätigte Zahlungseingang aktualisiert den offenen Betrag.",
+      "positiveTest": "Mit Testadapter zahlen und genau eine Zuordnung zur erwarteten Rechnung sehen.",
+      "negativeTest": "Abbruch oder unbestätigter Rücklauf setzt die Rechnung nicht auf bezahlt; doppelte Bestätigung bucht nicht doppelt.",
+      "security": "Bestätigung des Zahlungsdienstes, Betrag, Währung und Referenz serverseitig prüfen; keine Kartenrohdaten speichern.",
+      "documentation": "Zahlungsstatus, Abbruch und Abgleich beschreiben."
+    },
+    {
+      "lines": [
+        1108
+      ],
+      "ownerPackage": "P14-17",
+      "contributors": [
+        "P14-08",
+        "P02-03"
+      ],
+      "acceptance": "Hausverwaltungen nutzen eigene Zugänge mit Sicht auf ausschließlich die ihnen zugeordneten Objekte.",
+      "positiveTest": "Verwaltung mit zwei zugeordneten Objekten anmelden und beide von einem unzugeordneten dritten abgrenzen.",
+      "negativeTest": "Nach Entzug der Objektzuordnung scheitert auch der Direktabruf aus bestehender Sitzung.",
+      "security": "Verwaltungs- und Kundenrollen getrennt auswerten; aktuelle Zuordnung je Anforderung prüfen.",
+      "documentation": "Verwaltungsrollen, Objektzuordnung und Rechteentzug erklären."
+    },
+    {
+      "lines": [
+        1110
+      ],
+      "ownerPackage": "P14-18",
+      "contributors": [
+        "P01-07",
+        "P14-09",
+        "P14-12"
+      ],
+      "acceptance": "Portalansichten und Kunden-API enthalten keine internen Kalkulationen, Einkaufspreise, Personalinformationen oder vertraulichen Projektnotizen.",
+      "positiveTest": "Ein Projekt mit freigegebenem Status und allen vier internen Datenarten anlegen; das Portal zeigt den Status.",
+      "negativeTest": "Die vier Datenarten fehlen in API-Antworten, Suchen und Downloads auch bei direkten Abrufen.",
+      "security": "Zulässige Felder serverseitig als eigene Portalprojektionen definieren; keine internen DTOs veröffentlichen.",
+      "documentation": "Feldfreigabeliste und Prüfumfang für Portaloberflächen dokumentieren."
+    }
+  ]
+}

@@ -114,7 +114,7 @@ def make_matrix(modules, phase_ids, packages):
                "`REQ-Mnn-L<Zeile>` ist eine lokale Referenz auf die eingefrorene Quellzeile, keine historische Feature-ID.",
                "Strukturüberschriften, leere Zeilen und reine Listeneinleitungen sind keine eigenen Anforderungen.",
                "Die Backlog-Verknüpfung gilt hier auf Modulebene (Kandidatenbereich, kein Nachweis einer 1:1-Zuordnung).",
-               "Konkrete Paket-Zuordnungen pro Feature, Implementierung, Abnahmen und Alt-IDs ergänzt P00-16; Stand siehe [Blocker](BLOCKERS.md)."]
+               "[Feature-Backlog](FEATURE-BACKLOG.md): konkrete Pakete, Prüffälle und Nachweise je Anforderung. Original-IDs: [BL-001](BLOCKERS.md)."]
     count = 0
     for module in modules:
         scopes = []
@@ -122,7 +122,8 @@ def make_matrix(modules, phase_ids, packages):
             first, last = packages[phase][0], packages[phase][-1]
             scopes.append(f"[**{phase}**](BACKLOG.md#{phase.lower()}) "
                           f"([{first.id}](BACKLOG.md#{first.id.lower()})–[{last.id}](BACKLOG.md#{last.id.lower()}))")
-        methods.extend(["", f"## {module.id} – {module.title}", "", f"Quelle: {reference(module)}. Backlog: {', '.join(scopes)}.", "",
+        methods.extend(["", f"## {module.id} – {module.title}", "", f"Quelle: {reference(module)}. Backlog: {', '.join(scopes)}.",
+                        f"[Paketzuordnung und Prüffälle](feature-backlog/{module.id}.json)", "",
                         "| Anforderungsreferenz | Anforderung laut Quelle |", "| --- | --- |"])
         for number, text in requirements(module):
             count += 1
@@ -134,7 +135,7 @@ def make_matrix(modules, phase_ids, packages):
 def make_backlog(phases, packages, phase_order, p00_order, config):
     out = ["# Backlog P00–P19", "", "Automatisch aus § 11 der [Anforderungsbaseline](../requirements/MASTER-PROMPT.md) erzeugt.",
            "Explizite Abhängigkeiten für P00 auf Paketebene und im Gesamtprogramm auf Phasenebene (Abnahme der Vorgängerphase).",
-           "Andere Paketabhängigkeiten und Feature-Zuordnungen werden in P00-16 konkretisiert.",
+           "[Feature-Backlog](FEATURE-BACKLOG.md): federführende und mitwirkende Pakete je Anforderung. Mitwirkung ist keine Vorgängerbeziehung.",
            "Abnahmen gemäß Auftrag, keine Umsetzungsnachweise. Tatsächlicher Stand: [Statusübersicht](CURRENT-STATUS.md)."]
     for pid in phase_order:
         phase = phases[pid]
@@ -155,7 +156,7 @@ def make_backlog(phases, packages, phase_order, p00_order, config):
     return "\n".join(out) + "\n"
 
 
-def outputs(root):
+def load_baseline(root):
     raw = (root / SOURCE).read_bytes()
     if hashlib.sha256(raw).hexdigest() != SOURCE_HASH:
         raise ValueError(f"SHA-256 der eingefrorenen Quelle stimmt nicht: {SOURCE}")
@@ -188,6 +189,11 @@ def outputs(root):
                         object_pairs_hook=unique_json_object)
     phase_order = order_dependencies(config["phases"], [p.id for p in phases])
     p00_order = order_dependencies(config["p00_packages"], [pkg.id for pkg in packages["P00"]])
+    return modules, phases, packages, phase_ids, config, phase_order, p00_order
+
+
+def outputs(root):
+    modules, phases, packages, phase_ids, config, phase_order, p00_order = load_baseline(root)
     matrix, count = make_matrix(modules, phase_ids, packages)
     backlog = make_backlog({p.id: p for p in phases}, packages, phase_order, p00_order, config)
     report = (f"{len(modules)} Module, {count} Anforderungszeilen, {len(phases)} Phasen, "

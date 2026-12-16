@@ -1,0 +1,124 @@
+{
+  "groups": [
+    {
+      "lines": [1274],
+      "ownerPackage": "P01-01",
+      "contributors": ["P01-06", "P01-15"],
+      "acceptance": "Zwei Betriebe verwalten ihre Mandantenstämme und Mitgliedschaften unabhängig; der aktive Mandant wird serverseitig aus der gültigen Zugehörigkeit bestimmt.",
+      "positiveTest": "In A und B gleichnamige Stammsätze anlegen und je Mandant getrennt lesen und ändern.",
+      "negativeTest": "Ein Konto aus A wählt B ohne Mitgliedschaft; kein Zugriff und keine Änderung in B.",
+      "security": "Mandantenauswahl nie als Autorisierung behandeln; unbekannten oder fehlenden Kontext sperren.",
+      "documentation": "Mandantenanlage, Mitgliedschaft und Kontextwechsel beschreiben."
+    },
+    {
+      "lines": [1275, 1281],
+      "ownerPackage": "P01-02",
+      "contributors": ["P01-06"],
+      "acceptance": "Eine Unternehmensgruppe lässt sich verwalten; ihr können mehrere rechtlich eigenständige Gesellschaften desselben Mandanten zugeordnet werden.",
+      "positiveTest": "Gruppe anlegen, zwei Gesellschaften mit eigenen Rechtsdaten zuordnen und eine Zuordnung lösen; beide Gesellschaften bleiben erhalten.",
+      "negativeTest": "Gesellschaft aus fremdem Mandanten zur Gruppe hinzufügen; Zuordnung bleibt unverändert.",
+      "security": "Gruppenmitgliedschaft verleiht keine Leserechte auf Gesellschaften; Änderungen auditieren.",
+      "documentation": "Lebenszyklus von Gruppe, Zuordnung und Gesellschaft samt Rechtsdaten erläutern."
+    },
+    {
+      "lines": [1276],
+      "ownerPackage": "P01-03",
+      "contributors": ["P01-02"],
+      "acceptance": "Niederlassungen gehören zu einer Gesellschaft; Abteilungen und Teams lassen sich in der Organisationsstruktur anlegen und anzeigen.",
+      "positiveTest": "Zwei Niederlassungen mit eigenen Abteilungen und Teams anlegen und ihre Zuordnung anzeigen.",
+      "negativeTest": "Ein Team mit einer im gewählten Kontext unzulässigen Abteilung speichern; keine Änderung.",
+      "security": "Schreibrechte und Gültigkeit der Organisationsreferenzen im Mandanten- und Gesellschaftskontext prüfen.",
+      "documentation": "Organisationsebenen, Zuständigkeiten und zulässige Zuordnungen erläutern."
+    },
+    {
+      "lines": [1277],
+      "ownerPackage": "P04-04",
+      "contributors": ["P01-02", "P04-05"],
+      "acceptance": "Lager sind Niederlassungen zugeordnet und führen getrennte Bestände.",
+      "positiveTest": "Denselben Artikel in zwei Niederlassungslagern buchen und beide getrennten Bestände prüfen.",
+      "negativeTest": "Bestandsbuchung auf ein im Kontext unzulässiges Lager wird ohne Bestandsänderung abgewiesen.",
+      "security": "Mandant, Gesellschaft und Lagerberechtigung an der Buchung prüfen.",
+      "documentation": "Lagerzuordnung, Bestandsansicht und zulässige Umlagerungen beschreiben."
+    },
+    {
+      "lines": [1278],
+      "ownerPackage": "P01-11",
+      "contributors": ["P02-10", "P03-09"],
+      "acceptance": "Gesellschaften konfigurieren eigene Nummernkreise und Briefköpfe; Belege verwenden jeweils die hinterlegte Kombination.",
+      "positiveTest": "Zwei Gesellschaften mit verschiedenen Präfixen und Briefköpfen konfigurieren und je einen korrekten Beleg erzeugen.",
+      "negativeTest": "Fremden Briefkopf zuweisen oder eine schon vergebene Nummer im selben Kreis verwenden; kein Beleg mit falscher Zuordnung entsteht.",
+      "security": "Konfigurationsänderungen autorisieren und auditieren; neue Nummern atomar vergeben.",
+      "documentation": "Geltungsbereiche, Wechselregeln und Belegbeispiele dokumentieren."
+    },
+    {
+      "lines": [1279],
+      "ownerPackage": "P07-01",
+      "contributors": ["P01-02", "P07-03", "P07-04"],
+      "acceptance": "Gesellschaften desselben Mandanten führen getrennte Bücher, Journale und Perioden.",
+      "positiveTest": "In zwei Gesellschaften buchen, eine Periode nur in A schließen und getrennte Journale und Salden prüfen.",
+      "negativeTest": "Buchung mit Konto oder Periode der anderen Gesellschaft wird ohne Journaleintrag abgewiesen.",
+      "security": "Gesellschaftsbindung beim Schreiben und Lesen erzwingen; keine globale Buchungsrolle.",
+      "documentation": "Bücherzuordnung, Periodenführung und Abgrenzung zu Gruppenauswertungen erläutern."
+    },
+    {
+      "lines": [1280],
+      "ownerPackage": "P15-13",
+      "contributors": ["P01-07", "P07-15", "P15-01"],
+      "acceptance": "Berichte werten eine explizit gewählte Menge berechtigter Gesellschaften eines Mandanten einzeln und gemeinsam aus.",
+      "positiveTest": "Zwei berechtigte Gesellschaften auswählen und Einzel- und Gruppensummen mit den Quelldaten abgleichen.",
+      "negativeTest": "Eine unberechtigte Gesellschaft über die Berichtsauswahl anfordern; weder Werte noch Trefferzahlen gelangen in Vorschau oder Export.",
+      "security": "Gesellschafts- und Feldrechte vor Aggregation und Ausgabe prüfen.",
+      "documentation": "Gesellschaftsauswahl, Aggregationsregeln und Berechtigungsgrenzen beschreiben."
+    },
+    {
+      "lines": [1282, 1283],
+      "ownerPackage": "P01-11",
+      "contributors": ["P01-06", "P01-10", "P18-08"],
+      "acceptance": "Berechtigte pflegen Unternehmenskonfiguration und schalten lizenzierte Module je vorgesehenem Geltungsbereich ein oder aus; Deaktivierung erhält Daten.",
+      "positiveTest": "Konfiguration in A ändern, ein Modul aus- und wieder einschalten; B bleibt unverändert und die vorhandenen Moduldaten sind wieder verfügbar.",
+      "negativeTest": "Ein deaktiviertes Modul direkt aufrufen oder ein nicht lizenziertes Modul aktivieren; beides wird serverseitig gesperrt.",
+      "security": "Aktivierung, Lizenz und Fachrechte getrennt prüfen; Änderungen auditieren.",
+      "documentation": "Konfigurationsbereiche, Aktivierung und Verhalten bei Deaktivierung erklären."
+    },
+    {
+      "lines": [1284],
+      "ownerPackage": "P05-04",
+      "contributors": ["P01-02", "P01-07", "P05-03"],
+      "acceptance": "Disposition plant berechtigte Ressourcen mehrerer Gesellschaften eines Mandanten und erkennt gesellschaftsübergreifende Belegungskonflikte.",
+      "positiveTest": "Eine freigegebene Ressource aus B für einen Einsatz in A einplanen; Auslastung und Zuordnung prüfen.",
+      "negativeTest": "Zeitgleiche Doppelbelegung oder Zuordnung einer nicht freigegebenen Ressource wird ohne neue Reservierung verhindert.",
+      "security": "Gesellschaftsfreigabe beim Anzeigen und Buchen prüfen; keine fremden Personaldaten in Konfliktmeldungen.",
+      "documentation": "Ressourcenfreigabe, Gesellschaftsauswahl und Konfliktregeln dokumentieren."
+    },
+    {
+      "lines": [1285],
+      "ownerPackage": "P07-01",
+      "contributors": ["P01-11", "P03-09", "P07-03"],
+      "acceptance": "Belege und Buchungen unterstützen mehrere Währungen und bewahren Originalbetrag, Währung und nachvollziehbare Umrechnung in die Gesellschaftswährung.",
+      "positiveTest": "EUR- und Fremdwährungsbeleg buchen; Originalbetrag und umgerechneten Betrag mit Referenzkurs und Rundung vergleichen.",
+      "negativeTest": "Unbekannte Währung oder fehlender erforderlicher Kurs verhindert die Buchung ohne stillen Ersatzwert.",
+      "security": "Kursänderung und manuelle Abweichung beschränken und auditieren; historische Berechnungsbasis erhalten.",
+      "documentation": "Währungswahl, Kursquelle, Stichtag und Rundung erläutern."
+    },
+    {
+      "lines": [1286],
+      "ownerPackage": "P01-11",
+      "contributors": ["P00-15", "P03-11", "P07-12"],
+      "acceptance": "Gesellschaften verwenden versionierte Länderprofile für Steuer- und Rechtsregeln; weitere Profile sind erweiterbar, ohne bestehende Belege zu verändern.",
+      "positiveTest": "DE-Profil und ein synthetisches zusätzliches Profil mit anderem Regelwerk laden; Geschäftsvorfälle folgen dem gewählten Profil und Gültigkeitsdatum.",
+      "negativeTest": "Unbekanntes Land oder ungültige Regelversion sperrt betroffene Vorgänge ohne stillen Rückfall auf deutsche Regeln.",
+      "security": "Rechts- und Steuerprofile nur berechtigt und nachvollziehbar veröffentlichen; keine beliebige Codeausführung.",
+      "documentation": "Profilvertrag, Gültigkeit, Erweiterung und fachliche Freigabe je Land beschreiben."
+    },
+    {
+      "lines": [1288],
+      "ownerPackage": "P01-11",
+      "contributors": ["P00-15", "P19-07", "P19-08", "P19-09", "P19-10", "P19-21"],
+      "acceptance": "Deutschland ist die erste vollständig fachlich freigegebene Rechtsordnung; alle für den freigegebenen Funktionsumfang einschlägigen deutschen Prüfungen und nötigen externen Nachweise liegen vor.",
+      "positiveTest": "Deutsche Referenzfälle je anwendbarem Fachbereich gegen freigegebene Sollwerte und Prüfnachweise abgleichen.",
+      "negativeTest": "Fehlende deutsche Fachabnahme oder ein ungeprüftes weiteres Land darf nicht als vollständig unterstützt freigegeben werden.",
+      "security": "Freigabestatus je Rechtsordnung getrennt führen und Änderungen am Nachweisstand auditieren.",
+      "documentation": "Unterstützte Rechtsordnungen, Stichtage, Umfang und Freigaben nachvollziehbar ausweisen."
+    }
+  ]
+}

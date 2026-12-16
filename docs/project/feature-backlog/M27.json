@@ -1,0 +1,166 @@
+{
+  "groups": [
+    {
+      "lines": [
+        1116
+      ],
+      "ownerPackage": "P18-01",
+      "contributors": [
+        "P02-04"
+      ],
+      "acceptance": "Ein gültiges öffentliches Websiteformular legt im zuständigen CRM einen Lead mit der Formularquelle an.",
+      "positiveTest": "Synthetische Anfrage senden und Kontakt, Anliegen und Quelle im richtigen CRM finden.",
+      "negativeTest": "Ungültiges Pflichtfeld erzeugt keinen Lead; fremde Betriebskennung wird nicht übernommen.",
+      "security": "Mandant serverseitig aus der Formularkonfiguration beziehen; Eingaben begrenzen und validieren.",
+      "documentation": "Formularfelder, Quellzuordnung und Datenverarbeitung erklären."
+    },
+    {
+      "lines": [
+        1117
+      ],
+      "ownerPackage": "P18-02",
+      "contributors": [
+        "P18-01"
+      ],
+      "acceptance": "Der Wärmepumpen-Assistent führt durch Gebäude- und Heizungsfragen und übergibt eine strukturierte Anfrage ans CRM.",
+      "positiveTest": "Bestandsheizung und Gebäudedaten erfassen und richtig zugeordneten Lead prüfen.",
+      "negativeTest": "Fehlende Pflichtangaben verhindern die Übergabe; keine technische Auslegung ausgeben.",
+      "security": "Nur erforderliche Angaben erfassen; CRM-Ziel fest konfigurieren.",
+      "documentation": "Fragen, Pflichtangaben und Übergabegrenzen erklären."
+    },
+    {
+      "lines": [
+        1118
+      ],
+      "ownerPackage": "P18-03",
+      "contributors": [
+        "P18-01"
+      ],
+      "acceptance": "Der Badsanierungs-Assistent übernimmt Eckdaten und Wünsche als strukturierte CRM-Anfrage.",
+      "positiveTest": "Raumdaten und Sanierungswünsche erfassen und im richtigen Lead prüfen.",
+      "negativeTest": "Unvollständige Anfrage erzeugt keinen abgeschlossenen Lead.",
+      "security": "Öffentliche Eingaben serverseitig validieren; keine internen Planungsdaten ausgeben.",
+      "documentation": "Fragen, CRM-Felder und Bestätigung dokumentieren."
+    },
+    {
+      "lines": [
+        1119
+      ],
+      "ownerPackage": "P18-01",
+      "contributors": [
+        "P18-02",
+        "P18-03"
+      ],
+      "acceptance": "Die Website zeigt für unterstützte Eingaben in beiden Anfrageassistenten eine klar unverbindliche Preisspanne mit Annahmen.",
+      "positiveTest": "Je eine gültige Wärmepumpen- und Badsanierungsanfrage eingeben und Spanne samt Hinweis prüfen.",
+      "negativeTest": "Bei fehlenden Rechengrundlagen keine scheinbar verbindliche Summe und kein Angebot erzeugen.",
+      "security": "Nur veröffentlichte Schätzwerte nutzen; Einkaufspreise und Kalkulationsdetails nicht offenlegen.",
+      "documentation": "Berechnungsannahmen, Gültigkeit und Abgrenzung zum Angebot dokumentieren."
+    },
+    {
+      "lines": [
+        1120,
+        1121
+      ],
+      "ownerPackage": "P18-04",
+      "contributors": [
+        "P02-04",
+        "P14-01"
+      ],
+      "acceptance": "Betriebe verwalten Werbekampagnen und Newsletter; Empfängerstatus, Einwilligungsnachweis und Widerruf sind nachvollziehbar.",
+      "positiveTest": "Kampagne speichern, Newsletter nach nachgewiesener Einwilligung im Testkanal zustellen, danach Widerruf im Nachweis prüfen.",
+      "negativeTest": "Ohne gültige Einwilligung oder nach Widerruf erfolgt kein Newsletterversand.",
+      "security": "Einwilligung zweck- und kanalbezogen unmittelbar vor Versand prüfen und nachweisen.",
+      "documentation": "Kampagnenstatus, Einwilligungsnachweis und Abmeldung erläutern."
+    },
+    {
+      "lines": [
+        1122
+      ],
+      "ownerPackage": "P18-04",
+      "contributors": [
+        "P16-03",
+        "P14-05"
+      ],
+      "acceptance": "Nach einem konfigurierten Abschlussereignis wird eine zulässige Bewertungsanfrage automatisch und einmalig versandt.",
+      "positiveTest": "Abgeschlossenen Auftrag im Testkanal auslösen und genau eine Anfrage mit Auftragsbezug sehen.",
+      "negativeTest": "Ohne zulässigen Kanal oder bei erneutem Ereignis wird keine weitere Anfrage versandt.",
+      "security": "Kontaktpräferenzen und Zulässigkeit vor Versand prüfen; keine Bewertung öffentlich vorgeben.",
+      "documentation": "Auslöser, Sperren und Versandnachweis beschreiben."
+    },
+    {
+      "lines": [
+        1123
+      ],
+      "ownerPackage": "P18-04",
+      "contributors": [
+        "P02-04"
+      ],
+      "acceptance": "Ein Empfehlungsprogramm erfasst Empfehlungen und ordnet sie der jeweiligen Neukundenanfrage zu.",
+      "positiveTest": "Gültige Empfehlung bei Anfrage angeben und Herkunft im CRM sehen.",
+      "negativeTest": "Abgelaufene oder fremde Empfehlungsreferenz wird nicht zugeordnet.",
+      "security": "Keine Daten des Empfehlenden gegenüber Dritten offenlegen; Zuordnungen mandantengebunden halten.",
+      "documentation": "Empfehlungsregeln, Gültigkeit und Herkunftserfassung erklären."
+    },
+    {
+      "lines": [
+        1124
+      ],
+      "ownerPackage": "P18-04",
+      "contributors": [
+        "P02-04"
+      ],
+      "acceptance": "Die Herkunftsauswertung zählt Neukunden nach erfasster Quelle und Zeitraum und weist unbekannte Quellen separat aus.",
+      "positiveTest": "Neukunden aus Formular, Empfehlung und ohne Quelle anlegen und drei getrennte Zählwerte prüfen.",
+      "negativeTest": "Bestandskunde mit erneuter Anfrage erhöht die Neukundenzahl nicht.",
+      "security": "Nur zulässige Quellenattribute aggregieren und fremde Mandanten ausschließen.",
+      "documentation": "Neukundendefinition, Quellenpriorität und Zeitraum dokumentieren."
+    },
+    {
+      "lines": [
+        1125
+      ],
+      "ownerPackage": "P18-04",
+      "contributors": [
+        "P02-04",
+        "P14-01"
+      ],
+      "acceptance": "Ein Betrieb kann inaktive Kunden für eine Reaktivierung auswählen; Versand erfolgt nur bei nachweislich zulässigem Zweck und Kanal.",
+      "positiveTest": "Zulässigen inaktiven und aktiven Kunden anlegen; nur den inaktiven im Testversand erreichen.",
+      "negativeTest": "Widerruf oder fehlender Zulässigkeitsnachweis sperrt den Versand auch nach Zielgruppenauswahl.",
+      "security": "Zulässigkeit und Sperrliste unmittelbar vor Versand prüfen; Zweck und Nachweis festhalten.",
+      "documentation": "Inaktivitätsregeln, Entscheidung zur Zulässigkeit und Sperren dokumentieren."
+    },
+    {
+      "lines": [
+        1126
+      ],
+      "ownerPackage": "P18-04",
+      "contributors": [
+        "P11-01",
+        "P02-04"
+      ],
+      "acceptance": "Betriebe können aus freigegebenen Anlagenmerkmalen Modernisierungsvorschläge zur Prüfung erfassen und dem Kunden zuordnen.",
+      "positiveTest": "Passende Altanlage auswählen und den zugeordneten Vorschlag im CRM prüfen.",
+      "negativeTest": "Fehlende Freigabe oder ungeeignete Daten führen nicht zu einem Versand oder verbindlichen Angebot.",
+      "security": "Nur erforderliche Anlagendaten nutzen; Kontaktzulässigkeit vor einer Übermittlung prüfen.",
+      "documentation": "Auswahlgrundlagen, Entwurfsstatus und Abgrenzung zur Fachberatung beschreiben."
+    },
+    {
+      "lines": [
+        1127,
+        1128
+      ],
+      "ownerPackage": "P18-05",
+      "contributors": [
+        "P03-06",
+        "P02-08"
+      ],
+      "acceptance": "Referenzprojekte mit Text und Bildern sind redaktionell verwaltbar; die Website zeigt ausschließlich freigegebene Stände.",
+      "positiveTest": "Referenz anlegen, freigeben, auf der Website prüfen und durch Rücknahme wieder entfernen.",
+      "negativeTest": "Entwürfe und nicht freigegebene Bilder sind auch per Direktadresse nicht öffentlich sichtbar.",
+      "security": "Publikationsrecht, Freigabe und Nutzungsrechte prüfen; interne Projektfelder nicht ausleiten.",
+      "documentation": "Redaktion, Rechteprüfung, Veröffentlichung und Rücknahme erläutern."
+    }
+  ]
+}

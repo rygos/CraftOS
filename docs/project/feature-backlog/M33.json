@@ -1,0 +1,144 @@
+{
+  "groups": [
+    {
+      "lines": [1294, 1295],
+      "ownerPackage": "P01-06",
+      "contributors": ["P01-04", "P01-10"],
+      "acceptance": "Rollen und individuelle Rechte ergeben nach dokumentierten Vorrangregeln die serverseitig wirksamen Rechte eines Kontos.",
+      "positiveTest": "Zwei Konten derselben Rolle erhalten unterschiedliche Individualrechte; die jeweiligen erlaubten Aktionen gelingen.",
+      "negativeTest": "Entzogenes oder nicht zugeteiltes Recht bleibt auch beim direkten API-Aufruf unwirksam.",
+      "security": "Standardmäßig verweigern; Rechteänderungen auf autorisierte Admins begrenzen und auditieren.",
+      "documentation": "Rollenmatrix, Individualrechte und Vorrangregeln erklären."
+    },
+    {
+      "lines": [1296],
+      "ownerPackage": "P01-07",
+      "contributors": ["P01-06"],
+      "acceptance": "Datensatz- und Feldrechte begrenzen Lesen und Schreiben in Ansichten, API und abgeleiteten Ausgaben.",
+      "positiveTest": "Ein Konto liest einen freigegebenen Datensatz ohne gesperrtes Feld und ändert ein erlaubtes Feld.",
+      "negativeTest": "Nicht freigegebener Datensatz oder Schreibversuch auf gesperrtes Feld wird abgewiesen; Suche und Export geben geschützte Inhalte nicht preis.",
+      "security": "Prüfung im Fachanwendungsfall und in Projektionen erzwingen, nicht nur im Client.",
+      "documentation": "Rechte je Datensatz, Feld und Ausgabekanal an Beispielen dokumentieren."
+    },
+    {
+      "lines": [1297, 1298],
+      "ownerPackage": "P01-08",
+      "contributors": ["P01-05"],
+      "acceptance": "Vorgeschriebene Zwei-Faktor-Anmeldung funktioniert; Passkeys lassen sich per WebAuthn registrieren und zum Anmelden nutzen.",
+      "positiveTest": "Zweiten Faktor einrichten, MFA-Anmeldung abschließen und separat registrierten Passkey in der vorgesehenen WebAuthn-Anmeldung nutzen.",
+      "negativeTest": "Fehlender zweiter Faktor oder ungültige WebAuthn-Bestätigung erzeugt keine Anmeldung.",
+      "security": "WebAuthn-Herkunft und Challenge prüfen; Wiederherstellung schützen und Faktorenwechsel auditieren.",
+      "documentation": "Einrichtung, unterstützte Faktoren, Passkeys und Wiederherstellung beschreiben."
+    },
+    {
+      "lines": [1299, 1300, 1301],
+      "ownerPackage": "P01-09",
+      "contributors": ["P01-04", "P01-05"],
+      "acceptance": "SSO arbeitet mit konfigurierten OpenID-Connect- und SAML-Anbietern; Benutzer lassen sich auch über LDAP und Active Directory anbinden.",
+      "positiveTest": "SSO separat über OIDC und SAML ausführen; LDAP- und AD-Kontenzuordnung jeweils mit Testverzeichnis prüfen.",
+      "negativeTest": "Nicht vertrauenswürdiger Anbieter, ungültige Assertion oder deaktiviertes Verzeichniskonto erzeugt keine Sitzung.",
+      "security": "Ausschließlich vertrauenswürdige Provider und geschützte Verbindungen; keine Rolle aus ungeprüften Attributen ableiten.",
+      "documentation": "Provider- und Verzeichnis-Setup, Attributzuordnung und Abschaltung dokumentieren."
+    },
+    {
+      "lines": [1302],
+      "ownerPackage": "P01-10",
+      "contributors": [],
+      "acceptance": "Berechtigte können relevante Geschäftsänderungen und Sicherheitsereignisse mit Zeitpunkt, Akteur, Kontext, Aktion und Ergebnis nachvollziehen.",
+      "positiveTest": "Rechte ändern und Audit-Eintrag gegen Akteur, Mandant und Änderung abgleichen.",
+      "negativeTest": "Eine zurückgerollte Änderung hinterlässt keinen erfolgreichen Änderungsvermerk; unberechtigte lesen oder verändern kein Audit.",
+      "security": "Audit der erfolgreichen Fachänderung transaktional sichern; Schreib- und Leserechte trennen, Geheimnisse ausschließen.",
+      "documentation": "Ereigniskatalog, Leserechte und Aufbewahrung des Audits dokumentieren."
+    },
+    {
+      "lines": [1303],
+      "ownerPackage": "P00-07",
+      "contributors": ["P00-14", "P01-14", "P06-04", "P19-04"],
+      "acceptance": "Die Sicherheitsprüfung weist Verschlüsselung der relevanten Übertragungswege und gespeicherten Daten einschließlich Dateien, Backups und Offline-Bestand nach.",
+      "positiveTest": "Erlaubte verschlüsselte Verbindungen und lesbaren Betrieb mit gültigen Schlüsseln gegen das Daten- und Schnittstelleninventar prüfen.",
+      "negativeTest": "Unsichere Verbindung oder fehlender/ungültiger Schlüssel führt zur Ablehnung ohne Klartext-Rückfall.",
+      "security": "Schlüssel getrennt halten, Zugriffe minimieren und Rotation sowie Wiederherstellung vorsehen.",
+      "documentation": "Verschlüsselungsumfang, Schlüsselverwaltung, Rotation und zugelassene Betriebsprofile beschreiben."
+    },
+    {
+      "lines": [1304],
+      "ownerPackage": "P01-14",
+      "contributors": [],
+      "acceptance": "Zeitgesteuerte Sicherungen erfassen Datenbank, Objekte und notwendige Konfiguration konsistent und melden einen überprüfbaren Sicherungsstand.",
+      "positiveTest": "Sicherung mit synthetischem Beleg samt Datei erzeugen; Vollständigkeit des Sicherungssatzes und Aufbewahrung prüfen.",
+      "negativeTest": "Bei nicht verfügbarem Sicherungsziel oder fehlendem Bestandteil wird kein gültiger Sicherungsstand gemeldet.",
+      "security": "Sicherungen verschlüsselt, getrennt und mit minimalen Zugriffsrechten ablegen; Schlüssel getrennt verfügbar halten.",
+      "documentation": "Sicherungsumfang, Intervalle, Aufbewahrung und Fehlerbehandlung dokumentieren."
+    },
+    {
+      "lines": [1305, 1306],
+      "ownerPackage": "P01-14",
+      "contributors": ["P19-12", "P19-13"],
+      "acceptance": "Regelmäßige Restore-Tests und eine Disaster-Recovery-Übung weisen Datenintegrität, Wiederanlauf und die vereinbarten RPO-/RTO-Ziele nach.",
+      "positiveTest": "Ausfall simulieren, Sicherung in isolierter Umgebung wiederherstellen und Daten, Dateien, Mandantentrennung sowie Wiederanlaufzeiten prüfen.",
+      "negativeTest": "Beschädigter Sicherungssatz, falscher Mandantenkontext oder fehlgeschlagene Wiederanlaufprüfung verhindert die Freigabe der Wiederherstellung.",
+      "security": "Restore-Umgebung abschotten und Übernahme erst nach Integritäts- und Scope-Prüfung erlauben.",
+      "documentation": "Wiederanlaufhandbuch, Messverfahren, Zuständigkeiten und Übungsprotokoll pflegen."
+    },
+    {
+      "lines": [1307, 1308],
+      "ownerPackage": "P01-05",
+      "contributors": ["P01-04", "P01-10", "P06-01"],
+      "acceptance": "Berechtigte sehen aktive Sitzungen und zugeordnete Geräte und können einzelne Sitzungen bzw. Gerätezugänge widerrufen.",
+      "positiveTest": "Mit zwei Geräten anmelden, beide anzeigen und eine Sitzung widerrufen; die andere bleibt zulässig.",
+      "negativeTest": "Widerrufene Sitzung erhält weder erneuerten Zugang noch weitere geschützte Daten, auch über bestehende Echtzeitverbindungen.",
+      "security": "Sitzung und Erneuerung serverseitig begrenzen und widerrufbar halten; Verwaltungsaktionen auditieren.",
+      "documentation": "Geräteübersicht, Laufzeiten, Widerruf und Verhalten bei Geräteverlust erläutern."
+    },
+    {
+      "lines": [1309],
+      "ownerPackage": "P00-13",
+      "contributors": ["P01-05", "P01-10", "P19-04"],
+      "acceptance": "Definierte Sicherheitsereignisse und auffällige Serien werden erkannt und als Warnung an autorisierte Empfänger weitergeleitet.",
+      "positiveTest": "Synthetische Ereignisse oberhalb einer dokumentierten Schwelle erzeugen genau die erwartete gruppierte Warnung.",
+      "negativeTest": "Ereignisse unterhalb der Schwelle erzeugen keine Serienwarnung; nicht autorisierte Empfänger erhalten keine Warnungsdetails.",
+      "security": "Warnungen und Telemetrie enthalten keine Zugangsdaten oder unnötigen Nutzdaten; Alarmzugriff beschränken.",
+      "documentation": "Erkennungsregeln, Schwellen, Empfänger und Reaktionsablauf dokumentieren."
+    },
+    {
+      "lines": [1310],
+      "ownerPackage": "P01-13",
+      "contributors": ["P00-15", "P01-10", "P19-06"],
+      "acceptance": "Autorisierte bearbeiten DSGVO-Auskunft und Löschung über die betroffenen Module; Aufbewahrungspflichten und Sperren bleiben wirksam.",
+      "positiveTest": "Auskunft zu einer Testperson erzeugen; löschbare Daten entfernen und aufbewahrungspflichtige Daten mit dokumentiertem Grund gesperrt belassen.",
+      "negativeTest": "Ungeprüfte Identität oder fremder Mandant erhält keine Auskunft; Pflichtdaten lassen sich nicht unzulässig löschen.",
+      "security": "Identität, Zweck und Umfang prüfen; Auskunft geschützt bereitstellen und Bearbeitung auditieren.",
+      "documentation": "Antragsweg, Datenquellen, Aufbewahrungsregeln und Zuständigkeiten beschreiben."
+    },
+    {
+      "lines": [1311],
+      "ownerPackage": "P01-15",
+      "contributors": ["P01-01", "P01-07", "P19-03"],
+      "acceptance": "Mandantentrennung ist in API, Datenbank, Jobs, Cache, Suche, Export, Dateizugriff und Ereigniszustellung nachvollziehbar durchgesetzt.",
+      "positiveTest": "Zwei synthetische Mandanten, davon einer mit zwei Gesellschaften, verwenden dieselben fachlichen Schlüssel; erlaubte Zugriffe liefern ausschließlich eigene Daten.",
+      "negativeTest": "Fremder oder fehlender Kontext bleibt ohne Daten oder Seiteneffekt, auch bei wiederverwendeter DB-Verbindung und aus Cache, Export oder Job.",
+      "security": "Verifizierten Kontext je Kanal erzwingen; Datenbankrollen und geeignete RLS als zweite Grenze nutzen.",
+      "documentation": "Scope-Matrix, Prüfpfade und verbleibende Grenzen der Nachweise dokumentieren."
+    },
+    {
+      "lines": [1312],
+      "ownerPackage": "P01-05",
+      "contributors": ["P01-06", "P16-13"],
+      "acceptance": "API-Tokens sind für zugelassene API-Aktionen an Mandant, Berechtigungsumfang und Gültigkeit gebunden und widerrufbar.",
+      "positiveTest": "Token mit Leserecht ausstellen, erlaubten Abruf ausführen und nach Rotation mit dem neuen Token fortsetzen.",
+      "negativeTest": "Abgelaufenes, widerrufenes oder für einen fremden Mandanten bzw. eine andere Aktion verwendetes Token bleibt ohne Wirkung.",
+      "security": "Secrets nur einmal anzeigen und nicht protokollieren; Prüfung und Widerruf serverseitig erzwingen.",
+      "documentation": "Scopes, Ausstellung, Ablauf, Rotation und Widerruf erläutern."
+    },
+    {
+      "lines": [1313],
+      "ownerPackage": "P01-06",
+      "contributors": ["P01-05", "P19-04"],
+      "acceptance": "Konfigurierte IP-Regeln begrenzen den Zugriff auf die vorgesehenen Anmelde- und API-Wege.",
+      "positiveTest": "Anfragen aus einem freigegebenen Testnetz bestehen die IP-Prüfung und weiterhin die Identitäts- und Rechteprüfung.",
+      "negativeTest": "Anfrage aus einem gesperrten Netz bleibt auch mit gültigem Konto und nicht vertrauenswürdigen Weiterleitungsangaben gesperrt.",
+      "security": "Client-Adresse nur aus der nachweislich vertrauenswürdigen Proxy-Kette ableiten; Regeländerungen auditieren.",
+      "documentation": "Netzbereiche, Regelvorrang, Proxy-Grenzen und Wiederherstellung des Admin-Zugangs beschreiben."
+    }
+  ]
+}

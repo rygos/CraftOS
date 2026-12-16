@@ -1,0 +1,94 @@
+{
+  "groups": [
+    {
+      "lines": [993, 994, 995, 996],
+      "ownerPackage": "P11-09",
+      "contributors": ["P11-01"],
+      "acceptance": "Eine Störungsmeldung erscheint als zentrales Ticket mit Status, Dringlichkeit, Priorität und Verweis auf die betroffene Anlage; die Warteschlange lässt sich nach Priorität ordnen.",
+      "positiveTest": "Zwei Störungen an derselben Anlage mit unterschiedlichen Prioritäten melden; beide im Ticketbestand finden und Sortierung sowie Anlagenbezug prüfen.",
+      "negativeTest": "Eine fremde Anlagenreferenz wird abgewiesen; die Meldung erzeugt kein damit verknüpftes Ticket.",
+      "security": "Ticket- und Anlagenberechtigungen serverseitig getrennt prüfen; Prioritätsänderungen auditieren.",
+      "documentation": "Meldungserfassung, Unterschied zwischen Dringlichkeit und Priorität sowie Status und Anlagenzuordnung erläutern."
+    },
+    {
+      "lines": [997],
+      "ownerPackage": "P11-10",
+      "contributors": ["P11-02"],
+      "acceptance": "Der zum Anlagenhersteller passende Fehlercode liefert im Ticket die richtige Bedeutung, auch wenn andere Hersteller dieselbe Zeichenfolge verwenden.",
+      "positiveTest": "Denselben Code für zwei Hersteller mit unterschiedlicher Bedeutung hinterlegen; von beiden Anlagen aus den passenden Eintrag aufrufen.",
+      "negativeTest": "Für einen unbekannten Code wird keine Bedeutung von einem anderen Hersteller übernommen.",
+      "security": "Pflege des Codekatalogs auf berechtigte Rollen begrenzen; Änderungen mit Herkunft und Stand nachvollziehen.",
+      "documentation": "Hersteller- und Modellbezug, Datenstand und Behandlung unbekannter Codes beschreiben."
+    },
+    {
+      "lines": [998],
+      "ownerPackage": "P11-09",
+      "contributors": ["P11-03"],
+      "acceptance": "Am Ticket sind festgestellte Ursache und durchgeführte Reparatur dokumentiert; die Anlagenhistorie verweist auf abgeschlossene Reparaturen in Zeitfolge.",
+      "positiveTest": "Zwei Reparaturen abschließen und in der Anlagenhistorie die zugehörigen Tickets, Ursachen und Maßnahmen prüfen.",
+      "negativeTest": "Eine vorläufige Diagnose erscheint nicht als bestätigte Fehlerursache oder abgeschlossene Reparatur.",
+      "security": "Interne Diagnosen sind nur für berechtigte Service- und Anlagenrollen sichtbar; Korrekturen bleiben nachvollziehbar.",
+      "documentation": "Diagnose, bestätigte Ursache, Maßnahme und Übergabe eines abgeschlossenen Falls an die Anlagenhistorie erklären."
+    },
+    {
+      "lines": [999, 1000, 1002],
+      "ownerPackage": "P11-11",
+      "contributors": ["P05-10", "P11-09"],
+      "acceptance": "Ein dringender Fall wird dem aktuell zuständigen Bereitschaftsdienst zugewiesen. Das Ticket zeigt die Frist für die erste Reaktion; bei Überschreitung greift die konfigurierte Eskalationsregel.",
+      "positiveTest": "Ein Ticket während einer Bereitschaftsschicht melden, Zuweisung und Frist prüfen und ohne Reaktion bis zur fälligen Eskalation vorlaufen.",
+      "negativeTest": "Bei rechtzeitig erfasster Reaktion wird keine Fristüberschreitung gemeldet; ohne aktiven Dienst wird niemand außerhalb seiner Schicht automatisch zugeteilt.",
+      "security": "Eskalationen nur an berechtigte Empfänger zustellen; Frist- und Zuweisungsänderungen protokollieren.",
+      "documentation": "Dienstplanbezug, Beginn und Ende der Reaktionsmessung, Eskalationsstufen und Fall ohne Besetzung erklären."
+    },
+    {
+      "lines": [1001],
+      "ownerPackage": "P11-11",
+      "contributors": ["P03-09"],
+      "acceptance": "Ein zuschlagspflichtiger Notdiensteinsatz liefert der Abrechnung eine getrennte Position mit anwendbarer Zuschlagsregel und nachvollziehbarem Betrag.",
+      "positiveTest": "Einsatz im hinterlegten Zuschlagszeitraum abrechnen und prüfen, dass der vereinbarte Zuschlag einmal separat erscheint.",
+      "negativeTest": "Für einen Einsatz ohne anwendbare Regel oder außerhalb des Zuschlagszeitraums entsteht keine Zuschlagsposition.",
+      "security": "Tarifpflege und Abrechnungsfreigabe berechtigen; angewandte Regel und Eingangsgrößen protokollieren.",
+      "documentation": "Zuschlagszeiträume, Bemessungsgrundlage und Belegposition dokumentieren."
+    },
+    {
+      "lines": [1003, 1004],
+      "ownerPackage": "P11-14",
+      "contributors": ["P11-02", "P11-09"],
+      "acceptance": "Im Ticket ist Fernwartung nur für unterstützte Anlagen mit freigegebenem Herstelleradapter verfügbar. Berechtigte Beteiligte können eine getrennte Video-Support-Sitzung zum Ticket starten oder ihr beitreten.",
+      "positiveTest": "Für eine unterstützte Anlage nach Freigabe über den zugeordneten Adapter eine Fernwartung starten und eine Video-Sitzung mit eingeladenem Teilnehmer öffnen und beenden.",
+      "negativeTest": "Bei deaktiviertem Herstelleradapter startet keine Fernwartung; ein abgelaufener Videolink gewährt keinen Zutritt.",
+      "security": "Anlagenbezogene Freigabe vor Fernzugriff verlangen, Sitzung zeitlich begrenzen und Start und Ende auditieren; Video nicht standardmäßig aufzeichnen.",
+      "documentation": "Unterstützte Hersteller, Freigabe, Einladung, Sitzungsende und Verhalten ohne Adapter beschreiben."
+    },
+    {
+      "lines": [1005],
+      "ownerPackage": "P11-10",
+      "contributors": ["P11-09"],
+      "acceptance": "Die Fehlerstatistik zeigt die Anzahl erfasster Störungsfälle je Hersteller und Fehlercode für den gewählten Zeitraum; nicht klassifizierte Fälle sind erkennbar.",
+      "positiveTest": "Tickets mit bekannten und unbekannten Codes innerhalb und außerhalb des Zeitraums erfassen und die Gruppenzahlen mit den Tickets abgleichen.",
+      "negativeTest": "Mehrere Statuswechsel desselben Tickets zählen nicht mehrfach; leere Filterergebnisse zeigen keine künstlichen Treffer.",
+      "security": "Auswertungen und Drilldown bleiben auf berechtigte Tickets des eigenen Mandanten beschränkt.",
+      "documentation": "Zähleinheit, Zeitbezug, Filter und Umgang mit nicht klassifizierten Fällen definieren."
+    },
+    {
+      "lines": [1006],
+      "ownerPackage": "P11-13",
+      "contributors": ["P11-09", "P11-02"],
+      "acceptance": "Zum Störungsticket lässt sich eine Reklamation erfassen und bearbeiten; die Garantieentscheidung enthält Anlagenbezug, Begründung und Bearbeitungsstatus.",
+      "positiveTest": "Reklamation aus einem Ticket zu einer Anlage mit Garantienachweis anlegen, prüfen und mit Entscheidung abschließen.",
+      "negativeTest": "Ein fehlender oder abgelaufener Nachweis führt nicht automatisch zu einer positiven Garantieentscheidung.",
+      "security": "Entscheidung und Zugriff auf Nachweise rollenbezogen beschränken; Status- und Entscheidungsänderungen auditieren.",
+      "documentation": "Reklamationsstatus, Garantienachweis, Entscheidung und Abgrenzung zur normalen Reparatur erläutern."
+    },
+    {
+      "lines": [1007],
+      "ownerPackage": "P11-12",
+      "contributors": ["P11-02", "P11-10", "P02-05"],
+      "acceptance": "Das Ticket schlägt zum identifizierten Anlagentyp und Fehlercode passende Katalogteile mit Artikelreferenz vor; die Auswahl bleibt beim Anwender.",
+      "positiveTest": "Für einen bekannten Fehler an einem bestimmten Modell einen hinterlegten kompatiblen Artikel vorschlagen und dessen Katalogreferenz prüfen.",
+      "negativeTest": "Ein Teil für ein inkompatibles Modell wird nicht vorgeschlagen; ohne Treffer entsteht keine automatische Bestellung.",
+      "security": "Nur freigegebene Artikeldaten verwenden; Bestands- und Einkaufsaktionen verlangen eigene Berechtigungen.",
+      "documentation": "Datenquellen, Kompatibilitätsregeln und manuelle Übernahme eines Vorschlags beschreiben."
+    }
+  ]
+}

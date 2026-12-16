@@ -6,7 +6,7 @@ CraftOS ist ein modulares ERP-System für Handwerksbetriebe.
 
 - [Verbindliche Originalanforderungen](docs/requirements/MASTER-PROMPT.md)
 - [Projektauftrag](docs/project/PROJECT-SCOPE.md) und [Masterplan](docs/project/MASTER-PLAN.md)
-- [Backlog](docs/project/BACKLOG.md) und [Feature-Matrix](docs/project/FEATURE-MATRIX.md)
+- [Backlog](docs/project/BACKLOG.md), [Feature-Matrix](docs/project/FEATURE-MATRIX.md) und [detaillierte Feature-Zuordnung](docs/project/FEATURE-BACKLOG.md)
 - [Aktueller Stand](docs/project/CURRENT-STATUS.md), [Blocker](docs/project/BLOCKERS.md) und [Abnahmekriterien für 1.0](docs/project/RELEASE-CRITERIA.md)
 - [Technologiebaseline](docs/project/TECHNOLOGY-BASELINE.md), [Drittanbieter-Lizenzen](docs/compliance/THIRD-PARTY-LICENSES.md) und [Kompatibilitätsproben](tools/probes/p00-03/README.md)
 - [Architekturüberblick](docs/architecture/OVERVIEW.md), [Modulgrenzen](docs/architecture/MODULES.md) und [Ereignisverträge](docs/api/events/README.md)

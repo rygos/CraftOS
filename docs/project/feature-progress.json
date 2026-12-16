@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "requirements": {
+    "REQ-M35-L1347": {
+      "status": "IN_PROGRESS",
+      "implementations": [
+        "apps/web/src/App.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P00-11-ACCEPTANCE.md",
+          "result": "Browser",
+          "limits": "React-Systemstatus im Chromium-Test, keine vollständigen ERP-Abläufe oder plattformübergreifende Abnahme."
+        }
+      ]
+    },
+    "REQ-M35-L1349": {
+      "status": "IN_PROGRESS",
+      "implementations": [
+        "apps/mobile/lib/system_panel.dart"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P00-09-ACCEPTANCE.md",
+          "result": "Tests",
+          "limits": "Flutter-Grundoberfläche unter Linux, keine Smartphone- oder Tablet-Abnahme."
+        }
+      ]
+    },
+    "REQ-M35-L1355": {
+      "status": "IN_PROGRESS",
+      "implementations": [
+        "src/Host/Migrator/Program.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P00-07-ACCEPTANCE.md",
+          "result": "Datenbank und Migrationen",
+          "limits": "Erste Hostmigration, keine Freigabe künftiger Upgrades."
+        }
+      ]
+    },
+    "REQ-M35-L1357": {
+      "status": "IN_PROGRESS",
+      "implementations": [
+        "src/Host/Web/Monitoring.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P00-13-ACCEPTANCE.md",
+          "result": "OTLP",
+          "limits": "Lokale Host-Telemetrie; kein Nachweis für Produktivbetrieb oder Hochverfügbarkeit."
+        }
+      ]
+    },
+    "REQ-M35-L1363": {
+      "status": "IN_PROGRESS",
+      "implementations": [
+        "apps/web/src/SystemPanel.tsx",
+        "apps/web/src/design.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P00-12-ACCEPTANCE.md",
+          "result": "Bedienung im Browser",
+          "limits": "Tastaturpfad der Statusansicht, keine Prüfung aller künftigen Fachmasken."
+        }
+      ]
+    },
+    "REQ-M35-L1364": {
+      "status": "IN_PROGRESS",
+      "implementations": [
+        "apps/web/src/SystemPanel.tsx",
+        "apps/web/src/design.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P00-12-ACCEPTANCE.md",
+          "result": "Automatisierte Barrierefreiheitsprüfung",
+          "limits": "Automatische Prüfung der Statusansicht, keine manuelle Screenreader-Abnahme."
+        }
+      ]
+    },
+    "REQ-M35-L1369": {
+      "status": "IN_PROGRESS",
+      "implementations": [
+        "tests/integration/host_smoke.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P00-11-ACCEPTANCE.md",
+          "result": "Browser",
+          "limits": "Automatisierter Browser-Smoke gegen den realen Host, keine vollständige Fachregression."
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,174 @@
+{
+  "groups": [
+    {
+      "lines": [1319, 1320],
+      "ownerPackage": "P16-13",
+      "contributors": ["P01-05", "P01-07"],
+      "acceptance": "Die versionierte REST-API dokumentiert Operationen, Authentifizierung, Daten und Fehler in einem zum Laufzeitverhalten passenden OpenAPI-Vertrag.",
+      "positiveTest": "Dokumentierten Lese- und Schreibfall aus dem OpenAPI-Vertrag ausführen und Antworten gegen die Schemata prüfen.",
+      "negativeTest": "Ungültige Eingabe oder fehlende Berechtigung liefert den dokumentierten Fehler ohne Wirkung oder fremde Daten.",
+      "security": "Mandanten-, Objekt- und Feldrechte für API-Operationen erzwingen; keine Geheimnisse in Beispielen oder Fehlern.",
+      "documentation": "OpenAPI-Datei, Client-Beispiele, Versionierung und Fehlerfälle pflegen."
+    },
+    {
+      "lines": [1321],
+      "ownerPackage": "P16-13",
+      "contributors": ["P16-01", "P16-06"],
+      "acceptance": "Mandanten können freigegebene Ereignisse an konfigurierte Webhook-Ziele zustellen und Zustellergebnisse nachvollziehen.",
+      "positiveTest": "Ein Fachereignis mit Testempfänger auslösen; Signatur, Ereignis-ID, Schema und Zustellstatus prüfen.",
+      "negativeTest": "Nicht erlaubtes Ziel erhält nichts; temporärer Empfängerfehler führt zur dokumentierten Wiederholung mit gleicher Ereignis-ID.",
+      "security": "Ziele und Weiterleitungen begrenzen, Nachrichten signieren, Daten minimieren und Schlüssel rotierbar halten.",
+      "documentation": "Ereignistypen, Signaturprüfung, Wiederholungen und Deduplizierung erläutern."
+    },
+    {
+      "lines": [1322, 1339],
+      "ownerPackage": "P16-11",
+      "contributors": ["P16-12"],
+      "acceptance": "SDK und Plugin-System verwenden versionierte Verträge; das Plugin-Manifest beschreibt benötigte Berechtigungen und kompatible Versionen.",
+      "positiveTest": "Referenzplugin mit dem SDK erstellen, Manifest validieren und auf kompatibler Version eine genehmigte Fähigkeit nutzen.",
+      "negativeTest": "Fehlende Berechtigungsdeklaration oder inkompatible Version verhindert Aktivierung mit verständlichem Fehler.",
+      "security": "Deklarierte Berechtigungen nicht automatisch gewähren; Freigabe und Vertragsversion serverseitig prüfen.",
+      "documentation": "SDK-Beispiel, Manifestfelder, Kompatibilitätsregeln und Upgrade-Pfad pflegen."
+    },
+    {
+      "lines": [1323, 1324],
+      "ownerPackage": "P16-15",
+      "contributors": ["P05-12", "P14-01"],
+      "acceptance": "Microsoft 365 und Google Workspace sind separat konfigurierbar; freigegebene Postfächer und Kalender lassen sich über die vorgesehenen Adapter anbinden.",
+      "positiveTest": "Je Anbieter ein Testpostfach und einen Testkalender verbinden, Testnachricht und Termin verarbeiten und Zuordnung kontrollieren.",
+      "negativeTest": "Ein nicht freigegebenes Konto oder entzogene Zustimmung führt zu keiner weiteren Synchronisation.",
+      "security": "Freigaben auf benötigte Konten und Scopes begrenzen; Zugangsdaten geschützt speichern und trennen.",
+      "documentation": "Einrichtung und freigegebenen Funktionsumfang je Anbieter sowie Trennung und Wiederverbindung erläutern."
+    },
+    {
+      "lines": [1325],
+      "ownerPackage": "P14-01",
+      "contributors": [],
+      "acceptance": "E-Mail-Versand per SMTP und Empfang per IMAP funktionieren mit anbieterseitig unterstützter OAuth-Anmeldung.",
+      "positiveTest": "Mit OAuth-Testpostfach eine Nachricht per SMTP versenden, per IMAP abrufen und der vorgesehenen Mailbox zuordnen.",
+      "negativeTest": "Entzogenes OAuth-Recht oder nicht vertrauenswürdiges Serverzertifikat stoppt den Zugriff ohne unsicheren Rückfall.",
+      "security": "Verschlüsselte Kanäle erzwingen, Token getrennt speichern und keine Nachrichtentexte in Betriebslogs schreiben.",
+      "documentation": "Serverparameter, Authentifizierungsprofile, Scopes und Fehlerzustände beschreiben."
+    },
+    {
+      "lines": [1326],
+      "ownerPackage": "P07-18",
+      "contributors": ["P07-03", "P07-22"],
+      "acceptance": "Buchungsdaten einer Gesellschaft werden im freigegebenen DATEV-Format mit korrekten Konten und Beträgen bereitgestellt.",
+      "positiveTest": "Synthetischen Buchungsstapel ausgeben und im vorgesehenen DATEV-Prüfpfad gegen Konten, Summen und Zeitraum abgleichen.",
+      "negativeTest": "Fehlende Pflichtzuordnung verhindert die Ausgabe als gültigen Stapel; Daten fremder Gesellschaften fehlen vollständig.",
+      "security": "Exportrolle und Gesellschaft prüfen; Export geschützt bereitstellen und auditieren.",
+      "documentation": "Formatversion, Kontenzuordnung, Übergabeprozess und fachliche Abnahme beschreiben."
+    },
+    {
+      "lines": [1327],
+      "ownerPackage": "P07-19",
+      "contributors": ["P07-12", "P12-18"],
+      "acceptance": "ELSTER/ERiC übermittelt freigegebene Steuerfälle über die vorgesehene Schnittstelle und ordnet Rückmeldungen der richtigen Meldung zu.",
+      "positiveTest": "Eine gültige Testmeldung über die vorgesehene Teststrecke einreichen und die Rückmeldung der Testgesellschaft zuordnen.",
+      "negativeTest": "Ungültige Meldung oder fehlerhafte Signatur bleibt ohne Erfolgsmeldung und ohne falsche Statusfortschreibung.",
+      "security": "Zertifikate getrennt schützen und Sendevorgang pro Gesellschaft und Rolle freigeben; Test und Produktion trennen.",
+      "documentation": "ERiC-Version, Meldearten, Teststrecke, Rückmeldungen und Freigabevoraussetzungen pflegen."
+    },
+    {
+      "lines": [1328],
+      "ownerPackage": "P07-08",
+      "contributors": ["P07-09", "P07-11"],
+      "acceptance": "Autorisierte Online-Bankkonten liefern Umsätze und Auszüge; der vereinbarte Umfang für Zahlungsverkehr nutzt einen getrennten Freigabepfad.",
+      "positiveTest": "Testkonto verbinden, Umsätze wiederholt abrufen und abgleichen; freigegebenen Zahlungsfluss im vorgesehenen Testprofil prüfen.",
+      "negativeTest": "Fehlende Kontofreigabe oder abgelaufene Zustimmung verhindert Abruf; reine Lesefreigabe erlaubt keine Zahlungsanweisung.",
+      "security": "Kontenzugriff, Einwilligungen und Zahlungsfreigaben getrennt prüfen; Bankgeheimnisse und Token schützen.",
+      "documentation": "Unterstützte Adapter, Freigaben, Kontenzuordnung und Abstimmung dokumentieren."
+    },
+    {
+      "lines": [1329],
+      "ownerPackage": "P05-11",
+      "contributors": ["P16-15"],
+      "acceptance": "Ein freigegebener Kartenadapter zeigt den Einsatzort und übergibt eine berechnete Route an den vorgesehenen Navigationsdienst.",
+      "positiveTest": "Zwei synthetische Einsatzadressen geokodieren, Route anzeigen und das richtige Ziel an die Navigation übergeben.",
+      "negativeTest": "Nicht auflösbare Adresse oder nicht verfügbarer Anbieter liefert keine scheinbar gültige Route.",
+      "security": "Nur erforderliche Standortdaten an freigegebene Ziele übermitteln; Schlüssel und Adressdaten nicht protokollieren.",
+      "documentation": "Anbieter, Standortübermittlung, Einstellungen und Fehlerbehandlung beschreiben."
+    },
+    {
+      "lines": [1330],
+      "ownerPackage": "P14-16",
+      "contributors": ["P03-14"],
+      "acceptance": "Ein zugelassener Zahlungsdienst verarbeitet einen erlaubten Zahlvorgang; die bestätigte Zahlung wird dem richtigen offenen Beleg zugeordnet.",
+      "positiveTest": "Testzahlung für einen Beleg anstoßen und nach bestätigter Rückmeldung genau einmal zuordnen.",
+      "negativeTest": "Ungültige Bestätigung oder Betragsabweichung setzt den Beleg nicht auf bezahlt; Wiederholung erzeugt keine zweite Zuordnung.",
+      "security": "Rückmeldungen authentifizieren und Betrag, Währung und Beleg serverseitig abgleichen; keine Kartengeheimnisse speichern.",
+      "documentation": "Zahlungsstatus, Anbietergrenzen und Verfahren bei Differenzen erklären."
+    },
+    {
+      "lines": [1331, 1332],
+      "ownerPackage": "P02-12",
+      "contributors": ["P16-15", "P19-14"],
+      "acceptance": "Daten lassen sich in CSV, Excel und JSON importieren und exportieren; unterstützte Handwerkerprogramme sind über dokumentierte Feldzuordnung und Migration abgedeckt.",
+      "positiveTest": "Stammdaten in allen drei Formaten aus- und wieder einlesen; unterstützten Altbestand mit Referenzen und Mengenabgleich migrieren.",
+      "negativeTest": "Ungültige oder mehrdeutige Daten werden gemeldet und nicht still übernommen; Wiederholung vervielfacht keine migrierten Datensätze.",
+      "security": "Importdateien begrenzen und als Daten behandeln; Tabellenexport gegen unbeabsichtigte Formelauswertung absichern und Zugriff scopen.",
+      "documentation": "Schemata, Zuordnung je Quellprogramm, Vorschau, Konflikte und Abgleichprotokoll beschreiben."
+    },
+    {
+      "lines": [1333],
+      "ownerPackage": "P16-15",
+      "contributors": ["P11-14"],
+      "acceptance": "Freigegebene Smart-Home- und IoT-Adapter ordnen autorisierte Geräte und empfangene Messwerte der richtigen Anlage zu.",
+      "positiveTest": "Je einen synthetischen Smart-Home- und IoT-Gerätedatenstrom anbinden und Zeit, Einheit und Anlagenbezug prüfen.",
+      "negativeTest": "Nicht registriertes Gerät oder ungültiger Messwert verändert keine Anlagendaten und löst keine Anlagenaktion aus.",
+      "security": "Geräteauthentifizierung, Mandantenbindung und Trennung von Lese- und Steuerfähigkeiten erzwingen.",
+      "documentation": "Adapter, Geräteanmeldung, Datenschema und Entzug der Freigabe erläutern."
+    },
+    {
+      "lines": [1334],
+      "ownerPackage": "P16-14",
+      "contributors": ["P01-07", "P16-13"],
+      "acceptance": "Externe KI-Assistenten sehen über MCP nur für sie freigegebene Werkzeuge und erhalten nur autorisierte Ergebnisse.",
+      "positiveTest": "Ein autorisierter Testclient entdeckt ein freigegebenes Lesewerkzeug und liest einen erlaubten Datensatz.",
+      "negativeTest": "Ein nicht freigegebenes Werkzeug, fremdes Objekt oder fehlende Bestätigung einer privilegierten Aktion erzeugt keine Datenfreigabe oder Änderung.",
+      "security": "Fähigkeiten und Fachrechte pro Aufruf prüfen; externe Übermittlung getrennt autorisieren und auditieren.",
+      "documentation": "MCP-Vertrag, Werkzeugkatalog, Zustimmungen und Widerruf beschreiben."
+    },
+    {
+      "lines": [1335],
+      "ownerPackage": "P16-15",
+      "contributors": ["P14-17"],
+      "acceptance": "Ein freigegebener Hausverwaltungsadapter, etwa für Mareon, ordnet Objekte und Aufträge des Partners den vereinbarten ERP-Vorgängen zu.",
+      "positiveTest": "Einen Testauftrag aus der vorgesehenen Partnerschnittstelle übernehmen und den Status zum zugeordneten Vorgang zurückmelden.",
+      "negativeTest": "Unbekannter Objektbezug oder fehlende Partnerschaftsfreigabe verändert keinen Auftrag und liefert keinen Kundenstatus.",
+      "security": "Partnerzugang, Objektzuordnung und Umfang der übermittelten Daten je Mandant begrenzen.",
+      "documentation": "Unterstützte Plattformen, Partnerfreigabe, Statuszuordnung und Fehlersynchronisation dokumentieren."
+    },
+    {
+      "lines": [1336],
+      "ownerPackage": "P16-15",
+      "contributors": ["P16-02", "P16-13"],
+      "acceptance": "Eine Automatisierungsplattform wie n8n kann erlaubte ERP-Ereignisse empfangen und freigegebene Folgeaktionen aufrufen.",
+      "positiveTest": "Einen n8n-Testworkflow mit einem freigegebenen Ereignis und einer erlaubten Folgeaktion ausführen und Wirkung prüfen.",
+      "negativeTest": "Ein Workflow mit entzogenem Scope verändert keine Daten; erneute Zustellung erzeugt keinen doppelten Facheffekt.",
+      "security": "Getrennte Integrationszugänge mit minimalen Scopes; Webhook- und API-Autorisierung beibehalten.",
+      "documentation": "Beispielworkflow, Freigaben, Zustellverhalten und Entkopplung beschreiben."
+    },
+    {
+      "lines": [1337],
+      "ownerPackage": "P16-13",
+      "contributors": ["P01-13", "P02-08", "P16-17", "P18-09"],
+      "acceptance": "Ein autorisierter Gesamtexport enthält die exportierbaren Geschäftsdaten aller betroffenen Module samt Konfiguration, Dateien, Beziehungen und Vollständigkeitsmanifest.",
+      "positiveTest": "Testmandanten exportieren, Datensatz- und Dateibestand gegen das Inventar abgleichen und Referenzen aus dem Paket wieder auflösen.",
+      "negativeTest": "Bei fehlendem Modulbestand wird das Paket nicht als vollständig ausgegeben; fremde Daten und Zugangsdaten fehlen in jedem Export.",
+      "security": "Exportauftrag und Download separat autorisieren, auditieren und das Paket geschützt sowie befristet bereitstellen.",
+      "documentation": "Datenumfang, bewusst ausgeschlossene Geheimnisse, Format, Manifest und Übernahmeverfahren dokumentieren."
+    },
+    {
+      "lines": [1341],
+      "ownerPackage": "P16-12",
+      "contributors": ["P16-11", "P19-04"],
+      "acceptance": "Nicht vertrauenswürdige Drittanbieter-Plugins laufen nicht unbeschränkt im ERP-Prozess; isolierte Plugins erhalten nur genehmigte Fähigkeiten und begrenzte Ressourcen.",
+      "positiveTest": "Ein isoliertes Testplugin führt über die genehmigte Schnittstelle eine erlaubte Operation aus; der ERP-Prozess bleibt getrennt.",
+      "negativeTest": "Nicht gewährte Datei-, Netz- oder Datenbankfähigkeit bleibt gesperrt; ein Ressourcenlimit stoppt nur das Plugin.",
+      "security": "Laufzeitgrenze, eingeschränkte Identität, Egress-Freigabe und Mandantenprüfung unabhängig vom Plugin erzwingen.",
+      "documentation": "Isolationsmodell, Fähigkeitsschnittstelle, Ressourcenlimits und Abschaltung dokumentieren."
+    }
+  ]
+}

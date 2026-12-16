@@ -4,11 +4,12 @@ Automatisch aus § 6 der [Anforderungsbaseline](../requirements/MASTER-PROMPT.md
 `REQ-Mnn-L<Zeile>` ist eine lokale Referenz auf die eingefrorene Quellzeile, keine historische Feature-ID.
 Strukturüberschriften, leere Zeilen und reine Listeneinleitungen sind keine eigenen Anforderungen.
 Die Backlog-Verknüpfung gilt hier auf Modulebene (Kandidatenbereich, kein Nachweis einer 1:1-Zuordnung).
-Konkrete Paket-Zuordnungen pro Feature, Implementierung, Abnahmen und Alt-IDs ergänzt P00-16; Stand siehe [Blocker](BLOCKERS.md).
+[Feature-Backlog](FEATURE-BACKLOG.md): konkrete Pakete, Prüffälle und Nachweise je Anforderung. Original-IDs: [BL-001](BLOCKERS.md).
 
 ## M01 – Kundenverwaltung und CRM
 
 Quelle: [Original, Z. 359](../requirements/MASTER-PROMPT.md#L359). Backlog: [**P02**](BACKLOG.md#p02) ([P02-01](BACKLOG.md#p02-01)–[P02-12](BACKLOG.md#p02-12)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M01.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -27,6 +28,7 @@ Quelle: [Original, Z. 359](../requirements/MASTER-PROMPT.md#L359). Backlog: [**P
 ## M02 – Angebotswesen und Kalkulation
 
 Quelle: [Original, Z. 376](../requirements/MASTER-PROMPT.md#L376). Backlog: [**P03**](BACKLOG.md#p03) ([P03-01](BACKLOG.md#p03-01)–[P03-16](BACKLOG.md#p03-16)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M02.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -51,6 +53,7 @@ Quelle: [Original, Z. 376](../requirements/MASTER-PROMPT.md#L376). Backlog: [**P
 ## M03 – Auftrags- und Projektmanagement
 
 Quelle: [Original, Z. 400](../requirements/MASTER-PROMPT.md#L400). Backlog: [**P03**](BACKLOG.md#p03) ([P03-01](BACKLOG.md#p03-01)–[P03-16](BACKLOG.md#p03-16)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M03.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -75,6 +78,7 @@ Quelle: [Original, Z. 400](../requirements/MASTER-PROMPT.md#L400). Backlog: [**P
 ## M04 – Rechnungswesen
 
 Quelle: [Original, Z. 423](../requirements/MASTER-PROMPT.md#L423). Backlog: [**P03**](BACKLOG.md#p03) ([P03-01](BACKLOG.md#p03-01)–[P03-16](BACKLOG.md#p03-16)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M04.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -101,6 +105,7 @@ Quelle: [Original, Z. 423](../requirements/MASTER-PROMPT.md#L423). Backlog: [**P
 ## M05 – Vollständige Finanzbuchhaltung
 
 Quelle: [Original, Z. 449](../requirements/MASTER-PROMPT.md#L449). Backlog: [**P07**](BACKLOG.md#p07) ([P07-01](BACKLOG.md#p07-01)–[P07-22](BACKLOG.md#p07-22)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M05.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -146,6 +151,7 @@ Quelle: [Original, Z. 449](../requirements/MASTER-PROMPT.md#L449). Backlog: [**P
 ## M06 – Artikel- und Materialstamm
 
 Quelle: [Original, Z. 497](../requirements/MASTER-PROMPT.md#L497). Backlog: [**P02**](BACKLOG.md#p02) ([P02-01](BACKLOG.md#p02-01)–[P02-12](BACKLOG.md#p02-12)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M06.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -169,6 +175,7 @@ Quelle: [Original, Z. 497](../requirements/MASTER-PROMPT.md#L497). Backlog: [**P
 ## M07 – Einkauf und Lieferanten
 
 Quelle: [Original, Z. 519](../requirements/MASTER-PROMPT.md#L519). Backlog: [**P04**](BACKLOG.md#p04) ([P04-01](BACKLOG.md#p04-01)–[P04-15](BACKLOG.md#p04-15)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M07.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -190,6 +197,7 @@ Quelle: [Original, Z. 519](../requirements/MASTER-PROMPT.md#L519). Backlog: [**P
 ## M08 – Großhandels- und Branchenschnittstellen
 
 Quelle: [Original, Z. 538](../requirements/MASTER-PROMPT.md#L538). Backlog: [**P04**](BACKLOG.md#p04) ([P04-01](BACKLOG.md#p04-01)–[P04-15](BACKLOG.md#p04-15)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M08.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -217,6 +225,7 @@ Quelle: [Original, Z. 538](../requirements/MASTER-PROMPT.md#L538). Backlog: [**P
 ## M09 – Lagerverwaltung
 
 Quelle: [Original, Z. 565](../requirements/MASTER-PROMPT.md#L565). Backlog: [**P04**](BACKLOG.md#p04) ([P04-01](BACKLOG.md#p04-01)–[P04-15](BACKLOG.md#p04-15)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M09.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -240,6 +249,7 @@ Quelle: [Original, Z. 565](../requirements/MASTER-PROMPT.md#L565). Backlog: [**P
 ## M10 – Disposition und Terminplanung
 
 Quelle: [Original, Z. 587](../requirements/MASTER-PROMPT.md#L587). Backlog: [**P05**](BACKLOG.md#p05) ([P05-01](BACKLOG.md#p05-01)–[P05-12](BACKLOG.md#p05-12)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M10.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -263,6 +273,7 @@ Quelle: [Original, Z. 587](../requirements/MASTER-PROMPT.md#L587). Backlog: [**P
 ## M11 – Personalverwaltung und Lohnbuchhaltung
 
 Quelle: [Original, Z. 609](../requirements/MASTER-PROMPT.md#L609). Backlog: [**P05**](BACKLOG.md#p05) ([P05-01](BACKLOG.md#p05-01)–[P05-12](BACKLOG.md#p05-12)), [**P12**](BACKLOG.md#p12) ([P12-01](BACKLOG.md#p12-01)–[P12-22](BACKLOG.md#p12-22)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M11.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -311,6 +322,7 @@ Quelle: [Original, Z. 609](../requirements/MASTER-PROMPT.md#L609). Backlog: [**P
 ## M12 – Zeiterfassung
 
 Quelle: [Original, Z. 664](../requirements/MASTER-PROMPT.md#L664). Backlog: [**P05**](BACKLOG.md#p05) ([P05-01](BACKLOG.md#p05-01)–[P05-12](BACKLOG.md#p05-12)), [**P12**](BACKLOG.md#p12) ([P12-01](BACKLOG.md#p12-01)–[P12-22](BACKLOG.md#p12-22)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M12.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -331,6 +343,7 @@ Quelle: [Original, Z. 664](../requirements/MASTER-PROMPT.md#L664). Backlog: [**P
 ## M13 – Mobile Monteur-App
 
 Quelle: [Original, Z. 683](../requirements/MASTER-PROMPT.md#L683). Backlog: [**P06**](BACKLOG.md#p06) ([P06-01](BACKLOG.md#p06-01)–[P06-17](BACKLOG.md#p06-17)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M13.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -372,6 +385,7 @@ Quelle: [Original, Z. 683](../requirements/MASTER-PROMPT.md#L683). Backlog: [**P
 ## M14 – Baustellendokumentation und Aufmaß
 
 Quelle: [Original, Z. 731](../requirements/MASTER-PROMPT.md#L731). Backlog: [**P06**](BACKLOG.md#p06) ([P06-01](BACKLOG.md#p06-01)–[P06-17](BACKLOG.md#p06-17)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M14.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -396,6 +410,7 @@ Quelle: [Original, Z. 731](../requirements/MASTER-PROMPT.md#L731). Backlog: [**P
 ## M15 – Heizungsplanung
 
 Quelle: [Original, Z. 754](../requirements/MASTER-PROMPT.md#L754). Backlog: [**P08**](BACKLOG.md#p08) ([P08-01](BACKLOG.md#p08-01)–[P08-15](BACKLOG.md#p08-15)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M15.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -436,6 +451,7 @@ Quelle: [Original, Z. 754](../requirements/MASTER-PROMPT.md#L754). Backlog: [**P
 ## M16 – Wärmepumpenplanung
 
 Quelle: [Original, Z. 798](../requirements/MASTER-PROMPT.md#L798). Backlog: [**P09**](BACKLOG.md#p09) ([P09-01](BACKLOG.md#p09-01)–[P09-19](BACKLOG.md#p09-19)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M16.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -487,6 +503,7 @@ Quelle: [Original, Z. 798](../requirements/MASTER-PROMPT.md#L798). Backlog: [**P
 ## M17 – Fördermittel und gesetzliche Nachweise
 
 Quelle: [Original, Z. 854](../requirements/MASTER-PROMPT.md#L854). Backlog: [**P09**](BACKLOG.md#p09) ([P09-01](BACKLOG.md#p09-01)–[P09-19](BACKLOG.md#p09-19)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M17.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -509,6 +526,7 @@ Quelle: [Original, Z. 854](../requirements/MASTER-PROMPT.md#L854). Backlog: [**P
 ## M18 – 2D- und 3D-Badplaner
 
 Quelle: [Original, Z. 877](../requirements/MASTER-PROMPT.md#L877). Backlog: [**P10**](BACKLOG.md#p10) ([P10-01](BACKLOG.md#p10-01)–[P10-21](BACKLOG.md#p10-21)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M18.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -561,6 +579,7 @@ Quelle: [Original, Z. 877](../requirements/MASTER-PROMPT.md#L877). Backlog: [**P
 ## M19 – Digitale Anlagenakte
 
 Quelle: [Original, Z. 948](../requirements/MASTER-PROMPT.md#L948). Backlog: [**P11**](BACKLOG.md#p11) ([P11-01](BACKLOG.md#p11-01)–[P11-14](BACKLOG.md#p11-14)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M19.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -582,6 +601,7 @@ Quelle: [Original, Z. 948](../requirements/MASTER-PROMPT.md#L948). Backlog: [**P
 ## M20 – Wartungsmanagement
 
 Quelle: [Original, Z. 968](../requirements/MASTER-PROMPT.md#L968). Backlog: [**P11**](BACKLOG.md#p11) ([P11-01](BACKLOG.md#p11-01)–[P11-14](BACKLOG.md#p11-14)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M20.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -605,6 +625,7 @@ Quelle: [Original, Z. 968](../requirements/MASTER-PROMPT.md#L968). Backlog: [**P
 ## M21 – Kundendienst und Störungsmanagement
 
 Quelle: [Original, Z. 989](../requirements/MASTER-PROMPT.md#L989). Backlog: [**P11**](BACKLOG.md#p11) ([P11-01](BACKLOG.md#p11-01)–[P11-14](BACKLOG.md#p11-14)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M21.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -627,6 +648,7 @@ Quelle: [Original, Z. 989](../requirements/MASTER-PROMPT.md#L989). Backlog: [**P
 ## M22 – Werkzeug- und Maschinenverwaltung
 
 Quelle: [Original, Z. 1009](../requirements/MASTER-PROMPT.md#L1009). Backlog: [**P13**](BACKLOG.md#p13) ([P13-01](BACKLOG.md#p13-01)–[P13-15](BACKLOG.md#p13-15)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M22.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -647,6 +669,7 @@ Quelle: [Original, Z. 1009](../requirements/MASTER-PROMPT.md#L1009). Backlog: [*
 ## M23 – Fuhrparkverwaltung
 
 Quelle: [Original, Z. 1027](../requirements/MASTER-PROMPT.md#L1027). Backlog: [**P13**](BACKLOG.md#p13) ([P13-01](BACKLOG.md#p13-01)–[P13-15](BACKLOG.md#p13-15)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M23.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -667,6 +690,7 @@ Quelle: [Original, Z. 1027](../requirements/MASTER-PROMPT.md#L1027). Backlog: [*
 ## M24 – Qualitätsmanagement und Arbeitssicherheit
 
 Quelle: [Original, Z. 1045](../requirements/MASTER-PROMPT.md#L1045). Backlog: [**P13**](BACKLOG.md#p13) ([P13-01](BACKLOG.md#p13-01)–[P13-15](BACKLOG.md#p13-15)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M24.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -690,6 +714,7 @@ Quelle: [Original, Z. 1045](../requirements/MASTER-PROMPT.md#L1045). Backlog: [*
 ## M25 – Kommunikationsplattform
 
 Quelle: [Original, Z. 1066](../requirements/MASTER-PROMPT.md#L1066). Backlog: [**P14**](BACKLOG.md#p14) ([P14-01](BACKLOG.md#p14-01)–[P14-18](BACKLOG.md#p14-18)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M25.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -713,6 +738,7 @@ Quelle: [Original, Z. 1066](../requirements/MASTER-PROMPT.md#L1066). Backlog: [*
 ## M26 – Kundenportal
 
 Quelle: [Original, Z. 1088](../requirements/MASTER-PROMPT.md#L1088). Backlog: [**P14**](BACKLOG.md#p14) ([P14-01](BACKLOG.md#p14-01)–[P14-18](BACKLOG.md#p14-18)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M26.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -738,6 +764,7 @@ Quelle: [Original, Z. 1088](../requirements/MASTER-PROMPT.md#L1088). Backlog: [*
 ## M27 – Marketing
 
 Quelle: [Original, Z. 1112](../requirements/MASTER-PROMPT.md#L1112). Backlog: [**P18**](BACKLOG.md#p18) ([P18-01](BACKLOG.md#p18-01)–[P18-15](BACKLOG.md#p18-15)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M27.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -758,6 +785,7 @@ Quelle: [Original, Z. 1112](../requirements/MASTER-PROMPT.md#L1112). Backlog: [*
 ## M28 – Dokumentenmanagement
 
 Quelle: [Original, Z. 1130](../requirements/MASTER-PROMPT.md#L1130). Backlog: [**P02**](BACKLOG.md#p02) ([P02-01](BACKLOG.md#p02-01)–[P02-12](BACKLOG.md#p02-12)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M28.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -786,6 +814,7 @@ Quelle: [Original, Z. 1130](../requirements/MASTER-PROMPT.md#L1130). Backlog: [*
 ## M29 – Controlling
 
 Quelle: [Original, Z. 1158](../requirements/MASTER-PROMPT.md#L1158). Backlog: [**P15**](BACKLOG.md#p15) ([P15-01](BACKLOG.md#p15-01)–[P15-14](BACKLOG.md#p15-14)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M29.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -817,6 +846,7 @@ Quelle: [Original, Z. 1158](../requirements/MASTER-PROMPT.md#L1158). Backlog: [*
 ## M30 – Künstliche Intelligenz
 
 Quelle: [Original, Z. 1188](../requirements/MASTER-PROMPT.md#L1188). Backlog: [**P17**](BACKLOG.md#p17) ([P17-01](BACKLOG.md#p17-01)–[P17-18](BACKLOG.md#p17-18)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M30.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -868,6 +898,7 @@ Quelle: [Original, Z. 1188](../requirements/MASTER-PROMPT.md#L1188). Backlog: [*
 ## M31 – Workflow-Engine
 
 Quelle: [Original, Z. 1245](../requirements/MASTER-PROMPT.md#L1245). Backlog: [**P16**](BACKLOG.md#p16) ([P16-01](BACKLOG.md#p16-01)–[P16-17](BACKLOG.md#p16-17)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M31.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -892,6 +923,7 @@ Quelle: [Original, Z. 1245](../requirements/MASTER-PROMPT.md#L1245). Backlog: [*
 ## M32 – Unternehmensstruktur und Mandantenfähigkeit
 
 Quelle: [Original, Z. 1270](../requirements/MASTER-PROMPT.md#L1270). Backlog: [**P01**](BACKLOG.md#p01) ([P01-01](BACKLOG.md#p01-01)–[P01-15](BACKLOG.md#p01-15)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M32.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -913,6 +945,7 @@ Quelle: [Original, Z. 1270](../requirements/MASTER-PROMPT.md#L1270). Backlog: [*
 ## M33 – Benutzerverwaltung und IT-Sicherheit
 
 Quelle: [Original, Z. 1290](../requirements/MASTER-PROMPT.md#L1290). Backlog: [**P01**](BACKLOG.md#p01) ([P01-01](BACKLOG.md#p01-01)–[P01-15](BACKLOG.md#p01-15)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M33.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -940,6 +973,7 @@ Quelle: [Original, Z. 1290](../requirements/MASTER-PROMPT.md#L1290). Backlog: [*
 ## M34 – Schnittstellen und Plugins
 
 Quelle: [Original, Z. 1315](../requirements/MASTER-PROMPT.md#L1315). Backlog: [**P16**](BACKLOG.md#p16) ([P16-01](BACKLOG.md#p16-01)–[P16-17](BACKLOG.md#p16-17)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M34.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -968,6 +1002,7 @@ Quelle: [Original, Z. 1315](../requirements/MASTER-PROMPT.md#L1315). Backlog: [*
 ## M35 – Installation, Betrieb und Benutzeroberfläche
 
 Quelle: [Original, Z. 1343](../requirements/MASTER-PROMPT.md#L1343). Backlog: [**P01**](BACKLOG.md#p01) ([P01-01](BACKLOG.md#p01-01)–[P01-15](BACKLOG.md#p01-15)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M35.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -998,6 +1033,7 @@ Quelle: [Original, Z. 1343](../requirements/MASTER-PROMPT.md#L1343). Backlog: [*
 ## M36 – Low-Code und individuelle Anpassbarkeit
 
 Quelle: [Original, Z. 1371](../requirements/MASTER-PROMPT.md#L1371). Backlog: [**P16**](BACKLOG.md#p16) ([P16-01](BACKLOG.md#p16-01)–[P16-17](BACKLOG.md#p16-17)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M36.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
@@ -1020,6 +1056,7 @@ Quelle: [Original, Z. 1371](../requirements/MASTER-PROMPT.md#L1371). Backlog: [*
 ## M37 – Kommerzielle Vermarktung
 
 Quelle: [Original, Z. 1392](../requirements/MASTER-PROMPT.md#L1392). Backlog: [**P18**](BACKLOG.md#p18) ([P18-01](BACKLOG.md#p18-01)–[P18-15](BACKLOG.md#p18-15)), [**P19**](BACKLOG.md#p19) ([P19-01](BACKLOG.md#p19-01)–[P19-22](BACKLOG.md#p19-22)).
+[Paketzuordnung und Prüffälle](feature-backlog/M37.json)
 
 | Anforderungsreferenz | Anforderung laut Quelle |
 | --- | --- |
