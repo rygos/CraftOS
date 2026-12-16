@@ -1,0 +1,44 @@
+# CI und Build-Kandidaten
+
+P00-10 setzt [§ 14.2 des Auftrags](../requirements/MASTER-PROMPT.md#L2358) für den vorhandenen Projektstand um. Der Workflow [`ci`](../../.github/workflows/ci.yml) startet für Pull Requests, Pushes auf `main` und `release/**` sowie manuell, sobald er auf dem Default-Branch verfügbar ist. Er deployt nichts und erstellt weder GitHub Releases noch Registry-Tags.
+
+| Job | Prüft und baut |
+| --- | --- |
+| `source` | Projektbaseline, Repository- und Architekturprüfungen, YAML-Prüfung auf unveränderliche Action-Referenzen und reine Leserechte ohne Job-Overrides, `actionlint`, Secret-Scan der versionierten Dateien (Marker und Trivy) |
+| `backend` | Locked Restore mit transitivem NuGet-Audit, Release-Build, xUnit, echter HTTP-/PostgreSQL-Smoke-Test mit Migrationen und Rollen; separate RLS-/Rollback-Referenz P00-05; nichtprivilegiertes OCI-Image für Host und Migrator. Der Runner verwendet den per Hash gepinnten [Compose-Provider](../../tests/integration/requirements-podman-compose.txt). |
+| `web` | Lockfile-Installation ohne Lifecycle-Skripte, Vitest, TypeScript, Vite-Release-Build, Dev-/Preview-Proxy gegen einen API-Testdienst; npm-Audit und Trivy |
+| `flutter` | Lockfile, Analyse, Tests und Linux-amd64-Release; Pub-, native ELF-/Linker- und Flutter-Notice-Nachweise |
+
+## Sicherheits- und Lizenznachweise
+
+- NuGet blockiert gemeldete Schwachstellen und Fehler des Audit-Feeds; npm blockiert ab `moderate`. Trivy blockiert bei `HIGH`/`CRITICAL` für das gebaute Backend-Image sowie npm- und Pub-Scan, auch ohne verfügbare Korrektur. Ein fehlender erwarteter Paketkatalog schlägt ebenfalls fehl. Secret-Berichte werden nicht hochgeladen; ein Fehler oder Fund lässt den entsprechenden Job fehlschlagen. Funddetails nur in einer kontrollierten lokalen Umgebung ansehen.
+- Das OCI-Archiv wird für den Scan in sein OCI-Layout entpackt. Die Backend-SBOM erfasst erkannte Ubuntu- und .NET-Komponenten aus diesem Image. Die drei tatsächlich lokal gezogenen Compose-Images erhalten jeweils einen Vulnerability-/Lizenzbericht und eine CycloneDX-SBOM. Ihre bekannten Befunde werden berichtet, nicht als Ausnahme für ein Release-Image behandelt: Die Entwicklungsimages sind nicht Bestandteil des Backend-Artefakts und bleiben für Produktion gesperrt (BL-004).
+- Das Flutter-Bundle und der dekomprimierte Inhalt von `NOTICES.Z` werden gesondert auf Secrets geprüft. Das Original landet erst nach bestandenen Prüfungen in den Diagnoseartefakten. Bei einem Fund oder Scannerfehler bleibt die Datei aus dem Upload ausgeschlossen.
+- Client-SBOMs beschreiben aufgelöste Eingaben, nicht exakt die nach Bundling bzw. AOT-Kompilierung enthaltenen Komponenten. Für Web gibt es getrennte Build- und Laufzeitgraphen. Bei Flutter ergänzen der tatsächlich eingebettete `NOTICES.Z` und native ELF-/Linker-Daten den Pub-Graphen; Systembibliotheken des Zielsystems sind nicht Bestandteil des Tarballs. Die vollständige Zuordnung zu Distributionsdateien und Ziellaufzeiten sowie Freigabe und Notices aller Drittanbieter bleiben offen. Scannerbefunde sind keine pauschale Lizenzfreigabe.
+- Alle Jobs verwenden GitHub-hosted Ubuntu 24.04, vollständige First-Party-Action-SHAs, keine persistierten Git-Credentials und `contents: read`. Es gibt kein `pull_request_target`, keine expliziten Repository-Secrets, keinen SDK-Cache und keinen kostenpflichtigen Runner. Zeitlimits, Abbruch älterer Läufe je Ref und drei Tage Aufbewahrung begrenzen Verbrauch; das verbleibende Kontingent ist im GitHub-Billing zu prüfen. Runnerpakete und die Schwachstellendatenbank ändern sich unabhängig vom Git-Stand; die Trivy-Version und der Datenbankstand werden im Bericht erfasst.
+
+## Artefakte und lokale Prüfung
+
+Ein erfolgreicher Push- oder manuell gestarteter Job lädt seinen Kandidaten mit vollständiger Commit-SHA im Namen hoch. Pull Requests laden nur Berichte hoch und können dadurch die Build- und Scanpfade ausführen, ohne auslieferbare Pakete zu veröffentlichen. Die Kandidaten enthalten `BUILD-INFO.txt` und `SHA256SUMS`. Nach dem Entpacken des GitHub-Downloads in seinem Verzeichnis `sha256sum --check SHA256SUMS` ausführen. Die Prüfsummen belegen Integrität innerhalb des Kandidaten, keine Signatur oder Produktivfreigabe.
+
+Buildvoraussetzungen und Testbefehle: [Backend](LOCAL-BACKEND.md), [Web](LOCAL-WEB.md), [Flutter](LOCAL-MOBILE.md). Mit den dort genannten Toolchains und bereits erzeugten Build-Ausgaben kann der Workflow ohne GitHub-Veröffentlichung lokal überprüft werden:
+
+```sh
+ci_tmp=$(mktemp -d)
+bash tools/ci_install.sh actionlint "$ci_tmp/bin"
+bash tools/ci_install.sh trivy "$ci_tmp/bin"
+export PATH="$ci_tmp/bin:$PATH"
+actionlint .github/workflows/ci.yml
+bash tools/ci_scan.sh source "$ci_tmp/source-reports"
+bash tools/ci_bundle.sh backend-linux-amd64 "$ci_tmp/backend-bundle"
+bash tools/ci_scan.sh backend "$ci_tmp/backend-reports" "$ci_tmp/backend-bundle/"*.oci.tar
+bash tools/ci_scan.sh dev-images "$ci_tmp/backend-reports" # nach host_smoke.py
+bash tools/ci_scan.sh web "$ci_tmp/web-reports"
+bash tools/ci_bundle.sh web "$ci_tmp/web-bundle"
+bash tools/ci_scan.sh flutter "$ci_tmp/flutter-reports"
+bash tools/ci_bundle.sh flutter-linux-amd64 "$ci_tmp/flutter-bundle"
+```
+
+`ci_scan.sh source` prüft den Git-Index. `ci_bundle.sh` benennt Kandidaten nach `HEAD`; für unverwechselbare Kandidaten nur aus einem sauberen Checkout bauen. Keine Build-Kandidaten mit Benutzerkonfiguration oder Datenbankdateien erzeugen. Das Containerimage enthält keine Zugangsdaten. Für Host und Migrator getrennte Dateimounts/Identitäten und die [Datenbankregeln](LOCAL-BACKEND.md) verwenden; der Container-Starttest prüft nur Startvorgaben (unprivilegiert, fehlende Konfiguration wird abgelehnt). Der HTTP-/DB-Integrationstest verwendet die gebauten .NET-Binärdateien und einen temporären Stack.
+
+Nach dem ersten grünen GitHub-Lauf die tatsächlich angezeigten vier Job-Checks prüfen und nach Freigabe von BL-002 als Pflichtchecks für die geschützten Branches hinterlegen. Browser-E2E, Produkt-Mandantentrennung, Geräte und produktive Veröffentlichung sind getrennte Abnahmen.

@@ -12,5 +12,6 @@
 - P00-07: ASP.NET-Core-Host mit versionierter System-API, OpenAPI und getrennten Healthchecks hinzugefügt. Erste EF-Migration, lokaler Rollen-Bootstrap und separater Migrator mit PostgreSQL-Sperre.
 - P00-08: React-Grundanwendung mit TypeScript, Tailwind und lokalem Vite-Proxy. Die Seite prüft die System-API und zeigt nur den erlaubten Vertrag an.
 - P00-09: Flutter-Grundanwendung für Linux. Sie prüft die System-API und wurde lokal analysiert, getestet und als Release gebaut. Android und iOS sind nicht enthalten.
+- P00-10: GitHub-Workflow für Projekt-, Backend-, Web- und Flutter-Linux-Prüfungen, PostgreSQL-Integration und versionierte Build-Kandidaten mit Prüfsummen. Scannerberichte und SBOMs; erster GitHub-Lauf noch offen.
 
 Noch keine öffentliche oder produktive Version.

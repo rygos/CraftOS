@@ -1,6 +1,6 @@
 # Aktueller Projektstatus
 
-Stand: 2026-12-15 · Phase P00 · Arbeitsbranch `feat/p00-09-flutter-app`
+Stand: 2026-12-15 · Phase P00 · Arbeitsbranch `feat/p00-10-ci`
 
 | Paket | Status | Nachweis bzw. Voraussetzung |
 | --- | --- | --- |
@@ -13,13 +13,15 @@ Stand: 2026-12-15 · Phase P00 · Arbeitsbranch `feat/p00-09-flutter-app`
 | P00-07 | TECHNICALLY_COMPLETE | [Startbarer ASP.NET-Core-Host](../operations/LOCAL-BACKEND.md), System-API und erster EF-Migrator mit getrennten DB-Rollen. [Lokale Abnahme](../testing/P00-07-ACCEPTANCE.md), keine Fachanwendung. |
 | P00-08 | TECHNICALLY_COMPLETE | [Startbare React-Grundanwendung](../operations/LOCAL-WEB.md) mit Typprüfung, Vitest und geprüftem System-API-Check. [Lokale Abnahme](../testing/P00-08-ACCEPTANCE.md). Kein Designsystem und kein Browser-E2E. |
 | P00-09 | TECHNICALLY_COMPLETE | [Flutter-Grundanwendung](../operations/LOCAL-MOBILE.md) für Linux: Analyse, 9 Tests und Release-Build. [Lokale Abnahme](../testing/P00-09-ACCEPTANCE.md). Keine Android-/iOS-Geräte und keine Offline-Datenbank. |
-| P00-10–P00-18 | PLANNED | Fortsetzung gemäß [Backlog](BACKLOG.md); insbesondere ersetzt dieser Stand nicht das detaillierte Feature-Backlog aus P00-16 oder die Architekturabnahme aus P00-18. |
+| P00-10 | TESTING | [CI-Workflow und Build-Kandidaten](../operations/CI.md); [Prüfprotokoll](../testing/P00-10-ACCEPTANCE.md), [GitHub-Checks im Draft-PR #18](https://github.com/rygos/CraftOS/pull/18/checks). Serverseitige Pflichtchecks bleiben offen. |
+| P00-11–P00-18 | PLANNED | Fortsetzung gemäß [Backlog](BACKLOG.md); insbesondere ersetzt dieser Stand nicht das detaillierte Feature-Backlog aus P00-16 oder die Architekturabnahme aus P00-18. |
 | P01–P19 | PLANNED | P00-Abnahme und jeweilige Vorgängerphasen erforderlich. |
 
 ## Nächste freigegebene Arbeiten
 
-1. P00-10: CI/CD-Pipeline für die vorhandenen Backend-, Web- und Linux-Flutter-Prüfungen. Android- und iOS-Builds bleiben außen vor, bis ein geeigneter Runner vorhanden ist.
+1. P00-10: GitHub-Actions-Prüfungen im [gestapelten Pull Request #18](https://github.com/rygos/CraftOS/pull/18) abnehmen. Pflichtchecks erst anhand beobachteter Check-Namen und nach Klärung von BL-002 einrichten.
+2. P00-11: Testinfrastruktur gemäß [Backlog](BACKLOG.md), einschließlich Browser-E2E. Android/iOS bleiben außerhalb dieser CI, bis geeignete Runner und Tests vorliegen.
 
-P00-09 baut auf dem noch nicht in `main` integrierten Stand aus P00-02 bis P00-08 auf. Pull Requests und serverseitiger Branchschutz bleiben getrennt von der technischen Abnahme. GitHub Actions wird in P00-10 eingerichtet.
+P00-10 baut auf dem noch nicht in `main` integrierten Stand aus P00-02 bis P00-09 auf. Die lokale Prüfung ersetzt keinen grünen GitHub-Lauf und keinen serverseitigen Branchschutz.
 
 Siehe [Blocker und externe Voraussetzungen](BLOCKERS.md).
