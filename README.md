@@ -13,6 +13,7 @@ CraftOS ist ein modulares ERP-System für Handwerksbetriebe.
 - [Datenmodell](docs/architecture/DATA-MODEL.md), [Migrationskonventionen](docs/operations/DATABASE-MIGRATIONS.md) und [lokale PostgreSQL-Referenzprobe](tools/probes/p00-05/README.md)
 - [CraftOS-Designsystem für Web und Flutter](docs/architecture/DESIGN-SYSTEM.md)
 - [Monitoring und strukturierte Logs lokal](docs/operations/MONITORING.md)
+- [Sicherheits- und Bedrohungsmodell](docs/security/THREAT-MODEL.md) und [Risiko- und Kontrollregister](docs/security/risk-register.json)
 - [Mitwirken](CONTRIBUTING.md), [Sicherheitsmeldungen](SECURITY.md) und [Änderungsverlauf](CHANGELOG.md)
 
 ## Monorepo
