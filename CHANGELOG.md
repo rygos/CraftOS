@@ -16,5 +16,6 @@
 - P00-11: Testinfrastruktur für reale .NET-Architekturgrenzen, isolierte PostgreSQL-Regressionen mit Testcontainers und Chromium-Prüfungen des Clients vor und nach der Migration. Flutter-Live-Test nutzt denselben temporären Host; kein Geräte-Build.
 - P00-12: Gemeinsame Designregeln und wiederverwendbare Statusbausteine in React und Flutter eingeführt. Tastaturbedienung, schmale Ansicht, Statussemantik und automatisierte Kontrastprüfung abgesichert.
 - P00-13: Strukturierte Host-Logs, optionaler lokaler OpenTelemetry-Export und separater Monitoring-Pod mit Prometheus und Grafana-Dashboard. Keine Produktionsfreigabe für die Monitoring-Images.
+- P00-14: Initiales Bedrohungsmodell mit Vertrauensgrenzen, priorisiertem Risikoregister sowie zugeordneten Kontrollen und Prüfkriterien ergänzt.
 
 Noch keine öffentliche oder produktive Version.
