@@ -1,13 +1,18 @@
 import { useState, type FormEvent } from 'react';
 import { Panel } from './design';
+import { AssignmentField, Units, type UnitEdit } from './OrganizationUnits';
 
 type Group = { readonly id: string; readonly name: string };
-type Branch = Group & { readonly code: string };
+export type Branch = Group & { readonly code: string };
+export type Department = Group & { readonly branchId: string | null };
+export type Team = Group & { readonly departmentId: string | null };
 type Company = Group & { readonly groupId: string | null };
-type Profile = Company & {
+export type Profile = Company & {
   readonly legalForm: string;
   readonly seat: string;
   readonly branches: readonly Branch[];
+  readonly departments: readonly Department[];
+  readonly teams: readonly Team[];
   readonly access: readonly { readonly userId: string; readonly canRead: boolean }[];
 };
 export type Organization = {
@@ -30,6 +35,7 @@ type Props = {
   readonly clearMessage: () => void;
 };
 type Editor =
+  | UnitEdit
   | { readonly kind: 'Gruppe'; readonly item?: Group }
   | { readonly kind: 'Gesellschaft'; readonly item?: Profile }
   | { readonly kind: 'Niederlassung'; readonly company: Profile; readonly item?: Branch };
@@ -57,6 +63,14 @@ function EditorForm({ editor, groups, busy, request, cancel }: {
         request({ path: '/companies' + suffix, method, notice,
           data: { name, legalForm: form.get('legalForm'), seat: form.get('seat'), groupId: form.get('group') || null } });
         break;
+      case 'Abteilung':
+        request({ path: '/companies/' + editor.company.id + '/departments' + suffix, method, notice,
+          data: { name, branchId: form.get('parent') || null } });
+        break;
+      case 'Team':
+        request({ path: '/companies/' + editor.company.id + '/teams' + suffix, method, notice,
+          data: { name, departmentId: form.get('parent') || null } });
+        break;
       case 'Niederlassung':
         request({ path: '/companies/' + editor.company.id + '/branches' + suffix, method, notice,
           data: { name, code: form.get('code') } });
@@ -64,10 +78,11 @@ function EditorForm({ editor, groups, busy, request, cancel }: {
   }
 
   return <Panel title={title} titleId="org-edit">
-    {editor.kind === 'Niederlassung' && <p>Gesellschaft · {editor.company.name}</p>}
+    {'company' in editor && <p>Gesellschaft · {editor.company.name}</p>}
     <form onSubmit={submit}>
       <fieldset disabled={busy} className="org-fields">
-        <label>{editor.kind === 'Gruppe' ? 'Gruppenname' : editor.kind === 'Gesellschaft' ? 'Firmenname' : 'Name der Niederlassung'}
+        <label>{{ Gruppe: 'Gruppenname', Gesellschaft: 'Firmenname', Niederlassung: 'Name der Niederlassung',
+          Abteilung: 'Name der Abteilung', Team: 'Name des Teams' }[editor.kind]}
           <input name="name" autoFocus required maxLength={120} defaultValue={editor.item?.name} />
         </label>
         {editor.kind === 'Gesellschaft' && <>
@@ -86,6 +101,7 @@ function EditorForm({ editor, groups, busy, request, cancel }: {
           <input id="org-code" name="code" required maxLength={24} defaultValue={editor.item?.code} aria-describedby="code-hint" />
           <small id="code-hint">Pro Gesellschaft eindeutig. A–Z, 0–9, Bindestrich und Unterstrich.</small>
         </div>}
+        {(editor.kind === 'Team' || editor.kind === 'Abteilung') && <AssignmentField editor={editor} />}
         <div className="org-actions">
           <button className="craft-action primary">{editor.kind} speichern</button>
           <button type="button" className="craft-action" onClick={cancel}>Abbrechen</button>
@@ -145,6 +161,7 @@ export function OrganizationPanel({ view, canManage, busy, request, clearMessage
         </li>)}</ul>}
       {canManage && <div><button className="craft-action" disabled={busy}
         onClick={() => edit({ kind: 'Niederlassung', company })}>Neue Niederlassung</button></div>}
+      <Units company={company} busy={busy} canManage={canManage} edit={edit} />
       {canManage && <details>
         <summary>Lesefreigaben für diese Gesellschaft</summary>
         {company.access.length === 0 ? <p>Fügen Sie in der Mandantenverwaltung zuerst ein Mitglied hinzu.</p> :

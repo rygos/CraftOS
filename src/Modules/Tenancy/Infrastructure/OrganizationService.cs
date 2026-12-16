@@ -23,6 +23,8 @@ public sealed partial class TenantService
                 SaveGroup group => await WriteGroup(tenant, group, ct),
                 SaveCompany company => await WriteCompany(tenant, company, ct),
                 SaveBranch branch => await WriteBranch(tenant, branch, ct),
+                SaveDepartment department => await WriteDepartment(tenant, department, ct),
+                SaveTeam team => await WriteTeam(tenant, team, ct),
                 SetAccess access => await WriteAccess(tenant, access, ct),
                 _ => throw new TenantException(Reason.Invalid)
             };
@@ -68,7 +70,12 @@ public sealed partial class TenantService
                         db.Set<CompanyAccess>().Any(a => a.TenantId == m.TenantId && a.CompanyId == id && a.UserId == m.UserId)))
                     .ToArrayAsync(ct)
                 : [];
-            details = new(id, company.Name, company.GroupId, profile.LegalForm, profile.Seat, access, branches);
+            var departments = await Departments(tenant.Id, id).OrderBy(d => d.Name).ThenBy(d => d.Id)
+                .Select(d => new DepartmentView(d.Id, d.Name, d.BranchId)).ToArrayAsync(ct);
+            var teams = await Teams(tenant.Id, id).OrderBy(t => t.Name).ThenBy(t => t.Id)
+                .Select(t => new TeamView(t.Id, t.Name, t.DepartmentId)).ToArrayAsync(ct);
+            details = new(id, company.Name, company.GroupId, profile.LegalForm, profile.Seat, access, branches,
+                departments, teams);
         }
         return new(tenant.Revision, groups, companies, details);
     }

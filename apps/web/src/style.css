@@ -172,6 +172,11 @@ button.craft-link, .organization summary { min-block-size: 2.75rem; cursor: poin
   width: 100%;
 }
 .org-fields { align-items: start; }
+.org-columns > section, .org-unit { min-inline-size: 0; overflow-wrap: anywhere; }
+.org-columns > section { display: grid; align-content: start; justify-items: start; gap: var(--craft-space-3); }
+.org-columns > section ul { width: 100%; }
+.org-unit { display: grid; gap: var(--craft-space-1); }
+.org-unit small { color: var(--craft-muted); font-size: .875rem; }
 .org-field { display: grid; gap: var(--craft-space-2); min-width: 0; }
 .org-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--craft-space-3); grid-column: 1 / -1; }
 .org-fields small, .org-profile dt { color: var(--craft-muted); font-weight: 400; font-size: .875rem; }

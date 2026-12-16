@@ -23,6 +23,8 @@ Der [Hostadapter](../../src/Host/Web/LocalTenantAccess.cs) stellt `ITenantActor`
 
 ## Unternehmensstruktur ab P01-02
 
+Seit P01-03 gelten die Gesellschaftsgrenzen auch für Abteilungen und Teams. Jeder Eintrag verweist auf seine Gesellschaft. Optionale Elternschlüssel enthalten zusätzlich Mandant und Gesellschaft. Bei einem Wechsel prüft der Dienst beide Objekte innerhalb derselben Freigabe und derselben Transaktion. Eine organisatorische Zuordnung erteilt keine Rechte. [Prüfung](../testing/P01-03-ACCEPTANCE.md).
+
 Die [Organisations-API](../api/ORGANIZATION-V1.md) prüft nach derselben Zeilensperre zuerst die Mandantenmitgliedschaft. Gruppen sind ein mandantenweites Verzeichnis. Gesellschaftsnamen und Zuordnungen liefert die API nur nach Abgleich mit den Lesefreigaben des Kontos in `company_access`. Beim Anlegen einer Gesellschaft erhält die Verwaltung den ersten Eintrag. Keine Leseberechtigung durch die Gruppenzuordnung. Der Austritt aus dem Mandanten entfernt alle Gesellschaftsfreigaben desselben Kontos in derselben Transaktion.
 
 `company_group`, `company` und `company_access` sind mandantengebunden. Erst nach geprüfter Freigabe oder bei neuer serverseitiger ID setzt die Anwendung den Gesellschaftskontext. `company_profile` und `branch` verlangen per erzwungener RLS beide IDs. Zusammengesetzte Fremdschlüssel binden die Verweise an ihren Geltungsbereich. Das Audit verknüpft die Revision mit Aktion, Gesellschaft und Zielobjekt. Eine zusätzliche Einfügeprüfung bindet die Gesellschaft an den aktuellen Kontext.

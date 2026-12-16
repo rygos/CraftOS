@@ -70,6 +70,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'tenancy', 'CREATE')
                     AND tenancy.runtime_grants_ok()
                     AND tenancy.organization_grants_ok()
+                    AND tenancy.unit_grants_ok()
                     AND NOT pg_catalog.has_table_privilege(current_user, 'tenancy.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'tenancy.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND (SELECT count(*) FROM pg_catalog.pg_class WHERE relnamespace = 'tenancy'::regnamespace

@@ -15,7 +15,7 @@ P00-11 verbindet die vorhandenen Anwendungen mit wiederholbaren Prüfungen für 
 
 P01-01 erweitert den Host-Smoke um [Mandanten- und Mitgliedschaftstests](../../tests/integration/tenancy_smoke.py) im selben Wegwerfstack. Mit `--browser` läuft nach der Migration zusätzlich der [Zwei-Konten-Fall](../../tests/e2e/tenancy.spec.ts). Temporäre Testzugänge bleiben außerhalb der Berichtsverzeichnisse. [Prüfprotokoll](P01-01-ACCEPTANCE.md).
 
-Die [Organisationsfälle](../../tests/integration/organization_smoke.py) verwenden denselben Wegwerfstack. Mit `--browser` prüfen [zwei Chromium-Fälle](../../tests/e2e/organization.spec.ts) außerdem die Zuordnung und Lesefreigaben. [Prüfprotokoll P01-02](P01-02-ACCEPTANCE.md).
+Die [Organisationsfälle](../../tests/integration/organization_smoke.py) verwenden denselben Wegwerfstack. Mit `--browser` prüfen [drei Chromium-Fälle](../../tests/e2e/organization.spec.ts) außerdem die Zuordnung und Lesefreigaben. [Prüfprotokoll P01-02](P01-02-ACCEPTANCE.md). [Abteilungen und Teams](../../tests/integration/units_smoke.py) prüfen auch Fremdschlüssel und RLS. [Prüfprotokoll P01-03](P01-03-ACCEPTANCE.md).
 
 ## Browser und Flutter lokal ausführen
 

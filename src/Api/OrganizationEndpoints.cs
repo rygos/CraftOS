@@ -22,6 +22,12 @@ public sealed record BranchInput(long Revision, string? Code, string? Name);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AccessInput(long Revision);
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record DepartmentInput(long Revision, string? Name, Guid? BranchId);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record TeamInput(long Revision, string? Name, Guid? DepartmentId);
+
 internal static class OrganizationEndpoints
 {
     internal static void MapOrganization(this RouteGroupBuilder tenants)
@@ -48,6 +54,18 @@ internal static class OrganizationEndpoints
         company.MapPut("/branches/{branchId:guid}", (Guid tenantId, Guid companyId, Guid branchId, BranchInput body,
             IOrganizations service, CancellationToken ct) =>
             service.ChangeOrganization(tenantId, body.Revision, new SaveBranch(companyId, branchId, body.Code, body.Name), ct));
+        company.MapPost("/departments", (Guid tenantId, Guid companyId, DepartmentInput body,
+            IOrganizations service, CancellationToken ct) =>
+            service.ChangeOrganization(tenantId, body.Revision, new SaveDepartment(companyId, null, body.Name, body.BranchId), ct));
+        company.MapPut("/departments/{departmentId:guid}", (Guid tenantId, Guid companyId, Guid departmentId,
+            DepartmentInput body, IOrganizations service, CancellationToken ct) =>
+            service.ChangeOrganization(tenantId, body.Revision, new SaveDepartment(companyId, departmentId, body.Name, body.BranchId), ct));
+        company.MapPost("/teams", (Guid tenantId, Guid companyId, TeamInput body,
+            IOrganizations service, CancellationToken ct) =>
+            service.ChangeOrganization(tenantId, body.Revision, new SaveTeam(companyId, null, body.Name, body.DepartmentId), ct));
+        company.MapPut("/teams/{teamId:guid}", (Guid tenantId, Guid companyId, Guid teamId,
+            TeamInput body, IOrganizations service, CancellationToken ct) =>
+            service.ChangeOrganization(tenantId, body.Revision, new SaveTeam(companyId, teamId, body.Name, body.DepartmentId), ct));
         company.MapPut("/members/{userId:guid}", (Guid tenantId, Guid companyId, Guid userId,
             AccessInput body, IOrganizations service, CancellationToken ct) =>
             service.ChangeOrganization(tenantId, body.Revision, new SetAccess(companyId, userId, true), ct));

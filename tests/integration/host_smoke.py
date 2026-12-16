@@ -200,8 +200,10 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                     ('', {'get'}), ('/groups', {'post'}), ('/groups/{groupId}', {'put'}),
                     ('/companies', {'post'}), ('/companies/{companyId}', {'get', 'put'}),
                     ('/companies/{companyId}/branches', {'post'}), ('/companies/{companyId}/branches/{branchId}', {'put'}),
+                    ('/companies/{companyId}/departments', {'post'}), ('/companies/{companyId}/departments/{departmentId}', {'put'}),
+                    ('/companies/{companyId}/teams', {'post'}), ('/companies/{companyId}/teams/{teamId}', {'put'}),
                     ('/companies/{companyId}/members/{userId}', {'put', 'delete'})
-                )), 'OpenAPI includes group, company, access and branch operations')
+                )), 'OpenAPI includes group, company, access, branch, department and team operations')
                 if browser:
                     verify_browser('before', env)
                 lock_client = [shutil.which('psql') or 'psql', '-X', '-w', '-qAt', '-h', '127.0.0.1', '-p', db_port, '-d', 'craftos', '-U', 'postgres']
@@ -237,8 +239,9 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                 second = migrate()
                 require('schema current' in second.stdout, 'The same migration is idempotent on a second invocation')
                 require(sql('SELECT count(*) FROM craftos_host.__ef_migrations_history').stdout.strip() == '1', 'Host schema history contains one recorded migration')
-                require('InitialTenancy' in first.stdout and 'Organization' in first.stdout and
-                        sql('SELECT count(*) FROM tenancy.__ef_migrations_history').stdout.strip() == '2',
+                journal = sql('SELECT "MigrationId" FROM tenancy.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
+                require([entry.split('_', 1)[1] for entry in journal] == ['InitialTenancy', 'Organization', 'OrganizationUnits']
+                        and all(entry in first.stdout for entry in journal),
                         'Tenancy migration has its own idempotent journal')
                 require(sql("""SELECT count(*) FROM pg_class WHERE relnamespace = 'tenancy'::regnamespace
                             AND relname IN ('tenant','membership','audit','outbox') AND relrowsecurity
@@ -298,7 +301,8 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                 require(get(base + '/health/ready') == (503, b'Unhealthy'), 'Overprivileged runtime role makes readiness fail')
                 sql('REVOKE CREATE ON SCHEMA craftos_host FROM craftos_host_runtime')
                 for table, privilege in (('audit', 'UPDATE (revision)'), ('outbox', 'DELETE'), ('tenant', 'UPDATE (creator_id)'),
-                                         ('company_access', 'UPDATE (user_id)'), ('branch', 'UPDATE (company_id)')):
+                                         ('company_access', 'UPDATE (user_id)'), ('branch', 'UPDATE (company_id)'),
+                                         ('department', 'UPDATE (company_id)'), ('team', 'DELETE')):
                     sql(f'GRANT {privilege} ON tenancy.{table} TO craftos_host_runtime')
                     try:
                         require(get(base + '/health/ready')[0] == 503, f'Readiness rejects excess rights on tenancy.{table}')
