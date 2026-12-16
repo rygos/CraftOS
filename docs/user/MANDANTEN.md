@@ -15,6 +15,8 @@ Das zweite Konto in einem getrennten Browserprofil verbinden. Dessen Konto-ID im
 
 Um das Recht zurückzunehmen, im ersten Profil neben der betreffenden ID „Entfernen“ wählen. Das eigene Verwaltungskonto kann nicht entfernt werden. Der Entzug gilt bei der nächsten Anfrage. Bereits angezeigte Inhalte verschwinden im anderen Profil nach „Aktualisieren“, nicht per Fernlöschung.
 
+Über „Unternehmensstruktur“ können Sie [Gesellschaften und Niederlassungen verwalten](ORGANISATION.md). Das Aufnehmen eines Mitglieds schaltet keine Gesellschaft frei.
+
 ## Wenn etwas nicht klappt
 
 - Kein Mandant in der Liste: Konto-ID und Zuordnung prüfen lassen oder selbst einen Mandanten anlegen.

@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
+import { OrganizationPanel, type Organization, type OrganizationRequest } from './OrganizationPanel';
 
 type Account = { userId: string; tenantIds: string[] };
 type Tenant = { id: string; name: string; revision: number; canManage: boolean; members: string[] };
@@ -15,6 +16,7 @@ export function TenantPage() {
   const access = useRef('');
   const [account, setAccount] = useState<Account>();
   const [tenant, setTenant] = useState<Tenant>();
+  const [organization, setOrganization] = useState<Organization>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -23,6 +25,7 @@ export function TenantPage() {
   const request = useRef('');
 
   function clearSelection() {
+    setOrganization(undefined);
     setTenant(undefined);
     setMember('');
     setNextName('');
@@ -57,7 +60,11 @@ export function TenantPage() {
       setNotice(success);
     } catch (reason) {
       if (!account || reason === 401) disconnect();
-      else if (reason !== 400) clearSelection();
+      else if (organization && (reason === 400 || reason === 409)) {
+        setError(reason === 400 ? 'Bitte prüfen Sie die Eingaben und das gewählte Konto.'
+          : 'Der Stand hat sich geändert oder das Kürzel ist belegt. Eingabe prüfen oder aktualisieren.');
+        return;
+      } else if (reason !== 400) clearSelection();
       setError((typeof reason === 'number' && messages[reason]) || 'Anfrage fehlgeschlagen. Verbindung prüfen und aktualisieren.');
     } finally { setBusy(false); }
   }
@@ -108,6 +115,34 @@ export function TenantPage() {
       method === 'PUT' ? 'Mitglied hinzugefügt.' : 'Mitglied entfernt.');
   }
 
+  function structure({ path, method, data, notice }: OrganizationRequest) {
+    if (!tenant) return;
+    const url = `/${tenant.id}/organization${path}`;
+    const body = method === 'GET' ? undefined : { ...data, revision: organization?.revision };
+    void perform(async () => setOrganization(await api<Organization>(url, method, body)), notice);
+  }
+
+  if (account && tenant && organization) return <>
+    <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
+    <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><span>{tenant.name}</span>
+      <button className="craft-link" disabled={busy} onClick={disconnect}>Abmelden</button></div></header>
+    <main className="craft-wrap craft-main tenancy organization" id="inhalt" tabIndex={-1}>
+      <div className="tenant-row">
+        <button className="craft-link" disabled={busy} onClick={() => refresh(tenant.id)}>Zur Mandantenverwaltung</button>
+        <button className="craft-action" disabled={busy} onClick={() => structure({
+          path: '', method: 'GET', notice: 'Unternehmensstruktur aktualisiert.'
+        })}>Aktualisieren</button>
+      </div>
+      <header className="craft-intro"><h1>Unternehmensstruktur</h1>
+        <p>{tenant.name} · Stand {organization.revision} · {tenant.canManage ? 'Verwaltung' : 'Lesezugriff'}</p>
+      </header>
+      <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
+      <OrganizationPanel key={`${organization.revision}:${organization.selected?.id ?? ''}`}
+        view={organization} canManage={tenant.canManage}
+        busy={busy} request={structure} clearMessage={() => { setError(''); setNotice(''); }} />
+    </main>
+  </>;
+
   return <>
     <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
     <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><a className="craft-link" href="/">Systemstatus</a></div></header>
@@ -146,6 +181,9 @@ export function TenantPage() {
       <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
       {tenant && <Panel titleId="tenant" title={tenant.name}>
         <p>Mandanten-ID: <code data-testid="tenant-id">{tenant.id}</code> · Stand {tenant.revision}</p>
+        <div><button className="craft-action" disabled={busy} onClick={() => structure({
+          path: '', method: 'GET', notice: 'Unternehmensstruktur geladen.'
+        })}>Unternehmensstruktur</button></div>
         {!tenant.canManage ? <p>Sie haben Lesezugriff.</p> : <>
           <form onSubmit={event => {
             event.preventDefault();

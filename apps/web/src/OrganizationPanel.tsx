@@ -1,0 +1,161 @@
+import { useState, type FormEvent } from 'react';
+import { Panel } from './design';
+
+type Group = { readonly id: string; readonly name: string };
+type Branch = Group & { readonly code: string };
+type Company = Group & { readonly groupId: string | null };
+type Profile = Company & {
+  readonly legalForm: string;
+  readonly seat: string;
+  readonly branches: readonly Branch[];
+  readonly access: readonly { readonly userId: string; readonly canRead: boolean }[];
+};
+export type Organization = {
+  readonly revision: number;
+  readonly groups: readonly Group[];
+  readonly companies: readonly Company[];
+  readonly selected: Profile | null;
+};
+export type OrganizationRequest = {
+  readonly path: string;
+  readonly method: 'GET' | 'PUT' | 'DELETE' | 'POST';
+  readonly data?: object;
+  readonly notice: string;
+};
+type Props = {
+  readonly view: Organization;
+  readonly canManage: boolean;
+  readonly busy: boolean;
+  readonly request: (command: OrganizationRequest) => void;
+  readonly clearMessage: () => void;
+};
+type Editor =
+  | { readonly kind: 'Gruppe'; readonly item?: Group }
+  | { readonly kind: 'Gesellschaft'; readonly item?: Profile }
+  | { readonly kind: 'Niederlassung'; readonly company: Profile; readonly item?: Branch };
+
+function EditorForm({ editor, groups, busy, request, cancel }: {
+  readonly editor: Editor;
+  readonly groups: readonly Group[];
+  readonly busy: boolean;
+  readonly request: Props['request'];
+  readonly cancel: () => void;
+}) {
+  const title = editor.kind + (editor.item ? ' bearbeiten' : ' anlegen');
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const name = form.get('name');
+    const suffix = editor.item ? '/' + editor.item.id : '';
+    const method = editor.item ? 'PUT' : 'POST';
+    const notice = editor.kind + ' gespeichert.';
+    switch (editor.kind) {
+      case 'Gruppe':
+        request({ path: '/groups' + suffix, method, data: { name }, notice });
+        break;
+      case 'Gesellschaft':
+        request({ path: '/companies' + suffix, method, notice,
+          data: { name, legalForm: form.get('legalForm'), seat: form.get('seat'), groupId: form.get('group') || null } });
+        break;
+      case 'Niederlassung':
+        request({ path: '/companies/' + editor.company.id + '/branches' + suffix, method, notice,
+          data: { name, code: form.get('code') } });
+    }
+  }
+
+  return <Panel title={title} titleId="org-edit">
+    {editor.kind === 'Niederlassung' && <p>Gesellschaft · {editor.company.name}</p>}
+    <form onSubmit={submit}>
+      <fieldset disabled={busy} className="org-fields">
+        <label>{editor.kind === 'Gruppe' ? 'Gruppenname' : editor.kind === 'Gesellschaft' ? 'Firmenname' : 'Name der Niederlassung'}
+          <input name="name" autoFocus required maxLength={120} defaultValue={editor.item?.name} />
+        </label>
+        {editor.kind === 'Gesellschaft' && <>
+          <label>Rechtsform<input name="legalForm" required maxLength={120} defaultValue={editor.item?.legalForm} /></label>
+          <label>Sitz<input name="seat" required maxLength={120} defaultValue={editor.item?.seat} /></label>
+          <div className="org-field">
+            <label htmlFor="org-group">Unternehmensgruppe</label>
+            <select id="org-group" name="group" defaultValue={editor.item?.groupId ?? ''}>
+              <option value="">Ohne Gruppe</option>
+              {groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
+            </select>
+          </div>
+        </>}
+        {editor.kind === 'Niederlassung' && <div className="org-field">
+          <label htmlFor="org-code">Kürzel</label>
+          <input id="org-code" name="code" required maxLength={24} defaultValue={editor.item?.code} aria-describedby="code-hint" />
+          <small id="code-hint">Pro Gesellschaft eindeutig. A–Z, 0–9, Bindestrich und Unterstrich.</small>
+        </div>}
+        <div className="org-actions">
+          <button className="craft-action primary">{editor.kind} speichern</button>
+          <button type="button" className="craft-action" onClick={cancel}>Abbrechen</button>
+        </div>
+      </fieldset>
+    </form>
+  </Panel>;
+}
+
+export function OrganizationPanel({ view, canManage, busy, request, clearMessage }: Props) {
+  const [editor, setEditor] = useState<Editor>();
+  const company = view.selected;
+  function edit(next?: Editor) {
+    clearMessage();
+    setEditor(next);
+  }
+  if (editor) return <EditorForm editor={editor} groups={view.groups} busy={busy} request={request} cancel={() => edit()} />;
+
+  return <>
+    <div className="org-columns">
+      <Panel titleId="groups" title="Unternehmensgruppen">
+        {view.groups.length === 0 ? <p>Noch keine Gruppen angelegt.</p> :
+          <ul>{view.groups.map(group => <li className="tenant-row" key={group.id}>
+            <span>{group.name}</span>
+            {canManage && <button className="craft-link" disabled={busy} aria-label={group.name + ' umbenennen'}
+              onClick={() => edit({ kind: 'Gruppe', item: group })}>Umbenennen</button>}
+          </li>)}</ul>}
+        {canManage && <div><button className="craft-action" disabled={busy}
+          onClick={() => edit({ kind: 'Gruppe' })}>Neue Gruppe</button></div>}
+      </Panel>
+      <Panel titleId="companies" title="Gesellschaften">
+        {view.companies.length === 0 ? <p>{canManage ? 'Noch keine Gesellschaft angelegt.' : 'Keine Gesellschaft freigegeben.'}</p> :
+          <ul>{view.companies.map(item => <li key={item.id}>
+            <button className="craft-link" aria-current={item.id === company?.id ? 'true' : undefined}
+              disabled={busy} onClick={() => request({ path: '/companies/' + item.id, method: 'GET', notice: 'Gesellschaft geladen.' })}>
+              {item.name}
+            </button>
+          </li>)}</ul>}
+        {canManage && <div><button className="craft-action primary" disabled={busy}
+          onClick={() => edit({ kind: 'Gesellschaft' })}>Neue Gesellschaft</button></div>}
+      </Panel>
+    </div>
+    {company && <Panel title={company.name} titleId="company-profile">
+      <dl className="org-profile">
+        <div><dt>Rechtsform</dt><dd>{company.legalForm}</dd></div>
+        <div><dt>Sitz</dt><dd>{company.seat}</dd></div>
+        <div><dt>Unternehmensgruppe</dt><dd>{view.groups.find(g => g.id === company.groupId)?.name ?? 'Ohne Gruppe'}</dd></div>
+      </dl>
+      {canManage && <div><button className="craft-action" disabled={busy}
+        onClick={() => edit({ kind: 'Gesellschaft', item: company })}>Gesellschaft bearbeiten</button></div>}
+      <h3>Niederlassungen</h3>
+      {company.branches.length === 0 ? <p>Noch keine Niederlassung angelegt.</p> :
+        <ul>{company.branches.map(branch => <li key={branch.id} className="tenant-row">
+          <div className="org-actions"><code>{branch.code}</code><span>{branch.name}</span></div>
+          {canManage && <button className="craft-link" disabled={busy} aria-label={branch.name + ' bearbeiten'}
+            onClick={() => edit({ kind: 'Niederlassung', company, item: branch })}>Bearbeiten</button>}
+        </li>)}</ul>}
+      {canManage && <div><button className="craft-action" disabled={busy}
+        onClick={() => edit({ kind: 'Niederlassung', company })}>Neue Niederlassung</button></div>}
+      {canManage && <details>
+        <summary>Lesefreigaben für diese Gesellschaft</summary>
+        {company.access.length === 0 ? <p>Fügen Sie in der Mandantenverwaltung zuerst ein Mitglied hinzu.</p> :
+          <ul>{company.access.map(({ userId, canRead }) => <li key={userId} className="tenant-row">
+            <code id={'account-' + userId}>{userId}</code>
+            <button className="craft-action" disabled={busy} aria-describedby={'account-' + userId} onClick={() => request({
+              path: '/companies/' + company.id + '/members/' + userId, method: canRead ? 'DELETE' : 'PUT',
+              notice: canRead ? 'Lesefreigabe entzogen.' : 'Lesefreigabe erteilt.'
+            })}>{canRead ? 'Freigabe entziehen' : 'Lesen erlauben'}</button>
+          </li>)}</ul>}
+      </details>}
+    </Panel>}
+  </>;
+}
