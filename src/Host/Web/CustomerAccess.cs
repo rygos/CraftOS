@@ -12,24 +12,40 @@ internal sealed class CustomerAccess(IPersonalMembership membership, RequestActo
         {
             if (current.TenantId != tenantId || actor.UserId == Guid.Empty || current.MembershipId == Guid.Empty)
                 throw new CustomerException(CustomerError.Forbidden);
-            var rights = new CustomerRights(true, true, true, true, true, new(true, true, true, true));
-            if (!current.Creator)
-            {
-                var grants = await permissions.Effective(actor.UserId, tenantId, current.MembershipId, ct);
-                if (!grants.Contains(PermissionNames.ReadCustomers))
-                    throw new CustomerException(CustomerError.Forbidden);
-                var contact = grants.Contains(PermissionNames.ReadContacts);
-                var edit = grants.Contains(PermissionNames.EditCustomers);
-                var addresses = grants.Contains(PermissionNames.ReadAddresses);
-                var properties = grants.Contains(PermissionNames.ReadProperties);
-                var relations = properties && grants.Contains(PermissionNames.ReadRelations);
-                var editProperties = properties && grants.Contains(PermissionNames.EditProperties);
-                rights = new(edit, contact,
-                    contact && grants.Contains(PermissionNames.EditContacts), addresses,
-                    addresses && edit && grants.Contains(PermissionNames.EditAddresses),
-                    new(properties, editProperties, relations,
-                        editProperties && relations && grants.Contains(PermissionNames.EditRelations)));
-            }
-            return await action(new(tenantId, actor.UserId, current.MembershipId, rights));
+            var grants = current.Creator ? Array.Empty<string>() :
+                await permissions.Effective(actor.UserId, tenantId, current.MembershipId, ct);
+            bool Can(string permission) => current.Creator || grants.Contains(permission);
+            if (!Can(PermissionNames.ReadCustomers)) throw new CustomerException(CustomerError.Forbidden);
+            var contact = Can(PermissionNames.ReadContacts);
+            var edit = Can(PermissionNames.EditCustomers);
+            var addresses = Can(PermissionNames.ReadAddresses);
+            var properties = Can(PermissionNames.ReadProperties);
+            var relations = properties && Can(PermissionNames.ReadRelations);
+            var editProperties = properties && Can(PermissionNames.EditProperties);
+            var activity = new ActivityRights(
+                Can(PermissionNames.ReadHistory),
+                Can(PermissionNames.ReadOrders),
+                Can(PermissionNames.ReadOrders) && Can(PermissionNames.EditOrders),
+                Can(PermissionNames.ReadMessages),
+                Can(PermissionNames.ReadMessages) && Can(PermissionNames.EditMessages),
+                Can(PermissionNames.ReadMessages) && Can(PermissionNames.ReadTenantMessages),
+                Can(PermissionNames.ReadMessages) && Can(PermissionNames.EditMessages) &&
+                    Can(PermissionNames.ReadTenantMessages) && Can(PermissionNames.EditTenantMessages),
+                Can(PermissionNames.ReadNotes),
+                Can(PermissionNames.ReadNotes) && Can(PermissionNames.EditNotes),
+                Can(PermissionNames.ReadPrices),
+                Can(PermissionNames.ReadPrices) && Can(PermissionNames.EditPrices),
+                Can(PermissionNames.ReadPipeline),
+                Can(PermissionNames.ReadPipeline) && Can(PermissionNames.EditPipeline),
+                Can(PermissionNames.CheckCredit),
+                Can(PermissionNames.ReadFeedback),
+                Can(PermissionNames.ReadFeedback) && Can(PermissionNames.EditFeedback),
+                Can(PermissionNames.ReadOrders) && Can(PermissionNames.ShareCase));
+            var rights = new CustomerRights(edit, contact, contact && Can(PermissionNames.EditContacts),
+                addresses, addresses && edit && Can(PermissionNames.EditAddresses),
+                new(properties, editProperties, relations,
+                    editProperties && relations && Can(PermissionNames.EditRelations)), activity);
+            return await action(new(tenantId, actor.UserId, current.MembershipId, rights,
+                current.Grants.Select(c => new CustomerCompany(c.CompanyId, c.CompanyName)).ToArray(), current.Creator));
         }, ct);
 }

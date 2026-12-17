@@ -2,10 +2,19 @@
   "version": 1,
   "dependencies": {
     "net10.0": {
+      "craftos.communication.contracts": {
+        "type": "Project"
+      },
       "craftos.crm.contracts": {
         "type": "Project"
       },
+      "craftos.customerportal.contracts": {
+        "type": "Project"
+      },
       "craftos.identity.contracts": {
+        "type": "Project"
+      },
+      "craftos.projects.contracts": {
         "type": "Project"
       },
       "craftos.tenancy.contracts": {

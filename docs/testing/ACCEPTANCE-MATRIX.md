@@ -52,6 +52,7 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P02-01](P02-01-ACCEPTANCE.md) | Drei Kundenarten, mehrere zentrale Kontakte, Rechte, Archiv und Wiederherstellung. | Mandantenweiter Kundenstamm. Adressen und Geschäftsrollen folgen in P02-02. |
 | [P02-02](P02-02-ACCEPTANCE.md) | Vier Adressarten, getrennte Voreinstellungen, drei Parteien, Wechsel und unzulässige Zuordnungen. | Keine externe Adressprüfung und keine Vollmacht durch Geschäftsrollen. |
 | [P02-03](P02-03-ACCEPTANCE.md) | Gebäudestruktur, zeitliche Beziehungen, Mieterwechsel und gemeinsamer Bezug in Vertrieb und Kundendienst. | Eine aktive Partei pro Rolle und Objekt. Vorschauen ohne Belegerstellung oder Disposition. |
+| [P02-04](P02-04-ACCEPTANCE.md) | Historie, Konditionen, Pipeline und Feedback mit Auftrags- und Portalbezug. Lokaler Testadapter geprüft. | Kein realer Bonitätsanbieter freigegeben. Auftragsabwicklung und Nachrichtenversand folgen gesondert. |
 
 ## Fortschreibung
 

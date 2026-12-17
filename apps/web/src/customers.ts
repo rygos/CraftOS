@@ -1,4 +1,5 @@
 import type { ProtectedApi } from './SignInPanel';
+import type { ActivityRights } from './sales';
 
 export const customerKinds = { private: 'Privatkunde', business: 'Geschäftskunde', prospect: 'Interessent' };
 export type CustomerKind = keyof typeof customerKinds;
@@ -8,6 +9,7 @@ export type Customer = {
 export type Contact = { id: string; name: string; email: string | null; phone: string | null; revision: number };
 export type PropertyRights = { read: boolean; edit: boolean; readRelations: boolean; editRelations: boolean };
 export type CustomerRights = {
+  activity: ActivityRights;
   editCustomers: boolean; readContacts: boolean; editContacts: boolean;
   readAddresses: boolean; editAddresses: boolean; properties: PropertyRights;
 };

@@ -39,12 +39,13 @@ Stand: 2026-12-17 · P00 technisch abgenommen auf `4abb335`, integriert über `c
 | P01-15 | TECHNICALLY_COMPLETE | [Mandantentrennungs- und Sicherheitstests](../testing/P01-15-ACCEPTANCE.md) über [PR #60](https://github.com/rygos/CraftOS/pull/60) in `main` (`3ef9fe5`), [alle vier CI-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49968022647). |
 | P02-01 | TECHNICALLY_COMPLETE | [Kundenstamm](../testing/P02-01-ACCEPTANCE.md) über [PR #62](https://github.com/rygos/CraftOS/pull/62) in `main` (`2ccde7e`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49970103730) · [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/49971546832). |
 | P02-02 | TECHNICALLY_COMPLETE | [Ansprechpartner und Adressen](../testing/P02-02-ACCEPTANCE.md) über [PR #64](https://github.com/rygos/CraftOS/pull/64) in `main` (`1e835b4`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49971904230) · [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/49973699916). |
-| P02-03 | TESTING | [Immobilien- und Gebäudestruktur #63](https://github.com/rygos/CraftOS/issues/63) mit [lokalem Nachweis](../testing/P02-03-ACCEPTANCE.md). |
+| P02-03 | TECHNICALLY_COMPLETE | [Immobilien- und Gebäudestruktur](../testing/P02-03-ACCEPTANCE.md) über [PR #66](https://github.com/rygos/CraftOS/pull/66) in `main` (`de0299e`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49973794070) · [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/49975410903). |
+| P02-04 | TESTING | [CRM und Vertriebspipeline #65](https://github.com/rygos/CraftOS/issues/65) mit [lokalem Nachweis](../testing/P02-04-ACCEPTANCE.md). |
 | Übrige Pakete P02–P19 | PLANNED | Jeweilige Vorgänger und Freigaben gemäß [Backlog](BACKLOG.md). |
 
 ## Nächste freigegebene Arbeiten
 
-1. Nach der Integration von P02-03 folgt das Paket [CRM und Vertriebspipeline](BACKLOG.md#p02-04).
+1. Nach der Integration von P02-04 folgt das Paket [Artikel- und Herstellerverwaltung](BACKLOG.md#p02-05).
 2. Prüfrollen je Compliance-Bereich besetzen; fachliche Nachweise bei den Folgepaketen führen. Die [Fachprüfung der deutschen Rechenregel](../testing/P01-11-ACCEPTANCE.md) bleibt offen. Monitoring-Image-Befunde vor jeder Produktionsfreigabe abarbeiten.
 3. Podman bleibt Standard; native Docker-Kompatibilität ist optional. Android- und iOS-Geräteabnahme in [P06-17](BACKLOG.md#p06-17) durchführen (BL-003). Die betroffenen Container-Images bleiben für Produktion gesperrt (BL-004).
 

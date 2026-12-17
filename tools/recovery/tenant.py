@@ -16,6 +16,8 @@ TABLES = (
     'crm.customer', 'crm.contact', 'crm.customer_contact', 'crm.change_log',
     'crm.address', 'crm.selected_address', 'crm.customer_party',
     'crm.property', 'crm.structure_node', 'crm.property_assignment',
+    'crm.conversation_note', 'crm.price_group', 'crm.group_selection', 'crm.customer_rate',
+    'crm.opportunity', 'crm.customer_rating', 'projects.customer_order', 'communication.customer_message',
 )
 TRANSFER = 'tenant.cot'
 

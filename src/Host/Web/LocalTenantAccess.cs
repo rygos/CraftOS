@@ -177,6 +177,7 @@ internal static class LocalTenantAccess
                 context.Response.StatusCode = e.Error switch
                 {
                     CustomerError.Invalid => 400, CustomerError.NotFound => 404, CustomerError.Conflict => 409,
+                    CustomerError.Unavailable => 503,
                     _ => 403
                 };
             }

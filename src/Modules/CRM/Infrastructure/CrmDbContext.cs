@@ -23,6 +23,7 @@ public sealed class CrmDbContext(DbContextOptions<CrmDbContext> options) : DbCon
         builder.HasDefaultSchema("crm");
         AddressModel.Configure(builder);
         PropertyModel.Configure(builder);
+        ActivityModel.Configure(builder);
         builder.Entity<Customer>(table =>
         {
             table.ToTable("customer", t =>

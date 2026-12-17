@@ -2,15 +2,16 @@ using System.Text.Json.Serialization;
 
 namespace CraftOS.CRM.Contracts.V1;
 
-public enum CustomerError { Invalid, Forbidden, NotFound, Conflict }
+public enum CustomerError { Invalid, Forbidden, NotFound, Conflict, Unavailable }
 public sealed class CustomerException(CustomerError error) : Exception
 {
     public CustomerError Error { get; } = error;
 }
 
 public sealed record CustomerRights(bool EditCustomers, bool ReadContacts, bool EditContacts,
-    bool ReadAddresses, bool EditAddresses, PropertyRights Properties);
-public sealed record CustomerScope(Guid TenantId, Guid ActorId, Guid MembershipId, CustomerRights Rights);
+    bool ReadAddresses, bool EditAddresses, PropertyRights Properties, ActivityRights Activity);
+public sealed record CustomerScope(Guid TenantId, Guid ActorId, Guid MembershipId, CustomerRights Rights,
+    CustomerCompany[] Companies, bool Creator);
 public interface ICustomerAccess
 {
     Task<T> WithAccess<T>(Guid tenantId, Func<CustomerScope, Task<T>> action, CancellationToken ct);

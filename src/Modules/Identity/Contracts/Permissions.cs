@@ -14,10 +14,32 @@ public static class PermissionNames
     public const string EditProperties = "crm.properties.edit";
     public const string ReadRelations = "crm.relations.read";
     public const string EditRelations = "crm.relations.edit";
+    public const string ReadHistory = "crm.history.read";
+    public const string ReadOrders = "projects.orders.read";
+    public const string EditOrders = "projects.orders.edit";
+    public const string ReadMessages = "communication.messages.read";
+    public const string EditMessages = "communication.messages.edit";
+    public const string ReadTenantMessages = "communication.tenant.read";
+    public const string EditTenantMessages = "communication.tenant.edit";
+    public const string ReadNotes = "crm.notes.read";
+    public const string EditNotes = "crm.notes.edit";
+    public const string ReadPrices = "crm.prices.read";
+    public const string EditPrices = "crm.prices.edit";
+    public const string ReadPipeline = "crm.pipeline.read";
+    public const string EditPipeline = "crm.pipeline.edit";
+    public const string CheckCredit = "crm.credit.check";
+    public const string ReadFeedback = "crm.feedback.read";
+    public const string EditFeedback = "crm.feedback.edit";
+    public const string ShareCase = "portal.cases.share";
 
     public static bool Known(string? value) => value is RenameTenant or EditGroups
         or ReadCustomers or EditCustomers or ReadContacts or EditContacts or ReadAddresses or EditAddresses
-        or ReadProperties or EditProperties or ReadRelations or EditRelations;
+        or ReadProperties or EditProperties or ReadRelations or EditRelations
+        or ReadHistory or ReadOrders or EditOrders or ReadMessages or EditMessages
+        or ReadTenantMessages or EditTenantMessages
+        or ReadNotes or EditNotes or ReadPrices or EditPrices
+        or ReadPipeline or EditPipeline or CheckCredit
+        or ReadFeedback or EditFeedback or ShareCase;
 }
 
 public sealed record RoleView(Guid Id, string Name, string[] Permissions);

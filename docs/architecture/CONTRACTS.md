@@ -8,6 +8,8 @@ Provider veröffentlichen schmale Commands und Queries in `Contracts` mit nament
 
 Die erste produktübergreifende [CRM-Referenzabfrage](../api/PROPERTIES-V1.md#gemeinsamer-stammdatenbezug) verbindet Vertrieb und Kundendienst unabhängig über `IPropertyReferenceReader` mit Kunden und Immobilien. Die Assembly-Prüfung begrenzt beide Konsumenten auf `CraftOS.CRM.Contracts`.
 
+Die [Kundenhistorie](../api/ACTIVITIES-V1.md) wird im Host über versionierte Abfragen aus CRM, Projects und Communication zusammengestellt. Das Kundenportal liest vor jeder Freigabe die Auftragsreferenz aus Projects und prüft den Kunden über CRM. Alle drei Fachmodule führen eigene Schemata. Die Auswertung im CRM-Client nutzt das Portal-Lesemodell. Keine direkte Abhängigkeit des CRM von den Quellen.
+
 | Entwurf (nicht implementiert) | Consumer → Provider | Schlüssel und lesbares Ergebnis | Invariante |
 | --- | --- | --- | --- |
 | `Sales.GetAcceptedRevision.v1` | Projects → Sales | `quotationId` plus exakte `revisionId`; unveränderliche fachliche Angebotsgrundlage inkl. Währung, Preis-/Mengen-/Steuer-Snapshots und Annahmenevidenz im erlaubten Umfang | Nur angenommene, zum Event und Scope passende Revision; keine Auflösung auf „neueste Revision“. |

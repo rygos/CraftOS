@@ -48,7 +48,7 @@
       ]
     },
     "REQ-M01-L365": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/CRM/Infrastructure/PropertyModel.cs",
         "src/Modules/CRM/Infrastructure/PropertyService.cs",
@@ -86,8 +86,84 @@
         }
       ]
     },
-    "REQ-M01-L374": {
+    "REQ-M01-L367": {
       "status": "TESTING",
+      "implementations": [
+        "src/Modules/CRM/Infrastructure/CustomerHistory.cs",
+        "src/Modules/Projects/Infrastructure/OrderRegister.cs",
+        "src/Modules/Communication/Infrastructure/MessageStore.cs",
+        "src/Host/Web/ActivityFeedReader.cs",
+        "apps/web/src/Timeline.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-04-ACCEPTANCE.md",
+          "result": "Historie",
+          "limits": "Registrierte Originale und freigegebene Projektionen, getrennte Lesestände pro Quelle."
+        }
+      ]
+    },
+    "REQ-M01-L368": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/CRM/Infrastructure/SalesService.cs",
+        "src/Modules/CRM/Infrastructure/CustomerTerms.cs",
+        "apps/web/src/TermsPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-04-ACCEPTANCE.md",
+          "result": "Konditionen",
+          "limits": "Datiertes Kunden- und Gruppenentgelt, keine Belegberechnung."
+        }
+      ]
+    },
+    "REQ-M01-L369": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/CRM/Infrastructure/SalesPipeline.cs",
+        "src/Modules/CRM/Infrastructure/SalesRules.cs",
+        "apps/web/src/Pipeline.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-04-ACCEPTANCE.md",
+          "result": "Pipeline",
+          "limits": "Verkaufschancen der aktuellen Mitgliedschaft."
+        }
+      ]
+    },
+    "REQ-M01-L371": {
+      "status": "WAITING_FOR_EXTERNAL_APPROVAL",
+      "implementations": [
+        "src/Modules/CRM/Infrastructure/CreditService.cs",
+        "src/Host/Web/DemoCreditAdapter.cs",
+        "apps/web/src/ActivityPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-04-ACCEPTANCE.md",
+          "result": "Bonitätsadapter",
+          "limits": "Nur synthetische Testreferenzen. Anbieter, Rechtsgrundlage und Aufbewahrung für Echtdaten fachlich offen."
+        }
+      ]
+    },
+    "REQ-M01-L372": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/CRM/Infrastructure/SalesService.cs",
+        "apps/web/src/FeedbackPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-04-ACCEPTANCE.md",
+          "result": "Rückmeldung",
+          "limits": "Interne Bewertung und Auswertung ohne Veröffentlichung."
+        }
+      ]
+    },
+    "REQ-M01-L374": {
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/CRM/Contracts/Properties.cs",
         "src/Modules/Sales/Application/QuotationSubject.cs",
@@ -99,6 +175,21 @@
           "path": "docs/testing/P02-03-ACCEPTANCE.md",
           "result": "Referenzen",
           "limits": "Gemeinsame Quelle für Vertrieb und Kundendienst. Weitere Leser müssen bei Einführung ihre Rechte und Integrationsgrenzen nachweisen."
+        }
+      ]
+    },
+    "REQ-M26-L1106": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/CustomerPortal/Infrastructure/CaseService.cs",
+        "src/Api/ActivityEndpoints.cs",
+        "apps/web/src/FeedbackPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-04-ACCEPTANCE.md",
+          "result": "Portal",
+          "limits": "Konto- und auftragsbezogene Freigabe, nur die Bewertungsprojektion."
         }
       ]
     },

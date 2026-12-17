@@ -5,6 +5,12 @@ using Microsoft.AspNetCore.RateLimiting;
 using CraftOS.Api;
 using CraftOS.CRM;
 using CraftOS.CRM.Contracts.V1;
+using CraftOS.Projects;
+using CraftOS.Projects.Contracts.V1;
+using CraftOS.Communication;
+using CraftOS.Communication.Contracts.V1;
+using CraftOS.CustomerPortal;
+using CraftOS.CustomerPortal.Contracts.V1;
 using CraftOS.Host;
 using CraftOS.Host.Persistence;
 using CraftOS.Identity;
@@ -46,8 +52,8 @@ if (!Monitoring.Configure(builder))
 }
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi("v1");
-// Tenancy holds its scope while Identity checks rights and CRM runs its transaction. Use independent pools.
-settings.MaxPoolSize = 32;
+// Four pools cover the longest nested call: Tenancy, Identity, CRM and a single source transaction.
+settings.MaxPoolSize = 24;
 var identityConnection = new NpgsqlConnectionStringBuilder(settings.ConnectionString)
 {
     ApplicationName = "CraftOS.Identity"
@@ -56,13 +62,30 @@ var crmConnection = new NpgsqlConnectionStringBuilder(settings.ConnectionString)
 {
     ApplicationName = "CraftOS.CRM"
 }.ConnectionString;
+var sourceConnection = new NpgsqlConnectionStringBuilder(settings.ConnectionString)
+{
+    ApplicationName = "CraftOS.ActivitySources"
+}.ConnectionString;
 builder.Services.AddDbContext<HostDbContext>(options => HostDbContext.Configure(options, settings.ConnectionString));
 builder.Services.AddScoped(_ => new NpgsqlConnection(settings.ConnectionString));
 builder.Services.AddDbContext<TenancyDbContext>((services, options) =>
     TenancyDbContext.Configure(options, services.GetRequiredService<NpgsqlConnection>()));
 builder.Services.AddDbContext<IdentityDbContext>(options => IdentityDbContext.Configure(options, identityConnection));
 builder.Services.AddDbContext<CrmDbContext>(options => CrmDbContext.Configure(options, crmConnection));
+builder.Services.AddDbContext<ProjectsDbContext>(options => ProjectsDbContext.Configure(options, sourceConnection));
+builder.Services.AddScoped<IOrderRegister, OrderRegister>();
+builder.Services.AddDbContext<CommunicationDbContext>(options => CommunicationDbContext.Configure(options, sourceConnection));
+builder.Services.AddScoped<IMessageStore, MessageStore>();
+builder.Services.AddDbContext<CustomerPortalDbContext>(options => CustomerPortalDbContext.Configure(options, sourceConnection));
+builder.Services.AddScoped<ICustomerCases, CaseService>();
 builder.Services.AddScoped<ICustomerAccess, CustomerAccess>();
+builder.Services.AddScoped<ICustomerLink, CustomerService>();
+builder.Services.AddScoped<ICustomerHistory, CustomerService>();
+builder.Services.AddScoped<IActivityFeed, ActivityFeedReader>();
+builder.Services.AddScoped<ICustomerSales, CustomerService>();
+builder.Services.AddScoped<ICreditService, CustomerService>();
+builder.Services.AddSingleton<ICreditAdapter, DemoCreditAdapter>();
+builder.Services.AddScoped<IPortalPrincipal, PortalPrincipal>();
 builder.Services.AddScoped<ICustomers, CustomerService>();
 builder.Services.AddScoped<IProperties, CustomerService>();
 builder.Services.AddScoped<IPropertyReferenceReader, CustomerService>();
@@ -161,6 +184,7 @@ app.MapAuditEndpoints();
 app.MapCompanySettings();
 app.MapSetupWizard();
 app.MapCustomers();
+app.MapActivities();
 app.MapProperties();
 app.MapPrivacy();
 await app.RunAsync();
@@ -184,11 +208,19 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'tenancy', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'identity', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'crm', 'CREATE')
+                    AND NOT pg_catalog.has_schema_privilege(current_user, 'projects', 'CREATE')
+                    AND NOT pg_catalog.has_schema_privilege(current_user, 'communication', 'CREATE')
+                    AND NOT pg_catalog.has_schema_privilege(current_user, 'portal', 'CREATE')
                     AND tenancy.runtime_grants_ok()
                     AND identity.runtime_grants_ok()
                     AND crm.runtime_grants_ok()
+                    AND projects.runtime_grants_ok()
+                    AND communication.runtime_grants_ok()
+                    AND portal.runtime_grants_ok()
                     AND crm.address_grants_ok()
                     AND crm.property_grants_ok()
+                    AND crm.activity_grants_ok()
+                    AND crm.history_grants_ok()
                     AND identity.access_grants_ok()
                     AND identity.permission_grants_ok()
                     AND identity.factor_grants_ok()
@@ -203,9 +235,15 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND NOT pg_catalog.has_table_privilege(current_user, 'tenancy.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'identity.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'crm.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                    AND NOT pg_catalog.has_table_privilege(current_user, 'projects.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                    AND NOT pg_catalog.has_table_privilege(current_user, 'communication.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                    AND NOT pg_catalog.has_table_privilege(current_user, 'portal.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'tenancy.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'identity.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'crm.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
+                    AND NOT pg_catalog.has_any_column_privilege(current_user, 'projects.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
+                    AND NOT pg_catalog.has_any_column_privilege(current_user, 'communication.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
+                    AND NOT pg_catalog.has_any_column_privilege(current_user, 'portal.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND (SELECT count(*) FROM pg_catalog.pg_class WHERE relnamespace = 'tenancy'::regnamespace
                         AND relname IN ('tenant','membership','audit','outbox') AND relrowsecurity AND relforcerowsecurity
                         AND relowner = 'craftos_tenancy_owner'::regrole) = 4
