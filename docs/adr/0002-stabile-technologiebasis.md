@@ -12,6 +12,10 @@ Status: angenommen für die Entwicklungsbasis; keine Produktions- oder Lizenzfre
 - Grafana OSS ist ein separat betriebener Observability-Dienst, kein eingebetteter ERP-Bestandteil. Jaeger- und automatische Fremdplugins sind nicht Bestandteil der Baseline. Distribution und Produktivbetrieb erfordern die in P00-13/P00-15 dokumentierten Sicherheits- und Lizenznachweise.
 - Die kompatiblen Versions-, Quellen- und Prüfnachweise stehen in der [Technologiebaseline](../project/TECHNOLOGY-BASELINE.md), die Einsatzbedingungen in der [Lizenzprüfung](../compliance/THIRD-PARTY-LICENSES.md).
 
+### Anmeldefaktoren in P01-08
+
+[Identity](../architecture/IDENTITY.md#zweiter-faktor-und-passkeys) verwendet die stabilen .NET-Pakete [Fido2 4.3.3](https://www.nuget.org/packages/Fido2/4.3.3) für WebAuthn und [Otp.NET 1.4.1](https://www.nuget.org/packages/Otp.NET/1.4.1) für TOTP. Die Prüfung bleibt im Infrastrukturprojekt. Die Webanwendung verwendet native Browser-APIs. Die bestehenden Konten, Sitzungen und Zeilenrichtlinien bleiben maßgeblich. Eine zweite Benutzerdatenbank entsteht nicht. Für die kryptografischen Abhängigkeiten gelten die [Lizenz- und Distributionsprüfungen](../compliance/THIRD-PARTY-LICENSES.md#anmeldefaktoren-p01-08) einschließlich nativer Zielplattformen.
+
 ## Folgen und Alternativen
 
 Die Wahl eines modularen Monolithen mit Bounded Contexts bleibt unberührt. Zusätzliche Broker, eine verpflichtende Cloud, nicht freigegebene kommerzielle Distributionen und experimentelle Versionen werden nicht als Voraussetzungen eingeführt. Gepinnte Pakete und Images müssen vor Verwendung auf aktuelle Security-Patches geprüft werden. Versionen werden mit dokumentiertem Diff, Audit und Tests aktualisiert, nicht automatisch durch `latest`.

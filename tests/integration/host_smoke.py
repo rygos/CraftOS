@@ -170,6 +170,8 @@ def verify(checkout, artifacts, env, *, browser, flutter):
             request = Request(base + '/api/v1/tenants', headers={'Authorization': 'Bearer ' + (accounts / 'a').read_text().strip()})
             require(get(request)[0] == 401, f'Local accounts unavailable in {mode} without both opt-ins')
     web_env['DOTNET_ENVIRONMENT'] = 'Development'
+    if browser:
+        web_env['CRAFTOS_PASSKEY_ORIGIN'] = 'http://localhost:' + env['CRAFTOS_E2E_WEB_PORT']
     # The ASP.NET process sees only the runtime connection setting.
     with (checkout / 'host.log').open('w+') as log:
         with subprocess.Popen(['dotnet', str(host), '--urls', base], cwd=checkout,
@@ -204,6 +206,12 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                     ('/tenants/{tenantId}/tokens', {'get', 'post'}), ('/tenants/{tenantId}/tokens/{tokenId}', {'delete'}),
                     ('/tenants/{tenantId}/tokens/{tokenId}/rotate', {'post'})
                 )), 'OpenAPI includes account activation, sign-in, session management and API grants')
+                require('get' in spec['paths']['/api/v1/factors'] and
+                        all('post' in spec['paths']['/api/v1' + path] for path in (
+                            '/auth/recover', '/auth/passkeys/start', '/auth/passkeys/finish',
+                            '/factors/totp/start', '/factors/totp/enable', '/factors/totp/disable',
+                            '/factors/passkeys/start', '/factors/passkeys', '/factors/passkeys/{id}/remove')),
+                        'OpenAPI includes second-factor setup, recovery and passkeys')
                 require(all(set(spec['paths']['/api/v1' + path]) >= operations for path, operations in (
                     ('/network-policy', {'get', 'put'}), ('/tenants/{tenantId}/permissions', {'get'}),
                     ('/tenants/{tenantId}/permissions/roles', {'post'}),
@@ -262,7 +270,7 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                         and all(entry in first.stdout for entry in journal),
                         'Tenancy migration has its own idempotent journal')
                 users = sql('SELECT "MigrationId" FROM identity.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies']
+                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies', 'LoginFactors']
                         and all(entry in first.stdout for entry in users), 'Identity has its own idempotent journal')
                 require(sql("""SELECT count(*) FROM pg_class WHERE relnamespace = 'identity'::regnamespace
                             AND relname IN ('account','account_audit') AND relrowsecurity
@@ -348,6 +356,8 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                                          ('access_grant', 'UPDATE (user_id)'), ('access_audit', 'SELECT'),
                                          ('permission_role', 'UPDATE (id)'), ('member_policy', 'UPDATE (user_id)'),
                                          ('permission_audit', 'SELECT'), ('network_policy', 'INSERT'), ('network_audit', 'SELECT'),
+                                         ('second_factor', 'UPDATE (protected_key)'), ('passkey', 'UPDATE (user_id)'),
+                                         ('factor_use', 'UPDATE (expires_at)'),
                                          ('login_key', 'UPDATE (user_id)')):
                     sql(f'GRANT {privilege} ON identity.{table} TO craftos_host_runtime')
                     try:

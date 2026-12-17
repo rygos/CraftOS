@@ -39,7 +39,7 @@ internal static class AccessKeys
     }
 }
 
-public sealed class SignInService(IdentityDbContext db, PasswordHasher<string> hasher) : ISignIn
+public sealed class SignInService(IdentityDbContext db, PasswordHasher<string> hasher, FactorProof proof) : ISignIn
 {
     public Task<LoginContext?> Authenticate(string access, CancellationToken ct)
     {
@@ -78,11 +78,11 @@ public sealed class SignInService(IdentityDbContext db, PasswordHasher<string> h
             db.Entry(key).CurrentValues.SetValues(key with { PasswordHash = hasher.HashPassword(account.Handle, phrase),
                 CodeDigest = null, ActivateBefore = null, Revision = checked(key.Revision + 1) });
             db.Record(id, id, null, "login.activated");
-            return await CreateSession(id, label, ct);
+            return await CreateSession(db, id, label, ct);
         }, ct);
     }
 
-    public Task<SignedIn> SignIn(string? handle, string? password, string? device, CancellationToken ct)
+    public Task<SignedIn> SignIn(string? handle, string? password, string? device, string? code, CancellationToken ct)
     {
         var name = handle?.Trim().ToLowerInvariant();
         if (name is not { Length: >= 3 and <= 48 } || name.Any(char.IsControl) || password is not { Length: > 0 and <= 512 })
@@ -99,7 +99,8 @@ public sealed class SignInService(IdentityDbContext db, PasswordHasher<string> h
             await db.LockAccount(id, ct);
             if (!await db.Set<LoginKey>().AnyAsync(k => k.UserId == id && k.Revision == key.Revision, ct))
                 throw new AccountException(AccountError.Unauthorized);
-            return await CreateSession(id, label, ct);
+            await proof.RequireTotp(id, code, ct);
+            return await CreateSession(db, id, label, ct);
         }, ct);
     }
 
@@ -114,7 +115,7 @@ public sealed class SignInService(IdentityDbContext db, PasswordHasher<string> h
         return value;
     }
 
-    private async Task<SignedIn> CreateSession(Guid userId, string device, CancellationToken ct)
+    internal static async Task<SignedIn> CreateSession(IdentityDbContext db, Guid userId, string device, CancellationToken ct)
     {
         var secret = AccessKeys.Create("ss_");
         var now = AccessKeys.IssuedAt();

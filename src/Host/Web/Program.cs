@@ -1,4 +1,5 @@
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using CraftOS.Api;
@@ -59,6 +60,11 @@ builder.Services.AddScoped<IUserActor>(services => services.GetRequiredService<R
 builder.Services.AddScoped<IUsers, UserService>();
 builder.Services.AddScoped<RequestActor>();
 builder.Services.AddScoped<ILoginActor>(services => services.GetRequiredService<RequestActor>());
+var keyRing = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(connectionFile!))!, "identity-keys");
+builder.Services.AddDataProtection().SetApplicationName("CraftOS.Identity").PersistKeysToFileSystem(new DirectoryInfo(keyRing));
+builder.Services.AddSingleton(new PasskeySite(builder.Configuration["CRAFTOS_PASSKEY_ORIGIN"], builder.Environment.IsDevelopment()));
+builder.Services.AddScoped<FactorProof>();
+builder.Services.AddScoped<IFactors, FactorService>();
 builder.Services.AddScoped<ISignIn, SignInService>();
 builder.Services.AddScoped<ISessions, SessionService>();
 builder.Services.AddScoped<IPermissionReader, PermissionReader>();
@@ -75,9 +81,10 @@ builder.Services.AddRateLimiter(options =>
         context.HttpContext.Response.StatusCode = 429;
         return ValueTask.CompletedTask;
     };
-    options.AddPolicy("sign-in", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    foreach (var name in new[] { "sign-in", "factor-sign-in", "factor-change" })
+        options.AddPolicy(name, context => RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 builder.Services.AddScoped<ITenantActor>(services => services.GetRequiredService<RequestActor>());
 builder.Services.AddScoped<ITenants, TenantService>();
@@ -95,6 +102,7 @@ app.MapSystemEndpoints();
 app.MapTenantEndpoints();
 app.MapUserEndpoints();
 app.MapSessionEndpoints();
+app.MapFactorEndpoints();
 app.MapPermissionEndpoints();
 await app.RunAsync();
 return 0;
@@ -120,6 +128,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND identity.runtime_grants_ok()
                     AND identity.access_grants_ok()
                     AND identity.permission_grants_ok()
+                    AND identity.factor_grants_ok()
                     AND EXISTS (SELECT 1 FROM identity.network_policy WHERE id = 1)
                     AND tenancy.organization_grants_ok()
                     AND tenancy.unit_grants_ok()
