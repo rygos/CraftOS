@@ -132,6 +132,8 @@ Die [Ergänzung für Abrechnungsreihen](P03-10-ACCEPTANCE.md) prüft zusätzlich
 
 Der [Steuervergleich](P03-11-ACCEPTANCE.md) ergänzt `mischsatz.xml`, `befreiung.xml`, `kleinbetrieb.xml`, `construction.xml` und `cleaning.xml` sowie `arbeitskosten.pdf`. Prüfen Sie diese XML-Dateien im selben Validatorlauf. Für das PDF die Positionsnummer und die getrennten Arbeitskosten mit den Sollbeträgen vergleichen. Die [HTTP-Probe](../../tests/integration/tax_smoke.py) kontrolliert zusätzlich den internen Verlauf und die Regelgrenzen.
 
+Für die [Korrekturkette](P03-13-ACCEPTANCE.md) zusätzlich `ursprung.xml`, `storno.xml` und `korrektur.xml` prüfen. Die Stornodatei enthält eine UBL-CreditNote. Alle drei Nummern, die Daten der Vorbelege, die Werte und die Steuerbeträge abgleichen. `storno.pdf` und `korrektur.pdf` mit `qpdf --check` und `pdftotext -layout` kontrollieren.
+
 ## ZUGFeRD und Eingang
 
 Die [E-Rechnungsprüfung](P03-12-ACCEPTANCE.md) erzeugt zusätzlich 14 ZUGFeRD-Dateien und liest die 14 CII-Anlagen separat aus. Im HTTP-Lauf ohne Musterausgabe werden ein Hybridbeleg, zwei getrennte Empfänger, der Abruf gesperrter und freigegebener Originale, die Übergabe an den Einkauf und die Zugriffstrennung geprüft. Für die unabhängige lokale Wiederholung die [Prüfkonfiguration](https://github.com/LandrixSoftware/validator-configuration-zugferd/tree/8399f5459df34b2af9cae0d613870649b3f17a58) außerhalb des Checkout vorbereiten und `cii` auf deren absoluten Pfad setzen. [veraPDF](https://docs.verapdf.org/cli/validation/) und Poppler müssen im Suchpfad liegen.

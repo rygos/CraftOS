@@ -73,7 +73,7 @@ public sealed partial class InvoiceLedger
             return row;
         }, ct);
         if (before == null) return await Read(tenant, company, id, ct);
-        var source = action is "pause" or "reject" ? ((BillableOrder Order, BillParty Party)?)null :
+        var source = action is "pause" or "reject" || Content(before).Terms.Correction?.Kind == "cancellation" ? ((BillableOrder Order, BillParty Party)?)null :
             await Recheck(tenant, company, before, ct);
         var issued = await Scope<IssuedInvoice?>(tenant, company, action, async actor =>
         {
@@ -82,6 +82,9 @@ public sealed partial class InvoiceLedger
             Expect(row, input.Revision, input.Digest);
             var data = Content(row);
             var rights = Rights(actor);
+            var correction = data.Terms.Correction;
+            var credit = correction?.Kind == "cancellation";
+            if (correction != null && action is "issue" or "submit" && !rights.Correct) throw Forbidden();
             var now = Now();
             var next = row.Revision + 1;
             var plan = data.Terms.Months != 0;
@@ -90,14 +93,15 @@ public sealed partial class InvoiceLedger
             string status;
             if (action is "submit" or "approve" or "issue" or "resume")
             {
-                await ValidateSource(tenant, company, data.Terms, source!.Value, actor, action != "resume", ct);
+                // A cancellation reverses the signed-off terms, even after the underlying rule has changed.
+                if (!credit) await ValidateSource(tenant, company, data.Terms, source!.Value, actor, action != "resume", ct);
                 if (data.Terms.Settlement is { } stage &&
                     (await Progress(tenant, company, id, data.Terms, ct)).Digest != stage.BalanceDigest) throw Conflict();
             }
             switch (action)
             {
                 case "edit":
-                    if (row.Status == "active" || row.Status == "issued" &&
+                    if (correction != null || row.Status == "active" || row.Status == "issued" &&
                         (data.Terms.Settlement == null || data.Terms.Settlement.Kind == "final")) throw Conflict();
                     if (plan && !rights.Plans || data.Terms.Tax != null && !rights.AssessTax) throw Forbidden();
                     if (data.Terms.Tax != null && input.Draft!.Tax == null && reason == null) throw Invalid();
@@ -128,7 +132,7 @@ public sealed partial class InvoiceLedger
                     if (actor.UserId == data.Approval?.ActorId || plan && !rights.Plans) throw Forbidden();
                     if (!plan && (data.Terms.Settlement?.Kind == "advance" ?
                         data.Terms.ServiceDate < Day(now) : data.Terms.ServiceDate > Day(now))) throw Conflict();
-                    status = plan ? "active" : "issued";
+                    status = plan ? "active" : credit ? "cancelled" : "issued";
                     break;
                 case "pause" when row.Status == "active":
                     status = "paused";
@@ -140,7 +144,7 @@ public sealed partial class InvoiceLedger
             }
             var step = Append(tenant, company, id, next, null, action, status, data with { Reason = reason }, actor.UserId, now);
             IssuedInvoice? document = null;
-            if (status == "issued")
+            if (status is "issued" or "cancelled")
                 document = Issue(step, data.Terms, data.Approval, await LastSequence(tenant, company, ct) + 1, actor, now);
             await db.SaveChangesAsync(ct);
             return document;
@@ -157,14 +161,15 @@ public sealed partial class InvoiceLedger
         var number = "RE-" + date.ToString("yyyy", CultureInfo.InvariantCulture) + "-" +
             sequence.ToString("D6", CultureInfo.InvariantCulture);
         var record = new InvoiceRecord(Guid.CreateVersion7(), number, sequence, row.FileId, row.Revision,
-            date, date.AddDays(terms.Rule.PaymentDays), terms, approval, actor.UserId, at);
+            date, terms.Correction?.Kind == "cancellation" ? date : date.AddDays(terms.Rule.PaymentDays),
+            terms, approval, actor.UserId, at);
         var pdf = terms.Route.Kind == "b2c";
         var original = pdf ? printer.Print(record) : UblInvoice.Write(record);
         if (original.Length is 0 or > 8388608) throw Invalid();
         var invoice = new IssuedInvoice(row.TenantId, row.CompanyId, record.Id, row.FileId, row.Revision,
-            row.OrderId, terms.Months > 0 ? "recurring" : terms.Settlement?.Kind ?? "standard",
+            row.OrderId, terms.Months > 0 ? "recurring" : terms.Correction?.Kind ?? terms.Settlement?.Kind ?? "standard",
             terms.ServiceDate, sequence, number,
-            JsonSerializer.Serialize(record), pdf ? "pdf" : "ubl", original, Hash(original), actor.UserId, at);
+            JsonSerializer.Serialize(record), pdf ? "pdf" : "ubl", original, Hash(original), actor.UserId, at, terms.Correction?.Source.Id);
         db.Add(invoice);
         return invoice;
     }

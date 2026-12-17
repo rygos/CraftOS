@@ -1,3 +1,4 @@
+import type { Correction, CorrectionAccount } from './corrections';
 import type { ElectronicFormat } from './electronic';
 import type { Assessment, TaxWindow, TaxMode } from './invoiceTax';
 import type { Account, Settlement, Stage } from './progressBilling';
@@ -11,7 +12,7 @@ export type BillingIndex = {
   rights: { configure: boolean; verify: boolean; edit: boolean; approve: boolean; issue: boolean;
     plans: boolean; process: boolean; dispatch: boolean; recordPayments: boolean; publishTaxRules: boolean; assessTax: boolean;
     createFormat: boolean; readIncoming: boolean; receiveIncoming: boolean; downloadIncoming: boolean;
-    transferIncoming: boolean; readPurchases: boolean };
+    transferIncoming: boolean; readPurchases: boolean; correct: boolean };
 };
 export type Address = { street: string; postalCode: string; city: string; country: string };
 export type Rule = {
@@ -37,6 +38,7 @@ export type Order = {
 };
 export type Source = { fileId: string | null; order: Order; recipient: { party: Party; route: Route | null; current: boolean } };
 export type Terms = {
+  correction?: Correction;
   settlement?: Settlement;
   tax?: Assessment;
   order: Order; route: Route; rule: Rule; serviceDate: string; subject: string; note: string | null;
@@ -45,13 +47,14 @@ export type Terms = {
 };
 export const states = {
   draft: 'Entwurf', submitted: 'Zur Prüfung', approved: 'Freigegeben', rejected: 'Abgelehnt',
-  issued: 'Ausgestellt', active: 'Aktiv', paused: 'Pausiert',
+  issued: 'Ausgestellt', cancelled: 'Storniert', active: 'Aktiv', paused: 'Pausiert',
 };
 export const actions = {
   draft: 'Angelegt', edit: 'Bearbeitet', submit: 'Eingereicht', approve: 'Freigegeben',
+  cancel: 'Storno vorbereitet', replace: 'Korrektur vorbereitet', withdraw: 'Entwurf zurückgezogen',
   reject: 'Abgelehnt', issue: 'Ausgestellt', pause: 'Pausiert', resume: 'Fortgesetzt', run: 'Fälligkeiten verarbeitet',
 };
-export type InvoiceAction = Exclude<keyof typeof actions, 'draft' | 'edit'>;
+export type InvoiceAction = Exclude<keyof typeof actions, 'draft' | 'edit' | 'cancel' | 'replace' | 'withdraw'>;
 type Review = { revision: number; actorId: string; reason: string; digest: string; occurredAt: string };
 type Stop = Review & { action: keyof typeof actions; status: keyof typeof states;
   tax?: { ruleRevision: number; mode: 'default' | TaxMode; reason: string | null; gross: string; laborPositions: number[] } };
@@ -68,13 +71,14 @@ export type Evidence = {
   attempts: { attempt: number; status: keyof typeof deliveryStatus; actorId: string; occurredAt: string }[];
 };
 export type FileState = {
+  corrections: CorrectionAccount | null;
   balance: Account | null;
   id: string; revision: number; status: keyof typeof states; digest: string; terms: Terms; preparedBy: string;
   approval: Review | null; nextDate: string | null; history: Stop[]; invoices: Evidence[];
 };
 export type InvoiceRow = {
   id: string; status: keyof typeof states; orderNumber: string; subject: string; recipient: string; gross: string;
-  kind: 'standard' | 'recurring' | Stage; lastNumber: string | null; nextDate: string | null; updatedAt: string;
+  kind: 'standard' | 'recurring' | Stage | Correction['kind']; lastNumber: string | null; nextDate: string | null; updatedAt: string;
 };
 export type InvoicePage = { items: InvoiceRow[]; next: string | null; rules: Rule[]; lastSequence: number };
 export type BillingControls = CatalogControls & {
@@ -94,7 +98,7 @@ export function applicable(rules: Rule[], date: string) {
 }
 export const latestRevision = (rules: Rule[]) => rules.reduce((revision, r) => Math.max(revision, r.revision), 0);
 export const tone = (status: keyof typeof states) => status === 'rejected' ? 'danger' : status === 'submitted' ||
-  status === 'paused' ? 'warning' : status === 'draft' ? 'neutral' : 'success';
+  status === 'paused' || status === 'cancelled' ? 'warning' : status === 'draft' ? 'neutral' : 'success';
 
 // Match the server's one-rate, half-up calculation without converting cents to binary fractions.
 export function preview(net: string, basisPoints: number) {

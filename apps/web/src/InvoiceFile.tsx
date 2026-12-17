@@ -1,3 +1,5 @@
+import { CorrectionForm, DocumentChain } from './InvoiceCorrections';
+import { correctionNames, documentAmounts, signed } from './corrections';
 import { hybridProfile, profiles } from './electronic';
 import { TaxReview } from './InvoiceTax';
 import { nextTotals, taxModes } from './invoiceTax';
@@ -32,6 +34,7 @@ export function availableActions({ index: { today, rights }, data, actor }: Pick
   const plan = terms.months > 0;
   const buttons: InvoiceAction[] = [];
   if (hasStaleBalance(data)) return buttons;
+  if (terms.correction && !rights.correct && status !== 'submitted') return buttons;
   if (status === 'draft' && rights.edit && (!plan || rights.plans)) buttons.push('submit');
   if (status === 'submitted' && rights.approve && preparedBy !== actor && history.at(-1)?.actorId !== actor)
     buttons.push('approve', 'reject');
@@ -52,23 +55,26 @@ function ActionForm(props: Props) {
   const [selected, setSelected] = useState<InvoiceAction>();
   const nextRule = nextDate ? applicable(props.page.rules, nextDate) : null;
   const next = nextRule && nextDate && nextTotals(terms, nextRule, nextDate);
-  const changedRule = !['issued', 'active', 'paused'].includes(status) &&
+  const credit = terms.correction?.kind === 'cancellation';
+  const changedRule = !credit && !['issued', 'cancelled', 'active', 'paused'].includes(status) &&
     applicable(props.page.rules, terms.serviceDate)?.revision !== terms.rule.revision;
   const buttons = availableActions(props).filter(key => (!changedRule || key === 'reject') && (key !== 'run' || next));
   const action = buttons.find(value => value === selected) ?? buttons[0];
   const plan = terms.months > 0;
-  const label = (key: InvoiceAction) => key === 'issue' && plan ? 'Plan aktivieren' : labels[key];
+  const label = (key: InvoiceAction) => key !== 'issue' ? labels[key] : plan ? 'Plan aktivieren' :
+    credit ? 'Storno ausstellen' : terms.correction ? 'Korrekturrechnung ausstellen' : labels[key];
   const following = status === 'issued' && terms.settlement && terms.settlement.kind !== 'final';
-  const canEdit = index.rights.edit && (!terms.tax || index.rights.assessTax) && (following || !['issued', 'active'].includes(status)) && (!plan || index.rights.plans);
+  const canEdit = !terms.correction && index.rights.edit && (!terms.tax || index.rights.assessTax) && (following || !['issued', 'active'].includes(status)) && (!plan || index.rights.plans);
   const change = history.at(-1);
+  const preparation = terms.correction && history.find(item => item.revision === terms.correction?.preparedRevision);
   return <Panel titleId="invoice-step" title={plan ? 'Abrechnungsplan' : 'Bearbeitungsstand'} icon={plan ? CalendarRange : BadgeCheck}
     actions={<button className="craft-action" disabled={busy} onClick={() => void run(async () =>
       update(await api<FileState>(path + '/files/' + data.id)), 'Vorgang geladen.')}>
       <RefreshCw size={16} aria-hidden="true" />Vorgang aktualisieren</button>}>
     <div className="record-tools">
       <Tag tone={tone(status)}>{status === 'active' && !nextDate ? 'Plan beendet' : states[status]}</Tag>
-      {!plan && <div className="billing-amount"><small>{terms.settlement ? status === 'issued' ? 'Zahlbetrag bei Ausgabe' : 'Zahlbetrag' : 'Bruttobetrag'}</small>
-        <strong>{eur(terms.totals.payable)}</strong></div>}
+      {!plan && <div className="billing-amount"><small>{credit ? 'Stornobetrag' : terms.settlement ? status === 'issued' ? 'Zahlbetrag bei Ausgabe' : 'Zahlbetrag' : 'Bruttobetrag'}</small>
+        <strong>{eur(signed(terms, terms.totals.payable))}</strong></div>}
       <small>Fassung {data.revision}</small>
     </div>
     {plan && <div className="org-unit">
@@ -78,6 +84,10 @@ function ActionForm(props: Props) {
       {nextRule && next && <strong>{eur(next.gross)} · Regel {nextRule.version}</strong>}
       {nextDate && !next && <strong>Für diesen Termin fehlen eine passende Regel oder aktuelle Steuerangaben. Bitte vor dem Lauf prüfen.</strong>}
       <small>Je Termin zählt die dann gültige Regel. Der Lauf holt bis zu zwölf fällige Termine nach.</small>
+    </div>}
+    {preparation && <div className="tax-note">
+      <strong>{credit ? 'Storno' : 'Korrektur'} · Interner Grund</strong>
+      <span>{preparation.reason}</span><small>{when(preparation.occurredAt)} · Konto {preparation.actorId}</small>
     </div>}
     {change?.action === 'reject' && <p>Zur Überarbeitung · {change.reason}</p>}
     {approval && <div className="org-unit">
@@ -115,6 +125,7 @@ function ActionForm(props: Props) {
         {action === 'reject' ? 'Ablehnung speichern' : action === 'approve' ? 'Freigabe bestätigen' :
           buttons.length > 1 ? label(action) + ' bestätigen' : label(action)}</button>
     </form>}
+    <CorrectionForm {...props} />
     {canEdit && <button className={following ? 'craft-action primary' : 'craft-action'} type="button"
       disabled={busy} onClick={edit}>{following ? 'Folgerechnung erstellen' : 'Entwurf bearbeiten'}</button>}
   </Panel>;
@@ -123,7 +134,9 @@ function ActionForm(props: Props) {
 function Output({ item, controls }: { item: Evidence; controls: Props }) {
   const { data, busy, file, path, run, api, update, index } = controls;
   const { document, receipt, attempts, digest } = item;
-  const { totals, serviceDate, rule, route } = document.terms;
+  const { totals, serviceDate, rule, route, correction } = document.terms;
+  const credit = correction?.kind === 'cancellation';
+  const reversed = data.corrections?.entries.some(entry => entry.kind === 'cancellation' && entry.sourceNumber === document.number);
   const endpoint = path + '/invoices/' + document.id;
   const last = attempts.at(-1)?.status;
   const format = item.format === 'ubl' ? 'XML' : 'PDF';
@@ -134,14 +147,14 @@ function Output({ item, controls }: { item: Evidence; controls: Props }) {
   }, 'Belegdatei heruntergeladen.');
   return <article className="bill-output">
     <div className="record-tools">
-      <h3>{document.terms.settlement && stageNames[document.terms.settlement.kind] + ' · '}{document.number}</h3>
+      <h3>{correction && correctionNames[correction.kind] + ' · '}{document.terms.settlement && stageNames[document.terms.settlement.kind] + ' · '}{document.number}</h3>
       <Tag tone={received ? 'success' : 'warning'}>{last ? deliveryStatus[last] : 'Noch nicht zugestellt'}</Tag>
     </div>
     <div className="bill-context">
       <div><small>Ausgestellt</small><strong>{date(document.issuedOn)}</strong></div>
       <div><small>{document.terms.settlement?.kind === 'advance' ? 'Geplant für' : 'Leistung'}</small><strong>{date(serviceDate)}</strong></div>
-      <div><small>Zahlbar bis</small><strong>{date(document.dueOn)}</strong></div>
-      <div><small>{document.terms.settlement ? 'Zahlbetrag bei Ausgabe' : 'Bruttobetrag'}</small><strong>{eur(totals.payable)}</strong></div>
+      <div><small>Zahlbar bis</small><strong>{credit ? 'Entfällt' : reversed ? 'Storniert' : date(document.dueOn)}</strong></div>
+      <div><small>{document.terms.settlement ? 'Zahlbetrag bei Ausgabe' : 'Bruttobetrag'}</small><strong>{eur(signed(document.terms, totals.payable))}</strong></div>
     </div>
     <div className="org-actions">
       <button type="button" disabled={busy} className="craft-action primary" onClick={() => download(false)}>
@@ -153,7 +166,9 @@ function Output({ item, controls }: { item: Evidence; controls: Props }) {
       {receipt && <button className="craft-action" disabled={busy} onClick={() => download(true)}>
         <MailCheck size={16} aria-hidden="true" />Empfangskopie als {format}</button>}
     </div>
-    {route.kind === 'b2b' && <div className="tax-note">
+    {correction && <small>Zu {correction.source.number} vom {date(correction.source.issuedOn)}
+      {correction.cancellation && ' · Nach Storno ' + correction.cancellation.number}</small>}
+    {route.kind === 'b2b' && !correction && (!reversed || item.hybrid) && <div className="tax-note">
       <strong>{profiles[hybridProfile]}</strong>
       {item.hybrid ? <small>Ausfertigung vom {when(item.hybrid.generatedAt)} · Rechnungsdaten in factur-x.xml</small>
         : index.rights.createFormat ? <form className="crm-stack" onSubmit={event => {
@@ -174,7 +189,7 @@ function Output({ item, controls }: { item: Evidence; controls: Props }) {
     <small>Testpostfach · {route.kind === 'b2g' ? route.buyerReference : route.email}</small>
     {receipt && <small>Eingegangen am {when(receipt.receivedAt)} · {receipt.destination}</small>}
     {last === 'route_changed' && <small>Die Empfängerprüfung passt nicht mehr zum Original. Die Zustellung ist gesperrt.</small>}
-    {!received && last !== 'route_changed' && index.rights.dispatch && <form className="crm-stack" onSubmit={event => {
+    {!received && (!reversed || receipt) && last !== 'route_changed' && index.rights.dispatch && <form className="crm-stack" onSubmit={event => {
       event.preventDefault();
       const confirmed = new FormData(event.currentTarget).has('confirmed');
       void run(async () => {
@@ -196,7 +211,7 @@ function Output({ item, controls }: { item: Evidence; controls: Props }) {
         <small>Ausgestellt am {when(document.issuedAt)} · Konto {document.issuedBy}</small>
         <small>Beleg aus Fassung {document.revision} {document.approval && ' · Freigabe für Fassung ' + document.approval.revision}</small>
         {document.terms.settlement ? <StageSummary terms={document.terms} /> :
-          <BillAmounts order={document.terms.order} totals={totals} split={document.terms.tax} />}
+          <BillAmounts {...documentAmounts(document.terms)} />}
         <TaxReview terms={document.terms} />
         <small>SHA-256 · Original</small><code>{digest}</code>
         {item.hybrid && <>
@@ -217,9 +232,12 @@ function Output({ item, controls }: { item: Evidence; controls: Props }) {
 export function InvoiceFile(props: Props) {
   const { data } = props;
   const plan = data.terms.months > 0;
+  const showChain = data.corrections && data.corrections.entries.length > 1 &&
+    (data.status === 'cancelled' || data.status === 'issued');
   return <div className="crm-stack">
+    <DocumentChain data={data} />
     <div className="invoice-split">
-      <InvoiceSummary titleId={'bill-' + data.revision} focus terms={data.terms} status={plan ? 'Plan bei Beginn' : states[data.status]} />
+      <InvoiceSummary titleId={'bill-' + data.revision} focus={!showChain} terms={data.terms} status={plan ? 'Plan bei Beginn' : states[data.status]} />
       <div className="crm-stack">
         <ActionForm key={data.revision} {...props} />
         <PaymentStatus {...props} />

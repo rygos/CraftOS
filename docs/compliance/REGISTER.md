@@ -6,6 +6,8 @@ Der [technische Nachweis für Steuerregeln](../testing/P03-11-ACCEPTANCE.md) erg
 
 Die [technische Prüfung elektronischer Rechnungen](../testing/P03-12-ACCEPTANCE.md) ergänzt CMP-06 bis CMP-09 für einen abgegrenzten Ausschnitt von XRechnung und ZUGFeRD. Bei zwei Anzahlungen ist ein Prüfhinweis zum leeren Lieferabschnitt dokumentiert. Die unabhängige fachliche Beurteilung bleibt offen.
 
+Die [Prüfung der Rechnungskorrekturen](../testing/P03-13-ACCEPTANCE.md) erweitert CMP-04 und CMP-08 um UBL-Gegenbelege und Ersatzrechnungen. Buchungszeitpunkt und Steuerfolgen bedürfen der fachlichen Prüfung.
+
 ## Register lesen
 
 | Felder | Bedeutung |

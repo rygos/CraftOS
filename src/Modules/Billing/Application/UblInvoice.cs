@@ -8,6 +8,7 @@ namespace CraftOS.Billing;
 public static class UblInvoice
 {
     internal static readonly XNamespace Invoice = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
+    private static readonly XNamespace Credit = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2";
     internal static readonly XNamespace Cac = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
     internal static readonly XNamespace Cbc = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
 
@@ -43,12 +44,12 @@ public static class UblInvoice
                 group.Category == "AE" ? Field("TaxExemptionReasonCode", "VATEX-EU-AE") : null,
                 group.LegalText == null ? null : Field("TaxExemptionReason", group.LegalText), Vat()));
 
-    private static XElement Line(InvoiceLine row, int number, string rate, string category)
+    private static XElement Line(InvoiceLine row, int number, string rate, string category, bool credit)
     {
         XElement Quantity(string name) => new(Cbc + name, new XAttribute("unitCode", row.UnitCode), row.Quantity);
         // The contract gives a price for the whole lot. Keep its exact base quantity, including fractions.
-        return Group("InvoiceLine", Field("ID", number.ToString(CultureInfo.InvariantCulture)),
-            Quantity("InvoicedQuantity"), Amount("LineExtensionAmount", row.Net),
+        return Group(credit ? "CreditNoteLine" : "InvoiceLine", Field("ID", number.ToString(CultureInfo.InvariantCulture)),
+            Quantity(credit ? "CreditedQuantity" : "InvoicedQuantity"), Amount("LineExtensionAmount", row.Net),
             Group("Item", Field("Name", row.Name), Group("ClassifiedTaxCategory",
                 Field("ID", category), Field("Percent", rate), Vat())),
             Group("Price", Amount("PriceAmount", row.Net), Quantity("BaseQuantity")));
@@ -65,14 +66,23 @@ public static class UblInvoice
         if (groups[0].LegalText != null) note += " · " + groups[0].LegalText;
         var stage = terms.Settlement;
         if (stage != null) note += " · " + string.Join(" · ", ProgressRules.Statement(terms));
-        var code = stage?.Kind is "instalment" or "partial" ? "326" : "380";
-        var invoice = new XDocument(new XElement(Invoice + "Invoice",
-            new XAttribute(XNamespace.Xmlns + "ubl", Invoice), new XAttribute(XNamespace.Xmlns + "cac", Cac),
+        var change = terms.Correction;
+        var credit = change?.Kind == "cancellation";
+        var code = credit ? "381" : change != null ? "384" : stage?.Kind is "instalment" or "partial" ? "326" : "380";
+        if (change != null)
+        {
+            note += (credit ? " · Vollstorno zu " : " · Korrekturrechnung zu ") + change.Source.Number;
+            if (change.Cancellation is { } reversal) note += " nach Storno " + reversal.Number;
+        }
+        static XElement Reference(DocumentLink link) => Group("BillingReference",
+            Group("InvoiceDocumentReference", Field("ID", link.Number), Date("IssueDate", link.IssuedOn)));
+        var invoice = new XDocument(new XElement(credit ? Credit + "CreditNote" : Invoice + "Invoice",
+            new XAttribute(XNamespace.Xmlns + "ubl", credit ? Credit : Invoice), new XAttribute(XNamespace.Xmlns + "cac", Cac),
             new XAttribute(XNamespace.Xmlns + "cbc", Cbc),
             Field("CustomizationID", "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0"),
             Field("ProfileID", "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0"),
-            Field("ID", document.Number), Date("IssueDate", document.IssuedOn), Date("DueDate", document.DueOn),
-            Field("InvoiceTypeCode", code), Field("Note", note), Field("DocumentCurrencyCode", "EUR"),
+            Field("ID", document.Number), Date("IssueDate", document.IssuedOn), credit ? null : Date("DueDate", document.DueOn),
+            Field(credit ? "CreditNoteTypeCode" : "InvoiceTypeCode", code), Field("Note", note), Field("DocumentCurrencyCode", "EUR"),
             Field("BuyerReference", route.BuyerReference),
             stage?.Kind == "advance" ? Group("InvoicePeriod", Date("StartDate", terms.ServiceDate),
                 Date("EndDate", terms.ServiceDate)) : null,
@@ -80,10 +90,13 @@ public static class UblInvoice
                 Field("SalesOrderID", terms.Order.Number)),
             stage?.Previous.Select(item => Group("BillingReference",
                 Group("InvoiceDocumentReference", Field("ID", item.Number), Date("IssueDate", item.IssuedOn)))),
+            change == null ? null : Reference(change.Source),
+            change?.Cancellation == null ? null : Reference(change.Cancellation),
             Supplier(seller, route.VendorNumber), Customer(route, terms.Tax?.Selection.Reverse?.VatId),
             stage?.Kind == "advance" ? null : Group("Delivery", Date("ActualDeliveryDate", terms.ServiceDate)),
             Group("PaymentMeans", Field("PaymentMeansCode", "58"), Field("PaymentID", document.Number),
                 Group("PayeeFinancialAccount", Field("ID", seller.Iban), Field("Name", seller.Name))),
+            credit ? Group("PaymentTerms", Field("Note", "Vollstorno. Keine Zahlung veranlassen.")) : null,
             Group("TaxTotal", Amount("TaxAmount", totals.Tax), groups.Select(TaxSubtotal)),
             Group("LegalMonetaryTotal", Amount("LineExtensionAmount", totals.Net), Amount("TaxExclusiveAmount", totals.Net),
                 Amount("TaxInclusiveAmount", totals.Gross),
@@ -91,7 +104,7 @@ public static class UblInvoice
             ProgressRules.Lines(terms).Select((row, index) => Line(row, index + 1,
                 terms.Tax == null ? totals.Rate :
                     (terms.Tax.Selection.Lines[index].BasisPoints / 100m).ToString(CultureInfo.InvariantCulture),
-                groups[0].Category))));
+                groups[0].Category, credit))));
         return Encoding.UTF8.GetBytes(invoice.ToString(SaveOptions.DisableFormatting));
     }
 }

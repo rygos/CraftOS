@@ -33,7 +33,8 @@ public sealed partial class InvoiceLedger(BillingDbContext db, ITenantGate gate,
         actor.Can("billing.invoices.send"), actor.Can("billing.payments.record"),
         actor.Can("billing.tax.publish"), actor.Can("billing.tax.assess"),
         actor.Can("billing.formats.create"), actor.Can("billing.incoming.read"), actor.Can("billing.incoming.receive"),
-        actor.Can("billing.incoming.original"), actor.Can("billing.incoming.transfer"), actor.Can("billing.purchases.read"));
+        actor.Can("billing.incoming.original"), actor.Can("billing.incoming.transfer"), actor.Can("billing.purchases.read"),
+        actor.Can("billing.invoices.correct"));
 
     private static bool Authorize(ModuleActor actor, Guid company, string action)
     {
@@ -45,6 +46,7 @@ public sealed partial class InvoiceLedger(BillingDbContext db, ITenantGate gate,
             "rules" => rights.Configure,
             "verify" => rights.Verify,
             "draft" or "edit" or "submit" => rights.Edit,
+            "cancel" or "replace" or "withdraw" => rights.Correct && rights.Edit,
             "approve" or "reject" => rights.Approve,
             "issue" => rights.Issue,
             "pause" or "resume" => rights.Plans,

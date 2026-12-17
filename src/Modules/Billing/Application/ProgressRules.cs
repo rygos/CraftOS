@@ -16,7 +16,7 @@ public static class ProgressRules
     };
 
     public static InvoiceLine[] Lines(InvoiceTerms terms) =>
-        terms.Settlement is not { } stage ? terms.Order.Lines :
+        terms.Settlement is not { } stage ? terms.Correction?.Lines ?? terms.Order.Lines :
             [new(stage.Description, "1", "Pauschale", "LS", terms.Totals.Net)];
 
     public static IEnumerable<string> Statement(InvoiceTerms terms)

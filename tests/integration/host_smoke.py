@@ -227,7 +227,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 billing = '/api/v1/tenants/{tenantId}/billing/companies/{companyId}'
                 require(all(billing + path in spec['paths'] for path in ('', '/rules', '/customers/{customerId}/recipient',
                         '/customers/{customerId}/orders/{orderId}', '/files', '/files/{id}', '/files/{id}/run', '/files/{id}/payments',
-                        '/invoices/{invoiceId}/dispatch', '/invoices/{invoiceId}/original', '/invoices/{invoiceId}/receipt',
+                        '/files/{id}/correction', '/invoices/{invoiceId}/dispatch', '/invoices/{invoiceId}/original', '/invoices/{invoiceId}/receipt',
                         '/invoices/{invoiceId}/formats', '/invoices/{invoiceId}/zugferd', '/incoming', '/incoming/{id}',
                         '/incoming/{id}/original', '/incoming/{id}/transfer', '/purchases')),
                         'OpenAPI includes the full billing, delivery and schedule API')
@@ -379,7 +379,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts']),
-                                         ('billing', ['InvoiceLedger', 'ProgressInvoices', 'ElectronicInvoices']),
+                                         ('billing', ['InvoiceLedger', 'ProgressInvoices', 'ElectronicInvoices', 'InvoiceCorrections']),
                                          ('communication', ['CustomerMessages', 'InternalTasks']),
                                          ('portal', ['ReleasedCases', 'OrderPost']),
                                          ('documents', ['VariantMedia', 'DocumentStorage', 'DocumentVersions', 'DocumentTemplates', 'DocumentSearch', 'TemplateLogo']),
@@ -700,7 +700,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
         require(all(value not in text for value in ('Muster Zentrale', 'Abrechnung Halle Nord', 'DE79000000001234567890',
                                                   '04011000-1234512345-06', 'rechnung@example.invalid',
                                                   'BANK-TEST-', 'bank-test-', 'Abschnitt-Privat',
-                                                  'UStTG-AB-463', 'Prüfgrund-4321', 'Steuerliste-A40')),
+                                                  'UStTG-AB-463', 'Prüfgrund-4321', 'Steuerliste-A40',
+                                                  'Korrekturbeleg-431 intern')),
                 'Host log excludes invoice text, account details, routing IDs and recipient information')
         require(all(value not in text for value in login_values),
                 'Host log excludes test passwords, activation codes, sessions and API values')

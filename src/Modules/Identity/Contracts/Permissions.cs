@@ -68,6 +68,7 @@ public static class PermissionNames
     public const string VerifyRecipients = "billing.recipients.verify";
     public const string PrepareInvoices = "billing.invoices.edit";
     public const string ApproveInvoices = "billing.invoices.approve";
+    public const string CorrectInvoices = "billing.invoices.correct";
     public const string IssueInvoices = "billing.invoices.issue";
     public const string ManagePlans = "billing.plans.manage";
     public const string ProcessPlans = "billing.plans.run";
@@ -120,7 +121,7 @@ public static class PermissionNames
         or ReadProjectTime or ReadProjectCosts or MaintainProjectValues or AuthorizeProjectValues
         or ManageContractors or CloseProjects
         or ReadInvoices or ConfigureInvoices or VerifyRecipients or PrepareInvoices or ApproveInvoices
-        or IssueInvoices or ManagePlans or ProcessPlans or SendInvoices or RecordInvoicePayments
+        or IssueInvoices or CorrectInvoices or ManagePlans or ProcessPlans or SendInvoices or RecordInvoicePayments
         or PublishTaxRules or AssessInvoiceTax
         or CreateElectronicFormat or ReadIncomingInvoices or ReceiveInvoices
         or DownloadIncomingInvoices or TransferIncomingInvoices or ReadPurchaseReferences
