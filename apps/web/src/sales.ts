@@ -5,7 +5,8 @@ export type ActivityRights = {
   readProjects: boolean; editProjects: boolean; readOrderBasis: boolean;
   manageOrderNumbers: boolean; confirmOrders: boolean; sendOrderConfirmations: boolean;
   readProjectTime: boolean; readProjectCosts: boolean; maintainProjectValues: boolean; authorizeProjectValues: boolean;
-  manageContractors: boolean; closeProjects: boolean;
+  manageContractors: boolean; closeProjects: boolean; manageDeadlines: boolean; reviewDeadlines: boolean;
+  readInternalTasks: boolean; editInternalTasks: boolean;
   readHistory: boolean; readOrders: boolean; editOrders: boolean; readMessages: boolean; editMessages: boolean;
   readTenantMessages: boolean; editTenantMessages: boolean;
   readNotes: boolean; editNotes: boolean; readPrices: boolean; editPrices: boolean; readPipeline: boolean;
@@ -24,6 +25,10 @@ export type Entry = {
 export type Feed = {
   companies: Company[]; events: Entry[]; total: number;
   next: { before: string; beforeId: string; beforeRevision: number } | null;
+};
+export type InternalTask = {
+  id: string; title: string; due: string; responsible: { userId: string; name: string };
+  createdAt: string; completedAt: string | null; messageId: string | null; canFinish: boolean;
 };
 export type Note = { id: string; body: string; private: boolean; occurredAt: string };
 export type Group = { id: string; code: string; label: string };
@@ -58,13 +63,14 @@ export const names: Record<Stage, string> = {
 };
 
 export const areas = {
-  readHistory: 'Historie', readNotes: 'Notizen', readPrices: 'Konditionen',
+  readHistory: 'Historie', readInternalTasks: 'Interne Aufgaben', readNotes: 'Notizen', readPrices: 'Konditionen',
   readPipeline: 'Pipeline', readFeedback: 'Bewertungen', checkCredit: 'Bonitätsprüfung'
 };
 export type Area = keyof typeof areas;
 export const sections = Object.keys(areas) as Area[];
 export type Workspace =
   | { area: 'readHistory'; first: Feed }
+  | { area: 'readInternalTasks'; first: Page<InternalTask> }
   | { area: 'readNotes'; first: Page<Note> }
   | { area: 'readPrices'; first: Page<Group> }
   | { area: 'readPipeline'; first: Page<Lead> }
@@ -75,6 +81,7 @@ export async function loadArea({ api, customer, rights, source }: SalesProps, ar
   const path = pathFor(customer.id);
   switch (area) {
     case 'readHistory': return { area, first: await api<Feed>(path + '/activity') };
+    case 'readInternalTasks': return { area, first: await source<Page<InternalTask>>('/communication' + path + '/tasks') };
     case 'readNotes': return { area, first: await api<Page<Note>>(path + '/notes') };
     case 'readPrices': return { area, first: await api<Page<Group>>('/groups') };
     case 'readPipeline': return { area, first: await api<Page<Lead>>('/leads?customerId=' + customer.id) };

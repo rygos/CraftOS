@@ -23,6 +23,116 @@ namespace CraftOS.Communication.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("CraftOS.Communication.AssignedTask", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<Guid>("ActorMembership")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_membership");
+
+                    b.Property<Guid?>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<DateOnly>("Due")
+                        .HasColumnType("date")
+                        .HasColumnName("due");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<Guid>("ResponsibleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("responsible_id");
+
+                    b.Property<Guid>("ResponsibleMembership")
+                        .HasColumnType("uuid")
+                        .HasColumnName("responsible_membership");
+
+                    b.Property<string>("ResponsibleName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("responsible_name");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("title");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_internal_task");
+
+                    b.HasIndex("TenantId", "ActorId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_task_request");
+
+                    b.HasIndex("TenantId", "CustomerId", "Id")
+                        .HasDatabaseName("ix_tasks_customer");
+
+                    b.HasIndex("TenantId", "MessageId", "CustomerId");
+
+                    b.ToTable("internal_task", "communication", t =>
+                        {
+                            t.HasCheckConstraint("ck_task_title", "length(btrim(title)) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Communication.FinishedTask", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<DateTime>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.HasKey("TenantId", "TaskId")
+                        .HasName("pk_task_completion");
+
+                    b.HasIndex("TenantId", "TaskId", "ActorId", "MembershipId");
+
+                    b.ToTable("task_completion", "communication");
+                });
+
             modelBuilder.Entity("CraftOS.Communication.StoredMessage", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -93,6 +203,28 @@ namespace CraftOS.Communication.Migrations
 
                             t.HasCheckConstraint("ck_message_subject", "length(btrim(subject)) > 0");
                         });
+                });
+
+            modelBuilder.Entity("CraftOS.Communication.AssignedTask", b =>
+                {
+                    b.HasOne("CraftOS.Communication.StoredMessage", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "MessageId", "CustomerId")
+                        .HasPrincipalKey("TenantId", "Id", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_message");
+                });
+
+            modelBuilder.Entity("CraftOS.Communication.FinishedTask", b =>
+                {
+                    b.HasOne("CraftOS.Communication.AssignedTask", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "TaskId", "ActorId", "MembershipId")
+                        .HasPrincipalKey("TenantId", "Id", "ResponsibleId", "ResponsibleMembership")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_completion_assignee");
                 });
 #pragma warning restore 612, 618
         }

@@ -489,6 +489,38 @@
         }
       ]
     },
+    "REQ-M03-L407": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Projects/Contracts/Schedule.cs",
+        "src/Modules/Projects/Infrastructure/ProjectPlanning.cs",
+        "src/Modules/Projects/Infrastructure/ProjectSchedule.cs",
+        "apps/web/src/ScheduleEditor.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-07-ACCEPTANCE.md",
+          "result": "Projektphasen und Prüfpunkte",
+          "limits": "Phasen und Arbeitspakete gehören einer Projektakte. Die Zuständigkeit ändert keine Berechtigungen."
+        }
+      ]
+    },
+    "REQ-M03-L408": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Projects/Infrastructure/WorkCalendar.cs",
+        "src/Modules/Projects/Infrastructure/ProjectFiles.cs",
+        "apps/web/src/schedule.ts",
+        "apps/web/src/Gantt.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-07-ACCEPTANCE.md",
+          "result": "Gantt und Abhängigkeiten",
+          "limits": "Kalendertage einschließlich Wochenenden. Der Zeitraum des Arbeitspakets und die Personalplanung ändern sich nicht automatisch."
+        }
+      ]
+    },
     "REQ-M03-L411": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
@@ -531,6 +563,22 @@
           "path": "docs/testing/P03-06-ACCEPTANCE.md",
           "result": "Baustellensicht",
           "limits": "Freigaben begrenzen die Projektsicht. Die eigenständige CRM-Immobilienverwaltung behält ihre Rechte."
+        }
+      ]
+    },
+    "REQ-M03-L414": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Projects/Infrastructure/ProjectSchedule.cs",
+        "src/Modules/Projects/Infrastructure/ProjectJournal.cs",
+        "src/Host/Web/CustomerAccess.cs",
+        "apps/web/src/ProjectSchedule.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-07-ACCEPTANCE.md",
+          "result": "Vertragsfristen und Verzögerungen",
+          "limits": "Dokumentierte interne Entscheidung. Externe Nachträge und Kundenfreigaben sind P03-08 zugeordnet."
         }
       ]
     },
@@ -804,6 +852,24 @@
           "path": "docs/testing/P02-12-ACCEPTANCE.md",
           "result": "Millionenprofil",
           "limits": "Zwei Millionen synthetische Artikel und 200 Importzeilen lokal geprüft. Keine Produktionslatenz zugesichert."
+        }
+      ]
+    },
+    "REQ-M25-L1082": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Communication/Contracts/InternalTasks.cs",
+        "src/Modules/Communication/Infrastructure/InternalTasks.cs",
+        "src/Modules/Communication/Infrastructure/TaskModel.cs",
+        "src/Host/Web/TaskDirectory.cs",
+        "src/Api/ActivityEndpoints.cs",
+        "apps/web/src/MessageTasks.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-07-ACCEPTANCE.md",
+          "result": "Interne Aufgabe aus Nachricht",
+          "limits": "Bereits erfasste Kundennachrichten. Keine Zustellung, keine Übernahme aus einem externen Postfach."
         }
       ]
     },

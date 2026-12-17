@@ -6,7 +6,8 @@ using Npgsql;
 
 namespace CraftOS.Communication;
 
-public sealed class MessageStore(CommunicationDbContext db, ICustomerLink customers) : IMessageStore
+public sealed partial class MessageStore(CommunicationDbContext db, ICustomerLink customers, ITaskDirectory directory,
+    TimeProvider clock) : IMessageStore
 {
     public Task<MessageEntry> Record(Guid tenantId, Guid customerId, RecordMessage input, CancellationToken ct) =>
         InScope(tenantId, customerId, true, async (scope, messages) =>
@@ -56,13 +57,23 @@ public sealed class MessageStore(CommunicationDbContext db, ICustomerLink custom
         }, ct);
 
     private Task<T> InScope<T>(Guid tenantId, Guid customerId, bool write,
-        Func<CustomerScope, IQueryable<StoredMessage>, Task<T>> action, CancellationToken ct) =>
+        Func<CustomerScope, IQueryable<StoredMessage>, Task<T>> action, CancellationToken ct, string? task = null) =>
         customers.WithCustomer(tenantId, customerId, write, async scope =>
         {
             var rights = scope.Rights.Activity;
-            if (!rights.ReadMessages || (write && !rights.EditMessages))
+            var allowed = task switch
+            {
+                null => rights.ReadMessages && (!write || rights.EditMessages),
+                "tasks" => rights.ReadInternalTasks,
+                "assign" => rights.EditInternalTasks && rights.ReadMessages,
+                "finish" => rights.EditInternalTasks,
+                _ => false
+            };
+            if (!allowed)
                 throw new CustomerException(CustomerError.Forbidden);
             var companies = scope.Companies.Select(c => c.Id).ToArray();
+            var messageWrite = write && task == null;
+            var mode = !rights.ReadMessages ? "none" : messageWrite ? "edit" : "read";
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
             try
             {
@@ -72,11 +83,12 @@ public sealed class MessageStore(CommunicationDbContext db, ICustomerLink custom
                            set_config('craftos.membership_id', {scope.MembershipId.ToString()}, true),
                            set_config('craftos.companies', {string.Join(",", companies)}, true),
                            set_config('craftos.tenant_messages', {(!rights.ReadTenantMessages ? "none" :
-                               write && rights.EditTenantMessages ? "edit" : "read")}, true),
-                           set_config('craftos.communication', {(write ? "edit" : "read")}, true)
+                               messageWrite && rights.EditTenantMessages ? "edit" : "read")}, true),
+                           set_config('craftos.internal_tasks', {task ?? ""}, true),
+                           set_config('craftos.communication', {mode}, true)
                     """, ct);
                 var rows = db.Set<StoredMessage>().AsNoTracking()
-                    .Where(r => r.TenantId == tenantId && r.CustomerId == customerId &&
+                    .Where(r => rights.ReadMessages && r.TenantId == tenantId && r.CustomerId == customerId &&
                         ((r.ScopeKind == "tenant" && rights.ReadTenantMessages && r.CompanyId == null) ||
                          (r.ScopeKind == "company" && r.CompanyId.HasValue && companies.Contains(r.CompanyId.Value))) &&
                         (!r.Private || r.ActorId == scope.ActorId));

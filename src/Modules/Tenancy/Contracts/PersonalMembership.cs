@@ -7,6 +7,7 @@ public sealed record CompanyMember(Guid UserId, Guid MembershipId);
 
 public interface IPersonalMembership
 {
+    Task<CompanyMember[]> MembersForAssignment(Guid tenantId, CancellationToken ct);
     Task<CompanyMember[]> MembersOfCompany(Guid tenantId, Guid companyId, CancellationToken ct);
     Task<T> WithOwnMembership<T>(Guid tenantId, Func<OwnMembership, Task<T>> read, CancellationToken ct);
 }

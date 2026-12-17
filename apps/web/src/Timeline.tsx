@@ -2,6 +2,7 @@ import { FileText, History, NotebookPen, UserRoundCheck } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { GrantForm, OrderLetter, type Confirmation, type Grant } from './OrderLetter';
+import { AssignMessage } from './MessageTasks';
 import { OrderBasis } from './OrderBasis';
 import type { Conversion } from './orderBasis';
 import { field, pathFor, portalCustomer, when, type Entry, type Feed, type Note, type SalesProps } from './sales';
@@ -14,7 +15,7 @@ const changes: Record<string, string> = {
 };
 const kinds = { customer: 'Kundenprofil', order: 'Auftrag', message: 'Nachricht', note: 'Gesprächsnotiz' };
 type Order = { fromQuote?: boolean; id: string; number: string; title: string; occurredAt: string };
-type Original = { title: string; text: string; active?: Order; grants?: Grant[] };
+type Original = { messageId?: string; title: string; text: string; active?: Order; grants?: Grant[] };
 
 export function Timeline({ api, file, addresses, customer, rights, source, busy, run, first }: SalesProps & { readonly first: Feed }) {
   const [feed, setFeed] = useState(first);
@@ -31,7 +32,7 @@ export function Timeline({ api, file, addresses, customer, rights, source, busy,
   async function show(entry: Entry) {
     if (entry.kind === 'message') {
       const row = await source<{ message: { subject: string; private: boolean }; body: string }>(messages + '/' + entry.id);
-      setOriginal({ title: row.message.subject + (row.message.private ? ' · Privat' : ''), text: row.body });
+      setOriginal({ messageId: entry.id, title: row.message.subject + (row.message.private ? ' · Privat' : ''), text: row.body });
     } else if (entry.kind === 'note') {
       const row = await api<Note>(pathFor(customer.id) + '/notes/' + entry.id);
       setOriginal({ title: row.private ? 'Private Gesprächsnotiz' : 'Gesprächsnotiz im Team', text: row.body });
@@ -118,6 +119,8 @@ export function Timeline({ api, file, addresses, customer, rights, source, busy,
           'Auftragsgrundlage geladen.')}>Auftragsgrundlage öffnen</button>}
         </div>
       </Panel>
+      {original.messageId && rights.editInternalTasks && !customer.archived &&
+        <AssignMessage message={messages + '/' + original.messageId} source={source} run={run} busy={busy} />}
       {order && original.grants && <Panel icon={UserRoundCheck} titleId="order-releases" title="Freigaben im Kundenportal">
         <p>Nur das ausgewählte Konto sieht die freigegebene Vorgangsbezeichnung. Teilen Sie die Mandanten-ID separat mit.</p>
         {original.grants.length > 0 && <ul>{original.grants.map(g => <li key={g.id} className="tenant-row">

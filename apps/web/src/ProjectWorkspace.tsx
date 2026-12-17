@@ -4,6 +4,7 @@ import { Panel, Tag } from './design';
 import type { DocumentPage } from './documents';
 import { ProjectDocuments } from './ProjectDocuments';
 import { Comparison, ProjectFigures } from './ProjectFigures';
+import { ProjectSchedule } from './ProjectSchedule';
 import { ProjectServices } from './ProjectServices';
 import { ProjectPlan } from './ProjectPlan';
 import { missing, projectPath, type FileControls, type ProjectControls, type ProjectFile } from './projects';
@@ -43,7 +44,7 @@ function Finish({ record, busy, change, archived }: FileControls) {
   </div>;
 }
 
-const sections = { plan: 'Planung', values: 'Soll und Ist', services: 'Fremdleistungen',
+const sections = { plan: 'Planung', schedule: 'Terminplan', values: 'Soll und Ist', services: 'Fremdleistungen',
   documents: 'Dokumente', finish: 'Abschluss' };
 type Section = keyof typeof sections;
 
@@ -57,7 +58,7 @@ export function ProjectWorkspace({ initial, back, customer, archived, ...control
   const [generation, reset] = useState(0);
   const { project, rights, siteId, partial, closed, sites, packages } = record;
   const path = projectPath(project.customerId) + '/' + project.id + '/file';
-  const visible: Section[] = ['plan', 'values'];
+  const visible: Section[] = ['plan', 'schedule', 'values'];
   if (rights.costs) visible.push('services');
   if (controls.documents && !siteId) visible.push('documents');
   if (!siteId && !partial && (record.closure || (!closed && rights.costs && rights.time))) visible.push('finish');
@@ -120,6 +121,7 @@ export function ProjectWorkspace({ initial, back, customer, archived, ...control
     </select></label>
     <div className="project-detail" key={generation}>
       {part === 'plan' && <ProjectPlan {...props} />}
+      {part === 'schedule' && <ProjectSchedule {...props} />}
       {part === 'values' && <ProjectFigures {...props} />}
       {part === 'services' && rights.costs && <ProjectServices {...props} />}
       {part === 'documents' && docs && <ProjectDocuments {...props} first={docs} />}

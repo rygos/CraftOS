@@ -118,6 +118,8 @@ builder.Services.AddScoped<IProjectDirectory, OrderRegister>();
 builder.Services.AddScoped<IProjectWork, OrderRegister>();
 builder.Services.AddDbContext<CommunicationDbContext>(options => CommunicationDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IMessageStore, MessageStore>();
+builder.Services.AddScoped<IInternalTasks, MessageStore>();
+builder.Services.AddScoped<ITaskDirectory, TaskDirectory>();
 builder.Services.AddDbContext<CustomerPortalDbContext>(options => CustomerPortalDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<ICustomerCases, CaseService>();
 builder.Services.AddScoped<ICustomerAccess, CustomerAccess>();
@@ -300,7 +302,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND sales.quote_grants_ok()
                     AND sales.quote_history_grants_ok()
                     AND sales.quote_approval_grants_ok()
-                    AND communication.runtime_grants_ok()
+                    AND communication.task_grants_ok()
                     AND portal.runtime_grants_ok()
                     AND portal.confirmation_grants_ok()
                     AND crm.address_grants_ok()

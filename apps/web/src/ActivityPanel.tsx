@@ -4,6 +4,7 @@ import { EmptyState, Panel } from './design';
 import { Satisfaction } from './FeedbackPanel';
 import { Pipeline } from './Pipeline';
 import { TermsPanel } from './TermsPanel';
+import { InternalTasks } from './MessageTasks';
 import { Timeline } from './Timeline';
 import { areas, field, loadArea, pathFor, sections, when, type Area, type Credit, type Note, type Page,
   type SalesProps, type Workspace } from './sales';
@@ -105,6 +106,7 @@ export function ActivityPanel({ initial, leave, ...props }: SalesProps & {
           aria-pressed={area === view.area} disabled={props.busy} onClick={() => open(area)}>{areas[area]}</button>)}
     </nav>
     {view.area === 'readHistory' && <Timeline key={version} {...props} first={view.first} />}
+    {view.area === 'readInternalTasks' && <InternalTasks key={version} {...props} first={view.first} />}
     {view.area === 'readNotes' && <ConversationNotes key={version} {...props} first={view.first} />}
     {view.area === 'readPrices' && <TermsPanel key={version} {...props} first={view.first} />}
     {view.area === 'readPipeline' && <Pipeline key={version} {...props} first={view.first} />}

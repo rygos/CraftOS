@@ -23,6 +23,8 @@ Sie können auch dann mit Projekten und direkten Aufträgen arbeiten, wenn die �
 5. **Arbeitspaket planen** verbindet einen Teilauftrag mit einer Baustelle. Geben Sie Gewerk, Zeitraum und Verantwortung an. So können Sanitärarbeiten in der Halle und Elektroarbeiten im Nebengebäude gleichzeitig laufen. Der Bauablauf zeigt die Abschnitte mit Anfangs- und Enddatum. Über den Namen ändern Sie Termine, Verantwortung und Erledigungsstand. Baustelle und Teilauftrag bleiben fest.
 6. Mit **Baustellenansicht** grenzen Sie den Bauablauf und Vergleich ein. Wechseln Sie für die Gesamtplanung auf **Alle sichtbaren Baustellen**. Bei eingeschränkter Sicht sind die Summen Teilergebnisse und die Gesamtakte bleibt für Änderungen gesperrt.
 
+Im [Terminplan](TERMINPLAN.md) gliedern Sie die Arbeiten in Phasen, Aufgaben, Checklisten und Meilensteine. Das Gantt-Diagramm zeigt, welche Schritte aufeinander aufbauen. Halten Sie vereinbarte Fristen und gemeldete Verzögerungen getrennt fest.
+
 Unter **Dokumente** stehen die für Sie freigegebenen Projektunterlagen. Verwenden Sie für vertrauliche Baustellenunterlagen in der Dokumentenablage zusätzlich die passende Immobilie. Allgemeine Projektunterlagen gelten für die gesamte Akte. Die Vergabe einer Aufgabe oder die Beauftragung eines Partners gibt diesem keinen Dokumentzugriff.
 
 ## Soll und Ist vergleichen
@@ -38,7 +40,7 @@ Wählen Sie unter **Fremdleistungen** einen Geschäftspartner aus dem Kundenstam
 
 ## Abschließen
 
-Prüfen Sie unter **Abschluss** die offenen Punkte. Jede Arbeit muss erledigt, jede Fremdleistung abgeschlossen oder storniert und jeder Vergleich vollständig sein. Kontrollieren Sie die Quellen und erfassen Sie auch noch ausstehende Kosten vor dem Abschluss.
+Prüfen Sie unter **Abschluss** die offenen Punkte. Jede Friständerung muss entschieden, jeder Vorgang und jedes Arbeitspaket erledigt, jede Fremdleistung abgeschlossen oder storniert und jeder Vergleich vollständig sein. Kontrollieren Sie die Quellen und erfassen Sie auch noch ausstehende Kosten vor dem Abschluss.
 
 **Projekt abschließen** speichert mit Ihrem Vermerk die Nachkalkulation samt Datenstand für das Projekt und die einzelnen Arbeitspakete. Dieser Schritt sperrt weitere Planungs- und Wertänderungen. Nachgereichte Belege können Sie separat ablegen. Melden Sie Kosten, die erst später bekannt werden, zur fachlichen Klärung. Die bisherige Nachkalkulation bleibt erhalten.
 

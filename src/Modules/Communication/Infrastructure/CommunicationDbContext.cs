@@ -17,6 +17,7 @@ public sealed class CommunicationDbContext(DbContextOptions<CommunicationDbConte
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.HasDefaultSchema("communication");
+        TaskModel.Configure(builder);
         builder.Entity<StoredMessage>(table =>
         {
             table.ToTable("customer_message", t =>

@@ -323,6 +323,11 @@ BEGIN
             RAISE EXCEPTION 'Existing Communication grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('communication.task_grants_ok()') IS NOT NULL THEN
+        IF communication.task_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing internal task grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('portal.runtime_grants_ok()') IS NOT NULL THEN
         IF portal.runtime_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing CustomerPortal grants differ from the module contract';

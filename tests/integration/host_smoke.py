@@ -232,6 +232,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         '/api/v1/portal/{tenantId}/quotes/{releaseId}/acceptance' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/sales/quotes/{id}/release' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/projects/customers/{customerId}/projects/{projectId}/file' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/communication/customers/{customerId}/messages/{id}/tasks' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/communication/customers/{customerId}/tasks' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/projects/companies/{companyId}/order-series' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/projects/customers/{customerId}/orders/{orderId}/confirmation' in spec['paths'] and
                         '/api/v1/portal/{tenantId}/cases/{grantId}/confirmation/pdf' in spec['paths'] and
@@ -368,8 +370,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 catalog_history = sql('SELECT "MigrationId" FROM catalog.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
-                for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork']),
-                                         ('communication', ['CustomerMessages']),
+                for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules']),
+                                         ('communication', ['CustomerMessages', 'InternalTasks']),
                                          ('portal', ['ReleasedCases', 'OrderPost']),
                                          ('documents', ['VariantMedia', 'DocumentStorage', 'DocumentVersions', 'DocumentTemplates', 'DocumentSearch', 'TemplateLogo']),
                                          ('assets', ['EquipmentComponents'])):
@@ -442,6 +444,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 from quotes_smoke import verify_quotes
                 verify_project_document = verify_quotes(base, accounts, sql, require)
                 verify_project_document()
+                from schedule_smoke import verify_schedule
+                verify_schedule(base, accounts, sql, require)
                 from templates_smoke import verify_templates
                 verify_templates(base, accounts, sql, require)
                 from documents_smoke import verify_documents
@@ -488,6 +492,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'UPDATE sales.quote_decision SET protected_proof = NULL',
                                   'DELETE FROM sales.quote_decision',
                                   'DELETE FROM communication.customer_message',
+                                  'UPDATE communication.internal_task SET title = title',
+                                  'DELETE FROM communication.task_completion',
                                   'UPDATE portal.case_rating SET score = score',
                                   'UPDATE catalog.product SET number = number',
                                   'UPDATE catalog.price_edition SET amount = amount',
@@ -590,7 +596,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         require(rejected.returncode == 1, f'Bootstrap rejects excess rights on crm.{table}')
                     finally:
                         sql(f'REVOKE {privilege} ON crm.{table} FROM craftos_host_runtime')
-                for table in ('sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'communication.customer_message',
+                for table in ('sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
                               'portal.case_grant', 'portal.case_rating', 'portal.order_confirmation',
                               'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
                               'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',

@@ -54,7 +54,11 @@ internal sealed class CustomerAccess(IPersonalMembership membership, RequestActo
                 Can(PermissionNames.ReadProjects) && Can(PermissionNames.MaintainProjectValues),
                 Can(PermissionNames.ReadProjects) && Can(PermissionNames.AuthorizeProjectValues),
                 Can(PermissionNames.ReadProjects) && Can(PermissionNames.ManageContractors),
-                Can(PermissionNames.ReadProjects) && Can(PermissionNames.CloseProjects));
+                Can(PermissionNames.ReadProjects) && Can(PermissionNames.CloseProjects),
+                Can(PermissionNames.ReadProjects) && Can(PermissionNames.ManageDeadlines),
+                Can(PermissionNames.ReadProjects) && Can(PermissionNames.ReviewDeadlines),
+                Can(PermissionNames.ReadInternalTasks),
+                Can(PermissionNames.ReadInternalTasks) && Can(PermissionNames.EditInternalTasks));
             var rights = new CustomerRights(edit, contact, contact && Can(PermissionNames.EditContacts),
                 addresses, addresses && edit && Can(PermissionNames.EditAddresses),
                 new(properties, editProperties, relations,

@@ -73,6 +73,16 @@ public static class ActivityEndpoints
         orders.MapPost("", (Guid tenantId, Guid customerId, RegisterOrder input, IOrderRegister register, CancellationToken ct) =>
             register.Register(tenantId, customerId, input, ct));
         var messages = tenant.MapGroup("/communication/customers/{customerId:guid}/messages").WithTags("Communication");
+        messages.MapGet("/{id:guid}/assignees", (Guid tenantId, Guid customerId, Guid id, IInternalTasks tasks,
+            CancellationToken ct) => tasks.People(tenantId, customerId, id, ct));
+        messages.MapPost("/{id:guid}/tasks", (Guid tenantId, Guid customerId, Guid id, AssignTask input,
+            IInternalTasks tasks, CancellationToken ct) => tasks.Assign(tenantId, customerId, id, input, ct))
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2048));
+        var tasks = tenant.MapGroup("/communication/customers/{customerId:guid}/tasks").WithTags("Communication");
+        tasks.MapGet("", (Guid tenantId, Guid customerId, bool? completed, Guid? after, IInternalTasks service,
+            CancellationToken ct) => service.List(tenantId, customerId, completed ?? false, after, ct));
+        tasks.MapPost("/{id:guid}/completion", (Guid tenantId, Guid customerId, Guid id, IInternalTasks service,
+            CancellationToken ct) => service.Finish(tenantId, customerId, id, ct));
         messages.MapGet("/{id:guid}", (Guid tenantId, Guid customerId, Guid id, IMessageStore store, CancellationToken ct) =>
             store.Read(tenantId, customerId, id, ct));
         messages.MapPost("", (Guid tenantId, Guid customerId, RecordMessage input, IMessageStore store, CancellationToken ct) =>

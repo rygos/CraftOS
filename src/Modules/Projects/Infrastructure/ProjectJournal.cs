@@ -18,7 +18,7 @@ internal static class ProjectJournal
             {
                 t.HasCheckConstraint("ck_project_revision", "revision > 0 AND length(content) > 2");
                 t.HasCheckConstraint("ck_project_operation", "kind IN ('leader','order','site','package','calculation'," +
-                    "'value','approval','service','progress','close')");
+                    "'value','approval','service','progress','close','phase','task','delay','deadline','deadline_review')");
             });
             row.HasKey(r => new { r.TenantId, r.ProjectId, r.Revision }).HasName("pk_project_revision");
             row.HasIndex(r => new { r.TenantId, r.ProjectId }).IsUnique().HasFilter("kind = 'close'")
@@ -49,7 +49,8 @@ internal sealed record AssignedSite(Guid Id, string Number, string Name, long Pr
 
 internal sealed record WorkEvent(ProjectPerson? Leader = null, ProjectOrder? Order = null,
     AssignedSite? Site = null, ProjectPackage? Package = null, ProjectValue[]? Values = null,
-    ProjectService? Service = null, ProjectClosure? Closure = null);
+    ProjectService? Service = null, ProjectClosure? Closure = null,
+    WorkPhase? Phase = null, WorkTask? Task = null, WorkDelay? Delay = null, WorkDeadline? Deadline = null);
 
 internal sealed class WorkState
 {
@@ -60,6 +61,10 @@ internal sealed class WorkState
     internal Dictionary<Guid, AssignedSite> Sites { get; } = [];
     internal Dictionary<Guid, ProjectPackage> Packages { get; } = [];
     internal Dictionary<Guid, ProjectValue> Values { get; } = [];
+    internal Dictionary<Guid, WorkPhase> Phases { get; } = [];
+    internal Dictionary<Guid, WorkTask> Tasks { get; } = [];
+    internal List<WorkDelay> Delays { get; } = [];
+    internal Dictionary<Guid, WorkDeadline> Deadlines { get; } = [];
     internal Dictionary<Guid, ProjectService> Services { get; } = [];
 
     internal void Apply(ProjectRevision row)
@@ -73,6 +78,10 @@ internal sealed class WorkState
         if (change.Values != null)
             foreach (var item in change.Values) Values[item.Id] = item;
         if (change.Service != null) Services[change.Service.Id] = change.Service;
+        if (change.Phase != null) Phases[change.Phase.Id] = change.Phase;
+        if (change.Task != null) Tasks[change.Task.Id] = change.Task;
+        if (change.Delay != null) Delays.Add(change.Delay);
+        if (change.Deadline != null) Deadlines[change.Deadline.Id] = change.Deadline;
         Closure = change.Closure;
         Revision = row.Revision;
     }

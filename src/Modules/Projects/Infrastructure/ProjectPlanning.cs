@@ -39,12 +39,16 @@ public sealed partial class OrderRegister
             if (work.Id is Guid id)
             {
                 if (!state.Packages.TryGetValue(id, out var previous)) throw Unknown();
+                if (work.Done && state.Tasks.Values.Any(t => t.PackageId == id && !t.Done)) throw Stale();
                 // A re-plan must never transfer existing readings or service costs to another order or site.
                 if (previous.OrderId != work.OrderId || previous.SiteId != work.SiteId) throw Stale();
             }
             return new(Package: new(work.Id ?? Guid.CreateVersion7(), Label(work.Title, 160), work.OrderId,
                 work.SiteId, Label(work.Trade, 80), Member(work.ResponsibleId).Person, work.Start, work.End, work.Done));
         }
+        if (input.Phase != null || input.Task != null || input.Delay != null || input.Deadline != null ||
+            input.ReviewDeadline != null)
+            return ScheduleChange(state, input, references.Staff, scope.ActorId, now);
         if (input.Calculation is { } plan)
             return FromCalculation(state, plan, references, scope.ActorId, now);
         if (input.Entry is { } entry) return Record(state, entry, rights, scope.ActorId, now);
@@ -66,6 +70,7 @@ public sealed partial class OrderRegister
         if (input.Progress is { } progress) return ServiceProgress(state, progress, scope.ActorId, now);
         if (input.Close is not { } close) throw BadPlan();
         if (state.Leader == null || state.Packages.Count == 0 || state.Packages.Values.Any(p => !p.Done) ||
+            state.Tasks.Values.Any(t => !t.Done) || state.Deadlines.Values.Any(d => d.Status == "pending") ||
             state.Orders.Keys.Except(state.Packages.Values.Select(p => p.OrderId!.Value)).Any() ||
             state.Services.Values.Any(s => s.Status is not ("completed" or "cancelled"))) throw Stale();
         var report = ProjectAnalysis.Calculate(state.Packages.Keys.ToArray(), state.Values.Values.ToArray(), true, true);

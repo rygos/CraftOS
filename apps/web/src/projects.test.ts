@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { forbiddenLinks, layout, spanText, variance, type Deadline, type Scheduled } from './schedule';
 import { actorLabel, amount, missing, timeline, type Measure, type ProjectFile, type WorkPackage } from './projects';
 
 const lead = { userId: '01234567-abcd-0000-0000-123456789abc', name: 'S. Peters' };
@@ -11,7 +12,8 @@ const file: ProjectFile = {
   revision: 5, siteId: null, partial: false, closed: false, closure: null, leader: lead, sites: [],
   packages: [work], services: [], values: [], orders: [{ id: 'order', number: '1', title: 'Auftrag', responsible: lead }],
   analysis: { totals: [metric], packages: [] },
-  rights: { edit: true, orders: true, time: true, costs: true, properties: true, approve: true, close: true, values: true, services: true }
+  schedule: { phases: [], items: [], delays: [], deadlines: [] },
+  rights: { deadlines: true, reviewDeadlines: true, edit: true, orders: true, time: true, costs: true, properties: true, approve: true, close: true, values: true, services: true }
 };
 
 test('schedules overlapping work across the daylight saving change with inclusive dates', () => {
@@ -41,4 +43,52 @@ test('distinguishes a missing source from an unapproved reading and an explicit 
 test('adds a distinguishing reference only when two assignees have the same display name', () => {
   expect(actorLabel([lead], lead)).toBe('S. Peters');
   expect(actorLabel([lead, { ...lead, userId: 'second' }], lead)).toBe('S. Peters · 56789abc');
+});
+
+const activity: Scheduled = {
+  task: { id: 'vorher', title: 'Ausbau', packageId: work.id, kind: 'task', earliest: work.start, days: 3,
+    responsible: lead, phaseId: 'bau', predecessors: [], steps: [], done: false },
+  start: work.start, end: '2027-03-28', delayDays: 0, contractDate: null, varianceDays: null
+};
+const handover: Scheduled = {
+  task: { ...activity.task, id: 'danach', title: 'Übergabe', phaseId: 'ende', kind: 'milestone',
+    days: 1, predecessors: ['vorher'] },
+  start: work.end, end: work.end, delayDays: 0, contractDate: '2027-03-30', varianceDays: -1
+};
+const plan = { ...file.schedule, phases: [{ id: 'ende', title: 'Abnahme' }, { id: 'bau', title: 'Bau' }],
+  items: [activity, handover] };
+
+test('aligns arrows with their phase rows and the centre of each milestone across summer time', () => {
+  const view = layout(plan)!;
+  expect(view.duration).toBe(5);
+  expect(view.labels).toEqual(['26.03.2027', '27.03.2027', '28.03.2027', '29.03.2027', '30.03.2027']);
+  expect(view.lines[0].due).toBeCloseTo(.9);
+  expect(view.links).toHaveLength(1);
+  expect(view.links[0]).toMatchObject({ from: 1, to: 0 });
+  expect(view.links[0].left).toBeCloseTo(.7);
+  expect(view.links[0].right).toBeCloseTo(.6);
+  expect(layout(file.schedule)).toBeNull();
+  const day = layout({ ...plan, items: [{ ...handover, contractDate: null, varianceDays: null }] })!;
+  expect(day.links).toEqual([]);
+  expect(day.labels).toEqual(['29.03.2027']);
+  expect(day.lines[0]).toMatchObject({ left: 0, right: 1, due: null });
+});
+
+test('excludes the selected task and every indirect successor when choosing predecessors', () => {
+  const next = { ...activity, task: { ...activity.task, id: 'doku', predecessors: ['danach'] } };
+  const rows = [...plan.items, next];
+  expect([...forbiddenLinks(rows, 'vorher')]).toEqual(['vorher', 'danach', 'doku']);
+  expect([...forbiddenLinks(rows, 'danach')]).toEqual(['danach', 'doku']);
+});
+
+test('describes contractual variance separately from a missing date and blocks an unfinished plan', () => {
+  expect([null, -1, 0, 2].map(variance)).toEqual(['Ohne Vertragsfrist', '1 Tag früher', 'Im Termin', '2 Tage später']);
+  expect(spanText(activity)).toBe('26.03.2027 – 28.03.2027');
+  expect(spanText(handover)).toBe('29.03.2027');
+  const pending: Deadline = { id: 'antrag', milestoneId: 'danach', actorId: lead.userId, date: work.end,
+    reference: 'Pos. 4', reason: 'Frühere Abnahme', requestedAt: '2027-03-26T14:00:00Z',
+    reviewedAt: null, reviewerId: null, note: null, status: 'pending' };
+  const blockers = missing({ ...file, schedule: { ...plan, deadlines: [pending] } });
+  expect(blockers).toContain('Offene Vorgänge im Terminplan abschließen');
+  expect(blockers).toContain('Offene Friständerungen prüfen');
 });

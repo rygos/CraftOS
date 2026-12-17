@@ -115,7 +115,9 @@ export function ProjectPlan({ record, archived, api, busy, run, path, change, cl
             <label>Ende<input type="date" required name="end" min={current?.start} defaultValue={current?.end} /></label>
             <PersonField title="Verantwortlich" people={people} selected={current?.responsible} />
           </div>
-          <label className="quote-check"><input type="checkbox" name="done" defaultChecked={current?.done} />Arbeitspaket erledigt</label>
+          {current && record.schedule.items.some(i => i.task.packageId === current.id && !i.task.done) ?
+            <p>Schließen Sie zuerst die offenen Vorgänge dieses Arbeitspakets im Terminplan ab.</p> :
+            <label className="quote-check"><input type="checkbox" name="done" defaultChecked={current?.done} />Arbeitspaket erledigt</label>}
         </>}
         <div className="org-actions">{!empty && <button className="craft-action primary" disabled={busy}>{title} speichern</button>}
           <button type="button" className="craft-action" disabled={busy} onClick={() => { clear(); edit(undefined); }}>Abbrechen</button>
