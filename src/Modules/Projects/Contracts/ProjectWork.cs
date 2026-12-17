@@ -59,7 +59,8 @@ public sealed record ProjectFile(ProjectRecord Project, long Revision, ProjectPe
 public sealed record AssignableOrders(OrderEntry[] Items, Guid? Next);
 
 public sealed record RegisterItem(Guid Id, Guid CompanyId, Guid CustomerId, string Number, string Name,
-    DateTime CreatedAt, bool Completed, bool FromQuote, bool CanInspect, string Customer, bool Archived);
+    DateTime CreatedAt, bool Completed, bool FromQuote, bool CanInspect, string Customer, bool Archived,
+    bool CanReadContract = false);
 public sealed record ProjectIndex(RegisterItem[] Items, Guid? Next, ProjectCompany[] Companies, bool Projects,
     bool Orders, bool Edit, bool EditOrders, bool ManageNumbers, bool Share, bool ListingOrders);
 

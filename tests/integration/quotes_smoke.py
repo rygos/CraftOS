@@ -11,7 +11,7 @@ from project_work_smoke import verify_project_work
 from tenancy_smoke import client
 
 
-def verify_quotes(base, accounts, sql, require):
+def verify_quotes(base, accounts, sql, require, recipients):
     call = client(base, accounts)
     peer = call('b')['userId']
     tid = call('a', method='POST', expected=201, body={'requestId': str(uuid4()), 'name': 'Angebotswerkstatt'})['id']
@@ -251,7 +251,7 @@ def verify_quotes(base, accounts, sql, require):
                                               pdf, rendered, sql, require)
 
     withdraw_without_text = verify_approvals(call, post, permit, base_grants, request, quotes, south,
-                                             sql, require, document, rendered)
+                                             sql, require, document, rendered, recipients)
 
     project_document = verify_project_work(call, post, permit, require, sql, root, north, south, customer['id'])
 

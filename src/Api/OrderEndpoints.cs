@@ -11,6 +11,7 @@ public static class OrderEndpoints
 {
     public static void MapOrderDocuments(this IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapContracts();
         var tenant = endpoints.MapGroup("/api/v1/tenants/{tenantId:guid}").WithMetadata(new AccountAccess());
         var settings = tenant.MapGroup("/projects/companies/{companyId:guid}/order-series").WithTags("Projects");
         settings.MapGet("", (Guid tenantId, Guid companyId, IOrderDocuments service, CancellationToken ct) =>

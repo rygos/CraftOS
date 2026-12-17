@@ -34,7 +34,8 @@ public sealed partial class OrderRegister
                 }).ToArrayAsync(ct);
                 rows = page.Select(p => new RegisterItem(p.Row.Id, p.Row.CompanyId, p.Row.CustomerId, p.Row.Number,
                     p.Row.Title, p.Row.OccurredAt, p.Issued, p.Linked && a.ReadOrderBasis,
-                    scope.Rights.ReadAddresses && (!p.Linked || a.ReadOrderBasis), "", false)).ToArray();
+                    scope.Rights.ReadAddresses && (!p.Linked || a.ReadOrderBasis), "", false,
+                    a.ReadContracts && (!p.Linked || a.ReadOrderBasis))).ToArray();
             }
             else
             {
@@ -47,7 +48,7 @@ public sealed partial class OrderRegister
                 rows = await query.OrderByDescending(p => p.Id).Take(26)
                     .Select(p => new RegisterItem(p.Id, p.CompanyId, p.CustomerId, p.Number, p.Name, p.OccurredAt,
                         db.Set<ProjectRevision>().Any(r => r.TenantId == tenantId && r.ProjectId == p.Id &&
-                            r.Kind == "close"), false, false, "", false)).ToArrayAsync(ct);
+                            r.Kind == "close"), false, false, "", false, false)).ToArrayAsync(ct);
             }
             var directory = (await names(rows.Take(25).Select(r => r.CustomerId).Distinct().ToArray()))
                 .ToDictionary(c => c.Id);

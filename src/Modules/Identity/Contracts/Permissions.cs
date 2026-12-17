@@ -63,6 +63,14 @@ public static class PermissionNames
     public const string ManageContractors = "projects.external.edit";
     public const string ManageDeadlines = "projects.deadlines.edit";
     public const string ReviewDeadlines = "projects.deadlines.approve";
+    public const string ReadContracts = "projects.contracts.read";
+    public const string EditContracts = "projects.contracts.edit";
+    public const string SendContracts = "projects.contracts.send";
+    public const string ReadSecurities = "projects.securities.read";
+    public const string ManageSecurities = "projects.securities.edit";
+    public const string ReadDeeds = "projects.securities.deeds";
+    public const string ReleaseSecurities = "projects.securities.release";
+    public const string PaySecurities = "projects.securities.payout";
     public const string ReadInternalTasks = "communication.tasks.read";
     public const string EditInternalTasks = "communication.tasks.edit";
     public const string CloseProjects = "projects.close";
@@ -93,6 +101,8 @@ public static class PermissionNames
         or ReadProjects or EditProjects or ManageOrderNumbers or ConfirmOrders or SendOrderConfirmations
         or ReadProjectTime or ReadProjectCosts or MaintainProjectValues or AuthorizeProjectValues
         or ManageContractors or CloseProjects
+        or ReadContracts or EditContracts or SendContracts or ReadSecurities or ManageSecurities
+        or ReadDeeds or ReleaseSecurities or PaySecurities
         or ManageDeadlines or ReviewDeadlines or ReadInternalTasks or EditInternalTasks
         or ReadDocuments or EditDocuments or ClassifyDocuments or TeamDocuments
         or ReadTemplates or PrintTemplates or ReadRestrictedFields

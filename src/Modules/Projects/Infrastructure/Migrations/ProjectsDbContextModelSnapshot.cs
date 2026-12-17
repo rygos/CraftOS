@@ -23,6 +23,75 @@ namespace CraftOS.Projects.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("CraftOS.Projects.ContractEntry", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(8388608)
+                        .HasColumnType("character varying(8388608)")
+                        .HasColumnName("content");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<Guid>("EntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entry_id");
+
+                    b.Property<Guid?>("GrantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grant_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid?>("RecipientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recipient_id");
+
+                    b.HasKey("TenantId", "OrderId", "Revision")
+                        .HasName("pk_contract_entry");
+
+                    b.HasIndex("TenantId", "GrantId", "RecipientId", "Revision")
+                        .HasDatabaseName("ix_contract_notice")
+                        .HasFilter("grant_id IS NOT NULL");
+
+                    b.ToTable("contract_entry", "projects", t =>
+                        {
+                            t.HasCheckConstraint("ck_contract_item", "revision > 0 AND length(content) > 2 AND kind IN ('base','draft','send','withdraw','decision','hold','guarantee','release','payout','receipt','return')");
+
+                            t.HasCheckConstraint("ck_contract_recipient", "(grant_id IS NULL) = (recipient_id IS NULL) AND (kind NOT IN ('send','decision') OR grant_id IS NOT NULL) AND (kind IN ('send','withdraw','decision') OR grant_id IS NULL) AND (kind <> 'decision' OR actor_id = recipient_id) AND (kind <> 'send' OR actor_id <> recipient_id)");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Projects.NumberAssignment", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -74,6 +143,66 @@ namespace CraftOS.Projects.Migrations
                     b.ToTable("number_assignment", "projects", t =>
                         {
                             t.HasCheckConstraint("ck_number_assignment", "series_revision >= 0 AND sequence BETWEEN 1 AND 999999999999");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Projects.OrderDeed", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<Guid>("GuaranteeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("guarantee_id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("CertificateKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("certificate_key");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(131072)
+                        .HasColumnType("character varying(131072)")
+                        .HasColumnName("content");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("Digest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("digest");
+
+                    b.HasKey("TenantId", "OrderId", "GuaranteeId")
+                        .HasName("pk_order_deed");
+
+                    b.HasIndex("TenantId", "CompanyId", "CertificateKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_company_guarantee_certificate");
+
+                    b.HasIndex("TenantId", "OrderId", "CompanyId", "CustomerId", "GuaranteeId")
+                        .IsUnique();
+
+                    b.ToTable("order_deed", "projects", t =>
+                        {
+                            t.HasCheckConstraint("ck_order_deed", "certificate_key ~ '^[0-9A-F]{64}$' AND digest ~ '^[0-9A-F]{64}$' AND length(content) > 2");
                         });
                 });
 
@@ -447,6 +576,17 @@ namespace CraftOS.Projects.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Projects.ContractEntry", b =>
+                {
+                    b.HasOne("CraftOS.Projects.RegisteredOrder", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "OrderId", "CompanyId", "CustomerId")
+                        .HasPrincipalKey("TenantId", "Id", "CompanyId", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_contract_order");
+                });
+
             modelBuilder.Entity("CraftOS.Projects.NumberAssignment", b =>
                 {
                     b.HasOne("CraftOS.Projects.RegisteredOrder", null)
@@ -456,6 +596,17 @@ namespace CraftOS.Projects.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_assignment_order");
+                });
+
+            modelBuilder.Entity("CraftOS.Projects.OrderDeed", b =>
+                {
+                    b.HasOne("CraftOS.Projects.ContractEntry", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.Projects.OrderDeed", "TenantId", "OrderId", "CompanyId", "CustomerId", "GuaranteeId")
+                        .HasPrincipalKey("CraftOS.Projects.ContractEntry", "TenantId", "OrderId", "CompanyId", "CustomerId", "EntryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_deed_guarantee");
                 });
 
             modelBuilder.Entity("CraftOS.Projects.OrderOrigin", b =>

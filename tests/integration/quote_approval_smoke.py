@@ -2,7 +2,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from json import dumps
-from secrets import token_urlsafe
 from subprocess import DEVNULL, run
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
@@ -11,23 +10,14 @@ from order_conversion_smoke import verify_conversion
 from order_document_smoke import verify_order_documents
 
 
-def verify_approvals(call, post, permit, base_grants, request, quotes, south, sql, require, document, rendered):
+def verify_approvals(call, post, permit, base_grants, request, quotes, south, sql, require, document, rendered, recipients):
     root = quotes.removesuffix('/sales/quotes')
     today = datetime.now(timezone.utc).date()
 
     def day(delta):
         return (today + timedelta(days=delta)).isoformat()
 
-    def account():
-        user = call('a', collection='users', method='POST', expected=201,
-                    body={'handle': 'angebot.' + uuid4().hex[:12], 'displayName': 'Angebotsprüfung'})
-        code = call('a', '/' + user['id'] + '/activation', collection='users', method='POST')['code']
-        login = call(None, '/activate', collection='auth', method='POST',
-                     body={'code': code, 'password': token_urlsafe(27), 'device': 'Portal'})
-        return user['id'], login['access']
-
-    user, session = account()
-    other, outsider = account()
+    (user, session), (other, outsider) = recipients
 
     def portal(path='', body=None, expected=200, token=session, tenant=root):
         return call(None, tenant + '/quotes' + path, collection='portal', access=token,

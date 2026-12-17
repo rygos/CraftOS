@@ -48,3 +48,7 @@ Bei `POST /customers/{customerId}/orders` mit `companyId` und `title` für autom
 - `GET …/confirmation/pdf` rendert die gespeicherten Angaben mit dem ursprünglichen Ausstellungszeitpunkt. Vorher ist kein Download möglich. Das Schreiben ist keine Rechnung.
 - Für eine Zustellung muss der Empfänger bereits eine aktive [Vorgangsfreigabe](ACTIVITIES-V1.md) haben. `POST /api/v1/tenants/{tenantId}/portal/customers/{customerId}/orders/{orderId}/grants/{grantId}/confirmation` verlangt zusätzlich `projects.orders.send` und `portal.cases.share`. Den Kontobezug mit `userId`, den ausgestellten Inhalt mit `digest` und die Prüfung mit `confirmed: true` bestätigen. Die Zuweisung an das eigene Konto ist gesperrt. Die Portalkopie ist pro Freigabe eindeutig. Der erneute Aufruf liefert denselben Zeitpunkt in `confirmationSentAt`.
 - Nur das berechtigte Portalprofil sieht `confirmation: true` beim eigenen Vorgang und kann über `GET /api/v1/portal/{tenantId}/cases/{grantId}/confirmation/pdf` die Kopie abrufen. Eine spätere neue Freigabe übernimmt keine bisherige Kopie. Die Downloads setzen `Cache-Control: private, no-store`. Es erfolgt kein externer Versand.
+
+## Vereinbarung und Vertragsänderungen
+
+Der [Vertrag am Auftrag](CONTRACTS-V1.md) hat eigene Leserechte. Die erste Fassung eines übernommenen Auftrags verwendet die angenommene Variante. Nachträge erzeugen erst bei Kundenannahme einen neuen Stand. Die Auftragsgrundlage und die ausgestellte Bestätigung bleiben erhalten. Die direkte Erfassung einer Vereinbarung stellt kein neues Schreiben aus.

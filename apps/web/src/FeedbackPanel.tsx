@@ -1,5 +1,6 @@
 import { ClipboardList, MessageCircle, Star } from 'lucide-react';
 import { lazy, Suspense, useRef, useState, type FormEvent } from 'react';
+import type { Notice } from './contracts';
 import { saveFile } from './files';
 import { Panel } from './design';
 import { field, pathFor, portalCustomer, when, type Feedback, type InternalRating, type Page, type PortalRating,
@@ -25,6 +26,7 @@ function RatingForm({ save, busy }: { readonly save: (rating: Rating, form: HTML
 }
 
 type MyCase = { id: string; label: string; sharedAt: string; rated: boolean; confirmation?: boolean };
+const PortalChanges = lazy(() => import('./PortalChanges').then(module => ({ default: module.PortalChanges })));
 const PortalQuotes = lazy(() => import('./PortalQuotes').then(module => ({ default: module.PortalQuotes })));
 
 export function PortalPanel(controls: CrmControls & { file: (path: string) => Promise<Blob> }) {
@@ -32,7 +34,7 @@ export function PortalPanel(controls: CrmControls & { file: (path: string) => Pr
   return <div className="crm-stack">
     <div className="org-actions sales-nav" role="group" aria-label="Meine Freigaben">
       <button type="button" className="craft-action" aria-pressed={!offers} disabled={controls.busy}
-        onClick={() => show(false)}>Aufträge bewerten</button>
+        onClick={() => show(false)}>Meine Aufträge</button>
       <button type="button" className="craft-action" aria-pressed={offers} disabled={controls.busy}
         onClick={() => show(true)}>Meine Angebote</button>
     </div>
@@ -46,6 +48,7 @@ function PortalCases({ api, busy, run, file }: CrmControls & { file: (path: stri
   const [cases, setCases] = useState<Page<MyCase>>();
   const [tenant, setTenant] = useState('');
   const [selection, setSelection] = useState<MyCase>();
+  const [changes, setChanges] = useState<{ path: string; label: string; first: Notice[] }>();
 
   async function load(id: string, more = false) {
     const page = await api<Page<MyCase>>('/portal/' + id + '/cases' + (more && cases?.next ? '?after=' + cases.next : ''));
@@ -53,6 +56,10 @@ function PortalCases({ api, busy, run, file }: CrmControls & { file: (path: stri
     setTenant(id);
     setSelection(undefined);
   }
+  if (changes) return <Suspense fallback={<p role="status">Nachträge werden geladen …</p>}>
+    <PortalChanges {...changes} api={api} run={run} busy={busy} back={() => setChanges(undefined)}
+      close={() => { setChanges(undefined); setCases(undefined); }} />
+  </Suspense>;
   if (selection) return <Panel icon={Star} titleId="my-review" title={selection.label}>
     <p>Nur berechtigte Mitarbeiter sehen die Bewertung. Pro Freigabe ist eine Abgabe möglich.</p>
     <RatingForm busy={busy} save={rating => void run(async () => {
@@ -85,6 +92,16 @@ function PortalCases({ api, busy, run, file }: CrmControls & { file: (path: stri
     {cases && (!cases.items.length ? <p>Keine Vorgänge für dieses Konto freigegeben.</p> :
       <ul>{cases.items.map(c => <li className="tenant-row" key={c.id}>
         <div className="org-unit"><strong>{c.label}</strong><small>Freigegeben am {when(c.sharedAt)}</small></div>
+        <button className="craft-action" disabled={busy} aria-label={'Nachträge ' + c.label} onClick={() => void run(async () => {
+          const path = '/portal/' + tenant + '/cases/' + c.id + '/changes';
+          try {
+            const response = await api<{ items: Notice[] }>(path);
+            setChanges({ path, label: c.label, first: response.items });
+          } catch (reason) {
+            if (reason === 403 || reason === 404) setCases(undefined);
+            throw reason;
+          }
+        }, 'Nachträge geladen.')}>Nachträge</button>
         {c.confirmation && <button className="craft-action" disabled={busy} onClick={() => void run(async () => {
           try {
             saveFile(await file('/portal/' + tenant + '/cases/' + c.id + '/confirmation/pdf'),

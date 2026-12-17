@@ -4,7 +4,7 @@ import type { Company } from './sales';
 
 export type RegisterItem = {
   id: string; companyId: string; customerId: string; customer: string; archived: boolean; number: string;
-  name: string; createdAt: string; completed: boolean; fromQuote: boolean; canInspect: boolean;
+  name: string; createdAt: string; completed: boolean; fromQuote: boolean; canInspect: boolean; canReadContract: boolean;
 };
 export type ProjectIndex = {
   items: RegisterItem[]; next: string | null; companies: Company[]; projects: boolean; orders: boolean;

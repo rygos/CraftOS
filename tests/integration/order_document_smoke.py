@@ -87,6 +87,17 @@ def verify_order_documents(call, post, permit, base_grants, require, sql, quotes
             issued['letter']['net'] == '1251.75' and issued['letter']['quoteRevision'] == 1,
             'Issued offer-based confirmation shows accepted lines and amount without the signature')
 
+    contract = orders + '/' + offer['id'] + '/contract'
+    initial = {'delivery': '2027-02-27', 'reference': 'Annahme zur Montage', 'confirmed': True}
+    call('b', contract, expected=403)
+    post(contract, {'revision': 0, 'base': initial | {'lines': []}}, 400)
+    agreed = post(contract, {'revision': 0, 'base': initial})['versions'][0]['work']
+    accepted_lines = [{k: row[k] for k in ('name', 'quantity', 'unit', 'net')}
+                      for row in issued['letter']['lines']]
+    require(agreed['currency'] == 'EUR' and agreed['net'] == '1251.75' and agreed['lines'] == accepted_lines and
+            agreed['delivery'] == initial['delivery'],
+            'A linked contract takes every accepted line and the total exclusively from the original offer')
+
     grants = root + '/portal/customers/' + customer + '/orders/' + offer['id'] + '/grants'
     link = post(grants, {'userId': grant['userId'], 'label': 'Montage am Hafen'})
     share = grants + '/' + link['id']

@@ -45,3 +45,7 @@ Prüfen Sie unter **Abschluss** die offenen Punkte. Jede Friständerung muss ent
 **Projekt abschließen** speichert mit Ihrem Vermerk die Nachkalkulation samt Datenstand für das Projekt und die einzelnen Arbeitspakete. Dieser Schritt sperrt weitere Planungs- und Wertänderungen. Nachgereichte Belege können Sie separat ablegen. Melden Sie Kosten, die erst später bekannt werden, zur fachlichen Klärung. Die bisherige Nachkalkulation bleibt erhalten.
 
 [Technische Beschreibung](../api/PROJECTS-V1.md) · [Auftragsbestätigung und Berechtigungen](../api/ORDERS-V1.md)
+
+## Verträge am Auftrag
+
+Unter **Aufträge → Vertrag** finden Sie [Vertragsstände, Nachträge und Sicherheiten](NACHTRAEGE.md). Der Auftrag behält seine Nummer. Die Kundenantwort aktualisiert die Vereinbarung, ohne bereits ausgestellte Bestätigungen zu ändern.

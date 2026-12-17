@@ -114,8 +114,12 @@ public sealed partial class CaseService(CustomerPortalDbContext db, IPortalPrinc
             .Where(g => g.TenantId == tenantId && g.UserId == user && g.RevokedAt == null)), ct);
     }
 
-    private async Task<T> Transaction<T>(Guid tenantId, Guid actorId, string mode, Guid[] companies,
-        Func<Task<T>> action, CancellationToken ct)
+    private Task<T> Transaction<T>(Guid tenantId, Guid actorId, string mode, Guid[] companies,
+        Func<Task<T>> action, CancellationToken ct) =>
+        InTransaction(db, tenantId, actorId, mode, companies, action, ct);
+
+    internal static async Task<T> InTransaction<T>(CustomerPortalDbContext db, Guid tenantId, Guid actorId,
+        string mode, Guid[] companies, Func<Task<T>> action, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(mode == "manage" ? IsolationLevel.Serializable : IsolationLevel.RepeatableRead, ct);
         try
