@@ -5,6 +5,7 @@ import { extended, type CatalogControls, type Page, values } from './catalog';
 import type { RecordSummary } from './calculations';
 import type { CustomerPage } from './customers';
 import { Panel } from './design';
+import type { GaebOffer } from './gaeb';
 import { Wordmark } from './LogoField';
 import { newEdition, quoteItems, quotePath, type Edition, type Quote, type Resources } from './quotes';
 import { VariantEditor } from './QuoteItems';
@@ -16,9 +17,9 @@ export function letterInput(form: Details, key: string, get: (name: string) => s
     message: form.needsMessage ? get(key + 'Text') : null };
 }
 
-export function LetterChoice({ controls, resources, english, selected, pick, other }: {
+export function LetterChoice({ controls, resources, english, selected, pick, other, title }: {
   controls: CatalogControls; resources: Pick<Resources, 'company' | 'forms'>; english: boolean; selected?: Details;
-  pick: (value?: Details) => void; other?: string;
+  pick: (value?: Details) => void; other?: string; title?: string;
 }) {
   const { busy, run, api } = controls;
   const language = english ? 'Englisch' : 'Deutsch';
@@ -35,7 +36,7 @@ export function LetterChoice({ controls, resources, english, selected, pick, oth
         {resources.forms.items.filter(row => row.available && row.id !== other).map(form =>
           <option value={form.id} key={form.id}>{form.name} · Stand {form.edition}</option>)}
       </select></label>
-      <label>Titel auf {language}<input required maxLength={140} name={prefix + 'Title'} /></label>
+      <label>Titel auf {language}<input required maxLength={140} name={prefix + 'Title'} defaultValue={title} /></label>
     </div>
     {selected?.logo && <Wordmark logo={selected.logo} />}
     {selected && <p className="sales-text">{selected.body}</p>}
@@ -44,7 +45,8 @@ export function LetterChoice({ controls, resources, english, selected, pick, oth
   </fieldset>;
 }
 
-export function QuoteEditor({ controls, resources: first, customers, saved, cancel }: {
+export function QuoteEditor({ controls, resources: first, customers, offer, saved, cancel }: {
+  offer?: GaebOffer;
   controls: CatalogControls; resources: Resources; customers: CustomerPage; saved: (quote: Quote) => void; cancel: () => void;
 }) {
   const { api, run, busy } = controls;
@@ -57,7 +59,7 @@ export function QuoteEditor({ controls, resources: first, customers, saved, canc
   const [german, primary] = useState<Details>();
   const [english, secondary] = useState<Details>();
   const [translate, setTranslate] = useState(false);
-  const [variants, setVariants] = useState(() => [newEdition()]);
+  const [variants, setVariants] = useState(() => [offer?.edition ?? newEdition()]);
   const retry = useRef<{ id: string; input: string } | null>(null);
   const count = variants.reduce((sum, variant) => sum + variant.items.length, 0);
   function search(more: boolean) {
@@ -104,7 +106,8 @@ export function QuoteEditor({ controls, resources: first, customers, saved, canc
     setVariants([...variants, { ...row, id: crypto.randomUUID(), name: '', englishName: '',
       items: row.items.map(item => ({ ...item, id: crypto.randomUUID() })) }]);
   }
-  return <Panel icon={FilePlus2} titleId="quote-editor" title="Neues Angebot">
+  return <Panel icon={FilePlus2} titleId="quote-editor" title="Neues Angebot" focusOnOpen
+    caption={offer && <>Aus {offer.source}. Prüfen Sie Kunde, Währung und Preise. Die Kopie bleibt bis zum Speichern ein Entwurf.</>}>
     <form className="crm-stack" onSubmit={submit}>
       <div className="quote-basics">
         <section className="workspace-stack" aria-labelledby="quote-customer">
@@ -125,7 +128,7 @@ export function QuoteEditor({ controls, resources: first, customers, saved, canc
           <div className="crm-fields">
             <label>Angebotsdatum<input type="date" name="issued" defaultValue={today()} required /></label>
             <label>Gültig bis<input type="date" name="validUntil" required /></label>
-            <label>Währung<select name="currency">{['EUR', 'GBP', 'USD', 'CHF'].map(c => <option key={c}>{c}</option>)}</select></label>
+            <label>Währung<select name="currency" defaultValue={offer?.currency}>{['EUR', 'GBP', 'USD', 'CHF'].map(c => <option key={c}>{c}</option>)}</select></label>
           </div>
         </section>
       </div>
@@ -133,7 +136,7 @@ export function QuoteEditor({ controls, resources: first, customers, saved, canc
       <p className="crm-muted">Die Vorlage liefert das Logo, den Briefkopf und die freigegebenen Textbausteine. Die ausgewählte Rechnungsanschrift wird übernommen.</p>
       {forms.next && <button type="button" disabled={busy} className="craft-link"
         onClick={() => more('forms')}>Weitere Vorlagen laden</button>}
-      <LetterChoice controls={controls} resources={resources} english={false} selected={german} pick={primary}
+      <LetterChoice controls={controls} resources={resources} english={false} title={offer?.title} selected={german} pick={primary}
         other={translate ? english?.id : undefined} />
       <label className="quote-check"><input type="checkbox" checked={translate} onChange={e => {
         setTranslate(e.target.checked); secondary(undefined);

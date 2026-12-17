@@ -17,7 +17,7 @@ public sealed partial class QuoteService(SalesDbContext db, ITenantGate gate, Qu
             a.Can("sales.quotes.print") && a.Can("documents.templates.print"),
             a.Can("catalog.products.read") && a.Can("catalog.assemblies.read"),
             a.Can("sales.estimates.read"), a.Can("sales.quotes.release"), a.Can("sales.quotes.proof"),
-            a.Can("projects.orders.read"));
+            a.Can("projects.orders.read"), a.Can("sales.gaeb.read"));
 
     private Task<T> Scope<T>(Guid tenant, Guid company, string operation, Func<ModuleActor, Task<T>> action,
         CancellationToken ct, IsolationLevel isolation = IsolationLevel.ReadCommitted) =>

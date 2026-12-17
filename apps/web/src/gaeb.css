@@ -1,0 +1,110 @@
+.gaeb-upload, .gaeb-sheet, .gaeb-facts, .gaeb-facts > div, .gaeb-lines, .gaeb-line,
+.gaeb-measure, .gaeb-description, .gaeb-group {
+  display: grid;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.gaeb-sheet {
+  container: gaeb / inline-size;
+  gap: var(--craft-gap);
+}
+.gaeb-upload {
+  gap: var(--craft-space-3);
+  padding: var(--craft-gap);
+  background: var(--craft-canvas);
+  border: 1px dashed var(--craft-control);
+  border-radius: var(--craft-radius);
+  justify-items: start;
+}
+.gaeb-upload > label { inline-size: 100%; }
+.gaeb-upload :is(label, input), .gaeb-measure :is(label, input), .gaeb-filter :is(label, input) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.gaeb-facts {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-radius: var(--craft-radius);
+  border: 1px solid var(--craft-border);
+  overflow: hidden;
+  gap: 1px;
+  background: var(--craft-border);
+}
+.gaeb-facts > div {
+  padding: var(--craft-space-3) var(--craft-gap);
+  align-content: start;
+  gap: var(--craft-space-1);
+  background: var(--craft-canvas);
+}
+.gaeb-facts span, .gaeb-filter > span, .gaeb-description p, .gaeb-upload p, .gaeb-source {
+  color: var(--craft-muted);
+  font-size: .875rem;
+}
+.gaeb-facts strong, .gaeb-description strong { font-weight: 630; }
+.gaeb-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--craft-space-3);
+}
+.gaeb-filter label:has(input[type="search"]) {
+  position: relative;
+  flex: 1 1 16rem;
+  max-inline-size: 26rem;
+}
+.gaeb-filter label:has(input[type="search"]) svg {
+  position: absolute;
+  inset-inline-start: .8125rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--craft-muted);
+}
+.gaeb-filter input[type="search"] { padding-inline-start: 2.25rem; }
+.gaeb-filter .quote-check { margin-inline-start: auto; }
+.gaeb-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--craft-border);
+  border-radius: var(--craft-radius);
+}
+.gaeb-lines:empty { display: none; }
+.gaeb-lines > li {
+  padding: var(--craft-space-3) var(--craft-gap);
+  align-items: center;
+  gap: var(--craft-space-3);
+}
+.gaeb-lines > li:first-child { border-start-start-radius: inherit; border-start-end-radius: inherit; }
+.gaeb-lines > li + li { border-block-start: 1px solid var(--craft-border); }
+.gaeb-group { grid-template-columns: auto auto minmax(0, 1fr) auto; background: var(--craft-canvas); }
+.gaeb-group[data-top="true"] { background: var(--craft-active); }
+.gaeb-group svg, .gaeb-number { color: var(--craft-brand); }
+.gaeb-group > span, .gaeb-number, .gaeb-quantity { font-variant-numeric: tabular-nums; }
+.gaeb-group > span, .gaeb-number { font-weight: 640; font-size: .875rem; }
+.gaeb-line { grid-template-columns: minmax(6.75rem, 14%) minmax(0, 1fr) minmax(6rem, auto); }
+.gaeb-quantity { justify-self: end; }
+.gaeb-description { gap: var(--craft-space-1); white-space: pre-line; }
+.gaeb-measure { grid-template-columns: minmax(6rem, 9.5rem) minmax(4rem, 5.5rem); gap: var(--craft-space-2); }
+.gaeb-source { overflow-wrap: anywhere; }
+.gaeb-source summary { cursor: pointer; display: list-item; padding-block: .75rem; }
+.gaeb-source code { white-space: normal; }
+@container gaeb (max-width: 49rem) {
+  .gaeb-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container gaeb (max-width: 42rem) {
+  .gaeb-line { grid-template-columns: minmax(0, 1fr) auto; }
+  .gaeb-description { grid-column: 1 / -1; grid-row: 2; }
+  .gaeb-measure { grid-column: 1 / -1; grid-row: 3; }
+  .gaeb-filter .quote-check { margin-inline-start: 0; }
+}
+@container gaeb (max-width: 28rem) {
+  .gaeb-facts > div, .gaeb-lines > li { padding: .625rem; gap: .5rem; }
+  .gaeb-group { grid-template-columns: auto minmax(0, 1fr); }
+  .gaeb-group strong { grid-column: 1 / -1; }
+  .gaeb-group .record-tag { grid-row: 1; grid-column: 2; justify-self: end; max-inline-size: 50%; }
+  .gaeb-group > span:first-of-type { max-inline-size: 48%; grid-row: 1; grid-column: 2; }
+  .gaeb-facts strong { font-size: .9375rem; }
+}
+@container gaeb (max-width: 18rem) {
+  .gaeb-facts { grid-template-columns: minmax(0, 1fr); }
+  .gaeb-measure { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}

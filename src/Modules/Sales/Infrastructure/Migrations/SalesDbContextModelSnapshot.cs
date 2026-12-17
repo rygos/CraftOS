@@ -213,6 +213,102 @@ namespace CraftOS.Sales.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Sales.Infrastructure.GaebRevision", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<long?>("ParentRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("parent_revision");
+
+                    b.Property<int>("Phase")
+                        .HasColumnType("integer")
+                        .HasColumnName("phase");
+
+                    b.Property<int>("Positions")
+                        .HasColumnType("integer")
+                        .HasColumnName("positions");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("RequestDigest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("request_digest");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<string>("SourceDigest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("source_digest");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("version");
+
+                    b.HasKey("TenantId", "CompanyId", "Id", "Revision")
+                        .HasName("pk_gaeb_draft");
+
+                    b.HasIndex("TenantId", "CompanyId", "ActorId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_gaeb_request");
+
+                    b.HasIndex("TenantId", "CompanyId", "Id", "ParentRevision")
+                        .HasDatabaseName("ix_gaeb_parent");
+
+                    b.ToTable("gaeb_draft", "sales", t =>
+                        {
+                            t.HasCheckConstraint("ck_gaeb_digest", "source_digest ~ '^[0-9A-F]{64}$' AND request_digest ~ '^[0-9A-F]{64}$'");
+
+                            t.HasCheckConstraint("ck_gaeb_parent", "(revision = 1 AND parent_revision IS NULL AND reason IS NULL)\nOR (revision > 1 AND parent_revision IS NOT NULL AND parent_revision = revision - 1\n    AND reason IS NOT NULL AND length(btrim(reason)) > 0)");
+
+                            t.HasCheckConstraint("ck_gaeb_profile", "phase IN (81,83) AND version IN ('3.3','3.4') AND positions BETWEEN 1 AND 500\n    AND length(btrim(title)) > 0 AND length(content) BETWEEN 2 AND 6291456");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Sales.Infrastructure.QuoteDecision", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -492,6 +588,15 @@ namespace CraftOS.Sales.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_estimate_calculation");
+                });
+
+            modelBuilder.Entity("CraftOS.Sales.Infrastructure.GaebRevision", b =>
+                {
+                    b.HasOne("CraftOS.Sales.Infrastructure.GaebRevision", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "Id", "ParentRevision")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_gaeb_previous");
                 });
 
             modelBuilder.Entity("CraftOS.Sales.Infrastructure.QuoteDecision", b =>

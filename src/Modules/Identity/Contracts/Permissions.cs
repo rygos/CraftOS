@@ -38,6 +38,9 @@ public static class PermissionNames
     public const string ConfigureCosts = "sales.costs.configure";
     public const string ReadEstimates = "sales.estimates.read";
     public const string ReadQuotes = "sales.quotes.read";
+    public const string ReadGaeb = "sales.gaeb.read";
+    public const string ImportGaeb = "sales.gaeb.import";
+    public const string ExportGaeb = "sales.gaeb.export";
     public const string ComposeQuotes = "sales.quotes.compose";
     public const string PrintQuotes = "sales.quotes.print";
     public const string ReleaseQuotes = "sales.quotes.release";
@@ -121,6 +124,7 @@ public static class PermissionNames
         or ReadCatalog or EditCatalog or ApproveSubstitute
         or ReadAssemblies or EditAssemblies or EditLabor
         or ReadCosts or CalculateCosts or ConfigureCosts or ReadEstimates
+        or ReadGaeb or ImportGaeb or ExportGaeb
         or ReadQuotes or ComposeQuotes or PrintQuotes or ReleaseQuotes or ReadQuoteProof
         or ReadProjects or EditProjects or ManageOrderNumbers or ConfirmOrders or SendOrderConfirmations
         or ReadProjectTime or ReadProjectCosts or MaintainProjectValues or AuthorizeProjectValues

@@ -55,3 +55,5 @@ Für [elektronische Rechnungen](../user/E-RECHNUNGEN.md) zwei Testgesellschaften
 Für [Storno und Neuausstellung](../user/STORNO.md) eine ausgestellte Einzelrechnung öffnen. Mit dem berechtigten Testkonto **Storno vorbereiten** und die Änderung begründen. Bei aktiver Freigabepflicht das zweite Konto zur Prüfung verwenden. Nach Ausstellung des Stornos eine Position berichtigen und die resultierenden drei Belege sowie den Saldo vergleichen.
 
 Für [Zahlungen und Mahnwesen](../user/ZAHLUNGEN.md) eine ausgestellte Einzelrechnung öffnen. Einen QR-Code mit den angezeigten Testdaten vergleichen und einen Teilbetrag erfassen. Im zweiten Konto den aktualisierten Rest prüfen. Für Mahnstufen zuerst die Fristen festlegen. Das Vorsetzen des Testtags ist nur in der lokalen Entwicklungsumgebung verfügbar.
+
+Unter **Angebote → Gesellschaft → Leistungsverzeichnisse** das [Beispiel Lesegarten](../user/beispiele/Lesegarten.x83) als Datei auswählen. Nach der Prüfung die vier Positionen öffnen, eine Menge ändern und den vorherigen Stand aufrufen. Die [Testanleitung](../user/GAEB.md) führt auch durch den Export und die Übernahme ins Angebot.

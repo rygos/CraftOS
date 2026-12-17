@@ -25,7 +25,7 @@ public sealed record NewQuote(Guid RequestId, Guid CompanyId, Guid CustomerId, l
 public sealed record SelectQuote(Guid CompanyId, long Revision, Guid VariantId, Guid[]? Selected, string? Language);
 
 public sealed record QuoteRights(bool Compose, bool Print, bool Assemblies, bool Estimates, bool Release, bool Proof,
-    bool Orders);
+    bool Orders, bool Gaeb = false);
 public sealed record QuoteRow(Guid Id, long Revision, string Title, DateOnly Issued, DateOnly ValidUntil, string Currency,
     string State, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? AcceptedRevision);
 public sealed record QuotePage(QuoteRights Rights, QuoteRow[] Items, Guid? Next);

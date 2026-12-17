@@ -461,7 +461,7 @@ test('corrects an incomplete calculation, applies a quantity tier and prints an 
   await expect(page.getByText('Gesamt netto 226,00 EUR')).toBeVisible();
 });
 
-async function prepareQuotation(page: Page, current = false) {
+async function prepareQuoteWorkspace(page: Page) {
   const click = (name: string) => button(page, name).click();
   const fill = (name: string, value: string) => input(page, name).fill(value);
   await connect(page);
@@ -516,6 +516,72 @@ async function prepareQuotation(page: Page, current = false) {
   await navigate(page, 'Mandanten');
   await navigate(page, 'Angebote');
   await click('Werkraum Nord');
+  return tenant;
+}
+
+test('imports and reopens a GAEB draft and prices the measured quantities after migration', async ({ page }) => {
+  const click = (name: string) => button(page, name).click();
+  const fill = (name: string, value: string) => input(page, name).fill(value);
+  await prepareQuoteWorkspace(page);
+  await click('Leistungsverzeichnisse');
+  await click('GAEB importieren');
+  const picker = input(page, 'GAEB-Datei');
+  await picker.setInputFiles({ name: 'Fehler.x83', mimeType: 'application/xml', buffer: Buffer.from('<GAEB>') });
+  await click('Datei prüfen');
+  await expect(page.getByText('Kein Import')).toBeVisible();
+  await expect(button(page, 'Als Entwurf übernehmen')).toHaveCount(0);
+  await picker.setInputFiles(join(process.cwd(), '../../docs/user/beispiele/Lesegarten.x83'));
+  await click('Datei prüfen');
+  await expect(page.locator('#gaeb-review')).toBeFocused();
+  await fill('Position suchen', '30.0010');
+  await expect(page.getByText('Keine passende Position.', { exact: false })).toBeVisible();
+  await fill('Position suchen', 'Lärchendielen');
+  await expect(page.locator('.gaeb-line')).toHaveCount(1);
+  await expect(page.getByText('Deck & Abschluss', { exact: true })).toBeVisible();
+  await expect(page.getByText('30,125 m²', { exact: true })).toBeVisible();
+  await click('Als Entwurf übernehmen');
+  await click('Aufmaß ändern');
+  await fill('Menge für 01.02.0010.A', '31,6251');
+  await fill('Änderungsgrund', 'Aufmaß nach Begehung');
+  await expect(button(page, 'Neuen Stand speichern')).toBeDisabled();
+  await fill('Menge für 01.02.0010.A', '31,625');
+  await click('Neuen Stand speichern');
+  await click('Vorheriger Stand');
+  await expect(page.getByText('30,125 m²', { exact: true })).toBeVisible();
+  await expect(button(page, 'Ins Angebot übernehmen')).toHaveCount(0);
+  await click('Nächster Stand');
+  await expect(page.getByText('31,625 m²', { exact: true })).toBeVisible();
+  await audit(page);
+  const pending = page.waitForEvent('download');
+  await click('X81 herunterladen');
+  const file = await pending;
+  expect(file.suggestedFilename()).toMatch(/-2\.x81$/);
+  const exported = readFileSync(await file.path(), 'utf8');
+  expect(exported).toContain('<DP>81</DP>');
+  expect(exported).toContain('<Qty>31.625</Qty>');
+  await click('Alle Verzeichnisse');
+  await click('Holzterrasse am Lesegarten');
+  await click('Ins Angebot übernehmen');
+  await expect(input(page, 'Menge').nth(2)).toHaveValue('31,625');
+  await expect(input(page, 'Einheit').nth(2)).toHaveValue('m²');
+  await expect(input(page, 'Bezeichnung').nth(2)).toHaveValue(/01\.02\.0010\.A.*Lärchendielen.*Fugen/);
+  await expect(input(page, 'Einzelpreis netto')).toHaveCount(4);
+  await expect(input(page, 'Einzelpreis netto').first()).toHaveValue('');
+  await expect(input(page, 'Titel auf Deutsch')).toHaveValue('Holzterrasse am Lesegarten');
+  await page.getByRole('combobox', { name: 'Angebot für', exact: true }).selectOption({ index: 1 });
+  await fill('Angebotsdatum', '2026-03-04');
+  await fill('Gültig bis', '2026-04-04');
+  await page.getByRole('combobox', { name: 'Vorlage auf Deutsch', exact: true }).selectOption({ label: 'Inland · Stand 1' });
+  await fill('Text auf Deutsch', 'Für den Lesegarten.');
+  for (const price of await input(page, 'Einzelpreis netto').all()) await price.fill('2');
+  await click('Entwurf speichern');
+  await expect(button(page, 'Holzterrasse am Lesegarten · 204,75 EUR')).toBeVisible();
+});
+
+async function prepareQuotation(page: Page, current = false) {
+  const click = (name: string) => button(page, name).click();
+  const fill = (name: string, value: string) => input(page, name).fill(value);
+  const tenant = await prepareQuoteWorkspace(page);
   await click('Angebot erstellen');
   await page.getByRole('combobox', { name: 'Angebot für', exact: true }).selectOption({ index: 1 });
   const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
