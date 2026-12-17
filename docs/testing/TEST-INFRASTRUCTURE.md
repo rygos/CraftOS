@@ -90,3 +90,5 @@ Die [Testcontainers-Tests](../../tests/integration/CraftOS.PostgreSql.Tests/READ
 ## Ausbau und Abnahmegrenzen
 
 § 12 gilt fortlaufend. [P00-17](REFERENCE-DATA.md) stellt synthetische Demoexporte und fünf Lastprofile bereit. Die Projekttests prüfen die Exporte und die Logauswertung; der isolierte PostgreSQL-Lauf wird separat gestartet. Anwendungsautorisierung, Mandanten-/Gesellschaftstrennung, Offline, Geräte, regulierte Berechnungen, Backup-Restore und die verbindlichen Fach-End-to-End-Prozesse werden erst gegen die jeweilige lauffähige Implementierung abgenommen. Ein grüner Smoke-Test ersetzt keine dieser Abnahmen.
+
+[P03-05](P03-05-ACCEPTANCE.md) prüft über denselben Host die [Übernahme der angenommenen Fassung](../../tests/integration/order_conversion_smoke.py), den gleichzeitigen Zugriff und die Rechte nach einem Entzug. Im Browser wird ein teurerer interner Entwurf gespeichert und anschließend der frühere angenommene Preis bis in die Kundenhistorie verfolgt.

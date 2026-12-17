@@ -406,6 +406,39 @@
         }
       ]
     },
+    "REQ-M02-L396": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Sales/Application/OrderAgreement.cs",
+        "src/Modules/Projects/Infrastructure/OrderConversion.cs",
+        "src/Api/ActivityEndpoints.cs",
+        "apps/web/src/OrderBasis.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-05-ACCEPTANCE.md",
+          "result": "Auftragsumwandlung",
+          "limits": "Auswahl und Nettovereinbarung. Bestätigung und konfigurierbarer Nummernkreis gehören zu P03-06."
+        }
+      ]
+    },
+    "REQ-M02-L398": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Sales/Infrastructure/AcceptedOffers.cs",
+        "src/Modules/Projects/Infrastructure/OrderOrigin.cs",
+        "src/Modules/Projects/Infrastructure/OrderConversion.cs",
+        "apps/web/src/QuoteHistory.tsx",
+        "apps/web/src/Timeline.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-05-ACCEPTANCE.md",
+          "result": "Auftragsgrundlage",
+          "limits": "Erneuter Zugriff erfordert die Fachrechte und den Schlüsselbund. Kein Nachtrag oder Vertragswechsel."
+        }
+      ]
+    },
     "REQ-M06-L501": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [

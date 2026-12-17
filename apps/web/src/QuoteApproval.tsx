@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowLeft, Ban, CheckCheck, FileSignature, FileText, RefreshCw, Send } from 'lucide-react';
+import { ArrowLeft, Ban, CheckCheck, ClipboardCheck, FileSignature, FileText, RefreshCw, Send } from 'lucide-react';
 import { ProofView } from './Acceptance';
 import { accountPattern, quoteStates, type Approval, type Receipt } from './approvals';
 import type { CatalogControls } from './catalog';
 import { Panel, Tag } from './design';
 import { saveFile } from './files';
+import { OrderBasis } from './OrderBasis';
+import { conversionPath, orderRequest, type Conversion } from './orderBasis';
 import { display } from './prices';
 import { quotePath, type Quote, type QuoteRow, type Rights } from './quotes';
 import { date, field, when } from './sales';
@@ -15,6 +17,7 @@ export function QuoteApproval({ quote, rights, first, controls, back }: {
 }) {
   const { busy, run, api, file, clear } = controls;
   const [status, update] = useState(first);
+  const [basis, setBasis] = useState<Conversion>();
   const [proof, setProof] = useState<Receipt>();
   const [confirmed, confirm] = useState(false);
   const [language, prepare] = useState('de');
@@ -40,6 +43,9 @@ export function QuoteApproval({ quote, rights, first, controls, back }: {
     }, withdraw ? 'Freigabe zurückgezogen.' : 'Das Angebot liegt im Kundenportal zur Annahme vor.',
     'Bitte Konto-ID, Zuordnung und Begründung prüfen.');
   }
+  if (basis) return <OrderBasis current={basis} busy={busy} back={() => { clear(); setBasis(undefined); }}
+    create={() => void run(async () => setBasis(await api<Conversion>(
+      conversionPath(quote.id), 'POST', orderRequest(basis.terms))), 'Auftrag übernommen.')} />;
   if (proof) return <div className="crm-stack">
     <div className="org-actions"><button type="button" className="craft-link" disabled={busy}
       onClick={() => { clear(); setProof(undefined); }}><ArrowLeft size={17} aria-hidden="true" />Zur Freigabe</button></div>
@@ -98,7 +104,9 @@ export function QuoteApproval({ quote, rights, first, controls, back }: {
             <Send aria-hidden="true" size={17} />Im Portal freigeben
           </button>
         </form> : <div className="crm-stack">
-          {state === 'draft' && <p>{status.current !== quote.revision ?
+          {state === 'draft' && <p>{status.acceptedRevision ?
+            'Angenommen wurde Stand ' + status.acceptedRevision + '. Folgeentwürfe bleiben intern. Öffnen Sie die angenommene Fassung im Versionsverlauf.' :
+            status.current !== quote.revision ?
             'Nur die aktuelle Fassung kann freigegeben werden. Öffnen Sie Stand ' + status.current + ' im Versionsverlauf.' :
             rights.release && rights.print ? 'Diese Fassung liegt außerhalb der Angebotsfrist.' :
             'Zum Freigeben sind die Rechte für Freigabe und Druck erforderlich.'}</p>}
@@ -118,7 +126,10 @@ export function QuoteApproval({ quote, rights, first, controls, back }: {
             <p>Freigabe · {release.actorId}</p>
             {release.withdrawnBy && <p>Rücknahme · {release.withdrawnBy}</p>}
           </details>}
-          {status.canReadProof && <button type="button" className="craft-action primary" disabled={busy}
+          {status.canReadOrder && <button type="button" className="craft-action primary" disabled={busy}
+            onClick={() => void run(async () => setBasis(await api<Conversion>(conversionPath(quote.id) + query)),
+              'Auftragsgrundlage geladen.')}><ClipboardCheck aria-hidden="true" size={17} />Auftrag prüfen</button>}
+          {status.canReadProof && <button type="button" className="craft-action" disabled={busy}
             onClick={() => void run(async () => setProof(await api<Receipt>(path + '/acceptance' + query)),
               'Annahmenachweis geladen.')}><FileSignature aria-hidden="true" size={17} />Annahmenachweis öffnen</button>}
           {status.canWithdraw && (withdraw ? <form className="approval-form" onSubmit={submit}>

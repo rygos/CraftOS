@@ -132,6 +132,9 @@
       },
       "craftos.projects.contracts": {
         "type": "Project"
+      },
+      "craftos.sales.contracts": {
+        "type": "Project"
       }
     }
   }

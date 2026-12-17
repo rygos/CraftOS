@@ -9,13 +9,13 @@ export const quotePath = '/sales/quotes';
 export const labels = {
   fixed: 'Pflichtposition', alternative: 'Alternative', optional: 'Optional', demand: 'Auf Bedarf'
 };
-export type Rights = { compose: boolean; print: boolean; assemblies: boolean; estimates: boolean; release: boolean; proof: boolean };
+export type Rights = { compose: boolean; print: boolean; assemblies: boolean; estimates: boolean; release: boolean; proof: boolean; orders: boolean };
 export type QuoteRow = {
-  id: string; revision: number; state: QuoteState; title: string; issued: string; validUntil: string; currency: string;
+  id: string; revision: number; state: QuoteState; acceptedRevision?: number; title: string; issued: string; validUntil: string; currency: string;
 };
 export type QuoteList = Page<QuoteRow> & { rights: Rights };
 export type History = {
-  current: number; canRevise: boolean; next: number | null;
+  current: number; canRevise: boolean; acceptedRevision: number | null; canFollowUp: boolean; next: number | null;
   items: { revision: number; reason: string | null; title: string; validUntil: string;
     actorId: string; occurredAt: string }[];
 };
@@ -33,7 +33,7 @@ export type Variant = {
   id: string; name: string; englishName: string | null; net: string; items: QuoteItem[]; packages: { name: string; net: string }[];
 };
 export type Quote = {
-  id: string; revision: number; state: QuoteState; companyId: string; customer: { id: string; number: string; name: string };
+  id: string; revision: number; state: QuoteState; acceptedRevision?: number; companyId: string; customer: { id: string; number: string; name: string };
   issued: string; validUntil: string; currency: string; german: Layout; english: Layout | null;
   variants: Variant[]; actorId: string; occurredAt: string;
 };

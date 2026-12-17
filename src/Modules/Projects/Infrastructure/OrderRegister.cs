@@ -1,12 +1,14 @@
 using System.Data;
 using CraftOS.CRM.Contracts.V1;
 using CraftOS.Projects.Contracts.V1;
+using CraftOS.Sales.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace CraftOS.Projects;
 
-public sealed partial class OrderRegister(ProjectsDbContext db, ICustomerLink customers) : IOrderRegister
+public sealed partial class OrderRegister(ProjectsDbContext db, ICustomerLink customers,
+    IAcceptedOffers offers) : IOrderRegister
 {
     public Task<OrderEntry> Register(Guid tenantId, Guid customerId, RegisterOrder input, CancellationToken ct) =>
         InScope(tenantId, customerId, true, async (scope, orders) =>
@@ -30,14 +32,19 @@ public sealed partial class OrderRegister(ProjectsDbContext db, ICustomerLink cu
             await db.SaveChangesAsync(ct);
             await db.Entry(row).ReloadAsync(ct);
             return View(row);
-        }, ct);
+        }, ct, allocation: input.CompanyId);
 
     private static OrderEntry View(RegisteredOrder o) =>
         new(o.Id, o.CustomerId, o.CompanyId, o.Number, o.Title, o.OccurredAt);
 
     public Task<OrderEntry> Read(Guid tenantId, Guid customerId, Guid id, CancellationToken ct) =>
-        InScope(tenantId, customerId, false, async (_, rows) =>
-            View(await rows.SingleOrDefaultAsync(r => r.Id == id, ct) ?? throw new CustomerException(CustomerError.NotFound)), ct);
+        InScope(tenantId, customerId, false, async (scope, rows) =>
+        {
+            var row = await rows.SingleOrDefaultAsync(r => r.Id == id, ct)
+                ?? throw new CustomerException(CustomerError.NotFound);
+            return View(row) with { FromQuote = scope.Rights.Activity.ReadOrderBasis &&
+                await Origins(tenantId, customerId).AnyAsync(o => o.OrderId == id, ct) };
+        }, ct);
 
     public Task<OrderHistory> History(Guid tenantId, Guid customerId, DateTime? before, Guid? beforeId, CancellationToken ct) =>
         InScope<OrderHistory>(tenantId, customerId, false, async (scope, rows) =>
@@ -52,7 +59,8 @@ public sealed partial class OrderRegister(ProjectsDbContext db, ICustomerLink cu
         }, ct);
 
     private Task<T> InScope<T>(Guid tenantId, Guid customerId, bool write,
-        Func<CustomerScope, IQueryable<RegisteredOrder>, Task<T>> action, CancellationToken ct, bool project = false) =>
+        Func<CustomerScope, IQueryable<RegisteredOrder>, Task<T>> action, CancellationToken ct, bool project = false,
+        Guid? allocation = null) =>
         customers.WithCustomer(tenantId, customerId, write, async scope =>
         {
             var rights = scope.Rights.Activity;
@@ -61,7 +69,10 @@ public sealed partial class OrderRegister(ProjectsDbContext db, ICustomerLink cu
                 throw new CustomerException(CustomerError.Forbidden);
             var projectAction = project ? (write ? "register" : "directory") : (write ? "edit" : "read");
             var companies = scope.Companies.Select(c => c.Id).ToArray();
-            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+            if (allocation is Guid target && !companies.Contains(target))
+                throw new CustomerException(CustomerError.Forbidden);
+            var isolation = allocation.HasValue ? IsolationLevel.ReadCommitted : IsolationLevel.RepeatableRead;
+            await using var tx = await db.Database.BeginTransactionAsync(isolation, ct);
             try
             {
                 await db.Database.ExecuteSqlAsync($"""
@@ -71,6 +82,13 @@ public sealed partial class OrderRegister(ProjectsDbContext db, ICustomerLink cu
                            set_config('craftos.companies', {string.Join(",", companies)}, true),
                            set_config('craftos.projects', {projectAction}, true)
                     """, ct);
+                if (allocation is Guid company)
+                {
+                    // Read committed gives the next query a fresh snapshot after another allocator commits.
+                    var series = tenantId.ToString("D") + "/" + company.ToString("D");
+                    await db.Database.ExecuteSqlAsync(
+                        $"SELECT pg_advisory_xact_lock(hashtext('craftos.projects.orders'), hashtext({series}))", ct);
+                }
                 var rows = db.Set<RegisteredOrder>().AsNoTracking()
                     .Where(r => r.TenantId == tenantId && r.CustomerId == customerId &&
                         companies.Contains(r.CompanyId));

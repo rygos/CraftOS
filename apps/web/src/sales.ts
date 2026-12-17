@@ -2,7 +2,7 @@ import type { Customer, CrmControls } from './customers';
 import type { ProtectedApi } from './SignInPanel';
 
 export type ActivityRights = {
-  readProjects: boolean; editProjects: boolean;
+  readProjects: boolean; editProjects: boolean; readOrderBasis: boolean;
   readHistory: boolean; readOrders: boolean; editOrders: boolean; readMessages: boolean; editMessages: boolean;
   readTenantMessages: boolean; editTenantMessages: boolean;
   readNotes: boolean; editNotes: boolean; readPrices: boolean; editPrices: boolean; readPipeline: boolean;

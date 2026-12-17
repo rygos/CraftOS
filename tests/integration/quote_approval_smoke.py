@@ -7,6 +7,8 @@ from subprocess import DEVNULL, run
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
+from order_conversion_smoke import verify_conversion
+
 
 def verify_approvals(call, post, permit, base_grants, request, quotes, south, sql, require, document, rendered):
     root = quotes.removesuffix('/sales/quotes')
@@ -206,6 +208,10 @@ def verify_approvals(call, post, permit, base_grants, request, quotes, south, sq
     pending = quotes + '/' + draft()['id']
     pending_id = post(pending + '/release', grant)['release']['id']
 
+    basis = verify_conversion(call, post, permit, base_grants, require, sql, quotes, south, second, grant,
+                              proof, typed_proof, pending, revise)
+    require(portal(link + '/acceptance') == proof, 'A follow-up and transfer preserve the original portal proof')
+
     def withdraw_without_text():
         call('a', pending + args + '1', expected=404)
         state = call('a', pending + '/approval' + args + '1')
@@ -214,5 +220,6 @@ def verify_approvals(call, post, permit, base_grants, request, quotes, south, sq
                 'A field restriction still allows withdrawing a published copy without revealing its contents')
         portal('/' + pending_id, expected=404)
         call('a', internal, expected=404)
+        call('a', basis, expected=404)
 
     return withdraw_without_text

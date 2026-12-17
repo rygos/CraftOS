@@ -231,6 +231,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         '/api/v1/portal/{tenantId}/quotes/{releaseId}/accept' in spec['paths'] and
                         '/api/v1/portal/{tenantId}/quotes/{releaseId}/acceptance' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/sales/quotes/{id}/release' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/projects/orders/from-quote/{quoteId}' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/projects/customers/{customerId}/orders/{orderId}/basis' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/sales/quotes/{id}/withdraw' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/sales/quotes/{id}/acceptance' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/catalog/products/search' in spec['paths'] and
@@ -362,7 +364,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 catalog_history = sql('SELECT "MigrationId" FROM catalog.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
-                for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals']), ('projects', ['CustomerOrders', 'ProjectDirectory']),
+                for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders']),
                                          ('communication', ['CustomerMessages']),
                                          ('portal', ['ReleasedCases']),
                                          ('documents', ['VariantMedia', 'DocumentStorage', 'DocumentVersions', 'DocumentTemplates', 'DocumentSearch', 'TemplateLogo']),
@@ -465,6 +467,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'SELECT * FROM crm.__ef_migrations_history',
                                   'SELECT * FROM crm.change_log',
                                   'UPDATE projects.customer_order SET title = title',
+                                  'UPDATE projects.order_origin SET revision = revision',
+                                  'DELETE FROM projects.order_origin',
                                   'UPDATE sales.cost_policy SET wage = wage',
                                   'DELETE FROM sales.estimate',
                                   'UPDATE sales.calculation SET detail = detail',
@@ -576,7 +580,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         require(rejected.returncode == 1, f'Bootstrap rejects excess rights on crm.{table}')
                     finally:
                         sql(f'REVOKE {privilege} ON crm.{table} FROM craftos_host_runtime')
-                for table in ('sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order', 'communication.customer_message',
+                for table in ('sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order', 'projects.order_origin', 'communication.customer_message',
                               'portal.case_grant', 'portal.case_rating',
                               'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
                               'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',

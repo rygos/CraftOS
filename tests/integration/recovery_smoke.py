@@ -100,7 +100,7 @@ def verify_recovery(source, app, sql, require, sites):
                                       'price_group', 'group_selection', 'customer_rate', 'opportunity',
                                       'customer_rating', 'credit_permission'))
                 and all(int(manifest['rows'][table].split('|')[0]) > 0
-                        for table in ('sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order', 'communication.customer_message',
+                        for table in ('sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order', 'projects.order_origin', 'communication.customer_message',
                                       'portal.case_grant', 'portal.case_rating',
                                       'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
                                       'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',

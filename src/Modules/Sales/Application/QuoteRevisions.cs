@@ -49,7 +49,8 @@ public static class QuoteRevisions
         {
             Revision = checked(source.Revision + 1), ActorId = actor, OccurredAt = now, Issued = issued,
             ValidUntil = input.ValidUntil, Variants = variants, German = german ?? source.German,
-            English = english ?? source.English
+            English = english ?? source.English,
+            AcceptedRevision = input.InternalFollowUp ? source.Revision : source.AcceptedRevision
         };
     }
 }

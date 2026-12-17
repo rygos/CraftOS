@@ -108,7 +108,7 @@ export function QuoteHistory({ item, company, controls, rights, show, back }: {
     back={latest => {
       clear(); setHistory(undefined); compare(undefined); review(undefined); show({ ...item, state: latest.state });
     }} />;
-  if (editing) return <RevisionForm quote={item} company={company} controls={controls}
+  if (editing) return <RevisionForm quote={history?.canFollowUp ? { ...item, state: 'accepted' } : item} company={company} controls={controls}
     cancel={() => { clear(); edit(false); }} saved={value => {
       show(value); edit(false); setHistory(undefined); compare(undefined);
     }} />;
@@ -122,7 +122,7 @@ export function QuoteHistory({ item, company, controls, rights, show, back }: {
         <button type="button" className="craft-action" disabled={busy} onClick={() => versions()}>
           <HistoryIcon size={17} aria-hidden="true" />{history ? 'Verlauf aktualisieren' : 'Versionsverlauf'}
         </button>
-        {(rights.release || rights.proof) && <button type="button" className="craft-action" disabled={busy}
+        {(rights.release || rights.proof || rights.orders) && <button type="button" className="craft-action" disabled={busy}
           onClick={() => void run(async () => review(await api<Approval>(path + '/approval?companyId=' + company.id +
             '&revision=' + item.revision)), 'Freigabestand geladen.')}>
           <CheckCheck size={17} aria-hidden="true" />Freigabe und Annahme
@@ -131,13 +131,27 @@ export function QuoteHistory({ item, company, controls, rights, show, back }: {
           onClick={() => { clear(); setHistory(undefined); compare(undefined); }}>Verlauf schließen</button>}
       </div>
     </div>
+    {!history && item.acceptedRevision && <div className="tenant-row">
+      <strong>Interner Folgeentwurf · Für den Auftrag gilt Stand {item.acceptedRevision}.</strong>
+      <button type="button" className="craft-action" disabled={busy}
+        onClick={() => load(item.acceptedRevision!, false)}>Angenommenen Stand {item.acceptedRevision} öffnen</button>
+    </div>}
     <div className={history ? 'edition-grid' : 'crm-stack'}>
       {history && <Panel titleId="quote-history" title="Versionsverlauf" icon={HistoryIcon}>
         <p>{history.current === item.revision ? 'Stand ' + item.revision + ' ist die aktuelle Fassung.' :
           'Geöffnet ist Stand ' + item.revision + '. Aktuell ist Stand ' + history.current + '.'}</p>
-        {history.canRevise && item.revision === history.current && <div className="org-actions">
+        {history.acceptedRevision !== null && <div className="crm-stack">
+          <p>Stand {history.acceptedRevision} bleibt die Auftragsgrundlage. Spätere Entwürfe sind nur intern sichtbar.</p>
+          {history.acceptedRevision !== item.revision && <div>
+            <button type="button" className="craft-action" disabled={busy}
+              onClick={() => load(history.acceptedRevision!, false)}>Angenommenen Stand {history.acceptedRevision} öffnen</button>
+          </div>}
+        </div>}
+        {(history.canRevise || history.canFollowUp) && item.revision === history.current && <div className="org-actions">
           <button className="craft-action primary" disabled={busy}
-            onClick={() => { clear(); edit(true); compare(undefined); }}><Plus size={16} aria-hidden="true" />Neue Fassung</button>
+            onClick={() => { clear(); edit(true); compare(undefined); }}><Plus size={16} aria-hidden="true" />
+            {history.acceptedRevision ? 'Internen Folgeentwurf anlegen' : 'Neue Fassung'}
+          </button>
         </div>}
         <ol className="edition-list">{history.items.map(entry => <li key={entry.revision}
           aria-current={entry.revision === item.revision ? 'step' : undefined}>

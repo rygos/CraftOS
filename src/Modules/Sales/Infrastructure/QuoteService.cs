@@ -16,7 +16,8 @@ public sealed partial class QuoteService(SalesDbContext db, ITenantGate gate, Qu
         new(a.Can("sales.quotes.compose") && a.Can("documents.templates.print"),
             a.Can("sales.quotes.print") && a.Can("documents.templates.print"),
             a.Can("catalog.products.read") && a.Can("catalog.assemblies.read"),
-            a.Can("sales.estimates.read"), a.Can("sales.quotes.release"), a.Can("sales.quotes.proof"));
+            a.Can("sales.estimates.read"), a.Can("sales.quotes.release"), a.Can("sales.quotes.proof"),
+            a.Can("projects.orders.read"));
 
     private Task<T> Scope<T>(Guid tenant, Guid company, string operation, Func<ModuleActor, Task<T>> action,
         CancellationToken ct, IsolationLevel isolation = IsolationLevel.ReadCommitted) =>
@@ -94,7 +95,7 @@ public sealed partial class QuoteService(SalesDbContext db, ITenantGate gate, Qu
             if (total == 0) return new QuoteOverview(0, 0, 0, [], []);
             var open = latest.Where(q => q.Issued <= through && q.ValidUntil >= through &&
                 !db.Set<QuoteRelease>().Any(r => r.TenantId == q.TenantId && r.CompanyId == q.CompanyId &&
-                    r.QuoteId == q.Id && r.Revision == q.Revision && r.Decision != null));
+                    r.QuoteId == q.Id && r.Decision != null && (r.Revision == q.Revision || r.Decision.State == "accepted")));
             var counts = await open.GroupBy(q => 1).Select(rows => new
             {
                 Active = rows.Count(),
@@ -132,7 +133,8 @@ public sealed partial class QuoteService(SalesDbContext db, ITenantGate gate, Qu
     }
 
     private async Task<QuoteView> Append(Guid tenant, QuoteView quote, ModuleActor actor, Guid request,
-        string digest, CancellationToken ct, long? parent = null, string? reason = null)
+        string digest, CancellationToken ct, long? parent = null, string? reason = null,
+        bool internalFollowUp = false)
     {
         var content = JsonSerializer.Serialize(quote);
         if (content.Length > 2097152) throw Invalid();
@@ -147,7 +149,8 @@ public sealed partial class QuoteService(SalesDbContext db, ITenantGate gate, Qu
             if (parent.HasValue && await Records(tenant, company).Where(q => q.Id == quote.Id)
                     .MaxAsync(q => (long?)q.Revision, ct) != parent)
                 throw Conflict();
-            if (parent is long basis && await IsLocked(tenant, company, quote.Id, basis, ct)) throw Conflict();
+            if (parent is long basis && !await CanAppend(tenant, company, quote.Id, basis, internalFollowUp, ct))
+                throw Conflict();
             db.Add(new QuoteRecord(tenant, company, quote.Id, quote.Revision, quote.Customer.Id,
                 quote.German.Title, quote.Issued, quote.ValidUntil, quote.Currency, current.UserId,
                 request, digest, content, quote.OccurredAt, parent, reason));
@@ -171,9 +174,11 @@ public sealed partial class QuoteService(SalesDbContext db, ITenantGate gate, Qu
                     new QuoteHistoryEntry(q.Revision, q.ParentRevision, q.Reason, q.Title, q.Issued, q.ValidUntil,
                         q.ActorId, q.OccurredAt)).ToArrayAsync(ct);
             var head = Decode(current);
-            var editable = CanCopy(head, actor) && !await IsLocked(tenantId, companyId, id, current.Revision, ct);
+            var accepted = await AcceptedRevision(tenantId, companyId, id, ct);
+            var copy = CanCopy(head, actor);
+            var editable = copy && await CanAppend(tenantId, companyId, id, current.Revision, false, ct);
             return (head, new QuoteHistory(current.Revision, editable, items.Take(25).ToArray(),
-                items.Length > 25 ? items[24].Revision : null));
+                items.Length > 25 ? items[24].Revision : null, accepted, copy && current.Revision == accepted));
         }, ct, IsolationLevel.RepeatableRead);
         await composer.Authorized(tenantId, head, ct);
         return page;
@@ -198,7 +203,8 @@ public sealed partial class QuoteService(SalesDbContext db, ITenantGate gate, Qu
             if (saved != null) return (current, saved, true);
             var row = await Records(tenantId, company).Where(q => q.Id == id)
                 .OrderByDescending(q => q.Revision).FirstOrDefaultAsync(ct) ?? throw Missing();
-            if (row.Revision != input.BaseRevision || await IsLocked(tenantId, company, id, row.Revision, ct))
+            if (row.Revision != input.BaseRevision ||
+                !await CanAppend(tenantId, company, id, row.Revision, input.InternalFollowUp, ct))
                 throw Conflict();
             var original = Decode(row);
             if (!CanCopy(original, current)) throw Forbidden();
@@ -207,7 +213,7 @@ public sealed partial class QuoteService(SalesDbContext db, ITenantGate gate, Qu
         if (replay) return await composer.Authorized(tenantId, source, ct);
         var next = await composer.Revise(tenantId, actor.UserId, source, input, ct);
         return await Append(tenantId, next, actor, input.RequestId, digest, ct, source.Revision,
-            CostMath.Label(input.Reason, 240));
+            CostMath.Label(input.Reason, 240), input.InternalFollowUp);
     }
 
     private async Task<QuoteView> Find(Guid tenant, Guid company, Guid id, long revision, string operation,

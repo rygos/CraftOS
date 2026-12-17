@@ -41,6 +41,7 @@ export function RevisionForm({ quote, company, controls, cancel, saved }: {
     void run(async () => {
       const data = {
         companyId: quote.companyId, baseRevision: quote.revision, reason: get('reason'),
+        internalFollowUp: quote.state === 'accepted',
         validUntil: get('validUntil'), changes: changesFor(quote, get),
         letters: forms && german ? { issued: get('issued'), german: letterInput(german, 'de', get),
           english: english ? letterInput(english, 'en', get) : null } : null,
@@ -55,6 +56,7 @@ export function RevisionForm({ quote, company, controls, cancel, saved }: {
   return <Panel icon={Files} titleId="new-revision" title={'Neue Fassung von „' + quote.german.title + '“'}>
     <form className="crm-stack" onSubmit={submit}>
       <p>Grundlage ist Stand {quote.revision} vom {date(quote.issued)} für {quote.customer.name}. Die bisherige Fassung bleibt erhalten.</p>
+      {(quote.state === 'accepted' || quote.acceptedRevision) && <p>Dieser Folgeentwurf bleibt intern. Er ändert weder die Annahme noch den Auftrag.</p>}
       <div className="crm-fields">
         <label>Änderungsgrund (intern)<input required maxLength={240} name="reason" /></label>
         <label>Gültig bis<input type="date" min={quote.issued} defaultValue={quote.validUntil} name="validUntil" required /></label>

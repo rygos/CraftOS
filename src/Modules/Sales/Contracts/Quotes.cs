@@ -24,9 +24,10 @@ public sealed record NewQuote(Guid RequestId, Guid CompanyId, Guid CustomerId, l
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SelectQuote(Guid CompanyId, long Revision, Guid VariantId, Guid[]? Selected, string? Language);
 
-public sealed record QuoteRights(bool Compose, bool Print, bool Assemblies, bool Estimates, bool Release, bool Proof);
+public sealed record QuoteRights(bool Compose, bool Print, bool Assemblies, bool Estimates, bool Release, bool Proof,
+    bool Orders);
 public sealed record QuoteRow(Guid Id, long Revision, string Title, DateOnly Issued, DateOnly ValidUntil, string Currency,
-    string State);
+    string State, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? AcceptedRevision);
 public sealed record QuotePage(QuoteRights Rights, QuoteRow[] Items, Guid? Next);
 public sealed record QuoteDay(DateOnly Date, int Count);
 public sealed record QuoteOverview(int Total, int Active, int Expiring, QuoteDay[] Days, QuoteRow[] Recent);
@@ -45,7 +46,8 @@ public sealed record QuoteVariant(Guid Id, string Name, string? EnglishName, Quo
     EquipmentTotal[] Packages, string Net);
 public sealed record QuoteView(Guid Id, long Revision, Guid CompanyId, QuoteCustomer Customer, DateOnly Issued,
     DateOnly ValidUntil, string Currency, QuoteLayout German, QuoteLayout? English, QuoteVariant[] Variants,
-    Guid ActorId, DateTime OccurredAt, string State = "draft");
+    Guid ActorId, DateTime OccurredAt, string State = "draft",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? AcceptedRevision = null);
 public sealed record QuotePrintLine(Guid Id, string Name, string Kind, string? Group, bool Selected, string Quantity,
     string Unit, string UnitNet, string Net, string? Package);
 public sealed record PackagePrice(string Name, string Net);
