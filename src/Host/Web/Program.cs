@@ -65,6 +65,22 @@ builder.Services.AddDataProtection().SetApplicationName("CraftOS.Identity").Pers
 builder.Services.AddSingleton(new PasskeySite(builder.Configuration["CRAFTOS_PASSKEY_ORIGIN"], builder.Environment.IsDevelopment()));
 builder.Services.AddScoped<FactorProof>();
 builder.Services.AddScoped<IFactors, FactorService>();
+try
+{
+    builder.Services.AddSingleton(ExternalProviders.Read(builder.Configuration["CRAFTOS_EXTERNAL_PROVIDERS_FILE"],
+        builder.Environment.IsDevelopment()));
+}
+catch (InvalidOperationException)
+{
+    Console.Error.WriteLine("CraftOS Host: invalid private external provider configuration.");
+    return 1;
+}
+builder.Services.AddHttpClient("oidc", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(8);
+    client.MaxResponseContentBufferSize = 65536;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddScoped<IExternalSignIn, ExternalSignIn>();
 builder.Services.AddScoped<ISignIn, SignInService>();
 builder.Services.AddScoped<ISessions, SessionService>();
 builder.Services.AddScoped<IPermissionReader, PermissionReader>();
@@ -81,7 +97,7 @@ builder.Services.AddRateLimiter(options =>
         context.HttpContext.Response.StatusCode = 429;
         return ValueTask.CompletedTask;
     };
-    foreach (var name in new[] { "sign-in", "factor-sign-in", "factor-change" })
+    foreach (var name in new[] { "sign-in", "factor-sign-in", "factor-change", "directory", "external", "external-return", "external-finish" })
         options.AddPolicy(name, context => RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
@@ -103,6 +119,7 @@ app.MapTenantEndpoints();
 app.MapUserEndpoints();
 app.MapSessionEndpoints();
 app.MapFactorEndpoints();
+app.MapExternalEndpoints();
 app.MapPermissionEndpoints();
 await app.RunAsync();
 return 0;

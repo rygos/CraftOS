@@ -19,9 +19,10 @@ export function TotpInput({ required = true }: { readonly required?: boolean }) 
       placeholder="6 Ziffern" maxLength={6} required={required} /></label>;
 }
 
-export function SignInPanel({ busy, submit }: {
+export function SignInPanel({ busy, submit, external }: {
   readonly busy: boolean;
   readonly submit: (mode: Mode, values: FormData) => void;
+  readonly external: () => void;
 }) {
   const [mode, setMode] = useState<Mode>('login');
   const activate = mode === 'activate';
@@ -57,6 +58,7 @@ export function SignInPanel({ busy, submit }: {
             : restore ? 'Faktoren zurücksetzen' : names[mode]}</button>
           {mode === 'login' ? <>
             {supportsPasskeys() && <button type="button" className="craft-action" onClick={() => setMode('passkey')}>Passkey verwenden</button>}
+            <button type="button" className="craft-action" onClick={external}>Firmenkonto verwenden</button>
             <button type="button" className="craft-action" onClick={() => setMode('activate')}>Konto aktivieren</button>
             <button type="button" className="craft-link" onClick={() => setMode('recover')}>Zugang wiederherstellen</button>
           </> : <button type="button" className="craft-action" onClick={() => setMode('login')}>Zur Anmeldung</button>}

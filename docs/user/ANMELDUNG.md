@@ -11,6 +11,16 @@ Diese Schritte gelten für die lokale Testumgebung und synthetische Daten. [Benu
 
 Die Anlage und Aktivierung eines Kontos vergibt keine [Mitgliedschaft](MANDANTEN.md). Eine bereits erfolgte Aktivierung kann mit der Funktion für den Erstzugang nicht überschrieben werden. Die beiden lokalen Entwicklungskonten verwenden weiter den gesonderten Testzugang.
 
+## Firmenkonto
+
+Wählen Sie „Firmenkonto verwenden“ und anschließend den von Ihrer Organisation genannten Anmeldedienst. Fehlt der Dienst in der Liste, wenden Sie sich an die zuständige Verwaltung.
+
+- Bei einer Weiterleitung melden Sie sich auf der vertrauten Seite des Anbieters an. Nach der Rückkehr geben Sie unter „Anmeldung abschließen“ einen Gerätenamen und bei aktiver CraftOS-App einen frischen App-Code ein. Schließen Sie diesen Vorgang innerhalb von zwei Minuten ab.
+- Für ein Verzeichnis geben Sie den vereinbarten Anmeldenamen und Ihr Verzeichnispasswort direkt in CraftOS ein. Wählen Sie auch hier einen Gerätenamen und ergänzen Sie gegebenenfalls den App-Code.
+- Mit „Firmenkonto anmelden“ öffnen Sie Ihre vorhandenen Zugehörigkeiten. Bei einem abgebrochenen oder abgelaufenen Vorgang öffnen Sie die Anmeldung neu. Auf gemeinsam genutzten Geräten melden Sie sich auch beim externen Dienst ab. Eine CraftOS-Abmeldung beendet nur die eigene CraftOS-Sitzung.
+
+[Hinweise für die Verwaltung](../operations/EXTERNAL-IDENTITY.md)
+
 ## Authenticator-App und Passkeys
 
 Öffnen Sie nach der persönlichen Anmeldung „Anmeldeverfahren verwalten“. Die lokalen Testkonten mit direktem Zugang bieten diese Einstellung nicht an.

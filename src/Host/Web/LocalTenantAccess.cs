@@ -106,7 +106,8 @@ internal static class LocalTenantAccess
             var local = app.Environment.IsDevelopment() && context.Connection.RemoteIpAddress is { } address
                 && IPAddress.IsLoopback(address);
             if ((!context.Request.IsHttps && !local) ||
-                string.Equals(context.Request.Headers["Sec-Fetch-Site"], "cross-site", StringComparison.OrdinalIgnoreCase))
+                endpoint?.Metadata.GetMetadata<IdentityReturn>() is null &&
+                    string.Equals(context.Request.Headers["Sec-Fetch-Site"], "cross-site", StringComparison.OrdinalIgnoreCase))
             {
                 context.Response.StatusCode = !context.Request.IsHttps && !local ? 401 : 403;
                 return;

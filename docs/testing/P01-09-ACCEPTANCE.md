@@ -1,0 +1,21 @@
+# P01-09 – SSO und externe Identitätsanbieter
+
+[Issue #45](https://github.com/rygos/CraftOS/issues/45) · REQ-M33-L1299 bis REQ-M33-L1301 · Basis [P01-08](https://github.com/rygos/CraftOS/pull/46) auf `124c973`. Alle Konten, privaten Testschlüssel, Aussteller und Verzeichnisse wurden für die lokale Prüfung angelegt und danach entfernt.
+
+| Prüfung | Lokales Ergebnis |
+| --- | --- |
+| Zuordnung | Bestanden. Ohne Konfiguration ist die Liste leer. Im zweiten Webhost ohne Entwicklungsmanifest erscheinen nur die vier vereinbarten Anzeigenamen, Kennungen und Verfahrensarten. Doppelte Kennung und unverschlüsselter Tokenendpunkt verhindern den Start. Alle vier Anmeldungen erreichen dasselbe persönliche Konto ohne Plattformrecht. |
+| OpenID Connect | Bestanden. Authorization Code, PKCE S256, Client-Authentisierung, HTTPS-Tokenaustausch, signiertes ID-Token und Anmeldung in Chromium. Abweichende Nonce, Audience, Aussteller und Subject sowie Signatur des zweiten Testanbieters abgewiesen. Das Testattribut für eine Verwaltungsrolle bleibt wirkungslos. |
+| SAML | Bestanden. Redirect-Anfrage mit fester Rückgabe, signierte Nachricht und Assertion, Vertrauenskette mit lokaler signierter Sperrliste, persistente NameID und Anmeldung in Chromium. Fehlende Signatur, fremder Signaturschlüssel, abgelaufene Assertion und anderer Anfragebezug abgewiesen. |
+| Verzeichnis | Bestanden. LDAPS mit eigener Test-CA und privater OpenLDAP-Datenbank. LDAP über entryUUID und aktives Statusattribut, AD-Profil über binäre objectGUID und userAccountControl. Jeweils Anmeldung mit aktivem Konto. Leeres Passwort und deaktivierte Zuordnung abgewiesen. Dieselben vier Wege in Chromium einschließlich abgewiesenem gesperrtem AD-Konto. |
+| Domänenprobe | Bestanden. Separat den gebauten Verzeichnisadapter unter Linux mit Samba 4.25.3 als temporärem AD-Domänencontroller in einem eigenen Netzwerk-Namensraum mit ausschließlich Loopback geprüft. Für zwei frisch angelegte Domänenkonten DN und objectGUID aus der Testdomäne zugeordnet. Mit geprüfter TLS-Kette auf Port 636 das aktive Konto akzeptiert und das deaktivierte Konto abgewiesen. Dies ist eine zusätzliche Adapterprüfung außerhalb der CI. |
+| Einmaligkeit | Bestanden. Die Formularrückgabe ohne Zuordnungscookie, eine wiederverwendete SAML-Rückgabe und bereits eingelöste Abschlüsse liefern 401. Vor der Browserprobe genau vier Anmeldeereignisse. Im Webhost-Protokoll keine geprüften Verzeichnispasswörter, Codes, SAML-Nachrichten, ID-Token, Cookies oder Sitzungswerte. |
+| Bedienung | Bestanden. Zusätzlich in Chromium manuell den SAML-Weg bis zur Sitzung und Abmeldung ausgeführt, anschließend das Domänenformular bei 320, 390, 1440 und 1920 CSS-Pixeln ohne horizontalen Überlauf geprüft. Überschrift bei 320 Pixeln in einer Zeile. Nach Abmeldung greift wieder das helle Standardschema. |
+
+## Reproduktion und Grenzen
+
+[Build und Testvorbereitung](TEST-INFRASTRUCTURE.md), danach `python3 -B tests/integration/host_smoke.py --browser --providers`. Vor der Implementierung schlug die Prüfung der leeren Anbieterliste fehl. Nach der Umsetzung bestanden 223 Hostprüfungen, ein Browserfall vor und elf nach der Migration sowie der [separate Anbieterlauf](../../tests/e2e/external.spec.ts). [Testaufbau](../../tests/integration/providers_smoke.py), [lokale Aussteller](../../tests/integration/provider_sso.py) und [Verzeichnis](../../tests/integration/provider_directory.py) verwenden nur temporäre Testdaten. Die Produktionsschemata bleiben unverändert.
+
+Der [erste GitHub-Lauf](https://github.com/rygos/CraftOS/actions/runs/49946463683) endete beim Start des lokalen Verzeichnisses auf Ubuntu. Die CI verwendet für die Testdaten jetzt ein privates Unterverzeichnis im vom Ubuntu-Profil vorgesehenen Datenbankpfad. Start, TLS-Prüfung und Bereinigung mit dem gleichen Ubuntu-24.04-Paket im lokalen Rootless-Container bestanden. Das AppArmor-Profil bleibt unverändert.
+
+Der automatisierte AD-Attributtest verwendet OpenLDAP. Die zusätzliche Domänenprobe nutzt Samba AD. Windows Server, unternehmensspezifische Richtlinien, Hardwarefaktoren, produktive Zertifikatswechsel, verteilte Lastgrenzen und die Freigabe realer Anbieter bleiben offen. [Betriebsprofil und Abschaltung](../operations/EXTERNAL-IDENTITY.md).

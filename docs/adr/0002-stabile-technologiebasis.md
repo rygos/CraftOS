@@ -16,6 +16,12 @@ Status: angenommen für die Entwicklungsbasis; keine Produktions- oder Lizenzfre
 
 [Identity](../architecture/IDENTITY.md#zweiter-faktor-und-passkeys) verwendet die stabilen .NET-Pakete [Fido2 4.3.3](https://www.nuget.org/packages/Fido2/4.3.3) für WebAuthn und [Otp.NET 1.4.1](https://www.nuget.org/packages/Otp.NET/1.4.1) für TOTP. Die Prüfung bleibt im Infrastrukturprojekt. Die Webanwendung verwendet native Browser-APIs. Die bestehenden Konten, Sitzungen und Zeilenrichtlinien bleiben maßgeblich. Eine zweite Benutzerdatenbank entsteht nicht. Für die kryptografischen Abhängigkeiten gelten die [Lizenz- und Distributionsprüfungen](../compliance/THIRD-PARTY-LICENSES.md#anmeldefaktoren-p01-08) einschließlich nativer Zielplattformen.
 
+### Externe Identitäten in P01-09
+
+Die [Anbieteradapter](../operations/EXTERNAL-IDENTITY.md) bleiben im Infrastrukturprojekt von Identity. Für die begrenzten, administrativ festgelegten Profile setzen wir auf Microsoft.IdentityModel.JsonWebTokens für ID-Token, ITfoxtec.Identity.Saml2 für die SAML-Bindung und Novell.Directory.Ldap.NETStandard für verwaltetes LDAPS. Eine zusätzliche Identitätsplattform ist keine Voraussetzung. Die feste Zuordnung reduziert die übertragenen Identitätsdaten und erfordert bei Änderungen einen kontrollierten Neustart. Dynamische Metadaten, automatische Kontoanlage und fremde Rollenübernahme sind nicht Teil dieses Profils.
+
+Zwischen Anmeldung und Rückgabe ordnet ASP.NET Core Data Protection den Vorgang mit kurzlebigen HttpOnly-Cookies dem Browser zu. Die vorhandenen Identity-Tabellen tragen Verbrauchsbelege, Audit und Sitzungen. Es ist keine weitere Datenbankmigration erforderlich. [Paket- und Distributionshinweise](../compliance/THIRD-PARTY-LICENSES.md#externe-anmeldung-p01-09).
+
 ## Folgen und Alternativen
 
 Die Wahl eines modularen Monolithen mit Bounded Contexts bleibt unberührt. Zusätzliche Broker, eine verpflichtende Cloud, nicht freigegebene kommerzielle Distributionen und experimentelle Versionen werden nicht als Voraussetzungen eingeführt. Gepinnte Pakete und Images müssen vor Verwendung auf aktuelle Security-Patches geprüft werden. Versionen werden mit dokumentiertem Diff, Audit und Tests aktualisiert, nicht automatisch durch `latest`.

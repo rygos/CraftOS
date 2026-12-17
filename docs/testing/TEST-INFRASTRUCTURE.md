@@ -27,6 +27,10 @@ Der Hostlauf prüft außerdem [Benutzerkonten und Sperrstatus](../../tests/integ
 
 [Anmeldefaktoren](../../tests/integration/factors_smoke.py) verwenden nur kurzlebige Testkonten. Der [WebAuthn-Test](../../tests/e2e/factors.spec.ts) öffnet dieselbe Vorschau über `localhost` und richtet in Chromium einen virtuellen CTAP2-Authentifikator mit Benutzerverifikation ein. Schlüssel und Wiederherstellungscodes nicht aufzeichnen. [Prüfprotokoll P01-08](P01-08-ACCEPTANCE.md).
 
+Für [P01-09](P01-09-ACCEPTANCE.md) zusätzlich `python3 -B tests/integration/host_smoke.py --browser --providers` ausführen. Die Backend-CI verwendet das System-Python mit cryptography und lxml sowie `slapadd`, `slapd` und den OpenLDAP-Schemata core, cosine und inetorgperson. Unter Ubuntu 24.04 stammen sie aus python3-cryptography, python3-lxml und slapd. Im Runner wird kein Systemverzeichnis konfiguriert. Die Testprozesse nutzen eine private Datenbank und freie Loopback-Ports. Der separate Prüflauf schreibt `tests/e2e/test-results/browser-providers.xml`.
+
+Bei aktivem Ubuntu-Profil für `slapd` muss der Verzeichnisdienst seine private Datenbank einschließlich Sperrdateien im zugelassenen Pfad anlegen können. Auf dem einmaligen CI-Runner erhält der Testbenutzer ausschließlich Durchgang durch das leere `/var/lib/ldap` und einen eigenen Ordner `craftos-tests` mit Modus 0700. `CRAFTOS_TEST_PROVIDER_DIR` benennt den Elternordner für die temporären Anbieterdaten. Ohne diese Variable gilt der System-Temporärpfad. Keine bestehenden LDAP-Verzeichnisse als Testumgebung verwenden.
+
 ## Browser und Flutter lokal ausführen
 
 1. Den .NET-Release-Build und die Rootless-Podman-Werkzeuge gemäß [Backend-Anleitung](../operations/LOCAL-BACKEND.md) bereitstellen. Den persönlichen Entwicklungstack nicht für den Test starten.

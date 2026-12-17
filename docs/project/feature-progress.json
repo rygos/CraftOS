@@ -150,7 +150,7 @@
       ]
     },
     "REQ-M33-L1297": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Api/FactorEndpoints.cs",
         "src/Modules/Identity/Contracts/Factors.cs",
@@ -175,7 +175,7 @@
       ]
     },
     "REQ-M33-L1298": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Api/FactorEndpoints.cs",
         "src/Modules/Identity/Contracts/Factors.cs",
@@ -196,6 +196,79 @@
           "path": "docs/testing/P01-08-ACCEPTANCE.md",
           "result": "Kombination",
           "limits": "Zusätzlicher lokaler Browserdurchlauf mit synthetischem Konto."
+        }
+      ]
+    },
+    "REQ-M33-L1299": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Identity/Infrastructure/ExternalProviders.cs",
+        "src/Modules/Identity/Infrastructure/ExternalSignIn.cs",
+        "src/Api/ExternalEndpoints.cs",
+        "apps/web/src/ExternalPanel.tsx",
+        "tests/integration/providers_smoke.py",
+        "tests/e2e/external.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-09-ACCEPTANCE.md",
+          "result": "Zuordnung",
+          "limits": "Vorkonfigurierte Plattformkonten und lokale Testanbieter."
+        },
+        {
+          "path": "docs/testing/P01-09-ACCEPTANCE.md",
+          "result": "Einmaligkeit",
+          "limits": "Kurzlebiger Browservorgang. Kein globaler Anbieter-Logout."
+        }
+      ]
+    },
+    "REQ-M33-L1300": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Identity/Infrastructure/ExternalProviders.cs",
+        "src/Modules/Identity/Infrastructure/ExternalSignIn.cs",
+        "src/Api/ExternalEndpoints.cs",
+        "apps/web/src/ExternalPanel.tsx",
+        "tests/integration/providers_smoke.py",
+        "tests/e2e/external.spec.ts",
+        "tests/integration/provider_directory.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-09-ACCEPTANCE.md",
+          "result": "Verzeichnis",
+          "limits": "Autorisierte LDAP- und AD-Attribute im lokalen OpenLDAP."
+        },
+        {
+          "path": "docs/testing/P01-09-ACCEPTANCE.md",
+          "result": "Domänenprobe",
+          "limits": "Samba AD unter Linux. Windows Server noch offen."
+        }
+      ]
+    },
+    "REQ-M33-L1301": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Identity/Infrastructure/ExternalProviders.cs",
+        "src/Modules/Identity/Infrastructure/ExternalSignIn.cs",
+        "src/Api/ExternalEndpoints.cs",
+        "apps/web/src/ExternalPanel.tsx",
+        "tests/integration/providers_smoke.py",
+        "tests/e2e/external.spec.ts",
+        "src/Modules/Identity/Infrastructure/OpenId.cs",
+        "src/Modules/Identity/Infrastructure/Saml.cs",
+        "tests/integration/provider_sso.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-09-ACCEPTANCE.md",
+          "result": "OpenID Connect",
+          "limits": "Lokaler Aussteller mit fester Zertifikats- und Kontozuordnung."
+        },
+        {
+          "path": "docs/testing/P01-09-ACCEPTANCE.md",
+          "result": "SAML",
+          "limits": "Signierte lokale Antworten. Produktionsanbieter noch offen."
         }
       ]
     },

@@ -11,7 +11,7 @@ function loopbackPort(name: string) {
 const webPort = loopbackPort('CRAFTOS_E2E_WEB_PORT');
 const webOrigin = `http://127.0.0.1:${webPort}`;
 const phase = process.env.CRAFTOS_E2E_PHASE;
-if (phase !== 'before' && phase !== 'after') throw new Error('Expected migration phase: before or after.');
+if (phase !== 'before' && phase !== 'after' && phase !== 'providers') throw new Error('Expected migration phase: before or after.');
 
 export default defineConfig({
   testMatch: '**/*.spec.ts',
