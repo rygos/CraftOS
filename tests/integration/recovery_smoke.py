@@ -21,7 +21,10 @@ def verify_recovery(source, app, sql, require, sites):
     tenant = sites[0]['tenant']
     store = Objects(source)
     library = {path: store.get(path) for path in store.list() if path.startswith('library/')}
-    require(len(library) == 5, 'Only the five released files arrived in S3 before recovery')
+    released = set(sql("""SELECT 'library/' || tenant_id || '/' || document_id || '/' || id
+                          FROM documents.file_version WHERE state='ready'""").stdout.splitlines())
+    require(len(released) >= 10 and set(library) == released,
+            'Every released original and version reached S3 and no blocked file was published')
     attachments = {}
     for site in sites:
         path = f"documents/{site['tenant']}/{site['company']}/{site['document']['id']}/nachweis.bin"
@@ -104,7 +107,7 @@ def verify_recovery(source, app, sql, require, sites):
                                       'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
                                       'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
                                       'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
-                                      'projects.project', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice',
+                                      'projects.project', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice', 'documents.recognized_text',
                                       'assets.equipment', 'assets.spare_position', 'assets.component_change')),
                 'Set contains object, necessary configuration, multiple tenants and populated CRM, catalog, media and asset tables')
         write_file(path, raw[:-1] + bytes([raw[-1] ^ 1]), replace=True)
@@ -184,13 +187,22 @@ def verify_recovery(source, app, sql, require, sites):
         second_out = work / 'files-export'
         second_out.mkdir(mode=0o700)
         second_stage = work / 'files-stage'
-        office = sample.split('/')[1]
+        office = sql("""SELECT r.tenant_id FROM documents.recognized_text r WHERE EXISTS
+            (SELECT 1 FROM documents.document_record d WHERE r.tenant_id = d.tenant_id AND d.incoming)
+            ORDER BY r.version_id LIMIT 1""").stdout.strip()
         operation('export', '--destination', second_out, '--transfer-key', key_out, '--tenant', office, offline=True)
         operation('stage', '--vault', second_out, '--key', key_out, '--destination', second_stage, '--installation',
                   settings['installation'], '--tenant', office, offline=True)
         exported = {p.relative_to(second_stage).as_posix(): p.read_bytes()
                     for p in (second_stage / 'library').rglob('*') if p.is_file()}
-        require(exported == library and not (second_stage / 'documents.quarantine.json').exists()
+        expected = {key: value for key, value in library.items() if key.startswith(f'library/{office}/')}
+        ocr = json.loads((second_stage / 'documents.recognized_text.json').read_bytes())
+        records = json.loads((second_stage / 'documents.document_record.json').read_bytes())
+        require(records and not any(r['incoming'] for r in records),
+                'Tenant transfer omits the lock of a non-exported private replacement')
+        require(len(ocr) >= 2 and all(r['tenant_id'] == office for r in ocr)
+                and any('HALLE' in r['content'] for r in ocr) and len(expected) >= 5 and len(expected) < len(library)
+                and exported == expected and not (second_stage / 'documents.quarantine.json').exists()
                 and all(v['state'] == 'ready' for v in json.loads((second_stage / 'documents.file_version.json').read_bytes())),
                 'The document tenant receives its exact ready versions without quarantine bytes')
         operation('stage', *args, '--tenant', tenant, success=False)

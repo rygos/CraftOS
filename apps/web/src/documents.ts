@@ -12,9 +12,15 @@ export type DocumentEntry = {
   id: string; links: DocumentLinks; labels: { customer: string; property: string | null; project: string | null; equipment: string | null };
   title: string; team: boolean; revision: number; category: keyof typeof categories | null;
   documentDate: string | null; dueOn: string | null; completed: boolean; assignedToMe: boolean; createdAt: string;
-  file: { id: string; version: number; fileName: string; format: 'png' | 'txt' | 'pdf'; size: number;
-    state: keyof typeof states; checkedAt: string | null; digest: string | null };
-  canClassify: boolean; canRetry: boolean; canComplete: boolean;
+  file: { id: string; version: number; fileName: string; format: 'png' | 'txt' | 'pdf' | 'odt'; size: number;
+    state: keyof typeof states; checkedAt: string | null; digest: string | null; parentId: string | null; reason: string | null };
+  canClassify: boolean; canRetry: boolean; canComplete: boolean; canEdit: boolean; incoming: boolean;
+};
+export type Recognition = { versionId: string; digest: string; text: string; pages: number;
+  confidence: number; engine: string; createdAt: string };
+export type VersionPage = {
+  items: { file: DocumentEntry['file']; createdAt: string; recognized: boolean }[];
+  before: number | null;
 };
 export type DocumentPage = Page<DocumentEntry> & { edit: boolean; classify: boolean; team: boolean; equipment: boolean };
 export type Reminder = { id: string; documentId: string; dueOn: string };

@@ -44,7 +44,7 @@ Die [Katalogpreise](../api/PRICING-V1.md) verbinden unveränderliche Versionen m
 
 [Stücklisten und Leistungspakete](../api/ASSEMBLIES-V1.md) verweisen im selben Mandanten auf unveränderliche Fassungen und Gebinde. Zeitmessungen gehören zur jeweiligen Leistungsfassung. Kopf, Fassung, Position und Messung sind für die Anwendung nur ergänzbar.
 
-Die [Dokumentablage](../api/DOCUMENTS-V1.md) trennt Metadaten, Versionen, Quarantäne, Freigabeindex und Wiedervorlagen. Ein Projekt im Modul Projects gehört zu Gesellschaft und Kunde. Die Mappen ergeben sich aus den jeweils sichtbaren Bezügen. Die [Objektschlüssel](../operations/DOCUMENT-STORAGE.md) sind an Mandant, Dokument und Version gebunden.
+Die [Dokumentablage](../api/DOCUMENTS-V1.md) trennt Metadaten, Versionen, Quarantäne, Freigabeindex und Wiedervorlagen. Ein Projekt im Modul Projects gehört zu Gesellschaft und Kunde. Die Mappen ergeben sich aus den jeweils sichtbaren Bezügen. Die [Objektschlüssel](../operations/DOCUMENT-STORAGE.md) sind an Mandant, Dokument und Version gebunden. Ein zusammengesetzter Fremdschlüssel bindet Vorgänger an Mandant und Dokument. [Erkennungstexte](../api/DOCUMENTS-V1.md#fassungen-und-ocr) sind getrennt und pro Versions-ID höchstens einmal gespeichert.
 
 ## Ersteinrichtung in P01-12
 

@@ -60,7 +60,8 @@ jobs:
           sudo apt-get update
           printf '%s\n' 'slapd slapd/no_configuration boolean true' | sudo debconf-set-selections
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            podman postgresql-client uidmap slirp4netns passt fuse-overlayfs acl slapd python3-lxml python3-cryptography gcc libc6-dev bubblewrap clamav-daemon apparmor
+            podman postgresql-client uidmap slirp4netns passt fuse-overlayfs acl slapd python3-lxml python3-cryptography gcc libc6-dev bubblewrap clamav-daemon apparmor \
+            tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng poppler-utils ghostscript fonts-urw-base35
           # Permit the disposable scanner sandbox to create its own user and network namespaces.
           sudo install -D -m 0755 /usr/bin/bwrap /usr/local/lib/craftos-ci/bin/bwrap
           printf '%s\n' 'abi <abi/4.0>,' \

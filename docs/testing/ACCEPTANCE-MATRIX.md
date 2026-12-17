@@ -57,6 +57,7 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P02-06](P02-06-ACCEPTANCE.md) | Einheiten und Gebinde, Versionen von Ein- und Verkaufspreisen, atomare Listenübernahme und Stichtagsvergleich. | Katalogpreise in einer Währung je Variante. Liveangebote folgen in P04-14. |
 | [P02-07](P02-07-ACCEPTANCE.md) | Versionierte Stücklisten und Leistungspakete, Bedarfsauflösung, gewichtete Montagezeiten und Rekursionssperren. | Mengen und Personenminuten. Keine Einsatzplanung oder Angebotskalkulation. |
 | [P02-08](P02-08-ACCEPTANCE.md) | Zentrale Ablage, vier Mappenbezüge, Klassifizierung, Wiedervorlagen, isolierter Scanner und S3-Wiederherstellung. | Eigene Testsignatur. Aktuelle Signaturen und Betriebsfreigabe separat prüfen. |
+| [P02-09](P02-09-ACCEPTANCE.md) | Unveränderliche Versionen, getrennte OCR, Offline-Office-Übergabe, Konflikt und Wiederherstellung. | PNG, PDF und einfache ODT-Dateien. Keine Qualitätsgarantie für reale Belege oder externe Office-Anbieter. |
 
 ## Fortschreibung
 

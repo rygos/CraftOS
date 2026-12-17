@@ -149,6 +149,11 @@ namespace CraftOS.Documents.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("equipment_id");
 
+                    b.Property<bool>("Incoming")
+                        .IsConcurrencyToken()
+                        .HasColumnType("boolean")
+                        .HasColumnName("incoming");
+
                     b.Property<Guid>("OwnerMembershipId")
                         .HasColumnType("uuid")
                         .HasColumnName("owner_membership_id");
@@ -259,6 +264,64 @@ namespace CraftOS.Documents.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Documents.RecognizedText", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("VersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("version_id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<int>("Confidence")
+                        .HasColumnType("integer")
+                        .HasColumnName("confidence");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Digest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("digest");
+
+                    b.Property<string>("Engine")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("engine");
+
+                    b.Property<int>("Pages")
+                        .HasColumnType("integer")
+                        .HasColumnName("pages");
+
+                    b.HasKey("TenantId", "VersionId")
+                        .HasName("pk_recognized_text");
+
+                    b.ToTable("recognized_text", "documents", t =>
+                        {
+                            t.HasCheckConstraint("ck_recognition_content", "length(btrim(content)) > 0 AND octet_length(content) <= 131072");
+
+                            t.HasCheckConstraint("ck_recognition_digest", "digest ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("ck_recognition_engine", "length(btrim(engine)) > 0");
+
+                            t.HasCheckConstraint("ck_recognition_quality", "confidence BETWEEN 0 AND 100 AND pages BETWEEN 1 AND 10");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Documents.ReviewNotice", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -345,6 +408,15 @@ namespace CraftOS.Documents.Migrations
                         .HasColumnType("character varying(8)")
                         .HasColumnName("format");
 
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("reason");
+
                     b.Property<int>("Size")
                         .HasColumnType("integer")
                         .HasColumnName("size");
@@ -363,6 +435,21 @@ namespace CraftOS.Documents.Migrations
                     b.HasKey("TenantId", "Id")
                         .HasName("pk_file_version");
 
+                    b.HasAlternateKey("TenantId", "DocumentId", "Id")
+                        .HasName("ak_file_document_version");
+
+                    b.HasIndex("TenantId", "DocumentId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_one_incoming_version")
+                        .HasFilter("state IN ('pending','unavailable')");
+
+                    b.HasIndex("TenantId", "ParentId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_one_ready_successor")
+                        .HasFilter("state = 'ready' AND parent_id IS NOT NULL");
+
+                    b.HasIndex("TenantId", "DocumentId", "ParentId");
+
                     b.HasIndex("TenantId", "DocumentId", "Version")
                         .IsUnique()
                         .HasDatabaseName("ux_file_version");
@@ -371,9 +458,11 @@ namespace CraftOS.Documents.Migrations
                         {
                             t.HasCheckConstraint("ck_file_version_digest", "digest ~ '^[0-9a-f]{64}$'");
 
-                            t.HasCheckConstraint("ck_file_version_format", "format IN ('pdf','png','txt')");
+                            t.HasCheckConstraint("ck_file_version_format", "format IN ('pdf','png','txt','odt')");
 
                             t.HasCheckConstraint("ck_file_version_number", "version >= 1");
+
+                            t.HasCheckConstraint("ck_file_version_parent", "(version = 1 AND parent_id IS NULL AND reason IS NULL) OR\n(version > 1 AND parent_id IS NOT NULL AND parent_id <> id AND reason IS NOT NULL AND length(btrim(reason)) > 0)");
 
                             t.HasCheckConstraint("ck_file_version_size", "size BETWEEN 8 AND 4194304");
 
@@ -401,6 +490,16 @@ namespace CraftOS.Documents.Migrations
                         .HasConstraintName("fk_quarantine_file");
                 });
 
+            modelBuilder.Entity("CraftOS.Documents.RecognizedText", b =>
+                {
+                    b.HasOne("CraftOS.Documents.StoredVersion", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.Documents.RecognizedText", "TenantId", "VersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_recognition_version");
+                });
+
             modelBuilder.Entity("CraftOS.Documents.ReviewNotice", b =>
                 {
                     b.HasOne("CraftOS.Documents.DocumentRecord", null)
@@ -419,6 +518,13 @@ namespace CraftOS.Documents.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_file_document");
+
+                    b.HasOne("CraftOS.Documents.StoredVersion", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "DocumentId", "ParentId")
+                        .HasPrincipalKey("TenantId", "DocumentId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_file_parent");
                 });
 #pragma warning restore 612, 618
         }

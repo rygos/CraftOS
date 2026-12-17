@@ -88,6 +88,7 @@ builder.Services.AddDbContext<DocumentsDbContext>(options => DocumentsDbContext.
 builder.Services.AddScoped<IVariantMedia, MediaService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IUploadScanner, ClamScanner>();
+builder.Services.AddSingleton<IDocumentProcessor, LocalDocumentProcessor>();
 builder.Services.AddSingleton<IDocumentObjects, DocumentObjects>();
 builder.Services.AddScoped<IDocumentTargets, DocumentTargets>();
 builder.Services.AddScoped<IDocuments, DocumentService>();
@@ -249,6 +250,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND catalog.assemblies_grants_ok()
                     AND documents.runtime_grants_ok()
                     AND documents.storage_grants_ok()
+                    AND documents.versions_grants_ok()
                     AND assets.runtime_grants_ok()
                     AND projects.runtime_grants_ok()
                     AND projects.directory_grants_ok()

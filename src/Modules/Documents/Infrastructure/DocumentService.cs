@@ -7,7 +7,7 @@ using static CraftOS.Context.ModuleException;
 namespace CraftOS.Documents;
 
 public sealed partial class DocumentService(DocumentsDbContext db, ITenantGate gate, IDocumentTargets targets,
-    IUploadScanner scanner, IDocumentObjects objects, TimeProvider time) : IDocuments
+    IUploadScanner scanner, IDocumentObjects objects, IDocumentProcessor processor, TimeProvider time) : IDocuments
 {
     private sealed record Item
     {
@@ -46,14 +46,19 @@ public sealed partial class DocumentService(DocumentsDbContext db, ITenantGate g
     private IQueryable<StoredVersion> Versions(Guid tenantId) =>
         db.Set<StoredVersion>().Where(v => v.TenantId == tenantId);
 
-    private IQueryable<Item> Items(ModuleActor actor) =>
+    private IQueryable<Item> Items(ModuleActor actor, bool newest = false) =>
         from r in Records(actor)
-        from f in Versions(actor.TenantId).Where(v => v.DocumentId == r.Id).OrderByDescending(v => v.Version).Take(1)
+        from f in Versions(actor.TenantId).Where(v => v.DocumentId == r.Id)
+            .OrderByDescending(v => !newest && v.State == "ready").ThenByDescending(v => v.Version).Take(1)
         where f.State == "ready" || r.OwnerMembershipId == actor.MembershipId
         select new Item { Record = r, Version = f };
 
     private static DocumentLinks Links(DocumentRecord row) =>
         new(row.CustomerId, row.PropertyId, row.ProjectId, row.EquipmentId);
+
+    private static FileEntry FileView(StoredVersion file) => new(file.Id, file.Version, file.FileName,
+        file.Format, file.Size, file.State, file.CheckedAt, file.State == "ready" ? file.Digest : null,
+        file.ParentId, file.Reason);
 
     private static DocumentEntry View(ModuleActor actor, Item item)
     {
@@ -64,18 +69,19 @@ public sealed partial class DocumentService(DocumentsDbContext db, ITenantGate g
         var assigned = r.ResponsibleId == actor.MembershipId;
         return new(r.Id, Links(r), r.Title, r.Team, r.Revision, r.Category, r.DocumentDate, r.DueOn,
             r.CompletedAt.HasValue, assigned, r.CreatedAt,
-            new FileEntry(f.Id, f.Version, f.FileName, f.Format, f.Size, f.State, f.CheckedAt, ready ? f.Digest : null),
-            ready && owner && r.CompletedAt == null && actor.Can("documents.classify"),
+            FileView(f),
+            ready && owner && !r.Incoming && r.CompletedAt == null && actor.Can("documents.classify"),
             owner && actor.Can("documents.files.edit") && f.State is "pending" or "unavailable",
-            ready && assigned && r.Category != null && r.CompletedAt == null);
+            ready && assigned && !r.Incoming && r.Category != null && r.CompletedAt == null,
+            ready && owner && actor.Can("documents.files.edit"), r.Incoming);
     }
 
-    private async Task<Item> Get(ModuleActor actor, Guid id, CancellationToken ct) =>
-        await Items(actor).SingleOrDefaultAsync(i => i.Record.Id == id, ct) ?? throw Missing();
+    private async Task<Item> Get(ModuleActor actor, Guid id, CancellationToken ct, bool newest = false) =>
+        await Items(actor, newest).SingleOrDefaultAsync(i => i.Record.Id == id, ct) ?? throw Missing();
 
-    public async Task<DocumentEntry> Read(Guid tenantId, Guid id, CancellationToken ct)
+    public async Task<DocumentEntry> Read(Guid tenantId, Guid id, CancellationToken ct, bool intake = false)
     {
-        var entry = await Scope(tenantId, "dms.read", async actor => View(actor, await Get(actor, id, ct)), ct);
+        var entry = await Scope(tenantId, "dms.read", async actor => View(actor, await Get(actor, id, ct, intake)), ct);
         var labels = await targets.Describe(tenantId, entry.Links, false, ct) ?? throw Missing();
         return entry with { Labels = labels };
     }
@@ -93,7 +99,7 @@ public sealed partial class DocumentService(DocumentsDbContext db, ITenantGate g
         {
             var batch = await Scope(tenantId, "dms.read", async actor =>
             {
-                var query = Items(actor).AsNoTracking();
+                var query = Items(actor, intake).AsNoTracking();
                 if (intake)
                     query = query.Where(i => i.Record.OwnerMembershipId == actor.MembershipId && i.Version.State != "ready");
                 else

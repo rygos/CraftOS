@@ -212,6 +212,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         '/api/v1/tenants/{tenantId}/catalog/assemblies/{id}/resolve' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/documents/{id}/content' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/documents/reminders' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/documents/{id}/versions/{versionId}/ocr' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/assets/equipment/{equipmentId}/positions/{positionId}/assign' in spec['paths'],
                         'Activity history and released-case feedback have separate OpenAPI operations')
                 require(crm + 'customers/{customerId}/properties' in spec['paths'] and all(
@@ -327,7 +328,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 for module, expected in (('projects', ['CustomerOrders', 'ProjectDirectory']),
                                          ('communication', ['CustomerMessages']),
                                          ('portal', ['ReleasedCases']),
-                                         ('documents', ['VariantMedia', 'DocumentStorage']),
+                                         ('documents', ['VariantMedia', 'DocumentStorage', 'DocumentVersions']),
                                          ('assets', ['EquipmentComponents'])):
                     names = sql(f'SELECT "MigrationId" FROM {module}.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                     require([m.split('_', 1)[1] for m in names] == expected, module + ' tracks its own schema')
@@ -391,6 +392,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_assemblies(base, accounts, sql, require)
                 from documents_smoke import verify_documents
                 verify_documents(base, accounts, sql, require, web_env['CRAFTOS_CLAMD_SOCKET'])
+                from versions_smoke import verify_versions
+                verify_versions(base, accounts, sql, require, web_env['CRAFTOS_DOCUMENT_PROCESSOR_SOCKET'],
+                                web_env['CRAFTOS_CLAMD_SOCKET'])
                 if recovery:
                     from recovery_smoke import verify_recovery
                     verify_recovery(checkout, artifacts / 'Web', sql, require, sites)
@@ -429,6 +433,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'UPDATE projects.project SET number = number',
                                   'UPDATE documents.document_record SET title = title',
                                   'UPDATE documents.file_version SET digest = digest',
+                                  'UPDATE documents.file_version SET parent_id = parent_id',
+                                  'UPDATE documents.recognized_text SET content = content',
+                                  'DELETE FROM documents.recognized_text',
                                   'UPDATE documents.file_index SET subject = subject',
                                   'UPDATE documents.review_notice SET due_on = due_on',
                                   'DELETE FROM documents.quarantine',
@@ -512,7 +519,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                               'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
                               'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
                               'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
-                              'projects.project', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice',
+                              'projects.project', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice', 'documents.recognized_text',
                               'assets.equipment', 'assets.spare_position', 'assets.component_change'):
                     sql(f'GRANT DELETE ON {table} TO craftos_host_runtime')
                     try:
@@ -638,8 +645,9 @@ def main():
             require(all(path.read_bytes() == value and path.stat().st_mode & 0o777 == 0o600 for path, value in snapshots.items()),
                     'Local bootstrap preserves separate private connection files')
             from document_scanner import scanner
-            with scanner(checkout, env) as scan:
-                verify(checkout, artifacts, env | scan, browser=args.browser, flutter=args.flutter,
+            from document_processor import processor
+            with scanner(checkout, env) as scan, processor() as processing:
+                verify(checkout, artifacts, env | scan | processing, browser=args.browser, flutter=args.flutter,
                        providers=args.providers, recovery=args.recovery)
         finally:
             test_error = sys.exc_info()[1]

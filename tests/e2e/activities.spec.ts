@@ -210,3 +210,56 @@ test('links a scanned document to automatic folders and schedules one review aft
   await click('Meine Wiedervorlagen');
   await expect(page.getByText('Keine fälligen Vorgänge.')).toBeVisible();
 });
+
+test('reads text from each original and returns the first scan after migration', async ({ page }) => {
+  const click = (name: string) => button(page, name).click();
+  const fill = (name: string, value: string) => input(page, name).fill(value);
+  async function scan(text: string) {
+    const data = await page.evaluate(value => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 950;
+      canvas.height = 240;
+      const pen = canvas.getContext('2d')!;
+      pen.fillStyle = 'white';
+      pen.fillRect(0, 0, canvas.width, canvas.height);
+      pen.fillStyle = 'black';
+      pen.font = 'bold 84px sans-serif';
+      pen.fillText(value, 45, 145);
+      return canvas.toDataURL('image/png').split(',')[1];
+    }, text);
+    return { name: 'Scan.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') };
+  }
+  await connect(page);
+  await start(page, 'Nordbau');
+  await click('Zur Mandantenverwaltung');
+  await click('Dokumentablage');
+  await click('Mappe auswählen');
+  await fill('Kundenname oder Nummer', 'K-10');
+  await click('Kunden suchen');
+  await click('K-10 · Nordbau');
+  await click('Mappe öffnen');
+  await click('Dokument ablegen');
+  await fill('Dokumenttitel', 'Raumplan');
+  const first = await scan('HALLE NORD 472');
+  await input(page, 'Datei auswählen').setInputFiles(first);
+  await click('Hochladen und prüfen');
+  await click('Versionsverlauf');
+  await click('Text erkennen · Version 1');
+  await expect(page.getByText('HALLE NORD 472', { exact: true })).toBeVisible();
+  await click('Neue Version');
+  await fill('Änderungsgrund', 'Neuer Standort');
+  await input(page, 'Neue Datei · PNG').setInputFiles(await scan('HALLE WEST 835'));
+  await click('Neue Version prüfen');
+  await expect(page.getByText('Aktuell · Version 2')).toBeVisible();
+  await expect(page.getByText('HALLE NORD 472', { exact: true })).toHaveCount(0);
+  await click('Versionsverlauf');
+  await click('Text erkennen · Version 2');
+  await expect(page.getByText('HALLE WEST 835', { exact: true })).toBeVisible();
+  await click('Text anzeigen · Version 1');
+  await expect(page.getByText('HALLE NORD 472', { exact: true })).toBeVisible();
+  await expect(page.getByText('HALLE WEST 835', { exact: true })).toHaveCount(0);
+  const event = page.waitForEvent('download');
+  await click('Version 1 herunterladen');
+  expect(readFileSync(await (await event).path())).toEqual(first.buffer);
+  await audit(page);
+});

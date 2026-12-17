@@ -406,7 +406,7 @@
       ]
     },
     "REQ-M28-L1134": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Documents/Infrastructure/DocumentService.cs",
         "src/Modules/Documents/Infrastructure/DocumentModel.cs",
@@ -422,7 +422,7 @@
       ]
     },
     "REQ-M28-L1135": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Host/Web/DocumentTargets.cs",
         "src/Modules/Projects/Infrastructure/ProjectDirectory.cs",
@@ -436,8 +436,41 @@
         }
       ]
     },
-    "REQ-M28-L1147": {
+    "REQ-M28-L1136": {
       "status": "TESTING",
+      "implementations": [
+        "src/Modules/Documents/Infrastructure/DocumentVersions.cs",
+        "src/Modules/Documents/Infrastructure/DocumentModel.cs",
+        "src/Modules/Documents/Infrastructure/DocumentUploads.cs",
+        "apps/web/src/DocumentVersions.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-09-ACCEPTANCE.md",
+          "result": "Versionen",
+          "limits": "Getrennte freigegebene Originale mit Vorgängerbindung. Kein unveränderbares Langzeitarchiv."
+        }
+      ]
+    },
+    "REQ-M28-L1138": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Documents/Infrastructure/DocumentVersions.cs",
+        "src/Host/Web/LocalDocumentProcessor.cs",
+        "tools/document_processing/server.py",
+        "tools/document_processing/worker.py",
+        "apps/web/src/DocumentVersions.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-09-ACCEPTANCE.md",
+          "result": "Texterkennung",
+          "limits": "Isolierte lokale Erkennung deutscher und englischer Druckschrift in PNG- und PDF-Dateien."
+        }
+      ]
+    },
+    "REQ-M28-L1147": {
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Documents/Infrastructure/DocumentReview.cs",
         "apps/web/src/DocumentView.tsx"
@@ -451,7 +484,7 @@
       ]
     },
     "REQ-M28-L1148": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Documents/Infrastructure/DocumentReview.cs",
         "apps/web/src/DocumentPanel.tsx",
@@ -465,8 +498,24 @@
         }
       ]
     },
-    "REQ-M28-L1151": {
+    "REQ-M28-L1150": {
       "status": "TESTING",
+      "implementations": [
+        "src/Modules/Documents/Infrastructure/DocumentVersions.cs",
+        "src/Modules/Documents/Infrastructure/DocumentUploads.cs",
+        "tools/document_processing/worker.py",
+        "apps/web/src/DocumentVersions.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-09-ACCEPTANCE.md",
+          "result": "Office",
+          "limits": "Lokale ODT-Arbeitskopie mit geprüfter Rückgabe und Konfliktschutz. Keine externe Office-Freigabe."
+        }
+      ]
+    },
+    "REQ-M28-L1151": {
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Documents/Infrastructure/DocumentService.cs",
         "apps/web/src/DocumentFolders.tsx",
@@ -481,7 +530,7 @@
       ]
     },
     "REQ-M28-L1156": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Host/Web/ClamScanner.cs",
         "src/Modules/Documents/Infrastructure/ClamDefinitions.cs",

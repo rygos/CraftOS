@@ -46,8 +46,8 @@ export function DocumentPanel(props: CatalogControls & { first: DocumentPage; me
   function show(entry: DocumentEntry) {
     setRow(entry); setMode('detail');
   }
-  function select(id: string) {
-    void run(async () => show(await api<DocumentEntry>(path + '/' + id)), 'Dokument geöffnet.');
+  function select(id: string, blocked = false) {
+    void run(async () => show(await api<DocumentEntry>(path + '/' + id + (blocked ? '?intake=true' : ''))), 'Dokument geöffnet.');
   }
   function cancel() {
     clear(); setMode('list');
@@ -68,7 +68,7 @@ export function DocumentPanel(props: CatalogControls & { first: DocumentPage; me
     {mode === 'detail' && row && <>
       {folder && <div className="org-actions"><button className="craft-link" disabled={busy}
         onClick={() => list(folder, filter)}>Zur Mappe</button></div>}
-      <DocumentView {...props} key={row.id} members={members} row={row} open={target => list(target)} saved={show} />
+      <DocumentView {...props} key={row.id + row.file.id + row.file.state + row.revision} members={members} row={row} open={target => list(target)} saved={show} />
     </>}
     {mode === 'inbox' && messages && <Panel titleId="document-inbox" title="Meine Wiedervorlagen">
       {!messages.items.length && <p>Keine fälligen Vorgänge.</p>}
@@ -91,7 +91,7 @@ export function DocumentPanel(props: CatalogControls & { first: DocumentPage; me
       </>}
       {page.items.length ? <ul>{page.items.map(entry => <li key={entry.id} className="tenant-row">
         <div className="org-unit">
-          <button className="craft-link" disabled={busy} onClick={() => select(entry.id)}>{entry.title}</button>
+          <button className="craft-link" disabled={busy} onClick={() => select(entry.id, intake)}>{entry.title}</button>
           <small>{entry.labels.customer} · {entry.file.fileName}</small>
         </div>
         <span className="crm-muted">{intake ? states[entry.file.state]
