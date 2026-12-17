@@ -3,6 +3,10 @@
   <Folder Name="/src/Api/">
     <Project Path="src/Api/CraftOS.Api.csproj" />
   </Folder>
+  <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/Contracts/CraftOS.Context.csproj" />
+    <Project Path="src/BuildingBlocks/Persistence/CraftOS.Postgres.csproj" />
+  </Folder>
   <Folder Name="/src/Host/" />
   <Folder Name="/src/Host/Migrator/">
     <Project Path="src/Host/Migrator/CraftOS.Host.Migrator.csproj" />
@@ -20,6 +24,18 @@
   <Folder Name="/src/Modules/CRM/">
     <Project Path="src/Modules/CRM/Contracts/CraftOS.CRM.Contracts.csproj" />
     <Project Path="src/Modules/CRM/Infrastructure/CraftOS.CRM.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Catalog/">
+    <Project Path="src/Modules/Catalog/Contracts/CraftOS.Catalog.Contracts.csproj" />
+    <Project Path="src/Modules/Catalog/Infrastructure/CraftOS.Catalog.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Documents/">
+    <Project Path="src/Modules/Documents/Contracts/CraftOS.Documents.Contracts.csproj" />
+    <Project Path="src/Modules/Documents/Infrastructure/CraftOS.Documents.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/AssetManagement/">
+    <Project Path="src/Modules/AssetManagement/Contracts/CraftOS.AssetManagement.Contracts.csproj" />
+    <Project Path="src/Modules/AssetManagement/Infrastructure/CraftOS.AssetManagement.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Projects/">
     <Project Path="src/Modules/Projects/Contracts/CraftOS.Projects.Contracts.csproj" />

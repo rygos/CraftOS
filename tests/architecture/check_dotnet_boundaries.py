@@ -21,6 +21,14 @@ IDENTITY_CONTRACTS = "src/Modules/Identity/Contracts/CraftOS.Identity.Contracts.
 IDENTITY = "src/Modules/Identity/Infrastructure/CraftOS.Identity.csproj"
 CRM_CONTRACTS = "src/Modules/CRM/Contracts/CraftOS.CRM.Contracts.csproj"
 CRM = "src/Modules/CRM/Infrastructure/CraftOS.CRM.csproj"
+CONTEXT = "src/BuildingBlocks/Contracts/CraftOS.Context.csproj"
+POSTGRES = "src/BuildingBlocks/Persistence/CraftOS.Postgres.csproj"
+CATALOG_CONTRACTS = "src/Modules/Catalog/Contracts/CraftOS.Catalog.Contracts.csproj"
+CATALOG = "src/Modules/Catalog/Infrastructure/CraftOS.Catalog.csproj"
+DOCUMENTS_CONTRACTS = "src/Modules/Documents/Contracts/CraftOS.Documents.Contracts.csproj"
+DOCUMENTS = "src/Modules/Documents/Infrastructure/CraftOS.Documents.csproj"
+ASSETS_CONTRACTS = "src/Modules/AssetManagement/Contracts/CraftOS.AssetManagement.Contracts.csproj"
+ASSETS = "src/Modules/AssetManagement/Infrastructure/CraftOS.AssetManagement.csproj"
 PROJECTS_CONTRACTS = "src/Modules/Projects/Contracts/CraftOS.Projects.Contracts.csproj"
 PROJECTS = "src/Modules/Projects/Infrastructure/CraftOS.Projects.csproj"
 COMMUNICATION_CONTRACTS = "src/Modules/Communication/Contracts/CraftOS.Communication.Contracts.csproj"
@@ -34,13 +42,17 @@ LICENSING = "src/Modules/Licensing/Domain/CraftOS.Licensing.csproj"
 
 # A new production project needs an explicit policy, not just a solution entry.
 PROJECT_EDGES = {
-    API: {CONTRACTS, IDENTITY_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS},
+    API: {CONTRACTS, IDENTITY_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS},
     CONTRACTS: set(),
     TENANCY: {CONTRACTS},
     IDENTITY_CONTRACTS: set(),
     IDENTITY: {IDENTITY_CONTRACTS},
     CRM_CONTRACTS: set(),
     CRM: {CRM_CONTRACTS},
+    CONTEXT: set(), POSTGRES: {CONTEXT},
+    CATALOG: {CATALOG_CONTRACTS, CONTEXT, POSTGRES}, CATALOG_CONTRACTS: set(),
+    DOCUMENTS: {DOCUMENTS_CONTRACTS, CONTEXT, POSTGRES}, DOCUMENTS_CONTRACTS: set(),
+    ASSETS: {ASSETS_CONTRACTS, CONTEXT, POSTGRES, CRM_CONTRACTS}, ASSETS_CONTRACTS: set(),
     PROJECTS: {PROJECTS_CONTRACTS, CRM_CONTRACTS}, PROJECTS_CONTRACTS: set(),
     COMMUNICATION: {COMMUNICATION_CONTRACTS, CRM_CONTRACTS}, COMMUNICATION_CONTRACTS: set(),
     PORTAL: {PORTAL_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS}, PORTAL_CONTRACTS: set(),
@@ -49,8 +61,8 @@ PROJECT_EDGES = {
     AUTOMATION: set(),
     LICENSING: set(),
     PERSISTENCE: set(),
-    MIGRATOR: {PERSISTENCE, TENANCY, IDENTITY, CRM, PROJECTS, COMMUNICATION, PORTAL},
-    WEB: {API, PERSISTENCE, CONTRACTS, TENANCY, IDENTITY_CONTRACTS, IDENTITY, AUTOMATION, LICENSING, CRM, CRM_CONTRACTS, SALES, FIELD_SERVICE, PROJECTS, COMMUNICATION, PORTAL, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS},
+    MIGRATOR: {PERSISTENCE, TENANCY, IDENTITY, CRM, PROJECTS, COMMUNICATION, PORTAL, CATALOG, DOCUMENTS, ASSETS},
+    WEB: {API, PERSISTENCE, CONTRACTS, TENANCY, IDENTITY_CONTRACTS, IDENTITY, AUTOMATION, LICENSING, CRM, CRM_CONTRACTS, SALES, FIELD_SERVICE, PROJECTS, COMMUNICATION, PORTAL, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CONTEXT, CATALOG, DOCUMENTS, ASSETS, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS},
 }
 ASSEMBLY_NAMES = {project: Path(project).stem for project in PROJECT_EDGES}
 DATABASE_TYPES = {"DbContext", "Migration", "ModelSnapshot"}
@@ -119,11 +131,11 @@ def verify_assemblies(reports):
         craftos = {name.casefold() for name in references if name.casefold().split(".")[0] == "craftos"}
         expected = {ASSEMBLY_NAMES[dependency].casefold() for dependency in PROJECT_EDGES[project]}
         verify_edges(project, craftos, expected, "AssemblyRef")
-        if project in (API, CONTRACTS, IDENTITY_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, AUTOMATION, LICENSING, SALES, FIELD_SERVICE):
+        if project in (API, CONTRACTS, IDENTITY_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CONTEXT, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS, AUTOMATION, LICENSING, SALES, FIELD_SERVICE):
             verify_db_free(project, references, "AssemblyRef")
 
         types = read_names(project, report, "databaseTypes")
-        if project in (PERSISTENCE, TENANCY, IDENTITY, CRM, PROJECTS, COMMUNICATION, PORTAL):
+        if project in (PERSISTENCE, TENANCY, IDENTITY, CRM, PROJECTS, COMMUNICATION, PORTAL, CATALOG, DOCUMENTS, ASSETS):
             verify_edges(project, types, DATABASE_TYPES, "EF database types")
         elif types:
             raise BoundaryError(f"{project}: must not own EF database types: {', '.join(sorted(types))}")
@@ -197,7 +209,7 @@ def parse_evaluation(root, project, evaluation):
         path = path.resolve()
         references.add(path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path))
     packages = evaluated_items(items, project, "PackageReference", "Identity")
-    if project in (API, CONTRACTS, IDENTITY_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, AUTOMATION, LICENSING, SALES, FIELD_SERVICE):
+    if project in (API, CONTRACTS, IDENTITY_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CONTEXT, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS, AUTOMATION, LICENSING, SALES, FIELD_SERVICE):
         verify_db_free(project, packages, "PackageReference")
 
     value = properties.get("TargetPath")
@@ -238,7 +250,7 @@ def check(root, configuration):
 
     edges = sum(map(len, graph.values()))  # The verified internal AssemblyRef graph matches these edges.
     print(f".NET architecture OK ({configuration}): {len(graph)} projects, {edges} ProjectReference / AssemblyRef edges.")
-    print("EF ownership: Host.Persistence, Tenancy, Identity, CRM, Projects, Communication and CustomerPortal (DbContext, Migration, ModelSnapshot); schema migration: Migrator only.")
+    print("EF ownership: Host.Persistence, Tenancy, Identity, CRM, Projects, Communication, CustomerPortal, Catalog, Documents and AssetManagement (DbContext, Migration, ModelSnapshot); schema migration: Migrator only.")
 
 
 def main():

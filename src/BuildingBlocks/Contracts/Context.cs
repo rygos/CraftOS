@@ -1,0 +1,27 @@
+namespace CraftOS.Context;
+
+public enum Failure { Invalid, Forbidden, NotFound, Conflict }
+
+public sealed class ModuleException(Failure failure) : Exception
+{
+    public Failure Failure { get; } = failure;
+    public static ModuleException Invalid() => new(Failure.Invalid);
+    public static ModuleException Forbidden() => new(Failure.Forbidden);
+    public static ModuleException Missing() => new(Failure.NotFound);
+    public static ModuleException Conflict() => new(Failure.Conflict);
+}
+
+public sealed class ModuleActor(Guid tenantId, Guid userId, Guid membershipId, bool owner, IReadOnlySet<string> permissions)
+{
+    public Guid TenantId { get; } = tenantId;
+    public Guid UserId { get; } = userId;
+    public Guid MembershipId { get; } = membershipId;
+    public bool Owner => owner;
+    public bool Can(string permission) => owner || permissions.Contains(permission);
+}
+
+// The host keeps the verified membership stable for the duration of the callback.
+public interface ITenantGate
+{
+    Task<T> WithActor<T>(Guid tenantId, Func<ModuleActor, Task<T>> action, CancellationToken ct);
+}

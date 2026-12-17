@@ -87,7 +87,7 @@
       ]
     },
     "REQ-M01-L367": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/CRM/Infrastructure/CustomerHistory.cs",
         "src/Modules/Projects/Infrastructure/OrderRegister.cs",
@@ -104,7 +104,7 @@
       ]
     },
     "REQ-M01-L368": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/CRM/Infrastructure/SalesService.cs",
         "src/Modules/CRM/Infrastructure/CustomerTerms.cs",
@@ -119,7 +119,7 @@
       ]
     },
     "REQ-M01-L369": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/CRM/Infrastructure/SalesPipeline.cs",
         "src/Modules/CRM/Infrastructure/SalesRules.cs",
@@ -149,7 +149,7 @@
       ]
     },
     "REQ-M01-L372": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/CRM/Infrastructure/SalesService.cs",
         "apps/web/src/FeedbackPanel.tsx"
@@ -178,8 +178,127 @@
         }
       ]
     },
-    "REQ-M26-L1106": {
+    "REQ-M06-L501": {
       "status": "TESTING",
+      "implementations": [
+        "src/Modules/Catalog/Infrastructure/CatalogService.cs",
+        "src/Api/CatalogEndpoints.cs",
+        "apps/web/src/CatalogPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-05-ACCEPTANCE.md",
+          "result": "Artikelstamm",
+          "limits": "Exakte Datenbankabfragen lokal geprüft. Keine ERP-Lastabnahme."
+        }
+      ]
+    },
+    "REQ-M06-L502": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Catalog/Infrastructure/CatalogService.cs",
+        "src/Modules/Catalog/Infrastructure/CatalogDbContext.cs",
+        "apps/web/src/ProductEditor.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-05-ACCEPTANCE.md",
+          "result": "Nummernkreise",
+          "limits": "Lieferantenkürzel qualifizieren die Fremdnummer. Keine Echtzeitangebote."
+        }
+      ]
+    },
+    "REQ-M06-L505": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Catalog/Infrastructure/Variants.cs",
+        "src/Modules/Documents/Infrastructure/MediaService.cs",
+        "apps/web/src/ArticleMedia.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-05-ACCEPTANCE.md",
+          "result": "Medien",
+          "limits": "Private PNG- und PDF-Dateien bis 512 KiB. Keine Inhaltsfreigabe."
+        }
+      ]
+    },
+    "REQ-M06-L506": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Catalog/Infrastructure/CatalogService.cs",
+        "src/Modules/Catalog/Infrastructure/CatalogRules.cs",
+        "apps/web/src/ProductEditor.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-05-ACCEPTANCE.md",
+          "result": "Merkmale",
+          "limits": "Gruppenmerkmale als Text, Dezimal- oder Wahrheitswert."
+        }
+      ]
+    },
+    "REQ-M06-L508": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Catalog/Infrastructure/Variants.cs",
+        "apps/web/src/CatalogPanel.tsx",
+        "apps/web/src/VariantPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-05-ACCEPTANCE.md",
+          "result": "Kennzeichnung",
+          "limits": "Tastatureingabe per Scanner. Kamera und Geräte separat."
+        }
+      ]
+    },
+    "REQ-M06-L509": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Catalog/Infrastructure/Variants.cs",
+        "apps/web/src/VariantPanel.tsx",
+        "src/Modules/AssetManagement/Infrastructure/AssetService.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-05-ACCEPTANCE.md",
+          "result": "Kennzeichnung",
+          "limits": "Etikettenbindung und Einbau. Ohne Bestandsbuchung."
+        }
+      ]
+    },
+    "REQ-M06-L511": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Catalog/Infrastructure/Variants.cs",
+        "apps/web/src/VariantPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-05-ACCEPTANCE.md",
+          "result": "Ersatz",
+          "limits": "Dauerhafte Freigabe aktiver Ziele. Keine Bestellung."
+        }
+      ]
+    },
+    "REQ-M06-L515": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/AssetManagement/Infrastructure/AssetService.cs",
+        "src/Host/Web/CatalogAssignments.cs",
+        "apps/web/src/EquipmentPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-05-ACCEPTANCE.md",
+          "result": "Ersatzteilposition",
+          "limits": "Einbau an einer eigenen Anlage. Weitere Anlagenprozesse folgen separat."
+        }
+      ]
+    },
+    "REQ-M26-L1106": {
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/CustomerPortal/Infrastructure/CaseService.cs",
         "src/Api/ActivityEndpoints.cs",

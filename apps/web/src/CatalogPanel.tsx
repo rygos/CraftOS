@@ -1,0 +1,159 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Panel } from './design';
+import { ProductEditor } from './ProductEditor';
+import { VariantPanel } from './VariantPanel';
+import { entryName, extended, identify, products, values, variantName,
+  type CatalogControls, type Directory, type Entry, type Page, type Products, type ProductView,
+  type ScanResult, type Variant } from './catalog';
+import './customers.css';
+
+export function CatalogPanel(props: CatalogControls & { first: Products }) {
+  const { api, busy, run, clear } = props;
+  const [page, setPage] = useState(props.first);
+  const [filter, setFilter] = useState('');
+  const [kind, setKind] = useState('term');
+  const [view, setView] = useState<ProductView>();
+  const [editor, setEditor] = useState<Directory | 'edit'>();
+  const [scan, setScan] = useState<ScanResult>();
+  const [variant, setVariant] = useState<Variant>();
+  const heading = useRef<HTMLDivElement>(null);
+  const { rights } = page;
+  const product = view?.product;
+
+  useEffect(() => {
+    const title = heading.current?.querySelector('h2');
+    if (title) { title.tabIndex = -1; title.focus(); }
+  }, [product?.id, editor, variant?.id]);
+
+  function open(next: ProductView, result?: ScanResult) {
+    setEditor(undefined);
+    setView(next);
+    setScan(result);
+    setVariant(result && next.variants.find(v => v.id === result.variant.id));
+    setPage(previous => ({
+      ...previous, items: previous.items.map(row => row.id === next.product.id ? next.product : row)
+    }));
+  }
+
+  function search(term: string, more = false) {
+    void run(async () => {
+      const result = await api<Products>(products + '/search', 'POST', {
+        term: term || undefined, after: more ? page.next : undefined
+      });
+      setPage(more ? { ...result, ...extended(page, result) } : result);
+      setFilter(term);
+      setEditor(undefined);
+      setVariant(undefined);
+      setScan(undefined);
+      setView(undefined);
+    }, 'Artikelliste geladen.');
+  }
+
+  function lookup(event: FormEvent<HTMLFormElement>) {
+    const get = values(event);
+    const number = get('number');
+    if (kind === 'term') { search(number.trim()); return; }
+    void run(async () => {
+      if (kind === 'qr' || kind === 'barcode') {
+        const match = await api<ScanResult>('/catalog/identify', 'POST', { kind, code: number });
+        open(await identify(api, match.variant.number), match);
+      } else {
+        open(await api<ProductView>(products + '/find', 'POST', { kind, partner: get('partner') || undefined, number }));
+      }
+    }, 'Artikel gefunden.');
+  }
+
+  function create() {
+    void run(async () => {
+      const [manufacturers, groups] = await Promise.all([
+        api<Page<Entry>>('/catalog/manufacturers'), api<Page<Entry>>('/catalog/groups')
+      ]);
+      setEditor({ manufacturers, groups });
+    }, 'Stammdaten geladen.');
+  }
+
+  function select(id: string) {
+    void run(async () => open(await api<ProductView>(products + '/' + id)), 'Artikel geladen.');
+  }
+
+  return <div className="crm-stack" ref={heading}>
+    {editor ? <ProductEditor {...props} first={editor === 'edit' ? undefined : editor} view={view}
+      saved={next => open(next)} cancel={() => { clear(); setEditor(undefined); }} /> :
+      view && product ? <>
+        <div className="org-actions">
+          <button className="craft-link" disabled={busy} onClick={() => search(filter)}>Zur Artikelliste</button>
+          {variant && <button className="craft-link" disabled={busy} onClick={() => {
+            clear(); setVariant(undefined); setScan(undefined);
+          }}>Zum Artikel</button>}
+        </div>
+        {variant ? <VariantPanel {...props} key={variant.id} view={view} product={product} variant={variant}
+          rights={rights} scan={scan} updated={next => {
+            setView(next);
+            setVariant(next.variants.find(v => v.id === variant.id));
+          }} /> : <>
+          <Panel titleId="article-view" title={product.name}>
+            <dl className="crm-facts">
+              <div><dt>Interne Artikelnummer</dt><dd>{product.number}</dd></div>
+              <div><dt>Hersteller</dt><dd>{entryName(view.manufacturer)}</dd></div>
+              <div><dt>Herstellerartikelnummer</dt><dd>{view.makerNumber}</dd></div>
+              <div><dt>Gruppe</dt><dd>{entryName(view.group)}</dd></div>
+              {view.suppliers.map(s => <div key={s.supplier}><dt>Lieferant {s.supplier}</dt><dd>{s.number}</dd></div>)}
+              {view.features.map(({ definition: f, value }) => <div key={f.id}>
+                <dt>{f.name}</dt><dd>{value == null ? 'Keine Angabe' : f.kind === 'boolean'
+                  ? (value === 'true' ? 'Ja' : 'Nein') : f.kind === 'decimal' ? value.replace('.', ',') : value}</dd>
+              </div>)}
+            </dl>
+            <div className="org-actions">
+              {rights.edit && <button className="craft-action" disabled={busy} onClick={() => {
+                clear(); setEditor('edit');
+              }}>Artikel bearbeiten</button>}
+              <button className="craft-link" disabled={busy} onClick={() => select(product.id)}>Aktualisieren</button>
+              <span className="crm-muted">Stand {product.revision}</span>
+            </div>
+          </Panel>
+          <Panel titleId="article-variants" title="Varianten">
+            <ul>{view.variants.map(row => <li className="tenant-row" key={row.id}>
+              <button className="craft-link" disabled={busy} onClick={() => { clear(); setVariant(row); }}>
+                {variantName(row)}</button>
+              <small>{view.links.filter(link => link.sourceId === row.id).length} Freigaben</small>
+            </li>)}</ul>
+            {rights.edit && <form className="crm-lookup" key={product.revision} onSubmit={event => {
+              const get = values(event);
+              void run(async () => open(await api<ProductView>(products + '/' + product.id + '/variants', 'POST', {
+                code: get('code'), name: get('name'), revision: product.revision
+              })), 'Variante gespeichert.');
+            }}>
+              <label>Variantenkürzel<input name="code" maxLength={48} required /></label>
+              <label>Variantenname<input name="name" maxLength={160} required /></label>
+              <button className="craft-action" disabled={busy}>Variante hinzufügen</button>
+            </form>}
+          </Panel>
+        </>}
+      </> : <Panel titleId="article-list" title="Artikel finden">
+        <form className="crm-lookup" onSubmit={lookup}>
+          <label>Suche über<select value={kind} onChange={e => setKind(e.target.value)}>
+            <option value="term">Bezeichnung oder Nummernanfang</option>
+            <option value="internal">Interne Nummer</option><option value="manufacturer">Herstellerartikelnummer</option>
+            <option value="supplier">Lieferantenartikelnummer</option><option value="barcode">Barcode</option>
+            <option value="qr">QR-Code</option>
+          </select></label>
+          {(kind === 'manufacturer' || kind === 'supplier') && <label>{kind === 'manufacturer' ? 'Herstellerkürzel' : 'Lieferantenkürzel'}
+            <input maxLength={48} name="partner" required /></label>}
+          <label>{kind === 'term' ? 'Suchbegriff' : kind === 'qr' || kind === 'barcode' ? 'Code scannen' : 'Artikelnummer'}
+            <input key={kind} name="number" defaultValue={kind === 'term' ? filter : ''} required={kind !== 'term'}
+              autoComplete="off" maxLength={200} /></label>
+          <button className="craft-action" disabled={busy}>Artikel suchen</button>
+        </form>
+        <div className="org-actions">
+          {rights.edit && <button className="craft-action primary" disabled={busy} onClick={create}>Artikel anlegen</button>}
+          <span className="crm-muted">{page.items.length} Artikel angezeigt{page.next ? ' · Weitere verfügbar' : ''}</span>
+        </div>
+        {page.items.length ? <ul>{page.items.map(row => <li key={row.id} className="crm-result">
+          <span className="crm-number">{row.number}</span>
+          <button className="craft-link" disabled={busy} onClick={() => select(row.id)}>{row.name}</button>
+          <span className="crm-muted">Stand {row.revision}</span>
+        </li>)}</ul> : <p>Keine passenden Artikel vorhanden.</p>}
+        {page.next && <button className="craft-action" disabled={busy} onClick={() => search(filter, true)}>Weitere Artikel</button>}
+      </Panel>}
+  </div>;
+}

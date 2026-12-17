@@ -23,6 +23,14 @@ IDENTITY_CONTRACTS = "src/Modules/Identity/Contracts/CraftOS.Identity.Contracts.
 IDENTITY = "src/Modules/Identity/Infrastructure/CraftOS.Identity.csproj"
 CRM_CONTRACTS = "src/Modules/CRM/Contracts/CraftOS.CRM.Contracts.csproj"
 CRM = "src/Modules/CRM/Infrastructure/CraftOS.CRM.csproj"
+CONTEXT = "src/BuildingBlocks/Contracts/CraftOS.Context.csproj"
+POSTGRES = "src/BuildingBlocks/Persistence/CraftOS.Postgres.csproj"
+CATALOG_CONTRACTS = "src/Modules/Catalog/Contracts/CraftOS.Catalog.Contracts.csproj"
+CATALOG = "src/Modules/Catalog/Infrastructure/CraftOS.Catalog.csproj"
+DOCUMENTS_CONTRACTS = "src/Modules/Documents/Contracts/CraftOS.Documents.Contracts.csproj"
+DOCUMENTS = "src/Modules/Documents/Infrastructure/CraftOS.Documents.csproj"
+ASSETS_CONTRACTS = "src/Modules/AssetManagement/Contracts/CraftOS.AssetManagement.Contracts.csproj"
+ASSETS = "src/Modules/AssetManagement/Infrastructure/CraftOS.AssetManagement.csproj"
 PROJECTS_CONTRACTS = "src/Modules/Projects/Contracts/CraftOS.Projects.Contracts.csproj"
 PROJECTS = "src/Modules/Projects/Infrastructure/CraftOS.Projects.csproj"
 COMMUNICATION_CONTRACTS = "src/Modules/Communication/Contracts/CraftOS.Communication.Contracts.csproj"
@@ -37,15 +45,19 @@ LICENSING = "src/Modules/Licensing/Domain/CraftOS.Licensing.csproj"
 
 class ProjectGraphTests(unittest.TestCase):
     def setUp(self):
-        self.graph = {API: {CONTRACTS, IDENTITY_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS}, PERSISTENCE: set(),
-                      WEB: {API, PERSISTENCE, TENANCY, CONTRACTS, IDENTITY, IDENTITY_CONTRACTS, AUTOMATION, LICENSING, CRM, CRM_CONTRACTS, SALES, FIELD_SERVICE, PROJECTS, COMMUNICATION, PORTAL, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS},
+        self.graph = {API: {CONTRACTS, IDENTITY_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS}, PERSISTENCE: set(),
+                      WEB: {API, PERSISTENCE, TENANCY, CONTRACTS, IDENTITY, IDENTITY_CONTRACTS, AUTOMATION, LICENSING, CRM, CRM_CONTRACTS, SALES, FIELD_SERVICE, PROJECTS, COMMUNICATION, PORTAL, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CONTEXT, CATALOG, DOCUMENTS, ASSETS, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS},
                       CRM: {CRM_CONTRACTS}, CRM_CONTRACTS: set(),
+                      CONTEXT: set(), POSTGRES: {CONTEXT},
+                      CATALOG: {CATALOG_CONTRACTS, CONTEXT, POSTGRES}, CATALOG_CONTRACTS: set(),
+                      DOCUMENTS: {DOCUMENTS_CONTRACTS, CONTEXT, POSTGRES}, DOCUMENTS_CONTRACTS: set(),
+                      ASSETS: {ASSETS_CONTRACTS, CONTEXT, POSTGRES, CRM_CONTRACTS}, ASSETS_CONTRACTS: set(),
                       PROJECTS: {PROJECTS_CONTRACTS, CRM_CONTRACTS}, PROJECTS_CONTRACTS: set(),
                       COMMUNICATION: {COMMUNICATION_CONTRACTS, CRM_CONTRACTS}, COMMUNICATION_CONTRACTS: set(),
                       PORTAL: {PORTAL_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS}, PORTAL_CONTRACTS: set(),
                       SALES: {CRM_CONTRACTS}, FIELD_SERVICE: {CRM_CONTRACTS},
                       AUTOMATION: set(), LICENSING: set(),
-                      MIGRATOR: {PERSISTENCE, TENANCY, IDENTITY, CRM, PROJECTS, COMMUNICATION, PORTAL}, TENANCY: {CONTRACTS}, CONTRACTS: set(),
+                      MIGRATOR: {PERSISTENCE, TENANCY, IDENTITY, CRM, PROJECTS, COMMUNICATION, PORTAL, CATALOG, DOCUMENTS, ASSETS}, TENANCY: {CONTRACTS}, CONTRACTS: set(),
                       IDENTITY: {IDENTITY_CONTRACTS}, IDENTITY_CONTRACTS: set()}
 
     def test_property_consumers_require_public_crm_contracts(self):
@@ -54,6 +66,14 @@ class ProjectGraphTests(unittest.TestCase):
             with self.assertRaisesRegex(BoundaryError, r"forbidden ProjectReference.*CRM"):
                 verify_project_graph(self.graph)
             self.graph[consumer].remove(CRM)
+
+    def test_catalog_sources_and_shared_context_cannot_reference_sibling_storage(self):
+        for consumer, owner in ((CATALOG, DOCUMENTS), (CATALOG, ASSETS), (ASSETS, CATALOG), (POSTGRES, CRM)):
+            with self.subTest(consumer=consumer):
+                self.graph[consumer].add(owner)
+                with self.assertRaisesRegex(BoundaryError, r"forbidden ProjectReference"):
+                    verify_project_graph(self.graph)
+                self.graph[consumer].remove(owner)
 
     def test_activity_sources_only_use_contracts(self):
         for consumer, owner in ((PORTAL, PROJECTS), (PROJECTS, CRM), (COMMUNICATION, CRM)):
@@ -113,8 +133,20 @@ class AssemblyMetadataTests(unittest.TestCase):
     def setUp(self):
         self.reports = {
             API: self.report("CraftOS.Api", ["System.Runtime", "CraftOS.Tenancy.Contracts", "CraftOS.Identity.Contracts", "CraftOS.CRM.Contracts",
-                "CraftOS.Projects.Contracts", "CraftOS.Communication.Contracts", "CraftOS.CustomerPortal.Contracts"]),
+                "CraftOS.Projects.Contracts", "CraftOS.Communication.Contracts", "CraftOS.CustomerPortal.Contracts",
+                "CraftOS.Catalog.Contracts", "CraftOS.Documents.Contracts", "CraftOS.AssetManagement.Contracts"]),
             CRM_CONTRACTS: self.report("CraftOS.CRM.Contracts"),
+            CONTEXT: self.report("CraftOS.Context"),
+            POSTGRES: self.report("CraftOS.Postgres", ["CraftOS.Context", "Microsoft.EntityFrameworkCore"]),
+            CATALOG_CONTRACTS: self.report("CraftOS.Catalog.Contracts"),
+            CATALOG: self.report("CraftOS.Catalog", ["CraftOS.Catalog.Contracts", "CraftOS.Context", "CraftOS.Postgres",
+                                    "Microsoft.EntityFrameworkCore"], ["DbContext", "Migration", "ModelSnapshot"]),
+            DOCUMENTS_CONTRACTS: self.report("CraftOS.Documents.Contracts"),
+            DOCUMENTS: self.report("CraftOS.Documents", ["CraftOS.Documents.Contracts", "CraftOS.Context", "CraftOS.Postgres",
+                                    "Microsoft.EntityFrameworkCore"], ["DbContext", "Migration", "ModelSnapshot"]),
+            ASSETS_CONTRACTS: self.report("CraftOS.AssetManagement.Contracts"),
+            ASSETS: self.report("CraftOS.AssetManagement", ["CraftOS.AssetManagement.Contracts", "CraftOS.Context", "CraftOS.Postgres", "CraftOS.CRM.Contracts",
+                                    "Microsoft.EntityFrameworkCore"], ["DbContext", "Migration", "ModelSnapshot"]),
             PROJECTS_CONTRACTS: self.report("CraftOS.Projects.Contracts"),
             PROJECTS: self.report("CraftOS.Projects", ["CraftOS.Projects.Contracts", "CraftOS.CRM.Contracts",
                                     "Microsoft.EntityFrameworkCore"], ["DbContext", "Migration", "ModelSnapshot"]),
@@ -144,9 +176,13 @@ class AssemblyMetadataTests(unittest.TestCase):
                                              "CraftOS.CRM.Contracts", "CraftOS.CRM", "CraftOS.Sales", "CraftOS.FieldService",
                                              "CraftOS.Projects", "CraftOS.Projects.Contracts",
                                              "CraftOS.Communication", "CraftOS.Communication.Contracts",
-                                             "CraftOS.CustomerPortal", "CraftOS.CustomerPortal.Contracts"]),
+                                             "CraftOS.CustomerPortal", "CraftOS.CustomerPortal.Contracts", "CraftOS.Context",
+                                             "CraftOS.Catalog", "CraftOS.Catalog.Contracts",
+                                             "CraftOS.Documents", "CraftOS.Documents.Contracts",
+                                             "CraftOS.AssetManagement", "CraftOS.AssetManagement.Contracts"]),
             MIGRATOR: self.report("CraftOS.Host.Migrator", ["CraftOS.Host.Persistence", "CraftOS.Tenancy", "CraftOS.Identity", "CraftOS.CRM",
-                                             "CraftOS.Projects", "CraftOS.Communication", "CraftOS.CustomerPortal"],
+                                             "CraftOS.Projects", "CraftOS.Communication", "CraftOS.CustomerPortal",
+                                             "CraftOS.Catalog", "CraftOS.Documents", "CraftOS.AssetManagement"],
                                   operations=["MigrateAsync"]),
         }
 

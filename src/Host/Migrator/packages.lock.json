@@ -514,6 +514,33 @@
           "System.Security.Cryptography.Xml": "10.0.0"
         }
       },
+      "craftos.assetmanagement": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.AssetManagement.Contracts": "[1.0.0, )",
+          "CraftOS.CRM.Contracts": "[1.0.0, )",
+          "CraftOS.Context": "[1.0.0, )",
+          "CraftOS.Postgres": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
+        }
+      },
+      "craftos.assetmanagement.contracts": {
+        "type": "Project"
+      },
+      "craftos.catalog": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.Catalog.Contracts": "[1.0.0, )",
+          "CraftOS.Context": "[1.0.0, )",
+          "CraftOS.Postgres": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
+        }
+      },
+      "craftos.catalog.contracts": {
+        "type": "Project"
+      },
       "craftos.communication": {
         "type": "Project",
         "dependencies": {
@@ -524,6 +551,9 @@
         }
       },
       "craftos.communication.contracts": {
+        "type": "Project"
+      },
+      "craftos.context": {
         "type": "Project"
       },
       "craftos.crm": {
@@ -550,6 +580,19 @@
       "craftos.customerportal.contracts": {
         "type": "Project"
       },
+      "craftos.documents": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.Context": "[1.0.0, )",
+          "CraftOS.Documents.Contracts": "[1.0.0, )",
+          "CraftOS.Postgres": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
+        }
+      },
+      "craftos.documents.contracts": {
+        "type": "Project"
+      },
       "craftos.host.persistence": {
         "type": "Project",
         "dependencies": {
@@ -573,6 +616,14 @@
       },
       "craftos.identity.contracts": {
         "type": "Project"
+      },
+      "craftos.postgres": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.Context": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
+        }
       },
       "craftos.projects": {
         "type": "Project",
