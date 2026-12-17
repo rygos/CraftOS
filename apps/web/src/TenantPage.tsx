@@ -18,7 +18,6 @@ import { DocumentPanel } from './DocumentPanel';
 import { TemplatePanel } from './TemplatePanel';
 import { SearchPanel } from './SearchPanel';
 import { TransferPanel } from './TransferPanel';
-import { CalculationPanel } from './CalculationPanel';
 import type { CostWorkspace } from './calculations';
 import type { CompanyMatches } from './templates';
 import type { DocumentPage } from './documents';
@@ -70,7 +69,8 @@ export function TenantPage() {
   const [templateCompanies, setTemplateCompanies] = useState<CompanyMatches>();
   const [searching, setSearching] = useState(false);
   const [transferring, setTransferring] = useState(false);
-  const [costs, setCosts] = useState<CostWorkspace>();
+  const [costs, setCosts] = useState<{ Panel: typeof import('./CalculationPanel').CalculationPanel; initial: CostWorkspace }>();
+  const [quotes, setQuotes] = useState<{ Panel: typeof import('./QuotePanel').QuotePanel; first: CompanyMatches }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -87,6 +87,7 @@ export function TenantPage() {
     setSearching(false);
     setTransferring(false);
     setCosts(undefined);
+    setQuotes(undefined);
     setWizard(undefined);
     setOrganization(undefined);
     setSetup(undefined);
@@ -166,6 +167,12 @@ export function TenantPage() {
         setError(reason === 403
           ? 'Identität oder Bestätigung ungültig. Prüfen Sie Ihr lokales Passwort und bei aktiver App einen neuen Code.'
           : 'Daten oder Umfang haben sich geändert. Fordern Sie eine neue Auskunft an.');
+        return;
+      } else if (quotes && reason !== 403 && reason !== 404) {
+        setError(reason === 400 ? (invalid ?? 'Bitte die Angaben prüfen.') : reason === 409
+          ? 'Stand, Währung oder Übersetzung prüfen. Die Ausgabe benötigt eine vollständige Fassung.'
+          : reason === 413 ? 'Dieser Entwurf ist zu umfangreich.'
+          : 'Angebot konnte nicht verarbeitet werden. Versuchen Sie es erneut.');
         return;
       } else if (costs && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte die Eingaben prüfen.') : reason === 409
@@ -311,7 +318,7 @@ export function TenantPage() {
       refresh(tenant?.id);
     }} />;
 
-  if (account && tenant && (customers || catalog || documents || templateCompanies || searching || transferring || costs)) return <>
+  if (account && tenant && (customers || catalog || documents || templateCompanies || searching || transferring || costs || quotes)) return <>
     <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
     <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><span>{tenant.name}</span>
       <button className="craft-link" disabled={busy} onClick={logout}>Abmelden</button></div></header>
@@ -319,9 +326,13 @@ export function TenantPage() {
       <div className="tenant-row">
         <button className="craft-link" disabled={busy} onClick={() => refresh(tenant.id)}>Zur Mandantenverwaltung</button>
       </div>
-      <header className="craft-intro"><h1>{costs ? 'Kalkulation' : transferring ? 'Datenaustausch' : searching ? 'Globale Suche' : templateCompanies ? 'Dokumentvorlagen' : documents ? 'Dokumentablage' : catalog ? 'Artikelstamm' : 'Kundenstamm'}</h1><p>{tenant.name}</p></header>
+      <header className="craft-intro"><h1>{quotes ? 'Angebote' : costs ? 'Kalkulation' : transferring ? 'Datenaustausch' : searching ? 'Globale Suche' : templateCompanies ? 'Dokumentvorlagen' : documents ? 'Dokumentablage' : catalog ? 'Artikelstamm' : 'Kundenstamm'}</h1><p>{tenant.name}</p></header>
       <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
-      {costs && <CalculationPanel key={tenant.id} initial={costs} run={perform} busy={busy}
+      {quotes && <quotes.Panel key={tenant.id} first={quotes.first} run={perform} busy={busy}
+        file={async path => (await requestData('/tenants/' + tenant.id + path, 'GET')).blob()}
+        clear={() => { setError(''); setNotice(''); }}
+        api={(path, method, data) => api('/' + tenant.id + path, method, data)} />}
+      {costs && <costs.Panel key={tenant.id} initial={costs.initial} run={perform} busy={busy}
         file={async path => (await requestData('/tenants/' + tenant.id + path, 'GET')).blob()}
         clear={() => { setError(''); setNotice(''); }}
         api={(path, method, data) => api('/' + tenant.id + path, method, data)} />}
@@ -515,8 +526,18 @@ export function TenantPage() {
           <button className="craft-action" disabled={busy} onClick={() => {
             setError(''); setNotice(''); setSearching(true);
           }}>Globale Suche</button>
-          <button className="craft-action" disabled={busy} onClick={() => void perform(async () =>
-            setCosts(await api<CostWorkspace>('/' + tenant.id + '/sales/cost-policy')), 'Kalkulation geladen.')}>Kalkulation</button>
+          <button className="craft-action" disabled={busy} onClick={() => void perform(async () => {
+            const [{ CalculationPanel }, initial] = await Promise.all([
+              import('./CalculationPanel'), api<CostWorkspace>('/' + tenant.id + '/sales/cost-policy'),
+            ]);
+            setCosts({ Panel: CalculationPanel, initial });
+          }, 'Kalkulation geladen.')}>Kalkulation</button>
+          <button className="craft-action" disabled={busy} onClick={() => void perform(async () => {
+            const [{ QuotePanel }, first] = await Promise.all([
+              import('./QuotePanel'), api<CompanyMatches>('/' + tenant.id + '/organization/search', 'POST', { query: '' }),
+            ]);
+            setQuotes({ Panel: QuotePanel, first });
+          }, 'Gesellschaften geladen.')}>Angebote</button>
           {tenant.canManage && <button className="craft-action" disabled={busy} onClick={() => {
             setError(''); setNotice(''); setTransferring(true);
           }}>Datenaustausch</button>}

@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CraftOS.Documents;
 
 internal sealed record FormEdition(Guid TenantId, Guid CompanyId, Guid Id, long Edition, string Name, Guid LetterheadId,
-    string Brand, string Color, string Body, Guid ActorId, DateTime PublishedAt);
+    string Brand, string Color, string Body, string? Logo, Guid ActorId, DateTime PublishedAt);
 internal sealed record FormField(Guid TenantId, Guid CompanyId, string Code, long Edition, string Label,
     string Value, string Access, Guid ActorId, DateTime PublishedAt);
 
@@ -18,6 +18,7 @@ internal static class TemplateModel
                 checks.HasCheckConstraint("ck_form_edition_number", "edition >= 1");
                 checks.HasCheckConstraint("ck_form_edition_name", "length(btrim(name)) > 0 AND length(btrim(brand)) > 0");
                 checks.HasCheckConstraint("ck_form_edition_body", "length(btrim(body)) > 0");
+                checks.HasCheckConstraint("ck_form_edition_logo", "logo IS NULL OR length(logo) = 92160");
                 checks.HasCheckConstraint("ck_form_edition_color", "color IN ('teal','blue','brick','graphite')");
             });
             t.HasKey(r => new { r.TenantId, r.CompanyId, r.Id, r.Edition }).HasName("pk_form_edition");
@@ -27,6 +28,7 @@ internal static class TemplateModel
             t.Property(r => r.Edition).HasColumnName("edition");
             t.Property(r => r.Name).HasColumnName("name").HasMaxLength(100);
             t.Property(r => r.LetterheadId).HasColumnName("letterhead_id");
+            t.Property(r => r.Logo).HasColumnName("logo").HasMaxLength(92160);
             t.Property(r => r.Brand).HasColumnName("brand").HasMaxLength(48);
             t.Property(r => r.Color).HasColumnName("color").HasMaxLength(16);
             t.Property(r => r.Body).HasColumnName("body").HasMaxLength(6000);

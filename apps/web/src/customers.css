@@ -24,6 +24,8 @@
 .tenancy .sales-wide { flex-basis: 100%; }
 .sales-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .sales-log .craft-link { justify-self: start; text-align: start; max-inline-size: 100%; overflow-wrap: anywhere; }
+.tenancy label.quote-check { display: flex; flex-direction: row; align-items: center; gap: var(--craft-space-2); }
+.tenancy .quote-check input { inline-size: 1.25rem; block-size: 1.25rem; min-block-size: 1.25rem; flex: none; }
 .sales-nav { padding-block: var(--craft-space-2); border-block: 1px solid var(--craft-border); }
 .sales-nav .craft-action { flex: 1 1 auto; }
 @media (max-width: 40rem) {

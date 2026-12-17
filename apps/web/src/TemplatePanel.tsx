@@ -3,6 +3,7 @@ import { Panel } from './design';
 import { extended, values, type CatalogControls } from './catalog';
 import { saveFile } from './files';
 import { today } from './documents';
+import { CompanyPicker } from './CompanyPicker';
 import { FieldEditor, FormEditor } from './TemplateEditor';
 import { colors, fieldAccess, formsPath, type CompanyMatches, type Details, type FieldOption,
   type Forms, type TemplateCompany } from './templates';
@@ -15,18 +16,8 @@ type Selection = { company: TemplateCompany; forms: Forms };
 type Mode = { kind: 'field'; field?: FieldOption } | { kind: 'edit'; detail?: Details } | { kind: 'print'; detail: Details };
 
 export function TemplatePanel({ first, busy, run, api, clear, pdf }: Props) {
-  const [results, setResults] = useState(first);
-  const [query, setQuery] = useState('');
   const [selection, setSelection] = useState<Selection>();
   const [mode, setMode] = useState<Mode>();
-  function search(value: string, more = false) {
-    void run(async () => {
-      const match = await api<CompanyMatches>('/organization/search', 'POST', { query: value,
-        after: more ? results.next : undefined });
-      setQuery(value);
-      setResults(more ? extended(results, match) : match);
-    }, 'Gesellschaften geladen.');
-  }
   function choose(company: TemplateCompany, more = false) {
     void run(async () => {
       const path = formsPath(company);
@@ -36,17 +27,7 @@ export function TemplatePanel({ first, busy, run, api, clear, pdf }: Props) {
       setMode(undefined);
     }, 'Vorlagen geladen.');
   }
-  if (!selection) return <Panel titleId="template-company" title="Gesellschaft wählen">
-    <form className="crm-lookup" onSubmit={event => search(values(event)('name'))}>
-      <label>Name der Gesellschaft<input name="name" maxLength={100} defaultValue={query} /></label>
-      <button className="craft-action" disabled={busy}>Gesellschaft suchen</button>
-    </form>
-    {results.items.length ? <ul>{results.items.map(company => <li className="tenant-row" key={company.id}>
-      <button className="craft-link" disabled={busy} onClick={() => choose(company)}>{company.name}</button>
-    </li>)}</ul> : <p>Keine passende Gesellschaft vorhanden.</p>}
-    {results.next && <button className="craft-action" disabled={busy} onClick={() => search(query, true)}>
-      Weitere Gesellschaften</button>}
-  </Panel>;
+  if (!selection) return <CompanyPicker first={first} api={api} run={run} busy={busy} titleId="template-company" choose={choose} />;
   const { company, forms } = selection;
   const path = formsPath(company);
   function open(id: string, kind: 'edit' | 'print') {

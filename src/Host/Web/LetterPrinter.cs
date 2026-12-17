@@ -99,12 +99,8 @@ internal sealed partial class LetterPrinter : IPdfPrinter
             Configure();
             using var document = new PdfDocument();
             document.Info.Title = page.Subject;
-            var accent = page.Color switch
-            {
-                "teal" => XColor.FromArgb(16, 95, 82), "brick" => XColor.FromArgb(146, 55, 39),
-                "blue" => XColor.FromArgb(28, 72, 131), "graphite" => XColor.FromArgb(58, 65, 72),
-                _ => throw ModuleException.Invalid()
-            };
+            var accent = Accent(page.Color);
+            using var logo = Logo(page.Logo);
             var brand = new XSolidBrush(accent);
             var text = Face(11);
             var small = Face(9);
@@ -119,7 +115,8 @@ internal sealed partial class LetterPrinter : IPdfPrinter
                 sheet.Size = PageSize.A4;
                 using var canvas = XGraphics.FromPdfPage(sheet);
                 canvas.DrawRectangle(brand, Left, 38, Width, 4);
-                var brandEnd = Block(canvas, page.Brand, Face(16, true), brand, Left, 58, 214, 21, 4);
+                if (logo != null) canvas.DrawImage(logo, Left, 50, 100, 40);
+                var brandEnd = Block(canvas, page.Brand, Face(16, true), brand, Left, logo is null ? 58 : 94, 214, 21, 4);
                 var heading = Block(canvas, page.Company, Face(10, true), Ink, 295, 59, 244, 14, 4);
                 var header = page.Header.Split('\n');
                 if (header.Length > 1 && header[0] == page.Company) header = header[1..];

@@ -1,6 +1,6 @@
 # Kalkulation und Kostenvoranschlag
 
-[Mandantenverwaltung](MANDANTEN.md) · [Leistungen](LEISTUNGEN.md) · [Preise](PREISE.md) · [Rechenregel und Schnittstelle](../api/CALCULATIONS-V1.md)
+[Mandantenverwaltung](MANDANTEN.md) · [Leistungen](LEISTUNGEN.md) · [Preise](PREISE.md) · [Rechenregel und Schnittstelle](../api/CALCULATIONS-V1.md) · [Voranschlag ins Angebot übernehmen](ANGEBOTE.md)
 
 ## Sätze einrichten
 

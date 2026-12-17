@@ -2,6 +2,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="CraftOS.Host.Tests" />
     <ProjectReference Include="../../CRM/Contracts/CraftOS.CRM.Contracts.csproj" />
+    <ProjectReference Include="../../Documents/Contracts/CraftOS.Documents.Contracts.csproj" />
     <ProjectReference Include="../Contracts/CraftOS.Sales.Contracts.csproj" />
     <ProjectReference Include="../../Catalog/Contracts/CraftOS.Catalog.Contracts.csproj" />
     <ProjectReference Include="../../../BuildingBlocks/Contracts/CraftOS.Context.csproj" />

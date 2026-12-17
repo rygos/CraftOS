@@ -130,6 +130,9 @@ builder.Services.AddScoped<CraftOS.Sales.QuotationSubject>();
 builder.Services.AddDbContext<SalesDbContext>(options => SalesDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<CraftOS.Sales.CostEngine>();
 builder.Services.AddScoped<ICalculations, CalculationService>();
+builder.Services.AddScoped<CraftOS.Sales.QuoteComposer>();
+builder.Services.AddScoped<IQuotes, QuoteService>();
+builder.Services.AddSingleton<IQuotePrinter, LetterPrinter>();
 builder.Services.AddScoped<CraftOS.FieldService.VisitSite>();
 builder.Services.AddScoped<IReferencePreviews, ReferencePreviews>();
 builder.Services.AddScoped<IAccountRegistry, AccountRegistry>();
@@ -227,6 +230,7 @@ app.MapCustomers();
 app.MapActivities();
 app.MapCatalog();
 app.MapCalculations();
+app.MapQuotes();
 app.MapPricing();
 app.MapAssemblies();
 app.MapDocuments();
@@ -279,6 +283,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND projects.runtime_grants_ok()
                     AND projects.directory_grants_ok()
                     AND sales.calculation_grants_ok()
+                    AND sales.quote_grants_ok()
                     AND communication.runtime_grants_ok()
                     AND portal.runtime_grants_ok()
                     AND crm.address_grants_ok()

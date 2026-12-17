@@ -37,6 +37,9 @@ public static class PermissionNames
     public const string CalculateCosts = "sales.costs.calculate";
     public const string ConfigureCosts = "sales.costs.configure";
     public const string ReadEstimates = "sales.estimates.read";
+    public const string ReadQuotes = "sales.quotes.read";
+    public const string ComposeQuotes = "sales.quotes.compose";
+    public const string PrintQuotes = "sales.quotes.print";
     public const string ReadAssemblies = "catalog.assemblies.read";
     public const string EditAssemblies = "catalog.assemblies.edit";
     public const string EditLabor = "catalog.installation.edit";
@@ -71,6 +74,7 @@ public static class PermissionNames
         or ReadCatalog or EditCatalog or ApproveSubstitute
         or ReadAssemblies or EditAssemblies or EditLabor
         or ReadCosts or CalculateCosts or ConfigureCosts or ReadEstimates
+        or ReadQuotes or ComposeQuotes or PrintQuotes
         or ReadProjects or EditProjects
         or ReadDocuments or EditDocuments or ClassifyDocuments or TeamDocuments
         or ReadTemplates or PrintTemplates or ReadRestrictedFields

@@ -11,6 +11,9 @@
       "craftos.crm.contracts": {
         "type": "Project"
       },
+      "craftos.documents.contracts": {
+        "type": "Project"
+      },
       "craftos.sales.contracts": {
         "type": "Project"
       }

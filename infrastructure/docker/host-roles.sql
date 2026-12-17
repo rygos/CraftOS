@@ -263,6 +263,11 @@ BEGIN
             RAISE EXCEPTION 'Existing document storage grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('sales.quote_grants_ok()') IS NOT NULL THEN
+        IF sales.quote_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing quotation grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('sales.calculation_grants_ok()') IS NOT NULL THEN
         IF sales.calculation_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing Sales grants differ from the module contract';

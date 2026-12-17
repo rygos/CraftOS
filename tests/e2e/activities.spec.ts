@@ -415,3 +415,106 @@ test('corrects an incomplete calculation, applies a quantity tier and prints an 
   await button(page, 'Hof mit Montage').click();
   await expect(page.getByText('Gesamt netto 226,00 EUR')).toBeVisible();
 });
+
+test('compares saved quote variants and downloads localized company documents after migration', async ({ page }) => {
+  const click = (name: string) => button(page, name).click();
+  const fill = (name: string, value: string) => input(page, name).fill(value);
+  await connect(page);
+  await fill('Neuer Mandantenname', 'Sanierung Nord');
+  await click('Mandant anlegen');
+  await click('Unternehmensstruktur');
+  await click('Neue Gesellschaft');
+  await fill('Firmenname', 'Werkraum Nord');
+  await fill('Rechtsform', 'GmbH');
+  await fill('Sitz', 'Kiel');
+  await click('Gesellschaft speichern');
+  await click('Unternehmenskonfiguration');
+  await click('Nummernkreise und Rechenbelege aktivieren');
+  await page.getByLabel('Neuer Briefkopf').fill('Werkraum Nord\nAm Markt 8\n24103 Kiel');
+  await click('Briefkopf hinzufügen');
+  await expect(page.getByText('Briefkopf hinzugefügt.')).toBeVisible();
+  await click('Zur Gesellschaft');
+  await click('Zur Mandantenverwaltung');
+  await click('Dokumentvorlagen');
+  await click('Werkraum Nord');
+  const logo = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 120;
+    canvas.height = 70;
+    const brush = canvas.getContext('2d')!;
+    brush.fillStyle = '#134538';
+    brush.fillRect(12, 12, 60, 42);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  for (const [name, text] of [['Inland', 'Guten Tag'], ['International', 'Good morning']]) {
+    await click('Vorlage erstellen');
+    await fill('Vorlagenname', name);
+    await fill('Wortmarke', 'Werkraum');
+    await page.getByRole('combobox', { name: 'Briefkopf', exact: true }).selectOption({ index: 1 });
+    await input(page, 'Firmenlogo als PNG').setInputFiles({
+      name: 'Zeichen.png', mimeType: 'image/png', buffer: Buffer.from(logo, 'base64')
+    });
+    await expect(page.getByRole('img', { name: 'Firmenlogo' })).toBeVisible();
+    await page.getByRole('textbox', { name: 'Brieftext mit Platzhaltern' }).fill(text + '\n{{text}}');
+    await click('Vorlage veröffentlichen');
+    await expect(button(page, 'Brief erstellen · ' + name)).toBeVisible();
+  }
+  await click('Zur Mandantenverwaltung');
+  await click('Kundenstamm');
+  await click('Kunde anlegen');
+  await fill('Kundennummer', 'AK-4');
+  await fill('Kundenname', 'Bauverein Hafen');
+  await page.getByRole('combobox', { name: 'Kundenart', exact: true }).selectOption('business');
+  await click('Kunde speichern');
+  await expect(page.locator('#customer-profile')).toBeVisible();
+  await click('Zur Mandantenverwaltung');
+  await click('Angebote');
+  await click('Werkraum Nord');
+  await click('Angebot erstellen');
+  await page.getByRole('combobox', { name: 'Angebot für', exact: true }).selectOption({ index: 1 });
+  await fill('Angebotsdatum', '2026-03-04');
+  await fill('Gültig bis', '2026-04-04');
+  await page.getByRole('combobox', { name: 'Vorlage auf Deutsch', exact: true }).selectOption({ label: 'Inland · Stand 1' });
+  await fill('Titel auf Deutsch', 'Installation im Keller');
+  await fill('Text auf Deutsch', 'Für Ihre Anlage.');
+  await input(page, 'Englische Ausgabe ergänzen').check();
+  await page.getByRole('combobox', { name: 'Vorlage auf Englisch', exact: true }).selectOption({ label: 'International · Stand 1' });
+  await fill('Titel auf Englisch', 'Basement installation');
+  await fill('Text auf Englisch', 'For your system.');
+  await fill('Variantenname', 'Basis');
+  await fill('Variantenname auf Englisch', 'Standard');
+  await fill('Bezeichnung', 'Montage');
+  await fill('Bezeichnung auf Englisch', 'Fitting');
+  await fill('Menge', '2');
+  await fill('Einzelpreis netto', '120,50');
+  await click('Position ergänzen');
+  const option = page.getByRole('group', { name: 'Position 2' });
+  await option.getByRole('combobox', { name: 'Positionsart' }).selectOption('optional');
+  await option.getByLabel('Bezeichnung', { exact: true }).fill('Prüfung');
+  await option.getByLabel('Bezeichnung auf Englisch').fill('Testing');
+  await option.getByLabel('Einzelpreis netto').fill('45');
+  await click('Variante 1 kopieren');
+  await input(page, 'Variantenname').nth(1).fill('Erweitert');
+  await input(page, 'Variantenname auf Englisch').nth(1).fill('Extended');
+  await input(page, 'In die Auswahl aufnehmen').nth(1).check();
+  await click('Entwurf speichern');
+  await expect(button(page, 'Basis · 241,00 EUR')).toBeVisible();
+  await expect(button(page, 'Erweitert · 286,00 EUR')).toBeVisible();
+  await input(page, 'Position 2 wählen').check();
+  await click('Auswahl berechnen');
+  await expect(page.getByText('Vorschau netto 286,00 EUR')).toBeVisible();
+  await expect(button(page, 'PDF auf Deutsch')).toHaveCount(0);
+  await click('Gespeicherte Auswahl');
+  await audit(page);
+  for (const [name, suffix] of [['Deutsch', 'de'], ['Englisch', 'en']]) {
+    const pending = page.waitForEvent('download');
+    await click('PDF auf ' + name);
+    const file = await pending;
+    expect(file.suggestedFilename()).toContain('-1-' + suffix + '.pdf');
+    expect(readFileSync(await file.path()).subarray(0, 5).toString()).toBe('%PDF-');
+  }
+  await click('Zur Angebotsliste');
+  await click('Installation im Keller');
+  await click('Erweitert · 286,00 EUR');
+  await expect(input(page, 'Position 2 wählen')).toBeChecked();
+});

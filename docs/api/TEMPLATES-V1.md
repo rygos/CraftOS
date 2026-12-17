@@ -1,6 +1,6 @@
 # Dokumentvorlagen und PDF-Ausgabe v1
 
-Basis `/api/v1/tenants/{tenantId}/documents/companies/{companyId}/templates`. Persönliche Sitzung oder lokaler Testzugang, aktive Mitgliedschaft und Zugriff auf die Gesellschaft erforderlich. [Bedienung](../user/VORLAGEN.md) · [Rechte](PERMISSIONS-V1.md) · [Prüfung](../testing/P02-10-ACCEPTANCE.md)
+Basis `/api/v1/tenants/{tenantId}/documents/companies/{companyId}/templates`. Persönliche Sitzung oder lokaler Testzugang, aktive Mitgliedschaft und Zugriff auf die Gesellschaft erforderlich. [Bedienung](../user/VORLAGEN.md) · [Rechte](PERMISSIONS-V1.md) · [Prüfung](../testing/P02-10-ACCEPTANCE.md) · [Angebote und Logo](QUOTES-V1.md#logo-und-druck)
 
 | Aufruf ab Basis | Ein- und Ausgabe |
 | --- | --- |
