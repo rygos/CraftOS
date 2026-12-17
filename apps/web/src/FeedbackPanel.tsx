@@ -1,3 +1,4 @@
+import { ClipboardList, MessageCircle, Star } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { field, pathFor, portalCustomer, when, type Feedback, type InternalRating, type Page, type PortalRating,
@@ -34,7 +35,7 @@ export function PortalPanel({ api, busy, run }: CrmControls) {
     setTenant(id);
     setSelection(undefined);
   }
-  if (selection) return <Panel titleId="my-review" title={selection.label}>
+  if (selection) return <Panel icon={Star} titleId="my-review" title={selection.label}>
     <p>Nur berechtigte Mitarbeiter sehen die Bewertung. Pro Freigabe ist eine Abgabe möglich.</p>
     <RatingForm busy={busy} save={rating => void run(async () => {
       try {
@@ -50,7 +51,7 @@ export function PortalPanel({ api, busy, run }: CrmControls) {
     }, 'Vielen Dank für Ihre Bewertung.', 'Bitte wählen Sie eine Bewertung von 1 bis 5.')}/>
     <div><button className="craft-link" disabled={busy} onClick={() => setSelection(undefined)}>Zurück zu meinen Vorgängen</button></div>
   </Panel>;
-  return <Panel titleId="my-portal" title="Kundenportal">
+  return <Panel icon={ClipboardList} titleId="my-portal" title="Freigegebene Vorgänge">
     <p>Geben Sie die Mandanten-ID aus der Freigabe Ihres Handwerksbetriebs ein.</p>
     <form onSubmit={event => {
       event.preventDefault();
@@ -87,8 +88,8 @@ export function Satisfaction({ customer, api, source, run, busy, first, rights }
   const request = useRef<{ id: string; data: string } | undefined>(undefined);
   const ratings = pathFor(customer.id) + '/ratings';
   const page = portalCustomer(customer.id) + '/ratings';
-  return <>
-    <Panel titleId="crm-feedback" title="Direktes Kundenfeedback">
+  return <div className="work-pair">
+    <Panel icon={MessageCircle} titleId="crm-feedback" title="Direktes Kundenfeedback">
       <Summary {...internal} />
       {rights.editFeedback && !customer.archived && <RatingForm busy={busy} save={(rating, form) => void run(async () => {
         const data = JSON.stringify(rating);
@@ -106,7 +107,7 @@ export function Satisfaction({ customer, api, source, run, busy, first, rights }
         setInternal({ ...next, items: internal.items.concat(next.items) });
       }, 'Weitere Rückmeldungen geladen.')}>Mehr direktes Feedback</button>}
     </Panel>
-    {portal && <Panel titleId="portal-feedback" title="Bewertungen aus dem Portal">
+    {portal && <Panel icon={Star} titleId="portal-feedback" title="Bewertungen aus dem Portal">
       <Summary {...portal} />
       {order && <p>Auftrag {order.number} · {order.title}</p>}
       <ul>{portal.items.map((r, i) => <li key={r.orderId + r.submittedAt + i} className="tenant-row">
@@ -122,5 +123,5 @@ export function Satisfaction({ customer, api, source, run, busy, first, rights }
         setPortal({ ...next, items: portal.items.concat(next.items) });
       }, 'Weitere Bewertungen geladen.')}>Mehr Portalbewertungen</button>}
     </Panel>}
-  </>;
+  </div>;
 }

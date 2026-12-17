@@ -30,4 +30,16 @@ Die Angebotszahlen beziehen sich auf die ausgewählte Gesellschaft. Der Kundenbe
 
 Wenn ein Teil der Übersicht nicht geladen wird, bleiben die übrigen Bereiche zugänglich. „Erneut versuchen“ fragt die Daten neu ab. Bei geändertem Zugriff wählen Sie den Betrieb neu oder melden sich erneut an.
 
-Weitere Anleitungen finden Sie unter [Mandanten](MANDANTEN.md), [Kunden](KUNDEN.md), [Angebote](ANGEBOTE.md) und [Benutzerverwaltung](BENUTZER.md).
+## Wo finde ich was?
+
+| Bereich | Auf dem Weg dorthin |
+| --- | --- |
+| [Kunden](KUNDEN.md) | „Kundenstamm“ öffnen und nach Name, Nummer, Kundenart oder Bestand filtern. Der Name öffnet die Akte mit [Adressen](ADRESSEN.md), [Immobilien](IMMOBILIEN.md) und [Vertrieb](VERTRIEB.md). |
+| [Kalkulation](KALKULATION.md) und [Angebote](ANGEBOTE.md) | In der Navigation unter „Vertrieb“ den Bereich wählen. Der Versionsvergleich zeigt die Differenz je Variante. Bei schmaler Anzeige steht die alte Fassung über der neuen. |
+| [Artikel](ARTIKEL.md) | Im „Artikelstamm“ einen Eintrag und seine Variante öffnen. Die Variantendaten führen unter anderem zu [Preisen](PREISE.md) und Ersatzteilen. [Stücklisten und Leistungen](LEISTUNGEN.md) erreichen Sie direkt aus der Artikelliste. |
+| [Dokumente](DOKUMENTE.md) | Die „Dokumentablage“ zeigt Dateien, Mappen und Wiedervorlagen. Nach der Auswahl einer Datei finden Sie dort auch ihre [Versionen](VERSIONEN.md). [Vorlagen](VORLAGEN.md) und [Datenaustausch](DATENAUSTAUSCH.md) haben eigene Einträge. |
+| [Organisation](ORGANISATION.md) | „Einrichtungsassistent“ führt durch die [erste Einrichtung](EINRICHTUNGSASSISTENT.md). Für spätere Änderungen öffnen Sie „Unternehmensstruktur“ und die gewünschte Gesellschaft. Dort finden Sie die [Unternehmenskonfiguration](UNTERNEHMENSKONFIGURATION.md). |
+| [Zugänge](ANMELDUNG.md) | „Mandanten“ führt zu [Mitgliedern](MANDANTEN.md), [Rechten](RECHTE.md) und [Protokollen](PROTOKOLLE.md). „Sicherheit“ enthält je nach Anmeldung Geräte, Anmeldeverfahren und Plattformregeln. Über das Profil gelangen berechtigte Personen zur [Benutzerverwaltung](BENUTZER.md). |
+| Persönliche Anliegen | Bei persönlicher Anmeldung finden Sie „Kundenportal“ und nach der Wahl eines Betriebs [Meine Daten](DATENSCHUTZ.md) in der Navigation. |
+
+Auf schmalen Bildschirmen erhält jeder Tabelleneintrag seine eigenen Feldbezeichnungen. Die Reihenfolge bleibt gleich. Lange Kennungen können über mehrere Zeilen laufen. Das Menü lässt sich jederzeit oben links öffnen. Die Auswahl der Ziele richtet sich nach Ihren Berechtigungen.

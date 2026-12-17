@@ -3,6 +3,7 @@ import type { CustomerKind } from './customers';
 import { count, formatDay, inSixDays, quoteState, type CustomerCount, type QuoteOverview, type Upcoming } from './dashboard';
 import type { QuoteRow } from './quotes';
 import { date } from './sales';
+import { Tag } from './design';
 
 type Disabled = { busy: boolean };
 
@@ -44,7 +45,7 @@ export function RecentQuotes({ recent, through, show, busy }: Disabled & {
           <th scope="row"><button type="button" disabled={busy} onClick={() => show(row)}>{row.title}</button></th>
           <td data-label="Stand ">{row.revision}</td>
           <td data-label="Bis "><time dateTime={row.validUntil}>{date(row.validUntil)}</time></td>
-          <td><span className={'deadline ' + status.tone}>{status.text}</span></td>
+          <td><Tag tone={status.tone}>{status.text}</Tag></td>
         </tr>;
       })}</tbody>
     </table> : <p className="dashboard-empty">Für diese Gesellschaft gibt es noch keine Angebote.</p>}

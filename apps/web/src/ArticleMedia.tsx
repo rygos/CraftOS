@@ -1,6 +1,7 @@
+import { Images } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { extended, values, variantPath, type Media, type Page, type VariantContext } from './catalog';
-import { Panel } from './design';
+import { EmptyState, Panel } from './design';
 import { toBase64 } from './files';
 
 export function ArticleMedia({ api, run, variant, rights, busy, file, first }: VariantContext & { first: Page<Media> }) {
@@ -51,7 +52,7 @@ export function ArticleMedia({ api, run, variant, rights, busy, file, first }: V
     }, 'Datei zurückgezogen.');
   }
 
-  return <Panel titleId="article-media" title="Bilder und Datenblätter">
+  return <Panel icon={Images} titleId="article-media" title="Bilder und Datenblätter">
     {rights.editMedia && !variant.retired && <>
       <p>PNG oder PDF, maximal 512 KiB. Laden Sie nur Dateien hoch, die Sie verwenden dürfen.</p>
       <form className="crm-lookup" onSubmit={attach}>
@@ -65,7 +66,7 @@ export function ArticleMedia({ api, run, variant, rights, busy, file, first }: V
       <figcaption>{preview.item.attribution}</figcaption>
       <button className="craft-link" onClick={() => setPreview(undefined)}>Vorschau schließen</button>
     </figure>}
-    {!list.items.length && <p>Für diese Variante sind keine Dateien hinterlegt.</p>}
+    {!list.items.length && <EmptyState icon={Images}>Für diese Variante sind keine Dateien hinterlegt.</EmptyState>}
     <ul>{list.items.map(item => <li key={item.id} className="tenant-row">
       <div className="org-unit"><strong>{item.name}</strong><small>{item.size} Byte · {item.attribution}</small></div>
       <div className="org-actions">

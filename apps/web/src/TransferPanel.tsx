@@ -1,8 +1,8 @@
+import { ClipboardCheck, FileUp, Sheet } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Panel } from './design';
 import { saveFile, toBase64 } from './files';
 import type { CrmControls } from './customers';
-import './customers.css';
 
 const profiles = {
   customers: {
@@ -85,46 +85,49 @@ export function TransferPanel({ api, run, busy, clear, download }: Controls) {
   }
 
   return <div ref={section} className="crm-stack">
-    <Panel titleId="transfer-format" title="Daten auswählen">
-      <div className="crm-fields">
-        <label>Datenprofil<select disabled={busy} value={profile} onChange={event => {
-          reset(); setProfile(event.target.value as Profile);
-        }}>{Object.entries(profiles).map(([key, p]) => <option key={key} value={key}>{p.name}</option>)}</select></label>
-        <label>Dateiformat<select disabled={busy} value={format} onChange={event => { reset(); setFormat(event.target.value); }}>
-          <option value="csv">CSV · Semikolon</option>
-          <option value="xlsx">Excel · XLSX</option>
-          <option value="json">JSON</option>
-        </select></label>
-      </div>
-      <p>{info.help}</p>
-      <p><strong>{format === 'json' ? 'Schlüssel je Eintrag' : 'Spaltenfolge'}</strong> · {info.fields}</p>
-      <p className="crm-muted">{format === 'xlsx' ? 'Ein Tabellenblatt mit Textzellen. Keine Formeln.' :
-        format === 'csv' ? 'UTF-8 mit Kopfzeile. Ein vorangestelltes ~ schützt beim Export Text mit Formelzeichen.' :
-          'Eine Liste von Objekten mit Textwerten. Leere Felder als leere Zeichenfolge angeben.'}</p>
-      {profile !== 'tooltime' && <div className="org-actions">
-        <button className="craft-action" disabled={busy} onClick={exportFile}>
-          {part.after ? 'Nächsten Teil speichern · ' + part.number : 'Bestand exportieren'}
-        </button>
-        <span className="crm-muted">{part.after ? 'Weitere Einträge sind verfügbar.' :
-          profile === 'customers' ? 'Aktive Kunden mit Kontakten, bis zu 200 Zeilen pro Datei.' : 'Bis zu 200 Artikelstammsätze pro Datei.'}</span>
-      </div>}
-    </Panel>
-    <Panel titleId="transfer-upload" title="Datei einlesen">
-      <p>Bis zu 200 Datenzeilen und 1 MiB. Bei einer Abweichung bleibt der gesamte Bestand unverändert.</p>
-      <form onSubmit={event => { event.preventDefault(); process(false); }}>
-        <label>Importdatei<input type="file" key={version} accept={'.' + format} required disabled={busy}
-          onChange={event => {
-            clear(); setReport(undefined); setConfirmed(false); setFile(event.target.files?.[0]);
-          }} /></label>
-        <button className="craft-action primary" disabled={busy || !file}>Vorschau prüfen</button>
-      </form>
-    </Panel>
-    {report && counts && <Panel titleId="transfer-result"
+    <div className="work-pair">
+      <Panel icon={Sheet} titleId="transfer-format" title="Daten auswählen">
+        <div className="crm-fields">
+          <label>Datenprofil<select disabled={busy} value={profile} onChange={event => {
+            reset(); setProfile(event.target.value as Profile);
+          }}>{Object.entries(profiles).map(([key, p]) => <option key={key} value={key}>{p.name}</option>)}</select></label>
+          <label>Dateiformat<select disabled={busy} value={format} onChange={event => { reset(); setFormat(event.target.value); }}>
+            <option value="csv">CSV · Semikolon</option>
+            <option value="xlsx">Excel · XLSX</option>
+            <option value="json">JSON</option>
+          </select></label>
+        </div>
+        <p>{info.help}</p>
+        <p><strong>{format === 'json' ? 'Schlüssel je Eintrag' : 'Spaltenfolge'}</strong> · {info.fields}</p>
+        <p className="crm-muted">{format === 'xlsx' ? 'Ein Tabellenblatt mit Textzellen. Keine Formeln.' :
+          format === 'csv' ? 'UTF-8 mit Kopfzeile. Ein vorangestelltes ~ schützt beim Export Text mit Formelzeichen.' :
+            'Eine Liste von Objekten mit Textwerten. Leere Felder als leere Zeichenfolge angeben.'}</p>
+        {profile !== 'tooltime' && <div className="org-actions">
+          <button className="craft-action" disabled={busy} onClick={exportFile}>
+            {part.after ? 'Nächsten Teil speichern · ' + part.number : 'Bestand exportieren'}
+          </button>
+          <span className="crm-muted">{part.after ? 'Weitere Einträge sind verfügbar.' :
+            profile === 'customers' ? 'Aktive Kunden mit Kontakten, bis zu 200 Zeilen pro Datei.' : 'Bis zu 200 Artikelstammsätze pro Datei.'}</span>
+        </div>}
+      </Panel>
+      <Panel icon={FileUp} titleId="transfer-upload" title="Datei einlesen">
+        <p>Bis zu 200 Datenzeilen und 1 MiB. Bei einer Abweichung bleibt der gesamte Bestand unverändert.</p>
+        <form onSubmit={event => { event.preventDefault(); process(false); }}>
+          <label>Importdatei<input type="file" key={version} accept={'.' + format} required disabled={busy}
+            onChange={event => {
+              clear(); setReport(undefined); setConfirmed(false); setFile(event.target.files?.[0]);
+            }} /></label>
+          {file && <p className="crm-muted">Ausgewählt · {file.name}</p>}
+          <button type="submit" className="craft-action primary" disabled={busy || !file}>Vorschau prüfen</button>
+        </form>
+      </Panel>
+    </div>
+    {report && counts && <Panel icon={ClipboardCheck} titleId="transfer-result"
       title={report.committed ? 'Übernahme abgeschlossen' : report.issues.length ? 'Datei korrigieren' : 'Vorschau'}>
       <p>{file?.name} · {counts.rows} Datenzeilen</p>
       {report.issues.length > 0 ? <>
         <p>Keine Daten übernommen. Prüfen Sie die markierten Zeilen und wählen Sie die korrigierte Datei aus.</p>
-        <ul>{report.issues.map((issue, i) => <li key={i}>
+        <ul className="import-issues">{report.issues.map((issue, i) => <li key={i}>
           <strong>{issue.line ? 'Zeile ' + issue.line : 'Datei'}</strong> · {reasons[issue.code] ?? 'Ungültige Angaben.'}
         </li>)}</ul>
       </> : <>
@@ -141,7 +144,7 @@ export function TransferPanel({ api, run, busy, clear, download }: Controls) {
         </dl>
         {report.ticket && !report.committed && <>
           <p>Die Vorschau gilt zehn Minuten. Bereits vorhandene Daten bleiben unverändert.</p>
-          <label className="tenant-row"><input type="checkbox" checked={confirmed} disabled={busy}
+          <label className="permission-check"><input type="checkbox" checked={confirmed} disabled={busy}
             onChange={event => setConfirmed(event.target.checked)} />Ich habe die Mengen und die Zuordnung geprüft.</label>
         </>}
       </>}

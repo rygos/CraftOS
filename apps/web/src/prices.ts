@@ -20,6 +20,18 @@ export type PriceSeries = { kind: PriceKind; supplier?: string; page: PricePage 
 export const decimal = (input: string) => input.trim().replace(',', '.');
 export const display = (amount: string) => amount.replace('.', ',');
 
+export function unitPrice(value: string) {
+  const [whole, fraction = ''] = value.split('.');
+  return whole + ',' + fraction.padEnd(2, '0');
+}
+
+// Quote totals come from the API with two decimal places. Keep exact cents even above Number.MAX_SAFE_INTEGER.
+export function netChange(before: string, after: string) {
+  const delta = BigInt(after.replace('.', '')) - BigInt(before.replace('.', ''));
+  const digits = (delta < 0n ? -delta : delta).toString().padStart(3, '0');
+  return (delta < 0n ? '−' : delta > 0n ? '+' : '') + digits.slice(0, -2) + ',' + digits.slice(-2);
+}
+
 export function readQuotes(text: string, currency: string, validFrom: string) {
   const lines = text.trim().split(/\r?\n/);
   if (!text.trim() || lines.length > 50) throw 400;

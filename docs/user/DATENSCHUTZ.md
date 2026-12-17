@@ -9,7 +9,7 @@ Melden Sie sich mit Ihrem persönlichen Konto an und wählen Sie den betreffende
 3. Bestätigen Sie Ihre Identität mit Ihrem aktuellen lokalen Passwort und bei aktiver Authenticator-App einem noch nicht verwendeten Code. Wählen Sie **Auskunft anfordern**.
 4. Über **Datenkopie herunterladen** erhalten Sie eine JSON-Datei. Sie enthält personenbezogene Angaben. Bewahren Sie die Datei an einem geschützten Ort auf. Die Anzeige und die Bestätigung sind fünf Minuten gültig. Bereits heruntergeladene Kopien liegen auf Ihrem Gerät.
 
-Mit **Auskunft schließen**, **Zur Mandantenverwaltung** oder **Abmelden** verlassen Sie die Ansicht ohne Löschung. Die Kopie ist danach im Webclient nicht mehr verfügbar.
+Mit **Auskunft schließen**, **Mandanten** oder **Abmelden** verlassen Sie die Ansicht ohne Löschung. Die Kopie ist danach im Webclient nicht mehr verfügbar.
 
 ## Löschung prüfen und bestätigen
 

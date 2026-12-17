@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Panel } from './design';
+import { ArrowLeft, Building2, GitCompare, History as HistoryIcon, Plus } from 'lucide-react';
+import { Panel, Tag } from './design';
 import type { CatalogControls } from './catalog';
-import { display } from './prices';
+import { display, netChange, unitPrice } from './prices';
 import { QuoteDetail } from './QuoteDetail';
 import { RevisionForm } from './RevisionForm';
 import { quotePath, type History, type Quote, type QuoteItem } from './quotes';
@@ -9,18 +10,18 @@ import { date, when } from './sales';
 import type { TemplateCompany } from './templates';
 
 function line(row: QuoteItem) {
-  return display(row.quantity) + ' ' + row.unit + ' × ' + display(row.unitNet) +
+  return display(row.quantity) + ' ' + row.unit + ' × ' + unitPrice(row.unitNet) +
     (row.selected ? ' · enthalten' : ' · nicht enthalten');
 }
 
 function Comparison({ shown, other }: { shown: Quote; other: Quote }) {
   const [before, after] = shown.revision < other.revision ? [shown, other] : [other, shown];
-  return <Panel titleId="compare-quotes" title={'Stand ' + before.revision + ' → Stand ' + after.revision}>
+  return <Panel icon={GitCompare} titleId="compare-quotes" title={'Stand ' + before.revision + ' → Stand ' + after.revision}>
     <div className="crm-stack">
-      <dl className="crm-facts">
+      <dl className="edition-dates">
         {[before, after].map(item => <div key={item.revision}>
           <dt>Stand {item.revision}</dt><dd>{item.german.title}</dd>
-          <dd>{date(item.issued)} bis {date(item.validUntil)}</dd>
+          <dd><time dateTime={item.issued}>{date(item.issued)}</time> bis <time dateTime={item.validUntil}>{date(item.validUntil)}</time></dd>
         </div>)}
       </dl>
       {(['german', 'english'] as const).map(language => {
@@ -48,11 +49,20 @@ function Comparison({ shown, other }: { shown: Quote; other: Quote }) {
         const lines = v.items.flatMap((row, i) => {
           const updated = next.items.find(item => item.id === row.id)!;
           if (line(row) === line(updated)) return [];
-          return [<li key={row.id}><strong>{i + 1}. {row.name}</strong>
-            <p>{line(row)} → {line(updated)}</p></li>];
+          return [<li key={row.id}>
+            <strong>{i + 1}. {row.name}</strong>
+            <dl className="edition-lines">
+              <div><dt>Stand {before.revision}</dt><dd>{line(row)}</dd></div>
+              <div><dt>Stand {after.revision}</dt><dd>{line(updated)}</dd></div>
+            </dl>
+          </li>];
         });
-        return <div key={v.id}>
-          <h3>{v.name} · {display(v.net)} → {display(next.net)} {after.currency}</h3>
+        return <div key={v.id} className="edition-diff">
+          <div className="tenant-row">
+            <h3>{v.name} · {display(v.net)} → {display(next.net)} {after.currency}</h3>
+            {v.net === next.net ? <Tag>Netto unverändert</Tag> :
+              <Tag tone="warning">Netto {netChange(v.net, next.net)} {after.currency}</Tag>}
+          </div>
           {lines.length ? <ul>{lines}</ul> : <p className="crm-muted">Positionen unverändert</p>}
         </div>;
       })}
@@ -60,8 +70,8 @@ function Comparison({ shown, other }: { shown: Quote; other: Quote }) {
   </Panel>;
 }
 
-export function QuoteHistory({ item, company, controls, print, show }: {
-  item: Quote; company: TemplateCompany; controls: CatalogControls; print: boolean; show: (item: Quote) => void;
+export function QuoteHistory({ item, company, controls, print, show, back }: {
+  item: Quote; company: TemplateCompany; controls: CatalogControls; print: boolean; show: (item: Quote) => void; back: () => void;
 }) {
   const { api, run, busy, clear } = controls;
   const [history, setHistory] = useState<History>();
@@ -69,7 +79,10 @@ export function QuoteHistory({ item, company, controls, print, show }: {
   const [editing, edit] = useState(false);
   useEffect(() => {
     const title = document.getElementById(editing ? 'new-revision' : comparison ? 'compare-quotes' : 'quote-detail');
-    if (title) { title.tabIndex = -1; title.focus(); }
+    if (!title) return;
+    title.tabIndex = -1;
+    title.focus({ preventScroll: !!comparison });
+    if (comparison) title.scrollIntoView({ block: 'center' });
   }, [editing, comparison, item.revision]);
   const path = quotePath + '/' + item.id;
   function versions(more = false) {
@@ -93,38 +106,54 @@ export function QuoteHistory({ item, company, controls, print, show }: {
       show(value); edit(false); setHistory(undefined); compare(undefined);
     }} />;
   return <>
-    <div className="org-actions">
-      <button className="craft-action" disabled={busy} onClick={() => versions()}>
-        {history ? 'Verlauf aktualisieren' : 'Versionsverlauf'}
-      </button>
-      {history && <button className="craft-link" disabled={busy}
-        onClick={() => { clear(); setHistory(undefined); compare(undefined); }}>Verlauf schließen</button>}
+    <div className="record-tools">
+      <strong className="company-context"><Building2 size={17} aria-hidden="true" />{company.name}</strong>
+      <div className="panel-actions">
+        <button type="button" className="craft-link" disabled={busy} onClick={back}>
+          <ArrowLeft size={16} aria-hidden="true" />Zur Angebotsliste
+        </button>
+        <button type="button" className="craft-action" disabled={busy} onClick={() => versions()}>
+          <HistoryIcon size={17} aria-hidden="true" />{history ? 'Verlauf aktualisieren' : 'Versionsverlauf'}
+        </button>
+        {history && <button type="button" className="craft-link" disabled={busy}
+          onClick={() => { clear(); setHistory(undefined); compare(undefined); }}>Verlauf schließen</button>}
+      </div>
     </div>
-    {history && <Panel titleId="quote-history" title="Versionsverlauf">
-      <p>{history.current === item.revision ? 'Stand ' + item.revision + ' ist die aktuelle Fassung.' :
-        'Geöffnet ist Stand ' + item.revision + '. Aktuell ist Stand ' + history.current + '.'}</p>
-      {history.canRevise && item.revision === history.current && <div className="org-actions">
-        <button className="craft-action primary" disabled={busy}
-          onClick={() => { clear(); edit(true); compare(undefined); }}>Neue Fassung</button>
-      </div>}
-      <ol>{history.items.map(entry => <li className="tenant-row" key={entry.revision}>
-        <div className="org-unit">
-          <strong>Stand {entry.revision} · {entry.reason ?? 'Erster Entwurf'}</strong>
-          <span>{entry.title} · gültig bis {date(entry.validUntil)}</span>
-          <small>{when(entry.occurredAt)} · Konto {entry.actorId}</small>
-        </div>
-        {entry.revision !== item.revision && <div className="org-actions">
-          <button className="craft-link" disabled={busy} onClick={() => load(entry.revision, false)}>
-            Stand {entry.revision} öffnen
-          </button>
-          <button className="craft-action" disabled={busy} onClick={() => load(entry.revision, true)}>
-            Mit Stand {entry.revision} vergleichen
-          </button>
+    <div className={history ? 'edition-grid' : 'crm-stack'}>
+      {history && <Panel titleId="quote-history" title="Versionsverlauf" icon={HistoryIcon}>
+        <p>{history.current === item.revision ? 'Stand ' + item.revision + ' ist die aktuelle Fassung.' :
+          'Geöffnet ist Stand ' + item.revision + '. Aktuell ist Stand ' + history.current + '.'}</p>
+        {history.canRevise && item.revision === history.current && <div className="org-actions">
+          <button className="craft-action primary" disabled={busy}
+            onClick={() => { clear(); edit(true); compare(undefined); }}><Plus size={16} aria-hidden="true" />Neue Fassung</button>
         </div>}
-      </li>)}</ol>
-      {history.next && <button className="craft-link" disabled={busy} onClick={() => versions(true)}>Ältere Fassungen</button>}
-    </Panel>}
-    {comparison && <Comparison shown={item} other={comparison} />}
-    <QuoteDetail key={item.revision} quote={item} controls={controls} print={print} />
+        <ol className="edition-list">{history.items.map(entry => <li key={entry.revision}
+          aria-current={entry.revision === item.revision ? 'step' : undefined}>
+          <div className="org-unit">
+            <strong>Stand {entry.revision} · {entry.reason ?? 'Erster Entwurf'}</strong>
+            <span>{entry.title} · gültig bis {date(entry.validUntil)}</span>
+            <small>{when(entry.occurredAt)}</small>
+            <details className="account-details">
+              <summary>Bearbeitendes Konto</summary>
+              <code>{entry.actorId}</code>
+            </details>
+          </div>
+          {entry.revision !== item.revision && <div className="org-actions">
+            <button className="craft-link" disabled={busy} onClick={() => load(entry.revision, false)}>
+              Stand {entry.revision} öffnen
+            </button>
+            <button className="craft-action" disabled={busy} aria-pressed={comparison?.revision === entry.revision}
+              onClick={() => load(entry.revision, true)}>
+              Mit Stand {entry.revision} vergleichen
+            </button>
+          </div>}
+        </li>)}</ol>
+        {history.next && <button className="craft-link" disabled={busy} onClick={() => versions(true)}>Ältere Fassungen</button>}
+      </Panel>}
+      {comparison && <Comparison shown={item} other={comparison} />}
+      <div className="quote-details">
+        <QuoteDetail key={item.revision} quote={item} controls={controls} print={print} />
+      </div>
+    </div>
   </>;
 }

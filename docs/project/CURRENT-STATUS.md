@@ -56,7 +56,7 @@ Stand: 2026-12-17 · P00 technisch abgenommen auf `4abb335`, integriert über `c
 
 ## Nächste freigegebene Arbeiten
 
-1. Das [Dashboard-Theme #91](https://github.com/rygos/CraftOS/issues/91) erweitert das [Designsystem](BACKLOG.md#p00-12) um die gemeinsame Navigation, Übersicht und Hell-/Dunkelumschaltung. [Lokale Prüfung](../testing/P00-12-DASHBOARD.md). Danach folgt die Überarbeitung aller vorhandenen Arbeitsbereiche. Die [Angebotsfreigabe und Kundenannahme](BACKLOG.md#p03-04) wartet auf die manuelle Abnahme der neuen Oberfläche.
+1. Das [Dashboard](../testing/P00-12-DASHBOARD.md) ist über [PR #92](https://github.com/rygos/CraftOS/pull/92) in `main` (`d797ef3`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50041088710) · [Kontrolllauf erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50043517294). [Die übrigen Arbeitsbereiche #93](https://github.com/rygos/CraftOS/issues/93) sind auf das gemeinsame [Designsystem](../architecture/DESIGN-SYSTEM.md) umgestellt und in technischer Prüfung. [Prüfprotokoll und Rundgang](../testing/P00-12-WORKSPACES.md). Die [Angebotsfreigabe und Kundenannahme](BACKLOG.md#p03-04) wartet auf die manuelle Abnahme der Oberfläche.
 2. Prüfrollen je Compliance-Bereich besetzen; fachliche Nachweise bei den Folgepaketen führen. Die [Fachprüfung der deutschen Rechenregel](../testing/P01-11-ACCEPTANCE.md) bleibt offen. Monitoring-Image-Befunde vor jeder Produktionsfreigabe abarbeiten.
 3. Podman bleibt Standard; native Docker-Kompatibilität ist optional. Android- und iOS-Geräteabnahme in [P06-17](BACKLOG.md#p06-17) durchführen (BL-003). Die betroffenen Container-Images bleiben für Produktion gesperrt (BL-004).
 

@@ -44,10 +44,11 @@ async function start(page: Page, name: string) {
 async function audit(page: Page) {
   await page.setViewportSize({ width: 320, height: 720 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  expect(await page.getByRole('main').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
   await page.addScriptTag({ content: axeCore.source });
   const errors = await page.evaluate(async () => {
     const report = await axe.run({ runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] });
-    return report.violations.map(v => v.id);
+    return report.violations.map(v => ({ rule: v.id, elements: v.nodes.map(node => node.target) }));
   });
   expect(errors).toEqual([]);
 }
@@ -81,7 +82,11 @@ test('opens a message and qualifies a lead with private notes and dated terms af
   await button(page, 'Verkaufschance speichern').click();
   await input(page, 'Fällig bis einschließlich').fill('2026-03-15');
   await button(page, 'Wiedervorlagen suchen').click();
-  await expect(page.getByText('Qualifiziert · Wiedervorlage am 15.03.2026')).toBeVisible();
+  const leads = page.getByRole('table', { name: 'Verkaufschancen des Kunden' });
+  const lead = leads.getByRole('row').filter({ hasText: 'Angebot angefragt' });
+  await expect(lead.getByText('Qualifiziert', { exact: true })).toBeVisible();
+  await expect(lead.locator('time')).toHaveText('15.03.2026');
+  await expect(lead.locator('time')).toHaveAttribute('datetime', '2026-03-15');
   await button(page, 'Konditionen').click();
   await button(page, 'Gruppe anlegen').click();
   await input(page, 'Gruppenkürzel').fill('B');
@@ -119,7 +124,7 @@ test('accepts a portal review on one released order and returns it to CRM after 
     await input(page, 'Benutzername').fill(handle);
     await input(page, 'Anzeigename').fill('Portal');
     await button(page, 'Benutzer speichern').click();
-    await button(page, handle + ' aktivieren').click();
+    await button(page, 'Aktivierungscode für ' + handle).click();
     const code = await input(page, 'Einmalcode').inputValue();
     await button(page, 'Anzeige schließen').click();
     await navigate(page, 'Abmelden');
@@ -184,7 +189,7 @@ test('links a scanned document to automatic folders and schedules one review aft
   await input(page, 'Datei auswählen').setInputFiles({ name: 'Bericht.txt', mimeType: 'text/plain', buffer: content });
   await click('Hochladen und prüfen');
   await expect(page.getByText('Geprüft und abgelegt')).toBeVisible();
-  const id = await page.locator('#document-detail').locator('..').locator('code').innerText();
+  const id = await page.getByRole('region', { name: 'Abnahme Nord', exact: true }).locator('code').innerText();
   await click('Textvorschau');
   await expect(page.getByText(content.toString(), { exact: true })).toBeVisible();
   const download = page.waitForEvent('download');
@@ -349,7 +354,9 @@ test('reconciles an import then confirms a customer duplicate and opens the reta
   await expect(page.getByText('0 neu · 2 vorhanden')).toHaveCount(2);
   await navigate(page, 'Mandanten');
   await navigate(page, 'Kundenstamm');
-  await page.locator('.crm-result').filter({ hasText: 'H-10' }).getByRole('button').click();
+  const records = page.getByRole('table', { name: 'Kunden im gewählten Bestand' });
+  await expect(records.getByRole('columnheader')).toHaveText(['Kunde', 'Kundennummer', 'Kundenart', 'Bestand']);
+  await records.getByRole('row').filter({ hasText: 'H-10' }).getByRole('button').click();
   await button(page, 'Dubletten prüfen').click();
   await button(page, 'Vergleichen · H-12').click();
   await expect(button(page, 'Zusammenführung bestätigen')).toBeDisabled();
@@ -559,8 +566,11 @@ test('creates a new quote revision, compares changes and opens the previous PDF 
   await expect(page.getByRole('heading', { name: 'Stand 1 → Stand 2' })).toBeFocused();
   await expect(page.getByText('Basis · 241,00 → 296,00 EUR')).toBeVisible();
   await expect(page.getByText('Erweitert · 286,00 → 286,00 EUR')).toBeVisible();
+  await expect(page.getByText('Netto +55,00 EUR', { exact: true })).toBeVisible();
+  await expect(page.getByText('Netto unverändert', { exact: true })).toBeVisible();
   await page.getByText('Deutsch · Dokumentänderungen').click();
   await expect(page.getByText('Für Ihre Anlage.')).toBeVisible();
+  await expect(button(page, 'Mit Stand 1 vergleichen')).toBeInViewport({ ratio: 1 });
   await audit(page);
   await click('Stand 1 öffnen');
   await expect(button(page, 'Neue Fassung')).toHaveCount(0);

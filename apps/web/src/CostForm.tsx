@@ -1,3 +1,4 @@
+import { Calculator } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { assemblyPath, title, type AssemblyPage } from './assemblies';
@@ -143,7 +144,7 @@ export function CostForm({ controls, policy, canResolve, saved, source }: {
     }, 'Rechenstand gespeichert.', 'Mengen, Preiseinheiten und Preise müssen positiv sein. Staffelgrenzen müssen steigen. Mindestens eine direkte Position ist erforderlich.');
   }
 
-  return <Panel titleId="cost-form" title={source ? 'Neue Fassung berechnen' : 'Neue Kalkulation'}>
+  return <Panel icon={Calculator} titleId="cost-form" title={source ? 'Neue Fassung berechnen' : 'Neue Kalkulation'}>
     <form className="crm-stack" onSubmit={submit}>
       <p>Vorgabe {policy.revision} · {display(policy.rate)} {policy.currency} pro Stunde · mindestens {percent(policy.minimumBps)} % Marge</p>
       <p className="crm-muted">Titel, direkte Positionen und Einheiten erscheinen im Voranschlag. Verwenden Sie dafür nur kundengeeignete Angaben.</p>
@@ -153,9 +154,11 @@ export function CostForm({ controls, policy, canResolve, saved, source }: {
       </div>
       {canResolve && <StandardSelector controls={controls} policy={policy} selection={selection} select={select} />}
       <p className="crm-muted">Die Preiseinheit gibt an, für wie viele Einheiten der Preis gilt. Höhere Staffeln gelten ab der eingetragenen Menge für die gesamte Position.</p>
-      {lines.map((line, i) => <ManualLine key={line.key} index={i} line={line} policy={policy}
-        change={next => setLines(lines.map(l => l.key === line.key ? next : l))}
-        remove={() => setLines(lines.filter(l => l.key !== line.key))} />)}
+      {lines.length > 0 && <div className="editor-grid">
+        {lines.map((line, i) => <ManualLine key={line.key} index={i} line={line} policy={policy}
+          change={next => setLines(lines.map(l => l.key === line.key ? next : l))}
+          remove={() => setLines(lines.filter(l => l.key !== line.key))} />)}
+      </div>}
       {lines.length < 100 && <div className="org-actions">
         <button type="button" className="craft-action" onClick={() => setLines([...lines, draft()])}>Position ergänzen</button>
       </div>}

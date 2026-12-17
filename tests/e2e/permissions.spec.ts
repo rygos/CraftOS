@@ -20,7 +20,9 @@ test('delegates an action and withdraws it for an active account after migration
     await expect(button(member, 'Netzregeln')).toHaveCount(0);
     await expect(button(member, 'Sicherheit')).toHaveCount(0);
     await navigate(page, 'Sicherheit');
-    await button(page, 'Netzregeln').click();
+    await button(page, 'Netzregeln').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Netzregeln' })).toBeFocused();
     await page.getByLabel('Gesperrte Netze').fill('127.0.0.1/32');
     await button(page, 'Netzregeln speichern').click();
     await expect(page.getByRole('alert')).toContainText('Ihr aktueller Zugang');
@@ -31,6 +33,7 @@ test('delegates an action and withdraws it for an active account after migration
     await button(page, 'Netzregeln speichern').click();
     await expect(page.getByRole('status')).toHaveText('Netzregeln gespeichert.');
     await button(page, 'Schließen').click();
+    await expect(button(page, 'Netzregeln')).toBeFocused();
 
     await navigate(page, 'Mandanten');
     await page.getByLabel('Neuer Mandantenname').fill('Zentrale West');
@@ -39,9 +42,16 @@ test('delegates an action and withdraws it for an active account after migration
     await page.getByLabel('Konto-ID des neuen Mitglieds').fill(await member.getByTestId('account-id').innerText());
     await button(page, 'Mitglied hinzufügen').click();
     await button(page, 'Rollen und Rechte').click();
+    await expect(page.getByRole('heading', { name: 'Rollen und Rechte' })).toBeFocused();
     await button(page, 'Neue Rolle').click();
     await page.getByLabel('Rollenname').fill('Koordination');
     await page.getByRole('checkbox', { name: 'Mandant umbenennen' }).check();
+    const filter = page.getByRole('searchbox', { name: 'Rechte filtern' });
+    await filter.fill('Kalkulation und Angebote');
+    await expect(page.getByRole('checkbox', { name: 'Mandant umbenennen' })).toBeHidden();
+    await expect(page.getByRole('checkbox', { name: 'Angebote erstellen' })).toBeVisible();
+    await filter.press('Enter');
+    await expect(page.getByLabel('Rollenname')).toHaveValue('Koordination');
     await button(page, 'Rolle speichern').click();
     await expect(page.locator('#selected-member code')).toHaveText(await member.getByTestId('account-id').innerText());
     await page.getByRole('checkbox', { name: 'Koordination' }).check();
@@ -59,6 +69,11 @@ test('delegates an action and withdraws it for an active account after migration
 
     await page.getByLabel('Mandant umbenennen').selectOption('deny');
     await page.getByLabel('Gruppen bearbeiten').selectOption('allow');
+    await filter.fill('kein Treffer');
+    await expect(page.getByLabel('Gruppen bearbeiten')).toBeHidden();
+    await button(page, 'Filter löschen').click();
+    await expect(page.getByLabel('Gruppen bearbeiten')).toHaveValue('allow');
+    await filter.fill('Angebote');
     await button(page, 'Rechte speichern').click();
     await expect(page.getByText('Aktuell wirksam · Gruppen bearbeiten')).toBeVisible();
     await page.setViewportSize({ width: 320, height: 720 });

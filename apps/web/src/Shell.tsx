@@ -69,6 +69,7 @@ export function Shell(props: ShellProps) {
   useLayoutEffect(() => {
     document.title = titles[current] + ' · CraftOS';
     main.current?.focus({ preventScroll: true });
+    main.current?.scrollTo({ top: 0 });
     window.scrollTo({ top: 0 });
     return () => { document.title = 'CraftOS'; };
   }, [current, target]);

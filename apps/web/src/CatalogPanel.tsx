@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Panel } from './design';
+import { ArrowLeft, Boxes, ListFilter, Package, Plus, Search, Shapes } from 'lucide-react';
+import { EmptyState, Panel } from './design';
+import { RecordTable } from './RecordTable';
 import { ProductEditor } from './ProductEditor';
 import { VariantPanel } from './VariantPanel';
 import { AssemblyPanel } from './AssemblyPanel';
@@ -7,7 +9,6 @@ import { assemblyPath, type AssemblyPage } from './assemblies';
 import { entryName, extended, identify, products, values, variantName,
   type CatalogControls, type Directory, type Entry, type Page, type Products, type ProductView,
   type ScanResult, type Variant } from './catalog';
-import './customers.css';
 
 export function CatalogPanel(props: CatalogControls & { first: Products }) {
   const { api, busy, run, clear } = props;
@@ -87,7 +88,7 @@ export function CatalogPanel(props: CatalogControls & { first: Products }) {
       saved={next => open(next)} cancel={() => { clear(); setEditor(undefined); }} /> :
       view && product ? <>
         <div className="org-actions">
-          <button className="craft-link" disabled={busy} onClick={() => search(filter)}>Zur Artikelliste</button>
+          <button className="craft-link" disabled={busy} onClick={() => search(filter)}><ArrowLeft size={16} aria-hidden="true" />Zur Artikelliste</button>
           {variant && <button className="craft-link" disabled={busy} onClick={() => {
             clear(); setVariant(undefined); setScan(undefined);
           }}>Zum Artikel</button>}
@@ -96,8 +97,8 @@ export function CatalogPanel(props: CatalogControls & { first: Products }) {
           rights={rights} scan={scan} updated={next => {
             setView(next);
             setVariant(next.variants.find(v => v.id === variant.id));
-          }} /> : <>
-          <Panel titleId="article-view" title={product.name}>
+          }} /> : <div className="work-pair">
+          <Panel titleId="article-view" icon={Package} title={product.name}>
             <dl className="crm-facts">
               <div><dt>Interne Artikelnummer</dt><dd>{product.number}</dd></div>
               <div><dt>Hersteller</dt><dd>{entryName(view.manufacturer)}</dd></div>
@@ -117,7 +118,7 @@ export function CatalogPanel(props: CatalogControls & { first: Products }) {
               <span className="crm-muted">Stand {product.revision}</span>
             </div>
           </Panel>
-          <Panel titleId="article-variants" title="Varianten">
+          <Panel titleId="article-variants" icon={Shapes} title="Varianten">
             <ul>{view.variants.map(row => <li className="tenant-row" key={row.id}>
               <button className="craft-link" disabled={busy} onClick={() => { clear(); setVariant(row); }}>
                 {variantName(row)}</button>
@@ -134,35 +135,43 @@ export function CatalogPanel(props: CatalogControls & { first: Products }) {
               <button className="craft-action" disabled={busy}>Variante hinzufügen</button>
             </form>}
           </Panel>
-        </>}
-      </> : <Panel titleId="article-list" title="Artikel finden">
-        <form className="crm-lookup" onSubmit={lookup}>
-          <label>Suche über<select value={kind} onChange={e => setKind(e.target.value)}>
-            <option value="term">Bezeichnung oder Nummernanfang</option>
-            <option value="internal">Interne Nummer</option><option value="manufacturer">Herstellerartikelnummer</option>
-            <option value="supplier">Lieferantenartikelnummer</option><option value="barcode">Barcode</option>
-            <option value="qr">QR-Code</option>
-          </select></label>
-          {(kind === 'manufacturer' || kind === 'supplier') && <label>{kind === 'manufacturer' ? 'Herstellerkürzel' : 'Lieferantenkürzel'}
-            <input maxLength={48} name="partner" required /></label>}
-          <label>{kind === 'term' ? 'Suchbegriff' : kind === 'qr' || kind === 'barcode' ? 'Code scannen' : 'Artikelnummer'}
-            <input key={kind} name="number" defaultValue={kind === 'term' ? filter : ''} required={kind !== 'term'}
-              autoComplete="off" maxLength={200} /></label>
-          <button className="craft-action" disabled={busy}>Artikel suchen</button>
-        </form>
-        <div className="org-actions">
-          {rights.edit && <button className="craft-action primary" disabled={busy} onClick={create}>Artikel anlegen</button>}
-          {rights.readAssemblies && <button className="craft-action" disabled={busy} onClick={() => {
-            void run(async () => setAssemblies(await api<AssemblyPage>(assemblyPath)), 'Übersicht geladen.');
-          }}>Stücklisten und Leistungen</button>}
-          <span className="crm-muted">{page.items.length} Artikel angezeigt{page.next ? ' · Weitere verfügbar' : ''}</span>
-        </div>
-        {page.items.length ? <ul>{page.items.map(row => <li key={row.id} className="crm-result">
-          <span className="crm-number">{row.number}</span>
-          <button className="craft-link" disabled={busy} onClick={() => select(row.id)}>{row.name}</button>
-          <span className="crm-muted">Stand {row.revision}</span>
-        </li>)}</ul> : <p>Keine passenden Artikel vorhanden.</p>}
-        {page.next && <button className="craft-action" disabled={busy} onClick={() => search(filter, true)}>Weitere Artikel</button>}
-      </Panel>}
+        </div>}
+      </> : <>
+        <Panel titleId="article-list" title="Artikel finden" icon={ListFilter}>
+          <form className="crm-lookup" onSubmit={lookup}>
+            <label>Suche über<select value={kind} onChange={e => setKind(e.target.value)}>
+              <option value="term">Bezeichnung oder Nummernanfang</option>
+              <option value="internal">Interne Nummer</option><option value="manufacturer">Herstellerartikelnummer</option>
+              <option value="supplier">Lieferantenartikelnummer</option><option value="barcode">Barcode</option>
+              <option value="qr">QR-Code</option>
+            </select></label>
+            {(kind === 'manufacturer' || kind === 'supplier') && <label>{kind === 'manufacturer' ? 'Herstellerkürzel' : 'Lieferantenkürzel'}
+              <input maxLength={48} name="partner" required /></label>}
+            <label>{kind === 'term' ? 'Suchbegriff' : kind === 'qr' || kind === 'barcode' ? 'Code scannen' : 'Artikelnummer'}
+              <input key={kind} name="number" defaultValue={kind === 'term' ? filter : ''} required={kind !== 'term'}
+                autoComplete="off" maxLength={200} /></label>
+            <button className="craft-action" disabled={busy}><Search size={16} aria-hidden="true" />Artikel suchen</button>
+          </form>
+        </Panel>
+        <Panel titleId="article-results" title="Artikel" icon={Package}
+          caption={page.items.length + ' Artikel angezeigt' + (page.next ? ' · Weitere verfügbar' : '')}
+          actions={<>
+            {rights.readAssemblies && <button type="button" className="craft-action" disabled={busy} onClick={() => {
+              void run(async () => setAssemblies(await api<AssemblyPage>(assemblyPath)), 'Übersicht geladen.');
+            }}><Boxes size={16} aria-hidden="true" />Stücklisten und Leistungen</button>}
+            {rights.edit && <button type="button" className="craft-action primary" disabled={busy} onClick={create}>
+              <Plus size={17} aria-hidden="true" />Artikel anlegen
+            </button>}
+          </>}>
+          {page.items.length ? <RecordTable entries={page.items} rowKey={row => row.id} caption="Artikel im Bestand"
+            columns={[
+              { label: 'Bezeichnung', render: row => <button type="button" className="record-link" disabled={busy}
+                onClick={() => select(row.id)}><Package size={17} aria-hidden="true" />{row.name}</button> },
+              { label: 'Interne Artikelnummer', render: row => row.number },
+              { label: 'Stand', numeric: true, size: 'short', render: row => row.revision },
+            ]} /> : <EmptyState icon={Package}>Keine passenden Artikel vorhanden.</EmptyState>}
+          {page.next && <button className="craft-action" disabled={busy} onClick={() => search(filter, true)}>Weitere Artikel</button>}
+        </Panel>
+      </>}
   </div>;
 }

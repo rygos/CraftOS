@@ -19,7 +19,7 @@ test('exports a verified private copy and confirms limited erasure after migrati
   await field('Benutzername').fill('web.privat');
   await field('Anzeigename').fill('Anfrage Werkstatt');
   await button('Benutzer speichern').click();
-  await button('web.privat aktivieren').click();
+  await button('Aktivierungscode für web.privat').click();
   const code = await field('Einmalcode').inputValue();
   await button('Anzeige schließen').click();
   await navigate(page, 'Abmelden');
@@ -61,7 +61,11 @@ test('exports a verified private copy and confirms limited erasure after migrati
   await expect(page.getByText('Kundenablage')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Datenkopie herunterladen' })).toHaveCount(0);
   await navigate(page, 'Mandanten');
-  await expect(page.getByText('Persönliches Konto')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mandantenverwaltung', exact: true })).toBeVisible();
+  const account = page.getByRole('region', { name: 'Mein Zugang', exact: true });
+  await expect(account.getByText('Persönliches Konto', { exact: true })).toBeVisible();
+  await expect(page.getByText('Anfrage Werkstatt', { exact: true })).toHaveCount(0);
   await button('API-Zugänge').click();
+  await expect(page.getByRole('region', { name: 'Eigene API-Zugänge' })).toContainText('Keine aktiven Zugänge.');
   await expect(page.getByText('Kundenablage')).toHaveCount(0);
 });

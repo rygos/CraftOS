@@ -4,13 +4,15 @@ import { extended, type CatalogControls, type Page } from './catalog';
 import type { RecordSummary } from './calculations';
 import type { CustomerPage } from './customers';
 import { CompanyPicker } from './CompanyPicker';
-import { Panel } from './design';
+import { ArrowLeftRight, Building2, FileText, Plus } from 'lucide-react';
+import { EmptyState, Panel, Tag } from './design';
+import { quoteState } from './dashboard';
+import { RecordTable } from './RecordTable';
 import { QuoteHistory } from './QuoteHistory';
 import { QuoteEditor } from './QuoteEditor';
 import { quotePath, type Quote, type QuoteList, type QuoteRow, type Resources } from './quotes';
-import { date } from './sales';
+import { date, today } from './sales';
 import { formsPath, type CompanyMatches, type Forms, type TemplateCompany } from './templates';
-import './customers.css';
 
 type View = { company: TemplateCompany; rows: QuoteList };
 export type QuoteSelection = View & { detail?: Quote };
@@ -31,6 +33,7 @@ export function QuotePanel({ first, selected, ...controls }: CatalogControls & {
   }
   if (!view) return <CompanyPicker first={first} api={api} run={run} busy={busy} titleId="quote-company" choose={load} />;
   const { company, rows } = view;
+  const through = today();
   function show(row: QuoteRow) {
     void run(async () => setDetail(await api<Quote>(quotePath + '/' + row.id +
       '?companyId=' + company.id + '&revision=' + row.revision)), 'Angebot geladen.');
@@ -45,30 +48,37 @@ export function QuotePanel({ first, selected, ...controls }: CatalogControls & {
     }, 'Quellen geladen.');
   }
   return <div className="crm-stack">
-    <div className="tenant-row">
-      <strong>{company.name}</strong>
-      {!setup && (detail ?
-        <button className="craft-link" disabled={busy} onClick={() => load(company)}>Zur Angebotsliste</button> :
-        <button className="craft-link" disabled={busy}
-          onClick={() => { clear(); setView(undefined); }}>Gesellschaft wechseln</button>)}
-    </div>
+    {!detail && <div className="record-tools">
+      <strong className="company-context"><Building2 size={17} aria-hidden="true" />{company.name}</strong>
+      {!setup && <button className="craft-link" disabled={busy}
+          onClick={() => { clear(); setView(undefined); }}><ArrowLeftRight size={16} aria-hidden="true" />Gesellschaft wechseln</button>}
+    </div>}
     {setup ? (setup.resources.forms.items.length ?
       <QuoteEditor controls={controls} {...setup} saved={q => { edit(undefined); setDetail(q); }}
         cancel={() => { clear(); edit(undefined); }} /> :
-      <Panel titleId="quote-source" title="Vorlage erforderlich">
-        <p>Erstellen Sie zuerst über die Mandantenverwaltung unter Dokumentvorlagen eine Vorlage für diese Gesellschaft.</p>
+      <Panel icon={FileText} titleId="quote-source" title="Vorlage erforderlich">
+        <p>Erstellen Sie zuerst unter „Dokumentvorlagen“ eine Vorlage für diese Gesellschaft.</p>
         <button className="craft-link" onClick={() => { clear(); edit(undefined); }}>Zur Angebotsliste</button>
       </Panel>)
-      : detail ? <QuoteHistory item={detail} company={company} show={setDetail} controls={controls} print={rows.rights.print} />
-        : <Panel titleId="quote-list" title="Angebotsentwürfe">
-          {rows.rights.compose && <div className="org-actions"><button className="craft-action primary" disabled={busy}
-            onClick={create}>Angebot erstellen</button></div>}
-          {rows.items.length ? <ul>{rows.items.map(row => <li key={row.id} className="tenant-row">
-            <div className="org-unit">
-              <button className="craft-link" disabled={busy} onClick={() => show(row)}>{row.title}</button>
-              <small>Stand {row.revision} · {date(row.issued)} bis {date(row.validUntil)} · {row.currency}</small>
-            </div>
-          </li>)}</ul> : <p>Bisher keine Angebote für diese Gesellschaft.</p>}
+      : detail ? <QuoteHistory item={detail} company={company} show={setDetail} controls={controls}
+          print={rows.rights.print} back={() => load(company)} />
+        : <Panel titleId="quote-list" title="Angebotsentwürfe" icon={FileText}
+          caption={rows.items.length + (rows.items.length === 1 ? ' Entwurf' : ' Entwürfe') + ' geladen'}
+          actions={rows.rights.compose && <button type="button" className="craft-action primary" disabled={busy}
+            onClick={create}><Plus size={17} aria-hidden="true" />Angebot erstellen</button>}>
+          {rows.items.length ? <RecordTable caption="Angebote der Gesellschaft" entries={rows.items} rowKey={row => row.id}
+            columns={[
+              { label: 'Angebot', size: 'wide', render: row => <button type="button" className="record-link" disabled={busy}
+                onClick={() => show(row)}><FileText size={17} aria-hidden="true" />{row.title}</button> },
+              { label: 'Stand', size: 'short', render: row => row.revision },
+              { label: 'Angebotsdatum', render: row => <time dateTime={row.issued}>{date(row.issued)}</time> },
+              { label: 'Gültig bis', render: row => <time dateTime={row.validUntil}>{date(row.validUntil)}</time> },
+              { label: 'Währung', size: 'short', render: row => row.currency },
+              { label: 'Frist', render: row => {
+                const state = quoteState(row, through);
+                return <Tag tone={state.tone}>{state.text}</Tag>;
+              } },
+            ]} /> : <EmptyState icon={FileText}>Bisher keine Angebote für diese Gesellschaft.</EmptyState>}
           {rows.next && <button className="craft-action" disabled={busy}
             onClick={() => load(company, true)}>Weitere Angebote</button>}
         </Panel>}

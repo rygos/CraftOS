@@ -36,12 +36,12 @@ Im heruntergeladenen Dokument Kopf, Anschrift, Gültigkeit, Pflichttexte, Summen
 
 ## Fassungen speichern und vergleichen
 
-1. **Angebote** öffnen, Gesellschaft und Angebot wählen. Die Liste zeigt je Angebot die jüngste Fassung. Über **Versionsverlauf** auch frühere Stände, Änderungsgründe, Zeitpunkt und zugehöriges Konto anzeigen.
+1. **Angebote** öffnen, Gesellschaft und Angebot wählen. Die Liste zeigt je Angebot die jüngste Fassung. Unter **Versionsverlauf** stehen frühere Stände, Änderungsgründe und Zeitpunkt. **Bearbeitendes Konto** aufklappen, um die Konto-ID zu sehen.
 2. In der aktuellen Fassung **Neue Fassung** wählen und den Grund in einem Satz eintragen. Der Grund bleibt intern. Die Vorbelegung stammt aus dem gespeicherten Stand. Vorübergehende Häkchen der Vorschau gehen nicht in das Formular ein.
 3. Frist, Positionsauswahl, eigene Mengen und externe Preise anpassen. Eine übernommene Stückliste behält ihre Menge, da ihre Bestandteile für genau diese Menge aufgelöst wurden. Bei einer Pauschale aus der Kalkulation bleiben Menge und Preis fest. Pro Alternativgruppe weiterhin genau eine Position wählen.
 4. Zum Ändern des Angebotsdatums **Datum und Vorlagen neu wählen** aufrufen. Dann alle bisher verwendeten Sprachen mit aktuellen Vorlagen, Titel und benötigtem Freitext ausfüllen. So stimmen Datumsangaben im Fließtext und im Kopf überein. Mit **Bisherige Texte und Datum behalten** die Neuauswahl verwerfen. Der Empfänger bleibt in beiden Fällen auf dem Stand des Erstdokuments.
 5. **Neue Fassung speichern** erzeugt die nächste Nummer unter derselben Angebots-ID. Bei einem Konflikt die eigenen Änderungen prüfen, abbrechen und **Verlauf aktualisieren** wählen. Die zuletzt gespeicherte Fassung öffnen, vergleichen und nur noch benötigte Änderungen neu eingeben.
-6. Im Verlauf **Mit Stand 1 vergleichen** wählen. Die Ansicht zeigt die frühere Fassung links bzw. zuerst, die spätere rechts bzw. danach. Geänderte Mengen, Preise und die Auswahl stehen unter der betreffenden Variante. Bei geänderten Vorlagen die Sprachzeile aufklappen. Für die damalige Ausgabe **Stand 1 öffnen** und die PDF-Schaltfläche der gewünschten Variante verwenden.
+6. Im Verlauf **Mit Stand 1 vergleichen** wählen. Die Ansicht zeigt die frühere Fassung links bzw. zuerst, die spätere rechts bzw. danach. Je Variante stehen beide Nettobeträge und ihre Differenz über den geänderten Mengen, Preisen und der Auswahl. Bei geänderten Vorlagen die Sprachzeile aufklappen. Für die damalige Ausgabe **Stand 1 öffnen** und die PDF-Schaltfläche der gewünschten Variante verwenden.
 
 ### Beispiel
 

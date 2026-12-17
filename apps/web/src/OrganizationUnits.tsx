@@ -1,3 +1,4 @@
+import { GitBranch, UsersRound } from 'lucide-react';
 import type { Branch, Department, Profile, Team } from './OrganizationPanel';
 
 const wholeCompany = 'Gesellschaftsweit';
@@ -48,34 +49,34 @@ export function Units({ company, canManage, busy, edit }: {
   readonly edit: (editor: UnitEdit) => void;
 }) {
   const { location, departments, repeated } = assignments(company);
-  return <div className="org-columns">
+  return <>
     <section aria-labelledby="departments">
-      <h3 id="departments">Abteilungen</h3>
+      <h3 id="departments"><GitBranch size={17} aria-hidden="true" />Abteilungen</h3>
       {company.departments.length === 0 ? <p>Noch keine Abteilung angelegt.</p> :
         <ul>{company.departments.map(item => <li key={item.id} className="tenant-row">
           <div className="org-unit">
             <span>{item.name}</span>
             <small>{location(item)}{repeated.has(item.name + ' · ' + location(item)) && ' · ' + item.id.slice(-8)}</small>
           </div>
-          {canManage && <button className="craft-link" disabled={busy} aria-label={departments.get(item.id) + ' bearbeiten'}
+          {canManage && <button type="button" className="craft-link" disabled={busy} aria-label={departments.get(item.id) + ' bearbeiten'}
             onClick={() => edit({ kind: 'Abteilung', company, item })}>Bearbeiten</button>}
         </li>)}</ul>}
-      {canManage && <button className="craft-action" disabled={busy}
+      {canManage && <button type="button" className="craft-action" disabled={busy}
         onClick={() => edit({ kind: 'Abteilung', company })}>Neue Abteilung</button>}
     </section>
     <section aria-labelledby="teams">
-      <h3 id="teams">Teams</h3>
+      <h3 id="teams"><UsersRound size={17} aria-hidden="true" />Teams</h3>
       {company.teams.length === 0 ? <p>Noch kein Team angelegt.</p> :
         <ul>{company.teams.map(item => <li key={item.id} className="tenant-row">
           <div className="org-unit">
             <span>{item.name}</span>
             <small>{item.departmentId ? departments.get(item.departmentId) : wholeCompany}</small>
           </div>
-          {canManage && <button className="craft-link" disabled={busy} aria-label={item.name + ' bearbeiten'}
+          {canManage && <button type="button" className="craft-link" disabled={busy} aria-label={item.name + ' bearbeiten'}
             onClick={() => edit({ kind: 'Team', company, item })}>Bearbeiten</button>}
         </li>)}</ul>}
-      {canManage && <button className="craft-action" disabled={busy}
+      {canManage && <button type="button" className="craft-action" disabled={busy}
         onClick={() => edit({ kind: 'Team', company })}>Neues Team</button>}
     </section>
-  </div>;
+  </>;
 }

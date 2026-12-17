@@ -74,9 +74,11 @@ export function VariantEditor({ variant, number, resources, english, change, can
       {english && <label>Variantenname auf Englisch<input required maxLength={90} value={variant.englishName}
         onChange={e => change({ ...variant, englishName: e.target.value })} /></label>}
     </div>
-    {variant.items.map((row, i) => <QuoteLine key={row.id} item={row} index={i + 1} resources={resources} english={english}
-      change={patch => change({ ...variant, items: variant.items.map(item => item === row ? { ...item, ...patch } : item) })}
-      remove={variant.items.length > 1 ? () => change({ ...variant, items: variant.items.filter(l => l !== row) }) : undefined} />)}
+    <div className="editor-grid">
+      {variant.items.map((row, i) => <QuoteLine key={row.id} item={row} index={i + 1} resources={resources} english={english}
+        change={patch => change({ ...variant, items: variant.items.map(item => item === row ? { ...item, ...patch } : item) })}
+        remove={variant.items.length > 1 ? () => change({ ...variant, items: variant.items.filter(l => l !== row) }) : undefined} />)}
+    </div>
     {canAdd && variant.items.length < 60 && <div className="org-actions">
       <button className="craft-action" type="button" onClick={() =>
         change({ ...variant, items: [...variant.items, newLine()] })}>Position ergänzen</button>

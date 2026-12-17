@@ -1,3 +1,4 @@
+import { FileText, History, NotebookPen, UserRoundCheck } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { field, pathFor, portalCustomer, when, type Entry, type Feed, type Note, type SalesProps } from './sales';
@@ -57,7 +58,7 @@ export function Timeline({ api, customer, rights, source, busy, run, first }: Sa
     }, editor === 'order' ? 'Auftrag erfasst.' : 'Nachricht dokumentiert.');
   }
 
-  if (editor) return <Panel titleId="activity-editor" title={editor === 'order' ? 'Auftrag erfassen' : 'Nachricht dokumentieren'}>
+  if (editor) return <Panel icon={NotebookPen} titleId="activity-editor" title={editor === 'order' ? 'Auftrag erfassen' : 'Nachricht dokumentieren'}>
     <form onSubmit={save} autoComplete="off" onChange={() => { requestId.current = ''; }}>
       <label>Geltungsbereich<select name="company" required defaultValue="">
         <option value="" disabled>Bitte auswählen</option>
@@ -87,12 +88,12 @@ export function Timeline({ api, customer, rights, source, busy, run, first }: Sa
       await source(url, method, data);
       setOriginal({ ...original, grants: await source<Release[]>(releases(order.id)) });
     }
-    return <>
-      <Panel titleId="activity-original" title={original.title}>
+    return <div className="work-pair">
+      <Panel icon={FileText} titleId="activity-original" title={original.title}>
         <p className="sales-text">{original.text}</p>
         <div><button className="craft-link" disabled={busy} onClick={() => setOriginal(undefined)}>Zur Historie</button></div>
       </Panel>
-      {order && original.grants && <Panel titleId="order-releases" title="Freigaben im Kundenportal">
+      {order && original.grants && <Panel icon={UserRoundCheck} titleId="order-releases" title="Freigaben im Kundenportal">
         <p>Nur das ausgewählte Konto sieht die freigegebene Vorgangsbezeichnung. Teilen Sie die Mandanten-ID separat mit.</p>
         {original.grants.length > 0 && <ul>{original.grants.map(g => <li key={g.id} className="tenant-row">
           <div className="org-unit"><strong>{g.label}</strong><small>{g.userId} · {when(g.sharedAt)}</small></div>
@@ -113,7 +114,7 @@ export function Timeline({ api, customer, rights, source, busy, run, first }: Sa
           <button className="craft-action primary" disabled={busy}>Vorgang freigeben</button>
         </form>}
       </Panel>}
-    </>;
+    </div>;
   }
 
   function more() {
@@ -125,7 +126,7 @@ export function Timeline({ api, customer, rights, source, busy, run, first }: Sa
     }, 'Weitere Einträge geladen.');
   }
 
-  return <Panel titleId="activity-history" title="Kundenhistorie">
+  return <Panel icon={History} titleId="activity-history" title="Kundenhistorie">
     <div className="tenant-row">
       <span className="crm-muted">{feed.events.length} von {feed.total} Einträgen · Ortszeit dieses Geräts</span>
       <div className="org-actions">
@@ -142,7 +143,7 @@ export function Timeline({ api, customer, rights, source, busy, run, first }: Sa
       const company = feed.companies.find(c => c.id === e.companyId);
       return <li className="tenant-row" key={e.kind + e.id + e.revision}>
         <div className="org-unit">
-          <small>{when(e.at)} · {kinds[e.kind]}{company ? ' · ' + company.name : ''}</small>
+          <small><time dateTime={e.at}>{when(e.at)}</time> · {kinds[e.kind]}{company ? ' · ' + company.name : ''}</small>
           {e.kind === 'customer' ? <strong>{label}</strong> :
             <button className="craft-link" disabled={busy} onClick={() => void run(() => show(e), 'Original geladen.')}>{label}</button>}
         </div>

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useRef, useState, type FormEvent } from 'react';
-import { CircleAlert, CircleCheck, LoaderCircle, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
+import { Feedback } from './design';
 import { AccessPage } from './AccessPage';
 import { useAppearance } from './Appearance';
 import { Dashboard } from './Dashboard';
@@ -44,14 +45,6 @@ type Place =
   | { id: 'templates'; first: CompanyMatches }
   | { id: 'costs'; Panel: typeof import('./CalculationPanel').CalculationPanel; initial: CostWorkspace }
   | { id: 'quotes'; Panel: typeof import('./QuotePanel').QuotePanel; first: CompanyMatches; selected?: QuoteSelection };
-
-function Feedback({ busy, error, notice }: { busy: boolean; error: string; notice: string }) {
-  const quiet = !busy && !error && /geladen\.$|^Mandant gewechselt\.$|^Angemeldet\.$|^Zugehörigkeiten aktualisiert\.$/.test(notice);
-  const label = busy ? 'Bitte warten …' : error || notice;
-  const Icon = busy ? LoaderCircle : error ? CircleAlert : CircleCheck;
-  return <div role={error ? 'alert' : 'status'} aria-atomic="true" aria-busy={busy}
-    className={quiet ? 'sr-only' : 'feedback'}>{label && <><Icon size={17} aria-hidden="true" />{label}</>}</div>;
-}
 
 const messages: Record<number, string> = {
   400: 'Eingaben prüfen: Name oder Konto-ID ist ungültig.',
@@ -466,20 +459,20 @@ export function TenantPage() {
         </button>
       </div>}
     </header>}
-    {id !== 'profile' ? feedback : error && <div className="feedback" role="alert">{error}</div>}
+    {(id !== 'profile' || error) && feedback}
     {id === 'profile' && <UserPanel profile={profile} setProfile={setProfile} api={users}
       lock={setProfileBusy} disabled={busy || changingTheme} expired={disconnect} />}
     {id === 'portal' && session && <PortalPanel key={session.sessionId} api={send} run={perform} busy={busy} />}
-    {id === 'security' && <div className="workspace-split">
-      {session && <div className="workspace-stack">
+    {id === 'security' && <>
+      {session && <div className="work-pair">
         <FactorPanel api={send} run={perform} busy={busy} retired={() => setAccessRevision(n => n + 1)} />
         <DevicePanel key={accessRevision} api={send} run={perform} busy={busy} current={session} onRenew={setLogin} />
       </div>}
-      {profile.canManageUsers && <div className="workspace-stack">
+      {profile.canManageUsers && <div className="settings-access">
         <NetworkRules api={send} run={perform} busy={busy} />
         <AuditPanel api={send} run={perform} busy={busy} />
       </div>}
-    </div>}
+    </>}
     {id === 'tenants' && <TenantAdministration account={account} displayName={profile.account.displayName}
       tenant={tenant} revision={accessRevision} choices={choices} created={created} update={show}
       refresh={() => refresh(tenant?.id)} select={select} more={more} send={send} api={api} run={perform} busy={busy} />}

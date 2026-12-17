@@ -1,5 +1,7 @@
+import { KeyRound, Plus, Settings2, UserRoundPen, UsersRound } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Panel } from './design';
+import { RecordTable } from './RecordTable';
+import { EmptyState, Feedback, Panel, Tag } from './design';
 import { SecretField } from './AccessPanels';
 
 type User = {
@@ -110,21 +112,24 @@ export function UserPanel({ profile, setProfile, api, lock, expired, disabled }:
   }
 
   return <div className="workspace-stack users">
-      {directory && <div>
-        <button className="craft-link" disabled={busy} onClick={() => {
+      <header className="area-heading">
+        <div>
+          <h1>{directory ? 'Benutzerverwaltung' : 'Mein Profil'}</h1>
+          <p>{directory ? 'Plattformkonten · Mandantenrechte vergeben Sie getrennt.' : account.handle}</p>
+        </div>
+        {directory ? <button type="button" className="craft-link" disabled={busy} onClick={() => {
           edit(); setDirectory(undefined); setInvitation(undefined);
-        }}>Zurück zum Profil</button>
-      </div>}
-      <header className="craft-intro">
-        <h1>{directory ? 'Benutzerverwaltung' : 'Mein Profil'}</h1>
-        <p>{directory ? 'Plattformkonten · Mandantenrechte vergeben Sie getrennt.' : account.handle}</p>
+        }}>Zurück zum Profil</button> : canManageUsers &&
+          <button type="button" className="craft-action" disabled={busy} onClick={() => browse()}>
+            <UsersRound size={17} aria-hidden="true" />Benutzerverwaltung
+          </button>}
       </header>
-      <div className="feedback" role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
-      {invitation && <Panel titleId="activation-code" title={'Aktivierung für ' + invitation.user}>
+      <Feedback busy={working} error={error} notice={notice} />
+      {invitation && <Panel focusOnOpen icon={KeyRound} titleId="activation-code" title={'Aktivierung für ' + invitation.user}>
         <p>15 Minuten gültig. Über einen vertraulichen Kanal an die richtige Person übergeben.</p>
         <SecretField title="Einmalcode" secret={invitation.code} close={() => setInvitation(undefined)} />
       </Panel>}
-      {invitation ? null : !directory ? <Panel titleId="my-settings" title="Persönliche Einstellungen">
+      {invitation ? null : !directory ? <Panel icon={Settings2} titleId="my-settings" title="Persönliche Einstellungen">
         <form key={formKey} onSubmit={saveProfile}>
           <fieldset className="org-fields" disabled={busy}>
             <label>Mein Anzeigename<input name="displayName" required maxLength={120} defaultValue={account.displayName} /></label>
@@ -135,7 +140,7 @@ export function UserPanel({ profile, setProfile, api, lock, expired, disabled }:
               <option value="standard">Standard</option><option value="compact">Kompakt</option>
             </select></label>
             <div className="org-actions">
-              <button className="craft-action primary">Profil speichern</button>
+              <button type="submit" className="craft-action primary">Profil speichern</button>
               <button className="craft-action" type="button" onClick={() => void run(async () => {
                 setProfile(await api<Profile>('/me'));
                 setFormKey(value => value + 1);
@@ -143,9 +148,7 @@ export function UserPanel({ profile, setProfile, api, lock, expired, disabled }:
             </div>
           </fieldset>
         </form>
-        {canManageUsers && <div><button className="craft-action" disabled={busy}
-          onClick={() => browse()}>Benutzerverwaltung</button></div>}
-      </Panel> : editing ? <Panel titleId="user-editor" title={editing === 'new' ? 'Benutzer anlegen' : 'Benutzer bearbeiten'}>
+      </Panel> : editing ? <Panel icon={UserRoundPen} titleId="user-editor" title={editing === 'new' ? 'Benutzer anlegen' : 'Benutzer bearbeiten'}>
         <form onSubmit={saveUser} autoComplete="off">
           <fieldset className="org-fields" disabled={busy}>
             {editing === 'new' ? <div className="org-field">
@@ -159,44 +162,49 @@ export function UserPanel({ profile, setProfile, api, lock, expired, disabled }:
               <option value="yes">Aktiv</option><option value="no">Gesperrt</option>
             </select></label>}
             <div className="org-actions">
-              <button className="craft-action primary">Benutzer speichern</button>
+              <button type="submit" className="craft-action primary">Benutzer speichern</button>
               <button type="button" className="craft-action" onClick={() => edit()}>Abbrechen</button>
             </div>
           </fieldset>
         </form>
         <p>{editing === 'new' ? 'Die Anlage erzeugt weder Anmeldedaten noch eine Mitgliedschaft.'
           : 'Eine Sperre gilt für alle Mandanten ab dem nächsten Zugriff. Die Mitgliedschaften bleiben erhalten.'}</p>
-      </Panel> : <Panel titleId="accounts" title="Benutzerkonten">
+      </Panel> : <Panel icon={UsersRound} titleId="accounts" title="Benutzerkonten"
+        actions={<button type="button" className="craft-action primary" disabled={busy} onClick={() => edit('new')}>
+          <Plus size={17} aria-hidden="true" />Neuer Benutzer
+        </button>}>
         <form key={filter.term} onSubmit={event => {
           event.preventDefault();
           browse(String(new FormData(event.currentTarget).get('search')).trim());
         }}>
           <label>Name oder Benutzername<input type="search" name="search" maxLength={120} defaultValue={filter.term} disabled={busy} /></label>
-          <button className="craft-action" disabled={busy}>Suchen</button>
+          <button type="submit" className="craft-action" disabled={busy}>Suchen</button>
           {filter.term && <button type="button" className="craft-action" disabled={busy} onClick={() => browse()}>Alle anzeigen</button>}
         </form>
-        <div><button className="craft-action primary" disabled={busy} onClick={() => edit('new')}>Neuer Benutzer</button></div>
-        {!directory.accounts.length ? <p>Keine passenden Konten.</p> :
-          <ul>{directory.accounts.map(user => <li className="tenant-row" key={user.id}>
-            <div className="org-unit">
-              <strong>{user.displayName}</strong>
-              <span>{user.handle} · {user.enabled ? 'Aktiv' : 'Gesperrt'}</span>
-              <code>{user.id}</code>
-            </div>
-            {user.id !== account.id && user.enabled && !user.handle.startsWith('dev-') &&
-              <button className="craft-action" disabled={busy} aria-label={user.handle + ' aktivieren'}
-                onClick={() => void run(async () => {
-                  const value = await api<{ code: string }>('/' + user.id + '/activation', 'POST');
-                  setInvitation({ code: value.code, user: user.handle });
-                }, 'Einmalcode ausgestellt. Frühere Codes sind ungültig.')}>Aktivierungscode</button>}
-            {user.id === account.id ? <span>Mein Konto</span> :
-              <button className="craft-link" disabled={busy} aria-label={user.handle + ' bearbeiten'}
-                onClick={() => edit(user)}>Bearbeiten</button>}
-          </li>)}</ul>}
+        {!directory.accounts.length ? <EmptyState>Keine passenden Konten.</EmptyState> :
+          <RecordTable caption="Benutzerkonten" entries={directory.accounts} rowKey={user => user.id} columns={[
+            { label: 'Konto', render: user => <div className="org-unit">
+              {user.displayName}<small>{user.handle}</small>
+            </div> },
+            { label: 'Status', size: 'short', render: user =>
+              <Tag tone={user.enabled ? 'success' : 'danger'}>{user.enabled ? 'Aktiv' : 'Gesperrt'}</Tag> },
+            { label: 'Konto-ID', render: user => <code>{user.id}</code> },
+            { label: 'Aktionen', size: 'wide', render: user => <div className="org-actions">
+              {user.id !== account.id && user.enabled && !user.handle.startsWith('dev-') &&
+                <button type="button" className="craft-action" disabled={busy} aria-label={'Aktivierungscode für ' + user.handle}
+                  onClick={() => void run(async () => {
+                    const value = await api<{ code: string }>('/' + user.id + '/activation', 'POST');
+                    setInvitation({ code: value.code, user: user.handle });
+                  }, 'Einmalcode ausgestellt. Frühere Codes sind ungültig.')}>Aktivierungscode</button>}
+              {user.id === account.id ? <span>Mein Konto</span> :
+                <button type="button" className="craft-link" disabled={busy} aria-label={user.handle + ' bearbeiten'}
+                  onClick={() => edit(user)}>Bearbeiten</button>}
+            </div> }
+          ]} />}
         {(filter.offset > 0 || directory.hasMore) && <div className="org-actions">
-          {filter.offset > 0 && <button className="craft-action" disabled={busy}
+          {filter.offset > 0 && <button type="button" className="craft-action" disabled={busy}
             onClick={() => browse(filter.term, filter.offset - pageSize)}>Zurück</button>}
-          {directory.hasMore && <button className="craft-action" disabled={busy}
+          {directory.hasMore && <button type="button" className="craft-action" disabled={busy}
             onClick={() => browse(filter.term, filter.offset + pageSize)}>Weiter</button>}
         </div>}
       </Panel>}

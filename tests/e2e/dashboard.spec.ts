@@ -20,8 +20,9 @@ async function audit(page: Page) {
     await document.fonts.ready;
     await Promise.all(document.getAnimations().map(anim => anim.finished.catch(() => {})));
     const report = await axe.run({ runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] });
+    const main = document.querySelector('main')!;
     return {
-      overflow: document.documentElement.scrollWidth > window.innerWidth,
+      overflow: document.documentElement.scrollWidth > window.innerWidth || main.scrollWidth > main.clientWidth,
       violations: report.violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) }))
     };
   });
@@ -40,6 +41,12 @@ test('opens the responsive dashboard and persists the profile theme after migrat
   await expect(page.getByRole('heading', { name: 'Gesellschaft für Angebote' })).toBeVisible();
   await expect(page.getByText('Im aktiven Kundenstamm gibt es noch keine Einträge.')).toBeVisible();
   await audit(page);
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  await page.setViewportSize({ width: 1280, height: 750 });
+  await expect(theme).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: /^Mein Profil\b/ })).toBeInViewport({ ratio: 1 });
+  await audit(page);
+  await page.evaluate(() => { document.documentElement.style.removeProperty('font-size'); });
   await button(page, 'Navigation einklappen').click();
   await expect(button(page, 'Übersicht')).toHaveAttribute('aria-current', 'page');
   await page.keyboard.press('Control+k');
@@ -52,6 +59,9 @@ test('opens the responsive dashboard and persists the profile theme after migrat
   await page.setViewportSize({ width: 320, height: 660 });
   await expect(button(page, 'Einrichtung öffnen')).toBeVisible();
   await audit(page);
+  const main = page.getByRole('main');
+  await main.evaluate(el => el.scrollTo(0, el.scrollHeight));
+  await expect(page.getByRole('switch', { name: 'Dunkelmodus' })).toBeInViewport({ ratio: 1 });
   const menu = button(page, 'Menü öffnen');
   await menu.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Navigation' });
@@ -70,6 +80,7 @@ test('opens the responsive dashboard and persists the profile theme after migrat
   await navigate(page, 'Kundenstamm');
   await expect(page.getByRole('heading', { name: 'Kunden finden' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Kunden finden' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Kunden finden' })).toBeInViewport({ ratio: 1 });
   await navigate(page, 'Abmelden');
   await expect(theme).not.toBeChecked();
   await connect(page);

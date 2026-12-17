@@ -1,3 +1,4 @@
+import { FileCheck2, FileText, ShieldCheck, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { TotpInput, type ProtectedApi } from './SignInPanel';
@@ -66,7 +67,7 @@ export function PrivacyPanel({ busy, api, run }: Props) {
     }, 'Antrag bearbeitet.', 'Bitte bestätigen Sie den gewählten Umfang.');
   }
 
-  if (receipt) return <Panel titleId="privacy-result" title="Löschung bearbeitet">
+  if (receipt) return <Panel icon={FileCheck2} titleId="privacy-result" title="Löschung bearbeitet">
     <dl className="org-profile">
       <div><dt>Gelöschte API-Zugänge</dt><dd>{receipt.removed}</dd></div>
       <div><dt>Gesperrt aufbewahrt</dt><dd>{receipt.blocked}</dd></div>
@@ -76,17 +77,17 @@ export function PrivacyPanel({ busy, api, run }: Props) {
     <p>Vorgangs-ID <code>{receipt.caseId}</code></p>
   </Panel>;
 
-  if (!report) return <Panel titleId="privacy-request" title="Auskunft und Löschung">
+  if (!report) return <Panel icon={ShieldCheck} titleId="privacy-request" title="Auskunft und Löschung">
     {expired && <p role="alert">Die Auskunft ist abgelaufen. Bitte bestätigen Sie Ihre Identität erneut.</p>}
     <p>Sie erhalten Ihre Mitgliedschaft, Freigaben, Rechte und API-Zugänge für diesen Mandanten.
       Nur Sie können die Kopie in dieser Sitzung abrufen. Eine Löschung bestätigen Sie erst nach der Prüfung.</p>
-    <form onSubmit={request} autoComplete="off">
+    <form className="privacy-form" onSubmit={request} autoComplete="off">
       <div className="org-fields">
         <label>Aktuelles Passwort<input type="password" autoComplete="current-password" name="password" required maxLength={512} disabled={busy} /></label>
         <TotpInput required={false} />
       </div>
       <label className="permission-check"><input type="checkbox" name="profile" disabled={busy} />Kontoprofil einbeziehen</label>
-      <button className="craft-action primary" disabled={busy}>Auskunft anfordern</button>
+      <button type="submit" className="craft-action primary" disabled={busy}>Auskunft anfordern</button>
     </form>
     <p>Das Kontoprofil gilt in allen Mandanten. Bei Anmeldung ohne lokales Passwort oder weiteren Auskunftswünschen
       wenden Sie sich an die Datenschutzstelle Ihres Betriebs.</p>
@@ -94,8 +95,8 @@ export function PrivacyPanel({ busy, api, run }: Props) {
 
   const { copy } = report;
   const blocked = copy.tokens.filter(item => item.hold).length;
-  return <>
-    <Panel titleId="privacy-report" title="Ihre Datenauskunft">
+  return <div className="work-pair">
+    <Panel icon={FileText} titleId="privacy-report" title="Ihre Datenauskunft">
       <dl className="org-profile">
         <div><dt>Mandant</dt><dd>{copy.membership.tenantName}</dd></div>
         <div><dt>Mitgliedschaft</dt><dd>{copy.membership.creator ? 'Erstellerkonto' : 'Mitglied'}</dd></div>
@@ -113,7 +114,7 @@ export function PrivacyPanel({ busy, api, run }: Props) {
         <button className="craft-link" type="button" disabled={busy} onClick={() => setReport(undefined)}>Auskunft schließen</button>
       </div>
     </Panel>
-    <Panel titleId="privacy-erase" title="Löschung prüfen">
+    <Panel icon={Trash2} titleId="privacy-erase" title="Löschung prüfen">
       <p>Alle aufgeführten API-Zugänge verlieren ihre Gültigkeit. Betroffene Schnittstellen verlieren ihren Zugang.</p>
       <dl className="org-profile">
         <div><dt>Wird gelöscht</dt><dd>{copy.tokens.length - blocked}</dd></div>
@@ -122,11 +123,11 @@ export function PrivacyPanel({ busy, api, run }: Props) {
       {copy.profile && <p>Ihr Anzeigename und Ihre persönlichen Anzeigeoptionen werden für alle Mandanten zurückgesetzt.</p>}
       <p>Die Anmeldung, Mitgliedschaft und Freigaben bleiben für die weitere Nutzung bestehen.
         Audit-Einträge und Bearbeitungsnachweise bleiben geschützt.</p>
-      <form onSubmit={erase}>
+      <form className="privacy-form" onSubmit={erase}>
         <label className="permission-check"><input type="checkbox" name="confirm" required disabled={busy} />
           Ich bestätige die angezeigte Löschung. Sie kann nicht rückgängig gemacht werden.</label>
-        <button className="craft-action" disabled={busy}>Löschung bestätigen</button>
+        <button type="submit" className="craft-action" disabled={busy}>Löschung bestätigen</button>
       </form>
     </Panel>
-  </>;
+  </div>;
 }

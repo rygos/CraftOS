@@ -1,5 +1,6 @@
+import { KeyRound, MonitorSmartphone } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Panel } from './design';
+import { EmptyState, Launcher, Panel, Tag, useLauncherFocus } from './design';
 import type { ProtectedApi, Session } from './SignInPanel';
 
 type Device = { id: string; device: string; current: boolean; expiresAt: string; absoluteEnd: string };
@@ -26,20 +27,20 @@ export function DevicePanel({ api, run, busy, current, onRenew }: Controls & {
   async function list() {
     setDevices(await api<Device[]>('/sessions'));
   }
-  return <Panel titleId="my-sessions" title="Geräte und Sitzungen">
+  return <Panel icon={MonitorSmartphone} titleId="my-sessions" title="Geräte und Sitzungen">
     <p>Angemeldet bis {stamp(current.expiresAt)} · Verlängerung bis {stamp(current.absoluteEnd)} möglich.</p>
     <div className="org-actions">
-      <button className="craft-action" disabled={busy} onClick={() => void run(list, 'Sitzungen geladen.')}>
+      <button type="button" className="craft-action" disabled={busy} onClick={() => void run(list, 'Sitzungen geladen.')}>
         {devices ? 'Sitzungen aktualisieren' : 'Sitzungen anzeigen'}
       </button>
-      <button className="craft-action" disabled={busy} onClick={() => void run(async () => {
+      <button type="button" className="craft-action" disabled={busy} onClick={() => void run(async () => {
         onRenew(await api<Session>('/sessions/renew', 'POST'));
         setDevices(undefined);
       }, 'Sitzung verlängert.')}>Sitzung verlängern</button>
     </div>
     {devices && <ul>{devices.map(device => <li key={device.id} className="tenant-row">
       <div className="org-unit"><strong>{device.device}</strong><small>Bis {stamp(device.expiresAt)}</small></div>
-      {device.current ? <span>Dieses Gerät</span> : <button className="craft-action" disabled={busy}
+      {device.current ? <Tag tone="success">Dieses Gerät</Tag> : <button type="button" className="craft-action" disabled={busy}
         aria-label={device.device + ' abmelden'} onClick={() => void run(async () => {
           await api('/sessions/' + device.id, 'DELETE');
           setDevices(devices.filter(d => d.id !== device.id));
@@ -50,6 +51,7 @@ export function DevicePanel({ api, run, busy, current, onRenew }: Controls & {
 
 export function ApiTokens({ api, run, busy, tenantId }: Controls & { readonly tenantId: string }) {
   const [tokens, setTokens] = useState<Token[]>();
+  const trigger = useLauncherFocus(!!tokens);
   const [secret, setSecret] = useState('');
   const path = '/tenants/' + tenantId + '/tokens';
   function load() {
@@ -67,30 +69,32 @@ export function ApiTokens({ api, run, busy, tenantId }: Controls & { readonly te
       form.reset();
     }, 'API-Zugang ausgestellt.');
   }
-  if (!tokens) return <div><button className="craft-action" disabled={busy} onClick={load}>API-Zugänge</button></div>;
-  return <div className="org-field">
-    <h3>Eigene API-Zugänge</h3>
+  if (!tokens) return <Launcher trigger={trigger} icon={KeyRound} title="API-Zugänge" disabled={busy}
+    description="Eigene Lesezugänge für diesen Mandanten verwalten." onClick={load} />;
+  return <Panel focusOnOpen icon={KeyRound} titleId="my-tokens" title="Eigene API-Zugänge"
+    actions={<button type="button" className="craft-link" disabled={busy}
+      onClick={() => { setTokens(undefined); setSecret(''); }}>Zugänge schließen</button>}>
     <p>Nur lesender Zugriff auf den Namen, die Kennung und den Stand dieses Mandanten. Keine Rechte für Mitglieder oder Gesellschaften.</p>
     {secret ? <SecretField title="API-Token" secret={secret} close={() => setSecret('')} /> : <>
       <form onSubmit={issue}>
         <label>Bezeichnung<input name="name" disabled={busy} required maxLength={80} /></label>
         <label>Gültigkeit in Stunden<input type="number" name="hours" defaultValue="24" min={1} max={720} disabled={busy} required /></label>
-        <button className="craft-action primary" disabled={busy}>Token ausstellen</button>
+        <button type="submit" className="craft-action primary" disabled={busy}>Token ausstellen</button>
       </form>
-      {tokens.length === 0 ? <p>Keine aktiven Zugänge.</p> : <ul>{tokens.map(token => <li className="tenant-row" key={token.id}>
+      {tokens.length === 0 ? <EmptyState>Keine aktiven Zugänge.</EmptyState> : <ul>{tokens.map(token => <li className="tenant-row" key={token.id}>
         <div className="org-unit"><strong>{token.name}</strong><small>Bis {stamp(token.expiresAt)}</small></div>
         <div className="org-actions">
-          <button className="craft-action" disabled={busy} aria-label={token.name + ' rotieren'} onClick={() => void run(async () => {
+          <button type="button" className="craft-action" disabled={busy} aria-label={token.name + ' rotieren'} onClick={() => void run(async () => {
             const result = await api<Issued>(path + '/' + token.id + '/rotate', 'POST');
             setSecret(result.secret);
           }, 'Token ersetzt. Der bisherige Wert ist ungültig.')}>Rotieren</button>
-          <button className="craft-action" disabled={busy} aria-label={token.name + ' widerrufen'} onClick={() => void run(async () => {
+          <button type="button" className="craft-action" disabled={busy} aria-label={token.name + ' widerrufen'} onClick={() => void run(async () => {
             await api(path + '/' + token.id, 'DELETE');
             setTokens(tokens.filter(t => t.id !== token.id));
           }, 'API-Zugang widerrufen.')}>Widerrufen</button>
         </div>
       </li>)}</ul>}
-      <div><button className="craft-link" disabled={busy} onClick={load}>Zugänge aktualisieren</button></div>
+      <div><button type="button" className="craft-link" disabled={busy} onClick={load}>Zugänge aktualisieren</button></div>
     </>}
-  </div>;
+  </Panel>;
 }

@@ -1,3 +1,4 @@
+import { Files } from 'lucide-react';
 import { useState } from 'react';
 import { Panel } from './design';
 import type { CrmControls, Customer, CustomerDetail } from './customers';
@@ -42,14 +43,14 @@ export function ConsolidationPanel({ api, busy, run, detail, open, saved }: CrmC
     }, 'Kunden zusammengeführt. Die frühere Akte ist im Archiv verknüpft.');
   }
 
-  if (detail.mergedInto) return <Panel titleId="customer-linked" title="Zusammengeführt">
+  if (detail.mergedInto) return <Panel icon={Files} titleId="customer-linked" title="Zusammengeführt">
     <p>Diese Akte bleibt für frühere Verweise erhalten.</p>
     <button className="craft-link" disabled={busy} onClick={() => open(detail.mergedInto!.id)}>
       Zum Hauptprofil · {detail.mergedInto.number} · {detail.mergedInto.name}
     </button>
   </Panel>;
 
-  return <Panel titleId="customer-linked" title="Verknüpfte Kundenakten">
+  return <Panel icon={Files} titleId="customer-linked" title="Verknüpfte Kundenakten">
     <div className="org-actions">
       {detail.canConsolidate && !current.archived &&
         <button className="craft-action" disabled={busy} onClick={() => list('candidates')}>Dubletten prüfen</button>}

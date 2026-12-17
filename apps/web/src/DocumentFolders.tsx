@@ -1,5 +1,6 @@
+import { FolderOpen } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Panel } from './design';
+import { EmptyState, Panel } from './design';
 import { entryName, extended, values, type CatalogControls, type Entry, type Page } from './catalog';
 import type { Customer, CustomerPage } from './customers';
 import type { Folder } from './documents';
@@ -85,46 +86,54 @@ export function DocumentFolders({ api, run, clear, busy, choose, cancel, equipme
       projectId: project || undefined, propertyId: property || undefined, equipmentId: asset || undefined } });
   }
 
-  return <Panel titleId="document-folders" title="Mappe auswählen">
+  return <Panel icon={FolderOpen} titleId="document-folders" title="Mappe auswählen">
     {!customer ? <>
       <form className="crm-lookup" onSubmit={event => search(values(event)('term').trim())}>
         <label>Kundenname oder Nummer<input name="term" maxLength={160} defaultValue={filter} /></label>
         <button className="craft-action" disabled={busy}>Kunden suchen</button>
       </form>
-      {customers && (customers.items.length > 0 ? <ul>{customers.items.map(row => <li key={row.id}>
-        <button className="craft-link" disabled={busy} onClick={() => select(row)}>{entryName(row)}</button>
-      </li>)}</ul> : <p>Keine aktiven Kunden gefunden.</p>)}
+      {customers && (customers.items.length > 0 ? <ul className="choice-list">{customers.items.map(row => <li key={row.id}>
+        <button type="button" disabled={busy} onClick={() => select(row)}>
+          <FolderOpen size={18} aria-hidden="true" /><span>{entryName(row)}</span>
+        </button>
+      </li>)}</ul> : <EmptyState>Keine aktiven Kunden gefunden.</EmptyState>)}
       {customers?.next && <button className="craft-link" disabled={busy}
         onClick={() => search(filter, customers.next!)}>Weitere Kunden</button>}
     </> : <>
       <strong>{entryName(customer)}</strong>
       <button className="craft-link" disabled={busy} onClick={() => { clear(); setCustomer(undefined); }}>Kunde wechseln</button>
       <p>Ohne weitere Auswahl öffnen Sie die Kundenmappe. Jede zusätzliche Auswahl grenzt den Inhalt weiter ein.</p>
-      {projects && <Choices label="Projekt" list={projects} busy={busy} selected={project} onSelect={setProject}
-        more={cursor => void run(async () => {
-          const next = await api<Projects>(projectPath(customer) + '?after=' + cursor);
-          setProjects({ ...next, ...extended(projects, next) });
-        }, 'Weitere Projekte geladen.')} />}
-      {projects?.edit && projects.companies.length > 0 && (creating ?
-        <form className="crm-stack" onSubmit={add}>
-          <div className="crm-fields">
-            <label>Gesellschaft<select required name="company">
-              {projects.companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select></label>
-            <label>Projektnummer<input maxLength={32} required name="number" /></label>
-            <label>Projektname<input maxLength={160} required name="name" /></label>
-          </div>
-          <div className="org-actions">
-            <button className="craft-action" disabled={busy}>Projekt speichern</button>
-            <button className="craft-link" type="button" disabled={busy} onClick={() => setCreating(false)}>Zur Auswahl</button>
-          </div>
-        </form> : <button className="craft-link" disabled={busy} onClick={() => setCreating(true)}>Projekt anlegen</button>)}
-      {projects?.edit && !projects.companies.length && <p>Zum Anlegen eines Projekts ist eine zugängliche Gesellschaft erforderlich.</p>}
-      {properties && <Choices label="Objekt" list={properties} busy={busy} selected={property} onSelect={selectSite}
-        more={cursor => void run(async () => setProperties(extended(properties,
-          await api<Page<Entry>>(propertyPath(customer) + '?after=' + cursor))), 'Weitere Objekte geladen.')} />}
-      {assets && <Choices label="Anlage" list={assets} busy={busy} selected={asset} onSelect={setAsset}
-        more={cursor => loadAssets(property, cursor)} />}
+      <div className="work-pair">
+        <div className="workspace-stack">
+          {projects && <Choices label="Projekt" list={projects} busy={busy} selected={project} onSelect={setProject}
+            more={cursor => void run(async () => {
+              const next = await api<Projects>(projectPath(customer) + '?after=' + cursor);
+              setProjects({ ...next, ...extended(projects, next) });
+            }, 'Weitere Projekte geladen.')} />}
+          {projects?.edit && projects.companies.length > 0 && (creating ?
+            <form className="crm-stack" onSubmit={add}>
+              <div className="crm-fields">
+                <label>Gesellschaft<select required name="company">
+                  {projects.companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select></label>
+                <label>Projektnummer<input maxLength={32} required name="number" /></label>
+                <label>Projektname<input maxLength={160} required name="name" /></label>
+              </div>
+              <div className="org-actions">
+                <button className="craft-action" disabled={busy}>Projekt speichern</button>
+                <button className="craft-link" type="button" disabled={busy} onClick={() => setCreating(false)}>Zur Auswahl</button>
+              </div>
+            </form> : <button className="craft-link" disabled={busy} onClick={() => setCreating(true)}>Projekt anlegen</button>)}
+          {projects?.edit && !projects.companies.length && <p>Zum Anlegen eines Projekts ist eine zugängliche Gesellschaft erforderlich.</p>}
+        </div>
+        <div className="workspace-stack">
+          {properties && <Choices label="Objekt" list={properties} busy={busy} selected={property} onSelect={selectSite}
+            more={cursor => void run(async () => setProperties(extended(properties,
+              await api<Page<Entry>>(propertyPath(customer) + '?after=' + cursor))), 'Weitere Objekte geladen.')} />}
+          {assets && <Choices label="Anlage" list={assets} busy={busy} selected={asset} onSelect={setAsset}
+            more={cursor => loadAssets(property, cursor)} />}
+        </div>
+      </div>
       <button className="craft-action primary" disabled={busy || creating} onClick={confirm}>Mappe öffnen</button>
     </>}
     <button className="craft-link" disabled={busy} onClick={cancel}>Abbrechen</button>

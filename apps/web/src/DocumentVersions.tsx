@@ -1,3 +1,4 @@
+import { History } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { values, type CatalogControls } from './catalog';
@@ -47,7 +48,7 @@ export function DocumentVersions({ row, saved, busy, run, api, file }: Props) {
       ? 'Speichern Sie die geänderte ODT-Kopie unter dem angezeigten Namen. Prüfen Sie Größe und Änderungsgrund.'
       : 'Wählen Sie eine geänderte Datei im ursprünglichen Format bis 4 MiB und geben Sie den Änderungsgrund an.');
   }
-  return <Panel titleId="document-versions" title="Versionen">
+  return <Panel icon={History} titleId="document-versions" title="Versionen">
     <strong>Aktuell · Version {row.file.version}</strong>
     {row.file.reason && <p className="sales-text">{row.file.reason}</p>}
     {row.incoming && <p>Eine neue Fassung wartet auf Prüfung. Die bisherige Datei bleibt verfügbar. Die Wiedervorlage kann nach der Prüfung bearbeitet werden.</p>}
@@ -79,7 +80,7 @@ export function DocumentVersions({ row, saved, busy, run, api, file }: Props) {
       <small>Bei einem Konflikt die lokale Datei aufbewahren. Öffnen Sie die aktuelle Version erneut und übertragen Sie Ihre Änderungen in die neue Kopie.</small>
     </form>}
     {history && <>
-      <ol className="sales-log">{history.items.map(({ file: version, createdAt, recognized: hasText }) => {
+      <ol className="revision-log">{history.items.map(({ file: version, createdAt, recognized: hasText }) => {
         const scan = version.format === 'png' || version.format === 'pdf';
         const text = recognized?.versionId === version.id ? recognized : undefined;
         return <li key={version.id} className="crm-stack">

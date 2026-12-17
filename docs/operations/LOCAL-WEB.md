@@ -14,13 +14,15 @@ Der Entwicklungsserver und `npm run preview` binden nur das Loopback. Leere `VIT
 
 Die Statusseite unter `/` zeigt Produkt und API-Version ausschließlich, wenn die Antwort genau `CraftOS` und `v1` enthält. Weitere JSON-Felder, Fehlertexte und Weiterleitungsziele werden nicht angezeigt. Das ist ein Verbindungscheck, keine Anmeldung und keine Mandantenfreigabe. Vertrag: [System-API v1](../api/SYSTEM-V1.md).
 
-„Zum Arbeitsbereich“ öffnet `/mandanten`. Dort führen Anmeldung oder Entwicklungskonto zur Auswahl des Betriebs und zum [Dashboard](../user/DASHBOARD.md). Alle Ansichten verwenden das [Designsystem](../architecture/DESIGN-SYSTEM.md). Die [Dashboard-Prüfungen](../testing/P00-12-DASHBOARD.md) ergänzen die [Browsertests gegen den realen Host](../testing/TEST-INFRASTRUCTURE.md).
+„Zum Arbeitsbereich“ öffnet `/mandanten`. Dort führen Anmeldung oder Entwicklungskonto zur Auswahl des Betriebs und zum [Dashboard](../user/DASHBOARD.md). Alle Ansichten verwenden das [Designsystem](../architecture/DESIGN-SYSTEM.md). Die [Dashboard-Prüfungen](../testing/P00-12-DASHBOARD.md) und die [Prüfung der Fachansichten](../testing/P00-12-WORKSPACES.md) ergänzen die [Browsertests gegen den realen Host](../testing/TEST-INFRASTRUCTURE.md).
 
 Für die lokale Komponenteninspektion lässt sich der Entwicklungsserver mit `VITE_CRAFTOS_REACT_TOOLS=1 npm run dev` starten. Dies lädt React Grab und React Scan nur im Entwicklungsmodus. Ausschließlich synthetische Daten verwenden. Für die statische Prüfung im Verzeichnis `apps/web` dient `npm exec --offline -- react-doctor . --offline --no-telemetry --yes`. Die Werkzeuge gehören nicht zum Produktbuild.
 
 ## Mandantenverwaltung
 
 Zuerst die [lokalen Testkonten](LOCAL-BACKEND.md#lokale-testkonten) aktivieren. Dann `http://127.0.0.1:5173/mandanten` öffnen. Die Seite verwendet ausschließlich den eigenen Ursprung mit `/api/v1/tenants`, nicht `VITE_API_BASE`. Die Dateien `.craftos-dev/accounts/a` und `b` enthalten je einen privaten Testzugang. Nur im vorgesehenen lokalen Eingabefeld verwenden, nicht in Skriptargumente, Nachrichten, Tickets oder Screenshots übernehmen. [Anlage, Kontextwechsel und Entzug](../user/MANDANTEN.md).
+
+Auf schmalen Bildschirmen öffnet die Schaltfläche links oben die Navigation. „Mandanten“ zeigt Mitglieder, Rollen, Protokoll und eigene API-Zugänge im jeweiligen Berechtigungsumfang. „Sicherheit“ enthält je nach Anmeldung Sitzungen, Anmeldeverfahren und Plattformverwaltung.
 
 Bei aktivem Mandanten führt „Unternehmensstruktur“ zu [Gesellschaften, Niederlassungen, Abteilungen und Teams](../user/ORGANISATION.md). Dazu die Migrationen bis einschließlich `OrganizationUnits` anwenden.
 

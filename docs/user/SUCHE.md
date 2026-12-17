@@ -2,7 +2,7 @@
 
 [Mandantenverwaltung](MANDANTEN.md) · [Kunden](KUNDEN.md) · [Dokumente](DOKUMENTE.md) · [Suchregeln und Betrieb](../api/SEARCH-V1.md)
 
-1. Den Mandanten wählen und **Globale Suche** öffnen. Ein ganzes Wort oder eine Nummer eingeben, etwa „Hafen“. Mehrere Wörter wie „Halle 472“ müssen zusammen im selben Suchbereich vorkommen. Groß- und Kleinschreibung spielen keine Rolle.
+1. Den Mandanten wählen und die Lupe in der Kopfzeile öffnen. **Strg+K** und **⌘+K** führen ebenfalls zur globalen Suche. Ein ganzes Wort oder eine Nummer eingeben, etwa „Hafen“. Mehrere Wörter wie „Halle 472“ müssen zusammen im selben Suchbereich vorkommen. Groß- und Kleinschreibung spielen keine Rolle.
 2. Unter **Bereich** zwischen **Alle Bereiche**, **Kunden** und **Dokumente** wählen und **Suchen** drücken. Die Übersicht zeigt die Anzahl je Bereich. Pro Seite erscheinen bis zu 20 Treffer.
 3. Über den Namen das Kundenprofil oder über den Titel den aktuellen Dokumentstand öffnen. **Zurück zur Suche** fragt die bisherige Suche neu ab. Beim Wechsel des Mandanten wird die Ansicht geschlossen.
 

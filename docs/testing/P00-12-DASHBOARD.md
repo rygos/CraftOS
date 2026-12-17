@@ -45,4 +45,4 @@ bash tests/integration/pitr_smoke.sh
 
 ## Offener Umfang
 
-Die [Gestaltungsregeln](../../DESIGN.md) gelten auch für Folgepakete. Die vertiefte Überarbeitung aller Fachmasken und die Abnahme durch den Auftraggeber folgen vor P03-04. Die manuelle Screenreader-Prüfung sowie reale Android- und iOS-Geräte stehen separat aus. Kein Nachweis einer vollständigen WCAG-Konformität oder Produktionsfreigabe.
+Die [Gestaltungsregeln](../../DESIGN.md) gelten auch für Folgepakete. Die [Umstellung der übrigen Arbeitsbereiche](P00-12-WORKSPACES.md) und die Abnahme durch den Auftraggeber sind P03-04 vorgeschaltet. Die manuelle Screenreader-Prüfung sowie reale Android- und iOS-Geräte stehen separat aus. Kein Nachweis einer vollständigen WCAG-Konformität oder Produktionsfreigabe.

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Panel } from './design';
+import { ContactRound, FileText, ListFilter, Search } from 'lucide-react';
+import { EmptyState, Panel } from './design';
+import { RecordTable } from './RecordTable';
 import type { CatalogControls } from './catalog';
 import { CustomersPanel } from './CustomersPanel';
 import type { CustomerDetail, CustomerPage } from './customers';
@@ -65,9 +67,9 @@ export function SearchPanel(props: CatalogControls & { members: string[] }) {
 
   const total = result ? result.customers + result.documents : 0;
   return <div className="crm-stack">
-    <Panel titleId="search-query" title="Kunden und Dokumente durchsuchen">
+    <Panel icon={Search} titleId="search-query" title="Kunden und Dokumente durchsuchen">
       <form className="crm-lookup" role="search" onSubmit={event => { event.preventDefault(); search(); }}>
-        <label>Suchbegriff<input ref={term} type="search" value={query} required maxLength={120} disabled={busy}
+        <label>Suchbegriff<input ref={term} type="search" placeholder="Name, Nummer oder Dokumenttext" value={query} required maxLength={120} disabled={busy}
           autoComplete="off" onChange={event => { clear(); setResult(undefined); setQuery(event.target.value); }} /></label>
         <label>Bereich<select value={scope} disabled={busy}
           onChange={event => { clear(); setResult(undefined); setScope(event.target.value); }}>
@@ -79,18 +81,23 @@ export function SearchPanel(props: CatalogControls & { members: string[] }) {
       </form>
       <p className="crm-muted">Verwenden Sie ganze Wörter oder Nummern. Die Suche berücksichtigt aktive Kunden, sichtbare Kontaktnamen und die letzte freigegebene Dokumentversion mit Text oder Texterkennung.</p>
     </Panel>
-    {result && <Panel titleId="search-results" title="Suchergebnisse">
+    {result && <Panel icon={ListFilter} titleId="search-results" title="Suchergebnisse">
       <p ref={summary} tabIndex={-1}>{total === 0 ? 'Keine passenden Einträge gefunden.' :
         <>{total} Treffer · Kunden {result.customers} · Dokumente {result.documents}</>}</p>
-      {total === 0 && <p>Prüfen Sie die Schreibweise oder versuchen Sie einen einzelnen Begriff.</p>}
-      {result.items.length > 0 && <ul>
-        {result.items.map(hit => <li className="org-unit" key={hit.module + hit.id}>
-          <small className="crm-muted">{hit.module === 'customers' ? 'Kunde' : 'Dokument · Version ' + hit.version} · {sources[hit.source]}</small>
-          <div><button className="craft-link" disabled={busy} onClick={() => open(hit)}>
-            <strong>{hit.title}</strong></button></div>
-          <p>{hit.excerpt}</p>
-        </li>)}
-      </ul>}
+      {total === 0 && <EmptyState icon={Search}>Prüfen Sie die Schreibweise oder versuchen Sie einen einzelnen Begriff.</EmptyState>}
+      {result.items.length > 0 && <RecordTable entries={result.items} rowKey={hit => hit.module + hit.id}
+        caption="Treffer der globalen Suche" columns={[
+          { label: 'Eintrag', render: hit => <button type="button" className="record-link" disabled={busy}
+            onClick={() => open(hit)}>
+            {hit.module === 'customers' ? <ContactRound size={17} aria-hidden="true" /> : <FileText size={17} aria-hidden="true" />}
+            {hit.title}
+          </button> },
+          { label: 'Fundstelle', render: hit => <div className="org-unit">
+            {hit.module === 'customers' ? 'Kunde' : 'Dokument · Version ' + hit.version}
+            <small>{sources[hit.source]}</small>
+          </div> },
+          { label: 'Auszug', size: 'wide', render: hit => <p dir="auto">{hit.excerpt}</p> },
+        ]} />}
       {(offset > 0 || result.next !== null) && <div className="org-actions">
         {offset > 0 && <button className="craft-action" disabled={busy}
           onClick={() => search(Math.max(0, offset - 20))}>Vorherige Treffer</button>}

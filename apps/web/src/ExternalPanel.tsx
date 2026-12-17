@@ -1,3 +1,4 @@
+import { Building2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { SignInPanel, TotpInput, type Mode, type ProtectedApi, type Session } from './SignInPanel';
@@ -56,7 +57,7 @@ export function ExternalPanel({ api, busy, run, enter, signIn }: Props) {
   if (!pending && !options) return <SignInPanel busy={busy} submit={signIn}
     external={() => void run(async () => setOptions(await api<Option[]>('/auth/providers')), '')} />;
 
-  return <Panel titleId="external-login" title={pending ? 'Anmeldung abschließen' : selected?.name ?? 'Firmenkonto'}>
+  return <Panel icon={Building2} titleId="external-login" title={pending ? 'Anmeldung abschließen' : selected?.name ?? 'Firmenkonto'}>
     {pending || selected ? <form onSubmit={submit}>
       <fieldset className="org-fields" disabled={busy}>
         {pending ? <p>Bestätigen Sie Ihre Anmeldung innerhalb von zwei Minuten. Bei Ablauf starten Sie die Anmeldung erneut.</p> : <>
@@ -66,14 +67,14 @@ export function ExternalPanel({ api, busy, run, enter, signIn }: Props) {
         <label>Firmengerät<input name="device" required maxLength={80} autoComplete="off" placeholder="z. B. Bürorechner" /></label>
         <TotpInput required={false} />
         <div className="org-actions">
-          <button className="craft-action primary">Firmenkonto anmelden</button>
+          <button type="submit" className="craft-action primary">Firmenkonto anmelden</button>
           <button type="button" className="craft-action" onClick={cancel}>Abbrechen</button>
         </div>
       </fieldset>
     </form> : <>
       {!options?.length && <p>Für diesen Server ist kein externer Anmeldedienst eingerichtet.</p>}
       <div className="org-actions">
-        {options?.map(option => <button key={option.id} className="craft-action" disabled={busy}
+        {options?.map(option => <button type="button" key={option.id} className="craft-action" disabled={busy}
           onClick={() => choose(option)}>{option.name}</button>)}
         <button className="craft-link" type="button" disabled={busy} onClick={cancel}>Schließen</button>
       </div>

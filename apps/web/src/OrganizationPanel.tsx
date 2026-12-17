@@ -1,5 +1,6 @@
+import { Building2, Landmark, MapPin, Network, Pencil, Plus, Settings2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Panel } from './design';
+import { EmptyState, Panel } from './design';
 import { CompanyExport, CompanyLookup, FieldEditor, FieldGrant, type MemberGrant, type ProfileQueries } from './CompanyFields';
 import { AssignmentField, Units, type UnitEdit } from './OrganizationUnits';
 
@@ -81,7 +82,7 @@ function EditorForm({ editor, groups, busy, request, cancel }: {
     }
   }
 
-  return <Panel title={title} titleId="org-edit">
+  return <Panel icon={Pencil} titleId="org-edit" title={title}>
     {'company' in editor && <p>Gesellschaft · {editor.company.name}</p>}
     <form onSubmit={submit}>
       <fieldset disabled={busy} className="org-fields">
@@ -107,7 +108,7 @@ function EditorForm({ editor, groups, busy, request, cancel }: {
         </div>}
         {(editor.kind === 'Team' || editor.kind === 'Abteilung') && <AssignmentField editor={editor} />}
         <div className="org-actions">
-          <button className="craft-action primary">{editor.kind} speichern</button>
+          <button type="submit" className="craft-action primary">{editor.kind} speichern</button>
           <button type="button" className="craft-action" onClick={cancel}>Abbrechen</button>
         </div>
       </fieldset>
@@ -126,51 +127,61 @@ export function OrganizationPanel({ view, canManage, canEditGroups, busy, reques
 
   return <>
     <div className="org-columns">
-      <Panel titleId="groups" title="Unternehmensgruppen">
-        {view.groups.length === 0 ? <p>Noch keine Gruppen angelegt.</p> :
+      <Panel icon={Network} titleId="groups" title="Unternehmensgruppen"
+        actions={canEditGroups && <button type="button" className="craft-action" disabled={busy}
+          onClick={() => edit({ kind: 'Gruppe' })}><Plus size={17} aria-hidden="true" />Neue Gruppe</button>}>
+        {view.groups.length === 0 ? <EmptyState>Noch keine Gruppen angelegt.</EmptyState> :
           <ul>{view.groups.map(group => <li className="tenant-row" key={group.id}>
             <span>{group.name}</span>
-            {canEditGroups && <button className="craft-link" disabled={busy} aria-label={group.name + ' umbenennen'}
+            {canEditGroups && <button type="button" className="craft-link" disabled={busy} aria-label={group.name + ' umbenennen'}
               onClick={() => edit({ kind: 'Gruppe', item: group })}>Umbenennen</button>}
           </li>)}</ul>}
-        {canEditGroups && <div><button className="craft-action" disabled={busy}
-          onClick={() => edit({ kind: 'Gruppe' })}>Neue Gruppe</button></div>}
       </Panel>
-      <Panel titleId="companies" title="Gesellschaften">
-        {view.companies.length === 0 ? <p>{canManage ? 'Noch keine Gesellschaft angelegt.' : 'Keine Gesellschaft freigegeben.'}</p> :
+      <Panel icon={Building2} titleId="companies" title="Gesellschaften"
+        actions={canManage && <button type="button" className="craft-action primary" disabled={busy}
+          onClick={() => edit({ kind: 'Gesellschaft' })}><Plus size={17} aria-hidden="true" />Neue Gesellschaft</button>}>
+        {view.companies.length === 0 ? <EmptyState>{canManage ? 'Noch keine Gesellschaft angelegt.' : 'Keine Gesellschaft freigegeben.'}</EmptyState> :
           <ul>{view.companies.map(item => <li key={item.id}>
-            <button className="craft-link" aria-current={item.id === company?.id ? 'true' : undefined}
+            <button type="button" className="craft-link" aria-current={item.id === company?.id ? 'true' : undefined}
               disabled={busy} onClick={() => request({ path: '/companies/' + item.id, method: 'GET', notice: 'Gesellschaft geladen.' })}>
               {item.name}
             </button>
           </li>)}</ul>}
-        {canManage && <div><button className="craft-action primary" disabled={busy}
-          onClick={() => edit({ kind: 'Gesellschaft' })}>Neue Gesellschaft</button></div>}
       </Panel>
     </div>
     {!company && <CompanyLookup busy={busy} api={api} run={run} request={request} />}
-    {company && <Panel title={company.name} titleId="company-profile">
+    {company && <Panel focusOnOpen icon={Landmark} titleId="company-profile" title={company.name}>
       <dl className="org-profile">
         {company.legalForm !== undefined && <div><dt>Rechtsform</dt><dd>{company.legalForm}</dd></div>}
         {company.seat !== undefined && <div><dt>Sitz</dt><dd>{company.seat}</dd></div>}
         <div><dt>Unternehmensgruppe</dt><dd>{view.groups.find(g => g.id === company.groupId)?.name ?? 'Ohne Gruppe'}</dd></div>
       </dl>
-      <CompanyExport busy={busy} api={api} run={run} id={company.id} />
-      {canManage && <div><button className="craft-action" disabled={busy}
-        onClick={() => openSettings(company.id)}>Unternehmenskonfiguration</button></div>}
+      <div className="org-actions">
+        <CompanyExport busy={busy} api={api} run={run} id={company.id} />
+        {canManage && <>
+          <button type="button" className="craft-action" disabled={busy} onClick={() => openSettings(company.id)}>
+            <Settings2 size={17} aria-hidden="true" />Unternehmenskonfiguration
+          </button>
+          <button type="button" className="craft-action" disabled={busy} onClick={() => edit({ kind: 'Gesellschaft', item: company })}>
+            <Pencil size={17} aria-hidden="true" />Gesellschaft bearbeiten
+          </button>
+        </>}
+      </div>
       {!canManage && <FieldEditor company={company} busy={busy} request={request} />}
-      {canManage && <div><button className="craft-action" disabled={busy}
-        onClick={() => edit({ kind: 'Gesellschaft', item: company })}>Gesellschaft bearbeiten</button></div>}
-      <h3>Niederlassungen</h3>
-      {company.branches.length === 0 ? <p>Noch keine Niederlassung angelegt.</p> :
-        <ul>{company.branches.map(branch => <li key={branch.id} className="tenant-row">
-          <div className="org-actions"><code>{branch.code}</code><span>{branch.name}</span></div>
-          {canManage && <button className="craft-link" disabled={busy} aria-label={branch.name + ' bearbeiten'}
-            onClick={() => edit({ kind: 'Niederlassung', company, item: branch })}>Bearbeiten</button>}
-        </li>)}</ul>}
-      {canManage && <div><button className="craft-action" disabled={busy}
-        onClick={() => edit({ kind: 'Niederlassung', company })}>Neue Niederlassung</button></div>}
-      <Units company={company} busy={busy} canManage={canManage} edit={edit} />
+      <div className="unit-grid">
+        <section aria-labelledby="branches">
+          <h3 id="branches"><MapPin size={17} aria-hidden="true" />Niederlassungen</h3>
+          {company.branches.length === 0 ? <p>Noch keine Niederlassung angelegt.</p> :
+            <ul>{company.branches.map(branch => <li key={branch.id} className="tenant-row">
+              <div className="org-actions"><code>{branch.code}</code><span>{branch.name}</span></div>
+              {canManage && <button type="button" className="craft-link" disabled={busy} aria-label={branch.name + ' bearbeiten'}
+                onClick={() => edit({ kind: 'Niederlassung', company, item: branch })}>Bearbeiten</button>}
+            </li>)}</ul>}
+          {canManage && <button type="button" className="craft-action" disabled={busy}
+            onClick={() => edit({ kind: 'Niederlassung', company })}>Neue Niederlassung</button>}
+        </section>
+        <Units company={company} busy={busy} canManage={canManage} edit={edit} />
+      </div>
       {canManage && <details>
         <summary>Lesefreigaben für diese Gesellschaft</summary>
         <p>„Lesen erlauben“ gibt beide Felder zum Lesen frei. Für eine begrenzte Freigabe gleich „Feldrechte speichern“

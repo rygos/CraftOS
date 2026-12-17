@@ -64,7 +64,7 @@ export function LogoField({ logo, update, loading, working }: {
       working(true);
       try { update(await decode(file)); } catch { setFailed(true); } finally { working(false); }
     }} /></label>
-    <small>Optional, bis 2 MiB und 4096 Pixel je Seite. Das Logo wird auf einer weißen Fläche von 240 × 96 Pixeln eingepasst.</small>
+    <small className="crm-muted">Optional, bis 2 MiB und 4096 Pixel je Seite. Das Logo wird auf einer weißen Fläche von 240 × 96 Pixeln eingepasst.</small>
     {failed && <p role="alert">Das Logo wurde nicht geändert. Bitte eine gültige PNG-Datei auswählen.</p>}
     {logo && <>
       <Wordmark logo={logo} />

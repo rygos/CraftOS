@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { ContactRound, Mail, Phone, Plus } from 'lucide-react';
 import { Panel } from './design';
 import { customerKinds, type Contact, type ContactPage, type CrmControls, type CustomerDetail, type CustomerRights } from './customers';
 
@@ -23,10 +24,10 @@ function fields(data: FormData, prefix: string): Fields {
 }
 
 export function ContactSummary({ person }: { readonly person: Contact }) {
-  return <div className="org-unit">
+  return <div className="org-unit contact-data">
     <strong>{person.name}</strong>
-    {person.email && <span>{person.email}</span>}
-    {person.phone && <span>{person.phone}</span>}
+    {person.email && <span><Mail size={15} aria-hidden="true" />{person.email}</span>}
+    {person.phone && <span><Phone size={15} aria-hidden="true" />{person.phone}</span>}
   </div>;
 }
 
@@ -41,7 +42,7 @@ export function ContactEditor({ api, busy, run, person, detail, cancel, saved }:
       saved(await api<CustomerDetail>('/customers/' + detail.customer.id));
     }, 'Kontakt gespeichert.', 'Prüfen Sie Name, E-Mail und Telefonnummer.');
   }
-  return <Panel titleId="contact-editor" title="Kontakt bearbeiten">
+  return <Panel icon={ContactRound} titleId="contact-editor" title="Kontakt bearbeiten">
     <p>Änderungen an diesem Kontakt gelten für alle zugeordneten Kunden im Mandanten.</p>
     <form onSubmit={submit} autoComplete="off">
       <fieldset disabled={busy} className="crm-stack">
@@ -90,7 +91,7 @@ export function CustomerEditor({ api, busy, run, detail, rights, cancel, saved }
     }, 'Kunde gespeichert.', 'Prüfen Sie Kundennummer, Namen und Kontaktdaten.');
   }
 
-  return <Panel titleId="customer-editor" title={customer ? 'Kunde bearbeiten' : 'Kunde anlegen'}>
+  return <Panel icon={ContactRound} titleId="customer-editor" title={customer ? 'Kunde bearbeiten' : 'Kunde anlegen'}>
     <form onSubmit={submit} autoComplete="off">
       <fieldset className="crm-stack" disabled={busy}>
         <div className="crm-fields">
@@ -106,17 +107,17 @@ export function CustomerEditor({ api, busy, run, detail, rights, cancel, saved }
         {rights.editContacts && <>
           <div className="tenant-row"><h3>Ansprechpartner</h3>
             <span className="crm-muted">{people.length} von 32</span></div>
-          {people.map(({ key, linked }, index) => <fieldset className="crm-person" key={key}>
+          {people.length > 0 && <div className="contact-editors">{people.map(({ key, linked }, index) => <fieldset className="crm-person" key={key}>
             <legend>Kontakt {index + 1}</legend>
             {linked ? <ContactSummary person={linked} /> : <ContactFields prefix={key} />}
             <button type="button" className="craft-link" onClick={() => setPeople(people.filter(p => p.key !== key))}>
               {linked ? 'Zuordnung lösen' : 'Eingabe entfernen'}
             </button>
-          </fieldset>)}
+          </fieldset>)}</div>}
           {people.length < 32 && <>
-            <div><button type="button" className="craft-action" onClick={() =>
-              setPeople([...people, { key: crypto.randomUUID() }])}>Neuer Kontakt</button></div>
             <div className="crm-lookup">
+              <button type="button" className="craft-action" onClick={() =>
+                setPeople([...people, { key: crypto.randomUUID() }])}><Plus size={16} aria-hidden="true" />Neuer Kontakt</button>
               <label>Kontakt suchen<input type="search" maxLength={160} value={term} placeholder="Name, E-Mail oder Telefon"
                 onChange={event => { setTerm(event.target.value); setMatches(undefined); }}
                 onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); find(); } }} /></label>

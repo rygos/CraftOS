@@ -1,3 +1,4 @@
+import { Files } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { extended, type CatalogControls, values } from './catalog';
 import { Panel } from './design';
@@ -51,7 +52,7 @@ export function RevisionForm({ quote, company, controls, cancel, saved }: {
     }, 'Neue Fassung gespeichert.',
     'Ändern Sie mindestens eine Angabe. Bitte Frist, Beträge und genau eine Auswahl je Alternativgruppe prüfen.');
   }
-  return <Panel titleId="new-revision" title={'Neue Fassung von „' + quote.german.title + '“'}>
+  return <Panel icon={Files} titleId="new-revision" title={'Neue Fassung von „' + quote.german.title + '“'}>
     <form className="crm-stack" onSubmit={submit}>
       <p>Grundlage ist Stand {quote.revision} vom {date(quote.issued)} für {quote.customer.name}. Die bisherige Fassung bleibt erhalten.</p>
       <div className="crm-fields">
@@ -75,23 +76,25 @@ export function RevisionForm({ quote, company, controls, cancel, saved }: {
         <button type="button" className="craft-action" disabled={busy} onClick={load}>Datum und Vorlagen neu wählen</button>
       </div>}
       <p className="crm-muted">Die Auswahl startet mit den gespeicherten Werten. Bei Stücklisten bleibt die Menge fest, bei Kostenvoranschlägen auch der Betrag.</p>
-      {quote.variants.map(v => <fieldset className="crm-person" key={v.id} disabled={busy}>
+      {quote.variants.map(v => <fieldset className="crm-person edition-editor" key={v.id} disabled={busy}>
         <legend>{v.name} · bisher {display(v.net)} {quote.currency}</legend>
-        {v.items.map((row, i) => <fieldset key={row.id} className="crm-person">
-          <legend>{i + 1}. {row.name}</legend>
-          <small>{labels[row.kind]} {row.group}{row.package && ' · ' + row.package}</small>
-          <div className="crm-fields">
-            {row.estimateId || row.assembly ? <p>Menge {display(row.quantity)} {row.unit}</p> :
-              <label>Menge ({row.unit})<input required maxLength={24} inputMode="decimal"
-                name={'qty-' + row.id} defaultValue={display(row.quantity)} /></label>}
-            {row.estimateId ? <p>Pauschale {display(row.net)} {quote.currency}</p> :
-              <label>Einzelpreis netto ({quote.currency})<input required maxLength={24} inputMode="decimal"
-                name={'each-' + row.id} defaultValue={display(row.unitNet)} /></label>}
-          </div>
-          {row.kind !== 'fixed' && <label className="quote-check">
-            <input type="checkbox" name={'pick-' + row.id} defaultChecked={row.selected} />In neuer Fassung enthalten
-          </label>}
-        </fieldset>)}
+        <div className="editor-grid">
+          {v.items.map((row, i) => <fieldset key={row.id} className="crm-person">
+            <legend>{i + 1}. {row.name}</legend>
+            <small>{labels[row.kind]} {row.group}{row.package && ' · ' + row.package}</small>
+            <div className="crm-fields">
+              {row.estimateId || row.assembly ? <p>Menge {display(row.quantity)} {row.unit}</p> :
+                <label>Menge ({row.unit})<input required maxLength={24} inputMode="decimal"
+                  name={'qty-' + row.id} defaultValue={display(row.quantity)} /></label>}
+              {row.estimateId ? <p>Pauschale {display(row.net)} {quote.currency}</p> :
+                <label>Einzelpreis netto ({quote.currency})<input required maxLength={24} inputMode="decimal"
+                  name={'each-' + row.id} defaultValue={display(row.unitNet)} /></label>}
+            </div>
+            {row.kind !== 'fixed' && <label className="quote-check">
+              <input type="checkbox" name={'pick-' + row.id} defaultChecked={row.selected} />In neuer Fassung enthalten
+            </label>}
+          </fieldset>)}
+        </div>
       </fieldset>)}
       <div className="org-actions">
         <button className="craft-action primary" disabled={busy || !!forms && (!german || !!quote.english && !english)}>

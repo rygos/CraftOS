@@ -1,5 +1,6 @@
+import { ListChecks, MapPin, UsersRound } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Panel } from './design';
+import { EmptyState, Panel, Tag } from './design';
 import type { CrmControls, Customer, CustomerPage } from './customers';
 
 const kinds = { billing: 'Rechnungsadresse', delivery: 'Lieferadresse', property: 'Objektadresse', site: 'Baustellenadresse' };
@@ -26,7 +27,7 @@ function PartyList({ parties, busy, remove }: {
   readonly busy: boolean;
   readonly remove?: (role: Role) => void;
 }) {
-  return <dl className="crm-stack">{Object.entries(roles).map(([role, title]) => {
+  return <dl className="crm-fields">{Object.entries(roles).map(([role, title]) => {
     const party = parties.find(p => p.role === role);
     return <div key={role} className="crm-party">
       <dt>{title}</dt>
@@ -75,7 +76,7 @@ function SelectionEditor({ api, run, busy, view, cancel, saved }: Editing) {
     })), 'Auswahl gespeichert.', 'Prüfen Sie die gewählten Adressen und Parteien.');
   }
 
-  return <Panel titleId="customer-selection" title="Auswahl bearbeiten">
+  return <Panel icon={ListChecks} titleId="customer-selection" title="Auswahl bearbeiten">
     <form onSubmit={save} autoComplete="off">
       <fieldset className="crm-stack" disabled={busy}>
         <h3>Adressen nach Verwendung</h3>
@@ -130,7 +131,7 @@ function AddressEditor({ api, run, busy, view, cancel, saved, current }: Editing
     })), 'Adresse gespeichert.', 'Bitte alle Adressfelder und das zweistellige Länderkürzel prüfen.');
   }
 
-  return <Panel titleId="address-editor" title={current ? 'Adresse bearbeiten' : 'Adresse anlegen'}>
+  return <Panel icon={MapPin} titleId="address-editor" title={current ? 'Adresse bearbeiten' : 'Adresse anlegen'}>
     <form onSubmit={save} autoComplete="off">
       <fieldset disabled={busy} className="crm-stack">
         {current ? <strong>{kinds[current.kind]}</strong> :
@@ -167,26 +168,28 @@ export function AddressBook({ api, busy, run, view, update, customer, leave, cle
       <button className="craft-link" disabled={busy} onClick={leave}>Zurück zum Kunden</button>
       <span>{customer.name} · {customer.number}</span>
     </div>
-    <Panel titleId="customer-addresses" title="Adressen">
-      {view.canEdit && <div className="org-actions">
-        <button className="craft-action primary" disabled={busy} onClick={() => edit('new')}>Adresse anlegen</button>
-        <button className="craft-action" disabled={busy} onClick={() => edit('selection')}>Auswahl bearbeiten</button>
-      </div>}
-      {!view.addresses.length ? <p>Für diesen Kunden liegen noch keine Adressen vor.</p> :
-        <ul>{view.addresses.map(row => <li className="tenant-row" key={row.id}>
-          <div className="org-unit">
-            <strong>{kinds[row.kind]}</strong>
-            <span>{row.street}</span>
-            <span>{row.postalCode} {row.city} · {row.country}</span>
-            {row.selected && <small className="crm-selected">Ausgewählt</small>}
-          </div>
-          {view.canEdit && <button className="craft-action" disabled={busy} aria-label={'Adresse bearbeiten: ' + row.street}
-            onClick={() => edit(row)}>Adresse bearbeiten</button>}
-        </li>)}</ul>}
-    </Panel>
-    <Panel titleId="customer-parties" title="Geschäftsrollen">
-      <PartyList parties={view.parties} busy={busy} />
-      {view.canEdit && <p className="crm-muted">Über „Auswahl bearbeiten“ lassen sich Adressen und Parteien getrennt festlegen.</p>}
-    </Panel>
+    <div className="work-pair">
+      <Panel icon={MapPin} titleId="customer-addresses" title="Adressen">
+        {view.canEdit && <div className="org-actions">
+          <button className="craft-action primary" disabled={busy} onClick={() => edit('new')}>Adresse anlegen</button>
+          <button className="craft-action" disabled={busy} onClick={() => edit('selection')}>Auswahl bearbeiten</button>
+        </div>}
+        {!view.addresses.length ? <EmptyState icon={MapPin}>Für diesen Kunden liegen noch keine Adressen vor.</EmptyState> :
+          <ul>{view.addresses.map(row => <li className="tenant-row" key={row.id}>
+            <div className="org-unit">
+              <strong>{kinds[row.kind]}</strong>
+              <span>{row.street}</span>
+              <span>{row.postalCode} {row.city} · {row.country}</span>
+              {row.selected && <div><Tag tone="success">Ausgewählt</Tag></div>}
+            </div>
+            {view.canEdit && <button className="craft-action" disabled={busy} aria-label={'Adresse bearbeiten: ' + row.street}
+              onClick={() => edit(row)}>Adresse bearbeiten</button>}
+          </li>)}</ul>}
+      </Panel>
+      <Panel icon={UsersRound} titleId="customer-parties" title="Geschäftsrollen">
+        <PartyList parties={view.parties} busy={busy} />
+        {view.canEdit && <p className="crm-muted">Über „Auswahl bearbeiten“ lassen sich Adressen und Parteien getrennt festlegen.</p>}
+      </Panel>
+    </div>
   </>;
 }

@@ -4,7 +4,9 @@ import { basisPoints, percent, stateNames, type Calculation, type CostWorkspace,
   type Policy, type RecordSummary } from './calculations';
 import { CostForm } from './CostForm';
 import { EstimateReport, InternalReport, PolicyFacts } from './CostReport';
-import { Panel } from './design';
+import { Calculator, ClipboardList, Download, Plus, SlidersHorizontal } from 'lucide-react';
+import { EmptyState, Panel, Tag } from './design';
+import { RecordTable } from './RecordTable';
 import { saveFile } from './files';
 import { display, decimal } from './prices';
 import { date, when } from './sales';
@@ -64,18 +66,20 @@ export function CalculationPanel({ initial, ...controls }: CatalogControls & { i
       ? { mode: 'estimate', estimate: await api<Estimate>(path) }
       : { mode: 'result', result: await api<Calculation>(path) }), 'Eintrag geladen.');
   }
+  const active = view.mode === 'list' ? view.ledger : view.mode === 'result' ? 'calculations'
+    : view.mode === 'estimate' ? 'estimates' : view.mode;
   return <div className="crm-stack">
-    <div className="org-actions sales-nav">
-      {rights.calculate && policy && <button className="craft-action primary" disabled={busy || view.mode === 'new'}
-        onClick={() => go({ mode: 'new' })}>Neue Kalkulation</button>}
-      {rights.read && <button className="craft-action" disabled={busy}
+    <nav className="org-actions sales-nav" aria-label="Kalkulationsbereiche">
+      {rights.calculate && policy && <button className="craft-action" aria-current={active === 'new'} disabled={busy || view.mode === 'new'}
+        onClick={() => go({ mode: 'new' })}><Plus size={16} aria-hidden="true" />Neue Kalkulation</button>}
+      {rights.read && <button className="craft-action" disabled={busy} aria-current={active === 'calculations'}
         onClick={() => browse('calculations')}>Interne Berechnungen</button>}
-      {rights.readEstimates && <button className="craft-action" disabled={busy}
+      {rights.readEstimates && <button className="craft-action" disabled={busy} aria-current={active === 'estimates'}
         onClick={() => browse('estimates')}>Kostenvoranschläge</button>}
-      {rights.read && <button className="craft-action" disabled={busy}
+      {rights.read && <button className="craft-action" disabled={busy} aria-current={active === 'policy'}
         onClick={() => go({ mode: 'policy' })}>Sätze und Marge</button>}
-    </div>
-    {view.mode === 'policy' && (rights.read ? <Panel titleId="cost-policy" title="Sätze und Mindestmarge">
+    </nav>
+    {view.mode === 'policy' && (rights.read ? <Panel icon={SlidersHorizontal} titleId="cost-policy" title="Sätze und Mindestmarge">
       <div className="crm-stack">
         {policy ? <PolicyFacts policy={policy} /> :
           <p>Für die erste Berechnung muss eine berechtigte Person die Stundensätze und die Mindestmarge hinterlegen.</p>}
@@ -87,14 +91,16 @@ export function CalculationPanel({ initial, ...controls }: CatalogControls & { i
     </Panel> : <p>Öffnen Sie die Kostenvoranschläge, um die verfügbaren Dokumente zu lesen und zu drucken.</p>)}
     {view.mode === 'new' && policy && <CostForm controls={controls} policy={policy}
       canResolve={rights.resolveStandard} source={view.source} saved={result => setView({ mode: 'result', result })} />}
-    {view.mode === 'list' && <Panel titleId="cost-ledger" title={ledgers[view.ledger]}>
-      {view.page.items.length ? <ul>{view.page.items.map(row => <li key={row.id} className="tenant-row">
-        <div className="org-unit">
-          <button className="craft-link" disabled={busy} onClick={() => show(view.ledger, row.id)}>{row.title}</button>
-          <small>Preisstand {date(row.priceDate)} · gespeichert am {when(row.occurredAt)}</small>
-        </div>
-        <span>{stateNames[row.state]}</span>
-      </li>)}</ul> : <p>Noch keine Einträge vorhanden.</p>}
+    {view.mode === 'list' && <Panel icon={ClipboardList} titleId="cost-ledger" title={ledgers[view.ledger]}>
+      {view.page.items.length ? <RecordTable entries={view.page.items} rowKey={row => row.id}
+        caption={ledgers[view.ledger]} columns={[
+          { label: 'Titel', render: row => <button type="button" className="record-link" disabled={busy}
+            onClick={() => show(view.ledger, row.id)}><Calculator size={17} aria-hidden="true" />{row.title}</button> },
+          { label: 'Preisstand', render: row => <time dateTime={row.priceDate}>{date(row.priceDate)}</time> },
+          { label: 'Gespeichert am', render: row => <time dateTime={row.occurredAt}>{when(row.occurredAt)}</time> },
+          { label: 'Status', render: row => <Tag tone={row.state === 'eligible' ? 'success' : row.state === 'estimate'
+            ? 'neutral' : 'warning'}>{stateNames[row.state]}</Tag> },
+        ]} /> : <EmptyState icon={ClipboardList}>Noch keine Einträge vorhanden.</EmptyState>}
       {view.page.next && <button disabled={busy} className="craft-action"
         onClick={() => browse(view.ledger, view.page)}>Weitere Einträge</button>}
     </Panel>}
@@ -113,7 +119,7 @@ export function CalculationPanel({ initial, ...controls }: CatalogControls & { i
       <div className="org-actions">
         <button className="craft-action primary" disabled={busy} onClick={() => void run(async () =>
           saveFile(await file('/sales/estimates/' + view.estimate.id + '/pdf'), 'Kostenvoranschlag-' + view.estimate.id + '.pdf'),
-          'PDF bereitgestellt.')}>Voranschlag als PDF</button>
+          'PDF bereitgestellt.')}><Download size={17} aria-hidden="true" />Voranschlag als PDF</button>
       </div>
     </>}
   </div>;

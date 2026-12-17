@@ -1,6 +1,6 @@
 # Rollen und persönliche Rechte
 
-Öffnen Sie in der [Mandantenverwaltung](MANDANTEN.md) den richtigen Betrieb. Wer diesen Betrieb angelegt hat, findet unter „Rollen und Rechte“ die Zuweisungen für die aktuellen Mitglieder. Prüfen Sie die vollständige Konto-ID vor jeder Änderung.
+Wählen Sie den Betrieb und öffnen Sie [Mandanten](MANDANTEN.md). Wer diesen Betrieb angelegt hat, findet unter „Rollen und Rechte“ die Zuweisungen für die aktuellen Mitglieder. Prüfen Sie die vollständige Konto-ID vor jeder Änderung.
 
 ## Rolle anlegen und zuweisen
 
@@ -8,6 +8,12 @@
 2. Legen Sie mit „Neue Rolle“ etwa die Rolle „Koordination“ an. Wählen Sie „Mandant umbenennen“ und dann „Rolle speichern“.
 3. Wählen Sie unter „Mitglied auswählen“ die vorgesehene Konto-ID. Setzen Sie das Häkchen bei „Koordination“. Mit „Rechte speichern“ wird die Zuweisung wirksam. Die Zeile „Aktuell wirksam“ zeigt den gespeicherten Stand.
 4. Über „Bearbeiten“ ändern Sie den Namen oder die Rechte der Rolle für alle zugewiesenen Mitglieder dieses Mandanten. Zum Entzug entfernen Sie die Zuweisung und prüfen weitere Rollen und persönliche Freigaben.
+
+## Einzelne Rechte finden
+
+„Rechte filtern“ durchsucht Bezeichnungen und Bereichsnamen. „Kalkulation und Angebote“ zeigt zum Beispiel alle Rechte dieses Bereichs. Der Zähler zeigt an, wie viele Rechte gerade sichtbar sind.
+
+Die Suche verändert Ihre Auswahl nicht. Auch ausgeblendete Häkchen, persönliche Erlaubnisse und Sperren werden gespeichert. Mit „Filter löschen“ prüfen Sie vor dem Speichern die gesamte Auswahl. Die Eingabetaste im Suchfeld speichert die Rolle nicht.
 
 ## Vorrang und Beispiele
 
@@ -27,6 +33,6 @@ Nach dem Speichern gelten die Rechte für die nächste Anfrage. Im anderen Brows
 
 ## Netzregeln der Plattform
 
-Die Plattformverwaltung findet direkt unter „Mein Zugang“ die Schaltfläche „Netzregeln“. Die Regeln gelten für Anmeldungen und geschützte API-Aufrufe aller Betriebe. Sperren haben Vorrang. „Erlaubte Netze“ leer zu lassen erlaubt alle nicht gesperrten Netze. Andernfalls müssen Verbindungen aus mindestens einem erlaubten Netz kommen. Die aktuelle Verbindung muss nach der Änderung zulässig bleiben.
+Die Plattformverwaltung öffnet **Sicherheit → Netzregeln**. Die Regeln gelten für Anmeldungen und geschützte API-Aufrufe aller Betriebe. Sperren haben Vorrang. „Erlaubte Netze“ leer zu lassen erlaubt alle nicht gesperrten Netze. Andernfalls müssen Verbindungen aus mindestens einem erlaubten Netz kommen. Die aktuelle Verbindung muss nach der Änderung zulässig bleiben.
 
 Vor jeder Änderung die [Betriebsgrenzen und den Wiederzugang](../operations/NETWORK-POLICY.md) prüfen. Die lokale Web-Vorschau verbindet sich selbst über die Loopback-Adresse zum Host. Verwenden Sie für die Prüfung verschiedener Adressen den direkten API-Test im [Prüfprotokoll](../testing/P01-06-ACCEPTANCE.md).

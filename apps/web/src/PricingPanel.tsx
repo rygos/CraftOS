@@ -1,3 +1,4 @@
+import { History, Scale, Tags } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { values, variantPath, type VariantContext } from './catalog';
@@ -7,7 +8,7 @@ import { date, today, when } from './sales';
 import { SupplierPrices } from './SupplierPrices';
 
 function PriceLines({ rows }: { rows: PriceView[] }) {
-  return rows.length ? <ul>{rows.map(price => <li className="tenant-row" key={price.id}>
+  return rows.length ? <ul className="price-lines">{rows.map(price => <li className="tenant-row" key={price.id}>
     <div className="org-unit">
       <strong>{price.supplier || 'Verkauf'} · {display(price.unitNet)} {price.currency} je {price.unit}</strong>
       <small>Gültig ab {date(price.validFrom)} · Stand {price.revision} · {price.reason}</small>
@@ -115,7 +116,7 @@ export function PricingPanel(props: VariantContext & { first: PriceSetup }) {
   }
 
   return <>
-    <Panel titleId="article-pricing" title="Preise und Einheiten">
+    <Panel icon={Tags} titleId="article-pricing" title="Preise und Einheiten">
       {!setup.unit ? (rights.editUnits && !variant.retired ? <>
         <p>Basiseinheit und Währung gelten dauerhaft für diese Variante. Bestätigte Faktoren bleiben für spätere Preisvergleiche erhalten.</p>
         <form className="crm-lookup" onSubmit={basis}>
@@ -130,39 +131,41 @@ export function PricingPanel(props: VariantContext & { first: PriceSetup }) {
           {setup.packs.filter(p => p.code !== setup.unit).map(p =>
             <div key={p.code}><dt>{p.code}</dt><dd>{display(p.factor)} {setup.unit}</dd></div>)}
         </dl>
-        {rights.editUnits && !variant.retired && <form className="crm-lookup" onSubmit={pack}>
-          <label>Gebindekürzel<input name="code" maxLength={16} required /></label>
-          <label>{setup.unit} je Gebinde<input name="factor" inputMode="decimal" maxLength={20} required /></label>
-          <button className="craft-action" disabled={busy}>Gebinde hinzufügen</button>
-        </form>}
-        {(rights.readSale || rights.readPurchase) && <>
-          <form className="crm-lookup" onSubmit={compare}>
-            <label>Preisart<select name="kind">
-              {rights.readPurchase && <option value="purchase">Einkauf vergleichen</option>}
-              {rights.readSale && <option value="sale">Verkauf</option>}
-            </select></label>
-            <label>Stichtag<input type="date" name="on" required defaultValue={today()} /></label>
-            <button className="craft-action" disabled={busy}>Stichtag prüfen</button>
-          </form>
-          <div className="org-actions">
-            {rights.readSale && <button className="craft-action" disabled={busy} onClick={() => history('sale')}>Verkaufspreis</button>}
-            {rights.importPurchase && setup.suppliers.length > 0 && !variant.retired &&
-              <button className="craft-action" disabled={busy} onClick={() => {
-                clear(); reset(); setShowImport(true);
-              }}>Preisliste einlesen</button>}
-          </div>
-          {rights.readPurchase && (setup.suppliers.length ?
-            <form className="crm-lookup" onSubmit={event => history('purchase', values(event)('supplier'))}>
-              <label>Lieferant<select name="supplier">
-                {setup.suppliers.map(row => <option key={row.supplier} value={row.supplier}>
-                  {row.supplier} · {row.number}</option>)}
+        <div className="pricing-grid">
+          {rights.editUnits && !variant.retired && <form className="crm-lookup" onSubmit={pack}>
+            <label>Gebindekürzel<input name="code" maxLength={16} required /></label>
+            <label>{setup.unit} je Gebinde<input name="factor" inputMode="decimal" maxLength={20} required /></label>
+            <button className="craft-action" disabled={busy}>Gebinde hinzufügen</button>
+          </form>}
+          {(rights.readSale || rights.readPurchase) && <div className="workspace-stack">
+            <form className="crm-lookup" onSubmit={compare}>
+              <label>Preisart<select name="kind">
+                {rights.readPurchase && <option value="purchase">Einkauf vergleichen</option>}
+                {rights.readSale && <option value="sale">Verkauf</option>}
               </select></label>
-              <button className="craft-action" disabled={busy}>Einkaufspreis</button>
-            </form> : <p>Für Einkaufspreise ergänzen Sie beim Artikel eine Lieferantennummer.</p>)}
-        </>}
+              <label>Stichtag<input type="date" name="on" required defaultValue={today()} /></label>
+              <button className="craft-action" disabled={busy}>Stichtag prüfen</button>
+            </form>
+            <div className="org-actions">
+              {rights.readSale && <button className="craft-action" disabled={busy} onClick={() => history('sale')}>Verkaufspreis</button>}
+              {rights.importPurchase && setup.suppliers.length > 0 && !variant.retired &&
+                <button className="craft-action" disabled={busy} onClick={() => {
+                  clear(); reset(); setShowImport(true);
+                }}>Preisliste einlesen</button>}
+            </div>
+            {rights.readPurchase && (setup.suppliers.length ?
+              <form className="crm-lookup" onSubmit={event => history('purchase', values(event)('supplier'))}>
+                <label>Lieferant<select name="supplier">
+                  {setup.suppliers.map(row => <option key={row.supplier} value={row.supplier}>
+                    {row.supplier} · {row.number}</option>)}
+                </select></label>
+                <button className="craft-action" disabled={busy}>Einkaufspreis</button>
+              </form> : <p>Für Einkaufspreise ergänzen Sie beim Artikel eine Lieferantennummer.</p>)}
+          </div>}
+        </div>
       </>}
     </Panel>
-    {series && <Panel titleId="price-series" title={sale ? 'Verkaufspreis' : 'Einkauf · ' + series.supplier}>
+    {series && <Panel icon={History} titleId="price-series" title={sale ? 'Verkaufspreis' : 'Einkauf · ' + series.supplier}>
       {edit && <PriceEditor key={series.kind + series.supplier + series.page.items[0]?.id}
         setup={setup} series={series} busy={busy} publish={publish} />}
       <h3>Preisverlauf</h3>
@@ -170,7 +173,7 @@ export function PricingPanel(props: VariantContext & { first: PriceSetup }) {
       {series.page.beforeRevision && <button className="craft-link" disabled={busy}
         onClick={() => history(series.kind, series.supplier, true)}>Ältere Preise</button>}
     </Panel>}
-    {comparison && <Panel titleId="price-compare"
+    {comparison && <Panel icon={Scale} titleId="price-compare"
       title={(comparison.kind === 'purchase' ? 'Lieferantenvergleich' : 'Verkauf') + ' am ' + date(comparison.on)}>
       {comparison.kind === 'purchase' && <p>Aufsteigend nach Nettopreis je {setup.unit}. Angezeigt werden die am Stichtag gültigen Preise.</p>}
       <PriceLines rows={comparison.items} />

@@ -22,7 +22,7 @@ test('activates a user and manages two devices and API access after migration', 
     await field(page, 'Benutzername').fill('web.login');
     await field(page, 'Anzeigename').fill('Büro Mitte');
     await button(page, 'Benutzer speichern').click();
-    await button(page, 'web.login aktivieren').click();
+    await button(page, 'Aktivierungscode für web.login').click();
     const code = await field(page, 'Einmalcode').inputValue();
     await button(page, 'Anzeige schließen').click();
     await expect(field(page, 'Einmalcode')).toHaveCount(0);

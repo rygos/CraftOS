@@ -39,13 +39,13 @@ DM Sans Variable, lokal ausgeliefert, gefolgt von der Systemschrift. Flutter nut
 
 Grundabstand 4 px mit Stufen 8, 12, 16, 20, 24, 32 und 40. Flächen mit 12 px und Eingaben mit 8 px Radius. Außenabstand auf schmalen Geräten 12–16 px, auf breiten Geräten 20–32 px. Arbeitsbereich maximal 100 rem. Im Web mindestens 44 CSS-Pixel hohe Bedienelemente, in Flutter 48 logische Pixel. Kompakte Darstellung reduziert Abstände zwischen Einträgen und in Gruppen. Klickziele bleiben groß.
 
-Layout: Arbeitsfenster - Navigation und Werkzeugleiste bleiben erreichbar → [Holy Grail](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/viewport-shell/holy-grail.md). Scrollbereich im Dokument. Die Seitenleiste hat bei geringer Höhe eigenen Überlauf. Keine festen Höhen für Arbeitsinhalte.
+Layout: Arbeitsfenster - Navigation und Werkzeugleiste bleiben erreichbar → [Holy Grail](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/viewport-shell/holy-grail.md). Im Arbeitsbereich liegen Kopfzeile und Inhalt in getrennten Rasterzeilen. Unter der Kopfzeile scrollt der Hauptbereich, daneben bei Bedarf die Navigation. Bis 28 rem Fensterhöhe oder 18 rem Breite scrollt die Kopfzeile mit dem Dokument.
 
 Layout: Navigation - beschriftete Seitenleiste ab 64 rem und modaler Auszug darunter → [Sidebar](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/split-sidebar/sidebar.md). Der offene Auszug besitzt die Scrollfläche und den Fokus. Kein zweiter sichtbarer Navigationsbaum. An breiten Bildschirmen lässt sich die Leiste reduzieren.
 
-Layout: Übersicht - Kennzahlen und Diagramm, Vorgänge und Gliederung nebeneinander → [Twelve span grid](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/twelve-span-grid.md). Das Dokument scrollt. Schmale Arbeitsflächen ordnen dieselben Bereiche untereinander an. Diagramme passen sich dem Platz an.
+Layout: Übersicht - Kennzahlen und Diagramm, Vorgänge und Gliederung nebeneinander → [Twelve span grid](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/twelve-span-grid.md). Die Übersicht nutzt die Scrollfläche des Hauptbereichs. Schmale Arbeitsflächen ordnen dieselben Bereiche untereinander an. Diagramme passen sich dem Platz an.
 
-Layout: Anmeldung, Wechsel, Formulare und Detailansichten - nach Inhalt umfließende Spalten → [RAM grid](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Das Dokument scrollt. Breite Gruppen werden in logischer Reihenfolge einspaltig. Keine abgeschnittenen Feldnamen oder horizontalen Seitenleisten.
+Layout: Anmeldung, Wechsel, Formulare und Detailansichten - nach Inhalt umfließende Spalten → [RAM grid](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Öffentliche Seiten scrollen mit dem Dokument, Formulare im Arbeitsbereich mit dem Hauptbereich. Breite Gruppen werden in logischer Reihenfolge einspaltig. Keine abgeschnittenen Feldnamen oder horizontalen Seitenleisten.
 
 ## 5. Ansichten und Bausteine
 
@@ -66,6 +66,16 @@ Layout: Anmeldung, Wechsel, Formulare und Detailansichten - nach Inhalt umfließ
 | Persönlicher Bereich | gewählte Änderung bestätigen | Profil, Darstellungswahl, Kontoverwaltung, Faktoren, Sitzungen, Portal, Auskunft und Löschvorgang je Zugang | Geheimnisse in Statusmeldungen |
 
 Wiederkehrende Bausteine sind der gemeinsame Rahmen, Beschriftung mit Symbol, Ansichtsüberschrift mit kontextbezogenen Aktionen, benannte Gruppe, Suchleiste, Liste mit Detailansicht, Statusmeldung und beschriftete Eingabe. Eigene Statusfarben oder eine eigene Seitenleiste je Modul sind ausgeschlossen.
+
+### Umsetzung für alle Arbeitsbereiche
+
+- Fachbereiche werden im [gemeinsamen Rahmen](apps/web/src/Shell.tsx) geöffnet. Der Name der Ansicht und die wichtigsten Aktionen stehen im Kopf. Zulässige Wege hängen von Sitzung, Mitgliedschaft und konkreten Rechten ab.
+- Die [gemeinsamen Bausteine](apps/web/src/design.tsx) stellen Überschrift, Erklärung, Symbol und Aktionen mit `Panel` bereit. `Tag` benennt den Zustand auch in Textform. `EmptyState` erklärt eine leere Liste. `Launcher` öffnet eine Verwaltungseinstellung und ordnet deren Kurzbeschreibung dem Auslöser zu.
+- Für mehrspaltige Verzeichnisse ist [RecordTable](apps/web/src/RecordTable.tsx) vorgesehen. Gebraucht werden eine Tabellenbezeichnung, Spaltentitel und ein stabiler Schlüssel je Zeile. Die erste Spalte kennzeichnet den Datensatz. Bei maximal 42 rem verfügbarer Tabellenbreite sind Beschriftung und Wert unter jedem Datensatz lesbar. Die Daten und Bedienelemente stehen im Dokument nur einmal.
+- [Arbeitsflächen und Formulare](apps/web/src/workspaces.css) verwenden `work-pair` für zwei inhaltlich verbundene Bereiche und `workspace-stack` für die vertikale Abfolge. Zusammengehörige Felder erhalten gemeinsame Bezeichnungen. Lange Bezeichner dürfen umbrechen. Versionsvergleiche zeigen Alt und Neu in Leserichtung mit genauer Betragsdifferenz.
+- Eine Suche innerhalb eines Formulars darf bestehende Auswahlen nicht zurücksetzen. Im Rechteeditor bleiben auch aktuell ausgeblendete Werte Bestandteil des zu speichernden Formulars. Ein Speicherfehler außerhalb des sichtbaren Ausschnitts erhält den Fokus.
+
+### Verhalten bei Änderungen
 
 | Zustand und Auslöser | Sichtbar | Nächste Aktion | Anfragen | Nie zeigen | Übergang |
 | --- | --- | --- | --- | --- | --- |
@@ -110,4 +120,4 @@ Ausgangsaufnahmen vor der ersten Änderung umfassen 40 Ansichten in Chromium, je
 | G7 | quotes, quote-editor, history, edit-version, compare · Zahlen und Fassungen untereinander | deutliche Hierarchie vom Entwurf bis zur Differenz |
 | G8 | network, security, roles, audit · Kontofunktionen im täglichen Arbeitsweg | eigene Verwaltungsziele und unveränderte Zugriffsgrenzen |
 
-Die manuelle Freigabe des fertigen Themes erfolgt anhand der laufenden Testumgebung durch den Auftraggeber. Bis dahin bleibt das nächste Fachpaket zurückgestellt.
+Die [Prüfung der Arbeitsbereiche](docs/testing/P00-12-WORKSPACES.md) erfasst diese Fälle. Die manuelle Freigabe des fertigen Themes erfolgt anhand der laufenden Testumgebung durch den Auftraggeber. Bis dahin bleibt das nächste Fachpaket zurückgestellt.

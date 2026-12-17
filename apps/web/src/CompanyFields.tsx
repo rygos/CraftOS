@@ -1,5 +1,6 @@
+import { Download, Search } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Panel } from './design';
+import { EmptyState, Panel } from './design';
 import type { OrganizationRequest, Profile } from './OrganizationPanel';
 import type { ProtectedApi } from './SignInPanel';
 
@@ -40,7 +41,7 @@ export function FieldGrant({ company, grant, busy, request }: {
   return <li className="org-field">
     <div className="tenant-row">
       <code id={'account-' + grant.userId}>{grant.userId}</code>
-      <button className="craft-action" disabled={busy} aria-describedby={'account-' + grant.userId} onClick={() => request({
+      <button type="button" className="craft-action" disabled={busy} aria-describedby={'account-' + grant.userId} onClick={() => request({
         path, method: grant.canRead ? 'DELETE' : 'PUT',
         notice: grant.canRead ? 'Lesefreigabe entzogen.' : 'Lesefreigabe erteilt.'
       })}>{grant.canRead ? 'Freigabe entziehen' : 'Lesen erlauben'}</button>
@@ -48,7 +49,7 @@ export function FieldGrant({ company, grant, busy, request }: {
     <form onSubmit={save} aria-labelledby={'account-' + grant.userId}>
       <FieldSelect field="legalForm" title="Zugriff auf Rechtsform" access={grant.legalFormAccess} busy={busy} />
       <FieldSelect field="seat" title="Zugriff auf Sitz" access={grant.seatAccess} busy={busy} />
-      <button className="craft-action primary" disabled={busy}>Feldrechte speichern</button>
+      <button type="submit" className="craft-action primary" disabled={busy}>Feldrechte speichern</button>
     </form>
   </li>;
 }
@@ -67,7 +68,7 @@ export function FieldEditor({ company, busy, request }: {
     const label = field === 'seat' ? 'Sitz' : 'Rechtsform';
     return <form key={field} onSubmit={event => update(event, field)}>
       <label>{label} ändern<input name="value" disabled={busy} required maxLength={120} defaultValue={company[field]} /></label>
-      <button className="craft-action" disabled={busy}>{label} speichern</button>
+      <button type="submit" className="craft-action" disabled={busy}>{label} speichern</button>
     </form>;
   })}</>;
 }
@@ -83,22 +84,22 @@ export function CompanyLookup({ busy, api, run, request }: ProfileQueries & {
       setResult(current);
     }, 'Suche abgeschlossen.');
   }
-  return <Panel title="Gesellschaften suchen" titleId="company-search">
+  return <Panel icon={Search} title="Gesellschaften suchen" titleId="company-search"
+    caption="Suchen Sie nach Namen sowie sichtbaren Angaben zu Rechtsform und Sitz.">
     <form onSubmit={event => { event.preventDefault(); search(); }}>
-      <label>Suchbegriff<input name="query" maxLength={120} value={query} disabled={busy}
+      <label>Suchbegriff<input type="search" name="query" maxLength={120} value={query} disabled={busy}
         onChange={event => { setResult(undefined); setQuery(event.target.value); }} /></label>
-      <button className="craft-action" disabled={busy}>Suchen</button>
+      <button type="submit" className="craft-action" disabled={busy}>Suchen</button>
     </form>
-    <p>Durchsucht den Namen und die für Sie sichtbaren Angaben zu Rechtsform und Sitz.</p>
     {result && <>
-      {result.items.length === 0 ? <p>Keine Treffer auf dieser Seite.</p> : <ul>{result.items.map(row =>
+      {result.items.length === 0 ? <EmptyState>Keine Treffer auf dieser Seite.</EmptyState> : <ul>{result.items.map(row =>
         <li className="tenant-row" key={row.id}>
-          <button className="craft-link" disabled={busy} onClick={() => request({
+          <button type="button" className="craft-link" disabled={busy} onClick={() => request({
             path: '/companies/' + row.id, method: 'GET', notice: 'Gesellschaft geladen.'
           })}>{row.name}</button>
           <span>{[row.legalForm, row.seat].filter(Boolean).join(' · ')}</span>
         </li>)}</ul>}
-      {result.next && <div><button className="craft-action" disabled={busy}
+      {result.next && <div><button type="button" className="craft-action" disabled={busy}
         onClick={() => search(result.next!)}>Weitere Gesellschaften durchsuchen</button></div>}
     </>}
   </Panel>;
@@ -115,7 +116,7 @@ export function CompanyExport({ busy, api, run, id }: ProfileQueries & { readonl
       try { link.click(); } finally { URL.revokeObjectURL(link.href); }
     }, 'JSON-Export angefordert.');
   }
-  return <div><button type="button" className="craft-action" disabled={busy} onClick={download}>
-    Stammdaten exportieren
-  </button></div>;
+  return <button type="button" className="craft-action" disabled={busy} onClick={download}>
+    <Download size={17} aria-hidden="true" />Stammdaten exportieren
+  </button>;
 }

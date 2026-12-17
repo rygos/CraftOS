@@ -1,3 +1,4 @@
+import { ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { SecretField } from './AccessPanels';
@@ -74,8 +75,9 @@ export function FactorPanel({ api, run, busy, retired }: {
       }
     }, '');
   }
-  return <Panel titleId="my-factors" title="Anmeldesicherheit">
-    {!view ? <div><button className="craft-action" disabled={busy}
+  return <Panel icon={ShieldCheck} titleId="my-factors" title="Anmeldesicherheit"
+    caption="Verwalten Sie Ihre Authenticator-App und Passkeys für dieses Konto.">
+    {!view ? <div><button type="button" className="craft-action" disabled={busy}
       onClick={() => void run(load, '')}>Anmeldeverfahren verwalten</button></div> : <>
       <p>Authenticator-App · {view.totpEnabled ? 'Aktiv, auch für die Anmeldung mit Passkey' : 'Nicht eingerichtet'}</p>
       {recovery ? <>
@@ -105,16 +107,16 @@ export function FactorPanel({ api, run, busy, retired }: {
         </fieldset>
       </form> : <>
         <div className="org-actions">
-          <button className="craft-action" disabled={busy} onClick={() => setChange(view.totpEnabled ? 'disable' : 'start')}>
+          <button type="button" className="craft-action" disabled={busy} onClick={() => setChange(view.totpEnabled ? 'disable' : 'start')}>
             {view.totpEnabled ? 'App abschalten' : 'App einrichten'}</button>
-          {view.passkeysAvailable && supportsPasskeys() && <button className="craft-action"
+          {view.passkeysAvailable && supportsPasskeys() && <button type="button" className="craft-action"
             disabled={busy || view.passkeys.length >= 10} onClick={() => setChange('register')}>Passkey hinzufügen</button>}
-          <button className="craft-link" disabled={busy} onClick={() => { clear(); setView(undefined); }}>Schließen</button>
+          <button type="button" className="craft-link" disabled={busy} onClick={() => { clear(); setView(undefined); }}>Schließen</button>
         </div>
         {(!view.passkeysAvailable || !supportsPasskeys()) && <p>Passkeys sind an dieser Adresse oder in diesem Browser nicht verfügbar.</p>}
         {view.passkeys.length > 0 && <ul>{view.passkeys.map(key => <li className="tenant-row" key={key.id}>
           <div className="org-unit"><strong>{key.label}</strong><small>Seit {new Date(key.createdAt).toLocaleDateString('de-DE')}</small></div>
-          <button className="craft-action" disabled={busy} onClick={() => { setRemove(key); setChange('remove'); }}>
+          <button type="button" className="craft-action" disabled={busy} onClick={() => { setRemove(key); setChange('remove'); }}>
             {key.label} entfernen</button>
         </li>)}</ul>}
       </>}

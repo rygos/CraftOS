@@ -1,3 +1,4 @@
+import { CircleCheck, ListChecks } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import type { ProtectedApi } from './SignInPanel';
@@ -40,11 +41,11 @@ export function SetupWizard({ view, setView, busy, api, open, run }: Props) {
   }
 
   if (step === 'existing' || step === 'completed') return <div ref={panel} tabIndex={-1}>
-    <Panel titleId="wizard-result" title={step === 'completed' ? 'Einrichtung abgeschlossen' : 'Gesellschaft vorhanden'}>
+    <Panel icon={CircleCheck} titleId="wizard-result" title={step === 'completed' ? 'Einrichtung abgeschlossen' : 'Gesellschaft vorhanden'}>
       <p>{step === 'completed'
         ? 'Ihre Gesellschaft ist eingerichtet. Weitere Einstellungen finden Sie unter Unternehmenskonfiguration.'
         : 'Dieser Mandant hat bereits eine Gesellschaft. Sie können weitere Gesellschaften in der Unternehmensstruktur anlegen.'}</p>
-      <div><button className="craft-action primary" disabled={busy} onClick={() => open(view.companyId)}>
+      <div><button type="button" className="craft-action primary" disabled={busy} onClick={() => open(view.companyId)}>
         {view.companyId ? 'Gesellschaft öffnen' : 'Unternehmensstruktur öffnen'}
       </button></div>
     </Panel>
@@ -56,13 +57,13 @@ export function SetupWizard({ view, setView, busy, api, open, run }: Props) {
         <span aria-hidden="true">{index + 1}</span> {label}
       </li>)}
     </ol>
-    <Panel titleId="wizard-step" title={step === 'company' ? 'Erste Gesellschaft' : step === 'branch' ? 'Erste Niederlassung' : 'Angaben prüfen'}>
+    <Panel icon={ListChecks} titleId="wizard-step" title={step === 'company' ? 'Erste Gesellschaft' : step === 'branch' ? 'Erste Niederlassung' : 'Angaben prüfen'}>
       {step !== 'company' && <dl className="org-profile">
         <div><dt>Firmenname</dt><dd>{view.name}</dd></div>
         <div><dt>Rechtsform</dt><dd>{view.legalForm}</dd></div>
         <div><dt>Sitz</dt><dd>{view.seat}</dd></div>
       </dl>}
-      <form key={step} onSubmit={submit} autoComplete="off">
+      <form className="setup-inputs" key={step} onSubmit={submit} autoComplete="off">
         {step === 'company' && <div className="org-fields">
           <label>Firmenname<input name="name" disabled={busy} required maxLength={120} defaultValue={view.name ?? ''} /></label>
           <label>Rechtsform<input name="legalForm" disabled={busy} required maxLength={120} defaultValue={view.legalForm ?? ''} /></label>
@@ -89,11 +90,11 @@ export function SetupWizard({ view, setView, busy, api, open, run }: Props) {
           onClick={() => setEdit('company')}>Gesellschaft ändern</button>}
         {step === 'review' && <button className="craft-link" type="button" disabled={busy}
           onClick={() => setEdit('branch')}>Niederlassung ändern</button>}
-        <button className="craft-action primary" disabled={busy}>
+        <button type="submit" className="craft-action primary" disabled={busy}>
           {step === 'company' ? 'Gesellschaft vormerken' : step === 'branch' ? 'Angaben prüfen' : 'Einrichtung abschließen'}
         </button>
       </form>
-      <p>Jeder bestätigte Schritt wird als Entwurf gespeichert. Sie können später mit demselben Konto fortfahren.
+      <p className="setup-note">Sie können den Entwurf nach jedem Schritt mit demselben Konto fortsetzen.
         Erst der Abschluss legt die Gesellschaft an.</p>
     </Panel>
   </div>;

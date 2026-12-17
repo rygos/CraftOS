@@ -1,5 +1,6 @@
+import { Files, LockKeyhole, Mail, TextCursorInput } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Panel } from './design';
+import { EmptyState, Panel } from './design';
 import { extended, values, type CatalogControls } from './catalog';
 import { saveFile } from './files';
 import { today } from './documents';
@@ -7,7 +8,6 @@ import { CompanyPicker } from './CompanyPicker';
 import { FieldEditor, FormEditor } from './TemplateEditor';
 import { colors, fieldAccess, formsPath, type CompanyMatches, type Details, type FieldOption,
   type Forms, type TemplateCompany } from './templates';
-import './customers.css';
 
 type Props = Omit<CatalogControls, 'file'> & {
   first: CompanyMatches; pdf: (path: string, input: object) => Promise<Blob>;
@@ -64,13 +64,13 @@ export function TemplatePanel({ first, busy, run, api, clear, pdf }: Props) {
         cancel(); setSelection(undefined);
       }}>Gesellschaft wechseln</button>
     </div>
-    {!forms.enabled && <Panel titleId="template-access" title="Vorlagen nicht aktiviert">
+    {!forms.enabled && <Panel icon={LockKeyhole} titleId="template-access" title="Vorlagen nicht aktiviert">
       <p>Für diese Gesellschaft muss M36 freigeschaltet und in der Unternehmensstruktur unter den Einstellungen aktiviert sein.</p>
     </Panel>}
     {mode?.kind === 'field' && <FieldEditor current={mode.field} busy={busy} save={data => save(data, true)} cancel={cancel} />}
     {mode?.kind === 'edit' && <FormEditor current={mode.detail} page={forms} busy={busy}
       save={data => save(data, false)} cancel={cancel} />}
-    {mode?.kind === 'print' && <Panel titleId="template-letter" title={mode.detail.name}>
+    {mode?.kind === 'print' && <Panel icon={Mail} titleId="template-letter" title={mode.detail.name}>
       <p>{mode.detail.brand} · {colors[mode.detail.color]} · Fassung {mode.detail.edition}</p>
       <details>
         <summary>Vorlagentext anzeigen</summary>
@@ -92,8 +92,8 @@ export function TemplatePanel({ first, busy, run, api, clear, pdf }: Props) {
         </div>
       </form>
     </Panel>}
-    {!mode && forms.enabled && <>
-      <Panel titleId="template-list" title="Briefvorlagen">
+    {!mode && forms.enabled && <div className="work-pair">
+      <Panel icon={Files} titleId="template-list" title="Briefvorlagen">
         <p>Wählen Sie eine Vorlage. Briefkopf und freigegebene Felder stammen aus der ausgewählten Gesellschaft.</p>
         <div className="org-actions">
           {forms.manage && forms.headers.length > 0 && <button className="craft-action primary" disabled={busy}
@@ -109,16 +109,17 @@ export function TemplatePanel({ first, busy, run, api, clear, pdf }: Props) {
           </div>
           <div className="org-actions">
             {item.available && forms.print && <button className="craft-action" disabled={busy}
-              onClick={() => open(item.id, 'print')}>Brief erstellen · {item.name}</button>}
+              aria-label={'Brief erstellen · ' + item.name} onClick={() => open(item.id, 'print')}>Brief erstellen</button>}
             {forms.manage && <button className="craft-link" disabled={busy}
-              onClick={() => open(item.id, 'edit')}>Bearbeiten · {item.name}</button>}
+              aria-label={'Bearbeiten · ' + item.name} onClick={() => open(item.id, 'edit')}>Bearbeiten</button>}
           </div>
-        </li>)}</ul> : <p>Keine verfügbaren Vorlagen.</p>}
+        </li>)}</ul> : <EmptyState icon={Files}>Keine verfügbaren Vorlagen.</EmptyState>}
         {forms.next && <button className="craft-action" disabled={busy} onClick={() => choose(company, true)}>Weitere Vorlagen</button>}
       </Panel>
-      {forms.manage && <Panel titleId="template-fields" title="Eigene Vorlagenfelder">
+      {forms.manage && <Panel icon={TextCursorInput} titleId="template-fields" title="Eigene Vorlagenfelder">
         <button className="craft-action" disabled={busy}
           onClick={() => { clear(); setMode({ kind: 'field' }); }}>Vorlagenfeld anlegen</button>
+        {!forms.fields.length && <EmptyState icon={TextCursorInput}>Noch keine eigenen Felder angelegt.</EmptyState>}
         {forms.fields.length > 0 && <ul>{forms.fields.map(field => <li key={field.code} className="tenant-row">
           <div className="org-unit">
             <strong>{field.label}</strong><code className="sales-text">{'{{feld.' + field.code + '}}'}</code>
@@ -129,6 +130,6 @@ export function TemplatePanel({ first, busy, run, api, clear, pdf }: Props) {
           }}>Feld ändern · {field.label}</button>
         </li>)}</ul>}
       </Panel>}
-    </>}
+    </div>}
   </div>;
 }

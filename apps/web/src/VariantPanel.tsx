@@ -1,3 +1,4 @@
+import { ArrowLeftRight, Barcode, Shapes } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { ArticleMedia } from './ArticleMedia';
@@ -29,7 +30,7 @@ function Codes({ variant, rights, run, busy, api, first }: VariantContext & { fi
     }, 'Codes zugeordnet.', 'Codes dürfen nur druckbare ASCII-Zeichen ohne Leerzeichen enthalten.');
   }
 
-  return <Panel titleId="article-codes" title="Codes und Rückverfolgung">
+  return <Panel icon={Barcode} titleId="article-codes" title="Codes und Rückverfolgung">
     {rights.edit && !variant.retired && <>
       <p>Übernehmen Sie die beiden Codes vom Etikett. Groß- und Kleinschreibung sowie führende Nullen bleiben erhalten.</p>
       <form className="crm-fields" onSubmit={save}>
@@ -73,7 +74,7 @@ function Substitutes({ view, variant, product, updated, run, busy, rights, api }
     }, 'Verknüpfung freigegeben.');
   }
 
-  return <Panel titleId="article-links" title="Ersatz und Alternativen">
+  return <Panel icon={ArrowLeftRight} titleId="article-links" title="Ersatz und Alternativen">
     {links.length ? <ul>{links.map(link => <li className="tenant-row" key={link.target.id}>
       <strong>{link.kind === 'replacement' ? 'Ersatz' : 'Alternative'}</strong>
       <span>{link.target.number} · {variantName(link.target)}</span>
@@ -122,10 +123,10 @@ export function VariantPanel(props: Props) {
   }
 
   return <>
-    <Panel titleId="article-variant" title={variantName(variant)}>
+    <Panel icon={Shapes} titleId="article-variant" title={variantName(variant)}>
       <p>{entryName(product)} · Stand {product.revision}</p>
       {scan && <strong>Erkannt · {scan.label.barcode} · {scan.label.qr} {describeLot(scan.label)}</strong>}
-      <nav className="org-actions" aria-label="Variantendaten">
+      <nav className="org-actions section-nav" aria-label="Variantendaten">
         <button className="craft-action" disabled={busy} aria-current={area === 'links'} onClick={() => {
           clear(); setArea('links');
         }}>Ersatzartikel</button>

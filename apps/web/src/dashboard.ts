@@ -1,3 +1,4 @@
+import type { Tone } from './design';
 import type { CustomerKind } from './customers';
 import type { QuoteRow } from './quotes';
 
@@ -52,7 +53,7 @@ export function series(days: QuoteOverview['days'], through: string, period: Per
   });
 }
 
-export function quoteState(row: QuoteRow, through: string) {
+export function quoteState(row: QuoteRow, through: string): { tone: Tone; text: string } {
   if (row.issued > through) return { tone: 'neutral', text: 'Ab ' + day(row.issued) };
   if (row.validUntil < through) return { tone: 'neutral', text: 'Abgelaufen' };
   if (row.validUntil <= inSixDays(through)) return { tone: 'warning', text: row.validUntil === through ? 'Bis heute' : 'Endet bald' };

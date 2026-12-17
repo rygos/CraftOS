@@ -1,5 +1,7 @@
+import { Target, Waypoints } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Panel } from './design';
+import { RecordTable } from './RecordTable';
+import { EmptyState, Panel, Tag } from './design';
 import { date, field, names, pathFor, today, type Lead, type Page, type SalesProps, type Stage } from './sales';
 
 const transitions: Record<Stage, Stage[]> = {
@@ -38,7 +40,7 @@ export function Pipeline({ api, customer, rights, run, busy, first }: SalesProps
       await load('');
     }, create ? 'Verkaufschance angelegt.' : 'Verkaufschance aktualisiert.', 'Prüfen Sie Status, Qualifizierung und Wiedervorlage.');
   }
-  if (edit) return <Panel titleId="lead-editor" title={current?.title ?? 'Neue Verkaufschance'}>
+  if (edit) return <Panel icon={Target} titleId="lead-editor" title={current?.title ?? 'Neue Verkaufschance'}>
     <form onSubmit={save} autoComplete="off">
       {current ? <label>Nächster Status<select value={stage} onChange={event => setStage(event.target.value as Stage)}>
         {transitions[current.stage].map(s => <option value={s} key={s}>{s === current.stage ? 'Wiedervorlage ändern' : names[s]}</option>)}
@@ -53,7 +55,7 @@ export function Pipeline({ api, customer, rights, run, busy, first }: SalesProps
       </div>
     </form>
   </Panel>;
-  return <Panel titleId="sales-pipeline" title="Meine Verkaufschancen">
+  return <Panel icon={Waypoints} titleId="sales-pipeline" title="Meine Verkaufschancen">
     <form onSubmit={event => {
       event.preventDefault();
       const until = field(new FormData(event.currentTarget), 'until');
@@ -65,17 +67,20 @@ export function Pipeline({ api, customer, rights, run, busy, first }: SalesProps
         onClick={() => void run(() => load(''), 'Alle Verkaufschancen geladen.')}>Alle anzeigen</button>}
     </form>
     {cutoff && <p>Offene Wiedervorlagen bis {date(cutoff)}</p>}
-    {!leads.items.length ? <p>Keine passenden Verkaufschancen.</p> :
-      <ul>{leads.items.map(lead => <li className="tenant-row" key={lead.id}>
-        <div className="org-unit">
-          <small>{names[lead.stage]}{lead.followUp && ' · Wiedervorlage am ' + date(lead.followUp)}</small>
+    {!leads.items.length ? <EmptyState icon={Waypoints}>Keine passenden Verkaufschancen.</EmptyState> :
+      <RecordTable entries={leads.items} rowKey={lead => lead.id} caption="Verkaufschancen des Kunden" columns={[
+        { label: 'Vorhaben', size: 'wide', render: lead => <div className="org-unit">
           <strong>{lead.title}</strong>
-          {lead.qualification && <span>{lead.qualification}</span>}
-        </div>
-        {!customer.archived && rights.editPipeline && transitions[lead.stage].length > 0 &&
-          <button className="craft-action" disabled={busy} aria-label={'Bearbeiten: ' + lead.title}
-            onClick={() => { setEdit(lead); setStage(transitions[lead.stage][0]); }}>Bearbeiten</button>}
-      </li>)}</ul>}
+          {lead.qualification && <small>{lead.qualification}</small>}
+        </div> },
+        { label: 'Status', render: lead => <Tag tone={lead.stage === 'won' ? 'success' : 'neutral'}>{names[lead.stage]}</Tag> },
+        { label: 'Wiedervorlage', render: lead => lead.followUp
+          ? <time dateTime={lead.followUp}>{date(lead.followUp)}</time> : 'Abgeschlossen' },
+        { label: 'Bearbeitung', render: lead => !customer.archived && rights.editPipeline && transitions[lead.stage].length
+          ? <button type="button" className="craft-action" disabled={busy} aria-label={'Bearbeiten: ' + lead.title}
+            onClick={() => { setEdit(lead); setStage(transitions[lead.stage][0]); }}>Bearbeiten</button>
+          : <span className="crm-muted">Nur lesen</span> },
+      ]} />}
     <div className="org-actions">
       {leads.next && <button className="craft-action" disabled={busy}
         onClick={() => void run(() => load(cutoff, leads.next!), 'Weitere Verkaufschancen geladen.')}>Weitere laden</button>}
