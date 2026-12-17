@@ -19,6 +19,7 @@ public sealed record ComponentSelection(Guid ExpectedVariant, long Revision, Gui
 public interface IAssetComponents
 {
     Task<ComponentPage<EquipmentRow>> List(Guid tenantId, Guid? propertyId, Guid? after, CancellationToken ct);
+    Task<EquipmentRow> Read(Guid tenantId, Guid equipmentId, CancellationToken ct);
     Task<EquipmentRow> Register(Guid tenantId, NewEquipment input, CancellationToken ct);
     Task<ComponentPage<PositionRow>> Positions(Guid tenantId, Guid equipmentId, Guid? after, CancellationToken ct);
     Task<PositionRow> GetForEdit(Guid tenantId, Guid equipmentId, Guid positionId, CancellationToken ct);

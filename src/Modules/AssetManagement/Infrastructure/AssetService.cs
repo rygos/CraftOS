@@ -48,6 +48,13 @@ public sealed class AssetService(AssetManagementDbContext db, ITenantGate gate, 
             return new ComponentPage<EquipmentRow>(rows.Take(25).ToArray(), rows.Length > 25 ? rows[24].Id : null);
         }, ct);
 
+    public Task<EquipmentRow> Read(Guid tenantId, Guid equipmentId, CancellationToken ct) =>
+        Scope(tenantId, false, async actor =>
+        {
+            var row = await Get(actor, equipmentId, ct);
+            return new EquipmentRow(row.Id, row.CustomerId, row.PropertyId, row.Number, row.Name);
+        }, ct);
+
     public async Task<EquipmentRow> Register(Guid tenantId, NewEquipment input, CancellationToken ct)
     {
         var property = await properties.Resolve(tenantId, input.CustomerId, input.PropertyId, ct);

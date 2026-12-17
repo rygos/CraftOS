@@ -26,6 +26,7 @@ Sicht mit `revision`, `roles` (jeweils `id`, `name`, `permissions`) und `members
 - [Artikel und Ersatzteile](CATALOG-V1.md) trennen Lesezugriff und Pflege von Artikeln, Medien und Anlagen sowie die Freigabe einer Alternative oder eines Ersatzes. Die Anlagenverwaltung prüft zusätzlich Kunden und Immobilien.
 - [Katalogpreise](PRICING-V1.md) haben getrennte Rechte für Verkauf, Einkauf und Listenimport. Artikelpflege berechtigt zur Anlage der Einheiten und Gebinde.
 - [Stücklisten und Leistungen](ASSEMBLIES-V1.md) trennen Einsicht, Paketpflege und die Pflege von Zeitmessungen. Die Berechnung erfordert keine Einsicht in Preise.
+- Die [Dokumentablage](DOCUMENTS-V1.md) verbindet Dokumentrechte mit den Rechten an allen zugeordneten Datensätzen. Teamleserecht, Klassifizierung, Projektanlage und Wiedervorlage sind getrennt.
 
 Die wirksamen Rechte sind die Vereinigung der Rollen und persönlichen Freigaben abzüglich persönlicher Sperren. Die serverseitige Prüfung erfolgt für die aktuelle Mitgliedschaft. Die Hinweise `canRename` und `canEditGroups` in der Mandantenansicht gelten zum Abrufzeitpunkt.
 

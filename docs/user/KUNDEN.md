@@ -1,6 +1,6 @@
 # Kundenstamm
 
-**Mandant auswählen → Kundenstamm**. Verwenden Sie in der lokalen Testumgebung nur erfundene Angaben. [Adressen und Geschäftsrollen pflegen](ADRESSEN.md). [Immobilien verwalten](IMMOBILIEN.md). [Aktivitäten und Vertrieb](VERTRIEB.md).
+**Mandant auswählen → Kundenstamm**. Verwenden Sie in der lokalen Testumgebung nur erfundene Angaben. [Adressen und Geschäftsrollen pflegen](ADRESSEN.md). [Immobilien verwalten](IMMOBILIEN.md). [Aktivitäten und Vertrieb](VERTRIEB.md). [Dokumente ablegen und wiederfinden](DOKUMENTE.md).
 
 ## Kunden erfassen und finden
 

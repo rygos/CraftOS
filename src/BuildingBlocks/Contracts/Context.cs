@@ -1,6 +1,6 @@
 namespace CraftOS.Context;
 
-public enum Failure { Invalid, Forbidden, NotFound, Conflict }
+public enum Failure { Invalid, Forbidden, NotFound, Conflict, Unavailable }
 
 public sealed class ModuleException(Failure failure) : Exception
 {
@@ -9,6 +9,7 @@ public sealed class ModuleException(Failure failure) : Exception
     public static ModuleException Forbidden() => new(Failure.Forbidden);
     public static ModuleException Missing() => new(Failure.NotFound);
     public static ModuleException Conflict() => new(Failure.Conflict);
+    public static ModuleException Unavailable() => new(Failure.Unavailable);
 }
 
 public sealed class ModuleActor(Guid tenantId, Guid userId, Guid membershipId, bool owner, IReadOnlySet<string> permissions)

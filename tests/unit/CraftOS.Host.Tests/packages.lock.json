@@ -282,6 +282,19 @@
       "craftos.crm.contracts": {
         "type": "Project"
       },
+      "craftos.documents": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.Context": "[1.0.0, )",
+          "CraftOS.Documents.Contracts": "[1.0.0, )",
+          "CraftOS.Postgres": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
+        }
+      },
+      "craftos.documents.contracts": {
+        "type": "Project"
+      },
       "craftos.host.persistence": {
         "type": "Project",
         "dependencies": {

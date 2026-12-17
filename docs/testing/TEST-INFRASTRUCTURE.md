@@ -31,6 +31,8 @@ Für [P01-09](P01-09-ACCEPTANCE.md) zusätzlich `python3 -B tests/integration/ho
 
 Bei aktivem Ubuntu-Profil für `slapd` muss der Verzeichnisdienst seine private Datenbank einschließlich Sperrdateien im zugelassenen Pfad anlegen können. Auf dem einmaligen CI-Runner erhält der Testbenutzer ausschließlich Durchgang durch das leere `/var/lib/ldap` und einen eigenen Ordner `craftos-tests` mit Modus 0700. `CRAFTOS_TEST_PROVIDER_DIR` benennt den Elternordner für die temporären Anbieterdaten. Ohne diese Variable gilt der System-Temporärpfad. Keine bestehenden LDAP-Verzeichnisse als Testumgebung verwenden.
 
+Ab [P02-08](P02-08-ACCEPTANCE.md) setzt der Hosttest außerdem `clamd` und `bubblewrap` mit Benutzer-Namensräumen voraus. Die [isolierte Testinstanz](../operations/DOCUMENT-STORAGE.md#testbetrieb) verwendet ausschließlich eine synthetische Signatur und einen privaten Socket.
+
 [P01-10](P01-10-ACCEPTANCE.md) läuft in derselben Umgebung. Die [Protokollprüfungen](../../tests/integration/audit_smoke.py) verwenden zuvor erzeugte Anmeldeereignisse, legen eigene Mandanten an und erzwingen im Wegwerfschema eine fehlgeschlagene Rechteänderung. Der [Chromium-Fall](../../tests/e2e/audit.spec.ts) prüft Konto- und Mandantenwechsel, Seitenwechsel, leere Trefferliste und Bedienung bei 320 CSS-Pixeln.
 
 [P01-11](P01-11-ACCEPTANCE.md) startet im [Integrationstest](../../tests/integration/settings_smoke.py) einen zusätzlichen temporären Host mit expliziten Firmenzuordnungen gegen den isolierten Testbestand. Der [Browserfall](../../tests/e2e/settings.spec.ts) prüft die Bedienung bis zur erneuten Einsicht nach einem Modulwechsel. Die Regression verwendet feste Kalenderdaten.

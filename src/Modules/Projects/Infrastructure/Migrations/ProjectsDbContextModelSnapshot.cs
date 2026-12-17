@@ -78,6 +78,62 @@ namespace CraftOS.Projects.Migrations
                             t.HasCheckConstraint("ck_order_title", "length(btrim(title)) > 0");
                         });
                 });
+
+            modelBuilder.Entity("CraftOS.Projects.RegisteredProject", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("number");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_project");
+
+                    b.HasIndex("TenantId", "CompanyId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ux_company_project");
+
+                    b.HasIndex("TenantId", "CustomerId", "Id")
+                        .HasDatabaseName("ix_project_customer");
+
+                    b.ToTable("project", "projects", t =>
+                        {
+                            t.HasCheckConstraint("ck_project_name", "length(btrim(name)) > 0");
+
+                            t.HasCheckConstraint("ck_project_number", "number ~ '^[A-Z0-9][A-Z0-9_.-]{0,31}$'");
+                        });
+                });
 #pragma warning restore 612, 618
         }
     }

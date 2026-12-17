@@ -14,6 +14,8 @@ import { SetupWizard, type SetupPage } from './SetupWizard';
 import { PrivacyPanel } from './PrivacyPanel';
 import { CustomersPanel } from './CustomersPanel';
 import { CatalogPanel } from './CatalogPanel';
+import { DocumentPanel } from './DocumentPanel';
+import type { DocumentPage } from './documents';
 import type { Products } from './catalog';
 import { PortalPanel } from './FeedbackPanel';
 import type { CustomerPage } from './customers';
@@ -58,6 +60,7 @@ export function TenantPage() {
   const [privacy, setPrivacy] = useState(false);
   const [customers, setCustomers] = useState<CustomerPage>();
   const [catalog, setCatalog] = useState<Products>();
+  const [documents, setDocuments] = useState<DocumentPage>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -69,6 +72,7 @@ export function TenantPage() {
     setPrivacy(false);
     setCustomers(undefined);
     setCatalog(undefined);
+    setDocuments(undefined);
     setWizard(undefined);
     setOrganization(undefined);
     setSetup(undefined);
@@ -125,7 +129,8 @@ export function TenantPage() {
 
   async function requestData(path: string, method: string, body?: object) {
     const response = await fetch(`/api/v1${path}`, {
-      method, redirect: 'error', credentials: path.startsWith('/auth/sso/') ? 'same-origin' : 'omit', cache: 'no-store', signal: AbortSignal.timeout(12000),
+      method, redirect: 'error', credentials: path.startsWith('/auth/sso/') ? 'same-origin' : 'omit', cache: 'no-store',
+      signal: AbortSignal.timeout(path.includes('/documents') ? 65000 : 12000),
       headers: { ...(access.current ? { Authorization: `Bearer ${access.current}` } : {}), 'Content-Type': 'application/json' },
       body: body && JSON.stringify(body)
     });
@@ -147,6 +152,13 @@ export function TenantPage() {
         setError(reason === 403
           ? 'Identität oder Bestätigung ungültig. Prüfen Sie Ihr lokales Passwort und bei aktiver App einen neuen Code.'
           : 'Daten oder Umfang haben sich geändert. Fordern Sie eine neue Auskunft an.');
+        return;
+      } else if (documents && reason !== 403 && reason !== 404) {
+        setError(reason === 400 ? (invalid ?? 'Bitte prüfen Sie die Angaben und das Belegdatum.') : reason === 409
+          ? 'Der Stand hat sich geändert oder die Nummer ist bereits vergeben. Laden Sie die Mappe erneut.'
+          : reason === 413 ? 'Diese Datei ist größer als 4 MiB.'
+          : reason === 503 ? 'Der Speicher ist nicht verfügbar. Versuchen Sie es später erneut.'
+          : 'Übertragung unterbrochen. Prüfen Sie vor einer Wiederholung die Mappe und die gesperrten Uploads.');
         return;
       } else if (catalog && reason !== 403) {
         setError(reason === 400 ? (invalid ?? 'Bitte prüfen Sie die Eingabe.') : reason === 404
@@ -263,7 +275,7 @@ export function TenantPage() {
       refresh(tenant?.id);
     }} />;
 
-  if (account && tenant && (customers || catalog)) return <>
+  if (account && tenant && (customers || catalog || documents)) return <>
     <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
     <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><span>{tenant.name}</span>
       <button className="craft-link" disabled={busy} onClick={logout}>Abmelden</button></div></header>
@@ -271,8 +283,13 @@ export function TenantPage() {
       <div className="tenant-row">
         <button className="craft-link" disabled={busy} onClick={() => refresh(tenant.id)}>Zur Mandantenverwaltung</button>
       </div>
-      <header className="craft-intro"><h1>{catalog ? 'Artikelstamm' : 'Kundenstamm'}</h1><p>{tenant.name}</p></header>
+      <header className="craft-intro"><h1>{documents ? 'Dokumentablage' : catalog ? 'Artikelstamm' : 'Kundenstamm'}</h1><p>{tenant.name}</p></header>
       <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
+      {documents && <DocumentPanel key={tenant.id} first={documents} run={perform} busy={busy}
+        members={tenant.members.filter(id => id !== account.userId)}
+        file={async path => (await requestData('/tenants/' + tenant.id + path, 'GET')).blob()}
+        clear={() => { setError(''); setNotice(''); }}
+        api={(path, method, data) => api('/' + tenant.id + path, method, data)} />}
       {catalog && <CatalogPanel key={tenant.id} first={catalog} run={perform} busy={busy}
         file={async path => (await requestData('/tenants/' + tenant.id + path, 'GET')).blob()}
         clear={() => { setError(''); setNotice(''); }}
@@ -436,6 +453,9 @@ export function TenantPage() {
           <button className="craft-action" disabled={busy} onClick={() => void perform(async () => {
             setCatalog(await api<Products>('/' + tenant.id + '/catalog/products/search', 'POST', {}));
           }, 'Artikelliste geladen.')}>Artikelstamm</button>
+          <button className="craft-action" disabled={busy} onClick={() => void perform(async () => {
+            setDocuments(await api<DocumentPage>('/' + tenant.id + '/documents'));
+          }, 'Dokumente geladen.')}>Dokumentablage</button>
           {tenant.canManage && <button className="craft-action primary" disabled={busy} onClick={openWizard}>Einrichtungsassistent</button>}
           {session && <button className="craft-action" disabled={busy} onClick={() => {
             setNotice('');

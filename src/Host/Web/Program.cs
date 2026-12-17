@@ -86,10 +86,16 @@ builder.Services.AddScoped<IAssemblies, CatalogService>();
 builder.Services.AddScoped<ICatalogAssignments, CatalogAssignments>();
 builder.Services.AddDbContext<DocumentsDbContext>(options => DocumentsDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IVariantMedia, MediaService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IUploadScanner, ClamScanner>();
+builder.Services.AddSingleton<IDocumentObjects, DocumentObjects>();
+builder.Services.AddScoped<IDocumentTargets, DocumentTargets>();
+builder.Services.AddScoped<IDocuments, DocumentService>();
 builder.Services.AddDbContext<AssetManagementDbContext>(options => AssetManagementDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IAssetComponents, AssetService>();
 builder.Services.AddDbContext<ProjectsDbContext>(options => ProjectsDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IOrderRegister, OrderRegister>();
+builder.Services.AddScoped<IProjectDirectory, OrderRegister>();
 builder.Services.AddDbContext<CommunicationDbContext>(options => CommunicationDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IMessageStore, MessageStore>();
 builder.Services.AddDbContext<CustomerPortalDbContext>(options => CustomerPortalDbContext.Configure(options, sourceConnection));
@@ -205,6 +211,7 @@ app.MapActivities();
 app.MapCatalog();
 app.MapPricing();
 app.MapAssemblies();
+app.MapDocuments();
 app.MapProperties();
 app.MapPrivacy();
 await app.RunAsync();
@@ -241,8 +248,10 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND catalog.pricing_grants_ok()
                     AND catalog.assemblies_grants_ok()
                     AND documents.runtime_grants_ok()
+                    AND documents.storage_grants_ok()
                     AND assets.runtime_grants_ok()
                     AND projects.runtime_grants_ok()
+                    AND projects.directory_grants_ok()
                     AND communication.runtime_grants_ok()
                     AND portal.runtime_grants_ok()
                     AND crm.address_grants_ok()

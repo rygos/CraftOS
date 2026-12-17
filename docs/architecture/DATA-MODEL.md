@@ -44,6 +44,8 @@ Die [Katalogpreise](../api/PRICING-V1.md) verbinden unveränderliche Versionen m
 
 [Stücklisten und Leistungspakete](../api/ASSEMBLIES-V1.md) verweisen im selben Mandanten auf unveränderliche Fassungen und Gebinde. Zeitmessungen gehören zur jeweiligen Leistungsfassung. Kopf, Fassung, Position und Messung sind für die Anwendung nur ergänzbar.
 
+Die [Dokumentablage](../api/DOCUMENTS-V1.md) trennt Metadaten, Versionen, Quarantäne, Freigabeindex und Wiedervorlagen. Ein Projekt im Modul Projects gehört zu Gesellschaft und Kunde. Die Mappen ergeben sich aus den jeweils sichtbaren Bezügen. Die [Objektschlüssel](../operations/DOCUMENT-STORAGE.md) sind an Mandant, Dokument und Version gebunden.
+
 ## Ersteinrichtung in P01-12
 
 `tenancy.setup_draft` führt pro Mandant höchstens einen [Einrichtungsentwurf](../api/SETUP-V1.md). Die Mitgliedschaft ist Fremdschlüssel, Mandant und handelndes Konto sind beide für die Zeilensicht erforderlich. Die Versionsnummer schützt gegen konkurrierende Korrekturen. Die serverseitige Ablauf-ID reserviert die künftige Gesellschafts-ID. Nur der Abschluss setzt die Gesellschaftsreferenz. Er löscht die Kopien der Eingaben aus dem Entwurf. Eine manuelle Erstanlage verwirft offene Eingaben ebenfalls. Die Mandantensperre serialisiert beide Wege. Frühe Speicherschritte im Abschluss bleiben bis zur gemeinsamen Bestätigung der Datenbanktransaktion unsichtbar.

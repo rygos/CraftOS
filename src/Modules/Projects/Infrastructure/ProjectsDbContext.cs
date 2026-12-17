@@ -17,6 +17,25 @@ public sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> option
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.HasDefaultSchema("projects");
+        builder.Entity<RegisteredProject>(table =>
+        {
+            table.ToTable("project", t =>
+            {
+                t.HasCheckConstraint("ck_project_number", "number ~ '^[A-Z0-9][A-Z0-9_.-]{0,31}$'");
+                t.HasCheckConstraint("ck_project_name", "length(btrim(name)) > 0");
+            });
+            table.HasKey(c => new { c.TenantId, c.Id }).HasName("pk_project");
+            table.Property(c => c.TenantId).HasColumnName("tenant_id");
+            table.Property(c => c.Id).HasColumnName("id");
+            table.Property(c => c.CustomerId).HasColumnName("customer_id");
+            table.Property(c => c.CompanyId).HasColumnName("company_id");
+            table.Property(c => c.Number).HasColumnName("number").HasMaxLength(32);
+            table.Property(c => c.Name).HasColumnName("name").HasMaxLength(160);
+            table.Property(c => c.ActorId).HasColumnName("actor_id");
+            table.Property(c => c.OccurredAt).HasColumnName("occurred_at");
+            table.HasIndex(c => new { c.TenantId, c.CompanyId, c.Number }).IsUnique().HasDatabaseName("ux_company_project");
+            table.HasIndex(c => new { c.TenantId, c.CustomerId, c.Id }).HasDatabaseName("ix_project_customer");
+        });
         builder.Entity<RegisteredOrder>(table =>
         {
             table.ToTable("customer_order", t =>

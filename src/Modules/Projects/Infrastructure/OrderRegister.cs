@@ -6,7 +6,7 @@ using Npgsql;
 
 namespace CraftOS.Projects;
 
-public sealed class OrderRegister(ProjectsDbContext db, ICustomerLink customers) : IOrderRegister
+public sealed partial class OrderRegister(ProjectsDbContext db, ICustomerLink customers) : IOrderRegister
 {
     public Task<OrderEntry> Register(Guid tenantId, Guid customerId, RegisterOrder input, CancellationToken ct) =>
         InScope(tenantId, customerId, true, async (scope, orders) =>
@@ -52,12 +52,14 @@ public sealed class OrderRegister(ProjectsDbContext db, ICustomerLink customers)
         }, ct);
 
     private Task<T> InScope<T>(Guid tenantId, Guid customerId, bool write,
-        Func<CustomerScope, IQueryable<RegisteredOrder>, Task<T>> action, CancellationToken ct) =>
+        Func<CustomerScope, IQueryable<RegisteredOrder>, Task<T>> action, CancellationToken ct, bool project = false) =>
         customers.WithCustomer(tenantId, customerId, write, async scope =>
         {
             var rights = scope.Rights.Activity;
-            if (!rights.ReadOrders || (write && !rights.EditOrders))
+            if (project ? !rights.ReadProjects || (write && !rights.EditProjects)
+                : !rights.ReadOrders || (write && !rights.EditOrders))
                 throw new CustomerException(CustomerError.Forbidden);
+            var projectAction = project ? (write ? "register" : "directory") : (write ? "edit" : "read");
             var companies = scope.Companies.Select(c => c.Id).ToArray();
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
             try
@@ -67,7 +69,7 @@ public sealed class OrderRegister(ProjectsDbContext db, ICustomerLink customers)
                            set_config('craftos.actor_id', {scope.ActorId.ToString()}, true),
                            set_config('craftos.membership_id', {scope.MembershipId.ToString()}, true),
                            set_config('craftos.companies', {string.Join(",", companies)}, true),
-                           set_config('craftos.projects', {(write ? "edit" : "read")}, true)
+                           set_config('craftos.projects', {projectAction}, true)
                     """, ct);
                 var rows = db.Set<RegisteredOrder>().AsNoTracking()
                     .Where(r => r.TenantId == tenantId && r.CustomerId == customerId &&

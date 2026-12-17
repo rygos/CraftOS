@@ -43,12 +43,13 @@ Stand: 2026-12-17 · P00 technisch abgenommen auf `4abb335`, integriert über `c
 | P02-04 | TECHNICALLY_COMPLETE | [CRM und Vertriebspipeline](../testing/P02-04-ACCEPTANCE.md) über [PR #68](https://github.com/rygos/CraftOS/pull/68) in `main` (`fcd40aa`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49978959325) · [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/49980660112). REQ-M01-L371 bleibt für den echten Bonitätsanbieter offen. |
 | P02-05 | TECHNICALLY_COMPLETE | [Artikel- und Herstellerverwaltung](../testing/P02-05-ACCEPTANCE.md) über [PR #70](https://github.com/rygos/CraftOS/pull/70) in `main` (`92c64b8`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49983023164) · [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/49984547985). |
 | P02-06 | TECHNICALLY_COMPLETE | [Preise, Einheiten und Konditionen](../testing/P02-06-ACCEPTANCE.md) über [PR #72](https://github.com/rygos/CraftOS/pull/72) in `main` (`e061cd1`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49985175374) · [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/49987091579). |
-| P02-07 | TESTING | [Stücklisten und Leistungen #71](https://github.com/rygos/CraftOS/issues/71) mit [lokalem Nachweis](../testing/P02-07-ACCEPTANCE.md). |
+| P02-07 | TECHNICALLY_COMPLETE | [Stücklisten und Leistungen](../testing/P02-07-ACCEPTANCE.md) über [PR #74](https://github.com/rygos/CraftOS/pull/74) in `main` (`682a599`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49988052059) · [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/49989897662). |
+| P02-08 | TESTING | [Dokumentenspeicher #73](https://github.com/rygos/CraftOS/issues/73) mit [lokalem Nachweis](../testing/P02-08-ACCEPTANCE.md). |
 | Übrige Pakete P02–P19 | PLANNED | Jeweilige Vorgänger und Freigaben gemäß [Backlog](BACKLOG.md). |
 
 ## Nächste freigegebene Arbeiten
 
-1. Nach der Integration von P02-07 folgt das Paket [Dokumentenspeicher](BACKLOG.md#p02-08).
+1. Nach der Integration von P02-08 folgt das Paket [Versionierung und OCR](BACKLOG.md#p02-09).
 2. Prüfrollen je Compliance-Bereich besetzen; fachliche Nachweise bei den Folgepaketen führen. Die [Fachprüfung der deutschen Rechenregel](../testing/P01-11-ACCEPTANCE.md) bleibt offen. Monitoring-Image-Befunde vor jeder Produktionsfreigabe abarbeiten.
 3. Podman bleibt Standard; native Docker-Kompatibilität ist optional. Android- und iOS-Geräteabnahme in [P06-17](BACKLOG.md#p06-17) durchführen (BL-003). Die betroffenen Container-Images bleiben für Produktion gesperrt (BL-004).
 

@@ -15,7 +15,7 @@ import time
 from urllib.error import HTTPError
 from urllib.request import build_opener, ProxyHandler
 
-from .source import Objects, PODMAN, application_id, command, database, fingerprints, project, sql, tables
+from .source import Objects, PODMAN, application_id, command, database, fingerprints, project, sql, tables, verify_library
 from .tenant import tenant_data
 from .vault import RecoveryError, check, encode, private_directory, read_file, scope, write_file
 
@@ -90,6 +90,7 @@ def restore_contents(root, app, manifest, files):
             data=files['database.dump'])
     check(fingerprints(db, tables(db)) == manifest['rows'], 'Abweichung bei Datenbankzeilen oder Prüfsummen.')
     check_tenants(db, manifest['tenants'])
+    verify_library(db, files)
     store = Objects(root)
     check(not store.list(), 'Neuer Objektspeicher ist nicht leer.')
     objects = {name.removeprefix('objects/'): value for name, value in files.items() if name.startswith('objects/')}

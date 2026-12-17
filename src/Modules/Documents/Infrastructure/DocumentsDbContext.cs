@@ -18,6 +18,7 @@ public sealed class DocumentsDbContext(DbContextOptions<DocumentsDbContext> opti
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.HasDefaultSchema("documents");
+        DocumentModel.Configure(builder);
         builder.Entity<ArticleFile>(table =>
         {
             table.ToTable("article_file", t =>

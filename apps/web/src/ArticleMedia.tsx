@@ -1,15 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { extended, values, variantPath, type Media, type Page, type VariantContext } from './catalog';
 import { Panel } from './design';
-
-function toBase64(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(',')[1]);
-    reader.onerror = () => reject(400);
-    reader.readAsDataURL(file);
-  });
-}
+import { toBase64 } from './files';
 
 export function ArticleMedia({ api, run, variant, rights, busy, file, first }: VariantContext & { first: Page<Media> }) {
   const [list, setList] = useState(first);
