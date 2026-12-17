@@ -19,6 +19,8 @@
 
 Im gesonderten Upgradeversuch war die Dokumentliste vor der Migration nicht vorhanden (HTTP 404). Nach Bootstrap, ProjectDirectory und DocumentStorage blieben die verglichenen Organisations-, Kunden-, Objekt-, Vertriebs- und Artikeldaten einschließlich Preisen, Stückliste und Montagezeit unverändert. Alle 13 geprüften Rechtefunktionen lieferten wahr. Der Host war bereit. Der Mandantenexport enthielt die fünf freigegebenen Bibliotheksdateien des Testmandanten und keine Quarantäneinhalte.
 
+Im [ersten PR-Lauf](https://github.com/rygos/CraftOS/actions/runs/49993154666) konnte Bubblewrap auf dem Ubuntu-Runner das isolierte Loopback-Gerät nicht anlegen. Die CI setzt für eine eigene schreibgeschützte Programmkopie die [unter Ubuntu 24.04 dokumentierte AppArmor-Regel für Benutzer-Namensräume](https://documentation.ubuntu.com/release-notes/24.04/) ein. Der Vorabtest prüft im neuen Namensraum, dass keine effektiven Linux-Capabilities verbleiben. Der eigentliche Scannerlauf mit Netztrennung bleibt verpflichtend.
+
 Im Chromium-Durchlauf enthielten die Mappen der Werkstatt Nord GmbH und des Projekts P-216 dasselbe Protokoll. Die heruntergeladene Datei stimmte bytegenau mit der Eingabe überein. Das Protokoll vom 1. Dezember wurde am 8. Dezember fällig und ließ sich abschließen. Die Detailansicht bestand die automatisierten A/AA-Prüfungen bei 320 CSS-Pixeln. Beim manuellen Durchlauf kein horizontaler Überlauf bei 320, 390, 1440 oder 1920 CSS-Pixeln in heller und dunkler Darstellung und keine Konsolenfehler.
 
 ## Grenzen und Rückfall

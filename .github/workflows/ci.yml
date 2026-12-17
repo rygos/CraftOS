@@ -60,7 +60,19 @@ jobs:
           sudo apt-get update
           printf '%s\n' 'slapd slapd/no_configuration boolean true' | sudo debconf-set-selections
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            podman postgresql-client uidmap slirp4netns passt fuse-overlayfs acl slapd python3-lxml python3-cryptography gcc libc6-dev bubblewrap clamav-daemon
+            podman postgresql-client uidmap slirp4netns passt fuse-overlayfs acl slapd python3-lxml python3-cryptography gcc libc6-dev bubblewrap clamav-daemon apparmor
+          # Permit the disposable scanner sandbox to create its own user and network namespaces.
+          sudo install -D -m 0755 /usr/bin/bwrap /usr/local/lib/craftos-ci/bin/bwrap
+          printf '%s\n' 'abi <abi/4.0>,' \
+            'include <tunables/global>' \
+            'profile craftos-ci-bwrap /usr/local/lib/craftos-ci/bin/bwrap flags=(unconfined) {' \
+            '  userns,' \
+            '}' \
+            | sudo apparmor_parser --replace
+          printf '%s\n' /usr/local/lib/craftos-ci/bin >> "$GITHUB_PATH"
+          /usr/local/lib/craftos-ci/bin/bwrap --unshare-all --die-with-parent --new-session --cap-drop ALL \
+            --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc \
+            /usr/bin/grep -Eq '^CapEff:[[:space:]]+0+$' /proc/self/status
           # Ubuntu's slapd profile permits private databases and lock files under /var/lib/ldap.
           sudo setfacl -m "u:$(id -u):--x" /var/lib/ldap
           sudo install -d -m 0700 -o "$(id -u)" -g "$(id -g)" /var/lib/ldap/craftos-tests
