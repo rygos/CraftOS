@@ -115,7 +115,7 @@ def verify_flutter(env):
             CRAFTOS_LIVE_API='1', CRAFTOS_LIVE_API_PORT=env['CRAFTOS_HTTP_TEST_PORT']))
 
 
-def verify(checkout, artifacts, env, *, browser, flutter, providers):
+def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=False):
     state = checkout / '.craftos-dev'
     db_port, web_port = env['CRAFTOS_POSTGRES_PORT'], env['CRAFTOS_HTTP_TEST_PORT']
     host = artifacts / 'Web' / 'CraftOS.Host.dll'
@@ -335,6 +335,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers):
                 verify_setup(base, accounts, sql, require)
                 from privacy_smoke import verify_privacy
                 login_values += verify_privacy(base, accounts, sql, require)
+                if recovery:
+                    from recovery_smoke import verify_recovery
+                    verify_recovery(checkout, artifacts / 'Web', sql, require)
                 require(get(base + '/api/v1/auth/providers') == (200, b'[]'),
                         'External identities are unavailable without an explicit provider configuration')
                 if browser:
@@ -451,6 +454,7 @@ def main():
     parser.add_argument('--configuration', default='Release', choices=('Debug', 'Release'))
     parser.add_argument('--browser', action='store_true', help='Exercise the built React app in Chromium')
     parser.add_argument('--providers', action='store_true', help='Exercise local OpenID Connect, SAML and LDAPS providers')
+    parser.add_argument('--recovery', action='store_true', help='Exercise encrypted backup and isolated disaster recovery')
     parser.add_argument('--flutter', action='store_true', help='Run the Flutter client against the migrated host')
     args = parser.parse_args()
     # Both programs live under different project folders, not a shared output directory.
@@ -515,7 +519,7 @@ def main():
             run([*db_admin, 'ALTER ROLE postgres IN DATABASE craftos RESET log_min_duration_statement'])
             require(all(path.read_bytes() == value and path.stat().st_mode & 0o777 == 0o600 for path, value in snapshots.items()),
                     'Local bootstrap preserves separate private connection files')
-            verify(checkout, artifacts, env, browser=args.browser, flutter=args.flutter, providers=args.providers)
+            verify(checkout, artifacts, env, browser=args.browser, flutter=args.flutter, providers=args.providers, recovery=args.recovery)
         finally:
             test_error = sys.exc_info()[1]
             try:

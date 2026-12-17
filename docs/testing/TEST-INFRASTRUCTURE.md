@@ -39,6 +39,8 @@ Bei aktivem Ubuntu-Profil für `slapd` muss der Verzeichnisdienst seine private 
 
 [P01-13](P01-13-ACCEPTANCE.md) verwendet [privacy_smoke.py](../../tests/integration/privacy_smoke.py) mit zwei Mandanten, einem fremden Mandanten und zwei Geräten. Sperre und Fehler beim Audit werden ausschließlich in der temporären Datenbank eingerichtet. Der [Browserfall](../../tests/e2e/privacy.spec.ts) prüft die heruntergeladene JSON-Datei, die Bestätigung und das Ergebnis im Profil.
 
+[P01-14](P01-14-ACCEPTANCE.md) ergänzt mit `--recovery` eine [Wiederherstellungsübung](../../tests/integration/recovery_smoke.py) im Host-Test. Sie benötigt Python mit `cryptography`, curl mit AWS-Signatur, Rootless Podman und ausreichend Platz für kurzlebige Kopien. `bash tests/integration/pitr_smoke.sh` prüft zusätzlich die zeitbezogene PostgreSQL-Wiederherstellung ohne Netzwerkzugriff. Beide Prüfungen laufen im Backend-Job.
+
 ## Browser und Flutter lokal ausführen
 
 1. Den .NET-Release-Build und die Rootless-Podman-Werkzeuge gemäß [Backend-Anleitung](../operations/LOCAL-BACKEND.md) bereitstellen. Den persönlichen Entwicklungstack nicht für den Test starten.
