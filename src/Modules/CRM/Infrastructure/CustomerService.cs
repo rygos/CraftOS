@@ -8,7 +8,7 @@ using static CraftOS.CRM.CustomerRules;
 
 namespace CraftOS.CRM;
 
-public sealed class CustomerService(CrmDbContext db, ICustomerAccess access) : ICustomers
+public sealed partial class CustomerService(CrmDbContext db, ICustomerAccess access) : ICustomers
 {
     private const int PageSize = 25;
 
@@ -166,7 +166,8 @@ public sealed class CustomerService(CrmDbContext db, ICustomerAccess access) : I
         access.WithAccess(tenantId, async scope =>
         {
             if (tenantId == Guid.Empty || scope.TenantId != tenantId || scope.ActorId == Guid.Empty ||
-                scope.MembershipId == Guid.Empty || (scope.Rights.EditContacts && !scope.Rights.ReadContacts)) throw Forbidden();
+                scope.MembershipId == Guid.Empty || (scope.Rights.EditContacts && !scope.Rights.ReadContacts) ||
+                (scope.Rights.EditAddresses && (!scope.Rights.ReadAddresses || !scope.Rights.EditCustomers))) throw Forbidden();
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
             try
             {

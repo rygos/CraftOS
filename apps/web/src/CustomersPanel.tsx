@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
+import { AddressBook, type AddressBookView } from './AddressBook';
 import { ContactEditor, ContactSummary, CustomerEditor } from './CustomerEditor';
 import { customerKinds, type Contact, type CrmControls, type CustomerDetail, type CustomerPage } from './customers';
 import './customers.css';
@@ -14,6 +15,7 @@ export function CustomersPanel({ api, busy, run, first, clear }: CrmControls & {
   const [page, setPage] = useState(first);
   const [filter, setFilter] = useState(emptyFilter);
   const [detail, setDetail] = useState<CustomerDetail>();
+  const [book, setBook] = useState<AddressBookView>();
   const [contact, setContact] = useState<Contact>();
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -23,10 +25,11 @@ export function CustomersPanel({ api, busy, run, first, clear }: CrmControls & {
   useEffect(() => {
     const title = heading.current?.querySelector('h2');
     if (title) { title.tabIndex = -1; title.focus(); }
-  }, [current?.id, editing, contact?.id]);
+  }, [current?.id, editing, contact?.id, book?.customerId]);
 
   function select(next?: CustomerDetail) {
     setDetail(next);
+    setBook(undefined);
     setEditing(false);
     setContact(undefined);
     setConfirm(false);
@@ -64,7 +67,9 @@ export function CustomersPanel({ api, busy, run, first, clear }: CrmControls & {
   const controls = { api, busy, run, cancel: () => { clear(); select(detail); }, saved: select };
 
   return <div ref={heading} className="crm-stack">
-    {editing ? <CustomerEditor {...controls} detail={detail} rights={detail?.rights ?? page.rights} /> :
+    {book && current ? <AddressBook {...controls} customer={current} view={book} clear={clear}
+      update={setBook} leave={() => open(current.id)} /> :
+      editing ? <CustomerEditor {...controls} detail={detail} rights={detail?.rights ?? page.rights} /> :
       contact && detail ? <ContactEditor {...controls} person={contact} detail={detail} /> :
       current && detail ? <>
         <div className="tenant-row">
@@ -77,6 +82,12 @@ export function CustomersPanel({ api, busy, run, first, clear }: CrmControls & {
             <div><dt>Kundenart</dt><dd>{customerKinds[current.kind]}</dd></div>
             <div><dt>Bestand</dt><dd>{current.archived ? 'Archiviert' : 'Aktiv'}</dd></div>
           </dl>
+          {detail.rights.readAddresses && !confirm && <div>
+            <button className="craft-action" disabled={busy} onClick={() => void run(async () =>
+              setBook(await api<AddressBookView>('/customers/' + current.id + '/addresses')), 'Adressen und Rollen geladen.')}>
+              Adressen und Geschäftsrollen
+            </button>
+          </div>}
           {detail.rights.editCustomers && <div className="org-actions">
             {!current.archived && !confirm && <button className="craft-action primary" disabled={busy}
               onClick={() => { clear(); setEditing(true); }}>Kunde bearbeiten</button>}

@@ -8,9 +8,11 @@ public static class PermissionNames
     public const string EditCustomers = "crm.customers.edit";
     public const string ReadContacts = "crm.contacts.read";
     public const string EditContacts = "crm.contacts.edit";
+    public const string ReadAddresses = "crm.addresses.read";
+    public const string EditAddresses = "crm.addresses.edit";
 
     public static bool Known(string? value) => value is RenameTenant or EditGroups
-        or ReadCustomers or EditCustomers or ReadContacts or EditContacts;
+        or ReadCustomers or EditCustomers or ReadContacts or EditContacts or ReadAddresses or EditAddresses;
 }
 
 public sealed record RoleView(Guid Id, string Name, string[] Permissions);

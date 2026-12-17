@@ -181,6 +181,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND tenancy.runtime_grants_ok()
                     AND identity.runtime_grants_ok()
                     AND crm.runtime_grants_ok()
+                    AND crm.address_grants_ok()
                     AND identity.access_grants_ok()
                     AND identity.permission_grants_ok()
                     AND identity.factor_grants_ok()

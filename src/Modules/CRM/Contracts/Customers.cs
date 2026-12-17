@@ -8,7 +8,8 @@ public sealed class CustomerException(CustomerError error) : Exception
     public CustomerError Error { get; } = error;
 }
 
-public sealed record CustomerRights(bool EditCustomers, bool ReadContacts, bool EditContacts);
+public sealed record CustomerRights(bool EditCustomers, bool ReadContacts, bool EditContacts,
+    bool ReadAddresses, bool EditAddresses);
 public sealed record CustomerScope(Guid TenantId, Guid ActorId, Guid MembershipId, CustomerRights Rights);
 public interface ICustomerAccess
 {
@@ -28,7 +29,7 @@ public sealed record ContactInput(Guid? Id, string? Name, string? Email, string?
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CustomerInput(string? Number, string? Kind, string? Name, ContactInput[]? Contacts);
 
-public interface ICustomers
+public interface ICustomers : ICustomerAddresses
 {
     Task<CustomerPage> Search(Guid tenantId, string? term, string? kind, bool archived, Guid? after, CancellationToken ct);
     Task<CustomerDetail> Read(Guid tenantId, Guid id, CancellationToken ct);
