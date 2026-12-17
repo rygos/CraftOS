@@ -5,7 +5,8 @@ namespace CraftOS.Tenancy;
 internal sealed record CompanyGroup(Guid TenantId, Guid Id, string Name);
 internal sealed record Company(Guid TenantId, Guid Id, string Name, Guid? GroupId);
 internal sealed record CompanyProfile(Guid TenantId, Guid CompanyId, string LegalForm, string Seat);
-internal sealed record CompanyAccess(Guid TenantId, Guid CompanyId, Guid UserId);
+internal sealed record CompanyAccess(Guid TenantId, Guid CompanyId, Guid UserId,
+    string LegalFormAccess = "read", string SeatAccess = "read");
 internal sealed record Branch(Guid TenantId, Guid CompanyId, Guid Id, string Code, string Name);
 
 internal static class OrganizationModel
@@ -50,7 +51,10 @@ internal static class OrganizationModel
         });
         builder.Entity<CompanyAccess>(table =>
         {
-            table.ToTable("company_access");
+            table.ToTable("company_access", t => t.HasCheckConstraint("ck_company_field_access",
+                "legal_form_access IN ('hidden','read','edit') AND seat_access IN ('hidden','read','edit')"));
+            table.Property(x => x.LegalFormAccess).HasColumnName("legal_form_access").HasMaxLength(6).HasDefaultValue("read");
+            table.Property(x => x.SeatAccess).HasColumnName("seat_access").HasMaxLength(6).HasDefaultValue("read");
             table.HasKey(x => new { x.TenantId, x.CompanyId, x.UserId }).HasName("pk_company_access");
             table.Property(x => x.TenantId).HasColumnName("tenant_id");
             table.Property(x => x.CompanyId).HasColumnName("company_id");

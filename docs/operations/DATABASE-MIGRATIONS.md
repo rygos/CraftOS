@@ -36,6 +36,8 @@ P01-05 ergänzt über `20261216233239_MembershipBinding` im Tenancy-Journal eine
 
 P01-06 ergänzt `20261216235000_PermissionPolicies` im Identity-Journal. Die Rollen und persönlichen Rechte starten leer. Die Plattformregel mit Revision 0 lässt zunächst alle Netze zu. Vor dem Wechsel sichern, den bisherigen Host stoppen, Bootstrap und Migrator ausführen und Readiness prüfen. Danach den Verwaltungszugang und die [Netzregeln](NETWORK-POLICY.md) prüfen. Alte Webprozesse würden die neuen Sperren ignorieren. Bei Fehlern den Zugang geschlossen halten und vor Wiederöffnung den aktuellen Rechte- und Sperrstand abgleichen. [Upgrade-Prüfung](../testing/P01-06-ACCEPTANCE.md).
 
+P01-07 ergänzt `20261217000858_CompanyFields` im Tenancy-Journal. Vorhandene Lesefreigaben erhalten für Rechtsform und Sitz jeweils `read`. Schreibrechte der Mandantenverwaltung werden weiterhin von der Anwendung geprüft. Vor der Migration sichern und bisherige Hosts beenden, Bootstrap und Migrator ausführen und Readiness prüfen. Altversionen berücksichtigen keine verborgenen Felder. Bei Fehlern den Zugang geschlossen halten und vor der Wiederöffnung Freigaben einschließlich der seit der Sicherung erfassten Entzüge abgleichen. [Upgrade-Prüfung](../testing/P01-07-ACCEPTANCE.md).
+
 ## Quellen
 
 [1] PostgreSQL 18: [CREATE INDEX – Building Indexes Concurrently](https://www.postgresql.org/docs/18/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY).

@@ -26,8 +26,26 @@ Mit „Gesellschaftsweit“ führen Sie eine Abteilung ohne feste Niederlassung 
 
 ## Leserechte
 
-Nehmen Sie das Konto zuerst in der Mandantenverwaltung auf. Öffnen Sie anschließend die Gesellschaft und klappen Sie „Lesefreigaben für diese Gesellschaft“ auf. Prüfen Sie die Konto-ID und wählen Sie „Lesen erlauben“. Das Mitglied sieht nach „Aktualisieren“ diese Firma samt Rechtsdaten, Niederlassungen, Abteilungen und Teams. Andere Gesellschaften müssen Sie einzeln freigeben.
+Nehmen Sie das Konto zuerst in der Mandantenverwaltung auf. Öffnen Sie anschließend die Gesellschaft und klappen Sie „Lesefreigaben für diese Gesellschaft“ auf. Prüfen Sie die Konto-ID. Für vollen Lesezugriff wählen Sie „Lesen erlauben“. Für eine begrenzte Freigabe gehen Sie direkt zu den Feldrechten. Das Mitglied sieht nach „Aktualisieren“ diese Firma samt Rechtsdaten, Niederlassungen, Abteilungen und Teams. Andere Gesellschaften müssen Sie einzeln freigeben.
 
 „Freigabe entziehen“ nimmt dieses Leserecht zurück. Entfernen Sie das Mitglied aus dem Mandanten, verliert es alle zugehörigen Gesellschaftsfreigaben. Nach einem Wiedereintritt müssen Sie sie neu erteilen. Bereits angezeigte Angaben werden bei der nächsten Abfrage neu geprüft.
+
+## Feldrechte
+
+Die Mandantenverwaltung legt die Freigabe für jedes Mitglied und jede Gesellschaft getrennt fest. Prüfen Sie unter „Lesefreigaben für diese Gesellschaft“ die Konto-ID.
+
+1. Wählen Sie bei „Zugriff auf Rechtsform“ und „Zugriff auf Sitz“ jeweils „Verbergen“, „Lesen“ oder „Lesen und bearbeiten“.
+2. Wählen Sie direkt „Feldrechte speichern“. Das Mitglied erhält in einem Schritt den Zugriff auf die Gesellschaft mit genau diesen Feldrechten. Verwenden Sie „Lesen erlauben“ nur, wenn beide Felder lesbar sein sollen.
+3. Das Mitglied öffnet die Unternehmensstruktur und die freigegebene Gesellschaft. Bei verborgenem Feld erscheint keine Angabe. Bei Schreibrecht steht ein eigenes Eingabefeld bereit, beispielsweise „Sitz ändern“. „Sitz speichern“ ändert allein den Sitz.
+
+Beispiel für die Planung. Bei der Firma „Südbetrieb“ darf das Mitglied den Sitz von Erfurt nach Jena ändern. Die Rechtsform ist verborgen. Die Planung sieht Name und organisatorische Zuordnung samt Niederlassungen, Abteilungen und Teams. Die Rechtsform kann sie weder sehen noch überschreiben. Ein anderes Unternehmen im selben Verbund braucht eine eigene Freigabe.
+
+Für den vollständigen Entzug „Freigabe entziehen“ wählen. „Verbergen“ für beide Angaben lässt Name und Struktur sichtbar. Konflikte durch zwischenzeitliche Änderungen erfordern eine Aktualisierung und erneute Prüfung.
+
+## Suchen und exportieren
+
+In der Unternehmensstruktur ohne geöffnete Firma unter „Gesellschaften suchen“ einen Teil des Namens, der Rechtsform oder des Sitzes eingeben. „Suchen“ prüft bis zu 25 zugängliche Gesellschaften pro Seite. Auch eine leere Trefferseite kann eine Fortsetzung haben. „Weitere Gesellschaften durchsuchen“ prüft den nächsten Abschnitt. „Aktualisieren“ führt zurück zur Übersicht.
+
+Über „Stammdaten exportieren“ in einer Gesellschaft laden Sie deren ID, Namen und aktuell sichtbare Angaben zu Sitz und Rechtsform als JSON-Datei herunter. Der Server prüft den Zugriff bei jeder Ausgabe erneut. Ein Entzug wirkt bei der nächsten Anfrage. Bereits heruntergeladene Dateien müssen Sie selbst geschützt aufbewahren und nach den betrieblichen Vorgaben löschen.
 
 Wenn eine Änderung wegen eines belegten Kürzels scheitert, korrigieren Sie die Eingabe direkt. Hat jemand den Stand zwischenzeitlich geändert, wählen Sie „Aktualisieren“ und prüfen Sie die gespeicherten Werte, bevor Sie erneut bearbeiten.

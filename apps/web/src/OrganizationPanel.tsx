@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Panel } from './design';
+import { CompanyExport, CompanyLookup, FieldEditor, FieldGrant, type MemberGrant, type ProfileQueries } from './CompanyFields';
 import { AssignmentField, Units, type UnitEdit } from './OrganizationUnits';
 
 type Group = { readonly id: string; readonly name: string };
@@ -8,12 +9,13 @@ export type Department = Group & { readonly branchId: string | null };
 export type Team = Group & { readonly departmentId: string | null };
 type Company = Group & { readonly groupId: string | null };
 export type Profile = Company & {
-  readonly legalForm: string;
-  readonly seat: string;
+  readonly legalForm?: string;
+  readonly seat?: string;
+  readonly editableFields: readonly string[];
   readonly branches: readonly Branch[];
   readonly departments: readonly Department[];
   readonly teams: readonly Team[];
-  readonly access: readonly { readonly userId: string; readonly canRead: boolean }[];
+  readonly access: readonly MemberGrant[];
 };
 export type Organization = {
   readonly revision: number;
@@ -27,7 +29,7 @@ export type OrganizationRequest = {
   readonly data?: object;
   readonly notice: string;
 };
-type Props = {
+type Props = ProfileQueries & {
   readonly view: Organization;
   readonly canManage: boolean;
   readonly canEditGroups: boolean;
@@ -112,7 +114,7 @@ function EditorForm({ editor, groups, busy, request, cancel }: {
   </Panel>;
 }
 
-export function OrganizationPanel({ view, canManage, canEditGroups, busy, request, clearMessage }: Props) {
+export function OrganizationPanel({ view, canManage, canEditGroups, busy, request, api, run, clearMessage }: Props) {
   const [editor, setEditor] = useState<Editor>();
   const company = view.selected;
   function edit(next?: Editor) {
@@ -145,12 +147,15 @@ export function OrganizationPanel({ view, canManage, canEditGroups, busy, reques
           onClick={() => edit({ kind: 'Gesellschaft' })}>Neue Gesellschaft</button></div>}
       </Panel>
     </div>
+    {!company && <CompanyLookup busy={busy} api={api} run={run} request={request} />}
     {company && <Panel title={company.name} titleId="company-profile">
       <dl className="org-profile">
-        <div><dt>Rechtsform</dt><dd>{company.legalForm}</dd></div>
-        <div><dt>Sitz</dt><dd>{company.seat}</dd></div>
+        {company.legalForm !== undefined && <div><dt>Rechtsform</dt><dd>{company.legalForm}</dd></div>}
+        {company.seat !== undefined && <div><dt>Sitz</dt><dd>{company.seat}</dd></div>}
         <div><dt>Unternehmensgruppe</dt><dd>{view.groups.find(g => g.id === company.groupId)?.name ?? 'Ohne Gruppe'}</dd></div>
       </dl>
+      <CompanyExport busy={busy} api={api} run={run} id={company.id} />
+      {!canManage && <FieldEditor company={company} busy={busy} request={request} />}
       {canManage && <div><button className="craft-action" disabled={busy}
         onClick={() => edit({ kind: 'Gesellschaft', item: company })}>Gesellschaft bearbeiten</button></div>}
       <h3>Niederlassungen</h3>
@@ -165,14 +170,11 @@ export function OrganizationPanel({ view, canManage, canEditGroups, busy, reques
       <Units company={company} busy={busy} canManage={canManage} edit={edit} />
       {canManage && <details>
         <summary>Lesefreigaben für diese Gesellschaft</summary>
+        <p>„Lesen erlauben“ gibt beide Felder zum Lesen frei. Für eine begrenzte Freigabe gleich „Feldrechte speichern“
+          wählen. Der Firmenname und die Unternehmensstruktur bleiben bei jeder Freigabe sichtbar.</p>
         {company.access.length === 0 ? <p>Fügen Sie in der Mandantenverwaltung zuerst ein Mitglied hinzu.</p> :
-          <ul>{company.access.map(({ userId, canRead }) => <li key={userId} className="tenant-row">
-            <code id={'account-' + userId}>{userId}</code>
-            <button className="craft-action" disabled={busy} aria-describedby={'account-' + userId} onClick={() => request({
-              path: '/companies/' + company.id + '/members/' + userId, method: canRead ? 'DELETE' : 'PUT',
-              notice: canRead ? 'Lesefreigabe entzogen.' : 'Lesefreigabe erteilt.'
-            })}>{canRead ? 'Freigabe entziehen' : 'Lesen erlauben'}</button>
-          </li>)}</ul>}
+          <ul>{company.access.map(grant => <FieldGrant key={grant.userId} company={company} grant={grant}
+            busy={busy} request={request} />)}</ul>}
       </details>}
     </Panel>}
   </>;

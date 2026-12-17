@@ -28,6 +28,15 @@ public sealed record DepartmentInput(long Revision, string? Name, Guid? BranchId
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TeamInput(long Revision, string? Name, Guid? DepartmentId);
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record FieldRightsInput(long Revision, string? LegalForm, string? Seat);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record FieldEditInput(long Revision, string? Value);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record CompanySearchInput(string? Query, Guid? After);
+
 internal static class OrganizationEndpoints
 {
     internal static void MapOrganization(this RouteGroupBuilder tenants)
@@ -43,7 +52,19 @@ internal static class OrganizationEndpoints
         organization.MapPost("/companies", (Guid tenantId, CompanyInput body, IOrganizations service, CancellationToken ct) =>
             service.ChangeOrganization(tenantId, body.Revision, body.Command(null), ct));
 
+        organization.MapPost("/search", (Guid tenantId, CompanySearchInput input, IOrganizations service, CancellationToken ct) =>
+            service.Search(tenantId, input.Query, input.After, ct));
+
         var company = organization.MapGroup("/companies/{companyId:guid}");
+        company.MapGet("/export", (Guid tenantId, Guid companyId, IOrganizations service, CancellationToken ct) =>
+            service.Export(tenantId, companyId, ct));
+        company.MapPut("/fields/{field}", (Guid tenantId, Guid companyId, string field, FieldEditInput input,
+            IOrganizations service, CancellationToken ct) =>
+            service.EditField(tenantId, companyId, input.Revision, field, input.Value, ct));
+        company.MapPut("/members/{userId:guid}/fields", (Guid tenantId, Guid companyId, Guid userId,
+            FieldRightsInput input, IOrganizations service, CancellationToken ct) =>
+            service.ChangeOrganization(tenantId, input.Revision,
+                new SetFields(companyId, userId, input.LegalForm, input.Seat), ct));
         company.MapGet("", (Guid tenantId, Guid companyId, IOrganizations service, CancellationToken ct) =>
             service.ReadOrganization(tenantId, companyId, ct));
         company.MapPut("", (Guid tenantId, Guid companyId, CompanyInput body, IOrganizations service, CancellationToken ct) =>

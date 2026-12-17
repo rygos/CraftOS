@@ -116,9 +116,14 @@ public sealed partial class TenantService(TenancyDbContext db, ITenantActor acto
             };
             if (!allowed) throw new TenantException(Reason.Forbidden);
         }
+        Advance(tenant, revision);
+        return tenant;
+    }
+
+    private void Advance(Tenant tenant, long revision)
+    {
         if (tenant.Revision != revision) throw new TenantException(Reason.Conflict);
         db.Entry(tenant).Property(t => t.Revision).CurrentValue = checked(revision + 1);
-        return tenant;
     }
 
     private async Task<Tenant> Load(Guid id, bool write, CancellationToken ct)

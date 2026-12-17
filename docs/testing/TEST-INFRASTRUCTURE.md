@@ -23,6 +23,8 @@ Der Hostlauf prüft außerdem [Benutzerkonten und Sperrstatus](../../tests/integ
 
 [Rechte- und Netztests](../../tests/integration/permissions_smoke.py) verwenden mehrere direkte Loopback-Adressen. Der [Browserablauf](../../tests/e2e/permissions.spec.ts) prüft Zuweisung und Entzug mit zwei Profilen und die Darstellung der Konto-ID. Für den Browserlauf eine andere Vite-Vorschau desselben Checkouts zuvor beenden. [Prüfprotokoll P01-06](P01-06-ACCEPTANCE.md).
 
+[Datensatz- und Feldprüfungen](../../tests/integration/fields_smoke.py) enthalten eine zweite Suchseite. Der [Browserablauf](../../tests/e2e/organization.spec.ts) öffnet zwei Profile und vergleicht den tatsächlichen Inhalt zweier JSON-Downloads vor und nach einem Rechtewechsel. [Prüfprotokoll P01-07](P01-07-ACCEPTANCE.md).
+
 ## Browser und Flutter lokal ausführen
 
 1. Den .NET-Release-Build und die Rootless-Podman-Werkzeuge gemäß [Backend-Anleitung](../operations/LOCAL-BACKEND.md) bereitstellen. Den persönlichen Entwicklungstack nicht für den Test starten.

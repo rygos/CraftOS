@@ -169,13 +169,32 @@ namespace CraftOS.Tenancy.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
+                    b.Property<string>("LegalFormAccess")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)")
+                        .HasDefaultValue("read")
+                        .HasColumnName("legal_form_access");
+
+                    b.Property<string>("SeatAccess")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)")
+                        .HasDefaultValue("read")
+                        .HasColumnName("seat_access");
+
                     b.HasKey("TenantId", "CompanyId", "UserId")
                         .HasName("pk_company_access");
 
                     b.HasIndex("TenantId", "UserId")
                         .HasDatabaseName("ix_access_member");
 
-                    b.ToTable("company_access", "tenancy");
+                    b.ToTable("company_access", "tenancy", t =>
+                        {
+                            t.HasCheckConstraint("ck_company_field_access", "legal_form_access IN ('hidden','read','edit') AND seat_access IN ('hidden','read','edit')");
+                        });
                 });
 
             modelBuilder.Entity("CraftOS.Tenancy.CompanyGroup", b =>

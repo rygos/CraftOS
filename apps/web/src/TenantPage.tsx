@@ -209,6 +209,7 @@ export function TenantPage() {
       <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
       <OrganizationPanel key={`${organization.revision}:${organization.selected?.id ?? ''}`}
         view={organization} canManage={tenant.canManage} canEditGroups={tenant.canEditGroups}
+        api={(path, method, data) => api('/' + tenant.id + '/organization' + path, method, data)} run={perform}
         busy={busy} request={structure} clearMessage={() => { setError(''); setNotice(''); }} />
     </main>
   </>;

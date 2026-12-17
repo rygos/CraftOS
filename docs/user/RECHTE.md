@@ -21,7 +21,7 @@ Jede zugewiesene Rolle darf weitere Rechte ergänzen. „Persönlich erlauben“
 | Mitglieder und Rechte verwalten | nein | nein | nein | ja |
 | Gesellschaften verwalten | nein | nein | nein | ja |
 
-Die geschützte Mandantenverwaltung bleibt beim anlegenden Konto. Rechte dieses Mandanten ändern weder die Plattformverwaltung noch Freigaben in anderen Betrieben. API-Lesezugänge bleiben auf ihren festen Umfang begrenzt.
+Die geschützte Mandantenverwaltung bleibt beim anlegenden Konto. Rechte dieses Mandanten ändern weder die Plattformverwaltung noch Freigaben in anderen Betrieben. API-Lesezugänge bleiben auf ihren festen Umfang begrenzt. Das Bearbeiten einzelner Angaben erfolgt über die getrennten [Feldrechte](ORGANISATION.md#feldrechte).
 
 Nach dem Speichern gelten die Rechte für die nächste Anfrage. Im anderen Browser „Aktualisieren“ wählen. Beim Wiedereintritt ist eine neue Zuweisung nötig. Zeigt die Anwendung einen Konflikt, laden Sie die Ansicht erneut und prüfen die aktuelle Mitgliedschaft und Rechte vor dem Speichern.
 
