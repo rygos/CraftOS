@@ -28,7 +28,8 @@ internal sealed class DocumentTargets(ICustomers customers, IPropertyReferenceRe
             }
             else
             {
-                var client = (await customers.Read(tenantId, links.CustomerId, ct)).Customer;
+                var detail = await customers.Read(tenantId, links.CustomerId, ct);
+                var client = detail.MergedInto ?? detail.Customer;
                 if (requireActive && client.Archived) return null;
                 customer = client.Number + " · " + client.Name;
             }

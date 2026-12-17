@@ -20,7 +20,9 @@ public interface ICustomerAccess
 public sealed record CustomerSummary(Guid Id, string Number, string Kind, string Name, long Revision, bool Archived);
 public sealed record ContactView(Guid Id, string Name, string? Email, string? Phone, long Revision);
 public sealed record CustomerDetail(CustomerSummary Customer, CustomerRights Rights,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ContactView[]? Contacts);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ContactView[]? Contacts,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CustomerSummary? MergedInto,
+    bool CanConsolidate);
 public sealed record CustomerPage(CustomerSummary[] Items, Guid? Next, CustomerRights Rights);
 public sealed record ContactPage(ContactView[] Items, Guid? Next);
 

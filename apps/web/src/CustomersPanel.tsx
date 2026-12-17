@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { ActivityPanel } from './ActivityPanel';
+import { ConsolidationPanel } from './ConsolidationPanel';
 import { loadArea, sections, type Workspace } from './sales';
 import { PropertyPanel, type PropertyPage } from './PropertyPanel';
 import type { ProtectedApi } from './SignInPanel';
@@ -114,7 +115,7 @@ export function CustomersPanel({ api, busy, run, first, selected, clear, preview
               Adressen und Geschäftsrollen
             </button>
           </div>}
-          {detail.rights.editCustomers && <div className="org-actions">
+          {detail.rights.editCustomers && !detail.mergedInto && <div className="org-actions">
             {!current.archived && !confirm && <button className="craft-action primary" disabled={busy}
               onClick={() => { clear(); setEditing(true); }}>Kunde bearbeiten</button>}
             {confirm && <p>Der Kunde wechselt ins Archiv. Seine Kontaktdaten und Zuordnungen bleiben erhalten.</p>}
@@ -124,6 +125,7 @@ export function CustomersPanel({ api, busy, run, first, selected, clear, preview
             {confirm && <button className="craft-action" disabled={busy} onClick={() => setConfirm(false)}>Abbrechen</button>}
           </div>}
         </Panel>
+        {!confirm && <ConsolidationPanel key={current.id + ':' + current.revision} {...controls} detail={detail} open={open} />}
         {detail.contacts && <Panel titleId="customer-contacts" title="Ansprechpartner">
           {!detail.contacts.length ? <p>Es sind noch keine Kontakte zugeordnet.</p> :
             <ul>{detail.contacts.map(person => <li className="tenant-row" key={person.id}>

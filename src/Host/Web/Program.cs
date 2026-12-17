@@ -94,6 +94,9 @@ builder.Services.AddScoped<IDocumentTargets, DocumentTargets>();
 builder.Services.AddScoped<IDocuments, DocumentService>();
 builder.Services.AddScoped<IForms, FormService>();
 builder.Services.AddScoped<IGlobalSearch, GlobalSearch>();
+builder.Services.AddScoped<ICustomerTransfers, CustomerService>();
+builder.Services.AddScoped<ICatalogTransfers, CatalogService>();
+builder.Services.AddScoped<ITransfers, TransferService>();
 builder.Services.AddScoped<IFormSources, FormSources>();
 builder.Services.AddScoped<IPublicationDirectory, TenantService>();
 builder.Services.AddSingleton<IFormRules, FormRules>();
@@ -117,6 +120,7 @@ builder.Services.AddScoped<ICreditService, CustomerService>();
 builder.Services.AddSingleton<ICreditAdapter, DemoCreditAdapter>();
 builder.Services.AddScoped<IPortalPrincipal, PortalPrincipal>();
 builder.Services.AddScoped<ICustomers, CustomerService>();
+builder.Services.AddScoped<ICustomerConsolidation, CustomerService>();
 builder.Services.AddScoped<IProperties, CustomerService>();
 builder.Services.AddScoped<IPropertyReferenceReader, CustomerService>();
 builder.Services.AddScoped<CraftOS.Sales.QuotationSubject>();
@@ -221,6 +225,7 @@ app.MapAssemblies();
 app.MapDocuments();
 app.MapTemplates();
 app.MapSearch();
+app.MapTransfers();
 app.MapProperties();
 app.MapPrivacy();
 await app.RunAsync();
@@ -271,6 +276,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND crm.property_grants_ok()
                     AND crm.activity_grants_ok()
                     AND crm.history_grants_ok()
+                    AND crm.consolidation_grants_ok()
                     AND identity.access_grants_ok()
                     AND identity.permission_grants_ok()
                     AND identity.factor_grants_ok()

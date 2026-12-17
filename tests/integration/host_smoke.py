@@ -235,6 +235,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         '/api/v1/tenants/{tenantId}/documents/{id}/content' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/documents/reminders' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/search' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/transfers/preview' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/transfers/commit' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/transfers/export' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/documents/companies/{companyId}/templates/{id}/pdf' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/documents/{id}/versions/{versionId}/ocr' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/assets/equipment/{equipmentId}/positions/{positionId}/assign' in spec['paths'],
@@ -344,7 +347,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         'Tenancy tables have a separate owner and forced row security')
                 require(get(base + '/health/ready') == (200, b'Healthy'), 'Readiness verifies migration and runtime login without restarting')
                 crm_history = sql('SELECT "MigrationId" FROM crm.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in crm_history] == ['CustomerDirectory', 'CustomerAddresses', 'PropertyDirectory', 'CustomerActivity'],
+                require([entry.split('_', 1)[1] for entry in crm_history] == ['CustomerDirectory', 'CustomerAddresses', 'PropertyDirectory', 'CustomerActivity', 'CustomerConsolidation'],
                         'CRM records its own migration history')
                 catalog_history = sql('SELECT "MigrationId" FROM catalog.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
@@ -416,6 +419,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_assemblies(base, accounts, sql, require)
                 from search_smoke import verify_search
                 verify_search(base, accounts, sql, require)
+                from transfers_smoke import verify_transfers
+                verify_transfers(base, accounts, sql, require)
                 from templates_smoke import verify_templates
                 verify_templates(base, accounts, sql, require)
                 from documents_smoke import verify_documents
@@ -479,6 +484,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'SET ROLE craftos_communication_owner',
                                   'DELETE FROM crm.customer',
                                   'UPDATE crm.contact SET id = id',
+                                  'UPDATE crm.customer_merge SET target_id = target_id',
+                                  'DELETE FROM crm.import_link',
                                   'SET ROLE craftos_identity_owner',
                                   'SELECT * FROM identity.__ef_migrations_history',
                                   'UPDATE identity.account SET handle = \'invalid\'',
@@ -536,6 +543,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                          ('property_assignment', 'UPDATE (since)'),
                                          ('opportunity', 'UPDATE (customer_id)'), ('customer_rate', 'DELETE'),
                                          ('customer_timeline', 'UPDATE (action)'), ('credit_permission', 'UPDATE (id)'),
+                                         ('customer_merge', 'UPDATE (target_id)'), ('import_link', 'DELETE'),
                                          ('customer_contact', 'UPDATE (contact_id)'), ('change_log', 'SELECT (subject_id)')):
                     sql(f'GRANT {privilege} ON crm.{table} TO craftos_host_runtime')
                     try:

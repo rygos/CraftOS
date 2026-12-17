@@ -1,6 +1,6 @@
 # Artikel, Varianten und Ersatzteile
 
-[Mandantenverwaltung](MANDANTEN.md) · [API](../api/CATALOG-V1.md) · [Prüfung](../testing/P02-05-ACCEPTANCE.md) · [Preise und Einheiten](PREISE.md) · [Stücklisten und Leistungen](LEISTUNGEN.md)
+[Mandantenverwaltung](MANDANTEN.md) · [API](../api/CATALOG-V1.md) · [Prüfung](../testing/P02-05-ACCEPTANCE.md) · [Preise und Einheiten](PREISE.md) · [Stücklisten und Leistungen](LEISTUNGEN.md) · [Datenaustausch](DATENAUSTAUSCH.md)
 
 ## Vom Hersteller zum Artikel
 

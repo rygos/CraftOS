@@ -1,6 +1,6 @@
 # CRM v1 · Kunden und Kontakte
 
-[Verträge](../../src/Modules/CRM/Contracts/Customers.cs) · [HTTP-Routen](../../src/Api/CustomerEndpoints.cs) · [Bedienung](../user/KUNDEN.md) · [Adressen und Geschäftsrollen](ADDRESSES-V1.md) · [Immobilien und Objektbezug](PROPERTIES-V1.md) · [Historie, Vertrieb und Portal](ACTIVITIES-V1.md)
+[Verträge](../../src/Modules/CRM/Contracts/Customers.cs) · [HTTP-Routen](../../src/Api/CustomerEndpoints.cs) · [Bedienung](../user/KUNDEN.md) · [Adressen und Geschäftsrollen](ADDRESSES-V1.md) · [Immobilien und Objektbezug](PROPERTIES-V1.md) · [Historie, Vertrieb und Portal](ACTIVITIES-V1.md) · [Zusammenführung und Übernahme](TRANSFERS-V1.md)
 
 Der Pfad beginnt mit `/api/v1/tenants/{tenantId}/crm`. Jede Operation setzt eine aktive Mitgliedschaft und `crm.customers.read` oder die geschützte Mandantenverwaltung voraus. Sitzung bzw. lokales Testkonto verwenden. Die lesenden API-Tokens aus P01-05 sind für diesen Bereich gesperrt. Suchbegriffe stehen im JSON-Körper. Antworten verwenden `Cache-Control: no-store`.
 

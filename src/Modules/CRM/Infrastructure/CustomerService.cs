@@ -73,6 +73,7 @@ public sealed partial class CustomerService(CrmDbContext db, ICustomerAccess acc
             if (!scope.Rights.EditCustomers) throw Forbidden();
             var row = await Get(tenantId, id, ct);
             if (row.Revision != revision || row.Archived == archived) throw Conflict();
+            if (!archived && await Merges(tenantId).AnyAsync(m => m.SourceId == id, ct)) throw Conflict();
             var next = row with { Archived = archived, Revision = revision + 1 };
             db.Entry(row).CurrentValues.SetValues(next);
             return await Save(scope, next, archived ? "customer.archived" : "customer.restored", ct);
@@ -149,7 +150,10 @@ public sealed partial class CustomerService(CrmDbContext db, ICustomerAccess acc
                 .OrderBy(p => p.Name).ThenBy(p => p.Id).ToArrayAsync(ct);
             people = rows.Select(View).ToArray();
         }
-        return new(new(row.Id, row.Number, row.Kind, row.Name, row.Revision, row.Archived), scope.Rights, people);
+        var target = row.Archived ? await Successor(scope.TenantId, row.Id, ct) : null;
+        return new(new(row.Id, row.Number, row.Kind, row.Name, row.Revision, row.Archived), scope.Rights, people,
+            target is null ? null : new(target.Id, target.Number, target.Kind, target.Name, target.Revision, target.Archived),
+            scope.Creator && scope.Rights.EditCustomers && scope.Rights.EditContacts);
     }
 
     private void Audit(CustomerScope scope, Guid id, long revision, string action) =>

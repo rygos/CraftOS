@@ -48,6 +48,8 @@ Die [Dokumentablage](../api/DOCUMENTS-V1.md) trennt Metadaten, Versionen, Quaran
 
 Die [Volltextsuche](../api/SEARCH-V1.md) führt nur abgeleitete TXT-Abschnitte in `documents.search_segment`. Der Schlüssel umfasst Mandant, Versions-ID und Position. Die GIN-Indizes auf Abschnitt und OCR-Text enthalten keine zusätzlichen CRM-Daten.
 
+Die [Datenübernahme](../api/TRANSFERS-V1.md) ordnet stabile Quellschlüssel in `crm.import_link` mandantenlokal einem Kunden oder Kontakt zu. `crm.customer_merge` hält frühere Akten mit beiden Revisionen und der verknüpften Haupt-ID fest. Beide Tabellen sind für die Anwendung nur ergänzbar. Die Integrationsbibliothek verarbeitet Dateiformate ohne eigene Datenhaltung.
+
 [Briefvorlagen und Feldwerte](../api/TEMPLATES-V1.md) sind getrennte, fortlaufende Fassungen in `documents.form_edition` und `documents.form_field`. Der Schlüssel enthält Mandant, Gesellschaft, Vorlagen-ID bzw. Feldkürzel und Fassung. Der Belegkopf bleibt bei Tenancy. Der Host vermittelt über den Vertrag `IPublicationDirectory`.
 
 ## Ersteinrichtung in P01-12
