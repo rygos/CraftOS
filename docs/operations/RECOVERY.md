@@ -122,10 +122,12 @@ Seit `OrderContracts` nach dem Auftrag zuerst `projects.contract_entry`, danach 
 
 ## Rechnungsbelege kontrollieren
 
-`billing.company_rule`, `recipient_route`, `invoice_step`, `issued_invoice`, `dispatch_attempt`, `test_envelope` und `payment_entry` gehören zusammen in die Sicherung und den selektiven Mandantenexport. Originale und Empfangskopien liegen als Binärdaten direkt in den Tabellen. Berücksichtigen Sie den Platz für beide Kopien. Die Daten umfassen Adressen, Kontoverbindungen und interne Freigabevermerke.
+`billing.company_rule`, `recipient_route`, `invoice_step`, `issued_invoice`, `dispatch_attempt`, `test_envelope`, `payment_entry`, `electronic_copy`, `incoming_invoice` und `purchase_handoff` gehören zusammen in die Sicherung und den selektiven Mandantenexport. Originale und Empfangskopien liegen als Binärdaten direkt in den Tabellen. Berücksichtigen Sie den Platz für beide Kopien. Die Daten umfassen Adressen, Kontoverbindungen und interne Freigabevermerke.
 
 Nach der Wiederherstellung eine bekannte [Rechnung](../user/RECHNUNGEN.md) öffnen. Vergleichen Sie Belegnummer, Gesellschaft, Freigabebezug, Datum, Prüfsumme, Kopie und Versandstatus mit dem Referenzstand. Prüfen Sie beim Plan die letzte verarbeitete Leistung und den nächsten Termin. Starten Sie dabei keine neue Ausstellung.
 
 Die [Abrechnungsreihe](../api/PROGRESS-BILLING-V1.md) benötigt neben den Originalen die Eingänge derselben Gesellschaft. Nach Wiederherstellung Nummernfolge, ursprüngliche Zahlbeträge, Referenzen, abgelöste Anforderungen und den offenen Betrag jeder Teilrechnung mit dem Ausgangsstand vergleichen. Einen bestehenden Eingang bei unklarer Bestätigung zuerst nachlesen. Ein Rückfall auf einen älteren Entwicklungsstand erfordert die vollständige Sicherung vor der Migration. Das isolierte Zurücksetzen des Journals würde die Zahlungsgrundlage verändern.
 
 Bei [Steuerregeln](../api/TAX-RULES-V1.md) eine berichtigte Fassung und eine noch mit ihrem Vorgänger ausgestellte Rechnung wählen. Vergleichen Sie Version, Geltung, die interne Entscheidung, die Gruppenbeträge und den Prüfwert des Originals vor und nach der Wiederherstellung. Es erfolgt keine Neuberechnung mit der aktuellen Regel.
+
+Für [elektronische Belege](../user/E-RECHNUNGEN.md) die ZUGFeRD-Ausfertigung, den Hash der eingebetteten Daten und das gesicherte Eingangsoriginal vor und nach Wiederherstellung vergleichen. Je einen geprüften und gesperrten Eingang samt Regelstand prüfen. Übergebene Bestellbezüge müssen auf dieselbe Gesellschaft, Eingangs-ID und Prüfsumme verweisen. Die Originale liegen in PostgreSQL. Vor einem Rückfall auch die zwischenzeitlichen Eingänge separat sichern.

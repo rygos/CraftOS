@@ -110,6 +110,176 @@ namespace CraftOS.Billing.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Billing.Infrastructure.ElectronicCopy", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("invoice_id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Digest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("digest");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("number");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<byte[]>("Original")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("original");
+
+                    b.Property<string>("Profile")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("profile");
+
+                    b.Property<string>("XmlDigest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("xml_digest");
+
+                    b.HasKey("TenantId", "CompanyId", "InvoiceId")
+                        .HasName("pk_billing_copy");
+
+                    b.ToTable("electronic_copy", "billing", t =>
+                        {
+                            t.HasCheckConstraint("ck_billing_copy", "profile = 'zugferd-2.5.2-en16931' AND digest ~ '^[0-9A-F]{64}$' AND xml_digest ~ '^[0-9A-F]{64}$' AND octet_length(original) BETWEEN 8 AND 3000000");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Billing.Infrastructure.IncomingInvoice", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("BusinessKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("business_key");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(4194304)
+                        .HasColumnType("character varying(4194304)")
+                        .HasColumnName("content");
+
+                    b.Property<string>("Digest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("digest");
+
+                    b.Property<string>("Format")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("format");
+
+                    b.Property<string>("Number")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("number");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<byte[]>("Original")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("original");
+
+                    b.Property<string>("Payable")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("payable");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Rules")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("rules");
+
+                    b.Property<string>("Seller")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("seller");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("XmlDigest")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("xml_digest");
+
+                    b.HasKey("TenantId", "CompanyId", "Id")
+                        .HasName("pk_billing_incoming");
+
+                    b.HasAlternateKey("TenantId", "CompanyId", "Id", "Status", "Digest")
+                        .HasName("ak_billing_incoming_status");
+
+                    b.HasIndex("TenantId", "CompanyId", "BusinessKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_billing_supplier_number");
+
+                    b.HasIndex("TenantId", "CompanyId", "Digest")
+                        .IsUnique()
+                        .HasDatabaseName("ux_billing_file");
+
+                    b.ToTable("incoming_invoice", "billing", t =>
+                        {
+                            t.HasCheckConstraint("ck_billing_incoming_file", "digest ~ '^[0-9A-F]{64}$' AND length(content) > 2 AND (xml_digest IS NULL OR xml_digest ~ '^[0-9A-F]{64}$') AND ((format = 'ubl' AND octet_length(original) BETWEEN 8 AND 524288) OR (format = 'zugferd' AND octet_length(original) BETWEEN 8 AND 4194304))");
+
+                            t.HasCheckConstraint("ck_billing_incoming_status", "(status = 'checked' AND reason = 'complete' AND business_key IS NOT NULL AND business_key ~ '^[0-9A-F]{64}$' AND number IS NOT NULL AND seller IS NOT NULL AND payable IS NOT NULL AND xml_digest IS NOT NULL) OR (status = 'rejected' AND reason <> 'complete' AND business_key IS NULL AND number IS NULL AND seller IS NULL AND payable IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Billing.Infrastructure.InvoiceStep", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -377,6 +547,65 @@ namespace CraftOS.Billing.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Billing.Infrastructure.PurchaseHandoff", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(8192)
+                        .HasColumnType("character varying(8192)")
+                        .HasColumnName("content");
+
+                    b.Property<string>("Digest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("digest");
+
+                    b.Property<Guid>("IncomingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("incoming_id");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.HasKey("TenantId", "CompanyId", "Id")
+                        .HasName("pk_billing_handoff");
+
+                    b.HasIndex("TenantId", "CompanyId", "IncomingId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_billing_transfer");
+
+                    b.HasIndex("TenantId", "CompanyId", "IncomingId", "Status", "Digest");
+
+                    b.ToTable("purchase_handoff", "billing", t =>
+                        {
+                            t.HasCheckConstraint("ck_billing_handoff", "status = 'checked' AND length(content) > 2");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Billing.Infrastructure.RecipientRoute", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -490,6 +719,16 @@ namespace CraftOS.Billing.Infrastructure.Migrations
                         .HasConstraintName("fk_billing_dispatch");
                 });
 
+            modelBuilder.Entity("CraftOS.Billing.Infrastructure.ElectronicCopy", b =>
+                {
+                    b.HasOne("CraftOS.Billing.Infrastructure.IssuedInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_billing_copy");
+                });
+
             modelBuilder.Entity("CraftOS.Billing.Infrastructure.IssuedInvoice", b =>
                 {
                     b.HasOne("CraftOS.Billing.Infrastructure.InvoiceStep", null)
@@ -508,6 +747,17 @@ namespace CraftOS.Billing.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_billing_payment");
+                });
+
+            modelBuilder.Entity("CraftOS.Billing.Infrastructure.PurchaseHandoff", b =>
+                {
+                    b.HasOne("CraftOS.Billing.Infrastructure.IncomingInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "IncomingId", "Status", "Digest")
+                        .HasPrincipalKey("TenantId", "CompanyId", "Id", "Status", "Digest")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_billing_transfer");
                 });
 
             modelBuilder.Entity("CraftOS.Billing.Infrastructure.TestEnvelope", b =>

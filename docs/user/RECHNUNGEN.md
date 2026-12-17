@@ -2,6 +2,8 @@
 
 Unter **Vertrieb → Rechnungen** finden Sie die Einzelrechnungen und Abrechnungspläne Ihrer Gesellschaft. Die Vorschau arbeitet ausschließlich mit lokalen Testpostfächern. Verwenden Sie erfundene Daten. Keine Datei geht an eine echte Person oder Behörde.
 
+Unter **Ausgang** liegen die ausgestellten Originale. Für die zweite Ausfertigung einer Firmenrechnung, den **Eingang** und den **Einkauf** siehe [Elektronische Rechnungen prüfen](E-RECHNUNGEN.md).
+
 ## Vor dem ersten Entwurf
 
 1. Prüfen Sie unter **Projekte & Aufträge → Aufträge → Vertrag** die aktuell vereinbarten Leistungen. Ein noch offener [Nachtrag](NACHTRAEGE.md) zählt erst nach der Annahme. Der Nettobetrag gilt jeweils für die komplette Position.

@@ -149,3 +149,7 @@ Bei [Abrechnungsreihen](docs/user/ABSCHLAEGE.md) sind die Zahlen des Belegs und 
 ### Steuerprüfung im Rechnungsausgang
 
 Für kurze Einzelrechnungen bleibt die Betragsvorschau beim Bearbeiten neben dem Formular sichtbar. Bei einer Spalte stehen Betrag, Steuer und markierte Arbeitskosten direkt vor der Bestätigung. Positionsnummern und Beträge bleiben der jeweiligen Auswahl zugeordnet. Prüfgrund und persönliche Kennzeichnung stehen im internen Verlauf. Eine befristete Regel zeigt Beginn, Ende und einen Hinweis auf Berichtigungen.
+
+### Rechnungseingang
+
+Ausgang, Eingang und Einkauf teilen die Gesellschaftsauswahl und zeigen nur erlaubte Bereiche. Prüfergebnis und Sperrgrund erscheinen als Text. Die Desktopansicht stellt die erfassten Belegdaten neben Bericht und Übergabe. Auf schmalen Geräten folgen Bericht, Positionen, Summen und Übergabe untereinander. Die Dateien werden als Download angeboten. XML und PDF werden nie in der Seite eingebettet.

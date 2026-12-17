@@ -61,7 +61,7 @@ public static class InvoiceRules
         _ => throw Invalid()
     };
 
-    private static string Email(string? value)
+    internal static string Email(string? value)
     {
         var address = Text(value, 254);
         if (!MailAddress.TryCreate(address, out var parsed) || parsed.Address != address ||

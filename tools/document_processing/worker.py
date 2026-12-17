@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import resource
+import runpy
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -138,10 +139,13 @@ if __name__ == '__main__':
         resource.setrlimit(limit, (value, value))
     payload = sys.stdin.buffer.read(4194305)
     kind = sys.argv[1]
-    if not 8 <= len(payload) <= 4194304 or kind not in ('png', 'pdf', 'odt'):
+    if not 8 <= len(payload) <= 4194304 or kind not in ('png', 'pdf', 'odt', 'zugferd', 'extract'):
         raise ValueError
     try:
-        result = validate_odt(payload) if kind == 'odt' else recognize(kind, payload)
+        if kind in ('zugferd', 'extract'):
+            result = runpy.run_path('/hybrid.py')['process'](kind, payload)
+        else:
+            result = validate_odt(payload) if kind == 'odt' else recognize(kind, payload)
     except (ValueError, ET.ParseError, zipfile.BadZipFile, subprocess.CalledProcessError):
         result = {'state': 'rejected'}
     print(json.dumps(result, ensure_ascii=False))

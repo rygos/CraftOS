@@ -1,3 +1,4 @@
+import { hybridProfile, profiles } from './electronic';
 import { TaxReview } from './InvoiceTax';
 import { nextTotals, taxModes } from './invoiceTax';
 import { useState } from 'react';
@@ -145,9 +146,31 @@ function Output({ item, controls }: { item: Evidence; controls: Props }) {
     <div className="org-actions">
       <button type="button" disabled={busy} className="craft-action primary" onClick={() => download(false)}>
         <Download size={16} aria-hidden="true" />Original als {format}</button>
+      {item.hybrid && <button type="button" className="craft-action" disabled={busy} onClick={() => void run(async () => {
+        saveFile(await file(endpoint + '/zugferd'), document.number + '-ZUGFeRD.pdf');
+      }, 'ZUGFeRD heruntergeladen.')}>
+        <Download size={16} aria-hidden="true" />ZUGFeRD als PDF</button>}
       {receipt && <button className="craft-action" disabled={busy} onClick={() => download(true)}>
         <MailCheck size={16} aria-hidden="true" />Empfangskopie als {format}</button>}
     </div>
+    {route.kind === 'b2b' && <div className="tax-note">
+      <strong>{profiles[hybridProfile]}</strong>
+      {item.hybrid ? <small>Ausfertigung vom {when(item.hybrid.generatedAt)} · Rechnungsdaten in factur-x.xml</small>
+        : index.rights.createFormat ? <form className="crm-stack" onSubmit={event => {
+          event.preventDefault();
+          const confirmed = new FormData(event.currentTarget).has('confirmed');
+          void run(async () => {
+            await api(endpoint + '/formats', 'POST', { digest, confirmed, profile: hybridProfile });
+            update(await api<FileState>(path + '/files/' + data.id));
+          }, 'ZUGFeRD-PDF steht zum Download bereit.', 'Die Rechnung passt nicht zum unterstützten ZUGFeRD-Profil.');
+        }}>
+          <label className="quote-check"><input type="checkbox" required name="confirmed" />
+            PDF mit denselben Rechnungsdaten zusätzlich zum XML-Original ablegen</label>
+          <button disabled={busy} className="craft-action"><FileCheck2 size={16} aria-hidden="true" />ZUGFeRD erstellen</button>
+        </form> : <small>Noch keine Ausfertigung erstellt.</small>}
+      {document.terms.settlement?.kind === 'advance' && <small>Bei Anzahlungen kann das leere Lieferfeld einen
+        Prüfhinweis auslösen. Der geplante Tag steht im Leistungszeitraum.</small>}
+    </div>}
     <small>Testpostfach · {route.kind === 'b2g' ? route.buyerReference : route.email}</small>
     {receipt && <small>Eingegangen am {when(receipt.receivedAt)} · {receipt.destination}</small>}
     {last === 'route_changed' && <small>Die Empfängerprüfung passt nicht mehr zum Original. Die Zustellung ist gesperrt.</small>}
@@ -176,6 +199,11 @@ function Output({ item, controls }: { item: Evidence; controls: Props }) {
           <BillAmounts order={document.terms.order} totals={totals} split={document.terms.tax} />}
         <TaxReview terms={document.terms} />
         <small>SHA-256 · Original</small><code>{digest}</code>
+        {item.hybrid && <>
+          <small>ZUGFeRD erstellt durch Konto {item.hybrid.generatedBy}</small>
+          <small>SHA-256 · PDF</small><code>{item.hybrid.digest}</code>
+          <small>SHA-256 · factur-x.xml</small><code>{item.hybrid.xmlDigest}</code>
+        </>}
         {receipt && <>
           <small>Empfangsnummer {receipt.receiptId}</small>
           <small>{receipt.digest === digest ? 'Prüfwerte von Original und Empfangskopie stimmen überein.' : 'Prüfwerte weichen ab.'}</small>

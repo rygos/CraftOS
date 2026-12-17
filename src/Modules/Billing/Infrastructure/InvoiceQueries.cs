@@ -44,6 +44,11 @@ public sealed partial class InvoiceLedger
             .Select(r => new { r.Id, r.Content, r.Format, r.Digest }).ToArrayAsync(ct);
         if (originals.Length == 0) return [];
         var ids = originals.Select(r => r.Id).ToArray();
+        var formats = await db.Set<ElectronicCopy>().AsNoTracking().Where(r => r.TenantId == tenant &&
+            r.CompanyId == company && ids.Contains(r.InvoiceId)).Select(r => new
+            {
+                r.InvoiceId, Format = new ElectronicFormat(r.Profile, r.Digest, r.XmlDigest, r.ActorId, r.OccurredAt)
+            }).ToDictionaryAsync(r => r.InvoiceId, r => r.Format, ct);
         var receipts = await db.Set<TestEnvelope>().AsNoTracking().Where(r => r.TenantId == tenant &&
             r.CompanyId == company && ids.Contains(r.InvoiceId)).Select(r => new
             {
@@ -54,7 +59,7 @@ public sealed partial class InvoiceLedger
         var byInvoice = tries.ToLookup(r => r.InvoiceId);
         return originals.Select(row => new InvoiceEvidence(Decode<InvoiceRecord>(row.Content), row.Format, row.Digest,
             byInvoice[row.Id].Select(a => new InvoiceAttempt(a.Attempt, a.Status, a.ActorId, a.OccurredAt)).ToArray(),
-            receipts.GetValueOrDefault(row.Id))).ToArray();
+            receipts.GetValueOrDefault(row.Id), formats.GetValueOrDefault(row.Id))).ToArray();
     }
 
     public Task<FileState> Read(Guid tenant, Guid company, Guid id, CancellationToken ct) =>

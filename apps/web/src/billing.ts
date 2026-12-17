@@ -1,3 +1,4 @@
+import type { ElectronicFormat } from './electronic';
 import type { Assessment, TaxWindow, TaxMode } from './invoiceTax';
 import type { Account, Settlement, Stage } from './progressBilling';
 import type { CatalogControls } from './catalog';
@@ -8,7 +9,9 @@ export type BillingCompany = Company;
 export type BillingIndex = {
   companies: BillingCompany[]; today: string; timeZone: string;
   rights: { configure: boolean; verify: boolean; edit: boolean; approve: boolean; issue: boolean;
-    plans: boolean; process: boolean; dispatch: boolean; recordPayments: boolean; publishTaxRules: boolean; assessTax: boolean };
+    plans: boolean; process: boolean; dispatch: boolean; recordPayments: boolean; publishTaxRules: boolean; assessTax: boolean;
+    createFormat: boolean; readIncoming: boolean; receiveIncoming: boolean; downloadIncoming: boolean;
+    transferIncoming: boolean; readPurchases: boolean };
 };
 export type Address = { street: string; postalCode: string; city: string; country: string };
 export type Rule = {
@@ -57,6 +60,7 @@ export const deliveryStatus = {
   receipt_pending: 'Empfangsbestätigung ausstehend', route_changed: 'Empfängerdaten geändert',
 };
 export type Evidence = {
+  hybrid: ElectronicFormat | null;
   document: { id: string; number: string; revision: number; issuedOn: string; dueOn: string; terms: Terms;
     approval: Review | null; issuedBy: string; issuedAt: string };
   digest: string; format: 'pdf' | 'ubl';

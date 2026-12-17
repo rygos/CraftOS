@@ -1,6 +1,8 @@
+import { InvoiceInbox, PurchaseQueue, type ElectronicView } from './InvoiceInbox';
+import type { Inbox, Purchases } from './electronic';
 import { useState } from 'react';
 import { ArrowLeft, ArrowUpRight, Building2, ClipboardCheck, FilePenLine, FileText, Plus, ReceiptText,
-  RefreshCw, Repeat2, Search, Settings2 } from 'lucide-react';
+  RefreshCw, Repeat2, Search, Settings2, Inbox as InboxIcon, ShoppingCart, Send } from 'lucide-react';
 import { applicable, companyPath, eur, sourcePath, states, tone, type BillingCompany, type BillingControls,
   type BillingIndex, type FileState, type InvoicePage, type Source } from './billing';
 import { extended, type CatalogControls } from './catalog';
@@ -24,6 +26,8 @@ export function BillingPanel({ first, index: initial, actor, orders, ...controls
   const [company, setCompany] = useState<BillingCompany | undefined>(first && index.companies[0]);
   const [page, setPage] = useState(first);
   const [view, setView] = useState<View>();
+  const [electronic, setElectronic] = useState<ElectronicView>();
+  const [inboxKey, setInboxKey] = useState(0);
   const [phrase, setPhrase] = useState('');
   const [status, setStatus] = useState('');
   const path = company ? companyPath(company.id) : '';
@@ -32,7 +36,7 @@ export function BillingPanel({ first, index: initial, actor, orders, ...controls
     const next = await api<BillingIndex>('/billing');
     const chosen = next.companies.find(c => c.id === id);
     const data = chosen ? await api<InvoicePage>(companyPath(id)) : undefined;
-    setIndex(next); setCompany(chosen); setPage(data); setView(undefined);
+    setIndex(next); setCompany(chosen); setPage(data); setView(undefined); setElectronic(undefined);
     setPhrase(''); setStatus('');
   }
 
@@ -79,6 +83,7 @@ export function BillingPanel({ first, index: initial, actor, orders, ...controls
     </div>;
   }
 
+  const workspace = company && page ? { ...controls, index, page, actor, company, path, back } : undefined;
   const rules = page?.rules ?? [];
   const rule = applicable(rules, index.today);
   const entries = page?.items ?? [];
@@ -94,10 +99,10 @@ export function BillingPanel({ first, index: initial, actor, orders, ...controls
 
   return <div className="crm-stack billing-area">
     <Panel titleId="billing-company" icon={Building2} title={company?.name ?? 'Gesellschaft auswählen'}
-      caption={company ? (rule ? 'Regel „' + rule.version + '“ · ' + rule.paymentDays + ' Tage Zahlungsziel · ' +
+      caption={electronic ? undefined : company ? (rule ? 'Regel „' + rule.version + '“ · ' + rule.paymentDays + ' Tage Zahlungsziel · ' +
         (rule.autoDispatch ? 'Automatische Testzustellung' : 'Manuelle Testzustellung') : 'Noch keine gültige Rechnungsregel für heute.')
         : 'Öffnen Sie den Rechnungsausgang eines Betriebs mit eigener Nummernfolge.'}
-      actions={company && <>
+      actions={company && !electronic && <>
         <button className="craft-action" disabled={busy} onClick={() => { clear(); setView({ kind: 'rules' }); }}>
           <Settings2 size={16} aria-hidden="true" />Rechnungsregeln</button>
         {orders && (index.rights.verify && !index.rights.edit || index.rights.edit && rules.length > 0) && <button className="craft-action primary" disabled={busy}
@@ -109,14 +114,32 @@ export function BillingPanel({ first, index: initial, actor, orders, ...controls
         {index.companies.map(c => <option key={c.id} value={c.id}>{c.name}{index.companies.some(other => other.name === c.name && other.id !== c.id) ? ' · ' + c.id.slice(-8) : ''}</option>)}
       </select></label>}
       {!index.companies.length && <EmptyState>Für die Abrechnung benötigen Sie Zugriff auf eine Gesellschaft.</EmptyState>}
-      {company && page && <div className="invoice-metrics">
+      {company && (index.rights.readIncoming || index.rights.readPurchases) && <nav aria-label="Bereiche der Abrechnung"
+        className="org-actions invoice-sections">
+        <button className="craft-action" aria-pressed={!electronic} disabled={busy}
+          onClick={() => { clear(); setElectronic(undefined); }}><Send size={16} aria-hidden="true" />Ausgang</button>
+        {index.rights.readIncoming && <button className="craft-action" aria-pressed={electronic?.kind === 'inbox'}
+          disabled={busy} onClick={() => void run(async () => {
+            setElectronic({ kind: 'inbox', data: await api<Inbox>(path + '/incoming') });
+            setInboxKey(current => current + 1);
+          }, 'Eingangsrechnungen geladen.')}><InboxIcon size={16} aria-hidden="true" />Eingang</button>}
+        {index.rights.readPurchases && <button className="craft-action" aria-pressed={electronic?.kind === 'purchases'}
+          disabled={busy} onClick={() => void run(async () => {
+            setElectronic({ kind: 'purchases', data: await api<Purchases>(path + '/purchases') });
+          }, 'Bestellbezüge geladen.')}><ShoppingCart size={16} aria-hidden="true" />Einkauf</button>}
+      </nav>}
+      {company && page && !electronic && <div className="invoice-metrics">
         {metrics.map(({ label, icon: Icon, count }) => <div key={label}>
           <Icon size={18} aria-hidden="true" /><span>{label}</span><strong>{count}</strong>
         </div>)}
       </div>}
-      {page?.next && <small>Die Zähler beziehen sich auf die {page.items.length} geladenen Vorgänge.</small>}
+      {!electronic && page?.next && <small>Die Zähler beziehen sich auf die {page.items.length} geladenen Vorgänge.</small>}
     </Panel>
-    {company && page && <Panel titleId="billing-list" icon={ReceiptText} title="Rechnungsausgang"
+    {workspace && electronic?.kind === 'inbox' && <InvoiceInbox key={inboxKey} controls={workspace} page={electronic.data}
+      update={data => setElectronic({ kind: 'inbox', data })} />}
+    {workspace && electronic?.kind === 'purchases' && <PurchaseQueue controls={workspace} page={electronic.data}
+      update={data => setElectronic({ kind: 'purchases', data })} />}
+    {company && page && !electronic && <Panel titleId="billing-list" icon={ReceiptText} title="Rechnungsausgang"
       caption="Einzelrechnungen und Abrechnungspläne · Nur lokale Testzustellung"
       actions={<button className="craft-action" disabled={busy} onClick={back}>
         <RefreshCw size={16} aria-hidden="true" />Rechnungen aktualisieren</button>}>

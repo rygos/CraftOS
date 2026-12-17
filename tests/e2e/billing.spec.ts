@@ -263,3 +263,68 @@ test('changes a dated tax assessment, requires proof and retains its rule after 
   await expect(button(page, 'Original als XML')).toBeVisible();
   await audit(page);
 });
+
+test('receives the hybrid original and passes one reviewed order to purchasing after migration', async ({ page }) => {
+  const click = (name: string) => button(page, name).click();
+  const fill = (name: string, value: string) => input(page, name).fill(value);
+  await startBilling(page, 'Elektronische Belege ' + Date.now());
+  await fill('E-Mail des Empfängers', 'buero@example.invalid');
+  await fill('Käuferreferenz', 'Haus 2');
+  await fill('Nachweis der Empfängerprüfung', 'Vorgaben im Auftrag');
+  await page.getByLabel(/Ich habe Empfänger, Rechnungsadresse/).check();
+  await click('Empfänger bestätigen');
+  await fill('Bestellnummer dieses Auftrags, falls erteilt', 'PO-417');
+  await page.getByLabel(/Vertragsstand, Empfänger/).check();
+  await click('Entwurf speichern');
+  await click('Rechnung ausstellen');
+  await page.getByLabel(/Ich bestätige die verbindliche/).check();
+  await click('Rechnung ausstellen bestätigen');
+  await page.getByLabel(/PDF mit denselben Rechnungsdaten/).check();
+  await click('ZUGFeRD erstellen');
+  const bytes = async (label: string) => {
+    const [download] = await Promise.all([page.waitForEvent('download'), click(label)]);
+    return readFileSync(await download.path());
+  };
+  const pdf = await bytes('ZUGFeRD als PDF');
+  const xml = await bytes('Original als XML');
+  expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+  expect(xml.toString('utf8')).toContain('PO-417');
+  await navigate(page, 'Unternehmensstruktur');
+  await click('Neue Gesellschaft');
+  await fill('Firmenname', 'Technisches Amt');
+  await fill('Rechtsform', 'Körperschaft');
+  await fill('Sitz', 'Kiel');
+  await click('Gesellschaft speichern');
+  await expect(page.getByRole('heading', { name: 'Technisches Amt', exact: true })).toBeVisible();
+  await navigate(page, 'Rechnungen');
+  const company = page.getByRole('combobox', { name: 'Gesellschaft', exact: true });
+  await company.selectOption({ label: 'Technisches Amt' });
+  await expect(page.getByRole('heading', { name: 'Technisches Amt', exact: true })).toBeVisible();
+  await click('Eingang');
+  await audit(page);
+  async function upload(name: string, mimeType: string, buffer: Buffer) {
+    await click('E-Rechnung einlesen');
+    await input(page, 'Rechnungsdatei').setInputFiles({ name, mimeType, buffer });
+    await page.getByLabel(/Original und Prüfbericht/).check();
+    await click('Prüfen und archivieren');
+    await expect(page.locator('#incoming-report')).toBeVisible();
+  }
+  await upload('rechnung.pdf', 'application/pdf', pdf);
+  await expect(page.locator('.bill-total')).toContainText('119,60 EUR');
+  await expect(page.getByText('Technisch geprüft', { exact: true })).toBeVisible();
+  expect((await bytes('Original herunterladen')).equals(pdf)).toBe(true);
+  await audit(page);
+  await page.getByLabel(/Ich habe Bestellung PO-417/).check();
+  await click('An den Einkauf übergeben');
+  await expect(page.getByText('Übergeben', { exact: true })).toBeVisible();
+  await click('Zurück zum Rechnungseingang');
+  await upload('rechnung.xml', 'application/xml', xml);
+  await expect(page.getByText(/bereits einen geprüften Eingang/)).toBeVisible();
+  await expect(button(page, 'An den Einkauf übergeben')).toHaveCount(0);
+  await audit(page);
+  await click('Einkauf');
+  await expect(page.getByRole('rowheader')).toHaveCount(1);
+  await expect(page.getByRole('rowheader')).toContainText('PO-417');
+  await expect(page.getByRole('table')).toContainText('119,60 EUR');
+  await audit(page);
+});

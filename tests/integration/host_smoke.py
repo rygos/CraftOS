@@ -227,7 +227,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 billing = '/api/v1/tenants/{tenantId}/billing/companies/{companyId}'
                 require(all(billing + path in spec['paths'] for path in ('', '/rules', '/customers/{customerId}/recipient',
                         '/customers/{customerId}/orders/{orderId}', '/files', '/files/{id}', '/files/{id}/run', '/files/{id}/payments',
-                        '/invoices/{invoiceId}/dispatch', '/invoices/{invoiceId}/original', '/invoices/{invoiceId}/receipt')),
+                        '/invoices/{invoiceId}/dispatch', '/invoices/{invoiceId}/original', '/invoices/{invoiceId}/receipt',
+                        '/invoices/{invoiceId}/formats', '/invoices/{invoiceId}/zugferd', '/incoming', '/incoming/{id}',
+                        '/incoming/{id}/original', '/incoming/{id}/transfer', '/purchases')),
                         'OpenAPI includes the full billing, delivery and schedule API')
                 addresses = crm + 'customers/{customerId}/addresses'
                 require(all(addresses + path in spec['paths'] for path in ('', '/{addressId}', '/selection')),
@@ -377,7 +379,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts']),
-                                         ('billing', ['InvoiceLedger', 'ProgressInvoices']),
+                                         ('billing', ['InvoiceLedger', 'ProgressInvoices', 'ElectronicInvoices']),
                                          ('communication', ['CustomerMessages', 'InternalTasks']),
                                          ('portal', ['ReleasedCases', 'OrderPost']),
                                          ('documents', ['VariantMedia', 'DocumentStorage', 'DocumentVersions', 'DocumentTemplates', 'DocumentSearch', 'TemplateLogo']),
@@ -390,6 +392,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require(get(base + '/health/ready')[0] == 200, 'CRM isolation recovers without restarting')
                 run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env)
                 require(get(base + '/health/ready')[0] == 200, 'Bootstrap also succeeds after all migrations')
+                sql('ALTER TABLE billing.incoming_invoice NO FORCE ROW LEVEL SECURITY')
+                require(get(base + '/health/ready')[0] == 503, 'Readiness detects unprotected incoming invoices')
+                sql('ALTER TABLE billing.incoming_invoice FORCE ROW LEVEL SECURITY')
+                require(get(base + '/health/ready')[0] == 200, 'Incoming invoice isolation recovers without restarting')
                 sql('ALTER TABLE billing.payment_entry NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness detects unprotected invoice payments')
                 sql('ALTER TABLE billing.payment_entry FORCE ROW LEVEL SECURITY')
@@ -515,6 +521,12 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'DELETE FROM billing.test_envelope',
                                   'UPDATE billing.payment_entry SET amount = amount',
                                   'DELETE FROM billing.payment_entry',
+                                  'UPDATE billing.electronic_copy SET original = original',
+                                  'DELETE FROM billing.electronic_copy',
+                                  'UPDATE billing.incoming_invoice SET status = status',
+                                  'DELETE FROM billing.incoming_invoice',
+                                  'UPDATE billing.purchase_handoff SET digest = digest',
+                                  'DELETE FROM billing.purchase_handoff',
                                   'UPDATE sales.cost_policy SET wage = wage',
                                   'DELETE FROM sales.estimate',
                                   'UPDATE sales.calculation SET detail = detail',
@@ -629,7 +641,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         require(rejected.returncode == 1, f'Bootstrap rejects excess rights on crm.{table}')
                     finally:
                         sql(f'REVOKE {privilege} ON crm.{table} FROM craftos_host_runtime')
-                for table in ('billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'billing.payment_entry', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
+                for table in ('billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'billing.payment_entry', 'billing.electronic_copy', 'billing.incoming_invoice', 'billing.purchase_handoff', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
                               'portal.case_grant', 'portal.case_rating', 'portal.order_confirmation',
                               'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
                               'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',

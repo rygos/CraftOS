@@ -23,14 +23,16 @@ internal sealed class LocalDocumentProcessor(IConfiguration configuration) : IDo
             var header = new byte[5];
             header[0] = (byte)(format switch
             {
-                "odt" => 'O', "png" => 'P', "pdf" => 'D', _ => throw ModuleException.Invalid()
+                "odt" => 'O', "png" => 'P', "pdf" => 'D',
+                "zugferd" => 'Z', "extract" => 'X', _ => throw ModuleException.Invalid()
             });
             BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(1), content.Length);
             await stream.WriteAsync(header, limit.Token);
             await stream.WriteAsync(content, limit.Token);
             await stream.ReadExactlyAsync(header.AsMemory(0, 4), limit.Token);
             var length = BinaryPrimitives.ReadInt32BigEndian(header);
-            if (length is < 2 or > 262144) throw ModuleException.Unavailable();
+            var maximum = format switch { "zugferd" => 4194304, "extract" => 786432, _ => 262144 };
+            if (length < 2 || length > maximum) throw ModuleException.Unavailable();
             var response = new byte[length];
             await stream.ReadExactlyAsync(response, limit.Token);
             return JsonSerializer.Deserialize<ProcessedDocument>(response, JsonSerializerOptions.Web)

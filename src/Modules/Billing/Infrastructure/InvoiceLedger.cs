@@ -10,7 +10,7 @@ using static CraftOS.Context.ModuleException;
 namespace CraftOS.Billing.Infrastructure;
 
 public sealed partial class InvoiceLedger(BillingDbContext db, ITenantGate gate, BillingSources sources,
-    IInvoicePrinter printer, TimeProvider clock, TestMailbox mailbox) : IBilling
+    IInvoicePrinter printer, TimeProvider clock, TestMailbox mailbox, IElectronicFiles electronic) : IBilling
 {
     private sealed record StoredStep(InvoiceTerms Terms, Guid PreparedBy, long DraftRevision, string RequestDigest,
         InvoiceReview? Approval, string? Reason);
@@ -31,7 +31,9 @@ public sealed partial class InvoiceLedger(BillingDbContext db, ITenantGate gate,
         actor.Can("billing.recipients.verify"), actor.Can("billing.invoices.edit"), actor.Can("billing.invoices.approve"),
         actor.Can("billing.invoices.issue"), actor.Can("billing.plans.manage"), actor.Can("billing.plans.run"),
         actor.Can("billing.invoices.send"), actor.Can("billing.payments.record"),
-        actor.Can("billing.tax.publish"), actor.Can("billing.tax.assess"));
+        actor.Can("billing.tax.publish"), actor.Can("billing.tax.assess"),
+        actor.Can("billing.formats.create"), actor.Can("billing.incoming.read"), actor.Can("billing.incoming.receive"),
+        actor.Can("billing.incoming.original"), actor.Can("billing.incoming.transfer"), actor.Can("billing.purchases.read"));
 
     private static bool Authorize(ModuleActor actor, Guid company, string action)
     {
@@ -49,6 +51,12 @@ public sealed partial class InvoiceLedger(BillingDbContext db, ITenantGate gate,
             "run" => rights.Process && rights.Issue,
             "dispatch" => rights.Dispatch,
             "payment" => rights.RecordPayments,
+            "format" => rights.CreateFormat,
+            "incoming" => rights.ReadIncoming,
+            "receive" => rights.ReadIncoming && rights.ReceiveIncoming,
+            "archive" => rights.ReadIncoming && rights.DownloadIncoming,
+            "transfer" => rights.ReadIncoming && rights.TransferIncoming,
+            "purchases" => rights.ReadPurchases,
             _ => false
         };
     }
@@ -57,11 +65,14 @@ public sealed partial class InvoiceLedger(BillingDbContext db, ITenantGate gate,
         gate.WithActor(tenant, actor => Task.FromResult(Authorize(actor, company, action) ? true : throw Forbidden()), ct);
 
     private Task<T> Scope<T>(Guid tenant, Guid company, string action, Func<ModuleActor, Task<T>> handle,
-        CancellationToken ct) => db.RunScoped(gate, tenant, "billing." + action,
+        CancellationToken ct)
+    {
+        var readOnly = action is "read" or "incoming" or "archive" or "purchases";
+        return db.RunScoped(gate, tenant, "billing." + action,
         actor => Authorize(actor, company, action), async actor =>
         {
             await db.Database.ExecuteSqlAsync($"SELECT set_config('craftos.company_id', {company.ToString()}, true)", ct);
-            if (action != "read")
+            if (!readOnly)
             {
                 // All writers for the same company see the last committed revision before allocating a number.
                 var series = $"{tenant:N}/{company:N}";
@@ -69,7 +80,8 @@ public sealed partial class InvoiceLedger(BillingDbContext db, ITenantGate gate,
                     $"SELECT pg_advisory_xact_lock(hashtext('craftos.billing'), hashtext({series}))", ct);
             }
             return await handle(actor);
-        }, ct, action == "read" ? IsolationLevel.RepeatableRead : IsolationLevel.ReadCommitted);
+        }, ct, readOnly ? IsolationLevel.RepeatableRead : IsolationLevel.ReadCommitted);
+    }
 
     private IQueryable<InvoiceStep> Steps(Guid tenant, Guid company) => db.Set<InvoiceStep>().AsNoTracking()
         .Where(r => r.TenantId == tenant && r.CompanyId == company);

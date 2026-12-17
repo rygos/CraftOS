@@ -36,7 +36,8 @@ public sealed record DispatchInvoice(string? Digest, [property: JsonRequired] bo
 
 public sealed record InvoiceCompany(Guid Id, string Name);
 public sealed record InvoiceRights(bool Configure, bool Verify, bool Edit, bool Approve, bool Issue, bool Plans,
-    bool Process, bool Dispatch, bool RecordPayments, bool PublishTaxRules, bool AssessTax);
+    bool Process, bool Dispatch, bool RecordPayments, bool PublishTaxRules, bool AssessTax,
+    bool CreateFormat, bool ReadIncoming, bool ReceiveIncoming, bool DownloadIncoming, bool TransferIncoming, bool ReadPurchases);
 public sealed record BillingIndex(InvoiceCompany[] Companies, InvoiceRights Rights, DateOnly Today, string TimeZone);
 public sealed record BillAddress(string Street, string PostalCode, string City, string Country);
 public sealed record InvoiceSeller(string Name, BillAddress Address, string VatId, string Contact, string Phone,
@@ -67,7 +68,7 @@ public sealed record InvoiceAudit(long Revision, string Action, string Status, s
 public sealed record InvoiceAttempt(int Attempt, string Status, Guid ActorId, DateTime OccurredAt);
 public sealed record SentInvoice(Guid ReceiptId, string Channel, string Destination, string Digest, DateTime ReceivedAt);
 public sealed record InvoiceEvidence(InvoiceRecord Document, string Format, string Digest, InvoiceAttempt[] Attempts,
-    SentInvoice? Receipt);
+    SentInvoice? Receipt, ElectronicFormat? Hybrid = null);
 public sealed record InvoiceSummary(Guid Id, long Revision, string Kind, string Status, string OrderNumber,
     string Subject, string Recipient, string Gross, DateTime UpdatedAt, DateOnly? NextDate, string? LastNumber);
 public sealed record InvoicePage(InvoiceSummary[] Items, Guid? Next, InvoiceRule[] Rules, long LastSequence);
@@ -77,10 +78,10 @@ public sealed record FileState(Guid Id, long Revision, string Digest, string Sta
 
 public interface IInvoicePrinter
 {
-    byte[] Print(InvoiceRecord invoice);
+    byte[] Print(InvoiceRecord invoice, bool hybrid = false);
 }
 
-public interface IBilling
+public partial interface IBilling
 {
     Task<BillingIndex> Index(Guid tenant, CancellationToken ct);
     Task<InvoicePage> List(Guid tenant, Guid company, Guid? after, CancellationToken ct);

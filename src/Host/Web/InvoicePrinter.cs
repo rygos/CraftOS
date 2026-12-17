@@ -9,12 +9,13 @@ namespace CraftOS.Host;
 
 internal sealed partial class LetterPrinter : IInvoicePrinter
 {
-    public byte[] Print(InvoiceRecord invoice)
+    public byte[] Print(InvoiceRecord invoice, bool hybrid = false)
     {
         try
         {
             using var document = NewDocument();
             var terms = invoice.Terms;
+            if (hybrid && terms.Route.Kind != "b2b") throw ModuleException.Invalid();
             var customer = terms.Route.Party;
             var seller = terms.Rule.Seller;
             var totals = terms.Totals;
@@ -77,6 +78,12 @@ internal sealed partial class LetterPrinter : IInvoicePrinter
                 Block(customer.Name, bold, Ink);
                 Block(customer.Address.Street, body, Ink);
                 Block(customer.Address.PostalCode + " " + customer.Address.City + " · " + customer.Address.Country, body, Ink);
+                if (hybrid)
+                {
+                    if (terms.Tax?.Selection.Reverse is { } proof) Block("USt-IdNr. " + proof.VatId, small, Gray);
+                    Block("Käuferreferenz " + terms.Route.BuyerReference +
+                        (terms.OrderReference == null ? "" : " · Bestellung " + terms.OrderReference), small, Gray);
+                }
                 y += 20;
                 Block(title, Face(17, true), Ink, 26);
                 Block("Ausgestellt am " + Date(invoice.IssuedOn) + (stage?.Kind == "advance" ? " · Geplant für " : " · Leistung am ") +
@@ -152,6 +159,7 @@ internal sealed partial class LetterPrinter : IInvoicePrinter
                         "Die Frist beginnt mit Ablauf des Kalenderjahrs der Ausstellung.", small, Gray);
                 }
                 y += 10;
+                if (hybrid) Block("ZUGFeRD · EN 16931 · Rechnungsdaten in factur-x.xml", small, Gray);
                 Block("Testbeleg · Bitte keine Zahlung veranlassen.", small, accent);
             }
             finally { canvas?.Dispose(); }
