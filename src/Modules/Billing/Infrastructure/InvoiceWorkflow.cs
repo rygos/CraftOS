@@ -89,15 +89,21 @@ public sealed partial class InvoiceLedger
                 Text(input.Reason, 300) : Optional(input.Reason, 300);
             string status;
             if (action is "submit" or "approve" or "issue" or "resume")
+            {
                 await ValidateSource(tenant, company, data.Terms, source!.Value, actor, action != "resume", ct);
+                if (data.Terms.Settlement is { } stage &&
+                    (await Progress(tenant, company, id, data.Terms, ct)).Digest != stage.BalanceDigest) throw Conflict();
+            }
             switch (action)
             {
                 case "edit":
-                    if (row.Status is "issued" or "active") throw Conflict();
+                    if (row.Status == "active" || row.Status == "issued" &&
+                        (data.Terms.Settlement == null || data.Terms.Settlement.Kind == "final")) throw Conflict();
                     if (plan && !rights.Plans) throw Forbidden();
-                    var terms = await Prepare(tenant, company, source!.Value, input.Draft!, actor, ct);
+                    var terms = await Prepare(tenant, company, source!.Value, input.Draft!, actor, ct, id);
                     if (await Documents(tenant, company).AnyAsync(r => r.FileId == id, ct) &&
-                        (terms.Months != data.Terms.Months || terms.ServiceDate != data.Terms.ServiceDate)) throw Conflict();
+                        (data.Terms.Settlement != null ? terms.Settlement == null :
+                            terms.Months != data.Terms.Months || terms.ServiceDate != data.Terms.ServiceDate)) throw Conflict();
                     data = data with { Terms = terms, PreparedBy = actor.UserId, DraftRevision = next, Approval = null };
                     status = "draft";
                     break;
@@ -119,7 +125,8 @@ public sealed partial class InvoiceLedger
                     if (row.Status == "approved" && (data.Approval == null || data.Approval.Digest != row.Digest ||
                         data.Approval.Revision != row.Revision - 1)) throw Conflict();
                     if (actor.UserId == data.Approval?.ActorId || plan && !rights.Plans) throw Forbidden();
-                    if (!plan && data.Terms.ServiceDate > Day(now)) throw Conflict();
+                    if (!plan && (data.Terms.Settlement?.Kind == "advance" ?
+                        data.Terms.ServiceDate < Day(now) : data.Terms.ServiceDate > Day(now))) throw Conflict();
                     status = plan ? "active" : "issued";
                     break;
                 case "pause" when row.Status == "active":
@@ -154,7 +161,8 @@ public sealed partial class InvoiceLedger
         var original = pdf ? printer.Print(record) : UblInvoice.Write(record);
         if (original.Length is 0 or > 8388608) throw Invalid();
         var invoice = new IssuedInvoice(row.TenantId, row.CompanyId, record.Id, row.FileId, row.Revision,
-            row.OrderId, terms.Months > 0 ? "recurring" : "standard", terms.ServiceDate, sequence, number,
+            row.OrderId, terms.Months > 0 ? "recurring" : terms.Settlement?.Kind ?? "standard",
+            terms.ServiceDate, sequence, number,
             JsonSerializer.Serialize(record), pdf ? "pdf" : "ubl", original, Hash(original), actor.UserId, at);
         db.Add(invoice);
         return invoice;

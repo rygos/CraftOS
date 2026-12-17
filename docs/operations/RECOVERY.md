@@ -122,6 +122,8 @@ Seit `OrderContracts` nach dem Auftrag zuerst `projects.contract_entry`, danach 
 
 ## Rechnungsbelege kontrollieren
 
-`billing.company_rule`, `recipient_route`, `invoice_step`, `issued_invoice`, `dispatch_attempt` und `test_envelope` gehören zusammen in die Sicherung und den selektiven Mandantenexport. Originale und Empfangskopien liegen als Binärdaten direkt in den Tabellen. Berücksichtigen Sie den Platz für beide Kopien. Die Daten umfassen Adressen, Kontoverbindungen und interne Freigabevermerke.
+`billing.company_rule`, `recipient_route`, `invoice_step`, `issued_invoice`, `dispatch_attempt`, `test_envelope` und `payment_entry` gehören zusammen in die Sicherung und den selektiven Mandantenexport. Originale und Empfangskopien liegen als Binärdaten direkt in den Tabellen. Berücksichtigen Sie den Platz für beide Kopien. Die Daten umfassen Adressen, Kontoverbindungen und interne Freigabevermerke.
 
 Nach der Wiederherstellung eine bekannte [Rechnung](../user/RECHNUNGEN.md) öffnen. Vergleichen Sie Belegnummer, Gesellschaft, Freigabebezug, Datum, Prüfsumme, Kopie und Versandstatus mit dem Referenzstand. Prüfen Sie beim Plan die letzte verarbeitete Leistung und den nächsten Termin. Starten Sie dabei keine neue Ausstellung.
+
+Die [Abrechnungsreihe](../api/PROGRESS-BILLING-V1.md) benötigt neben den Originalen die Eingänge derselben Gesellschaft. Nach Wiederherstellung Nummernfolge, ursprüngliche Zahlbeträge, Referenzen, abgelöste Anforderungen und den offenen Betrag jeder Teilrechnung mit dem Ausgangsstand vergleichen. Einen bestehenden Eingang bei unklarer Bestätigung zuerst nachlesen. Ein Rückfall auf einen älteren Entwicklungsstand erfordert die vollständige Sicherung vor der Migration. Das isolierte Zurücksetzen des Journals würde die Zahlungsgrundlage verändern.

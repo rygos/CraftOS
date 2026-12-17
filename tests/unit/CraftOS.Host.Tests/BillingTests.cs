@@ -5,7 +5,7 @@ using Xunit;
 
 namespace CraftOS.Host.Tests;
 
-public sealed class BillingTests
+public sealed partial class BillingTests
 {
     private static readonly Guid Actor = Guid.NewGuid();
     private static readonly DateOnly Start = new(2028, 1, 31);

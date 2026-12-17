@@ -1,3 +1,4 @@
+import type { Account, Settlement, Stage } from './progressBilling';
 import type { CatalogControls } from './catalog';
 import { money } from './contracts';
 import type { Company } from './sales';
@@ -6,7 +7,7 @@ export type BillingCompany = Company;
 export type BillingIndex = {
   companies: BillingCompany[]; today: string; timeZone: string;
   rights: { configure: boolean; verify: boolean; edit: boolean; approve: boolean; issue: boolean;
-    plans: boolean; process: boolean; dispatch: boolean };
+    plans: boolean; process: boolean; dispatch: boolean; recordPayments: boolean };
 };
 export type Address = { street: string; postalCode: string; city: string; country: string };
 export type Rule = {
@@ -31,6 +32,7 @@ export type Order = {
 };
 export type Source = { fileId: string | null; order: Order; recipient: { party: Party; route: Route | null; current: boolean } };
 export type Terms = {
+  settlement?: Settlement;
   order: Order; route: Route; rule: Rule; serviceDate: string; subject: string; note: string | null;
   orderReference: string | null; months: number; until: string | null; propertyService: boolean;
   totals: { net: string; rate: string; tax: string; gross: string; payable: string };
@@ -58,12 +60,13 @@ export type Evidence = {
   attempts: { attempt: number; status: keyof typeof deliveryStatus; actorId: string; occurredAt: string }[];
 };
 export type FileState = {
+  balance: Account | null;
   id: string; revision: number; status: keyof typeof states; digest: string; terms: Terms; preparedBy: string;
   approval: Review | null; nextDate: string | null; history: Stop[]; invoices: Evidence[];
 };
 export type InvoiceRow = {
   id: string; status: keyof typeof states; orderNumber: string; subject: string; recipient: string; gross: string;
-  kind: 'standard' | 'recurring'; lastNumber: string | null; nextDate: string | null; updatedAt: string;
+  kind: 'standard' | 'recurring' | Stage; lastNumber: string | null; nextDate: string | null; updatedAt: string;
 };
 export type InvoicePage = { items: InvoiceRow[]; next: string | null; rules: Rule[]; lastSequence: number };
 export type BillingControls = CatalogControls & {

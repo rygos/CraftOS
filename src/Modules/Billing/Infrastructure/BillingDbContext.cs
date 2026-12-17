@@ -13,6 +13,8 @@ internal sealed record InvoiceStep(Guid TenantId, Guid CompanyId, Guid FileId, l
 internal sealed record IssuedInvoice(Guid TenantId, Guid CompanyId, Guid Id, Guid FileId, long Revision, Guid OrderId,
     string Purpose, DateOnly ServiceDate, long Sequence, string Number, string Content, string Format, byte[] Original,
     string Digest, Guid ActorId, DateTime OccurredAt);
+internal sealed record PaymentEntry(Guid TenantId, Guid CompanyId, Guid Id, Guid InvoiceId, Guid RequestId,
+    string Reference, DateOnly PaidOn, decimal Amount, string Digest, Guid ActorId, DateTime OccurredAt);
 internal sealed record DispatchAttempt(Guid TenantId, Guid CompanyId, Guid InvoiceId, int Attempt, string Status,
     Guid ActorId, DateTime OccurredAt);
 internal sealed record TestEnvelope(Guid TenantId, Guid CompanyId, Guid InvoiceId, Guid ReceiptId, string Channel,
@@ -86,7 +88,7 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options)
             {
                 t.HasCheckConstraint("ck_billing_original", "sequence > 0 AND length(content) > 2 AND " +
                     "digest ~ '^[0-9A-F]{64}$' AND octet_length(original) BETWEEN 1 AND 8388608 AND format IN ('pdf','ubl')");
-                t.HasCheckConstraint("ck_billing_purpose", "purpose IN ('standard','recurring')");
+                t.HasCheckConstraint("ck_billing_purpose", "purpose IN ('standard','recurring','advance','instalment','partial','final')");
             });
             row.HasKey(r => new { r.TenantId, r.CompanyId, r.Id }).HasName("pk_issued_invoice");
             row.HasIndex(r => new { r.TenantId, r.CompanyId, r.Number }).IsUnique().HasDatabaseName("ux_billing_number");
@@ -95,6 +97,10 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options)
                 .IsUnique().HasDatabaseName("ux_billing_standard");
             row.HasIndex(r => new { r.TenantId, r.CompanyId, r.OrderId, r.ServiceDate })
                 .HasFilter("purpose = 'recurring'").IsUnique().HasDatabaseName("ux_billing_cycle");
+            row.HasIndex(r => new { r.TenantId, r.CompanyId, r.FileId, r.Revision })
+                .HasFilter("purpose <> 'recurring'").IsUnique().HasDatabaseName("ux_billing_issue_version");
+            row.HasIndex(r => new { r.TenantId, r.CompanyId, r.OrderId, r.Purpose })
+                .HasFilter("purpose IN ('advance','final')").IsUnique().HasDatabaseName("ux_billing_ends");
             row.HasOne<InvoiceStep>().WithMany()
                 .HasForeignKey(r => new { r.TenantId, r.CompanyId, r.FileId, r.Revision })
                 .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_billing_basis");
@@ -111,6 +117,28 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options)
             row.Property(r => r.Content).HasColumnName("content").HasMaxLength(2097152);
             row.Property(r => r.Format).HasColumnName("format").HasMaxLength(8);
             row.Property(r => r.Original).HasColumnName("original");
+            row.Property(r => r.Digest).HasColumnName("digest").HasMaxLength(64);
+            row.Property(r => r.ActorId).HasColumnName("actor_id");
+            row.Property(r => r.OccurredAt).HasColumnName("occurred_at");
+        });
+        builder.Entity<PaymentEntry>(row =>
+        {
+            row.ToTable("payment_entry", t => t.HasCheckConstraint("ck_billing_payment",
+                "amount > 0 AND amount <> 'NaN'::numeric AND length(reference) BETWEEN 1 AND 80 " +
+                "AND digest ~ '^[0-9A-F]{64}$' AND paid_on BETWEEN DATE '2000-01-01' AND DATE '2199-12-31'"));
+            row.HasKey(r => new { r.TenantId, r.CompanyId, r.Id }).HasName("pk_billing_payment");
+            row.HasIndex(r => new { r.TenantId, r.CompanyId, r.Reference }).IsUnique().HasDatabaseName("ux_billing_payment_ref");
+            row.HasIndex(r => new { r.TenantId, r.CompanyId, r.RequestId }).IsUnique().HasDatabaseName("ux_billing_payment_request");
+            row.HasOne<IssuedInvoice>().WithMany().HasForeignKey(r => new { r.TenantId, r.CompanyId, r.InvoiceId })
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_billing_payment");
+            row.Property(r => r.TenantId).HasColumnName("tenant_id");
+            row.Property(r => r.CompanyId).HasColumnName("company_id");
+            row.Property(r => r.Id).HasColumnName("id");
+            row.Property(r => r.InvoiceId).HasColumnName("invoice_id");
+            row.Property(r => r.RequestId).HasColumnName("request_id");
+            row.Property(r => r.Reference).HasColumnName("reference").HasMaxLength(80);
+            row.Property(r => r.PaidOn).HasColumnName("paid_on");
+            row.Property(r => r.Amount).HasColumnName("amount").HasPrecision(19, 2);
             row.Property(r => r.Digest).HasColumnName("digest").HasMaxLength(64);
             row.Property(r => r.ActorId).HasColumnName("actor_id");
             row.Property(r => r.OccurredAt).HasColumnName("occurred_at");

@@ -33,6 +33,8 @@ public static class BillingEndpoints
             invoices.Read(tenantId, companyId, id, ct));
         files.MapPost("/{id:guid}", (Guid tenantId, Guid companyId, Guid id, InvoiceAction input,
             IBilling invoices, CancellationToken ct) => invoices.Revise(tenantId, companyId, id, input, ct));
+        files.MapPost("/{id:guid}/payments", (Guid tenantId, Guid companyId, Guid id, RecordInvoicePayment input,
+            IBilling invoices, CancellationToken ct) => invoices.RecordPayment(tenantId, companyId, id, input, ct));
         files.MapPost("/{id:guid}/run", (Guid tenantId, Guid companyId, Guid id, InvoiceTrigger input,
             IBilling invoices, CancellationToken ct) => invoices.Run(tenantId, companyId, id, input, ct));
 

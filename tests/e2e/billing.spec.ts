@@ -20,10 +20,10 @@ async function audit(page: Page) {
   expect(errors).toEqual([]);
 }
 
-async function prepareOrder(page: Page) {
+async function prepareOrder(page: Page, tenant: string) {
   const click = (name: string) => button(page, name).click();
   const fill = (name: string, value: string) => input(page, name).fill(value);
-  await fill('Neuer Mandantenname', 'Abrechnung Nord');
+  await fill('Neuer Mandantenname', tenant);
   await click('Mandant anlegen');
   await navigate(page, 'Unternehmensstruktur');
   await click('Neue Gesellschaft');
@@ -71,7 +71,7 @@ async function prepareOrder(page: Page) {
   await expect(page.locator('.contract-stats')).toContainText('100,50 EUR');
 }
 
-test('issues a checked public invoice, compares both files and finds it on a phone after migration', async ({ page }) => {
+async function startBilling(page: Page, tenant: string) {
   page.setDefaultTimeout(7500);
   const directory = process.env.CRAFTOS_E2E_ACCOUNTS;
   if (!directory) throw new Error('Expected development accounts');
@@ -80,7 +80,7 @@ test('issues a checked public invoice, compares both files and finds it on a pho
   await page.goto('/mandanten');
   await fill('Lokaler Zugang', readFileSync(join(directory, 'a'), 'utf8').trim());
   await click('Verbinden');
-  await prepareOrder(page);
+  await prepareOrder(page, tenant);
   await navigate(page, 'Rechnungen');
   await click('Rechnungsregeln');
   await fill('Bezeichnung der Regel', 'Inland');
@@ -100,6 +100,12 @@ test('issues a checked public invoice, compares both files and finds it on a pho
   await click('Neue Rechnung');
   await click('Auftrag übernehmen');
   await expect(button(page, 'Entwurf speichern')).toHaveCount(0);
+}
+
+test('issues a checked public invoice, compares both files and finds it on a phone after migration', async ({ page }) => {
+  const click = (name: string) => button(page, name).click();
+  const fill = (name: string, value: string) => input(page, name).fill(value);
+  await startBilling(page, 'Abrechnung Nord');
   await page.getByRole('combobox', { name: 'Ausgabekanal', exact: true }).selectOption('b2g');
   await expect(input(page, 'Käuferreferenz')).toHaveCount(0);
   await fill('E-Mail des Empfängers', 'bund@example.invalid');
@@ -146,4 +152,65 @@ test('issues a checked public invoice, compares both files and finds it on a pho
   await fill('Rechnung, Auftrag oder Empfänger', 'RG-102');
   await expect(button(page, 'Leitungen im Lesesaal')).toBeVisible();
   await audit(page);
+});
+
+test('records an advance and deducts the actual receipt from the final invoice after migration', async ({ page }) => {
+  const click = (name: string) => button(page, name).click();
+  const fill = (name: string, value: string) => input(page, name).fill(value);
+  await startBilling(page, 'Abrechnung Süd');
+  await fill('E-Mail des Empfängers', 'buero@example.invalid');
+  await fill('Käuferreferenz', 'Referenz A');
+  await fill('Nachweis der Empfängerprüfung', 'Einkauf');
+  await page.getByLabel(/Ich habe Empfänger, Rechnungsadresse/).check();
+  await click('Empfänger bestätigen');
+  await page.getByRole('combobox', { name: 'Rechnungsart', exact: true }).selectOption('advance');
+  await fill('Anzahlung netto in Euro', '20,00');
+  await fill('Leistungsbeschreibung auf dem Beleg', 'Vereinbarte Anzahlung Rohr');
+  await page.getByLabel(/Vorauszahlung und geplanten Termin/).check();
+  await page.getByLabel(/Vertragsstand, Empfänger/).check();
+  await expect(page.locator('.bill-total')).toContainText('23,80 EUR');
+  await click('Entwurf speichern');
+  const issue = async () => {
+    await click('Rechnung ausstellen');
+    await page.getByLabel(/Ich bestätige die verbindliche/).check();
+    await click('Rechnung ausstellen bestätigen');
+  };
+  await issue();
+  await click('Zahlung erfassen');
+  await fill('Bezahlt in Euro', '23,81');
+  await expect(button(page, 'Zahlung speichern')).toBeDisabled();
+  await fill('Bezahlt in Euro', '20,00');
+  await fill('Zahlungsreferenz', 'MUSTER-001');
+  await page.getByLabel(/Ich habe den Eingang/).check();
+  await fill('Zahlungsreferenz', 'MUSTER-002');
+  await expect(page.getByLabel(/Ich habe den Eingang/)).not.toBeChecked();
+  await page.getByLabel(/Ich habe den Eingang/).check();
+  await click('Zahlung speichern');
+  await expect(page.getByText('Zahlungseingang erfasst.', { exact: true })).toBeVisible();
+  await audit(page);
+  await click('Folgerechnung erstellen');
+  await page.getByRole('combobox', { name: 'Rechnungsart', exact: true }).selectOption('final');
+  await expect(page.locator('.bill-total')).toContainText('99,60 EUR');
+  await fill('Leistungsbeschreibung auf dem Beleg', 'Kupferrohr montiert und geprüft');
+  await page.getByLabel(/Auftrag vollständig erbracht/).check();
+  await page.getByLabel(/Vertragsstand, Empfänger/).check();
+  await click('Entwurf speichern');
+  await issue();
+  const entries = page.getByRole('table', { name: 'Abrechnung nach Beleg' });
+  await expect(entries).toContainText('Schlussrechnung');
+  await expect(entries).toContainText('99,60 EUR');
+  await expect(entries).toContainText('Abgelöst');
+  await expect(button(page, 'Folgerechnung erstellen')).toHaveCount(0);
+  const theme = page.getByRole('switch', { name: 'Dunkelmodus' });
+  const original = await theme.isChecked();
+  try {
+    await theme.click();
+    await expect(theme).toBeChecked({ checked: !original });
+    await expect(theme).toBeEnabled();
+    await audit(page);
+  } finally {
+    if (await theme.isChecked() !== original) await theme.click();
+    await expect(theme).toBeChecked({ checked: original });
+    await expect(theme).toBeEnabled();
+  }
 });

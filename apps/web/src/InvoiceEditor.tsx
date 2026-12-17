@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { BadgeCheck, FilePenLine, ReceiptText } from 'lucide-react';
-import { applicable, channels, interval, preview, sourcePath, type BillingControls, type FileState,
+import { applicable, channels, eur, interval, preview, sourcePath, type BillingControls, type FileState,
   type Route, type Source } from './billing';
 import { EmptyState, Panel, Tag } from './design';
 import { BillAmounts, InvoiceParty } from './InvoiceSummary';
+import { StageAmounts } from './InvoiceProgress';
+import { previewStage, stageNames, type Mode } from './progressBilling';
 import { date, field } from './sales';
 
 type Props = BillingControls & {
@@ -68,50 +70,92 @@ export function InvoiceEditor(props: Props) {
   const { order, recipient } = source;
   const defaults = previous?.terms;
   const [requestId] = useState(() => crypto.randomUUID());
-  const [serviceDate, setDate] = useState(defaults?.serviceDate ?? index.today);
+  const following = previous?.status === 'issued';
+  const account = previous?.balance;
+  const [mode, setMode] = useState<Mode>(following ? 'instalment' : defaults?.settlement?.kind ?? 'standard');
+  const [value, setValue] = useState(following ? '' : defaults?.settlement?.cumulativeNet.replace('.', ',') ?? '');
+  const [serviceDate, setDate] = useState(following ? index.today : defaults?.serviceDate ?? index.today);
   const [months, setMonths] = useState(defaults?.months ?? 0);
   const rule = applicable(page.rules, serviceDate);
   const route = recipient.current && recipient.route;
   const locked = Boolean(previous?.invoices.length);
-  const title = previous ? 'Rechnung bearbeiten' : index.rights.edit ? 'Neue Rechnung' : 'Empfänger prüfen';
+  const calculation = mode !== 'standard' && rule ? previewStage(mode, order.net, value, rule.taxBasisPoints, account) : null;
+  const title = following ? 'Folgerechnung erstellen' : previous ? 'Rechnung bearbeiten' : index.rights.edit ? 'Neue Rechnung' : 'Empfänger prüfen';
   const canEdit = index.rights.edit && Boolean(route) && (index.rights.plans || !months);
 
   return <div className="invoice-split">
     <div className="crm-stack">
       <Panel titleId="billing-compose" icon={FilePenLine} title={title} focusOnOpen
         caption={order.number + ' · ' + order.title + ' · Vertragsstand ' + order.edition}>
-        {previous && <small>Eine Änderung entwertet die bisherige Freigabe. Bereits ausgestellte Belege bleiben erhalten.</small>}
+        {previous && !following && <small>Eine Änderung entwertet die bisherige Freigabe. Bereits ausgestellte Belege bleiben erhalten.</small>}
         {defaults && defaults.order.contractId !== order.contractId && <Tag tone="warning">Neuer Vertragsstand · Bitte Positionen vergleichen</Tag>}
         {!canEdit ? <EmptyState>{index.rights.edit && !route
           ? 'Prüfen Sie zuerst den Rechnungsempfänger. Dann können Sie den Entwurf vorbereiten.'
           : 'Für die weitere Bearbeitung ist die zuständige Person im Betrieb verantwortlich.'}</EmptyState> :
           <form autoComplete="off" className="crm-stack" onSubmit={event => {
             event.preventDefault();
-            if (!rule || !route) return;
+            if (!rule || !route || (mode !== 'standard' && !calculation?.totals)) return;
             const form = new FormData(event.currentTarget);
             const draft = { customerId: order.customerId, orderId: order.orderId, contractId: order.contractId,
               ruleRevision: rule.revision, recipientRevision: route.revision, serviceDate, months,
               orderReference: field(form, 'orderReference'), subject: field(form, 'subject'), note: field(form, 'note'), propertyService: form.has('property'),
+              progress: mode === 'standard' ? null : {
+                kind: mode, cumulativeNet: mode === 'final' ? null : calculation?.net,
+                description: field(form, 'description'), previousIds: account?.items.map(row => row.id) ?? [],
+                balanceDigest: account?.digest ?? null, confirmed: form.has('stageConfirmed'),
+              },
               until: months ? field(form, 'until') || null : null };
             const input = previous ? { revision: previous.revision, digest: previous.digest, action: 'edit',
               confirmed: form.has('confirmed'), draft } : { requestId, draft };
             void run(async () => saved(await api<FileState>(path + '/files' + (previous ? '/' + previous.id : ''),
-              'POST', input)), 'Entwurf gespeichert.', 'Prüfen Sie den Betreff, den Leistungszeitpunkt und das Ende des Abrechnungsplans.');
+              'POST', input)), 'Entwurf gespeichert.', mode !== 'standard' ?
+                'Bitte Leistungsstand, Vorbelege und Zahlungen prüfen. Wenn sich der Stand geändert hat, Vorgang neu öffnen.' :
+                'Prüfen Sie den Betreff, den Leistungszeitpunkt und das Ende des Abrechnungsplans.');
           }}>
+            {!months && <label>Rechnungsart
+              <select value={mode} disabled={busy} onChange={event => {
+                setMode(event.target.value as Mode); setValue('');
+              }}>
+                {!locked && <option value="standard">Einzelrechnung</option>}
+                {!locked && <option value="advance">{stageNames.advance}</option>}
+                <option value="instalment">{stageNames.instalment}</option>
+                <option value="partial">{stageNames.partial}</option>
+                {locked && <option value="final">{stageNames.final}</option>}
+              </select>
+            </label>}
+            {mode !== 'standard' && <div className="billing-stage" key={mode}>
+              <small>{mode === 'advance' ? 'Vereinbarte Vorauszahlung vor Ausführung. Tragen Sie den geplanten Leistungstag ein.' :
+                mode === 'instalment' ? 'Tragen Sie die gesamte bisher erbrachte Leistung ein. Bezahlte Abschläge werden automatisch berücksichtigt.' :
+                mode === 'partial' ? 'Für eine gesondert vereinbarte und abgeschlossene Teilleistung. Diese erhält einen eigenen offenen Betrag.' :
+                'Der Gesamtstand ergibt sich aus dem Vertrag. Bereits abgeschlossene Teilleistungen werden abgezogen.'}</small>
+              {mode !== 'final' && <label>{mode === 'advance' ? 'Anzahlung netto in Euro' : 'Leistungsstand gesamt netto in Euro'}
+                <input inputMode="decimal" value={value} onChange={event => setValue(event.target.value)}
+                  maxLength={20} required placeholder="0,00" />
+              </label>}
+              <label>Leistungsbeschreibung auf dem Beleg
+                <textarea name="description" rows={2} maxLength={300} required
+                  defaultValue={!following && defaults?.settlement?.kind === mode ? defaults.settlement.description : ''} />
+              </label>
+              <label className="quote-check" key={value}><input name="stageConfirmed" required type="checkbox" />
+                {mode === 'advance' ? 'Vorauszahlung und geplanten Termin mit der Vereinbarung abgeglichen.' :
+                  mode === 'partial' ? 'Teilleistung separat vereinbart, abgeschlossen und abgenommen.' :
+                  mode === 'final' ? 'Auftrag vollständig erbracht und vorherige Abrechnungen geprüft.' :
+                  'Leistungsstand mit dem Aufmaß abgeglichen.'}</label>
+            </div>}
             <label>Rechnungsbetreff<input name="subject" required defaultValue={defaults?.subject ?? order.title.slice(0, 140)}
               maxLength={140} /></label>
             {route && route.kind !== 'b2c' && <label>Bestellnummer dieses Auftrags, falls erteilt
               <input name="orderReference" maxLength={100} defaultValue={defaults?.orderReference ?? ''} />
             </label>}
-            <label>Hinweis auf der Rechnung (optional)<input name="note" maxLength={500} defaultValue={defaults?.note ?? ''} /></label>
+            <label>Hinweis auf der Rechnung (optional)<input name="note" maxLength={500} defaultValue={following ? '' : defaults?.note ?? ''} /></label>
             <div className="invoice-fields">
-              {index.rights.plans && <label>Rhythmus<select value={months} disabled={locked || busy}
+              {index.rights.plans && mode === 'standard' && <label>Rhythmus<select value={months} disabled={locked || busy}
                 onChange={event => setMonths(Number(event.target.value))}>
                 {[0, 1, 3, 6, 12].map(value => <option value={value} key={value}>{interval(value)}</option>)}
               </select></label>}
-              <label>{months ? 'Erste Fälligkeit' : 'Leistungsdatum'}
-                <input type="date" value={serviceDate} required min="2000-01-01" max="2199-12-31"
-                  disabled={locked || busy} onChange={event => setDate(event.target.value)} />
+              <label>{months ? 'Erste Fälligkeit' : mode === 'advance' ? 'Geplanter Leistungstag' : 'Leistungsdatum'}
+                <input type="date" value={serviceDate} required min={mode === 'advance' ? index.today : '2000-01-01'}
+                  max="2199-12-31" disabled={(locked && months > 0) || busy} onChange={event => setDate(event.target.value)} />
               </label>
               {months > 0 && <label>Letzter Tag (optional)<input type="date" name="until" min={serviceDate}
                 max="2199-12-31" defaultValue={defaults?.until ?? ''} /></label>}
@@ -127,17 +171,37 @@ export function InvoiceEditor(props: Props) {
             </div> : <Tag tone="warning">Für dieses Leistungsdatum fehlt eine Regel.</Tag>}
             {rule && <small>{rule.approvalRequired || months ? 'Unabhängige Freigabe erforderlich.' : 'Direkte Ausstellung möglich.'}
               {' '}{rule.autoDispatch ? 'Automatische' : 'Manuelle'} Zustellung ins lokale Testpostfach.</small>}
-            <label className="quote-check" key={serviceDate + months + recipient.route?.revision}>
+            <label className="quote-check" key={serviceDate + months + mode + value + recipient.route?.revision}>
               <input type="checkbox" name="confirmed" required />Vertragsstand, Empfänger und Beträge geprüft.</label>
-            <button type="submit" className="craft-action primary" disabled={busy || !rule}>Entwurf speichern</button>
+            <button type="submit" className="craft-action primary" disabled={busy || !rule || (mode !== 'standard' && !calculation?.totals)}>Entwurf speichern</button>
           </form>}
       </Panel>
       <RecipientForm {...props} />
     </div>
-    <Panel titleId="draft-amount" title={months ? 'Betrag je Fälligkeit' : 'Rechnungsbetrag'} icon={ReceiptText}
+    <Panel titleId="draft-amount" title={mode !== 'standard' ? stageNames[mode] : months ? 'Betrag je Fälligkeit' : 'Rechnungsbetrag'} icon={ReceiptText}
       caption={'Vereinbarte Leistungen · Termin ' + date(order.agreedDate)}>
-      <BillAmounts order={order} totals={rule ? preview(order.net, rule.taxBasisPoints) : undefined} />
-      <small>Der Nettobetrag gilt jeweils für die ganze Position.</small>
+      {mode === 'standard' ? <>
+        <BillAmounts order={order} totals={rule ? preview(order.net, rule.taxBasisPoints) : undefined} />
+        <small>Der Nettobetrag gilt jeweils für die ganze Position.</small>
+      </> : <>
+        <div className="bill-context">
+          <div><small>Auftrag netto</small><strong>{eur(order.net)}</strong></div>
+          {account?.items.length ? <>
+            <div><small>Vorbelege</small><strong>{account.items.length}</strong></div>
+            <div><small>Bereits bezahlt</small><strong>{eur(account.paidGross)}</strong></div>
+          </> : null}
+        </div>
+        {account?.items.map(item => <div className="org-unit" key={item.id}>
+          <strong>{stageNames[item.kind]} · {item.number}</strong>
+          <small>{item.kind === 'advance' ? 'Anzahlung' : 'Stand'} netto {eur(item.cumulativeNet)} · bezahlt {eur(item.paidGross)}</small>
+        </div>)}
+        <div aria-live="polite">
+          {calculation?.totals ? <StageAmounts kind={mode} {...calculation} /> : <small>{calculation?.error}</small>}
+        </div>
+        {account && account.separateOpenGross !== '0.00' &&
+          <small>Aus Teilrechnungen bleiben {eur(account.separateOpenGross)} separat offen.</small>}
+        <details><summary>Alle vereinbarten Positionen</summary><BillAmounts order={order} /></details>
+      </>}
     </Panel>
   </div>;
 }

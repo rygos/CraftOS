@@ -9,6 +9,7 @@ import { InvoiceSetup } from './InvoiceSetup';
 import { InvoiceEditor } from './InvoiceEditor';
 import { InvoiceFile } from './InvoiceFile';
 import type { ProjectIndex, RegisterItem } from './projects';
+import { stageNames } from './progressBilling';
 import { RecordTable } from './RecordTable';
 import { date, field } from './sales';
 import './billing.css';
@@ -53,7 +54,8 @@ export function BillingPanel({ first, index: initial, actor, orders, ...controls
         return;
       }
       const data = await api<InvoicePage>(path);
-      setPage(data); setView({ kind: 'prepare', source, file });
+      const current = file ? await api<FileState>(path + '/files/' + file.id) : undefined;
+      setPage(data); setView({ kind: 'prepare', source, file: current });
     }, 'Rechnungsgrundlage geladen.', 'Bitte beim Rechnungsempfänger eine deutsche Rechnungsadresse auswählen und die Einheiten der Vertragspositionen prüfen.');
   }
 
@@ -143,7 +145,7 @@ export function BillingPanel({ first, index: initial, actor, orders, ...controls
               { label: 'Status', render: row => <Tag tone={tone(row.status)}>{row.status === 'active' &&
                 !row.nextDate ? 'Plan beendet' : states[row.status]}</Tag> },
               { label: 'Abrechnung', render: row => row.kind === 'standard' ? 'Einmalig' :
-                row.nextDate ? 'Nächste am ' + date(row.nextDate) : 'Wiederkehrend' },
+                row.kind !== 'recurring' ? stageNames[row.kind] : row.nextDate ? 'Nächste am ' + date(row.nextDate) : 'Wiederkehrend' },
               { label: 'Brutto', numeric: true, render: row => <div className="org-unit">
                 {eur(row.gross)}{row.kind === 'recurring' && <small>Planbeginn</small>}</div> },
             ]} />}

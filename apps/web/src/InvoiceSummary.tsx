@@ -1,6 +1,7 @@
 import { ArrowDownToLine, FileText } from 'lucide-react';
 import { address, channels, eur, type Order, type Party, type Route, type Terms } from './billing';
 import { Panel, Tag } from './design';
+import { StageSummary } from './InvoiceProgress';
 import { date, when } from './sales';
 
 export function InvoiceParty({ party, route }: { party: Party; route?: Route | null }) {
@@ -62,12 +63,18 @@ export function InvoiceSummary({ terms, status, focus, titleId }: {
       </div>
     </div>
     <div className="bill-context">
-      <div><small>{terms.months ? 'Erste Leistung' : 'Leistungsdatum'}</small><strong>{date(terms.serviceDate)}</strong></div>
+      <div><small>{terms.months ? 'Erste Leistung' : terms.settlement?.kind === 'advance' ? 'Geplant für' : 'Leistungsdatum'}</small><strong>{date(terms.serviceDate)}</strong></div>
       <div><small>Zahlungsziel</small><strong>{rule.paymentDays} Tage</strong></div>
       <div><small>Regel</small><strong>{rule.version} · Stand {rule.revision}</strong></div>
     </div>
     {terms.note && <p>{terms.note}</p>}
-    <BillAmounts order={order} totals={terms.totals} />
+    {terms.settlement ? <>
+      <StageSummary terms={terms} />
+      <details>
+        <summary>Vereinbarte Positionen des gesamten Auftrags</summary>
+        <BillAmounts order={order} />
+      </details>
+    </> : <BillAmounts order={order} totals={terms.totals} />}
     <div className="invoice-company"><ArrowDownToLine size={16} aria-hidden="true" />
       {rule.autoDispatch ? 'Automatische' : 'Manuelle'} Zustellung ins Testpostfach</div>
     <small>IBAN {rule.seller.iban} · Kein echter Versand</small>

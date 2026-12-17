@@ -1,4 +1,5 @@
 using System.Globalization;
+using CraftOS.Billing;
 using CraftOS.Billing.Contracts.V1;
 using CraftOS.Context;
 using PdfSharp;
@@ -17,7 +18,8 @@ internal sealed partial class LetterPrinter : IInvoicePrinter
             var customer = terms.Route.Party;
             var seller = terms.Rule.Seller;
             var totals = terms.Totals;
-            var title = "Rechnung " + invoice.Number;
+            var stage = terms.Settlement;
+            var title = (stage == null ? "Rechnung" : ProgressRules.Label(stage.Kind)) + " " + invoice.Number;
             document.Info.Title = title;
             var accent = new XSolidBrush(XColor.FromArgb(0, 98, 79));
             var tint = new XSolidBrush(XColor.FromArgb(237, 247, 241));
@@ -77,7 +79,8 @@ internal sealed partial class LetterPrinter : IInvoicePrinter
                 Block(customer.Address.PostalCode + " " + customer.Address.City + " · " + customer.Address.Country, body, Ink);
                 y += 20;
                 Block(title, Face(17, true), Ink, 26);
-                Block("Ausgestellt am " + Date(invoice.IssuedOn) + " · Leistung am " + Date(terms.ServiceDate) +
+                Block("Ausgestellt am " + Date(invoice.IssuedOn) + (stage?.Kind == "advance" ? " · Geplant für " : " · Leistung am ") +
+                    Date(terms.ServiceDate) +
                     " · Auftrag " + terms.Order.Number, small, Gray);
                 y += 12;
                 Block(terms.Subject, Face(12, true), accent, 19);
@@ -87,7 +90,7 @@ internal sealed partial class LetterPrinter : IInvoicePrinter
                 Space(90);
                 Header();
                 var index = 0;
-                foreach (var line in terms.Order.Lines)
+                foreach (var line in ProgressRules.Lines(terms))
                 {
                     var lines = Wrap(canvas, body, ++index + ". " + line.Name, Width - 16).ToArray();
                     if (y + lines.Length * 15 + 24 > 755) { Page(); Header(); }
@@ -98,13 +101,25 @@ internal sealed partial class LetterPrinter : IInvoicePrinter
                     }
                     Row(line.Quantity.Replace('.', ',') + " " + line.Unit, Amount(line.Net));
                 }
-                Space(140);
+                if (stage != null)
+                {
+                    y += 6;
+                    foreach (var line in ProgressRules.Statement(terms)) Block(line, small, Gray);
+                    y += 9;
+                }
+                Space(stage == null ? 140 : 192);
                 canvas.DrawRectangle(tint, Left, y - 5, Width, 1);
                 Row("Nettosumme", Amount(totals.Net));
                 Row("Umsatzsteuer " + totals.Rate + " %", Amount(totals.Tax));
-                Row("Rechnungsbetrag brutto", Amount(totals.Gross), true);
+                Row("Rechnungsbetrag brutto", Amount(totals.Gross), stage == null);
+                if (stage != null)
+                {
+                    Row("Bereits angerechnet", Amount(stage.CreditGross));
+                    Row("Jetzt zu zahlen", Amount(totals.Payable), true);
+                }
                 y += 7;
-                Block("Zahlbar bis " + Date(invoice.DueOn) + " · Verwendungszweck " + invoice.Number, bold, Ink);
+                Block(totals.Payable == "0.00" ? "Der Betrag ist vollständig abgedeckt." :
+                    "Zahlbar bis " + Date(invoice.DueOn) + " · Verwendungszweck " + invoice.Number, bold, Ink);
                 Block("IBAN " + seller.Iban + " · " + seller.Name, body, Ink);
                 if (terms.PropertyService)
                 {
