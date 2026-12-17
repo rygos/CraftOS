@@ -15,8 +15,9 @@ import { customerKinds, type Contact, type CrmControls, type CustomerDetail, typ
 type Filter = { term: string; kind: string; archived: boolean };
 const emptyFilter: Filter = { term: '', kind: '', archived: false };
 
-export function CustomersPanel({ api, busy, run, first, selected, kind, clear, preview }: CrmControls & {
+export function CustomersPanel({ api, busy, run, first, selected, kind, clear, preview, file }: CrmControls & {
   readonly preview: ProtectedApi;
+  readonly file: (path: string) => Promise<Blob>;
   readonly first: CustomerPage;
   readonly selected?: CustomerDetail;
   readonly kind?: string;
@@ -79,7 +80,7 @@ export function CustomersPanel({ api, busy, run, first, selected, kind, clear, p
     })), current.archived ? 'Kunde reaktiviert.' : 'Kunde archiviert.');
   }
 
-  const controls = { api, busy, run, cancel: () => { clear(); select(detail); }, saved: select };
+  const controls = { api, busy, run, file, addresses: !!detail?.rights.readAddresses, cancel: () => { clear(); select(detail); }, saved: select };
 
   return <div ref={heading} className="crm-stack">
     {activity && current && detail ? <ActivityPanel {...controls} source={preview} customer={current}

@@ -231,6 +231,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         '/api/v1/portal/{tenantId}/quotes/{releaseId}/accept' in spec['paths'] and
                         '/api/v1/portal/{tenantId}/quotes/{releaseId}/acceptance' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/sales/quotes/{id}/release' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/projects/customers/{customerId}/projects/{projectId}/file' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/projects/companies/{companyId}/order-series' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/projects/customers/{customerId}/orders/{orderId}/confirmation' in spec['paths'] and
+                        '/api/v1/portal/{tenantId}/cases/{grantId}/confirmation/pdf' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/projects/orders/from-quote/{quoteId}' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/projects/customers/{customerId}/orders/{orderId}/basis' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/sales/quotes/{id}/withdraw' in spec['paths'] and
@@ -364,9 +368,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 catalog_history = sql('SELECT "MigrationId" FROM catalog.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
-                for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders']),
+                for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork']),
                                          ('communication', ['CustomerMessages']),
-                                         ('portal', ['ReleasedCases']),
+                                         ('portal', ['ReleasedCases', 'OrderPost']),
                                          ('documents', ['VariantMedia', 'DocumentStorage', 'DocumentVersions', 'DocumentTemplates', 'DocumentSearch', 'TemplateLogo']),
                                          ('assets', ['EquipmentComponents'])):
                     names = sql(f'SELECT "MigrationId" FROM {module}.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
@@ -436,7 +440,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 from calculations_smoke import verify_calculations
                 verify_calculations(base, accounts, sql, require)
                 from quotes_smoke import verify_quotes
-                verify_quotes(base, accounts, sql, require)
+                verify_project_document = verify_quotes(base, accounts, sql, require)
+                verify_project_document()
                 from templates_smoke import verify_templates
                 verify_templates(base, accounts, sql, require)
                 from documents_smoke import verify_documents
@@ -469,6 +474,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'UPDATE projects.customer_order SET title = title',
                                   'UPDATE projects.order_origin SET revision = revision',
                                   'DELETE FROM projects.order_origin',
+                                  'UPDATE projects.order_series SET first = first',
+                                  'DELETE FROM projects.number_assignment',
+                                  'UPDATE projects.order_letter SET digest = digest',
+                                  'DELETE FROM portal.order_confirmation',
                                   'UPDATE sales.cost_policy SET wage = wage',
                                   'DELETE FROM sales.estimate',
                                   'UPDATE sales.calculation SET detail = detail',
@@ -491,6 +500,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'SELECT * FROM catalog.change_log',
                                   'UPDATE documents.article_file SET content = content',
                                   'UPDATE projects.project SET number = number',
+                                  'UPDATE projects.project_revision SET content = content',
                                   'UPDATE documents.document_record SET title = title',
                                   'UPDATE documents.file_version SET digest = digest',
                                   'UPDATE documents.form_edition SET body = body',
@@ -580,14 +590,14 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         require(rejected.returncode == 1, f'Bootstrap rejects excess rights on crm.{table}')
                     finally:
                         sql(f'REVOKE {privilege} ON crm.{table} FROM craftos_host_runtime')
-                for table in ('sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order', 'projects.order_origin', 'communication.customer_message',
-                              'portal.case_grant', 'portal.case_rating',
+                for table in ('sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'communication.customer_message',
+                              'portal.case_grant', 'portal.case_rating', 'portal.order_confirmation',
                               'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
                               'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',
                               'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
                               'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
                               'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
-                              'projects.project', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice', 'documents.recognized_text',
+                              'projects.project', 'projects.project_revision', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice', 'documents.recognized_text',
                               'documents.form_edition', 'documents.form_field', 'documents.search_segment',
                               'assets.equipment', 'assets.spare_position', 'assets.component_change'):
                     sql(f'GRANT DELETE ON {table} TO craftos_host_runtime')

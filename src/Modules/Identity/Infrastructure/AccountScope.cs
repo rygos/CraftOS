@@ -67,6 +67,22 @@ internal static class AccountScope
 
 public sealed class AccountRegistry(IdentityDbContext db) : IAccountRegistry
 {
+    public Task<IReadOnlyDictionary<Guid, string>> ActiveNames(Guid actorId, Guid[] members, CancellationToken ct) =>
+        db.Run<IReadOnlyDictionary<Guid, string>>(actorId, false, async () =>
+        {
+            // Use the same single-account scope as IsEnabled, without granting account administration.
+            var result = new Dictionary<Guid, string>();
+            foreach (var id in members.Distinct())
+            {
+                await db.Database.ExecuteSqlAsync(
+                    $"SELECT pg_catalog.set_config('craftos.account_lookup_id', {id.ToString()}, true)", ct);
+                var name = await db.Set<UserAccount>().Where(u => u.Id == id && u.Enabled)
+                    .Select(u => u.DisplayName).SingleOrDefaultAsync(ct);
+                if (name != null) result.Add(id, name);
+            }
+            return result;
+        }, ct);
+
     public Task<bool> IsEnabled(Guid actorId, Guid id, CancellationToken ct) =>
         db.Run(actorId, false, async () =>
         {

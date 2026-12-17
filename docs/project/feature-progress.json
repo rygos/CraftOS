@@ -439,6 +439,133 @@
         }
       ]
     },
+    "REQ-M03-L404": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Projects/Infrastructure/OrderNumbers.cs",
+        "src/Modules/Projects/Infrastructure/OrderLetters.cs",
+        "src/Host/Web/OrderPrinter.cs",
+        "src/Modules/CustomerPortal/Infrastructure/CaseConfirmation.cs",
+        "apps/web/src/OrderLetter.tsx",
+        "apps/web/src/OrderSettings.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-06-ACCEPTANCE.md",
+          "result": "Nummern und Bestätigung",
+          "limits": "Eigene Reihen erfordern M36. Zustellung im Kundenportal. Keine E-Mail oder Rechnung."
+        }
+      ]
+    },
+    "REQ-M03-L405": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Projects/Contracts/ProjectWork.cs",
+        "src/Modules/Projects/Infrastructure/ProjectFiles.cs",
+        "src/Host/Web/DocumentTargets.cs",
+        "apps/web/src/ProjectDocuments.tsx",
+        "apps/web/src/ProjectWorkspace.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-06-ACCEPTANCE.md",
+          "result": "Zentrale Projektakte",
+          "limits": "Dokumente bleiben an die Rechte der Ablage gebunden. Keine externe Freigabe durch eine Projektrolle."
+        }
+      ]
+    },
+    "REQ-M03-L406": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Projects/Infrastructure/ProjectPlanning.cs",
+        "src/Host/Web/ProjectSources.cs",
+        "apps/web/src/ProjectPlan.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-06-ACCEPTANCE.md",
+          "result": "Projektverantwortung",
+          "limits": "Kompetenzen folgen den Zugriffsrechten. Keine Personaleinsatzplanung."
+        }
+      ]
+    },
+    "REQ-M03-L411": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Projects/Infrastructure/ProjectAnalysis.cs",
+        "src/Modules/Projects/Infrastructure/ProjectValues.cs",
+        "apps/web/src/ProjectFigures.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-06-ACCEPTANCE.md",
+          "result": "Soll und Ist",
+          "limits": "Interne Kalkulation und einzeln erfasste Quellen. Lager, Lohn und weitere automatische Datenquellen folgen in eigenen Paketen."
+        }
+      ]
+    },
+    "REQ-M03-L412": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Projects/Infrastructure/ProjectValues.cs",
+        "src/Modules/Projects/Infrastructure/ProjectPlanning.cs",
+        "apps/web/src/ProjectServices.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-06-ACCEPTANCE.md",
+          "result": "Fremdleistungen",
+          "limits": "CRM-Geschäftspartner und belegte Kosten. Lieferantenstamm, Bestellung und Rechnungsbuchung folgen getrennt."
+        }
+      ]
+    },
+    "REQ-M03-L413": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Projects/Infrastructure/ProjectFiles.cs",
+        "src/Modules/Projects/Infrastructure/ProjectJournal.cs",
+        "apps/web/src/ProjectWorkspace.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-06-ACCEPTANCE.md",
+          "result": "Baustellensicht",
+          "limits": "Freigaben begrenzen die Projektsicht. Die eigenständige CRM-Immobilienverwaltung behält ihre Rechte."
+        }
+      ]
+    },
+    "REQ-M03-L419": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Projects/Infrastructure/ProjectPlanning.cs",
+        "src/Modules/Projects/Infrastructure/ProjectAnalysis.cs",
+        "src/Modules/Projects/Infrastructure/ProjectJournal.cs",
+        "apps/web/src/ProjectWorkspace.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-06-ACCEPTANCE.md",
+          "result": "Projektabschluss",
+          "limits": "Unveränderlicher Bericht. Keine Wiedereröffnung, Nachbuchung oder abschließende fachliche Freigabe."
+        }
+      ]
+    },
+    "REQ-M03-L421": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Projects/Infrastructure/ProjectPlanning.cs",
+        "apps/web/src/ProjectPlan.tsx",
+        "apps/web/src/projects.ts",
+        "apps/web/src/projects.css"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-06-ACCEPTANCE.md",
+          "result": "Mehrmonatiger Bauablauf",
+          "limits": "Kalendertage und Gewerke. Kein automatischer Ressourcenausgleich."
+        }
+      ]
+    },
     "REQ-M06-L501": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [

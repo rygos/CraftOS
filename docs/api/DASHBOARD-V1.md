@@ -16,6 +16,9 @@ Alle Pfade beziehen sich auf `/api/v1/tenants`. Die [Zugangsregeln](TENANCY-V1.m
 | `templates` | Dokumentvorlagen |
 | `costs` | Kostenvoranschläge oder interne Kalkulation zusammen mit Einkaufspreisen |
 | `quotes` | Angebote, Kunden, Adressen und Vorlagen |
+| `projects` | Kunden und [Projektverzeichnis](PROJECTS-V1.md) |
+| `orders` | Kunden und [Aufträge](ORDERS-V1.md) |
+| `costSources` | Interne Kalkulation und Einkaufspreise, etwa für die Übernahme eines Sollwerts |
 
 ## Lesemodelle
 

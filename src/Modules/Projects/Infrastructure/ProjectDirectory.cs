@@ -35,10 +35,16 @@ public sealed partial class OrderRegister : IProjectDirectory
             return Entry(row);
         }, ct, project: true);
 
-    public Task<ProjectRecord> Project(Guid tenantId, Guid customerId, Guid projectId, CancellationToken ct) =>
-        InScope(tenantId, customerId, false, async (scope, _) =>
-            Entry(await Projects(scope, customerId).SingleOrDefaultAsync(p => p.Id == projectId, ct)
-                ?? throw new CustomerException(CustomerError.NotFound)), ct, project: true);
+    public Task<ProjectRecord> Project(Guid tenantId, Guid customerId, Guid projectId, Guid? propertyId,
+        CancellationToken ct) => InFile(tenantId, customerId, projectId, null, async (scope, record) =>
+    {
+        if (propertyId is Guid site)
+        {
+            var state = await LoadFile(tenantId, record, ct);
+            if (state.Sites.TryGetValue(site, out var linked) && !linked.Visible(scope)) throw Unknown();
+        }
+        return record;
+    }, ct);
 
     public Task<ProjectPage> List(Guid tenantId, Guid customerId, Guid? after, CancellationToken ct) =>
         InScope(tenantId, customerId, false, async (scope, _) =>

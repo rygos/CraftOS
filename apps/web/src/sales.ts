@@ -3,12 +3,16 @@ import type { ProtectedApi } from './SignInPanel';
 
 export type ActivityRights = {
   readProjects: boolean; editProjects: boolean; readOrderBasis: boolean;
+  manageOrderNumbers: boolean; confirmOrders: boolean; sendOrderConfirmations: boolean;
+  readProjectTime: boolean; readProjectCosts: boolean; maintainProjectValues: boolean; authorizeProjectValues: boolean;
+  manageContractors: boolean; closeProjects: boolean;
   readHistory: boolean; readOrders: boolean; editOrders: boolean; readMessages: boolean; editMessages: boolean;
   readTenantMessages: boolean; editTenantMessages: boolean;
   readNotes: boolean; editNotes: boolean; readPrices: boolean; editPrices: boolean; readPipeline: boolean;
   editPipeline: boolean; checkCredit: boolean; readFeedback: boolean; editFeedback: boolean; shareCase: boolean;
 };
 export type SalesProps = CrmControls & {
+  readonly file: (path: string) => Promise<Blob>; readonly addresses: boolean;
   readonly customer: Customer; readonly rights: ActivityRights; readonly source: ProtectedApi;
 };
 export type Page<T> = { items: T[]; next: string | null };

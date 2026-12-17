@@ -293,6 +293,16 @@ BEGIN
             RAISE EXCEPTION 'Existing order origin grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('projects.order_documents_grants_ok()') IS NOT NULL THEN
+        IF projects.order_documents_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing order document grants differ from the module contract';
+        END IF;
+    END IF;
+    IF to_regprocedure('projects.project_work_grants_ok()') IS NOT NULL THEN
+        IF projects.project_work_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing project planning grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('documents.runtime_grants_ok()') IS NOT NULL THEN
         IF documents.runtime_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing Documents grants differ from the module contract';
@@ -316,6 +326,11 @@ BEGIN
     IF to_regprocedure('portal.runtime_grants_ok()') IS NOT NULL THEN
         IF portal.runtime_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing CustomerPortal grants differ from the module contract';
+        END IF;
+    END IF;
+    IF to_regprocedure('portal.confirmation_grants_ok()') IS NOT NULL THEN
+        IF portal.confirmation_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing portal confirmation grants differ from the module contract';
         END IF;
     END IF;
     IF to_regprocedure('crm.property_grants_ok()') IS NOT NULL THEN

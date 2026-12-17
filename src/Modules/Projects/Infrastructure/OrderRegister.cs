@@ -7,32 +7,56 @@ using Npgsql;
 
 namespace CraftOS.Projects;
 
-public sealed partial class OrderRegister(ProjectsDbContext db, ICustomerLink customers,
-    IAcceptedOffers offers) : IOrderRegister
+public sealed partial class OrderRegister(ProjectsDbContext db, ICustomerLink customers, IAcceptedOffers offers,
+    ICustomerAccess access, ICustomers clients, IProjectSources sources, IConfirmationPrinter printer,
+    IPropertyReferenceReader properties, ICalculations calculations, TimeProvider clock) : IOrderRegister
 {
-    public Task<OrderEntry> Register(Guid tenantId, Guid customerId, RegisterOrder input, CancellationToken ct) =>
-        InScope(tenantId, customerId, true, async (scope, orders) =>
+    public async Task<OrderEntry> Register(Guid tenantId, Guid customerId, RegisterOrder input, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(input.Title) || input.Title.Length > 160 || input.Title.Any(char.IsControl))
+            throw new CustomerException(CustomerError.Invalid);
+        var title = input.Title.Trim();
+        var number = input.Number?.Trim().ToUpperInvariant();
+        var automatic = string.IsNullOrEmpty(number);
+        if (automatic ? input.RequestId is null || input.RequestId == Guid.Empty :
+            input.RequestId != null || !OrderNumbers.ValidNumber(number!)) throw new CustomerException(CustomerError.Invalid);
+        var enabled = automatic && await sources.CustomNumbers(tenantId, input.CompanyId, ct);
+        return await InScope(tenantId, customerId, true, async (scope, orders) =>
         {
-            if (!scope.Companies.Any(c => c.Id == input.CompanyId)) throw new CustomerException(CustomerError.Forbidden);
-            var number = input.Number?.Trim().ToUpperInvariant();
-            if (string.IsNullOrEmpty(number) || number.Length > 32 || !char.IsAsciiLetterOrDigit(number[0]) ||
-                number.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-' or '_')) ||
-                string.IsNullOrWhiteSpace(input.Title) || input.Title.Length > 160 || input.Title.Any(char.IsControl))
-                throw new CustomerException(CustomerError.Invalid);
-            var title = input.Title.Trim();
-            var existing = await orders.SingleOrDefaultAsync(o => o.CompanyId == input.CompanyId && o.Number == number, ct);
-            if (existing is not null)
+            RegisteredOrder row;
+            if (automatic)
             {
-                if (existing.ActorId != scope.ActorId || existing.Title != title) throw new CustomerException(CustomerError.Conflict);
-                return View(existing);
+                var prior = await db.Set<NumberAssignment>().AsNoTracking().SingleOrDefaultAsync(i =>
+                    i.TenantId == tenantId && i.CompanyId == input.CompanyId && i.ActorId == scope.ActorId &&
+                    i.RequestId == input.RequestId, ct);
+                if (prior != null)
+                {
+                    var existing = await orders.SingleOrDefaultAsync(o => o.Id == prior.OrderId, ct);
+                    if (existing == null || existing.Title != title) throw new CustomerException(CustomerError.Conflict);
+                    return View(existing);
+                }
+                (row, _) = await Allocate(scope, input.CompanyId, customerId, title, input.RequestId, enabled, ct);
             }
-            var row = new RegisteredOrder(tenantId, Guid.CreateVersion7(), customerId, input.CompanyId,
-                number, title, scope.ActorId, DateTime.UtcNow);
-            db.Add(row);
+            else
+            {
+                var existing = await orders.SingleOrDefaultAsync(o => o.CompanyId == input.CompanyId && o.Number == number, ct);
+                if (existing != null)
+                {
+                    if (existing.ActorId != scope.ActorId || existing.Title != title)
+                        throw new CustomerException(CustomerError.Conflict);
+                    return View(existing);
+                }
+                if (await CurrentSeries(tenantId, input.CompanyId, ct) != null)
+                    throw new CustomerException(CustomerError.Conflict);
+                row = new RegisteredOrder(tenantId, Guid.CreateVersion7(), customerId, input.CompanyId,
+                    number!, title, scope.ActorId, clock.GetUtcNow().UtcDateTime);
+                db.Add(row);
+            }
             await db.SaveChangesAsync(ct);
             await db.Entry(row).ReloadAsync(ct);
             return View(row);
         }, ct, allocation: input.CompanyId);
+    }
 
     private static OrderEntry View(RegisteredOrder o) =>
         new(o.Id, o.CustomerId, o.CompanyId, o.Number, o.Title, o.OccurredAt);
@@ -69,40 +93,54 @@ public sealed partial class OrderRegister(ProjectsDbContext db, ICustomerLink cu
                 throw new CustomerException(CustomerError.Forbidden);
             var projectAction = project ? (write ? "register" : "directory") : (write ? "edit" : "read");
             var companies = scope.Companies.Select(c => c.Id).ToArray();
-            if (allocation is Guid target && !companies.Contains(target))
-                throw new CustomerException(CustomerError.Forbidden);
-            var isolation = allocation.HasValue ? IsolationLevel.ReadCommitted : IsolationLevel.RepeatableRead;
-            await using var tx = await db.Database.BeginTransactionAsync(isolation, ct);
-            try
+            return await Transaction(scope, projectAction, () =>
             {
-                await db.Database.ExecuteSqlAsync($"""
-                    SELECT set_config('craftos.tenant_id', {tenantId.ToString()}, true),
-                           set_config('craftos.actor_id', {scope.ActorId.ToString()}, true),
-                           set_config('craftos.membership_id', {scope.MembershipId.ToString()}, true),
-                           set_config('craftos.companies', {string.Join(",", companies)}, true),
-                           set_config('craftos.projects', {projectAction}, true)
-                    """, ct);
-                if (allocation is Guid company)
-                {
-                    // Read committed gives the next query a fresh snapshot after another allocator commits.
-                    var series = tenantId.ToString("D") + "/" + company.ToString("D");
-                    await db.Database.ExecuteSqlAsync(
-                        $"SELECT pg_advisory_xact_lock(hashtext('craftos.projects.orders'), hashtext({series}))", ct);
-                }
-                var rows = db.Set<RegisteredOrder>().AsNoTracking()
-                    .Where(r => r.TenantId == tenantId && r.CustomerId == customerId &&
-                        companies.Contains(r.CompanyId));
-                var result = await action(scope, rows);
-                await tx.CommitAsync(ct);
-                return result;
-            }
-            catch (Exception e) when (e.GetBaseException() is PostgresException { SqlState: "23505" or "40001" or "40P01" })
-            {
-                throw new CustomerException(CustomerError.Conflict);
-            }
-            finally
-            {
-                db.ChangeTracker.Clear();
-            }
+                var rows = db.Set<RegisteredOrder>().AsNoTracking().Where(r => r.TenantId == tenantId &&
+                    r.CustomerId == customerId && companies.Contains(r.CompanyId));
+                return action(scope, rows);
+            }, ct, allocation);
         }, ct);
+
+    private async Task<T> Transaction<T>(CustomerScope scope, string mode, Func<Task<T>> action,
+        CancellationToken ct, Guid? allocation = null, string? projectChange = null)
+    {
+        var tenantId = scope.TenantId;
+        var companies = scope.Companies.Select(c => c.Id).ToArray();
+        var projectAction = mode is "configure" or "confirm" ? "edit" : mode;
+        if (allocation is Guid target && !companies.Contains(target))
+            throw new CustomerException(CustomerError.Forbidden);
+        var isolation = allocation.HasValue ? IsolationLevel.ReadCommitted : IsolationLevel.RepeatableRead;
+        await using var tx = await db.Database.BeginTransactionAsync(isolation, ct);
+        try
+        {
+            await db.Database.ExecuteSqlAsync($"""
+                SELECT set_config('craftos.tenant_id', {tenantId.ToString()}, true),
+                       set_config('craftos.actor_id', {scope.ActorId.ToString()}, true),
+                       set_config('craftos.membership_id', {scope.MembershipId.ToString()}, true),
+                       set_config('craftos.companies', {string.Join(",", companies)}, true),
+                       set_config('craftos.projects', {projectAction}, true),
+                       set_config('craftos.project_change', {projectChange ?? ""}, true),
+                       set_config('craftos.order_settings', {(mode == "configure" ? "allow" : "deny")}, true),
+                       set_config('craftos.order_issue', {(mode == "confirm" ? "allow" : "deny")}, true)
+                """, ct);
+            if (allocation is Guid company)
+            {
+                // Read committed gives the next query a fresh snapshot after another allocator commits.
+                var series = tenantId.ToString("D") + "/" + company.ToString("D");
+                await db.Database.ExecuteSqlAsync(
+                    $"SELECT pg_advisory_xact_lock(hashtext('craftos.projects.orders'), hashtext({series}))", ct);
+            }
+            var result = await action();
+            await tx.CommitAsync(ct);
+            return result;
+        }
+        catch (Exception e) when (e.GetBaseException() is PostgresException { SqlState: "23505" or "40001" or "40P01" })
+        {
+            throw new CustomerException(CustomerError.Conflict);
+        }
+        finally
+        {
+            db.ChangeTracker.Clear();
+        }
+    }
 }

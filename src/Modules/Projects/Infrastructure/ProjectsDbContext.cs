@@ -18,6 +18,8 @@ public sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> option
     {
         builder.HasDefaultSchema("projects");
         OrderOriginModel.Configure(builder);
+        OrderDocumentsModel.Configure(builder);
+        ProjectJournal.Configure(builder);
         builder.Entity<RegisteredProject>(table =>
         {
             table.ToTable("project", t =>

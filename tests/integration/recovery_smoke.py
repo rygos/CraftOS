@@ -100,14 +100,14 @@ def verify_recovery(source, app, sql, require, sites):
                                       'price_group', 'group_selection', 'customer_rate', 'opportunity',
                                       'customer_rating', 'credit_permission'))
                 and all(int(manifest['rows'][table].split('|')[0]) > 0
-                        for table in ('sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order', 'projects.order_origin', 'communication.customer_message',
-                                      'portal.case_grant', 'portal.case_rating',
+                        for table in ('sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'communication.customer_message',
+                                      'portal.case_grant', 'portal.case_rating', 'portal.order_confirmation',
                                       'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
                                       'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',
                                       'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
                                       'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
                                       'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
-                                      'projects.project', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice', 'documents.recognized_text',
+                                      'projects.project', 'projects.project_revision', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice', 'documents.recognized_text',
                                       'documents.form_edition', 'documents.form_field', 'documents.search_segment',
                                       'assets.equipment', 'assets.spare_position', 'assets.component_change')),
                 'Set contains object, necessary configuration, multiple tenants and populated CRM, catalog, media and asset tables')

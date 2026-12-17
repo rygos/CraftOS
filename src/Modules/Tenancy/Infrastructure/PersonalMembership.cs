@@ -5,6 +5,20 @@ namespace CraftOS.Tenancy;
 
 public sealed partial class TenantService : IPersonalMembership
 {
+    public Task<CompanyMember[]> MembersOfCompany(Guid tenantId, Guid companyId, CancellationToken ct) =>
+        InTransaction(async () =>
+        {
+            if (actor.TokenMembershipId != null) throw new TenantException(Reason.Forbidden);
+            await Load(tenantId, false, ct);
+            await OpenCompany(tenantId, companyId, ct);
+            return await (from member in db.Set<Membership>()
+                          join grant in db.Set<CompanyAccess>() on new { member.TenantId, member.UserId }
+                              equals new { grant.TenantId, grant.UserId }
+                          where member.TenantId == tenantId && grant.CompanyId == companyId
+                          orderby member.UserId
+                          select new CompanyMember(member.UserId, member.Id)).ToArrayAsync(ct);
+        }, ct);
+
     public Task<T> WithOwnMembership<T>(Guid tenantId, Func<OwnMembership, Task<T>> read, CancellationToken ct) =>
         InTransaction(async () =>
         {

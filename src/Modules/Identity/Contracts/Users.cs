@@ -28,5 +28,6 @@ public interface IUsers
 public interface IAccountRegistry
 {
     Task<bool> AcceptDevelopmentAccount(Guid actorId, Guid[] accountIds, CancellationToken ct);
+    Task<IReadOnlyDictionary<Guid, string>> ActiveNames(Guid actorId, Guid[] members, CancellationToken ct);
     Task<bool> IsEnabled(Guid actorId, Guid id, CancellationToken ct);
 }

@@ -9,10 +9,10 @@ export type Tenant = {
 };
 export type Access = {
   customers: boolean; pipeline: boolean; catalog: boolean; documents: boolean;
-  templates: boolean; costs: boolean; quotes: boolean;
+  templates: boolean; costs: boolean; quotes: boolean; projects: boolean; orders: boolean; costSources: boolean;
 };
 export type Choices = { items: { id: string; name: string }[]; next: string | null };
-export type Destination = 'dashboard' | 'customers' | 'quotes' | 'costs' | 'catalog' | 'documents'
+export type Destination = 'dashboard' | 'customers' | 'quotes' | 'projects' | 'costs' | 'catalog' | 'documents'
   | 'templates' | 'search' | 'transfer' | 'organization' | 'wizard' | 'tenants' | 'privacy'
   | 'security' | 'portal' | 'profile';
 export type Jump =
@@ -20,7 +20,7 @@ export type Jump =
   | { area: 'customers'; customerId?: string; kind?: CustomerKind };
 
 export const titles: Record<Destination, string> = {
-  dashboard: 'Übersicht', customers: 'Kundenstamm', costs: 'Kalkulation', quotes: 'Angebote',
+  dashboard: 'Übersicht', customers: 'Kundenstamm', costs: 'Kalkulation', quotes: 'Angebote', projects: 'Projekte und Aufträge',
   catalog: 'Artikelstamm', documents: 'Dokumentablage', templates: 'Dokumentvorlagen',
   search: 'Globale Suche', transfer: 'Datenaustausch', organization: 'Unternehmensstruktur',
   wizard: 'Einrichtungsassistent', tenants: 'Mandantenverwaltung', privacy: 'Meine Daten',

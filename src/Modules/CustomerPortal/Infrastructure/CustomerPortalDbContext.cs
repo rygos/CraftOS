@@ -5,6 +5,8 @@ namespace CraftOS.CustomerPortal;
 
 internal sealed record CaseGrant(Guid TenantId, Guid Id, Guid CustomerId, Guid CompanyId, Guid OrderId, Guid UserId,
     string Label, Guid ActorId, DateTime OccurredAt, Guid? RevokedBy, DateTime? RevokedAt);
+internal sealed record DeliveredConfirmation(Guid TenantId, Guid GrantId, Guid OrderId, Guid ActorId,
+    DateTime SentAt, DateTime IssuedAt, string Content, string Digest);
 internal sealed record CaseRating(Guid TenantId, Guid GrantId, int Score, string? Comment, DateTime SubmittedAt);
 
 public sealed class CustomerPortalDbContext(DbContextOptions<CustomerPortalDbContext> options) : DbContext(options)
@@ -41,6 +43,22 @@ public sealed class CustomerPortalDbContext(DbContextOptions<CustomerPortalDbCon
                 .HasFilter("revoked_at IS NULL").HasDatabaseName("ux_active_release");
             table.HasIndex(c => new { c.TenantId, c.UserId, c.Id }).HasDatabaseName("ix_own_cases");
             table.HasIndex(c => new { c.TenantId, c.CustomerId, c.OrderId }).HasDatabaseName("ix_released_order");
+        });
+        builder.Entity<DeliveredConfirmation>(row =>
+        {
+            row.ToTable("order_confirmation", checks => checks.HasCheckConstraint("ck_confirmation_digest",
+                "digest ~ '^[0-9A-F]{64}$' AND length(content) > 0 AND sent_at >= issued_at"));
+            row.HasKey(r => new { r.TenantId, r.GrantId }).HasName("pk_order_confirmation");
+            row.HasOne<CaseGrant>().WithOne().HasForeignKey<DeliveredConfirmation>(r => new { r.TenantId, r.GrantId })
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_confirmation_grant");
+            row.Property(r => r.TenantId).HasColumnName("tenant_id");
+            row.Property(r => r.GrantId).HasColumnName("grant_id");
+            row.Property(r => r.OrderId).HasColumnName("order_id");
+            row.Property(r => r.ActorId).HasColumnName("actor_id");
+            row.Property(r => r.SentAt).HasColumnName("sent_at");
+            row.Property(r => r.IssuedAt).HasColumnName("issued_at");
+            row.Property(r => r.Content).HasColumnName("content").HasMaxLength(1048576);
+            row.Property(r => r.Digest).HasColumnName("digest").HasMaxLength(64);
         });
         builder.Entity<CaseRating>(table =>
         {

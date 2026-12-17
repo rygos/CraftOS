@@ -3,7 +3,10 @@ namespace CraftOS.Tenancy.Contracts.V1;
 public sealed record OwnCompanyGrant(Guid CompanyId, string CompanyName, string LegalForm, string Seat);
 public sealed record OwnMembership(Guid TenantId, string TenantName, Guid MembershipId, bool Creator, OwnCompanyGrant[] Grants);
 
+public sealed record CompanyMember(Guid UserId, Guid MembershipId);
+
 public interface IPersonalMembership
 {
+    Task<CompanyMember[]> MembersOfCompany(Guid tenantId, Guid companyId, CancellationToken ct);
     Task<T> WithOwnMembership<T>(Guid tenantId, Func<OwnMembership, Task<T>> read, CancellationToken ct);
 }

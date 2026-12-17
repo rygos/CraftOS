@@ -5,6 +5,16 @@ namespace CraftOS.CRM;
 
 public sealed partial class CustomerService : ICustomerHistory
 {
+    public Task<T> WithDirectory<T>(Guid tenantId,
+        Func<CustomerScope, Func<Guid[], Task<CustomerSummary[]>>, Task<T>> action, CancellationToken ct) =>
+        InScope(tenantId, scope => action(scope, ids =>
+        {
+            if (ids.Length > 25) throw CustomerRules.Invalid();
+            return Customers(tenantId).AsNoTracking().Where(c => ids.Contains(c.Id))
+                .Select(c => new CustomerSummary(c.Id, c.Number, c.Kind, c.Name, c.Revision, c.Archived))
+                .ToArrayAsync(ct);
+        }), ct);
+
     public Task<T> WithCustomer<T>(Guid tenantId, Guid customerId, bool requireActive,
         Func<CustomerScope, Task<T>> action, CancellationToken ct) =>
         InScope(tenantId, async scope =>
