@@ -1,4 +1,5 @@
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { LogoField } from './LogoField';
 import { Panel } from './design';
 import { values } from './catalog';
 import { colors, fieldAccess, starter, type Details, type FieldOption, type Forms } from './templates';
@@ -36,9 +37,12 @@ export function FieldEditor({ current, save, busy, cancel }: Editor & { current?
 }
 
 export function FormEditor({ current, page, save, busy, cancel }: Editor & { current?: Details; page: Forms }) {
+  const [logo, setLogo] = useState(current?.logo ?? null);
+  const [reading, setReading] = useState(false);
   function post(event: FormEvent<HTMLFormElement>) {
     const get = values(event);
-    save({ id: current?.id, edition: current?.edition ?? 0, name: get('name'), letterheadId: get('letterheadId'),
+    if (reading) return;
+    save({ logo, id: current?.id, edition: current?.edition ?? 0, name: get('name'), letterheadId: get('letterheadId'),
       brand: get('brand'), color: get('color'), body: get('body') });
   }
   return <Panel titleId="template-edit" title={current ? 'Vorlage überarbeiten' : 'Vorlage erstellen'}>
@@ -54,6 +58,7 @@ export function FormEditor({ current, page, save, busy, cancel }: Editor & { cur
           {page.headers.map(header => <option key={header.id} value={header.id}>{header.lines.replaceAll('\n', ' · ')}</option>)}
         </select></label>
       </div>
+      <LogoField logo={logo} update={setLogo} loading={reading || busy} working={setReading} />
       <label className="sales-wide">Brieftext mit Platzhaltern<textarea rows={10} name="body" required maxLength={6000}
         defaultValue={current?.body ?? starter} /></label>
       <div>
@@ -65,7 +70,7 @@ export function FormEditor({ current, page, save, busy, cancel }: Editor & { cur
         </li>)}</ul>
       </div>
       <p>Nach der Veröffentlichung können Berechtigte die aktuelle Fassung sofort verwenden. Verwenden Sie nur freigegebene Inhalte.</p>
-      <Controls busy={busy} cancel={cancel} action="Vorlage veröffentlichen" />
+      <Controls busy={busy || reading} cancel={cancel} action="Vorlage veröffentlichen" />
     </form>
   </Panel>;
 }

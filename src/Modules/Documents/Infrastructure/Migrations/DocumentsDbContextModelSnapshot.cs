@@ -285,6 +285,11 @@ namespace CraftOS.Documents.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("letterhead_id");
 
+                    b.Property<string>("Logo")
+                        .HasMaxLength(92160)
+                        .HasColumnType("character varying(92160)")
+                        .HasColumnName("logo");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -303,6 +308,8 @@ namespace CraftOS.Documents.Migrations
                             t.HasCheckConstraint("ck_form_edition_body", "length(btrim(body)) > 0");
 
                             t.HasCheckConstraint("ck_form_edition_color", "color IN ('teal','blue','brick','graphite')");
+
+                            t.HasCheckConstraint("ck_form_edition_logo", "logo IS NULL OR length(logo) = 92160");
 
                             t.HasCheckConstraint("ck_form_edition_name", "length(btrim(name)) > 0 AND length(btrim(brand)) > 0");
 

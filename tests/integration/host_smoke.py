@@ -238,6 +238,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         '/api/v1/tenants/{tenantId}/transfers/preview' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/sales/calculations' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/sales/estimates' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/sales/quotes' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/sales/quotes/{id}/pdf' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/transfers/commit' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/transfers/export' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/documents/companies/{companyId}/templates/{id}/pdf' in spec['paths'] and
@@ -354,10 +356,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 catalog_history = sql('SELECT "MigrationId" FROM catalog.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
-                for module, expected in (('sales', ['CalculationLedger']), ('projects', ['CustomerOrders', 'ProjectDirectory']),
+                for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory']),
                                          ('communication', ['CustomerMessages']),
                                          ('portal', ['ReleasedCases']),
-                                         ('documents', ['VariantMedia', 'DocumentStorage', 'DocumentVersions', 'DocumentTemplates', 'DocumentSearch']),
+                                         ('documents', ['VariantMedia', 'DocumentStorage', 'DocumentVersions', 'DocumentTemplates', 'DocumentSearch', 'TemplateLogo']),
                                          ('assets', ['EquipmentComponents'])):
                     names = sql(f'SELECT "MigrationId" FROM {module}.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                     require([m.split('_', 1)[1] for m in names] == expected, module + ' tracks its own schema')
@@ -425,6 +427,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_transfers(base, accounts, sql, require)
                 from calculations_smoke import verify_calculations
                 verify_calculations(base, accounts, sql, require)
+                from quotes_smoke import verify_quotes
+                verify_quotes(base, accounts, sql, require)
                 from templates_smoke import verify_templates
                 verify_templates(base, accounts, sql, require)
                 from documents_smoke import verify_documents
@@ -458,6 +462,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'UPDATE sales.cost_policy SET wage = wage',
                                   'DELETE FROM sales.estimate',
                                   'UPDATE sales.calculation SET detail = detail',
+                                  'UPDATE sales.quote_revision SET title = title',
+                                  'DELETE FROM sales.quote_revision',
                                   'DELETE FROM communication.customer_message',
                                   'UPDATE portal.case_rating SET score = score',
                                   'UPDATE catalog.product SET number = number',
@@ -560,7 +566,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         require(rejected.returncode == 1, f'Bootstrap rejects excess rights on crm.{table}')
                     finally:
                         sql(f'REVOKE {privilege} ON crm.{table} FROM craftos_host_runtime')
-                for table in ('sales.cost_policy', 'sales.calculation', 'sales.estimate', 'projects.customer_order', 'communication.customer_message',
+                for table in ('sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'projects.customer_order', 'communication.customer_message',
                               'portal.case_grant', 'portal.case_rating',
                               'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
                               'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',

@@ -21,6 +21,7 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.HasDefaultSchema("sales");
+        QuoteModel.Configure(builder);
         builder.Entity<CostPolicy>(m =>
         {
             m.ToTable("cost_policy", table =>

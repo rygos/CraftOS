@@ -213,6 +213,92 @@ namespace CraftOS.Sales.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Sales.Infrastructure.QuoteRecord", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("Digest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("digest");
+
+                    b.Property<DateOnly>("Issued")
+                        .HasColumnType("date")
+                        .HasColumnName("issued");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("title");
+
+                    b.Property<DateOnly>("ValidUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_until");
+
+                    b.HasKey("TenantId", "CompanyId", "Id", "Revision")
+                        .HasName("pk_quote_revision");
+
+                    b.HasIndex("TenantId", "CompanyId", "ActorId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_quote_request");
+
+                    b.ToTable("quote_revision", "sales", t =>
+                        {
+                            t.HasCheckConstraint("ck_quote_content", "length(content) BETWEEN 2 AND 2097152");
+
+                            t.HasCheckConstraint("ck_quote_dates", "valid_until >= issued");
+
+                            t.HasCheckConstraint("ck_quote_digest", "digest ~ '^[0-9A-F]{64}$'");
+
+                            t.HasCheckConstraint("ck_quote_revision", "revision >= 1");
+
+                            t.HasCheckConstraint("ck_quote_title", "length(btrim(title)) > 0 AND currency ~ '^[A-Z]{3}$'");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Sales.Infrastructure.Calculation", b =>
                 {
                     b.HasOne("CraftOS.Sales.Infrastructure.CostPolicy", null)

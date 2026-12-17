@@ -1,8 +1,10 @@
 # Briefe mit eigenen Vorlagen erstellen
 
-[Mandantenverwaltung](MANDANTEN.md) · [Dokumentablage](DOKUMENTE.md) · [Technische Grenzen](../api/TEMPLATES-V1.md)
+[Mandantenverwaltung](MANDANTEN.md) · [Dokumentablage](DOKUMENTE.md) · [Technische Grenzen](../api/TEMPLATES-V1.md) · [Mehrsprachige Angebote](ANGEBOTE.md)
 
 ## Vorlage vorbereiten
+
+Eine Vorlage kann neben der Wortmarke ein Firmenlogo enthalten. Dazu eine PNG-Datei mit höchstens 2 MiB und maximal 4096 Pixeln je Seite auswählen. Die Vorschau zeigt die auf 240 × 96 Pixel eingepasste Grafik mit weißem Hintergrund. Beim Veröffentlichen bleiben die älteren Fassungen erhalten.
 
 1. Als Mandantenleitung in der **Unternehmensstruktur** die Gesellschaft öffnen. In der **Unternehmenskonfiguration** das lizenzierte Modul über **Nummernkreise und Rechenbelege aktivieren** einschalten. Den gewünschten Briefkopf hinzufügen. Alle darin stehenden Angaben sind in jedem damit gedruckten Brief sichtbar.
 2. Zur Mandantenverwaltung zurückkehren, **Dokumentvorlagen** öffnen und die Gesellschaft wählen. Unter **Vorlagenfeld anlegen** beispielsweise das Kürzel `SERVICE`, die Bezeichnung „Service“ und den Wert „Durchwahl 58“ speichern. Die Vorauswahl sperrt den Wert. „Freigegeben“ erlaubt ihn in Vorlagen. „Nur mit zusätzlichem Feldrecht“ beschränkt die Verwendung auf entsprechend Berechtigte.

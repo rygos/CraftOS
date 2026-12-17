@@ -71,7 +71,7 @@ public sealed class FormService(DocumentsDbContext db, ITenantGate gate, IFormSo
         var variables = rules.Variables(item.Body);
         var permitted = variables.All(key => key is "empfaenger" or "datum" or "betreff" or "text" || data.ContainsKey(key));
         return new(item.Id, item.Edition, item.Name, item.LetterheadId, item.Brand, item.Color, item.Body,
-            variables.Contains("text"), permitted);
+            variables.Contains("text"), permitted, item.Logo);
     }
 
     public async Task<FormPage> List(Guid tenantId, Guid companyId, Guid? after, CancellationToken ct)
@@ -158,6 +158,8 @@ public sealed class FormService(DocumentsDbContext db, ITenantGate gate, IFormSo
         var name = Clean(input.Name, 100);
         var brand = Clean(input.Brand, 48);
         var body = Clean(input.Body, 6000, 100);
+        if (input.Logo is { } pixels && (pixels.Length != 92160 ||
+            pixels.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('+' or '/')))) throw Invalid();
         var company = await Source(tenantId, companyId, "forms.publish", input.LetterheadId, ct);
         if (!company.Headers.Any(h => h.Id == input.LetterheadId)) throw Missing();
         return await Scope(tenantId, companyId, "forms.publish", async actor =>
@@ -165,7 +167,7 @@ public sealed class FormService(DocumentsDbContext db, ITenantGate gate, IFormSo
             if (input.Id is Guid id && (await Current(tenantId, companyId, id, ct)).Edition != input.Edition)
                 throw Conflict();
             var item = new FormEdition(tenantId, companyId, input.Id ?? Guid.CreateVersion7(), checked(input.Edition + 1),
-                name, input.LetterheadId, brand, input.Color, body, actor.UserId, time.GetUtcNow().UtcDateTime);
+                name, input.LetterheadId, brand, input.Color, body, input.Logo, actor.UserId, time.GetUtcNow().UtcDateTime);
             var detail = Details(item, Available(company, await Options(actor, companyId, ct)));
             if (!detail.Available) throw Invalid();
             db.Add(item);
@@ -174,7 +176,8 @@ public sealed class FormService(DocumentsDbContext db, ITenantGate gate, IFormSo
         }, ct);
     }
 
-    private async Task<PrintedPage> Compose(Guid tenantId, Guid companyId, Guid id, PrintForm input, CancellationToken ct)
+    private async Task<PrintedPage> Compose(Guid tenantId, Guid companyId, Guid id, PrintForm input,
+        CancellationToken ct, bool forQuote = false, bool english = false)
     {
         var selected = await Scope(tenantId, companyId, "forms.print", _ => Current(tenantId, companyId, id, ct), ct);
         var company = await companies.Company(tenantId, companyId, selected.LetterheadId, ct);
@@ -184,21 +187,40 @@ public sealed class FormService(DocumentsDbContext db, ITenantGate gate, IFormSo
         {
             var item = await Current(tenantId, companyId, id, ct);
             if (item.Edition != selected.Edition) throw Conflict();
-            var data = Available(company, await Options(actor, companyId, ct));
+            var fields = await Options(actor, companyId, ct);
+            var data = Available(company, forQuote ? fields.Where(f => f.Access == "released").ToArray() : fields);
             var detail = Details(item, data);
             if (!detail.Available) throw Missing();
             if (item.Edition != input.Edition) throw Conflict();
             if (input.Date.Year < 1900) throw Invalid();
-            data["datum"] = input.Date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+            data["datum"] = input.Date.ToString(english ? "dd MMM yyyy" : "dd.MM.yyyy", CultureInfo.InvariantCulture);
             data["empfaenger"] = Clean(input.Recipient, 420, 6);
             data["betreff"] = Clean(input.Subject, 140);
             if (detail.NeedsMessage) data["text"] = Clean(input.Message, 6000, 120);
             else if (!string.IsNullOrEmpty(input.Message)) throw Invalid();
             var content = rules.Resolve(item.Body, data);
             return new PrintedPage(company.Name, header.Lines, item.Brand, item.Color,
-                data["empfaenger"], data["betreff"], input.Date, content);
+                data["empfaenger"], data["betreff"], input.Date, content, item.Logo);
         }, ct);
     }
+
+    public async Task CheckQuoteEdition(Guid tenantId, Guid companyId, Guid id, long edition, CancellationToken ct)
+    {
+        var company = await Source(tenantId, companyId, "forms.view", null, ct);
+        if (!company.Enabled) throw Forbidden();
+        await Scope(tenantId, companyId, "forms.view", async actor =>
+        {
+            var item = await Editions(tenantId, companyId).SingleOrDefaultAsync(e =>
+                e.Id == id && e.Edition == edition, ct) ?? throw Missing();
+            var fields = (await Options(actor, companyId, ct)).Where(f => f.Access == "released").ToArray();
+            if (!Details(item, Available(company, fields)).Available) throw Missing();
+            return true;
+        }, ct);
+    }
+
+    public Task<PrintedPage> PrepareQuote(Guid tenantId, Guid companyId, Guid id, PrintForm input,
+        bool english, CancellationToken ct) =>
+        Compose(tenantId, companyId, id, input, ct, forQuote: true, english: english);
 
     public async Task<DocumentContent> Print(Guid tenantId, Guid companyId, Guid id, PrintForm input, CancellationToken ct)
     {

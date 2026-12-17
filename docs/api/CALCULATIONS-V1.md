@@ -1,6 +1,6 @@
 # Kalkulation V1
 
-[Verträge](../../src/Modules/Sales/Contracts/Calculations.cs) · [Engine](../../src/Modules/Sales/Application/CostEngine.cs) · [Rechenregel](../../src/Modules/Sales/Application/CostMath.cs) · [Prüfung](../testing/P03-01-ACCEPTANCE.md)
+[Verträge](../../src/Modules/Sales/Contracts/Calculations.cs) · [Engine](../../src/Modules/Sales/Application/CostEngine.cs) · [Rechenregel](../../src/Modules/Sales/Application/CostMath.cs) · [Prüfung](../testing/P03-01-ACCEPTANCE.md) · [Angebote](QUOTES-V1.md)
 
 ## Operationen
 

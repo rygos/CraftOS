@@ -194,8 +194,25 @@
         }
       ]
     },
-    "REQ-M02-L381": {
+    "REQ-M02-L380": {
       "status": "TESTING",
+      "implementations": [
+        "src/Modules/Sales/Application/QuoteComposer.cs",
+        "src/Host/Web/QuotePrinter.cs",
+        "src/Host/Web/Logo.cs",
+        "apps/web/src/LogoField.tsx",
+        "apps/web/src/QuoteEditor.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-02-ACCEPTANCE.md",
+          "result": "Firmenlayout",
+          "limits": "Firmenvorlage mit optionalem RGB-Logo, festem Briefkopf und Textfeldern. PDF als Entwurf."
+        }
+      ]
+    },
+    "REQ-M02-L381": {
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Sales/Application/CostMath.cs",
         "src/Modules/Sales/Application/CostEngine.cs",
@@ -211,7 +228,7 @@
       ]
     },
     "REQ-M02-L382": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Sales/Application/CostMath.cs",
         "src/Modules/Sales/Application/CostEngine.cs",
@@ -226,7 +243,7 @@
       ]
     },
     "REQ-M02-L383": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Sales/Application/CostMath.cs",
         "src/Modules/Sales/Infrastructure/CalculationService.cs",
@@ -242,7 +259,7 @@
       ]
     },
     "REQ-M02-L384": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Sales/Application/CostMath.cs",
         "apps/web/src/CostForm.tsx"
@@ -255,8 +272,72 @@
         }
       ]
     },
-    "REQ-M02-L394": {
+    "REQ-M02-L385": {
       "status": "TESTING",
+      "implementations": [
+        "src/Modules/Sales/Application/QuoteRules.cs",
+        "src/Modules/Sales/Infrastructure/QuoteService.cs",
+        "apps/web/src/QuoteItems.tsx",
+        "apps/web/src/QuoteDetail.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-02-ACCEPTANCE.md",
+          "result": "Positionsauswahl",
+          "limits": "Serverseitige Auswahl und Nettoentwurf. Die Vorschau ist keine Annahme."
+        }
+      ]
+    },
+    "REQ-M02-L386": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Sales/Application/QuoteRules.cs",
+        "apps/web/src/QuoteEditor.tsx",
+        "apps/web/src/QuoteDetail.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-02-ACCEPTANCE.md",
+          "result": "Ausstattungsvarianten",
+          "limits": "Bis acht Varianten und 120 Positionen. Eigene Summen und enthaltene Paketanteile."
+        }
+      ]
+    },
+    "REQ-M02-L387": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Sales/Application/QuoteComposer.cs",
+        "src/Modules/Sales/Infrastructure/QuoteService.cs",
+        "src/Modules/Documents/Infrastructure/FormService.cs",
+        "apps/web/src/QuoteItems.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-02-ACCEPTANCE.md",
+          "result": "Bausteine übernehmen",
+          "limits": "Stücklisten und Voranschläge als gespeicherte Stände. Bei Feldsperre ist der Zugriff eingeschränkt."
+        }
+      ]
+    },
+    "REQ-M02-L392": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Sales/Application/QuoteComposer.cs",
+        "src/Modules/Sales/Application/QuoteRules.cs",
+        "src/Host/Web/QuotePrinter.cs",
+        "src/Api/QuoteEndpoints.cs",
+        "apps/web/src/QuoteEditor.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-02-ACCEPTANCE.md",
+          "result": "Zweisprachige Ausgabe",
+          "limits": "Deutsch und Englisch über eigene Vorlagen. Übersetzungen werden manuell erfasst."
+        }
+      ]
+    },
+    "REQ-M02-L394": {
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Sales/Application/CostEngine.cs",
         "src/Modules/Sales/Infrastructure/CalculationService.cs",
