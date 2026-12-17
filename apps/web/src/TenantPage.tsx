@@ -140,7 +140,7 @@ export function TenantPage() {
         return;
       } else if (customers && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte die Angaben prüfen.') : reason === 409
-          ? 'Die Kundennummer ist belegt oder der Stand hat sich geändert. Prüfen Sie die Nummer oder laden Sie das Profil erneut.'
+          ? 'Die Kundennummer oder Bezeichnung ist belegt, ein Zeitraum überschneidet sich oder der Stand hat sich geändert. Prüfen Sie die Eingabe und aktualisieren Sie das Profil.'
           : 'Anfrage fehlgeschlagen. Prüfen Sie die Verbindung und den gespeicherten Stand.');
         return;
       } else if (wizard && (reason === 400 || reason === 409 || reason === 503)) {
@@ -257,6 +257,7 @@ export function TenantPage() {
       <header className="craft-intro"><h1>Kundenstamm</h1><p>{tenant.name}</p></header>
       <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
       <CustomersPanel key={tenant.id} first={customers} run={perform} busy={busy}
+        preview={(path, method, data) => api('/' + tenant.id + path, method, data)}
         clear={() => { setError(''); setNotice(''); }}
         api={(path, method, data) => api('/' + tenant.id + '/crm' + path, method, data)} />
     </main>

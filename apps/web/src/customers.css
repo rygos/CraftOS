@@ -27,6 +27,12 @@
 .crm-party dt { color: var(--craft-muted); font-size: .875rem; }
 .crm-party dd { border-inline-start: 3px solid var(--craft-border); padding-inline-start: var(--craft-space-3); }
 .org-unit .crm-selected { color: var(--craft-brand); font-weight: 700; }
+.property-tree .property-tree { margin-inline-start: var(--craft-space-3); padding-inline-start: var(--craft-space-3); border-inline-start: 2px solid var(--craft-border); }
+.property-tree .org-actions { max-inline-size: 100%; }
+.property-tree button { overflow-wrap: anywhere; max-inline-size: 100%; }
+@media (max-width: 40rem) {
+  .property-tree .property-tree { margin-inline-start: var(--craft-space-1); padding-inline-start: var(--craft-space-2); }
+}
 @media (max-width: 40rem) {
   .crm-result { grid-template-columns: minmax(0, 1fr); gap: var(--craft-space-1); }
   .crm-lookup label { flex-basis: 100%; }

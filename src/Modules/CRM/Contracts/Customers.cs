@@ -9,7 +9,7 @@ public sealed class CustomerException(CustomerError error) : Exception
 }
 
 public sealed record CustomerRights(bool EditCustomers, bool ReadContacts, bool EditContacts,
-    bool ReadAddresses, bool EditAddresses);
+    bool ReadAddresses, bool EditAddresses, PropertyRights Properties);
 public sealed record CustomerScope(Guid TenantId, Guid ActorId, Guid MembershipId, CustomerRights Rights);
 public interface ICustomerAccess
 {

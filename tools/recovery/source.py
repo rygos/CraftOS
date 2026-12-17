@@ -56,6 +56,7 @@ def tables(db):
     check({'tenancy.tenant', 'tenancy.company_document', 'identity.account', 'identity.privacy_receipt',
            'crm.customer', 'crm.contact', 'crm.customer_contact', 'crm.change_log',
            'crm.address', 'crm.selected_address', 'crm.customer_party',
+           'crm.property', 'crm.structure_node', 'crm.property_assignment',
            'craftos_host.capability'} <= set(result)
           and all(re.fullmatch(r'(?:craftos_host|identity|tenancy|crm)\.[a-z_][a-z0-9_]*', name) for name in result),
           'Unerwartetes oder unvollständiges Datenbankschema.')

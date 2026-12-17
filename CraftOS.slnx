@@ -21,12 +21,18 @@
     <Project Path="src/Modules/CRM/Contracts/CraftOS.CRM.Contracts.csproj" />
     <Project Path="src/Modules/CRM/Infrastructure/CraftOS.CRM.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/FieldService/">
+    <Project Path="src/Modules/FieldService/Application/CraftOS.FieldService.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Identity/">
     <Project Path="src/Modules/Identity/Contracts/CraftOS.Identity.Contracts.csproj" />
     <Project Path="src/Modules/Identity/Infrastructure/CraftOS.Identity.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Licensing/">
     <Project Path="src/Modules/Licensing/Domain/CraftOS.Licensing.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Sales/">
+    <Project Path="src/Modules/Sales/Application/CraftOS.Sales.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Tenancy/">
     <Project Path="src/Modules/Tenancy/Contracts/CraftOS.Tenancy.Contracts.csproj" />

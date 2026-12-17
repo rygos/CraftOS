@@ -23,6 +23,8 @@ IDENTITY_CONTRACTS = "src/Modules/Identity/Contracts/CraftOS.Identity.Contracts.
 IDENTITY = "src/Modules/Identity/Infrastructure/CraftOS.Identity.csproj"
 CRM_CONTRACTS = "src/Modules/CRM/Contracts/CraftOS.CRM.Contracts.csproj"
 CRM = "src/Modules/CRM/Infrastructure/CraftOS.CRM.csproj"
+SALES = "src/Modules/Sales/Application/CraftOS.Sales.csproj"
+FIELD_SERVICE = "src/Modules/FieldService/Application/CraftOS.FieldService.csproj"
 AUTOMATION = "src/Modules/Automation/Domain/CraftOS.Automation.csproj"
 LICENSING = "src/Modules/Licensing/Domain/CraftOS.Licensing.csproj"
 
@@ -30,11 +32,19 @@ LICENSING = "src/Modules/Licensing/Domain/CraftOS.Licensing.csproj"
 class ProjectGraphTests(unittest.TestCase):
     def setUp(self):
         self.graph = {API: {CONTRACTS, IDENTITY_CONTRACTS, CRM_CONTRACTS}, PERSISTENCE: set(),
-                      WEB: {API, PERSISTENCE, TENANCY, CONTRACTS, IDENTITY, IDENTITY_CONTRACTS, AUTOMATION, LICENSING, CRM, CRM_CONTRACTS},
+                      WEB: {API, PERSISTENCE, TENANCY, CONTRACTS, IDENTITY, IDENTITY_CONTRACTS, AUTOMATION, LICENSING, CRM, CRM_CONTRACTS, SALES, FIELD_SERVICE},
                       CRM: {CRM_CONTRACTS}, CRM_CONTRACTS: set(),
+                      SALES: {CRM_CONTRACTS}, FIELD_SERVICE: {CRM_CONTRACTS},
                       AUTOMATION: set(), LICENSING: set(),
                       MIGRATOR: {PERSISTENCE, TENANCY, IDENTITY, CRM}, TENANCY: {CONTRACTS}, CONTRACTS: set(),
                       IDENTITY: {IDENTITY_CONTRACTS}, IDENTITY_CONTRACTS: set()}
+
+    def test_property_consumers_require_public_crm_contracts(self):
+        for consumer in (SALES, FIELD_SERVICE):
+            self.graph[consumer].add(CRM)
+            with self.assertRaisesRegex(BoundaryError, r"forbidden ProjectReference.*CRM"):
+                verify_project_graph(self.graph)
+            self.graph[consumer].remove(CRM)
 
     def test_crm_cannot_directly_read_other_modules(self):
         self.graph[CRM].add(TENANCY)
@@ -87,6 +97,8 @@ class AssemblyMetadataTests(unittest.TestCase):
         self.reports = {
             API: self.report("CraftOS.Api", ["System.Runtime", "CraftOS.Tenancy.Contracts", "CraftOS.Identity.Contracts", "CraftOS.CRM.Contracts"]),
             CRM_CONTRACTS: self.report("CraftOS.CRM.Contracts"),
+            SALES: self.report("CraftOS.Sales", ["CraftOS.CRM.Contracts"]),
+            FIELD_SERVICE: self.report("CraftOS.FieldService", ["CraftOS.CRM.Contracts"]),
             CRM: self.report("CraftOS.CRM", ["CraftOS.CRM.Contracts", "Microsoft.EntityFrameworkCore"],
                              ["DbContext", "Migration", "ModelSnapshot"]),
             CONTRACTS: self.report("CraftOS.Tenancy.Contracts"),
@@ -102,7 +114,7 @@ class AssemblyMetadataTests(unittest.TestCase):
                                              "CraftOS.Automation", "CraftOS.Licensing",
                                              "CraftOS.Tenancy.Contracts", "CraftOS.Tenancy",
                                              "CraftOS.Identity.Contracts", "CraftOS.Identity",
-                                             "CraftOS.CRM.Contracts", "CraftOS.CRM"]),
+                                             "CraftOS.CRM.Contracts", "CraftOS.CRM", "CraftOS.Sales", "CraftOS.FieldService"]),
             MIGRATOR: self.report("CraftOS.Host.Migrator", ["CraftOS.Host.Persistence", "CraftOS.Tenancy", "CraftOS.Identity", "CraftOS.CRM"],
                                   operations=["MigrateAsync"]),
         }

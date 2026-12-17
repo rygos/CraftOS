@@ -20,7 +20,11 @@ export const actions = [
   { id: 'crm.contacts.read', title: 'Kontakte lesen' },
   { id: 'crm.contacts.edit', title: 'Kontakte bearbeiten' },
   { id: 'crm.addresses.read', title: 'Adressen und Geschäftsrollen lesen' },
-  { id: 'crm.addresses.edit', title: 'Adressen und Geschäftsrollen bearbeiten' }
+  { id: 'crm.addresses.edit', title: 'Adressen und Geschäftsrollen bearbeiten' },
+  { id: 'crm.properties.read', title: 'Immobilien lesen' },
+  { id: 'crm.properties.edit', title: 'Immobilien bearbeiten' },
+  { id: 'crm.relations.read', title: 'Objektbeziehungen lesen' },
+  { id: 'crm.relations.edit', title: 'Objektbeziehungen bearbeiten' }
 ];
 function describe(values: string[]) {
   return actions.filter(a => values.includes(a.id)).map(a => a.title).join(', ') || 'Keine zusätzlichen Rechte';
