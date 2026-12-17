@@ -205,7 +205,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require(all(addresses + path in spec['paths'] for path in ('', '/{addressId}', '/selection')),
                         'OpenAPI includes typed addresses and commercial parties')
                 require(crm + 'customers/{customerId}/activity' in spec['paths'] and
-                        '/api/v1/portal/{tenantId}/cases/{grantId}/rating' in spec['paths'],
+                        '/api/v1/portal/{tenantId}/cases/{grantId}/rating' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/catalog/products/search' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/assets/equipment/{equipmentId}/positions/{positionId}/assign' in spec['paths'],
                         'Activity history and released-case feedback have separate OpenAPI operations')
                 require(crm + 'customers/{customerId}/properties' in spec['paths'] and all(
                     crm + 'properties/{propertyId}' + route in spec['paths'] for route in (
@@ -315,7 +317,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require([entry.split('_', 1)[1] for entry in crm_history] == ['CustomerDirectory', 'CustomerAddresses', 'PropertyDirectory', 'CustomerActivity'],
                         'CRM records its own migration history')
                 for module, name in (('projects', 'CustomerOrders'), ('communication', 'CustomerMessages'),
-                                     ('portal', 'ReleasedCases')):
+                                     ('portal', 'ReleasedCases'), ('catalog', 'ProductDirectory'),
+                                     ('documents', 'VariantMedia'), ('assets', 'EquipmentComponents')):
                     names = sql(f'SELECT "MigrationId" FROM {module}.__ef_migrations_history').stdout.splitlines()
                     require([m.split('_', 1)[1] for m in names] == [name], module + ' tracks its own schema')
                 sql('ALTER TABLE crm.contact NO FORCE ROW LEVEL SECURITY')
@@ -370,6 +373,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_properties(base, accounts, sql, require)
                 from activities_smoke import verify_activities
                 login_values += verify_activities(base, accounts, sql, require)
+                from catalog_smoke import verify_catalog
+                verify_catalog(base, accounts, sql, require)
                 if recovery:
                     from recovery_smoke import verify_recovery
                     verify_recovery(checkout, artifacts / 'Web', sql, require, sites)
@@ -395,6 +400,12 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'UPDATE projects.customer_order SET title = title',
                                   'DELETE FROM communication.customer_message',
                                   'UPDATE portal.case_rating SET score = score',
+                                  'UPDATE catalog.product SET number = number',
+                                  'DELETE FROM catalog.substitute',
+                                  'SELECT * FROM catalog.change_log',
+                                  'UPDATE documents.article_file SET content = content',
+                                  'UPDATE assets.equipment SET name = name',
+                                  'DELETE FROM assets.component_change',
                                   'DELETE FROM crm.conversation_note',
                                   'SELECT * FROM portal.__ef_migrations_history',
                                   'SET ROLE craftos_communication_owner',
@@ -467,7 +478,11 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                     finally:
                         sql(f'REVOKE {privilege} ON crm.{table} FROM craftos_host_runtime')
                 for table in ('projects.customer_order', 'communication.customer_message',
-                              'portal.case_grant', 'portal.case_rating'):
+                              'portal.case_grant', 'portal.case_rating',
+                              'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
+                              'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',
+                              'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
+                              'assets.equipment', 'assets.spare_position', 'assets.component_change'):
                     sql(f'GRANT DELETE ON {table} TO craftos_host_runtime')
                     try:
                         require(get(base + '/health/ready')[0] == 503, f'Readiness rejects excess rights on {table}')

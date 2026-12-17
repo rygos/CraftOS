@@ -10,6 +10,8 @@ Die erste produktübergreifende [CRM-Referenzabfrage](../api/PROPERTIES-V1.md#ge
 
 Die [Kundenhistorie](../api/ACTIVITIES-V1.md) wird im Host über versionierte Abfragen aus CRM, Projects und Communication zusammengestellt. Das Kundenportal liest vor jeder Freigabe die Auftragsreferenz aus Projects und prüft den Kunden über CRM. Alle drei Fachmodule führen eigene Schemata. Die Auswertung im CRM-Client nutzt das Portal-Lesemodell. Keine direkte Abhängigkeit des CRM von den Quellen.
 
+Der [Artikelstamm](../api/CATALOG-V1.md) gehört Catalog. Documents führt die Mediendateien und AssetManagement die Einbaupositionen. Die Version der Vertragsobjekte liegt jeweils im Namensraum Contracts.V1. Der Host verbindet diese über die Katalog-ID. AssetManagement liest die Immobilienreferenz aus dem CRM-Vertrag. Der gemeinsame Kontext in BuildingBlocks enthält ausschließlich geprüfte Akteure, Rechteprüfung, Fehler und Transaktionsrahmen. Jede Transaktion bleibt einem Modul zugeordnet.
+
 | Entwurf (nicht implementiert) | Consumer → Provider | Schlüssel und lesbares Ergebnis | Invariante |
 | --- | --- | --- | --- |
 | `Sales.GetAcceptedRevision.v1` | Projects → Sales | `quotationId` plus exakte `revisionId`; unveränderliche fachliche Angebotsgrundlage inkl. Währung, Preis-/Mengen-/Steuer-Snapshots und Annahmenevidenz im erlaubten Umfang | Nur angenommene, zum Event und Scope passende Revision; keine Auflösung auf „neueste Revision“. |

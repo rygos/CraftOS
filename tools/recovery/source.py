@@ -12,7 +12,7 @@ from xml.etree import ElementTree
 from .vault import LIMIT, check, digest, encode, pack, private_directory, read_file
 
 PODMAN = ['podman', '--remote=false']
-SCHEMAS = ('craftos_host', 'tenancy', 'identity', 'crm', 'projects', 'communication', 'portal')
+SCHEMAS = ('craftos_host', 'tenancy', 'identity', 'crm', 'projects', 'communication', 'portal', 'catalog', 'documents', 'assets')
 
 
 def command(args, *, data=None, env=None, timeout=90):
@@ -51,7 +51,7 @@ def sql(db, text):
 def tables(db):
     result = sql(db, """
         SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-        WHERE n.nspname IN ('craftos_host','tenancy','identity','crm','projects','communication','portal') AND c.relkind='r' ORDER BY 1;
+        WHERE n.nspname IN ('craftos_host','tenancy','identity','crm','projects','communication','portal','catalog','documents','assets') AND c.relkind='r' ORDER BY 1;
     """).splitlines()
     check({'tenancy.tenant', 'tenancy.company_document', 'identity.account', 'identity.privacy_receipt',
            'crm.customer', 'crm.contact', 'crm.customer_contact', 'crm.change_log',
@@ -60,8 +60,12 @@ def tables(db):
            'crm.conversation_note', 'crm.price_group', 'crm.group_selection', 'crm.customer_rate',
            'crm.opportunity', 'crm.customer_rating', 'crm.credit_permission', 'projects.customer_order',
            'communication.customer_message', 'portal.case_grant', 'portal.case_rating',
+           'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
+           'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',
+           'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
+           'assets.equipment', 'assets.spare_position', 'assets.component_change',
            'craftos_host.capability'} <= set(result)
-          and all(re.fullmatch(r'(?:craftos_host|identity|tenancy|crm|projects|communication|portal)\.[a-z_][a-z0-9_]*', name) for name in result),
+          and all(re.fullmatch(r'(?:craftos_host|identity|tenancy|crm|projects|communication|portal|catalog|documents|assets)\.[a-z_][a-z0-9_]*', name) for name in result),
           'Unerwartetes oder unvollständiges Datenbankschema.')
     return result
 

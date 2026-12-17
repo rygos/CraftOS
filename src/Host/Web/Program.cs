@@ -3,8 +3,15 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using CraftOS.Api;
+using CraftOS.Context;
 using CraftOS.CRM;
 using CraftOS.CRM.Contracts.V1;
+using CraftOS.Catalog;
+using CraftOS.Catalog.Contracts.V1;
+using CraftOS.Documents;
+using CraftOS.Documents.Contracts.V1;
+using CraftOS.AssetManagement;
+using CraftOS.AssetManagement.Contracts.V1;
 using CraftOS.Projects;
 using CraftOS.Projects.Contracts.V1;
 using CraftOS.Communication;
@@ -72,6 +79,13 @@ builder.Services.AddDbContext<TenancyDbContext>((services, options) =>
     TenancyDbContext.Configure(options, services.GetRequiredService<NpgsqlConnection>()));
 builder.Services.AddDbContext<IdentityDbContext>(options => IdentityDbContext.Configure(options, identityConnection));
 builder.Services.AddDbContext<CrmDbContext>(options => CrmDbContext.Configure(options, crmConnection));
+builder.Services.AddDbContext<CatalogDbContext>(options => CatalogDbContext.Configure(options, sourceConnection));
+builder.Services.AddScoped<IProductCatalog, CatalogService>();
+builder.Services.AddScoped<ICatalogAssignments, CatalogAssignments>();
+builder.Services.AddDbContext<DocumentsDbContext>(options => DocumentsDbContext.Configure(options, sourceConnection));
+builder.Services.AddScoped<IVariantMedia, MediaService>();
+builder.Services.AddDbContext<AssetManagementDbContext>(options => AssetManagementDbContext.Configure(options, sourceConnection));
+builder.Services.AddScoped<IAssetComponents, AssetService>();
 builder.Services.AddDbContext<ProjectsDbContext>(options => ProjectsDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IOrderRegister, OrderRegister>();
 builder.Services.AddDbContext<CommunicationDbContext>(options => CommunicationDbContext.Configure(options, sourceConnection));
@@ -79,6 +93,7 @@ builder.Services.AddScoped<IMessageStore, MessageStore>();
 builder.Services.AddDbContext<CustomerPortalDbContext>(options => CustomerPortalDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<ICustomerCases, CaseService>();
 builder.Services.AddScoped<ICustomerAccess, CustomerAccess>();
+builder.Services.AddScoped<ITenantGate, TenantGate>();
 builder.Services.AddScoped<ICustomerLink, CustomerService>();
 builder.Services.AddScoped<ICustomerHistory, CustomerService>();
 builder.Services.AddScoped<IActivityFeed, ActivityFeedReader>();
@@ -185,6 +200,7 @@ app.MapCompanySettings();
 app.MapSetupWizard();
 app.MapCustomers();
 app.MapActivities();
+app.MapCatalog();
 app.MapProperties();
 app.MapPrivacy();
 await app.RunAsync();
@@ -208,12 +224,18 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'tenancy', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'identity', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'crm', 'CREATE')
+                    AND NOT pg_catalog.has_schema_privilege(current_user, 'catalog', 'CREATE')
+                    AND NOT pg_catalog.has_schema_privilege(current_user, 'documents', 'CREATE')
+                    AND NOT pg_catalog.has_schema_privilege(current_user, 'assets', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'projects', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'communication', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'portal', 'CREATE')
                     AND tenancy.runtime_grants_ok()
                     AND identity.runtime_grants_ok()
                     AND crm.runtime_grants_ok()
+                    AND catalog.runtime_grants_ok()
+                    AND documents.runtime_grants_ok()
+                    AND assets.runtime_grants_ok()
                     AND projects.runtime_grants_ok()
                     AND communication.runtime_grants_ok()
                     AND portal.runtime_grants_ok()
@@ -235,12 +257,18 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND NOT pg_catalog.has_table_privilege(current_user, 'tenancy.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'identity.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'crm.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                    AND NOT pg_catalog.has_table_privilege(current_user, 'catalog.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                    AND NOT pg_catalog.has_table_privilege(current_user, 'documents.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                    AND NOT pg_catalog.has_table_privilege(current_user, 'assets.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'projects.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'communication.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'portal.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'tenancy.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'identity.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'crm.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
+                    AND NOT pg_catalog.has_any_column_privilege(current_user, 'catalog.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
+                    AND NOT pg_catalog.has_any_column_privilege(current_user, 'documents.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
+                    AND NOT pg_catalog.has_any_column_privilege(current_user, 'assets.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'projects.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'communication.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'portal.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')

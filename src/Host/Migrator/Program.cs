@@ -1,4 +1,7 @@
 using CraftOS.CRM;
+using CraftOS.Catalog;
+using CraftOS.Documents;
+using CraftOS.AssetManagement;
 using CraftOS.Projects;
 using CraftOS.Communication;
 using CraftOS.CustomerPortal;
@@ -22,6 +25,9 @@ try
             AND NOT rolcreaterole AND NOT rolcreatedb AND NOT rolreplication
             AND pg_catalog.pg_has_role(current_user, 'craftos_identity_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_crm_owner', 'SET')
+            AND pg_catalog.pg_has_role(current_user, 'craftos_catalog_owner', 'SET')
+            AND pg_catalog.pg_has_role(current_user, 'craftos_documents_owner', 'SET')
+            AND pg_catalog.pg_has_role(current_user, 'craftos_assets_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_projects_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_communication_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_portal_owner', 'SET')
@@ -61,6 +67,24 @@ try
     await using var crm = new CrmDbContext(crmOptions.Options);
     var crmPending = await crm.Database.GetPendingMigrationsAsync();
     await crm.Database.MigrateAsync();
+    await database.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_catalog_owner;");
+    var catalogOptions = new DbContextOptionsBuilder<CatalogDbContext>();
+    CatalogDbContext.Configure(catalogOptions, database.Database.GetDbConnection());
+    await using var catalog = new CatalogDbContext(catalogOptions.Options);
+    var catalogPending = await catalog.Database.GetPendingMigrationsAsync();
+    await catalog.Database.MigrateAsync();
+    await database.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_documents_owner;");
+    var documentsOptions = new DbContextOptionsBuilder<DocumentsDbContext>();
+    DocumentsDbContext.Configure(documentsOptions, database.Database.GetDbConnection());
+    await using var documents = new DocumentsDbContext(documentsOptions.Options);
+    var documentsPending = await documents.Database.GetPendingMigrationsAsync();
+    await documents.Database.MigrateAsync();
+    await database.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_assets_owner;");
+    var assetsOptions = new DbContextOptionsBuilder<AssetManagementDbContext>();
+    AssetManagementDbContext.Configure(assetsOptions, database.Database.GetDbConnection());
+    await using var assets = new AssetManagementDbContext(assetsOptions.Options);
+    var assetsPending = await assets.Database.GetPendingMigrationsAsync();
+    await assets.Database.MigrateAsync();
     await database.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_projects_owner;");
     var projectsOptions = new DbContextOptionsBuilder<ProjectsDbContext>();
     ProjectsDbContext.Configure(projectsOptions, database.Database.GetDbConnection());
@@ -80,6 +104,7 @@ try
     var portalPending = await portal.Database.GetPendingMigrationsAsync();
     await portal.Database.MigrateAsync();
     var applied = pending.Concat(modulePending).Concat(identityPending).Concat(crmPending)
+        .Concat(catalogPending).Concat(documentsPending).Concat(assetsPending)
         .Concat(projectsPending).Concat(communicationPending).Concat(portalPending).ToArray();
     Console.WriteLine(applied.Length == 0 ? "CraftOS Migrator: schema current." : $"CraftOS Migrator: applied {string.Join(", ", applied)}.");
     return 0;

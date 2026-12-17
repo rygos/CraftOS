@@ -31,6 +31,13 @@ public static class PermissionNames
     public const string ReadFeedback = "crm.feedback.read";
     public const string EditFeedback = "crm.feedback.edit";
     public const string ShareCase = "portal.cases.share";
+    public const string ReadCatalog = "catalog.products.read";
+    public const string EditCatalog = "catalog.products.edit";
+    public const string ApproveSubstitute = "catalog.substitutes.approve";
+    public const string ReadCatalogMedia = "documents.catalog.read";
+    public const string EditCatalogMedia = "documents.catalog.edit";
+    public const string ReadAssets = "assets.components.read";
+    public const string EditAssets = "assets.components.edit";
 
     public static bool Known(string? value) => value is RenameTenant or EditGroups
         or ReadCustomers or EditCustomers or ReadContacts or EditContacts or ReadAddresses or EditAddresses
@@ -39,7 +46,9 @@ public static class PermissionNames
         or ReadTenantMessages or EditTenantMessages
         or ReadNotes or EditNotes or ReadPrices or EditPrices
         or ReadPipeline or EditPipeline or CheckCredit
-        or ReadFeedback or EditFeedback or ShareCase;
+        or ReadFeedback or EditFeedback or ShareCase
+        or ReadCatalog or EditCatalog or ApproveSubstitute
+        or ReadCatalogMedia or EditCatalogMedia or ReadAssets or EditAssets;
 }
 
 public sealed record RoleView(Guid Id, string Name, string[] Permissions);

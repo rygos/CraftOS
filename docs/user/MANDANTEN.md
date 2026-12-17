@@ -4,6 +4,8 @@ Die [lokale Web-App](../operations/LOCAL-WEB.md) erlaubt die Arbeit mit syntheti
 
 Über „Mein Profil“ gelangen Sie zu den [persönlichen Einstellungen](BENUTZER.md). Verwenden Sie für die Aufnahme eines Mitglieds die ID eines aktiven Benutzerkontos.
 
+Im ausgewählten Mandanten führt **Artikelstamm** zu [Artikeln, Varianten und Ersatzteilen](ARTIKEL.md).
+
 ## Ersten Betrieb einrichten
 
 1. Auf der Statusseite „Zur Mandantenverwaltung“ öffnen. „Bereit“ zeigt den technischen Zustand, keine Anmeldung.

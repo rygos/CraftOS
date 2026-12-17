@@ -32,6 +32,12 @@
 }
 .crm-result { grid-template-columns: minmax(0, 9rem) minmax(0, 1fr) minmax(0, 10rem); align-items: center; }
 .crm-number { font-variant-numeric: tabular-nums; color: var(--craft-brand); font-weight: 700; }
+.org-actions button.craft-action[aria-current=true] {
+  border-color: var(--craft-brand);
+  box-shadow: inset 0 -3px var(--craft-brand);
+}
+.article-image { display: grid; justify-items: start; gap: var(--craft-space-2); min-inline-size: 0; }
+.article-image img { max-inline-size: 100%; max-block-size: 26rem; object-fit: contain; }
 .crm-party { display: grid; gap: var(--craft-space-1); min-inline-size: 0; }
 .crm-party dt { color: var(--craft-muted); font-size: .875rem; }
 .crm-party dd { border-inline-start: 3px solid var(--craft-border); padding-inline-start: var(--craft-space-3); }

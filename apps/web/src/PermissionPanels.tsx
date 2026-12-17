@@ -41,7 +41,14 @@ export const actions = [
   { id: 'crm.credit.check', title: 'Freigegebene Bonitätsprüfung auslösen' },
   { id: 'crm.feedback.read', title: 'Kundenfeedback lesen' },
   { id: 'crm.feedback.edit', title: 'Kundenfeedback erfassen' },
-  { id: 'portal.cases.share', title: 'Vorgänge im Portal freigeben' }
+  { id: 'portal.cases.share', title: 'Vorgänge im Portal freigeben' },
+  { id: 'catalog.products.read', title: 'Artikel lesen' },
+  { id: 'catalog.products.edit', title: 'Artikel verwalten' },
+  { id: 'catalog.substitutes.approve', title: 'Ersatz und Alternativen freigeben' },
+  { id: 'documents.catalog.read', title: 'Artikelmedien lesen' },
+  { id: 'documents.catalog.edit', title: 'Artikelmedien verwalten' },
+  { id: 'assets.components.read', title: 'Anlagen und Komponenten lesen' },
+  { id: 'assets.components.edit', title: 'Anlagen und Ersatzteile zuordnen' }
 ];
 function describe(values: string[]) {
   return actions.filter(a => values.includes(a.id)).map(a => a.title).join(', ') || 'Keine zusätzlichen Rechte';

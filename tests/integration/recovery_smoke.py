@@ -89,8 +89,12 @@ def verify_recovery(source, app, sql, require, sites):
                                       'customer_rating', 'credit_permission'))
                 and all(int(manifest['rows'][table].split('|')[0]) > 0
                         for table in ('projects.customer_order', 'communication.customer_message',
-                                      'portal.case_grant', 'portal.case_rating')),
-                'Set contains object, necessary configuration, multiple tenants and populated CRM tables')
+                                      'portal.case_grant', 'portal.case_rating',
+                                      'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
+                                      'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',
+                                      'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
+                                      'assets.equipment', 'assets.spare_position', 'assets.component_change')),
+                'Set contains object, necessary configuration, multiple tenants and populated CRM, catalog, media and asset tables')
         write_file(path, raw[:-1] + bytes([raw[-1] ^ 1]), replace=True)
         operation('drill', success=False)
         write_file(path, raw, replace=True)

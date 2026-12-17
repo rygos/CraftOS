@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using CraftOS.Api;
+using CraftOS.Context;
 using CraftOS.CRM.Contracts.V1;
 using CraftOS.Identity.Contracts.V1;
 using CraftOS.Tenancy.Contracts.V1;
@@ -165,6 +166,18 @@ internal static class LocalTenantAccess
                     AccountError.Unauthorized => 401,
                     AccountError.Invalid => 400, AccountError.NotFound => 404, AccountError.Conflict => 409,
                     _ => 403
+                };
+            }
+            catch (ModuleException e) when (!context.Response.HasStarted)
+            {
+                if (e.Failure == Failure.Forbidden)
+                {
+                    await Denied(context, actor, Refusal.Authorization);
+                    return;
+                }
+                context.Response.StatusCode = e.Failure switch
+                {
+                    Failure.Invalid => 400, Failure.NotFound => 404, Failure.Conflict => 409, _ => 403
                 };
             }
             catch (CustomerException e) when (!context.Response.HasStarted)

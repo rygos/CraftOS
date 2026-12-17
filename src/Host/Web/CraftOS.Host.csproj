@@ -4,10 +4,14 @@
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
     <ProjectReference Include="../../Api/CraftOS.Api.csproj" />
+    <ProjectReference Include="../../BuildingBlocks/Contracts/CraftOS.Context.csproj" />
     <ProjectReference Include="../../Modules/Automation/Domain/CraftOS.Automation.csproj" />
     <ProjectReference Include="../../Modules/Licensing/Domain/CraftOS.Licensing.csproj" />
     <ProjectReference Include="../../Modules/Identity/Contracts/CraftOS.Identity.Contracts.csproj" />
     <ProjectReference Include="../../Modules/CRM/Contracts/CraftOS.CRM.Contracts.csproj" />
+    <ProjectReference Include="../../Modules/Catalog/Contracts/CraftOS.Catalog.Contracts.csproj" />
+    <ProjectReference Include="../../Modules/Documents/Contracts/CraftOS.Documents.Contracts.csproj" />
+    <ProjectReference Include="../../Modules/AssetManagement/Contracts/CraftOS.AssetManagement.Contracts.csproj" />
     <ProjectReference Include="../../Modules/Projects/Contracts/CraftOS.Projects.Contracts.csproj" />
     <ProjectReference Include="../../Modules/Communication/Contracts/CraftOS.Communication.Contracts.csproj" />
     <ProjectReference Include="../../Modules/CustomerPortal/Contracts/CraftOS.CustomerPortal.Contracts.csproj" />
@@ -16,6 +20,9 @@
     <ProjectReference Include="../../Modules/Tenancy/Contracts/CraftOS.Tenancy.Contracts.csproj" />
     <ProjectReference Include="../../Modules/Identity/Infrastructure/CraftOS.Identity.csproj" />
     <ProjectReference Include="../../Modules/CRM/Infrastructure/CraftOS.CRM.csproj" />
+    <ProjectReference Include="../../Modules/Catalog/Infrastructure/CraftOS.Catalog.csproj" />
+    <ProjectReference Include="../../Modules/Documents/Infrastructure/CraftOS.Documents.csproj" />
+    <ProjectReference Include="../../Modules/AssetManagement/Infrastructure/CraftOS.AssetManagement.csproj" />
     <ProjectReference Include="../../Modules/Projects/Infrastructure/CraftOS.Projects.csproj" />
     <ProjectReference Include="../../Modules/Communication/Infrastructure/CraftOS.Communication.csproj" />
     <ProjectReference Include="../../Modules/CustomerPortal/Infrastructure/CraftOS.CustomerPortal.csproj" />
