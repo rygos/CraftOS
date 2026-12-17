@@ -60,7 +60,10 @@ jobs:
           sudo apt-get update
           printf '%s\n' 'slapd slapd/no_configuration boolean true' | sudo debconf-set-selections
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            podman postgresql-client uidmap slirp4netns passt fuse-overlayfs slapd python3-lxml python3-cryptography
+            podman postgresql-client uidmap slirp4netns passt fuse-overlayfs acl slapd python3-lxml python3-cryptography
+          # Ubuntu's slapd profile permits private databases and lock files under /var/lib/ldap.
+          sudo setfacl -m "u:$(id -u):--x" /var/lib/ldap
+          sudo install -d -m 0700 -o "$(id -u)" -g "$(id -g)" /var/lib/ldap/craftos-tests
           podman info --format '{{.Host.Security.Rootless}}' | grep -Fx true
           python3.12 -m venv "$RUNNER_TEMP/compose-venv"
           "$RUNNER_TEMP/compose-venv/bin/python" -m pip --isolated --disable-pip-version-check install \
@@ -113,6 +116,8 @@ jobs:
           printf '%s\n' '{"auths":{}}' > "$registry/config.json"
           printf 'REGISTRY_AUTH_FILE=%s/config.json\nDOCKER_CONFIG=%s\n' "$registry" "$registry" >> "$GITHUB_ENV"
       - run: /usr/bin/python3 tests/integration/host_smoke.py --browser --providers
+        env:
+          CRAFTOS_TEST_PROVIDER_DIR: /var/lib/ldap/craftos-tests
       - name: Collect browser test results
         if: ${{ !cancelled() }}
         run: |

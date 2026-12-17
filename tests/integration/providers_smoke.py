@@ -3,6 +3,7 @@ import contextlib
 from http.client import HTTPConnection
 from http.cookies import SimpleCookie
 import json
+import os
 from pathlib import Path
 import signal
 import subprocess
@@ -92,7 +93,8 @@ def verify_providers(host, web_env, sql, require, browser, free_ports, browser_p
     origin = f'http://localhost:{web}'
     ids = sql("SELECT id FROM identity.account WHERE handle IN ('faktor.test','betrieb.test') ORDER BY handle DESC").stdout.splitlines()
     require(len(ids) == 2, 'Configured test providers target existing platform accounts')
-    with tempfile.TemporaryDirectory(prefix='craftos-idp-') as name, contextlib.ExitStack() as cleanup:
+    directory_root = os.getenv('CRAFTOS_TEST_PROVIDER_DIR')
+    with tempfile.TemporaryDirectory(prefix='craftos-idp-', dir=directory_root) as name, contextlib.ExitStack() as cleanup:
         root = Path(name)
         keys = ProviderKeys(root, front)
         directories, password = cleanup.enter_context(directory(root, keys, ldap, ids, browser_process))

@@ -67,7 +67,8 @@ access to * by self read by * none
                          interrupt=signal.SIGTERM, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as process:
         for _ in range(50):
             if process.poll() is not None:
-                raise RuntimeError('Test directory stopped')
+                raise RuntimeError(f'Test directory stopped (exit {process.returncode}). '
+                                   'Check the slapd profile and CRAFTOS_TEST_PROVIDER_DIR for private database access.')
             try:
                 with socket.create_connection(('127.0.0.1', port), timeout=1) as channel:
                     with secure.wrap_socket(channel, server_hostname='127.0.0.1'):
