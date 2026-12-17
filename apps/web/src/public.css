@@ -1,0 +1,86 @@
+.wordmark, .public-bar, .toolbar, .local-access h2 { display: flex; align-items: center; }
+.wordmark { gap: .5rem; font-size: 1.3125rem; font-weight: 780; letter-spacing: -.05em; }
+.wordmark svg { flex: none; width: 2rem; height: 2rem; }
+.public-bar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding: .75rem clamp(.75rem, 3.5vw, 4rem);
+  background: var(--craft-surface);
+  border-bottom: 1px solid var(--craft-border);
+}
+.toolbar { gap: .375rem; }
+.public-bar .toolbar { min-width: 0; flex-wrap: wrap; }
+.public-bar, .public-main { overflow-wrap: anywhere; }
+.public-main {
+  width: min(100% - 2 * var(--craft-edge), 66rem);
+  margin: clamp(2rem, 7vh, 7rem) auto 2rem;
+  align-items: start;
+}
+.access-page.tenancy {
+  display: grid;
+  grid-template-columns: minmax(0, .96fr) minmax(0, 1fr);
+  grid-template-areas: 'intro form' 'local form';
+  align-items: stretch;
+  gap: 1rem clamp(1.25rem, 6vw, 5rem);
+}
+.access-hello { grid-area: intro; display: grid; align-content: start; padding-top: 1rem; }
+.access-hello h1 { font-size: clamp(1.625rem, 2.4vw, 2.125rem); }
+.access-hello p, .local-access p { color: var(--craft-muted); margin-top: .5rem; }
+.workshop { max-height: 16.25rem; width: 100%; margin-top: 1.5rem; color: var(--craft-brand); }
+.access-form { grid-area: form; min-width: 0; align-self: center; }
+.access-form .craft-panel {
+  padding: clamp(1.25rem, 3vw, 2.25rem);
+  gap: 1.25rem;
+  box-shadow: var(--craft-shadow), 0 12px 48px light-dark(rgb(20 33 37 / 4%), transparent);
+}
+.access-form h2 { font-size: 1.375rem; letter-spacing: -.035em; }
+.access-form .org-fields { grid-template-columns: minmax(0, 1fr); gap: .875rem; }
+.access-form .org-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; }
+.access-form .org-actions :first-child { grid-column: 1 / -1; }
+.access-form .org-actions .primary { margin-block: .25rem .375rem; }
+.access-form .org-actions .craft-link { display: inline-flex; align-items: center; justify-content: center; font-size: .875rem; }
+.local-access {
+  grid-area: local;
+  border-top: 1px solid var(--craft-border);
+  padding-top: 1.25rem;
+  align-self: end;
+}
+.local-access h2 { gap: .5rem; }
+.local-access h2 svg { color: var(--craft-brand); }
+.local-access form { margin-top: .875rem; }
+.local-access p { font-size: .875rem; }
+.local-access label { flex-basis: 12rem; }
+.input-icon { display: grid; align-items: center; position: relative; }
+.input-icon svg { position: absolute; left: .75rem; color: var(--craft-muted); pointer-events: none; }
+.input-icon input { padding-inline-start: 2.25rem; }
+.access-form .feedback:not(:empty) { margin-bottom: 1rem; }
+.system-page {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  max-width: 52rem;
+}
+.system-page .craft-intro { align-self: end; }
+.system-page .craft-intro svg { color: var(--craft-brand); margin-bottom: 1.25rem; }
+.system-page .craft-panel { grid-area: 1 / 2 / span 2; }
+.system-page a.primary { justify-self: start; }
+@media (max-width: 50rem) {
+  .access-page.tenancy, .system-page { grid-template-columns: minmax(0, 1fr); max-width: 32rem; margin-top: 1.5rem; }
+  .access-page.tenancy { grid-template-areas: 'intro' 'form' 'local'; gap: 1.25rem; }
+  .access-hello { padding-top: 0; }
+  .workshop { display: none; }
+  .system-page .craft-panel { grid-area: auto; }
+}
+@media (max-width: 30rem) {
+  .public-bar { gap: .25rem; padding: .5rem .75rem; }
+  .public-bar .toolbar { gap: .125rem; }
+  .public-bar .tool-link { padding-inline: .25rem; }
+  .public-bar .tool-link svg { display: none; }
+  .access-form .craft-panel { padding: 1rem; }
+  .access-form .org-actions .craft-action { padding-inline: .5rem; }
+  .local-access .craft-action { flex: 1 1 auto; }
+}
+@media (max-width: 22rem) {
+  .access-form .org-actions { grid-template-columns: minmax(0, 1fr); }
+}

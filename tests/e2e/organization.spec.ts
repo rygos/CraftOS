@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { expect, test, type Page } from '@playwright/test';
 import axeCore from 'axe-core';
 import { readFileSync } from 'node:fs';
@@ -20,7 +21,7 @@ test('manages independent companies and branches after migration', async ({ page
   await connect(page, 'a');
   await field('Neuer Mandantenname').fill('Montageverbund');
   await button('Mandant anlegen').click();
-  await button('Unternehmensstruktur').click();
+  await navigate(page, 'Unternehmensstruktur');
   await button('Neue Gruppe').click();
   await field('Gruppenname').fill('Montage Nord');
   await button('Gruppe speichern').click();
@@ -65,7 +66,7 @@ test('manages independent companies and branches after migration', async ({ page
   await field('Kürzel').fill('W2');
   await button('Niederlassung speichern').click();
   await expect(page.getByText('Werkstatt', { exact: true })).toBeVisible();
-  await button('Abmelden').click();
+  await navigate(page, 'Abmelden');
   await expect(page.getByText('Zentrale Bremen', { exact: true })).toHaveCount(0);
 });
 
@@ -75,7 +76,7 @@ test('shows teams with their department and branch after migration', async ({ pa
   await connect(page, 'a');
   await field('Neuer Mandantenname').fill('Innenausbau');
   await button('Mandant anlegen').click();
-  await button('Unternehmensstruktur').click();
+  await navigate(page, 'Unternehmensstruktur');
   await button('Neue Gesellschaft').click();
   await field('Firmenname').fill('Holz KG');
   await field('Rechtsform').fill('KG');
@@ -127,7 +128,7 @@ test('company access can be granted and revoked independently of tenant membersh
     await page.getByLabel('Konto-ID des neuen Mitglieds').fill(await reader.getByTestId('account-id').innerText());
     await button(page, 'Mitglied hinzufügen').click();
     await expect(page.getByRole('status')).toHaveText('Mitglied hinzugefügt.');
-    await button(page, 'Unternehmensstruktur').click();
+    await navigate(page, 'Unternehmensstruktur');
     await button(page, 'Neue Gesellschaft').click();
     await page.getByLabel('Firmenname').fill('Partner KG');
     await page.getByLabel('Rechtsform').fill('KG');
@@ -135,7 +136,7 @@ test('company access can be granted and revoked independently of tenant membersh
     await button(page, 'Gesellschaft speichern').click();
     await button(reader, 'Aktualisieren').click();
     await reader.getByLabel('Aktiver Mandant').selectOption({ value: id });
-    await button(reader, 'Unternehmensstruktur').click();
+    await navigate(reader, 'Unternehmensstruktur');
     await expect(reader.getByText('Keine Gesellschaft freigegeben.')).toBeVisible();
     const grants = page.getByText('Lesefreigaben für diese Gesellschaft');
     await grants.click();
@@ -168,7 +169,7 @@ test('filters company fields in a second profile, search and a downloaded export
     await page.getByLabel('Konto-ID des neuen Mitglieds').fill(await reader.getByTestId('account-id').innerText());
     await button(page, 'Mitglied hinzufügen').click();
     await expect(page.getByRole('status')).toHaveText('Mitglied hinzugefügt.');
-    await button(page, 'Unternehmensstruktur').click();
+    await navigate(page, 'Unternehmensstruktur');
     await button(page, 'Neue Gesellschaft').click();
     await page.getByLabel('Firmenname').fill('Südbetrieb');
     await page.getByLabel('Rechtsform').fill('Testform');
@@ -181,7 +182,7 @@ test('filters company fields in a second profile, search and a downloaded export
     await expect(page.getByRole('status')).toHaveText('Feldrechte gespeichert.');
     await button(reader, 'Aktualisieren').click();
     await reader.getByLabel('Aktiver Mandant').selectOption(id);
-    await button(reader, 'Unternehmensstruktur').click();
+    await navigate(reader, 'Unternehmensstruktur');
 
     const search = reader.getByRole('region', { name: 'Gesellschaften suchen' });
     await search.getByLabel('Suchbegriff').fill('Testform');

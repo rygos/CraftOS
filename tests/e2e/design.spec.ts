@@ -96,3 +96,33 @@ for (const state of ['loading', 'ready', 'degraded', 'unreachable'] as const) {
     }
   });
 }
+
+test('keeps the signed-out appearance on reload and across both public pages', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto('/mandanten');
+  const mode = page.getByRole('switch', { name: 'Dunkelmodus' });
+  await expect(mode).not.toBeChecked();
+  await mode.press('Space');
+  await expect(mode).toBeChecked();
+  await page.reload();
+  await expect(mode).toBeChecked();
+  await page.addStyleTag({ content: 'html { font-size: 200% }' });
+  await expect(page.getByLabel('Lokaler Zugang')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.getByRole('link', { name: 'Systemstatus' }).click();
+  await expect(mode).toBeChecked();
+  await mode.click();
+  await expect(mode).not.toBeChecked();
+});
+
+test('allows theme changes when browser storage is unavailable', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', { get() { throw new Error('Storage disabled'); } });
+  });
+  await page.goto('/mandanten');
+  const mode = page.getByRole('switch', { name: 'Dunkelmodus' });
+  await mode.click();
+  await expect(mode).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Verbinden' })).toBeVisible();
+});

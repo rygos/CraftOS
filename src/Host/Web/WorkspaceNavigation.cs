@@ -1,0 +1,23 @@
+using CraftOS.Api;
+using CraftOS.Context;
+using static CraftOS.Identity.Contracts.V1.PermissionNames;
+
+namespace CraftOS.Host;
+
+internal sealed class WorkspaceNavigation(ITenantGate gate) : IWorkspaceNavigation
+{
+    public Task<WorkspaceAccess> Read(Guid tenantId, CancellationToken ct) =>
+        gate.WithActor(tenantId, actor =>
+        {
+            var customers = actor.Can(ReadCustomers);
+            var templates = actor.Can(ReadTemplates);
+            return Task.FromResult(new WorkspaceAccess(
+                Customers: customers,
+                Pipeline: customers && actor.Can(ReadPipeline),
+                Catalog: actor.Can(ReadCatalog),
+                Documents: customers && actor.Can(ReadDocuments),
+                Templates: templates,
+                Costs: actor.Can(ReadEstimates) || (actor.Can(ReadCosts) && actor.Can(ReadPurchasePrices)),
+                Quotes: customers && templates && actor.Can(ReadAddresses) && actor.Can(ReadQuotes)));
+        }, ct);
+}

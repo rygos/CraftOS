@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { expect, test, type Page } from '@playwright/test';
 import axeCore from 'axe-core';
 import { readFileSync } from 'node:fs';
@@ -20,7 +21,7 @@ async function connect(page: Page) {
 async function article(page: Page) {
   const click = (name: string) => button(page, name).click();
   const fill = (name: string, value: string) => field(page, name).fill(value);
-  await click('Artikelstamm');
+  await navigate(page, 'Artikelstamm');
   await click('Artikel anlegen');
   await click('Hersteller anlegen');
   await fill('Herstellerkürzel', 'FE');
@@ -105,7 +106,7 @@ test('scans a serialized spare into the selected customer equipment after migrat
   const click = (name: string) => button(page, name).click();
   const fill = (name: string, value: string) => field(page, name).fill(value);
   await connect(page);
-  await click('Kundenstamm');
+  await navigate(page, 'Kundenstamm');
   await click('Kunde anlegen');
   await fill('Kundennummer', 'K7');
   await fill('Kundenname', 'Technik');
@@ -116,7 +117,7 @@ test('scans a serialized spare into the selected customer equipment after migrat
   await fill('Objektname', 'Halle');
   await click('Immobilie speichern');
   await expect(page.getByRole('heading', { name: 'Halle', exact: true })).toBeVisible();
-  await click('Zur Mandantenverwaltung');
+  await navigate(page, 'Mandanten');
   await article(page);
   await click('STD · Standard');
   await click('Codes und Chargen');

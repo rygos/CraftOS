@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,7 +16,7 @@ test('activates a user and manages two devices and API access after migration', 
     await page.goto('/mandanten');
     await field(page, 'Lokaler Zugang').fill(readFileSync(join(directory, 'a'), 'utf8').trim());
     await button(page, 'Verbinden').click();
-    await button(page, 'Mein Profil').click();
+    await page.getByRole('button', { name: /^Mein Profil\b/ }).click();
     await button(page, 'Benutzerverwaltung').click();
     await button(page, 'Neuer Benutzer').click();
     await field(page, 'Benutzername').fill('web.login');
@@ -25,7 +26,7 @@ test('activates a user and manages two devices and API access after migration', 
     const code = await field(page, 'Einmalcode').inputValue();
     await button(page, 'Anzeige schließen').click();
     await expect(field(page, 'Einmalcode')).toHaveCount(0);
-    await button(page, 'Abmelden').click();
+    await navigate(page, 'Abmelden');
     await button(page, 'Konto aktivieren').click();
     await field(page, 'Aktivierungscode').fill(code);
     await field(page, 'Neues Passwort').fill(password);
@@ -39,6 +40,7 @@ test('activates a user and manages two devices and API access after migration', 
     await field(tablet, 'Gerätename').fill('Montage');
     await button(tablet, 'Anmelden').click();
     await expect(tablet.getByTestId('account-id')).toBeVisible();
+    await navigate(page, 'Sicherheit');
     await button(page, 'Sitzungen anzeigen').click();
     await expect(page.getByText('Dieses Gerät')).toBeVisible();
     await button(page, 'Montage abmelden').click();
@@ -49,6 +51,7 @@ test('activates a user and manages two devices and API access after migration', 
     await button(page, 'Sitzung verlängern').click();
     await expect(page.getByRole('status')).toHaveText('Sitzung verlängert.');
 
+    await navigate(page, 'Mandanten');
     await field(page, 'Neuer Mandantenname').fill('Büro Mitte');
     await button(page, 'Mandant anlegen').click();
     await button(page, 'API-Zugänge').click();
@@ -64,7 +67,7 @@ test('activates a user and manages two devices and API access after migration', 
     await expect(page.getByText('Keine aktiven Zugänge.')).toBeVisible();
     await page.setViewportSize({ width: 320, height: 720 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-    await button(page, 'Abmelden').click();
+    await navigate(page, 'Abmelden');
     await expect(button(page, 'Anmelden')).toBeVisible();
     await expect(page.getByTestId('account-id')).toHaveCount(0);
   } finally { await tablet.close(); }

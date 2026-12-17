@@ -1,5 +1,7 @@
 # Prüfprotokoll P00-12 – Designsystem
 
+Die ursprüngliche Prüfung betrifft die Systemansicht. Die [Dashboard-Prüfung](P00-12-DASHBOARD.md) dokumentiert den neuen Stand nach P03-03.
+
 Stand: 2026-12-16 · Linux/amd64, lokal auf `feat/p00-12-designsystem`. Basis: geprüfter P00-11-Dateistand im [Sammel-PR #21](https://github.com/rygos/CraftOS/pull/21). Status `TESTING`: lokale Prüfung abgeschlossen, gehosteter Lauf für P00-12 steht aus.
 
 | Prüfpfad | Lokaler Nachweis |

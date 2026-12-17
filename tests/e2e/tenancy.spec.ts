@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,6 +45,7 @@ test('manages a tenant and withdraws access after migration', async ({ browser, 
     await second.getByRole('button', { name: 'Aktualisieren' }).click();
     const tenantId = await page.getByTestId('tenant-id').innerText();
     await second.getByLabel('Aktiver Mandant').selectOption({ value: tenantId });
+    await navigate(second, 'Mandanten');
     await expect(second.getByRole('heading', { name: 'Werkstatt Süd' })).toBeVisible();
     await expect(second.getByLabel('Anzeigename')).toHaveCount(0);
     await page.setViewportSize({ width: 320, height: 720 });
@@ -58,9 +60,9 @@ test('manages a tenant and withdraws access after migration', async ({ browser, 
     await expect(remove).toHaveCount(0);
     await second.getByRole('button', { name: 'Aktualisieren' }).click();
     await expect(second.getByRole('status')).toHaveText('Zugehörigkeiten aktualisiert.');
-    await expect(second.getByLabel('Aktiver Mandant').locator('option')).not.toContainText([tenantId]);
+    await expect(second.getByLabel('Aktiver Mandant').locator('option[value="' + tenantId + '"]')).toHaveCount(0);
     await expect(second.getByText('Werkstatt Süd')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Abmelden' }).click();
+    await navigate(page, 'Abmelden');
     await expect(page.getByLabel('Lokaler Zugang')).toHaveValue('');
     await expect(page.getByText('Werkstatt Süd')).toHaveCount(0);
   } finally { await second.close(); }

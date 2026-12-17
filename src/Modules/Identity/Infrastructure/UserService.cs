@@ -47,7 +47,7 @@ public sealed class UserService(IdentityDbContext db, IUserActor actor) : IUsers
                 || value.StartsWith("dev-", StringComparison.Ordinal)
                 || value.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '_' or '-')))
                 throw new AccountException(AccountError.Invalid);
-            var account = new UserAccount(Guid.CreateVersion7(), value, Name(displayName), "system", "standard", true, 1);
+            var account = new UserAccount(Guid.CreateVersion7(), value, Name(displayName), "light", "standard", true, 1);
             db.Add(account);
             return await Record(account, "account.created", ct);
         }, ct);

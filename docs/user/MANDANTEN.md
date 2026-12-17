@@ -8,14 +8,14 @@ Im ausgewählten Mandanten führt **Artikelstamm** zu [Artikeln, Varianten und E
 
 ## Ersten Betrieb einrichten
 
-1. Auf der Statusseite „Zur Mandantenverwaltung“ öffnen. „Bereit“ zeigt den technischen Zustand, keine Anmeldung.
+1. Auf der Statusseite „Zum Arbeitsbereich“ öffnen. „Bereit“ zeigt den technischen Zustand, keine Anmeldung.
 2. Mit dem [eigenen Konto anmelden](ANMELDUNG.md) oder den von der lokalen Entwicklung bereitgestellten Testzugang in „Lokaler Zugang“ eingeben und „Verbinden“ wählen. „Meine Konto-ID“ ist die Kennung für Mitgliedschaften. Geben Sie nur die ID weiter, nie den Zugang selbst.
 3. Unter „Neuer Mandant“ einen Anzeigenamen eingeben und „Mandant anlegen“ wählen. Die Ansicht zeigt die neue Mandanten-ID und Stand 1 an. Das anlegende Konto verwaltet den Mandanten. Unter „Anzeigename“ lässt sich der Name ändern. „Name speichern“ übernimmt die Änderung.
-4. Zwei Betriebe dürfen gleich heißen. Notieren Sie für den Wechsel die jeweilige Mandanten-ID. „Aktiver Mandant“ zeigt ausschließlich die IDs Ihrer Zugehörigkeiten. Nach Auswahl lädt CraftOS den aktuellen Stand. Eine leere Auswahl hebt die Anzeige auf, ohne eine Mitgliedschaft zu ändern.
+4. Wählen Sie unter „Meine Mandanten“ oder oben bei „Aktiver Mandant“ den Namen des Betriebs. Bei gleichen Namen steht zusätzlich das Ende der Kennung am Namen. „Weitere Mandanten“ lädt bei Bedarf die nächste Seite. Ein Wechsel öffnet die [Übersicht](DASHBOARD.md). „Mandanten“ in der Navigation führt zu Verwaltung und Mitgliedschaften. „Mandant wechseln“ hebt die Auswahl auf.
 
 ## Lesezugriff vergeben und zurücknehmen
 
-Das zweite Konto in einem getrennten Browserprofil verbinden. Dessen Konto-ID im ersten Profil unter „Konto-ID des neuen Mitglieds“ einsetzen und „Mitglied hinzufügen“ wählen. Im zweiten Profil „Aktualisieren“ wählen und die freigegebene Mandanten-ID auswählen. Ohne weitere Rechte darf dieses Konto den Namen lesen, aber weder Mitglieder einsehen noch Änderungen vornehmen.
+Das zweite Konto in einem getrennten Browserprofil verbinden. Dessen Konto-ID im ersten Profil unter „Konto-ID des neuen Mitglieds“ einsetzen und „Mitglied hinzufügen“ wählen. Im zweiten Profil „Aktualisieren“ wählen und den freigegebenen Betrieb öffnen. Ohne weitere Rechte darf dieses Konto den Namen lesen, aber weder Mitglieder einsehen noch Änderungen vornehmen.
 
 Über [Rollen und Rechte](RECHTE.md) können Sie das Umbenennen des Mandanten und das Bearbeiten von Gruppen einzeln freigeben.
 

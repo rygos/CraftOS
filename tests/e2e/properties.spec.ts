@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { expect, test } from '@playwright/test';
 import axeCore from 'axe-core';
 import { readFileSync } from 'node:fs';
@@ -15,7 +16,7 @@ test('links a building tree and a tenant change to the same property after migra
   await button('Verbinden').click();
   await field('Neuer Mandantenname').fill('Immobilien Nord');
   await button('Mandant anlegen').click();
-  await button('Kundenstamm').click();
+  await navigate(page, 'Kundenstamm');
   for (const [number, name] of [['N-1', 'Ute Mai'], ['N-2', 'Jan Juni'], ['N-3', 'Hofbau']]) {
     await button('Kunde anlegen').click();
     await field('Kundennummer').fill(number);
@@ -63,6 +64,6 @@ test('links a building tree and a tenant change to the same property after migra
     return report.violations.map(v => v.id);
   });
   expect(violations).toEqual([]);
-  await button('Abmelden').click();
+  await navigate(page, 'Abmelden');
   await expect(page.getByText('Werkstatt', { exact: true })).toHaveCount(0);
 });

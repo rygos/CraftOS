@@ -1,35 +1,58 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Panel } from './design';
+import { lazy, Suspense, useRef, useState, type FormEvent } from 'react';
+import { CircleAlert, CircleCheck, LoaderCircle, RefreshCw } from 'lucide-react';
+import { AccessPage } from './AccessPage';
+import { useAppearance } from './Appearance';
+import { Dashboard } from './Dashboard';
+import { Shell } from './Shell';
+import { TenantAdministration } from './TenantAdministration';
+import { titles, type Access, type Account, type Choices, type Destination, type Jump, type Tenant } from './workspace';
+import type { QuoteSelection } from './QuotePanel';
+import type { Quote, QuoteList } from './quotes';
 import { OrganizationPanel, type Organization, type OrganizationRequest } from './OrganizationPanel';
 import { UserPanel, type Profile } from './UserPanel';
 import { type Mode, type Session } from './SignInPanel';
 import { FactorPanel } from './FactorPanel';
 import { ExternalPanel } from './ExternalPanel';
 import { PasskeyError, provePasskey } from './passkeys';
-import { ApiTokens, DevicePanel } from './AccessPanels';
-import { NetworkRules, Permissions } from './PermissionPanels';
+import { DevicePanel } from './AccessPanels';
+import { NetworkRules } from './PermissionPanels';
 import { AuditPanel } from './AuditPanel';
 import { CompanySettingsPanel, type CompanySetup } from './CompanySettingsPanel';
 import { SetupWizard, type SetupPage } from './SetupWizard';
 import { PrivacyPanel } from './PrivacyPanel';
-import { CustomersPanel } from './CustomersPanel';
-import { CatalogPanel } from './CatalogPanel';
-import { DocumentPanel } from './DocumentPanel';
-import { TemplatePanel } from './TemplatePanel';
-import { SearchPanel } from './SearchPanel';
-import { TransferPanel } from './TransferPanel';
 import type { CostWorkspace } from './calculations';
 import type { CompanyMatches } from './templates';
 import type { DocumentPage } from './documents';
 import type { Products } from './catalog';
 import { PortalPanel } from './FeedbackPanel';
-import type { CustomerPage } from './customers';
+import type { CustomerDetail, CustomerKind, CustomerPage } from './customers';
 
-type Account = { userId: string; tenantIds: string[] };
-type Tenant = {
-  id: string; name: string; revision: number; canManage: boolean; members: string[];
-  canRename: boolean; canEditGroups: boolean;
-};
+const CustomersPanel = lazy(() => import('./CustomersPanel').then(module => ({ default: module.CustomersPanel })));
+const CatalogPanel = lazy(() => import('./CatalogPanel').then(module => ({ default: module.CatalogPanel })));
+const DocumentPanel = lazy(() => import('./DocumentPanel').then(module => ({ default: module.DocumentPanel })));
+const TemplatePanel = lazy(() => import('./TemplatePanel').then(module => ({ default: module.TemplatePanel })));
+const SearchPanel = lazy(() => import('./SearchPanel').then(module => ({ default: module.SearchPanel })));
+const TransferPanel = lazy(() => import('./TransferPanel').then(module => ({ default: module.TransferPanel })));
+
+type Place =
+  | { id: 'tenants' | 'profile' | 'privacy' | 'security' | 'portal' | 'dashboard' | 'search' | 'transfer' }
+  | { id: 'organization'; view: Organization; setup?: CompanySetup }
+  | { id: 'wizard'; view: SetupPage; load: number }
+  | { id: 'customers'; first: CustomerPage; selected?: CustomerDetail; kind?: CustomerKind }
+  | { id: 'catalog'; first: Products }
+  | { id: 'documents'; first: DocumentPage }
+  | { id: 'templates'; first: CompanyMatches }
+  | { id: 'costs'; Panel: typeof import('./CalculationPanel').CalculationPanel; initial: CostWorkspace }
+  | { id: 'quotes'; Panel: typeof import('./QuotePanel').QuotePanel; first: CompanyMatches; selected?: QuoteSelection };
+
+function Feedback({ busy, error, notice }: { busy: boolean; error: string; notice: string }) {
+  const quiet = !busy && !error && /geladen\.$|^Mandant gewechselt\.$|^Angemeldet\.$|^Zugehörigkeiten aktualisiert\.$/.test(notice);
+  const label = busy ? 'Bitte warten …' : error || notice;
+  const Icon = busy ? LoaderCircle : error ? CircleAlert : CircleCheck;
+  return <div role={error ? 'alert' : 'status'} aria-atomic="true" aria-busy={busy}
+    className={quiet ? 'sr-only' : 'feedback'}>{label && <><Icon size={17} aria-hidden="true" />{label}</>}</div>;
+}
+
 const messages: Record<number, string> = {
   400: 'Eingaben prüfen: Name oder Konto-ID ist ungültig.',
   401: 'Zugang ungültig oder abgelaufen. Bitte erneut anmelden.',
@@ -45,55 +68,45 @@ export function TenantPage() {
   const [accessRevision, setAccessRevision] = useState(0);
   const [account, setAccount] = useState<Account>();
   const [profile, setProfile] = useState<Profile>();
-  const [showUsers, setShowUsers] = useState(false);
-  useEffect(() => {
-    const root = document.documentElement;
-    if (profile) {
-      root.dataset.appearance = profile.theme;
-      root.dataset.density = profile.density;
-    }
-    return () => {
-      delete root.dataset.appearance;
-      delete root.dataset.density;
-    };
-  }, [profile]);
+  const [rights, setRights] = useState<Access>();
+  const [choices, setChoices] = useState<Choices>({ items: [], next: null });
   const [tenant, setTenant] = useState<Tenant>();
-  const [organization, setOrganization] = useState<Organization>();
-  const [setup, setSetup] = useState<CompanySetup>();
-  const [wizard, setWizard] = useState<SetupPage>();
-  const [wizardLoad, setWizardLoad] = useState(0);
-  const [privacy, setPrivacy] = useState(false);
-  const [customers, setCustomers] = useState<CustomerPage>();
-  const [catalog, setCatalog] = useState<Products>();
-  const [documents, setDocuments] = useState<DocumentPage>();
-  const [templateCompanies, setTemplateCompanies] = useState<CompanyMatches>();
-  const [searching, setSearching] = useState(false);
-  const [transferring, setTransferring] = useState(false);
-  const [costs, setCosts] = useState<{ Panel: typeof import('./CalculationPanel').CalculationPanel; initial: CostWorkspace }>();
-  const [quotes, setQuotes] = useState<{ Panel: typeof import('./QuotePanel').QuotePanel; first: CompanyMatches }>();
+  const [place, setPlace] = useState<Place>({ id: 'tenants' });
   const [busy, setBusy] = useState(false);
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [changingTheme, setChangingTheme] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [nextName, setNextName] = useState('');
-  const [member, setMember] = useState('');
-  const request = useRef('');
+  const wizardLoad = useRef(0);
+  const appearance = useAppearance(profile, switchTheme);
+  const organization = place.id === 'organization' ? place.view : undefined;
+  const setup = place.id === 'organization' ? place.setup : undefined;
 
   function clearSelection() {
-    setPrivacy(false);
-    setCustomers(undefined);
-    setCatalog(undefined);
-    setDocuments(undefined);
-    setTemplateCompanies(undefined);
-    setSearching(false);
-    setTransferring(false);
-    setCosts(undefined);
-    setQuotes(undefined);
-    setWizard(undefined);
-    setOrganization(undefined);
-    setSetup(undefined);
+    setPlace({ id: 'tenants' });
+    setRights(undefined);
     setTenant(undefined);
-    setMember('');
-    setNextName('');
+  }
+
+  function clear() { setNotice(''); setError(''); }
+
+  async function switchTheme(theme: 'dark' | 'light') {
+    if (!profile || busy || profileBusy || changingTheme) return;
+    setChangingTheme(true);
+    setError('');
+    setProfile({ ...profile, theme });
+    try {
+      const updated = await users<Profile>('/me', 'PUT', {
+        revision: profile.account.revision, displayName: profile.account.displayName, theme, density: profile.density
+      });
+      setProfile(current => current?.account.id === profile.account.id ? updated : current);
+    } catch (reason) {
+      setProfile(current => current?.account.id === profile.account.id ? profile : current);
+      if (reason === 401) disconnect();
+      setError(reason === 401 ? messages[401] : reason === 409
+        ? 'Ihr Profil hat sich geändert. Aktualisieren Sie es und wählen Sie die Ansicht erneut.'
+        : 'Ansicht konnte nicht gespeichert werden. Prüfen Sie die Verbindung.');
+    } finally { setChangingTheme(false); }
   }
 
   function setLogin(current: Session) {
@@ -121,10 +134,9 @@ export function TenantPage() {
     setSession(undefined);
     clearSelection();
     access.current = '';
-    request.current = '';
     setAccount(undefined);
     setProfile(undefined);
-    setShowUsers(false);
+    setChoices({ items: [], next: null });
     setNotice('');
     setError('');
   }
@@ -142,10 +154,11 @@ export function TenantPage() {
     return response.status === 204 ? undefined as T : response.json();
   }
 
-  async function requestData(path: string, method: string, body?: object) {
+  async function requestData(path: string, method: string, body?: object, cancellation?: AbortSignal) {
+    const timeout = AbortSignal.timeout(path.includes('/documents') ? 65000 : 12000);
     const response = await fetch(`/api/v1${path}`, {
       method, redirect: 'error', credentials: path.startsWith('/auth/sso/') ? 'same-origin' : 'omit', cache: 'no-store',
-      signal: AbortSignal.timeout(path.includes('/documents') ? 65000 : 12000),
+      signal: cancellation ? AbortSignal.any([timeout, cancellation]) : timeout,
       headers: { ...(access.current ? { Authorization: `Bearer ${access.current}` } : {}), 'Content-Type': 'application/json' },
       body: body && JSON.stringify(body)
     });
@@ -163,59 +176,59 @@ export function TenantPage() {
       setNotice(success);
     } catch (reason) {
       if (!account || reason === 401) disconnect();
-      else if (privacy && (reason === 403 || reason === 409)) {
+      else if (place.id === 'privacy' && (reason === 403 || reason === 409)) {
         setError(reason === 403
           ? 'Identität oder Bestätigung ungültig. Prüfen Sie Ihr lokales Passwort und bei aktiver App einen neuen Code.'
           : 'Daten oder Umfang haben sich geändert. Fordern Sie eine neue Auskunft an.');
         return;
-      } else if (quotes && reason !== 403 && reason !== 404) {
+      } else if (place.id === 'quotes' && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte die Angaben prüfen.') : reason === 409
           ? 'Stand, Währung oder Übersetzung prüfen. Bei parallelen Änderungen den Versionsverlauf aktualisieren.'
           : reason === 413 ? 'Dieser Entwurf ist zu umfangreich.'
           : 'Angebot konnte nicht verarbeitet werden. Versuchen Sie es erneut.');
         return;
-      } else if (costs && reason !== 403 && reason !== 404) {
+      } else if (place.id === 'costs' && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte die Eingaben prüfen.') : reason === 409
           ? 'Vorgaben oder Leistungsstand geändert. Öffnen Sie die Kalkulation erneut.'
           : reason === 413 ? 'Bitte den Umfang der Kalkulation reduzieren.'
           : 'Berechnung oder Abruf unterbrochen. Versuchen Sie es erneut.');
         return;
-      } else if (transferring && reason !== 403 && reason !== 404) {
+      } else if (place.id === 'transfer' && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Dateiformat oder Angaben prüfen.') : reason === 409
           ? 'Vorschau abgelaufen oder Bestand geändert. Prüfen Sie die Datei erneut.'
           : reason === 413 ? 'Bitte eine Datei bis 1 MiB auswählen.'
           : 'Übertragung unterbrochen. Prüfen Sie den Bestand vor einem erneuten Import.');
         return;
-      } else if (searching && reason !== 403 && reason !== 404) {
+      } else if (place.id === 'search' && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte die Angaben prüfen.') : reason === 409
           ? 'Der Stand hat sich geändert. Laden Sie die Daten neu.'
           : 'Die Anfrage ist fehlgeschlagen. Prüfen Sie die Verbindung und versuchen Sie es erneut.');
         return;
-      } else if (templateCompanies && reason !== 403 && reason !== 404) {
+      } else if (place.id === 'templates' && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte die Angaben prüfen.') : reason === 409
           ? 'Die Vorlage oder ihre Daten haben sich geändert. Laden Sie die aktuelle Fassung neu.'
           : 'Die Ausgabe ist nicht verfügbar. Versuchen Sie es später erneut.');
         return;
-      } else if (documents && reason !== 403 && reason !== 404) {
+      } else if (place.id === 'documents' && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte prüfen Sie die Angaben und das Belegdatum.') : reason === 409
           ? 'Der Stand hat sich geändert oder die Nummer ist bereits vergeben. Laden Sie die Mappe erneut.'
           : reason === 413 ? 'Diese Datei ist größer als 4 MiB.'
           : reason === 503 ? 'Der Speicher oder Prüfdienst ist nicht verfügbar. Versuchen Sie es später erneut.'
           : 'Übertragung unterbrochen. Prüfen Sie vor einer Wiederholung die Mappe und die gesperrten Uploads.');
         return;
-      } else if (catalog && reason !== 403) {
+      } else if (place.id === 'catalog' && reason !== 403) {
         setError(reason === 400 ? (invalid ?? 'Bitte prüfen Sie die Eingabe.') : reason === 404
           ? 'Kein Treffer im aktuellen Zugriff. Prüfen Sie Nummer, Codeart oder Freigabe.'
           : reason === 409 ? 'Die Nummer ist belegt, die Zuordnung ist unzulässig oder der Stand hat sich geändert. Prüfen Sie die Freigabe und aktualisieren Sie die Daten.'
           : reason === 413 ? 'Die Datei ist zu groß. Wählen Sie eine Datei bis 512 KiB.'
           : 'Anfrage fehlgeschlagen. Prüfen Sie die Verbindung und den gespeicherten Stand.');
         return;
-      } else if (customers && reason !== 403 && reason !== 404) {
+      } else if (place.id === 'customers' && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte die Angaben prüfen.') : reason === 409
           ? 'Die Kundennummer oder Bezeichnung ist belegt, ein Zeitraum überschneidet sich oder der Stand hat sich geändert. Prüfen Sie die Eingabe und aktualisieren Sie das Profil.'
           : 'Anfrage fehlgeschlagen. Prüfen Sie die Verbindung und den gespeicherten Stand.');
         return;
-      } else if (wizard && (reason === 400 || reason === 409 || reason === 503)) {
+      } else if (place.id === 'wizard' && (reason === 400 || reason === 409 || reason === 503)) {
         setError(reason === 400 ? (invalid ?? 'Bitte die Angaben prüfen.') : reason === 409
           ? 'Der Entwurf hat sich geändert. Bitte aktualisieren Sie die Einrichtung.'
           : 'Der Stand ist unklar. Bitte aktualisieren Sie die Einrichtung und prüfen Sie den letzten Schritt.');
@@ -240,24 +253,66 @@ export function TenantPage() {
 
   function show(view: Tenant) {
     setTenant(view);
-    setNextName(view.name);
-    setMember('');
+    setChoices(current => {
+      const choice = { id: view.id, name: view.name };
+      const found = current.items.some(item => item.id === view.id);
+      return { ...current, items: found ? current.items.map(item => item.id === view.id ? choice : item)
+        : [choice, ...current.items] };
+    });
+  }
+
+  async function choose(id: string) {
+    const [view, allowed] = await Promise.all([api<Tenant>('/' + id), api<Access>('/' + id + '/workspace')]);
+    setRights(allowed);
+    show(view);
+  }
+
+  async function identify() {
+    const current = await api<Account>();
+    const [me, page] = await Promise.all([users<Profile>('/me'), api<Choices>('/choices')]);
+    setChoices(page);
+    setProfile(me);
+    setAccount(current);
+    return current;
   }
 
   function refresh(id?: string) {
     clearSelection();
+    setChoices({ items: [], next: null });
     void perform(async () => {
-      const current = await api<Account>();
-      setProfile(await users<Profile>('/me'));
-      setAccount(current);
-      if (id && current.tenantIds.includes(id)) show(await api<Tenant>(`/${id}`));
+      const current = await identify();
+      if (id && current.tenantIds.includes(id)) await choose(id);
     }, 'Zugehörigkeiten aktualisiert.');
+  }
+
+  function select(id: string) {
+    clearSelection();
+    clear();
+    if (id) void perform(async () => {
+      await choose(id);
+      setPlace({ id: 'dashboard' });
+    }, 'Mandant gewechselt.');
+    else refresh();
+  }
+
+  function more() {
+    if (!choices.next) return;
+    void perform(async () => {
+      const page = await api<Choices>('/choices?after=' + choices.next);
+      const known = new Set(choices.items.map(item => item.id));
+      setChoices({ ...page, items: [...choices.items, ...page.items.filter(item => !known.has(item.id))] });
+    }, 'Weitere Mandanten geladen.');
+  }
+
+  async function created(view: Tenant) {
+    setAccount(current => current && { ...current, tenantIds: [...new Set([...current.tenantIds, view.id])] });
+    show(view);
+    setRights(await api<Access>('/' + view.id + '/workspace'));
   }
 
   async function enter(current: Session) {
     setLogin(current);
-    setProfile(await users<Profile>('/me'));
-    setAccount(await api<Account>());
+    await identify();
   }
 
   function signIn(mode: Mode, values: FormData) {
@@ -281,301 +336,183 @@ export function TenantPage() {
     refresh();
   }
 
-  function create(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const name = new FormData(form).get('name');
-    request.current ||= crypto.randomUUID();
-    void perform(async () => {
-      const view = await api<Tenant>('', 'POST', { name, requestId: request.current });
-      request.current = '';
-      form.reset();
-      setAccount(current => {
-        if (!current || current.tenantIds.includes(view.id)) return current;
-        return { ...current, tenantIds: [...current.tenantIds, view.id] };
-      });
-      show(view);
-    }, 'Mandant angelegt.');
+  async function readDashboard<T>(path: string, signal: AbortSignal, body?: object): Promise<T> {
+    if (!tenant) throw 404;
+    const response = await requestData('/tenants/' + tenant.id + path, body ? 'POST' : 'GET', body, signal);
+    return response.json();
   }
 
-  function membership(userId: string, method: 'PUT' | 'DELETE') {
-    if (!tenant) return;
-    const path = `/${tenant.id}/members/${encodeURIComponent(userId.trim())}?revision=${tenant.revision}`;
-    void perform(async () => show(await api<Tenant>(path, method)),
-      method === 'PUT' ? 'Mitglied hinzugefügt.' : 'Mitglied entfernt.');
+  function unavailable(reason: number) {
+    if (reason === 401) disconnect();
+    else clearSelection();
+    setError(messages[reason]);
   }
 
   function structure({ path, method, data, notice }: OrganizationRequest) {
     if (!tenant) return;
-    const url = `/${tenant.id}/organization${path}`;
+    const url = '/' + tenant.id + '/organization' + path;
     const body = method === 'GET' ? undefined : { ...data, revision: organization?.revision };
-    void perform(async () => setOrganization(await api<Organization>(url, method, body)), notice);
+    void perform(async () => setPlace({ id: 'organization', view: await api<Organization>(url, method, body) }), notice);
   }
-
-  if (account && showUsers && profile) return <UserPanel profile={profile} setProfile={setProfile}
-    api={users} disconnect={logout} expired={disconnect} close={() => {
-      setShowUsers(false);
-      refresh(tenant?.id);
-    }} />;
-
-  if (account && tenant && (customers || catalog || documents || templateCompanies || searching || transferring || costs || quotes)) return <>
-    <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
-    <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><span>{tenant.name}</span>
-      <button className="craft-link" disabled={busy} onClick={logout}>Abmelden</button></div></header>
-    <main className="craft-wrap craft-main tenancy organization" id="inhalt" tabIndex={-1}>
-      <div className="tenant-row">
-        <button className="craft-link" disabled={busy} onClick={() => refresh(tenant.id)}>Zur Mandantenverwaltung</button>
-      </div>
-      <header className="craft-intro"><h1>{quotes ? 'Angebote' : costs ? 'Kalkulation' : transferring ? 'Datenaustausch' : searching ? 'Globale Suche' : templateCompanies ? 'Dokumentvorlagen' : documents ? 'Dokumentablage' : catalog ? 'Artikelstamm' : 'Kundenstamm'}</h1><p>{tenant.name}</p></header>
-      <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
-      {quotes && <quotes.Panel key={tenant.id} first={quotes.first} run={perform} busy={busy}
-        file={async path => (await requestData('/tenants/' + tenant.id + path, 'GET')).blob()}
-        clear={() => { setError(''); setNotice(''); }}
-        api={(path, method, data) => api('/' + tenant.id + path, method, data)} />}
-      {costs && <costs.Panel key={tenant.id} initial={costs.initial} run={perform} busy={busy}
-        file={async path => (await requestData('/tenants/' + tenant.id + path, 'GET')).blob()}
-        clear={() => { setError(''); setNotice(''); }}
-        api={(path, method, data) => api('/' + tenant.id + path, method, data)} />}
-      {transferring && <TransferPanel key={tenant.id} run={perform} busy={busy}
-        clear={() => { setError(''); setNotice(''); }}
-        download={body => requestData('/tenants/' + tenant.id + '/transfers/export', 'POST', body)}
-        api={(path, method, data) => api('/' + tenant.id + '/transfers' + path, method, data)} />}
-      {searching && <SearchPanel key={tenant.id} run={perform} busy={busy}
-        members={tenant.members.filter(id => id !== account.userId)}
-        file={async path => (await requestData('/tenants/' + tenant.id + path, 'GET')).blob()}
-        clear={() => { setError(''); setNotice(''); }}
-        api={(path, method, data) => api('/' + tenant.id + path, method, data)} />}
-      {templateCompanies && <TemplatePanel key={tenant.id} first={templateCompanies} run={perform} busy={busy}
-        pdf={async (path, data) => (await requestData('/tenants/' + tenant.id + path, 'POST', data)).blob()}
-        clear={() => { setError(''); setNotice(''); }}
-        api={(path, method, data) => api('/' + tenant.id + path, method, data)} />}
-      {documents && <DocumentPanel key={tenant.id} first={documents} run={perform} busy={busy}
-        members={tenant.members.filter(id => id !== account.userId)}
-        file={async path => (await requestData('/tenants/' + tenant.id + path, 'GET')).blob()}
-        clear={() => { setError(''); setNotice(''); }}
-        api={(path, method, data) => api('/' + tenant.id + path, method, data)} />}
-      {catalog && <CatalogPanel key={tenant.id} first={catalog} run={perform} busy={busy}
-        file={async path => (await requestData('/tenants/' + tenant.id + path, 'GET')).blob()}
-        clear={() => { setError(''); setNotice(''); }}
-        api={(path, method, data) => api('/' + tenant.id + path, method, data)} />}
-      {customers && <CustomersPanel key={tenant.id} first={customers} run={perform} busy={busy}
-        preview={(path, method, data) => api('/' + tenant.id + path, method, data)}
-        clear={() => { setError(''); setNotice(''); }}
-        api={(path, method, data) => api('/' + tenant.id + '/crm' + path, method, data)} />}
-    </main>
-  </>;
-
-  if (account && session && tenant && privacy) return <>
-    <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
-    <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><span>{tenant.name}</span>
-      <button className="craft-link" disabled={busy} onClick={logout}>Abmelden</button></div></header>
-    <main className="craft-wrap craft-main tenancy organization" id="inhalt" tabIndex={-1}>
-      <div className="tenant-row">
-        <button className="craft-link" disabled={busy} onClick={() => refresh(tenant.id)}>Zur Mandantenverwaltung</button>
-      </div>
-      <header className="craft-intro"><h1>Meine Daten</h1><p>{tenant.name}</p></header>
-      <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
-      <PrivacyPanel key={tenant.id} run={perform} busy={busy}
-        api={(path, method, data) => api('/' + tenant.id + '/privacy' + path, method, data)} />
-    </main>
-  </>;
-
-  function openWizard() {
-    if (!tenant?.canManage) return;
-    void perform(async () => {
-      setWizard(await api<SetupPage>('/' + tenant.id + '/setup'));
-      setWizardLoad(value => value + 1);
-    }, 'Einrichtung geladen.');
-  }
-
-  if (account && tenant && wizard) return <>
-    <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
-    <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><span>{tenant.name}</span>
-      <button className="craft-link" disabled={busy} onClick={logout}>Abmelden</button></div></header>
-    <main className="craft-wrap craft-main tenancy organization" id="inhalt" tabIndex={-1}>
-      <div className="tenant-row">
-        <button className="craft-link" disabled={busy} onClick={() => refresh(tenant.id)}>Zur Mandantenverwaltung</button>
-        <button className="craft-action" disabled={busy} onClick={openWizard}>Aktualisieren</button>
-      </div>
-      <header className="craft-intro"><h1>Einrichtungsassistent</h1><p>{tenant.name}</p></header>
-      <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
-      <SetupWizard key={wizardLoad} view={wizard} setView={setWizard} run={perform} busy={busy}
-        api={(path, method, data) => api('/' + tenant.id + '/setup' + path, method, data)}
-        open={id => {
-          setWizard(undefined);
-          structure({ path: id ? '/companies/' + id : '', method: 'GET', notice: 'Unternehmensstruktur geladen.' });
-        }} />
-    </main>
-  </>;
 
   function openSettings(companyId: string) {
-    if (!tenant?.canManage || organization?.selected?.id !== companyId) return;
-    void perform(async () => setSetup(await api<CompanySetup>('/' + tenant.id + '/organization/companies/' + companyId + '/configuration')),
-      'Unternehmenskonfiguration geladen.');
+    if (!tenant?.canManage || !organization || organization.selected?.id !== companyId) return;
+    void perform(async () => {
+      const current = await api<CompanySetup>('/' + tenant.id + '/organization/companies/' + companyId + '/configuration');
+      setPlace({ id: 'organization', view: organization, setup: current });
+    }, 'Unternehmenskonfiguration geladen.');
   }
 
-  if (account && tenant && organization?.selected && setup) {
-    const company = organization.selected;
-    const url = '/' + tenant.id + '/organization/companies/' + company.id;
-    return <>
-      <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
-      <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><span>{tenant.name}</span>
-        <button className="craft-link" disabled={busy} onClick={logout}>Abmelden</button></div></header>
-      <main className="craft-wrap craft-main tenancy organization" id="inhalt" tabIndex={-1}>
-        <div className="tenant-row">
-          <button className="craft-link" disabled={busy} onClick={() => {
-            setSetup(undefined);
-            structure({ path: '/companies/' + company.id, method: 'GET', notice: 'Gesellschaft geladen.' });
-          }}>Zur Gesellschaft</button>
-          <button className="craft-action" disabled={busy} onClick={() => openSettings(company.id)}>Aktualisieren</button>
-        </div>
-        <header className="craft-intro"><h1>Unternehmenskonfiguration</h1>
-          <p>{company.name} · Stand {setup.revision}</p></header>
-        <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
-        <CompanySettingsPanel view={setup} setView={setSetup} run={perform} busy={busy}
-          api={(path, method, data) => api(url + '/configuration' + path, method, data)} />
-      </main>
-    </>;
+  async function scoped<T>(path: string, method = 'GET', body?: object): Promise<T> {
+    if (!tenant) throw 404;
+    return api('/' + tenant.id + path, method, body);
   }
 
-  if (account && tenant && organization) return <>
-    <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
-    <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><span>{tenant.name}</span>
-      <button className="craft-link" disabled={busy} onClick={logout}>Abmelden</button></div></header>
-    <main className="craft-wrap craft-main tenancy organization" id="inhalt" tabIndex={-1}>
-      <div className="tenant-row">
-        <button className="craft-link" disabled={busy} onClick={() => refresh(tenant.id)}>Zur Mandantenverwaltung</button>
-        <button className="craft-action" disabled={busy} onClick={() => structure({
-          path: '', method: 'GET', notice: 'Unternehmensstruktur aktualisiert.'
-        })}>Aktualisieren</button>
-      </div>
-      <header className="craft-intro"><h1>Unternehmensstruktur</h1>
-        <p>{tenant.name} · Stand {organization.revision} · {tenant.canManage ? 'Verwaltung' :
-          tenant.canEditGroups ? 'Gruppen bearbeiten' : 'Lesezugriff'}</p>
-      </header>
-      <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
-      <OrganizationPanel key={`${organization.revision}:${organization.selected?.id ?? ''}`}
-        view={organization} canManage={tenant.canManage} canEditGroups={tenant.canEditGroups} openSettings={openSettings}
-        api={(path, method, data) => api('/' + tenant.id + '/organization' + path, method, data)} run={perform}
-        busy={busy} request={structure} clearMessage={() => { setError(''); setNotice(''); }} />
-    </main>
-  </>;
+  async function file(path: string) {
+    if (!tenant) throw 404;
+    return (await requestData('/tenants/' + tenant.id + path, 'GET')).blob();
+  }
 
-  return <>
-    <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
-    <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><a className="craft-link" href="/">Systemstatus</a></div></header>
-    <main className="craft-wrap craft-main tenancy" id="inhalt" tabIndex={-1}>
-      <header className="craft-intro"><h1>Mandantenverwaltung</h1><p>Lokale Entwicklung · Nur synthetische Daten verwenden.</p></header>
-      {!account ? <>
-        <ExternalPanel api={send} run={perform} busy={busy} enter={enter} signIn={signIn} />
-        <Panel titleId="connect" title="Testkonto verbinden">
-          <p>Verwenden Sie den einstündigen Zugang aus der lokalen Testumgebung. Er wird nicht im Browser gespeichert.</p>
-          <form onSubmit={connect} autoComplete="off">
-            <label>Lokaler Zugang<input type="password" name="access" autoComplete="off" required maxLength={64} /></label>
-            <button className="craft-action primary" disabled={busy}>Verbinden</button>
-          </form>
-        </Panel>
-      </> : <>
-        <Panel titleId="account" title="Mein Zugang">
-          <div className="tenant-row"><strong>{profile?.account.displayName}</strong>
-            <button type="button" className="craft-action" disabled={busy} onClick={() => setShowUsers(true)}>Mein Profil</button></div>
-          <div className="tenant-row"><div><p>Meine Konto-ID</p><code data-testid="account-id">{account.userId}</code></div>
-            <button className="craft-action" disabled={busy} onClick={logout}>Abmelden</button></div>
-          <div className="tenant-row">
-            <label>Aktiver Mandant<select disabled={busy} value={tenant?.id ?? ''} onChange={event => {
-              const id = event.target.value;
-              clearSelection();
-              setNotice('');
-              if (id) void perform(async () => show(await api<Tenant>(`/${id}`)), 'Mandant gewechselt.');
-            }}>
-              <option value="">{account.tenantIds.length ? 'Bitte auswählen' : 'Noch keine Zugehörigkeit'}</option>
-              {account.tenantIds.map(id => <option key={id}>{id}</option>)}
-            </select></label>
-            <button className="craft-action" disabled={busy} onClick={() => refresh(tenant?.id)}>Aktualisieren</button>
-          </div>
-        </Panel>
-        {session && <PortalPanel key={session.sessionId} api={send} run={perform} busy={busy} />}
-        {profile?.canManageUsers && <NetworkRules api={send} run={perform} busy={busy} />}
-        {profile?.canManageUsers && <AuditPanel api={send} run={perform} busy={busy} />}
-        {session && <FactorPanel api={send} run={perform} busy={busy} retired={() => setAccessRevision(n => n + 1)} />}
-        {session && <DevicePanel key={accessRevision} api={send} run={perform} busy={busy} current={session} onRenew={setLogin} />}
-        <Panel titleId="create" title="Neuer Mandant">
-          <form onSubmit={create}>
-            <label>Neuer Mandantenname<input name="name" required maxLength={120} disabled={busy} onChange={() => { request.current = ''; }} /></label>
-            <button className="craft-action primary" disabled={busy}>Mandant anlegen</button>
-          </form>
-        </Panel>
-      </>}
-      <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
-      {tenant && <Panel titleId="tenant" title={tenant.name}>
-        <p>Mandanten-ID: <code data-testid="tenant-id">{tenant.id}</code> · Stand {tenant.revision}</p>
-        <ApiTokens key={tenant.id + ':' + accessRevision} api={send} run={perform} busy={busy} tenantId={tenant.id} />
-        <div className="org-actions">
-          <button className="craft-action" disabled={busy} onClick={() => void perform(async () => {
-            setCustomers(await api<CustomerPage>('/' + tenant.id + '/crm/customers/search', 'POST', {}));
-          }, 'Kundenliste geladen.')}>Kundenstamm</button>
-          <button className="craft-action" disabled={busy} onClick={() => void perform(async () => {
-            setCatalog(await api<Products>('/' + tenant.id + '/catalog/products/search', 'POST', {}));
-          }, 'Artikelliste geladen.')}>Artikelstamm</button>
-          <button className="craft-action" disabled={busy} onClick={() => void perform(async () => {
-            setDocuments(await api<DocumentPage>('/' + tenant.id + '/documents'));
-          }, 'Dokumente geladen.')}>Dokumentablage</button>
-          <button className="craft-action" disabled={busy} onClick={() => void perform(async () => {
-            setTemplateCompanies(await api<CompanyMatches>('/' + tenant.id + '/organization/search', 'POST', { query: '' }));
-          }, 'Gesellschaften geladen.')}>Dokumentvorlagen</button>
-          <button className="craft-action" disabled={busy} onClick={() => {
-            setError(''); setNotice(''); setSearching(true);
-          }}>Globale Suche</button>
-          <button className="craft-action" disabled={busy} onClick={() => void perform(async () => {
-            const [{ CalculationPanel }, initial] = await Promise.all([
-              import('./CalculationPanel'), api<CostWorkspace>('/' + tenant.id + '/sales/cost-policy'),
-            ]);
-            setCosts({ Panel: CalculationPanel, initial });
-          }, 'Kalkulation geladen.')}>Kalkulation</button>
-          <button className="craft-action" disabled={busy} onClick={() => void perform(async () => {
-            const [{ QuotePanel }, first] = await Promise.all([
-              import('./QuotePanel'), api<CompanyMatches>('/' + tenant.id + '/organization/search', 'POST', { query: '' }),
-            ]);
-            setQuotes({ Panel: QuotePanel, first });
-          }, 'Gesellschaften geladen.')}>Angebote</button>
-          {tenant.canManage && <button className="craft-action" disabled={busy} onClick={() => {
-            setError(''); setNotice(''); setTransferring(true);
-          }}>Datenaustausch</button>}
-          {tenant.canManage && <button className="craft-action primary" disabled={busy} onClick={openWizard}>Einrichtungsassistent</button>}
-          {session && <button className="craft-action" disabled={busy} onClick={() => {
-            setNotice('');
-            setError('');
-            setPrivacy(true);
-          }}>Meine Daten</button>}
-          <button className="craft-action" disabled={busy} onClick={() => structure({
-          path: '', method: 'GET', notice: 'Unternehmensstruktur geladen.'
-        })}>Unternehmensstruktur</button></div>
-        {!tenant.canRename && !tenant.canEditGroups && <p>Sie haben Lesezugriff.</p>}
-        {tenant.canEditGroups && !tenant.canManage && <p>Sie können Unternehmensgruppen bearbeiten.</p>}
-        {tenant.canRename && <form onSubmit={event => {
-            event.preventDefault();
-            void perform(async () => show(await api<Tenant>(`/${tenant.id}`, 'PUT', {
-              name: nextName, revision: tenant.revision
-            })), 'Name gespeichert.');
-          }}>
-            <label>Anzeigename<input required maxLength={120} disabled={busy} value={nextName} onChange={e => setNextName(e.target.value)} /></label>
-            <button className="craft-action" disabled={busy}>Name speichern</button>
-          </form>}
-        {tenant.canManage && <>
-          <Permissions key={tenant.id + ':' + tenant.revision} api={send} run={perform} busy={busy} tenantId={tenant.id} />
-          <h3>Mitglieder</h3>
-          <ul>{tenant.members.map(id => <li key={id} className="tenant-row"><code>{id}</code>
-            {id === account?.userId ? <span>Verwaltung (Sie)</span> : <button className="craft-action" disabled={busy}
-              aria-label={`Entfernen: ${id}`} onClick={() => membership(id, 'DELETE')}>Entfernen</button>}
-          </li>)}</ul>
-          <form onSubmit={event => { event.preventDefault(); membership(member, 'PUT'); }}>
-            <label>Konto-ID des neuen Mitglieds<input required maxLength={36} pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}" disabled={busy}
-              value={member} onChange={e => setMember(e.target.value)} /></label>
-            <button className="craft-action" disabled={busy}>Mitglied hinzufügen</button>
-          </form>
-        </>}
-      </Panel>}
-      {tenant?.canManage && <AuditPanel key={tenant.id} tenantId={tenant.id} api={send} run={perform} busy={busy} />}
-    </main>
-  </>;
+  function open(id: Destination, jump?: Jump) {
+    if (busy || profileBusy) return;
+    clear();
+    if (id === 'tenants') { refresh(tenant?.id); return; }
+    if (id === 'profile' || id === 'security' || id === 'portal') { setPlace({ id }); return; }
+    if (!tenant) return;
+    const companyList = () => scoped<CompanyMatches>('/organization/search', 'POST', { query: '' });
+    switch (id) {
+      case 'organization':
+        structure({ path: '', method: 'GET', notice: 'Unternehmensstruktur geladen.' });
+        break;
+      case 'wizard':
+        if (tenant.canManage) void perform(async () => {
+          const view = await scoped<SetupPage>('/setup');
+          setPlace({ id, view, load: ++wizardLoad.current });
+        }, 'Einrichtung geladen.');
+        break;
+      case 'customers':
+        void perform(async () => {
+          const target = jump?.area === id ? jump : undefined;
+          const first = await scoped<CustomerPage>('/crm/customers/search', 'POST', { kind: target?.kind });
+          const selected = target?.customerId ? await scoped<CustomerDetail>('/crm/customers/' + target.customerId) : undefined;
+          setPlace({ id, first, selected, kind: target?.kind });
+        }, 'Kundenliste geladen.');
+        break;
+      case 'catalog':
+        void perform(async () => setPlace({ id, first: await scoped<Products>('/catalog/products/search', 'POST', {}) }),
+          'Artikelliste geladen.');
+        break;
+      case 'documents':
+        void perform(async () => setPlace({ id, first: await scoped<DocumentPage>('/documents') }), 'Dokumente geladen.');
+        break;
+      case 'templates':
+        void perform(async () => setPlace({ id, first: await companyList() }), 'Gesellschaften geladen.');
+        break;
+      case 'costs':
+        void perform(async () => {
+          const [{ CalculationPanel }, initial] = await Promise.all([
+            import('./CalculationPanel'), scoped<CostWorkspace>('/sales/cost-policy'),
+          ]);
+          setPlace({ id, Panel: CalculationPanel, initial });
+        }, 'Kalkulation geladen.');
+        break;
+      case 'quotes':
+        void perform(async () => {
+          const [{ QuotePanel }, first] = await Promise.all([import('./QuotePanel'), companyList()]);
+          let selected: QuoteSelection | undefined;
+          if (jump?.area === 'quotes') {
+            const { company, quote } = jump;
+            const key = '?companyId=' + company.id;
+            const rows = await scoped<QuoteList>('/sales/quotes' + key);
+            const detail = quote ? await scoped<Quote>('/sales/quotes/' + quote.id + key + '&revision=' + quote.revision) : undefined;
+            selected = { company, rows, detail };
+          }
+          setPlace({ id, Panel: QuotePanel, first, selected });
+        }, 'Angebote geladen.');
+        break;
+      default: setPlace({ id });
+    }
+  }
+
+  const feedback = <Feedback busy={busy} error={error} notice={notice} />;
+  if (!account || !profile) return <AccessPage appearance={appearance} busy={busy} connect={connect} feedback={feedback}>
+    <ExternalPanel api={send} run={perform} busy={busy} enter={enter} signIn={signIn} />
+  </AccessPage>;
+
+  const controls = { api: scoped, file, run: perform, busy, clear };
+  const id = place.id;
+  const showTitle = id !== 'tenants' && id !== 'dashboard' && id !== 'profile';
+  const refreshable = id === 'organization' || id === 'wizard';
+  const subtitle = setup && organization?.selected ? organization.selected.name + ' · Stand ' + setup.revision :
+    organization && tenant ? 'Stand ' + organization.revision + ' · ' + (tenant.canManage ? 'Verwaltung' :
+      tenant.canEditGroups ? 'Gruppen bearbeiten' : 'Lesezugriff') : undefined;
+  const companyId = organization?.selected?.id;
+  function refreshView() {
+    if (setup && companyId) openSettings(companyId);
+    else open(id);
+  }
+
+  return <Shell current={id} user={profile.account.displayName} busy={busy || profileBusy || changingTheme} platform={profile.canManageUsers}
+    appearance={appearance} choices={choices} select={select} tenant={tenant} access={rights}
+    session={Boolean(session)} open={open} logout={logout}>
+    {showTitle && <header className="area-heading">
+      <div><h1>{setup ? 'Unternehmenskonfiguration' : titles[id]}</h1>{subtitle && <p>{subtitle}</p>}</div>
+      {refreshable && <div className="toolbar">
+        {setup && <button type="button" className="craft-link" disabled={busy} onClick={() => structure({
+          path: '/companies/' + companyId, method: 'GET', notice: 'Gesellschaft geladen.'
+        })}>Zur Gesellschaft</button>}
+        <button type="button" className="craft-action" disabled={busy} onClick={refreshView}>
+          <RefreshCw size={17} aria-hidden="true" />Aktualisieren
+        </button>
+      </div>}
+    </header>}
+    {id !== 'profile' ? feedback : error && <div className="feedback" role="alert">{error}</div>}
+    {id === 'profile' && <UserPanel profile={profile} setProfile={setProfile} api={users}
+      lock={setProfileBusy} disabled={busy || changingTheme} expired={disconnect} />}
+    {id === 'portal' && session && <PortalPanel key={session.sessionId} api={send} run={perform} busy={busy} />}
+    {id === 'security' && <div className="workspace-split">
+      {session && <div className="workspace-stack">
+        <FactorPanel api={send} run={perform} busy={busy} retired={() => setAccessRevision(n => n + 1)} />
+        <DevicePanel key={accessRevision} api={send} run={perform} busy={busy} current={session} onRenew={setLogin} />
+      </div>}
+      {profile.canManageUsers && <div className="workspace-stack">
+        <NetworkRules api={send} run={perform} busy={busy} />
+        <AuditPanel api={send} run={perform} busy={busy} />
+      </div>}
+    </div>}
+    {id === 'tenants' && <TenantAdministration account={account} displayName={profile.account.displayName}
+      tenant={tenant} revision={accessRevision} choices={choices} created={created} update={show}
+      refresh={() => refresh(tenant?.id)} select={select} more={more} send={send} api={api} run={perform} busy={busy} />}
+    {tenant && <Suspense fallback={<p>Bereich wird geladen …</p>}>
+      {id === 'dashboard' && rights && <Dashboard key={tenant.id} tenant={tenant} access={rights} busy={busy}
+        user={profile.account.displayName} open={open} read={readDashboard} unavailable={unavailable} />}
+      {session && id === 'privacy' && <PrivacyPanel run={perform} busy={busy}
+        api={(path, method, data) => scoped('/privacy' + path, method, data)} />}
+      {place.id === 'wizard' && <SetupWizard key={place.load} view={place.view}
+        setView={view => setPlace({ ...place, view })} run={perform} busy={busy}
+        api={(path, method, data) => scoped('/setup' + path, method, data)}
+        open={company => structure({ path: company ? '/companies/' + company : '', method: 'GET',
+          notice: 'Unternehmensstruktur geladen.' })} />}
+      {place.id === 'organization' && (place.setup && companyId
+        ? <CompanySettingsPanel view={place.setup} setView={view => setPlace({ ...place, setup: view })} run={perform}
+            busy={busy} api={(path, method, data) => scoped('/organization/companies/' + companyId + '/configuration' + path, method, data)} />
+        : <OrganizationPanel key={place.view.revision + ':' + (companyId ?? '')}
+            view={place.view} canManage={tenant.canManage} canEditGroups={tenant.canEditGroups} openSettings={openSettings}
+            api={(path, method, data) => scoped('/organization' + path, method, data)} run={perform}
+            busy={busy} request={structure} clearMessage={clear} />)}
+      {place.id === 'quotes' && <place.Panel {...controls} first={place.first} selected={place.selected} />}
+      {place.id === 'costs' && <place.Panel {...controls} initial={place.initial} />}
+      {id === 'transfer' && tenant.canManage && <TransferPanel run={perform} busy={busy} clear={clear}
+        download={body => requestData('/tenants/' + tenant.id + '/transfers/export', 'POST', body)}
+        api={(path, method, data) => scoped('/transfers' + path, method, data)} />}
+      {id === 'search' && <SearchPanel {...controls} members={tenant.members.filter(other => other !== account.userId)} />}
+      {place.id === 'templates' && <TemplatePanel {...controls} first={place.first}
+        pdf={async (path, data) => (await requestData('/tenants/' + tenant.id + path, 'POST', data)).blob()} />}
+      {place.id === 'documents' && <DocumentPanel {...controls} first={place.first}
+        members={tenant.members.filter(other => other !== account.userId)} />}
+      {place.id === 'catalog' && <CatalogPanel {...controls} first={place.first} />}
+      {place.id === 'customers' && <CustomersPanel {...controls} first={place.first} selected={place.selected}
+        kind={place.kind} preview={scoped} api={(path, method, data) => scoped('/crm' + path, method, data)} />}
+    </Suspense>}
+  </Shell>;
 }

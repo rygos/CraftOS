@@ -104,6 +104,8 @@ def verify_customers(base, accounts, sql, require):
     require(not call('a', customers + '/search', method='POST', body={'term': 'kd-1'})['items']
             and len(call('a', customers + '/search', method='POST', body={'archived': True})['items']) == 1,
             'Archived customers leave the active directory without losing contact links')
+    require(sum(row['count'] for row in call('a', customers + '/summary')) == 2,
+            'The customer chart excludes archived records')
     call('a', item + '/archive', method='PUT', body={'revision': 4, 'archived': False})
     for i in range(24):
         call('a', customers, method='POST', body={'requestId': str(uuid4()), 'customer': plain | {'number': 'K-' + str(i)}},
@@ -112,6 +114,9 @@ def verify_customers(base, accounts, sql, require):
     last = call('a', customers + '/search', method='POST', body={'after': first['next']})
     require(len(first['items']) == 25 and last['next'] is None
             and len({c['id'] for c in first['items'] + last['items']}) == 27, 'Stable customer cursor crosses page boundary')
+    summary = call('a', customers + '/summary')
+    require(sum(row['count'] for row in summary) == 27 and all(set(row) == {'kind', 'count'} for row in summary),
+            'Kind counts cover the full active directory without customer details')
     require(sql(f"SELECT count(*) FROM crm.change_log WHERE subject_id='{created['customer']['id']}'"
                 ).stdout.strip() == '5', 'Only committed customer revisions reach the CRM audit trail')
     runtime = 'craftos_host_runtime'

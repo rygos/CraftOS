@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { expect, test } from '@playwright/test';
 import axeCore from 'axe-core';
 import { readFileSync } from 'node:fs';
@@ -12,7 +13,7 @@ test('exports a verified private copy and confirms limited erasure after migrati
   await page.goto('/mandanten');
   await field('Lokaler Zugang').fill(readFileSync(join(process.env.CRAFTOS_E2E_ACCOUNTS!, 'a'), 'utf8').trim());
   await button('Verbinden').click();
-  await button('Mein Profil').click();
+  await page.getByRole('button', { name: /^Mein Profil\b/ }).click();
   await button('Benutzerverwaltung').click();
   await button('Neuer Benutzer').click();
   await field('Benutzername').fill('web.privat');
@@ -21,7 +22,7 @@ test('exports a verified private copy and confirms limited erasure after migrati
   await button('web.privat aktivieren').click();
   const code = await field('Einmalcode').inputValue();
   await button('Anzeige schließen').click();
-  await button('Abmelden').click();
+  await navigate(page, 'Abmelden');
   await button('Konto aktivieren').click();
   await field('Aktivierungscode').fill(code);
   await field('Neues Passwort').fill(password);
@@ -33,7 +34,7 @@ test('exports a verified private copy and confirms limited erasure after migrati
   await field('Bezeichnung').fill('Kundenablage');
   await button('Token ausstellen').click();
   await button('Anzeige schließen').click();
-  await button('Meine Daten').click();
+  await navigate(page, 'Meine Daten');
   await field('Kontoprofil einbeziehen').check();
   await field('Aktuelles Passwort').fill(password);
   await button('Auskunft anfordern').click();
@@ -59,7 +60,7 @@ test('exports a verified private copy and confirms limited erasure after migrati
   await expect(page.getByRole('heading', { name: 'Löschung bearbeitet' })).toBeVisible();
   await expect(page.getByText('Kundenablage')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Datenkopie herunterladen' })).toHaveCount(0);
-  await button('Zur Mandantenverwaltung').click();
+  await navigate(page, 'Mandanten');
   await expect(page.getByText('Persönliches Konto')).toBeVisible();
   await button('API-Zugänge').click();
   await expect(page.getByText('Kundenablage')).toHaveCount(0);

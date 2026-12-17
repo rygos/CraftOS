@@ -1,12 +1,19 @@
+import 'package:craftos_mobile/craft_bar.dart';
 import 'package:craftos_mobile/design_system.dart';
 import 'package:craftos_mobile/system_connection.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SystemPanel extends StatelessWidget {
-  const SystemPanel({required this.status, this.onRetry, super.key});
+  const SystemPanel({
+    required this.status,
+    this.onRetry,
+    this.onModeChange,
+    super.key,
+  });
 
   final SystemConnection? status;
   final VoidCallback? onRetry;
+  final VoidCallback? onModeChange;
 
   @override
   Widget build(BuildContext context) {
@@ -29,28 +36,56 @@ class SystemPanel extends StatelessWidget {
       ),
     };
     final theme = Theme.of(context);
+    final intro = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ExcludeSemantics(
+          child: Icon(
+            Icons.dns_outlined,
+            size: 32,
+            color: theme.colorScheme.primary,
+          ),
+        ),
+        const SizedBox(height: CraftDesign.space4),
+        Semantics(
+          header: true,
+          child: Text(
+            'Systemstatus',
+            style: theme.textTheme.headlineMedium?.copyWith(
+              color: theme.colorScheme.onSurface,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.5,
+            ),
+          ),
+        ),
+        const SizedBox(height: CraftDesign.space2),
+        Text(
+          'Verbindung zum CraftOS-Server',
+          style: theme.textTheme.bodyLarge?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+    final panel = CraftPanel(
+      title: 'System-API',
+      children: [
+        CraftStatusNotice(tone: tone, label: label, detail: detail),
+        if (onRetry case final retry?) ...[
+          const SizedBox(height: CraftDesign.space6),
+          CraftActionButton(
+            label: 'Verbindung erneut prüfen',
+            busy: status == null,
+            onPressed: retry,
+          ),
+        ],
+      ],
+    );
     return Scaffold(
       body: SafeArea(
         child: Column(
           children: [
-            ColoredBox(
-              color: CraftDesign.brand,
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: CraftDesign.space4,
-                    vertical: CraftDesign.space3,
-                  ),
-                  child: Text(
-                    'Systemstatus',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: CraftDesign.onBrand,
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            CraftBar(onModeChange: onModeChange),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.symmetric(
@@ -60,44 +95,32 @@ class SystemPanel extends StatelessWidget {
                 children: [
                   Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 560),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              'CraftOS',
-                              style: theme.textTheme.headlineMedium,
-                            ),
-                          ),
-                          const SizedBox(height: CraftDesign.space2),
-                          Text(
-                            'Technische Grundansicht. Keine Anmeldung und keine Mandantendaten.',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: CraftDesign.muted,
-                            ),
-                          ),
-                          const SizedBox(height: CraftDesign.space6),
-                          CraftPanel(
-                            title: 'System-API',
-                            children: [
-                              CraftStatusNotice(
-                                tone: tone,
-                                label: label,
-                                detail: detail,
-                              ),
-                              if (onRetry case final retry?) ...[
-                                const SizedBox(height: CraftDesign.space6),
-                                CraftActionButton(
-                                  label: 'Verbindung erneut prüfen',
-                                  busy: status == null,
-                                  onPressed: retry,
-                                ),
+                      constraints: const BoxConstraints(maxWidth: 832),
+                      child: LayoutBuilder(
+                        builder: (context, bounds) {
+                          if (bounds.maxWidth >= 720 &&
+                              MediaQuery.textScalerOf(context).scale(16) <=
+                                  21) {
+                            return Row(
+                              children: [
+                                Expanded(flex: 4, child: intro),
+                                const SizedBox(width: CraftDesign.space8),
+                                Expanded(flex: 5, child: panel),
                               ],
-                            ],
-                          ),
-                        ],
+                            );
+                          }
+                          return ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 520),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                intro,
+                                const SizedBox(height: CraftDesign.space6),
+                                panel,
+                              ],
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ),

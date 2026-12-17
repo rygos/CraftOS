@@ -31,6 +31,8 @@ public static class CustomerEndpoints
         var crm = endpoints.MapGroup("/api/v1/tenants/{tenantId:guid}/crm")
             .WithTags("CRM").WithMetadata(new AccountAccess());
         crm.MapCustomerAddresses();
+        crm.MapGet("/customers/summary", (Guid tenantId, ICustomers service, CancellationToken ct) =>
+            service.Counts(tenantId, ct));
         crm.MapGet("/customers/{id:guid}/candidates",
             (Guid tenantId, Guid id, Guid? after, ICustomerConsolidation service, CancellationToken ct) =>
                 service.Candidates(tenantId, id, after, ct));

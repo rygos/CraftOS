@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { expect, test, type Page } from '@playwright/test';
 import axeCore from 'axe-core';
 import { readFileSync } from 'node:fs';
@@ -21,15 +22,15 @@ async function start(page: Page, name: string) {
   await input(page, 'Neuer Mandantenname').fill('Vertrieb ' + name);
   await button(page, 'Mandant anlegen').click();
   const tenant = await page.getByTestId('tenant-id').innerText();
-  await button(page, 'Unternehmensstruktur').click();
+  await navigate(page, 'Unternehmensstruktur');
   await button(page, 'Neue Gesellschaft').click();
   await input(page, 'Firmenname').fill('Lichtwerk');
   await input(page, 'Rechtsform').fill('KG');
   await input(page, 'Sitz').fill('Flensburg');
   await button(page, 'Gesellschaft speichern').click();
   await expect(page.getByRole('heading', { name: 'Lichtwerk', exact: true })).toBeVisible();
-  await button(page, 'Zur Mandantenverwaltung').click();
-  await button(page, 'Kundenstamm').click();
+  await navigate(page, 'Mandanten');
+  await navigate(page, 'Kundenstamm');
   await button(page, 'Kunde anlegen').click();
   await input(page, 'Kundennummer').fill('K-10');
   await input(page, 'Kundenname').fill(name);
@@ -103,7 +104,7 @@ test('opens a message and qualifies a lead with private notes and dated terms af
   await button(page, 'Preis prüfen').click();
   await expect(page.getByText('42,7000 EUR · 7,5 % Rabatt', { exact: true })).toBeVisible();
   await audit(page);
-  await button(page, 'Abmelden').click();
+  await navigate(page, 'Abmelden');
   await expect(page.getByText('Bestandskunden', { exact: true })).toHaveCount(0);
 });
 
@@ -112,7 +113,7 @@ test('accepts a portal review on one released order and returns it to CRM after 
   try {
     await connect(page);
     const handle = 'feedback.' + randomBytes(5).toString('hex');
-    await button(page, 'Mein Profil').click();
+    await page.getByRole('button', { name: /^Mein Profil\b/ }).click();
     await button(page, 'Benutzerverwaltung').click();
     await button(page, 'Neuer Benutzer').click();
     await input(page, 'Benutzername').fill(handle);
@@ -121,7 +122,7 @@ test('accepts a portal review on one released order and returns it to CRM after 
     await button(page, handle + ' aktivieren').click();
     const code = await input(page, 'Einmalcode').inputValue();
     await button(page, 'Anzeige schließen').click();
-    await button(page, 'Abmelden').click();
+    await navigate(page, 'Abmelden');
     await customer.goto('/mandanten');
     await button(customer, 'Konto aktivieren').click();
     await input(customer, 'Aktivierungscode').fill(code);
@@ -141,6 +142,7 @@ test('accepts a portal review on one released order and returns it to CRM after 
     await input(page, 'Bezeichnung im Portal').fill('Anschluss im Haus');
     await button(page, 'Vorgang freigeben').click();
     await expect(page.getByText('Anschluss im Haus', { exact: true })).toBeVisible();
+    await navigate(customer, 'Kundenportal');
     await input(customer, 'Mandanten-ID des Betriebs').fill(tenant);
     await button(customer, 'Meine Vorgänge anzeigen').click();
     await button(customer, 'Bewerten: Anschluss im Haus').click();
@@ -155,7 +157,7 @@ test('accepts a portal review on one released order and returns it to CRM after 
     await button(page, 'Auftrag anzeigen für Bewertung 1').click();
     await expect(page.getByText('Auftrag A-42 · Neue Leitungen')).toBeVisible();
     await audit(page);
-    await button(customer, 'Abmelden').click();
+    await navigate(customer, 'Abmelden');
   } finally { await customer.close(); }
 });
 
@@ -164,8 +166,8 @@ test('links a scanned document to automatic folders and schedules one review aft
   const fill = (name: string, value: string) => input(page, name).fill(value);
   await connect(page);
   await start(page, 'Baukontor');
-  await click('Zur Mandantenverwaltung');
-  await click('Dokumentablage');
+  await navigate(page, 'Mandanten');
+  await navigate(page, 'Dokumentablage');
   await click('Mappe auswählen');
   await fill('Kundenname oder Nummer', 'K-10');
   await click('Kunden suchen');
@@ -231,8 +233,8 @@ test('reads text from each original and returns the first scan after migration',
   }
   await connect(page);
   await start(page, 'Nordbau');
-  await click('Zur Mandantenverwaltung');
-  await click('Dokumentablage');
+  await navigate(page, 'Mandanten');
+  await navigate(page, 'Dokumentablage');
   await click('Mappe auswählen');
   await fill('Kundenname oder Nummer', 'K-10');
   await click('Kunden suchen');
@@ -269,8 +271,8 @@ test('finds and opens a customer and a document in the same search after migrati
   const fill = (name: string, value: string) => input(page, name).fill(value);
   await connect(page);
   await start(page, 'Baugruppe Hafen');
-  await click('Zur Mandantenverwaltung');
-  await click('Dokumentablage');
+  await navigate(page, 'Mandanten');
+  await navigate(page, 'Dokumentablage');
   await click('Mappe auswählen');
   await fill('Kundenname oder Nummer', 'K-10');
   await click('Kunden suchen');
@@ -282,8 +284,8 @@ test('finds and opens a customer and a document in the same search after migrati
     buffer: Buffer.from('Die Beleuchtung am Hafen wurde fertiggestellt.') });
   await click('Hochladen und prüfen');
   await expect(page.getByText('Geprüft und abgelegt')).toBeVisible();
-  await click('Zur Mandantenverwaltung');
-  await click('Globale Suche');
+  await navigate(page, 'Mandanten');
+  await page.getByRole('button', { name: /^Globale Suche\b/ }).click();
   await fill('Suchbegriff', 'Hafen');
   await click('Suchen');
   await expect(page.getByText('2 Treffer · Kunden 1 · Dokumente 1')).toBeVisible();
@@ -310,7 +312,7 @@ test('reconciles an import then confirms a customer duplicate and opens the reta
   await connect(page);
   await input(page, 'Neuer Mandantenname').fill('Übernahme Werkstatt');
   await button(page, 'Mandant anlegen').click();
-  await button(page, 'Datenaustausch').click();
+  await navigate(page, 'Datenaustausch');
   await page.getByRole('combobox', { name: 'Datenprofil' }).selectOption('tooltime');
   const file = (text: string) => input(page, 'Importdatei').setInputFiles({
     name: 'altbestand.csv', mimeType: 'text/csv', buffer: Buffer.from(text)
@@ -345,8 +347,8 @@ test('reconciles an import then confirms a customer duplicate and opens the reta
   await input(page, 'Importdatei').setInputFiles({ name: 'Kunden.xlsx', mimeType: 'application/octet-stream', buffer: data });
   await button(page, 'Vorschau prüfen').click();
   await expect(page.getByText('0 neu · 2 vorhanden')).toHaveCount(2);
-  await button(page, 'Zur Mandantenverwaltung').click();
-  await button(page, 'Kundenstamm').click();
+  await navigate(page, 'Mandanten');
+  await navigate(page, 'Kundenstamm');
   await page.locator('.crm-result').filter({ hasText: 'H-10' }).getByRole('button').click();
   await button(page, 'Dubletten prüfen').click();
   await button(page, 'Vergleichen · H-12').click();
@@ -368,7 +370,7 @@ test('corrects an incomplete calculation, applies a quantity tier and prints an 
   await connect(page);
   await input(page, 'Neuer Mandantenname').fill('Montage und Planung');
   await button(page, 'Mandant anlegen').click();
-  await button(page, 'Kalkulation').click();
+  await navigate(page, 'Kalkulation');
   await input(page, 'Lohnkosten je Stunde').fill('35');
   await input(page, 'Verrechnungssatz je Stunde').fill('54');
   await input(page, 'Mindestmarge in Prozent').fill('20');
@@ -422,7 +424,7 @@ async function prepareQuotation(page: Page) {
   await connect(page);
   await fill('Neuer Mandantenname', 'Sanierung Nord');
   await click('Mandant anlegen');
-  await click('Unternehmensstruktur');
+  await navigate(page, 'Unternehmensstruktur');
   await click('Neue Gesellschaft');
   await fill('Firmenname', 'Werkraum Nord');
   await fill('Rechtsform', 'GmbH');
@@ -434,8 +436,8 @@ async function prepareQuotation(page: Page) {
   await click('Briefkopf hinzufügen');
   await expect(page.getByText('Briefkopf hinzugefügt.')).toBeVisible();
   await click('Zur Gesellschaft');
-  await click('Zur Mandantenverwaltung');
-  await click('Dokumentvorlagen');
+  await navigate(page, 'Mandanten');
+  await navigate(page, 'Dokumentvorlagen');
   await click('Werkraum Nord');
   const logo = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
@@ -459,16 +461,16 @@ async function prepareQuotation(page: Page) {
     await click('Vorlage veröffentlichen');
     await expect(button(page, 'Brief erstellen · ' + name)).toBeVisible();
   }
-  await click('Zur Mandantenverwaltung');
-  await click('Kundenstamm');
+  await navigate(page, 'Mandanten');
+  await navigate(page, 'Kundenstamm');
   await click('Kunde anlegen');
   await fill('Kundennummer', 'AK-4');
   await fill('Kundenname', 'Bauverein Hafen');
   await page.getByRole('combobox', { name: 'Kundenart', exact: true }).selectOption('business');
   await click('Kunde speichern');
   await expect(page.locator('#customer-profile')).toBeVisible();
-  await click('Zur Mandantenverwaltung');
-  await click('Angebote');
+  await navigate(page, 'Mandanten');
+  await navigate(page, 'Angebote');
   await click('Werkraum Nord');
   await click('Angebot erstellen');
   await page.getByRole('combobox', { name: 'Angebot für', exact: true }).selectOption({ index: 1 });
@@ -569,5 +571,23 @@ test('creates a new quote revision, compares changes and opens the previous PDF 
   expect((await original).suggestedFilename()).toContain('-1-de.pdf');
   await click('Stand 2 öffnen');
   await expect(button(page, 'Neue Fassung')).toBeVisible();
+  await expect(button(page, 'Basis · 296,00 EUR')).toBeVisible();
+  await navigate(page, 'Übersicht');
+  await expect(button(page, 'Installation und Prüfung')).toBeVisible();
+  await expect(button(page, 'Installation im Keller')).toHaveCount(0);
+  await click('30 Tage');
+  await click('Werte als Tabelle anzeigen');
+  const values = page.getByRole('table', { name: 'Anzahl der Angebote im Zeitvergleich' });
+  await expect(values.getByRole('row')).toHaveCount(7);
+  await click('Übersicht aktualisieren');
+  await expect(button(page, '30 Tage')).toHaveAttribute('aria-pressed', 'true');
+  await expect(values).toBeVisible();
+  await click('7 Tage');
+  await expect(values.getByRole('row')).toHaveCount(8);
+  await audit(page);
+  await click('Diagramm anzeigen');
+  await click('6 Monate');
+  await audit(page);
+  await click('Installation und Prüfung');
   await expect(button(page, 'Basis · 296,00 EUR')).toBeVisible();
 });

@@ -15,6 +15,26 @@ public sealed partial class TenantService(TenancyDbContext db, ITenantActor acto
         return new AccountTenants(actor.UserId, ids);
     }, ct);
 
+    public Task<TenantChoices> Choices(Guid? after, CancellationToken ct) => InTransaction(async () =>
+    {
+        if (actor.TokenMembershipId is not null) throw new TenantException(Reason.Forbidden);
+        const int limit = 12;
+        var ids = await db.Set<Membership>().Where(m => m.UserId == actor.UserId)
+            .Where(m => after == null || m.TenantId.CompareTo(after.Value) < 0)
+            .OrderByDescending(m => m.TenantId).Select(m => m.TenantId).Take(limit + 1).ToArrayAsync(ct);
+        var choices = new List<TenantChoice>();
+        foreach (var id in ids.Take(limit))
+        {
+            // Keep the normal per-tenant RLS selection. Recheck membership in the same statement as the name.
+            await SelectScope(id, ct);
+            var choice = await db.Set<Tenant>().Where(t => t.Id == id && db.Set<Membership>()
+                    .Any(m => m.TenantId == t.Id && m.UserId == actor.UserId))
+                .Select(t => new TenantChoice(t.Id, t.Name)).SingleOrDefaultAsync(ct);
+            if (choice is not null) choices.Add(choice);
+        }
+        return new TenantChoices(choices.ToArray(), ids.Length > limit ? ids[limit - 1] : null);
+    }, ct);
+
     public Task<TenantView> Create(Guid requestId, string? name, CancellationToken ct)
     {
         if (actor.UserId == Guid.Empty || !actor.CanCreate) throw new TenantException(Reason.Forbidden);

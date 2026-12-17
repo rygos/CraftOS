@@ -1,3 +1,6 @@
+import { ArrowRight, Server } from 'lucide-react';
+import { useAppearance } from './Appearance';
+import { PublicBar } from './Brand';
 import { ActionButton, Panel, StatusNotice, type Tone } from './design';
 import type { SystemConnection } from './systemStatus';
 
@@ -11,6 +14,7 @@ const appearances = {
 } satisfies Record<PanelStatus['state'], { label: string; tone: Tone }>;
 
 export function SystemPanel({ status, onRetry }: { status: PanelStatus; onRetry?: () => void }) {
+  const appearance = useAppearance();
   let detail: string;
   if (status.state === 'loading') detail = 'Verbindung wird geprüft';
   else if (status.state === 'ready') detail = `System-API bereit. Produkt ${status.product}, Schnittstelle ${status.apiVersion}.`;
@@ -19,12 +23,12 @@ export function SystemPanel({ status, onRetry }: { status: PanelStatus; onRetry?
 
   return (
     <>
-      <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
-      <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><span>Systemstatus</span></div></header>
-      <main id="inhalt" tabIndex={-1} className="craft-wrap craft-main">
+      <PublicBar appearance={appearance} status />
+      <main id="inhalt" tabIndex={-1} className="public-main system-page">
         <header className="craft-intro">
+          <Server aria-hidden="true" size={32} />
           <h1>CraftOS</h1>
-          <p>Technische Grundansicht. Keine Anmeldung und keine Mandantendaten.</p>
+          <p>Systemstatus und Verbindung</p>
         </header>
         <Panel titleId="system-api" title="System-API">
           <StatusNotice {...appearances[status.state]}><p>{detail}</p></StatusNotice>
@@ -32,7 +36,7 @@ export function SystemPanel({ status, onRetry }: { status: PanelStatus; onRetry?
             <ActionButton disabled={status.state === 'loading'} onClick={onRetry}>Verbindung erneut prüfen</ActionButton>
           </div>}
         </Panel>
-        <p className="craft-panel-actions"><a className="craft-link" href="/mandanten">Zur Mandantenverwaltung</a></p>
+        <a className="craft-action primary" href="/mandanten">Zum Arbeitsbereich <ArrowRight aria-hidden="true" size={18} /></a>
       </main>
     </>
   );

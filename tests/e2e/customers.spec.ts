@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { expect, test } from '@playwright/test';
 import axeCore from 'axe-core';
 import { readFileSync } from 'node:fs';
@@ -15,7 +16,7 @@ test('maintains customers, separate contacts and an archive after migration', as
   await button('Verbinden').click();
   await field('Neuer Mandantenname').fill('Vertrieb Nord');
   await button('Mandant anlegen').click();
-  await button('Kundenstamm').click();
+  await navigate(page, 'Kundenstamm');
   await button('Kunde anlegen').click();
   await page.getByRole('combobox', { name: 'Kundenart', exact: true }).selectOption('business');
   await field('Kundennummer').fill('kd-41');
@@ -67,6 +68,6 @@ test('maintains customers, separate contacts and an archive after migration', as
   await button('Büro am Park').click();
   await button('Kunde reaktivieren').click();
   await expect(button('Kunde archivieren')).toBeVisible();
-  await button('Abmelden').click();
+  await navigate(page, 'Abmelden');
   await expect(page.getByText('Uwe Winter', { exact: true })).toHaveCount(0);
 });

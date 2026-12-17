@@ -9,6 +9,8 @@ Für Gruppen, Gesellschaften, Niederlassungen und Lesefreigaben gilt der [Organi
 | Methode und relativer Pfad | Eingabe | Erfolg |
 | --- | --- | --- |
 | `GET` Basis | keine | `200` mit `userId` und `tenantIds` (UUID-Array, ggf. leer); nur eigene Zuordnungen, keine Stammdaten. |
+| `GET /choices` | optional `after` | Eigene Mandantennamen und ID in [Seiten zu zwölf Einträgen](DASHBOARD-V1.md). |
+| `GET /{id}/workspace` | Mandanten-ID | [Möglichkeiten zur Navigation](DASHBOARD-V1.md), ohne fachliche Daten. |
 | `POST` Basis | JSON `requestId` (neue, nicht leere UUID je Anlage), `name` | `201` mit `Location` und Mandant. Das anlegende Konto wird erstes Mitglied mit Verwaltung. |
 | `GET /{id}` | angeforderte Mandanten-ID | `200` mit Mandant nach Prüfung der aktuellen Mitgliedschaft. |
 | `PUT /{id}` | JSON `name` und `revision` | `200` mit aktualisiertem Mandanten. |

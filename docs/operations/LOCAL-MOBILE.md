@@ -13,6 +13,6 @@ Die App spricht `http://127.0.0.1:5180` an, den [lokalen ASP.NET-Core-Host](LOCA
 
 `flutter test` prüft den Client gegen einen lokalen HTTP-Testdienst. Der zusätzliche Live-Test gegen den realen Host bleibt ohne `CRAFTOS_LIVE_API=1` übersprungen (manuell standardmäßig Port `5180`). Der [P00-11-Testlauf](../testing/TEST-INFRASTRUCTURE.md) löst ihn mit einem isolierten, migrierten Host und einem dynamischen Loopback-Port aus.
 
-Die Statusansicht nutzt das gemeinsame [CraftOS-Designsystem](../architecture/DESIGN-SYSTEM.md) mit Material-Widgets und Statussemantik. Die [P00-12-Tests](../testing/P00-12-ACCEPTANCE.md) prüfen unter anderem Tastaturfokus und vergrößerten Text.
+Die Statusansicht nutzt die gemeinsamen [CraftOS-Farben](../architecture/DESIGN-SYSTEM.md) und passt ihre Spalten dem verfügbaren Platz an. Über das Mond- oder Sonnensymbol oben rechts wechselt die Darstellung zwischen Hell und Dunkel. Die Wahl bleibt beim erneuten Prüfen der Verbindung erhalten und gilt bis zum Beenden der App. Die [Dashboard-Prüfung](../testing/P00-12-DASHBOARD.md) umfasst Tastaturfokus und vergrößerten Text. Fachbereiche und Anmeldung sind im [responsiven Web](LOCAL-WEB.md) verfügbar.
 
 Gebaut wurde nur das Linux-Release. Android, iOS und Geräteabnahmen sind nicht Teil dieses Pakets. SQLite und SQLCipher folgen erst mit der Offline-App.

@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { expect, test, type Page } from '@playwright/test';
 import axeCore from 'axe-core';
 import { readFileSync } from 'node:fs';
@@ -12,7 +13,7 @@ async function connect(page: Page, account: 'a' | 'b') {
   await page.goto('/mandanten');
   await page.getByLabel('Lokaler Zugang').fill(readFileSync(join(directory, account), 'utf8').trim());
   await button(page, 'Verbinden').click();
-  await button(page, 'Mein Profil').click();
+  await page.getByRole('button', { name: /^Mein Profil\b/ }).click();
 }
 
 test('retains a personal theme without granting directory access after migration', async ({ page }) => {
@@ -24,7 +25,7 @@ test('retains a personal theme without granting directory access after migration
   await button(page, 'Profil speichern').click();
   await expect(page.getByRole('status')).toHaveText('Profil gespeichert.');
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
-  await button(page, 'Abmelden').click();
+  await navigate(page, 'Abmelden');
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
   await connect(page, 'b');
   await expect(page.getByLabel('Mein Anzeigename')).toHaveValue('Alex Nord');
@@ -45,7 +46,7 @@ test('retains a personal theme without granting directory access after migration
 test('manages a user independently of tenant membership after migration', async ({ page }) => {
   await connect(page, 'a');
   await expect(page.getByLabel('Abstände')).toHaveValue('standard');
-  await expect(page.getByLabel('Farbschema')).toHaveValue('system');
+  await expect(page.getByLabel('Farbschema')).toHaveValue('light');
   await button(page, 'Benutzerverwaltung').click();
   await button(page, 'Neuer Benutzer').click();
   await page.getByLabel('Benutzername', { exact: true }).fill('bau.nord');
@@ -75,6 +76,6 @@ test('manages a user independently of tenant membership after migration', async 
   await expect(page.getByRole('alert')).toContainText('belegt');
   await expect(page.getByLabel('Anzeigename')).toHaveValue('Zweiter Name');
   await button(page, 'Abbrechen').click();
-  await button(page, 'Zur Mandantenverwaltung').click();
+  await navigate(page, 'Mandanten');
   await expect(page.getByTestId('account-id')).toBeVisible();
 });

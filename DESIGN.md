@@ -1,0 +1,113 @@
+# CraftOS · Bedienung und Gestaltung
+
+## 1. Leitbild und Menschen
+
+Im Büro fragt die Sachbearbeitung zuerst nach dem nächsten Vorgang. Die Betriebsleitung sieht Fristen und den Verlauf der Angebote ihrer Gesellschaft. Unterwegs erreicht die Montage eine Kundenadresse mit einer Hand. Die Administration findet Rechte beim Mandanten und persönliche Sicherheit beim Konto. Ein Portalzugang führt nur zu freigegebenen Vorgängen.
+
+Die vom Auftraggeber gezeigte Finlytics-Übersicht gibt die Richtung vor. Links steht eine schmale gruppierte Navigation, oben eine Werkzeugleiste. Die Arbeitsfläche nutzt mehrere Spalten, leichte Linien und gut lesbare Kontraste. Drei kompakte Kennzahlen stehen neben einem Zeitvergleich. Darunter folgen die Vorgänge. CraftOS hat eine eigene Bildmarke, deutsche Beschriftungen, größere Berührungsflächen und aufgabenbezogene Daten aus dem Handwerksbetrieb. Die Finanzkennzahlen, Weltkarte und Fremdmarke aus der Vorlage entfallen.
+
+Der bisherige Einstieg auf Stand `7eb18a3` ordnete Konto, Sitzungen, Sicherheit, Mandanten, Fachbereiche und Protokolle untereinander auf 56 rem an. Die dunkle Systemvorgabe dominierte die schmale Spalte. Die bestehenden Bausteine `Panel`, `StatusNotice`, `ActionButton`, Eingabefelder und Material-Steuerelemente bleiben der Ausgangspunkt. Alle neuen Module verwenden das folgende System.
+
+## 2. Farben
+
+Die Weboberfläche definiert Rollen einmal als CSS-Variablen mit dem Präfix `--craft-`. Flutter verwendet die Gegenstücke aus `CraftDesign` und dem aktiven Farbschema. Die erste Seite öffnet hell. Dunkelmodus, Profilpräferenz und Betriebssystemwahl verwenden dieselbe Rollenliste.
+
+| Rolle | Hell | Dunkel | Einsatz |
+| --- | --- | --- | --- |
+| canvas | #f5f7f8 | #10171b | Arbeitsfläche |
+| surface | #ffffff | #192327 | Inhalte und Navigation |
+| ink | #142125 | #f1f6f5 | Überschriften, Zahlen und Text |
+| muted | #56656d | #b3c2c6 | Ergänzungen und Achsen |
+| border | #dde4e7 | #33454c | dekorative Begrenzungen |
+| control | #77868d | #7b929a | Eingaben und Auswahlen |
+| brand | #06634e | #82e4bc | Verweise, Auswahl, Markenstrich |
+| accent | #c6f36b | #c6f36b | wichtigste Aktion |
+| on-accent | #16291b | #16291b | Schrift auf der Akzentfläche |
+| active | #eaf8d3 | #31432b | gewähltes Ziel |
+| focus | #1558bd | #90caff | Tastaturfokus |
+| chart, comparison | #12ce8b, #ffcb41 | #38d99f, #f8c857 | Zeitraum und Vergleich, auch in Form und Text unterscheidbar |
+| neutral | #eef2f4 / #46575e | #26373e / #d8e4e6 | Prüfung |
+| success | #def8eb / #085c40 | #163f34 / #9ceeca | Erfolg |
+| warning | #fff3d4 / #744506 | #47391e / #ffdc8c | Frist und Warnung |
+| danger | #ffe9e8 / #932c2b | #4a282c / #ffc0bb | Fehler und Verlust |
+
+## 3. Schrift und Symbole
+
+DM Sans Variable, lokal ausgeliefert, gefolgt von der Systemschrift. Flutter nutzt die Material-Typografie der Plattform. Texte in der Webansicht meist 15 px, Steuerelemente 14–16 px, Hinweise ab 13 px und Gruppenbezeichnungen ab 12 px. Überschriften von 17 bis 30 px, mittlere und kräftige Schnitte. Maße in rem skalieren mit der Browser-Einstellung. Zahlen in Tabellen verwenden gleich breite Ziffern. Lange Namen und Werte dürfen umbrechen. Lucide-Liniensymbole begleiten die Beschriftung. Alleinstehende Symbole besitzen einen zugänglichen Namen und eine sichtbare Erklärung bei Bedarf.
+
+## 4. Raum und Raster
+
+Grundabstand 4 px mit Stufen 8, 12, 16, 20, 24, 32 und 40. Flächen mit 12 px und Eingaben mit 8 px Radius. Außenabstand auf schmalen Geräten 12–16 px, auf breiten Geräten 20–32 px. Arbeitsbereich maximal 100 rem. Im Web mindestens 44 CSS-Pixel hohe Bedienelemente, in Flutter 48 logische Pixel. Kompakte Darstellung reduziert Abstände zwischen Einträgen und in Gruppen. Klickziele bleiben groß.
+
+Layout: Arbeitsfenster - Navigation und Werkzeugleiste bleiben erreichbar → [Holy Grail](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/viewport-shell/holy-grail.md). Scrollbereich im Dokument. Die Seitenleiste hat bei geringer Höhe eigenen Überlauf. Keine festen Höhen für Arbeitsinhalte.
+
+Layout: Navigation - beschriftete Seitenleiste ab 64 rem und modaler Auszug darunter → [Sidebar](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/split-sidebar/sidebar.md). Der offene Auszug besitzt die Scrollfläche und den Fokus. Kein zweiter sichtbarer Navigationsbaum. An breiten Bildschirmen lässt sich die Leiste reduzieren.
+
+Layout: Übersicht - Kennzahlen und Diagramm, Vorgänge und Gliederung nebeneinander → [Twelve span grid](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/twelve-span-grid.md). Das Dokument scrollt. Schmale Arbeitsflächen ordnen dieselben Bereiche untereinander an. Diagramme passen sich dem Platz an.
+
+Layout: Anmeldung, Wechsel, Formulare und Detailansichten - nach Inhalt umfließende Spalten → [RAM grid](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Das Dokument scrollt. Breite Gruppen werden in logischer Reihenfolge einspaltig. Keine abgeschnittenen Feldnamen oder horizontalen Seitenleisten.
+
+## 5. Ansichten und Bausteine
+
+| Ansicht | Primäraktion | Inhalte in Lesereihenfolge | Bewusst weggelassen |
+| --- | --- | --- | --- |
+| System | Verbindung erneut prüfen | System-API, erreichbarer Zustand mit Version, Weg zur Anmeldung | interne Serverantworten |
+| Anmeldung | Anmelden | Benutzername, Passwort, Gerätename und gegebenenfalls App-Code. Alternative Wege über Passkey, Firmenkonto, Aktivierung, Wiederherstellung oder lokalen Zugang | Erinnern von Geheimnissen |
+| Mandantenauswahl | Mandant öffnen, bei leerer Liste anlegen | Name und unterscheidbare Kennung, Zugang und Profil, neuer Mandantenname | technische Kennung als alleinige Bezeichnung, automatische Wahl eines fremden Kontexts |
+| Kopf und Navigation | Bereich öffnen | Mandant, gruppierte Ziele, globale Suche und persönliches Menü mit Profil, Modus und Abmeldung | nicht freigegebene oder geplante Ziele |
+| Übersicht | zum nächsten Vorgang | persönliche Wiedervorlagen und Fristen, Angebotsentwicklung der gewählten Gesellschaft, Kundenbestand und Angebote mit Fassung und Gültigkeit | erfundene Umsätze, Geodaten und leere Musterdiagramme |
+| Suche | Suchen | Suchbegriff, Bereiche, Trefferzahl und anklickbare Treffer mit Herkunft | Suchverlauf auf dem Gerät |
+| Stammdaten | Datensatz öffnen | Suchfelder und Filter, gefundene Nummern und Bezeichnungen, Detailansicht mit Bearbeitung und Unterbereichen | Aktionsleisten für andere Datensätze |
+| Kalkulation und Angebote | aktuellen Schritt speichern | Gesellschaft, Kosten oder Varianten mit Positionen und Summen, Verlauf, Vergleich und PDF | fiktive Freigabe und Platzhalterbeträge |
+| Ablage und Vorlagen | Dokument öffnen | Filter oder Gesellschaft, Dokument mit Version und Prüfstatus, erlaubte Aktionen | Dateien ohne Leserecht |
+| Datenaustausch | Vorschau prüfen | Quelle, Zuordnung, Prüfergebnis und Bestätigung | Import ohne Vorschau |
+| Organisation und Einrichtung | aktuellen Schritt sichern | Gesellschaften und Gruppen, Niederlassungen und Teams, Konfiguration und Assistent | Schritte außerhalb des Rechtskontexts |
+| Verwaltung | Änderung speichern | Mandantenname, Mitglieder und Rollen, Zugänge, Netzregeln und getrennte Protokolle | technische Administration auf der Startseite |
+| Persönlicher Bereich | gewählte Änderung bestätigen | Profil, Darstellungswahl, Kontoverwaltung, Faktoren, Sitzungen, Portal, Auskunft und Löschvorgang je Zugang | Geheimnisse in Statusmeldungen |
+
+Wiederkehrende Bausteine sind der gemeinsame Rahmen, Beschriftung mit Symbol, Ansichtsüberschrift mit kontextbezogenen Aktionen, benannte Gruppe, Suchleiste, Liste mit Detailansicht, Statusmeldung und beschriftete Eingabe. Eigene Statusfarben oder eine eigene Seitenleiste je Modul sind ausgeschlossen.
+
+| Zustand und Auslöser | Sichtbar | Nächste Aktion | Anfragen | Nie zeigen | Übergang |
+| --- | --- | --- | --- | --- | --- |
+| unbekannt, Seite öffnet | Anmeldung oder laufende technische Prüfung | anmelden oder warten | öffentliche Systemprüfung nur auf der Statusseite | letzte Sitzung oder Beispielwerte | bereit oder Fehler |
+| Anmeldung läuft | Wartehinweis und gesperrte Aktion | Antwort abwarten | gewählter Anmeldeweg, Profil und eigene Zugehörigkeiten | Klartext-Geheimnis | Auswahl oder Fehler |
+| keine Zugehörigkeit | Angebot zur Anlage und persönliche Bereiche | anlegen oder aktualisieren | keine Fachdaten | fremde Namen | Mandant gewählt |
+| Auswahl oder Wechsel | neue Auswahl, Ladehinweis | Auswahl abschließen | Mitgliedschaft und Berechtigungen | vorherige Detailansicht | Übersicht oder Hinweis |
+| Daten werden geladen | benannte Warteanzeige | abwarten | nur erlaubte Module | Zwischenwert null als Ergebnis | Daten, leer oder Fehler |
+| bereit | erlaubte Zahlen, Zeitraum, Aktionen | Zeitraum oder Datensatz wählen | Details erst beim Öffnen | verborgene Felder | Arbeitsbereich |
+| leer | Erklärung und passender Einstieg | Stammdaten oder Einrichtung öffnen | keine Wiederholungsschleife | erdachte Werte | Arbeitsbereich |
+| kein Zugriff oder Entzug | Hinweis und gültige Navigation | Zugehörigkeiten aktualisieren | erneute Serverprüfung | Daten des abgewiesenen Bereichs | Auswahl |
+| offline oder Fehler | verständlicher Hinweis | erneut versuchen | erst auf Anforderung | ungeprüfte Bestätigung | erneuter Abruf |
+| Speicherung läuft oder Versionskonflikt | gesperrte Aktion oder Korrekturhinweis | abwarten oder Stand laden | genau die angeforderte Änderung | automatische Wiederholung | Ergebnis oder Eingabe |
+| Farbschema gewechselt | wirksame Wahl mit Schalterzustand | weiterarbeiten | bei Anmeldung Profiländerung mit Version | alte Profildaten nach Kontowechsel | gleiche Ansicht |
+| Navigation geöffnet | Ziele, Schließen und aktueller Bereich | wählen, Schließen oder Escape | keine bis zur Auswahl | Fokus hinter dem Dialog | Fokus zum Ziel oder Auslöser |
+| Sitzungsende, Ablauf oder erneuter Aufruf | leere Anmeldung | neu anmelden | bei aktiver Abmeldung Sitzung beenden | letzter Mandant und Vorgänge | Anmeldung |
+
+## 6. Interaktion
+
+Tab und Umschalt-Tab folgen der Lesereihenfolge. Der Sprunglink erreicht den Hauptinhalt. Der Modusschalter reagiert auch auf Leertaste. Dialoge schließen mit Escape. Beim Wechsel eines Hauptbereichs rückt die Überschrift in den sichtbaren Bereich. Ein Wechsel der Farben lässt Formularinhalt und Fokus bestehen. Kurze Übergänge bis 160 ms dienen der Orientierung. Reduzierte Bewegung schaltet sie ab.
+
+## 7. Oberflächen
+
+Helle bzw. schieferfarbene Arbeitsflächen mit dünnen Linien. Ein leichter Schatten ist für überlagernde Elemente und die Eingrenzung von Arbeitsflächen vorgesehen. Die Akzentfarbe markiert die wichtigste Aktion. Diagramme verwenden Textlegenden und eine alternative Wertedarstellung. Fortschritt, Auswahl und Fehler besitzen jeweils eine Beschreibung. Keine Darstellung finanzieller Sicherheit durch eine Farbe.
+
+## 8. Zugänglichkeit
+
+Prüfziel [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/). Textkontrast mindestens 4,5 zu 1, große Schrift und bedeutungstragende Konturen mindestens 3 zu 1. Prüfgrößen ab 320 CSS-Pixeln, vergrößerte Schrift, hoher Kontrast, Tastatur, beide Farbmodi und mobile Geräte in Hoch- und Querformat. Maßgeblich sind erreichbare Funktionen und gut lesbare Inhalte. Bei Diagrammen gibt es dieselben Zahlen in Textform. Screenreader und physische Geräte bedürfen gesonderter Abnahme.
+
+## 9. Prüfliste zum Umbau
+
+Ausgangsaufnahmen vor der ersten Änderung umfassen 40 Ansichten in Chromium, je 1440 und 390 CSS-Pixel bei heller und dunkler Systemeinstellung. Sie liegen lokal in der Prüfablage. Vertrauliche Bildschirmdaten gehören weder ins Repository noch in die Produktoberfläche.
+
+| ID | Ausgangslage und Fall | Ziel und Nachweis |
+| --- | --- | --- |
+| G1 | home, choice, users · Verwaltung verdrängt Facharbeit | Mandant nach Name wählen und Übersicht zuerst sehen |
+| G2 | login, recovery, status, profile · Darstellung erst im Profil | durchgängiger Schalter einschließlich Anmeldung und Flutter-Status |
+| G3 | organization, company, configuration, setup · Struktur bleibt schmal | nutzbare Breite und klare Arbeitsschritte |
+| G4 | templates, customers, customer-form, customer-detail, addresses, estates, activities, pipeline · lange Abfolge | Listen, Zusammenfassung und Details gliedern |
+| G5 | catalog, product, prices, assembly, calculation-form, cost · wenig Platz neben Werten | Vergleich und Bearbeitung in logischen Spalten |
+| G6 | documents, document-version, transfers, duplicates, search, empty-search · Einzelschritte schwer auffindbar | Suchwege, Ergebnis und Folgeaktion zusammenführen |
+| G7 | quotes, quote-editor, history, edit-version, compare · Zahlen und Fassungen untereinander | deutliche Hierarchie vom Entwurf bis zur Differenz |
+| G8 | network, security, roles, audit · Kontofunktionen im täglichen Arbeitsweg | eigene Verwaltungsziele und unveränderte Zugriffsgrenzen |
+
+Die manuelle Freigabe des fertigen Themes erfolgt anhand der laufenden Testumgebung durch den Auftraggeber. Bis dahin bleibt das nächste Fachpaket zurückgestellt.

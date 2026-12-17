@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { expect, test } from '@playwright/test';
 import axeCore from 'axe-core';
 import { readFileSync } from 'node:fs';
@@ -16,7 +17,7 @@ test('separates selected addresses and commercial parties after migration', asyn
   await button('Verbinden').click();
   await field('Neuer Mandantenname').fill('Wohnbau Mitte');
   await button('Mandant anlegen').click();
-  await button('Kundenstamm').click();
+  await navigate(page, 'Kundenstamm');
   for (const [number, name] of [['B-10', 'Hausdienst'], ['B-20', 'Eigentum West'], ['B-30', 'Hofbau KG']]) {
     await button('Kunde anlegen').click();
     await choice('Kundenart').selectOption('business');
@@ -66,6 +67,6 @@ test('separates selected addresses and commercial parties after migration', asyn
   await button('Adresse speichern').click();
   await expect(page.getByText('Am Park 9', { exact: true })).toBeVisible();
   await expect(page.getByText('Ausgewählt', { exact: true })).toHaveCount(2);
-  await button('Abmelden').click();
+  await navigate(page, 'Abmelden');
   await expect(page.getByText('Am Park 9', { exact: true })).toHaveCount(0);
 });

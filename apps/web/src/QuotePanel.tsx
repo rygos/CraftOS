@@ -13,13 +13,14 @@ import { formsPath, type CompanyMatches, type Forms, type TemplateCompany } from
 import './customers.css';
 
 type View = { company: TemplateCompany; rows: QuoteList };
+export type QuoteSelection = View & { detail?: Quote };
 type EditorSetup = { resources: Resources; customers: CustomerPage };
 
-export function QuotePanel({ first, ...controls }: CatalogControls & { first: CompanyMatches }) {
+export function QuotePanel({ first, selected, ...controls }: CatalogControls & { first: CompanyMatches; selected?: QuoteSelection }) {
   const { busy, run, api, clear } = controls;
-  const [view, setView] = useState<View>();
+  const [view, setView] = useState<View | undefined>(selected);
   const [setup, edit] = useState<EditorSetup>();
-  const [detail, setDetail] = useState<Quote>();
+  const [detail, setDetail] = useState<Quote | undefined>(selected?.detail);
   function load(company: TemplateCompany, more = false) {
     void run(async () => {
       const cursor = more ? view?.rows.next : null;

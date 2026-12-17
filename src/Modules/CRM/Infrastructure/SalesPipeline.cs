@@ -16,6 +16,20 @@ public sealed partial class CustomerService
             return LeadDto(lead);
         }, ct);
 
+    public Task<FollowUps> Upcoming(Guid tenantId, DateOnly through, CancellationToken ct) =>
+        SalesScope(tenantId, null, "pipeline", false, async scope =>
+        {
+            SalesRules.Date(through);
+            var due = from lead in Mine(scope)
+                      join customer in Customers(tenantId) on lead.CustomerId equals customer.Id
+                      where !customer.Archived && lead.FollowUp != null && lead.FollowUp <= through
+                      select new { lead.Id, lead.CustomerId, customer.Name, lead.Title, lead.FollowUp };
+            var total = await due.CountAsync(ct);
+            var first = await due.OrderBy(l => l.FollowUp).ThenBy(l => l.Id).Take(5)
+                .Select(l => new FollowUp(l.Id, l.CustomerId, l.Name, l.Title, l.FollowUp!.Value)).ToArrayAsync(ct);
+            return new FollowUps(total, first);
+        }, ct);
+
     public Task<LeadPage> Leads(Guid tenantId, Guid? customerId, DateOnly? dueBy, Guid? after, CancellationToken ct) =>
         SalesScope<LeadPage>(tenantId, customerId, "pipeline", false, async scope =>
         {

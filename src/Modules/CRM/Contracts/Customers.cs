@@ -24,6 +24,7 @@ public sealed record CustomerDetail(CustomerSummary Customer, CustomerRights Rig
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CustomerSummary? MergedInto,
     bool CanConsolidate);
 public sealed record CustomerPage(CustomerSummary[] Items, Guid? Next, CustomerRights Rights);
+public sealed record CustomerCount(string Kind, int Count);
 public sealed record ContactPage(ContactView[] Items, Guid? Next);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -38,6 +39,7 @@ public sealed record DirectoryMatches(int Total, DirectoryMatch[] Items);
 public interface ICustomers : ICustomerAddresses
 {
     Task<DirectoryMatches> Directory(Guid tenantId, string terms, int skip, int take, CancellationToken ct);
+    Task<CustomerCount[]> Counts(Guid tenantId, CancellationToken ct);
     Task<CustomerPage> Search(Guid tenantId, string? term, string? kind, bool archived, Guid? after, CancellationToken ct);
     Task<CustomerDetail> Read(Guid tenantId, Guid id, CancellationToken ct);
     Task<CustomerDetail> Create(Guid tenantId, Guid requestId, CustomerInput input, CancellationToken ct);

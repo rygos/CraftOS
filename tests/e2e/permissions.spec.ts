@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { expect, test, type Page } from '@playwright/test';
 import axeCore from 'axe-core';
 import { readFileSync } from 'node:fs';
@@ -17,6 +18,8 @@ test('delegates an action and withdraws it for an active account after migration
       await expect(tab.getByTestId('account-id')).toBeVisible();
     }
     await expect(button(member, 'Netzregeln')).toHaveCount(0);
+    await expect(button(member, 'Sicherheit')).toHaveCount(0);
+    await navigate(page, 'Sicherheit');
     await button(page, 'Netzregeln').click();
     await page.getByLabel('Gesperrte Netze').fill('127.0.0.1/32');
     await button(page, 'Netzregeln speichern').click();
@@ -29,6 +32,7 @@ test('delegates an action and withdraws it for an active account after migration
     await expect(page.getByRole('status')).toHaveText('Netzregeln gespeichert.');
     await button(page, 'Schließen').click();
 
+    await navigate(page, 'Mandanten');
     await page.getByLabel('Neuer Mandantenname').fill('Zentrale West');
     await button(page, 'Mandant anlegen').click();
     const id = await page.getByTestId('tenant-id').innerText();
@@ -46,6 +50,7 @@ test('delegates an action and withdraws it for an active account after migration
 
     await button(member, 'Aktualisieren').click();
     await member.getByLabel('Aktiver Mandant').selectOption(id);
+    await navigate(member, 'Mandanten');
     await member.getByLabel('Anzeigename').fill('Zentrale Süd');
     await button(member, 'Name speichern').click();
     await expect(member.getByRole('heading', { name: 'Zentrale Süd' })).toBeVisible();
@@ -66,7 +71,7 @@ test('delegates an action and withdraws it for an active account after migration
     await button(member, 'Aktualisieren').click();
     await expect(member.getByText('Sie können Unternehmensgruppen bearbeiten.')).toBeVisible();
     await expect(button(member, 'Name speichern')).toHaveCount(0);
-    await button(member, 'Unternehmensstruktur').click();
+    await navigate(member, 'Unternehmensstruktur');
     await expect(button(member, 'Neue Gesellschaft')).toHaveCount(0);
     await button(member, 'Neue Gruppe').click();
     await member.getByLabel('Gruppenname').fill('Westverbund');

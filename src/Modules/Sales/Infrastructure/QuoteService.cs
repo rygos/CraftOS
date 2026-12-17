@@ -71,14 +71,44 @@ public sealed class QuoteService(SalesDbContext db, ITenantGate gate, QuoteCompo
         return Restore(row, Rights(actor));
     }
 
+    private IQueryable<QuoteRecord> Latest(Guid tenantId, Guid companyId)
+    {
+        var records = Records(tenantId, companyId);
+        return records.Where(q => !records.Any(v => v.Id == q.Id && v.Revision > q.Revision));
+    }
+
+    public async Task<QuoteOverview> Overview(Guid tenantId, Guid companyId, DateOnly through, CancellationToken ct)
+    {
+        if (through.Year is < 1900 or > 9998) throw Invalid();
+        await composer.CheckCompany(tenantId, companyId, ct);
+        var from = new DateOnly(through.Year, through.Month, 1).AddMonths(-11);
+        var until = through.AddDays(6);
+        return await Scope(tenantId, companyId, "sales.quote.read", async _ =>
+        {
+            var latest = Latest(tenantId, companyId);
+            var counts = await latest.GroupBy(q => 1).Select(rows => new
+            {
+                Total = rows.Count(),
+                Active = rows.Count(q => q.Issued <= through && q.ValidUntil >= through),
+                Expiring = rows.Count(q => q.Issued <= through && q.ValidUntil >= through && q.ValidUntil <= until)
+            }).SingleOrDefaultAsync(ct);
+            if (counts == null) return new QuoteOverview(0, 0, 0, [], []);
+            var days = await latest.Where(q => q.Issued >= from && q.Issued <= through)
+                .GroupBy(q => q.Issued).OrderBy(g => g.Key)
+                .Select(g => new QuoteDay(g.Key, g.Count())).ToArrayAsync(ct);
+            var recent = await latest.OrderByDescending(q => q.OccurredAt).ThenByDescending(q => q.Id)
+                .Take(5).Select(q => new QuoteRow(q.Id, q.Revision, q.Title, q.Issued, q.ValidUntil, q.Currency))
+                .ToArrayAsync(ct);
+            return new QuoteOverview(counts.Total, counts.Active, counts.Expiring, days, recent);
+        }, ct, IsolationLevel.RepeatableRead);
+    }
+
     public async Task<QuotePage> List(Guid tenantId, Guid companyId, Guid? after, CancellationToken ct)
     {
         await composer.CheckCompany(tenantId, companyId, ct);
         return await Scope(tenantId, companyId, "sales.quote.read", async actor =>
         {
-            var records = Records(tenantId, companyId);
-            var rows = await records.Where(q => after == null || q.Id.CompareTo(after.Value) < 0)
-                .Where(q => !records.Any(v => v.Id == q.Id && v.Revision > q.Revision))
+            var rows = await Latest(tenantId, companyId).Where(q => after == null || q.Id.CompareTo(after.Value) < 0)
                 .OrderByDescending(q => q.Id).Take(26)
                 .Select(q => new QuoteRow(q.Id, q.Revision, q.Title, q.Issued, q.ValidUntil, q.Currency)).ToArrayAsync(ct);
             return new QuotePage(Rights(actor), rows.Take(25).ToArray(), rows.Length > 25 ? rows[24].Id : null);

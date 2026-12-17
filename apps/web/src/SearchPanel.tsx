@@ -21,7 +21,10 @@ export function SearchPanel(props: CatalogControls & { members: string[] }) {
   const [offset, setOffset] = useState(0);
   const [result, setResult] = useState<Results>();
   const [target, setTarget] = useState<Target>();
+  const term = useRef<HTMLInputElement>(null);
   const summary = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => { term.current?.focus(); }, []);
 
   useEffect(() => {
     if (result) summary.current?.focus();
@@ -64,7 +67,7 @@ export function SearchPanel(props: CatalogControls & { members: string[] }) {
   return <div className="crm-stack">
     <Panel titleId="search-query" title="Kunden und Dokumente durchsuchen">
       <form className="crm-lookup" role="search" onSubmit={event => { event.preventDefault(); search(); }}>
-        <label>Suchbegriff<input type="search" value={query} required maxLength={120} disabled={busy}
+        <label>Suchbegriff<input ref={term} type="search" value={query} required maxLength={120} disabled={busy}
           autoComplete="off" onChange={event => { clear(); setResult(undefined); setQuery(event.target.value); }} /></label>
         <label>Bereich<select value={scope} disabled={busy}
           onChange={event => { clear(); setResult(undefined); setScope(event.target.value); }}>

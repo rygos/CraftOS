@@ -1,44 +1,67 @@
 import 'package:material_ui/material_ui.dart';
 
-// Semantic counterparts of apps/web/src/style.css, not a Flutter widget port.
 abstract final class CraftDesign {
-  static const canvas = Color(0xfff6f3ec);
-  static const surface = Color(0xfffffdf8);
-  static const ink = Color(0xff1d1a16);
-  static const muted = Color(0xff565049);
-  static const border = Color(0xffb7ad9e);
-  static const brand = Color(0xff214e42);
-  static const focus = Color(0xff194f89);
-  static const onBrand = Color(0xffffffff);
+  static const accent = Color(0xffc6f36b);
+  static const onAccent = Color(0xff16291b);
   static const space2 = 8.0;
   static const space3 = 12.0;
   static const space4 = 16.0;
   static const space6 = 24.0;
   static const space8 = 32.0;
   static const radius = 8.0;
+  static const panelRadius = 12.0;
   static const target = 48.0;
 
-  static ThemeData theme() {
-    final colors = ColorScheme.fromSeed(seedColor: brand).copyWith(
-      primary: brand,
-      onPrimary: onBrand,
-      surface: surface,
-      onSurface: ink,
-      onSurfaceVariant: muted,
-      outline: border,
-      error: const Color(0xff862c23),
-    );
+  static ThemeData theme(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    final primary = dark ? const Color(0xff82e4bc) : const Color(0xff06634e);
+    final focus = dark ? const Color(0xff90caff) : const Color(0xff1558bd);
+    final colors =
+        ColorScheme.fromSeed(
+          seedColor: primary,
+          brightness: brightness,
+        ).copyWith(
+          primary: primary,
+          onPrimary: dark ? onAccent : const Color(0xffffffff),
+          secondary: accent,
+          onSecondary: onAccent,
+          surface: dark ? const Color(0xff192327) : const Color(0xffffffff),
+          onSurface: dark ? const Color(0xfff1f6f5) : const Color(0xff142125),
+          onSurfaceVariant: dark
+              ? const Color(0xffb3c2c6)
+              : const Color(0xff56656d),
+          outline: dark ? const Color(0xff7b929a) : const Color(0xff77868d),
+          outlineVariant: dark
+              ? const Color(0xff33454c)
+              : const Color(0xffdde4e7),
+          error: dark ? const Color(0xffffc0bb) : const Color(0xff932c2b),
+        );
     return ThemeData(
       colorScheme: colors,
-      scaffoldBackgroundColor: canvas,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: brand,
-        foregroundColor: onBrand,
+      visualDensity: VisualDensity.standard,
+      scaffoldBackgroundColor: dark
+          ? const Color(0xff10171b)
+          : const Color(0xfff5f7f8),
+      focusColor: focus,
+      iconButtonTheme: IconButtonThemeData(
+        style:
+            IconButton.styleFrom(
+              minimumSize: const Size.square(target),
+              foregroundColor: colors.onSurface,
+              focusColor: focus.withValues(alpha: 0.18),
+            ).copyWith(
+              side: WidgetStateProperty.resolveWith(
+                (states) => states.contains(WidgetState.focused)
+                    ? BorderSide(color: focus, width: 3)
+                    : BorderSide.none,
+              ),
+            ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: ButtonStyle(
-          alignment: AlignmentDirectional.centerStart,
           minimumSize: const WidgetStatePropertyAll(Size(target, target)),
+          foregroundColor: WidgetStatePropertyAll(colors.onSurface),
+          backgroundColor: WidgetStatePropertyAll(colors.surface),
           padding: const WidgetStatePropertyAll(
             EdgeInsets.symmetric(horizontal: space4, vertical: space3),
           ),
@@ -49,8 +72,8 @@ abstract final class CraftDesign {
           ),
           side: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.focused)
-                ? const BorderSide(color: focus, width: 3)
-                : const BorderSide(color: brand),
+                ? BorderSide(color: focus, width: 3)
+                : BorderSide(color: colors.outline),
           ),
         ),
       ),
@@ -59,14 +82,46 @@ abstract final class CraftDesign {
 }
 
 enum CraftTone {
-  neutral(Color(0xffece9e1), Color(0xff4b453c)),
-  success(Color(0xffe0ede6), Color(0xff214e42)),
-  warning(Color(0xfffff1d4), Color(0xff68460a)),
-  danger(Color(0xfff8e6e2), Color(0xff862c23));
+  neutral(
+    0xffeef2f4,
+    0xff46575e,
+    0xff26373e,
+    0xffd8e4e6,
+    Icons.schedule_outlined,
+  ),
+  success(
+    0xffdef8eb,
+    0xff085c40,
+    0xff163f34,
+    0xff9ceeca,
+    Icons.check_circle_outline,
+  ),
+  warning(
+    0xfffff3d4,
+    0xff744506,
+    0xff47391e,
+    0xffffdc8c,
+    Icons.warning_amber_rounded,
+  ),
+  danger(0xffffe9e8, 0xff932c2b, 0xff4a282c, 0xffffc0bb, Icons.error_outline);
 
-  const CraftTone(this.background, this.foreground);
-  final Color background;
-  final Color foreground;
+  const CraftTone(
+    this.lightSurface,
+    this.lightInk,
+    this.darkSurface,
+    this.darkInk,
+    this.icon,
+  );
+  final int lightSurface;
+  final int lightInk;
+  final int darkSurface;
+  final int darkInk;
+  final IconData icon;
+
+  Color background(Brightness brightness) =>
+      Color(brightness == Brightness.dark ? darkSurface : lightSurface);
+  Color foreground(Brightness brightness) =>
+      Color(brightness == Brightness.dark ? darkInk : lightInk);
 }
 
 class CraftActionButton extends StatefulWidget {
@@ -102,7 +157,9 @@ class _CraftActionButtonState extends State<CraftActionButton> {
       onPressed: widget.busy ? () {} : widget.onPressed,
       onFocusChange: (focused) => setState(() => _focused = focused),
       style: widget.busy
-          ? OutlinedButton.styleFrom(foregroundColor: CraftDesign.muted)
+          ? OutlinedButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+            )
           : null,
       child: Text(widget.label),
     ),
@@ -118,8 +175,8 @@ class CraftPanel extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
       color: Theme.of(context).colorScheme.surface,
-      border: Border.all(color: CraftDesign.border),
-      borderRadius: BorderRadius.circular(CraftDesign.radius),
+      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+      borderRadius: BorderRadius.circular(CraftDesign.panelRadius),
     ),
     child: Padding(
       padding: const EdgeInsets.all(CraftDesign.space4),
@@ -128,7 +185,11 @@ class CraftPanel extends StatelessWidget {
         children: [
           Semantics(
             header: true,
-            child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
           ),
           const SizedBox(height: CraftDesign.space3),
           ...children,
@@ -157,7 +218,7 @@ class CraftStatusNotice extends StatelessWidget {
       ExcludeSemantics(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: tone.background,
+            color: tone.background(Theme.of(context).brightness),
             borderRadius: BorderRadius.circular(CraftDesign.radius),
           ),
           child: Padding(
@@ -165,12 +226,25 @@ class CraftStatusNotice extends StatelessWidget {
               horizontal: CraftDesign.space2,
               vertical: 4,
             ),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: tone.foreground,
-                fontWeight: FontWeight.w700,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  tone.icon,
+                  size: 18,
+                  color: tone.foreground(Theme.of(context).brightness),
+                ),
+                const SizedBox(width: CraftDesign.space2),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: tone.foreground(Theme.of(context).brightness),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

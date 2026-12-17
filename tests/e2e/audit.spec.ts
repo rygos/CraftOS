@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { expect, test, type Page } from '@playwright/test';
 import axeCore from 'axe-core';
 import { readFileSync } from 'node:fs';
@@ -15,11 +16,13 @@ test('reads scoped audit events and clears them on tenant change after migration
     await expect(page.getByTestId('account-id')).toBeVisible();
   };
   await connect('b');
+  await expect(button(page, 'Sicherheit')).toHaveCount(0);
   await expect(button(page, 'Sicherheitsprotokoll')).toHaveCount(0);
   const member = await page.getByTestId('account-id').innerText();
-  await button(page, 'Abmelden').click();
+  await navigate(page, 'Abmelden');
   await connect('a');
   const owner = await page.getByTestId('account-id').innerText();
+  await navigate(page, 'Sicherheit');
   await button(page, 'Sicherheitsprotokoll').click();
   const rows = page.locator('.audit-events li');
   await expect(rows).toHaveCount(25);
@@ -32,6 +35,7 @@ test('reads scoped audit events and clears them on tenant change after migration
   await expect(page.locator('.audit-events')).not.toContainText('127.0.0.');
   await button(page, 'Sicherheitsprotokoll schließen').click();
 
+  await navigate(page, 'Mandanten');
   await page.getByLabel('Neuer Mandantenname').fill('Rechteprüfung West');
   await button(page, 'Mandant anlegen').click();
   const id = await page.getByTestId('tenant-id').innerText();
@@ -63,9 +67,10 @@ test('reads scoped audit events and clears them on tenant change after migration
   await page.getByLabel('Aktiver Mandant').selectOption('');
   await expect(rows).toHaveCount(0);
 
-  await button(page, 'Abmelden').click();
+  await navigate(page, 'Abmelden');
   await connect('b');
   await page.getByLabel('Aktiver Mandant').selectOption(id);
+  await navigate(page, 'Mandanten');
   await expect(page.getByTestId('tenant-id')).toHaveText(id);
   await expect(button(page, 'Mandantenprotokoll')).toHaveCount(0);
   await expect(rows).toHaveCount(0);
