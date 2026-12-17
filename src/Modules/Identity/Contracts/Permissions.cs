@@ -44,6 +44,12 @@ public static class PermissionNames
     public const string ApproveSubstitute = "catalog.substitutes.approve";
     public const string ReadCatalogMedia = "documents.catalog.read";
     public const string EditCatalogMedia = "documents.catalog.edit";
+    public const string ReadProjects = "projects.directory.read";
+    public const string EditProjects = "projects.directory.edit";
+    public const string ReadDocuments = "documents.files.read";
+    public const string EditDocuments = "documents.files.edit";
+    public const string ClassifyDocuments = "documents.classify";
+    public const string TeamDocuments = "documents.team.read";
     public const string ReadAssets = "assets.components.read";
     public const string EditAssets = "assets.components.edit";
 
@@ -57,6 +63,8 @@ public static class PermissionNames
         or ReadFeedback or EditFeedback or ShareCase
         or ReadCatalog or EditCatalog or ApproveSubstitute
         or ReadAssemblies or EditAssemblies or EditLabor
+        or ReadProjects or EditProjects
+        or ReadDocuments or EditDocuments or ClassifyDocuments or TeamDocuments
         or ReadSalesPrices or EditSalesPrices or ReadPurchasePrices or EditPurchasePrices or ImportPurchasePrices
         or ReadCatalogMedia or EditCatalogMedia or ReadAssets or EditAssets;
 }

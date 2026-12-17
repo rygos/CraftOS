@@ -25,6 +25,8 @@ Lesen benötigt `catalog.products.read`, Schreiben zusätzlich `catalog.products
 
 ## Dateien und Einbau
 
+Der [isolierte Prüfdienst](../operations/DOCUMENT-STORAGE.md) prüft neue Dateien vor dem Speichern und alle Inhalte vor dem Download. Bei Ausfall HTTP 503. Die eigenständige [Dokumentablage](DOCUMENTS-V1.md) hat eigene Größen- und Zugriffsgrenzen.
+
 - Unter `/catalog/variants/{variantId}/files` liefert GET die Metadaten einschließlich Dateigröße und SHA-256. POST übernimmt `name`, `format` aus `png` oder `pdf`, `attribution` und Base64-`content`. Der dekodierte Inhalt ist auf 512 KiB begrenzt. Die Formatprüfung vergleicht äußere Kennungen. GET mit angehängter Datei-ID liefert nach Prüfsummenvergleich ein privates Attachment, DELETE zieht die Datei zurück. Dateien sind einer Variante fest zugeordnet. Katalogleserecht und `documents.catalog.read` sowie für Änderungen zusätzlich `documents.catalog.edit` erforderlich.
 - GET `/assets/equipment` unterstützt `propertyId` und `after`. POST erwartet `customerId`, `propertyId`, `number` und `name`. GET bzw. POST `/assets/equipment/{equipmentId}/positions` listet Positionen bzw. übernimmt `number`, `name` und `variantId` als Sollteil. POST mit angehängtem `/{positionId}/assign` akzeptiert ausschließlich `revision`, `kind` und `code`. Eine erneute Bestätigung desselben Etiketts mit aktueller Revision ändert nichts.
 - Lesen verlangt Katalog-, Kunden- und Immobilienleserecht sowie `assets.components.read`. Schreiben setzt zusätzlich `assets.components.edit` voraus. Sichtbar sind eigene Anlagen oder für die Mandantenleitung alle Anlagen dieses Mandanten. Für neue Zuordnungen prüft AssetManagement die aktive Immobilienreferenz über den CRM-Vertrag.

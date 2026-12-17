@@ -269,7 +269,7 @@
       ]
     },
     "REQ-M06-L507": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Catalog/Infrastructure/AssemblyService.cs",
         "src/Modules/Catalog/Infrastructure/AssemblyGraph.cs",
@@ -345,7 +345,7 @@
       ]
     },
     "REQ-M06-L512": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Catalog/Infrastructure/AssemblyRules.cs",
         "src/Modules/Catalog/Infrastructure/AssemblyModel.cs",
@@ -402,6 +402,97 @@
           "path": "docs/testing/P02-04-ACCEPTANCE.md",
           "result": "Portal",
           "limits": "Konto- und auftragsbezogene Freigabe, nur die Bewertungsprojektion."
+        }
+      ]
+    },
+    "REQ-M28-L1134": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Documents/Infrastructure/DocumentService.cs",
+        "src/Modules/Documents/Infrastructure/DocumentModel.cs",
+        "src/Host/Web/DocumentObjects.cs",
+        "apps/web/src/DocumentPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-08-ACCEPTANCE.md",
+          "result": "Zentrale Ablage",
+          "limits": "Privater S3-Speicher für PDF, PNG und Text bis 4 MiB."
+        }
+      ]
+    },
+    "REQ-M28-L1135": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Host/Web/DocumentTargets.cs",
+        "src/Modules/Projects/Infrastructure/ProjectDirectory.cs",
+        "apps/web/src/DocumentFolders.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-08-ACCEPTANCE.md",
+          "result": "Zuordnungen",
+          "limits": "Verknüpfungen zu sichtbaren Fachdatensätzen. Projektverzeichnis für die Ablage."
+        }
+      ]
+    },
+    "REQ-M28-L1147": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Documents/Infrastructure/DocumentReview.cs",
+        "apps/web/src/DocumentView.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-08-ACCEPTANCE.md",
+          "result": "Klassifizierung",
+          "limits": "Protokoll, Rechnung und Vertrag mit internem Bearbeitungstermin."
+        }
+      ]
+    },
+    "REQ-M28-L1148": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Documents/Infrastructure/DocumentReview.cs",
+        "apps/web/src/DocumentPanel.tsx",
+        "apps/web/src/DocumentView.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-08-ACCEPTANCE.md",
+          "result": "Wiedervorlagen",
+          "limits": "Persönlicher Eingang ab Fälligkeit in UTC. Kein externer Versand."
+        }
+      ]
+    },
+    "REQ-M28-L1151": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Documents/Infrastructure/DocumentService.cs",
+        "apps/web/src/DocumentFolders.tsx",
+        "apps/web/src/DocumentPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-08-ACCEPTANCE.md",
+          "result": "Automatische Mappen",
+          "limits": "Gemeinsame ID mit Sichtbarkeitsprüfung für jede Mappe."
+        }
+      ]
+    },
+    "REQ-M28-L1156": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Host/Web/ClamScanner.cs",
+        "src/Modules/Documents/Infrastructure/ClamDefinitions.cs",
+        "src/Modules/Documents/Infrastructure/DocumentUploads.cs",
+        "src/Modules/Documents/Infrastructure/MediaService.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-08-ACCEPTANCE.md",
+          "result": "Isolierte Prüfung",
+          "limits": "Isolierter Prüfdienst mit synthetischer Testsignatur. Betriebsabnahme mit aktuellen Signaturen steht aus."
         }
       ]
     },

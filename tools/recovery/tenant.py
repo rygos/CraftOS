@@ -3,7 +3,7 @@ import json
 from uuid import UUID
 
 from .source import sql
-from .vault import Vault, check, encode, pack, private_directory, unpack, write_file
+from .vault import Vault, check, digest, encode, pack, private_directory, unpack, write_file
 
 # Platform accounts, login material, delivery queues and incomplete drafts do not transfer.
 TABLES = (
@@ -23,6 +23,7 @@ TABLES = (
     'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
     'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
     'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
+    'projects.project', 'documents.document_record', 'documents.file_version', 'documents.file_index', 'documents.review_notice',
     'assets.equipment', 'assets.spare_position', 'assets.component_change',
 )
 TRANSFER = 'tenant.cot'
@@ -44,6 +45,7 @@ def validate(manifest, files, transfer):
     names = {table + '.json' for table in TABLES}
     check(names <= files.keys(), 'Unvollständige Mandantendaten.')
     documents = set()
+    library = {}
     for table in TABLES:
         rows = json.loads(files[table + '.json'])
         check(isinstance(rows, list) and all(row[field(table)] == tenant for row in rows),
@@ -52,7 +54,12 @@ def validate(manifest, files, transfer):
             check(len(rows) == 1, 'Mandantenstamm fehlt.')
         if table == 'tenancy.company_document':
             documents = {f"documents/{tenant}/{row['company_id']}/{row['id']}" for row in rows}
-    check(all(name.rpartition('/')[0] in documents for name in files.keys() - names),
+        if table == 'documents.file_version':
+            check(all(row['state'] == 'ready' for row in rows), 'Ungeprüfte Version im Mandantenexport.')
+            library = {f"library/{tenant}/{row['document_id']}/{row['id']}": row['digest'] for row in rows}
+    check(all(key in files and digest(files[key]) == checksum for key, checksum in library.items()),
+          'Unvollständige Dokumentablage im Mandantenexport.')
+    check(all(name.rpartition('/')[0] in documents for name in files.keys() - names - library.keys()),
           'Datei ohne zugehörigen Mandantenbeleg.')
 
 
@@ -61,12 +68,21 @@ def tenant_data(db, manifest, files, transfer):
     check(tenant in manifest['tenants'], 'Mandant nicht im Sicherungssatz.')
     entries = {}
     for table in TABLES:
+        released = {
+            'documents.file_version': " AND state='ready'",
+            'documents.document_record': """ AND EXISTS (SELECT 1 FROM documents.file_version v
+                WHERE v.tenant_id=t.tenant_id AND v.document_id=t.id AND v.state='ready')""",
+        }.get(table, '')
         rows = sql(db, f"""SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text COLLATE "C"), '[]')
-                         FROM {table} t WHERE {field(table)} = '{tenant}'::uuid;""")
+                         FROM {table} t WHERE {field(table)} = '{tenant}'::uuid{released};""")
         entries[table + '.json'] = rows.encode()
     for path, data in files.items():
         if path.startswith('objects/documents/' + tenant + '/'):
             entries[path.removeprefix('objects/')] = data
+    for row in json.loads(entries['documents.file_version.json']):
+        path = f"library/{tenant}/{row['document_id']}/{row['id']}"
+        check('objects/' + path in files, 'Freigegebene Dokumentdatei fehlt.')
+        entries[path] = files['objects/' + path]
     info = {'format': 'tenant-1', 'site': manifest['site'], 'tenant': tenant, 'snapshot': manifest['snapshot']}
     validate(info, entries, transfer)
     return pack(info, entries)

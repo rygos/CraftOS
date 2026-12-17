@@ -65,6 +65,7 @@ def tables(db):
            'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
            'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
            'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
+           'projects.project', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice',
            'assets.equipment', 'assets.spare_position', 'assets.component_change',
            'craftos_host.capability'} <= set(result)
           and all(re.fullmatch(r'(?:craftos_host|identity|tenancy|crm|projects|communication|portal|catalog|documents|assets)\.[a-z_][a-z0-9_]*', name) for name in result),
@@ -156,6 +157,14 @@ class Objects:
             self.request(quote(key, safe='/'), ['-X', 'PUT', '-H', 'Expect:', '--data-binary', '@' + temp.name])
 
 
+def verify_library(db, files):
+    expected = sql(db, """SELECT 'objects/library/' || tenant_id || '/' || document_id || '/' || id, digest
+        FROM documents.file_version WHERE state = 'ready' ORDER BY tenant_id, document_id, id;""")
+    for row in expected.splitlines():
+        key, checksum = row.split('|')
+        check(key in files and digest(files[key]) == checksum, 'Freigegebene Dokumentversion fehlt oder weicht ab.')
+
+
 def configuration(root, app, settings):
     state = root / '.craftos-dev'
     private_directory(state)
@@ -203,6 +212,7 @@ def capture(vault, root, app):
         for key, checksum in settings['attachments'].items():
             check(key in listing and key.rpartition('/')[0] in documents and digest(files['objects/' + key]) == checksum,
                   'Zuordnung oder Prüfsumme einer benötigten Belegdatei fehlt.')
+        verify_library(db, files)
         rows = fingerprints(db, names)
         dump = command([*db, 'pg_dump', '-Fc', '--lock-wait-timeout=5000', '-w', '-U', 'postgres', '-d', 'craftos',
                         *['--schema=' + schema for schema in SCHEMAS]])

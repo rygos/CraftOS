@@ -40,7 +40,9 @@ internal sealed class CustomerAccess(IPersonalMembership membership, RequestActo
                 Can(PermissionNames.CheckCredit),
                 Can(PermissionNames.ReadFeedback),
                 Can(PermissionNames.ReadFeedback) && Can(PermissionNames.EditFeedback),
-                Can(PermissionNames.ReadOrders) && Can(PermissionNames.ShareCase));
+                Can(PermissionNames.ReadOrders) && Can(PermissionNames.ShareCase),
+                Can(PermissionNames.ReadProjects),
+                Can(PermissionNames.ReadProjects) && Can(PermissionNames.EditProjects));
             var rights = new CustomerRights(edit, contact, contact && Can(PermissionNames.EditContacts),
                 addresses, addresses && edit && Can(PermissionNames.EditAddresses),
                 new(properties, editProperties, relations,

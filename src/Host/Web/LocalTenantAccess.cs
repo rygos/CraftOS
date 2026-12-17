@@ -177,7 +177,8 @@ internal static class LocalTenantAccess
                 }
                 context.Response.StatusCode = e.Failure switch
                 {
-                    Failure.Invalid => 400, Failure.NotFound => 404, Failure.Conflict => 409, _ => 403
+                    Failure.Invalid => 400, Failure.NotFound => 404, Failure.Conflict => 409,
+                    Failure.Unavailable => 503, _ => 403
                 };
             }
             catch (CustomerException e) when (!context.Response.HasStarted)

@@ -158,3 +158,55 @@ test('accepts a portal review on one released order and returns it to CRM after 
     await button(customer, 'Abmelden').click();
   } finally { await customer.close(); }
 });
+
+test('links a scanned document to automatic folders and schedules one review after migration', async ({ page }) => {
+  const click = (name: string) => button(page, name).click();
+  const fill = (name: string, value: string) => input(page, name).fill(value);
+  await connect(page);
+  await start(page, 'Baukontor');
+  await click('Zur Mandantenverwaltung');
+  await click('Dokumentablage');
+  await click('Mappe auswählen');
+  await fill('Kundenname oder Nummer', 'K-10');
+  await click('Kunden suchen');
+  await click('K-10 · Baukontor');
+  await click('Projekt anlegen');
+  await fill('Projektnummer', 'P-18');
+  await fill('Projektname', 'Sanierung');
+  await click('Projekt speichern');
+  await expect(page.getByText('Projekt angelegt.')).toBeVisible();
+  await click('Mappe öffnen');
+  await click('Dokument ablegen');
+  await fill('Dokumenttitel', 'Abnahme Nord');
+  const content = Buffer.from('Montage vollständig. <em>Nur Text</em>');
+  await input(page, 'Datei auswählen').setInputFiles({ name: 'Bericht.txt', mimeType: 'text/plain', buffer: content });
+  await click('Hochladen und prüfen');
+  await expect(page.getByText('Geprüft und abgelegt')).toBeVisible();
+  const id = await page.locator('#document-detail').locator('..').locator('code').innerText();
+  await click('Textvorschau');
+  await expect(page.getByText(content.toString(), { exact: true })).toBeVisible();
+  const download = page.waitForEvent('download');
+  await click('Herunterladen');
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('Bericht.txt');
+  expect(readFileSync(await file.path())).toEqual(content);
+  await page.getByRole('combobox', { name: 'Dokumentklasse', exact: true }).selectOption('report');
+  await fill('Belegdatum', '2020-03-10');
+  await page.getByRole('combobox', { name: 'Zuständig', exact: true }).selectOption('self');
+  await click('Wiedervorlage speichern');
+  await expect(page.getByText('Protokoll · 7 Tage · Fällig am 17.03.2020')).toBeVisible();
+  await audit(page);
+  for (const folder of ['Projekt · P-18 · Sanierung', 'Kunde · K-10 · Baukontor']) {
+    await click(folder);
+    await click('Abnahme Nord');
+    await expect(page.getByText(id, { exact: true })).toBeVisible();
+  }
+  await click('Meine Wiedervorlagen');
+  await expect(page.getByText('Fällig seit 17.03.2020')).toHaveCount(1);
+  await click('Vorgang 1 öffnen');
+  await click('Als erledigt markieren');
+  await click('Abschluss bestätigen');
+  await expect(page.getByText('Protokoll · 7 Tage · Erledigt')).toBeVisible();
+  await click('Meine Wiedervorlagen');
+  await expect(page.getByText('Keine fälligen Vorgänge.')).toBeVisible();
+});

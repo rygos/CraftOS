@@ -13,7 +13,7 @@ Bei einem gleichzeitigen Bearbeiten kann das Speichern abgelehnt werden. Öffnen
 
 ## Datei und Kennzeichnung
 
-Eine Variante trägt einen eigenen Namen und ein artikelweit eindeutiges Kürzel. Öffnen Sie die Variante und wählen Sie **Bilder und Datenblätter**. Geben Sie die Quelle und das Nutzungsrecht für jedes PNG-Bild und jedes PDF-Datenblatt an. Die Größe ist je Datei auf 512 KiB begrenzt. Für den Dateinamen sind ASCII-Buchstaben, Ziffern, Leerzeichen, Punkt, Unterstrich und Bindestrich zulässig. Verwenden Sie nur geprüfte Dateien aus vertrauenswürdiger Quelle. Die Formatprüfung ist keine Inhalts- oder Schadsoftwareprüfung.
+Eine Variante trägt einen eigenen Namen und ein artikelweit eindeutiges Kürzel. Öffnen Sie die Variante und wählen Sie **Bilder und Datenblätter**. Geben Sie die Quelle und das Nutzungsrecht für jedes PNG-Bild und jedes PDF-Datenblatt an. Die Größe ist je Datei auf 512 KiB begrenzt. Für den Dateinamen sind ASCII-Buchstaben, Ziffern, Leerzeichen, Punkt, Unterstrich und Bindestrich zulässig. Verwenden Sie nur geprüfte Dateien aus vertrauenswürdiger Quelle. Der [Prüfdienst](../operations/DOCUMENT-STORAGE.md) kontrolliert die Datei beim Hochladen und beim Abrufen. Ist er nicht erreichbar (503), versuchen Sie es nach Wiederherstellung des Dienstes erneut.
 
 Ein Bild lässt sich anzeigen, beide Formate lassen sich herunterladen. **Zurückziehen → Rücknahme bestätigen** sperrt weitere Abrufe über die Anwendung. Bereits heruntergeladene Kopien bleiben bestehen. Die Historie mit Inhalt bleibt Teil der vertraulichen Sicherung.
 

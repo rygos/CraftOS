@@ -20,6 +20,8 @@ def verify_recovery(source, app, sql, require, sites):
         sys.path.pop(0)
     tenant = sites[0]['tenant']
     store = Objects(source)
+    library = {path: store.get(path) for path in store.list() if path.startswith('library/')}
+    require(len(library) == 5, 'Only the five released files arrived in S3 before recovery')
     attachments = {}
     for site in sites:
         path = f"documents/{site['tenant']}/{site['company']}/{site['document']['id']}/nachweis.bin"
@@ -69,6 +71,13 @@ def verify_recovery(source, app, sql, require, sites):
         operation('snapshot', '--policy', invalid, success=False)
         operation('status', success=False)
         require(not list(vault_path.glob('*.cob')), 'Unavailable destination and missing attachment never publish a set')
+        sample = next(iter(library))
+        try:
+            store.put(sample, b'Changed disposable file')
+            operation('snapshot', success=False)
+            require(not list(vault_path.glob('*.cob')), 'Changed document content cannot become a recovery set')
+        finally:
+            store.put(sample, library[sample])
         capture = operation('snapshot')
         identifier = capture['set']
         path = vault_path / identifier
@@ -95,6 +104,7 @@ def verify_recovery(source, app, sql, require, sites):
                                       'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
                                       'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
                                       'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
+                                      'projects.project', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice',
                                       'assets.equipment', 'assets.spare_position', 'assets.component_change')),
                 'Set contains object, necessary configuration, multiple tenants and populated CRM, catalog, media and asset tables')
         write_file(path, raw[:-1] + bytes([raw[-1] ^ 1]), replace=True)
@@ -110,7 +120,7 @@ def verify_recovery(source, app, sql, require, sites):
         require(not (vault_path / (identifier + '.ok')).exists(),
                 'Damaged, incomplete and wrong-scope sets and reuse of a running target have no restore proof')
         result = operation('drill', offline=True)
-        require(result['result'] == 'verified' and result['objects'] == 3 and result['tenants'] == len(manifest['tenants'])
+        require(result['result'] == 'verified' and result['objects'] == 3 + len(library) and result['tenants'] == len(manifest['tenants'])
                 and result['tables'] == len(manifest['rows']) and result['dataAgeSeconds'] <= 900
                 and result['recoverySeconds'] <= 14400, 'Offline restore verifies all tables, tenants, binary objects and Host')
         print('Recovery metrics:', json.dumps({k: result[k] for k in ('tables', 'tenants', 'objects', 'dataAgeSeconds',
@@ -170,6 +180,19 @@ def verify_recovery(source, app, sql, require, sites):
                    for path in (staged / 'documents').rglob('*') if path.is_file()}
         entitled = {path: value for path, value in attachments.items() if path.startswith(f'documents/{tenant}/')}
         require(present == entitled and len(entitled) == 2, 'The exported tenant gets its two exact files and no foreign object')
+        require(not (staged / 'library').exists(), 'No objects from another document library appear in this export')
+        second_out = work / 'files-export'
+        second_out.mkdir(mode=0o700)
+        second_stage = work / 'files-stage'
+        office = sample.split('/')[1]
+        operation('export', '--destination', second_out, '--transfer-key', key_out, '--tenant', office, offline=True)
+        operation('stage', '--vault', second_out, '--key', key_out, '--destination', second_stage, '--installation',
+                  settings['installation'], '--tenant', office, offline=True)
+        exported = {p.relative_to(second_stage).as_posix(): p.read_bytes()
+                    for p in (second_stage / 'library').rglob('*') if p.is_file()}
+        require(exported == library and not (second_stage / 'documents.quarantine.json').exists()
+                and all(v['state'] == 'ready' for v in json.loads((second_stage / 'documents.file_version.json').read_bytes())),
+                'The document tenant receives its exact ready versions without quarantine bytes')
         operation('stage', *args, '--tenant', tenant, success=False)
         path = vault_path / third['set']
         raw = path.read_bytes()

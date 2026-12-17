@@ -223,6 +223,16 @@ BEGIN
             RAISE EXCEPTION 'Existing Catalog grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('documents.storage_grants_ok()') IS NOT NULL THEN
+        IF documents.storage_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing document storage grants differ from the module contract';
+        END IF;
+    END IF;
+    IF to_regprocedure('projects.directory_grants_ok()') IS NOT NULL THEN
+        IF projects.directory_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing project directory grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('documents.runtime_grants_ok()') IS NOT NULL THEN
         IF documents.runtime_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing Documents grants differ from the module contract';

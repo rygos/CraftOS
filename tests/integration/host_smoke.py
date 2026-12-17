@@ -210,6 +210,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         '/api/v1/tenants/{tenantId}/catalog/variants/{variantId}/pricing/compare' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/catalog/pricing/imports' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/catalog/assemblies/{id}/resolve' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/documents/{id}/content' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/documents/reminders' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/assets/equipment/{equipmentId}/positions/{positionId}/assign' in spec['paths'],
                         'Activity history and released-case feedback have separate OpenAPI operations')
                 require(crm + 'customers/{customerId}/properties' in spec['paths'] and all(
@@ -322,11 +324,13 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 catalog_history = sql('SELECT "MigrationId" FROM catalog.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
-                for module, name in (('projects', 'CustomerOrders'), ('communication', 'CustomerMessages'),
-                                     ('portal', 'ReleasedCases'),
-                                     ('documents', 'VariantMedia'), ('assets', 'EquipmentComponents')):
-                    names = sql(f'SELECT "MigrationId" FROM {module}.__ef_migrations_history').stdout.splitlines()
-                    require([m.split('_', 1)[1] for m in names] == [name], module + ' tracks its own schema')
+                for module, expected in (('projects', ['CustomerOrders', 'ProjectDirectory']),
+                                         ('communication', ['CustomerMessages']),
+                                         ('portal', ['ReleasedCases']),
+                                         ('documents', ['VariantMedia', 'DocumentStorage']),
+                                         ('assets', ['EquipmentComponents'])):
+                    names = sql(f'SELECT "MigrationId" FROM {module}.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
+                    require([m.split('_', 1)[1] for m in names] == expected, module + ' tracks its own schema')
                 sql('ALTER TABLE crm.contact NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness rejects missing CRM contact isolation')
                 sql('ALTER TABLE crm.contact FORCE ROW LEVEL SECURITY')
@@ -385,6 +389,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_pricing(base, accounts, sql, require)
                 from assemblies_smoke import verify_assemblies
                 verify_assemblies(base, accounts, sql, require)
+                from documents_smoke import verify_documents
+                verify_documents(base, accounts, sql, require, web_env['CRAFTOS_CLAMD_SOCKET'])
                 if recovery:
                     from recovery_smoke import verify_recovery
                     verify_recovery(checkout, artifacts / 'Web', sql, require, sites)
@@ -420,6 +426,12 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'DELETE FROM catalog.substitute',
                                   'SELECT * FROM catalog.change_log',
                                   'UPDATE documents.article_file SET content = content',
+                                  'UPDATE projects.project SET number = number',
+                                  'UPDATE documents.document_record SET title = title',
+                                  'UPDATE documents.file_version SET digest = digest',
+                                  'UPDATE documents.file_index SET subject = subject',
+                                  'UPDATE documents.review_notice SET due_on = due_on',
+                                  'DELETE FROM documents.quarantine',
                                   'UPDATE assets.equipment SET name = name',
                                   'DELETE FROM assets.component_change',
                                   'DELETE FROM crm.conversation_note',
@@ -500,6 +512,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                               'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
                               'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
                               'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
+                              'projects.project', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice',
                               'assets.equipment', 'assets.spare_position', 'assets.component_change'):
                     sql(f'GRANT DELETE ON {table} TO craftos_host_runtime')
                     try:
@@ -624,7 +637,10 @@ def main():
             run([*db_admin, 'ALTER ROLE postgres IN DATABASE craftos RESET log_min_duration_statement'])
             require(all(path.read_bytes() == value and path.stat().st_mode & 0o777 == 0o600 for path, value in snapshots.items()),
                     'Local bootstrap preserves separate private connection files')
-            verify(checkout, artifacts, env, browser=args.browser, flutter=args.flutter, providers=args.providers, recovery=args.recovery)
+            from document_scanner import scanner
+            with scanner(checkout, env) as scan:
+                verify(checkout, artifacts, env | scan, browser=args.browser, flutter=args.flutter,
+                       providers=args.providers, recovery=args.recovery)
         finally:
             test_error = sys.exc_info()[1]
             try:

@@ -80,6 +80,8 @@ python3 tests/integration/host_smoke.py
 
 Für den Integrationstest `dotnet` aus dem gepinnten SDK und `psql` im `PATH` halten. Der Test erzeugt einen separaten Stack mit temporären Daten und prüft die tatsächliche Kommunikation über HTTP und PostgreSQL. [Abnahmeprotokoll](../testing/P00-07-ACCEPTANCE.md).
 
+Für die Integrationstests zusätzlich `clamd` und `bubblewrap` mit Benutzer-Namensräumen installieren. Der Host kann ohne [konfigurierten Dokumentenspeicher](DOCUMENT-STORAGE.md) starten. Für `/documents` und die Artikelmedien den Prüfdienst bereitstellen. Freigegebene Dokumente benötigen zudem den privaten S3-Speicher.
+
 ## Modulzuordnung
 
 Für die [Unternehmenskonfiguration](../api/COMPANY-SETTINGS-V1.md) liest der Host beim Start `CRAFTOS_COMPANY_ENTITLEMENTS`. Das Format ist `Mandanten-UUID/Gesellschafts-UUID/Modulcode`. Mehrere Einträge werden mit einem Semikolon ohne Leerzeichen getrennt. Erlaubt sind M36 für eigene Nummernkreise und Rechenbelege und M28 für zusätzliche Belegkopien. Die Kopie erfordert beide Freischaltungen. Leere IDs, doppelte Zuordnungen, unbekannte Codes oder ungültige Einträge verhindern den Start. Änderungen auf allen Hosts einheitlich ausrollen. Erst danach die benötigten Module in der Gesellschaft aktivieren.
