@@ -31,21 +31,26 @@ public static class UblInvoice
             Group("Contact", Field("Name", seller.Contact), Field("Telephone", seller.Phone),
                 Field("ElectronicMail", seller.Email))));
 
-    private static XElement Customer(InvoiceRoute recipient) =>
+    private static XElement Customer(InvoiceRoute recipient, string? buyerVatId) =>
         Group("AccountingCustomerParty", Group("Party", Endpoint(recipient.Email),
             Group("PartyIdentification", Field("ID", recipient.Party.Number)), Address(recipient.Party.Address),
+            buyerVatId == null ? null : Group("PartyTaxScheme", Field("CompanyID", buyerVatId), Vat()),
             Group("PartyLegalEntity", Field("RegistrationName", recipient.Party.Name))));
 
-    private static XElement Category(string name, string rate) =>
-        Group(name, Field("ID", "S"), Field("Percent", rate), Vat());
+    private static XElement TaxSubtotal(TaxGroup group) =>
+        Group("TaxSubtotal", Amount("TaxableAmount", group.Net), Amount("TaxAmount", group.Tax),
+            Group("TaxCategory", Field("ID", group.Category), Field("Percent", group.Rate),
+                group.Category == "AE" ? Field("TaxExemptionReasonCode", "VATEX-EU-AE") : null,
+                group.LegalText == null ? null : Field("TaxExemptionReason", group.LegalText), Vat()));
 
-    private static XElement Line(InvoiceLine row, int number, string rate)
+    private static XElement Line(InvoiceLine row, int number, string rate, string category)
     {
         XElement Quantity(string name) => new(Cbc + name, new XAttribute("unitCode", row.UnitCode), row.Quantity);
         // The contract gives a price for the whole lot. Keep its exact base quantity, including fractions.
         return Group("InvoiceLine", Field("ID", number.ToString(CultureInfo.InvariantCulture)),
             Quantity("InvoicedQuantity"), Amount("LineExtensionAmount", row.Net),
-            Group("Item", Field("Name", row.Name), Category("ClassifiedTaxCategory", rate)),
+            Group("Item", Field("Name", row.Name), Group("ClassifiedTaxCategory",
+                Field("ID", category), Field("Percent", rate), Vat())),
             Group("Price", Amount("PriceAmount", row.Net), Quantity("BaseQuantity")));
     }
 
@@ -56,6 +61,8 @@ public static class UblInvoice
         var seller = terms.Rule.Seller;
         var totals = terms.Totals;
         var note = "Testbeleg · " + terms.Subject + (terms.Note == null ? "" : " · " + terms.Note);
+        TaxGroup[] groups = terms.Tax?.Groups ?? [new("S", totals.Rate, totals.Net, totals.Tax, null)];
+        if (groups[0].LegalText != null) note += " · " + groups[0].LegalText;
         var stage = terms.Settlement;
         if (stage != null) note += " · " + string.Join(" · ", ProgressRules.Statement(terms));
         var code = stage?.Kind is "instalment" or "partial" ? "326" : "380";
@@ -73,16 +80,18 @@ public static class UblInvoice
                 Field("SalesOrderID", terms.Order.Number)),
             stage?.Previous.Select(item => Group("BillingReference",
                 Group("InvoiceDocumentReference", Field("ID", item.Number), Date("IssueDate", item.IssuedOn)))),
-            Supplier(seller, route.VendorNumber), Customer(route),
+            Supplier(seller, route.VendorNumber), Customer(route, terms.Tax?.Selection.Reverse?.VatId),
             stage?.Kind == "advance" ? null : Group("Delivery", Date("ActualDeliveryDate", terms.ServiceDate)),
             Group("PaymentMeans", Field("PaymentMeansCode", "58"), Field("PaymentID", document.Number),
                 Group("PayeeFinancialAccount", Field("ID", seller.Iban), Field("Name", seller.Name))),
-            Group("TaxTotal", Amount("TaxAmount", totals.Tax), Group("TaxSubtotal",
-                Amount("TaxableAmount", totals.Net), Amount("TaxAmount", totals.Tax), Category("TaxCategory", totals.Rate))),
+            Group("TaxTotal", Amount("TaxAmount", totals.Tax), groups.Select(TaxSubtotal)),
             Group("LegalMonetaryTotal", Amount("LineExtensionAmount", totals.Net), Amount("TaxExclusiveAmount", totals.Net),
                 Amount("TaxInclusiveAmount", totals.Gross),
                 stage == null ? null : Amount("PrepaidAmount", stage.CreditGross), Amount("PayableAmount", totals.Payable)),
-            ProgressRules.Lines(terms).Select((row, index) => Line(row, index + 1, totals.Rate))));
+            ProgressRules.Lines(terms).Select((row, index) => Line(row, index + 1,
+                terms.Tax == null ? totals.Rate :
+                    (terms.Tax.Selection.Lines[index].BasisPoints / 100m).ToString(CultureInfo.InvariantCulture),
+                groups[0].Category))));
         return Encoding.UTF8.GetBytes(invoice.ToString(SaveOptions.DisableFormatting));
     }
 }

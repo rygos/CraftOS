@@ -35,12 +35,18 @@ public sealed partial class InvoiceLedger
     }
 
     private async Task<ProgressAccount> Progress(Guid tenant, Guid company, Guid file, InvoiceTerms terms,
-        CancellationToken ct)
+        CancellationToken ct, TaxDraft? draft = null)
     {
         var records = await PriorDocuments(tenant, company, file, ct);
         if (records.Any(r => r.Terms.Order.OrderId != terms.Order.OrderId ||
             r.Terms.Order.CustomerId != terms.Order.CustomerId ||
             r.Terms.Route.Party.RecipientId != terms.Route.Party.RecipientId)) throw Conflict();
+        var current = draft ?? terms.Tax?.Selection;
+        var preceding = records.LastOrDefault()?.Terms;
+        if (preceding?.Settlement is { Kind: not "partial" } &&
+            ((preceding.Tax?.Selection.Mode ?? "regular") != (current?.Mode ?? "regular") ||
+             preceding.Tax?.Selection.Exemption != current?.Exemption?.Trim() ||
+             preceding.Tax?.Selection.Reverse?.VatId != current?.Reverse?.VatId?.Trim().ToUpperInvariant())) throw Conflict();
         return await Balance(tenant, company, records, ct);
     }
 

@@ -1,3 +1,4 @@
+import { choiceFor, nextTotals, previewTax } from './invoiceTax';
 import { expect, test } from 'vitest';
 import { applicable, eur, latestRevision, preview, type BillingIndex, type FileState, type Rule } from './billing';
 import { normalizedAmount, previewStage, type Account, type Settlement } from './progressBilling';
@@ -5,7 +6,8 @@ import { availableActions } from './InvoiceFile';
 
 const index: BillingIndex = {
   today: '2027-01-31', companies: [], timeZone: 'Europe/Berlin',
-  rights: { configure: true, edit: true, approve: true, dispatch: true, issue: true, plans: true, process: true, verify: true, recordPayments: true },
+  rights: { configure: true, edit: true, approve: true, dispatch: true, issue: true, plans: true, process: true, verify: true, recordPayments: true,
+    publishTaxRules: true, assessTax: true },
 };
 const evidence = { revision: 1, verifiedAt: '2027-01-10T12:15:00Z', verifiedBy: 'owner', evidence: 'Auftrag' };
 const address = { street: 'Kai 1', postalCode: '24103', city: 'Kiel', country: 'DE' };
@@ -96,4 +98,44 @@ test('withholds approval and issuance until a changed payment basis has been rev
   expect(availableActions({ actor: 'writer', index, data: { ...data, status: 'approved', approval } })).toEqual([]);
   expect(availableActions({ actor: 'reviewer', index, data: { ...data, balance: { ...account, digest: 'old' } } }))
     .toEqual(['approve', 'reject']);
+});
+test('keeps the assigned rate and rounds mixed taxes once for each rate', () => {
+  const order = { ...file.terms.order, net: '150.60',
+    lines: ['20.05', '100.50', '30.05'].map(net => ({ net, unit: 'Stk', quantity: '1', name: 'Test' })) };
+  const draft = choiceFor('regular', rule, 3);
+  draft.lines[0].basisPoints = 700;
+  draft.lines[2].basisPoints = 700;
+  const { totals, split } = previewTax(order, draft);
+  expect(totals).toEqual({ net: '150.60', tax: '22.61', gross: '173.21', payable: '173.21', rate: 'mixed' });
+  expect(split.groups.map(g => [g.net, g.tax])).toEqual([['50.10', '3.51'], ['100.50', '19.10']]);
+  expect(split.labor).toBeNull();
+  const tiny = { ...order, net: '0.06', lines: order.lines.slice(0, 2).map(row => ({ ...row, net: '0.03' })) };
+  expect(previewTax(tiny, choiceFor('regular', rule, 2)).totals.tax).toBe('0.01');
+});
+
+test('excludes material and unclassified work from the private labor figure', () => {
+  const order = { ...file.terms.order, net: '1208.00',
+    lines: ['400.00', '650.00', '158.00'].map(net => ({ net, unit: 'Stk', quantity: '1', name: 'Test' })) };
+  const draft = choiceFor('regular', rule, 3);
+  draft.lines[0].cost = 'labor';
+  draft.lines[1].cost = 'material';
+  const { totals, split } = previewTax(order, draft);
+  expect(totals.gross).toBe('1437.52');
+  expect(split.labor).toEqual({ net: '400.00', tax: '76.00', gross: '476.00', positions: [1] });
+  for (const mode of ['small', 'exempt', 'cleaning', 'construction'] as const) {
+    const result = previewTax(order, choiceFor(mode, rule, 3));
+    expect(result.totals.tax).toBe('0.00');
+    expect(result.split.groups[0].category).toBe(['construction', 'cleaning'].includes(mode) ? 'AE' : 'E');
+  }
+});
+
+test('does not silently reactivate the old rule after expiration or predict incompatible plan totals', () => {
+  const bounded: Rule = { ...rule, effective: '2027-01-15', revision: 3, policy: { through: index.today, source: 'Test',
+    requireOrderReference: true, replacesRevision: null, regime: 'regular' } };
+  expect(applicable([bounded, rule], index.today)).toBe(bounded);
+  expect(applicable([bounded, rule], '2027-02-01')).toBeUndefined();
+  expect(nextTotals(file.terms, bounded, index.today)).toBeNull();
+  const terms = { ...file.terms, orderReference: 'BEST-1' };
+  expect(nextTotals(terms, bounded, index.today)?.gross).toBe('14.64');
+  expect(nextTotals(terms, { ...bounded, policy: { ...bounded.policy!, regime: 'small' } }, index.today)).toBeNull();
 });

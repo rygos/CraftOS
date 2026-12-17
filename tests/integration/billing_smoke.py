@@ -80,17 +80,18 @@ def verify_billing(base, accounts, sql, require, *, interrupted=True, capture=No
         return post(buyers, {'requestId': uid(), 'customer': {
             'number': number, 'kind': kind, 'name': 'Muster ' + number}}, 201)['customer']['id']
 
-    def order(customer, label):
+    def order(customer, label, positions):
         prefix = root + '/projects/customers/' + customer + '/orders'
         entry = post(prefix, {'companyId': company, 'title': label, 'requestId': uid()})
         path = prefix + '/' + entry['id'] + '/contract'
-        lines = [{'name': 'Armatur & Anschluss', 'quantity': '3', 'unit': 'Stk', 'net': '1201.65'},
+        lines = positions or [{'name': 'Armatur & Anschluss', 'quantity': '3', 'unit': 'Stk', 'net': '1201.65'},
                  {'name': 'Rohr', 'quantity': '0.125', 'unit': 'm', 'net': '6.35'}]
         version = post(path, {'revision': 0, 'base': {'reference': 'Vertrag ' + label, 'delivery': first.isoformat(),
                                                    'confirmed': True, 'lines': lines}})['versions'][0]
         return entry, version
 
-    def prepare(kind, *, plan=False, linked=False, manual=False, code=None, progress=None):
+    def prepare(kind, *, plan=False, linked=False, manual=False, code=None, progress=None,
+                rule=None, tax=None, positions=None):
         label = code or ('Plan' if plan else 'Manuell' if manual else kind.upper())
         customer = create_customer(label, 'private' if kind == 'b2c' else 'business')
         recipient = create_customer('Zentrale') if linked else customer
@@ -104,7 +105,7 @@ def verify_billing(base, accounts, sql, require, *, interrupted=True, capture=No
         dest = post(path, {'revision': 1, 'address': address})['addresses'][0]['id']
         call('a', path + '/selection', method='PUT', body={'revision': 2, 'parties': [],
              'addresses': [{'kind': 'billing', 'addressId': dest}]})
-        entry, version = order(customer, label)
+        entry, version = order(customer, label, positions)
         load = endpoint + '/orders/' + entry['id']
         source = call('a', load)
         party = source['recipient']['party']
@@ -125,6 +126,10 @@ def verify_billing(base, accounts, sql, require, *, interrupted=True, capture=No
                  'serviceDate': (first if plan else today).isoformat(), 'ruleRevision': 1 if plan else 3 if manual else 2,
                  'subject': 'Arbeiten ' + label, 'orderReference': 'BEST-41', 'note': 'Werft <Nord>', 'propertyService': kind == 'b2c',
                  'months': 1 if plan else 0, 'until': current_month.isoformat() if plan else None}
+        if rule is not None:
+            draft['ruleRevision'] = rule
+        if tax is not None:
+            draft['tax'] = tax
         if progress:
             draft['progress'] = progress
         request = {'requestId': uid(), 'draft': draft}
@@ -293,3 +298,12 @@ def verify_billing(base, accounts, sql, require, *, interrupted=True, capture=No
 
     from progress_smoke import verify_progress
     verify_progress(invoices, foreign_area, prepare, command, approve, post, download, require, today, capture)
+    def edit_without_tax_rights():
+        call('a', root + '/permissions/members/' + peer, method='PUT', body={'membershipId': member['membershipId'],
+             'revision': 1, 'roleIds': [], 'allow': permissions + ['billing.rules.manage', 'billing.invoices.edit'],
+             'deny': []})
+        return call('b', area)['rights']
+
+    from tax_smoke import verify_tax
+    verify_tax(invoices, profile, prepare, command, post, call, download, require, today, actor,
+               edit_without_tax_rights, capture)

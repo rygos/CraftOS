@@ -9,7 +9,7 @@ Unter **Vertrieb → Rechnungen** finden Sie die Einzelrechnungen und Abrechnung
 3. Öffnen Sie **Rechnungen** und bei mehreren Gesellschaften den gewünschten Betrieb. Unter **Rechnungsregeln** erfassen Sie eine Bezeichnung, Gültigkeitsbeginn, Absenderanschrift, USt-IdNr., Kontakt, IBAN, Steuersatz, Zahlungsziel und Prüfvermerk. Kontrollieren Sie den Firmennamen einschließlich der notwendigen Rechtsform am Betriebsstamm.
 4. Entscheiden Sie, ob eine zweite Person jede Einzelrechnung freigeben muss und ob die Ausstellung die Testzustellung auslöst. Kontrollieren und bestätigen Sie die Einstellungen, dann wählen Sie **Regel speichern**.
 
-Die Regeln bleiben im Verlauf erhalten. Für ein Leistungsdatum zählt die Regel mit dem jüngsten bereits erreichten Beginn. Bei gleichem Beginn gewinnt die zuletzt gespeicherte Fassung. Bereits ausgestellte Belege bleiben unverändert.
+Für die [Steuerregeln](STEUERREGELN.md) wählen Sie zusätzlich das Enddatum, die Grundlage und die Art der Besteuerung. Die Regeln bleiben im Verlauf erhalten. Für ein Leistungsdatum zählt die Regel mit dem jüngsten bereits erreichten Beginn. Bei gleichem Beginn gewinnt die zuletzt gespeicherte Fassung. Nach Ablauf einer befristeten Regel ist eine neue Fassung erforderlich. Bereits ausgestellte Belege bleiben unverändert.
 
 ## Einen Auftrag abrechnen
 
@@ -66,7 +66,7 @@ Jeder Plan braucht eine unabhängige Freigabe. Danach **Plan aktivieren**. **Fä
 | Empfängerdaten geändert | Die abweichende Anschrift oder Zustellregel klären. Der alte Beleg wird nicht umadressiert. |
 | Empfang bestätigt | Original und Empfangskopie können separat geladen werden. Unter **Belegstand und Versandverlauf** werden die Prüfwerte verglichen. |
 
-Der derzeitige Umfang umfasst inländische EUR-Fälle mit einem geprüften Satz je Beleg. Die technische Probe ersetzt weder eine fachliche Prüfung der Steuerbehandlung noch eine produktive Übermittlung. Für Testzwecke gibt es keine Mahnung, Geldbewegung oder Verbuchung.
+Die Vorschau unterstützt inländische EUR-Fälle. Für gemischte Sätze, Steuerbefreiungen, Kleinunternehmer, Steuerschuld des Empfängers und private Arbeitskosten gelten die [gesonderten Voraussetzungen](STEUERREGELN.md). Die technische Probe ersetzt weder eine fachliche Prüfung der Steuerbehandlung noch eine produktive Übermittlung. Für Testzwecke gibt es keine Mahnung, Geldbewegung oder Verbuchung.
 
 Für eine Zahlung vor Ausführung, einen verrechneten Abschlag oder eine abgeschlossene Teilleistung wählen Sie beim Entwurf die passende **Rechnungsart**. Die Anleitung [Vom ersten Abschlag bis zur Schlussrechnung](ABSCHLAEGE.md) führt durch einen Auftrag mit mehreren Zahlungen.
 

@@ -1,3 +1,4 @@
+import type { Assessment, TaxWindow, TaxMode } from './invoiceTax';
 import type { Account, Settlement, Stage } from './progressBilling';
 import type { CatalogControls } from './catalog';
 import { money } from './contracts';
@@ -7,10 +8,11 @@ export type BillingCompany = Company;
 export type BillingIndex = {
   companies: BillingCompany[]; today: string; timeZone: string;
   rights: { configure: boolean; verify: boolean; edit: boolean; approve: boolean; issue: boolean;
-    plans: boolean; process: boolean; dispatch: boolean; recordPayments: boolean };
+    plans: boolean; process: boolean; dispatch: boolean; recordPayments: boolean; publishTaxRules: boolean; assessTax: boolean };
 };
 export type Address = { street: string; postalCode: string; city: string; country: string };
 export type Rule = {
+  policy?: TaxWindow;
   revision: number; effective: string; version: string; paymentDays: number; taxBasisPoints: number;
   approvalRequired: boolean; autoDispatch: boolean; evidence: string; verifiedAt: string; verifiedBy: string;
   seller: { name: string; address: Address; vatId: string; contact: string; phone: string; email: string; iban: string };
@@ -33,6 +35,7 @@ export type Order = {
 export type Source = { fileId: string | null; order: Order; recipient: { party: Party; route: Route | null; current: boolean } };
 export type Terms = {
   settlement?: Settlement;
+  tax?: Assessment;
   order: Order; route: Route; rule: Rule; serviceDate: string; subject: string; note: string | null;
   orderReference: string | null; months: number; until: string | null; propertyService: boolean;
   totals: { net: string; rate: string; tax: string; gross: string; payable: string };
@@ -47,7 +50,8 @@ export const actions = {
 };
 export type InvoiceAction = Exclude<keyof typeof actions, 'draft' | 'edit'>;
 type Review = { revision: number; actorId: string; reason: string; digest: string; occurredAt: string };
-type Stop = Review & { action: keyof typeof actions; status: keyof typeof states };
+type Stop = Review & { action: keyof typeof actions; status: keyof typeof states;
+  tax?: { ruleRevision: number; mode: 'default' | TaxMode; reason: string | null; gross: string; laborPositions: number[] } };
 export const deliveryStatus = {
   received: 'Empfang bestätigt', unavailable: 'Testpostfach nicht erreichbar',
   receipt_pending: 'Empfangsbestätigung ausstehend', route_changed: 'Empfängerdaten geändert',
@@ -80,7 +84,10 @@ export const eur = (value: string) => money(value, 'EUR');
 export const address = (data: Address) => [data.street, data.postalCode + ' ' + data.city, data.country].join(' · ');
 export const interval = (months: number) => months === 1 ? 'Monatlich' : months === 3 ? 'Vierteljährlich'
   : months === 6 ? 'Halbjährlich' : months === 12 ? 'Jährlich' : 'Einmalig';
-export const applicable = (rules: Rule[], date: string) => rules.find(r => r.effective <= date);
+export function applicable(rules: Rule[], date: string) {
+  const rule = rules.find(r => r.effective <= date);
+  return rule?.policy && rule.policy.through < date ? undefined : rule;
+}
 export const latestRevision = (rules: Rule[]) => rules.reduce((revision, r) => Math.max(revision, r.revision), 0);
 export const tone = (status: keyof typeof states) => status === 'rejected' ? 'danger' : status === 'submitted' ||
   status === 'paused' ? 'warning' : status === 'draft' ? 'neutral' : 'success';

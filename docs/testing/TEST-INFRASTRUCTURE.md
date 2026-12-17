@@ -103,7 +103,7 @@ Die [Vertragsprüfung](P03-08-ACCEPTANCE.md) verwendet für Angebot und Nachtrag
 
 Der [Rechnungstest](../../tests/integration/billing_smoke.py) verwendet temporäre Gesellschaften, getrennte Konten und synthetische Empfänger. Der erste Entwicklungshost des HTTP-Laufs simuliert eine Störung vor dem Empfang und eine unterbrochene Bestätigung danach. Der zweite Host für Chromium verwendet die normale Zustellung. Die Standardeinstellung bleibt in beiden Fällen rein lokal.
 
-Mit den Voraussetzungen für den Release-Build und den isolierten HTTP-Test kann man die zehn synthetischen Datei-Originale zusätzlich ausgeben. Das Zielverzeichnis darf noch nicht existieren. Es wird mit privaten Zugriffsrechten angelegt. Der Test läuft auch ohne diese Option.
+Mit den Voraussetzungen für den Release-Build und den isolierten HTTP-Test kann man die 16 synthetischen Datei-Originale zusätzlich ausgeben. Das Zielverzeichnis darf noch nicht existieren. Es wird mit privaten Zugriffsrechten angelegt. Der Test läuft auch ohne diese Option.
 
 ```bash
 work=$(mktemp -d)
@@ -112,6 +112,8 @@ qpdf --check "$work/muster/privat.pdf"
 pdftotext -layout "$work/muster/privat.pdf" -
 qpdf --check "$work/muster/schlussrechnung.pdf"
 pdftotext -layout "$work/muster/schlussrechnung.pdf" -
+qpdf --check "$work/muster/arbeitskosten.pdf"
+pdftotext -layout "$work/muster/arbeitskosten.pdf" -
 ```
 
 Für den separaten Formattest das [KoSIT-Bundle 3.0.2 vom 31. August 2026](https://xeinkauf.de/xrechnung/versionen-und-bundles/) in einem lokalen Arbeitsverzeichnis entpacken. Die Version der Prüfszenarien steht in `scenarios.xml`. Verwenden Sie für `-r` den absoluten Pfad zum entpackten Konfigurationsverzeichnis mit dem Unterordner `resources`. Die folgenden Befehle setzen das zuvor angelegte `work` und das Arbeitsverzeichnis mit den beiden genannten Dateien voraus.
@@ -126,3 +128,5 @@ java -jar validator-1.6.3-standalone.jar -s "$work/konfiguration/scenarios.xml" 
 Für `betrieb.xml`, `bund.xml`, `plan-1.xml`, `plan-2.xml`, `anzahlung.xml`, `abschlag.xml`, `teilrechnung.xml` und `schlussrechnung.xml` die Einstufung je Datei, die Schema- und Schematronspalten sowie Fehler und Warnungen in den Einzelberichten prüfen. Der [lokale Nachweis](P03-09-ACCEPTANCE.md) hält die geprüften Versionen fest. Der reguläre CI-Lauf lädt kein externes Prüfwerkzeug für diese Formate herunter.
 
 Die [Ergänzung für Abrechnungsreihen](P03-10-ACCEPTANCE.md) prüft zusätzlich die Vorbelege, Netto- und Steueranteile, fälligen Beträge und die Trennung von internen Zahlungsreferenzen. Die PDF- und XML-Beispiele stammen aus unterschiedlichen Aufträgen.
+
+Der [Steuervergleich](P03-11-ACCEPTANCE.md) ergänzt `mischsatz.xml`, `befreiung.xml`, `kleinbetrieb.xml`, `construction.xml` und `cleaning.xml` sowie `arbeitskosten.pdf`. Prüfen Sie diese XML-Dateien im selben Validatorlauf. Für das PDF die Positionsnummer und die getrennten Arbeitskosten mit den Sollbeträgen vergleichen. Die [HTTP-Probe](../../tests/integration/tax_smoke.py) kontrolliert zusätzlich den internen Verlauf und die Regelgrenzen.

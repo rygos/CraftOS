@@ -61,6 +61,8 @@ export const actions = [
   { id: 'billing.invoices.issue', title: 'Rechnungen ausstellen' },
   { id: 'billing.plans.manage', title: 'Abrechnungspläne verwalten' },
   { id: 'billing.plans.run', title: 'Fällige Abrechnungen ausführen' },
+  { id: 'billing.tax.publish', title: 'Steuerregeln mit Gültigkeitszeitraum freigeben' },
+  { id: 'billing.tax.assess', title: 'Steuerfälle und Arbeitskosten am Beleg prüfen' },
   { id: 'billing.payments.record', title: 'Zahlungseingänge zu Rechnungen erfassen' },
   { id: 'billing.invoices.send', title: 'Rechnungen zustellen' },
   { id: 'projects.contracts.read', title: 'Verträge und Nachträge lesen' },

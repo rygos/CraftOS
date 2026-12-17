@@ -99,7 +99,13 @@ internal sealed partial class LetterPrinter : IInvoicePrinter
                         canvas.DrawString(label, body, Ink, Left + 8, y, XStringFormats.TopLeft);
                         y += 15;
                     }
-                    Row(line.Quantity.Replace('.', ',') + " " + line.Unit, Amount(line.Net));
+                    var marking = "";
+                    if (terms.Tax?.Selection.Lines[index - 1] is { } taxLine)
+                    {
+                        if (taxLine.BasisPoints != 0) marking += " · " + taxLine.BasisPoints / 100 + " % USt.";
+                        if (taxLine.Cost == "labor") marking += " · Arbeitskosten";
+                    }
+                    Row(line.Quantity.Replace('.', ',') + " " + line.Unit + marking, Amount(line.Net));
                 }
                 if (stage != null)
                 {
@@ -107,11 +113,19 @@ internal sealed partial class LetterPrinter : IInvoicePrinter
                     foreach (var line in ProgressRules.Statement(terms)) Block(line, small, Gray);
                     y += 9;
                 }
-                Space(stage == null ? 140 : 192);
+                if (terms.Tax?.Groups[0].LegalText is { } legal)
+                {
+                    Block(legal, bold, Ink);
+                    y += 7;
+                }
+                Space((stage == null ? 140 : 192) + (terms.Tax?.Groups.Length > 1 ? 36 : 0));
                 canvas.DrawRectangle(tint, Left, y - 5, Width, 1);
                 Row("Nettosumme", Amount(totals.Net));
-                Row("Umsatzsteuer " + totals.Rate + " %", Amount(totals.Tax));
-                Row("Rechnungsbetrag brutto", Amount(totals.Gross), stage == null);
+                if (terms.Tax == null) Row("Umsatzsteuer " + totals.Rate + " %", Amount(totals.Tax));
+                else foreach (var group in terms.Tax.Groups.Where(g => g.Category == "S"))
+                    Row("Umsatzsteuer " + group.Rate + " % auf " + Amount(group.Net), Amount(group.Tax));
+                Row(terms.Tax?.Groups[0].LegalText == null ? "Rechnungsbetrag brutto" : "Rechnungsbetrag",
+                    Amount(totals.Gross), stage == null);
                 if (stage != null)
                 {
                     Row("Bereits angerechnet", Amount(stage.CreditGross));
@@ -121,6 +135,16 @@ internal sealed partial class LetterPrinter : IInvoicePrinter
                 Block(totals.Payable == "0.00" ? "Der Betrag ist vollständig abgedeckt." :
                     "Zahlbar bis " + Date(invoice.DueOn) + " · Verwendungszweck " + invoice.Number, bold, Ink);
                 Block("IBAN " + seller.Iban + " · " + seller.Name, body, Ink);
+                if (terms.Tax?.Labor is { } work)
+                {
+                    Space(72);
+                    y += 10;
+                    Block("Arbeitskosten nach § 35a EStG · Positionen " + string.Join(", ", work.Positions), bold, Ink);
+                    var split = terms.Tax.Groups[0].Category == "S"
+                        ? Amount(work.Net) + " netto + " + Amount(work.Tax) + " Umsatzsteuer = " : "";
+                    Block(split + Amount(work.Gross) + " im Rechnungsbetrag enthalten.", body, Ink);
+                    Block("Die persönliche steuerliche Begünstigung ist gesondert zu prüfen.", small, Gray);
+                }
                 if (terms.PropertyService)
                 {
                     y += 5;

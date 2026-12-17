@@ -1,3 +1,5 @@
+import { TaxBreakdown, TaxReview } from './InvoiceTax';
+import { costLabels, type Split } from './invoiceTax';
 import { ArrowDownToLine, FileText } from 'lucide-react';
 import { address, channels, eur, type Order, type Party, type Route, type Terms } from './billing';
 import { Panel, Tag } from './design';
@@ -23,20 +25,26 @@ export function InvoiceParty({ party, route }: { party: Party; route?: Route | n
   </div>;
 }
 
-export function BillAmounts({ order, totals }: { order: Order; totals?: Terms['totals'] }) {
+export function BillAmounts({ order, totals, split }: { order: Order; totals?: Terms['totals']; split?: Split }) {
   return <div className="bill-amounts">
     <ol aria-label="Vereinbarte Positionen">
-      {order.lines.map((line, i) => <li key={i} className="bill-line">
+      {order.lines.map((line, i) => {
+        const selected = split?.selection.lines[i];
+        return <li key={i} className="bill-line">
         <div className="org-unit"><strong>{i + 1}. {line.name}</strong>
           <small>{line.quantity.replace('.', ',')} {line.unit}</small>
+          {selected && <small>{selected.basisPoints > 0 && selected.basisPoints / 100 + ' % USt.'}
+            {selected.cost !== 'other' && (selected.basisPoints ? ' · ' : '') + costLabels[selected.cost]}</small>}
         </div>
         <span>{eur(line.net)}</span>
-      </li>)}
+        </li>;
+      })}
     </ol>
     <div className="bill-line"><span>Nettosumme</span><strong>{eur(order.net)}</strong></div>
     {totals && <>
-      <div className="bill-line"><span>Umsatzsteuer {totals.rate} %</span><span>{eur(totals.tax)}</span></div>
-      <div className="bill-line bill-total"><strong>Bruttobetrag</strong><strong>{eur(totals.gross)}</strong></div>
+      {split ? <TaxBreakdown split={split} /> :
+        <div className="bill-line"><span>Umsatzsteuer {totals.rate} %</span><span>{eur(totals.tax)}</span></div>}
+      <div className="bill-line bill-total"><strong>{totals.rate === '0' ? 'Rechnungsbetrag' : 'Bruttobetrag'}</strong><strong>{eur(totals.gross)}</strong></div>
     </>}
   </div>;
 }
@@ -74,7 +82,8 @@ export function InvoiceSummary({ terms, status, focus, titleId }: {
         <summary>Vereinbarte Positionen des gesamten Auftrags</summary>
         <BillAmounts order={order} />
       </details>
-    </> : <BillAmounts order={order} totals={terms.totals} />}
+    </> : <BillAmounts order={order} totals={terms.totals} split={terms.tax} />}
+    <TaxReview terms={terms} />
     <div className="invoice-company"><ArrowDownToLine size={16} aria-hidden="true" />
       {rule.autoDispatch ? 'Automatische' : 'Manuelle'} Zustellung ins Testpostfach</div>
     <small>IBAN {rule.seller.iban} · Kein echter Versand</small>

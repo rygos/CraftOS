@@ -687,7 +687,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 'Musterbetrieb' not in text, 'Host log excludes account credentials and tenant names')
         require(all(value not in text for value in ('Muster Zentrale', 'Abrechnung Halle Nord', 'DE79000000001234567890',
                                                   '04011000-1234512345-06', 'rechnung@example.invalid',
-                                                  'BANK-TEST-', 'bank-test-', 'Abschnitt-Privat')),
+                                                  'BANK-TEST-', 'bank-test-', 'Abschnitt-Privat',
+                                                  'UStTG-AB-463', 'Prüfgrund-4321', 'Steuerliste-A40')),
                 'Host log excludes invoice text, account details, routing IDs and recipient information')
         require(all(value not in text for value in login_values),
                 'Host log excludes test passwords, activation codes, sessions and API values')

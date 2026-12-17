@@ -30,7 +30,8 @@ public sealed partial class InvoiceLedger(BillingDbContext db, ITenantGate gate,
     private static InvoiceRights Rights(ModuleActor actor) => new(actor.Can("billing.rules.manage"),
         actor.Can("billing.recipients.verify"), actor.Can("billing.invoices.edit"), actor.Can("billing.invoices.approve"),
         actor.Can("billing.invoices.issue"), actor.Can("billing.plans.manage"), actor.Can("billing.plans.run"),
-        actor.Can("billing.invoices.send"), actor.Can("billing.payments.record"));
+        actor.Can("billing.invoices.send"), actor.Can("billing.payments.record"),
+        actor.Can("billing.tax.publish"), actor.Can("billing.tax.assess"));
 
     private static bool Authorize(ModuleActor actor, Guid company, string action)
     {
@@ -88,9 +89,13 @@ public sealed partial class InvoiceLedger(BillingDbContext db, ITenantGate gate,
     public Task<InvoiceRule> Configure(Guid tenant, Guid company, SetInvoiceRule input, CancellationToken ct) =>
         Scope(tenant, company, "rules", async actor =>
         {
-            if ((await Rules(tenant, company).MaxAsync(r => (long?)r.Revision, ct) ?? 0) != input.Revision)
-                throw Conflict();
+            if (input.Policy != null && !Rights(actor).PublishTaxRules) throw Forbidden();
+            var history = await Rules(tenant, company).OrderByDescending(r => r.Revision)
+                .Select(r => r.Content).ToArrayAsync(ct);
+            var prior = history.Select(Decode<InvoiceRule>).ToArray();
+            if ((prior.FirstOrDefault()?.Revision ?? 0) != input.Revision) throw Conflict();
             var rule = Rule(actor.Companies.Single(c => c.Id == company), input, actor.UserId, Now());
+            InvoiceTax.CheckWindow(rule, prior);
             db.Add(new CompanyRule(tenant, company, rule.Revision, rule.Effective, JsonSerializer.Serialize(rule),
                 actor.UserId, rule.VerifiedAt));
             await db.SaveChangesAsync(ct);
@@ -102,6 +107,7 @@ public sealed partial class InvoiceLedger(BillingDbContext db, ITenantGate gate,
         var row = await Rules(tenant, company).Where(r => r.Effective <= on).OrderByDescending(r => r.Effective)
             .ThenByDescending(r => r.Revision).FirstOrDefaultAsync(ct) ?? throw Conflict();
         var rule = Decode<InvoiceRule>(row.Content);
+        InvoiceTax.CheckDate(rule, on);
         if (rule.Seller.Name != actor.Companies.Single(c => c.Id == company).Name) throw Conflict();
         return rule;
     }
@@ -148,13 +154,17 @@ public sealed partial class InvoiceLedger(BillingDbContext db, ITenantGate gate,
     private async Task<InvoiceTerms> Prepare(Guid tenant, Guid company, (BillableOrder Order, BillParty Party) source,
         InvoiceDraft draft, ModuleActor actor, CancellationToken ct, Guid? file = null)
     {
-        if (draft.Months != 0 && !Rights(actor).Plans) throw Forbidden();
+        if (draft.Months != 0 && !Rights(actor).Plans || draft.Tax != null && !Rights(actor).AssessTax) throw Forbidden();
         var route = await Match(tenant, company, source.Party, ct);
         var rule = await Applicable(tenant, company, draft.ServiceDate, actor, ct);
         var terms = Terms(new(source.Order, route), rule, draft);
-        if (draft.Progress == null) return terms;
-        var account = file.HasValue ? await Progress(tenant, company, file.Value, terms, ct) : ProgressRules.Account([], []);
-        return ProgressRules.Settle(terms, draft.Progress, account);
+        if (draft.Progress != null)
+        {
+            var account = file.HasValue ? await Progress(tenant, company, file.Value, terms, ct, draft.Tax) :
+                ProgressRules.Account([], []);
+            terms = ProgressRules.Settle(terms, draft.Progress, account);
+        }
+        return InvoiceTax.Assess(terms, draft.Tax, actor.UserId, Now());
     }
 
     private async Task<InvoiceStep> Latest(Guid tenant, Guid company, Guid file, CancellationToken ct) =>

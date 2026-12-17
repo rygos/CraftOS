@@ -2,6 +2,8 @@
 
 Stand der Ersterfassung: 2026-12-16. Das [maschinenlesbare Register](compliance-register.json) deckt [§ 9.4 der Anforderungsbaseline](../requirements/MASTER-PROMPT.md#L1616-L1660) ab. Es beschreibt, welche Anforderungen je CraftOS-Modul zu prüfen sind, und trennt verifizierte Teilbefunde von geplanten Kontrollen. Es ist **keine Rechtsberatung, Zulassung, Zertifizierung, Rechtskonformitätsaussage oder Produktivfreigabe**.
 
+Der [technische Nachweis für Steuerregeln](../testing/P03-11-ACCEPTANCE.md) ergänzt CMP-04 und CMP-05 um konkrete Ausgangsbelege und den Arbeitskostenausweis. Die steuerfachliche Prüfung und die Gewinnermittlung bleiben offen.
+
 ## Register lesen
 
 | Felder | Bedeutung |

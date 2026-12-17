@@ -755,6 +755,69 @@
         }
       ]
     },
+    "REQ-M04-L435": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Billing/Application/InvoiceTax.cs",
+        "src/Modules/Billing/Application/UblInvoice.cs",
+        "apps/web/src/InvoiceTax.tsx",
+        "tests/integration/tax_smoke.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-11-ACCEPTANCE.md",
+          "result": "Mischsätze und Befreiung",
+          "limits": "Inländische Testbeträge und eine gesondert begründete Befreiung. Keine verbindliche Fallentscheidung."
+        }
+      ]
+    },
+    "REQ-M04-L436": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Billing/Application/InvoiceTax.cs",
+        "apps/web/src/InvoiceSetup.tsx",
+        "tests/unit/CraftOS.Host.Tests/InvoiceTaxTests.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-11-ACCEPTANCE.md",
+          "result": "Kleinunternehmer",
+          "limits": "Ausdrücklicher Regelstand mit eigener Bestätigung. Keine Ermittlung von Umsatzgrenzen oder Verzicht."
+        }
+      ]
+    },
+    "REQ-M04-L437": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Billing/Application/InvoiceTax.cs",
+        "src/Modules/Billing/Application/UblInvoice.cs",
+        "apps/web/src/InvoiceTax.tsx",
+        "tests/integration/tax_smoke.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-11-ACCEPTANCE.md",
+          "result": "Steuerschuld des Empfängers",
+          "limits": "Inländische Bauleistung und Gebäudereinigung mit direktem Firmenempfänger und geprüfter Zeitspanne. Keine behördliche Abfrage."
+        }
+      ]
+    },
+    "REQ-M04-L438": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Host/Web/InvoicePrinter.cs",
+        "src/Modules/Billing/Application/InvoiceTax.cs",
+        "apps/web/src/InvoiceSummary.tsx",
+        "tests/integration/tax_smoke.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-11-ACCEPTANCE.md",
+          "result": "Getrennte Arbeitskosten",
+          "limits": "Gesonderter Ausweis markierter Positionen im privaten PDF. Kein Nachweis der individuellen Steuerermäßigung."
+        }
+      ]
+    },
     "REQ-M04-L443": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
@@ -783,6 +846,23 @@
           "path": "docs/testing/P03-09-ACCEPTANCE.md",
           "result": "Unternehmen, Privatperson und Bundesstelle",
           "limits": "Prüfmuster für XRechnung UBL und Verbraucher-PDF. Keine universelle Format-, Steuer- oder Plattformfreigabe."
+        }
+      ]
+    },
+    "REQ-M04-L447": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Billing/Infrastructure/InvoiceLedger.cs",
+        "src/Modules/Billing/Infrastructure/InvoiceWorkflow.cs",
+        "src/Modules/Billing/Contracts/Tax.cs",
+        "apps/web/src/InvoiceSetup.tsx",
+        "tests/integration/tax_smoke.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-11-ACCEPTANCE.md",
+          "result": "Zeitgrenzen und Regelkorrektur",
+          "limits": "Gültigkeit, Steuerverfahren und Bestellnummernpflicht je Gesellschaft. Neue materielle Vorschriften erfordern gesonderte Prüfung und gegebenenfalls Umsetzung."
         }
       ]
     },

@@ -109,3 +109,7 @@ Das lokale Testpostfach kopiert die Belegdatei innerhalb von Billing. Die option
 ### Abrechnungsreihen
 
 Nach `InvoiceLedger` führt der Migrator `ProgressInvoices` aus. Die [Erweiterung der Abrechnung](../api/PROGRESS-BILLING-V1.md) verwendet dieselben Rollen. Die Bereitschaft ruft `billing.payment_grants_ok()` auf und prüft darüber die bisherigen Tabellen sowie das neue Zahlungsjournal. Vor dem Start Bootstrap und Migrator aus dem passenden Stand ausführen, anschließend API und Webclient gemeinsam aktualisieren. Frühere Einzelrechnungen, Prüfsummen und Pläne bleiben lesbar. Das neue Recht `billing.payments.record` gezielt der Person zuweisen, die Testeingänge dokumentieren darf.
+
+### Steuerregeln
+
+Für [Steuerprüfung V1](../api/TAX-RULES-V1.md) Host und Webclient gemeinsam aktualisieren. Die letzte Migration bleibt `ProgressInvoices`. Regelzeitraum und Zuordnung werden in den vorhandenen versionierten Belegständen geführt. Prüfen Sie beim Testkonto die Rechte `billing.tax.publish` und `billing.tax.assess` getrennt von allgemeiner Regelpflege und Entwurfsbearbeitung. Die Oberfläche zeigt neue Rechte erst nach erneuter Abfrage an. Nach dem Anlegen befristeter Regeln oder steuerlich zugeordneter Belege kein Downgrade auf ältere Leser vornehmen.

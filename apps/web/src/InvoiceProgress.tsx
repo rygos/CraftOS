@@ -14,7 +14,8 @@ export function StageAmounts({ kind, net, closed, credit, totals }: {
       <strong>{eur(net)}</strong></div>
     {closed !== '0.00' && <div className="bill-line"><span>Davon in Teilrechnungen</span><span>− {eur(closed)}</span></div>}
     <div className="bill-line"><span>Für diesen Beleg netto</span><span>{eur(totals.net)}</span></div>
-    <div className="bill-line"><span>Umsatzsteuer {totals.rate} %</span><span>{eur(totals.tax)}</span></div>
+    {totals.rate === '0' ? <small>Ohne gesonderten Steuerausweis</small> :
+      <div className="bill-line"><span>Umsatzsteuer {totals.rate} %</span><span>{eur(totals.tax)}</span></div>}
     <div className="bill-line"><span>Bruttobetrag</span><span>{eur(totals.gross)}</span></div>
     <div className="bill-line"><span>Angerechnete Zahlungen</span><span>{credit !== '0.00' && '− '}{eur(credit)}</span></div>
     <div className="bill-line bill-total"><strong>Zahlbetrag dieses Belegs</strong><strong>{eur(totals.payable)}</strong></div>
@@ -28,6 +29,7 @@ export function StageSummary({ terms }: { terms: Terms }) {
     <div className="org-unit">
       <h3>{stageNames[stage.kind]}</h3>
       <span>{stage.description}</span>
+      {terms.tax?.groups[0].legalText && <strong>{terms.tax.groups[0].legalText}</strong>}
       <small>Auftrag gesamt · {eur(terms.order.net)} netto</small>
     </div>
     <StageAmounts kind={stage.kind} net={stage.cumulativeNet} closed={stage.closedNet}

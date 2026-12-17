@@ -82,7 +82,7 @@ public static class ProgressRules
             // The final cent follows the actual tax split on the document, including prior credits.
             var remainingNet = Value(totals.Net) - Value(stage.CreditNet);
             var remainingTax = Value(totals.Tax) - Value(stage.CreditTax);
-            var net = decimal.Round(gross * 10000m / (10000m + terms.Rule.TaxBasisPoints), 2,
+            var net = totals.Rate == "0" ? gross : decimal.Round(gross * 10000m / (10000m + terms.Rule.TaxBasisPoints), 2,
                 MidpointRounding.AwayFromZero);
             net = Math.Clamp(net, Math.Max(0, gross - remainingTax), Math.Min(gross, remainingNet));
             var replaced = stage.Kind is "advance" or "instalment" && invoice.Id != issued[^1].Id;
@@ -122,7 +122,9 @@ public static class ProgressRules
         var creditNet = openSection.Sum(i => Value(i.PaidNet));
         var creditTax = openSection.Sum(i => Value(i.PaidTax));
         var credit = Value(account.CreditGross);
-        var totals = Totals(Money(cumulative - closed), terms.Rule.TaxBasisPoints);
+        var net = Money(cumulative - closed);
+        var totals = terms.Totals.Rate == "0" ? new InvoiceTotals(net, "0.00", net, net, "0") :
+            Totals(net, terms.Rule.TaxBasisPoints);
         var payable = Value(totals.Gross) - credit;
         if (payable < 0 || creditNet > Value(totals.Net) || creditTax > Value(totals.Tax) ||
             creditNet + creditTax != credit) throw Conflict();

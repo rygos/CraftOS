@@ -1,6 +1,8 @@
+import { TaxReview } from './InvoiceTax';
+import { nextTotals, taxModes } from './invoiceTax';
 import { useState } from 'react';
 import { BadgeCheck, CalendarRange, Download, FileCheck2, History, MailCheck, RefreshCw, Send } from 'lucide-react';
-import { actions, applicable, deliveryStatus, eur, interval, preview, states, tone, type BillingControls,
+import { actions, applicable, deliveryStatus, eur, interval, states, tone, type BillingControls,
   type Evidence, type FileState, type InvoiceAction } from './billing';
 import { EmptyState, Panel, Tag } from './design';
 import { saveFile } from './files';
@@ -47,13 +49,16 @@ function ActionForm(props: Props) {
   const { data, actor, index, busy, api, path, run, update, edit } = props;
   const { status, terms, nextDate, approval, history } = data;
   const [selected, setSelected] = useState<InvoiceAction>();
-  const buttons = availableActions(props);
+  const nextRule = nextDate ? applicable(props.page.rules, nextDate) : null;
+  const next = nextRule && nextDate && nextTotals(terms, nextRule, nextDate);
+  const changedRule = !['issued', 'active', 'paused'].includes(status) &&
+    applicable(props.page.rules, terms.serviceDate)?.revision !== terms.rule.revision;
+  const buttons = availableActions(props).filter(key => (!changedRule || key === 'reject') && (key !== 'run' || next));
   const action = buttons.find(value => value === selected) ?? buttons[0];
   const plan = terms.months > 0;
   const label = (key: InvoiceAction) => key === 'issue' && plan ? 'Plan aktivieren' : labels[key];
   const following = status === 'issued' && terms.settlement && terms.settlement.kind !== 'final';
-  const canEdit = index.rights.edit && (following || !['issued', 'active'].includes(status)) && (!plan || index.rights.plans);
-  const nextRule = nextDate && applicable(props.page.rules, nextDate);
+  const canEdit = index.rights.edit && (!terms.tax || index.rights.assessTax) && (following || !['issued', 'active'].includes(status)) && (!plan || index.rights.plans);
   const change = history.at(-1);
   return <Panel titleId="invoice-step" title={plan ? 'Abrechnungsplan' : 'Bearbeitungsstand'} icon={plan ? CalendarRange : BadgeCheck}
     actions={<button className="craft-action" disabled={busy} onClick={() => void run(async () =>
@@ -69,7 +74,8 @@ function ActionForm(props: Props) {
       <strong>{interval(terms.months)} ab {date(terms.serviceDate)}</strong>
       <span>{terms.until ? 'Bis einschließlich ' + date(terms.until) : 'Ohne Enddatum'} · {index.timeZone}</span>
       {nextDate && <span>Nächste Fälligkeit · {date(nextDate)}</span>}
-      {nextRule && <strong>{eur(preview(terms.order.net, nextRule.taxBasisPoints).gross)} · Regel {nextRule.version}</strong>}
+      {nextRule && next && <strong>{eur(next.gross)} · Regel {nextRule.version}</strong>}
+      {nextDate && !next && <strong>Für diesen Termin fehlen eine passende Regel oder aktuelle Steuerangaben. Bitte vor dem Lauf prüfen.</strong>}
       <small>Je Termin zählt die dann gültige Regel. Der Lauf holt bis zu zwölf fällige Termine nach.</small>
     </div>}
     {change?.action === 'reject' && <p>Zur Überarbeitung · {change.reason}</p>}
@@ -77,9 +83,10 @@ function ActionForm(props: Props) {
       <strong>Freigabe für Fassung {approval.revision}</strong>
       <span>{approval.reason}</span><small>{when(approval.occurredAt)} · Konto {approval.actorId}</small>
     </div>}
+    {changedRule && <p role="status">Die Rechnungsregel hat sich geändert oder ist abgelaufen. Bitte den Entwurf neu prüfen.</p>}
     {hasStaleBalance(data) && <p role="status">Die Zahlungseingänge haben sich geändert. Bitte den Entwurf
       mit dem aktuellen Stand bearbeiten und neu prüfen.</p>}
-    {status === 'submitted' && !hasStaleBalance(data) && !buttons.length && <p>Eine andere berechtigte Person prüft diese Fassung.</p>}
+    {status === 'submitted' && !changedRule && !hasStaleBalance(data) && !buttons.length && <p>Eine andere berechtigte Person prüft diese Fassung.</p>}
     {status === 'approved' && actor === approval?.actorId && <p>Freigabe und Ausstellung erfordern unterschiedliche Personen.</p>}
     {!plan && terms.settlement?.kind !== 'advance' && terms.serviceDate > index.today && <p>Ausstellung frühestens am {date(terms.serviceDate)}.</p>}
     {status !== 'issued' && terms.settlement?.kind === 'advance' && terms.serviceDate < index.today &&
@@ -166,7 +173,8 @@ function Output({ item, controls }: { item: Evidence; controls: Props }) {
         <small>Ausgestellt am {when(document.issuedAt)} · Konto {document.issuedBy}</small>
         <small>Beleg aus Fassung {document.revision} {document.approval && ' · Freigabe für Fassung ' + document.approval.revision}</small>
         {document.terms.settlement ? <StageSummary terms={document.terms} /> :
-          <BillAmounts order={document.terms.order} totals={totals} />}
+          <BillAmounts order={document.terms.order} totals={totals} split={document.terms.tax} />}
+        <TaxReview terms={document.terms} />
         <small>SHA-256 · Original</small><code>{digest}</code>
         {receipt && <>
           <small>Empfangsnummer {receipt.receiptId}</small>
@@ -193,6 +201,11 @@ export function InvoiceFile(props: Props) {
             {[...data.history].reverse().map(entry => <div className="org-unit" key={entry.revision}>
               <strong>{entry.revision}. {entry.action === 'issue' && plan ? 'Plan aktiviert' : actions[entry.action]}</strong>
               {entry.reason && <span>{entry.reason}</span>}
+              {entry.tax && <>
+                <span>Regelstand {entry.tax.ruleRevision} · {entry.tax.mode === 'default' ? 'Standardsatz' : taxModes[entry.tax.mode]} · {eur(entry.tax.gross)}</span>
+                {entry.tax.reason && <span>{entry.tax.reason}</span>}
+                {entry.tax.laborPositions.length > 0 && <span>Arbeitskosten in Position {entry.tax.laborPositions.join(', ')}</span>}
+              </>}
               <small>{when(entry.occurredAt)} · Konto {entry.actorId}</small>
               <small>SHA-256 · Entwurf</small><code>{entry.digest}</code>
             </div>)}
