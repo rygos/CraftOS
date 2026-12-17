@@ -1,0 +1,135 @@
+import { useState, type FormEvent } from 'react';
+import { Panel } from './design';
+import type { ProtectedApi } from './SignInPanel';
+
+type Controls = {
+  readonly api: ProtectedApi;
+  readonly busy: boolean;
+  readonly run: (action: () => Promise<void>, success: string, invalid?: string) => Promise<void>;
+};
+type Role = { id: string; name: string; permissions: string[] };
+type Member = { userId: string; membershipId: string; roleIds: string[]; allow: string[]; deny: string[]; effective: string[] };
+type Matrix = { revision: number; roles: Role[]; members: Member[] };
+type Network = { revision: number; allow: string[]; deny: string[] };
+
+const actions = [
+  { id: 'tenant.rename', title: 'Mandant umbenennen' },
+  { id: 'groups.edit', title: 'Gruppen bearbeiten' }
+];
+function describe(values: string[]) {
+  return actions.filter(a => values.includes(a.id)).map(a => a.title).join(', ') || 'Keine zusätzlichen Rechte';
+}
+
+export function Permissions({ api, busy, run, tenantId }: Controls & { readonly tenantId: string }) {
+  const [view, setView] = useState<Matrix>();
+  const [edit, setEdit] = useState<Role | 'new'>();
+  const [user, setUser] = useState('');
+  const base = '/tenants/' + tenantId + '/permissions';
+  const subject = view?.members.find(m => m.userId === user);
+  const selected = edit === 'new' ? undefined : edit;
+
+  function request(path = '', method = 'GET', body?: object) {
+    void run(async () => {
+      const current = await api<Matrix>(base + path, method, body);
+      setView(current);
+      setEdit(undefined);
+      if (!current.members.some(m => m.userId === user)) setUser(current.members[0]?.userId ?? '');
+    }, method === 'GET' ? 'Rollen und Rechte geladen.' : 'Rechte gespeichert.',
+    'Bitte Rollennamen, Mitglied und ausgewählte Rechte prüfen.');
+  }
+
+  function saveRole(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    request('/roles' + (selected ? '/' + selected.id : ''), selected ? 'PUT' : 'POST',
+      { revision: view?.revision, name: data.get('name'), permissions: data.getAll('permissions') });
+  }
+
+  function assign(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!subject) return;
+    const data = new FormData(event.currentTarget);
+    const chosen = (choice: string) => actions.filter(a => data.get(a.id) === choice).map(a => a.id);
+    request('/members/' + subject.userId, 'PUT', {
+      revision: view?.revision, membershipId: subject.membershipId, roleIds: data.getAll('role'), allow: chosen('allow'), deny: chosen('deny')
+    });
+  }
+
+  if (!view) return <div><button className="craft-action" disabled={busy}
+    onClick={() => request()}>Rollen und Rechte</button></div>;
+
+  return <section className="permission-editor" aria-labelledby="permissions">
+    <div className="tenant-row">
+      <h3 id="permissions">Rollen und Rechte</h3>
+      <button className="craft-link" disabled={busy} onClick={() => setView(undefined)}>Ansicht schließen</button>
+    </div>
+    <p>Stand {view.revision} · Die Rechte gelten nur für diesen Mandanten. Eine persönliche Sperre hat Vorrang.</p>
+    <ul>{view.roles.map(role => <li className="tenant-row" key={role.id}>
+      <div className="org-unit"><strong>{role.name}</strong><small>{describe(role.permissions)}</small></div>
+      <button className="craft-link" disabled={busy} aria-label={role.name + ' bearbeiten'}
+        onClick={() => setEdit(role)}>Bearbeiten</button>
+    </li>)}</ul>
+    {!edit ? <div><button className="craft-action" disabled={busy} onClick={() => setEdit('new')}>Neue Rolle</button></div> :
+      <form className="permission-form" onSubmit={saveRole} key={selected?.id ?? 'new'}>
+        <label>Rollenname<input name="name" disabled={busy} maxLength={80} required defaultValue={selected?.name} /></label>
+        {actions.map(a => <label className="permission-check" key={a.id}>
+          <input type="checkbox" name="permissions" value={a.id} disabled={busy}
+            defaultChecked={selected?.permissions.includes(a.id)} />{a.title}
+        </label>)}
+        <div className="org-actions">
+          <button className="craft-action primary" disabled={busy}>Rolle speichern</button>
+          <button type="button" className="craft-link" disabled={busy} onClick={() => setEdit(undefined)}>Abbrechen</button>
+        </div>
+      </form>}
+    {!edit && (!subject ? <p>Fügen Sie zuerst ein weiteres Mitglied hinzu.</p> : <>
+      <label>Mitglied auswählen<select value={user} disabled={busy} aria-describedby="selected-member"
+        onChange={event => setUser(event.target.value)}>
+        {view.members.map(member => <option key={member.userId}>{member.userId}</option>)}
+      </select></label>
+      <p id="selected-member">Konto-ID <code>{subject.userId}</code></p>
+      <form className="permission-form" key={user + ':' + view.revision} onSubmit={assign}>
+        {view.roles.map(role => <label key={role.id} className="permission-check">
+          <input type="checkbox" name="role" value={role.id} disabled={busy}
+            defaultChecked={subject.roleIds.includes(role.id)} />{role.name}
+        </label>)}
+        {actions.map(a => <label key={a.id}>{a.title}
+          <select name={a.id} disabled={busy} defaultValue={subject.deny.includes(a.id) ? 'deny' :
+            subject.allow.includes(a.id) ? 'allow' : 'inherit'}>
+            <option value="inherit">Aus Rollen übernehmen</option>
+            <option value="allow">Persönlich erlauben</option>
+            <option value="deny">Sperren</option>
+          </select>
+        </label>)}
+        <p>Aktuell wirksam · {describe(subject.effective)}</p>
+        <div><button className="craft-action primary" disabled={busy}>Rechte speichern</button></div>
+      </form>
+    </>)}
+  </section>;
+}
+
+export function NetworkRules({ api, busy, run }: Controls) {
+  const [rules, setRules] = useState<Network>();
+  function load() {
+    void run(async () => setRules(await api<Network>('/network-policy')), 'Netzregeln geladen.');
+  }
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const ranges = (name: string) => String(data.get(name)).split(',').map(s => s.trim()).filter(Boolean);
+    void run(async () => setRules(await api<Network>('/network-policy', 'PUT', {
+      revision: rules?.revision, allow: ranges('allow'), deny: ranges('deny')
+    })), 'Netzregeln gespeichert.', 'Netze prüfen. Ihr aktueller Zugang muss erlaubt bleiben.');
+  }
+  if (!rules) return <div><button className="craft-action" disabled={busy} onClick={load}>Netzregeln</button></div>;
+  return <Panel titleId="network-policy" title="Netzregeln">
+    <p>Die Regeln gelten für alle Konten und Mandanten. Sperren haben Vorrang. Bleibt die Freigabe leer,
+      sind alle übrigen Netze zugelassen.</p>
+    <p>Direkt verbundene Netze im CIDR-Format mit Komma trennen, z. B. 127.0.0.0/8, ::1/128.</p>
+    <form onSubmit={save} key={rules.revision}>
+      <label>Erlaubte Netze<input name="allow" disabled={busy} defaultValue={rules.allow.join(', ')} /></label>
+      <label>Gesperrte Netze<input name="deny" disabled={busy} defaultValue={rules.deny.join(', ')} /></label>
+      <button className="craft-action primary" disabled={busy}>Netzregeln speichern</button>
+      <button className="craft-link" type="button" disabled={busy} onClick={() => setRules(undefined)}>Schließen</button>
+    </form>
+  </Panel>;
+}

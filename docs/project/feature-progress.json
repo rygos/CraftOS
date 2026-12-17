@@ -73,8 +73,52 @@
         }
       ]
     },
-    "REQ-M33-L1307": {
+    "REQ-M33-L1294": {
       "status": "TESTING",
+      "implementations": [
+        "src/Modules/Identity/Infrastructure/PermissionService.cs",
+        "src/Modules/Tenancy/Infrastructure/TenantService.cs",
+        "src/Modules/Tenancy/Infrastructure/OrganizationService.cs",
+        "src/Api/PermissionEndpoints.cs",
+        "apps/web/src/PermissionPanels.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-06-ACCEPTANCE.md",
+          "result": "Rollen",
+          "limits": "Delegation für Mandantennamen und Gruppen im Tenancy-Modul."
+        },
+        {
+          "path": "docs/testing/P01-06-ACCEPTANCE.md",
+          "result": "Datenbank und Audit",
+          "limits": "Lokaler PostgreSQL-Stack und Entwicklungsverwaltung."
+        }
+      ]
+    },
+    "REQ-M33-L1295": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Identity/Infrastructure/PermissionService.cs",
+        "src/Modules/Tenancy/Infrastructure/TenantService.cs",
+        "src/Modules/Tenancy/Infrastructure/OrganizationService.cs",
+        "src/Api/PermissionEndpoints.cs",
+        "apps/web/src/PermissionPanels.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-06-ACCEPTANCE.md",
+          "result": "Persönliche Ausnahmen",
+          "limits": "Zwei Konten derselben Rolle im lokalen Host."
+        },
+        {
+          "path": "docs/testing/P01-06-ACCEPTANCE.md",
+          "result": "Neue Mitgliedschaft",
+          "limits": "Bestehende Zuweisungen gelten nur für eine Mitgliedschaft."
+        }
+      ]
+    },
+    "REQ-M33-L1307": {
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Identity/Infrastructure/SignInService.cs",
         "src/Modules/Identity/Infrastructure/SessionService.cs",
@@ -91,7 +135,7 @@
       ]
     },
     "REQ-M33-L1308": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Identity/Infrastructure/SessionService.cs",
         "src/Api/SessionEndpoints.cs",
@@ -113,7 +157,7 @@
       ]
     },
     "REQ-M33-L1312": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Identity/Infrastructure/SessionService.cs",
         "src/Api/SessionEndpoints.cs",
@@ -131,6 +175,22 @@
           "path": "docs/testing/P01-05-ACCEPTANCE.md",
           "result": "Betriebsdaten",
           "limits": "Lokales Hostprotokoll des HTTP-Tests."
+        }
+      ]
+    },
+    "REQ-M33-L1313": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Identity/Infrastructure/NetworkPolicyService.cs",
+        "src/Host/Web/LocalTenantAccess.cs",
+        "src/Api/PermissionEndpoints.cs",
+        "apps/web/src/PermissionPanels.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-06-ACCEPTANCE.md",
+          "result": "Netzregeln",
+          "limits": "Direkte Loopback-Verbindungen. Keine weiterleitenden Proxys freigegeben."
         }
       ]
     },

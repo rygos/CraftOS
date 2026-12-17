@@ -142,4 +142,6 @@ def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
     from identity_smoke import verify_users
     verify_users(call, sql, require)
     from access_smoke import verify_access
-    return verify_access(call, sql, require)
+    checked = verify_access(call, sql, require)
+    from permissions_smoke import verify_permissions
+    return checked + verify_permissions(base, call, sql, require)

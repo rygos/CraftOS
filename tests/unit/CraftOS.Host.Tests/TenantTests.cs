@@ -10,6 +10,8 @@ public sealed class TenantTests
     private sealed record Actor(Guid UserId, bool CanCreate) : ITenantActor
     {
         public Guid? TokenMembershipId => null;
+        public Task<TenantPermissions> Permissions(Guid tenantId, Guid membershipId, CancellationToken ct) =>
+            Task.FromResult(new TenantPermissions(false, false));
         public Task<bool> IsKnownAccount(Guid id, CancellationToken ct) => Task.FromResult(id == UserId);
     }
 

@@ -8,7 +8,7 @@ Wählen Sie unter [Mandantenverwaltung](MANDANTEN.md) den Betrieb und dann „Un
 2. Legen Sie über „Neue Gesellschaft“ eine Firma mit Firmenname, Rechtsform und Sitz an. Wählen Sie die passende Unternehmensgruppe oder „Ohne Gruppe“. Sie können mehrere Gesellschaften einer Gruppe zuweisen.
 3. Öffnen Sie eine Firma über ihren Namen. Unter „Gesellschaft bearbeiten“ können Sie die Stammdaten ändern. Wählen Sie „Ohne Gruppe“, um die Zuordnung zu lösen. Gesellschaft, Niederlassungen und bestehende Lesefreigaben bleiben erhalten.
 
-Die Gruppe dient der Organisation. Sie gewährt keinen Zugriff auf die darin geführten Firmen. Die Rechtsdaten sind eigenständig gepflegte Angaben. Eine Registerprüfung und die Einrichtung der Buchhaltung sind separate Vorgänge.
+Die Gruppe dient der Organisation. Sie gewährt keinen Zugriff auf die darin geführten Firmen. Die Rechtsdaten sind eigenständig gepflegte Angaben. Eine Registerprüfung und die Einrichtung der Buchhaltung sind separate Vorgänge. Das Anlegen und Umbenennen von Gruppen kann über [Rollen und Rechte](RECHTE.md) gesondert erlaubt werden.
 
 ## Niederlassungen
 

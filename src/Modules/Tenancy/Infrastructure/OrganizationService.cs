@@ -17,7 +17,8 @@ public sealed partial class TenantService
     public Task<OrganizationView> ChangeOrganization(Guid tenantId, long revision, OrganizationChange change, CancellationToken ct) =>
         InTransaction(async () =>
         {
-            var tenant = await BeginChange(tenantId, revision, ct);
+            var operation = change is SaveGroup ? Operation.EditGroups : Operation.Manage;
+            var tenant = await BeginChange(tenantId, revision, operation, ct);
             Guid? selected = change switch
             {
                 SaveGroup group => await WriteGroup(tenant, group, ct),

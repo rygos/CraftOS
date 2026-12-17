@@ -27,5 +27,6 @@
 - P01-03: Abteilungen und Teams anlegen, bearbeiten und einer Niederlassung bzw. Abteilung zuordnen.
 - P01-04: Plattformkonten mit eigenem Profil, Benutzerverwaltung, Sperren und Reaktivierung. Farbschema und Abstände werden pro Konto gespeichert.
 - P01-05: Persönlicher Erstzugang, Anmeldung und einzeln widerrufbare Gerätesitzungen. Zeitlich begrenzte API-Lesezugänge lassen sich pro Mitgliedschaft ausstellen, rotieren und zurücknehmen.
+- P01-06: Mandantenweite Rollen und persönliche Freigaben oder Sperren für Mandantennamen und Gruppen. Die Plattformverwaltung kann direkte Netze für Anmeldungen und geschützte API-Aufrufe zulassen oder sperren.
 
 Noch keine öffentliche oder produktive Version.

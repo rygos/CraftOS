@@ -165,6 +165,214 @@ namespace CraftOS.Identity.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Identity.MemberPolicy", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.PrimitiveCollection<string[]>("Allow")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("allowed");
+
+                    b.PrimitiveCollection<string[]>("Deny")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("denied");
+
+                    b.PrimitiveCollection<Guid[]>("RoleIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("role_ids");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("TenantId", "MembershipId")
+                        .HasName("pk_member_policy");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_policy_user");
+
+                    b.ToTable("member_policy", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_policy_disjoint", "NOT (allowed && denied)");
+
+                            t.HasCheckConstraint("ck_policy_roles", "cardinality(role_ids) <= 64");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Identity.NetworkAudit", b =>
+                {
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.PrimitiveCollection<string[]>("Allow")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("allowed");
+
+                    b.PrimitiveCollection<string[]>("Deny")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("denied");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.HasKey("Revision")
+                        .HasName("pk_network_audit");
+
+                    b.ToTable("network_audit", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_network_audit_version", "revision > 0");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Identity.NetworkPolicy", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.PrimitiveCollection<string[]>("Allow")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("allowed");
+
+                    b.PrimitiveCollection<string[]>("Deny")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("denied");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.HasKey("Id")
+                        .HasName("pk_network_policy");
+
+                    b.ToTable("network_policy", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_network_singleton", "id = 1 AND revision >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Identity.PermissionAudit", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Changes")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("changes");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_id");
+
+                    b.HasKey("TenantId", "Revision")
+                        .HasName("pk_permission_audit");
+
+                    b.ToTable("permission_audit", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_permission_audit_version", "revision > 0");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Identity.PermissionRole", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("name_key");
+
+                    b.PrimitiveCollection<string[]>("Permissions")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("permissions");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_permission_role");
+
+                    b.HasIndex("TenantId", "NameKey")
+                        .IsUnique()
+                        .HasDatabaseName("uq_permission_name");
+
+                    b.ToTable("permission_role", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_permission_name", "length(btrim(name)) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Identity.PermissionVersion", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.HasKey("TenantId")
+                        .HasName("pk_permission_version");
+
+                    b.ToTable("permission_version", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_permission_version", "revision > 0");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Identity.UserAccount", b =>
                 {
                     b.Property<Guid>("Id")
@@ -273,6 +481,16 @@ namespace CraftOS.Identity.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_login_key_account");
+                });
+
+            modelBuilder.Entity("CraftOS.Identity.MemberPolicy", b =>
+                {
+                    b.HasOne("CraftOS.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_policy_user");
                 });
 
             modelBuilder.Entity("CraftOS.Identity.UserChange", b =>

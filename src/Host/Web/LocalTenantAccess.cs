@@ -10,8 +10,14 @@ using Npgsql;
 
 namespace CraftOS.Host;
 
+internal sealed class RoleAdministration(ITenants tenants) : IRoleAdministration
+{
+    public Task<T> WithDirectory<T>(Guid tenantId, Func<IReadOnlyDictionary<Guid, Guid>, Task<T>> action, CancellationToken ct) =>
+        tenants.WithMemberDirectory(tenantId, action, ct);
+}
+
 // One verified principal per request. Local manifests are restricted to Development loopback.
-internal sealed class RequestActor(IAccountRegistry registry, ISignIn login) : ITenantActor, ILoginActor
+internal sealed class RequestActor(IAccountRegistry registry, ISignIn login, IPermissionReader permissions) : ITenantActor, ILoginActor
 {
     private sealed record Entry(Guid Id, string Digest, DateTimeOffset Expires, bool CanManageUsers);
     private Entry[] accounts = [];
@@ -23,6 +29,13 @@ internal sealed class RequestActor(IAccountRegistry registry, ISignIn login) : I
     public string? AccessDigest { get; private set; }
     public Guid? TokenTenantId { get; private set; }
     public bool CanManageUsers { get; private set; }
+
+    public async Task<TenantPermissions> Permissions(Guid tenantId, Guid membershipId, CancellationToken ct)
+    {
+        if (Kind == AccessKind.ApiToken) return new(false, false);
+        var grants = await permissions.Effective(UserId, tenantId, membershipId, ct);
+        return new(grants.Contains(PermissionNames.RenameTenant), grants.Contains(PermissionNames.EditGroups));
+    }
 
     public Task<bool> IsKnownAccount(Guid id, CancellationToken ct)
     {
@@ -105,6 +118,12 @@ internal static class LocalTenantAccess
                 {
                     context.Response.Headers.WWWAuthenticate = "Bearer";
                     context.Response.StatusCode = 401;
+                    return;
+                }
+                var network = context.RequestServices.GetRequiredService<INetworkPolicy>();
+                if (!await network.Admits(context.Connection.RemoteIpAddress?.ToString(), context.RequestAborted))
+                {
+                    context.Response.StatusCode = 403;
                     return;
                 }
                 if (actor.Kind == AccessKind.ApiToken &&

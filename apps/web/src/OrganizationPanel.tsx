@@ -30,6 +30,7 @@ export type OrganizationRequest = {
 type Props = {
   readonly view: Organization;
   readonly canManage: boolean;
+  readonly canEditGroups: boolean;
   readonly busy: boolean;
   readonly request: (command: OrganizationRequest) => void;
   readonly clearMessage: () => void;
@@ -111,7 +112,7 @@ function EditorForm({ editor, groups, busy, request, cancel }: {
   </Panel>;
 }
 
-export function OrganizationPanel({ view, canManage, busy, request, clearMessage }: Props) {
+export function OrganizationPanel({ view, canManage, canEditGroups, busy, request, clearMessage }: Props) {
   const [editor, setEditor] = useState<Editor>();
   const company = view.selected;
   function edit(next?: Editor) {
@@ -126,10 +127,10 @@ export function OrganizationPanel({ view, canManage, busy, request, clearMessage
         {view.groups.length === 0 ? <p>Noch keine Gruppen angelegt.</p> :
           <ul>{view.groups.map(group => <li className="tenant-row" key={group.id}>
             <span>{group.name}</span>
-            {canManage && <button className="craft-link" disabled={busy} aria-label={group.name + ' umbenennen'}
+            {canEditGroups && <button className="craft-link" disabled={busy} aria-label={group.name + ' umbenennen'}
               onClick={() => edit({ kind: 'Gruppe', item: group })}>Umbenennen</button>}
           </li>)}</ul>}
-        {canManage && <div><button className="craft-action" disabled={busy}
+        {canEditGroups && <div><button className="craft-action" disabled={busy}
           onClick={() => edit({ kind: 'Gruppe' })}>Neue Gruppe</button></div>}
       </Panel>
       <Panel titleId="companies" title="Gesellschaften">

@@ -13,7 +13,9 @@ Die [lokale Web-App](../operations/LOCAL-WEB.md) erlaubt die Arbeit mit syntheti
 
 ## Lesezugriff vergeben und zurücknehmen
 
-Das zweite Konto in einem getrennten Browserprofil verbinden. Dessen Konto-ID im ersten Profil unter „Konto-ID des neuen Mitglieds“ einsetzen und „Mitglied hinzufügen“ wählen. Im zweiten Profil „Aktualisieren“ wählen und die freigegebene Mandanten-ID auswählen. Dieses Konto darf den Namen lesen, aber weder Mitglieder einsehen noch Änderungen vornehmen.
+Das zweite Konto in einem getrennten Browserprofil verbinden. Dessen Konto-ID im ersten Profil unter „Konto-ID des neuen Mitglieds“ einsetzen und „Mitglied hinzufügen“ wählen. Im zweiten Profil „Aktualisieren“ wählen und die freigegebene Mandanten-ID auswählen. Ohne weitere Rechte darf dieses Konto den Namen lesen, aber weder Mitglieder einsehen noch Änderungen vornehmen.
+
+Über [Rollen und Rechte](RECHTE.md) können Sie das Umbenennen des Mandanten und das Bearbeiten von Gruppen einzeln freigeben.
 
 Um das Recht zurückzunehmen, im ersten Profil neben der betreffenden ID „Entfernen“ wählen. Das eigene Verwaltungskonto kann nicht entfernt werden. Der Entzug gilt bei der nächsten Anfrage. Bereits angezeigte Inhalte verschwinden im anderen Profil nach „Aktualisieren“, nicht per Fernlöschung.
 

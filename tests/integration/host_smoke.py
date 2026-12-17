@@ -204,6 +204,12 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                     ('/tenants/{tenantId}/tokens', {'get', 'post'}), ('/tenants/{tenantId}/tokens/{tokenId}', {'delete'}),
                     ('/tenants/{tenantId}/tokens/{tokenId}/rotate', {'post'})
                 )), 'OpenAPI includes account activation, sign-in, session management and API grants')
+                require(all(set(spec['paths']['/api/v1' + path]) >= operations for path, operations in (
+                    ('/network-policy', {'get', 'put'}), ('/tenants/{tenantId}/permissions', {'get'}),
+                    ('/tenants/{tenantId}/permissions/roles', {'post'}),
+                    ('/tenants/{tenantId}/permissions/roles/{roleId}', {'put'}),
+                    ('/tenants/{tenantId}/permissions/members/{userId}', {'put'})
+                )), 'OpenAPI includes network admission and tenant permission administration')
                 directory = '/api/v1/tenants/{tenantId}/organization'
                 require(all(set(spec['paths'][directory + path]) >= operations for path, operations in (
                     ('', {'get'}), ('/groups', {'post'}), ('/groups/{groupId}', {'put'}),
@@ -253,7 +259,7 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                         and all(entry in first.stdout for entry in journal),
                         'Tenancy migration has its own idempotent journal')
                 users = sql('SELECT "MigrationId" FROM identity.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess']
+                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies']
                         and all(entry in first.stdout for entry in users), 'Identity has its own idempotent journal')
                 require(sql("""SELECT count(*) FROM pg_class WHERE relnamespace = 'identity'::regnamespace
                             AND relname IN ('account','account_audit') AND relrowsecurity
@@ -337,6 +343,8 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                         sql(f'REVOKE {privilege} ON tenancy.{table} FROM craftos_host_runtime')
                 for table, privilege in (('account', 'UPDATE (handle)'), ('account_audit', 'SELECT'),
                                          ('access_grant', 'UPDATE (user_id)'), ('access_audit', 'SELECT'),
+                                         ('permission_role', 'UPDATE (id)'), ('member_policy', 'UPDATE (user_id)'),
+                                         ('permission_audit', 'SELECT'), ('network_policy', 'INSERT'), ('network_audit', 'SELECT'),
                                          ('login_key', 'UPDATE (user_id)')):
                     sql(f'GRANT {privilege} ON identity.{table} TO craftos_host_runtime')
                     try:

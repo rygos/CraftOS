@@ -38,7 +38,7 @@ internal static class AccountScope
         }
         catch (DbUpdateConcurrencyException) { throw new AccountException(AccountError.Conflict); }
         catch (DbUpdateException e) when (e.InnerException is PostgresException
-            { ConstraintName: "uq_account_handle" or "pk_account_audit" })
+            { ConstraintName: "uq_account_handle" or "pk_account_audit" or "pk_network_audit" })
         {
             throw new AccountException(AccountError.Conflict);
         }

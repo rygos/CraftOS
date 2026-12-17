@@ -38,7 +38,7 @@ public sealed partial class TenantService(TenancyDbContext db, ITenantActor acto
             correlationId = Guid.CreateVersion7(), payload = new { }
         })));
         await db.SaveChangesAsync(ct);
-        return new TenantView(tenant.Id, tenant.Name, tenant.Revision, true, [actor.UserId]);
+        return new TenantView(tenant.Id, tenant.Name, tenant.Revision, true, [actor.UserId], true, true);
     }
 
     public Task<Guid> MembershipId(Guid id, CancellationToken ct) => InTransaction(async () =>
@@ -48,11 +48,23 @@ public sealed partial class TenantService(TenancyDbContext db, ITenantActor acto
             .Select(m => m.Id).SingleAsync(ct);
     }, ct);
 
+    public Task<T> WithMemberDirectory<T>(Guid tenantId, Func<IReadOnlyDictionary<Guid, Guid>, Task<T>> action, CancellationToken ct) =>
+        InTransaction(async () =>
+        {
+            // Serialize changes to roles with membership changes and all authorized tenant writes.
+            var tenant = await Load(tenantId, true, ct);
+            if (actor.TokenMembershipId is not null || tenant.CreatorId != actor.UserId)
+                throw new TenantException(Reason.Forbidden);
+            var members = await db.Set<Membership>().Where(m => m.TenantId == tenantId && m.UserId != tenant.CreatorId)
+                .ToDictionaryAsync(m => m.UserId, m => m.Id, ct);
+            return await action(members);
+        }, ct);
+
     public Task<TenantView> Read(Guid id, CancellationToken ct) => InTransaction(async () =>
         await View(await Load(id, false, ct), ct), ct);
 
     public Task<TenantView> Rename(Guid id, long revision, string? name, CancellationToken ct) =>
-        Update(id, revision, tenant =>
+        Update(id, revision, Operation.Rename, tenant =>
         {
             db.Entry(tenant).Property(t => t.Name).CurrentValue = Normalize(name);
             Record(tenant, "tenant.renamed", null);
@@ -60,7 +72,7 @@ public sealed partial class TenantService(TenancyDbContext db, ITenantActor acto
         }, ct);
 
     public Task<TenantView> SetMember(Guid id, long revision, Guid userId, bool include, CancellationToken ct) =>
-        Update(id, revision, async tenant =>
+        Update(id, revision, Operation.Manage, async tenant =>
         {
             if (userId == tenant.CreatorId) throw new TenantException(Reason.Conflict);
             var member = await db.Set<Membership>().SingleOrDefaultAsync(m => m.TenantId == id && m.UserId == userId, ct);
@@ -78,19 +90,32 @@ public sealed partial class TenantService(TenancyDbContext db, ITenantActor acto
             Record(tenant, include ? "membership.added" : "membership.removed", userId);
         }, ct);
 
-    private Task<TenantView> Update(Guid id, long revision, Func<Tenant, Task> apply, CancellationToken ct) =>
+    private enum Operation { Manage, Rename, EditGroups }
+
+    private Task<TenantView> Update(Guid id, long revision, Operation operation, Func<Tenant, Task> apply, CancellationToken ct) =>
         InTransaction(async () =>
         {
-            var tenant = await BeginChange(id, revision, ct);
+            var tenant = await BeginChange(id, revision, operation, ct);
             await apply(tenant);
             await db.SaveChangesAsync(ct);
             return await View(tenant, ct);
         }, ct);
 
-    private async Task<Tenant> BeginChange(Guid id, long revision, CancellationToken ct)
+    private async Task<Tenant> BeginChange(Guid id, long revision, Operation operation, CancellationToken ct)
     {
         var tenant = await Load(id, true, ct);
-        if (tenant.CreatorId != actor.UserId) throw new TenantException(Reason.Forbidden);
+        if (actor.TokenMembershipId is not null) throw new TenantException(Reason.Forbidden);
+        if (tenant.CreatorId != actor.UserId)
+        {
+            var permissions = await Delegated(id, ct);
+            var allowed = operation switch
+            {
+                Operation.Rename => permissions.Rename,
+                Operation.EditGroups => permissions.EditGroups,
+                _ => false
+            };
+            if (!allowed) throw new TenantException(Reason.Forbidden);
+        }
         if (tenant.Revision != revision) throw new TenantException(Reason.Conflict);
         db.Entry(tenant).Property(t => t.Revision).CurrentValue = checked(revision + 1);
         return tenant;
@@ -113,12 +138,21 @@ public sealed partial class TenantService(TenancyDbContext db, ITenantActor acto
         return tenant;
     }
 
+    private async Task<TenantPermissions> Delegated(Guid tenantId, CancellationToken ct)
+    {
+        if (actor.TokenMembershipId is not null) return new(false, false);
+        var binding = await db.Set<Membership>().Where(m => m.TenantId == tenantId && m.UserId == actor.UserId)
+            .Select(m => m.Id).SingleAsync(ct);
+        return await actor.Permissions(tenantId, binding, ct);
+    }
+
     private async Task<TenantView> View(Tenant tenant, CancellationToken ct)
     {
         var manages = actor.TokenMembershipId is null && tenant.CreatorId == actor.UserId;
         Guid[] members = manages ? await db.Set<Membership>().Where(m => m.TenantId == tenant.Id)
             .OrderBy(m => m.UserId).Select(m => m.UserId).ToArrayAsync(ct) : [];
-        return new(tenant.Id, tenant.Name, tenant.Revision, manages, members);
+        var rights = manages ? new TenantPermissions(true, true) : await Delegated(tenant.Id, ct);
+        return new(tenant.Id, tenant.Name, tenant.Revision, manages, members, rights.Rename, rights.EditGroups);
     }
 
     private void Record(Tenant tenant, string action, Guid? subject, Guid? companyId = null) =>
