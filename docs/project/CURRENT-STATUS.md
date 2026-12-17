@@ -1,6 +1,6 @@
 # Aktueller Projektstatus
 
-Stand: 2026-12-17 · P00 technisch abgenommen auf `4abb335`, integriert über `cd88938` · P01 technisch geprüft auf `3ef9fe5` · P02 in Arbeit · [Abnahmematrix](../testing/ACCEPTANCE-MATRIX.md)
+Stand: 2026-12-17 · P00 technisch abgenommen auf `4abb335`, integriert über `cd88938` · P01 technisch geprüft auf `3ef9fe5` · P02 technisch geprüft auf `9aba0ae` · P03 in Arbeit · [Abnahmematrix](../testing/ACCEPTANCE-MATRIX.md)
 
 | Paket | Status | Nachweis bzw. Voraussetzung |
 | --- | --- | --- |
@@ -48,12 +48,13 @@ Stand: 2026-12-17 · P00 technisch abgenommen auf `4abb335`, integriert über `c
 | P02-09 | TECHNICALLY_COMPLETE | [Versionierung und OCR](../testing/P02-09-ACCEPTANCE.md) über [PR #78](https://github.com/rygos/CraftOS/pull/78) in `main` (`795b33a`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49996929909) · [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/49998783871). |
 | P02-10 | TECHNICALLY_COMPLETE | [Dokumentenvorlagen](../testing/P02-10-ACCEPTANCE.md) über [PR #80](https://github.com/rygos/CraftOS/pull/80) in `main` (`8f1a994`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50005560346) · [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/50007628404). |
 | P02-11 | TECHNICALLY_COMPLETE | [Volltextsuche](../testing/P02-11-ACCEPTANCE.md) über [PR #82](https://github.com/rygos/CraftOS/pull/82) in `main` (`a93c618`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50007973021) · [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/50010782732). |
-| P02-12 | TESTING | [Datenimporte und Dublettenerkennung #81](https://github.com/rygos/CraftOS/issues/81) mit [lokalem Nachweis](../testing/P02-12-ACCEPTANCE.md). |
+| P02-12 | TECHNICALLY_COMPLETE | [Datenimporte und Dublettenerkennung](../testing/P02-12-ACCEPTANCE.md) über [PR #84](https://github.com/rygos/CraftOS/pull/84) in `main` (`9aba0ae`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50011324595) · [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/50013709389). |
+| P03-01 | TESTING | [Kalkulationsengine #83](https://github.com/rygos/CraftOS/issues/83) mit [lokalem Nachweis](../testing/P03-01-ACCEPTANCE.md). |
 | Übrige Pakete P03–P19 | PLANNED | Jeweilige Vorgänger und Freigaben gemäß [Backlog](BACKLOG.md). |
 
 ## Nächste freigegebene Arbeiten
 
-1. Nach der Integration von P02-12 folgt das Paket [Kalkulationsengine](BACKLOG.md#p03-01).
+1. Nach der Integration von P03-01 folgt das Paket [Angebotseditor](BACKLOG.md#p03-02).
 2. Prüfrollen je Compliance-Bereich besetzen; fachliche Nachweise bei den Folgepaketen führen. Die [Fachprüfung der deutschen Rechenregel](../testing/P01-11-ACCEPTANCE.md) bleibt offen. Monitoring-Image-Befunde vor jeder Produktionsfreigabe abarbeiten.
 3. Podman bleibt Standard; native Docker-Kompatibilität ist optional. Android- und iOS-Geräteabnahme in [P06-17](BACKLOG.md#p06-17) durchführen (BL-003). Die betroffenen Container-Images bleiben für Produktion gesperrt (BL-004).
 

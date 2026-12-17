@@ -4,6 +4,7 @@
     <ProjectReference Include="../Modules/Identity/Contracts/CraftOS.Identity.Contracts.csproj" />
     <ProjectReference Include="../Modules/CRM/Contracts/CraftOS.CRM.Contracts.csproj" />
     <ProjectReference Include="../Modules/Catalog/Contracts/CraftOS.Catalog.Contracts.csproj" />
+    <ProjectReference Include="../Modules/Sales/Contracts/CraftOS.Sales.Contracts.csproj" />
     <ProjectReference Include="../Modules/Documents/Contracts/CraftOS.Documents.Contracts.csproj" />
     <ProjectReference Include="../Modules/AssetManagement/Contracts/CraftOS.AssetManagement.Contracts.csproj" />
     <ProjectReference Include="../Modules/Projects/Contracts/CraftOS.Projects.Contracts.csproj" />

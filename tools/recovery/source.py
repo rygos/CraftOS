@@ -12,7 +12,7 @@ from xml.etree import ElementTree
 from .vault import LIMIT, check, digest, encode, pack, private_directory, read_file
 
 PODMAN = ['podman', '--remote=false']
-SCHEMAS = ('craftos_host', 'tenancy', 'identity', 'crm', 'projects', 'communication', 'portal', 'catalog', 'documents', 'assets')
+SCHEMAS = ('craftos_host', 'tenancy', 'identity', 'crm', 'sales', 'projects', 'communication', 'portal', 'catalog', 'documents', 'assets')
 
 
 def command(args, *, data=None, env=None, timeout=90):
@@ -49,16 +49,17 @@ def sql(db, text):
 
 
 def tables(db):
-    result = sql(db, """
+    schemas = ", ".join(f"'{schema}'" for schema in SCHEMAS)
+    result = sql(db, f"""
         SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-        WHERE n.nspname IN ('craftos_host','tenancy','identity','crm','projects','communication','portal','catalog','documents','assets') AND c.relkind='r' ORDER BY 1;
+        WHERE n.nspname IN ({schemas}) AND c.relkind='r' ORDER BY 1;
     """).splitlines()
     check({'tenancy.tenant', 'tenancy.company_document', 'identity.account', 'identity.privacy_receipt',
            'crm.customer', 'crm.contact', 'crm.customer_contact', 'crm.customer_merge', 'crm.import_link', 'crm.change_log',
            'crm.address', 'crm.selected_address', 'crm.customer_party',
            'crm.property', 'crm.structure_node', 'crm.property_assignment',
            'crm.conversation_note', 'crm.price_group', 'crm.group_selection', 'crm.customer_rate',
-           'crm.opportunity', 'crm.customer_rating', 'crm.credit_permission', 'projects.customer_order',
+           'crm.opportunity', 'crm.customer_rating', 'crm.credit_permission', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'projects.customer_order',
            'communication.customer_message', 'portal.case_grant', 'portal.case_rating',
            'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
            'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',
@@ -69,7 +70,8 @@ def tables(db):
            'documents.form_edition', 'documents.form_field', 'documents.search_segment',
            'assets.equipment', 'assets.spare_position', 'assets.component_change',
            'craftos_host.capability'} <= set(result)
-          and all(re.fullmatch(r'(?:craftos_host|identity|tenancy|crm|projects|communication|portal|catalog|documents|assets)\.[a-z_][a-z0-9_]*', name) for name in result),
+          and all(name.partition('.')[0] in SCHEMAS and re.fullmatch(r'[a-z_][a-z0-9_]*', name.partition('.')[2])
+                  for name in result),
           'Unerwartetes oder unvollständiges Datenbankschema.')
     return result
 

@@ -64,6 +64,8 @@
   </Folder>
   <Folder Name="/src/Modules/Sales/">
     <Project Path="src/Modules/Sales/Application/CraftOS.Sales.csproj" />
+    <Project Path="src/Modules/Sales/Contracts/CraftOS.Sales.Contracts.csproj" />
+    <Project Path="src/Modules/Sales/Infrastructure/CraftOS.Sales.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Tenancy/">
     <Project Path="src/Modules/Tenancy/Contracts/CraftOS.Tenancy.Contracts.csproj" />

@@ -8,7 +8,7 @@ using PdfSharp.Pdf;
 
 namespace CraftOS.Host;
 
-internal sealed class LetterPrinter : IPdfPrinter
+internal sealed partial class LetterPrinter : IPdfPrinter
 {
     private sealed class Fonts(string directory) : IFontResolver
     {

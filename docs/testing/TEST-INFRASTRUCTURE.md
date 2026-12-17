@@ -41,6 +41,8 @@ Für [P02-11](P02-11-ACCEPTANCE.md) prüft der Hosttest die Berechtigungen und d
 
 Für [P02-12](P02-12-ACCEPTANCE.md) prüft der Hosttest Zusammenführung und Übernahme in allen drei Formaten einschließlich Wiederholung. Das [Mehrmillionenprofil](../../tests/performance/catalog_duplicates.sql) ist ein eigener Test auf einer entbehrlichen Datenbank und gehört nicht zur kurzen CI-Reihe.
 
+Für [P03-01](P03-01-ACCEPTANCE.md) vergleichen Engine- und HTTP-Proben dieselbe unabhängige Sollrechnung. Die Prüfung umfasst das Auslesen des erzeugten PDF-Dokuments mit `pdftotext -layout`, den Schutz der internen Ansätze und die Wiederherstellung des Schemas `sales`.
+
 Die serielle Browserreihe nach der Migration hat insgesamt vier Minuten Zeit. Die kurzen Läufe vor der Migration und mit Anbieterkonfiguration haben je eine Minute. Der aufrufende Prozess erlaubt zusätzlich 30 Sekunden zum Abschließen und Aufräumen. Das Zeitlimit eines einzelnen Tests bleibt unverändert. Kein automatischer Wiederholungsversuch. Die Browsertests nach der Migration verwenden einen eigenen Hostprozess mit demselben Artefakt, derselben Datenbank, derselben Anmeldebegrenzung und gemeinsamer Logprüfung. So hängt ihr Anmeldekontingent nicht davon ab, wie schnell die HTTP-Tests zuvor durchlaufen.
 
 [P01-10](P01-10-ACCEPTANCE.md) läuft in derselben Umgebung. Die [Protokollprüfungen](../../tests/integration/audit_smoke.py) verwenden zuvor erzeugte Anmeldeereignisse, legen eigene Mandanten an und erzwingen im Wegwerfschema eine fehlgeschlagene Rechteänderung. Der [Chromium-Fall](../../tests/e2e/audit.spec.ts) prüft Konto- und Mandantenwechsel, Seitenwechsel, leere Trefferliste und Bedienung bei 320 CSS-Pixeln.

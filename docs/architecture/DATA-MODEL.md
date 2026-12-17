@@ -50,6 +50,8 @@ Die [Volltextsuche](../api/SEARCH-V1.md) führt nur abgeleitete TXT-Abschnitte i
 
 Die [Datenübernahme](../api/TRANSFERS-V1.md) ordnet stabile Quellschlüssel in `crm.import_link` mandantenlokal einem Kunden oder Kontakt zu. `crm.customer_merge` hält frühere Akten mit beiden Revisionen und der verknüpften Haupt-ID fest. Beide Tabellen sind für die Anwendung nur ergänzbar. Die Integrationsbibliothek verarbeitet Dateiformate ohne eigene Datenhaltung.
 
+Die [Kalkulation](../api/CALCULATIONS-V1.md) führt versionierte Vorgaben in `sales.cost_policy` sowie unveränderliche Berechnungen in `sales.calculation`. Anfrage-IDs sind je Mandant und Konto eindeutig. Nur bei erreichter Mindestmarge und vollständigen Daten gibt es einen getrennt geschützten Kundenauszug in `sales.estimate`. Die gespeicherten Preis- und Leistungsfassungen sind historische Verweise in den Anwendungsdaten.
+
 [Briefvorlagen und Feldwerte](../api/TEMPLATES-V1.md) sind getrennte, fortlaufende Fassungen in `documents.form_edition` und `documents.form_field`. Der Schlüssel enthält Mandant, Gesellschaft, Vorlagen-ID bzw. Feldkürzel und Fassung. Der Belegkopf bleibt bei Tenancy. Der Host vermittelt über den Vertrag `IPublicationDirectory`.
 
 ## Ersteinrichtung in P01-12

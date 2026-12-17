@@ -61,6 +61,7 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P02-10](P02-10-ACCEPTANCE.md) | Gesellschaftsspezifische Briefvorlagen, Freigaben, Feldrechte, PDF-Ausgabe und Wiederherstellung. | A4-Briefe auf Linux mit DejaVu Sans. Kein PDF/A-, PDF/UA- oder Rechnungsnachweis. |
 | [P02-11](P02-11-ACCEPTANCE.md) | Suche über aktive Kunden, sichtbare Kontaktnamen und aktuelle Dokumente mit Rechteentzug, Versionswechsel und Navigation. | Ganze Wörter, TXT und OCR. Keine allgemeine Office-Inhaltssuche oder Leistungsabnahme. |
 | [P02-12](P02-12-ACCEPTANCE.md) | Dublettenvergleich, erhaltene Objekt- und Dokumentbezüge, getrennte Herstellernummern, Mehrmillionenprofil und Dateirundläufe. | Synthetisches ToolTime-Zuordnungsprofil und lokale Messung. Kein Livekonto oder Produktivlastnachweis. |
+| [P03-01](P03-01-ACCEPTANCE.md) | Zwei Sollrechnungen um die Staffelgrenze, Margensperre und automatische Voranschläge aus fester Stückliste. Berechtigungen, PDF und Historie geprüft. | Nettobeträge. Keine Steuerprüfung oder Angebotsannahme. |
 
 ## Fortschreibung
 

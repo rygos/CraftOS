@@ -3,6 +3,7 @@ using CraftOS.Catalog;
 using CraftOS.Documents;
 using CraftOS.AssetManagement;
 using CraftOS.Projects;
+using CraftOS.Sales.Infrastructure;
 using CraftOS.Communication;
 using CraftOS.CustomerPortal;
 using CraftOS.Host.Persistence;
@@ -29,6 +30,7 @@ try
             AND pg_catalog.pg_has_role(current_user, 'craftos_documents_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_assets_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_projects_owner', 'SET')
+            AND pg_catalog.pg_has_role(current_user, 'craftos_sales_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_communication_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_portal_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_tenancy_owner', 'SET')
@@ -91,6 +93,12 @@ try
     await using var projects = new ProjectsDbContext(projectsOptions.Options);
     var projectsPending = await projects.Database.GetPendingMigrationsAsync();
     await projects.Database.MigrateAsync();
+    await database.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_sales_owner;");
+    var salesOptions = new DbContextOptionsBuilder<SalesDbContext>();
+    SalesDbContext.Configure(salesOptions, database.Database.GetDbConnection());
+    await using var sales = new SalesDbContext(salesOptions.Options);
+    var salesPending = await sales.Database.GetPendingMigrationsAsync();
+    await sales.Database.MigrateAsync();
     await database.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_communication_owner;");
     var communicationOptions = new DbContextOptionsBuilder<CommunicationDbContext>();
     CommunicationDbContext.Configure(communicationOptions, database.Database.GetDbConnection());
@@ -105,7 +113,7 @@ try
     await portal.Database.MigrateAsync();
     var applied = pending.Concat(modulePending).Concat(identityPending).Concat(crmPending)
         .Concat(catalogPending).Concat(documentsPending).Concat(assetsPending)
-        .Concat(projectsPending).Concat(communicationPending).Concat(portalPending).ToArray();
+        .Concat(projectsPending).Concat(salesPending).Concat(communicationPending).Concat(portalPending).ToArray();
     Console.WriteLine(applied.Length == 0 ? "CraftOS Migrator: schema current." : $"CraftOS Migrator: applied {string.Join(", ", applied)}.");
     return 0;
 }

@@ -134,7 +134,7 @@
       ]
     },
     "REQ-M01-L370": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/CRM/Infrastructure/Consolidation.cs",
         "src/Modules/CRM/Infrastructure/PropertyService.cs",
@@ -191,6 +191,84 @@
           "path": "docs/testing/P02-03-ACCEPTANCE.md",
           "result": "Referenzen",
           "limits": "Gemeinsame Quelle für Vertrieb und Kundendienst. Weitere Leser müssen bei Einführung ihre Rechte und Integrationsgrenzen nachweisen."
+        }
+      ]
+    },
+    "REQ-M02-L381": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Sales/Application/CostMath.cs",
+        "src/Modules/Sales/Application/CostEngine.cs",
+        "apps/web/src/CostForm.tsx",
+        "apps/web/src/CostReport.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-01-ACCEPTANCE.md",
+          "result": "Kostenarten",
+          "limits": "Nettobeträge der fünf Kostenarten in einer Währung je Rechenstand."
+        }
+      ]
+    },
+    "REQ-M02-L382": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Sales/Application/CostMath.cs",
+        "src/Modules/Sales/Application/CostEngine.cs",
+        "apps/web/src/CostReport.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-01-ACCEPTANCE.md",
+          "result": "Zuschlagsfolge",
+          "limits": "Regel net-cost-v1. Gemeinkosten, Risiko und Gewinn mit separater Rundung."
+        }
+      ]
+    },
+    "REQ-M02-L383": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Sales/Application/CostMath.cs",
+        "src/Modules/Sales/Infrastructure/CalculationService.cs",
+        "src/Api/CalculationEndpoints.cs",
+        "apps/web/src/CalculationPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-01-ACCEPTANCE.md",
+          "result": "Sätze und Mindestmarge",
+          "limits": "Versionierte Vorgabe und individuelle Verrechnung. Keine Ausnahmefreigabe."
+        }
+      ]
+    },
+    "REQ-M02-L384": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Sales/Application/CostMath.cs",
+        "apps/web/src/CostForm.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-01-ACCEPTANCE.md",
+          "result": "Staffel und Rabatt",
+          "limits": "Bis 16 aufsteigende Staffeln pro manueller Sachposition und ein abschließender Rabatt."
+        }
+      ]
+    },
+    "REQ-M02-L394": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Sales/Application/CostEngine.cs",
+        "src/Modules/Sales/Infrastructure/CalculationService.cs",
+        "src/Host/Web/EstimatePrinter.cs",
+        "src/Api/CalculationEndpoints.cs",
+        "apps/web/src/CostForm.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-01-ACCEPTANCE.md",
+          "result": "Automatischer Voranschlag",
+          "limits": "Eine feste Leistungsfassung mit aufgelösten Positionen, Annahmen und Netto-PDF. Kein Auftrag."
         }
       ]
     },
@@ -392,7 +470,7 @@
       ]
     },
     "REQ-M06-L514": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Catalog/Infrastructure/ArticleTransfers.cs",
         "src/Modules/Catalog/Infrastructure/CatalogDbContext.cs",
@@ -422,7 +500,7 @@
       ]
     },
     "REQ-M06-L517": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Catalog/Infrastructure/ArticleTransfers.cs",
         "src/Modules/Catalog/Infrastructure/CatalogDbContext.cs"
@@ -1213,7 +1291,7 @@
       ]
     },
     "REQ-M34-L1331": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Integrations/Tabular/TabularFile.cs",
         "src/Integrations/Tabular/Workbook.cs",
@@ -1232,7 +1310,7 @@
       ]
     },
     "REQ-M34-L1332": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Integrations/Tabular/TabularFile.cs",
         "src/Integrations/Tabular/Workbook.cs",
