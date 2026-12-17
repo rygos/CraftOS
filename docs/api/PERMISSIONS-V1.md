@@ -30,6 +30,7 @@ Sicht mit `revision`, `roles` (jeweils `id`, `name`, `permissions`) und `members
 - [Briefvorlagen](TEMPLATES-V1.md) setzen Gesellschaftszugriff, M36 und `documents.templates.read` voraus. `documents.templates.print` erlaubt die Ausgabe, `documents.templates.fields` zusätzlich die Nutzung eingeschränkter eigener Felder. Für Sitz und Rechtsform gelten die Feldrechte an der Gesellschaft. Nur die Leitung darf veröffentlichen.
 - Die [globale Suche](SEARCH-V1.md) berücksichtigt das Kundenleserecht, das gesonderte Kontaktleserecht und die Rechte an Dokumenten und allen Bezügen, bevor sie Treffer und Zahlen zurückgibt.
 - [Datenaustausch und Dublettenvorschläge](TRANSFERS-V1.md) sowie das Zusammenführen von Akten verlangen die Gründungsmitgliedschaft. Bereits verknüpfte Akten bleiben unter dem jeweiligen Kundenleserecht aufrufbar.
+- Die [interne Kalkulation](CALCULATIONS-V1.md) verlangt `sales.costs.read` und `catalog.purchase.read`. Vorgaben und Berechnungen verlangen zusätzlich `sales.costs.configure` bzw. `sales.costs.calculate`. `sales.estimates.read` erlaubt nur die separate Kundensicht und deren PDF.
 
 Die wirksamen Rechte sind die Vereinigung der Rollen und persönlichen Freigaben abzüglich persönlicher Sperren. Die serverseitige Prüfung erfolgt für die aktuelle Mitgliedschaft. Die Hinweise `canRename` und `canEditGroups` in der Mandantenansicht gelten zum Abrufzeitpunkt.
 

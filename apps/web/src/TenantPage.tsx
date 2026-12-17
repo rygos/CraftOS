@@ -18,6 +18,8 @@ import { DocumentPanel } from './DocumentPanel';
 import { TemplatePanel } from './TemplatePanel';
 import { SearchPanel } from './SearchPanel';
 import { TransferPanel } from './TransferPanel';
+import { CalculationPanel } from './CalculationPanel';
+import type { CostWorkspace } from './calculations';
 import type { CompanyMatches } from './templates';
 import type { DocumentPage } from './documents';
 import type { Products } from './catalog';
@@ -68,6 +70,7 @@ export function TenantPage() {
   const [templateCompanies, setTemplateCompanies] = useState<CompanyMatches>();
   const [searching, setSearching] = useState(false);
   const [transferring, setTransferring] = useState(false);
+  const [costs, setCosts] = useState<CostWorkspace>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -83,6 +86,7 @@ export function TenantPage() {
     setTemplateCompanies(undefined);
     setSearching(false);
     setTransferring(false);
+    setCosts(undefined);
     setWizard(undefined);
     setOrganization(undefined);
     setSetup(undefined);
@@ -162,6 +166,12 @@ export function TenantPage() {
         setError(reason === 403
           ? 'Identität oder Bestätigung ungültig. Prüfen Sie Ihr lokales Passwort und bei aktiver App einen neuen Code.'
           : 'Daten oder Umfang haben sich geändert. Fordern Sie eine neue Auskunft an.');
+        return;
+      } else if (costs && reason !== 403 && reason !== 404) {
+        setError(reason === 400 ? (invalid ?? 'Bitte die Eingaben prüfen.') : reason === 409
+          ? 'Vorgaben oder Leistungsstand geändert. Öffnen Sie die Kalkulation erneut.'
+          : reason === 413 ? 'Bitte den Umfang der Kalkulation reduzieren.'
+          : 'Berechnung oder Abruf unterbrochen. Versuchen Sie es erneut.');
         return;
       } else if (transferring && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Dateiformat oder Angaben prüfen.') : reason === 409
@@ -301,7 +311,7 @@ export function TenantPage() {
       refresh(tenant?.id);
     }} />;
 
-  if (account && tenant && (customers || catalog || documents || templateCompanies || searching || transferring)) return <>
+  if (account && tenant && (customers || catalog || documents || templateCompanies || searching || transferring || costs)) return <>
     <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
     <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><span>{tenant.name}</span>
       <button className="craft-link" disabled={busy} onClick={logout}>Abmelden</button></div></header>
@@ -309,8 +319,12 @@ export function TenantPage() {
       <div className="tenant-row">
         <button className="craft-link" disabled={busy} onClick={() => refresh(tenant.id)}>Zur Mandantenverwaltung</button>
       </div>
-      <header className="craft-intro"><h1>{transferring ? 'Datenaustausch' : searching ? 'Globale Suche' : templateCompanies ? 'Dokumentvorlagen' : documents ? 'Dokumentablage' : catalog ? 'Artikelstamm' : 'Kundenstamm'}</h1><p>{tenant.name}</p></header>
+      <header className="craft-intro"><h1>{costs ? 'Kalkulation' : transferring ? 'Datenaustausch' : searching ? 'Globale Suche' : templateCompanies ? 'Dokumentvorlagen' : documents ? 'Dokumentablage' : catalog ? 'Artikelstamm' : 'Kundenstamm'}</h1><p>{tenant.name}</p></header>
       <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
+      {costs && <CalculationPanel key={tenant.id} initial={costs} run={perform} busy={busy}
+        file={async path => (await requestData('/tenants/' + tenant.id + path, 'GET')).blob()}
+        clear={() => { setError(''); setNotice(''); }}
+        api={(path, method, data) => api('/' + tenant.id + path, method, data)} />}
       {transferring && <TransferPanel key={tenant.id} run={perform} busy={busy}
         clear={() => { setError(''); setNotice(''); }}
         download={body => requestData('/tenants/' + tenant.id + '/transfers/export', 'POST', body)}
@@ -501,6 +515,8 @@ export function TenantPage() {
           <button className="craft-action" disabled={busy} onClick={() => {
             setError(''); setNotice(''); setSearching(true);
           }}>Globale Suche</button>
+          <button className="craft-action" disabled={busy} onClick={() => void perform(async () =>
+            setCosts(await api<CostWorkspace>('/' + tenant.id + '/sales/cost-policy')), 'Kalkulation geladen.')}>Kalkulation</button>
           {tenant.canManage && <button className="craft-action" disabled={busy} onClick={() => {
             setError(''); setNotice(''); setTransferring(true);
           }}>Datenaustausch</button>}

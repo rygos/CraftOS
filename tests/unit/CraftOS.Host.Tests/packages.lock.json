@@ -316,6 +316,18 @@
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
         }
       },
+      "craftos.sales": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.CRM.Contracts": "[1.0.0, )",
+          "CraftOS.Catalog.Contracts": "[1.0.0, )",
+          "CraftOS.Context": "[1.0.0, )",
+          "CraftOS.Sales.Contracts": "[1.0.0, )"
+        }
+      },
+      "craftos.sales.contracts": {
+        "type": "Project"
+      },
       "craftos.tenancy": {
         "type": "Project",
         "dependencies": {

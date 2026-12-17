@@ -23,7 +23,7 @@ public sealed record MeasuredTime(string Quantity, string Minutes);
 public sealed record AssemblyView(AssemblyRow Item, string Reason, DateTime OccurredAt, string Rule,
     PartView[] Parts, MeasuredTime[] Samples, string? MinutesPerUnit, ProductLink? AppliesTo);
 public sealed record VersionPage(AssemblyRow[] Items, long? BeforeRevision);
-public sealed record MaterialTotal(ProductLink Variant, string Unit, string Quantity);
+public sealed record MaterialTotal(ProductLink Variant, string Unit, string Quantity, string? ProductName = null);
 public sealed record LaborTotal(AssemblyRow Service, string Quantity, string MinutesPerUnit, string Minutes);
 public sealed record AssemblyTotals(AssemblyRow Root, string Quantity, MaterialTotal[] Materials, LaborTotal[] Services,
     string TotalMinutes, string Rule);

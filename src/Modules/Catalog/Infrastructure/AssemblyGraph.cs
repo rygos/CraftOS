@@ -47,10 +47,10 @@ public sealed partial class CatalogService
                                    new { Id = pack.VariantId, pack.Code }
                                where part.TenantId == tenantId && b.TenantId == tenantId && pack.TenantId == tenantId
                                    && ids.Contains(part.EditionId)
-                               select new { v.Id, p.Number, v.Code, v.Name, v.Retired, b.Unit, Pack = pack.Code, pack.Factor })
+                               select new { v.Id, p.Number, ProductName = p.Name, v.Code, v.Name, v.Retired, b.Unit, Pack = pack.Code, pack.Factor })
             .Distinct().ToArrayAsync(ct);
         return new AssemblyGraph(nodes, materials.ToDictionary(m => (m.Id, m.Pack),
-            m => new AssemblyMaterial(new ProductLink(m.Id, m.Number, m.Code, m.Name, m.Retired), m.Unit, m.Pack, m.Factor)));
+            m => new AssemblyMaterial(new ProductLink(m.Id, m.Number, m.Code, m.Name, m.Retired), m.Unit, m.Pack, m.Factor, m.ProductName)));
     }
 
     private async Task<AssemblyView> AssemblyDetail(AssemblyVersion edition, bool publishing, CancellationToken ct)

@@ -26,6 +26,9 @@
       "craftos.projects.contracts": {
         "type": "Project"
       },
+      "craftos.sales.contracts": {
+        "type": "Project"
+      },
       "craftos.tenancy.contracts": {
         "type": "Project"
       }

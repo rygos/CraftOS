@@ -1,6 +1,6 @@
 # Stücklisten und Leistungen
 
-[Artikel und Varianten](ARTIKEL.md) · [Einheiten und Gebinde](PREISE.md) · [API](../api/ASSEMBLIES-V1.md) · [Prüfung](../testing/P02-07-ACCEPTANCE.md)
+[Artikel und Varianten](ARTIKEL.md) · [Einheiten und Gebinde](PREISE.md) · [API](../api/ASSEMBLIES-V1.md) · [Prüfung](../testing/P02-07-ACCEPTANCE.md) · [Kalkulation und Kostenvoranschlag](KALKULATION.md)
 
 ## Eine Montagezeit bestimmen
 

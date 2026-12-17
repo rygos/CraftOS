@@ -4,7 +4,7 @@ using static CraftOS.Context.ModuleException;
 
 namespace CraftOS.Catalog;
 
-internal sealed record AssemblyMaterial(ProductLink Variant, string Unit, string Pack, decimal Factor);
+internal sealed record AssemblyMaterial(ProductLink Variant, string Unit, string Pack, decimal Factor, string? ProductName = null);
 internal sealed record AssemblyNode(AssemblyRow Row, AssemblyPart[] Parts, TimeSample[] Samples);
 internal sealed record AssemblyGraph(Dictionary<Guid, AssemblyNode> Nodes,
     Dictionary<(Guid VariantId, string Pack), AssemblyMaterial> Materials);
@@ -87,7 +87,7 @@ internal static class AssemblyRules
         Visit(editionId, Exact(quantity));
         var goods = materials.Values.OrderBy(x => x.Item.Variant.Number, StringComparer.Ordinal)
             .ThenBy(x => x.Item.Variant.Code, StringComparer.Ordinal)
-            .Select(x => new MaterialTotal(x.Item.Variant, x.Item.Unit, Text(x.Amount))).ToArray();
+            .Select(x => new MaterialTotal(x.Item.Variant, x.Item.Unit, Text(x.Amount), x.Item.ProductName)).ToArray();
         var services = new List<LaborTotal>();
         var total = 0m;
         foreach (var (id, amount) in labor.OrderBy(pair => graph.Nodes[pair.Key].Row.Number, StringComparer.Ordinal)
