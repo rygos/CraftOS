@@ -223,6 +223,11 @@ BEGIN
             RAISE EXCEPTION 'Existing Catalog grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('documents.search_grants_ok()') IS NOT NULL THEN
+        IF documents.search_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing document search grants or indexes differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('documents.template_grants_ok()') IS NOT NULL THEN
         IF documents.template_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing template grants differ from the module contract';
