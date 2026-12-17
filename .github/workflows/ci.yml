@@ -115,9 +115,10 @@ jobs:
           registry=$(mktemp -d "$RUNNER_TEMP/craftos-registry.XXXXXXXX")
           printf '%s\n' '{"auths":{}}' > "$registry/config.json"
           printf 'REGISTRY_AUTH_FILE=%s/config.json\nDOCKER_CONFIG=%s\n' "$registry" "$registry" >> "$GITHUB_ENV"
-      - run: /usr/bin/python3 tests/integration/host_smoke.py --browser --providers
+      - run: /usr/bin/python3 tests/integration/host_smoke.py --browser --providers --recovery
         env:
           CRAFTOS_TEST_PROVIDER_DIR: /var/lib/ldap/craftos-tests
+      - run: bash tests/integration/pitr_smoke.sh
       - name: Collect browser test results
         if: ${{ !cancelled() }}
         run: |

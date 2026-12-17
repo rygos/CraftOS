@@ -1,0 +1,97 @@
+# Sicherung und Wiederanlauf
+
+[Arbeitsauftrag § 10.3](../requirements/MASTER-PROMPT.md#103-datensicherung) · [Prüfprotokoll](../testing/P01-14-ACCEPTANCE.md) · [Bedienprogramm](../../tools/backup.py)
+
+## Geltungsbereich und Rollen
+
+Das lokale Profil gilt für eine kleine [Rootless-Podman-Installation](INSTALLATION.md) unter Linux mit synthetischen Daten. Der Betreiber braucht Zugriff auf die zum Checkout gehörenden Container, das [gebaute Release](LOCAL-BACKEND.md), Python ab 3.11 mit `cryptography`, curl mit AWS-Signatur und den Compose-Provider. Der Host muss mindestens einmal seinen Schlüsselbund angelegt haben. Vor dem ersten Lauf Anmeldungen, Schlüsselablage und Dateirechte kontrollieren. Die Befehle gehören einer vertrauten Betriebsidentität. Es gibt keinen HTTP-Endpunkt für die Sicherung.
+
+- **Betrieb** pflegt Quellinstallation, Archivziel, SHA-256-Sollwerte für Belegdateien, Konfiguration und Überwachung. Veränderungen an Objekten, Konfiguration, Migrationen und externen Schreibern während einer Sicherung pausieren.
+- **Schlüsselverantwortliche** halten den Sicherungsschlüssel zusätzlich an einem getrennten, unabhängigen Ort verfügbar. Wiederzugriff regelmäßig mit einem Probesatz prüfen. Schlüsselverlust bedeutet Datenverlust. Bei Rotation ein neues Ziel mit einem neuen Schlüssel verwenden. Altsätze mit ihrer bisherigen Zuordnung bis zum bestätigten Ende der Aufbewahrung erhalten.
+- **Einsatzleitung** erfasst den tatsächlichen Ausfallzeitpunkt, genehmigt Ziel und Datenstand und entscheidet mit dem Fachverantwortlichen über eine Übernahme. Bis dahin bleibt das Ziel isoliert. Im lokalen Profil liegen Container und Schlüssel im Zugriff desselben Unix-Kontos. Eine Trennung der Betriebsrollen muss außerhalb dieses Rechners organisiert werden.
+
+## Vorbereitung und Zeitsteuerung
+
+Vom Repository-Root aus arbeiten. Die Beispielpfade sind voneinander getrennt. Das Archiv gehört auf ein unabhängig gesichertes, privates Dateisystem mit POSIX-Rechten, Sperren, Hardlinks und atomarem Umbenennen. Keine symbolischen Verknüpfungen verwenden. Ein Verzeichnis im selben Home allein schützt nicht vor Rechnerausfall.
+
+```bash
+umask 077
+install -d -m 0700 "$HOME/craftos-vault" "$HOME/.config/craftos-keys" "$HOME/.config/craftos-backup"
+key="$HOME/.config/craftos-keys/backup"
+policy="$HOME/.config/craftos-backup/site.json"
+vault="$HOME/craftos-vault"
+python3 -B tools/backup.py keygen --key "$key"
+backup() {
+    python3 -B tools/backup.py "$@" --key "$key" --policy "$policy" --vault "$vault"
+}
+```
+
+`keygen` legt einmalig 32 zufällige Bytes in einer Datei mit Modus 0600 an. Es ersetzt keine vorhandene Datei. Das folgende Profil als `site.json` mit Modus 0600 ablegen. Die Installation erhält eine eigene stabile UUID. Für `anchor` die ID eines tatsächlich vorhandenen Kontrollmandanten einsetzen. Keine Zugangsdaten ins Profil aufnehmen.
+
+```json
+{
+  "installation": "09f34ea9-9508-45e8-946f-f5ffbf8f6df5",
+  "anchor": "c3a6ede8-3d5a-45b7-80ca-4fdc8b248831",
+  "intervalSeconds": 300,
+  "rpoSeconds": 900,
+  "rtoSeconds": 14400,
+  "keep": 12,
+  "configuration": [],
+  "attachments": {}
+}
+```
+
+`configuration` enthält die zusätzlichen Dateinamen aus `.craftos-dev/recovery-config/` (Verzeichnis 0700, Dateien 0600). Dort erforderliche Betreiberdateien wie Anbieter- oder Lizenzkonfiguration gepflegt bereitstellen. Keine automatische Übernahme von Prozessumgebung, Testkonten oder beliebigen Dateien. `attachments` ordnet jedem erwarteten Schlüssel `documents/<Mandant>/<Gesellschaft>/<Beleg>/<Dateiname>` den 64-stelligen SHA-256-Hexwert seiner Bytes zu. Jede Zuordnung wird gegen einen existierenden internen Beleg geprüft. Alle Objekte im Bucket werden gesichert. Nur die expliziten Zuordnungen können das Fehlen einer Datei vor der Aufnahme erkennen. Bei neuen Pflichtdateien das Profil aktualisieren.
+
+```bash
+backup tick
+backup status
+```
+
+Der [Beispieldienst](../../infrastructure/backup/craftos-backup.service) erwartet den Checkout unter `%h/CraftOS`. Vor einer Einrichtung Arbeitsverzeichnis, Python, PATH für dotnet und Podman, unabhängiges Archivziel und Zugriff auf die Benutzerumgebung prüfen. Der [Timer](../../infrastructure/backup/craftos-backup.timer) fragt eine Minute nach Benutzerstart und jeweils eine Minute nach dem letzten Dienstende nach Fälligkeit. Beide Dateien sind Vorlagen. Das Repository installiert und aktiviert keinen Dienst. Für unbeaufsichtigten Betrieb muss der Benutzer-Manager während des gesamten Zeitraums verfügbar sein. Die Laufzeit und den Sicherheitsabstand bis zum RPO bei der Intervallwahl berücksichtigen. Dienst-Timeout an das lokale Zeitbudget anpassen.
+
+`tick` liefert bei einem noch aktuellen, bestätigten Satz `not-due`. Bei Fälligkeit führt es Sicherung und vollständige Wiederherstellungsprobe aus. Erst danach entfernt es ältere bestätigte Sätze über `keep` hinaus. Mindestens zwei und höchstens 1.000 Generationen sind zulässig. Unbestätigte, fremde oder beschädigte Bestände werden nicht automatisch verworfen. Ein Betriebsalarm muss jeden Exitcode ungleich null, ausbleibende Ausführungen und ein fehlgeschlagenes `status` erfassen. Ein gültiger alter Satz ersetzt keine fehlgeschlagene aktuelle Prüfung.
+
+## Was tatsächlich geprüft wird
+
+1. Im Archivverzeichnis schließt eine exklusive Sperre parallele Läufe aus. Ein verschlüsselter Zeiger markiert den begonnenen Versuch. Ein isoliertes `backup snapshot` endet stets mit `pending`.
+2. Der Betreiberprozess sperrt die vorhandenen Tabellen der Schemata `craftos_host`, `tenancy` und `identity` mit [SHARE](https://www.postgresql.org/docs/18/explicit-locking.html). Er sichert Zeilenzahlen und geordnete SHA-256-Prüfsummen, einen [PostgreSQL-Dump](https://www.postgresql.org/docs/18/app-pgdump.html), den S3-Bestand, Host-Einstellungen, Schlüsselbund, Profil und deklarierte Dateien. Objektlisten, Bytes, Anwendungsversion und Konfiguration werden erneut verglichen. Sperrwartezeit fünf Sekunden. Lange Aufnahmen können Schreibzugriffe verzögern. Für große Datenmengen dieses Profil nicht verwenden.
+3. Das Archiv enthält höchstens 10.000 Einträge und bleibt unter 256 MiB einschließlich Verzeichnis. Verarbeitung im Arbeitsspeicher, keine Größenfreigabe für große Installationen. Das Inhaltsverzeichnis enthält Länge und SHA-256 je Datei. [AES-256-GCM](https://cryptography.io/en/latest/hazmat/primitives/aead/) schützt den Satz, den Zeiger und jeden Prüfnachweis mit jeweils zufälliger 96-Bit-Nonce und bindet Format, Installations-ID, Kontrollmandant und Dateiname. Namen nicht ändern. Die Rückkehr zu einer vollständig älteren Kopie des Archivverzeichnisses lässt sich allein damit nicht ausschließen. Nachweise auch unabhängig überwachen.
+4. `backup drill` prüft den letzten Versuch in einer neuen lokalen Umgebung. Der Wiederanlauf erzeugt neue Dienstzugänge, startet PostgreSQL, Valkey und S3 auf separaten Loopback-Ports und setzt die geprüfte [Datenbankwiederherstellung](https://www.postgresql.org/docs/18/app-pgrestore.html) in einer Transaktion um. Er vergleicht alle Tabellen und Objekte, prüft leere Sicht ohne Mandant und exakte Sicht je Mandant mit der Laufzeitrolle sowie den Live-Host über Readiness und System-API. Der Cache startet leer. Die Probe entfernt nur ihre eigenen temporären Volumes. Fehlende, alte oder nicht passende Nachweise bleiben gesperrt.
+5. Nur `verified` mit Exitcode null ist ein positiver technischer Nachweis. `status` entschlüsselt und prüft das zugehörige Archiv erneut, kontrolliert Umfang, Alter und Laufzeit. Bei einer Wiederholungsprobe erlischt der vorherige Nachweis für denselben Satz. Jeder zusätzliche Datenbankkontext und jede neue Objektablage müssen vor ihrer Nutzung in Sicherung und Vergleich aufgenommen werden.
+
+## Wiederanlauf im Störungsfall
+
+1. Schreibwege anhalten, Vorfall und letzte erfolgreiche Kennung festhalten, Originale schützen. Archiv und Schlüssel getrennt auf den kontrollierten Ersatzrechner bringen. Den vertrauenswürdigen Build passend zum gesicherten Release bereitstellen. Nur eigene, vertrauenswürdige PostgreSQL-Sicherungen einspielen. Der Restore führt SQL mit Verwaltungsrechten aus.
+2. `backup status` ausführen. Für einen konkreten älteren Satz den unveränderten Dateinamen aus dem Betriebsnachweis mit `--archive` verwenden. `backup drill --archive "$satz"` probt eine Rückkehr dorthin. Wenn die letzte Aufnahme scheiterte, den Fehler untersuchen und das ursprüngliche Profil des gewählten Satzes heranziehen. Bei Fristüberschreitung keine Freigabe und keine stillschweigende Lockerung der Ziele.
+3. Mit `backup restore --archive "$satz" --destination "$HOME/craftos-recovered"` ausschließlich in ein neues, separates, geschütztes Verzeichnis wiederherstellen. Der Quellstack wird nicht benötigt. Der Zielpfad bestimmt die Namen des neuen Podman-Projekts. Nach der Prüfung bleiben seine Volumes gestoppt erhalten. Ein Fehler kann ein unvollständiges Ziel hinterlassen. Nur wenn Exitcode, Satzkennung und `verified.json` passen, mit der fachlichen Prüfung fortfahren. Ohne Freigabe das Projekt isoliert lassen und bei einem neuen Versuch einen neuen Pfad benutzen.
+4. `ports.json` enthält die drei Portvariablen für einen kontrollierten erneuten Start von `tools/dev.py up` im Ziel. Vor jeder Freischaltung Berechtigungen, widerrufene Zugänge, Sperren, Löschanträge seit dem Sicherungszeitpunkt, Schlüssel und Anbieterzuordnungen abgleichen. Alte Sitzungen außer Betrieb nehmen und insbesondere keine alten Ereignisse ungeprüft erneut zustellen. Fachverantwortliche prüfen Stichproben je Mandant. Der Befehl übernimmt weder DNS noch Daten in die laufende Installation. Bei Abweichungen Ziel stoppen und bisherigen Stand unangetastet lassen.
+
+`dataAgeSeconds` misst den Abstand vom Beginn der geschützten Aufnahme bis zum simulierten Ausfall beim Start der Probe. `recoverySeconds` misst die Dauer ab diesem Zeitpunkt einschließlich Entschlüsselung, Aufbau, Prüfung und Herunterfahren. `status` ergänzt das laufende Alter. Bei einer echten Störung sind die Zeit bis zur Entdeckung, Datentransport, Schlüsselbeschaffung, Fachprüfung und Umschaltung zusätzlich zu erfassen. Die vorläufigen 15 Minuten RPO und vier Stunden RTO für ausreichend ausgestattete Installationen sind kein zugesichertes Servicelevel.
+
+## Nur einen Mandanten bereitstellen
+
+Nur nach dokumentierter Freigabe für die konkrete Mandanten-ID. `export` verwendet einen bestätigten Satz, stellt ihn in einem kurzlebigen Projekt wieder her und erzeugt aus einer [Positivliste](../../tools/recovery/tenant.py) eine getrennt verschlüsselte Datei. Sie enthält Stammdaten, Gesellschaftsstruktur, zugehörige Belege und Dateien, Mitgliedschaftskennungen, Rechte und ausgewählte Nachweise. Plattformkonten, Passwörter, Zugänge, Schlüssel, Entwürfe und Versandwarteschlangen bleiben ausgeschlossen.
+
+```bash
+install -d -m 0700 "$HOME/craftos-transfer"
+transfer="$HOME/.config/craftos-keys/transfer"
+python3 -B tools/backup.py keygen --key "$transfer"
+backup export --archive "$satz" --tenant "$mandant" --transfer-key "$transfer" --destination "$HOME/craftos-transfer"
+python3 -B tools/backup.py stage --vault "$HOME/craftos-transfer" --key "$transfer" \
+  --installation "$installation" --tenant "$mandant" --destination "$HOME/craftos-staging"
+```
+
+Die Datei `tenant.cot` und der Exportschlüssel gehen über getrennte Wege. `stage` prüft Installations-ID, Mandanten-ID, Zeilen und Belegzuordnung vor der Ausgabe. Das neue Verzeichnis enthält **entschlüsselte** Dateien. `scope.json` wird zuletzt geschrieben. Nur im geschützten Prüfbereich verwenden. Die Zuordnung zu Konten und ein Rückimport in eine aktive Installation bedürfen einer eigenen Freigabe. Kein automatisches Überschreiben oder Vermischen zweier Mandanten.
+
+## Zeitpunktbezogene Datenbankwiederherstellung
+
+Geeignete PostgreSQL-18-Installationen benötigen zusätzlich eine [physische Basissicherung](https://www.postgresql.org/docs/18/app-pgbasebackup.html) mit Manifest und eine lückenlose [WAL-Archivierung](https://www.postgresql.org/docs/18/continuous-archiving.html) auf demselben Zeitstrahl. Der lokale logische Dump allein liefert das nicht. Basis und WAL auf getrennten verschlüsselten Speichern sichern. Vor dem Start Quellen und Schlüsselfreigabe prüfen. Der [Wiederherstellungshelfer](../../infrastructure/backup/recover-point.sh) unterstützt das Plain-Format mit gestreamtem WAL, Standardtabellenbereiche und Standardparameter des Testclusters. Keine Standbys, fremden Konfigurationsdateien oder Verknüpfungen.
+
+In einer isolierten Linux-Umgebung als `postgres` mit ausschließlich Loopback, schreibgeschützten Eingaben und leerem Ziel auf einem verschlüsselten Datenträger ausführen. Pfade müssen absolut und frei von Leerzeichen sein. Zeitangabe in UTC mit sechs Nachkommastellen.
+
+```bash
+bash /opt/craftos/recover-point.sh /restore/base /restore/wal '2026-12-17 01:23:45.123456+00' /restore/check "$mandant"
+```
+
+Der Helfer kopiert in ein neues Ziel, führt [pg_verifybackup](https://www.postgresql.org/docs/18/app-pgverifybackup.html) aus, startet den Wiederanlauf mit [Zeitgrenze](https://www.postgresql.org/docs/18/runtime-config-wal.html#RUNTIME-CONFIG-WAL-RECOVERY-TARGET), prüft Kontrollmandant und Host-Grundschema und stoppt die Kopie. Nur ein erfolgreicher Lauf mit `verified-point` bestätigt den Datenbankteil. Passende Objekt- und Konfigurationsversionen sowie vollständige Fach- und Hostprüfungen sind zusätzlich nötig. Der Helfer erteilt keine Übernahmefreigabe. Ein lokaler Einzelrechner ersetzt keinen Test in einem zweiten Rechenzentrum.

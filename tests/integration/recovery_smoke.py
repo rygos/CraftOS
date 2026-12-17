@@ -1,0 +1,164 @@
+"""Rehearse a real database, object and host recovery on a disposable installation."""
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import time
+import sys
+import tempfile
+from uuid import uuid4
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def verify_recovery(source, app, sql, require):
+    sys.path.insert(0, str(ROOT / 'tools'))
+    try:
+        from recovery.source import Objects
+        from recovery.vault import Vault, encode, pack, write_file
+    finally:
+        sys.path.pop(0)
+    document = sql("SELECT tenant_id,company_id,id FROM tenancy.company_document ORDER BY id LIMIT 1").stdout.strip()
+    tenant, company, item = document.split('|')
+    key = f'documents/{tenant}/{company}/{item}/nachweis.bin'
+    attachment = b'CraftOS - synthetischer Lieferschein\x00\xff'
+    store = Objects(source)
+    store.put(key, attachment)
+    checksum = hashlib.sha256(attachment).hexdigest()
+    require(store.get(key) == attachment, 'Synthetic receipt has a real binary S3 attachment')
+    extra = source / '.craftos-dev/recovery-config'
+    extra.mkdir(mode=0o700)
+    write_file(extra / 'site.json', encode({'edition': 'local'}))
+    with tempfile.TemporaryDirectory(prefix='craftos-recovery-') as name:
+        work = Path(name)
+        vault_path = work / 'vault'
+        keys = work / 'keys'
+        for folder in (vault_path, keys):
+            folder.mkdir(mode=0o700)
+        key_path = keys / 'aes'
+        config = work / 'policy.json'
+        settings = {'installation': str(uuid4()), 'anchor': tenant, 'attachments': {key: checksum},
+                    'configuration': ['site.json'], 'intervalSeconds': 600, 'rpoSeconds': 900, 'rtoSeconds': 14400, 'keep': 2}
+        write_file(config, encode(settings))
+
+        def operation(action, *args, success=True, offline=False):
+            cmd = [sys.executable, '-B', str(ROOT / 'tools/backup.py'), action, '--key', str(key_path),
+                   '--policy', str(config), '--vault', str(vault_path), '--application', str(app), '--source',
+                   str(work / 'offline' if offline else source), *map(str, args)]
+            result = subprocess.run(cmd, capture_output=True, timeout=240, text=True)
+            if success and result.returncode:
+                raise RuntimeError(f'{action} failed: {result.stderr[:220]}')
+            if not success:
+                if result.returncode != 1 or result.stdout:
+                    raise RuntimeError(f'{action} should fail closed')
+                return result.stderr.strip()
+            return json.loads(result.stdout)
+
+        operation('keygen')
+        operation('keygen', success=False)
+        require(key_path.stat().st_mode & 0o777 == 0o600, 'Backup key is private and cannot be overwritten by keygen')
+        operation('status', success=False)
+        operation('snapshot', '--vault', work / 'missing', success=False)
+        operation('snapshot', '--vault', keys, success=False)
+        invalid = work / 'invalid.json'
+        write_file(invalid, encode(settings | {'attachments': {key + '.missing': checksum}}))
+        operation('snapshot', '--policy', invalid, success=False)
+        operation('status', success=False)
+        require(not list(vault_path.glob('*.cob')), 'Unavailable destination and missing attachment never publish a set')
+        capture = operation('snapshot')
+        identifier = capture['set']
+        path = vault_path / identifier
+        raw = path.read_bytes()
+        operation('status', success=False)
+        require(capture['result'] == 'pending' and attachment not in raw and tenant.encode() not in raw
+                and path.stat().st_mode & 0o777 == 0o600,
+                'Encrypted set is pending until an isolated restore has actually passed')
+        vault = Vault(vault_path, key_path, settings)
+        manifest, files, _ = vault.load(identifier)
+        require(files['objects/' + key] == attachment and files['config/extra/site.json'] == encode({'edition': 'local'})
+                and len(manifest['tenants']) >= 2 and 'identity.privacy_receipt' in manifest['rows'],
+                'Set contains object, necessary configuration and multiple tenants')
+        write_file(path, raw[:-1] + bytes([raw[-1] ^ 1]), replace=True)
+        operation('drill', success=False)
+        write_file(path, raw, replace=True)
+        vault.seal(identifier, pack(manifest, {k: v for k, v in files.items() if k != 'database.dump'}), replace=True)
+        operation('drill', success=False)
+        write_file(path, raw, replace=True)
+        foreign = work / 'foreign.json'
+        write_file(foreign, encode(settings | {'anchor': str(uuid4())}))
+        operation('drill', '--policy', foreign, success=False)
+        operation('restore', '--destination', source, success=False)
+        require(not (vault_path / (identifier + '.ok')).exists(),
+                'Damaged, incomplete and wrong-scope sets and reuse of a running target have no restore proof')
+        result = operation('drill', offline=True)
+        require(result['result'] == 'verified' and result['objects'] >= 1 and result['tenants'] == len(manifest['tenants'])
+                and result['tables'] == len(manifest['rows']) and result['dataAgeSeconds'] <= 900
+                and result['recoverySeconds'] <= 14400, 'Offline restore verifies all tables, tenants, binary objects and Host')
+        print('Recovery metrics:', json.dumps({k: result[k] for k in ('tables', 'tenants', 'objects', 'dataAgeSeconds',
+                                                                     'recoverySeconds')}, sort_keys=True))
+        require(operation('status', offline=True)['result'] == 'verified' and operation('tick')['result'] == 'not-due',
+                'Authenticated proof and interval prevent a duplicate scheduled backup')
+        operation('status', '--policy', foreign, success=False)
+        operation('status', '--policy', invalid, success=False)
+        with vault.lock():
+            operation('snapshot', success=False)
+        require(operation('status')['set'] == identifier, 'Parallel operation does not overwrite the current proof')
+        tight = work / 'tight.json'
+        write_file(tight, encode(settings | {'rtoSeconds': 1}))
+        operation('status', '--policy', tight, success=False)
+        damaged = dict(manifest)
+        damaged['snapshot'] = time.time() - 901
+        vault.seal(identifier, pack(damaged, files), replace=True)
+        operation('status', success=False)
+        write_file(path, raw, replace=True)
+        operation('drill', '--application', work / 'no-host', success=False)
+        operation('status', success=False)
+        require(not (vault_path / (identifier + '.ok')).exists(), 'Failed repeat drill invalidates the previous proof')
+        operation('drill', offline=True)
+        recheck = work / 'short.json'
+        write_file(recheck, encode(settings | {'intervalSeconds': 1}))
+        second = operation('tick', '--policy', recheck)
+        third = operation('tick', '--policy', recheck)
+        require(second['set'] != third['set'] and not path.exists() and not (vault_path / (identifier + '.ok')).exists()
+                and {p.name for p in vault_path.glob('*.cob')} == {second['set'], third['set']}
+                and vault.verified(second['set']) and operation('status')['set'] == third['set'],
+                'Scheduled backup verifies each generation before keeping exactly the two newest verified sets')
+        out = work / 'export'
+        out.mkdir(mode=0o700)
+        key_out = keys / 'transfer'
+        operation('keygen', '--key', key_out)
+        options = ['--destination', out, '--transfer-key', key_out]
+        operation('export', *options, '--tenant', str(uuid4()), success=False)
+        operation('export', *options, '--tenant', tenant, '--transfer-key', key_path, success=False)
+        require(operation('export', *options, '--tenant', tenant, offline=True)['result'] == 'exported'
+                and attachment not in (out / 'tenant.cot').read_bytes(), 'Single tenant export requires a separate key')
+        staged = work / 'staging'
+        args = ['--vault', out, '--key', key_out, '--destination', staged, '--installation', settings['installation']]
+        operation('stage', *args, '--tenant', str(uuid4()), success=False)
+        operation('stage', *args, '--tenant', tenant, '--key', key_path, success=False)
+        require(not staged.exists(), 'Wrong context or key cannot create a recovery directory')
+        result = operation('stage', *args, '--tenant', tenant, offline=True)
+        for table in staged.glob('*.json'):
+            if table.name == 'scope.json':
+                continue
+            field = 'id' if table.name == 'tenancy.tenant.json' else 'tenant_id'
+            assert all(row[field] == tenant for row in json.loads(table.read_bytes()))
+        require(result['result'] == 'staged' and (staged / key).read_bytes() == attachment
+                and not (staged / 'identity.access_grant.json').exists()
+                and not (staged / 'identity.account.json').exists() and not (staged / 'keys').exists(),
+                'Staging restores only scoped business rows and files, excluding credentials and platform accounts')
+        operation('stage', *args, '--tenant', tenant, success=False)
+        path = vault_path / third['set']
+        raw = path.read_bytes()
+        write_file(path, raw[:-2], replace=True)
+        operation('status', success=False)
+        require(store.get(key) == attachment, 'Post-verification damage invalidates status and leaves the source intact')
+        sql("UPDATE craftos_host.capability SET version=2 WHERE key='foundation'")
+        try:
+            unavailable = operation('snapshot')['set']
+        finally:
+            sql("UPDATE craftos_host.capability SET version=1 WHERE key='foundation'")
+        error = operation('drill', success=False, offline=True)
+        operation('status', success=False)
+        require('HTTP 503' in error and not (vault_path / (unavailable + '.ok')).exists(),
+                'An intact archive whose restored Host fails readiness never receives a successful proof')

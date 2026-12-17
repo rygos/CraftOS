@@ -1,0 +1,9 @@
+[Unit]
+Description=CraftOS local backup and isolated restore drill
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/CraftOS
+UMask=0077
+TimeoutStartSec=20min
+ExecStart=/usr/bin/python3 -B tools/backup.py tick --key %h/.config/craftos-keys/backup --policy %h/.config/craftos-backup/site.json --vault %h/craftos-vault

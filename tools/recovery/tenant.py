@@ -1,0 +1,75 @@
+"""An explicitly scoped, encrypted business data export. Never replays sessions or events."""
+import json
+from uuid import UUID
+
+from .source import sql
+from .vault import Vault, check, encode, pack, private_directory, unpack, write_file
+
+# Platform accounts, login material, delivery queues and incomplete drafts do not transfer.
+TABLES = (
+    'tenancy.tenant', 'tenancy.membership', 'tenancy.company_group', 'tenancy.company',
+    'tenancy.company_profile', 'tenancy.branch', 'tenancy.department', 'tenancy.team',
+    'tenancy.company_access', 'tenancy.company_module', 'tenancy.letterhead', 'tenancy.number_series',
+    'tenancy.number_edition', 'tenancy.company_document', 'tenancy.audit',
+    'identity.permission_version', 'identity.permission_role', 'identity.member_policy',
+    'identity.permission_audit',
+)
+TRANSFER = 'tenant.cot'
+
+
+def transfer_vault(directory, key, site, tenant):
+    check(str(UUID(site)) == site and str(UUID(tenant)) == tenant, 'Installation und Mandant eindeutig angeben.')
+    return Vault(directory, key, {'installation': site, 'anchor': tenant})
+
+
+def field(table):
+    return 'id' if table == 'tenancy.tenant' else 'tenant_id'
+
+
+def validate(manifest, files, transfer):
+    tenant = transfer.settings['anchor']
+    check(manifest['format'] == 'tenant-1' and manifest['tenant'] == tenant
+          and manifest['site'] == transfer.settings['installation'], 'Falscher Mandantenkontext.')
+    names = {table + '.json' for table in TABLES}
+    check(names <= files.keys(), 'Unvollständige Mandantendaten.')
+    documents = set()
+    for table in TABLES:
+        rows = json.loads(files[table + '.json'])
+        check(isinstance(rows, list) and all(row[field(table)] == tenant for row in rows),
+              'Fremder Mandant in den Fachdaten.')
+        if table == 'tenancy.tenant':
+            check(len(rows) == 1, 'Mandantenstamm fehlt.')
+        if table == 'tenancy.company_document':
+            documents = {f"documents/{tenant}/{row['company_id']}/{row['id']}" for row in rows}
+    check(all(name.rpartition('/')[0] in documents for name in files.keys() - names),
+          'Datei ohne zugehörigen Mandantenbeleg.')
+
+
+def tenant_data(db, manifest, files, transfer):
+    tenant = transfer.settings['anchor']
+    check(tenant in manifest['tenants'], 'Mandant nicht im Sicherungssatz.')
+    entries = {}
+    for table in TABLES:
+        rows = sql(db, f"""SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text COLLATE "C"), '[]')
+                         FROM {table} t WHERE {field(table)} = '{tenant}'::uuid;""")
+        entries[table + '.json'] = rows.encode()
+    for path, data in files.items():
+        if path.startswith('objects/documents/' + tenant + '/'):
+            entries[path.removeprefix('objects/')] = data
+    info = {'format': 'tenant-1', 'site': manifest['site'], 'tenant': tenant, 'snapshot': manifest['snapshot']}
+    validate(info, entries, transfer)
+    return pack(info, entries)
+
+
+def stage(transfer, destination):
+    info, files = unpack(transfer.open(TRANSFER)[0])
+    validate(info, files, transfer)
+    check(destination.absolute() == destination.resolve(), 'Verknüpftes Ziel nicht erlaubt.')
+    destination.mkdir(mode=0o700)
+    private_directory(destination)
+    for name, data in files.items():
+        target = destination / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        write_file(target, data)
+    write_file(destination / 'scope.json', encode(info))
+    return {'result': 'staged', 'files': len(files), 'snapshot': info['snapshot']}

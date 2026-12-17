@@ -52,7 +52,7 @@ services:
       - -s3.autoCreateBucket=false
       - -master.telemetry=false
       - -master.volumeSizeLimitMB=64
-      - -volume.max=4
+      - -volume.max=12
       - -admin.allowInsecureBind=false
       - -admin.ui=false
       - -webdav=false

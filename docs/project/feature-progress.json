@@ -391,6 +391,54 @@
         }
       ]
     },
+    "REQ-M33-L1304": {
+      "status": "TESTING",
+      "implementations": [
+        "tools/backup.py",
+        "tools/recovery/vault.py",
+        "tools/recovery/source.py",
+        "infrastructure/backup/craftos-backup.service",
+        "infrastructure/backup/craftos-backup.timer"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-14-ACCEPTANCE.md",
+          "result": "Sicherung",
+          "limits": "Lokale Installation und begrenzte Sicherungssätze. Private Verzeichnisse ersetzen keine getrennten Betriebsrollen."
+        }
+      ]
+    },
+    "REQ-M33-L1305": {
+      "status": "TESTING",
+      "implementations": [
+        "tools/recovery/drill.py",
+        "tools/recovery/tenant.py",
+        "tests/integration/recovery_smoke.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-14-ACCEPTANCE.md",
+          "result": "Wiederherstellung",
+          "limits": "Lokaler Wegwerfstack. Kein Nachweis für eine produktive Datenmenge oder Übernahme."
+        }
+      ]
+    },
+    "REQ-M33-L1306": {
+      "status": "TESTING",
+      "implementations": [
+        "tools/backup.py",
+        "tools/recovery/drill.py",
+        "infrastructure/backup/recover-point.sh",
+        "tests/integration/pitr_smoke.sh"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-14-ACCEPTANCE.md",
+          "result": "Wiederanlauf",
+          "limits": "Messwerte für synthetische Daten. Umschaltung und standortübergreifende Übung bleiben offen."
+        }
+      ]
+    },
     "REQ-M33-L1307": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
@@ -431,7 +479,7 @@
       ]
     },
     "REQ-M33-L1310": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Identity/Infrastructure/PrivacyService.cs",
         "src/Modules/Tenancy/Infrastructure/PersonalMembership.cs",
