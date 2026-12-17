@@ -25,7 +25,7 @@
       ]
     },
     "REQ-M01-L364": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/CRM/Contracts/Addresses.cs",
         "src/Modules/CRM/Infrastructure/AddressBook.cs",
@@ -47,8 +47,29 @@
         }
       ]
     },
-    "REQ-M01-L366": {
+    "REQ-M01-L365": {
       "status": "TESTING",
+      "implementations": [
+        "src/Modules/CRM/Infrastructure/PropertyModel.cs",
+        "src/Modules/CRM/Infrastructure/PropertyService.cs",
+        "src/Api/PropertyEndpoints.cs",
+        "apps/web/src/PropertyPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-03-ACCEPTANCE.md",
+          "result": "Objektbeziehungen",
+          "limits": "Eine aktive Zuordnung je Rolle und Objekt mit Verlauf und dokumentiertem Wechsel."
+        },
+        {
+          "path": "docs/testing/P02-03-ACCEPTANCE.md",
+          "result": "Zugriff",
+          "limits": "Getrennte Objekt- und Beziehungsrechte."
+        }
+      ]
+    },
+    "REQ-M01-L366": {
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/CRM/Contracts/Addresses.cs",
         "src/Modules/CRM/Infrastructure/AddressBook.cs",
@@ -62,6 +83,22 @@
           "path": "docs/testing/P02-02-ACCEPTANCE.md",
           "result": "Geschäftsrollen",
           "limits": "Aktive Kunden als Parteien. Keine Vollmacht oder Berechtigung durch Geschäftsfunktion."
+        }
+      ]
+    },
+    "REQ-M01-L374": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/CRM/Contracts/Properties.cs",
+        "src/Modules/Sales/Application/QuotationSubject.cs",
+        "src/Modules/FieldService/Application/VisitSite.cs",
+        "src/Host/Web/ReferencePreviews.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-03-ACCEPTANCE.md",
+          "result": "Referenzen",
+          "limits": "Gemeinsame Quelle für Vertrieb und Kundendienst. Weitere Leser müssen bei Einführung ihre Rechte und Integrationsgrenzen nachweisen."
         }
       ]
     },

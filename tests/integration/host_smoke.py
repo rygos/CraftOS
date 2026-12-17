@@ -203,6 +203,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 addresses = crm + 'customers/{customerId}/addresses'
                 require(all(addresses + path in spec['paths'] for path in ('', '/{addressId}', '/selection')),
                         'OpenAPI includes typed addresses and commercial parties')
+                require(crm + 'customers/{customerId}/properties' in spec['paths'] and all(
+                    crm + 'properties/{propertyId}' + route in spec['paths'] for route in (
+                        '', '/archive', '/nodes', '/nodes/{nodeId}', '/relations')), 'OpenAPI includes the property hierarchy')
                 require(all(set(spec['paths'][f'/api/v1/tenants{path}']) >= operations for path, operations in (
                     ('', {'get', 'post'}), ('/{id}', {'get', 'put'}), ('/{id}/members/{userId}', {'put', 'delete'})
                 )), 'OpenAPI includes all tenancy operations')
@@ -305,7 +308,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         'Tenancy tables have a separate owner and forced row security')
                 require(get(base + '/health/ready') == (200, b'Healthy'), 'Readiness verifies migration and runtime login without restarting')
                 crm_history = sql('SELECT "MigrationId" FROM crm.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in crm_history] == ['CustomerDirectory', 'CustomerAddresses'],
+                require([entry.split('_', 1)[1] for entry in crm_history] == ['CustomerDirectory', 'CustomerAddresses', 'PropertyDirectory'],
                         'CRM records its own migration history')
                 sql('ALTER TABLE crm.contact NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness rejects missing CRM contact isolation')
@@ -355,6 +358,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_customers(base, accounts, sql, require)
                 from addresses_smoke import verify_addresses
                 verify_addresses(base, accounts, sql, require)
+                from properties_smoke import verify_properties
+                verify_properties(base, accounts, sql, require)
                 if recovery:
                     from recovery_smoke import verify_recovery
                     verify_recovery(checkout, artifacts / 'Web', sql, require, sites)
@@ -432,6 +437,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 for table, privilege in (('customer', 'UPDATE (request_id)'), ('contact', 'DELETE'),
                                          ('address', 'UPDATE (customer_id)'), ('selected_address', 'UPDATE (kind)'),
                                          ('customer_party', 'UPDATE (role)'),
+                                         ('property', 'UPDATE (customer_id)'), ('structure_node', 'UPDATE (parent_id)'),
+                                         ('property_assignment', 'UPDATE (since)'),
                                          ('customer_contact', 'UPDATE (contact_id)'), ('change_log', 'SELECT (subject_id)')):
                     sql(f'GRANT {privilege} ON crm.{table} TO craftos_host_runtime')
                     try:

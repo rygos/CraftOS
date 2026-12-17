@@ -12,7 +12,7 @@ internal sealed class CustomerAccess(IPersonalMembership membership, RequestActo
         {
             if (current.TenantId != tenantId || actor.UserId == Guid.Empty || current.MembershipId == Guid.Empty)
                 throw new CustomerException(CustomerError.Forbidden);
-            var rights = new CustomerRights(true, true, true, true, true);
+            var rights = new CustomerRights(true, true, true, true, true, new(true, true, true, true));
             if (!current.Creator)
             {
                 var grants = await permissions.Effective(actor.UserId, tenantId, current.MembershipId, ct);
@@ -21,9 +21,14 @@ internal sealed class CustomerAccess(IPersonalMembership membership, RequestActo
                 var contact = grants.Contains(PermissionNames.ReadContacts);
                 var edit = grants.Contains(PermissionNames.EditCustomers);
                 var addresses = grants.Contains(PermissionNames.ReadAddresses);
+                var properties = grants.Contains(PermissionNames.ReadProperties);
+                var relations = properties && grants.Contains(PermissionNames.ReadRelations);
+                var editProperties = properties && grants.Contains(PermissionNames.EditProperties);
                 rights = new(edit, contact,
                     contact && grants.Contains(PermissionNames.EditContacts), addresses,
-                    addresses && edit && grants.Contains(PermissionNames.EditAddresses));
+                    addresses && edit && grants.Contains(PermissionNames.EditAddresses),
+                    new(properties, editProperties, relations,
+                        editProperties && relations && grants.Contains(PermissionNames.EditRelations)));
             }
             return await action(new(tenantId, actor.UserId, current.MembershipId, rights));
         }, ct);

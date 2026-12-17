@@ -64,6 +64,11 @@ builder.Services.AddDbContext<IdentityDbContext>(options => IdentityDbContext.Co
 builder.Services.AddDbContext<CrmDbContext>(options => CrmDbContext.Configure(options, crmConnection));
 builder.Services.AddScoped<ICustomerAccess, CustomerAccess>();
 builder.Services.AddScoped<ICustomers, CustomerService>();
+builder.Services.AddScoped<IProperties, CustomerService>();
+builder.Services.AddScoped<IPropertyReferenceReader, CustomerService>();
+builder.Services.AddScoped<CraftOS.Sales.QuotationSubject>();
+builder.Services.AddScoped<CraftOS.FieldService.VisitSite>();
+builder.Services.AddScoped<IReferencePreviews, ReferencePreviews>();
 builder.Services.AddScoped<IAccountRegistry, AccountRegistry>();
 builder.Services.AddScoped<IUserActor>(services => services.GetRequiredService<RequestActor>());
 builder.Services.AddScoped<IUsers, UserService>();
@@ -156,6 +161,7 @@ app.MapAuditEndpoints();
 app.MapCompanySettings();
 app.MapSetupWizard();
 app.MapCustomers();
+app.MapProperties();
 app.MapPrivacy();
 await app.RunAsync();
 return 0;
@@ -182,6 +188,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND identity.runtime_grants_ok()
                     AND crm.runtime_grants_ok()
                     AND crm.address_grants_ok()
+                    AND crm.property_grants_ok()
                     AND identity.access_grants_ok()
                     AND identity.permission_grants_ok()
                     AND identity.factor_grants_ok()

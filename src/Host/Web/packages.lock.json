@@ -247,6 +247,12 @@
       "craftos.crm.contracts": {
         "type": "Project"
       },
+      "craftos.fieldservice": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.CRM.Contracts": "[1.0.0, )"
+        }
+      },
       "craftos.host.persistence": {
         "type": "Project",
         "dependencies": {
@@ -273,6 +279,12 @@
       },
       "craftos.licensing": {
         "type": "Project"
+      },
+      "craftos.sales": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.CRM.Contracts": "[1.0.0, )"
+        }
       },
       "craftos.tenancy": {
         "type": "Project",

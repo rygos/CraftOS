@@ -83,7 +83,8 @@ def verify_recovery(source, app, sql, require, sites):
                 and len(manifest['tenants']) >= 2 and 'identity.privacy_receipt' in manifest['rows']
                 and all(int(manifest['rows']['crm.' + table].split('|')[0]) > 0
                         for table in ('customer', 'contact', 'customer_contact', 'change_log',
-                                      'address', 'selected_address', 'customer_party')),
+                                      'address', 'selected_address', 'customer_party',
+                                      'property', 'structure_node', 'property_assignment')),
                 'Set contains object, necessary configuration, multiple tenants and populated CRM tables')
         write_file(path, raw[:-1] + bytes([raw[-1] ^ 1]), replace=True)
         operation('drill', success=False)

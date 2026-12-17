@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../CRM/Contracts/CraftOS.CRM.Contracts.csproj" />
+  </ItemGroup>
+</Project>

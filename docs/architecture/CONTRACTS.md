@@ -6,6 +6,8 @@ P00-04 · Die unten aufgeführten Verträge sind Entwürfe. Ab P01-01 verwendet 
 
 Provider veröffentlichen schmale Commands und Queries in `Contracts` mit namentlicher Version, stabilen IDs und transportneutralen DTOs. Der Empfänger verwendet seinen verifizierten Mandantenkontext und prüft Objekt-/Feldrechte und Gesellschaft. Aufrufe liefern einen eindeutig typisierten Erfolg oder Fehler; keine EF-Entities, `IQueryable`, Lazy-Loading-Objekte, Verbindung, Transaktion oder Storage-Schlüssel über die Modulgrenze geben. REST wird später in OpenAPI angegeben, nicht aus Tabellen und nicht durch unverarbeitete Innenmodelle generiert.
 
+Die erste produktübergreifende [CRM-Referenzabfrage](../api/PROPERTIES-V1.md#gemeinsamer-stammdatenbezug) verbindet Vertrieb und Kundendienst unabhängig über `IPropertyReferenceReader` mit Kunden und Immobilien. Die Assembly-Prüfung begrenzt beide Konsumenten auf `CraftOS.CRM.Contracts`.
+
 | Entwurf (nicht implementiert) | Consumer → Provider | Schlüssel und lesbares Ergebnis | Invariante |
 | --- | --- | --- | --- |
 | `Sales.GetAcceptedRevision.v1` | Projects → Sales | `quotationId` plus exakte `revisionId`; unveränderliche fachliche Angebotsgrundlage inkl. Währung, Preis-/Mengen-/Steuer-Snapshots und Annahmenevidenz im erlaubten Umfang | Nur angenommene, zum Event und Scope passende Revision; keine Auflösung auf „neueste Revision“. |

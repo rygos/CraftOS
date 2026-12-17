@@ -118,6 +118,11 @@ BEGIN
             RAISE EXCEPTION 'Existing CRM grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('crm.property_grants_ok()') IS NOT NULL THEN
+        IF crm.property_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing CRM property grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('crm.address_grants_ok()') IS NOT NULL THEN
         IF crm.address_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing CRM address grants differ from the module contract';

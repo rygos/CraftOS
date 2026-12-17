@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
+import { PropertyPanel, type PropertyPage } from './PropertyPanel';
+import type { ProtectedApi } from './SignInPanel';
 import { AddressBook, type AddressBookView } from './AddressBook';
 import { ContactEditor, ContactSummary, CustomerEditor } from './CustomerEditor';
 import { customerKinds, type Contact, type CrmControls, type CustomerDetail, type CustomerPage } from './customers';
@@ -8,7 +10,8 @@ import './customers.css';
 type Filter = { term: string; kind: string; archived: boolean };
 const emptyFilter: Filter = { term: '', kind: '', archived: false };
 
-export function CustomersPanel({ api, busy, run, first, clear }: CrmControls & {
+export function CustomersPanel({ api, busy, run, first, clear, preview }: CrmControls & {
+  readonly preview: ProtectedApi;
   readonly first: CustomerPage;
   readonly clear: () => void;
 }) {
@@ -16,6 +19,7 @@ export function CustomersPanel({ api, busy, run, first, clear }: CrmControls & {
   const [filter, setFilter] = useState(emptyFilter);
   const [detail, setDetail] = useState<CustomerDetail>();
   const [book, setBook] = useState<AddressBookView>();
+  const [properties, setProperties] = useState<PropertyPage>();
   const [contact, setContact] = useState<Contact>();
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -25,11 +29,12 @@ export function CustomersPanel({ api, busy, run, first, clear }: CrmControls & {
   useEffect(() => {
     const title = heading.current?.querySelector('h2');
     if (title) { title.tabIndex = -1; title.focus(); }
-  }, [current?.id, editing, contact?.id, book?.customerId]);
+  }, [current?.id, editing, contact?.id, book?.customerId, properties]);
 
   function select(next?: CustomerDetail) {
     setDetail(next);
     setBook(undefined);
+    setProperties(undefined);
     setEditing(false);
     setContact(undefined);
     setConfirm(false);
@@ -67,7 +72,9 @@ export function CustomersPanel({ api, busy, run, first, clear }: CrmControls & {
   const controls = { api, busy, run, cancel: () => { clear(); select(detail); }, saved: select };
 
   return <div ref={heading} className="crm-stack">
-    {book && current ? <AddressBook {...controls} customer={current} view={book} clear={clear}
+    {properties && current ? <PropertyPanel {...controls} preview={preview} first={properties} clear={clear}
+      customer={current} leave={() => open(current.id)} /> :
+      book && current ? <AddressBook {...controls} customer={current} view={book} clear={clear}
       update={setBook} leave={() => open(current.id)} /> :
       editing ? <CustomerEditor {...controls} detail={detail} rights={detail?.rights ?? page.rights} /> :
       contact && detail ? <ContactEditor {...controls} person={contact} detail={detail} /> :
@@ -82,6 +89,12 @@ export function CustomersPanel({ api, busy, run, first, clear }: CrmControls & {
             <div><dt>Kundenart</dt><dd>{customerKinds[current.kind]}</dd></div>
             <div><dt>Bestand</dt><dd>{current.archived ? 'Archiviert' : 'Aktiv'}</dd></div>
           </dl>
+          {detail.rights.properties.read && !confirm && <div>
+            <button className="craft-action" disabled={busy} onClick={() => void run(async () =>
+              setProperties(await api<PropertyPage>('/customers/' + current.id + '/properties')), 'Objektliste geladen.')}>
+              Immobilien
+            </button>
+          </div>}
           {detail.rights.readAddresses && !confirm && <div>
             <button className="craft-action" disabled={busy} onClick={() => void run(async () =>
               setBook(await api<AddressBookView>('/customers/' + current.id + '/addresses')), 'Adressen und Rollen geladen.')}>

@@ -171,10 +171,6 @@ namespace CraftOS.CRM.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
 
-                    b.Property<Guid>("CustomerId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("customer_id");
-
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
@@ -190,6 +186,10 @@ namespace CraftOS.CRM.Migrations
                         .HasMaxLength(2)
                         .HasColumnType("character varying(2)")
                         .HasColumnName("country");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
 
                     b.Property<string>("Kind")
                         .IsRequired()
@@ -296,6 +296,114 @@ namespace CraftOS.CRM.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.CRM.Estate", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Archived")
+                        .HasColumnType("boolean")
+                        .HasColumnName("archived");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("number");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_property");
+
+                    b.HasIndex("TenantId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("uq_property_number");
+
+                    b.HasIndex("TenantId", "CustomerId", "Archived", "Id")
+                        .HasDatabaseName("ix_property_customer");
+
+                    b.ToTable("property", "crm", t =>
+                        {
+                            t.HasCheckConstraint("ck_property_fields", "length(btrim(name)) > 0 AND revision >= 1");
+
+                            t.HasCheckConstraint("ck_property_number", "number ~ '^[A-Z0-9][A-Z0-9_.-]{0,31}$'");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.CRM.PropertyAssignment", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<Guid>("PropertyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("property_id");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("role");
+
+                    b.Property<DateOnly>("Since")
+                        .HasColumnType("date")
+                        .HasColumnName("since");
+
+                    b.Property<DateOnly?>("Until")
+                        .HasColumnType("date")
+                        .HasColumnName("until");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_property_assignment");
+
+                    b.HasIndex("TenantId", "CustomerId")
+                        .HasDatabaseName("ix_assignment_customer");
+
+                    b.HasIndex("TenantId", "PropertyId", "Role")
+                        .IsUnique()
+                        .HasDatabaseName("uq_assignment_current")
+                        .HasFilter("until IS NULL");
+
+                    b.HasIndex("TenantId", "PropertyId", "Role", "Since")
+                        .IsUnique()
+                        .HasDatabaseName("uq_assignment_start");
+
+                    b.ToTable("property_assignment", "crm", t =>
+                        {
+                            t.HasCheckConstraint("ck_assignment_range", "until IS NULL OR since < until");
+
+                            t.HasCheckConstraint("ck_assignment_role", "role IN ('owner','tenant','manager')");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.CRM.SelectedAddress", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -322,6 +430,65 @@ namespace CraftOS.CRM.Migrations
                         .HasDatabaseName("ix_selected_address_match");
 
                     b.ToTable("selected_address", "crm");
+                });
+
+            modelBuilder.Entity("CraftOS.CRM.StructureNode", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("name_key");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_id");
+
+                    b.Property<Guid>("PropertyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("property_id");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_structure_node");
+
+                    b.HasAlternateKey("TenantId", "PropertyId", "Id")
+                        .HasName("uq_structure_node_scope");
+
+                    b.HasIndex("TenantId", "PropertyId", "NameKey")
+                        .IsUnique()
+                        .HasDatabaseName("uq_node_root")
+                        .HasFilter("parent_id IS NULL");
+
+                    b.HasIndex("TenantId", "PropertyId", "ParentId", "NameKey")
+                        .IsUnique()
+                        .HasDatabaseName("uq_node_sibling");
+
+                    b.ToTable("structure_node", "crm", t =>
+                        {
+                            t.HasCheckConstraint("ck_node_name", "length(btrim(name)) > 0 AND length(btrim(name_key)) > 0");
+
+                            t.HasCheckConstraint("ck_node_parent", "(kind = 'building' AND parent_id IS NULL) OR (kind IN ('floor','room') AND parent_id IS NOT NULL AND parent_id <> id)");
+                        });
                 });
 
             modelBuilder.Entity("CraftOS.CRM.ContactLink", b =>
@@ -368,6 +535,33 @@ namespace CraftOS.CRM.Migrations
                         .HasConstraintName("fk_party_target");
                 });
 
+            modelBuilder.Entity("CraftOS.CRM.Estate", b =>
+                {
+                    b.HasOne("CraftOS.CRM.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_property_customer");
+                });
+
+            modelBuilder.Entity("CraftOS.CRM.PropertyAssignment", b =>
+                {
+                    b.HasOne("CraftOS.CRM.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_assignment_customer");
+
+                    b.HasOne("CraftOS.CRM.Estate", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PropertyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_assignment_property");
+                });
+
             modelBuilder.Entity("CraftOS.CRM.SelectedAddress", b =>
                 {
                     b.HasOne("CraftOS.CRM.CustomerAddress", null)
@@ -377,6 +571,23 @@ namespace CraftOS.CRM.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_selected_address");
+                });
+
+            modelBuilder.Entity("CraftOS.CRM.StructureNode", b =>
+                {
+                    b.HasOne("CraftOS.CRM.Estate", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PropertyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_node_property");
+
+                    b.HasOne("CraftOS.CRM.StructureNode", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PropertyId", "ParentId")
+                        .HasPrincipalKey("TenantId", "PropertyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_node_parent");
                 });
 #pragma warning restore 612, 618
         }
