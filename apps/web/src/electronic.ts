@@ -30,7 +30,7 @@ export type ReceivedParty = { name: string; address: Address; email: string; vat
 export type ReceivedInvoice = {
   number: string; type: '380' | '326'; issuedOn: string; dueOn: string; serviceDate: string; planned: boolean;
   note: string | null; seller: ReceivedParty; contact: string; phone: string; buyer: ReceivedParty;
-  buyerReference: string; orderReference: string | null; salesOrder: string | null; iban: string; paymentReference: string;
+  buyerReference: string; orderReference: string | null; salesOrder: string | null; iban: string; paymentReference: string; paymentTerms?: string;
   previous: { number: string; issuedOn: string }[];
   lines: { id: string; name: string; quantity: string; unit: string; basis: string; price: string;
     net: string; rate: string; category: string }[];

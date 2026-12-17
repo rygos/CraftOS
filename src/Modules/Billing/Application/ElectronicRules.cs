@@ -94,13 +94,17 @@ public static partial class ElectronicRules
             Next(scalar + name) ? Field(name, limit) : null;
 
         internal string Field(string name, int limit = 200, string? attribute = null, string? expected = null,
-            XNamespace? ns = null)
+            XNamespace? ns = null, bool paymentTerms = false)
         {
             var item = Take((ns ?? scalar) + name);
             Require(!item.HasElements && item.Attributes().Where(a => !a.IsNamespaceDeclaration)
                 .All(a => attribute != null && a.Name == attribute && a.Value == expected), "structure");
             if (attribute != null) Require(item.Attribute(attribute)?.Value == expected);
-            var text = Text(item.Value, limit);
+            // The DE-R-018 discount line ends in LF. Other fields still reject control characters.
+            var value = item.Value;
+            if (paymentTerms && value.StartsWith("#SKONTO#", StringComparison.Ordinal) && value.EndsWith('\n'))
+                value = value[..^1];
+            var text = Text(value, limit);
             Require(!text.Any(c => c is >= '\u202a' and <= '\u202e' or >= '\u2066' and <= '\u2069'), "structure");
             return text;
         }

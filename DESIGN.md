@@ -157,3 +157,7 @@ Ausgang, Eingang und Einkauf teilen die Gesellschaftsauswahl und zeigen nur erla
 ### Belegkette
 
 [Storno und Korrektur](docs/user/STORNO.md) zeigen die nummerierten Belege in zeitlicher Reihenfolge. Die aktuelle Forderung hat eine Textmarkierung und einen farbigen Rahmen. In einer Spalte bleibt der Gesamtsaldo über den Einzelbelegen. Pro Beleg stehen Bezeichnung und Betrag in getrennten Spalten. Nach der Ausstellung liegt der Fokus auf der Kette. Für einen Entwurf bleiben Vermerk, Prüfung und Bestätigung im Bearbeitungsbereich.
+
+### Zahlungsstand
+
+[Zahlungen und Mahnwesen](docs/user/ZAHLUNGEN.md) zeigen die vier Beträge auf schmalen Geräten in zwei Spalten. Die nächste Teilzahlung steht mit Termin und Textstatus über den einzelnen Raten. Überfällige Beträge verwenden die Warnfarbe. Zahlungsweg und Mahnstufen stehen auf breiten Geräten nebeneinander, mobil nacheinander. Beim QR-Code bleiben Empfänger, IBAN, Betrag und Verwendungszweck auch als Text lesbar. Die helle Ruhezone bleibt im Dunkelmodus bestehen.

@@ -20,7 +20,8 @@ public sealed record ReceivedInvoice(string Number, string Type, DateOnly Issued
     DateOnly ServiceDate, bool Planned, string? Note, ReceivedParty Seller, string Contact, string Phone,
     ReceivedParty Buyer, string BuyerReference, string? OrderReference, string? SalesOrder, string Iban,
     string PaymentReference, PriorReference[] Previous, ReceivedLine[] Lines, TaxGroup[] Groups,
-    string Net, string Tax, string Gross, string Prepaid, string Payable);
+    string Net, string Tax, string Gross, string Prepaid, string Payable,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] string? PaymentTerms = null);
 public sealed record InvoiceInspection(string? Profile, string Status, string Reason, ReceivedInvoice? Invoice);
 public sealed record IncomingSummary(Guid Id, string Format, string Status, string Reason,
     string? Seller, string? Number, string? Payable, DateTime ReceivedAt, bool Transferred);

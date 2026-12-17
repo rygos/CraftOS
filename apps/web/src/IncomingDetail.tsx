@@ -62,6 +62,7 @@ function Extract({ bill }: { bill: ReceivedInvoice }) {
       <div className="org-unit">
         <strong>Bankverbindung separat prüfen</strong>
         <span>IBAN {bill.iban}</span><span>Verwendungszweck {bill.paymentReference}</span>
+        {bill.paymentTerms && <span>Zahlungsbedingungen aus der Datei · {bill.paymentTerms}</span>}
         <small>Der Import löst keine Zahlung aus.</small>
       </div>
     </details>

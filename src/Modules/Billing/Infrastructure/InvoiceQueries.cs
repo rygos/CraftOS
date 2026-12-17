@@ -21,6 +21,8 @@ public sealed partial class InvoiceLedger
             var ids = rows.Take(25).Select(r => r.FileId).ToArray();
             var issued = await Documents(tenant, company).Where(r => ids.Contains(r.FileId))
                 .Select(r => new { r.FileId, r.Sequence, r.Number }).ToArrayAsync(ct);
+            var accounts = await PaymentSummaries(tenant, company, rows.Take(25).Where(r => r.Status == "issued")
+                .Select(r => r.FileId).ToArray(), ct);
             var items = rows.Take(25).Select(row =>
             {
                 var terms = Content(row).Terms;
@@ -31,7 +33,7 @@ public sealed partial class InvoiceLedger
                     terms.Correction?.Kind ?? terms.Settlement?.Kind ?? "standard",
                     row.Status, terms.Order.Number, terms.Subject, terms.Route.Party.Name,
                     row.Status == "cancelled" ? "0.00" : terms.Totals.Gross,
-                    row.OccurredAt, next, bill.MaxBy(i => i.Sequence)?.Number);
+                    row.OccurredAt, next, bill.MaxBy(i => i.Sequence)?.Number, accounts.GetValueOrDefault(row.FileId));
             }).ToArray();
             var rules = await Rules(tenant, company).OrderByDescending(r => r.Effective)
                 .ThenByDescending(r => r.Revision).Select(r => r.Content).ToArrayAsync(ct);
@@ -86,8 +88,11 @@ public sealed partial class InvoiceLedger
             var next = latest.Status is "active" or "paused" ? Next(data.Terms, documents.Length) : null;
             var balance = data.Terms.Settlement == null ? null :
                 await Balance(tenant, company, documents.Reverse().Select(i => i.Document).ToArray(), ct);
+            var corrections = CorrectionRules.Account(documents);
+            var account = latest.Status == "issued" && corrections?.ActiveId is Guid invoice
+                ? (await Account(tenant, company, invoice, ct)).View : null;
             return new(id, latest.Revision, latest.Digest, latest.Status, data.Terms, data.PreparedBy, data.Approval,
-                next, history, documents, balance, CorrectionRules.Account(documents));
+                next, history, documents, balance, corrections, account);
         }, ct);
 
     public Task<InvoiceCopy> Download(Guid tenant, Guid company, Guid invoice, bool delivered, CancellationToken ct) =>

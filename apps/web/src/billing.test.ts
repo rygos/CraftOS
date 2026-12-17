@@ -1,3 +1,4 @@
+import { divideAmount, editPlan, previewPlan } from './payments';
 import { documentAmounts, previewCorrection } from './corrections';
 import { choiceFor, nextTotals, previewTax } from './invoiceTax';
 import { expect, test } from 'vitest';
@@ -9,7 +10,8 @@ const index: BillingIndex = {
   today: '2027-01-31', companies: [], timeZone: 'Europe/Berlin',
   rights: { configure: true, edit: true, approve: true, dispatch: true, issue: true, plans: true, process: true, verify: true, recordPayments: true,
     publishTaxRules: true, assessTax: true, createFormat: true, readIncoming: true, receiveIncoming: true,
-    downloadIncoming: true, transferIncoming: true, readPurchases: true, correct: true },
+    downloadIncoming: true, transferIncoming: true, readPurchases: true, correct: true,
+    managePayments: true, connectPayments: true, manageReminders: true, sendReminders: true, simulatePayments: true },
 };
 const evidence = { revision: 1, verifiedAt: '2027-01-10T12:15:00Z', verifiedBy: 'owner', evidence: 'Auftrag' };
 const address = { street: 'Kai 1', postalCode: '24103', city: 'Kiel', country: 'DE' };
@@ -161,4 +163,28 @@ test('adjusts selected line amounts without rewriting the order or dropping cent
   expect(availableActions({ actor: 'writer', index, data })).toEqual(['issue']);
   expect(availableActions({ actor: 'writer', index: { ...index, rights: { ...index.rights, correct: false } }, data }))
     .toEqual([]);
+});
+
+test('allocates a rounding remainder to the last payment without using floating-point amounts', () => {
+  const values = editPlan('119.60', 14);
+  expect(values.portions.map(p => p.amount)).toEqual(['39,86', '39,86', '39,88']);
+  expect(previewPlan({ ...values, mode: 'instalments' }, '119.60', 14).payNow).toBe('39.86');
+  expect(previewPlan({ ...values, mode: 'instalments' }, '119.61', 14).error).toBeTruthy();
+  expect(divideAmount('12000000000000001.03', 2).map(p => p.amount))
+    .toEqual(['6000000000000000,51', '6000000000000000,52']);
+  expect(divideAmount('20.00', 25)).toHaveLength(0);
+});
+
+test('previews valid cash discounts and rejects ambiguous rates and dates', () => {
+  const data = { ...editPlan('12.50', 3), mode: 'discount' as const, percent: '1' };
+  expect(previewPlan(data, '12.50', 3)).toEqual({
+    saving: '0.13', payNow: '12.37', plan: { mode: 'discount', discountBasisPoints: 100, discountDays: 3 },
+  });
+  for (const percent of ['1.111', '0', '-1', '100', '2e3', '0,01']) {
+    expect(previewPlan({ ...data, percent }, '12.50', 3).error).toBeTruthy();
+  }
+  expect(previewPlan({ ...data, duration: '4' }, '12.50', 3).error).toBeTruthy();
+  expect(previewPlan({ ...data, mode: 'instalments', portions: [
+    { days: '10', amount: '10' }, { days: '5', amount: '2,5' },
+  ] }, '12.50', 3).error).toBeTruthy();
 });

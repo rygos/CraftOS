@@ -878,6 +878,82 @@
         }
       ]
     },
+    "REQ-M04-L439": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Billing/Contracts/Payments.cs",
+        "src/Modules/Billing/Application/PaymentRules.cs",
+        "src/Modules/Billing/Infrastructure/InvoiceAccounts.cs",
+        "src/Host/Web/InvoicePrinter.cs",
+        "apps/web/src/PaymentPlanFields.tsx",
+        "apps/web/src/payments.ts",
+        "tests/integration/payment_smoke.py",
+        "tests/e2e/billing.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-14-ACCEPTANCE.md",
+          "result": "Vereinbarung und Zahlungseingang",
+          "limits": "Einzel- und Ersatzrechnungen in EUR, getrennte Verfahren für Abschläge. Keine Bankabstimmung, Steuerbuchung oder Rückzahlung."
+        }
+      ]
+    },
+    "REQ-M04-L440": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Billing/Application/PaymentHistory.cs",
+        "src/Modules/Billing/Infrastructure/InvoiceAccounts.cs",
+        "src/Modules/Billing/Infrastructure/InvoiceQueries.cs",
+        "apps/web/src/InvoicePaymentForms.tsx",
+        "apps/web/src/InvoiceAccount.tsx",
+        "tests/integration/payment_smoke.py",
+        "tests/e2e/billing.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-14-ACCEPTANCE.md",
+          "result": "Mahnstufen und Sperren",
+          "limits": "Manuell bestätigtes Testpostfach mit kalendertäglichen Fristen. Keine rechtliche Verzugsprüfung, keine Gebühren, kein externer Versand."
+        }
+      ]
+    },
+    "REQ-M04-L441": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Billing/Application/PaymentRules.cs",
+        "src/Host/Web/PaymentRenderer.cs",
+        "src/Modules/Billing/Infrastructure/InvoiceAccounts.cs",
+        "apps/web/src/InvoicePaymentForms.tsx",
+        "tests/unit/CraftOS.Host.Tests/InvoicePaymentTests.cs",
+        "tests/integration/payment_smoke.py",
+        "tests/e2e/billing.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-14-ACCEPTANCE.md",
+          "result": "Überweisungs-QR",
+          "limits": "EPC069-12, Version 002 mit deutscher IBAN, UTF-8 und EUR für den nächsten Zahlbetrag. Keine Freigabe durch eine Bank oder echte Zahlung."
+        }
+      ]
+    },
+    "REQ-M04-L442": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Billing/Application/TestPayments.cs",
+        "src/Modules/Billing/Infrastructure/InvoiceAccounts.cs",
+        "src/Api/BillingEndpoints.cs",
+        "apps/web/src/InvoicePaymentForms.tsx",
+        "tests/integration/payment_smoke.py",
+        "tests/e2e/billing.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-14-ACCEPTANCE.md",
+          "result": "Online- und Kassentest",
+          "limits": "Zwei lokale Testadapter mit signierten Rückmeldungen. Kein Echtgeld, kein Kassensystem, keine TSE, keine Kartendaten und keine Providerfreigabe."
+        }
+      ]
+    },
     "REQ-M04-L443": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [

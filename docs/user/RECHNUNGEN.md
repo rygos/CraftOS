@@ -75,3 +75,5 @@ Für eine Zahlung vor Ausführung, einen verrechneten Abschlag oder eine abgesch
 [Rechte und Schnittstelle](../api/BILLING-V1.md) · [Prüfprotokoll](../testing/P03-09-ACCEPTANCE.md) · [Aufträge](PROJEKTE.md)
 
 Für ausgestellte Einzelrechnungen bleibt das Original erhalten. [Storno und Preisberichtigung](STORNO.md) erzeugen eigene Belege mit den jeweiligen Referenzen.
+
+Für das Zahlungsziel einer Einzelrechnung stehen zusätzlich [Skonto und Ratenzahlung](ZAHLUNGEN.md) zur Verfügung. Nach der Ausstellung öffnet **Zahlungen und Mahnwesen** den aktuellen Rest, den Überweisungs-QR und den Verlauf der Testzahlungen und Erinnerungen.

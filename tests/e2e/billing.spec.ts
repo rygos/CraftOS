@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { expect, test, type Page } from '@playwright/test';
 import axeCore from 'axe-core';
 import { readFileSync } from 'node:fs';
@@ -158,6 +159,58 @@ test('issues a checked public invoice, compares both files and finds it on a pho
   await expect(page.getByText(/Keine Treffer/)).toBeVisible();
   await fill('Rechnung, Auftrag oder Empfänger', 'RG-102');
   await expect(button(page, 'Leitungen im Lesesaal')).toBeVisible();
+  await audit(page);
+});
+
+test('keeps reminder holds, new agreements and partial receipts in sync after migration', async ({ page }) => {
+  const click = (name: string) => button(page, name).click();
+  const fill = (name: string, value: string) => input(page, name).fill(value);
+  const select = (name: string, value: string) => page.getByRole('combobox', { name, exact: true }).selectOption(value);
+  await startBilling(page, 'Mahnfristen ' + Date.now());
+  await fill('E-Mail des Empfängers', 'buero@example.invalid');
+  await fill('Käuferreferenz', 'Haus 2');
+  await fill('Nachweis der Empfängerprüfung', 'Vorgaben im Auftrag');
+  await page.getByLabel(/Ich habe Empfänger, Rechnungsadresse/).check();
+  await click('Empfänger bestätigen');
+  await page.getByLabel(/Vertragsstand, Empfänger/).check();
+  await click('Entwurf speichern');
+  await click('Rechnung ausstellen');
+  await page.getByLabel(/Ich bestätige die verbindliche/).check();
+  await click('Rechnung ausstellen bestätigen');
+  await click('Zahlungen und Mahnwesen');
+  await select('Zahlungsweg', 'terms');
+  await select('Zahlungsvereinbarung', 'instalments');
+  const save = async (label: string, name: string) => {
+    const form = page.locator('form').filter({ has: button(page, name) });
+    await form.getByLabel('Interner Grund', { exact: true }).fill(label);
+    await form.getByRole('checkbox').check();
+    await click(name);
+    await expect(page.locator('.payment-history')).toContainText(label);
+  };
+  await save('Drei Raten vereinbart', 'Vereinbarung speichern');
+  await expect(page.locator('.payment-rates li')).toHaveCount(3);
+  const configure = async (title: string, label: string, name: string) => {
+    await page.getByText(title, { exact: true }).click();
+    await save(label, name);
+  };
+  await configure('Mahnfristen festlegen', 'Fristen abgestimmt', 'Mahnfristen speichern');
+  await configure('Mahnsperre setzen', 'Sachverhalt prüfen', 'Mahnversand sperren');
+  await configure('Testdatum vorsetzen', 'Erster Stichtag', 'Testdatum übernehmen');
+  await expect(button(page, 'Zahlungserinnerung zustellen')).toHaveCount(0);
+  await configure('Mahnsperre aufheben', 'Sachverhalt geklärt', 'Mahnversand freigeben');
+  await expect(button(page, 'Zahlungserinnerung zustellen')).toBeVisible();
+  await fill('Eingang in Euro', '20,00');
+  await fill('Bankreferenz', 'TEIL-174');
+  await page.getByLabel(/Ich habe den Zahlungseingang/).check();
+  await click('Zahlung erfassen');
+  await expect(page.locator('.payment-metrics')).toContainText('Offener Rest99,60 EUR');
+  await expect(page.locator('.payment-metrics')).toContainText('Überfällig19,86 EUR');
+  await page.getByLabel(/Betrag, Empfänger und Fälligkeit/).check();
+  await click('Zahlungserinnerung zustellen');
+  await page.getByText('Testpostfach und Zustellnachweis', { exact: true }).click();
+  await expect(page.locator('.payment-history')).toContainText('19,86 EUR überfällig');
+  await expect(page.locator('.payment-history')).toContainText('buero@example.invalid');
+  await expect(button(page, 'Zahlungserinnerung zustellen')).toHaveCount(0);
   await audit(page);
 });
 
@@ -389,4 +442,64 @@ test('reverses an issued invoice and checks the corrected balance after migratio
   await audit(page);
   await click('Alle Rechnungen');
   await expect(page.getByText('Korrekturrechnung', { exact: true })).toBeVisible();
+});
+
+test('tracks a discounted payment, independent confirmation and settled status after migration', async ({ page }) => {
+  const click = (name: string) => button(page, name).click();
+  const fill = (name: string, value: string) => input(page, name).fill(value);
+  const select = (name: string, value: string) => page.getByRole('combobox', { name, exact: true }).selectOption(value);
+  await startBilling(page, 'Zahlungen und Fristen ' + Date.now());
+  await fill('E-Mail des Empfängers', 'buero@example.invalid');
+  await fill('Käuferreferenz', 'Haus 2');
+  await fill('Nachweis der Empfängerprüfung', 'Vorgaben im Auftrag');
+  await page.getByLabel(/Ich habe Empfänger, Rechnungsadresse/).check();
+  await click('Empfänger bestätigen');
+  await select('Zahlungsvereinbarung', 'instalments');
+  await expect(input(page, 'Rate 3 in Euro')).toHaveValue('39,88');
+  await fill('Rate 3 in Euro', '40');
+  await expect(button(page, 'Entwurf speichern')).toBeDisabled();
+  await click('Gleichmäßig aufteilen');
+  await expect(button(page, 'Entwurf speichern')).toBeEnabled();
+  await select('Zahlungsvereinbarung', 'discount');
+  await expect(page.locator('.payment-preview')).toContainText('117,21 EUR');
+  await page.getByLabel(/Vertragsstand, Empfänger/).check();
+  await click('Entwurf speichern');
+  await click('Rechnung ausstellen');
+  await page.getByLabel(/Ich bestätige die verbindliche/).check();
+  await click('Rechnung ausstellen bestätigen');
+  await click('Zahlungen und Mahnwesen');
+  await expect(page.locator('#account-heading')).toBeFocused();
+  await expect(page.locator('.payment-target')).toContainText('117,21 EUR mit Skonto');
+  await select('Zahlungsweg', 'qr');
+  await click('QR-Code anzeigen');
+  await expect(page.getByRole('img', { name: /Überweisungs-QR/ })).toBeVisible();
+  await expect(page.locator('.payment-qr')).toContainText('DE79000000001234567890');
+  await expect(page.locator('.payment-qr')).toContainText('Wärmeinsel GmbH');
+  const source = await page.locator('.payment-qr img').getAttribute('src');
+  expect(source).toMatch(/^data:image\/png;base64,/);
+  const fields = execFileSync('zbarimg', ['--quiet', '--raw', '-'], {
+    input: Buffer.from(source!.split(',')[1], 'base64'), encoding: 'utf8', timeout: 10000,
+  }).trimEnd().split('\n');
+  expect(fields).toEqual(['BCD', '002', '1', 'SCT', '', 'Wärmeinsel GmbH', 'DE79000000001234567890', 'EUR117.21',
+    '', '', (await page.locator('#account-heading').innerText()).split(' · ')[1]]);
+  await audit(page);
+  await select('Zahlungsweg', 'online');
+  await page.getByLabel(/Ich habe Rechnung und Betrag/).check();
+  await click('Testzahlung anfragen');
+  await page.getByLabel(/Rückmeldung für diesen Testvorgang/).check();
+  await click('Testrückmeldung prüfen');
+  await expect(page.locator('.payment-history')).toContainText('Bestätigung steht aus');
+  await expect(page.locator('.payment-metrics')).toContainText('Offener Rest119,60 EUR');
+  await select('Antwort des Testanbieters', 'confirmed');
+  await page.getByLabel(/Rückmeldung für diesen Testvorgang/).check();
+  await click('Testrückmeldung prüfen');
+  await expect(page.locator('.payment-history')).toContainText('2,39 EUR Skonto');
+  await expect(page.locator('.payment-metrics')).toContainText('Offener Rest0,00 EUR');
+  await expect(button(page, 'Zahlung erfassen')).toHaveCount(0);
+  await click('Zum Beleg');
+  await expect(page.getByText('Storno vorbereiten', { exact: true })).toHaveCount(0);
+  await click('Alle Rechnungen');
+  await select('Zahlungsstand', 'paid');
+  await expect(button(page, 'Leitungen im Lesesaal')).toBeVisible();
+  await audit(page);
 });
