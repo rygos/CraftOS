@@ -46,6 +46,8 @@ Die [Katalogpreise](../api/PRICING-V1.md) verbinden unveränderliche Versionen m
 
 Die [Dokumentablage](../api/DOCUMENTS-V1.md) trennt Metadaten, Versionen, Quarantäne, Freigabeindex und Wiedervorlagen. Ein Projekt im Modul Projects gehört zu Gesellschaft und Kunde. Die Mappen ergeben sich aus den jeweils sichtbaren Bezügen. Die [Objektschlüssel](../operations/DOCUMENT-STORAGE.md) sind an Mandant, Dokument und Version gebunden. Ein zusammengesetzter Fremdschlüssel bindet Vorgänger an Mandant und Dokument. [Erkennungstexte](../api/DOCUMENTS-V1.md#fassungen-und-ocr) sind getrennt und pro Versions-ID höchstens einmal gespeichert.
 
+[Briefvorlagen und Feldwerte](../api/TEMPLATES-V1.md) sind getrennte, fortlaufende Fassungen in `documents.form_edition` und `documents.form_field`. Der Schlüssel enthält Mandant, Gesellschaft, Vorlagen-ID bzw. Feldkürzel und Fassung. Der Belegkopf bleibt bei Tenancy. Der Host vermittelt über den Vertrag `IPublicationDirectory`.
+
 ## Ersteinrichtung in P01-12
 
 `tenancy.setup_draft` führt pro Mandant höchstens einen [Einrichtungsentwurf](../api/SETUP-V1.md). Die Mitgliedschaft ist Fremdschlüssel, Mandant und handelndes Konto sind beide für die Zeilensicht erforderlich. Die Versionsnummer schützt gegen konkurrierende Korrekturen. Die serverseitige Ablauf-ID reserviert die künftige Gesellschafts-ID. Nur der Abschluss setzt die Gesellschaftsreferenz. Er löscht die Kopien der Eingaben aus dem Entwurf. Eine manuelle Erstanlage verwirft offene Eingaben ebenfalls. Die Mandantensperre serialisiert beide Wege. Frühe Speicherschritte im Abschluss bleiben bis zur gemeinsamen Bestätigung der Datenbanktransaktion unsichtbar.

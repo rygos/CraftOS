@@ -24,6 +24,7 @@ TABLES = (
     'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
     'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
     'projects.project', 'documents.document_record', 'documents.file_version', 'documents.file_index', 'documents.review_notice', 'documents.recognized_text',
+    'documents.form_edition', 'documents.form_field',
     'assets.equipment', 'assets.spare_position', 'assets.component_change',
 )
 TRANSFER = 'tenant.cot'

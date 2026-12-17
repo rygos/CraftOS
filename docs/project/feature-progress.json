@@ -437,7 +437,7 @@
       ]
     },
     "REQ-M28-L1136": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Documents/Infrastructure/DocumentVersions.cs",
         "src/Modules/Documents/Infrastructure/DocumentModel.cs",
@@ -453,7 +453,7 @@
       ]
     },
     "REQ-M28-L1138": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Documents/Infrastructure/DocumentVersions.cs",
         "src/Host/Web/LocalDocumentProcessor.cs",
@@ -466,6 +466,53 @@
           "path": "docs/testing/P02-09-ACCEPTANCE.md",
           "result": "Texterkennung",
           "limits": "Isolierte lokale Erkennung deutscher und englischer Druckschrift in PNG- und PDF-Dateien."
+        }
+      ]
+    },
+    "REQ-M28-L1140": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Documents/Infrastructure/FormService.cs",
+        "src/Modules/Documents/Infrastructure/TemplateModel.cs",
+        "apps/web/src/TemplatePanel.tsx",
+        "src/Api/TemplateEndpoints.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-10-ACCEPTANCE.md",
+          "result": "Vorlagen",
+          "limits": "Versionierte Briefvorlagen mit Pflichtangaben und getrennten Gesellschaften."
+        }
+      ]
+    },
+    "REQ-M28-L1141": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Tenancy/Infrastructure/Publication.cs",
+        "src/Host/Web/FormSources.cs",
+        "src/Host/Web/LetterPrinter.cs",
+        "apps/web/src/TemplateEditor.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-10-ACCEPTANCE.md",
+          "result": "Briefkopf",
+          "limits": "Wortmarke, vier Akzentfarben und Briefkopf der ausgewählten Gesellschaft."
+        }
+      ]
+    },
+    "REQ-M28-L1142": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Host/Web/LetterPrinter.cs",
+        "src/Modules/Documents/Infrastructure/FormService.cs",
+        "src/Api/TemplateEndpoints.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-10-ACCEPTANCE.md",
+          "result": "PDF",
+          "limits": "Bis zu zwölf A4-Seiten mit lateinischer Schrift. Keine PDF/A- oder PDF/UA-Abnahme."
         }
       ]
     },
@@ -499,7 +546,7 @@
       ]
     },
     "REQ-M28-L1150": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Documents/Infrastructure/DocumentVersions.cs",
         "src/Modules/Documents/Infrastructure/DocumentUploads.cs",
@@ -1280,6 +1327,22 @@
           "path": "docs/testing/P01-11-ACCEPTANCE.md",
           "result": "Nummernvergabe",
           "limits": "Zeitgleiche Vergaben in zwei Gesellschaften. Kein Lastnachweis."
+        }
+      ]
+    },
+    "REQ-M36-L1382": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Automation/Domain/TemplateRules.cs",
+        "src/Host/Web/FormSources.cs",
+        "src/Modules/Documents/Infrastructure/FormService.cs",
+        "apps/web/src/TemplateEditor.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-10-ACCEPTANCE.md",
+          "result": "Unternehmensfelder",
+          "limits": "Freigaben pro Feld und Gesellschaft, nur benannte Platzhalter. Keine ausführbaren Ausdrücke."
         }
       ]
     }

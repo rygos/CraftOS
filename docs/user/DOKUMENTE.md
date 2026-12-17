@@ -1,6 +1,6 @@
 # Dokumente ablegen und wiederfinden
 
-[Mandantenverwaltung](MANDANTEN.md) · [Kunden](KUNDEN.md) · [API](../api/DOCUMENTS-V1.md) · [Betrieb und Quarantäne](../operations/DOCUMENT-STORAGE.md) · [Versionen, Texterkennung und Office](VERSIONEN.md)
+[Mandantenverwaltung](MANDANTEN.md) · [Kunden](KUNDEN.md) · [API](../api/DOCUMENTS-V1.md) · [Betrieb und Quarantäne](../operations/DOCUMENT-STORAGE.md) · [Versionen, Texterkennung und Office](VERSIONEN.md) · [Briefe mit Vorlagen](VORLAGEN.md)
 
 ## Die richtige Mappe wählen
 

@@ -223,6 +223,16 @@ BEGIN
             RAISE EXCEPTION 'Existing Catalog grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('documents.template_grants_ok()') IS NOT NULL THEN
+        IF documents.template_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing template grants differ from the module contract';
+        END IF;
+    END IF;
+    IF to_regprocedure('tenancy.publication_grants_ok()') IS NOT NULL THEN
+        IF tenancy.publication_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing letterhead policies differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('documents.versions_grants_ok()') IS NOT NULL THEN
         IF documents.versions_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing document version grants differ from the module contract';

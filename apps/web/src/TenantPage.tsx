@@ -15,6 +15,8 @@ import { PrivacyPanel } from './PrivacyPanel';
 import { CustomersPanel } from './CustomersPanel';
 import { CatalogPanel } from './CatalogPanel';
 import { DocumentPanel } from './DocumentPanel';
+import { TemplatePanel } from './TemplatePanel';
+import type { CompanyMatches } from './templates';
 import type { DocumentPage } from './documents';
 import type { Products } from './catalog';
 import { PortalPanel } from './FeedbackPanel';
@@ -61,6 +63,7 @@ export function TenantPage() {
   const [customers, setCustomers] = useState<CustomerPage>();
   const [catalog, setCatalog] = useState<Products>();
   const [documents, setDocuments] = useState<DocumentPage>();
+  const [templateCompanies, setTemplateCompanies] = useState<CompanyMatches>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -73,6 +76,7 @@ export function TenantPage() {
     setCustomers(undefined);
     setCatalog(undefined);
     setDocuments(undefined);
+    setTemplateCompanies(undefined);
     setWizard(undefined);
     setOrganization(undefined);
     setSetup(undefined);
@@ -152,6 +156,11 @@ export function TenantPage() {
         setError(reason === 403
           ? 'Identität oder Bestätigung ungültig. Prüfen Sie Ihr lokales Passwort und bei aktiver App einen neuen Code.'
           : 'Daten oder Umfang haben sich geändert. Fordern Sie eine neue Auskunft an.');
+        return;
+      } else if (templateCompanies && reason !== 403 && reason !== 404) {
+        setError(reason === 400 ? (invalid ?? 'Bitte die Angaben prüfen.') : reason === 409
+          ? 'Die Vorlage oder ihre Daten haben sich geändert. Laden Sie die aktuelle Fassung neu.'
+          : 'Die Ausgabe ist nicht verfügbar. Versuchen Sie es später erneut.');
         return;
       } else if (documents && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte prüfen Sie die Angaben und das Belegdatum.') : reason === 409
@@ -275,7 +284,7 @@ export function TenantPage() {
       refresh(tenant?.id);
     }} />;
 
-  if (account && tenant && (customers || catalog || documents)) return <>
+  if (account && tenant && (customers || catalog || documents || templateCompanies)) return <>
     <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
     <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><span>{tenant.name}</span>
       <button className="craft-link" disabled={busy} onClick={logout}>Abmelden</button></div></header>
@@ -283,8 +292,12 @@ export function TenantPage() {
       <div className="tenant-row">
         <button className="craft-link" disabled={busy} onClick={() => refresh(tenant.id)}>Zur Mandantenverwaltung</button>
       </div>
-      <header className="craft-intro"><h1>{documents ? 'Dokumentablage' : catalog ? 'Artikelstamm' : 'Kundenstamm'}</h1><p>{tenant.name}</p></header>
+      <header className="craft-intro"><h1>{templateCompanies ? 'Dokumentvorlagen' : documents ? 'Dokumentablage' : catalog ? 'Artikelstamm' : 'Kundenstamm'}</h1><p>{tenant.name}</p></header>
       <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
+      {templateCompanies && <TemplatePanel key={tenant.id} first={templateCompanies} run={perform} busy={busy}
+        pdf={async (path, data) => (await requestData('/tenants/' + tenant.id + path, 'POST', data)).blob()}
+        clear={() => { setError(''); setNotice(''); }}
+        api={(path, method, data) => api('/' + tenant.id + path, method, data)} />}
       {documents && <DocumentPanel key={tenant.id} first={documents} run={perform} busy={busy}
         members={tenant.members.filter(id => id !== account.userId)}
         file={async path => (await requestData('/tenants/' + tenant.id + path, 'GET')).blob()}
@@ -456,6 +469,9 @@ export function TenantPage() {
           <button className="craft-action" disabled={busy} onClick={() => void perform(async () => {
             setDocuments(await api<DocumentPage>('/' + tenant.id + '/documents'));
           }, 'Dokumente geladen.')}>Dokumentablage</button>
+          <button className="craft-action" disabled={busy} onClick={() => void perform(async () => {
+            setTemplateCompanies(await api<CompanyMatches>('/' + tenant.id + '/organization/search', 'POST', { query: '' }));
+          }, 'Gesellschaften geladen.')}>Dokumentvorlagen</button>
           {tenant.canManage && <button className="craft-action primary" disabled={busy} onClick={openWizard}>Einrichtungsassistent</button>}
           {session && <button className="craft-action" disabled={busy} onClick={() => {
             setNotice('');
