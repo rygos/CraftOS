@@ -130,6 +130,8 @@ public sealed partial class DocumentService
             if (state == "ready")
             {
                 db.Add(new FileIndex(tenantId, file.Id, item.Record.Title.ToUpperInvariant(), now));
+                if (file.Format == "txt")
+                    db.AddRange(SearchSegment.Split(tenantId, file.Id, file.Digest, pending.bytes));
                 await db.SaveChangesAsync(ct);
             }
             return true;

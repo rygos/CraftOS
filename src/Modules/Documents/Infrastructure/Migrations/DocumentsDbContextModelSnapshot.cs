@@ -493,6 +493,44 @@ namespace CraftOS.Documents.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Documents.SearchSegment", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("VersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("version_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<string>("Digest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("digest");
+
+                    b.HasKey("TenantId", "VersionId", "Position")
+                        .HasName("pk_search_segment");
+
+                    b.ToTable("search_segment", "documents", t =>
+                        {
+                            t.HasCheckConstraint("ck_search_segment_digest", "length(digest) = 64");
+
+                            t.HasCheckConstraint("ck_search_segment_position", "position BETWEEN 0 AND 255");
+
+                            t.HasCheckConstraint("ck_search_segment_size", "octet_length(content) BETWEEN 1 AND 131072");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Documents.StoredVersion", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -637,6 +675,16 @@ namespace CraftOS.Documents.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_notice_document");
+                });
+
+            modelBuilder.Entity("CraftOS.Documents.SearchSegment", b =>
+                {
+                    b.HasOne("CraftOS.Documents.StoredVersion", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "VersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_search_segment_version");
                 });
 
             modelBuilder.Entity("CraftOS.Documents.StoredVersion", b =>

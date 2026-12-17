@@ -6,12 +6,12 @@ import { DocumentFolders } from './DocumentFolders';
 import { DocumentUpload, DocumentView } from './DocumentView';
 import './customers.css';
 
-export function DocumentPanel(props: CatalogControls & { first: DocumentPage; members: string[] }) {
+export function DocumentPanel(props: CatalogControls & { first: DocumentPage; selected?: DocumentEntry; members: string[] }) {
   const { api, busy, run, clear, members } = props;
   const [page, setPage] = useState(props.first);
   const [folder, setFolder] = useState<Folder>();
-  const [mode, setMode] = useState<'list' | 'choose' | 'upload' | 'inbox' | 'detail'>('list');
-  const [row, setRow] = useState<DocumentEntry>();
+  const [mode, setMode] = useState<'list' | 'choose' | 'upload' | 'inbox' | 'detail'>(props.selected ? 'detail' : 'list');
+  const [row, setRow] = useState(props.selected);
   const [messages, setMessages] = useState<Page<Reminder>>();
   const [filter, setFilter] = useState('');
   const [intake, setIntake] = useState(false);

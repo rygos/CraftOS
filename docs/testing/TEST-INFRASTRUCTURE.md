@@ -37,6 +37,8 @@ Für [P02-09](P02-09-ACCEPTANCE.md) startet der Hosttest zusätzlich den [Verarb
 
 Für [P02-10](P02-10-ACCEPTANCE.md) DejaVu Sans und Poppler installieren. Der Hosttest prüft reale PDF-Anhänge zweier Gesellschaften mit `pdfinfo`, `pdffonts` und `pdftotext`.
 
+Für [P02-11](P02-11-ACCEPTANCE.md) prüft der Hosttest die Berechtigungen und die Trefferzahlen nach dem Einlesen und Ersetzen von Text- und Scandokumenten. Der Browser öffnet Kunden und Dokumente in derselben Suche.
+
 Die serielle Browserreihe nach der Migration hat insgesamt vier Minuten Zeit. Die kurzen Läufe vor der Migration und mit Anbieterkonfiguration haben je eine Minute. Der aufrufende Prozess erlaubt zusätzlich 30 Sekunden zum Abschließen und Aufräumen. Das Zeitlimit eines einzelnen Tests bleibt unverändert. Kein automatischer Wiederholungsversuch. Die Browsertests nach der Migration verwenden einen eigenen Hostprozess mit demselben Artefakt, derselben Datenbank, derselben Anmeldebegrenzung und gemeinsamer Logprüfung. So hängt ihr Anmeldekontingent nicht davon ab, wie schnell die HTTP-Tests zuvor durchlaufen.
 
 [P01-10](P01-10-ACCEPTANCE.md) läuft in derselben Umgebung. Die [Protokollprüfungen](../../tests/integration/audit_smoke.py) verwenden zuvor erzeugte Anmeldeereignisse, legen eigene Mandanten an und erzwingen im Wegwerfschema eine fehlgeschlagene Rechteänderung. Der [Chromium-Fall](../../tests/e2e/audit.spec.ts) prüft Konto- und Mandantenwechsel, Seitenwechsel, leere Trefferliste und Bedienung bei 320 CSS-Pixeln.

@@ -1,6 +1,6 @@
 # Dokumentablage v1
 
-[Verträge](../../src/Modules/Documents/Contracts/Documents.cs) · [HTTP-Routen](../../src/Api/DocumentEndpoints.cs) · [Bedienung](../user/DOKUMENTE.md) · [Betrieb](../operations/DOCUMENT-STORAGE.md) · [Vorlagen und PDF-Ausgabe](TEMPLATES-V1.md)
+[Verträge](../../src/Modules/Documents/Contracts/Documents.cs) · [HTTP-Routen](../../src/Api/DocumentEndpoints.cs) · [Bedienung](../user/DOKUMENTE.md) · [Betrieb](../operations/DOCUMENT-STORAGE.md) · [Vorlagen und PDF-Ausgabe](TEMPLATES-V1.md) · [Volltextsuche](SEARCH-V1.md)
 
 Alle Pfade unter `/api/v1/tenants/{tenantId}` verlangen persönliche Anmeldung und aktive Mitgliedschaft. Listen liefern höchstens 25 sichtbare Einträge und `next` für die Fortsetzung mit `after`. Der Server prüft pro Datensatz die Mitgliedschaft, Dokumentrechte und alle verknüpften Quellen. Die ID einer ausgeblendeten Zeile wird auch nicht als Cursor ausgegeben.
 

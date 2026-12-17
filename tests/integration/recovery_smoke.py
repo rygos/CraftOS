@@ -108,7 +108,7 @@ def verify_recovery(source, app, sql, require, sites):
                                       'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
                                       'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
                                       'projects.project', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice', 'documents.recognized_text',
-                                      'documents.form_edition', 'documents.form_field',
+                                      'documents.form_edition', 'documents.form_field', 'documents.search_segment',
                                       'assets.equipment', 'assets.spare_position', 'assets.component_change')),
                 'Set contains object, necessary configuration, multiple tenants and populated CRM, catalog, media and asset tables')
         write_file(path, raw[:-1] + bytes([raw[-1] ^ 1]), replace=True)
@@ -204,6 +204,7 @@ def verify_recovery(source, app, sql, require, sites):
         require(len(ocr) >= 2 and all(r['tenant_id'] == office for r in ocr)
                 and any('HALLE' in r['content'] for r in ocr) and len(expected) >= 5 and len(expected) < len(library)
                 and exported == expected and not (second_stage / 'documents.quarantine.json').exists()
+                and not (second_stage / 'documents.search_segment.json').exists()
                 and all(v['state'] == 'ready' for v in json.loads((second_stage / 'documents.file_version.json').read_bytes())),
                 'The document tenant receives its exact ready versions without quarantine bytes')
         operation('stage', *args, '--tenant', tenant, success=False)

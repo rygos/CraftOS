@@ -12,14 +12,15 @@ import './customers.css';
 type Filter = { term: string; kind: string; archived: boolean };
 const emptyFilter: Filter = { term: '', kind: '', archived: false };
 
-export function CustomersPanel({ api, busy, run, first, clear, preview }: CrmControls & {
+export function CustomersPanel({ api, busy, run, first, selected, clear, preview }: CrmControls & {
   readonly preview: ProtectedApi;
   readonly first: CustomerPage;
+  readonly selected?: CustomerDetail;
   readonly clear: () => void;
 }) {
   const [page, setPage] = useState(first);
   const [filter, setFilter] = useState(emptyFilter);
-  const [detail, setDetail] = useState<CustomerDetail>();
+  const [detail, setDetail] = useState(selected);
   const [activity, setActivity] = useState<Workspace>();
   const [book, setBook] = useState<AddressBookView>();
   const [properties, setProperties] = useState<PropertyPage>();

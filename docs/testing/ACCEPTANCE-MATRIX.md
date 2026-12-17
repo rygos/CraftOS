@@ -59,6 +59,7 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P02-08](P02-08-ACCEPTANCE.md) | Zentrale Ablage, vier Mappenbezüge, Klassifizierung, Wiedervorlagen, isolierter Scanner und S3-Wiederherstellung. | Eigene Testsignatur. Aktuelle Signaturen und Betriebsfreigabe separat prüfen. |
 | [P02-09](P02-09-ACCEPTANCE.md) | Unveränderliche Versionen, getrennte OCR, Offline-Office-Übergabe, Konflikt und Wiederherstellung. | PNG, PDF und einfache ODT-Dateien. Keine Qualitätsgarantie für reale Belege oder externe Office-Anbieter. |
 | [P02-10](P02-10-ACCEPTANCE.md) | Gesellschaftsspezifische Briefvorlagen, Freigaben, Feldrechte, PDF-Ausgabe und Wiederherstellung. | A4-Briefe auf Linux mit DejaVu Sans. Kein PDF/A-, PDF/UA- oder Rechnungsnachweis. |
+| [P02-11](P02-11-ACCEPTANCE.md) | Suche über aktive Kunden, sichtbare Kontaktnamen und aktuelle Dokumente mit Rechteentzug, Versionswechsel und Navigation. | Ganze Wörter, TXT und OCR. Keine allgemeine Office-Inhaltssuche oder Leistungsabnahme. |
 
 ## Fortschreibung
 

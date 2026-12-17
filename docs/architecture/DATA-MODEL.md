@@ -46,6 +46,8 @@ Die [Katalogpreise](../api/PRICING-V1.md) verbinden unveränderliche Versionen m
 
 Die [Dokumentablage](../api/DOCUMENTS-V1.md) trennt Metadaten, Versionen, Quarantäne, Freigabeindex und Wiedervorlagen. Ein Projekt im Modul Projects gehört zu Gesellschaft und Kunde. Die Mappen ergeben sich aus den jeweils sichtbaren Bezügen. Die [Objektschlüssel](../operations/DOCUMENT-STORAGE.md) sind an Mandant, Dokument und Version gebunden. Ein zusammengesetzter Fremdschlüssel bindet Vorgänger an Mandant und Dokument. [Erkennungstexte](../api/DOCUMENTS-V1.md#fassungen-und-ocr) sind getrennt und pro Versions-ID höchstens einmal gespeichert.
 
+Die [Volltextsuche](../api/SEARCH-V1.md) führt nur abgeleitete TXT-Abschnitte in `documents.search_segment`. Der Schlüssel umfasst Mandant, Versions-ID und Position. Die GIN-Indizes auf Abschnitt und OCR-Text enthalten keine zusätzlichen CRM-Daten.
+
 [Briefvorlagen und Feldwerte](../api/TEMPLATES-V1.md) sind getrennte, fortlaufende Fassungen in `documents.form_edition` und `documents.form_field`. Der Schlüssel enthält Mandant, Gesellschaft, Vorlagen-ID bzw. Feldkürzel und Fassung. Der Belegkopf bleibt bei Tenancy. Der Host vermittelt über den Vertrag `IPublicationDirectory`.
 
 ## Ersteinrichtung in P01-12

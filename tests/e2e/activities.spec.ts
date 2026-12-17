@@ -263,3 +263,45 @@ test('reads text from each original and returns the first scan after migration',
   expect(readFileSync(await (await event).path())).toEqual(first.buffer);
   await audit(page);
 });
+
+test('finds and opens a customer and a document in the same search after migration', async ({ page }) => {
+  const click = (name: string) => button(page, name).click();
+  const fill = (name: string, value: string) => input(page, name).fill(value);
+  await connect(page);
+  await start(page, 'Baugruppe Hafen');
+  await click('Zur Mandantenverwaltung');
+  await click('Dokumentablage');
+  await click('Mappe auswählen');
+  await fill('Kundenname oder Nummer', 'K-10');
+  await click('Kunden suchen');
+  await click('K-10 · Baugruppe Hafen');
+  await click('Mappe öffnen');
+  await click('Dokument ablegen');
+  await fill('Dokumenttitel', 'Abnahme der Werkstatt');
+  await input(page, 'Datei auswählen').setInputFiles({ name: 'Bericht.txt', mimeType: 'text/plain',
+    buffer: Buffer.from('Die Beleuchtung am Hafen wurde fertiggestellt.') });
+  await click('Hochladen und prüfen');
+  await expect(page.getByText('Geprüft und abgelegt')).toBeVisible();
+  await click('Zur Mandantenverwaltung');
+  await click('Globale Suche');
+  await fill('Suchbegriff', 'Hafen');
+  await click('Suchen');
+  await expect(page.getByText('2 Treffer · Kunden 1 · Dokumente 1')).toBeVisible();
+  await expect(page.getByText(/Beleuchtung am .*Hafen.* wurde/)).toBeVisible();
+  await audit(page);
+  await click('Baugruppe Hafen');
+  await expect(page.locator('#customer-profile')).toHaveText('Baugruppe Hafen');
+  await click('Zurück zur Suche');
+  await click('Abnahme der Werkstatt');
+  await click('Textvorschau');
+  await expect(page.getByText('Die Beleuchtung am Hafen wurde fertiggestellt.')).toBeVisible();
+  await click('Zurück zur Suche');
+  await page.getByRole('combobox', { name: 'Bereich', exact: true }).selectOption('documents');
+  await expect(page.locator('#search-results')).toHaveCount(0);
+  await click('Suchen');
+  await expect(page.getByText('1 Treffer · Kunden 0 · Dokumente 1')).toBeVisible();
+  await fill('Suchbegriff', 'Unauffindbar');
+  await click('Suchen');
+  await expect(page.getByText('Keine passenden Einträge gefunden.')).toBeVisible();
+  await expect(button(page, 'Abnahme der Werkstatt')).toHaveCount(0);
+});

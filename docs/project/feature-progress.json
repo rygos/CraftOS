@@ -452,6 +452,22 @@
         }
       ]
     },
+    "REQ-M28-L1137": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Documents/Infrastructure/DocumentSearch.cs",
+        "src/Modules/Documents/Infrastructure/SearchSegment.cs",
+        "src/Modules/Documents/Infrastructure/DocumentUploads.cs",
+        "apps/web/src/SearchPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-11-ACCEPTANCE.md",
+          "result": "Volltext",
+          "limits": "Titel, Dateinamen, TXT-Abschnitte und vorhandene OCR der letzten Freigabe."
+        }
+      ]
+    },
     "REQ-M28-L1138": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
@@ -470,7 +486,7 @@
       ]
     },
     "REQ-M28-L1140": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Documents/Infrastructure/FormService.cs",
         "src/Modules/Documents/Infrastructure/TemplateModel.cs",
@@ -486,7 +502,7 @@
       ]
     },
     "REQ-M28-L1141": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Tenancy/Infrastructure/Publication.cs",
         "src/Host/Web/FormSources.cs",
@@ -502,7 +518,7 @@
       ]
     },
     "REQ-M28-L1142": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Host/Web/LetterPrinter.cs",
         "src/Modules/Documents/Infrastructure/FormService.cs",
@@ -1237,6 +1253,23 @@
         }
       ]
     },
+    "REQ-M35-L1362": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Host/Web/GlobalSearch.cs",
+        "src/Api/SearchEndpoints.cs",
+        "src/Modules/CRM/Infrastructure/DirectorySearch.cs",
+        "src/Modules/Documents/Infrastructure/DocumentSearch.cs",
+        "apps/web/src/SearchPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-11-ACCEPTANCE.md",
+          "result": "Globale Suche",
+          "limits": "CRM und Documents mit aktuellen Datensatz- und Feldrechten. Keine Suchvorschläge oder zwischengespeicherten Ergebnisse."
+        }
+      ]
+    },
     "REQ-M35-L1363": {
       "status": "IN_PROGRESS",
       "implementations": [
@@ -1331,7 +1364,7 @@
       ]
     },
     "REQ-M36-L1382": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Automation/Domain/TemplateRules.cs",
         "src/Host/Web/FormSources.cs",

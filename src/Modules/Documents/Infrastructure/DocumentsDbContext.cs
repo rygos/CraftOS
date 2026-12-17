@@ -20,6 +20,7 @@ public sealed class DocumentsDbContext(DbContextOptions<DocumentsDbContext> opti
         builder.HasDefaultSchema("documents");
         DocumentModel.Configure(builder);
         TemplateModel.Configure(builder);
+        SearchSegment.Configure(builder);
         builder.Entity<ArticleFile>(table =>
         {
             table.ToTable("article_file", t =>

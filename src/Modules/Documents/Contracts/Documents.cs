@@ -30,8 +30,12 @@ public sealed record ReminderEntry(Guid Id, Guid DocumentId, DateOnly DueOn);
 public sealed record ReminderPage(ReminderEntry[] Items, Guid? Next);
 public sealed record DocumentContent(string Name, string ContentType, byte[] Content);
 
+public sealed record DocumentMatch(Guid Id, string Title, Guid VersionId, long Version, string Source, string Excerpt);
+public sealed record DocumentMatches(int Total, DocumentMatch[] Items);
+
 public interface IDocuments
 {
+    Task<DocumentMatches> Search(Guid tenantId, string terms, int skip, int take, CancellationToken ct);
     Task<DocumentPage> List(Guid tenantId, Guid? customerId, Guid? propertyId, Guid? projectId,
         Guid? equipmentId, string? subject, bool intake, Guid? after, CancellationToken ct);
     Task<DocumentEntry> Upload(Guid tenantId, UploadDocument input, CancellationToken ct);

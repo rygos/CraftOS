@@ -30,8 +30,12 @@ public sealed record ContactInput(Guid? Id, string? Name, string? Email, string?
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CustomerInput(string? Number, string? Kind, string? Name, ContactInput[]? Contacts);
 
+public sealed record DirectoryMatch(Guid Id, string Number, string Name, string? Contact);
+public sealed record DirectoryMatches(int Total, DirectoryMatch[] Items);
+
 public interface ICustomers : ICustomerAddresses
 {
+    Task<DirectoryMatches> Directory(Guid tenantId, string terms, int skip, int take, CancellationToken ct);
     Task<CustomerPage> Search(Guid tenantId, string? term, string? kind, bool archived, Guid? after, CancellationToken ct);
     Task<CustomerDetail> Read(Guid tenantId, Guid id, CancellationToken ct);
     Task<CustomerDetail> Create(Guid tenantId, Guid requestId, CustomerInput input, CancellationToken ct);
