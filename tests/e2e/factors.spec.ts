@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,7 +21,7 @@ test('registers, uses and retires a verified discoverable passkey after migratio
     await page.goto('http://localhost:' + process.env.CRAFTOS_E2E_WEB_PORT + '/mandanten');
     await field(page, 'Lokaler Zugang').fill(readFileSync(join(directory, 'a'), 'utf8').trim());
     await button(page, 'Verbinden').click();
-    await button(page, 'Mein Profil').click();
+    await page.getByRole('button', { name: /^Mein Profil\b/ }).click();
     await button(page, 'Benutzerverwaltung').click();
     await button(page, 'Neuer Benutzer').click();
     await field(page, 'Benutzername').fill('web.passkey');
@@ -30,7 +31,7 @@ test('registers, uses and retires a verified discoverable passkey after migratio
     const code = await field(page, 'Einmalcode').inputValue();
     await button(page, 'Anzeige schließen').click();
     await expect(field(page, 'Einmalcode')).toHaveCount(0);
-    await button(page, 'Abmelden').click();
+    await navigate(page, 'Abmelden');
     await button(page, 'Konto aktivieren').click();
     await field(page, 'Aktivierungscode').fill(code);
     await field(page, 'Neues Passwort').fill(password);
@@ -41,13 +42,14 @@ test('registers, uses and retires a verified discoverable passkey after migratio
       { headers: { Origin: 'https://other.invalid' } });
     expect(foreign.status()).toBe(403);
     const owner = await page.getByTestId('account-id').textContent();
+    await navigate(page, 'Sicherheit');
     await button(page, 'Anmeldeverfahren verwalten').click();
     await button(page, 'Passkey hinzufügen').click();
     await field(page, 'Passkey-Name').fill('Diensttelefon');
     await field(page, 'Aktuelles Passwort').fill(password);
     await button(page, 'Passkey erstellen').click();
     await expect(button(page, 'Diensttelefon entfernen')).toBeVisible();
-    await button(page, 'Abmelden').click();
+    await navigate(page, 'Abmelden');
     await button(page, 'Passkey verwenden').click();
     await field(page, 'Gerätename').fill('Tablet');
     const assertion = page.waitForRequest(request => request.url().endsWith('/auth/passkeys/finish'));
@@ -66,13 +68,14 @@ test('registers, uses and retires a verified discoverable passkey after migratio
       return [replay.status, different.status, invalid.status];
     }, payload);
     expect(status).toEqual([401, 401, 401]);
+    await navigate(page, 'Sicherheit');
     await button(page, 'Anmeldeverfahren verwalten').click();
     await button(page, 'Diensttelefon entfernen').click();
     await field(page, 'Aktuelles Passwort').fill(password);
     await button(page, 'Passkey entfernen').click();
     await expect(button(page, 'Passkey hinzufügen')).toBeVisible();
     await expect(button(page, 'Diensttelefon entfernen')).toHaveCount(0);
-    await button(page, 'Abmelden').click();
+    await navigate(page, 'Abmelden');
     await button(page, 'Passkey verwenden').click();
     await field(page, 'Gerätename').fill('Tablet');
     await button(page, 'Mit Passkey anmelden').click();

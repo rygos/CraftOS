@@ -90,4 +90,11 @@ def verify_history(call, post, permit, base_grants, quote, payload, quotes, sout
     check = sql(f"SELECT revision,parent_revision FROM sales.quote_revision WHERE id='{quote['id']}' ORDER BY revision")
     require(check.stdout.splitlines() == ['1|', '2|1', '3|2', '4|3'],
             'Exactly four immutable rows survive the concurrent edit, rejected changes and replay')
+    report = call('a', quotes + '/overview?companyId=' + company + '&through=2026-05-25')
+    rows = call('a', quotes + '?companyId=' + company)['items']
+    require(report['total'] == len(rows) == sum(row['count'] for row in report['days'])
+            and report['active'] == len([q for q in rows if q['issued'] <= '2026-05-25' <= q['validUntil']])
+            and report['expiring'] == len([q for q in rows if '2026-05-25' <= q['validUntil'] <= '2026-05-31'])
+            and report['recent'][0]['id'] == quote['id'] and report['recent'][0]['revision'] == 4
+            and set(report['recent'][0]) == set(rows[0]), 'Only the latest quote revision contributes to counts, deadlines and dates')
     return history, body, request(baseRevision=4, validUntil='2026-06-30')

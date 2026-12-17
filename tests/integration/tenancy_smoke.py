@@ -53,6 +53,10 @@ def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
             'Two independent tenants may have the same name')
     require(call('a')['tenantIds'] == [a['id']] and call('b')['tenantIds'] == [b['id']],
             'Discovery returns only the account’s memberships')
+    require(call('a', '/choices') == {'items': [{'id': a['id'], 'name': a['name']}], 'next': None}
+            and not call('a', '/choices?after=' + a['id'])['items'], 'The chooser names only own memberships')
+    call('a', pb + '/workspace', expected=404)
+    require(all(call('a', pa + '/workspace').values()), 'All implemented workspaces are available to the tenant owner')
     require(call('a', pb, expected=404) == call('a', '/' + str(uuid4()), expected=404),
             'Unknown and foreign tenant produce the same refusal')
     call('a', pb, method='PUT', body={'name': 'Nicht erlaubt', 'revision': 1}, expected=404)
@@ -73,6 +77,10 @@ def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
     other = call('b', pa)
     require(not other['canManage'] and other['members'] == [] and other['name'] == 'Betrieb a',
             'A second membership allows switching but does not confer management rights')
+    require(not any(call('b', pa + '/workspace').values()) and len(call('b', '/choices')['items']) == 2,
+            'Membership alone exposes neither business shortcuts nor dashboard resources')
+    call('b', pa + '/crm/customers/summary', expected=403)
+    call('b', pa + '/crm/leads/upcoming?through=2026-03-01', expected=403)
     call('b', pa, method='PUT', body={'name': 'Nein', 'revision': 3}, expected=403)
     call('b', path + '?revision=3', method='DELETE', expected=403)
     call('a', pa + '/members/' + a['members'][0] + '?revision=3', method='DELETE', expected=409)
@@ -98,6 +106,9 @@ def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
     call('b', pa, expected=404)
     require(call('b')['tenantIds'] == [b['id']] and call('b', pb)['name'] == 'Betrieb b',
             'Membership withdrawal takes effect on the next request without signing in again')
+    require(call('b', '/choices')['items'] == [{'id': b['id'], 'name': 'Betrieb b'}],
+            'The chooser removes a withdrawn tenant on reload')
+    call('b', pa + '/workspace', expected=404)
     require(sql('SELECT count(*) FROM tenancy.audit').stdout.strip() == '6',
             'Only committed revisions produce audit records')
     events = [json.loads(row) for row in sql('SELECT envelope FROM tenancy.outbox').stdout.splitlines()]

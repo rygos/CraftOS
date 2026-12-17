@@ -161,10 +161,18 @@ def verify_activities(base, accounts, sql, require):
     call('a', target, method='PUT', body=advance, expected=409)
     require(next_lead['stage'] == 'qualified' and call('a', leads + '?dueBy=2026-02-10')['items'] == [next_lead]
             and not call('a', leads + '?dueBy=2026-02-09')['items'], 'The owner finds qualified prospects by due date')
+    upcoming = leads + '/upcoming?through=2026-02-10'
+    queue = call('a', upcoming)
+    require(queue['total'] == 1 and queue['items'][0]['title'] == lead['title']
+            and queue['items'][0]['customerId'] == lead['customerId']
+            and 'qualification' not in queue['items'][0] and not call('b', upcoming)['total'],
+            'The dashboard contains only the current membership’s follow-ups and no qualification text')
     call('a', target, method='PUT', body={'revision': 2, 'stage': 'proposal', 'followUp': '2026-02-20'})
     won = call('a', target, method='PUT', body={'revision': 3, 'stage': 'won'})
     require(won['qualification'] == advance['qualification'] and not call('a', leads + '?dueBy=2026-12-31')['items'],
             'Closed opportunities keep qualification and leave the follow-up queue')
+    require(not call('a', leads + '/upcoming?through=2026-12-31')['total'],
+            'Completed opportunities leave the personal dashboard')
 
     setup = crm + '/credit'
     run = customer + '/credit'

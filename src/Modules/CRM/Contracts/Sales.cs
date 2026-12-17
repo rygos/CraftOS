@@ -28,6 +28,8 @@ public sealed record MoveLead(long Revision, string? Stage, string? Qualificatio
 public sealed record LeadView(Guid Id, Guid CustomerId, string Title, string Stage, string? Qualification,
     DateOnly? FollowUp, long Revision);
 public sealed record LeadPage(LeadView[] Items, Guid? Next);
+public sealed record FollowUp(Guid Id, Guid CustomerId, string Customer, string Title, DateOnly Due);
+public sealed record FollowUps(int Total, FollowUp[] Items);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AddRating(Guid RequestId, int Score, string? Comment);
@@ -45,6 +47,7 @@ public interface ICustomerSales
     Task<RateView> CreateRate(Guid tenantId, Guid? customerId, Guid? groupId, NewRate input, CancellationToken ct);
     Task<TermsAt> Terms(Guid tenantId, Guid customerId, string code, string currency, DateOnly date, CancellationToken ct);
     Task<LeadView> Start(Guid tenantId, Guid customerId, OpenLead input, CancellationToken ct);
+    Task<FollowUps> Upcoming(Guid tenantId, DateOnly through, CancellationToken ct);
     Task<LeadPage> Leads(Guid tenantId, Guid? customerId, DateOnly? dueBy, Guid? after, CancellationToken ct);
     Task<LeadView> Move(Guid tenantId, Guid customerId, Guid id, MoveLead input, CancellationToken ct);
     Task<RatingView> Feedback(Guid tenantId, Guid customerId, AddRating input, CancellationToken ct);

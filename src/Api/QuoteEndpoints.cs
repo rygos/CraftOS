@@ -16,6 +16,8 @@ public static class QuoteEndpoints
     {
         var quotes = endpoints.MapGroup("/api/v1/tenants/{tenantId:guid}/sales/quotes")
             .WithMetadata(new AccountAccess()).WithTags("Sales");
+        quotes.MapGet("/overview", (Guid tenantId, Guid companyId, DateOnly through, IQuotes service, CancellationToken ct) =>
+            service.Overview(tenantId, companyId, through, ct));
         quotes.MapGet("", (Guid tenantId, Guid companyId, Guid? after, IQuotes service, CancellationToken ct) =>
             service.List(tenantId, companyId, after, ct));
         quotes.MapPost("", (Guid tenantId, NewQuote input, IQuotes service, CancellationToken ct) =>

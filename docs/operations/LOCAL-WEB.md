@@ -1,4 +1,4 @@
-# React-Grundanwendung lokal starten
+# Web-App lokal starten
 
 P00-08 · Node.js `24.24.0` und npm `11.21.3` aus der [Technologiebaseline](../project/TECHNOLOGY-BASELINE.md). Die Systeminstallation kann älter sein; dann das geprüfte Node-Archiv im `PATH` verwenden. Docker ist nicht nötig. Im Verzeichnis `apps/web`:
 
@@ -12,9 +12,11 @@ npm run dev
 
 Der Entwicklungsserver und `npm run preview` binden nur das Loopback. Leere `VITE_API_BASE` lässt den Browser die System-API über denselben Ursprung ansprechen. Vite leitet `/api` und `/health` an `http://127.0.0.1:5180` weiter, also an den [lokalen ASP.NET-Core-Host](LOCAL-BACKEND.md). `CRAFTOS_DEV_API_TARGET` darf nur einen HTTP-Loopback mit explizitem Port ersetzen. Der Wert wird nicht in den Build eingebettet; ein gesetztes `VITE_API_BASE` schon.
 
-Die Seite zeigt Produkt und API-Version ausschließlich, wenn die Antwort genau `CraftOS` und `v1` enthält. Weitere JSON-Felder, Fehlertexte und Weiterleitungsziele werden nicht angezeigt. Das ist ein Verbindungscheck, keine Anmeldung und keine Mandantenfreigabe. Vertrag: [System-API v1](../api/SYSTEM-V1.md).
+Die Statusseite unter `/` zeigt Produkt und API-Version ausschließlich, wenn die Antwort genau `CraftOS` und `v1` enthält. Weitere JSON-Felder, Fehlertexte und Weiterleitungsziele werden nicht angezeigt. Das ist ein Verbindungscheck, keine Anmeldung und keine Mandantenfreigabe. Vertrag: [System-API v1](../api/SYSTEM-V1.md).
 
-Die Statusansicht nutzt die eigenen HTML-Bausteine des [CraftOS-Designsystems](../architecture/DESIGN-SYSTEM.md). Die [P00-12-Designprüfungen](../testing/P00-12-ACCEPTANCE.md) laufen getrennt vom [P00-11-Browsertest](../testing/TEST-INFRASTRUCTURE.md) gegen den realen Host. Planungsbibliotheken sind in dieser Grundansicht nicht enthalten.
+„Zum Arbeitsbereich“ öffnet `/mandanten`. Dort führen Anmeldung oder Entwicklungskonto zur Auswahl des Betriebs und zum [Dashboard](../user/DASHBOARD.md). Alle Ansichten verwenden das [Designsystem](../architecture/DESIGN-SYSTEM.md). Die [Dashboard-Prüfungen](../testing/P00-12-DASHBOARD.md) ergänzen die [Browsertests gegen den realen Host](../testing/TEST-INFRASTRUCTURE.md).
+
+Für die lokale Komponenteninspektion lässt sich der Entwicklungsserver mit `VITE_CRAFTOS_REACT_TOOLS=1 npm run dev` starten. Dies lädt React Grab und React Scan nur im Entwicklungsmodus. Ausschließlich synthetische Daten verwenden. Für die statische Prüfung im Verzeichnis `apps/web` dient `npm exec --offline -- react-doctor . --offline --no-telemetry --yes`. Die Werkzeuge gehören nicht zum Produktbuild.
 
 ## Mandantenverwaltung
 
@@ -22,7 +24,7 @@ Zuerst die [lokalen Testkonten](LOCAL-BACKEND.md#lokale-testkonten) aktivieren. 
 
 Bei aktivem Mandanten führt „Unternehmensstruktur“ zu [Gesellschaften, Niederlassungen, Abteilungen und Teams](../user/ORGANISATION.md). Dazu die Migrationen bis einschließlich `OrganizationUnits` anwenden.
 
-Nach „Verbinden“ führt „Mein Profil“ zu den [Anzeigeoptionen und der Benutzerverwaltung](../user/BENUTZER.md). Dafür die Identity-Migration und das neue [Entwicklungsmanifest](LOCAL-BACKEND.md#lokale-testkonten) verwenden.
+Nach „Verbinden“ führt das Symbol mit Ihren Initialen oben rechts über „Mein Profil“ zu den [Anzeigeoptionen und der Benutzerverwaltung](../user/BENUTZER.md). Dafür die Identity-Migration und das neue [Entwicklungsmanifest](LOCAL-BACKEND.md#lokale-testkonten) verwenden.
 
 Im ausgewählten Mandanten kann das anlegende Konto den [Einrichtungsassistenten](../user/EINRICHTUNGSASSISTENT.md) aufrufen. Nach der ersten Gesellschaft führt die Unternehmensstruktur zu [Modulen, Briefköpfen und Nummernkreisen](../user/UNTERNEHMENSKONFIGURATION.md).
 

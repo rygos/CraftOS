@@ -22,9 +22,9 @@ type Props = {
   readonly profile: Profile;
   readonly setProfile: (value: Profile) => void;
   readonly api: UserApi;
-  readonly disconnect: () => void;
+  readonly lock: (busy: boolean) => void;
   readonly expired: () => void;
-  readonly close: () => void;
+  readonly disabled: boolean;
 };
 const pageSize = 25;
 const errors: Record<number, string> = {
@@ -34,13 +34,15 @@ const errors: Record<number, string> = {
   409: 'Das Konto ist bereits aktiviert, der Name ist belegt oder der Stand hat sich geändert. Prüfen Sie die Eingaben oder laden Sie die Daten neu.'
 };
 
-export function UserPanel({ profile, setProfile, api, disconnect, expired, close }: Props) {
+export function UserPanel({ profile, setProfile, api, lock, expired, disabled }: Props) {
   const { account, canManageUsers } = profile;
   const [directory, setDirectory] = useState<Directory>();
   const [filter, setFilter] = useState({ term: '', offset: 0 });
   const [editing, setEditing] = useState<User | 'new'>();
   const [invitation, setInvitation] = useState<{ code: string; user: string }>();
-  const [busy, setBusy] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [formKey, setFormKey] = useState(0);
+  const busy = working || disabled;
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -54,7 +56,8 @@ export function UserPanel({ profile, setProfile, api, disconnect, expired, close
     if (busy) return;
     setError('');
     setNotice('');
-    setBusy(true);
+    setWorking(true);
+    lock(true);
     try {
       await action();
       setNotice(message);
@@ -62,7 +65,7 @@ export function UserPanel({ profile, setProfile, api, disconnect, expired, close
       if (reason === 401) { expired(); return; }
       if (reason === 403) { setDirectory(undefined); setEditing(undefined); }
       setError((typeof reason === 'number' && errors[reason]) || 'Anfrage fehlgeschlagen. Prüfen Sie den gespeicherten Stand.');
-    } finally { setBusy(false); }
+    } finally { setWorking(false); lock(false); }
   }
 
   async function list(term: string, offset: number) {
@@ -85,6 +88,7 @@ export function UserPanel({ profile, setProfile, api, disconnect, expired, close
         density: inputs.get('density')
       });
       setProfile(current);
+      setFormKey(value => value + 1);
     }, 'Profil gespeichert.');
   }
 
@@ -105,31 +109,26 @@ export function UserPanel({ profile, setProfile, api, disconnect, expired, close
     }, editing === 'new' ? 'Benutzer angelegt.' : 'Benutzer gespeichert.');
   }
 
-  return <>
-    <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
-    <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span>
-      <button className="craft-link" disabled={busy} onClick={disconnect}>Abmelden</button></div></header>
-    <main className="craft-wrap craft-main tenancy users" id="inhalt" tabIndex={-1}>
-      <div className="tenant-row">
-        <button className="craft-link" disabled={busy} onClick={close}>Zur Mandantenverwaltung</button>
-        {directory && <button className="craft-link" disabled={busy} onClick={() => {
+  return <div className="workspace-stack users">
+      {directory && <div>
+        <button className="craft-link" disabled={busy} onClick={() => {
           edit(); setDirectory(undefined); setInvitation(undefined);
-        }}>Mein Profil</button>}
-      </div>
+        }}>Zurück zum Profil</button>
+      </div>}
       <header className="craft-intro">
         <h1>{directory ? 'Benutzerverwaltung' : 'Mein Profil'}</h1>
         <p>{directory ? 'Plattformkonten · Mandantenrechte vergeben Sie getrennt.' : account.handle}</p>
       </header>
-      <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
+      <div className="feedback" role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
       {invitation && <Panel titleId="activation-code" title={'Aktivierung für ' + invitation.user}>
         <p>15 Minuten gültig. Über einen vertraulichen Kanal an die richtige Person übergeben.</p>
         <SecretField title="Einmalcode" secret={invitation.code} close={() => setInvitation(undefined)} />
       </Panel>}
       {invitation ? null : !directory ? <Panel titleId="my-settings" title="Persönliche Einstellungen">
-        <form key={account.revision} onSubmit={saveProfile}>
+        <form key={formKey} onSubmit={saveProfile}>
           <fieldset className="org-fields" disabled={busy}>
             <label>Mein Anzeigename<input name="displayName" required maxLength={120} defaultValue={account.displayName} /></label>
-            <label>Farbschema<select name="theme" defaultValue={profile.theme}>
+            <label>Farbschema<select key={profile.theme} name="theme" defaultValue={profile.theme}>
               <option value="system">Systemeinstellung</option><option value="light">Hell</option><option value="dark">Dunkel</option>
             </select></label>
             <label>Abstände<select name="density" defaultValue={profile.density}>
@@ -139,6 +138,7 @@ export function UserPanel({ profile, setProfile, api, disconnect, expired, close
               <button className="craft-action primary">Profil speichern</button>
               <button className="craft-action" type="button" onClick={() => void run(async () => {
                 setProfile(await api<Profile>('/me'));
+                setFormKey(value => value + 1);
               }, 'Profil aktualisiert.')}>Aktualisieren</button>
             </div>
           </fieldset>
@@ -200,6 +200,5 @@ export function UserPanel({ profile, setProfile, api, disconnect, expired, close
             onClick={() => browse(filter.term, filter.offset + pageSize)}>Weiter</button>}
         </div>}
       </Panel>}
-    </main>
-  </>;
+    </div>;
 }

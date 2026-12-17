@@ -12,6 +12,10 @@ public sealed partial class CustomerService(CrmDbContext db, ICustomerAccess acc
 {
     private const int PageSize = 25;
 
+    public Task<CustomerCount[]> Counts(Guid tenantId, CancellationToken ct) =>
+        InScope(tenantId, _ => Customers(tenantId).Where(c => !c.Archived).GroupBy(c => c.Kind)
+            .OrderBy(g => g.Key).Select(g => new CustomerCount(g.Key, g.Count())).ToArrayAsync(ct), ct);
+
     public Task<CustomerPage> Search(Guid tenantId, string? term, string? kind, bool archived, Guid? after, CancellationToken ct) =>
         InScope<CustomerPage>(tenantId, async scope =>
         {

@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { expect, test } from '@playwright/test';
 import axeCore from 'axe-core';
 import { readFileSync } from 'node:fs';
@@ -12,7 +13,7 @@ test('configures a company and retains a numbered document after migration', asy
   await button('Verbinden').click();
   await page.getByLabel('Neuer Mandantenname').fill('Niederlassung Nord');
   await button('Mandant anlegen').click();
-  await button('Unternehmensstruktur').click();
+  await navigate(page, 'Unternehmensstruktur');
   await button('Neue Gesellschaft').click();
   await page.getByLabel('Firmenname').fill('Weser GmbH');
   await page.getByLabel('Rechtsform').fill('GmbH');
@@ -61,7 +62,7 @@ test('publishes a company field and prints a branded A4 letter after migration',
   await click('Verbinden');
   await fill('Neuer Mandantenname', 'Bürogebäude Nord');
   await click('Mandant anlegen');
-  await click('Unternehmensstruktur');
+  await navigate(page, 'Unternehmensstruktur');
   await click('Neue Gesellschaft');
   await fill('Firmenname', 'Lichtwerk GmbH');
   await fill('Rechtsform', 'GmbH');
@@ -73,8 +74,8 @@ test('publishes a company field and prints a branded A4 letter after migration',
   await click('Briefkopf hinzufügen');
   await expect(page.getByText('Briefkopf hinzugefügt.')).toBeVisible();
   await click('Zur Gesellschaft');
-  await click('Zur Mandantenverwaltung');
-  await click('Dokumentvorlagen');
+  await navigate(page, 'Mandanten');
+  await navigate(page, 'Dokumentvorlagen');
   await click('Lichtwerk GmbH');
   await click('Vorlagenfeld anlegen');
   await fill('Feldkürzel', 'TELEFON');

@@ -96,6 +96,7 @@ builder.Services.AddScoped<IDocumentTargets, DocumentTargets>();
 builder.Services.AddScoped<IDocuments, DocumentService>();
 builder.Services.AddScoped<IForms, FormService>();
 builder.Services.AddScoped<IGlobalSearch, GlobalSearch>();
+builder.Services.AddScoped<IWorkspaceNavigation, WorkspaceNavigation>();
 builder.Services.AddScoped<ICustomerTransfers, CustomerService>();
 builder.Services.AddScoped<ICatalogTransfers, CatalogService>();
 builder.Services.AddScoped<ITransfers, TransferService>();

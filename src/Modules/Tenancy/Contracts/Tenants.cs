@@ -1,6 +1,8 @@
 namespace CraftOS.Tenancy.Contracts.V1;
 
 public sealed record AccountTenants(Guid UserId, Guid[] TenantIds);
+public sealed record TenantChoice(Guid Id, string Name);
+public sealed record TenantChoices(TenantChoice[] Items, Guid? Next);
 public sealed record TenantView(Guid Id, string Name, long Revision, bool CanManage, Guid[] Members,
     bool CanRename, bool CanEditGroups);
 public sealed record TenantPermissions(bool Rename, bool EditGroups);
@@ -24,6 +26,7 @@ public interface ITenantActor
 public interface ITenants
 {
     Task<AccountTenants> List(CancellationToken ct);
+    Task<TenantChoices> Choices(Guid? after, CancellationToken ct);
     Task<TenantView> Create(Guid requestId, string? name, CancellationToken ct);
     Task<TenantView> Read(Guid id, CancellationToken ct);
     Task<Guid> MembershipId(Guid id, CancellationToken ct);

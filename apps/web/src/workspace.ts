@@ -1,0 +1,38 @@
+import type { CustomerKind } from './customers';
+import type { QuoteRow } from './quotes';
+import type { TemplateCompany } from './templates';
+
+export type Account = { userId: string; tenantIds: string[] };
+export type Tenant = {
+  id: string; name: string; revision: number; canManage: boolean; members: string[];
+  canRename: boolean; canEditGroups: boolean;
+};
+export type Access = {
+  customers: boolean; pipeline: boolean; catalog: boolean; documents: boolean;
+  templates: boolean; costs: boolean; quotes: boolean;
+};
+export type Choices = { items: { id: string; name: string }[]; next: string | null };
+export type Destination = 'dashboard' | 'customers' | 'quotes' | 'costs' | 'catalog' | 'documents'
+  | 'templates' | 'search' | 'transfer' | 'organization' | 'wizard' | 'tenants' | 'privacy'
+  | 'security' | 'portal' | 'profile';
+export type Jump =
+  | { area: 'quotes'; company: TemplateCompany; quote?: QuoteRow }
+  | { area: 'customers'; customerId?: string; kind?: CustomerKind };
+
+export const titles: Record<Destination, string> = {
+  dashboard: 'Übersicht', customers: 'Kundenstamm', costs: 'Kalkulation', quotes: 'Angebote',
+  catalog: 'Artikelstamm', documents: 'Dokumentablage', templates: 'Dokumentvorlagen',
+  search: 'Globale Suche', transfer: 'Datenaustausch', organization: 'Unternehmensstruktur',
+  wizard: 'Einrichtungsassistent', tenants: 'Mandantenverwaltung', privacy: 'Meine Daten',
+  profile: 'Mein Profil', security: 'Sicherheit', portal: 'Kundenportal',
+};
+
+export function initials(name: string) {
+  const words = name.trim().split(/\s+/);
+  return ((words[0]?.[0] ?? '') + (words.length > 1 ? words.at(-1)?.[0] ?? '' : '')).toLocaleUpperCase('de');
+}
+
+export function choiceName(list: Choices['items'], item: Choices['items'][number]) {
+  const duplicate = list.some(other => other.name === item.name && other.id !== item.id);
+  return duplicate ? item.name + ' · ' + item.id.slice(-8) : item.name;
+}

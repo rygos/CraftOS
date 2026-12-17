@@ -49,6 +49,8 @@ public static class ActivityEndpoints
         customer.MapGet("/terms", (Guid tenantId, Guid customerId, string code, string currency, DateOnly date,
             ICustomerSales sales, CancellationToken ct) => sales.Terms(tenantId, customerId, code, currency, date, ct));
 
+        crm.MapGet("/leads/upcoming", (Guid tenantId, DateOnly through, ICustomerSales sales, CancellationToken ct) =>
+            sales.Upcoming(tenantId, through, ct));
         crm.MapGet("/leads", (Guid tenantId, Guid? customerId, DateOnly? dueBy, Guid? after, ICustomerSales sales, CancellationToken ct) =>
             sales.Leads(tenantId, customerId, dueBy, after, ct));
         customer.MapPost("/leads", (Guid tenantId, Guid customerId, OpenLead input, ICustomerSales sales, CancellationToken ct) =>

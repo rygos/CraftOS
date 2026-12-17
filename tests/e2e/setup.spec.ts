@@ -1,3 +1,4 @@
+import { navigate } from './navigation';
 import { expect, test } from '@playwright/test';
 import axeCore from 'axe-core';
 import { readFileSync } from 'node:fs';
@@ -16,7 +17,7 @@ test('resumes setup after signing out and opens exactly one configured company a
   await page.getByLabel('Neuer Mandantenname').fill('Erster Betrieb');
   await button('Mandant anlegen').click();
   const id = await page.getByTestId('tenant-id').innerText();
-  await button('Einrichtungsassistent').click();
+  await navigate(page, 'Einrichtungsassistent');
   await page.getByLabel('Firmenname').fill('Weserlicht GmbH');
   await page.getByLabel('Rechtsform').fill('GmbH');
   await button('Gesellschaft vormerken').click();
@@ -24,11 +25,12 @@ test('resumes setup after signing out and opens exactly one configured company a
   await page.getByLabel('Sitz').fill('Bremen');
   await button('Gesellschaft vormerken').click();
   await expect(page.getByLabel('Name der Niederlassung')).toBeVisible();
-  await button('Abmelden').click();
+  await navigate(page, 'Abmelden');
   await page.reload();
   await signIn();
-  await page.getByLabel('Aktiver Mandant').selectOption({ label: id });
-  await button('Einrichtungsassistent').click();
+  await page.getByLabel('Aktiver Mandant').selectOption({ value: id });
+  await expect(page.getByLabel('Aktiver Mandant').locator('option:checked')).toHaveText('Erster Betrieb');
+  await navigate(page, 'Einrichtungsassistent');
   await expect(page.getByText('Weserlicht GmbH', { exact: true })).toBeVisible();
   await page.getByLabel('Name der Niederlassung').fill('Werkstatt');
   await page.getByLabel('Kürzel').fill('hb-01');

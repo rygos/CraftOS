@@ -18,6 +18,7 @@ class MainApp extends StatefulWidget {
 
 class _MainAppState extends State<MainApp> {
   SystemConnection? _status;
+  ThemeMode _mode = ThemeMode.light;
 
   @override
   void initState() {
@@ -52,8 +53,17 @@ class _MainAppState extends State<MainApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'CraftOS',
-      theme: CraftDesign.theme(),
-      home: SystemPanel(status: _status, onRetry: _retry),
+      debugShowCheckedModeBanner: false,
+      theme: CraftDesign.theme(Brightness.light),
+      darkTheme: CraftDesign.theme(Brightness.dark),
+      themeMode: _mode,
+      home: SystemPanel(
+        status: _status,
+        onRetry: _retry,
+        onModeChange: () => setState(() {
+          _mode = _mode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+        }),
+      ),
     );
   }
 

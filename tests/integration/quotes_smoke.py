@@ -206,9 +206,16 @@ def verify_quotes(base, accounts, sql, require):
 
     base_grants = ('crm.customers.read', 'crm.addresses.read', 'sales.quotes.read', 'documents.templates.read')
     permit(0, *base_grants)
+    overview = quotes + '/overview?through=2026-03-07&companyId=' + north
+    call('b', overview, expected=404)
+    call('a', quotes + '/overview?through=0001-01-01&companyId=' + north, expected=400)
+    require(not call('a', overview.replace(north, south))['total'], 'The quote chart never mixes companies')
     call('b', detail, expected=404)
     change(companies + '/' + north + '/members/' + peer + '/fields', {'legalForm': 'hidden', 'seat': 'read'}, 'PUT')
     visible = call('b', detail)
+    access = call('b', root + '/workspace')
+    require(access['quotes'] and access['customers'] and not access['catalog'] and not access['costs']
+            and call('b', overview) == call('a', overview), 'Dashboard reads follow delegated module and company rights')
     require(visible['variants'][0]['items'][1]['assembly'] is None and
             visible['variants'][0]['items'][0]['estimateId'] is None,
             'Quotation readers without catalogue or estimate access cannot see their internal references')

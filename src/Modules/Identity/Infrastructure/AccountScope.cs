@@ -91,7 +91,7 @@ public sealed class AccountRegistry(IdentityDbContext db) : IAccountRegistry
                 await db.Database.ExecuteSqlAsync($"""
                     WITH added AS (
                         INSERT INTO identity.account (id, handle, display_name, theme, density, enabled, revision)
-                        VALUES ({id}, {handle}, {name}, 'system', 'standard', true, 1)
+                        VALUES ({id}, {handle}, {name}, 'light', 'standard', true, 1)
                         ON CONFLICT (id) DO NOTHING RETURNING id
                     )
                     INSERT INTO identity.account_audit (user_id, revision, actor_id, action, occurred_at)

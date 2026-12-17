@@ -11,6 +11,14 @@ public sealed record CreateTenant(Guid RequestId, string? Name);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record RenameTenant(long Revision, string? Name);
 
+public sealed record WorkspaceAccess(bool Customers, bool Pipeline, bool Catalog, bool Documents,
+    bool Templates, bool Costs, bool Quotes);
+
+public interface IWorkspaceNavigation
+{
+    Task<WorkspaceAccess> Read(Guid tenantId, CancellationToken ct);
+}
+
 public static class TenantEndpoints
 {
     public static void MapTenantEndpoints(this IEndpointRouteBuilder endpoints)
@@ -18,6 +26,9 @@ public static class TenantEndpoints
         var group = endpoints.MapGroup("/api/v1/tenants").WithTags("Tenancy").WithMetadata(new AccountAccess());
         group.MapOrganization();
         group.MapGet("", (ITenants tenants, CancellationToken ct) => tenants.List(ct));
+        group.MapGet("/choices", (Guid? after, ITenants tenants, CancellationToken ct) => tenants.Choices(after, ct));
+        group.MapGet("/{id:guid}/workspace", (Guid id, IWorkspaceNavigation navigation, CancellationToken ct) =>
+            navigation.Read(id, ct));
         group.MapPost("", async (CreateTenant body, ITenants tenants, CancellationToken ct) =>
         {
             var tenant = await tenants.Create(body.RequestId, body.Name, ct);
