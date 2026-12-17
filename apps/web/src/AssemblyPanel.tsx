@@ -1,0 +1,142 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Panel } from './design';
+import { extended, values, type CatalogControls } from './catalog';
+import { decimal, display } from './prices';
+import { AssemblyEditor } from './AssemblyEditor';
+import { assemblyPath, kinds, materialName, partName, title, type Assembly, type AssemblyKind,
+  type AssemblyPage, type Details, type History, type Totals } from './assemblies';
+
+function Calculation({ result }: { result: Totals }) {
+  return <Panel titleId="assembly-totals" title={'Bedarf für ' + display(result.quantity) + ' ' + result.root.unit}>
+    <p>{title(result.root)}</p>
+    {result.materials.length > 0 && <>
+      <h3>Material in Basiseinheiten</h3>
+      <dl className="crm-facts">{result.materials.map(m => <div key={m.variant.id}>
+        <dt>{materialName(m.variant)}</dt><dd>{display(m.quantity)} {m.unit}</dd>
+      </div>)}</dl>
+    </>}
+    {result.services.length > 0 && <>
+      <h3>Montagezeiten</h3>
+      <dl className="crm-facts">{result.services.map(s => <div key={s.service.editionId}>
+        <dt>{title(s.service)}</dt><dd>{display(s.quantity)} {s.service.unit} · {display(s.minutes)} Min.</dd>
+      </div>)}</dl>
+    </>}
+    <strong>Gesamt · {display(result.totalMinutes)} Personenminuten</strong>
+  </Panel>;
+}
+
+export function AssemblyPanel(props: CatalogControls & { first: AssemblyPage; leave: () => void }) {
+  const { busy, run, api, clear, leave } = props;
+  const [page, setPage] = useState(props.first);
+  const [filter, setFilter] = useState('');
+  const [view, setView] = useState<Details>();
+  const [past, setPast] = useState(false);
+  const [history, setHistory] = useState<History>();
+  const [result, setResult] = useState<Totals>();
+  const [editor, setEditor] = useState<AssemblyKind>();
+  const heading = useRef<HTMLDivElement>(null);
+  const item = view?.item;
+
+  useEffect(() => {
+    const title = heading.current?.querySelector('h2');
+    if (title) { title.tabIndex = -1; title.focus(); }
+  }, [item?.editionId, editor]);
+
+  function select(next?: Details, historical = false) {
+    setView(next); setPast(historical); setEditor(undefined); setHistory(undefined); setResult(undefined);
+  }
+  function search(number: string, more = false) {
+    const query = new URLSearchParams();
+    if (number) query.set('number', number);
+    if (more && page.next) query.set('after', page.next);
+    void run(async () => {
+      const next = await api<AssemblyPage>(assemblyPath + '?' + query);
+      setPage(more ? { ...next, ...extended(page, next) } : next);
+      setFilter(number);
+      select();
+    }, 'Übersicht geladen.');
+  }
+  function show(row: Assembly, historical = false) {
+    const url = assemblyPath + '/' + row.id + (historical ? '?editionId=' + row.editionId : '');
+    void run(async () => select(await api<Details>(url), historical), 'Fassung geladen.');
+  }
+  function versions(row: Assembly, cursor?: number) {
+    const path = assemblyPath + '/' + row.id + '/versions' + (cursor ? '?beforeRevision=' + cursor : '');
+    void run(async () => {
+      const next = await api<History>(path);
+      setHistory(cursor && history ? { ...next, items: [...history.items, ...next.items] } : next);
+    }, 'Fassungen geladen.');
+  }
+  function calculate(event: FormEvent<HTMLFormElement>) {
+    const quantity = decimal(values(event)('quantity'));
+    if (!item) return;
+    setResult(undefined);
+    void run(async () => setResult(await api<Totals>(assemblyPath + '/' + item.id + '/resolve', 'POST',
+      { editionId: item.editionId, quantity })), 'Bedarf berechnet.', 'Prüfen Sie die Menge und die Genauigkeit der Positionen.');
+  }
+  function edit(kind: AssemblyKind) {
+    clear(); setEditor(kind);
+  }
+
+  return <div ref={heading} className="crm-stack">
+    {editor ? <AssemblyEditor {...props} kind={editor} view={view} close={() => {
+      clear(); setEditor(undefined);
+    }} saved={next => select(next)} /> : item && view ? <>
+      <div className="org-actions">
+        <button className="craft-link" disabled={busy} onClick={() => search(filter)}>Zur Übersicht</button>
+        {past ? <button className="craft-link" disabled={busy} onClick={() => show(item)}>Aktuelle Fassung</button>
+          : (item.kind === 'service' ? page.editLabor : page.edit) &&
+            <button className="craft-action" disabled={busy} onClick={() => edit(item.kind)}>Neue Fassung</button>}
+      </div>
+      <Panel titleId="assembly-detail" title={title(item)}>
+        <p>{kinds[item.kind]} · je {item.unit} · {new Date(view.occurredAt).toLocaleString('de-DE')}</p>
+        <p>Änderungsgrund · {view.reason}</p>
+        {view.appliesTo && <p>Bezugsvariante · {materialName(view.appliesTo)}</p>}
+        {view.minutesPerUnit !== null && <>
+          <strong>Durchschnitt · {display(view.minutesPerUnit)} Minuten je {item.unit}</strong>
+          <ol>{view.samples.map((s, i) => <li key={i}>
+            {display(s.quantity)} {item.unit} · {display(s.minutes)} Personenminuten
+          </li>)}</ol>
+        </>}
+        {view.parts.length > 0 && <ol>{view.parts.map((p, i) => <li key={i} className="crm-result assembly-row">
+          {p.child ? <button className="craft-link" disabled={busy} onClick={() => show(p.child!, true)}>
+            {partName(p)}
+          </button> : <span>{partName(p)}</span>}
+          <span>{display(p.quantity)} {p.pack ?? p.child?.unit}</span>
+        </li>)}</ol>}
+        <form className="crm-lookup" key={item.editionId} onSubmit={calculate}>
+          <label>Bedarfsmenge in {item.unit}<input name="quantity" inputMode="decimal" defaultValue="1"
+            maxLength={20} required onChange={() => setResult(undefined)} /></label>
+          <button className="craft-action primary" disabled={busy}>Mengen berechnen</button>
+        </form>
+      </Panel>
+      {result && <Calculation result={result} />}
+      {!history ? <button className="craft-action" disabled={busy} onClick={() => versions(item)}>Alle Fassungen</button> :
+        <Panel titleId="assembly-history" title="Fassungen">
+          <ul>{history.items.map((row, i) => <li key={row.editionId}>
+            <button className="craft-link" disabled={busy} onClick={() => show(row, true)}>{title(row)}{i === 0 ? ' · aktuell' : ''}</button>
+          </li>)}</ul>
+          {history.beforeRevision && <button className="craft-action" disabled={busy}
+            onClick={() => versions(item, history.beforeRevision!)}>Ältere Fassungen</button>}
+        </Panel>}
+    </> : <Panel titleId="assembly-list" title="Stücklisten und Leistungen">
+      <button className="craft-link" disabled={busy} onClick={leave}>Zur Artikelliste</button>
+      <form className="crm-lookup" onSubmit={e => search(values(e)('number').trim())}>
+        <label>Stammnummer<input name="number" maxLength={48} defaultValue={filter} /></label>
+        <button className="craft-action" disabled={busy}>Stamm suchen</button>
+      </form>
+      <div className="org-actions">
+        {page.editLabor && <button className="craft-action" disabled={busy} onClick={() => edit('service')}>Leistung anlegen</button>}
+        {page.edit && <>
+          <button className="craft-action" disabled={busy} onClick={() => edit('kit')}>Stückliste anlegen</button>
+          <button className="craft-action" disabled={busy} onClick={() => edit('package')}>Leistungspaket anlegen</button>
+        </>}
+      </div>
+      {page.items.length ? <ul>{page.items.map(row => <li className="crm-result assembly-row" key={row.id}>
+        <button className="craft-link" disabled={busy} onClick={() => show(row)}>{title(row)}</button>
+        <span>{kinds[row.kind]} · {row.unit}</span>
+      </li>)}</ul> : <p>Keine passenden Einträge vorhanden.</p>}
+      {page.next && <button className="craft-action" disabled={busy} onClick={() => search(filter, true)}>Weitere Einträge</button>}
+    </Panel>}
+  </div>;
+}

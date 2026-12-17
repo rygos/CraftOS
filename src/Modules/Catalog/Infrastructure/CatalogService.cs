@@ -97,7 +97,7 @@ public sealed partial class CatalogService(CatalogDbContext db, ITenantGate gate
             var assets = actor.Can("assets.components.read") && actor.Can("crm.customers.read") && actor.Can("crm.properties.read");
             return new ProductPage(rows.Take(25).ToArray(), rows.Length > 25 ? rows[24].Id : null,
                 new CatalogRights(CanEdit(actor), CanApprove(actor), media, media && actor.Can("documents.catalog.edit"),
-                    assets, assets && actor.Can("assets.components.edit")));
+                    assets, assets && actor.Can("assets.components.edit"), actor.Can("catalog.assemblies.read")));
         }, ct);
 
     public Task<ProductView> Find(Guid tenantId, LookupNumber input, CancellationToken ct) =>

@@ -58,6 +58,175 @@ namespace CraftOS.Catalog.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Catalog.AssemblyHead", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("number");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("unit");
+
+                    b.Property<Guid?>("VariantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("variant_id");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_assembly_head");
+
+                    b.HasIndex("TenantId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ux_assembly_head_number");
+
+                    b.HasIndex("TenantId", "VariantId");
+
+                    b.ToTable("assembly_head", "catalog", t =>
+                        {
+                            t.HasCheckConstraint("ck_assembly_head_kind", "kind IN ('kit','package','service')");
+
+                            t.HasCheckConstraint("ck_assembly_head_number", "number ~ '^[A-Z0-9][A-Z0-9_./-]{0,47}$'");
+
+                            t.HasCheckConstraint("ck_assembly_head_unit", "unit ~ '^[A-Z0-9][A-Z0-9_./-]{0,15}$'");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Catalog.AssemblyPart", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("EditionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("edition_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<Guid?>("ChildEditionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("child_edition_id");
+
+                    b.Property<string>("Pack")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("pack");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(12, 6)
+                        .HasColumnType("numeric(12,6)")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid?>("VariantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("variant_id");
+
+                    b.HasKey("TenantId", "EditionId", "Position")
+                        .HasName("pk_assembly_part");
+
+                    b.HasIndex("TenantId", "ChildEditionId");
+
+                    b.HasIndex("TenantId", "VariantId", "Pack");
+
+                    b.ToTable("assembly_part", "catalog", t =>
+                        {
+                            t.HasCheckConstraint("ck_assembly_part_position", "position BETWEEN 1 AND 100");
+
+                            t.HasCheckConstraint("ck_assembly_part_quantity", "quantity > 0 AND quantity < 1000000");
+
+                            t.HasCheckConstraint("ck_assembly_part_source", "(variant_id IS NOT NULL AND pack IS NOT NULL AND child_edition_id IS NULL) OR (variant_id IS NULL AND pack IS NULL AND child_edition_id IS NOT NULL AND child_edition_id <> edition_id)");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Catalog.AssemblyVersion", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<Guid>("AssemblyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assembly_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("reason");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Rule")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("rule");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_assembly_version");
+
+                    b.HasIndex("TenantId", "AssemblyId", "Revision")
+                        .IsUnique()
+                        .HasDatabaseName("ux_assembly_version_revision");
+
+                    b.ToTable("assembly_version", "catalog", t =>
+                        {
+                            t.HasCheckConstraint("ck_assembly_version_fields", "length(btrim(name)) > 0 AND length(btrim(reason)) > 0");
+
+                            t.HasCheckConstraint("ck_assembly_version_revision", "revision >= 1");
+
+                            t.HasCheckConstraint("ck_assembly_version_rule", "rule = 'assembly-v1'");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Catalog.CatalogChange", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -584,6 +753,43 @@ namespace CraftOS.Catalog.Migrations
                     b.ToTable("supplier_number", "catalog");
                 });
 
+            modelBuilder.Entity("CraftOS.Catalog.TimeSample", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("EditionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("edition_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<decimal>("Minutes")
+                        .HasPrecision(10, 4)
+                        .HasColumnType("numeric(10,4)")
+                        .HasColumnName("minutes");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(12, 6)
+                        .HasColumnType("numeric(12,6)")
+                        .HasColumnName("quantity");
+
+                    b.HasKey("TenantId", "EditionId", "Position")
+                        .HasName("pk_time_sample");
+
+                    b.ToTable("time_sample", "catalog", t =>
+                        {
+                            t.HasCheckConstraint("ck_time_sample_minutes", "minutes > 0 AND minutes < 1000000");
+
+                            t.HasCheckConstraint("ck_time_sample_position", "position BETWEEN 1 AND 50");
+
+                            t.HasCheckConstraint("ck_time_sample_quantity", "quantity > 0 AND quantity < 1000000");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Catalog.TrackingLabel", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -688,6 +894,47 @@ namespace CraftOS.Catalog.Migrations
                         .HasDatabaseName("ux_variant_code");
 
                     b.ToTable("variant", "catalog");
+                });
+
+            modelBuilder.Entity("CraftOS.Catalog.AssemblyHead", b =>
+                {
+                    b.HasOne("CraftOS.Catalog.PriceBasis", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "VariantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_assembly_head_basis");
+                });
+
+            modelBuilder.Entity("CraftOS.Catalog.AssemblyPart", b =>
+                {
+                    b.HasOne("CraftOS.Catalog.AssemblyVersion", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ChildEditionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_assembly_part_child");
+
+                    b.HasOne("CraftOS.Catalog.AssemblyVersion", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "EditionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_assembly_part_parent");
+
+                    b.HasOne("CraftOS.Catalog.PackUnit", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "VariantId", "Pack")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_assembly_part_pack");
+                });
+
+            modelBuilder.Entity("CraftOS.Catalog.AssemblyVersion", b =>
+                {
+                    b.HasOne("CraftOS.Catalog.AssemblyHead", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AssemblyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_assembly_version_head");
                 });
 
             modelBuilder.Entity("CraftOS.Catalog.Feature", b =>
@@ -797,6 +1044,16 @@ namespace CraftOS.Catalog.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_supplier_number_product");
+                });
+
+            modelBuilder.Entity("CraftOS.Catalog.TimeSample", b =>
+                {
+                    b.HasOne("CraftOS.Catalog.AssemblyVersion", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "EditionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_time_sample_version");
                 });
 
             modelBuilder.Entity("CraftOS.Catalog.TrackingLabel", b =>

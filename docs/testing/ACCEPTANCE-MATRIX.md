@@ -55,6 +55,7 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P02-04](P02-04-ACCEPTANCE.md) | Historie, Konditionen, Pipeline und Feedback mit Auftrags- und Portalbezug. Lokaler Testadapter geprüft. | Kein realer Bonitätsanbieter freigegeben. Auftragsabwicklung und Nachrichtenversand folgen gesondert. |
 | [P02-05](P02-05-ACCEPTANCE.md) | Drei Nummernkreise, Merkmale, Varianten, Medien, Freigaben, Kennzeichnungen und Ersatzteile an Anlagen. | Tastaturscanner-Eingabe und lokale Datenbankprüfung. Geräteeinsatz und Produktionslast separat. |
 | [P02-06](P02-06-ACCEPTANCE.md) | Einheiten und Gebinde, Versionen von Ein- und Verkaufspreisen, atomare Listenübernahme und Stichtagsvergleich. | Katalogpreise in einer Währung je Variante. Liveangebote folgen in P04-14. |
+| [P02-07](P02-07-ACCEPTANCE.md) | Versionierte Stücklisten und Leistungspakete, Bedarfsauflösung, gewichtete Montagezeiten und Rekursionssperren. | Mengen und Personenminuten. Keine Einsatzplanung oder Angebotskalkulation. |
 
 ## Fortschreibung
 

@@ -31,6 +31,8 @@
   .sales-nav .craft-action { flex-basis: 9rem; }
 }
 .crm-result { grid-template-columns: minmax(0, 9rem) minmax(0, 1fr) minmax(0, 10rem); align-items: center; }
+.assembly-row { grid-template-columns: minmax(0, 1fr) minmax(0, 10rem); }
+.assembly-row .craft-link { justify-self: start; text-align: start; max-inline-size: 100%; overflow-wrap: anywhere; }
 .crm-number { font-variant-numeric: tabular-nums; color: var(--craft-brand); font-weight: 700; }
 .org-actions button.craft-action[aria-current=true] {
   border-color: var(--craft-brand);

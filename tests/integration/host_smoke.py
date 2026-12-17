@@ -209,6 +209,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         '/api/v1/tenants/{tenantId}/catalog/products/search' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/catalog/variants/{variantId}/pricing/compare' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/catalog/pricing/imports' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/catalog/assemblies/{id}/resolve' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/assets/equipment/{equipmentId}/positions/{positionId}/assign' in spec['paths'],
                         'Activity history and released-case feedback have separate OpenAPI operations')
                 require(crm + 'customers/{customerId}/properties' in spec['paths'] and all(
@@ -319,8 +320,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require([entry.split('_', 1)[1] for entry in crm_history] == ['CustomerDirectory', 'CustomerAddresses', 'PropertyDirectory', 'CustomerActivity'],
                         'CRM records its own migration history')
                 catalog_history = sql('SELECT "MigrationId" FROM catalog.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions'],
-                        'Catalog migration history preserves the initial directory and pricing')
+                require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
+                        'Catalog migration history preserves the initial directory, pricing and assemblies')
                 for module, name in (('projects', 'CustomerOrders'), ('communication', 'CustomerMessages'),
                                      ('portal', 'ReleasedCases'),
                                      ('documents', 'VariantMedia'), ('assets', 'EquipmentComponents')):
@@ -382,6 +383,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_catalog(base, accounts, sql, require)
                 from pricing_smoke import verify_pricing
                 verify_pricing(base, accounts, sql, require)
+                from assemblies_smoke import verify_assemblies
+                verify_assemblies(base, accounts, sql, require)
                 if recovery:
                     from recovery_smoke import verify_recovery
                     verify_recovery(checkout, artifacts / 'Web', sql, require, sites)
@@ -409,6 +412,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'UPDATE portal.case_rating SET score = score',
                                   'UPDATE catalog.product SET number = number',
                                   'UPDATE catalog.price_edition SET amount = amount',
+                                  'UPDATE catalog.assembly_part SET quantity = quantity',
+                                  'UPDATE catalog.time_sample SET minutes = minutes',
+                                  'DELETE FROM catalog.assembly_version',
                                   'UPDATE catalog.pack_unit SET factor = factor',
                                   'DELETE FROM catalog.price_import',
                                   'DELETE FROM catalog.substitute',
@@ -493,6 +499,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                               'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',
                               'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
                               'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
+                              'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
                               'assets.equipment', 'assets.spare_position', 'assets.component_change'):
                     sql(f'GRANT DELETE ON {table} TO craftos_host_runtime')
                     try:
