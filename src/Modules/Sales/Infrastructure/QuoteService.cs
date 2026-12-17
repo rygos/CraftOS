@@ -35,9 +35,12 @@ public sealed class QuoteService(SalesDbContext db, ITenantGate gate, QuoteCompo
     private IQueryable<QuoteRecord> Records(Guid tenant, Guid company) =>
         db.Set<QuoteRecord>().AsNoTracking().Where(q => q.TenantId == tenant && q.CompanyId == company);
 
+    private static QuoteView Decode(QuoteRecord row) =>
+        JsonSerializer.Deserialize<QuoteView>(row.Content) ?? throw Unavailable();
+
     private static QuoteView Restore(QuoteRecord row, QuoteRights rights)
     {
-        var quote = JsonSerializer.Deserialize<QuoteView>(row.Content) ?? throw Unavailable();
+        var quote = Decode(row);
         if (rights.Assemblies && rights.Estimates) return quote;
         return quote with
         {
@@ -52,12 +55,20 @@ public sealed class QuoteService(SalesDbContext db, ITenantGate gate, QuoteCompo
         };
     }
 
-    private async Task<QuoteView?> Prior(Guid tenant, NewQuote input, ModuleActor actor, string digest, CancellationToken ct)
+    private async Task<QuoteView?> Prior(Guid tenant, Guid company, Guid request, ModuleActor actor,
+        string digest, CancellationToken ct)
     {
-        var row = await Records(tenant, input.CompanyId).SingleOrDefaultAsync(q =>
-            q.RequestId == input.RequestId && q.ActorId == actor.UserId, ct);
+        var row = await Records(tenant, company).SingleOrDefaultAsync(q =>
+            q.RequestId == request && q.ActorId == actor.UserId, ct);
         if (row is null) return null;
-        return row.Digest == digest ? Restore(row, Rights(actor)) : throw Conflict();
+        if (row.Digest != digest) throw Conflict();
+        if (row.ParentRevision is not null)
+        {
+            var revision = Decode(row);
+            if (!CanCopy(revision, actor)) throw Forbidden();
+            return revision;
+        }
+        return Restore(row, Rights(actor));
     }
 
     public async Task<QuotePage> List(Guid tenantId, Guid companyId, Guid? after, CancellationToken ct)
@@ -65,7 +76,9 @@ public sealed class QuoteService(SalesDbContext db, ITenantGate gate, QuoteCompo
         await composer.CheckCompany(tenantId, companyId, ct);
         return await Scope(tenantId, companyId, "sales.quote.read", async actor =>
         {
-            var rows = await Records(tenantId, companyId).Where(q => after == null || q.Id.CompareTo(after.Value) < 0)
+            var records = Records(tenantId, companyId);
+            var rows = await records.Where(q => after == null || q.Id.CompareTo(after.Value) < 0)
+                .Where(q => !records.Any(v => v.Id == q.Id && v.Revision > q.Revision))
                 .OrderByDescending(q => q.Id).Take(26)
                 .Select(q => new QuoteRow(q.Id, q.Revision, q.Title, q.Issued, q.ValidUntil, q.Currency)).ToArrayAsync(ct);
             return new QuotePage(Rights(actor), rows.Take(25).ToArray(), rows.Length > 25 ? rows[24].Id : null);
@@ -77,27 +90,86 @@ public sealed class QuoteService(SalesDbContext db, ITenantGate gate, QuoteCompo
         await composer.CheckCompany(tenantId, input.CompanyId, ct);
         var digest = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input)));
         var (actor, prior) = await Scope(tenantId, input.CompanyId, "sales.quote.edit", async current =>
-            (current, await Prior(tenantId, input, current, digest, ct)), ct);
+            (current, await Prior(tenantId, input.CompanyId, input.RequestId, current, digest, ct)), ct);
         if (prior != null) return await composer.Authorized(tenantId, prior, ct);
         var quote = await composer.Compose(tenantId, actor.UserId, input, ct);
+        return await Append(tenantId, quote, actor, input.RequestId, digest, ct);
+    }
+
+    private async Task<QuoteView> Append(Guid tenant, QuoteView quote, ModuleActor actor, Guid request,
+        string digest, CancellationToken ct, long? parent = null, string? reason = null)
+    {
         var content = JsonSerializer.Serialize(quote);
         if (content.Length > 2097152) throw Invalid();
-        var saved = await Scope(tenantId, input.CompanyId, "sales.quote.edit", async current =>
+        var company = quote.CompanyId;
+        var saved = await Scope(tenant, company, "sales.quote.edit", async current =>
         {
-            var rights = Rights(current);
-            if (actor.UserId != current.UserId || actor.MembershipId != current.MembershipId ||
-                quote.Variants.SelectMany(v => v.Items).Any(item =>
-                    item.Assembly != null && !rights.Assemblies || item.EstimateId != null && !rights.Estimates))
+            if (actor.UserId != current.UserId || actor.MembershipId != current.MembershipId)
                 throw Forbidden();
-            var existing = await Prior(tenantId, input, current, digest, ct);
+            if (!CanCopy(quote, current)) throw Forbidden();
+            var existing = await Prior(tenant, company, request, current, digest, ct);
             if (existing != null) return existing;
-            db.Add(new QuoteRecord(tenantId, input.CompanyId, quote.Id, quote.Revision, input.CustomerId,
+            if (parent.HasValue && await Records(tenant, company).Where(q => q.Id == quote.Id)
+                    .MaxAsync(q => (long?)q.Revision, ct) != parent)
+                throw Conflict();
+            db.Add(new QuoteRecord(tenant, company, quote.Id, quote.Revision, quote.Customer.Id,
                 quote.German.Title, quote.Issued, quote.ValidUntil, quote.Currency, current.UserId,
-                input.RequestId, digest, content, quote.OccurredAt));
+                request, digest, content, quote.OccurredAt, parent, reason));
             await db.SaveChangesAsync(ct);
             return quote;
         }, ct, IsolationLevel.Serializable);
-        return await composer.Authorized(tenantId, saved, ct);
+        return await composer.Authorized(tenant, saved, ct);
+    }
+
+    public async Task<QuoteHistory> History(Guid tenantId, Guid companyId, Guid id, long? before,
+        CancellationToken ct)
+    {
+        if (before is <= 0) throw Invalid();
+        await composer.CheckCompany(tenantId, companyId, ct);
+        var (head, page) = await Scope(tenantId, companyId, "sales.quote.read", async actor =>
+        {
+            var versions = Records(tenantId, companyId).Where(q => q.Id == id);
+            var current = await versions.OrderByDescending(q => q.Revision).FirstOrDefaultAsync(ct) ?? throw Missing();
+            var items = await versions.Where(q => before == null || q.Revision < before)
+                .OrderByDescending(q => q.Revision).Take(26).Select(q =>
+                    new QuoteHistoryEntry(q.Revision, q.ParentRevision, q.Reason, q.Title, q.Issued, q.ValidUntil,
+                        q.ActorId, q.OccurredAt)).ToArrayAsync(ct);
+            var head = Decode(current);
+            return (head, new QuoteHistory(current.Revision, CanCopy(head, actor), items.Take(25).ToArray(),
+                items.Length > 25 ? items[24].Revision : null));
+        }, ct, IsolationLevel.RepeatableRead);
+        await composer.Authorized(tenantId, head, ct);
+        return page;
+    }
+
+    private static bool CanCopy(QuoteView source, ModuleActor actor)
+    {
+        var rights = Rights(actor);
+        return rights.Compose && source.Variants.SelectMany(v => v.Items).All(item =>
+            (item.Assembly == null || rights.Assemblies) && (item.EstimateId == null || rights.Estimates));
+    }
+
+    public async Task<QuoteView> Revise(Guid tenantId, Guid id, ReviseQuote input, CancellationToken ct)
+    {
+        if (input.RequestId == Guid.Empty || input.BaseRevision < 1 || id == Guid.Empty) throw Invalid();
+        var company = input.CompanyId;
+        await composer.CheckCompany(tenantId, company, ct);
+        var digest = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { id, input })));
+        var (actor, source, replay) = await Scope(tenantId, company, "sales.quote.edit", async current =>
+        {
+            var saved = await Prior(tenantId, company, input.RequestId, current, digest, ct);
+            if (saved != null) return (current, saved, true);
+            var row = await Records(tenantId, company).Where(q => q.Id == id)
+                .OrderByDescending(q => q.Revision).FirstOrDefaultAsync(ct) ?? throw Missing();
+            if (row.Revision != input.BaseRevision) throw Conflict();
+            var original = Decode(row);
+            if (!CanCopy(original, current)) throw Forbidden();
+            return (current, original, false);
+        }, ct, IsolationLevel.RepeatableRead);
+        if (replay) return await composer.Authorized(tenantId, source, ct);
+        var next = await composer.Revise(tenantId, actor.UserId, source, input, ct);
+        return await Append(tenantId, next, actor, input.RequestId, digest, ct, source.Revision,
+            CostMath.Label(input.Reason, 240));
     }
 
     private async Task<QuoteView> Find(Guid tenant, Guid company, Guid id, long revision, string operation,

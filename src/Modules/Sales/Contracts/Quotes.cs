@@ -53,6 +53,8 @@ public interface IQuotes
 {
     Task<QuotePage> List(Guid tenantId, Guid companyId, Guid? after, CancellationToken ct);
     Task<QuoteView> Create(Guid tenantId, NewQuote input, CancellationToken ct);
+    Task<QuoteView> Revise(Guid tenantId, Guid id, ReviseQuote input, CancellationToken ct);
+    Task<QuoteHistory> History(Guid tenantId, Guid companyId, Guid id, long? before, CancellationToken ct);
     Task<QuoteView> Read(Guid tenantId, Guid companyId, Guid id, long revision, CancellationToken ct);
     Task<QuotePrint> Select(Guid tenantId, Guid id, SelectQuote input, CancellationToken ct);
     Task<QuotePrint> Document(Guid tenantId, Guid companyId, Guid id, long revision, Guid variantId,

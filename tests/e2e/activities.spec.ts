@@ -416,7 +416,7 @@ test('corrects an incomplete calculation, applies a quantity tier and prints an 
   await expect(page.getByText('Gesamt netto 226,00 EUR')).toBeVisible();
 });
 
-test('compares saved quote variants and downloads localized company documents after migration', async ({ page }) => {
+async function prepareQuotation(page: Page) {
   const click = (name: string) => button(page, name).click();
   const fill = (name: string, value: string) => input(page, name).fill(value);
   await connect(page);
@@ -500,6 +500,11 @@ test('compares saved quote variants and downloads localized company documents af
   await click('Entwurf speichern');
   await expect(button(page, 'Basis · 241,00 EUR')).toBeVisible();
   await expect(button(page, 'Erweitert · 286,00 EUR')).toBeVisible();
+}
+
+test('compares saved quote variants and downloads localized company documents after migration', async ({ page }) => {
+  const click = (name: string) => button(page, name).click();
+  await prepareQuotation(page);
   await input(page, 'Position 2 wählen').check();
   await click('Auswahl berechnen');
   await expect(page.getByText('Vorschau netto 286,00 EUR')).toBeVisible();
@@ -517,4 +522,52 @@ test('compares saved quote variants and downloads localized company documents af
   await click('Installation im Keller');
   await click('Erweitert · 286,00 EUR');
   await expect(input(page, 'Position 2 wählen')).toBeChecked();
+});
+
+test('creates a new quote revision, compares changes and opens the previous PDF after migration', async ({ page }) => {
+  const click = (name: string) => button(page, name).click();
+  await prepareQuotation(page);
+  await click('Versionsverlauf');
+  await click('Neue Fassung');
+  await input(page, 'Änderungsgrund (intern)').fill('Prüfung ergänzt');
+  await input(page, 'Gültig bis').fill('2026-04-30');
+  await input(page, 'Einzelpreis netto (EUR)').first().fill('125,50');
+  await input(page, 'In neuer Fassung enthalten').first().check();
+  await click('Datum und Vorlagen neu wählen');
+  await input(page, 'Neues Angebotsdatum').fill('2026-03-10');
+  await page.getByRole('combobox', { name: 'Vorlage auf Deutsch', exact: true }).selectOption({ label: 'Inland · Stand 1' });
+  await input(page, 'Titel auf Deutsch').fill('Installation und Prüfung');
+  await input(page, 'Text auf Deutsch').fill('Mit Abschlussprüfung.');
+  await page.getByRole('combobox', { name: 'Vorlage auf Englisch', exact: true }).selectOption({ label: 'International · Stand 1' });
+  await input(page, 'Titel auf Englisch').fill('Installation and testing');
+  await input(page, 'Text auf Englisch').fill('With final inspection.');
+  await audit(page);
+  await click('Neue Fassung speichern');
+  await expect(button(page, 'Basis · 296,00 EUR')).toBeVisible();
+  await expect(input(page, 'Position 2 wählen')).toBeChecked();
+  const next = page.waitForEvent('download');
+  await click('PDF auf Englisch');
+  expect((await next).suggestedFilename()).toContain('-2-en.pdf');
+  await click('Zur Angebotsliste');
+  await expect(button(page, 'Installation im Keller')).toHaveCount(0);
+  await click('Installation und Prüfung');
+  await click('Versionsverlauf');
+  await expect(page.getByText('Stand 2 · Prüfung ergänzt')).toBeVisible();
+  await click('Mit Stand 1 vergleichen');
+  await expect(page.getByRole('heading', { name: 'Stand 1 → Stand 2' })).toBeFocused();
+  await expect(page.getByText('Basis · 241,00 → 296,00 EUR')).toBeVisible();
+  await expect(page.getByText('Erweitert · 286,00 → 286,00 EUR')).toBeVisible();
+  await page.getByText('Deutsch · Dokumentänderungen').click();
+  await expect(page.getByText('Für Ihre Anlage.')).toBeVisible();
+  await audit(page);
+  await click('Stand 1 öffnen');
+  await expect(button(page, 'Neue Fassung')).toHaveCount(0);
+  await expect(button(page, 'Basis · 241,00 EUR')).toBeVisible();
+  await expect(input(page, 'Position 2 wählen')).not.toBeChecked();
+  const original = page.waitForEvent('download');
+  await click('PDF auf Deutsch');
+  expect((await original).suggestedFilename()).toContain('-1-de.pdf');
+  await click('Stand 2 öffnen');
+  await expect(button(page, 'Neue Fassung')).toBeVisible();
+  await expect(button(page, 'Basis · 296,00 EUR')).toBeVisible();
 });

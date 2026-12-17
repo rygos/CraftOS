@@ -13,10 +13,17 @@ export type QuoteRow = {
   id: string; revision: number; title: string; issued: string; validUntil: string; currency: string;
 };
 export type QuoteList = Page<QuoteRow> & { rights: Rights };
+export type History = {
+  current: number; canRevise: boolean; next: number | null;
+  items: { revision: number; reason: string | null; title: string; validUntil: string;
+    actorId: string; occurredAt: string }[];
+};
 export type Layout = {
+  color: string; formId: string; edition: number;
   title: string; brand: string; logo: string | null; recipient: string; introduction: string; company: string; header: string;
 };
 export type QuoteItem = {
+  estimateId: string | null;
   id: string; name: string; englishName: string | null; selected: boolean; kind: keyof typeof labels;
   group: string | null; quantity: string; unit: string; unitNet: string; net: string; package: string | null;
   assembly: { number: string; revision: number; components: { name: string; quantity: string; unit: string }[] } | null;

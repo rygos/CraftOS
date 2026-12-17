@@ -5,7 +5,7 @@ import type { RecordSummary } from './calculations';
 import type { CustomerPage } from './customers';
 import { CompanyPicker } from './CompanyPicker';
 import { Panel } from './design';
-import { QuoteDetail } from './QuoteDetail';
+import { QuoteHistory } from './QuoteHistory';
 import { QuoteEditor } from './QuoteEditor';
 import { quotePath, type Quote, type QuoteList, type QuoteRow, type Resources } from './quotes';
 import { date } from './sales';
@@ -58,7 +58,7 @@ export function QuotePanel({ first, ...controls }: CatalogControls & { first: Co
         <p>Erstellen Sie zuerst über die Mandantenverwaltung unter Dokumentvorlagen eine Vorlage für diese Gesellschaft.</p>
         <button className="craft-link" onClick={() => { clear(); edit(undefined); }}>Zur Angebotsliste</button>
       </Panel>)
-      : detail ? <QuoteDetail quote={detail} controls={controls} print={rows.rights.print} />
+      : detail ? <QuoteHistory item={detail} company={company} show={setDetail} controls={controls} print={rows.rights.print} />
         : <Panel titleId="quote-list" title="Angebotsentwürfe">
           {rows.rights.compose && <div className="org-actions"><button className="craft-action primary" disabled={busy}
             onClick={create}>Angebot erstellen</button></div>}

@@ -240,6 +240,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         '/api/v1/tenants/{tenantId}/sales/estimates' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/sales/quotes' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/sales/quotes/{id}/pdf' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/sales/quotes/{id}/revisions' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/transfers/commit' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/transfers/export' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/documents/companies/{companyId}/templates/{id}/pdf' in spec['paths'] and
@@ -356,7 +357,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 catalog_history = sql('SELECT "MigrationId" FROM catalog.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
-                for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory']),
+                for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory']), ('projects', ['CustomerOrders', 'ProjectDirectory']),
                                          ('communication', ['CustomerMessages']),
                                          ('portal', ['ReleasedCases']),
                                          ('documents', ['VariantMedia', 'DocumentStorage', 'DocumentVersions', 'DocumentTemplates', 'DocumentSearch', 'TemplateLogo']),

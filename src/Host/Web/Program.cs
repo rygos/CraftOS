@@ -284,6 +284,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND projects.directory_grants_ok()
                     AND sales.calculation_grants_ok()
                     AND sales.quote_grants_ok()
+                    AND sales.quote_history_grants_ok()
                     AND communication.runtime_grants_ok()
                     AND portal.runtime_grants_ok()
                     AND crm.address_grants_ok()

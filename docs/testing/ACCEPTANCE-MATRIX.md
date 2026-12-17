@@ -63,6 +63,7 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P02-12](P02-12-ACCEPTANCE.md) | Dublettenvergleich, erhaltene Objekt- und Dokumentbezüge, getrennte Herstellernummern, Mehrmillionenprofil und Dateirundläufe. | Synthetisches ToolTime-Zuordnungsprofil und lokale Messung. Kein Livekonto oder Produktivlastnachweis. |
 | [P03-01](P03-01-ACCEPTANCE.md) | Zwei Sollrechnungen um die Staffelgrenze, Margensperre und automatische Voranschläge aus fester Stückliste. Berechtigungen, PDF und Historie geprüft. | Nettobeträge. Keine Steuerprüfung oder Angebotsannahme. |
 | [P03-02](P03-02-ACCEPTANCE.md) | Zwei Angebotsvarianten mit übernommenen Bausteinen, Auswahlregeln, Firmenlogo und zweisprachigem PDF. Änderungen und spätere Feldsperren geprüft. | Nettoentwürfe. Keine Annahme oder Versandfreigabe. |
+| [P03-03](P03-03-ACCEPTANCE.md) | Begründete Angebotsfassungen, unveränderter Altbestand, zwei gleichzeitige Bearbeitungen, Versionsvergleich und historische PDF-Ausgabe. | Teilnachweis für Freigabe und Annahme. Keine Unterschrift. |
 
 ## Fortschreibung
 

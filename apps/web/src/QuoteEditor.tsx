@@ -10,8 +10,13 @@ import { VariantEditor } from './QuoteItems';
 import { today } from './sales';
 import { formsPath, type Details, type Forms } from './templates';
 
-function LetterChoice({ controls, resources, english, selected, pick, other }: {
-  controls: CatalogControls; resources: Resources; english: boolean; selected?: Details;
+export function letterInput(form: Details, key: string, get: (name: string) => string) {
+  return { formId: form.id, edition: form.edition, title: get(key + 'Title'),
+    message: form.needsMessage ? get(key + 'Text') : null };
+}
+
+export function LetterChoice({ controls, resources, english, selected, pick, other }: {
+  controls: CatalogControls; resources: Pick<Resources, 'company' | 'forms'>; english: boolean; selected?: Details;
   pick: (value?: Details) => void; other?: string;
 }) {
   const { busy, run, api } = controls;
@@ -82,14 +87,11 @@ export function QuoteEditor({ controls, resources: first, customers, saved, canc
     const get = values(event);
     const customer = clients.items.find(row => row.id === clientId);
     if (!customer || !german || (translate && !english) || busy) return;
-    const letter = (form: Details, key: string) => ({
-      formId: form.id, edition: form.edition, title: get(key + 'Title'), message: form.needsMessage ? get(key + 'Text') : null
-    });
     void run(async () => {
       const payload = {
         customerId: customer.id, customerRevision: customer.revision, companyId: company.id, currency: get('currency'),
-        issued: get('issued'), validUntil: get('validUntil'), german: letter(german, 'de'),
-        english: translate && english ? letter(english, 'en') : null,
+        issued: get('issued'), validUntil: get('validUntil'), german: letterInput(german, 'de', get),
+        english: translate && english ? letterInput(english, 'en', get) : null,
         variants: variants.map(variant => quoteItems(variant, resources, translate))
       };
       const input = JSON.stringify(payload);

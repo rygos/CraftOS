@@ -195,7 +195,7 @@
       ]
     },
     "REQ-M02-L380": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Sales/Application/QuoteComposer.cs",
         "src/Host/Web/QuotePrinter.cs",
@@ -273,7 +273,7 @@
       ]
     },
     "REQ-M02-L385": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Sales/Application/QuoteRules.cs",
         "src/Modules/Sales/Infrastructure/QuoteService.cs",
@@ -289,7 +289,7 @@
       ]
     },
     "REQ-M02-L386": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Sales/Application/QuoteRules.cs",
         "apps/web/src/QuoteEditor.tsx",
@@ -304,7 +304,7 @@
       ]
     },
     "REQ-M02-L387": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Sales/Application/QuoteComposer.cs",
         "src/Modules/Sales/Infrastructure/QuoteService.cs",
@@ -319,8 +319,41 @@
         }
       ]
     },
+    "REQ-M02-L388": {
+      "status": "IN_PROGRESS",
+      "implementations": [
+        "src/Modules/Sales/Application/QuoteRevisions.cs",
+        "src/Modules/Sales/Application/QuoteComposer.cs",
+        "src/Modules/Sales/Infrastructure/QuoteService.cs",
+        "apps/web/src/QuoteHistory.tsx",
+        "apps/web/src/RevisionForm.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-03-ACCEPTANCE.md",
+          "result": "Versionskette",
+          "limits": "Direkte Vorgänger, Vergleich und geschützte Folgefassungen. Interne Freigabe in P03-04 noch offen."
+        }
+      ]
+    },
+    "REQ-M02-L389": {
+      "status": "IN_PROGRESS",
+      "implementations": [
+        "src/Modules/Sales/Infrastructure/QuoteService.cs",
+        "src/Api/QuoteEndpoints.cs",
+        "src/Host/Web/QuotePrinter.cs",
+        "apps/web/src/QuoteHistory.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-03-ACCEPTANCE.md",
+          "result": "Revisionsbindung",
+          "limits": "Exakte Ausgabe nach Versionswechsel. Kundenannahme und Unterschrift in P03-04 noch offen."
+        }
+      ]
+    },
     "REQ-M02-L392": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Sales/Application/QuoteComposer.cs",
         "src/Modules/Sales/Application/QuoteRules.cs",

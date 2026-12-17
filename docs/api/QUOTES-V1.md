@@ -37,3 +37,22 @@ Für eine englische Ausgabe müssen Übersetzungen für die gewählte Variante, 
 Das Logo ist ein optionaler Bestandteil der Vorlagenfassung. Die Webanwendung liest eine lokale PNG-Datei bis 2 MiB und 4096 Pixel je Seite, passt sie proportional auf weißen Hintergrund ein und sendet nur die RGB-Farbwerte von 240 × 96 Pixeln in Leserichtung. Die API akzeptiert hierfür exakt 92.160 Base64-Zeichen ohne Auffüllung. Das entspricht 69.120 Farbbytes. Der Dienst erzeugt den [Bitmap-Kopf](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-bitmapfileheader) und die [Bildzeilen](https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage) selbst und übergibt die begrenzte Grafik an [PDFsharp](https://docs.pdfsharp.net/PDFsharp/Topics/Bitmap-Images/Formats.html). Die ursprüngliche Bilddatei und deren Metadaten verlassen den Browser nicht.
 
 Die Ausgabe hat höchstens 32 Seiten, verwendet eingebettete DejaVu-Schrift und bleibt als Entwurf gekennzeichnet. Positionen verwenden positive Nettowerte in einer Währung. Freigabe, Annahme, Versand und Steuerberechnung sind eigene Arbeitspakete.
+
+## Versionsverlauf
+
+Die Grundlage bleibt die [Entwurfs-API](#zugriffe-und-bestand). Die Liste liefert nur die jeweils höchste Revision je Angebot. Die ursprüngliche Fassung, die Vorschau und der Druck bleiben über die explizite Revisionsnummer verfügbar. Der Speicherort ist unverändert. `sales.quote_revision` speichert ab Revision 2 die direkte Vorgängernummer und einen internen Änderungsgrund. Ein zusammengesetzter Fremdschlüssel bindet Vorgänger an Mandant, Gesellschaft und Angebot. Die erste Fassung hat weder Grund noch Vorgänger. Die Laufzeitrolle darf keine Fassung überschreiben oder löschen.
+
+| Aufruf ab `/sales/quotes/{id}` | Vertrag |
+| --- | --- |
+| `GET /revisions?companyId=…&before=…` | `current` ist die höchste vorhandene Revision. `canRevise` berücksichtigt die Quellenrechte. `items` enthält bis zu 25 Einträge mit Revision, Vorgänger, Zeitpunkt, Konto, Grund, Titel, Datum und Frist. Die jüngste Fassung erscheint zuerst. `next` als exklusives `before` übernehmen. |
+| `POST /revisions` | [ReviseQuote](../../src/Modules/Sales/Contracts/QuoteHistory.cs) mit `companyId`, eigener `requestId`, `baseRevision`, `reason` mit bis zu 240 Zeichen, `validUntil`, `changes` und optional `letters`. Höchstens 128 KiB. Liefert den gespeicherten Stand. |
+
+Für die Änderung gelten alle Rechte zum Erstellen und die Leserechte sämtlicher übernommener Leistungs- und Voranschlagsquellen. Die Freigabe der verwendeten Vorlagenfelder wird erneut geprüft. Bei Entzug des Zugriffs bleiben auch Wiederholung und historische Vollansicht gesperrt. Die ursprünglichen Kundendaten, die Währung, Varianten- und Positions-IDs bleiben erhalten.
+
+Jede der bis zu 120 Änderungen enthält genau eine vorhandene `itemId` und eine ausdrückliche Auswahl `selected`. `quantity` und `unitNet` nur bei Änderung als Dezimalzeichenketten mitsenden. Aus Voranschlägen stammende Werte und Mengen aufgelöster Stücklisten sind fest. Unveränderte Zeilen weglassen. Die Auswahlregeln sowie die Rundung auf Zeilenebene gelten erneut. Beträge und Paketanteile werden aus allen betroffenen Varianten berechnet. Eine leere Änderung ohne neue Frist oder geänderte Ausgabe, doppelte IDs und unzulässige Auswahl ergeben 400.
+
+Ohne `letters` bleiben der Vorlagenstand, die aufgelösten Texte und das Ausstellungsdatum gleich. Mit `letters` sind `issued`, `german` und bei bisheriger Zweisprachigkeit auch `english` erforderlich. Der Aufbau der Briefdaten entspricht dem Erstdokument. Das Ausstellungsdatum darf nicht zurückgesetzt werden. Die Gültigkeit darf nicht vor diesem Datum enden.
+
+Der Dienst prüft die Ausgangsrevision beim Lesen und erneut in der serialisierbaren Schreibtransaktion. Eine parallele Änderung mit veralteter Ausgangsrevision ergibt 409. Bei unklarer Antwort denselben Auftrag mit identischer Anfrage-ID und denselben Daten wiederholen. Die Prüfung umfasst die Angebots-ID und liefert auch nach einer weiteren Bearbeitung genau die damals gespeicherte Fassung. Die Historie enthält interne Gründe. Sie ist kein Kundendokument und kein Annahmenachweis.
+
+[Prüfung der Versionierung](../testing/P03-03-ACCEPTANCE.md) · [Bedienung](../user/ANGEBOTE.md#fassungen-speichern-und-vergleichen)

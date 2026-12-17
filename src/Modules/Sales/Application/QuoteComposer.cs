@@ -37,15 +37,16 @@ public sealed class QuoteComposer(IForms forms, IFormSources companies, ICustome
         return new(customer.Id, customer.Revision, customer.Number, customer.Name, addresses);
     }
 
-    private async Task<QuoteLayout> Layout(Guid tenant, NewQuote input, QuoteCustomer customer, QuoteLetter letter,
+    private async Task<QuoteLayout> Layout(Guid tenant, Guid companyId, DateOnly issued, QuoteCustomer customer,
+        QuoteLetter letter,
         bool english, CancellationToken ct)
     {
         if (letter.FormId == Guid.Empty || letter.Edition < 1) throw Invalid();
         var billing = customer.Addresses.FirstOrDefault(a => a.Kind == "billing");
         var recipient = billing is null ? customer.Name :
             $"{customer.Name}\n{billing.Street}\n{billing.PostalCode} {billing.City}\n{billing.Country}";
-        var parameters = new PrintForm(letter.Edition, recipient, Label(letter.Title, 140), input.Issued, letter.Message);
-        var page = await forms.PrepareQuote(tenant, input.CompanyId, letter.FormId, parameters, english, ct);
+        var parameters = new PrintForm(letter.Edition, recipient, Label(letter.Title, 140), issued, letter.Message);
+        var page = await forms.PrepareQuote(tenant, companyId, letter.FormId, parameters, english, ct);
         return new(letter.FormId, letter.Edition, page.Brand, page.Color, page.Logo, page.Company,
             page.Header, page.Recipient, page.Subject, page.Content);
     }
@@ -78,12 +79,29 @@ public sealed class QuoteComposer(IForms forms, IFormSources companies, ICustome
             new(root.Id, root.EditionId, root.Revision, root.Number, root.Kind, components));
     }
 
+    public async Task<QuoteView> Revise(Guid tenant, Guid actor, QuoteView source, ReviseQuote input, CancellationToken ct)
+    {
+        await Authorized(tenant, source, ct);
+        if (input.Letters is not { } letters)
+            return QuoteRevisions.Apply(source, input, actor, DateTime.UtcNow);
+        if (letters.German is null || letters.German.FormId == letters.English?.FormId ||
+            (source.English is null) != (letters.English is null)) throw Invalid();
+        Task<QuoteLayout> Resolve(QuoteLetter letter, bool english) =>
+            Layout(tenant, input.CompanyId, letters.Issued, source.Customer, letter, english, ct);
+
+        var german = await Resolve(letters.German, false);
+        var english = letters.English is null ? null : await Resolve(letters.English, true);
+        if (german != await Resolve(letters.German, false) ||
+            letters.English != null && english != await Resolve(letters.English, true)) throw Conflict();
+        return QuoteRevisions.Apply(source, input, actor, DateTime.UtcNow, german, english);
+    }
+
     public async Task<QuoteView> Compose(Guid tenant, Guid actor, NewQuote input, CancellationToken ct)
     {
         Validate(input);
         var customer = await Customer(tenant, input, ct);
-        var german = await Layout(tenant, input, customer, input.German!, false, ct);
-        var english = input.English is null ? null : await Layout(tenant, input, customer, input.English, true, ct);
+        var german = await Layout(tenant, input.CompanyId, input.Issued, customer, input.German!, false, ct);
+        var english = input.English is null ? null : await Layout(tenant, input.CompanyId, input.Issued, customer, input.English, true, ct);
         var variants = new List<QuoteVariant>();
         foreach (var variant in input.Variants!)
         {
@@ -92,8 +110,8 @@ public sealed class QuoteComposer(IForms forms, IFormSources companies, ICustome
             variants.Add(Variant(variant.Name, variant.EnglishName, items.ToArray()));
         }
         // Do not mix a newly published header, text or customer edit with the captured line items.
-        if (german != await Layout(tenant, input, customer, input.German!, false, ct) ||
-            input.English != null && english != await Layout(tenant, input, customer, input.English, true, ct) ||
+        if (german != await Layout(tenant, input.CompanyId, input.Issued, customer, input.German!, false, ct) ||
+            input.English != null && english != await Layout(tenant, input.CompanyId, input.Issued, customer, input.English, true, ct) ||
             (await customers.Read(tenant, input.CustomerId, ct)).Customer.Revision != customer.Revision)
             throw Conflict();
         return new(Guid.CreateVersion7(), 1, input.CompanyId, customer, input.Issued, input.ValidUntil, input.Currency!,

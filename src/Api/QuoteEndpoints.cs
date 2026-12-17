@@ -22,6 +22,11 @@ public static class QuoteEndpoints
             service.Create(tenantId, input, ct)).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(262144));
         quotes.MapGet("/{id:guid}", (Guid tenantId, Guid companyId, Guid id, long revision,
             IQuotes service, CancellationToken ct) => service.Read(tenantId, companyId, id, revision, ct));
+        quotes.MapGet("/{id:guid}/revisions", (Guid tenantId, Guid companyId, Guid id, long? before,
+            IQuotes service, CancellationToken ct) => service.History(tenantId, companyId, id, before, ct));
+        quotes.MapPost("/{id:guid}/revisions", (Guid tenantId, Guid id, ReviseQuote input, IQuotes service,
+            CancellationToken ct) => service.Revise(tenantId, id, input, ct))
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(131072));
         quotes.MapPost("/{id:guid}/selection", (Guid tenantId, Guid id, SelectQuote input, IQuotes service, CancellationToken ct) =>
             service.Select(tenantId, id, input, ct)).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(16384));
         quotes.MapGet("/{id:guid}/pdf", async (Guid tenantId, Guid companyId, Guid id, long revision, Guid variantId,
