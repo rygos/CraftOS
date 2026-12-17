@@ -1,5 +1,5 @@
-# CI candidate, not an approved production distribution. Linux/amd64, ASP.NET 10.0.16 on Noble.
-FROM mcr.microsoft.com/dotnet/aspnet@sha256:de062816ad71665f1ae3704818c92a0cdd49278c5764658f669ec04e3e3202fc
+# CI candidate, not an approved production distribution. Linux/amd64, ASP.NET 10.0.16 on Noble Chiseled Extra.
+FROM mcr.microsoft.com/dotnet/aspnet@sha256:a3d371612b0bae49b72f9d625332a439fc739366ac56a0a7702fc09591a13ac2
 WORKDIR /app
 COPY host/ /app/host/
 COPY migrator/ /app/migrator/
