@@ -559,6 +559,73 @@ namespace CraftOS.Tenancy.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Tenancy.SetupDraft", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("BranchCode")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("branch_code");
+
+                    b.Property<string>("BranchName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("branch_name");
+
+                    b.Property<Guid?>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<string>("CompanyName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("company_name");
+
+                    b.Property<bool>("EnableNumbering")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enable_numbering");
+
+                    b.Property<Guid>("FlowId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("flow_id");
+
+                    b.Property<string>("LegalForm")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("legal_form");
+
+                    b.Property<string>("Seat")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("seat");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("TenantId")
+                        .HasName("pk_setup_draft");
+
+                    b.HasIndex("TenantId", "ActorId");
+
+                    b.HasIndex("TenantId", "CompanyId");
+
+                    b.ToTable("setup_draft", "tenancy", t =>
+                        {
+                            t.HasCheckConstraint("ck_setup_state", "(company_name IS NULL AND legal_form IS NULL AND seat IS NULL AND branch_code IS NULL\n AND branch_name IS NULL AND NOT enable_numbering AND (company_id IS NULL OR company_id = flow_id))\nOR (company_id IS NULL AND company_name IS NOT NULL AND legal_form IS NOT NULL AND seat IS NOT NULL\n    AND ((branch_code IS NULL AND branch_name IS NULL AND NOT enable_numbering)\n         OR (branch_code IS NOT NULL AND branch_name IS NOT NULL)))");
+
+                            t.HasCheckConstraint("ck_setup_version", "version > 0");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Tenancy.Team", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -799,6 +866,22 @@ namespace CraftOS.Tenancy.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_series_letterhead");
+                });
+
+            modelBuilder.Entity("CraftOS.Tenancy.SetupDraft", b =>
+                {
+                    b.HasOne("CraftOS.Tenancy.Membership", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_setup_member");
+
+                    b.HasOne("CraftOS.Tenancy.Company", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_setup_company");
                 });
 
             modelBuilder.Entity("CraftOS.Tenancy.Team", b =>

@@ -53,6 +53,14 @@ public sealed partial class TenantService : ICompanySettings
         CancellationToken ct) => InTransaction(async () =>
     {
         var tenant = await BeginChange(tenantId, revision, Operation.Manage, ct);
+        await WriteModule(tenant, companyId, module, enabled, ct);
+        await db.SaveChangesAsync(ct);
+        return await Settings(tenant, companyId, ct);
+    }, ct);
+
+    private async Task WriteModule(Tenant tenant, Guid companyId, string module, bool enabled, CancellationToken ct)
+    {
+        var tenantId = tenant.Id;
         await OpenSettings(tenant, companyId, ct);
         if (!CompanyModules.Contains(module)) throw new TenantException(Reason.Invalid);
         if (enabled && !features.Licensed(tenantId, companyId, module)) throw new TenantException(Reason.Forbidden);
@@ -62,9 +70,7 @@ public sealed partial class TenantService : ICompanySettings
         if (row is null) db.Add(new CompanyModule(tenantId, companyId, module, enabled));
         else db.Entry(row).Property(m => m.Enabled).CurrentValue = enabled;
         Record(tenant, "module." + module + (enabled ? ".enabled" : ".disabled"), null, companyId);
-        await db.SaveChangesAsync(ct);
-        return await Settings(tenant, companyId, ct);
-    }, ct);
+    }
 
     public Task<CompanySetup> AddLetterhead(Guid tenantId, Guid companyId, long revision, string? lines, CancellationToken ct) =>
         InTransaction(async () =>

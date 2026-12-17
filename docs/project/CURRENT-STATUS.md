@@ -32,12 +32,13 @@ Stand: 2026-12-17 · P00 technisch abgenommen auf `4abb335`, integriert über `c
 | P01-08 | TECHNICALLY_COMPLETE | [MFA und Passkeys](../testing/P01-08-ACCEPTANCE.md) über [PR #46](https://github.com/rygos/CraftOS/pull/46) in `main` (`124c973`), [alle vier CI-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49943729327). |
 | P01-09 | TECHNICALLY_COMPLETE | [SSO und externe Identitätsanbieter](../testing/P01-09-ACCEPTANCE.md) über [PR #48](https://github.com/rygos/CraftOS/pull/48) in `main` (`15b1662`), [alle vier CI-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49949172586). |
 | P01-10 | TECHNICALLY_COMPLETE | [Audit-Protokollierung](../testing/P01-10-ACCEPTANCE.md) über [PR #50](https://github.com/rygos/CraftOS/pull/50) in `main` (`2a1693e`), [alle vier CI-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49951750369). |
-| P01-11 | TESTING | [Mandantenspezifische Konfiguration #49](https://github.com/rygos/CraftOS/issues/49) mit [lokalem Nachweis](../testing/P01-11-ACCEPTANCE.md). Die deutsche Fachfreigabe [REQ-M32-L1288](BLOCKERS.md#deutsche-fachabnahme-ab-p01-11) ist offen. |
+| P01-11 | TECHNICALLY_COMPLETE | [Mandantenspezifische Konfiguration](../testing/P01-11-ACCEPTANCE.md) über [PR #52](https://github.com/rygos/CraftOS/pull/52) in `main` (`92e1ef7`), [alle vier CI-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49954569333). Die deutsche Fachfreigabe [REQ-M32-L1288](BLOCKERS.md#deutsche-fachabnahme-ab-p01-11) ist offen. |
+| P01-12 | TESTING | [Einrichtungsassistent #51](https://github.com/rygos/CraftOS/issues/51) mit [lokalem Nachweis](../testing/P01-12-ACCEPTANCE.md). |
 | Übrige Pakete P01–P19 | PLANNED | Jeweilige Vorgänger und Freigaben gemäß [Backlog](BACKLOG.md). |
 
 ## Nächste freigegebene Arbeiten
 
-1. Nach der Integration von P01-11 folgt das Paket [Einrichtungsassistent](BACKLOG.md#p01-12).
+1. Nach der Integration von P01-12 folgt das Paket [Datenschutzfunktionen](BACKLOG.md#p01-13).
 2. Prüfrollen je Compliance-Bereich besetzen; fachliche Nachweise bei den Folgepaketen führen. Monitoring-Image-Befunde vor jeder Produktionsfreigabe abarbeiten.
 3. Podman bleibt Standard; native Docker-Kompatibilität ist optional. Android- und iOS-Geräteabnahme in [P06-17](BACKLOG.md#p06-17) durchführen (BL-003). Die betroffenen Container-Images bleiben für Produktion gesperrt (BL-004).
 

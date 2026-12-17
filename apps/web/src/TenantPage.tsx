@@ -10,6 +10,7 @@ import { ApiTokens, DevicePanel } from './AccessPanels';
 import { NetworkRules, Permissions } from './PermissionPanels';
 import { AuditPanel } from './AuditPanel';
 import { CompanySettingsPanel, type CompanySetup } from './CompanySettingsPanel';
+import { SetupWizard, type SetupPage } from './SetupWizard';
 
 type Account = { userId: string; tenantIds: string[] };
 type Tenant = {
@@ -46,6 +47,8 @@ export function TenantPage() {
   const [tenant, setTenant] = useState<Tenant>();
   const [organization, setOrganization] = useState<Organization>();
   const [setup, setSetup] = useState<CompanySetup>();
+  const [wizard, setWizard] = useState<SetupPage>();
+  const [wizardLoad, setWizardLoad] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -54,6 +57,7 @@ export function TenantPage() {
   const request = useRef('');
 
   function clearSelection() {
+    setWizard(undefined);
     setOrganization(undefined);
     setSetup(undefined);
     setTenant(undefined);
@@ -122,7 +126,12 @@ export function TenantPage() {
       setNotice(success);
     } catch (reason) {
       if (!account || reason === 401) disconnect();
-      else if (setup && (reason === 400 || reason === 409)) {
+      else if (wizard && (reason === 400 || reason === 409 || reason === 503)) {
+        setError(reason === 400 ? (invalid ?? 'Bitte die Angaben prüfen.') : reason === 409
+          ? 'Der Entwurf hat sich geändert. Bitte aktualisieren Sie die Einrichtung.'
+          : 'Der Stand ist unklar. Bitte aktualisieren Sie die Einrichtung und prüfen Sie den letzten Schritt.');
+        return;
+      } else if (setup && (reason === 400 || reason === 409)) {
         setError(reason === 400 ? (invalid ?? 'Bitte prüfen Sie Ihre Angaben.')
           : 'Stand oder Nummernkreis hat sich geändert. Aktualisieren Sie die Konfiguration. Bereits vergebene Nummern sind gesperrt.');
         return;
@@ -219,6 +228,34 @@ export function TenantPage() {
       setShowUsers(false);
       refresh(tenant?.id);
     }} />;
+
+  function openWizard() {
+    if (!tenant?.canManage) return;
+    void perform(async () => {
+      setWizard(await api<SetupPage>('/' + tenant.id + '/setup'));
+      setWizardLoad(value => value + 1);
+    }, 'Einrichtung geladen.');
+  }
+
+  if (account && tenant && wizard) return <>
+    <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
+    <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><span>{tenant.name}</span>
+      <button className="craft-link" disabled={busy} onClick={logout}>Abmelden</button></div></header>
+    <main className="craft-wrap craft-main tenancy organization" id="inhalt" tabIndex={-1}>
+      <div className="tenant-row">
+        <button className="craft-link" disabled={busy} onClick={() => refresh(tenant.id)}>Zur Mandantenverwaltung</button>
+        <button className="craft-action" disabled={busy} onClick={openWizard}>Aktualisieren</button>
+      </div>
+      <header className="craft-intro"><h1>Einrichtungsassistent</h1><p>{tenant.name}</p></header>
+      <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
+      <SetupWizard key={wizardLoad} view={wizard} setView={setWizard} run={perform} busy={busy}
+        api={(path, method, data) => api('/' + tenant.id + '/setup' + path, method, data)}
+        open={id => {
+          setWizard(undefined);
+          structure({ path: id ? '/companies/' + id : '', method: 'GET', notice: 'Unternehmensstruktur geladen.' });
+        }} />
+    </main>
+  </>;
 
   function openSettings(companyId: string) {
     if (!tenant?.canManage || organization?.selected?.id !== companyId) return;
@@ -321,7 +358,9 @@ export function TenantPage() {
       {tenant && <Panel titleId="tenant" title={tenant.name}>
         <p>Mandanten-ID: <code data-testid="tenant-id">{tenant.id}</code> · Stand {tenant.revision}</p>
         <ApiTokens key={tenant.id + ':' + accessRevision} api={send} run={perform} busy={busy} tenantId={tenant.id} />
-        <div><button className="craft-action" disabled={busy} onClick={() => structure({
+        <div className="org-actions">
+          {tenant.canManage && <button className="craft-action primary" disabled={busy} onClick={openWizard}>Einrichtungsassistent</button>}
+          <button className="craft-action" disabled={busy} onClick={() => structure({
           path: '', method: 'GET', notice: 'Unternehmensstruktur geladen.'
         })}>Unternehmensstruktur</button></div>
         {!tenant.canRename && !tenant.canEditGroups && <p>Sie haben Lesezugriff.</p>}

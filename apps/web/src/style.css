@@ -159,6 +159,11 @@ body {
 .tenancy textarea { resize: vertical; }
 .settings-lines { white-space: pre-line; }
 .tenancy .settings-series { align-items: start; }
+.setup-flow { display: grid; min-width: 0; gap: var(--craft-space-4); }
+.setup-steps { display: flex; flex-wrap: wrap; list-style: none; padding: 0; gap: var(--craft-space-2); }
+.tenancy .setup-steps li { flex: 1 1 12rem; border-block-start: 3px solid var(--craft-border); padding-block-start: var(--craft-space-2); }
+.tenancy .setup-steps [aria-current] { color: var(--craft-brand); font-weight: 700; border-color: currentColor; }
+.setup-steps span { margin-inline-end: var(--craft-space-1); font-variant-numeric: tabular-nums; }
 .settings-receipt { display: grid; min-width: 0; gap: var(--craft-space-3); padding: var(--craft-space-4); background: var(--craft-canvas); border-inline-start: 3px solid var(--craft-brand); }
 .tenancy .primary { background: var(--craft-brand); color: var(--craft-brand-ink); }
 .tenancy .primary:enabled:hover { color: var(--craft-brand); }

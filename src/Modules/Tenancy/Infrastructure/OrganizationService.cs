@@ -113,14 +113,16 @@ public sealed partial class TenantService
         return null;
     }
 
-    private async Task<Guid> WriteCompany(Tenant tenant, SaveCompany change, CancellationToken ct)
+    private async Task<Guid> WriteCompany(Tenant tenant, SaveCompany change, CancellationToken ct, Guid? reservedId = null)
     {
         if (change.GroupId is Guid groupId) await Group(tenant.Id, groupId, ct);
-        var id = change.Id ?? Guid.CreateVersion7();
+        var id = change.Id ?? reservedId ?? Guid.CreateVersion7();
         var company = new Company(tenant.Id, id, Normalize(change.Name), change.GroupId);
         var profile = new CompanyProfile(tenant.Id, id, Normalize(change.LegalForm), Normalize(change.Seat));
         if (change.Id is null)
         {
+            if (reservedId is null && await Draft(tenant.Id, ct) is { CompanyName: not null } draft)
+                db.Entry(draft).CurrentValues.SetValues(draft.Close(null));
             await SelectCompany(id, ct);
             db.Add(company);
             db.Add(profile);
@@ -135,12 +137,18 @@ public sealed partial class TenantService
         return id;
     }
 
+    private static string BranchCode(string? value)
+    {
+        var code = Normalize(value).ToUpperInvariant();
+        if (code.Length > 24 || code.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('_' or '-')))
+            throw new TenantException(Reason.Invalid);
+        return code;
+    }
+
     private async Task<Guid> WriteBranch(Tenant tenant, SaveBranch change, CancellationToken ct)
     {
         var company = await OpenCompany(tenant.Id, change.CompanyId, ct);
-        var code = Normalize(change.Code).ToUpperInvariant();
-        if (code.Length > 24 || code.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('_' or '-')))
-            throw new TenantException(Reason.Invalid);
+        var code = BranchCode(change.Code);
         var branch = new Branch(tenant.Id, company.Id, change.Id ?? Guid.CreateVersion7(), code, Normalize(change.Name));
         if (change.Id is null) db.Add(branch);
         else

@@ -14,6 +14,7 @@ public sealed class TenancyDbContext(DbContextOptions<TenancyDbContext> options)
         OrganizationModel.Configure(builder);
         UnitModel.Configure(builder);
         SettingsModel.Configure(builder);
+        SetupModel.Configure(builder);
         builder.Entity<Tenant>(table =>
         {
             table.ToTable("tenant", t =>
