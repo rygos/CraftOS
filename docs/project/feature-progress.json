@@ -320,35 +320,55 @@
       ]
     },
     "REQ-M02-L388": {
-      "status": "IN_PROGRESS",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Sales/Application/QuoteRevisions.cs",
         "src/Modules/Sales/Application/QuoteComposer.cs",
         "src/Modules/Sales/Infrastructure/QuoteService.cs",
         "apps/web/src/QuoteHistory.tsx",
-        "apps/web/src/RevisionForm.tsx"
+        "apps/web/src/RevisionForm.tsx",
+        "src/Modules/Sales/Infrastructure/QuoteApprovals.cs",
+        "src/Modules/Sales/Infrastructure/ApprovalModel.cs",
+        "apps/web/src/QuoteApproval.tsx"
       ],
       "executedEvidence": [
         {
           "path": "docs/testing/P03-03-ACCEPTANCE.md",
           "result": "Versionskette",
           "limits": "Direkte Vorgänger, Vergleich und geschützte Folgefassungen. Interne Freigabe in P03-04 noch offen."
+        },
+        {
+          "path": "docs/testing/P03-04-ACCEPTANCE.md",
+          "result": "Freigabe",
+          "limits": "Eine aktuelle Fassung und ein Empfängerkonto. Prüfung der Vertretungsmacht durch den Betrieb."
         }
       ]
     },
     "REQ-M02-L389": {
-      "status": "IN_PROGRESS",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Sales/Infrastructure/QuoteService.cs",
         "src/Api/QuoteEndpoints.cs",
         "src/Host/Web/QuotePrinter.cs",
-        "apps/web/src/QuoteHistory.tsx"
+        "apps/web/src/QuoteHistory.tsx",
+        "src/Modules/Sales/Application/QuoteApprovalRules.cs",
+        "src/Modules/Sales/Infrastructure/PortalQuoteService.cs",
+        "src/Modules/Sales/Infrastructure/QuoteEvidence.cs",
+        "src/Host/Web/QuoteSeal.cs",
+        "apps/web/src/PortalQuotes.tsx",
+        "apps/web/src/Acceptance.tsx",
+        "apps/web/src/SignaturePad.tsx"
       ],
       "executedEvidence": [
         {
           "path": "docs/testing/P03-03-ACCEPTANCE.md",
           "result": "Revisionsbindung",
           "limits": "Exakte Ausgabe nach Versionswechsel. Kundenannahme und Unterschrift in P03-04 noch offen."
+        },
+        {
+          "path": "docs/testing/P03-04-ACCEPTANCE.md",
+          "result": "Kundenannahme",
+          "limits": "Persönliche Sitzung und einfache elektronische Unterschrift. Keine qualifizierte Signatur, Rechtsprüfung oder produktive Freigabe."
         }
       ]
     },

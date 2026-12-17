@@ -133,6 +133,10 @@ builder.Services.AddScoped<CraftOS.Sales.CostEngine>();
 builder.Services.AddScoped<ICalculations, CalculationService>();
 builder.Services.AddScoped<CraftOS.Sales.QuoteComposer>();
 builder.Services.AddScoped<IQuotes, QuoteService>();
+builder.Services.AddScoped<IQuoteApprovals, QuoteService>();
+builder.Services.AddScoped<IPortalQuotes, PortalQuoteService>();
+builder.Services.AddScoped<IQuotePrincipal, PortalPrincipal>();
+builder.Services.AddSingleton<IQuoteSeal, QuoteSeal>();
 builder.Services.AddSingleton<IQuotePrinter, LetterPrinter>();
 builder.Services.AddScoped<CraftOS.FieldService.VisitSite>();
 builder.Services.AddScoped<IReferencePreviews, ReferencePreviews>();
@@ -286,6 +290,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND sales.calculation_grants_ok()
                     AND sales.quote_grants_ok()
                     AND sales.quote_history_grants_ok()
+                    AND sales.quote_approval_grants_ok()
                     AND communication.runtime_grants_ok()
                     AND portal.runtime_grants_ok()
                     AND crm.address_grants_ok()

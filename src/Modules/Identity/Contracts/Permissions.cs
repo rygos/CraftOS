@@ -40,6 +40,8 @@ public static class PermissionNames
     public const string ReadQuotes = "sales.quotes.read";
     public const string ComposeQuotes = "sales.quotes.compose";
     public const string PrintQuotes = "sales.quotes.print";
+    public const string ReleaseQuotes = "sales.quotes.release";
+    public const string ReadQuoteProof = "sales.quotes.proof";
     public const string ReadAssemblies = "catalog.assemblies.read";
     public const string EditAssemblies = "catalog.assemblies.edit";
     public const string EditLabor = "catalog.installation.edit";
@@ -74,7 +76,7 @@ public static class PermissionNames
         or ReadCatalog or EditCatalog or ApproveSubstitute
         or ReadAssemblies or EditAssemblies or EditLabor
         or ReadCosts or CalculateCosts or ConfigureCosts or ReadEstimates
-        or ReadQuotes or ComposeQuotes or PrintQuotes
+        or ReadQuotes or ComposeQuotes or PrintQuotes or ReleaseQuotes or ReadQuoteProof
         or ReadProjects or EditProjects
         or ReadDocuments or EditDocuments or ClassifyDocuments or TeamDocuments
         or ReadTemplates or PrintTemplates or ReadRestrictedFields

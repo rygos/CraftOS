@@ -120,4 +120,12 @@ Ausgangsaufnahmen vor der ersten Änderung umfassen 40 Ansichten in Chromium, je
 | G7 | quotes, quote-editor, history, edit-version, compare · Zahlen und Fassungen untereinander | deutliche Hierarchie vom Entwurf bis zur Differenz |
 | G8 | network, security, roles, audit · Kontofunktionen im täglichen Arbeitsweg | eigene Verwaltungsziele und unveränderte Zugriffsgrenzen |
 
-Die [Prüfung der Arbeitsbereiche](docs/testing/P00-12-WORKSPACES.md) erfasst diese Fälle. Die manuelle Freigabe des fertigen Themes erfolgt anhand der laufenden Testumgebung durch den Auftraggeber. Bis dahin bleibt das nächste Fachpaket zurückgestellt.
+Die [Prüfung der Arbeitsbereiche](docs/testing/P00-12-WORKSPACES.md) erfasst diese Fälle. Am 17.12.2026 hat der Auftraggeber die Gestaltungsrichtung in der Vorschau bestätigt. Neue Arbeitsbereiche verwenden dasselbe Theme. Die Rückmeldung ersetzt keine Geräteprüfung.
+
+## 10. Angebotsfreigabe und Kundenannahme
+
+Die Büroansicht stellt die gewählte Fassung mit Empfänger, Betrag je Variante und Frist links neben die Freigabe. Unter 48 rem folgt die Aktion auf die Zusammenfassung. Die Mandanten-ID des Betriebs ist in der Freigabe nachlesbar. Die Rücknahme erfordert einen Grund.
+
+Die persönliche Portalansicht zeigt die freigegebenen Angebote des gewählten Betriebs getrennt von den bisherigen Vorgängen. Nach der Auswahl stehen die angebotenen Leistungen und die verbindliche Wahl der Variante nebeneinander, auf schmalen Geräten untereinander. Die interne Kalkulation, Beweggründe und Kontonummern der Bearbeiter fehlen. Name und ausdrückliche Bestätigung sind erforderlich. Eine Zeichnung bleibt optional. Ein Wechsel der Variante entfernt die vorherige Bestätigung und die Zeichnung.
+
+Der Nachweis zeigt den gewählten Leistungsumfang, den bestätigten Betrag, die Erklärung und die Zuordnung zur Fassung. Unterschriftsdaten erscheinen erst im Nachweis. Die Darstellung muss hell und dunkel, per Tastatur, mit Touch bei 390 Pixeln und ohne seitlichen Überlauf bei 320 Pixeln funktionieren.

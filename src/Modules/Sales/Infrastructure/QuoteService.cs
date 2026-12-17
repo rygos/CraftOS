@@ -9,13 +9,14 @@ using static CraftOS.Context.ModuleException;
 
 namespace CraftOS.Sales.Infrastructure;
 
-public sealed class QuoteService(SalesDbContext db, ITenantGate gate, QuoteComposer composer) : IQuotes
+public sealed partial class QuoteService(SalesDbContext db, ITenantGate gate, QuoteComposer composer,
+    IQuotePrincipal principal, IQuoteSeal seal, TimeProvider clock) : IQuotes, IQuoteApprovals
 {
     private static QuoteRights Rights(ModuleActor a) =>
         new(a.Can("sales.quotes.compose") && a.Can("documents.templates.print"),
             a.Can("sales.quotes.print") && a.Can("documents.templates.print"),
             a.Can("catalog.products.read") && a.Can("catalog.assemblies.read"),
-            a.Can("sales.estimates.read"));
+            a.Can("sales.estimates.read"), a.Can("sales.quotes.release"), a.Can("sales.quotes.proof"));
 
     private Task<T> Scope<T>(Guid tenant, Guid company, string operation, Func<ModuleActor, Task<T>> action,
         CancellationToken ct, IsolationLevel isolation = IsolationLevel.ReadCommitted) =>
@@ -25,6 +26,9 @@ public sealed class QuoteService(SalesDbContext db, ITenantGate gate, QuoteCompo
                 "sales.quote.read" => true,
                 "sales.quote.edit" => Rights(a).Compose,
                 "sales.quote.print" => Rights(a).Print,
+                "sales.quote.release" => Rights(a).Release && Rights(a).Print,
+                "sales.quote.withdraw" => Rights(a).Release,
+                "sales.quote.proof" => Rights(a).Proof,
                 _ => false
             }), async actor =>
             {
@@ -86,20 +90,22 @@ public sealed class QuoteService(SalesDbContext db, ITenantGate gate, QuoteCompo
         return await Scope(tenantId, companyId, "sales.quote.read", async _ =>
         {
             var latest = Latest(tenantId, companyId);
-            var counts = await latest.GroupBy(q => 1).Select(rows => new
+            var total = await latest.CountAsync(ct);
+            if (total == 0) return new QuoteOverview(0, 0, 0, [], []);
+            var open = latest.Where(q => q.Issued <= through && q.ValidUntil >= through &&
+                !db.Set<QuoteRelease>().Any(r => r.TenantId == q.TenantId && r.CompanyId == q.CompanyId &&
+                    r.QuoteId == q.Id && r.Revision == q.Revision && r.Decision != null));
+            var counts = await open.GroupBy(q => 1).Select(rows => new
             {
-                Total = rows.Count(),
-                Active = rows.Count(q => q.Issued <= through && q.ValidUntil >= through),
-                Expiring = rows.Count(q => q.Issued <= through && q.ValidUntil >= through && q.ValidUntil <= until)
+                Active = rows.Count(),
+                Expiring = rows.Count(q => q.ValidUntil <= until)
             }).SingleOrDefaultAsync(ct);
-            if (counts == null) return new QuoteOverview(0, 0, 0, [], []);
             var days = await latest.Where(q => q.Issued >= from && q.Issued <= through)
                 .GroupBy(q => q.Issued).OrderBy(g => g.Key)
                 .Select(g => new QuoteDay(g.Key, g.Count())).ToArrayAsync(ct);
-            var recent = await latest.OrderByDescending(q => q.OccurredAt).ThenByDescending(q => q.Id)
-                .Take(5).Select(q => new QuoteRow(q.Id, q.Revision, q.Title, q.Issued, q.ValidUntil, q.Currency))
-                .ToArrayAsync(ct);
-            return new QuoteOverview(counts.Total, counts.Active, counts.Expiring, days, recent);
+            var recent = await Rows(latest.OrderByDescending(q => q.OccurredAt).ThenByDescending(q => q.Id)
+                .Take(5)).ToArrayAsync(ct);
+            return new QuoteOverview(total, counts?.Active ?? 0, counts?.Expiring ?? 0, days, recent);
         }, ct, IsolationLevel.RepeatableRead);
     }
 
@@ -108,9 +114,8 @@ public sealed class QuoteService(SalesDbContext db, ITenantGate gate, QuoteCompo
         await composer.CheckCompany(tenantId, companyId, ct);
         return await Scope(tenantId, companyId, "sales.quote.read", async actor =>
         {
-            var rows = await Latest(tenantId, companyId).Where(q => after == null || q.Id.CompareTo(after.Value) < 0)
-                .OrderByDescending(q => q.Id).Take(26)
-                .Select(q => new QuoteRow(q.Id, q.Revision, q.Title, q.Issued, q.ValidUntil, q.Currency)).ToArrayAsync(ct);
+            var rows = await Rows(Latest(tenantId, companyId).Where(q => after == null || q.Id.CompareTo(after.Value) < 0)
+                .OrderByDescending(q => q.Id).Take(26)).ToArrayAsync(ct);
             return new QuotePage(Rights(actor), rows.Take(25).ToArray(), rows.Length > 25 ? rows[24].Id : null);
         }, ct);
     }
@@ -142,6 +147,7 @@ public sealed class QuoteService(SalesDbContext db, ITenantGate gate, QuoteCompo
             if (parent.HasValue && await Records(tenant, company).Where(q => q.Id == quote.Id)
                     .MaxAsync(q => (long?)q.Revision, ct) != parent)
                 throw Conflict();
+            if (parent is long basis && await IsLocked(tenant, company, quote.Id, basis, ct)) throw Conflict();
             db.Add(new QuoteRecord(tenant, company, quote.Id, quote.Revision, quote.Customer.Id,
                 quote.German.Title, quote.Issued, quote.ValidUntil, quote.Currency, current.UserId,
                 request, digest, content, quote.OccurredAt, parent, reason));
@@ -165,7 +171,8 @@ public sealed class QuoteService(SalesDbContext db, ITenantGate gate, QuoteCompo
                     new QuoteHistoryEntry(q.Revision, q.ParentRevision, q.Reason, q.Title, q.Issued, q.ValidUntil,
                         q.ActorId, q.OccurredAt)).ToArrayAsync(ct);
             var head = Decode(current);
-            return (head, new QuoteHistory(current.Revision, CanCopy(head, actor), items.Take(25).ToArray(),
+            var editable = CanCopy(head, actor) && !await IsLocked(tenantId, companyId, id, current.Revision, ct);
+            return (head, new QuoteHistory(current.Revision, editable, items.Take(25).ToArray(),
                 items.Length > 25 ? items[24].Revision : null));
         }, ct, IsolationLevel.RepeatableRead);
         await composer.Authorized(tenantId, head, ct);
@@ -191,7 +198,8 @@ public sealed class QuoteService(SalesDbContext db, ITenantGate gate, QuoteCompo
             if (saved != null) return (current, saved, true);
             var row = await Records(tenantId, company).Where(q => q.Id == id)
                 .OrderByDescending(q => q.Revision).FirstOrDefaultAsync(ct) ?? throw Missing();
-            if (row.Revision != input.BaseRevision) throw Conflict();
+            if (row.Revision != input.BaseRevision || await IsLocked(tenantId, company, id, row.Revision, ct))
+                throw Conflict();
             var original = Decode(row);
             if (!CanCopy(original, current)) throw Forbidden();
             return (current, original, false);
@@ -207,8 +215,13 @@ public sealed class QuoteService(SalesDbContext db, ITenantGate gate, QuoteCompo
     {
         await composer.CheckCompany(tenant, company, ct);
         var record = await Scope(tenant, company, operation, async actor =>
-            Restore(await Records(tenant, company).SingleOrDefaultAsync(q => q.Id == id && q.Revision == revision, ct)
-                ?? throw Missing(), Rights(actor)), ct);
+        {
+            var row = await Records(tenant, company).SingleOrDefaultAsync(q => q.Id == id && q.Revision == revision, ct)
+                ?? throw Missing();
+            var state = await Releases(tenant, company, id, revision)
+                .Select(r => r.Decision == null ? "released" : r.Decision.State).SingleOrDefaultAsync(ct);
+            return Restore(row, Rights(actor)) with { State = state ?? "draft" };
+        }, ct, IsolationLevel.RepeatableRead);
         return await composer.Authorized(tenant, record, ct);
     }
 

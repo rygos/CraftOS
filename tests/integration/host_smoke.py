@@ -228,6 +228,11 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         'OpenAPI includes typed addresses and commercial parties')
                 require(crm + 'customers/{customerId}/activity' in spec['paths'] and
                         '/api/v1/portal/{tenantId}/cases/{grantId}/rating' in spec['paths'] and
+                        '/api/v1/portal/{tenantId}/quotes/{releaseId}/accept' in spec['paths'] and
+                        '/api/v1/portal/{tenantId}/quotes/{releaseId}/acceptance' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/sales/quotes/{id}/release' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/sales/quotes/{id}/withdraw' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/sales/quotes/{id}/acceptance' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/catalog/products/search' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/catalog/variants/{variantId}/pricing/compare' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/catalog/pricing/imports' in spec['paths'] and
@@ -357,7 +362,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 catalog_history = sql('SELECT "MigrationId" FROM catalog.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
-                for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory']), ('projects', ['CustomerOrders', 'ProjectDirectory']),
+                for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals']), ('projects', ['CustomerOrders', 'ProjectDirectory']),
                                          ('communication', ['CustomerMessages']),
                                          ('portal', ['ReleasedCases']),
                                          ('documents', ['VariantMedia', 'DocumentStorage', 'DocumentVersions', 'DocumentTemplates', 'DocumentSearch', 'TemplateLogo']),
@@ -465,6 +470,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'UPDATE sales.calculation SET detail = detail',
                                   'UPDATE sales.quote_revision SET title = title',
                                   'DELETE FROM sales.quote_revision',
+                                  'UPDATE sales.quote_release SET reason = reason',
+                                  'DELETE FROM sales.quote_release',
+                                  'UPDATE sales.quote_decision SET protected_proof = NULL',
+                                  'DELETE FROM sales.quote_decision',
                                   'DELETE FROM communication.customer_message',
                                   'UPDATE portal.case_rating SET score = score',
                                   'UPDATE catalog.product SET number = number',
@@ -567,7 +576,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         require(rejected.returncode == 1, f'Bootstrap rejects excess rights on crm.{table}')
                     finally:
                         sql(f'REVOKE {privilege} ON crm.{table} FROM craftos_host_runtime')
-                for table in ('sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'projects.customer_order', 'communication.customer_message',
+                for table in ('sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order', 'communication.customer_message',
                               'portal.case_grant', 'portal.case_rating',
                               'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
                               'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',

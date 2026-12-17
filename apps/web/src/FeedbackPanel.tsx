@@ -1,5 +1,5 @@
 import { ClipboardList, MessageCircle, Star } from 'lucide-react';
-import { useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { field, pathFor, portalCustomer, when, type Feedback, type InternalRating, type Page, type PortalRating,
   type Rating, type Results, type SalesProps } from './sales';
@@ -24,7 +24,24 @@ function RatingForm({ save, busy }: { readonly save: (rating: Rating, form: HTML
 }
 
 type MyCase = { id: string; label: string; sharedAt: string; rated: boolean };
-export function PortalPanel({ api, busy, run }: CrmControls) {
+const PortalQuotes = lazy(() => import('./PortalQuotes').then(module => ({ default: module.PortalQuotes })));
+
+export function PortalPanel(controls: CrmControls & { file: (path: string) => Promise<Blob> }) {
+  const [offers, show] = useState(false);
+  return <div className="crm-stack">
+    <div className="org-actions sales-nav" role="group" aria-label="Meine Freigaben">
+      <button type="button" className="craft-action" aria-pressed={!offers} disabled={controls.busy}
+        onClick={() => show(false)}>Aufträge bewerten</button>
+      <button type="button" className="craft-action" aria-pressed={offers} disabled={controls.busy}
+        onClick={() => show(true)}>Meine Angebote</button>
+    </div>
+    {offers ? <Suspense fallback={<p role="status">Angebote werden geladen …</p>}>
+      <PortalQuotes {...controls} />
+    </Suspense> : <PortalCases {...controls} />}
+  </div>;
+}
+
+function PortalCases({ api, busy, run }: CrmControls) {
   const [cases, setCases] = useState<Page<MyCase>>();
   const [tenant, setTenant] = useState('');
   const [selection, setSelection] = useState<MyCase>();

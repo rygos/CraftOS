@@ -1,4 +1,4 @@
-# Angebote erstellen und vergleichen
+# Angebote erstellen, freigeben und annehmen
 
 [Kalkulation](KALKULATION.md) · [Vorlagen](VORLAGEN.md) · [Schnittstelle](../api/QUOTES-V1.md) · [Abnahme](../testing/P03-02-ACCEPTANCE.md)
 
@@ -46,3 +46,26 @@ Im heruntergeladenen Dokument Kopf, Anschrift, Gültigkeit, Pflichttexte, Summen
 ### Beispiel
 
 Sechs Ventile zu je 85,50 EUR ergeben 513,00 EUR. Mit einem neuen Satz von 90,50 EUR und 105,00 EUR für die Inbetriebnahme ergibt die zweite Fassung 648,00 EUR. Die PDF-Datei von Stand 1 zeigt weiterhin 513,00 EUR. Beide Fassungen sind Entwürfe. Der Versionswechsel bewirkt keine Freigabe und keinen Versand.
+
+## Im Kundenportal freigeben
+
+1. Im Betrieb die jüngste Fassung öffnen. Unter **Freigabe und Annahme** Namen, Empfängeranschrift, Datum, Gültigkeit und alle Varianten prüfen. Die Freigabe übernimmt nur gespeicherte Positionen. Ein Angebot mit veralteten Kundendaten muss mit den aktuellen Daten neu erstellt werden.
+2. Die Partei und ihre Vertretungsberechtigung klären. Der Kunde meldet sich mit seinem persönlichen Konto an und teilt die unter **Mandanten** angezeigte **Konto-ID** über einen vereinbarten Weg mit. Das Konto darf weder dem Freigebenden noch dem letzten Bearbeiter gehören. Eine Mitgliedschaft im Betrieb ist nicht erforderlich.
+3. Die Konto-ID eingeben, die Sprache wählen und den Grund für die interne Entscheidung eintragen. Prüfen, ob gerade dieses Konto die angezeigte Fassung annehmen darf. Den Haken setzen und **Im Portal freigeben** wählen. Änderungen am Konto oder der Sprache setzen den Haken zurück.
+4. Dem Empfänger die angezeigte **Mandanten-ID des Betriebs** mitteilen. Die Anwendung versendet keine E-Mail. Das Angebot steht in seinem persönlichen Portal bereit. Konto-ID und Mandanten-ID sind zwei unterschiedliche Angaben.
+
+Bis zur Annahme lässt sich eine Veröffentlichung über **Freigabe zurückziehen** mit Angabe eines Grunds beenden. Auch aus der Angebotsliste ist die Aktion über **Verwalten** beim Status erreichbar. Diesen Weg verwenden, falls ein gesperrtes Vorlagenfeld das Öffnen des ursprünglichen Angebots verhindert. Eine spätere Änderung am Kundenstamm oder an der Vorlage nimmt ein bereits freigegebenes Angebot nicht zurück. Bei einem Fehler in der Zuordnung sofort zurückziehen.
+
+Nach der Rücknahme verschwindet das Angebot aus dem Portal. Im Versionsverlauf eine neue Fassung erstellen und gegebenenfalls neu freigeben. Solange die Freigabe besteht, bleibt die Fassung für Änderungen gesperrt. Auch eine abgelaufene Freigabe vor einer Änderung zurückziehen.
+
+## Als Kunde prüfen und annehmen
+
+1. Persönlich anmelden und **Kundenportal → Meine Angebote** öffnen. Die Mandanten-ID des Betriebs einfügen und **Meine Angebote anzeigen** wählen. Die lokale Entwicklungsanmeldung des Betriebs ist kein Kundenzugang.
+2. Den Titel öffnen. Unter **Absender und Empfänger** die Angaben prüfen. Die gewünschte Variante wählen und alle enthaltenen Leistungen, Preise, Texte und die Gültigkeit prüfen. Die Beträge sind netto. Einzelne Positionen können Sie hier nicht neu zusammenstellen. Bei Änderungsbedarf wenden Sie sich vor der Annahme an den Betrieb.
+3. Vor- und Nachnamen eingeben. Auf Wunsch mit **Zeichnung ergänzen** per Finger, Stift oder Maus unterschreiben. Eine einzelne Linie lässt sich rückgängig machen. **Ohne Zeichnung fortfahren** verwirft alle Linien. Der Name und die ausdrückliche Bestätigung genügen, auch bei reiner Tastaturbedienung.
+4. Die Erklärung mit Titel, Stand, Variante und Betrag lesen und bestätigen. Ein Variantenwechsel leert alle Eingaben zur Unterschrift. **Angebot verbindlich annehmen** speichert die Entscheidung abschließend. Bei einer unterbrochenen Verbindung zuerst die Liste neu öffnen und den Stand prüfen.
+5. Über **Annahmenachweis als PDF** den Nachweis speichern. Nach der Annahme führt ein erneuter Klick auf den Titel zum Nachweis. Die Auswahl bleibt auch nach Fristende sichtbar. Heruntergeladene Dokumente enthalten persönliche Daten und gehören an einen geschützten Speicherort.
+
+Im Betrieb **Freigabe und Annahme → Status aktualisieren → Annahmenachweis öffnen** wählen. Der Nachweis erfordert ein eigenes Leserecht. Die PDF-Schaltflächen am ursprünglichen Entwurf liefern weiterhin die damalige Entwurfsausgabe. Unter **Konto, Fassung und Prüfsumme** stehen die eindeutigen Kennungen und die Prüfsumme der freigegebenen Angebotsdaten.
+
+Diese Funktion erfasst eine einfache elektronische Unterschrift. Sie prüft weder die reale Vertretungsmacht der Person noch gesetzliche Formanforderungen und erzeugt keine qualifizierte elektronische Signatur. Vor dem produktiven Einsatz sind Vertragsart, Pflichtangaben, Steuern, Datenschutz und Aufbewahrung fachlich zu klären. [Technische Prüfung und Grenzen](../testing/P03-04-ACCEPTANCE.md).

@@ -13,7 +13,7 @@ export function Indicators({ overview, queue, through }: {
   const last = formatDay(inSixDays(through), { day: 'numeric', month: 'long' });
   return <dl className="indicators">
     <div className="indicator">
-      <dt><FileText size={18} aria-hidden="true" />Angebotsentwürfe</dt>
+      <dt><FileText size={18} aria-hidden="true" />Angebote gesamt</dt>
       <dd><strong>{count(overview.total)}</strong><span>Jeweils letzter Stand</span></dd>
     </div>
     <div className="indicator">
@@ -38,7 +38,7 @@ export function RecentQuotes({ recent, through, show, busy }: Disabled & {
       </button>
     </div>
     {recent.length ? <table>
-      <thead><tr><th>Angebot</th><th>Stand</th><th>Gültig bis</th><th>Frist</th></tr></thead>
+      <thead><tr><th>Angebot</th><th>Stand</th><th>Gültig bis</th><th>Status</th></tr></thead>
       <tbody>{recent.map(row => {
         const status = quoteState(row, through);
         return <tr key={row.id}>

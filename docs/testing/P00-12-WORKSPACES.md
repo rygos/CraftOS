@@ -6,7 +6,7 @@ Alle vorhandenen Webbereiche verwenden den gemeinsamen Rahmen, die beiden Farbsc
 
 ## Rundgang zur manuellen Abnahme
 
-In der für die Abnahme bereitgestellten lokalen Vorschau gibt es ausschließlich synthetische Daten. Eine neue Entwicklungsdatenbank enthält diese Beispiele nicht automatisch. Die Abnahme durch den Auftraggeber ist noch offen.
+In der für die Abnahme bereitgestellten lokalen Vorschau gibt es ausschließlich synthetische Daten. Eine neue Entwicklungsdatenbank enthält diese Beispiele nicht automatisch. Der Auftraggeber bestätigte die Gestaltungsrichtung am 17.12.2026 nach dem Rundgang. Weitere Funktionen folgen in den Fachpaketen. [PR #94](https://github.com/rygos/CraftOS/pull/94) ist nach [vier erfolgreichen Prüfungen](https://github.com/rygos/CraftOS/actions/runs/50056412526) in `main` integriert. Der [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/50059514067) war erfolgreich.
 
 1. In der [Web-App](../operations/LOCAL-WEB.md) „Testkonto verbinden“ verwenden und den Mandanten „Nordlicht Ausbau“ öffnen. In der Übersicht die Gesellschaft „Nordlicht Technik GmbH“ kontrollieren. Ausgangsdaten sind 105 Angebotsreihen, 34 Kunden und Interessenten sowie fünf eigene Wiedervorlagen. Die Fristen ändern sich mit dem Tagesdatum.
 2. Unter „Angebote nach Datum“ Zeiträume wechseln und zur Tabelle umschalten. Über „Interessenten“ die fünf passenden Einträge aufrufen. In der vollständigen Kundenliste „Werkstatt Nord GmbH“ öffnen und Adressen, Objekte und Aktivitäten prüfen.
@@ -75,4 +75,4 @@ Die Browserbelege aus der Entwicklungsumgebung enthalten ausschließlich Testfä
 
 ## Offene Prüfungen
 
-Vor P03-04 bleibt die manuelle Rückmeldung zur Bedienung maßgeblich. Eine Prüfung mit Screenreader und echten iOS- und Android-Geräten steht separat aus. Die Messungen belegen weder eine vollständige WCAG-Konformität noch eine Produktionsfreigabe. Die Vorschau zur Abnahme läuft lokal ohne externen Anmeldedienst und ohne Datei-Prüfdienst. Die betreffenden Funktionstests nutzen davon getrennte Testdienste.
+Eine Prüfung mit Screenreader und echten iOS- und Android-Geräten steht separat aus. Die Messungen belegen weder eine vollständige WCAG-Konformität noch eine Produktionsfreigabe. Die Vorschau zur Abnahme läuft lokal ohne externen Anmeldedienst und ohne Datei-Prüfdienst. Die betreffenden Funktionstests nutzen davon getrennte Testdienste.

@@ -15,6 +15,10 @@ Wählen Sie den Betrieb und öffnen Sie [Mandanten](MANDANTEN.md). Wer diesen Be
 
 Die Suche verändert Ihre Auswahl nicht. Auch ausgeblendete Häkchen, persönliche Erlaubnisse und Sperren werden gespeichert. Mit „Filter löschen“ prüfen Sie vor dem Speichern die gesamte Auswahl. Die Eingabetaste im Suchfeld speichert die Rolle nicht.
 
+## Angebote und Kundennachweise
+
+„Angebote freigeben und zurückziehen“ sowie „Annahmenachweise mit Unterschrift lesen“ sind getrennte Rechte unter „Kalkulation und Angebote“. Für die Freigabe zusätzlich die Druckrechte für Vorlagen und Angebote vergeben. Zum Zurückziehen genügt das Freigaberecht zusammen mit dem Lesezugang. Das Nachweisrecht nur Personen geben, die unterzeichnete Daten einsehen müssen. Die [Bedienung](ANGEBOTE.md#im-kundenportal-freigeben) beschreibt den Ablauf.
+
 ## Vorrang und Beispiele
 
 Jede zugewiesene Rolle darf weitere Rechte ergänzen. „Persönlich erlauben“ gibt das ausgewählte Recht unabhängig von den Rollen. „Sperren“ entzieht es auch bei mehreren erlaubenden Rollen. „Aus Rollen übernehmen“ entfernt die persönliche Ausnahme. Ohne eine Freigabe bleibt die Aktion gesperrt.

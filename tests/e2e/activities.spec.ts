@@ -113,28 +113,32 @@ test('opens a message and qualifies a lead with private notes and dated terms af
   await expect(page.getByText('Bestandskunden', { exact: true })).toHaveCount(0);
 });
 
+async function preparePortal(page: Page, customer: Page) {
+  await connect(page);
+  const handle = 'feedback.' + randomBytes(5).toString('hex');
+  await page.getByRole('button', { name: /^Mein Profil\b/ }).click();
+  await button(page, 'Benutzerverwaltung').click();
+  await button(page, 'Neuer Benutzer').click();
+  await input(page, 'Benutzername').fill(handle);
+  await input(page, 'Anzeigename').fill('Portal');
+  await button(page, 'Benutzer speichern').click();
+  await button(page, 'Aktivierungscode für ' + handle).click();
+  const code = await input(page, 'Einmalcode').inputValue();
+  await button(page, 'Anzeige schließen').click();
+  await navigate(page, 'Abmelden');
+  await customer.goto('/mandanten');
+  await button(customer, 'Konto aktivieren').click();
+  await input(customer, 'Aktivierungscode').fill(code);
+  await input(customer, 'Neues Passwort').fill(randomBytes(28).toString('base64url'));
+  await input(customer, 'Gerätename').fill('Mobilgerät');
+  await button(customer, 'Aktivieren und anmelden').click();
+  return customer.getByTestId('account-id').innerText();
+}
+
 test('accepts a portal review on one released order and returns it to CRM after migration', async ({ page, browser }) => {
   const customer = await browser.newPage({ baseURL: test.info().project.use.baseURL });
   try {
-    await connect(page);
-    const handle = 'feedback.' + randomBytes(5).toString('hex');
-    await page.getByRole('button', { name: /^Mein Profil\b/ }).click();
-    await button(page, 'Benutzerverwaltung').click();
-    await button(page, 'Neuer Benutzer').click();
-    await input(page, 'Benutzername').fill(handle);
-    await input(page, 'Anzeigename').fill('Portal');
-    await button(page, 'Benutzer speichern').click();
-    await button(page, 'Aktivierungscode für ' + handle).click();
-    const code = await input(page, 'Einmalcode').inputValue();
-    await button(page, 'Anzeige schließen').click();
-    await navigate(page, 'Abmelden');
-    await customer.goto('/mandanten');
-    await button(customer, 'Konto aktivieren').click();
-    await input(customer, 'Aktivierungscode').fill(code);
-    await input(customer, 'Neues Passwort').fill(randomBytes(28).toString('base64url'));
-    await input(customer, 'Gerätename').fill('Mobilgerät');
-    await button(customer, 'Aktivieren und anmelden').click();
-    const person = await customer.getByTestId('account-id').innerText();
+    const person = await preparePortal(page, customer);
     await connect(page);
     const tenant = await start(page, 'Hofbau');
     await button(page, 'Auftrag erfassen').click();
@@ -425,12 +429,13 @@ test('corrects an incomplete calculation, applies a quantity tier and prints an 
   await expect(page.getByText('Gesamt netto 226,00 EUR')).toBeVisible();
 });
 
-async function prepareQuotation(page: Page) {
+async function prepareQuotation(page: Page, current = false) {
   const click = (name: string) => button(page, name).click();
   const fill = (name: string, value: string) => input(page, name).fill(value);
   await connect(page);
   await fill('Neuer Mandantenname', 'Sanierung Nord');
   await click('Mandant anlegen');
+  const tenant = await page.getByTestId('tenant-id').innerText();
   await navigate(page, 'Unternehmensstruktur');
   await click('Neue Gesellschaft');
   await fill('Firmenname', 'Werkraum Nord');
@@ -481,8 +486,9 @@ async function prepareQuotation(page: Page) {
   await click('Werkraum Nord');
   await click('Angebot erstellen');
   await page.getByRole('combobox', { name: 'Angebot für', exact: true }).selectOption({ index: 1 });
-  await fill('Angebotsdatum', '2026-03-04');
-  await fill('Gültig bis', '2026-04-04');
+  const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+  await fill('Angebotsdatum', current ? day(-1) : '2026-03-04');
+  await fill('Gültig bis', current ? day(14) : '2026-04-04');
   await page.getByRole('combobox', { name: 'Vorlage auf Deutsch', exact: true }).selectOption({ label: 'Inland · Stand 1' });
   await fill('Titel auf Deutsch', 'Installation im Keller');
   await fill('Text auf Deutsch', 'Für Ihre Anlage.');
@@ -509,7 +515,93 @@ async function prepareQuotation(page: Page) {
   await click('Entwurf speichern');
   await expect(button(page, 'Basis · 241,00 EUR')).toBeVisible();
   await expect(button(page, 'Erweitert · 286,00 EUR')).toBeVisible();
+  return tenant;
 }
+
+async function releaseOffer(page: Page, customer: Page) {
+  const person = await preparePortal(page, customer);
+  const tenant = await prepareQuotation(page, true);
+  await button(page, 'Freigabe und Annahme').click();
+  await input(page, 'Konto-ID des Kunden').fill(person);
+  const recipient = page.getByRole('checkbox', { name: /Das Konto gehört/ });
+  await recipient.check();
+  await page.getByRole('combobox', { name: 'Sprache des Angebots', exact: true }).selectOption('en');
+  await expect(recipient).not.toBeChecked();
+  await page.getByRole('combobox', { name: 'Sprache des Angebots', exact: true }).selectOption('de');
+  await input(page, 'Freigabegrund (intern)').fill('Mit Bauleitung abgestimmt');
+  await recipient.check();
+  await audit(page);
+  await button(page, 'Im Portal freigeben').click();
+  await expect(button(page, 'Freigabe zurückziehen')).toBeVisible();
+  return tenant;
+}
+
+test('withdraws a released offer from the list without opening its full text after migration', async ({ page, browser }) => {
+  const customer = await browser.newPage({ baseURL: test.info().project.use.baseURL });
+  try {
+    const tenant = await releaseOffer(page, customer);
+    await button(page, 'Zum Angebot').click();
+    await button(page, 'Zur Angebotsliste').click();
+    await page.getByRole('button', { name: /Freigabe verwalten für Installation im Keller/ }).click();
+    await expect(page.getByText('Für Ihre Anlage.', { exact: false })).toHaveCount(0);
+    await button(page, 'Freigabe zurückziehen').click();
+    await input(page, 'Grund der Rücknahme').fill('Position fehlt');
+    await button(page, 'Rücknahme bestätigen').click();
+    await expect(page.getByText('Position fehlt', { exact: true })).toBeVisible();
+    await audit(page);
+    await navigate(customer, 'Kundenportal');
+    await button(customer, 'Meine Angebote').click();
+    await input(customer, 'Mandanten-ID des Betriebs').fill(tenant);
+    await button(customer, 'Meine Angebote anzeigen').click();
+    await expect(customer.getByText('Für dieses Konto liegen keine freigegebenen Angebote vor.')).toBeVisible();
+  } finally { await customer.close(); }
+});
+
+test('releases the current offer and proves the precise variant chosen in the portal after migration', async ({ page, browser }) => {
+  const customer = await browser.newPage({ baseURL: test.info().project.use.baseURL });
+  try {
+    const tenant = await releaseOffer(page, customer);
+    await navigate(customer, 'Kundenportal');
+    await button(customer, 'Meine Angebote').click();
+    await input(customer, 'Mandanten-ID des Betriebs').fill(tenant);
+    await button(customer, 'Meine Angebote anzeigen').click();
+    await button(customer, 'Installation im Keller').click();
+    await expect(customer.getByText('Mit Bauleitung abgestimmt')).toHaveCount(0);
+    const name = input(customer, 'Vor- und Nachname');
+    const consent = customer.getByRole('checkbox', { name: /Ich nehme das Angebot/ });
+    await name.fill('Maren Groß');
+    await consent.check();
+    await customer.getByRole('radio', { name: /Erweitert/ }).check();
+    await expect(consent).not.toBeChecked();
+    await expect(name).toHaveValue('');
+    await expect(consent).toHaveAccessibleName(/Stand 1.*Erweitert.*286,00 EUR netto/);
+    await audit(customer);
+    await name.fill('Maren Groß');
+    await consent.press('Space');
+    await button(customer, 'Angebot verbindlich annehmen').press('Enter');
+    await expect(customer.locator('#quote-receipt')).toBeFocused();
+    await expect(customer.getByText('Maren Groß', { exact: true })).toBeVisible();
+    await expect(customer.getByRole('img', { name: 'Gespeicherte Unterschrift' })).toHaveCount(0);
+    await customer.getByText('Konto, Fassung und Prüfsumme').click();
+    await audit(customer);
+    const pdf = customer.waitForEvent('download');
+    await button(customer, 'Annahmenachweis als PDF').click();
+    const file = await pdf;
+    expect(file.suggestedFilename()).toMatch(/^Annahme-.*-1\.pdf$/);
+    expect(await file.failure()).toBeNull();
+    await button(customer, 'Zurück zu meinen Angeboten').click();
+    await expect(customer.getByText('Angenommen', { exact: true })).toBeVisible();
+    await button(customer, 'Installation im Keller').click();
+    await expect(customer.locator('#quote-receipt')).toBeVisible();
+    await expect(button(customer, 'Angebot verbindlich annehmen')).toHaveCount(0);
+    await button(page, 'Status aktualisieren').click();
+    await button(page, 'Annahmenachweis öffnen').click();
+    await expect(page.getByText('Maren Groß', { exact: true })).toBeVisible();
+    await expect(page.getByText(/Ich nehme das Angebot.*Erweitert.*286,00 EUR/)).toBeVisible();
+    await audit(page);
+    await navigate(customer, 'Abmelden');
+  } finally { await customer.close(); }
+});
 
 test('compares saved quote variants and downloads localized company documents after migration', async ({ page }) => {
   const click = (name: string) => button(page, name).click();

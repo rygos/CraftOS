@@ -8,6 +8,8 @@ import { ArrowLeftRight, Building2, FileText, Plus } from 'lucide-react';
 import { EmptyState, Panel, Tag } from './design';
 import { quoteState } from './dashboard';
 import { RecordTable } from './RecordTable';
+import type { Approval } from './approvals';
+import { QuoteApproval } from './QuoteApproval';
 import { QuoteHistory } from './QuoteHistory';
 import { QuoteEditor } from './QuoteEditor';
 import { quotePath, type Quote, type QuoteList, type QuoteRow, type Resources } from './quotes';
@@ -22,13 +24,14 @@ export function QuotePanel({ first, selected, ...controls }: CatalogControls & {
   const { busy, run, api, clear } = controls;
   const [view, setView] = useState<View | undefined>(selected);
   const [setup, edit] = useState<EditorSetup>();
+  const [review, setReview] = useState<{ row: QuoteRow; status: Approval }>();
   const [detail, setDetail] = useState<Quote | undefined>(selected?.detail);
   function load(company: TemplateCompany, more = false) {
     void run(async () => {
       const cursor = more ? view?.rows.next : null;
       const rows = await api<QuoteList>(quotePath + '?companyId=' + company.id + (cursor ? '&after=' + cursor : ''));
       setView({ company, rows: more && view ? { ...rows, ...extended(view.rows, rows) } : rows });
-      edit(undefined); setDetail(undefined);
+      edit(undefined); setDetail(undefined); setReview(undefined);
     }, 'Angebote geladen.');
   }
   if (!view) return <CompanyPicker first={first} api={api} run={run} busy={busy} titleId="quote-company" choose={load} />;
@@ -37,6 +40,15 @@ export function QuotePanel({ first, selected, ...controls }: CatalogControls & {
   function show(row: QuoteRow) {
     void run(async () => setDetail(await api<Quote>(quotePath + '/' + row.id +
       '?companyId=' + company.id + '&revision=' + row.revision)), 'Angebot geladen.');
+  }
+  if (review) return <QuoteApproval quote={{ ...review.row, companyId: company.id }} rights={rows.rights}
+    first={review.status} controls={controls} back={() => load(company)} />;
+  function manage(row: QuoteRow) {
+    void run(async () => {
+      const status = await api<Approval>(quotePath + '/' + row.id + '/approval?companyId=' + company.id +
+        '&revision=' + row.revision);
+      setReview({ row, status });
+    }, 'Freigabestand geladen.');
   }
   function create() {
     void run(async () => {
@@ -61,9 +73,9 @@ export function QuotePanel({ first, selected, ...controls }: CatalogControls & {
         <button className="craft-link" onClick={() => { clear(); edit(undefined); }}>Zur Angebotsliste</button>
       </Panel>)
       : detail ? <QuoteHistory item={detail} company={company} show={setDetail} controls={controls}
-          print={rows.rights.print} back={() => load(company)} />
-        : <Panel titleId="quote-list" title="Angebotsentwürfe" icon={FileText}
-          caption={rows.items.length + (rows.items.length === 1 ? ' Entwurf' : ' Entwürfe') + ' geladen'}
+          rights={rows.rights} back={() => load(company)} />
+        : <Panel titleId="quote-list" title="Angebotsübersicht" icon={FileText}
+          caption={rows.items.length + (rows.items.length === 1 ? ' Angebot' : ' Angebote') + ' geladen'}
           actions={rows.rights.compose && <button type="button" className="craft-action primary" disabled={busy}
             onClick={create}><Plus size={17} aria-hidden="true" />Angebot erstellen</button>}>
           {rows.items.length ? <RecordTable caption="Angebote der Gesellschaft" entries={rows.items} rowKey={row => row.id}
@@ -74,9 +86,13 @@ export function QuotePanel({ first, selected, ...controls }: CatalogControls & {
               { label: 'Angebotsdatum', render: row => <time dateTime={row.issued}>{date(row.issued)}</time> },
               { label: 'Gültig bis', render: row => <time dateTime={row.validUntil}>{date(row.validUntil)}</time> },
               { label: 'Währung', size: 'short', render: row => row.currency },
-              { label: 'Frist', render: row => {
+              { label: 'Status', render: row => {
                 const state = quoteState(row, through);
-                return <Tag tone={state.tone}>{state.text}</Tag>;
+                return row.state === 'released' && rows.rights.release ?
+                  <button type="button" className="craft-link text-action" disabled={busy}
+                    aria-label={state.text + ' · Freigabe verwalten für ' + row.title} onClick={() => manage(row)}>
+                    {state.text} · Verwalten
+                  </button> : <Tag tone={state.tone}>{state.text}</Tag>;
               } },
             ]} /> : <EmptyState icon={FileText}>Bisher keine Angebote für diese Gesellschaft.</EmptyState>}
           {rows.next && <button className="craft-action" disabled={busy}

@@ -1,0 +1,71 @@
+.tenancy form.approval-form, .signature-pad, .receipt-ids, .choice-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--craft-space-3);
+  min-inline-size: 0;
+  align-items: start;
+}
+.tenancy label.declaration {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--craft-space-3);
+  align-items: start;
+  padding-block: .625rem;
+}
+.tenancy label.declaration input { margin-top: .0625rem; }
+.choice-list {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  container-type: inline-size;
+}
+.choice-list legend { font-weight: 650; margin-block-end: .625rem; }
+.tenancy .choice-list label {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .25rem .75rem;
+  padding: .875rem;
+  cursor: pointer;
+  border: 1px solid var(--craft-control);
+  border-radius: var(--craft-radius);
+}
+.choice-list label:has(input:checked) { background: var(--craft-active); border-color: var(--craft-brand); }
+.choice-list label:has(input:focus-visible) { outline: 2px solid var(--craft-focus); outline-offset: 2px; }
+.choice-list label span { font-variant-numeric: tabular-nums; }
+.tenancy .choice-list input {
+  inline-size: 1.25rem;
+  min-block-size: 1.25rem;
+  block-size: 1.25rem;
+  accent-color: var(--craft-brand);
+}
+@container (max-width: 24rem) {
+  .tenancy .choice-list label { grid-template-columns: auto minmax(0, 1fr); }
+  .choice-list label span { grid-column: 2; }
+}
+.signature-sheet {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 3.2;
+  background: var(--craft-surface);
+  color: var(--craft-ink);
+  border-radius: var(--craft-radius);
+  border: 1px solid var(--craft-control);
+}
+.signature-pad .signature-sheet { touch-action: none; user-select: none; cursor: crosshair; }
+.receipt-ids { overflow-wrap: anywhere; font-size: .875rem; }
+.receipt-ids dt { color: var(--craft-muted); font-weight: 580; }
+.receipt-ids dd { margin-block-start: .125rem; }
+.approval-value {
+  display: flex;
+  gap: .625rem;
+  align-items: center;
+  color: var(--craft-success-ink);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.approval-value svg { flex: none; }
+@media (forced-colors: active) {
+  .choice-list label:has(input:checked) { outline: 2px solid Highlight; }
+  .choice-list label:has(input:focus-visible) { outline: 3px dashed Highlight; }
+}
