@@ -106,7 +106,8 @@ public static class InvoiceRules
     public static InvoiceRule Rule(ModuleCompany company, SetInvoiceRule input, Guid actor, DateTime at)
     {
         if (!input.Confirmed || input.Revision < 0 || input.Effective.Year is < 2000 or > 2199 ||
-            input.PaymentDays is < 1 or > 365 || input.TaxBasisPoints is not (700 or 1900)) throw Invalid();
+            input.PaymentDays is < 1 or > 365) throw Invalid();
+        var policy = InvoiceTax.Policy(input);
         var vatId = Text(input.VatId, 11).ToUpperInvariant();
         var phone = Text(input.Phone, 48);
         if (vatId.Length != 11 || !vatId.StartsWith("DE", StringComparison.Ordinal) ||
@@ -116,7 +117,7 @@ public static class InvoiceRules
             Address(input.Street, input.PostalCode, input.City, "DE"), vatId, Text(input.Contact, 100), phone,
             Email(input.Email), Iban(input.Iban));
         return new(input.Revision + 1, input.Effective, Text(input.Version, 60), seller, input.TaxBasisPoints,
-            input.PaymentDays, input.ApprovalRequired, input.AutoDispatch, Text(input.Evidence, 300), actor, at);
+            input.PaymentDays, input.ApprovalRequired, input.AutoDispatch, Text(input.Evidence, 300), actor, at, policy);
     }
 
     public static InvoiceRoute Route(BillParty party, SetInvoiceRecipient input, Guid actor, DateTime at)
@@ -148,7 +149,7 @@ public static class InvoiceRules
         if (draft.ServiceDate.Year is < 2000 or > 2199 || draft.Months is not (0 or 1 or 3 or 6 or 12) ||
             draft.Until is { } end && (draft.Months == 0 || end < draft.ServiceDate || end.Year > 2199)) throw Invalid();
         return new(order, route, rule, draft.ServiceDate, Text(draft.Subject, 140), Optional(draft.Note, 500),
-            draft.Months, draft.Until, draft.PropertyService, Totals(order.Net, rule.TaxBasisPoints),
+            draft.Months, draft.Until, draft.PropertyService, InvoiceTax.Preliminary(order.Net, rule, draft.Tax),
             Optional(draft.OrderReference, 100));
     }
 

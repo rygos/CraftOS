@@ -71,7 +71,7 @@ async function prepareOrder(page: Page, tenant: string) {
   await expect(page.locator('.contract-stats')).toContainText('100,50 EUR');
 }
 
-async function startBilling(page: Page, tenant: string) {
+async function startBilling(page: Page, tenant: string, dated = false) {
   page.setDefaultTimeout(7500);
   const directory = process.env.CRAFTOS_E2E_ACCOUNTS;
   if (!directory) throw new Error('Expected development accounts');
@@ -84,6 +84,13 @@ async function startBilling(page: Page, tenant: string) {
   await navigate(page, 'Rechnungen');
   await click('Rechnungsregeln');
   await fill('Bezeichnung der Regel', 'Inland');
+  if (dated) {
+    await fill('Gültig bis einschließlich', await input(page, 'Gültig ab').inputValue());
+    await fill('Grundlage der Regel', 'Gültige Vorgabe für heute');
+    await page.getByLabel(/Bestellnummer bei Firmen/).check();
+  } else {
+    await page.getByLabel(/Regelzeitraum und Steuerverfahren/).uncheck();
+  }
   await fill('Straße und Hausnummer', 'Am Werfttor 6');
   await fill('Postleitzahl', '24103');
   await fill('Ort in Deutschland', 'Kiel');
@@ -213,4 +220,46 @@ test('records an advance and deducts the actual receipt from the final invoice a
     await expect(theme).toBeChecked({ checked: original });
     await expect(theme).toBeEnabled();
   }
+});
+test('changes a dated tax assessment, requires proof and retains its rule after migration', async ({ page }) => {
+  const click = (name: string) => button(page, name).click();
+  const fill = (name: string, value: string) => input(page, name).fill(value);
+  await startBilling(page, 'Steuerprüfung Bau', true);
+  await fill('E-Mail des Empfängers', 'steuer@example.invalid');
+  await fill('Käuferreferenz', 'Abteilung 5');
+  await fill('Nachweis der Empfängerprüfung', 'Einkauf');
+  await page.getByLabel(/Ich habe Empfänger, Rechnungsadresse/).check();
+  await click('Empfänger bestätigen');
+  await fill('Bestellnummer dieses Auftrags (Pflichtfeld)', 'BEST-27');
+  const mode = page.getByRole('combobox', { name: 'Steuerfall', exact: true });
+  await mode.selectOption('regular');
+  await page.getByRole('combobox', { name: 'USt. Position 1', exact: true }).selectOption('700');
+  await expect(page.locator('.bill-total')).toContainText('107,54 EUR');
+  await mode.selectOption('construction');
+  await expect(page.locator('.bill-total')).toContainText('100,50 EUR');
+  await fill('USt-IdNr. des Empfängers', 'DE991111111');
+  await fill('Interne Referenz der Bescheinigung', 'TEST-TG-45');
+  const day = await input(page, 'Leistungsdatum').inputValue();
+  await fill('Bescheinigung ab', day);
+  await fill('Bescheinigung bis', day);
+  await page.getByLabel(/Leistungsart, Empfänger/).check();
+  const checkTax = page.getByLabel(/Ich habe Steuerfall/);
+  const checkTotal = page.getByLabel(/Vertragsstand, Empfänger/);
+  await checkTax.check();
+  await checkTotal.check();
+  await fill('Interne Begründung der Steuerprüfung', 'Gültige Unterlagen für Bauleistung');
+  await expect(checkTax).not.toBeChecked();
+  await expect(checkTotal).not.toBeChecked();
+  await audit(page);
+  await checkTax.check();
+  await checkTotal.check();
+  await click('Entwurf speichern');
+  await expect(page.getByText(/Steuerschuldnerschaft des Leistungsempfängers/)).toBeVisible();
+  await page.getByText('Steuerprüfung · Stand 1', { exact: true }).click();
+  await expect(page.getByText(/Bescheinigung TEST-TG-45/)).toBeVisible();
+  await click('Rechnung ausstellen');
+  await page.getByLabel(/Ich bestätige die verbindliche/).check();
+  await click('Rechnung ausstellen bestätigen');
+  await expect(button(page, 'Original als XML')).toBeVisible();
+  await audit(page);
 });

@@ -99,7 +99,8 @@ public sealed partial class InvoiceLedger
                 case "edit":
                     if (row.Status == "active" || row.Status == "issued" &&
                         (data.Terms.Settlement == null || data.Terms.Settlement.Kind == "final")) throw Conflict();
-                    if (plan && !rights.Plans) throw Forbidden();
+                    if (plan && !rights.Plans || data.Terms.Tax != null && !rights.AssessTax) throw Forbidden();
+                    if (data.Terms.Tax != null && input.Draft!.Tax == null && reason == null) throw Invalid();
                     var terms = await Prepare(tenant, company, source!.Value, input.Draft!, actor, ct, id);
                     if (await Documents(tenant, company).AnyAsync(r => r.FileId == id, ct) &&
                         (data.Terms.Settlement != null ? terms.Settlement == null :
@@ -191,8 +192,7 @@ public sealed partial class InvoiceLedger
             while (batch.Count < 12 && Next(data.Terms, cursor++) is DateOnly date && date <= Day(now))
             {
                 var rule = await Applicable(tenant, company, date, actor, ct);
-                var terms = data.Terms with { ServiceDate = date, Rule = rule,
-                    Totals = Totals(data.Terms.Order.Net, rule.TaxBasisPoints) };
+                var terms = InvoiceTax.ForPeriod(data.Terms, rule, date);
                 batch.Add(Issue(row, terms, data.Approval, ++sequence, actor, now));
             }
             await db.SaveChangesAsync(ct);

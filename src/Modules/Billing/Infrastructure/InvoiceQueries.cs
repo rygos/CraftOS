@@ -64,8 +64,17 @@ public sealed partial class InvoiceLedger
                 .OrderBy(r => r.Revision).ToArrayAsync(ct);
             var latest = rows.LastOrDefault() ?? throw Missing();
             var data = Content(latest);
-            var history = rows.Select(row => new InvoiceAudit(row.Revision, row.Kind, row.Status, row.Digest,
-                Decode<StoredStep>(row.Content).Reason, row.ActorId, row.OccurredAt)).ToArray();
+            var history = rows.Select(row =>
+            {
+                var step = Content(row);
+                var terms = step.Terms;
+                var tax = terms.Rule.Policy != null && row.Kind is "draft" or "edit"
+                    ? new TaxAudit(terms.Rule.Revision, terms.Tax?.Selection.Mode ?? "default",
+                        terms.Tax?.Selection.Reason, terms.Totals.Gross, terms.Tax?.Labor?.Positions ?? [])
+                    : null;
+                return new InvoiceAudit(row.Revision, row.Kind, row.Status, row.Digest, step.Reason, row.ActorId,
+                    row.OccurredAt, tax);
+            }).ToArray();
             var documents = await Evidence(tenant, company, Documents(tenant, company).Where(r => r.FileId == id), ct);
             var next = latest.Status is "active" or "paused" ? Next(data.Terms, documents.Length) : null;
             var balance = data.Terms.Settlement == null ? null :

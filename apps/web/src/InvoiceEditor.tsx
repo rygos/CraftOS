@@ -1,3 +1,5 @@
+import { TaxFields } from './InvoiceTax';
+import { choiceFor, previewTax, selection, taxModes, zero, type Choice } from './invoiceTax';
 import { useState } from 'react';
 import { BadgeCheck, FilePenLine, ReceiptText } from 'lucide-react';
 import { applicable, channels, eur, interval, preview, sourcePath, type BillingControls, type FileState,
@@ -79,11 +81,30 @@ export function InvoiceEditor(props: Props) {
   const rule = applicable(page.rules, serviceDate);
   const route = recipient.current && recipient.route;
   const locked = Boolean(previous?.invoices.length);
-  const calculation = mode !== 'standard' && rule ? previewStage(mode, order.net, value, rule.taxBasisPoints, account) : null;
+  const single = mode === 'standard';
+  const baseline = defaults?.tax?.selection;
+  const [picked, setPicked] = useState<{ key: string; value: Choice | null }>();
+  const [changes, setChanges] = useState(0);
+  const scope = [rule?.revision, single, route && route.revision, order.contractId].join('/');
+  const count = single ? order.lines.length : 1;
+  const keep = baseline && rule?.policy && defaults?.order.contractId === order.contractId &&
+    route && route.revision === defaults.route.revision && single === !defaults.settlement &&
+    (baseline.mode === 'small') === (rule.policy.regime === 'small') && (single || baseline.mode !== 'regular');
+  const initial = keep ? baseline : rule?.policy?.regime === 'small' ? choiceFor('small', rule, count) : null;
+  const choice = picked?.key === scope ? picked.value : initial;
+  const rate = choice && zero(choice.mode) ? 0 : rule?.taxBasisPoints;
+  const breakdown = choice && single ? previewTax(order, choice) : null;
+  const calculation = !single && rate != null ? previewStage(mode, order.net, value, rate, account) : null;
+  const removeTax = Boolean(baseline && !choice);
+  const requiresTaxRight = Boolean(choice || baseline);
+  const requiresReference = rule?.policy?.requireOrderReference;
+  const lockedTax = Boolean(locked && account?.items.at(-1)?.kind !== 'partial' && defaults?.settlement &&
+    (baseline?.mode ?? 'regular') !== (choice?.mode ?? 'regular') && previous?.status === 'issued');
+  const taxUnavailable = !index.rights.assessTax && requiresTaxRight;
   const title = following ? 'Folgerechnung erstellen' : previous ? 'Rechnung bearbeiten' : index.rights.edit ? 'Neue Rechnung' : 'Empfänger prüfen';
   const canEdit = index.rights.edit && Boolean(route) && (index.rights.plans || !months);
 
-  return <div className="invoice-split">
+  return <div className={'invoice-split' + (single && order.lines.length <= 4 ? ' invoice-compose' : '')}>
     <div className="crm-stack">
       <Panel titleId="billing-compose" icon={FilePenLine} title={title} focusOnOpen
         caption={order.number + ' · ' + order.title + ' · Vertragsstand ' + order.edition}>
@@ -92,12 +113,15 @@ export function InvoiceEditor(props: Props) {
         {!canEdit ? <EmptyState>{index.rights.edit && !route
           ? 'Prüfen Sie zuerst den Rechnungsempfänger. Dann können Sie den Entwurf vorbereiten.'
           : 'Für die weitere Bearbeitung ist die zuständige Person im Betrieb verantwortlich.'}</EmptyState> :
-          <form autoComplete="off" className="crm-stack" onSubmit={event => {
+          <form autoComplete="off" className="crm-stack" onChange={event => {
+            if (!(event.target instanceof HTMLInputElement && event.target.name === 'confirmed')) setChanges(n => n + 1);
+          }} onSubmit={event => {
             event.preventDefault();
-            if (!rule || !route || (mode !== 'standard' && !calculation?.totals)) return;
+            if (!rule || !route || taxUnavailable || lockedTax || (mode !== 'standard' && !calculation?.totals)) return;
             const form = new FormData(event.currentTarget);
             const draft = { customerId: order.customerId, orderId: order.orderId, contractId: order.contractId,
               ruleRevision: rule.revision, recipientRevision: route.revision, serviceDate, months,
+              tax: selection(form, choice),
               orderReference: field(form, 'orderReference'), subject: field(form, 'subject'), note: field(form, 'note'), propertyService: form.has('property'),
               progress: mode === 'standard' ? null : {
                 kind: mode, cumulativeNet: mode === 'final' ? null : calculation?.net,
@@ -106,9 +130,10 @@ export function InvoiceEditor(props: Props) {
               },
               until: months ? field(form, 'until') || null : null };
             const input = previous ? { revision: previous.revision, digest: previous.digest, action: 'edit',
-              confirmed: form.has('confirmed'), draft } : { requestId, draft };
+              reason: removeTax ? field(form, 'resetReason') : null, confirmed: form.has('confirmed'), draft } : { requestId, draft };
             void run(async () => saved(await api<FileState>(path + '/files' + (previous ? '/' + previous.id : ''),
-              'POST', input)), 'Entwurf gespeichert.', mode !== 'standard' ?
+              'POST', input)), 'Entwurf gespeichert.', choice ?
+                'Steuerfall und Pflichtangaben prüfen. Bei § 13b müssen Empfänger und Gültigkeit der Bescheinigung zum Leistungstag passen.' : mode !== 'standard' ?
                 'Bitte Leistungsstand, Vorbelege und Zahlungen prüfen. Wenn sich der Stand geändert hat, Vorgang neu öffnen.' :
                 'Prüfen Sie den Betreff, den Leistungszeitpunkt und das Ende des Abrechnungsplans.');
           }}>
@@ -144,8 +169,8 @@ export function InvoiceEditor(props: Props) {
             </div>}
             <label>Rechnungsbetreff<input name="subject" required defaultValue={defaults?.subject ?? order.title.slice(0, 140)}
               maxLength={140} /></label>
-            {route && route.kind !== 'b2c' && <label>Bestellnummer dieses Auftrags, falls erteilt
-              <input name="orderReference" maxLength={100} defaultValue={defaults?.orderReference ?? ''} />
+            {route && route.kind !== 'b2c' && <label>Bestellnummer dieses Auftrags{requiresReference ? ' (Pflichtfeld)' : ', falls erteilt'}
+              <input name="orderReference" required={requiresReference} maxLength={100} defaultValue={defaults?.orderReference ?? ''} />
             </label>}
             <label>Hinweis auf der Rechnung (optional)<input name="note" maxLength={500} defaultValue={following ? '' : defaults?.note ?? ''} /></label>
             <div className="invoice-fields">
@@ -166,14 +191,31 @@ export function InvoiceEditor(props: Props) {
               defaultChecked={defaults?.propertyService} />Grundstücksleistung mit Aufbewahrungshinweis</label>}
             {rule ? <div className="bill-context">
               <div><small>Rechnungsregel</small><strong>{rule.version}</strong></div>
-              <div><small>Umsatzsteuer</small><strong>{rule.taxBasisPoints / 100} %</strong></div>
+              <div><small>Steuerfall</small><strong>{choice ? taxModes[choice.mode] : rule.taxBasisPoints / 100 + ' %'}</strong></div>
               <div><small>Zahlungsziel</small><strong>{rule.paymentDays} Tage</strong></div>
             </div> : <Tag tone="warning">Für dieses Leistungsdatum fehlt eine Regel.</Tag>}
+            {rule?.policy && route && index.rights.assessTax && <TaxFields
+              key={scope + serviceDate + mode} rule={rule} day={serviceDate} choice={choice} single={single}
+              order={order} route={route} busy={busy} select={value => setPicked({ key: scope, value })}
+              saved={keep ? baseline : undefined} />}
+            {breakdown && <div className="tax-preview" aria-live="polite">
+              <strong>Rechnungsbetrag · {eur(breakdown.totals.gross)}</strong>
+              {choice?.mode === 'regular' && <span>Davon {eur(breakdown.totals.tax)} Umsatzsteuer</span>}
+              {breakdown.split.labor && <span>Darin {eur(breakdown.split.labor.gross)} Arbeitskosten</span>}
+            </div>}
+            {taxUnavailable && <p role="status">Für diese Fassung ist die Berechtigung zur Steuerprüfung erforderlich.</p>}
+            {lockedTax && <p role="status">Der offene Abschnitt muss dasselbe Steuerverfahren wie der vorherige Beleg verwenden.</p>}
+            {removeTax && !taxUnavailable && !lockedTax && <>
+              <label>Grund für die Rückkehr zum Standardsatz
+                <input name="resetReason" required maxLength={300} aria-describedby="tax-reset-help" />
+              </label>
+              <small id="tax-reset-help">Der vorherige Steuerfall und die Zuordnung der Arbeitskosten werden für diesen Entwurf aufgehoben.</small>
+            </>}
             {rule && <small>{rule.approvalRequired || months ? 'Unabhängige Freigabe erforderlich.' : 'Direkte Ausstellung möglich.'}
               {' '}{rule.autoDispatch ? 'Automatische' : 'Manuelle'} Zustellung ins lokale Testpostfach.</small>}
-            <label className="quote-check" key={serviceDate + months + mode + value + recipient.route?.revision}>
+            <label className="quote-check" key={changes + scope}>
               <input type="checkbox" name="confirmed" required />Vertragsstand, Empfänger und Beträge geprüft.</label>
-            <button type="submit" className="craft-action primary" disabled={busy || !rule || (mode !== 'standard' && !calculation?.totals)}>Entwurf speichern</button>
+            <button type="submit" className="craft-action primary" disabled={busy || !rule || taxUnavailable || lockedTax || (mode !== 'standard' && !calculation?.totals)}>Entwurf speichern</button>
           </form>}
       </Panel>
       <RecipientForm {...props} />
@@ -181,7 +223,10 @@ export function InvoiceEditor(props: Props) {
     <Panel titleId="draft-amount" title={mode !== 'standard' ? stageNames[mode] : months ? 'Betrag je Fälligkeit' : 'Rechnungsbetrag'} icon={ReceiptText}
       caption={'Vereinbarte Leistungen · Termin ' + date(order.agreedDate)}>
       {mode === 'standard' ? <>
-        <BillAmounts order={order} totals={rule ? preview(order.net, rule.taxBasisPoints) : undefined} />
+        <div aria-live="polite">
+          <BillAmounts order={order} split={breakdown?.split}
+            totals={breakdown?.totals ?? (rule ? preview(order.net, rule.taxBasisPoints) : undefined)} />
+        </div>
         <small>Der Nettobetrag gilt jeweils für die ganze Position.</small>
       </> : <>
         <div className="bill-context">
