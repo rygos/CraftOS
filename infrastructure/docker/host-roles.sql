@@ -93,6 +93,11 @@ END $$;
 SET LOCAL ROLE craftos_host_runtime;
 DO $$
 BEGIN
+    IF to_regprocedure('identity.privacy_grants_ok()') IS NOT NULL THEN
+        IF identity.privacy_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing privacy grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('identity.audit_grants_ok()') IS NOT NULL THEN
         IF identity.audit_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing identity audit view differs from the module contract';

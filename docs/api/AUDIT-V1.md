@@ -29,6 +29,8 @@ Bis zu 25 Einträge pro Aufruf. Mandantenänderungen nach absteigender Revision,
 | changes | `module.M36.enabled`, `module.M36.disabled`, `module.M28.enabled`, `module.M28.disabled` | Gesellschaft und Modul |
 | changes | `letterhead.created`, `series.created`, `series.updated`, `document.issued` | Gesellschaft und Briefkopf, Nummernkreis oder interner Beleg |
 | changes | `setup.company`, `setup.branch`, `setup.completed` | Ablauf-ID und beim Abschluss die Gesellschaft, ohne Kopien der Eingabefelder |
+| access | `privacy.disclosed`, `privacy.erased` | Bestätigtes eigenes Konto ohne Datenkopie oder Bestätigungsschlüssel |
+| accounts | `account.privacy` | Konto und neue Profilrevision nach Rücksetzung |
 | permissions | `role.created`, `role.updated`, `permissions.assigned` | Rolle oder Konto mit zugewiesenen Rechten |
 | accounts | `account.created`, `account.renamed`, `account.profile`, `account.suspended`, `account.enabled` | Konto |
 | access | `login.invited`, `login.activated`, `access.suspended`, `session.created`, `session.renewed`, `session.revoked` | Konto |

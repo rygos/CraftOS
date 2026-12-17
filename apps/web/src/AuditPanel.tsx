@@ -32,6 +32,8 @@ const descriptions: Record<string, string> = {
   'letterhead.created': 'Briefkopf angelegt', 'series.created': 'Nummernkreis angelegt',
   'series.updated': 'Nummernkreis geändert', 'document.issued': 'Rechenbeleg erstellt',
   'role.created': 'Rolle angelegt', 'role.updated': 'Rolle geändert', 'permissions.assigned': 'Rechte zugewiesen',
+  'privacy.disclosed': 'Datenauskunft erteilt', 'privacy.erased': 'Löschantrag bearbeitet',
+  'account.privacy': 'Profildaten zurückgesetzt',
   'account.created': 'Benutzerkonto angelegt', 'account.renamed': 'Anzeigename geändert',
   'account.enabled': 'Konto entsperrt', 'account.suspended': 'Konto gesperrt', 'account.profile': 'Profil geändert',
   'network.updated': 'Netzregeln geändert', 'network.denied': 'Netz nicht zugelassen',

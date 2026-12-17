@@ -22,6 +22,8 @@ P00-10 setzt [§ 14.2 des Auftrags](../requirements/MASTER-PROMPT.md#L2358) für
 
 Ein erfolgreicher Push- oder manuell gestarteter Job lädt seinen Kandidaten mit vollständiger Commit-SHA im Namen hoch. Pull Requests laden nur Berichte hoch und können dadurch die Build- und Scanpfade ausführen, ohne auslieferbare Pakete zu veröffentlichen. Die Kandidaten enthalten `BUILD-INFO.txt` und `SHA256SUMS`. Nach dem Entpacken des GitHub-Downloads in seinem Verzeichnis `sha256sum --check SHA256SUMS` ausführen. Die Prüfsummen belegen Integrität innerhalb des Kandidaten, keine Signatur oder Produktivfreigabe.
 
+Für den Linux-amd64-Kandidaten dient [ASP.NET 10.0.16 auf Noble Chiseled Extra](https://learn.microsoft.com/en-us/dotnet/core/docker/container-images) mit ICU und Zeitzonendaten als Basis. Der genaue Digest steht im [Containerfile](../../infrastructure/docker/Containerfile). Das Image enthält weder Shell noch `id`. Daher baut der Runner mit `cc` und statischer libc (unter Ubuntu `gcc libc6-dev`) nach dem Image-Build einen [Prüfprozess](../../tools/ci_identity.c) und bindet ihn nur für einen Start schreibgeschützt ein. Reale und effektive Benutzer- und Gruppenkennung müssen jeweils 1654 sein. Beide Startprogramme werden anschließend ohne diesen Mount geprüft.
+
 Buildvoraussetzungen und Testbefehle: [Backend](LOCAL-BACKEND.md), [Web](LOCAL-WEB.md), [Flutter](LOCAL-MOBILE.md). Mit den dort genannten Toolchains und bereits erzeugten Build-Ausgaben kann der Workflow ohne GitHub-Veröffentlichung lokal überprüft werden:
 
 ```sh

@@ -22,7 +22,10 @@ case "$kind" in
     podman build --platform linux/amd64 --timestamp "$stamp" --tag "$image" \
       --label "org.opencontainers.image.revision=$revision" --label "org.opencontainers.image.version=$revision" \
       --file infrastructure/docker/Containerfile "$context"
-    test "$(podman run --rm --network none --entrypoint id "$image" -u)" = 1654
+    cc -std=c11 -O2 -Wall -Wextra -Werror -static tools/ci_identity.c -o "$context/ci-identity"
+    chmod 0755 "$context/ci-identity"
+    podman run --rm --network none --volume "$context/ci-identity:/ci-identity:ro,Z" \
+      --entrypoint /ci-identity "$image"
     # Both entry programs must be present and refuse to run without their separate DB config.
     for target in host migrator; do
       args=()

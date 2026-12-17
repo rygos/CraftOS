@@ -11,6 +11,7 @@ import { NetworkRules, Permissions } from './PermissionPanels';
 import { AuditPanel } from './AuditPanel';
 import { CompanySettingsPanel, type CompanySetup } from './CompanySettingsPanel';
 import { SetupWizard, type SetupPage } from './SetupWizard';
+import { PrivacyPanel } from './PrivacyPanel';
 
 type Account = { userId: string; tenantIds: string[] };
 type Tenant = {
@@ -49,6 +50,7 @@ export function TenantPage() {
   const [setup, setSetup] = useState<CompanySetup>();
   const [wizard, setWizard] = useState<SetupPage>();
   const [wizardLoad, setWizardLoad] = useState(0);
+  const [privacy, setPrivacy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -57,6 +59,7 @@ export function TenantPage() {
   const request = useRef('');
 
   function clearSelection() {
+    setPrivacy(false);
     setWizard(undefined);
     setOrganization(undefined);
     setSetup(undefined);
@@ -126,7 +129,12 @@ export function TenantPage() {
       setNotice(success);
     } catch (reason) {
       if (!account || reason === 401) disconnect();
-      else if (wizard && (reason === 400 || reason === 409 || reason === 503)) {
+      else if (privacy && (reason === 403 || reason === 409)) {
+        setError(reason === 403
+          ? 'Identität oder Bestätigung ungültig. Prüfen Sie Ihr lokales Passwort und bei aktiver App einen neuen Code.'
+          : 'Daten oder Umfang haben sich geändert. Fordern Sie eine neue Auskunft an.');
+        return;
+      } else if (wizard && (reason === 400 || reason === 409 || reason === 503)) {
         setError(reason === 400 ? (invalid ?? 'Bitte die Angaben prüfen.') : reason === 409
           ? 'Der Entwurf hat sich geändert. Bitte aktualisieren Sie die Einrichtung.'
           : 'Der Stand ist unklar. Bitte aktualisieren Sie die Einrichtung und prüfen Sie den letzten Schritt.');
@@ -228,6 +236,21 @@ export function TenantPage() {
       setShowUsers(false);
       refresh(tenant?.id);
     }} />;
+
+  if (account && session && tenant && privacy) return <>
+    <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
+    <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><span>{tenant.name}</span>
+      <button className="craft-link" disabled={busy} onClick={logout}>Abmelden</button></div></header>
+    <main className="craft-wrap craft-main tenancy organization" id="inhalt" tabIndex={-1}>
+      <div className="tenant-row">
+        <button className="craft-link" disabled={busy} onClick={() => refresh(tenant.id)}>Zur Mandantenverwaltung</button>
+      </div>
+      <header className="craft-intro"><h1>Meine Daten</h1><p>{tenant.name}</p></header>
+      <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
+      <PrivacyPanel key={tenant.id} run={perform} busy={busy}
+        api={(path, method, data) => api('/' + tenant.id + '/privacy' + path, method, data)} />
+    </main>
+  </>;
 
   function openWizard() {
     if (!tenant?.canManage) return;
@@ -360,6 +383,11 @@ export function TenantPage() {
         <ApiTokens key={tenant.id + ':' + accessRevision} api={send} run={perform} busy={busy} tenantId={tenant.id} />
         <div className="org-actions">
           {tenant.canManage && <button className="craft-action primary" disabled={busy} onClick={openWizard}>Einrichtungsassistent</button>}
+          {session && <button className="craft-action" disabled={busy} onClick={() => {
+            setNotice('');
+            setError('');
+            setPrivacy(true);
+          }}>Meine Daten</button>}
           <button className="craft-action" disabled={busy} onClick={() => structure({
           path: '', method: 'GET', notice: 'Unternehmensstruktur geladen.'
         })}>Unternehmensstruktur</button></div>

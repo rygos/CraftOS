@@ -430,6 +430,27 @@
         }
       ]
     },
+    "REQ-M33-L1310": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Identity/Infrastructure/PrivacyService.cs",
+        "src/Modules/Tenancy/Infrastructure/PersonalMembership.cs",
+        "src/Api/PrivacyEndpoints.cs",
+        "apps/web/src/PrivacyPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-13-ACCEPTANCE.md",
+          "result": "Auskunft",
+          "limits": "Technische Selbstbedienung für die aktuelle Mitgliedschaft und optional das Kontoprofil."
+        },
+        {
+          "path": "docs/testing/P01-13-ACCEPTANCE.md",
+          "result": "Löschung",
+          "limits": "Ausgewählte API-Zugänge und Profilangaben. Datenschutzfachprüfung und weitere Datenquellen separat."
+        }
+      ]
+    },
     "REQ-M33-L1312": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
@@ -583,7 +604,7 @@
       ]
     },
     "REQ-M35-L1367": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Host/Web/SetupWizard.cs",
         "src/Api/SetupEndpoints.cs",

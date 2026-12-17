@@ -47,6 +47,12 @@ def verify_permissions(base, call, sql, require):
     effective = {m['userId']: m['effective'] for m in granted['members']}
     require(effective == {other: ['tenant.rename'], uid: ['groups.edit']},
             'The same role yields different effective rights for two active members')
+    own = call(None, path + '/privacy/disclose', method='POST', access=access, body={
+        'scope': 'tenant', 'password': login['password']})['copy']
+    require(own['rights'] == {'roles': ['Planung'], 'allow': ['groups.edit'], 'deny': ['tenant.rename'],
+                              'effective': ['groups.edit']} and own['membership']['membershipId'] == bindings[uid]
+            and other not in str(own) and bindings[other] not in str(own),
+            'Disclosure contains only the current membership and effective individual rights')
     renamed = call('b', path, method='PUT', body={'revision': 3, 'name': 'Montage'})
     require(renamed['canRename'] and not renamed['canManage'] and not renamed['members'],
             'Delegated renaming does not reveal the member list')

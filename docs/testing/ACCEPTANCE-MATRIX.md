@@ -41,6 +41,7 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P01-10](P01-10-ACCEPTANCE.md) | Mandantenänderungen, Rechtehistorie und Plattformereignisse. Rücknahme, Lesekontext und Schutz der Basistabellen. | Synthetische Daten. Produktive Aufbewahrungsregeln und externe Prüfung offen. |
 | [P01-11](P01-11-ACCEPTANCE.md) | Gesellschaftsspezifische Module, Nummern, Briefköpfe, Konfigurationsfassungen und interne Rechenbelege. | Deutscher Referenzfall und synthetische Versionen. Fachfreigabe für Deutschland offen. |
 | [P01-12](P01-12-ACCEPTANCE.md) | Fortsetzbare Ersteinrichtung mit privatem Entwurf, Niederlassung und optionaler Modulwahl. | Erstellerkonto, Konflikte, Lizenzwechsel, Rücknahme und parallele Abschlüsse mit synthetischen Konten. |
+| [P01-13](P01-13-ACCEPTANCE.md) | Eigenauskunft für Identity und Tenancy, begrenzte Löschung, Sperrprüfung und Nachweise. | Technische Prüfung mit synthetischen Konten. Datenschutzfachprüfung und weitere Datenquellen separat. |
 
 ## Fortschreibung
 

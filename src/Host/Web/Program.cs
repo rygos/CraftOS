@@ -88,6 +88,9 @@ builder.Services.AddScoped<IRoleAdministration, RoleAdministration>();
 builder.Services.AddScoped<IPermissions, PermissionService>();
 builder.Services.AddScoped<INetworkPolicy, NetworkPolicyService>();
 builder.Services.AddScoped<IIdentityAudit, IdentityAudit>();
+builder.Services.AddScoped<IPersonalMembership, TenantService>();
+builder.Services.AddScoped<IPrivacyDirectory, PrivacyDirectory>();
+builder.Services.AddScoped<IPrivacy, PrivacyService>();
 builder.Services.Configure<PasswordHasherOptions>(options => options.IterationCount = 220000);
 builder.Services.AddSingleton<PasswordHasher<string>>();
 builder.Services.AddRateLimiter(options =>
@@ -98,7 +101,7 @@ builder.Services.AddRateLimiter(options =>
         context.HttpContext.Response.StatusCode = 429;
         return ValueTask.CompletedTask;
     };
-    foreach (var name in new[] { "sign-in", "factor-sign-in", "factor-change", "directory", "external", "external-return", "external-finish" })
+    foreach (var name in new[] { "sign-in", "factor-sign-in", "factor-change", "privacy-proof", "privacy-confirm", "directory", "external", "external-return", "external-finish" })
         options.AddPolicy(name, context => RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
@@ -141,6 +144,7 @@ app.MapPermissionEndpoints();
 app.MapAuditEndpoints();
 app.MapCompanySettings();
 app.MapSetupWizard();
+app.MapPrivacy();
 await app.RunAsync();
 return 0;
 
@@ -167,6 +171,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND identity.permission_grants_ok()
                     AND identity.factor_grants_ok()
                     AND identity.audit_grants_ok()
+                    AND identity.privacy_grants_ok()
                     AND tenancy.audit_grants_ok()
                     AND tenancy.settings_grants_ok()
                     AND tenancy.setup_grants_ok()

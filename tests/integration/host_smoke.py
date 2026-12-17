@@ -234,6 +234,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers):
                     ('/companies/{companyId}/fields/{field}', {'put'}),
                     ('/companies/{companyId}/export', {'get'}), ('/search', {'post'})
                 )), 'OpenAPI includes group, company, access, branch, department and team operations')
+                require(all(set(spec['paths']['/api/v1/tenants/{tenantId}/privacy/' + action]) == {'post'}
+                            for action in ('disclose', 'erase')), 'Privacy actions require POST bodies')
                 setup = '/api/v1/tenants/{tenantId}/setup'
                 require(all(set(spec['paths'][setup + path]) == ops for path, ops in (
                     ('', {'get'}), ('/company', {'put'}), ('/branch', {'put'}), ('/complete', {'post'})
@@ -284,7 +286,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers):
                         and all(entry in first.stdout for entry in journal),
                         'Tenancy migration has its own idempotent journal')
                 users = sql('SELECT "MigrationId" FROM identity.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies', 'LoginFactors', 'IdentityAuditView']
+                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies', 'LoginFactors', 'IdentityAuditView', 'PersonalPrivacy']
                         and all(entry in first.stdout for entry in users), 'Identity has its own idempotent journal')
                 require(sql("""SELECT count(*) FROM pg_class WHERE relnamespace = 'identity'::regnamespace
                             AND relname IN ('account','account_audit') AND relrowsecurity
@@ -331,6 +333,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers):
                 verify_settings(base, accounts, sql, require, host, web_env, checkout, get, browser_process, free_ports)
                 from setup_smoke import verify_setup
                 verify_setup(base, accounts, sql, require)
+                from privacy_smoke import verify_privacy
+                login_values += verify_privacy(base, accounts, sql, require)
                 require(get(base + '/api/v1/auth/providers') == (200, b'[]'),
                         'External identities are unavailable without an explicit provider configuration')
                 if browser:
@@ -383,6 +387,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers):
                 for table, privilege in (('account', 'UPDATE (handle)'), ('account_audit', 'SELECT'),
                                          ('audit_timeline', 'UPDATE'),
                                          ('access_grant', 'UPDATE (user_id)'), ('access_audit', 'SELECT'),
+                                         ('privacy_receipt', 'UPDATE (scope)'), ('privacy_hold', 'INSERT'),
                                          ('permission_role', 'UPDATE (id)'), ('member_policy', 'UPDATE (user_id)'),
                                          ('permission_audit', 'SELECT'), ('network_policy', 'INSERT'), ('network_audit', 'SELECT'),
                                          ('second_factor', 'UPDATE (protected_key)'), ('passkey', 'UPDATE (user_id)'),

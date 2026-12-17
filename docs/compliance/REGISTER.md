@@ -22,6 +22,8 @@ Stand der Ersterfassung: 2026-12-16. Das [maschinenlesbare Register](compliance-
 
 ## Besondere Prüfpunkte
 
+Für die technischen Funktionen aus P01-13 siehe [Datenschutzverfahren](DATENSCHUTZVERFAHREN.md) mit Grenzen und Verantwortlichkeiten sowie [Prüfprotokoll](../testing/P01-13-ACCEPTANCE.md).
+
 - **Steuer/E-Rechnung**: GoBD-Änderung vom Juli 2025 mit sofortiger Wirkung als Referenz erfassen.[37]
   B2B-E-Rechnung ab 1. Januar 2025 und Übergänge je Fall getrennt vom B2G-Kanal prüfen.[6]
   Die EN-16931-Migration separat vom nationalen B2B-Stichtag bewerten.[29]

@@ -155,17 +155,6 @@ public sealed partial class FactorService(IdentityDbContext db, ILoginActor acto
         db.Set<AccessGrant>().Where(g => g.UserId == user && g.Id != except && g.RevokedAt == null)
             .ExecuteUpdateAsync(set => set.SetProperty(g => g.RevokedAt, DateTime.UtcNow), ct);
 
-    private Task<T> WithSession<T>(Func<UserAccount, Task<T>> action, CancellationToken ct)
-    {
-        if (actor.Kind != AccessKind.Session) throw new AccountException(AccountError.Forbidden);
-        return db.Run(actor.UserId, false, async () =>
-        {
-            var account = await db.LockAccount(actor.UserId, ct);
-            var now = DateTime.UtcNow;
-            if (!await db.Set<AccessGrant>().AnyAsync(g => g.Id == actor.AccessId && g.UserId == account.Id
-                && g.TenantId == null && g.Digest == actor.AccessDigest && g.RevokedAt == null && g.ExpiresAt > now
-                && g.AbsoluteEnd > now, ct)) throw new AccountException(AccountError.Unauthorized);
-            return await action(account);
-        }, ct);
-    }
+    private Task<T> WithSession<T>(Func<UserAccount, Task<T>> action, CancellationToken ct) =>
+        db.WithSession(actor, action, ct);
 }
