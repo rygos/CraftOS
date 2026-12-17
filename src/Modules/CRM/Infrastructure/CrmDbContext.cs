@@ -21,6 +21,7 @@ public sealed class CrmDbContext(DbContextOptions<CrmDbContext> options) : DbCon
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.HasDefaultSchema("crm");
+        AddressModel.Configure(builder);
         builder.Entity<Customer>(table =>
         {
             table.ToTable("customer", t =>

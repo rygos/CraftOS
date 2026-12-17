@@ -2,7 +2,7 @@
   "version": 1,
   "requirements": {
     "REQ-M01-L363": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/CRM/Contracts/Customers.cs",
         "src/Modules/CRM/Infrastructure/CustomerService.cs",
@@ -21,6 +21,47 @@
           "path": "docs/testing/P02-01-ACCEPTANCE.md",
           "result": "Kontakte",
           "limits": "Mehrere getrennt autorisierte Kontakte und Zuordnungen. Adressen und Geschäftsrollen folgen in P02-02."
+        }
+      ]
+    },
+    "REQ-M01-L364": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/CRM/Contracts/Addresses.cs",
+        "src/Modules/CRM/Infrastructure/AddressBook.cs",
+        "src/Modules/CRM/Infrastructure/AddressModel.cs",
+        "src/Api/AddressEndpoints.cs",
+        "src/Host/Web/CustomerAccess.cs",
+        "apps/web/src/AddressBook.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-02-ACCEPTANCE.md",
+          "result": "Adressen",
+          "limits": "Vier getrennte Adresszwecke im berechtigten Kundenkontext. Keine externe Zustellprüfung."
+        },
+        {
+          "path": "docs/testing/P02-02-ACCEPTANCE.md",
+          "result": "Kontext",
+          "limits": "Getrennte Zugriffsrechte pro Mandant und Kundenkontext."
+        }
+      ]
+    },
+    "REQ-M01-L366": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/CRM/Contracts/Addresses.cs",
+        "src/Modules/CRM/Infrastructure/AddressBook.cs",
+        "src/Modules/CRM/Infrastructure/AddressModel.cs",
+        "src/Api/AddressEndpoints.cs",
+        "src/Host/Web/CustomerAccess.cs",
+        "apps/web/src/AddressBook.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-02-ACCEPTANCE.md",
+          "result": "Geschäftsrollen",
+          "limits": "Aktive Kunden als Parteien. Keine Vollmacht oder Berechtigung durch Geschäftsfunktion."
         }
       ]
     },

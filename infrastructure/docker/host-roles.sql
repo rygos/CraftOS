@@ -118,6 +118,11 @@ BEGIN
             RAISE EXCEPTION 'Existing CRM grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('crm.address_grants_ok()') IS NOT NULL THEN
+        IF crm.address_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing CRM address grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('identity.audit_grants_ok()') IS NOT NULL THEN
         IF identity.audit_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing identity audit view differs from the module contract';

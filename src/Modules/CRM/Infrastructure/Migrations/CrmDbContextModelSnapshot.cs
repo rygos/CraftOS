@@ -165,6 +165,69 @@ namespace CraftOS.CRM.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.CRM.CustomerAddress", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("city");
+
+                    b.Property<string>("Country")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("country");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("PostalCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("postal_code");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Street")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("street");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_address");
+
+                    b.HasAlternateKey("TenantId", "CustomerId", "Kind", "Id")
+                        .HasName("uq_address_kind");
+
+                    b.ToTable("address", "crm", t =>
+                        {
+                            t.HasCheckConstraint("ck_address_fields", "length(btrim(street)) > 0 AND length(btrim(city)) > 0 AND length(btrim(postal_code)) > 0 AND country ~ '^[A-Z]{2}$' AND revision >= 1");
+
+                            t.HasCheckConstraint("ck_address_kind", "kind IN ('billing','delivery','property','site')");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.CRM.CustomerChange", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -202,6 +265,65 @@ namespace CraftOS.CRM.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.CRM.CustomerParty", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("Role")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("role");
+
+                    b.Property<Guid>("PartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_id");
+
+                    b.HasKey("TenantId", "CustomerId", "Role")
+                        .HasName("pk_customer_party");
+
+                    b.HasIndex("TenantId", "PartyId")
+                        .HasDatabaseName("ix_customer_party_target");
+
+                    b.ToTable("customer_party", "crm", t =>
+                        {
+                            t.HasCheckConstraint("ck_customer_party_role", "role IN ('principal','owner','recipient')");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.CRM.SelectedAddress", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("AddressId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("address_id");
+
+                    b.HasKey("TenantId", "CustomerId", "Kind")
+                        .HasName("pk_selected_address");
+
+                    b.HasIndex("TenantId", "CustomerId", "Kind", "AddressId")
+                        .HasDatabaseName("ix_selected_address_match");
+
+                    b.ToTable("selected_address", "crm");
+                });
+
             modelBuilder.Entity("CraftOS.CRM.ContactLink", b =>
                 {
                     b.HasOne("CraftOS.CRM.Contact", null)
@@ -217,6 +339,44 @@ namespace CraftOS.CRM.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_customer_contact_customer");
+                });
+
+            modelBuilder.Entity("CraftOS.CRM.CustomerAddress", b =>
+                {
+                    b.HasOne("CraftOS.CRM.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_address_customer");
+                });
+
+            modelBuilder.Entity("CraftOS.CRM.CustomerParty", b =>
+                {
+                    b.HasOne("CraftOS.CRM.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_party_customer");
+
+                    b.HasOne("CraftOS.CRM.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PartyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_party_target");
+                });
+
+            modelBuilder.Entity("CraftOS.CRM.SelectedAddress", b =>
+                {
+                    b.HasOne("CraftOS.CRM.CustomerAddress", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CustomerId", "Kind", "AddressId")
+                        .HasPrincipalKey("TenantId", "CustomerId", "Kind", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_selected_address");
                 });
 #pragma warning restore 612, 618
         }

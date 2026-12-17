@@ -23,6 +23,10 @@
 .crm-person .craft-link { justify-self: start; }
 .crm-result { grid-template-columns: minmax(0, 9rem) minmax(0, 1fr) minmax(0, 10rem); align-items: center; }
 .crm-number { font-variant-numeric: tabular-nums; color: var(--craft-brand); font-weight: 700; }
+.crm-party { display: grid; gap: var(--craft-space-1); min-inline-size: 0; }
+.crm-party dt { color: var(--craft-muted); font-size: .875rem; }
+.crm-party dd { border-inline-start: 3px solid var(--craft-border); padding-inline-start: var(--craft-space-3); }
+.org-unit .crm-selected { color: var(--craft-brand); font-weight: 700; }
 @media (max-width: 40rem) {
   .crm-result { grid-template-columns: minmax(0, 1fr); gap: var(--craft-space-1); }
   .crm-lookup label { flex-basis: 100%; }

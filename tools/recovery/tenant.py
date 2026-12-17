@@ -14,6 +14,7 @@ TABLES = (
     'identity.permission_version', 'identity.permission_role', 'identity.member_policy',
     'identity.permission_audit',
     'crm.customer', 'crm.contact', 'crm.customer_contact', 'crm.change_log',
+    'crm.address', 'crm.selected_address', 'crm.customer_party',
 )
 TRANSFER = 'tenant.cot'
 
