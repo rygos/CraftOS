@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { actions } from './PermissionPanels';
 import { Panel } from './design';
 import type { ProtectedApi } from './SignInPanel';
 
@@ -48,7 +49,7 @@ const descriptions: Record<string, string> = {
   'external.ldap': 'Anmeldung über LDAP', 'external.ad': 'Anmeldung über Active Directory',
   'external.oidc': 'Anmeldung über OpenID Connect', 'external.saml': 'Anmeldung über SAML'
 };
-const rights: Record<string, string> = { 'tenant.rename': 'Mandant umbenennen', 'groups.edit': 'Gruppen bearbeiten' };
+const rights: Record<string, string> = Object.fromEntries(actions.map(a => [a.id, a.title]));
 const time = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' });
 
 function EventRow({ entry }: { readonly entry: Entry }) {

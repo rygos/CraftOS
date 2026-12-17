@@ -228,11 +228,23 @@
       "craftos.api": {
         "type": "Project",
         "dependencies": {
+          "CraftOS.CRM.Contracts": "[1.0.0, )",
           "CraftOS.Identity.Contracts": "[1.0.0, )",
           "CraftOS.Tenancy.Contracts": "[1.0.0, )"
         }
       },
       "craftos.automation": {
+        "type": "Project"
+      },
+      "craftos.crm": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.CRM.Contracts": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
+        }
+      },
+      "craftos.crm.contracts": {
         "type": "Project"
       },
       "craftos.host.persistence": {

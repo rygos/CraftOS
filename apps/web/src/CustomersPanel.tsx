@@ -1,0 +1,132 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Panel } from './design';
+import { ContactEditor, ContactSummary, CustomerEditor } from './CustomerEditor';
+import { customerKinds, type Contact, type CrmControls, type CustomerDetail, type CustomerPage } from './customers';
+import './customers.css';
+
+type Filter = { term: string; kind: string; archived: boolean };
+const emptyFilter: Filter = { term: '', kind: '', archived: false };
+
+export function CustomersPanel({ api, busy, run, first, clear }: CrmControls & {
+  readonly first: CustomerPage;
+  readonly clear: () => void;
+}) {
+  const [page, setPage] = useState(first);
+  const [filter, setFilter] = useState(emptyFilter);
+  const [detail, setDetail] = useState<CustomerDetail>();
+  const [contact, setContact] = useState<Contact>();
+  const [editing, setEditing] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const heading = useRef<HTMLDivElement>(null);
+  const current = detail?.customer;
+
+  useEffect(() => {
+    const title = heading.current?.querySelector('h2');
+    if (title) { title.tabIndex = -1; title.focus(); }
+  }, [current?.id, editing, contact?.id]);
+
+  function select(next?: CustomerDetail) {
+    setDetail(next);
+    setEditing(false);
+    setContact(undefined);
+    setConfirm(false);
+  }
+
+  function search(next: Filter, more = false) {
+    void run(async () => {
+      const result = await api<CustomerPage>('/customers/search', 'POST', {
+        term: next.term, kind: next.kind || undefined, archived: next.archived, after: more ? page.next : undefined
+      });
+      setFilter(next);
+      setPage(more ? { ...result, items: [...page.items, ...result.items] } : result);
+      select();
+    }, 'Kundenliste geladen.');
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    search({ term: String(data.get('term')), kind: String(data.get('kind')), archived: data.get('stock') === 'archived' });
+  }
+
+  function open(id: string) {
+    void run(async () => select(await api<CustomerDetail>('/customers/' + id)), 'Kundenprofil geladen.');
+  }
+
+  function archive() {
+    if (!current) return;
+    if (!current.archived && !confirm) { clear(); setConfirm(true); return; }
+    void run(async () => select(await api<CustomerDetail>('/customers/' + current.id + '/archive', 'PUT', {
+      revision: current.revision, archived: !current.archived
+    })), current.archived ? 'Kunde reaktiviert.' : 'Kunde archiviert.');
+  }
+
+  const controls = { api, busy, run, cancel: () => { clear(); select(detail); }, saved: select };
+
+  return <div ref={heading} className="crm-stack">
+    {editing ? <CustomerEditor {...controls} detail={detail} rights={detail?.rights ?? page.rights} /> :
+      contact && detail ? <ContactEditor {...controls} person={contact} detail={detail} /> :
+      current && detail ? <>
+        <div className="tenant-row">
+          <button className="craft-link" disabled={busy} onClick={() => search(filter)}>Zur Kundenliste</button>
+          <button className="craft-link" disabled={busy} onClick={() => open(current.id)}>Profil aktualisieren</button>
+        </div>
+        <Panel titleId="customer-profile" title={current.name}>
+          <dl className="crm-facts">
+            <div><dt>Kundennummer</dt><dd>{current.number}</dd></div>
+            <div><dt>Kundenart</dt><dd>{customerKinds[current.kind]}</dd></div>
+            <div><dt>Bestand</dt><dd>{current.archived ? 'Archiviert' : 'Aktiv'}</dd></div>
+          </dl>
+          {detail.rights.editCustomers && <div className="org-actions">
+            {!current.archived && !confirm && <button className="craft-action primary" disabled={busy}
+              onClick={() => { clear(); setEditing(true); }}>Kunde bearbeiten</button>}
+            {confirm && <p>Der Kunde wechselt ins Archiv. Seine Kontaktdaten und Zuordnungen bleiben erhalten.</p>}
+            <button className="craft-action" disabled={busy} onClick={archive}>
+              {current.archived ? 'Kunde reaktivieren' : confirm ? 'Archivierung bestätigen' : 'Kunde archivieren'}
+            </button>
+            {confirm && <button className="craft-action" disabled={busy} onClick={() => setConfirm(false)}>Abbrechen</button>}
+          </div>}
+        </Panel>
+        {detail.contacts && <Panel titleId="customer-contacts" title="Ansprechpartner">
+          {!detail.contacts.length ? <p>Es sind noch keine Kontakte zugeordnet.</p> :
+            <ul>{detail.contacts.map(person => <li className="tenant-row" key={person.id}>
+              <ContactSummary person={person} />
+              {detail.rights.editContacts && !current.archived && !confirm && <button className="craft-action" disabled={busy}
+                aria-label={'Kontakt bearbeiten: ' + person.name} onClick={() => { clear(); setContact(person); }}>
+                Kontakt bearbeiten
+              </button>}
+            </li>)}</ul>}
+        </Panel>}
+      </> : <>
+        <Panel titleId="customer-search" title="Kunden finden">
+          <form onSubmit={submit} autoComplete="off" className="crm-search">
+            <label>Name oder Nummer<input type="search" maxLength={160} name="term" defaultValue={filter.term} /></label>
+            <label>Kundenart<select name="kind" defaultValue={filter.kind}>
+              <option value="">Alle Arten</option>
+              {Object.entries(customerKinds).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+            </select></label>
+            <label>Bestand<select name="stock" defaultValue={filter.archived ? 'archived' : 'active'}>
+              <option value="active">Aktiv</option><option value="archived">Archiviert</option>
+            </select></label>
+            <button className="craft-action" disabled={busy}>Suchen</button>
+          </form>
+        </Panel>
+        <Panel titleId="customer-list" title={filter.archived ? 'Archivierte Kunden' : 'Aktive Kunden'}>
+          <div className="tenant-row">
+            <span className="crm-muted">{page.items.length} {page.items.length === 1 ? 'Eintrag' : 'Einträge'} geladen</span>
+            {page.rights.editCustomers && <button className="craft-action primary" disabled={busy}
+              onClick={() => { clear(); setEditing(true); }}>Kunde anlegen</button>}
+          </div>
+          {!page.items.length ? <p>{filter.kind || filter.term || filter.archived
+            ? 'Für diese Auswahl gibt es keine Treffer.' : 'Im aktiven Kundenstamm gibt es noch keine Einträge.'}</p> :
+            <ul>{page.items.map(row => <li key={row.id} className="crm-result">
+              <span className="crm-number">{row.number}</span>
+              <button className="craft-link" disabled={busy} onClick={() => open(row.id)}>{row.name}</button>
+              <span className="crm-muted">{customerKinds[row.kind]}</span>
+            </li>)}</ul>}
+          {page.next && <div><button className="craft-action" disabled={busy}
+            onClick={() => search(filter, true)}>Weitere Kunden laden</button></div>}
+        </Panel>
+      </>}
+  </div>;
+}

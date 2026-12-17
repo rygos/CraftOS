@@ -85,7 +85,7 @@ def check_tenants(db, tenants):
 def restore_contents(root, app, manifest, files):
     db = database(root)
     # Bootstrap created roles and empty schemas. RESTRICT refuses to touch a non-empty schema.
-    sql(db, 'BEGIN; DROP SCHEMA craftos_host, identity, tenancy RESTRICT; COMMIT;')
+    sql(db, 'BEGIN; DROP SCHEMA craftos_host, identity, tenancy, crm RESTRICT; COMMIT;')
     command([*db, 'pg_restore', '-w', '-U', 'postgres', '-d', 'craftos', '--single-transaction', '--exit-on-error'],
             data=files['database.dump'])
     check(fingerprints(db, tables(db)) == manifest['rows'], 'Abweichung bei Datenbankzeilen oder Prüfsummen.')

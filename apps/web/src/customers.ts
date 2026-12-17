@@ -1,0 +1,17 @@
+import type { ProtectedApi } from './SignInPanel';
+
+export const customerKinds = { private: 'Privatkunde', business: 'Geschäftskunde', prospect: 'Interessent' };
+export type CustomerKind = keyof typeof customerKinds;
+export type Customer = {
+  id: string; number: string; kind: CustomerKind; name: string; revision: number; archived: boolean;
+};
+export type Contact = { id: string; name: string; email: string | null; phone: string | null; revision: number };
+export type CustomerRights = { editCustomers: boolean; readContacts: boolean; editContacts: boolean };
+export type CustomerDetail = { customer: Customer; contacts?: Contact[]; rights: CustomerRights };
+export type CustomerPage = { items: Customer[]; next: string | null; rights: CustomerRights };
+export type ContactPage = { items: Contact[]; next: string | null };
+export type CrmControls = {
+  readonly api: ProtectedApi;
+  readonly busy: boolean;
+  readonly run: (action: () => Promise<void>, success: string, invalid?: string) => Promise<void>;
+};

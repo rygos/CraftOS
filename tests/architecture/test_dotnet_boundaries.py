@@ -21,17 +21,25 @@ CONTRACTS = 'src/Modules/Tenancy/Contracts/CraftOS.Tenancy.Contracts.csproj'
 TENANCY = 'src/Modules/Tenancy/Infrastructure/CraftOS.Tenancy.csproj'
 IDENTITY_CONTRACTS = "src/Modules/Identity/Contracts/CraftOS.Identity.Contracts.csproj"
 IDENTITY = "src/Modules/Identity/Infrastructure/CraftOS.Identity.csproj"
+CRM_CONTRACTS = "src/Modules/CRM/Contracts/CraftOS.CRM.Contracts.csproj"
+CRM = "src/Modules/CRM/Infrastructure/CraftOS.CRM.csproj"
 AUTOMATION = "src/Modules/Automation/Domain/CraftOS.Automation.csproj"
 LICENSING = "src/Modules/Licensing/Domain/CraftOS.Licensing.csproj"
 
 
 class ProjectGraphTests(unittest.TestCase):
     def setUp(self):
-        self.graph = {API: {CONTRACTS, IDENTITY_CONTRACTS}, PERSISTENCE: set(),
-                      WEB: {API, PERSISTENCE, TENANCY, CONTRACTS, IDENTITY, IDENTITY_CONTRACTS, AUTOMATION, LICENSING},
+        self.graph = {API: {CONTRACTS, IDENTITY_CONTRACTS, CRM_CONTRACTS}, PERSISTENCE: set(),
+                      WEB: {API, PERSISTENCE, TENANCY, CONTRACTS, IDENTITY, IDENTITY_CONTRACTS, AUTOMATION, LICENSING, CRM, CRM_CONTRACTS},
+                      CRM: {CRM_CONTRACTS}, CRM_CONTRACTS: set(),
                       AUTOMATION: set(), LICENSING: set(),
-                      MIGRATOR: {PERSISTENCE, TENANCY, IDENTITY}, TENANCY: {CONTRACTS}, CONTRACTS: set(),
+                      MIGRATOR: {PERSISTENCE, TENANCY, IDENTITY, CRM}, TENANCY: {CONTRACTS}, CONTRACTS: set(),
                       IDENTITY: {IDENTITY_CONTRACTS}, IDENTITY_CONTRACTS: set()}
+
+    def test_crm_cannot_directly_read_other_modules(self):
+        self.graph[CRM].add(TENANCY)
+        with self.assertRaisesRegex(BoundaryError, r"CRM.*forbidden ProjectReference"):
+            verify_project_graph(self.graph)
 
     def test_tenancy_cannot_bypass_host_to_read_users(self):
         self.graph[TENANCY].add(IDENTITY)
@@ -77,7 +85,10 @@ class ProjectGraphTests(unittest.TestCase):
 class AssemblyMetadataTests(unittest.TestCase):
     def setUp(self):
         self.reports = {
-            API: self.report("CraftOS.Api", ["System.Runtime", "CraftOS.Tenancy.Contracts", "CraftOS.Identity.Contracts"]),
+            API: self.report("CraftOS.Api", ["System.Runtime", "CraftOS.Tenancy.Contracts", "CraftOS.Identity.Contracts", "CraftOS.CRM.Contracts"]),
+            CRM_CONTRACTS: self.report("CraftOS.CRM.Contracts"),
+            CRM: self.report("CraftOS.CRM", ["CraftOS.CRM.Contracts", "Microsoft.EntityFrameworkCore"],
+                             ["DbContext", "Migration", "ModelSnapshot"]),
             CONTRACTS: self.report("CraftOS.Tenancy.Contracts"),
             IDENTITY_CONTRACTS: self.report("CraftOS.Identity.Contracts"),
             AUTOMATION: self.report("CraftOS.Automation"), LICENSING: self.report("CraftOS.Licensing"),
@@ -90,8 +101,9 @@ class AssemblyMetadataTests(unittest.TestCase):
             WEB: self.report("CraftOS.Host", ["CraftOS.Api", "CraftOS.Host.Persistence", "Npgsql",
                                              "CraftOS.Automation", "CraftOS.Licensing",
                                              "CraftOS.Tenancy.Contracts", "CraftOS.Tenancy",
-                                             "CraftOS.Identity.Contracts", "CraftOS.Identity"]),
-            MIGRATOR: self.report("CraftOS.Host.Migrator", ["CraftOS.Host.Persistence", "CraftOS.Tenancy", "CraftOS.Identity"],
+                                             "CraftOS.Identity.Contracts", "CraftOS.Identity",
+                                             "CraftOS.CRM.Contracts", "CraftOS.CRM"]),
+            MIGRATOR: self.report("CraftOS.Host.Migrator", ["CraftOS.Host.Persistence", "CraftOS.Tenancy", "CraftOS.Identity", "CraftOS.CRM"],
                                   operations=["MigrateAsync"]),
         }
 

@@ -12,6 +12,8 @@ import { AuditPanel } from './AuditPanel';
 import { CompanySettingsPanel, type CompanySetup } from './CompanySettingsPanel';
 import { SetupWizard, type SetupPage } from './SetupWizard';
 import { PrivacyPanel } from './PrivacyPanel';
+import { CustomersPanel } from './CustomersPanel';
+import type { CustomerPage } from './customers';
 
 type Account = { userId: string; tenantIds: string[] };
 type Tenant = {
@@ -51,6 +53,7 @@ export function TenantPage() {
   const [wizard, setWizard] = useState<SetupPage>();
   const [wizardLoad, setWizardLoad] = useState(0);
   const [privacy, setPrivacy] = useState(false);
+  const [customers, setCustomers] = useState<CustomerPage>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -60,6 +63,7 @@ export function TenantPage() {
 
   function clearSelection() {
     setPrivacy(false);
+    setCustomers(undefined);
     setWizard(undefined);
     setOrganization(undefined);
     setSetup(undefined);
@@ -133,6 +137,11 @@ export function TenantPage() {
         setError(reason === 403
           ? 'Identität oder Bestätigung ungültig. Prüfen Sie Ihr lokales Passwort und bei aktiver App einen neuen Code.'
           : 'Daten oder Umfang haben sich geändert. Fordern Sie eine neue Auskunft an.');
+        return;
+      } else if (customers && reason !== 403 && reason !== 404) {
+        setError(reason === 400 ? (invalid ?? 'Bitte die Angaben prüfen.') : reason === 409
+          ? 'Die Kundennummer ist belegt oder der Stand hat sich geändert. Prüfen Sie die Nummer oder laden Sie das Profil erneut.'
+          : 'Anfrage fehlgeschlagen. Prüfen Sie die Verbindung und den gespeicherten Stand.');
         return;
       } else if (wizard && (reason === 400 || reason === 409 || reason === 503)) {
         setError(reason === 400 ? (invalid ?? 'Bitte die Angaben prüfen.') : reason === 409
@@ -236,6 +245,22 @@ export function TenantPage() {
       setShowUsers(false);
       refresh(tenant?.id);
     }} />;
+
+  if (account && tenant && customers) return <>
+    <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
+    <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><span>{tenant.name}</span>
+      <button className="craft-link" disabled={busy} onClick={logout}>Abmelden</button></div></header>
+    <main className="craft-wrap craft-main tenancy organization" id="inhalt" tabIndex={-1}>
+      <div className="tenant-row">
+        <button className="craft-link" disabled={busy} onClick={() => refresh(tenant.id)}>Zur Mandantenverwaltung</button>
+      </div>
+      <header className="craft-intro"><h1>Kundenstamm</h1><p>{tenant.name}</p></header>
+      <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
+      <CustomersPanel key={tenant.id} first={customers} run={perform} busy={busy}
+        clear={() => { setError(''); setNotice(''); }}
+        api={(path, method, data) => api('/' + tenant.id + '/crm' + path, method, data)} />
+    </main>
+  </>;
 
   if (account && session && tenant && privacy) return <>
     <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
@@ -382,6 +407,9 @@ export function TenantPage() {
         <p>Mandanten-ID: <code data-testid="tenant-id">{tenant.id}</code> · Stand {tenant.revision}</p>
         <ApiTokens key={tenant.id + ':' + accessRevision} api={send} run={perform} busy={busy} tenantId={tenant.id} />
         <div className="org-actions">
+          <button className="craft-action" disabled={busy} onClick={() => void perform(async () => {
+            setCustomers(await api<CustomerPage>('/' + tenant.id + '/crm/customers/search', 'POST', {}));
+          }, 'Kundenliste geladen.')}>Kundenstamm</button>
           {tenant.canManage && <button className="craft-action primary" disabled={busy} onClick={openWizard}>Einrichtungsassistent</button>}
           {session && <button className="craft-action" disabled={busy} onClick={() => {
             setNotice('');

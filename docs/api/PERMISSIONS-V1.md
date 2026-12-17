@@ -19,6 +19,7 @@ Sicht mit `revision`, `roles` (jeweils `id`, `name`, `permissions`) und `members
 
 - `tenant.rename` erlaubt das Umbenennen über die [Mandanten-API](TENANCY-V1.md).
 - `groups.edit` erlaubt Anlage und Umbenennung von Gruppen über die [Organisations-API](ORGANIZATION-V1.md).
+- `crm.customers.read` und `crm.customers.edit` erlauben Lesen bzw. Bearbeiten von Kunden. `crm.contacts.read` und `crm.contacts.edit` regeln die Kontakte separat. Zum Bearbeiten ist das zugehörige Leserecht erforderlich. Die [CRM-API](CRM-V1.md) nennt die Kombinationen.
 
 Die wirksamen Rechte sind die Vereinigung der Rollen und persönlichen Freigaben abzüglich persönlicher Sperren. Die serverseitige Prüfung erfolgt für die aktuelle Mitgliedschaft. Die Hinweise `canRename` und `canEditGroups` in der Mandantenansicht gelten zum Abrufzeitpunkt.
 

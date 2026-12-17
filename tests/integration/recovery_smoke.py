@@ -80,8 +80,10 @@ def verify_recovery(source, app, sql, require, sites):
         vault = Vault(vault_path, key_path, settings)
         manifest, files, _ = vault.load(identifier)
         require(files['objects/' + key] == attachment and files['config/extra/site.json'] == encode({'edition': 'local'})
-                and len(manifest['tenants']) >= 2 and 'identity.privacy_receipt' in manifest['rows'],
-                'Set contains object, necessary configuration and multiple tenants')
+                and len(manifest['tenants']) >= 2 and 'identity.privacy_receipt' in manifest['rows']
+                and all(int(manifest['rows']['crm.' + table].split('|')[0]) > 0
+                        for table in ('customer', 'contact', 'customer_contact', 'change_log')),
+                'Set contains object, necessary configuration, multiple tenants and populated CRM tables')
         write_file(path, raw[:-1] + bytes([raw[-1] ^ 1]), replace=True)
         operation('drill', success=False)
         write_file(path, raw, replace=True)

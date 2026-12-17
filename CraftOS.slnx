@@ -17,6 +17,10 @@
   <Folder Name="/src/Modules/Automation/">
     <Project Path="src/Modules/Automation/Domain/CraftOS.Automation.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/CRM/">
+    <Project Path="src/Modules/CRM/Contracts/CraftOS.CRM.Contracts.csproj" />
+    <Project Path="src/Modules/CRM/Infrastructure/CraftOS.CRM.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Identity/">
     <Project Path="src/Modules/Identity/Contracts/CraftOS.Identity.Contracts.csproj" />
     <Project Path="src/Modules/Identity/Infrastructure/CraftOS.Identity.csproj" />

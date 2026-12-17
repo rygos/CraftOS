@@ -12,9 +12,13 @@ type Member = { userId: string; membershipId: string; roleIds: string[]; allow: 
 type Matrix = { revision: number; roles: Role[]; members: Member[] };
 type Network = { revision: number; allow: string[]; deny: string[] };
 
-const actions = [
+export const actions = [
   { id: 'tenant.rename', title: 'Mandant umbenennen' },
-  { id: 'groups.edit', title: 'Gruppen bearbeiten' }
+  { id: 'groups.edit', title: 'Gruppen bearbeiten' },
+  { id: 'crm.customers.read', title: 'Kunden lesen' },
+  { id: 'crm.customers.edit', title: 'Kunden bearbeiten' },
+  { id: 'crm.contacts.read', title: 'Kontakte lesen' },
+  { id: 'crm.contacts.edit', title: 'Kontakte bearbeiten' }
 ];
 function describe(values: string[]) {
   return actions.filter(a => values.includes(a.id)).map(a => a.title).join(', ') || 'Keine zusätzlichen Rechte';

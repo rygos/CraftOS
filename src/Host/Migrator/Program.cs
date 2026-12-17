@@ -1,3 +1,4 @@
+using CraftOS.CRM;
 using CraftOS.Host.Persistence;
 using CraftOS.Identity;
 using CraftOS.Tenancy;
@@ -17,6 +18,7 @@ try
             AND rolname = {DatabaseAccess.MigrationRole} AND NOT rolsuper AND NOT rolbypassrls
             AND NOT rolcreaterole AND NOT rolcreatedb AND NOT rolreplication
             AND pg_catalog.pg_has_role(current_user, 'craftos_identity_owner', 'SET')
+            AND pg_catalog.pg_has_role(current_user, 'craftos_crm_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_tenancy_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_host_owner', 'SET')) AS "Value"
         """).SingleAsync();
@@ -47,7 +49,13 @@ try
     await using var identity = new IdentityDbContext(identityOptions.Options);
     var identityPending = await identity.Database.GetPendingMigrationsAsync();
     await identity.Database.MigrateAsync();
-    var applied = pending.Concat(modulePending).Concat(identityPending).ToArray();
+    await database.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_crm_owner;");
+    var crmOptions = new DbContextOptionsBuilder<CrmDbContext>();
+    CrmDbContext.Configure(crmOptions, database.Database.GetDbConnection());
+    await using var crm = new CrmDbContext(crmOptions.Options);
+    var crmPending = await crm.Database.GetPendingMigrationsAsync();
+    await crm.Database.MigrateAsync();
+    var applied = pending.Concat(modulePending).Concat(identityPending).Concat(crmPending).ToArray();
     Console.WriteLine(applied.Length == 0 ? "CraftOS Migrator: schema current." : $"CraftOS Migrator: applied {string.Join(", ", applied)}.");
     return 0;
 }
