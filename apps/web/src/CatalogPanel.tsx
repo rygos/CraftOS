@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { ProductEditor } from './ProductEditor';
 import { VariantPanel } from './VariantPanel';
+import { AssemblyPanel } from './AssemblyPanel';
+import { assemblyPath, type AssemblyPage } from './assemblies';
 import { entryName, extended, identify, products, values, variantName,
   type CatalogControls, type Directory, type Entry, type Page, type Products, type ProductView,
   type ScanResult, type Variant } from './catalog';
@@ -15,6 +17,7 @@ export function CatalogPanel(props: CatalogControls & { first: Products }) {
   const [view, setView] = useState<ProductView>();
   const [editor, setEditor] = useState<Directory | 'edit'>();
   const [scan, setScan] = useState<ScanResult>();
+  const [assemblies, setAssemblies] = useState<AssemblyPage>();
   const [variant, setVariant] = useState<Variant>();
   const heading = useRef<HTMLDivElement>(null);
   const { rights } = page;
@@ -23,7 +26,7 @@ export function CatalogPanel(props: CatalogControls & { first: Products }) {
   useEffect(() => {
     const title = heading.current?.querySelector('h2');
     if (title) { title.tabIndex = -1; title.focus(); }
-  }, [product?.id, editor, variant?.id]);
+  }, [product?.id, editor, variant?.id, assemblies]);
 
   function open(next: ProductView, result?: ScanResult) {
     setEditor(undefined);
@@ -75,6 +78,9 @@ export function CatalogPanel(props: CatalogControls & { first: Products }) {
   function select(id: string) {
     void run(async () => open(await api<ProductView>(products + '/' + id)), 'Artikel geladen.');
   }
+
+  if (assemblies) return <AssemblyPanel {...props} first={assemblies}
+    leave={() => { clear(); setAssemblies(undefined); }} />;
 
   return <div className="crm-stack" ref={heading}>
     {editor ? <ProductEditor {...props} first={editor === 'edit' ? undefined : editor} view={view}
@@ -146,6 +152,9 @@ export function CatalogPanel(props: CatalogControls & { first: Products }) {
         </form>
         <div className="org-actions">
           {rights.edit && <button className="craft-action primary" disabled={busy} onClick={create}>Artikel anlegen</button>}
+          {rights.readAssemblies && <button className="craft-action" disabled={busy} onClick={() => {
+            void run(async () => setAssemblies(await api<AssemblyPage>(assemblyPath)), 'Übersicht geladen.');
+          }}>Stücklisten und Leistungen</button>}
           <span className="crm-muted">{page.items.length} Artikel angezeigt{page.next ? ' · Weitere verfügbar' : ''}</span>
         </div>
         {page.items.length ? <ul>{page.items.map(row => <li key={row.id} className="crm-result">

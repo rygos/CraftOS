@@ -25,6 +25,7 @@ Sicht mit `revision`, `roles` (jeweils `id`, `name`, `permissions`) und `members
 - [Aktivitäten und Vertrieb](ACTIVITIES-V1.md) trennen Historie, Aufträge, Nachrichten, Notizen, Preise, Pipeline, Bewertungen, optionale Testprüfung und Portalfreigabe. Ein Leserecht für die Historie verleiht keine Rechte an Originalen.
 - [Artikel und Ersatzteile](CATALOG-V1.md) trennen Lesezugriff und Pflege von Artikeln, Medien und Anlagen sowie die Freigabe einer Alternative oder eines Ersatzes. Die Anlagenverwaltung prüft zusätzlich Kunden und Immobilien.
 - [Katalogpreise](PRICING-V1.md) haben getrennte Rechte für Verkauf, Einkauf und Listenimport. Artikelpflege berechtigt zur Anlage der Einheiten und Gebinde.
+- [Stücklisten und Leistungen](ASSEMBLIES-V1.md) trennen Einsicht, Paketpflege und die Pflege von Zeitmessungen. Die Berechnung erfordert keine Einsicht in Preise.
 
 Die wirksamen Rechte sind die Vereinigung der Rollen und persönlichen Freigaben abzüglich persönlicher Sperren. Die serverseitige Prüfung erfolgt für die aktuelle Mitgliedschaft. Die Hinweise `canRename` und `canEditGroups` in der Mandantenansicht gelten zum Abrufzeitpunkt.
 

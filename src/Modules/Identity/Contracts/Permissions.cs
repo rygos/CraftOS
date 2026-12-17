@@ -33,6 +33,9 @@ public static class PermissionNames
     public const string ShareCase = "portal.cases.share";
     public const string ReadCatalog = "catalog.products.read";
     public const string EditCatalog = "catalog.products.edit";
+    public const string ReadAssemblies = "catalog.assemblies.read";
+    public const string EditAssemblies = "catalog.assemblies.edit";
+    public const string EditLabor = "catalog.installation.edit";
     public const string ReadSalesPrices = "catalog.sale.read";
     public const string EditSalesPrices = "catalog.sale.edit";
     public const string ReadPurchasePrices = "catalog.purchase.read";
@@ -53,6 +56,7 @@ public static class PermissionNames
         or ReadPipeline or EditPipeline or CheckCredit
         or ReadFeedback or EditFeedback or ShareCase
         or ReadCatalog or EditCatalog or ApproveSubstitute
+        or ReadAssemblies or EditAssemblies or EditLabor
         or ReadSalesPrices or EditSalesPrices or ReadPurchasePrices or EditPurchasePrices or ImportPurchasePrices
         or ReadCatalogMedia or EditCatalogMedia or ReadAssets or EditAssets;
 }

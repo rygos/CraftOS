@@ -28,6 +28,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     {
         builder.HasDefaultSchema("catalog");
         PricingModel.Configure(builder);
+        AssemblyModel.Configure(builder);
         builder.Entity<Manufacturer>(table =>
         {
             table.ToTable("manufacturer", t =>

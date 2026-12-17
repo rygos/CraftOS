@@ -94,6 +94,7 @@ def verify_recovery(source, app, sql, require, sites):
                                       'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',
                                       'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
                                       'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
+                                      'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
                                       'assets.equipment', 'assets.spare_position', 'assets.component_change')),
                 'Set contains object, necessary configuration, multiple tenants and populated CRM, catalog, media and asset tables')
         write_file(path, raw[:-1] + bytes([raw[-1] ^ 1]), replace=True)
