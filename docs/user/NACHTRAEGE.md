@@ -62,3 +62,5 @@ Wählen Sie **Vertrag → Sicherheiten**. Die Beträge beziehen sich auf den Net
 Die Anzeige löst keine Bankbewegung aus. Sie dient der Nachverfolgung am Auftrag. Rechnungen, Steuern, Fälligkeitsprüfung und Buchungen sind gesonderte Vorgänge. Verwahren Sie die Originalurkunde separat. Vor einem produktiven Einsatz sind Vertragsform, Vertretungsbefugnis, Sicherungsabrede und Nachweise fachlich zu prüfen.
 
 [Rechte und Schnittstelle](../api/CONTRACTS-V1.md) · [Prüfprotokoll](../testing/P03-08-ACCEPTANCE.md)
+
+Für den nächsten [Rechnungsentwurf](RECHNUNGEN.md) zählt die letzte vereinbarte Fassung. Liegt bereits ein Entwurf mit älterer Vertragsgrundlage vor, prüfen und bearbeiten Sie ihn vor der Ausstellung erneut.

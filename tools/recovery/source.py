@@ -12,7 +12,7 @@ from xml.etree import ElementTree
 from .vault import LIMIT, check, digest, encode, pack, private_directory, read_file
 
 PODMAN = ['podman', '--remote=false']
-SCHEMAS = ('craftos_host', 'tenancy', 'identity', 'crm', 'sales', 'projects', 'communication', 'portal', 'catalog', 'documents', 'assets')
+SCHEMAS = ('craftos_host', 'tenancy', 'identity', 'crm', 'sales', 'billing', 'projects', 'communication', 'portal', 'catalog', 'documents', 'assets')
 
 
 def command(args, *, data=None, env=None, timeout=90):
@@ -59,7 +59,7 @@ def tables(db):
            'crm.address', 'crm.selected_address', 'crm.customer_party',
            'crm.property', 'crm.structure_node', 'crm.property_assignment',
            'crm.conversation_note', 'crm.price_group', 'crm.group_selection', 'crm.customer_rate',
-           'crm.opportunity', 'crm.customer_rating', 'crm.credit_permission', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed',
+           'crm.opportunity', 'crm.customer_rating', 'crm.credit_permission', 'billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed',
            'communication.customer_message', 'communication.internal_task', 'communication.task_completion', 'portal.case_grant', 'portal.case_rating', 'portal.order_confirmation',
            'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
            'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',

@@ -52,3 +52,5 @@ Bei `POST /customers/{customerId}/orders` mit `companyId` und `title` für autom
 ## Vereinbarung und Vertragsänderungen
 
 Der [Vertrag am Auftrag](CONTRACTS-V1.md) hat eigene Leserechte. Die erste Fassung eines übernommenen Auftrags verwendet die angenommene Variante. Nachträge erzeugen erst bei Kundenannahme einen neuen Stand. Die Auftragsgrundlage und die ausgestellte Bestätigung bleiben erhalten. Die direkte Erfassung einer Vereinbarung stellt kein neues Schreiben aus.
+
+[Billing](BILLING-V1.md) übernimmt die Leistungen aus dem vereinbarten Vertragsstand und ermittelt den Rechnungsempfänger im Kundenstamm. Der Abrechnungsstand bleibt getrennt von Auftragsbestätigung, Portalnachricht und Sicherheitseinbehalt.

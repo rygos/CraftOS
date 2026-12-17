@@ -1,0 +1,76 @@
+import { ArrowDownToLine, FileText } from 'lucide-react';
+import { address, channels, eur, type Order, type Party, type Route, type Terms } from './billing';
+import { Panel, Tag } from './design';
+import { date, when } from './sales';
+
+export function InvoiceParty({ party, route }: { party: Party; route?: Route | null }) {
+  return <div className="org-unit">
+    <strong>{party.name}</strong>
+    <span>{address(party.address)}</span>
+    <small>{party.number} · {party.customerId === party.recipientId ? 'Auftraggeber' : 'Abweichender Rechnungsempfänger'}</small>
+    {route && <>
+      <span>{channels[route.kind]}</span>
+      <span>{route.email}</span>
+      {route.kind !== 'b2c' && <span>{route.kind === 'b2g' ? 'Leitweg-ID' : 'Käuferreferenz'} · {route.buyerReference}</span>}
+      {route.vendorNumber && <small>Lieferant {route.vendorNumber}</small>}
+      <details>
+        <summary>Empfängerprüfung · Stand {route.revision}</summary>
+        <span>{route.evidence}</span>
+        <small>{when(route.verifiedAt)} · Konto {route.verifiedBy}</small>
+      </details>
+    </>}
+  </div>;
+}
+
+export function BillAmounts({ order, totals }: { order: Order; totals?: Terms['totals'] }) {
+  return <div className="bill-amounts">
+    <ol aria-label="Vereinbarte Positionen">
+      {order.lines.map((line, i) => <li key={i} className="bill-line">
+        <div className="org-unit"><strong>{i + 1}. {line.name}</strong>
+          <small>{line.quantity.replace('.', ',')} {line.unit}</small>
+        </div>
+        <span>{eur(line.net)}</span>
+      </li>)}
+    </ol>
+    <div className="bill-line"><span>Nettosumme</span><strong>{eur(order.net)}</strong></div>
+    {totals && <>
+      <div className="bill-line"><span>Umsatzsteuer {totals.rate} %</span><span>{eur(totals.tax)}</span></div>
+      <div className="bill-line bill-total"><strong>Bruttobetrag</strong><strong>{eur(totals.gross)}</strong></div>
+    </>}
+  </div>;
+}
+
+export function InvoiceSummary({ terms, status, focus, titleId }: {
+  terms: Terms; status: string; focus?: boolean; titleId: string;
+}) {
+  const { order, rule, route } = terms;
+  return <Panel titleId={titleId} title={terms.subject} icon={FileText} focusOnOpen={focus}
+    caption={order.number + ' · Vertrag ' + order.edition + (order.title !== terms.subject ? ' · ' + order.title : '')}
+    actions={<Tag>{status}</Tag>}>
+    <div className="invoice-addresses">
+      <div className="org-unit">
+        <h3>Absender</h3>
+        <strong>{rule.seller.name}</strong>
+        <span>{address(rule.seller.address)}</span>
+        <span>{rule.seller.vatId}</span>
+        <small>{rule.seller.email} · {rule.seller.phone}</small>
+      </div>
+      <div className="org-unit">
+        <h3>Rechnungsempfänger</h3>
+        <InvoiceParty party={route.party} route={route} />
+        {terms.orderReference && <small>Bestellung {terms.orderReference}</small>}
+      </div>
+    </div>
+    <div className="bill-context">
+      <div><small>{terms.months ? 'Erste Leistung' : 'Leistungsdatum'}</small><strong>{date(terms.serviceDate)}</strong></div>
+      <div><small>Zahlungsziel</small><strong>{rule.paymentDays} Tage</strong></div>
+      <div><small>Regel</small><strong>{rule.version} · Stand {rule.revision}</strong></div>
+    </div>
+    {terms.note && <p>{terms.note}</p>}
+    <BillAmounts order={order} totals={terms.totals} />
+    <div className="invoice-company"><ArrowDownToLine size={16} aria-hidden="true" />
+      {rule.autoDispatch ? 'Automatische' : 'Manuelle'} Zustellung ins Testpostfach</div>
+    <small>IBAN {rule.seller.iban} · Kein echter Versand</small>
+    {terms.propertyService && route.kind === 'b2c' && <small>Hinweis zur Aufbewahrung im PDF enthalten.</small>}
+  </Panel>;
+}

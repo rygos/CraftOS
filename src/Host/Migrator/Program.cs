@@ -1,3 +1,4 @@
+using CraftOS.Billing.Infrastructure;
 using CraftOS.CRM;
 using CraftOS.Catalog;
 using CraftOS.Documents;
@@ -30,6 +31,7 @@ try
             AND pg_catalog.pg_has_role(current_user, 'craftos_documents_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_assets_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_projects_owner', 'SET')
+            AND pg_catalog.pg_has_role(current_user, 'craftos_billing_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_sales_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_communication_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_portal_owner', 'SET')
@@ -111,9 +113,15 @@ try
     await using var portal = new CustomerPortalDbContext(portalOptions.Options);
     var portalPending = await portal.Database.GetPendingMigrationsAsync();
     await portal.Database.MigrateAsync();
+    await database.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_billing_owner;");
+    var billingOptions = new DbContextOptionsBuilder<BillingDbContext>();
+    BillingDbContext.Configure(billingOptions, database.Database.GetDbConnection());
+    await using var billing = new BillingDbContext(billingOptions.Options);
+    var billingPending = await billing.Database.GetPendingMigrationsAsync();
+    await billing.Database.MigrateAsync();
     var applied = pending.Concat(modulePending).Concat(identityPending).Concat(crmPending)
         .Concat(catalogPending).Concat(documentsPending).Concat(assetsPending)
-        .Concat(projectsPending).Concat(salesPending).Concat(communicationPending).Concat(portalPending).ToArray();
+        .Concat(projectsPending).Concat(salesPending).Concat(communicationPending).Concat(portalPending).Concat(billingPending).ToArray();
     Console.WriteLine(applied.Length == 0 ? "CraftOS Migrator: schema current." : $"CraftOS Migrator: applied {string.Join(", ", applied)}.");
     return 0;
 }

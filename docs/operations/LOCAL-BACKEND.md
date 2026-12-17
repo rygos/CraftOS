@@ -99,3 +99,9 @@ Ohne gesetzte Zuordnung ist kein Modul lizenziert. Nur in Development mit konfig
 [3] https://www.npgsql.org/doc/security.html
 
 Mit `OrderContracts` erhält Projects ein [Vertragsjournal](../api/CONTRACTS-V1.md) und eine eigene Tabelle für die Urkundenabschriften. Die Bereitschaftsprüfung `projects.order_contract_grants_ok()` schließt die bisherigen Projektprüfungen ein. Rolleninitialisierung, Migrator und Host zusammen aktualisieren. Die Betriebsrolle hat auf beiden Tabellen nur Lese- und Einfügerechte unter erzwungenen Zeilenrichtlinien. Die Portalansicht ist auf die Ereignisse der persönlichen Vorlage begrenzt. Für den Nachweis der Freigabe muss das Portal die Zuordnung während der Verarbeitung sperren können.
+
+## Ausgangsrechnungen
+
+Das lokale Bootstrap richtet `craftos_billing_owner` ohne Login und das Schema `billing` ein. Der Migrator übernimmt die Rolle für `InvoiceLedger`. Die Bereitschaftsprüfung `billing.invoice_grants_ok()` schließt die Tabellen für Regeln, Adressprüfungen, Bearbeitungsstände, Originale, Versandversuche und Empfangskopien ein. Eine bereits eingerichtete lokale Umgebung vor der Migration mit den oben beschriebenen Bootstrap-Schritten aktualisieren. Die API selbst migriert beim Start keine Datenbank.
+
+Das lokale Testpostfach kopiert die Belegdatei innerhalb von Billing. Die optionale Einstellung `Billing__TestInterruptDelivery=true` simuliert nur in Development vor dem ersten Empfang eine Störung und beim folgenden Versuch einen Verlust der Bestätigung. Sie ist standardmäßig ausgeschaltet. Die [Testanleitung](../testing/TEST-INFRASTRUCTURE.md#lokale-rechnungsprüfung) beschreibt den Wiederholungsnachweis und die Ausgabe synthetischer Muster.

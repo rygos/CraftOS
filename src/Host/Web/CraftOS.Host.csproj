@@ -6,6 +6,9 @@
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
+    <ProjectReference Include="../../Modules/Billing/Application/CraftOS.Billing.csproj" />
+    <ProjectReference Include="../../Modules/Billing/Contracts/CraftOS.Billing.Contracts.csproj" />
+    <ProjectReference Include="../../Modules/Billing/Infrastructure/CraftOS.Billing.Infrastructure.csproj" />
     <ProjectReference Include="../../Api/CraftOS.Api.csproj" />
     <ProjectReference Include="../../BuildingBlocks/Contracts/CraftOS.Context.csproj" />
     <ProjectReference Include="../../Integrations/Tabular/CraftOS.Integrations.csproj" />

@@ -7,6 +7,7 @@ import { Dashboard } from './Dashboard';
 import { Shell } from './Shell';
 import { TenantAdministration } from './TenantAdministration';
 import { titles, type Access, type Account, type Choices, type Destination, type Jump, type Tenant } from './workspace';
+import { companyPath, type BillingIndex, type InvoicePage } from './billing';
 import type { ProjectIndex } from './projects';
 import type { QuoteSelection } from './QuotePanel';
 import type { Quote, QuoteList } from './quotes';
@@ -42,6 +43,7 @@ type Place =
   | { id: 'wizard'; view: SetupPage; load: number }
   | { id: 'customers'; first: CustomerPage; selected?: CustomerDetail; kind?: CustomerKind }
   | { id: 'catalog'; first: Products }
+  | { id: 'invoices'; Panel: typeof import('./BillingPanel').BillingPanel; index: BillingIndex; first?: InvoicePage }
   | { id: 'projects'; Panel: typeof import('./ProjectPanel').ProjectPanel; first: ProjectIndex }
   | { id: 'documents'; first: DocumentPage }
   | { id: 'templates'; first: CompanyMatches }
@@ -181,6 +183,11 @@ export function TenantPage() {
           ? 'Diese Freigabe ist nicht verfügbar. Bitte laden Sie die Liste erneut.'
           : reason === 409 ? 'Der Stand hat sich geändert. Prüfen Sie die Freigabe erneut.'
           : 'Die Antwort fehlt. Prüfen Sie vor einer erneuten Abgabe den aktuellen Stand.');
+        return;
+      } else if (place.id === 'invoices' && reason !== 403 && reason !== 404) {
+        setError(reason === 400 ? (invalid ?? 'Bitte die Rechnungsdaten prüfen.') : reason === 409
+          ? 'Der Stand hat sich geändert oder eine Voraussetzung fehlt. Bitte Rechnungen aktualisieren und Beleg prüfen.'
+          : 'Die Antwort fehlt. Prüfen Sie den Stand vor einem erneuten Versuch.');
         return;
       } else if (place.id === 'projects' && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte prüfen Sie Zeitraum, Beträge und Pflichtfelder.') : reason === 409
@@ -429,6 +436,13 @@ export function TenantPage() {
           setPlace({ id, Panel: ProjectPanel, first });
         }, 'Verzeichnis geladen.');
         break;
+      case 'invoices':
+        void perform(async () => {
+          const [{ BillingPanel }, index] = await Promise.all([import('./BillingPanel'), scoped<BillingIndex>('/billing')]);
+          const first = index.companies.length === 1 ? await scoped<InvoicePage>(companyPath(index.companies[0].id)) : undefined;
+          setPlace({ id, Panel: BillingPanel, index, first });
+        }, 'Rechnungen geladen.');
+        break;
       case 'quotes':
         void perform(async () => {
           const [{ QuotePanel }, first] = await Promise.all([import('./QuotePanel'), companyList()]);
@@ -516,6 +530,8 @@ export function TenantPage() {
             busy={busy} request={structure} clearMessage={clear} />)}
       {place.id === 'projects' && <place.Panel {...controls} first={place.first} actor={account.userId}
         documents={!!rights?.documents} calculations={!!rights?.costSources} />}
+      {place.id === 'invoices' && <place.Panel {...controls} index={place.index} first={place.first}
+        actor={account.userId} orders={!!rights?.orders} />}
       {place.id === 'quotes' && <place.Panel {...controls} first={place.first} selected={place.selected} />}
       {place.id === 'costs' && <place.Panel {...controls} initial={place.initial} />}
       {id === 'transfer' && tenant.canManage && <TransferPanel run={perform} busy={busy} clear={clear}
