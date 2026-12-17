@@ -119,6 +119,8 @@ catch (FormatException)
 }
 builder.Services.AddSingleton<INumberRules, SeriesPolicy>();
 builder.Services.AddScoped<ICompanySettings, TenantService>();
+builder.Services.AddScoped<IInitialConfiguration, TenantService>();
+builder.Services.AddScoped<ISetupWizard, SetupWizard>();
 builder.Services.AddScoped<IOrganizations, TenantService>();
 builder.Services.AddHealthChecks().AddCheck<DatabaseReadiness>("postgresql", HealthStatus.Unhealthy, ["ready"], TimeSpan.FromSeconds(5));
 var app = builder.Build();
@@ -138,6 +140,7 @@ app.MapExternalEndpoints();
 app.MapPermissionEndpoints();
 app.MapAuditEndpoints();
 app.MapCompanySettings();
+app.MapSetupWizard();
 await app.RunAsync();
 return 0;
 
@@ -166,6 +169,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND identity.audit_grants_ok()
                     AND tenancy.audit_grants_ok()
                     AND tenancy.settings_grants_ok()
+                    AND tenancy.setup_grants_ok()
                     AND EXISTS (SELECT 1 FROM identity.network_policy WHERE id = 1)
                     AND tenancy.organization_grants_ok()
                     AND tenancy.unit_grants_ok()

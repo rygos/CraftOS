@@ -59,7 +59,7 @@
       ]
     },
     "REQ-M32-L1278": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Tenancy/Infrastructure/CompanySettings.cs",
         "src/Api/CompanySettingsEndpoints.cs",
@@ -92,7 +92,7 @@
       ]
     },
     "REQ-M32-L1282": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Tenancy/Infrastructure/CompanySettings.cs",
         "src/Api/CompanySettingsEndpoints.cs",
@@ -110,7 +110,7 @@
       ]
     },
     "REQ-M32-L1283": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Tenancy/Infrastructure/CompanySettings.cs",
         "src/Api/CompanySettingsEndpoints.cs",
@@ -126,7 +126,7 @@
       ]
     },
     "REQ-M32-L1286": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Tenancy/Infrastructure/CompanySettings.cs",
         "src/Api/CompanySettingsEndpoints.cs",
@@ -582,6 +582,27 @@
         }
       ]
     },
+    "REQ-M35-L1367": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Host/Web/SetupWizard.cs",
+        "src/Api/SetupEndpoints.cs",
+        "src/Modules/Tenancy/Infrastructure/InitialConfiguration.cs",
+        "apps/web/src/SetupWizard.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-12-ACCEPTANCE.md",
+          "result": "Fortsetzung",
+          "limits": "Ersteinrichtung im Web mit synthetischen Konten, keine Produktionsfreigabe."
+        },
+        {
+          "path": "docs/testing/P01-12-ACCEPTANCE.md",
+          "result": "Konflikte",
+          "limits": "Parallelprobe mit zwei Abschlüssen, keine Durchsatzmessung."
+        }
+      ]
+    },
     "REQ-M35-L1368": {
       "status": "IN_PROGRESS",
       "implementations": [
@@ -609,7 +630,7 @@
       ]
     },
     "REQ-M36-L1380": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Tenancy/Infrastructure/CompanySettings.cs",
         "src/Api/CompanySettingsEndpoints.cs",

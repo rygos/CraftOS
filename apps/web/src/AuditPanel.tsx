@@ -17,6 +17,8 @@ const tenantSources = [['changes', 'Änderungen'], ['permissions', 'Rollen und R
 const platformSources = [['access', 'Anmeldungen und Zugänge'], ['accounts', 'Benutzerkonten'], ['network', 'Netzregeln']];
 const descriptions: Record<string, string> = {
   'tenant.created': 'Mandant angelegt', 'tenant.renamed': 'Mandant umbenannt',
+  'setup.company': 'Gesellschaft im Entwurf gespeichert', 'setup.branch': 'Startkonfiguration gespeichert',
+  'setup.completed': 'Einrichtung abgeschlossen',
   'membership.added': 'Mitglied hinzugefügt', 'membership.removed': 'Mitglied entfernt',
   'group.created': 'Gruppe angelegt', 'group.renamed': 'Gruppe umbenannt',
   'company.created': 'Gesellschaft angelegt', 'company.updated': 'Gesellschaft geändert',

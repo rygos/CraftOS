@@ -98,6 +98,11 @@ BEGIN
             RAISE EXCEPTION 'Existing identity audit view differs from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('tenancy.setup_grants_ok()') IS NOT NULL THEN
+        IF tenancy.setup_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing setup grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('tenancy.settings_grants_ok()') IS NOT NULL THEN
         IF tenancy.settings_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing company settings grants differ from the module contract';

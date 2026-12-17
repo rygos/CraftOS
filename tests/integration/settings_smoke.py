@@ -160,6 +160,8 @@ def verify_settings(base, accounts, sql, require, host, env, checkout, get, brow
         else:
             raise RuntimeError('Test host with explicit module grants unavailable')
         licensed = client(origin, accounts)
+        from setup_smoke import verify_setup_license
+        verify_setup_license(call, licensed, require)
         licensed('a', docs_b, expected=403)
         toggle(b, True, 403, licensed)
         archive = a + '/archive/' + first['document']['id']

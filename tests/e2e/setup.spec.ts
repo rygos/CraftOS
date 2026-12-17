@@ -1,0 +1,61 @@
+import { expect, test } from '@playwright/test';
+import axeCore from 'axe-core';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+declare const axe: typeof axeCore;
+test('resumes setup after signing out and opens exactly one configured company after migration', async ({ page }) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const signIn = async () => {
+    await page.getByLabel('Lokaler Zugang').fill(readFileSync(join(process.env.CRAFTOS_E2E_ACCOUNTS!, 'a'), 'utf8').trim());
+    await button('Verbinden').click();
+    await expect(page.getByTestId('account-id')).toBeVisible();
+  };
+  await page.goto('/mandanten');
+  await signIn();
+  await page.getByLabel('Neuer Mandantenname').fill('Erster Betrieb');
+  await button('Mandant anlegen').click();
+  const id = await page.getByTestId('tenant-id').innerText();
+  await button('Einrichtungsassistent').click();
+  await page.getByLabel('Firmenname').fill('Weserlicht GmbH');
+  await page.getByLabel('Rechtsform').fill('GmbH');
+  await button('Gesellschaft vormerken').click();
+  await expect(page.getByLabel('Sitz')).toBeFocused();
+  await page.getByLabel('Sitz').fill('Bremen');
+  await button('Gesellschaft vormerken').click();
+  await expect(page.getByLabel('Name der Niederlassung')).toBeVisible();
+  await button('Abmelden').click();
+  await page.reload();
+  await signIn();
+  await page.getByLabel('Aktiver Mandant').selectOption({ label: id });
+  await button('Einrichtungsassistent').click();
+  await expect(page.getByText('Weserlicht GmbH', { exact: true })).toBeVisible();
+  await page.getByLabel('Name der Niederlassung').fill('Werkstatt');
+  await page.getByLabel('Kürzel').fill('hb-01');
+  await button('Angaben prüfen').click();
+  await expect(page.getByText('HB-01', { exact: true })).toBeVisible();
+  await button('Gesellschaft ändern').click();
+  await page.getByLabel('Sitz').fill('Nicht gespeichert');
+  await button('Aktualisieren').click();
+  await expect(page.getByText('Bremen', { exact: true })).toBeVisible();
+  await button('Gesellschaft ändern').click();
+  await page.getByLabel('Sitz').fill('Verden');
+  await button('Gesellschaft vormerken').click();
+  await expect(page.getByText('Verden', { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.addScriptTag({ content: axeCore.source });
+  expect(await page.evaluate(async () => (await axe.run({
+    runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
+  })).violations.map(v => v.id))).toEqual([]);
+  await button('Einrichtung abschließen').click();
+  await expect(page.getByRole('heading', { name: 'Einrichtung abgeschlossen' })).toBeVisible();
+  await button('Aktualisieren').click();
+  await expect(button('Einrichtung abschließen')).toHaveCount(0);
+  await button('Gesellschaft öffnen').click();
+  await expect(page.locator('#company-profile')).toHaveText('Weserlicht GmbH');
+  await expect(page.getByText('Verden', { exact: true })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'HB-01' })).toContainText('Werkstatt');
+  await button('Unternehmenskonfiguration').click();
+  await expect(button('Nummernkreise und Rechenbelege aktivieren')).toBeVisible();
+});

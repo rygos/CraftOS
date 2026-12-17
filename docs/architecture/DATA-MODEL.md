@@ -40,6 +40,10 @@ P00-05 · Die [Entitätenliste v1](data-entities.v1.json) ordnet jede der 104 in
 
 Der [Nummernkreis](../api/COMPANY-SETTINGS-V1.md) ist an eine Gesellschaft und die Belegart gebunden. Der Mandantenstand schützt die Konfiguration. Der Fortschritt des Zählers wird auch in der UPDATE-Bedingung geprüft. Jede Konfigurationsfassung steht unveränderlich in `number_edition`. Der Ausgabepfad sperrt die Mandantenzeile und prüft die Fassung vor der Vergabe. Der Beleg speichert Geldbeträge in Dezimalspalten und seine Ausgabefassung einschließlich Regelprofil in JSONB. Die Laufzeitrolle hat ausschließlich SELECT und INSERT auf Briefköpfen, Fassungen und Belegen. Das Protokoll enthält Kennungen und keine Brieftexte oder Preise. Die Serialisierung über die Mandantenzeile ist eine Konsistenzentscheidung. Die Auswirkung auf den Durchsatz ist vor Produktivbetrieb zu messen.
 
+## Ersteinrichtung in P01-12
+
+`tenancy.setup_draft` führt pro Mandant höchstens einen [Einrichtungsentwurf](../api/SETUP-V1.md). Die Mitgliedschaft ist Fremdschlüssel, Mandant und handelndes Konto sind beide für die Zeilensicht erforderlich. Die Versionsnummer schützt gegen konkurrierende Korrekturen. Die serverseitige Ablauf-ID reserviert die künftige Gesellschafts-ID. Nur der Abschluss setzt die Gesellschaftsreferenz. Er löscht die Kopien der Eingaben aus dem Entwurf. Eine manuelle Erstanlage verwirft offene Eingaben ebenfalls. Die Mandantensperre serialisiert beide Wege. Frühe Speicherschritte im Abschluss bleiben bis zur gemeinsamen Bestätigung der Datenbanktransaktion unsichtbar.
+
 ## Quellen
 
 [1] PostgreSQL 18: [Constraints](https://www.postgresql.org/docs/18/ddl-constraints.html), Abschnitte zu Check Constraints und Foreign Keys.

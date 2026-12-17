@@ -44,6 +44,8 @@ P01-10 fügt in Tenancy `20261217011705_TenantAuditView` und in Identity `202612
 
 P01-11 ergänzt `20261217013707_CompanySettings` im Tenancy-Journal. Die fünf Tabellen `company_module`, `letterhead`, `number_series`, `number_edition` und `company_document` bleiben zunächst leer. Keine bestehende Gesellschaft wird beim Upgrade freigeschaltet. Zuerst migrieren, dann die Bereitschaft mit `tenancy.settings_grants_ok()` und die [Betreiberzuordnung](LOCAL-BACKEND.md#modulzuordnung) prüfen. Die bisherige Anwendung kann mit den neuen Tabellen weiterlaufen. Bei Fehlern bevorzugt die Module deaktivieren und vorwärts korrigieren. Eine Rückmigration verwirft ausgestellte Belege und Zähler und ist auf befüllten Systemen ungeeignet. [Upgrade-Probe](../testing/P01-11-ACCEPTANCE.md).
 
+P01-12 legt mit `20261217015422_SetupWizard` die leere Tabelle `tenancy.setup_draft`, erzwungene Zeilensicherheit und `tenancy.setup_grants_ok()` an. Zuerst migrieren und Readiness prüfen, dann Anwendung und Webclient umstellen. Die alte Anwendung kann bei Rückkehr zum vorherigen Stand bestehende Gesellschaften weiterhin verwenden. Während des Rückwechsels die Ersteinrichtung pausieren. Die frühere Version kann Entwürfe weder bearbeiten noch bei manueller Erstanlage bereinigen. Ein Down würde Entwürfe und Abschlussquittungen verwerfen. Vor einer Rückmigration Daten sichern und Erhalt der Quittungen fachlich klären.
+
 ## Quellen
 
 [1] PostgreSQL 18: [CREATE INDEX – Building Indexes Concurrently](https://www.postgresql.org/docs/18/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY).

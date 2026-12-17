@@ -234,6 +234,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers):
                     ('/companies/{companyId}/fields/{field}', {'put'}),
                     ('/companies/{companyId}/export', {'get'}), ('/search', {'post'})
                 )), 'OpenAPI includes group, company, access, branch, department and team operations')
+                setup = '/api/v1/tenants/{tenantId}/setup'
+                require(all(set(spec['paths'][setup + path]) == ops for path, ops in (
+                    ('', {'get'}), ('/company', {'put'}), ('/branch', {'put'}), ('/complete', {'post'})
+                )), 'OpenAPI includes the resumable setup flow')
                 settings = directory + '/companies/{companyId}/configuration'
                 require(all(set(spec['paths'][settings + path]) == operations for path, operations in (
                     ('', {'get'}), ('/modules/{module}', {'put'}), ('/letterheads', {'post'}), ('/series', {'post'}),
@@ -276,7 +280,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers):
                 require('schema current' in second.stdout, 'The same migration is idempotent on a second invocation')
                 require(sql('SELECT count(*) FROM craftos_host.__ef_migrations_history').stdout.strip() == '1', 'Host schema history contains one recorded migration')
                 journal = sql('SELECT "MigrationId" FROM tenancy.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in journal] == ['InitialTenancy', 'Organization', 'OrganizationUnits', 'MembershipBinding', 'CompanyFields', 'TenantAuditView', 'CompanySettings']
+                require([entry.split('_', 1)[1] for entry in journal] == ['InitialTenancy', 'Organization', 'OrganizationUnits', 'MembershipBinding', 'CompanyFields', 'TenantAuditView', 'CompanySettings', 'SetupWizard']
                         and all(entry in first.stdout for entry in journal),
                         'Tenancy migration has its own idempotent journal')
                 users = sql('SELECT "MigrationId" FROM identity.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
@@ -325,6 +329,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers):
                 login_values = verify_tenancy(base, accounts, sql, require, hold_tenant_writes)
                 from settings_smoke import verify_settings
                 verify_settings(base, accounts, sql, require, host, web_env, checkout, get, browser_process, free_ports)
+                from setup_smoke import verify_setup
+                verify_setup(base, accounts, sql, require)
                 require(get(base + '/api/v1/auth/providers') == (200, b'[]'),
                         'External identities are unavailable without an explicit provider configuration')
                 if browser:
@@ -364,6 +370,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers):
                                          ('company_module', 'UPDATE (code)'), ('letterhead', 'DELETE'),
                                          ('number_series', 'UPDATE (prefix)'), ('number_edition', 'UPDATE (profile)'),
                                          ('company_document', 'UPDATE (net_amount)'),
+                                         ('setup_draft', 'UPDATE (actor_id)'), ('setup_draft', 'DELETE'),
                                          ('department', 'UPDATE (company_id)'), ('team', 'DELETE')):
                     sql(f'GRANT {privilege} ON tenancy.{table} TO craftos_host_runtime')
                     try:

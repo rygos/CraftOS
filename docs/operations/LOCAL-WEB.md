@@ -24,4 +24,6 @@ Bei aktivem Mandanten führt „Unternehmensstruktur“ zu [Gesellschaften, Nied
 
 Nach „Verbinden“ führt „Mein Profil“ zu den [Anzeigeoptionen und der Benutzerverwaltung](../user/BENUTZER.md). Dafür die Identity-Migration und das neue [Entwicklungsmanifest](LOCAL-BACKEND.md#lokale-testkonten) verwenden.
 
+Im ausgewählten Mandanten kann das anlegende Konto den [Einrichtungsassistenten](../user/EINRICHTUNGSASSISTENT.md) aufrufen. Nach der ersten Gesellschaft führt die Unternehmensstruktur zu [Modulen, Briefköpfen und Nummernkreisen](../user/UNTERNEHMENSKONFIGURATION.md).
+
 Für ein persönliches Testkonto mit `a` einen [Erstzugang](../user/ANMELDUNG.md) ausstellen. In einem zweiten Browserprofil „Konto aktivieren“ wählen. Vorher `MembershipBinding` und `LoginAccess` anwenden. Alle Aufrufe bleiben auf demselben Ursprung. Die Web-App hält die aktuelle Sitzung im Arbeitsspeicher. Vor dem Schließen des Tabs abmelden.

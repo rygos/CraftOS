@@ -40,6 +40,7 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P01-09](P01-09-ACCEPTANCE.md) | Anmeldung mit OIDC, SAML, LDAP und AD-Attributen. Zusätzlich LDAPS gegen Samba AD. | Lokale Testanbieter. Abnahme der produktiven Verzeichnisse und Anbieter offen. |
 | [P01-10](P01-10-ACCEPTANCE.md) | Mandantenänderungen, Rechtehistorie und Plattformereignisse. Rücknahme, Lesekontext und Schutz der Basistabellen. | Synthetische Daten. Produktive Aufbewahrungsregeln und externe Prüfung offen. |
 | [P01-11](P01-11-ACCEPTANCE.md) | Gesellschaftsspezifische Module, Nummern, Briefköpfe, Konfigurationsfassungen und interne Rechenbelege. | Deutscher Referenzfall und synthetische Versionen. Fachfreigabe für Deutschland offen. |
+| [P01-12](P01-12-ACCEPTANCE.md) | Fortsetzbare Ersteinrichtung mit privatem Entwurf, Niederlassung und optionaler Modulwahl. | Erstellerkonto, Konflikte, Lizenzwechsel, Rücknahme und parallele Abschlüsse mit synthetischen Konten. |
 
 ## Fortschreibung
 
