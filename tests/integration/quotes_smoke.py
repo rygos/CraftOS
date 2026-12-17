@@ -5,6 +5,7 @@ from urllib.request import build_opener, ProxyHandler, Request
 from urllib.error import HTTPError
 from uuid import uuid4
 
+from quote_history_smoke import verify_history
 from tenancy_smoke import client
 
 
@@ -163,7 +164,7 @@ def verify_quotes(base, accounts, sql, require):
 
     def pdf(record, locale, expected=200, account='a'):
         url = (base + '/api/v1/tenants' + quotes + '/' + record['id'] + '/pdf?companyId=' + north +
-               '&revision=1&variantId=' + record['variants'][0]['id'] + '&language=' + locale)
+               '&revision=' + str(record['revision']) + '&variantId=' + record['variants'][0]['id'] + '&language=' + locale)
         req = Request(url, headers={'Authorization': 'Bearer ' + (accounts / account).read_text().strip()})
         try:
             response = build_opener(ProxyHandler({})).open(req, timeout=15)
@@ -230,6 +231,9 @@ def verify_quotes(base, accounts, sql, require):
     require('Schritt 89' in long_text and 'Position 49' in long_text and 'Seite 3' in long_text and
             long_text.count('1.537,50 EUR') == 2, 'Long quotations paginate introductions and keep the last package and total')
 
+    history, replay, extension = verify_history(call, post, permit, base_grants, quote, payload, quotes, south,
+                                              pdf, rendered, sql, require)
+
     post(catalog + '/assemblies/' + kit['id'] + '/versions', {'revision': 1, 'contents': {
         'name': 'Neuer Bausatz', 'reason': 'Menge geändert', 'parts': [{'quantity': '1', 'variantId': variant, 'pack': 'RING'}]}})
     published = post(forms, template | {'id': de['id'], 'edition': 1, 'brand': 'NEUE MARKE', 'logo': None,
@@ -242,6 +246,9 @@ def verify_quotes(base, accounts, sql, require):
     post(forms + '/fields', field | {'edition': 2, 'access': 'blocked'})
     post(quotes, request(german=form | {'edition': 2}), 404)
     post(quotes, payload, 404)
+    call('a', history + '?companyId=' + north, expected=404)
+    post(history, replay, 404)
+    post(history, extension, 404)
     call('a', detail, expected=404)
     pdf(quote, 'de', 404)
     post(forms + '/fields', field | {'edition': 3, 'value': 'Service 216'})
@@ -250,6 +257,11 @@ def verify_quotes(base, accounts, sql, require):
     other_tenant = call('a', method='POST', expected=201, body={'requestId': str(uuid4()), 'name': 'Weitere Firma'})['id']
     call('a', detail.replace(tid, other_tenant), expected=404)
     post(quotes.replace(tid, other_tenant), request(), 404)
+    post(history.replace(tid, other_tenant), extension, 404)
+    fifth = post(history, extension)
+    require(fifth['revision'] == 5 and fifth['german']['brand'] == 'WERKRAUM NORD'
+            and fifth['variants'][0]['items'][1]['assembly'] == quote['variants'][0]['items'][1]['assembly'],
+            'Field withdrawal blocks revisions and later extension preserves the historical layout and components')
     require(sql("SELECT count(*) FROM sales.quote_revision", role='craftos_host_runtime').stdout.splitlines()[-1] == '0',
             'Tenant and company scope are mandatory for quotation history')
     change(companies + '/' + north + '/configuration/modules/M36', {'enabled': False}, 'PUT')

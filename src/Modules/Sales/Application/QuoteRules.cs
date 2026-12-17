@@ -27,6 +27,13 @@ public static class QuoteRules
         }
     }
 
+    internal static string LineNet(decimal quantity, decimal price)
+    {
+        var total = Round(quantity * price);
+        if (total <= 0m || total > 1000000000000m) throw Invalid();
+        return Money(total);
+    }
+
     internal static QuoteItem Line(QuoteItemInput input, string name, string unit, decimal quantity, decimal price,
         AssemblyReference? assembly)
     {
@@ -34,13 +41,12 @@ public static class QuoteRules
         if (input.Kind is not ("fixed" or "alternative" or "optional" or "demand") ||
             (input.Kind == "alternative") != (group is not null) ||
             group != null && group.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_'))) throw Invalid();
-        var total = Round(quantity * price);
-        if (total <= 0m || total > 1000000000000m) throw Invalid();
+        var total = LineNet(quantity, price);
         var package = Optional(input.Package, 70);
         var translation = Optional(input.EnglishPackage, 70);
         if (package is null && translation != null) throw Invalid();
         return new(Guid.CreateVersion7(), input.Kind, group, input.Selected, Label(name, 160),
-            Optional(input.EnglishName, 160), Text(quantity), Label(unit, 16), Text(price), Money(total), assembly,
+            Optional(input.EnglishName, 160), Text(quantity), Label(unit, 16), Text(price), total, assembly,
             input.EstimateId, package, translation);
     }
 

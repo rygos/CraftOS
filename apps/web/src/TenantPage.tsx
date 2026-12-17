@@ -170,7 +170,7 @@ export function TenantPage() {
         return;
       } else if (quotes && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte die Angaben prüfen.') : reason === 409
-          ? 'Stand, Währung oder Übersetzung prüfen. Die Ausgabe benötigt eine vollständige Fassung.'
+          ? 'Stand, Währung oder Übersetzung prüfen. Bei parallelen Änderungen den Versionsverlauf aktualisieren.'
           : reason === 413 ? 'Dieser Entwurf ist zu umfangreich.'
           : 'Angebot konnte nicht verarbeitet werden. Versuchen Sie es erneut.');
         return;

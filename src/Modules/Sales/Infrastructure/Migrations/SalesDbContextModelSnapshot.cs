@@ -264,6 +264,15 @@ namespace CraftOS.Sales.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("occurred_at");
 
+                    b.Property<long?>("ParentRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("parent_revision");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)")
+                        .HasColumnName("reason");
+
                     b.Property<Guid>("RequestId")
                         .HasColumnType("uuid")
                         .HasColumnName("request_id");
@@ -285,6 +294,9 @@ namespace CraftOS.Sales.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_quote_request");
 
+                    b.HasIndex("TenantId", "CompanyId", "Id", "ParentRevision")
+                        .HasDatabaseName("ix_quote_parent");
+
                     b.ToTable("quote_revision", "sales", t =>
                         {
                             t.HasCheckConstraint("ck_quote_content", "length(content) BETWEEN 2 AND 2097152");
@@ -292,6 +304,8 @@ namespace CraftOS.Sales.Infrastructure.Migrations
                             t.HasCheckConstraint("ck_quote_dates", "valid_until >= issued");
 
                             t.HasCheckConstraint("ck_quote_digest", "digest ~ '^[0-9A-F]{64}$'");
+
+                            t.HasCheckConstraint("ck_quote_parent", "(revision = 1 AND parent_revision IS NULL AND reason IS NULL)\nOR (revision > 1 AND parent_revision IS NOT NULL AND parent_revision = revision - 1\n    AND reason IS NOT NULL AND length(btrim(reason)) > 0)");
 
                             t.HasCheckConstraint("ck_quote_revision", "revision >= 1");
 
@@ -317,6 +331,15 @@ namespace CraftOS.Sales.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_estimate_calculation");
+                });
+
+            modelBuilder.Entity("CraftOS.Sales.Infrastructure.QuoteRecord", b =>
+                {
+                    b.HasOne("CraftOS.Sales.Infrastructure.QuoteRecord", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "Id", "ParentRevision")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_quote_parent");
                 });
 #pragma warning restore 612, 618
         }

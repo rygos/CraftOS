@@ -50,12 +50,13 @@ Stand: 2026-12-17 · P00 technisch abgenommen auf `4abb335`, integriert über `c
 | P02-11 | TECHNICALLY_COMPLETE | [Volltextsuche](../testing/P02-11-ACCEPTANCE.md) über [PR #82](https://github.com/rygos/CraftOS/pull/82) in `main` (`a93c618`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50007973021) · [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/50010782732). |
 | P02-12 | TECHNICALLY_COMPLETE | [Datenimporte und Dublettenerkennung](../testing/P02-12-ACCEPTANCE.md) über [PR #84](https://github.com/rygos/CraftOS/pull/84) in `main` (`9aba0ae`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50011324595) · [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/50013709389). |
 | P03-01 | TECHNICALLY_COMPLETE | [Kalkulationsengine](../testing/P03-01-ACCEPTANCE.md) über [PR #86](https://github.com/rygos/CraftOS/pull/86) in `main` (`da1e251`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50015905806) · [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/50018291879). |
-| P03-02 | TESTING | [Angebotseditor #85](https://github.com/rygos/CraftOS/issues/85) mit [lokalem Nachweis](../testing/P03-02-ACCEPTANCE.md). |
+| P03-02 | TECHNICALLY_COMPLETE | [Angebotseditor](../testing/P03-02-ACCEPTANCE.md) über [PR #89](https://github.com/rygos/CraftOS/pull/89) in `main` (`f1e413d`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50023103149) · [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/50026403594). |
+| P03-03 | TESTING | [Angebotsversionierung #87](https://github.com/rygos/CraftOS/issues/87) mit [lokalem Nachweis](../testing/P03-03-ACCEPTANCE.md). |
 | Übrige Pakete P03–P19 | PLANNED | Jeweilige Vorgänger und Freigaben gemäß [Backlog](BACKLOG.md). |
 
 ## Nächste freigegebene Arbeiten
 
-1. Nach der Integration von P03-02 folgt das Paket [Angebotsversionierung](BACKLOG.md#p03-03).
+1. Nach der Integration von P03-03 folgt auf Nutzerwunsch die Überarbeitung des [Designsystems](BACKLOG.md#p00-12) zum durchgängigen Dashboard für Web und Mobile. Vor der [Angebotsfreigabe und Kundenannahme](BACKLOG.md#p03-04) sind die bestehenden Bereiche umzustellen und die manuelle Abnahme der Oberfläche einzuholen.
 2. Prüfrollen je Compliance-Bereich besetzen; fachliche Nachweise bei den Folgepaketen führen. Die [Fachprüfung der deutschen Rechenregel](../testing/P01-11-ACCEPTANCE.md) bleibt offen. Monitoring-Image-Befunde vor jeder Produktionsfreigabe abarbeiten.
 3. Podman bleibt Standard; native Docker-Kompatibilität ist optional. Android- und iOS-Geräteabnahme in [P06-17](BACKLOG.md#p06-17) durchführen (BL-003). Die betroffenen Container-Images bleiben für Produktion gesperrt (BL-004).
 

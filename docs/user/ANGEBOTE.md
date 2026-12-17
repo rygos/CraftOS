@@ -33,3 +33,16 @@ Für eine Zwischensumme dieselbe Bezeichnung unter **Ausstattungspaket** für al
 Beispiel mit 180 EUR Planung, zwei Sätzen zu 520,50 EUR und 1,5 m Abdeckung zu 20,50 EUR. Mit der Abdeckung ergeben sich 1.251,75 EUR. Bei der anderen Variante sind stattdessen 1.300 EUR für das Anschlusspaket und 160 EUR Nacharbeit gewählt. Mit der Planung ergeben sich 1.640,00 EUR. Die nicht gewählten Preise sind im Dokument ausdrücklich als nicht enthalten gekennzeichnet.
 
 Im heruntergeladenen Dokument Kopf, Anschrift, Gültigkeit, Pflichttexte, Summen, Sprache und letzte Seite prüfen. Die Ausgabe bleibt ein Entwurf ohne Freigabe und enthält Nettobeträge. Änderungen der Stammdaten überschreiben den gespeicherten Stand nicht. Gesperrte Feldzugriffe können den späteren Abruf verhindern. Dann muss eine berechtigte Person die Feldfreigabe klären.
+
+## Fassungen speichern und vergleichen
+
+1. **Angebote** öffnen, Gesellschaft und Angebot wählen. Die Liste zeigt je Angebot die jüngste Fassung. Über **Versionsverlauf** auch frühere Stände, Änderungsgründe, Zeitpunkt und zugehöriges Konto anzeigen.
+2. In der aktuellen Fassung **Neue Fassung** wählen und den Grund in einem Satz eintragen. Der Grund bleibt intern. Die Vorbelegung stammt aus dem gespeicherten Stand. Vorübergehende Häkchen der Vorschau gehen nicht in das Formular ein.
+3. Frist, Positionsauswahl, eigene Mengen und externe Preise anpassen. Eine übernommene Stückliste behält ihre Menge, da ihre Bestandteile für genau diese Menge aufgelöst wurden. Bei einer Pauschale aus der Kalkulation bleiben Menge und Preis fest. Pro Alternativgruppe weiterhin genau eine Position wählen.
+4. Zum Ändern des Angebotsdatums **Datum und Vorlagen neu wählen** aufrufen. Dann alle bisher verwendeten Sprachen mit aktuellen Vorlagen, Titel und benötigtem Freitext ausfüllen. So stimmen Datumsangaben im Fließtext und im Kopf überein. Mit **Bisherige Texte und Datum behalten** die Neuauswahl verwerfen. Der Empfänger bleibt in beiden Fällen auf dem Stand des Erstdokuments.
+5. **Neue Fassung speichern** erzeugt die nächste Nummer unter derselben Angebots-ID. Bei einem Konflikt die eigenen Änderungen prüfen, abbrechen und **Verlauf aktualisieren** wählen. Die zuletzt gespeicherte Fassung öffnen, vergleichen und nur noch benötigte Änderungen neu eingeben.
+6. Im Verlauf **Mit Stand 1 vergleichen** wählen. Die Ansicht zeigt die frühere Fassung links bzw. zuerst, die spätere rechts bzw. danach. Geänderte Mengen, Preise und die Auswahl stehen unter der betreffenden Variante. Bei geänderten Vorlagen die Sprachzeile aufklappen. Für die damalige Ausgabe **Stand 1 öffnen** und die PDF-Schaltfläche der gewünschten Variante verwenden.
+
+### Beispiel
+
+Sechs Ventile zu je 85,50 EUR ergeben 513,00 EUR. Mit einem neuen Satz von 90,50 EUR und 105,00 EUR für die Inbetriebnahme ergibt die zweite Fassung 648,00 EUR. Die PDF-Datei von Stand 1 zeigt weiterhin 513,00 EUR. Beide Fassungen sind Entwürfe. Der Versionswechsel bewirkt keine Freigabe und keinen Versand.
