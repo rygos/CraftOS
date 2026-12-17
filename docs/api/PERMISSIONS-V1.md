@@ -27,6 +27,7 @@ Sicht mit `revision`, `roles` (jeweils `id`, `name`, `permissions`) und `members
 - [Katalogpreise](PRICING-V1.md) haben getrennte Rechte für Verkauf, Einkauf und Listenimport. Artikelpflege berechtigt zur Anlage der Einheiten und Gebinde.
 - [Stücklisten und Leistungen](ASSEMBLIES-V1.md) trennen Einsicht, Paketpflege und die Pflege von Zeitmessungen. Die Berechnung erfordert keine Einsicht in Preise.
 - Die [Dokumentablage](DOCUMENTS-V1.md) verbindet Dokumentrechte mit den Rechten an allen zugeordneten Datensätzen. Teamleserecht, Klassifizierung, Projektanlage und Wiedervorlage sind getrennt. [Versionen und OCR](DOCUMENTS-V1.md#fassungen-und-ocr) prüfen auch den Dokumentbezug der angeforderten Fassung und beschränken Folgefassungen und Erkennungsaufträge auf die anlegende Mitgliedschaft mit Bearbeitungsrecht.
+- [Briefvorlagen](TEMPLATES-V1.md) setzen Gesellschaftszugriff, M36 und `documents.templates.read` voraus. `documents.templates.print` erlaubt die Ausgabe, `documents.templates.fields` zusätzlich die Nutzung eingeschränkter eigener Felder. Für Sitz und Rechtsform gelten die Feldrechte an der Gesellschaft. Nur die Leitung darf veröffentlichen.
 
 Die wirksamen Rechte sind die Vereinigung der Rollen und persönlichen Freigaben abzüglich persönlicher Sperren. Die serverseitige Prüfung erfolgt für die aktuelle Mitgliedschaft. Die Hinweise `canRename` und `canEditGroups` in der Mandantenansicht gelten zum Abrufzeitpunkt.
 

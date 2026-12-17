@@ -108,6 +108,7 @@ def verify_recovery(source, app, sql, require, sites):
                                       'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
                                       'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
                                       'projects.project', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice', 'documents.recognized_text',
+                                      'documents.form_edition', 'documents.form_field',
                                       'assets.equipment', 'assets.spare_position', 'assets.component_change')),
                 'Set contains object, necessary configuration, multiple tenants and populated CRM, catalog, media and asset tables')
         write_file(path, raw[:-1] + bytes([raw[-1] ^ 1]), replace=True)

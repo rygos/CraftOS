@@ -92,6 +92,11 @@ builder.Services.AddSingleton<IDocumentProcessor, LocalDocumentProcessor>();
 builder.Services.AddSingleton<IDocumentObjects, DocumentObjects>();
 builder.Services.AddScoped<IDocumentTargets, DocumentTargets>();
 builder.Services.AddScoped<IDocuments, DocumentService>();
+builder.Services.AddScoped<IForms, FormService>();
+builder.Services.AddScoped<IFormSources, FormSources>();
+builder.Services.AddScoped<IPublicationDirectory, TenantService>();
+builder.Services.AddSingleton<IFormRules, FormRules>();
+builder.Services.AddSingleton<IPdfPrinter, LetterPrinter>();
 builder.Services.AddDbContext<AssetManagementDbContext>(options => AssetManagementDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IAssetComponents, AssetService>();
 builder.Services.AddDbContext<ProjectsDbContext>(options => ProjectsDbContext.Configure(options, sourceConnection));
@@ -213,6 +218,7 @@ app.MapCatalog();
 app.MapPricing();
 app.MapAssemblies();
 app.MapDocuments();
+app.MapTemplates();
 app.MapProperties();
 app.MapPrivacy();
 await app.RunAsync();
@@ -251,6 +257,8 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND documents.runtime_grants_ok()
                     AND documents.storage_grants_ok()
                     AND documents.versions_grants_ok()
+                    AND documents.template_grants_ok()
+                    AND tenancy.publication_grants_ok()
                     AND assets.runtime_grants_ok()
                     AND projects.runtime_grants_ok()
                     AND projects.directory_grants_ok()

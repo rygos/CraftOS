@@ -212,6 +212,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         '/api/v1/tenants/{tenantId}/catalog/assemblies/{id}/resolve' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/documents/{id}/content' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/documents/reminders' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/documents/companies/{companyId}/templates/{id}/pdf' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/documents/{id}/versions/{versionId}/ocr' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/assets/equipment/{equipmentId}/positions/{positionId}/assign' in spec['paths'],
                         'Activity history and released-case feedback have separate OpenAPI operations')
@@ -304,7 +305,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require('schema current' in second.stdout, 'The same migration is idempotent on a second invocation')
                 require(sql('SELECT count(*) FROM craftos_host.__ef_migrations_history').stdout.strip() == '1', 'Host schema history contains one recorded migration')
                 journal = sql('SELECT "MigrationId" FROM tenancy.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in journal] == ['InitialTenancy', 'Organization', 'OrganizationUnits', 'MembershipBinding', 'CompanyFields', 'TenantAuditView', 'CompanySettings', 'SetupWizard']
+                require([entry.split('_', 1)[1] for entry in journal] == ['InitialTenancy', 'Organization', 'OrganizationUnits', 'MembershipBinding', 'CompanyFields', 'TenantAuditView', 'CompanySettings', 'SetupWizard', 'PublicationRead']
                         and all(entry in first.stdout for entry in journal),
                         'Tenancy migration has its own idempotent journal')
                 users = sql('SELECT "MigrationId" FROM identity.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
@@ -328,7 +329,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 for module, expected in (('projects', ['CustomerOrders', 'ProjectDirectory']),
                                          ('communication', ['CustomerMessages']),
                                          ('portal', ['ReleasedCases']),
-                                         ('documents', ['VariantMedia', 'DocumentStorage', 'DocumentVersions']),
+                                         ('documents', ['VariantMedia', 'DocumentStorage', 'DocumentVersions', 'DocumentTemplates']),
                                          ('assets', ['EquipmentComponents'])):
                     names = sql(f'SELECT "MigrationId" FROM {module}.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                     require([m.split('_', 1)[1] for m in names] == expected, module + ' tracks its own schema')
@@ -390,6 +391,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_pricing(base, accounts, sql, require)
                 from assemblies_smoke import verify_assemblies
                 verify_assemblies(base, accounts, sql, require)
+                from templates_smoke import verify_templates
+                verify_templates(base, accounts, sql, require)
                 from documents_smoke import verify_documents
                 verify_documents(base, accounts, sql, require, web_env['CRAFTOS_CLAMD_SOCKET'])
                 from versions_smoke import verify_versions
@@ -433,6 +436,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'UPDATE projects.project SET number = number',
                                   'UPDATE documents.document_record SET title = title',
                                   'UPDATE documents.file_version SET digest = digest',
+                                  'UPDATE documents.form_edition SET body = body',
+                                  'UPDATE documents.form_field SET value = value',
+                                  'DELETE FROM documents.form_field',
                                   'UPDATE documents.file_version SET parent_id = parent_id',
                                   'UPDATE documents.recognized_text SET content = content',
                                   'DELETE FROM documents.recognized_text',
@@ -520,6 +526,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                               'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
                               'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
                               'projects.project', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice', 'documents.recognized_text',
+                              'documents.form_edition', 'documents.form_field',
                               'assets.equipment', 'assets.spare_position', 'assets.component_change'):
                     sql(f'GRANT DELETE ON {table} TO craftos_host_runtime')
                     try:

@@ -241,6 +241,135 @@ namespace CraftOS.Documents.Migrations
                     b.ToTable("file_index", "documents");
                 });
 
+            modelBuilder.Entity("CraftOS.Documents.FormEdition", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("Edition")
+                        .HasColumnType("bigint")
+                        .HasColumnName("edition");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(6000)
+                        .HasColumnType("character varying(6000)")
+                        .HasColumnName("body");
+
+                    b.Property<string>("Brand")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("brand");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("color");
+
+                    b.Property<Guid>("LetterheadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("letterhead_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.HasKey("TenantId", "CompanyId", "Id", "Edition")
+                        .HasName("pk_form_edition");
+
+                    b.ToTable("form_edition", "documents", t =>
+                        {
+                            t.HasCheckConstraint("ck_form_edition_body", "length(btrim(body)) > 0");
+
+                            t.HasCheckConstraint("ck_form_edition_color", "color IN ('teal','blue','brick','graphite')");
+
+                            t.HasCheckConstraint("ck_form_edition_name", "length(btrim(name)) > 0 AND length(btrim(brand)) > 0");
+
+                            t.HasCheckConstraint("ck_form_edition_number", "edition >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Documents.FormField", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("code");
+
+                    b.Property<long>("Edition")
+                        .HasColumnType("bigint")
+                        .HasColumnName("edition");
+
+                    b.Property<string>("Access")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("access");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("label");
+
+                    b.Property<DateTime>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)")
+                        .HasColumnName("value");
+
+                    b.HasKey("TenantId", "CompanyId", "Code", "Edition")
+                        .HasName("pk_form_field");
+
+                    b.ToTable("form_field", "documents", t =>
+                        {
+                            t.HasCheckConstraint("ck_form_field_access", "access IN ('released','restricted','blocked')");
+
+                            t.HasCheckConstraint("ck_form_field_code", "code ~ '^[A-Z][A-Z0-9_]{0,29}$'");
+
+                            t.HasCheckConstraint("ck_form_field_number", "edition >= 1");
+
+                            t.HasCheckConstraint("ck_form_field_value", "length(btrim(label)) > 0 AND length(btrim(value)) > 0");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Documents.Quarantine", b =>
                 {
                     b.Property<Guid>("TenantId")

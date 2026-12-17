@@ -50,6 +50,9 @@ public static class PermissionNames
     public const string EditDocuments = "documents.files.edit";
     public const string ClassifyDocuments = "documents.classify";
     public const string TeamDocuments = "documents.team.read";
+    public const string ReadTemplates = "documents.templates.read";
+    public const string PrintTemplates = "documents.templates.print";
+    public const string ReadRestrictedFields = "documents.templates.fields";
     public const string ReadAssets = "assets.components.read";
     public const string EditAssets = "assets.components.edit";
 
@@ -65,6 +68,7 @@ public static class PermissionNames
         or ReadAssemblies or EditAssemblies or EditLabor
         or ReadProjects or EditProjects
         or ReadDocuments or EditDocuments or ClassifyDocuments or TeamDocuments
+        or ReadTemplates or PrintTemplates or ReadRestrictedFields
         or ReadSalesPrices or EditSalesPrices or ReadPurchasePrices or EditPurchasePrices or ImportPurchasePrices
         or ReadCatalogMedia or EditCatalogMedia or ReadAssets or EditAssets;
 }
