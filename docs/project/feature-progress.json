@@ -392,7 +392,7 @@
       ]
     },
     "REQ-M33-L1304": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "tools/backup.py",
         "tools/recovery/vault.py",
@@ -409,7 +409,7 @@
       ]
     },
     "REQ-M33-L1305": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "tools/recovery/drill.py",
         "tools/recovery/tenant.py",
@@ -424,7 +424,7 @@
       ]
     },
     "REQ-M33-L1306": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "tools/backup.py",
         "tools/recovery/drill.py",
@@ -496,6 +496,29 @@
           "path": "docs/testing/P01-13-ACCEPTANCE.md",
           "result": "Löschung",
           "limits": "Ausgewählte API-Zugänge und Profilangaben. Datenschutzfachprüfung und weitere Datenquellen separat."
+        }
+      ]
+    },
+    "REQ-M33-L1311": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Tenancy/Infrastructure/CompanyFields.cs",
+        "src/Modules/Tenancy/Infrastructure/CompanyExportQueue.cs",
+        "src/Host/Web/CompanyExportWorker.cs",
+        "src/Api/OrganizationEndpoints.cs",
+        "tools/recovery/tenant.py",
+        "tests/integration/isolation_smoke.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-15-ACCEPTANCE.md",
+          "result": "Zugriffsschutz",
+          "limits": "Implementierte P01-Kanäle im lokalen Host. Zusätzliche Module und verteilte Übermittlung brauchen jeweils eigene Nachweise."
+        },
+        {
+          "path": "docs/testing/P01-15-ACCEPTANCE.md",
+          "result": "Dateien und Ereignisse",
+          "limits": "Lokale Abschlusszustellung und S3 im Testsystem. Kein produktiver Broker."
         }
       ]
     },

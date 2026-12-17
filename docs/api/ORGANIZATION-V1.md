@@ -32,9 +32,11 @@ Alle Pfade relativ zur oben genannten Basis. Beide Zugriffsstufen werden unabhä
 | PUT `/companies/{companyId}/members/{userId}/fields` | `revision`, `legalForm` und `seat` als Zugriffsstufen. Nur die Verwaltung darf einem anderen Mitglied den Datensatz so erstmals freigeben oder die Feldrechte ersetzen. Beide Felder sind erforderlich. |
 | PUT `/companies/{companyId}/fields/{field}` | `revision` und `value` für genau ein zulässiges Feld (`legalForm` oder `seat`) mit Schreibrecht. Die Regeln für Textlängen gelten wie beim Gesamtprofil. |
 | POST `/search` | `query` als Text mit bis zu 120 Zeichen, optional `after` als ID der letzten geprüften Gesellschaft. Leer durchsucht alle sichtbaren Zeilen. |
-| GET `/companies/{companyId}/export` | Einzelne JSON-Zeile mit den aktuell sichtbaren Stammdaten. |
+| GET `/companies/{companyId}/export` | Einzelne JSON-Zeile mit den aktuell sichtbaren Stammdaten als Anhang `gesellschaft-{companyId}.json` mit `application/json` und `Cache-Control: no-store`. |
 
 Eine Zeile enthält `id`, `name` und ausschließlich die jeweils freigegebenen Felder `legalForm` und `seat`. Die Suche vergleicht den getrimmten Suchtext mit Name und freigegebenen Werten ohne Beachtung der Großschreibung. Die Antwort enthält `items` mit passenden Zeilen und `next` als Fortsetzung oder `null`. Pro Anfrage werden maximal 25 freigegebene Gesellschaften in ID-Reihenfolge geprüft. Bis `next` gleich `null` ist, kann auch eine Seite ohne Treffer weitere Seiten haben. Bei Änderungen zwischen Aufrufen gelten jeweils die aktuellen Rechte.
+
+Der Server prüft jede Exportanfrage einschließlich der Feldrechte vor der [Auftragsübergabe](../security/TENANT-ISOLATION.md#gemeinsame-prüfung-p01-15). Bei ausgelasteter Warteschlange, Zeitüberschreitung oder nicht verfügbarem Dienst erhält der Aufrufer HTTP 503 ohne Datei. Ein späterer Versuch durchläuft die Berechtigungsprüfung erneut. Die Antwort enthält keine Auftrags-, Konto- oder Mitgliedschaftskennungen.
 
 Die bisherige Erteilung per PUT auf `/members/{userId}` gibt beide Felder zum Lesen frei. DELETE entfernt den gesamten Zugriff einschließlich Feldrechten. [Abnahme P01-07](../testing/P01-07-ACCEPTANCE.md).
 

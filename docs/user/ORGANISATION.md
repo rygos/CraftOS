@@ -48,6 +48,8 @@ In der Unternehmensstruktur ohne geöffnete Firma unter „Gesellschaften suchen
 
 Über „Stammdaten exportieren“ in einer Gesellschaft laden Sie deren ID, Namen und aktuell sichtbare Angaben zu Sitz und Rechtsform als JSON-Datei herunter. Der Server prüft den Zugriff bei jeder Ausgabe erneut. Ein Entzug wirkt bei der nächsten Anfrage. Bereits heruntergeladene Dateien müssen Sie selbst geschützt aufbewahren und nach den betrieblichen Vorgaben löschen.
 
+Der Dateiname enthält die Kennung der ausgewählten Gesellschaft. Prüfen Sie vor der Weitergabe, ob die Datei zur gewünschten Gesellschaft gehört. Bei vorübergehender Überlastung können Sie den Export wiederholen. Öffnen Sie bei einem Wechsel der Zugriffsrechte zuerst die Gesellschaft erneut.
+
 Wenn eine Änderung wegen eines belegten Kürzels scheitert, korrigieren Sie die Eingabe direkt. Hat jemand den Stand zwischenzeitlich geändert, wählen Sie „Aktualisieren“ und prüfen Sie die gespeicherten Werte, bevor Sie erneut bearbeiten.
 
 Die Mandantenverwaltung kann in der gewählten Gesellschaft [Module, Briefköpfe und Nummernkreise einrichten](UNTERNEHMENSKONFIGURATION.md).
