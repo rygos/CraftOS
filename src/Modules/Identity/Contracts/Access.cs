@@ -19,7 +19,7 @@ public interface ISignIn
 {
     Task<LoginContext?> Authenticate(string access, CancellationToken ct);
     Task<SignedIn> Activate(string? code, string? password, string? device, CancellationToken ct);
-    Task<SignedIn> SignIn(string? handle, string? password, string? device, CancellationToken ct);
+    Task<SignedIn> SignIn(string? handle, string? password, string? device, string? code, CancellationToken ct);
 }
 
 public interface ISessions

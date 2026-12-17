@@ -32,6 +32,12 @@ Stand: 2026-12-15 · Technische und quellengestützte Vorprüfung. Die Einstufun
 - Flutter: `CraftPanel` und `CraftStatusNotice` sind projektspezifisch. `CraftActionButton` nutzt das unveränderte `OutlinedButton` des bereits gepinnten [`material_ui` 1.14.0](https://pub.dev/packages/material_ui/versions/1.14.0). Das Paketarchiv enthält BSD-3-Clause und `Copyright 2013 The Flutter Authors`; die zugehörigen Lizenz-/Copyright-Texte bleiben bei der Distribution zu erhalten.
 - [axe-core 4.14.1](https://registry.npmjs.org/axe-core/4.14.1): Paketmanifest, Lockfile und `LICENSE` bestätigen MPL-2.0. Nur Testabhängigkeit in `tests/e2e`, unverändert und nicht Teil des Web- oder Flutter-Produktbundles. Bei separater Verteilung der Testumgebung gelten MPL-Hinweise und Quellcodepflichten für die betroffenen Dateien.
 
+## Anmeldefaktoren P01-08
+
+Die .NET-Lockfiles des Hosts, Migrators und von Identity enthalten [Fido2](https://www.nuget.org/packages/Fido2/4.3.3) und Fido2.Models 4.3.3 (MIT laut Paketmetadaten) sowie [Otp.NET 1.4.1](https://www.nuget.org/packages/Otp.NET/1.4.1) (MIT, Copyright 2017 Kyle Spearrin laut enthaltenem LICENSE.txt). Die neu aufgelösten Pakete von Microsoft einschließlich IdentityModel und System.Formats.Cbor weisen MIT aus. Enthaltene THIRD-PARTY-NOTICES.TXT bei Weitergabe prüfen.
+
+NSec.Cryptography 25.4.0 (MIT, Klaus Hartke) enthält eine NOTICE für libsodium. Das native Paket libsodium 1.0.20.1 (ISC, Frank Denis) führt eine LICENSE-Datei mit. Bei Auslieferung Lizenztexte, Urhebervermerke und NOTICE aus dem tatsächlich gebauten Paket für jede Zielplattform berücksichtigen. Keine neue npm- oder Flutter-Abhängigkeit.
+
 ## Prüftore vor Verteilung
 
 1. [P00-10](../operations/CI.md) erzeugt eine SBOM aus dem tatsächlichen Backend-OCI-Image und seinen OS-Layern, eigene SBOMs für die Entwicklungsimages sowie Eingabe-SBOMs für die Clients. Der vollständige Abgleich der Web-/Flutter-Auslieferungsdateien, nativen Zielpakete, Codegeneratoren, transitiven Hinweise und fremden Assets bleibt Prüftor vor Verteilung. Lockfiles der [Proben](../../tools/probes/p00-03/README.md) sind keine Produkt-SBOM.

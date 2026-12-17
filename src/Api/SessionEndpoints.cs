@@ -11,6 +11,7 @@ namespace CraftOS.Api;
 public sealed class SignInInput
 {
     public string? Handle { get; init; }
+    public string? Code { get; init; }
     public string? Password { get; init; }
     public string? Device { get; init; }
 }
@@ -38,7 +39,7 @@ public static class SessionEndpoints
         signIn.MapPost("/activate", (ActivateInput input, ISignIn service, CancellationToken ct) =>
             service.Activate(input.Code, input.Password, input.Device, ct));
         signIn.MapPost("/login", (SignInInput input, ISignIn service, CancellationToken ct) =>
-            service.SignIn(input.Handle, input.Password, input.Device, ct));
+            service.SignIn(input.Handle, input.Password, input.Device, input.Code, ct));
 
         var identity = endpoints.MapGroup("/api/v1").WithTags("Identity").WithMetadata(new AccountAccess());
         identity.MapPost("/users/{userId:guid}/activation", (Guid userId, ISessions sessions, CancellationToken ct) =>

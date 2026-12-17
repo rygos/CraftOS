@@ -11,6 +11,19 @@ Diese Schritte gelten für die lokale Testumgebung und synthetische Daten. [Benu
 
 Die Anlage und Aktivierung eines Kontos vergibt keine [Mitgliedschaft](MANDANTEN.md). Eine bereits erfolgte Aktivierung kann mit der Funktion für den Erstzugang nicht überschrieben werden. Die beiden lokalen Entwicklungskonten verwenden weiter den gesonderten Testzugang.
 
+## Authenticator-App und Passkeys
+
+Öffnen Sie nach der persönlichen Anmeldung „Anmeldeverfahren verwalten“. Die lokalen Testkonten mit direktem Zugang bieten diese Einstellung nicht an.
+
+1. Wählen Sie „App einrichten“, bestätigen Sie Ihr Passwort und öffnen Sie „Schlüssel anzeigen“. Übertragen Sie den Schlüssel vertraulich in Ihre Authenticator-App. Wählen Sie TOTP, sechs Ziffern, 30 Sekunden und SHA-1.
+2. Geben Sie innerhalb von fünf Minuten den angezeigten App-Code ein. Erst mit „App bestätigen“ wird der zweite Faktor aktiv. Verwahren Sie den einmalig angezeigten Wiederherstellungscode getrennt vom Gerät und schließen Sie die Anzeige.
+3. Verwenden Sie für jede weitere Anmeldung einen frischen App-Code. Ist ein Code bereits benutzt, warten Sie auf den nächsten. Prüfen Sie bei Problemen die automatische Uhrzeit auf dem Gerät.
+4. Über „Passkey hinzufügen“ können Sie auf einer [freigeschalteten Adresse](../operations/LOCAL-BACKEND.md#anmeldesicherheit) bis zu zehn Passkeys je Konto einrichten. Wählen Sie einen erkennbaren Namen, bestätigen Sie Passwort und gegebenenfalls App-Code und folgen Sie der Geräteabfrage. Zur Anmeldung wählen Sie „Passkey verwenden“ und geben dem Gerät einen Namen. Bei aktiver App bleibt der App-Code auch hier erforderlich.
+
+Vor dem Entfernen eines Passkeys dessen Bezeichnung prüfen. „App abschalten“ und das Entfernen eines Passkeys verlangen jeweils das Passwort und bei aktiver App einen neuen Code. Beim Ein- oder Abschalten der App und beim Entfernen eines Passkeys enden alle anderen Sitzungen und alle API-Zugänge. Löschen Sie entfernte Passkeys bei Bedarf auch aus Ihrem Passwortmanager.
+
+Wenn die App verloren geht, wählen Sie „Zugang wiederherstellen“. Mit Benutzername, Passwort und Wiederherstellungscode können Sie alle Anmeldefaktoren zurücksetzen. Dabei werden auch alle Passkeys, Sitzungen und API-Zugänge ungültig. Melden Sie sich mit dem Passwort neu an und richten Sie die App wieder ein. Ohne Wiederherstellungscode gibt es hier keine Selbstbedienung. Lassen Sie das Konto im Zweifel sperren.
+
 ## Sitzungen und Geräteverlust
 
 Unter „Geräte und Sitzungen“ zeigt „Sitzungen anzeigen“ die aktiven Zugänge des eigenen Kontos. Die aktuelle Sitzung trägt den Hinweis „Dieses Gerät“. Der Gerätename ist die bei der Anmeldung festgelegte Beschreibung.

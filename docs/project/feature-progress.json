@@ -118,7 +118,7 @@
       ]
     },
     "REQ-M33-L1296": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Tenancy/Infrastructure/CompanyFields.cs",
         "src/Modules/Tenancy/Infrastructure/OrganizationService.cs",
@@ -146,6 +146,56 @@
           "path": "docs/testing/P01-07-ACCEPTANCE.md",
           "result": "Browser",
           "limits": "Lokales Chromium mit synthetischen Daten und zwei Profilen."
+        }
+      ]
+    },
+    "REQ-M33-L1297": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Api/FactorEndpoints.cs",
+        "src/Modules/Identity/Contracts/Factors.cs",
+        "src/Modules/Identity/Infrastructure/FactorModel.cs",
+        "apps/web/src/FactorPanel.tsx",
+        "apps/web/src/SignInPanel.tsx",
+        "src/Modules/Identity/Infrastructure/FactorService.cs",
+        "src/Modules/Identity/Infrastructure/SignInService.cs",
+        "tests/integration/factors_smoke.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-08-ACCEPTANCE.md",
+          "result": "Zweiter Faktor",
+          "limits": "Verpflichtend nach persönlicher Einrichtung. Keine Produktivfreigabe."
+        },
+        {
+          "path": "docs/testing/P01-08-ACCEPTANCE.md",
+          "result": "Wiederherstellung",
+          "limits": "Passwort und einmaliger Wiederherstellungscode erforderlich."
+        }
+      ]
+    },
+    "REQ-M33-L1298": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Api/FactorEndpoints.cs",
+        "src/Modules/Identity/Contracts/Factors.cs",
+        "src/Modules/Identity/Infrastructure/FactorModel.cs",
+        "apps/web/src/FactorPanel.tsx",
+        "apps/web/src/SignInPanel.tsx",
+        "src/Modules/Identity/Infrastructure/Passkeys.cs",
+        "apps/web/src/passkeys.ts",
+        "tests/e2e/factors.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-08-ACCEPTANCE.md",
+          "result": "Passkeys",
+          "limits": "Virtueller CTAP2-Authentifikator in Chromium. Physische Geräte offen."
+        },
+        {
+          "path": "docs/testing/P01-08-ACCEPTANCE.md",
+          "result": "Kombination",
+          "limits": "Zusätzlicher lokaler Browserdurchlauf mit synthetischem Konto."
         }
       ]
     },

@@ -38,6 +38,8 @@ P01-06 ergänzt `20261216235000_PermissionPolicies` im Identity-Journal. Die Rol
 
 P01-07 ergänzt `20261217000858_CompanyFields` im Tenancy-Journal. Vorhandene Lesefreigaben erhalten für Rechtsform und Sitz jeweils `read`. Schreibrechte der Mandantenverwaltung werden weiterhin von der Anwendung geprüft. Vor der Migration sichern und bisherige Hosts beenden, Bootstrap und Migrator ausführen und Readiness prüfen. Altversionen berücksichtigen keine verborgenen Felder. Bei Fehlern den Zugang geschlossen halten und vor der Wiederöffnung Freigaben einschließlich der seit der Sicherung erfassten Entzüge abgleichen. [Upgrade-Prüfung](../testing/P01-07-ACCEPTANCE.md).
 
+P01-08 ergänzt `20261217002441_LoginFactors` im Identity-Journal mit `second_factor`, `passkey`, `factor_use` und der Prüfung `factor_grants_ok()`. Bestehende Konten erhalten keine automatischen Faktoren. Vor dem Freischalten alle Webhosts ersetzen. Ein älterer Host kennt die zusätzliche Anmeldepflicht nicht und darf nach Einrichtung eines Faktors keine Anmeldungen mehr annehmen. Bei Fehlern Zugriff anhalten und vorwärts korrigieren. Ein Down entfernt die Faktoren unwiederbringlich. Für eine Wiederherstellung müssen die Datenbank und die passende [Schlüsselablage](LOCAL-BACKEND.md#anmeldesicherheit) verfügbar sein. [Upgrade-Nachweis](../testing/P01-08-ACCEPTANCE.md).
+
 ## Quellen
 
 [1] PostgreSQL 18: [CREATE INDEX – Building Indexes Concurrently](https://www.postgresql.org/docs/18/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY).

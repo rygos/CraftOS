@@ -25,6 +25,8 @@ Der Hostlauf prüft außerdem [Benutzerkonten und Sperrstatus](../../tests/integ
 
 [Datensatz- und Feldprüfungen](../../tests/integration/fields_smoke.py) enthalten eine zweite Suchseite. Der [Browserablauf](../../tests/e2e/organization.spec.ts) öffnet zwei Profile und vergleicht den tatsächlichen Inhalt zweier JSON-Downloads vor und nach einem Rechtewechsel. [Prüfprotokoll P01-07](P01-07-ACCEPTANCE.md).
 
+[Anmeldefaktoren](../../tests/integration/factors_smoke.py) verwenden nur kurzlebige Testkonten. Der [WebAuthn-Test](../../tests/e2e/factors.spec.ts) öffnet dieselbe Vorschau über `localhost` und richtet in Chromium einen virtuellen CTAP2-Authentifikator mit Benutzerverifikation ein. Schlüssel und Wiederherstellungscodes nicht aufzeichnen. [Prüfprotokoll P01-08](P01-08-ACCEPTANCE.md).
+
 ## Browser und Flutter lokal ausführen
 
 1. Den .NET-Release-Build und die Rootless-Podman-Werkzeuge gemäß [Backend-Anleitung](../operations/LOCAL-BACKEND.md) bereitstellen. Den persönlichen Entwicklungstack nicht für den Test starten.

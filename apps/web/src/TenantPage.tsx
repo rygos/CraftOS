@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { OrganizationPanel, type Organization, type OrganizationRequest } from './OrganizationPanel';
 import { UserPanel, type Profile } from './UserPanel';
-import { SignInPanel, type Session } from './SignInPanel';
+import { SignInPanel, type Mode, type Session } from './SignInPanel';
+import { FactorPanel } from './FactorPanel';
+import { PasskeyError, provePasskey } from './passkeys';
 import { ApiTokens, DevicePanel } from './AccessPanels';
 import { NetworkRules, Permissions } from './PermissionPanels';
 
@@ -23,6 +25,7 @@ const messages: Record<number, string> = {
 export function TenantPage() {
   const access = useRef('');
   const [session, setSession] = useState<Session>();
+  const [accessRevision, setAccessRevision] = useState(0);
   const [account, setAccount] = useState<Account>();
   const [profile, setProfile] = useState<Profile>();
   const [showUsers, setShowUsers] = useState(false);
@@ -119,6 +122,11 @@ export function TenantPage() {
           : 'Der Stand hat sich geändert oder das Kürzel ist belegt. Eingabe prüfen oder aktualisieren.');
         return;
       } else if (reason !== 400) clearSelection();
+      if (!account && reason === 401) {
+        setError('Anmeldung ungültig. Prüfen Sie Ihre Angaben und verwenden Sie bei aktiver App einen neuen Code.');
+        return;
+      }
+      if (reason instanceof PasskeyError) { setError(reason.message); return; }
       setError(reason === 400 && invalid ? invalid : (typeof reason === 'number' && messages[reason]) || 'Anfrage fehlgeschlagen. Verbindung prüfen und aktualisieren.');
     } finally { setBusy(false); }
   }
@@ -139,12 +147,20 @@ export function TenantPage() {
     }, 'Zugehörigkeiten aktualisiert.');
   }
 
-  function signIn(mode: 'login' | 'activate', values: FormData) {
+  function signIn(mode: Mode, values: FormData) {
     void perform(async () => {
-      setLogin(await send<Session>('/auth/' + mode, 'POST', Object.fromEntries(values)));
+      const data = Object.fromEntries(values);
+      if (mode === 'recover') {
+        await send('/auth/recover', 'POST', data);
+        return;
+      }
+      setLogin(mode === 'passkey'
+        ? await send<Session>('/auth/passkeys/finish', 'POST', { ...data, ...await provePasskey(send) })
+        : await send<Session>('/auth/' + mode, 'POST', data));
       setProfile(await users<Profile>('/me'));
       setAccount(await api<Account>());
-    }, 'Angemeldet.', 'Prüfen Sie Gerätename und Eingaben. Verwenden Sie für ein neues Passwort 15 bis 256 Zeichen.');
+    }, mode === 'recover' ? 'Faktoren zurückgesetzt. Bitte erneut anmelden.' : 'Angemeldet.',
+      'Prüfen Sie Gerätename und Eingaben. Verwenden Sie für ein neues Passwort 15 bis 256 Zeichen.');
   }
 
   function connect(event: FormEvent<HTMLFormElement>) {
@@ -248,7 +264,8 @@ export function TenantPage() {
           </div>
         </Panel>
         {profile?.canManageUsers && <NetworkRules api={send} run={perform} busy={busy} />}
-        {session && <DevicePanel api={send} run={perform} busy={busy} current={session} onRenew={setLogin} />}
+        {session && <FactorPanel api={send} run={perform} busy={busy} retired={() => setAccessRevision(n => n + 1)} />}
+        {session && <DevicePanel key={accessRevision} api={send} run={perform} busy={busy} current={session} onRenew={setLogin} />}
         <Panel titleId="create" title="Neuer Mandant">
           <form onSubmit={create}>
             <label>Neuer Mandantenname<input name="name" required maxLength={120} disabled={busy} onChange={() => { request.current = ''; }} /></label>
@@ -259,7 +276,7 @@ export function TenantPage() {
       <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
       {tenant && <Panel titleId="tenant" title={tenant.name}>
         <p>Mandanten-ID: <code data-testid="tenant-id">{tenant.id}</code> · Stand {tenant.revision}</p>
-        <ApiTokens key={tenant.id} api={send} run={perform} busy={busy} tenantId={tenant.id} />
+        <ApiTokens key={tenant.id + ':' + accessRevision} api={send} run={perform} busy={busy} tenantId={tenant.id} />
         <div><button className="craft-action" disabled={busy} onClick={() => structure({
           path: '', method: 'GET', notice: 'Unternehmensstruktur geladen.'
         })}>Unternehmensstruktur</button></div>

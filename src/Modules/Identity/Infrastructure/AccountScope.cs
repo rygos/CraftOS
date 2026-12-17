@@ -37,8 +37,12 @@ internal static class AccountScope
             return result;
         }
         catch (DbUpdateConcurrencyException) { throw new AccountException(AccountError.Conflict); }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { ConstraintName: "pk_factor_use" })
+        {
+            throw new AccountException(AccountError.Unauthorized);
+        }
         catch (DbUpdateException e) when (e.InnerException is PostgresException
-            { ConstraintName: "uq_account_handle" or "pk_account_audit" or "pk_network_audit" })
+            { ConstraintName: "uq_account_handle" or "uq_passkey_lookup" or "pk_account_audit" or "pk_network_audit" })
         {
             throw new AccountException(AccountError.Conflict);
         }

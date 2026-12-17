@@ -125,6 +125,29 @@ namespace CraftOS.Identity.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Identity.FactorUse", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_factor_use");
+
+                    b.HasIndex("UserId", "ExpiresAt")
+                        .HasDatabaseName("ix_factor_expiry");
+
+                    b.ToTable("factor_use", "identity");
+                });
+
             modelBuilder.Entity("CraftOS.Identity.LoginKey", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -271,6 +294,70 @@ namespace CraftOS.Identity.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Identity.Passkey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("Counter")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("counter");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<byte[]>("CredentialId")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("credential_id");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("label");
+
+                    b.Property<string>("Lookup")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("lookup");
+
+                    b.Property<byte[]>("PublicKey")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("public_key");
+
+                    b.Property<byte[]>("UserHandle")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("user_handle");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_passkey");
+
+                    b.HasIndex("Lookup")
+                        .IsUnique()
+                        .HasDatabaseName("uq_passkey_lookup");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_passkey_user");
+
+                    b.ToTable("passkey", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_passkey_counter", "counter BETWEEN 0 AND 4294967295");
+
+                            t.HasCheckConstraint("ck_passkey_data", "octet_length(credential_id) BETWEEN 1 AND 1023 AND octet_length(user_handle) = 32 AND octet_length(public_key) > 0");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Identity.PermissionAudit", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -370,6 +457,37 @@ namespace CraftOS.Identity.Migrations
                     b.ToTable("permission_version", "identity", t =>
                         {
                             t.HasCheckConstraint("ck_permission_version", "revision > 0");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Identity.SecondFactor", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<long>("LastStep")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_step");
+
+                    b.Property<byte[]>("ProtectedKey")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("protected_key");
+
+                    b.Property<string>("RecoveryDigest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("recovery_digest");
+
+                    b.HasKey("UserId")
+                        .HasName("pk_second_factor");
+
+                    b.ToTable("second_factor", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_factor_step", "last_step >= 0");
                         });
                 });
 
@@ -473,6 +591,16 @@ namespace CraftOS.Identity.Migrations
                         .HasConstraintName("fk_grant_account");
                 });
 
+            modelBuilder.Entity("CraftOS.Identity.FactorUse", b =>
+                {
+                    b.HasOne("CraftOS.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_use_user");
+                });
+
             modelBuilder.Entity("CraftOS.Identity.LoginKey", b =>
                 {
                     b.HasOne("CraftOS.Identity.UserAccount", null)
@@ -491,6 +619,26 @@ namespace CraftOS.Identity.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_policy_user");
+                });
+
+            modelBuilder.Entity("CraftOS.Identity.Passkey", b =>
+                {
+                    b.HasOne("CraftOS.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_passkey_user");
+                });
+
+            modelBuilder.Entity("CraftOS.Identity.SecondFactor", b =>
+                {
+                    b.HasOne("CraftOS.Identity.UserAccount", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.Identity.SecondFactor", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_factor_user");
                 });
 
             modelBuilder.Entity("CraftOS.Identity.UserChange", b =>
