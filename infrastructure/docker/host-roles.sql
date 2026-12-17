@@ -208,6 +208,11 @@ BEGIN
             RAISE EXCEPTION 'Existing CRM grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('catalog.pricing_grants_ok()') IS NOT NULL THEN
+        IF catalog.pricing_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing price grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('catalog.runtime_grants_ok()') IS NOT NULL THEN
         IF catalog.runtime_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing Catalog grants differ from the module contract';

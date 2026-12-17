@@ -207,6 +207,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require(crm + 'customers/{customerId}/activity' in spec['paths'] and
                         '/api/v1/portal/{tenantId}/cases/{grantId}/rating' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/catalog/products/search' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/catalog/variants/{variantId}/pricing/compare' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/catalog/pricing/imports' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/assets/equipment/{equipmentId}/positions/{positionId}/assign' in spec['paths'],
                         'Activity history and released-case feedback have separate OpenAPI operations')
                 require(crm + 'customers/{customerId}/properties' in spec['paths'] and all(
@@ -316,8 +318,11 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 crm_history = sql('SELECT "MigrationId" FROM crm.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                 require([entry.split('_', 1)[1] for entry in crm_history] == ['CustomerDirectory', 'CustomerAddresses', 'PropertyDirectory', 'CustomerActivity'],
                         'CRM records its own migration history')
+                catalog_history = sql('SELECT "MigrationId" FROM catalog.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
+                require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions'],
+                        'Catalog migration history preserves the initial directory and pricing')
                 for module, name in (('projects', 'CustomerOrders'), ('communication', 'CustomerMessages'),
-                                     ('portal', 'ReleasedCases'), ('catalog', 'ProductDirectory'),
+                                     ('portal', 'ReleasedCases'),
                                      ('documents', 'VariantMedia'), ('assets', 'EquipmentComponents')):
                     names = sql(f'SELECT "MigrationId" FROM {module}.__ef_migrations_history').stdout.splitlines()
                     require([m.split('_', 1)[1] for m in names] == [name], module + ' tracks its own schema')
@@ -375,6 +380,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 login_values += verify_activities(base, accounts, sql, require)
                 from catalog_smoke import verify_catalog
                 verify_catalog(base, accounts, sql, require)
+                from pricing_smoke import verify_pricing
+                verify_pricing(base, accounts, sql, require)
                 if recovery:
                     from recovery_smoke import verify_recovery
                     verify_recovery(checkout, artifacts / 'Web', sql, require, sites)
@@ -401,6 +408,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'DELETE FROM communication.customer_message',
                                   'UPDATE portal.case_rating SET score = score',
                                   'UPDATE catalog.product SET number = number',
+                                  'UPDATE catalog.price_edition SET amount = amount',
+                                  'UPDATE catalog.pack_unit SET factor = factor',
+                                  'DELETE FROM catalog.price_import',
                                   'DELETE FROM catalog.substitute',
                                   'SELECT * FROM catalog.change_log',
                                   'UPDATE documents.article_file SET content = content',
@@ -482,6 +492,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                               'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
                               'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',
                               'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
+                              'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
                               'assets.equipment', 'assets.spare_position', 'assets.component_change'):
                     sql(f'GRANT DELETE ON {table} TO craftos_host_runtime')
                     try:

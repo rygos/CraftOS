@@ -1,6 +1,6 @@
 # Artikel und Ersatzteile v1
 
-[HTTP-Routen](../../src/Api/CatalogEndpoints.cs) · [Catalog](../../src/Modules/Catalog/Contracts/Products.cs) · [Documents](../../src/Modules/Documents/Contracts/ArticleMedia.cs) · [AssetManagement](../../src/Modules/AssetManagement/Contracts/Components.cs) · [Bedienung](../user/ARTIKEL.md)
+[HTTP-Routen](../../src/Api/CatalogEndpoints.cs) · [Catalog](../../src/Modules/Catalog/Contracts/Products.cs) · [Documents](../../src/Modules/Documents/Contracts/ArticleMedia.cs) · [AssetManagement](../../src/Modules/AssetManagement/Contracts/Components.cs) · [Bedienung](../user/ARTIKEL.md) · [Preise](PRICING-V1.md)
 
 Alle Pfade relativ zu `/api/v1/tenants/{tenantId}`. Persönlicher Zugang und aktuelle Mitgliedschaft erforderlich, keine API-Lesezugänge. UUIDs als IDs, Einträge einer Seite unter `items`, maximal 25. Bei gesetztem `next` denselben Filter mit `after` wiederholen. Erfolgreich ist HTTP 200, beim Zurückziehen 204. Unbekannte Eingabefelder und ungültige Werte ergeben 400, fehlende Rechte 403, unbekannte oder nicht sichtbare Referenzen 404, Nummernkollisionen, veraltete Revisionen, Zyklen und ungültige Wechsel 409.
 

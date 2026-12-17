@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { ArticleMedia } from './ArticleMedia';
+import { PricingPanel } from './PricingPanel';
+import type { PriceSetup } from './prices';
 import { EquipmentPanel } from './EquipmentPanel';
 import { describeLot, entryName, extended, identify, products, values, variantName, variantPath, type Entry,
   type Label, type Media, type Page, type ProductView, type ScanResult, type Target, type VariantContext } from './catalog';
@@ -102,7 +104,7 @@ function Substitutes({ view, variant, product, updated, run, busy, rights, api }
   </Panel>;
 }
 
-type Area = { codes: Page<Label> } | { media: Page<Media> } | { equipment: Page<Entry> } | 'links';
+type Area = { codes: Page<Label> } | { media: Page<Media> } | { equipment: Page<Entry> } | { pricing: PriceSetup } | 'links';
 
 export function VariantPanel(props: Props) {
   const { product, variant, api, busy, run, rights, scan, updated, clear } = props;
@@ -127,6 +129,9 @@ export function VariantPanel(props: Props) {
         <button className="craft-action" disabled={busy} aria-current={area === 'links'} onClick={() => {
           clear(); setArea('links');
         }}>Ersatzartikel</button>
+        <button className="craft-action" disabled={busy} aria-current={typeof area !== 'string' && 'pricing' in area}
+          onClick={() => void run(async () => setArea({ pricing: await api<PriceSetup>(path + '/pricing') }),
+            'Preisbasis geladen.')}>Preise und Einheiten</button>
         <button className="craft-action" disabled={busy} aria-current={typeof area !== 'string' && 'codes' in area}
           onClick={() => void run(async () => setArea({ codes: await api<Page<Label>>(path + '/labels') }),
             'Codes geladen.')}>Codes und Chargen</button>
@@ -144,6 +149,7 @@ export function VariantPanel(props: Props) {
       </div>}
     </Panel>
     {area === 'links' ? <Substitutes {...props} /> : 'codes' in area ? <Codes {...props} first={area.codes} /> :
+      'pricing' in area ? <PricingPanel {...props} first={area.pricing} /> :
       'media' in area ? <ArticleMedia {...props} first={area.media} /> : <EquipmentPanel {...props} first={area.equipment} />}
   </>;
 }
