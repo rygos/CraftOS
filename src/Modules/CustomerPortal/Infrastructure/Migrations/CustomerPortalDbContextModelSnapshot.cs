@@ -126,6 +126,53 @@ namespace CraftOS.CustomerPortal.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.CustomerPortal.DeliveredConfirmation", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("GrantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grant_id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(1048576)
+                        .HasColumnType("character varying(1048576)")
+                        .HasColumnName("content");
+
+                    b.Property<string>("Digest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("digest");
+
+                    b.Property<DateTime>("IssuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("issued_at");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.HasKey("TenantId", "GrantId")
+                        .HasName("pk_order_confirmation");
+
+                    b.ToTable("order_confirmation", "portal", t =>
+                        {
+                            t.HasCheckConstraint("ck_confirmation_digest", "digest ~ '^[0-9A-F]{64}$' AND length(content) > 0 AND sent_at >= issued_at");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.CustomerPortal.CaseRating", b =>
                 {
                     b.HasOne("CraftOS.CustomerPortal.CaseGrant", null)
@@ -134,6 +181,16 @@ namespace CraftOS.CustomerPortal.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_rating_release");
+                });
+
+            modelBuilder.Entity("CraftOS.CustomerPortal.DeliveredConfirmation", b =>
+                {
+                    b.HasOne("CraftOS.CustomerPortal.CaseGrant", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.CustomerPortal.DeliveredConfirmation", "TenantId", "GrantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_confirmation_grant");
                 });
 #pragma warning restore 612, 618
         }

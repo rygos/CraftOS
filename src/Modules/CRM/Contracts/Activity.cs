@@ -5,12 +5,17 @@ public sealed record ActivityRights(
     bool ReadTenantMessages, bool EditTenantMessages,
     bool ReadNotes, bool EditNotes, bool ReadPrices, bool EditPrices, bool ReadPipeline, bool EditPipeline,
     bool CheckCredit, bool ReadFeedback, bool EditFeedback, bool ShareCase,
-    bool ReadProjects, bool EditProjects, bool ReadOrderBasis);
+    bool ReadProjects, bool EditProjects, bool ReadOrderBasis,
+    bool ManageOrderNumbers, bool ConfirmOrders, bool SendOrderConfirmations,
+    bool ReadProjectTime, bool ReadProjectCosts, bool MaintainProjectValues, bool AuthorizeProjectValues,
+    bool ManageContractors, bool CloseProjects);
 public sealed record CustomerCompany(Guid Id, string Name);
 
-// A verified customer reference for a source module. No customer fields or contacts leave the module.
+// The directory returns only scoped summaries for the requested page. The individual link contains no customer fields.
 public interface ICustomerLink
 {
+    Task<T> WithDirectory<T>(Guid tenantId, Func<CustomerScope, Func<Guid[], Task<CustomerSummary[]>>, Task<T>> action,
+        CancellationToken ct);
     Task<T> WithCustomer<T>(Guid tenantId, Guid customerId, bool requireActive,
         Func<CustomerScope, Task<T>> action, CancellationToken ct);
 }

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ArrowLeftRight, Building2, ChevronDown, ClipboardList, ContactRound, Files, FileText, FolderOpen,
+import { ArrowLeftRight, Building2, HardHat, ChevronDown, ClipboardList, ContactRound, Files, FileText, FolderOpen,
   KeyRound, LayoutDashboard, LogOut, Menu, Network, Package, PanelLeftClose, PanelLeftOpen, Search,
   Settings2, ShieldCheck, UserRoundCheck, X, Calculator, type LucideIcon } from 'lucide-react';
 import { AppearanceSwitch, type useAppearance } from './Appearance';
@@ -28,6 +28,7 @@ function navigation({ access, tenant, session, platform }: Options) {
     if (access?.quotes) sales.push({ id: 'quotes', icon: FileText });
     if (sales.length) groups.push({ name: 'Vertrieb', links: sales });
     const resources: Link[] = [];
+    if (access?.projects || access?.orders) resources.push({ id: 'projects', icon: HardHat, label: 'Projekte & Aufträge' });
     if (access?.catalog) resources.push({ id: 'catalog', icon: Package });
     if (access?.documents) resources.push({ id: 'documents', icon: FolderOpen });
     if (access?.templates) resources.push({ id: 'templates', icon: Files });

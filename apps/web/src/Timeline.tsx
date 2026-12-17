@@ -1,6 +1,7 @@
 import { FileText, History, NotebookPen, UserRoundCheck } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
+import { GrantForm, OrderLetter, type Confirmation, type Grant } from './OrderLetter';
 import { OrderBasis } from './OrderBasis';
 import type { Conversion } from './orderBasis';
 import { field, pathFor, portalCustomer, when, type Entry, type Feed, type Note, type SalesProps } from './sales';
@@ -13,12 +14,12 @@ const changes: Record<string, string> = {
 };
 const kinds = { customer: 'Kundenprofil', order: 'Auftrag', message: 'Nachricht', note: 'Gesprächsnotiz' };
 type Order = { fromQuote?: boolean; id: string; number: string; title: string; occurredAt: string };
-type Release = { id: string; label: string; userId: string; sharedAt: string };
-type Original = { title: string; text: string; active?: Order; grants?: Release[] };
+type Original = { title: string; text: string; active?: Order; grants?: Grant[] };
 
-export function Timeline({ api, customer, rights, source, busy, run, first }: SalesProps & { readonly first: Feed }) {
+export function Timeline({ api, file, addresses, customer, rights, source, busy, run, first }: SalesProps & { readonly first: Feed }) {
   const [feed, setFeed] = useState(first);
   const [editor, setEditor] = useState<'order' | 'message'>();
+  const [letter, setLetter] = useState<Confirmation>();
   const [basis, setBasis] = useState<Conversion>();
   const [original, setOriginal] = useState<Original>();
   const requestId = useRef('');
@@ -36,7 +37,7 @@ export function Timeline({ api, customer, rights, source, busy, run, first }: Sa
       setOriginal({ title: row.private ? 'Private Gesprächsnotiz' : 'Gesprächsnotiz im Team', text: row.body });
     } else if (entry.kind === 'order') {
       const row = await source<Order>(orders + '/' + entry.id);
-      const grants = rights.shareCase ? await source<Release[]>(releases(row.id)) : undefined;
+      const grants = rights.shareCase ? await source<Grant[]>(releases(row.id)) : undefined;
       setOriginal({ title: 'Auftrag ' + row.number, text: row.title, active: row, grants });
     }
   }
@@ -47,7 +48,10 @@ export function Timeline({ api, customer, rights, source, busy, run, first }: Sa
     const company = field(data, 'company');
     void run(async () => {
       if (editor === 'order') {
-        await source(orders, 'POST', { companyId: company, number: field(data, 'number'), title: field(data, 'title') });
+        const number = field(data, 'number');
+        if (!number) requestId.current ||= crypto.randomUUID();
+        await source(orders, 'POST', { companyId: company, number: number || null, title: field(data, 'title'),
+          requestId: number ? null : requestId.current });
       } else {
         requestId.current ||= crypto.randomUUID();
         await source(messages, 'POST', {
@@ -69,8 +73,9 @@ export function Timeline({ api, customer, rights, source, busy, run, first }: Sa
         {feed.companies.map(c => <option value={c.id} key={c.id}>{c.name}</option>)}
       </select></label>
       {editor === 'order' ? <>
-        <label>Auftragsnummer<input name="number" maxLength={32} required /></label>
+        <label>Auftragsnummer<input name="number" maxLength={32} placeholder="Automatisch" aria-describedby="order-number-tip" /></label>
         <label>Auftragstitel<input name="title" maxLength={160} required /></label>
+        <p id="order-number-tip">Für die nächste freie Nummer leer lassen. Bei einem eigenen Nummernkreis vergibt das System die Nummer.</p>
       </> : <>
         <label>Betreff<input name="subject" required maxLength={160} /></label>
         <label>Sichtbarkeit<select name="scope"><option value="private">Nur ich</option><option value="team">Berechtigtes Team</option></select></label>
@@ -84,19 +89,30 @@ export function Timeline({ api, customer, rights, source, busy, run, first }: Sa
     </form>
   </Panel>;
 
+  if (letter) return <OrderLetter api={source} file={file} initial={letter} busy={busy} run={run}
+    customerId={customer.id} archived={customer.archived} grants={original?.grants ?? []} back={() => {
+      if (original?.active && original.grants) void run(async () => {
+        setOriginal({ ...original, grants: await source<Grant[]>(releases(original.active!.id)) });
+        setLetter(undefined);
+      }, 'Auftrag geladen.');
+      else setLetter(undefined);
+    }} />;
   if (basis) return <OrderBasis current={basis} busy={busy} back={() => setBasis(undefined)} />;
   if (original) {
     const order = original.active;
     async function update(url: string, method: string, data?: object) {
       if (!original || !order) return;
       await source(url, method, data);
-      setOriginal({ ...original, grants: await source<Release[]>(releases(order.id)) });
+      setOriginal({ ...original, grants: await source<Grant[]>(releases(order.id)) });
     }
     return <div className="work-pair">
       <Panel icon={FileText} titleId="activity-original" title={original.title}>
         <p className="sales-text">{original.text}</p>
         <div className="org-actions">
           <button className="craft-link" disabled={busy} onClick={() => setOriginal(undefined)}>Zur Historie</button>
+          {order && addresses && <button className="craft-action" disabled={busy} onClick={() => void run(async () =>
+            setLetter(await source<Confirmation>(orders + '/' + order.id + '/confirmation')),
+          'Auftragsbestätigung geladen.')}>Auftragsbestätigung</button>}
           {order?.fromQuote && <button className="craft-action" disabled={busy} onClick={() => void run(async () =>
             setBasis(await source<Conversion>(orders + '/' + order.id + '/basis')),
           'Auftragsgrundlage geladen.')}>Auftragsgrundlage öffnen</button>}
@@ -105,23 +121,13 @@ export function Timeline({ api, customer, rights, source, busy, run, first }: Sa
       {order && original.grants && <Panel icon={UserRoundCheck} titleId="order-releases" title="Freigaben im Kundenportal">
         <p>Nur das ausgewählte Konto sieht die freigegebene Vorgangsbezeichnung. Teilen Sie die Mandanten-ID separat mit.</p>
         {original.grants.length > 0 && <ul>{original.grants.map(g => <li key={g.id} className="tenant-row">
-          <div className="org-unit"><strong>{g.label}</strong><small>{g.userId} · {when(g.sharedAt)}</small></div>
+          <div className="org-unit"><strong>{g.label}</strong><small>{g.userId} · {when(g.sharedAt)}</small>
+            {g.confirmationSentAt && <small>Bestätigung bereitgestellt am {when(g.confirmationSentAt)}</small>}</div>
           <button className="craft-action" disabled={busy} aria-label={'Freigabe aufheben für ' + g.userId}
             onClick={() => void run(() => update(releases(order.id) + '/' + g.id, 'DELETE'), 'Freigabe aufgehoben.')}>Freigabe aufheben</button>
         </li>)}</ul>}
-        {!customer.archived && <form autoComplete="off" onSubmit={event => {
-          event.preventDefault();
-          const form = event.currentTarget;
-          const values = new FormData(form);
-          void run(async () => {
-            await update(releases(order.id), 'POST', { userId: field(values, 'user'), label: field(values, 'label') });
-            form.reset();
-          }, 'Vorgang für das Konto freigegeben.');
-        }}>
-          <label>Konto-ID des Kunden<input required maxLength={36} name="user" /></label>
-          <label>Bezeichnung im Portal<input required maxLength={120} name="label" /></label>
-          <button className="craft-action primary" disabled={busy}>Vorgang freigeben</button>
-        </form>}
+        {!customer.archived && <GrantForm busy={busy} run={run}
+          share={data => update(releases(order.id), 'POST', data)} />}
       </Panel>}
     </div>;
   }

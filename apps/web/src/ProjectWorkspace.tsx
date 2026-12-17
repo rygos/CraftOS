@@ -1,0 +1,129 @@
+import { useState } from 'react';
+import { ArrowLeft, CircleCheckBig, ClipboardCheck, HardHat, RefreshCw } from 'lucide-react';
+import { Panel, Tag } from './design';
+import type { DocumentPage } from './documents';
+import { ProjectDocuments } from './ProjectDocuments';
+import { Comparison, ProjectFigures } from './ProjectFigures';
+import { ProjectServices } from './ProjectServices';
+import { ProjectPlan } from './ProjectPlan';
+import { missing, projectPath, type FileControls, type ProjectControls, type ProjectFile } from './projects';
+import { field, when } from './sales';
+
+function Finish({ record, busy, change, archived }: FileControls) {
+  const hints = missing(record);
+  const closure = record.closure;
+  if (closure) return <div className="crm-stack">
+    <Panel titleId="project-final" title="Nachkalkulation" icon={CircleCheckBig}
+      caption={'Abgeschlossen am ' + when(closure.occurredAt) + ' · Datenstand ' + closure.dataRevision + ' · Abschlussstand ' + closure.revision}>
+      <p>{closure.note}</p>
+      <Comparison rows={closure.report.totals} title="Nachkalkulation · Gesamt" />
+    </Panel>
+    {closure.report.packages.map(row => <Panel key={row.packageId} titleId={'after-' + row.packageId}
+      title={record.packages.find(p => p.id === row.packageId)?.title ?? 'Arbeitspaket'}>
+      <Comparison rows={row.measures} title="Nachkalkulation · Arbeitspaket" />
+    </Panel>)}
+  </div>;
+  return <div className="work-pair">
+    <Panel titleId="project-checklist" title="Abschluss prüfen" icon={ClipboardCheck}>
+      <p>{hints.length ? 'Für den Abschluss sind noch folgende Schritte nötig.' : 'Alle sichtbaren Voraussetzungen sind erfüllt.'}</p>
+      {hints.length > 0 && <ul className="project-checklist">{hints.map(hint => <li key={hint}>{hint}</li>)}</ul>}
+      <Comparison rows={record.analysis.totals} title="Stand vor Abschluss" />
+    </Panel>
+    {record.rights.close && !archived && <Panel titleId="project-lock" title="Projekt abschließen">
+      <p>Der Abschluss speichert die Nachkalkulation für Stand {record.revision}. Planung und erfasste Werte können Sie danach nicht mehr ändern.</p>
+      <form className="crm-stack" onSubmit={event => {
+        event.preventDefault();
+        change({ close: { note: field(new FormData(event.currentTarget), 'note') } }, 'Projekt abgeschlossen und Nachkalkulation gespeichert.');
+      }}>
+        <label>Abschlussvermerk<input name="note" maxLength={500} required disabled={!!hints.length} /></label>
+        <label className="quote-check"><input type="checkbox" required disabled={!!hints.length} />Leistungen und freigegebene Werte sind vollständig.</label>
+        <div><button className="craft-action primary" disabled={busy || !!hints.length}>Projekt abschließen</button></div>
+      </form>
+    </Panel>}
+  </div>;
+}
+
+const sections = { plan: 'Planung', values: 'Soll und Ist', services: 'Fremdleistungen',
+  documents: 'Dokumente', finish: 'Abschluss' };
+type Section = keyof typeof sections;
+
+export function ProjectWorkspace({ initial, back, customer, archived, ...controls }: ProjectControls & {
+  initial: ProjectFile; back: () => void; customer: string; archived: boolean;
+}) {
+  const { api, busy, clear, run } = controls;
+  const [record, setRecord] = useState(initial);
+  const [part, select] = useState<Section>('plan');
+  const [docs, setDocs] = useState<DocumentPage>();
+  const [generation, reset] = useState(0);
+  const { project, rights, siteId, partial, closed, sites, packages } = record;
+  const path = projectPath(project.customerId) + '/' + project.id + '/file';
+  const visible: Section[] = ['plan', 'values'];
+  if (rights.costs) visible.push('services');
+  if (controls.documents && !siteId) visible.push('documents');
+  if (!siteId && !partial && (record.closure || (!closed && rights.costs && rights.time))) visible.push('finish');
+
+  function load(site: string | null, refresh = false) {
+    void run(async () => {
+      const data = await api<ProjectFile>(path + (site ? '?siteId=' + site : ''));
+      if (refresh && part === 'documents') setDocs(await api<DocumentPage>('/documents?projectId=' + project.id));
+      else if (part === 'documents' || part === 'finish' && (site || data.partial || !data.rights.costs || !data.rights.time) ||
+        part === 'services' && !data.rights.costs) select('plan');
+      setRecord(data);
+      reset(v => v + 1);
+    }, 'Projektakte aktualisiert.');
+  }
+  function change(data: object, message: string, done?: () => void) {
+    void run(async () => {
+      const updated = await api<ProjectFile>(path, 'POST', { revision: record.revision, ...data });
+      setRecord(siteId ? await api<ProjectFile>(path + '?siteId=' + siteId) : updated);
+      done?.();
+    }, message);
+  }
+  function open(section: Section) {
+    if (busy) return;
+    clear();
+    if (section !== 'documents') { select(section); return; }
+    void run(async () => {
+      setDocs(await api<DocumentPage>('/documents?projectId=' + project.id));
+      select(section);
+    }, 'Projektdokumente geladen.');
+  }
+  const props: FileControls = { ...controls, archived, record, path, change };
+  const done = packages.filter(p => p.done).length;
+  return <div className="crm-stack project-area">
+    <Panel titleId="project-file" title={project.name} icon={HardHat} focusOnOpen
+      caption={<>{project.number} · {customer} · Stand {record.revision}{' '}
+        <Tag tone={closed ? 'success' : 'neutral'}>{closed ? 'Abgeschlossen' : archived ? 'Kunde archiviert' : 'In Arbeit'}</Tag></>}
+      actions={<div className="org-actions project-tools">
+        <button className="craft-link" disabled={busy} onClick={back}><ArrowLeft size={16} aria-hidden="true" />Projektakten</button>
+        <button className="craft-link" disabled={busy} onClick={() => load(siteId, true)}><RefreshCw size={15} aria-hidden="true" />Akte aktualisieren</button>
+      </div>}>
+      <div className="project-strip">
+        <div className="org-unit"><small>Projektleitung</small><strong>{record.leader?.name ?? 'Noch offen'}</strong></div>
+        <div className="org-unit"><small>Arbeitspakete</small><strong>{done} von {packages.length} erledigt</strong>
+          {packages.length > 0 && <progress aria-label="Erledigte Arbeitspakete" value={done} max={packages.length} />}</div>
+        {sites.length > 0 && <label>Baustellenansicht<select value={siteId ?? ''} disabled={busy} onChange={event => load(event.target.value || null)}>
+          <option value="">Alle sichtbaren Baustellen</option>
+          {sites.map(s => <option value={s.id} key={s.id}>{s.name} · {s.number}</option>)}
+        </select></label>}
+      </div>
+      {partial ? <p>Sie sehen nur freigegebene Baustellen und deren Summen. Änderungen an der Gesamtakte sind gesperrt.</p>
+        : siteId && <p>Für die gesamte Planung, die Dokumente und den Abschluss wählen Sie „Alle sichtbaren Baustellen“.</p>}
+    </Panel>
+    <div className="org-actions sales-nav project-tabs" role="group" aria-label="Projektbereiche">
+      {visible.map(value => <button key={value} type="button" className="craft-action" disabled={busy}
+        aria-pressed={part === value} onClick={() => open(value)}>
+        {value === 'finish' && closed ? 'Nachkalkulation' : sections[value]}</button>)}
+    </div>
+    <label className="project-section-picker">Projektbereich<select value={part} disabled={busy} onChange={event => open(event.target.value as Section)}>
+      {visible.map(value => <option key={value} value={value}>{value === 'finish' && closed ? 'Nachkalkulation' : sections[value]}</option>)}
+    </select></label>
+    <div className="project-detail" key={generation}>
+      {part === 'plan' && <ProjectPlan {...props} />}
+      {part === 'values' && <ProjectFigures {...props} />}
+      {part === 'services' && rights.costs && <ProjectServices {...props} />}
+      {part === 'documents' && docs && <ProjectDocuments {...props} first={docs} />}
+      {part === 'finish' && visible.includes('finish') && <Finish {...props} />}
+    </div>
+  </div>;
+}

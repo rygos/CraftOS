@@ -62,3 +62,6 @@ export function quoteState(row: QuoteRow, through: string): { tone: Tone; text: 
   if (row.validUntil <= inSixDays(through)) return { tone: 'warning', text: row.validUntil === through ? 'Bis heute' : 'Endet bald' };
   return { tone: 'success', text: row.state === 'released' ? 'Freigegeben' : 'Gültig' };
 }
+
+export const quoteAvailability = (companyId: string) => '/sales/quotes/availability?companyId=' + companyId;
+export const quoteActivationHint = 'Für Angebote muss die Unternehmenskonfiguration M36 in dieser Gesellschaft aktiv sein.';

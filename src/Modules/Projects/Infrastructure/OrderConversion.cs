@@ -1,4 +1,3 @@
-using System.Globalization;
 using CraftOS.CRM.Contracts.V1;
 using CraftOS.Projects.Contracts.V1;
 using CraftOS.Sales.Contracts.V1;
@@ -52,6 +51,7 @@ public sealed partial class OrderRegister : IOrderConversion
             acceptance.HasValue && acceptance != source.AcceptanceId) throw new CustomerException(CustomerError.Conflict);
         var terms = Terms(source);
         var customer = terms.CustomerId;
+        var enabled = acceptance.HasValue && await sources.CustomNumbers(tenant, company, ct);
         return await InScope<ConversionResult>(tenant, customer, acceptance.HasValue, async (scope, orders) =>
         {
             if (!scope.Rights.Activity.ReadOrderBasis || !scope.Companies.Any(c => c.Id == company))
@@ -66,10 +66,7 @@ public sealed partial class OrderRegister : IOrderConversion
                 return new(terms, View(existing) with { FromQuote = true }, existing.ActorId, false);
             }
             if (!acceptance.HasValue) return new(terms, null, null, scope.Rights.Activity.EditOrders);
-            var (sequence, number) = await NextNumber(tenant, company, ct);
-            var row = new RegisteredOrder(tenant, Guid.CreateVersion7(), customer, company, number, terms.Title,
-                scope.ActorId, DateTime.UtcNow);
-            db.Add(row);
+            var (row, sequence) = await Allocate(scope, company, customer, terms.Title, null, enabled, ct);
             db.Add(Link(tenant, row.Id, terms, sequence));
             await db.SaveChangesAsync(ct);
             await db.Entry(row).ReloadAsync(ct);
@@ -80,18 +77,4 @@ public sealed partial class OrderRegister : IOrderConversion
     private static OrderOrigin Link(Guid tenant, Guid order, OrderTerms q, long sequence) =>
         new(tenant, order, q.CompanyId, q.CustomerId, q.QuoteId, q.Revision, q.AcceptanceId, q.ReleaseId,
             q.VariantId, q.AcceptedAt, q.Digest, q.Currency, q.Net, sequence);
-
-    private async Task<(long Sequence, string Number)> NextNumber(Guid tenant, Guid company, CancellationToken ct)
-    {
-        var sequence = await db.Set<OrderOrigin>().Where(o => o.TenantId == tenant && o.CompanyId == company)
-            .MaxAsync(o => (long?)o.Sequence, ct) ?? 0;
-        var issued = db.Set<RegisteredOrder>().Where(o => o.TenantId == tenant && o.CompanyId == company);
-        while (sequence < long.MaxValue)
-        {
-            sequence++;
-            var number = "AU-" + sequence.ToString("D6", CultureInfo.InvariantCulture);
-            if (!await issued.AnyAsync(o => o.Number == number, ct)) return (sequence, number);
-        }
-        throw new CustomerException(CustomerError.Conflict);
-    }
 }

@@ -8,6 +8,7 @@ from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
 from order_conversion_smoke import verify_conversion
+from order_document_smoke import verify_order_documents
 
 
 def verify_approvals(call, post, permit, base_grants, request, quotes, south, sql, require, document, rendered):
@@ -211,6 +212,9 @@ def verify_approvals(call, post, permit, base_grants, request, quotes, south, sq
     basis = verify_conversion(call, post, permit, base_grants, require, sql, quotes, south, second, grant,
                               proof, typed_proof, pending, revise)
     require(portal(link + '/acceptance') == proof, 'A follow-up and transfer preserve the original portal proof')
+
+    verify_order_documents(call, post, permit, base_grants, require, sql, quotes, south, draft, grant, portal,
+                           sign, document, rendered, session, outsider)
 
     def withdraw_without_text():
         call('a', pending + args + '1', expected=404)

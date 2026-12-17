@@ -110,8 +110,12 @@ builder.Services.AddScoped<IAssetComponents, AssetService>();
 builder.Services.AddDbContext<ProjectsDbContext>(options => ProjectsDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IOrderRegister, OrderRegister>();
 builder.Services.AddScoped<IOrderConversion, OrderRegister>();
+builder.Services.AddScoped<IProjectSources, ProjectSources>();
+builder.Services.AddScoped<IOrderDocuments, OrderRegister>();
+builder.Services.AddSingleton<IConfirmationPrinter, LetterPrinter>();
 builder.Services.AddScoped<IAcceptedOffers, QuoteService>();
 builder.Services.AddScoped<IProjectDirectory, OrderRegister>();
+builder.Services.AddScoped<IProjectWork, OrderRegister>();
 builder.Services.AddDbContext<CommunicationDbContext>(options => CommunicationDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IMessageStore, MessageStore>();
 builder.Services.AddDbContext<CustomerPortalDbContext>(options => CustomerPortalDbContext.Configure(options, sourceConnection));
@@ -235,6 +239,7 @@ app.MapCompanySettings();
 app.MapSetupWizard();
 app.MapCustomers();
 app.MapActivities();
+app.MapOrderDocuments();
 app.MapCatalog();
 app.MapCalculations();
 app.MapQuotes();
@@ -290,12 +295,14 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND projects.runtime_grants_ok()
                     AND projects.directory_grants_ok()
                     AND projects.order_origin_grants_ok()
+                    AND projects.project_work_grants_ok()
                     AND sales.calculation_grants_ok()
                     AND sales.quote_grants_ok()
                     AND sales.quote_history_grants_ok()
                     AND sales.quote_approval_grants_ok()
                     AND communication.runtime_grants_ok()
                     AND portal.runtime_grants_ok()
+                    AND portal.confirmation_grants_ok()
                     AND crm.address_grants_ok()
                     AND crm.property_grants_ok()
                     AND crm.activity_grants_ok()

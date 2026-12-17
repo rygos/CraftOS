@@ -12,6 +12,6 @@ public sealed record ProjectPage(ProjectRecord[] Items, Guid? Next, bool Edit, P
 public interface IProjectDirectory
 {
     Task<ProjectRecord> Create(Guid tenantId, Guid customerId, NewProject input, CancellationToken ct);
-    Task<ProjectRecord> Project(Guid tenantId, Guid customerId, Guid projectId, CancellationToken ct);
+    Task<ProjectRecord> Project(Guid tenantId, Guid customerId, Guid projectId, Guid? propertyId, CancellationToken ct);
     Task<ProjectPage> List(Guid tenantId, Guid customerId, Guid? after, CancellationToken ct);
 }

@@ -18,6 +18,9 @@ internal sealed class WorkspaceNavigation(ITenantGate gate) : IWorkspaceNavigati
                 Documents: customers && actor.Can(ReadDocuments),
                 Templates: templates,
                 Costs: actor.Can(ReadEstimates) || (actor.Can(ReadCosts) && actor.Can(ReadPurchasePrices)),
+                CostSources: actor.Can(ReadCosts) && actor.Can(ReadPurchasePrices),
+                Projects: customers && actor.Can(ReadProjects),
+                Orders: customers && actor.Can(ReadOrders),
                 Quotes: customers && templates && actor.Can(ReadAddresses) && actor.Can(ReadQuotes)));
         }, ct);
 }

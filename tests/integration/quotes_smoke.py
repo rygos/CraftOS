@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from quote_history_smoke import verify_history
 from quote_approval_smoke import verify_approvals
+from project_work_smoke import verify_project_work
 from tenancy_smoke import client
 
 
@@ -212,6 +213,9 @@ def verify_quotes(base, accounts, sql, require):
     base_grants = ('crm.customers.read', 'crm.addresses.read', 'sales.quotes.read', 'documents.templates.read')
     permit(0, *base_grants)
     overview = quotes + '/overview?through=2026-03-07&companyId=' + north
+    availability = quotes + '/availability?companyId=' + north
+    call('b', availability, expected=404)
+    require(call('a', availability) == {'enabled': True}, 'The dashboard can check quote availability without data')
     call('b', overview, expected=404)
     call('a', quotes + '/overview?through=0001-01-01&companyId=' + north, expected=400)
     require(not call('a', overview.replace(north, south))['total'], 'The quote chart never mixes companies')
@@ -249,6 +253,8 @@ def verify_quotes(base, accounts, sql, require):
     withdraw_without_text = verify_approvals(call, post, permit, base_grants, request, quotes, south,
                                              sql, require, document, rendered)
 
+    project_document = verify_project_work(call, post, permit, require, sql, root, north, south, customer['id'])
+
     post(catalog + '/assemblies/' + kit['id'] + '/versions', {'revision': 1, 'contents': {
         'name': 'Neuer Bausatz', 'reason': 'Menge geändert', 'parts': [{'quantity': '1', 'variantId': variant, 'pack': 'RING'}]}})
     published = post(forms, template | {'id': de['id'], 'edition': 1, 'brand': 'NEUE MARKE', 'logo': None,
@@ -281,6 +287,15 @@ def verify_quotes(base, accounts, sql, require):
     require(sql("SELECT count(*) FROM sales.quote_revision", role='craftos_host_runtime').stdout.splitlines()[-1] == '0',
             'Tenant and company scope are mandatory for quotation history')
     change(companies + '/' + north + '/configuration/modules/M36', {'enabled': False}, 'PUT')
+    require(call('a', availability) == {'enabled': False}, 'Disabled offers expose only their availability flag')
+    call('a', overview, expected=403)
     call('a', detail, expected=403)
     pdf(quote, 'de', 403)
+    series = root + '/projects/companies/' + north + '/order-series'
+    call('a', series, method='PUT', body={'revision': 2, 'pattern': 'F-{NR}', 'digits': 6, 'first': 110,
+         'reason': 'Verlängerung'}, expected=403)
+    post(root + '/projects/customers/' + customer['id'] + '/orders',
+         {'companyId': north, 'title': 'Ohne Lizenz', 'requestId': str(uuid4())}, 403)
+    require(not call('a', series)['licensed'], 'A suspended company cannot change or use its custom number series')
     require(call('a', quotes + '?companyId=' + south)['items'] == [], 'Company-specific module suspension also blocks PDF access')
+    return project_document

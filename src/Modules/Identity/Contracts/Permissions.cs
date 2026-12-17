@@ -53,6 +53,15 @@ public static class PermissionNames
     public const string ApproveSubstitute = "catalog.substitutes.approve";
     public const string ReadCatalogMedia = "documents.catalog.read";
     public const string EditCatalogMedia = "documents.catalog.edit";
+    public const string ManageOrderNumbers = "projects.orders.configure";
+    public const string ConfirmOrders = "projects.orders.confirm";
+    public const string SendOrderConfirmations = "projects.orders.send";
+    public const string ReadProjectTime = "projects.time.read";
+    public const string ReadProjectCosts = "projects.costs.read";
+    public const string MaintainProjectValues = "projects.values.edit";
+    public const string AuthorizeProjectValues = "projects.values.approve";
+    public const string ManageContractors = "projects.external.edit";
+    public const string CloseProjects = "projects.close";
     public const string ReadProjects = "projects.directory.read";
     public const string EditProjects = "projects.directory.edit";
     public const string ReadDocuments = "documents.files.read";
@@ -77,7 +86,9 @@ public static class PermissionNames
         or ReadAssemblies or EditAssemblies or EditLabor
         or ReadCosts or CalculateCosts or ConfigureCosts or ReadEstimates
         or ReadQuotes or ComposeQuotes or PrintQuotes or ReleaseQuotes or ReadQuoteProof
-        or ReadProjects or EditProjects
+        or ReadProjects or EditProjects or ManageOrderNumbers or ConfirmOrders or SendOrderConfirmations
+        or ReadProjectTime or ReadProjectCosts or MaintainProjectValues or AuthorizeProjectValues
+        or ManageContractors or CloseProjects
         or ReadDocuments or EditDocuments or ClassifyDocuments or TeamDocuments
         or ReadTemplates or PrintTemplates or ReadRestrictedFields
         or ReadSalesPrices or EditSalesPrices or ReadPurchasePrices or EditPurchasePrices or ImportPurchasePrices

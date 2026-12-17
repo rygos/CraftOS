@@ -35,7 +35,7 @@ internal sealed class DocumentTargets(ICustomers customers, IPropertyReferenceRe
             }
             if (links.ProjectId is Guid project)
             {
-                var record = await projects.Project(tenantId, links.CustomerId, project, ct);
+                var record = await projects.Project(tenantId, links.CustomerId, project, links.PropertyId, ct);
                 if (record.CustomerId != links.CustomerId || record.Id != project) return null;
                 projectName = record.Number + " · " + record.Name;
             }

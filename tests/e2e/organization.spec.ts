@@ -66,6 +66,18 @@ test('manages independent companies and branches after migration', async ({ page
   await field('Kürzel').fill('W2');
   await button('Niederlassung speichern').click();
   await expect(page.getByText('Werkstatt', { exact: true })).toBeVisible();
+  await navigate(page, 'Übersicht');
+  const inactive = page.getByRole('heading', { name: 'Angebote sind deaktiviert' });
+  await expect(inactive).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Kundenstruktur' })).toBeVisible();
+  await expect(button('Angebote öffnen')).toHaveCount(0);
+  await navigate(page, 'Angebote');
+  await button('Lichtwerk GmbH').click();
+  await expect(inactive).toBeVisible();
+  await button('Gesellschaft wechseln').click();
+  await expect(button('Solarwerk GmbH')).toBeVisible();
+  await navigate(page, 'Projekte & Aufträge');
+  await expect(page.getByRole('heading', { name: 'Projektakten', exact: true })).toBeVisible();
   await navigate(page, 'Abmelden');
   await expect(page.getByText('Zentrale Bremen', { exact: true })).toHaveCount(0);
 });

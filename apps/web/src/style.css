@@ -67,7 +67,8 @@ body {
 
 button, select, summary { cursor: pointer; }
 button, button svg, .craft-action, a, input, select, textarea {
-  transition: background-color 140ms, color 140ms, border-color 140ms, box-shadow 140ms;
+  /* Switch text and surface together. Interpolating both can eliminate contrast between themes. */
+  transition: border-color 140ms, box-shadow 140ms;
 }
 button, a, summary, label { touch-action: manipulation; }
 button:disabled, button[aria-disabled=true] { cursor: default; }

@@ -7,6 +7,7 @@ import { Dashboard } from './Dashboard';
 import { Shell } from './Shell';
 import { TenantAdministration } from './TenantAdministration';
 import { titles, type Access, type Account, type Choices, type Destination, type Jump, type Tenant } from './workspace';
+import type { ProjectIndex } from './projects';
 import type { QuoteSelection } from './QuotePanel';
 import type { Quote, QuoteList } from './quotes';
 import { OrganizationPanel, type Organization, type OrganizationRequest } from './OrganizationPanel';
@@ -41,6 +42,7 @@ type Place =
   | { id: 'wizard'; view: SetupPage; load: number }
   | { id: 'customers'; first: CustomerPage; selected?: CustomerDetail; kind?: CustomerKind }
   | { id: 'catalog'; first: Products }
+  | { id: 'projects'; Panel: typeof import('./ProjectPanel').ProjectPanel; first: ProjectIndex }
   | { id: 'documents'; first: DocumentPage }
   | { id: 'templates'; first: CompanyMatches }
   | { id: 'costs'; Panel: typeof import('./CalculationPanel').CalculationPanel; initial: CostWorkspace }
@@ -179,6 +181,11 @@ export function TenantPage() {
           ? 'Diese Freigabe ist nicht verfügbar. Bitte laden Sie die Liste erneut.'
           : reason === 409 ? 'Der Stand hat sich geändert. Prüfen Sie die Freigabe erneut.'
           : 'Die Antwort fehlt. Prüfen Sie vor einer erneuten Abgabe den aktuellen Stand.');
+        return;
+      } else if (place.id === 'projects' && reason !== 403 && reason !== 404) {
+        setError(reason === 400 ? (invalid ?? 'Bitte prüfen Sie Zeitraum, Beträge und Pflichtfelder.') : reason === 409
+          ? 'Der Stand hat sich geändert oder eine Voraussetzung fehlt. Aktualisieren Sie die Akte und prüfen Sie die Angaben.'
+          : 'Der Vorgang konnte nicht abgeschlossen werden. Bitte aktualisieren Sie die Ansicht.');
         return;
       } else if (place.id === 'quotes' && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte die Angaben prüfen.') : reason === 409
@@ -415,6 +422,13 @@ export function TenantPage() {
           setPlace({ id, Panel: CalculationPanel, initial });
         }, 'Kalkulation geladen.');
         break;
+      case 'projects':
+        void perform(async () => {
+          const [{ ProjectPanel }, first] = await Promise.all([import('./ProjectPanel'),
+            scoped<ProjectIndex>('/projects/overview' + (rights?.projects ? '' : '?orders=true'))]);
+          setPlace({ id, Panel: ProjectPanel, first });
+        }, 'Verzeichnis geladen.');
+        break;
       case 'quotes':
         void perform(async () => {
           const [{ QuotePanel }, first] = await Promise.all([import('./QuotePanel'), companyList()]);
@@ -500,6 +514,8 @@ export function TenantPage() {
             view={place.view} canManage={tenant.canManage} canEditGroups={tenant.canEditGroups} openSettings={openSettings}
             api={(path, method, data) => scoped('/organization' + path, method, data)} run={perform}
             busy={busy} request={structure} clearMessage={clear} />)}
+      {place.id === 'projects' && <place.Panel {...controls} first={place.first} actor={account.userId}
+        documents={!!rights?.documents} calculations={!!rights?.costSources} />}
       {place.id === 'quotes' && <place.Panel {...controls} first={place.first} selected={place.selected} />}
       {place.id === 'costs' && <place.Panel {...controls} initial={place.initial} />}
       {id === 'transfer' && tenant.canManage && <TransferPanel run={perform} busy={busy} clear={clear}

@@ -82,6 +82,12 @@ public sealed partial class QuoteService(SalesDbContext db, ITenantGate gate, Qu
         return records.Where(q => !records.Any(v => v.Id == q.Id && v.Revision > q.Revision));
     }
 
+    public async Task<QuoteAvailability> Availability(Guid tenantId, Guid companyId, CancellationToken ct)
+    {
+        var availability = await composer.Availability(tenantId, companyId, ct);
+        return await Scope(tenantId, companyId, "sales.quote.read", _ => Task.FromResult(availability), ct);
+    }
+
     public async Task<QuoteOverview> Overview(Guid tenantId, Guid companyId, DateOnly through, CancellationToken ct)
     {
         if (through.Year is < 1900 or > 9998) throw Invalid();

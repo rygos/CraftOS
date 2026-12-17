@@ -25,11 +25,18 @@ public sealed class QuoteComposer(IForms forms, IFormSources companies, ICustome
         if (customer.Archived || customer.Revision != quoteCustomer.Revision) throw Conflict();
     }
 
-    public async Task CheckCompany(Guid tenant, Guid companyId, CancellationToken ct, bool allowSuspended = false)
+    public async Task<QuoteAvailability> Availability(Guid tenant, Guid companyId, CancellationToken ct)
     {
         if (companyId == Guid.Empty) throw Invalid();
         var company = await companies.Company(tenant, companyId, null, ct);
-        if (company.Id != companyId || !allowSuspended && !company.Enabled) throw Forbidden();
+        if (company.Id != companyId) throw Forbidden();
+        return new(company.Enabled);
+    }
+
+    public async Task CheckCompany(Guid tenant, Guid companyId, CancellationToken ct, bool allowSuspended = false)
+    {
+        var availability = await Availability(tenant, companyId, ct);
+        if (!allowSuspended && !availability.Enabled) throw Forbidden();
     }
 
     private async Task<QuoteCustomer> Customer(Guid tenant, NewQuote input, CancellationToken ct)

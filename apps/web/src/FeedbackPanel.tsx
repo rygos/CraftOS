@@ -1,5 +1,6 @@
 import { ClipboardList, MessageCircle, Star } from 'lucide-react';
 import { lazy, Suspense, useRef, useState, type FormEvent } from 'react';
+import { saveFile } from './files';
 import { Panel } from './design';
 import { field, pathFor, portalCustomer, when, type Feedback, type InternalRating, type Page, type PortalRating,
   type Rating, type Results, type SalesProps } from './sales';
@@ -23,7 +24,7 @@ function RatingForm({ save, busy }: { readonly save: (rating: Rating, form: HTML
   </form>;
 }
 
-type MyCase = { id: string; label: string; sharedAt: string; rated: boolean };
+type MyCase = { id: string; label: string; sharedAt: string; rated: boolean; confirmation?: boolean };
 const PortalQuotes = lazy(() => import('./PortalQuotes').then(module => ({ default: module.PortalQuotes })));
 
 export function PortalPanel(controls: CrmControls & { file: (path: string) => Promise<Blob> }) {
@@ -41,7 +42,7 @@ export function PortalPanel(controls: CrmControls & { file: (path: string) => Pr
   </div>;
 }
 
-function PortalCases({ api, busy, run }: CrmControls) {
+function PortalCases({ api, busy, run, file }: CrmControls & { file: (path: string) => Promise<Blob> }) {
   const [cases, setCases] = useState<Page<MyCase>>();
   const [tenant, setTenant] = useState('');
   const [selection, setSelection] = useState<MyCase>();
@@ -84,6 +85,15 @@ function PortalCases({ api, busy, run }: CrmControls) {
     {cases && (!cases.items.length ? <p>Keine Vorgänge für dieses Konto freigegeben.</p> :
       <ul>{cases.items.map(c => <li className="tenant-row" key={c.id}>
         <div className="org-unit"><strong>{c.label}</strong><small>Freigegeben am {when(c.sharedAt)}</small></div>
+        {c.confirmation && <button className="craft-action" disabled={busy} onClick={() => void run(async () => {
+          try {
+            saveFile(await file('/portal/' + tenant + '/cases/' + c.id + '/confirmation/pdf'),
+              'Auftragsbestaetigung-' + c.id + '.pdf');
+          } catch (reason) {
+            if (reason === 403 || reason === 404) setCases(undefined);
+            throw reason;
+          }
+        }, 'Bestätigung heruntergeladen.')}>Auftragsbestätigung als PDF</button>}
         {c.rated ? <span>Bewertung abgegeben</span> : <button className="craft-action" disabled={busy}
           aria-label={'Bewerten: ' + c.label} onClick={() => setSelection(c)}>Bewerten</button>}
       </li>)}</ul>)}

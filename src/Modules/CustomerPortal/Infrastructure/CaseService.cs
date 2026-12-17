@@ -7,8 +7,8 @@ using Npgsql;
 
 namespace CraftOS.CustomerPortal;
 
-public sealed class CaseService(CustomerPortalDbContext db, IPortalPrincipal principal,
-    ICustomerLink customers, IOrderRegister orders) : ICustomerCases
+public sealed partial class CaseService(CustomerPortalDbContext db, IPortalPrincipal principal,
+    ICustomerLink customers, IOrderRegister orders, IOrderDocuments documents, IConfirmationPrinter printer) : ICustomerCases
 {
     public Task<CaseLink> Share(Guid tenantId, Guid customerId, Guid orderId, ShareCase input, CancellationToken ct) =>
         Manage(tenantId, customerId, orderId, true, async (scope, order, grants) =>
@@ -29,7 +29,9 @@ public sealed class CaseService(CustomerPortalDbContext db, IPortalPrincipal pri
 
     public Task<CaseLink[]> Releases(Guid tenantId, Guid customerId, Guid orderId, CancellationToken ct) =>
         Manage(tenantId, customerId, orderId, false, async (_, _, grants) =>
-            (await grants.OrderBy(g => g.Id).ToArrayAsync(ct)).Select(View).ToArray(), ct);
+            await grants.OrderBy(g => g.Id).Select(g => new CaseLink(g.Id, g.UserId, g.Label, g.OccurredAt,
+                db.Set<DeliveredConfirmation>().Where(m => m.TenantId == tenantId && m.GrantId == g.Id)
+                    .Select(m => (DateTime?)m.SentAt).FirstOrDefault())).ToArrayAsync(ct), ct);
 
     public Task Revoke(Guid tenantId, Guid customerId, Guid orderId, Guid grantId, CancellationToken ct) =>
         Manage(tenantId, customerId, orderId, false, async (scope, _, grants) =>
@@ -46,7 +48,8 @@ public sealed class CaseService(CustomerPortalDbContext db, IPortalPrincipal pri
             if (after is Guid cursor) grants = grants.Where(g => g.Id.CompareTo(cursor) > 0);
             var rows = await grants.OrderBy(g => g.Id).Take(26)
                 .Select(g => new MyCase(g.Id, g.Label, g.OccurredAt,
-                    db.Set<CaseRating>().Any(r => r.TenantId == tenantId && r.GrantId == g.Id))).ToArrayAsync(ct);
+                    db.Set<CaseRating>().Any(r => r.TenantId == tenantId && r.GrantId == g.Id),
+                    db.Set<DeliveredConfirmation>().Any(m => m.TenantId == tenantId && m.GrantId == g.Id))).ToArrayAsync(ct);
             return new(rows.Take(25).ToArray(), rows.Length > 25 ? rows[24].Id : null);
         }, ct);
 

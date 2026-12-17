@@ -11,7 +11,20 @@ public static class DocumentEndpoints
     public static void MapDocuments(this IEndpointRouteBuilder endpoints)
     {
         var tenant = endpoints.MapGroup("/api/v1/tenants/{tenantId:guid}").WithMetadata(new AccountAccess());
+        tenant.MapGet("/projects/overview", (Guid tenantId, bool? orders, Guid? companyId, string? term,
+            Guid? after, IProjectWork service, CancellationToken ct) =>
+                service.Browse(tenantId, orders ?? false, companyId, term, after, ct)).WithTags("Projects");
         var projects = tenant.MapGroup("/projects/customers/{customerId:guid}/projects").WithTags("Projects");
+        var file = projects.MapGroup("/{projectId:guid}/file");
+        file.MapGet("", (Guid tenantId, Guid customerId, Guid projectId, Guid? siteId,
+            IProjectWork service, CancellationToken ct) => service.ReadFile(tenantId, customerId, projectId, siteId, ct));
+        file.MapPost("", (Guid tenantId, Guid customerId, Guid projectId, ProjectChange input,
+            IProjectWork service, CancellationToken ct) => service.Apply(tenantId, customerId, projectId, input, ct))
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(65536));
+        file.MapGet("/people", (Guid tenantId, Guid customerId, Guid projectId,
+            IProjectWork service, CancellationToken ct) => service.People(tenantId, customerId, projectId, ct));
+        file.MapGet("/orders", (Guid tenantId, Guid customerId, Guid projectId, Guid? after,
+            IProjectWork service, CancellationToken ct) => service.Options(tenantId, customerId, projectId, after, ct));
         projects.MapGet("", (Guid tenantId, Guid customerId, Guid? after, IProjectDirectory service, CancellationToken ct) =>
             service.List(tenantId, customerId, after, ct));
         projects.MapPost("", (Guid tenantId, Guid customerId, NewProject input, IProjectDirectory service, CancellationToken ct) =>

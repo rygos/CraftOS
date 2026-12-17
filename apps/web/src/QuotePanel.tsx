@@ -6,7 +6,7 @@ import type { CustomerPage } from './customers';
 import { CompanyPicker } from './CompanyPicker';
 import { ArrowLeftRight, Building2, FileText, Plus } from 'lucide-react';
 import { EmptyState, Panel, Tag } from './design';
-import { quoteState } from './dashboard';
+import { quoteActivationHint, quoteAvailability, quoteState } from './dashboard';
 import { RecordTable } from './RecordTable';
 import type { Approval } from './approvals';
 import { QuoteApproval } from './QuoteApproval';
@@ -23,17 +23,28 @@ type EditorSetup = { resources: Resources; customers: CustomerPage };
 export function QuotePanel({ first, selected, ...controls }: CatalogControls & { first: CompanyMatches; selected?: QuoteSelection }) {
   const { busy, run, api, clear } = controls;
   const [view, setView] = useState<View | undefined>(selected);
+  const [inactive, setInactive] = useState<TemplateCompany>();
   const [setup, edit] = useState<EditorSetup>();
   const [review, setReview] = useState<{ row: QuoteRow; status: Approval }>();
   const [detail, setDetail] = useState<Quote | undefined>(selected?.detail);
   function load(company: TemplateCompany, more = false) {
     void run(async () => {
+      if (!view && !(await api<{ enabled: boolean }>(quoteAvailability(company.id))).enabled) {
+        setInactive(company);
+        return;
+      }
       const cursor = more ? view?.rows.next : null;
       const rows = await api<QuoteList>(quotePath + '?companyId=' + company.id + (cursor ? '&after=' + cursor : ''));
       setView({ company, rows: more && view ? { ...rows, ...extended(view.rows, rows) } : rows });
       edit(undefined); setDetail(undefined); setReview(undefined);
-    }, 'Angebote geladen.');
+    }, view ? 'Angebote geladen.' : 'Gesellschaft geprüft.');
   }
+  if (inactive) return <Panel titleId="quotes-inactive" title="Angebote sind deaktiviert" caption={inactive.name}
+    icon={FileText} focusOnOpen>
+    <p>{quoteActivationHint}</p>
+    <button className="craft-action" disabled={busy} onClick={() => { clear(); setInactive(undefined); }}>
+      Gesellschaft wechseln</button>
+  </Panel>;
   if (!view) return <CompanyPicker first={first} api={api} run={run} busy={busy} titleId="quote-company" choose={load} />;
   const { company, rows } = view;
   const through = today();

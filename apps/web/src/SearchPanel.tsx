@@ -61,7 +61,7 @@ export function SearchPanel(props: CatalogControls & { members: string[] }) {
     <div><button className="craft-link" disabled={busy} onClick={() => search(offset)}>Zurück zur Suche</button></div>
     {target.kind === 'customer'
       ? <CustomersPanel first={target.first} selected={target.detail} busy={busy} run={run}
-        preview={api} clear={clear} api={(path, method, data) => api('/crm' + path, method, data)} />
+        preview={api} file={props.file} clear={clear} api={(path, method, data) => api('/crm' + path, method, data)} />
       : <DocumentPanel {...props} first={target.first} selected={target.detail} />}
   </div>;
 

@@ -16,6 +16,9 @@ Alle Pfade beziehen sich auf `/api/v1/tenants`. Die [Zugangsregeln](TENANCY-V1.m
 | `templates` | Dokumentvorlagen |
 | `costs` | Kostenvoranschläge oder interne Kalkulation zusammen mit Einkaufspreisen |
 | `quotes` | Angebote, Kunden, Adressen und Vorlagen |
+| `projects` | Kunden und [Projektverzeichnis](PROJECTS-V1.md) |
+| `orders` | Kunden und [Aufträge](ORDERS-V1.md) |
+| `costSources` | Interne Kalkulation und Einkaufspreise, etwa für die Übernahme eines Sollwerts |
 
 ## Lesemodelle
 
@@ -25,6 +28,7 @@ Alle folgenden Pfade beginnen mit `/{id}`. Die Übersicht liest nur die freigege
 | --- | --- |
 | `/crm/customers/summary` | Array aus `kind` und `count`. Nur aktive Kunden des Mandanten, gruppiert nach Kundenart. Leere Gruppen fehlen. |
 | `/crm/leads/upcoming?through=YYYY-MM-DD` | `total` und bis zu fünf eigene Wiedervorlagen aktiver Kunden bis einschließlich `through`, aufsteigend nach Termin und ID. Die Zeilen enthalten `id`, `customerId`, `customer`, `title` und `due`. Die Übersicht übergibt den lokalen Kalendertag plus sechs Tage. |
+| `/sales/quotes/availability?companyId={uuid}` | Liefert nach Gesellschafts- und Leserechtsprüfung ausschließlich `enabled` für die Angebotsfunktion M36. Bei deaktivierter Funktion wird keine Angebotsstatistik angefordert. Die übrigen freigegebenen Bereiche bleiben nutzbar. |
 | `/sales/quotes/overview?companyId={uuid}&through=YYYY-MM-DD` | Nach Prüfung der Gesellschaft und aller Rechte der [Angebotsliste](QUOTES-V1.md) liefert eine Transaktion mit wiederholbarem Lesen die Zähler, den zeitlichen Verlauf und die fünf zuletzt bearbeiteten Angebote. |
 
 Für Angebote ist `through` der Stichtag mit Jahr 1900 bis 9998. Je Angebots-ID wird nur die höchste Fassung der gewählten Gesellschaft einbezogen. `total` zählt alle diese Fassungen. `active` zählt offene Entwürfe und freigegebene Fassungen, deren Datumsintervall den Stichtag einschließt. Angenommene und zurückgezogene Fassungen sowie interne Folgeentwürfe mit `acceptedRevision` zählen nur in `total` und in der zeitlichen Verteilung. Der heutige Entscheidungsstand gilt auch bei abweichendem Stichtag. `expiring` zählt daraus die Intervalle, die spätestens sechs Tage nach dem Stichtag enden. `days` enthält `date` und `count` je belegtem Angebotsdatum vom ersten Tag des elften Vormonats bis einschließlich Stichtag. `recent` entspricht den Zeilen der Angebotsliste, absteigend nach Speicherzeit und ID. Weder Positionsinhalte noch Preise oder PDFs werden für die Übersicht geladen.
