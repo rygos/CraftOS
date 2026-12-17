@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react';
-import { Panel } from './design';
+import { Network, ShieldCheck } from 'lucide-react';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { Launcher, Panel, useLauncherFocus } from './design';
 import type { ProtectedApi } from './SignInPanel';
 
 type Controls = {
@@ -74,12 +75,57 @@ export const actions = [
   { id: 'assets.components.read', title: 'Anlagen und Komponenten lesen' },
   { id: 'assets.components.edit', title: 'Anlagen und Ersatzteile zuordnen' }
 ];
+
+const departments: Record<string, string> = {
+  tenant: 'Organisation', groups: 'Organisation', crm: 'Kunden und Vertrieb', projects: 'Aufträge und Projekte',
+  communication: 'Nachrichten', portal: 'Kundenportal', catalog: 'Artikel und Preise', documents: 'Dokumente',
+  sales: 'Kalkulation und Angebote', assets: 'Anlagen'
+};
+type Permission = (typeof actions)[number];
+const groups = new Map<string, Permission[]>();
+for (const action of actions) {
+  const name = departments[action.id.split('.')[0]] ?? 'Weitere Rechte';
+  const entries = groups.get(name) ?? [];
+  entries.push(action);
+  groups.set(name, entries);
+}
+
+function PermissionFields({ children }: { children: (action: Permission) => ReactNode }) {
+  const [filter, setFilter] = useState('');
+  const query = filter.trim().toLocaleLowerCase('de');
+  const matches = new Set<string>();
+  for (const [name, entries] of groups) {
+    for (const entry of entries) {
+      if ((name + ' ' + entry.title).toLocaleLowerCase('de').includes(query)) matches.add(entry.id);
+    }
+  }
+
+  return <>
+    <div className="rights-filter">
+      <label>Rechte filtern<input type="search" value={filter}
+        onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
+        onChange={event => setFilter(event.target.value)} /></label>
+      <span aria-live="polite">{matches.size} von {actions.length} Rechten</span>
+      {filter && <button className="craft-link" type="button" onClick={() => setFilter('')}>Filter löschen</button>}
+    </div>
+    {/* Keep filtered controls mounted and enabled so FormData includes every selection. */}
+    {[...groups].map(([name, entries]) =>
+      <fieldset key={name} className="rights-group" hidden={!entries.some(entry => matches.has(entry.id))}>
+        <legend>{name}</legend>
+        <div className="rights-fields">
+          {entries.map(entry => <div key={entry.id} hidden={!matches.has(entry.id)}>{children(entry)}</div>)}
+        </div>
+      </fieldset>)}
+  </>;
+}
+
 function describe(values: string[]) {
   return actions.filter(a => values.includes(a.id)).map(a => a.title).join(', ') || 'Keine zusätzlichen Rechte';
 }
 
 export function Permissions({ api, busy, run, tenantId }: Controls & { readonly tenantId: string }) {
   const [view, setView] = useState<Matrix>();
+  const trigger = useLauncherFocus(!!view);
   const [edit, setEdit] = useState<Role | 'new'>();
   const [user, setUser] = useState('');
   const base = '/tenants/' + tenantId + '/permissions';
@@ -113,29 +159,26 @@ export function Permissions({ api, busy, run, tenantId }: Controls & { readonly 
     });
   }
 
-  if (!view) return <div><button className="craft-action" disabled={busy}
-    onClick={() => request()}>Rollen und Rechte</button></div>;
+  if (!view) return <Launcher trigger={trigger} icon={ShieldCheck} title="Rollen und Rechte" disabled={busy}
+    description="Rollen anlegen und persönliche Rechte der Mitglieder festlegen." onClick={() => request()} />;
 
-  return <section className="permission-editor" aria-labelledby="permissions">
-    <div className="tenant-row">
-      <h3 id="permissions">Rollen und Rechte</h3>
-      <button className="craft-link" disabled={busy} onClick={() => setView(undefined)}>Ansicht schließen</button>
-    </div>
+  return <Panel focusOnOpen icon={ShieldCheck} titleId="permissions" title="Rollen und Rechte"
+    actions={<button type="button" className="craft-link" disabled={busy} onClick={() => setView(undefined)}>Ansicht schließen</button>}>
     <p>Stand {view.revision} · Die Rechte gelten nur für diesen Mandanten. Eine persönliche Sperre hat Vorrang.</p>
     <ul>{view.roles.map(role => <li className="tenant-row" key={role.id}>
       <div className="org-unit"><strong>{role.name}</strong><small>{describe(role.permissions)}</small></div>
-      <button className="craft-link" disabled={busy} aria-label={role.name + ' bearbeiten'}
+      <button type="button" className="craft-link" disabled={busy} aria-label={role.name + ' bearbeiten'}
         onClick={() => setEdit(role)}>Bearbeiten</button>
     </li>)}</ul>
-    {!edit ? <div><button className="craft-action" disabled={busy} onClick={() => setEdit('new')}>Neue Rolle</button></div> :
+    {!edit ? <div><button type="button" className="craft-action" disabled={busy} onClick={() => setEdit('new')}>Neue Rolle</button></div> :
       <form className="permission-form" onSubmit={saveRole} key={selected?.id ?? 'new'}>
         <label>Rollenname<input name="name" disabled={busy} maxLength={80} required defaultValue={selected?.name} /></label>
-        {actions.map(a => <label className="permission-check" key={a.id}>
+        <PermissionFields>{a => <label className="permission-check">
           <input type="checkbox" name="permissions" value={a.id} disabled={busy}
             defaultChecked={selected?.permissions.includes(a.id)} />{a.title}
-        </label>)}
+        </label>}</PermissionFields>
         <div className="org-actions">
-          <button className="craft-action primary" disabled={busy}>Rolle speichern</button>
+          <button type="submit" className="craft-action primary" disabled={busy}>Rolle speichern</button>
           <button type="button" className="craft-link" disabled={busy} onClick={() => setEdit(undefined)}>Abbrechen</button>
         </div>
       </form>}
@@ -150,23 +193,24 @@ export function Permissions({ api, busy, run, tenantId }: Controls & { readonly 
           <input type="checkbox" name="role" value={role.id} disabled={busy}
             defaultChecked={subject.roleIds.includes(role.id)} />{role.name}
         </label>)}
-        {actions.map(a => <label key={a.id}>{a.title}
+        <PermissionFields>{a => <label>{a.title}
           <select name={a.id} disabled={busy} defaultValue={subject.deny.includes(a.id) ? 'deny' :
             subject.allow.includes(a.id) ? 'allow' : 'inherit'}>
             <option value="inherit">Aus Rollen übernehmen</option>
             <option value="allow">Persönlich erlauben</option>
             <option value="deny">Sperren</option>
           </select>
-        </label>)}
+        </label>}</PermissionFields>
         <p>Aktuell wirksam · {describe(subject.effective)}</p>
-        <div><button className="craft-action primary" disabled={busy}>Rechte speichern</button></div>
+        <div><button type="submit" className="craft-action primary" disabled={busy}>Rechte speichern</button></div>
       </form>
     </>)}
-  </section>;
+  </Panel>;
 }
 
 export function NetworkRules({ api, busy, run }: Controls) {
   const [rules, setRules] = useState<Network>();
+  const trigger = useLauncherFocus(!!rules);
   function load() {
     void run(async () => setRules(await api<Network>('/network-policy')), 'Netzregeln geladen.');
   }
@@ -178,15 +222,16 @@ export function NetworkRules({ api, busy, run }: Controls) {
       revision: rules?.revision, allow: ranges('allow'), deny: ranges('deny')
     })), 'Netzregeln gespeichert.', 'Netze prüfen. Ihr aktueller Zugang muss erlaubt bleiben.');
   }
-  if (!rules) return <div><button className="craft-action" disabled={busy} onClick={load}>Netzregeln</button></div>;
-  return <Panel titleId="network-policy" title="Netzregeln">
+  if (!rules) return <Launcher trigger={trigger} icon={Network} title="Netzregeln" disabled={busy} onClick={load}
+    description="Zugriff für ganze Netzbereiche erlauben oder sperren. Gilt für alle Mandanten." />;
+  return <Panel focusOnOpen icon={Network} titleId="network-policy" title="Netzregeln">
     <p>Die Regeln gelten für alle Konten und Mandanten. Sperren haben Vorrang. Bleibt die Freigabe leer,
       sind alle übrigen Netze zugelassen.</p>
     <p>Direkt verbundene Netze im CIDR-Format mit Komma trennen, z. B. 127.0.0.0/8, ::1/128.</p>
     <form onSubmit={save} key={rules.revision}>
       <label>Erlaubte Netze<input name="allow" disabled={busy} defaultValue={rules.allow.join(', ')} /></label>
       <label>Gesperrte Netze<input name="deny" disabled={busy} defaultValue={rules.deny.join(', ')} /></label>
-      <button className="craft-action primary" disabled={busy}>Netzregeln speichern</button>
+      <button type="submit" className="craft-action primary" disabled={busy}>Netzregeln speichern</button>
       <button className="craft-link" type="button" disabled={busy} onClick={() => setRules(undefined)}>Schließen</button>
     </form>
   </Panel>;

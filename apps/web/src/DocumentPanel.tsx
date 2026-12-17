@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Panel } from './design';
+import { BellRing, FileText, FolderOpen, Search, Upload } from 'lucide-react';
+import { EmptyState, Panel, Tag } from './design';
+import { RecordTable } from './RecordTable';
 import { extended, values, type CatalogControls, type Page } from './catalog';
 import { date, path, states, type DocumentEntry, type DocumentPage, type Folder, type Reminder } from './documents';
 import { DocumentFolders } from './DocumentFolders';
 import { DocumentUpload, DocumentView } from './DocumentView';
-import './customers.css';
 
 export function DocumentPanel(props: CatalogControls & { first: DocumentPage; selected?: DocumentEntry; members: string[] }) {
   const { api, busy, run, clear, members } = props;
@@ -70,8 +71,8 @@ export function DocumentPanel(props: CatalogControls & { first: DocumentPage; se
         onClick={() => list(folder, filter)}>Zur Mappe</button></div>}
       <DocumentView {...props} key={row.id + row.file.id + row.file.state + row.revision} members={members} row={row} open={target => list(target)} saved={show} />
     </>}
-    {mode === 'inbox' && messages && <Panel titleId="document-inbox" title="Meine Wiedervorlagen">
-      {!messages.items.length && <p>Keine fälligen Vorgänge.</p>}
+    {mode === 'inbox' && messages && <Panel icon={BellRing} titleId="document-inbox" title="Meine Wiedervorlagen">
+      {!messages.items.length && <EmptyState icon={BellRing}>Keine fälligen Vorgänge.</EmptyState>}
       <ul>{messages.items.map((notification, index) => <li className="tenant-row" key={notification.id}>
         <strong>Fällig seit {date(notification.dueOn)}</strong>
         <button className="craft-link" disabled={busy}
@@ -79,24 +80,31 @@ export function DocumentPanel(props: CatalogControls & { first: DocumentPage; se
       </li>)}</ul>
       {messages.next && <button className="craft-action" disabled={busy} onClick={() => inbox(true)}>Weitere Wiedervorlagen</button>}
     </Panel>}
-    {mode === 'list' && <Panel titleId="document-list" title={intake ? 'Gesperrte Uploads' : folder?.name ?? 'Alle Dokumente'}>
+    {mode === 'list' && <Panel titleId="document-list" title={intake ? 'Gesperrte Uploads' : folder?.name ?? 'Alle Dokumente'}
+      icon={FolderOpen} actions={!intake && page.edit && folder && <button type="button" className="craft-action primary"
+        disabled={busy} onClick={() => { clear(); setMode('upload'); }}>
+        <Upload size={17} aria-hidden="true" />Dokument ablegen
+      </button>}>
       {intake ? <p>Nur Ihre eigenen gesperrten Uploads. Öffnen Sie einen Eintrag, um den Prüfstatus zu sehen.</p> : <>
-        {page.edit && (folder ? <div className="org-actions">
-          <button className="craft-action primary" disabled={busy} onClick={() => { clear(); setMode('upload'); }}>Dokument ablegen</button>
-        </div> : <p>Wählen Sie zuerst eine Kundenmappe aus, um eine Datei abzulegen.</p>)}
+        {page.edit && !folder && <p className="crm-muted">Wählen Sie zuerst eine Kundenmappe aus, um eine Datei abzulegen.</p>}
         <form className="crm-lookup" key={folder?.name ?? 'all'} onSubmit={event => list(folder, values(event)('subject').trim())}>
           <label>Genauer Dokumenttitel<input maxLength={160} name="subject" defaultValue={filter} /></label>
-          <button className="craft-action" disabled={busy}>Titel suchen</button>
+          <button className="craft-action" disabled={busy}><Search size={16} aria-hidden="true" />Titel suchen</button>
         </form>
       </>}
-      {page.items.length ? <ul>{page.items.map(entry => <li key={entry.id} className="tenant-row">
-        <div className="org-unit">
-          <button className="craft-link" disabled={busy} onClick={() => select(entry.id, intake)}>{entry.title}</button>
-          <small>{entry.labels.customer} · {entry.file.fileName}</small>
-        </div>
-        <span className="crm-muted">{intake ? states[entry.file.state]
-          : entry.completed ? 'Erledigt' : entry.dueOn ? 'Fällig am ' + date(entry.dueOn) : 'Ohne Klasse'}</span>
-      </li>)}</ul> : <p>Keine passenden Dokumente vorhanden.</p>}
+      {page.items.length ? <RecordTable entries={page.items} rowKey={entry => entry.id} caption="Dokumente in dieser Auswahl"
+        columns={[
+          { label: 'Dokument', size: 'wide', render: entry => <button type="button" className="record-link" disabled={busy}
+            onClick={() => select(entry.id, intake)}><FileText size={17} aria-hidden="true" />{entry.title}</button> },
+          { label: 'Kunde', render: entry => entry.labels.customer },
+          { label: 'Datei', render: entry => <div className="org-unit">
+            {entry.file.fileName}<small>Version {entry.file.version}</small>
+          </div> },
+          { label: intake ? 'Prüfstatus' : 'Wiedervorlage', render: entry => intake
+            ? <Tag tone={entry.file.state === 'rejected' ? 'danger' : 'warning'}>{states[entry.file.state]}</Tag>
+            : entry.completed ? <Tag tone="success">Erledigt</Tag>
+              : entry.dueOn ? <Tag tone="warning">Fällig am {date(entry.dueOn)}</Tag> : 'Ohne Klasse' },
+        ]} /> : <EmptyState icon={FolderOpen}>Keine passenden Dokumente vorhanden.</EmptyState>}
       {page.next && <button className="craft-action" disabled={busy}
         onClick={() => list(folder, filter, intake, true)}>Weitere Dokumente</button>}
     </Panel>}

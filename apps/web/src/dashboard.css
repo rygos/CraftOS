@@ -195,21 +195,6 @@
 .latest-quotes tbody th button:hover { color: var(--craft-brand); text-decoration: underline; text-underline-offset: .2em; }
 .latest-quotes tbody td { color: var(--craft-muted); }
 .latest-quotes tbody td:last-child, .latest-quotes thead th:last-child { text-align: right; }
-.deadline {
-  display: inline-flex;
-  align-items: center;
-  gap: .375rem;
-  padding: .1875rem .5rem;
-  border-radius: .375rem;
-  font-size: .8125rem;
-  line-height: 1.4;
-  font-weight: 610;
-  color: var(--craft-neutral-ink);
-  background: var(--craft-neutral-bg);
-}
-.deadline::before { content: ''; width: .375rem; height: .375rem; background: currentColor; border-radius: 50%; flex: none; }
-.deadline.success { color: var(--craft-success-ink); background: var(--craft-success-bg); }
-.deadline.warning { color: var(--craft-warning-ink); background: var(--craft-warning-bg); }
 .mix-contents { display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: center; gap: 1rem; }
 .mix-donut { display: grid; width: clamp(8.5rem, 42cqi, 12.5rem); max-width: 100%; }
 .mix-donut > * { grid-area: 1 / 1; align-self: center; justify-self: center; }
@@ -374,7 +359,7 @@
   .mix-contents button .key-dot, .mix-contents button svg { display: none; }
 }
 @media (forced-colors: active) {
-  .plot-value, .plot-previous, .key-dot, .deadline, .period-picker [aria-pressed=true] { border: 1px solid CanvasText; }
+  .plot-value, .plot-previous, .key-dot, .period-picker [aria-pressed=true] { border: 1px solid CanvasText; }
   .plot-bars .plot-value { background: Highlight; forced-color-adjust: none; }
   .plot-previous { border-style: dashed; }
   .mix-donut circle { stroke: CanvasText; }

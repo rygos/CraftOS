@@ -1,5 +1,7 @@
+import { Boxes, Calculator, History as HistoryIcon, ListTree } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Panel } from './design';
+import { RecordTable } from './RecordTable';
+import { EmptyState, Panel } from './design';
 import { extended, values, type CatalogControls } from './catalog';
 import { decimal, display } from './prices';
 import { AssemblyEditor } from './AssemblyEditor';
@@ -7,7 +9,7 @@ import { assemblyPath, kinds, materialName, partName, title, type Assembly, type
   type AssemblyPage, type Details, type History, type Totals } from './assemblies';
 
 function Calculation({ result }: { result: Totals }) {
-  return <Panel titleId="assembly-totals" title={'Bedarf für ' + display(result.quantity) + ' ' + result.root.unit}>
+  return <Panel icon={Calculator} titleId="assembly-totals" title={'Bedarf für ' + display(result.quantity) + ' ' + result.root.unit}>
     <p>{title(result.root)}</p>
     {result.materials.length > 0 && <>
       <h3>Material in Basiseinheiten</h3>
@@ -88,38 +90,40 @@ export function AssemblyPanel(props: CatalogControls & { first: AssemblyPage; le
           : (item.kind === 'service' ? page.editLabor : page.edit) &&
             <button className="craft-action" disabled={busy} onClick={() => edit(item.kind)}>Neue Fassung</button>}
       </div>
-      <Panel titleId="assembly-detail" title={title(item)}>
-        <p>{kinds[item.kind]} · je {item.unit} · {new Date(view.occurredAt).toLocaleString('de-DE')}</p>
-        <p>Änderungsgrund · {view.reason}</p>
-        {view.appliesTo && <p>Bezugsvariante · {materialName(view.appliesTo)}</p>}
-        {view.minutesPerUnit !== null && <>
-          <strong>Durchschnitt · {display(view.minutesPerUnit)} Minuten je {item.unit}</strong>
-          <ol>{view.samples.map((s, i) => <li key={i}>
-            {display(s.quantity)} {item.unit} · {display(s.minutes)} Personenminuten
-          </li>)}</ol>
-        </>}
-        {view.parts.length > 0 && <ol>{view.parts.map((p, i) => <li key={i} className="crm-result assembly-row">
-          {p.child ? <button className="craft-link" disabled={busy} onClick={() => show(p.child!, true)}>
-            {partName(p)}
-          </button> : <span>{partName(p)}</span>}
-          <span>{display(p.quantity)} {p.pack ?? p.child?.unit}</span>
-        </li>)}</ol>}
-        <form className="crm-lookup" key={item.editionId} onSubmit={calculate}>
-          <label>Bedarfsmenge in {item.unit}<input name="quantity" inputMode="decimal" defaultValue="1"
-            maxLength={20} required onChange={() => setResult(undefined)} /></label>
-          <button className="craft-action primary" disabled={busy}>Mengen berechnen</button>
-        </form>
-      </Panel>
-      {result && <Calculation result={result} />}
+      <div className="work-pair">
+        <Panel icon={Boxes} titleId="assembly-detail" title={title(item)}>
+          <p>{kinds[item.kind]} · je {item.unit} · {new Date(view.occurredAt).toLocaleString('de-DE')}</p>
+          <p>Änderungsgrund · {view.reason}</p>
+          {view.appliesTo && <p>Bezugsvariante · {materialName(view.appliesTo)}</p>}
+          {view.minutesPerUnit !== null && <>
+            <strong>Durchschnitt · {display(view.minutesPerUnit)} Minuten je {item.unit}</strong>
+            <ol>{view.samples.map((s, i) => <li key={i}>
+              {display(s.quantity)} {item.unit} · {display(s.minutes)} Personenminuten
+            </li>)}</ol>
+          </>}
+          {view.parts.length > 0 && <ol>{view.parts.map((p, i) => <li key={i} className="assembly-row">
+            {p.child ? <button className="craft-link" disabled={busy} onClick={() => show(p.child!, true)}>
+              {partName(p)}
+            </button> : <span>{partName(p)}</span>}
+            <span>{display(p.quantity)} {p.pack ?? p.child?.unit}</span>
+          </li>)}</ol>}
+          <form className="crm-lookup" key={item.editionId} onSubmit={calculate}>
+            <label>Bedarfsmenge in {item.unit}<input name="quantity" inputMode="decimal" defaultValue="1"
+              maxLength={20} required onChange={() => setResult(undefined)} /></label>
+            <button className="craft-action primary" disabled={busy}>Mengen berechnen</button>
+          </form>
+        </Panel>
+        {result && <Calculation result={result} />}
+      </div>
       {!history ? <button className="craft-action" disabled={busy} onClick={() => versions(item)}>Alle Fassungen</button> :
-        <Panel titleId="assembly-history" title="Fassungen">
+        <Panel icon={HistoryIcon} titleId="assembly-history" title="Fassungen">
           <ul>{history.items.map((row, i) => <li key={row.editionId}>
             <button className="craft-link" disabled={busy} onClick={() => show(row, true)}>{title(row)}{i === 0 ? ' · aktuell' : ''}</button>
           </li>)}</ul>
           {history.beforeRevision && <button className="craft-action" disabled={busy}
             onClick={() => versions(item, history.beforeRevision!)}>Ältere Fassungen</button>}
         </Panel>}
-    </> : <Panel titleId="assembly-list" title="Stücklisten und Leistungen">
+    </> : <Panel icon={ListTree} titleId="assembly-list" title="Stücklisten und Leistungen">
       <button className="craft-link" disabled={busy} onClick={leave}>Zur Artikelliste</button>
       <form className="crm-lookup" onSubmit={e => search(values(e)('number').trim())}>
         <label>Stammnummer<input name="number" maxLength={48} defaultValue={filter} /></label>
@@ -132,10 +136,13 @@ export function AssemblyPanel(props: CatalogControls & { first: AssemblyPage; le
           <button className="craft-action" disabled={busy} onClick={() => edit('package')}>Leistungspaket anlegen</button>
         </>}
       </div>
-      {page.items.length ? <ul>{page.items.map(row => <li className="crm-result assembly-row" key={row.id}>
-        <button className="craft-link" disabled={busy} onClick={() => show(row)}>{title(row)}</button>
-        <span>{kinds[row.kind]} · {row.unit}</span>
-      </li>)}</ul> : <p>Keine passenden Einträge vorhanden.</p>}
+      {page.items.length ? <RecordTable caption="Stücklisten und Leistungen" entries={page.items} rowKey={row => row.id}
+        columns={[
+          { label: 'Bezeichnung und Fassung', render: row => <button type="button" className="record-link"
+            disabled={busy} onClick={() => show(row)}><Boxes size={17} aria-hidden="true" />{title(row)}</button> },
+          { label: 'Art', render: row => kinds[row.kind] },
+          { label: 'Einheit', size: 'short', render: row => row.unit },
+        ]} /> : <EmptyState>Keine passenden Einträge vorhanden.</EmptyState>}
       {page.next && <button className="craft-action" disabled={busy} onClick={() => search(filter, true)}>Weitere Einträge</button>}
     </Panel>}
   </div>;

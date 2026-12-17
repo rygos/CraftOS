@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { ArrowUpRight, Plus, RefreshCw, UserRound } from 'lucide-react';
+import { ArrowUpRight, Building2, Plus, RefreshCw, UserRound, Warehouse } from 'lucide-react';
 import { ApiTokens } from './AccessPanels';
 import { AuditPanel } from './AuditPanel';
 import { Panel } from './design';
@@ -38,7 +38,7 @@ export function TenantAdministration(props: Controls) {
         <RefreshCw size={17} aria-hidden="true" />Aktualisieren
       </button>
     </header>
-    {!tenant && <Panel titleId="my-tenants" title="Meine Mandanten">
+    {!tenant && <Panel icon={Warehouse} titleId="my-tenants" title="Meine Mandanten">
       {choices.items.length ? <ul className="choice-list">{choices.items.map(item => <li key={item.id}>
         <button type="button" disabled={busy} onClick={() => select(item.id)}>
           <span className="avatar" aria-hidden="true">{initials(item.name)}</span>
@@ -48,19 +48,14 @@ export function TenantAdministration(props: Controls) {
       </li>)}</ul> : <p>Sie haben noch keinen Mandanten. Legen Sie einen an oder geben Sie Ihre Konto-ID an die Verwaltung weiter.</p>}
       {choices.next && <div><button type="button" className="craft-action" disabled={busy} onClick={more}>Weitere Mandanten</button></div>}
     </Panel>}
-    <div className="workspace-split">
-      {tenant && <div className="workspace-stack">
-        <TenantSettings key={tenant.id + ':' + tenant.revision} {...props} tenant={tenant} />
-        {tenant.canManage && <AuditPanel key={tenant.id} tenantId={tenant.id} api={send} run={run} busy={busy} />}
-      </div>}
-      <div className="workspace-stack">
-        <Panel titleId="account" title="Mein Zugang">
-          <div className="identity-line"><UserRound size={18} aria-hidden="true" /><strong>{displayName}</strong></div>
-          <div><p>Meine Konto-ID</p><code data-testid="account-id">{account.userId}</code></div>
-          {tenant && <ApiTokens key={tenant.id + ':' + props.revision} api={send} run={run} busy={busy} tenantId={tenant.id} />}
-        </Panel>
-      </div>
-      <Panel titleId="create" title="Neuer Mandant">
+    <div className={tenant ? 'tenant-config' : 'workspace-split'}>
+      {tenant && <TenantSettings key={tenant.id + ':' + tenant.revision} {...props} tenant={tenant} />}
+      <Panel icon={UserRound} titleId="account" title="Mein Zugang">
+        <div className="identity-line"><span className="avatar" aria-hidden="true">{initials(displayName)}</span>
+          <strong>{displayName}</strong></div>
+        <div><p>Meine Konto-ID</p><code data-testid="account-id">{account.userId}</code></div>
+      </Panel>
+      <Panel icon={Plus} titleId="create" title="Neuer Mandant">
         <form onSubmit={create}>
           <label>Neuer Mandantenname<input name="name" required maxLength={120} disabled={busy}
             onChange={() => { request.current = ''; }} /></label>
@@ -70,10 +65,16 @@ export function TenantAdministration(props: Controls) {
         </form>
       </Panel>
     </div>
+    {tenant && <div className="settings-access">
+      {tenant.canManage && <Permissions key={'rights:' + tenant.id + ':' + tenant.revision} api={send} run={run}
+        busy={busy} tenantId={tenant.id} />}
+      {tenant.canManage && <AuditPanel key={tenant.id} tenantId={tenant.id} api={send} run={run} busy={busy} />}
+      <ApiTokens key={'tokens:' + tenant.id + ':' + props.revision} api={send} run={run} busy={busy} tenantId={tenant.id} />
+    </div>}
   </>;
 }
 
-function TenantSettings({ tenant, account, api, send, busy, run, update }: Controls & { tenant: Tenant }) {
+function TenantSettings({ tenant, account, api, busy, run, update }: Controls & { tenant: Tenant }) {
   const [nextName, setNextName] = useState(tenant.name);
   const [member, setMember] = useState('');
   function membership(userId: string, method: 'PUT' | 'DELETE') {
@@ -81,7 +82,7 @@ function TenantSettings({ tenant, account, api, send, busy, run, update }: Contr
     void run(async () => update(await api<Tenant>(path, method)),
       method === 'PUT' ? 'Mitglied hinzugefügt.' : 'Mitglied entfernt.');
   }
-  return <Panel titleId="tenant" title={tenant.name}>
+  return <Panel icon={Building2} titleId="tenant" title={tenant.name}>
     <p>Mandanten-ID: <code data-testid="tenant-id">{tenant.id}</code> · Stand {tenant.revision}</p>
     {!tenant.canRename && !tenant.canEditGroups && <p>Sie haben Lesezugriff.</p>}
     {tenant.canEditGroups && !tenant.canManage && <p>Sie können Unternehmensgruppen bearbeiten.</p>}
@@ -95,7 +96,6 @@ function TenantSettings({ tenant, account, api, send, busy, run, update }: Contr
       <button type="submit" className="craft-action" disabled={busy}>Name speichern</button>
     </form>}
     {tenant.canManage && <>
-      <Permissions api={send} run={run} busy={busy} tenantId={tenant.id} />
       <h3>Mitglieder</h3>
       <ul>{tenant.members.map(id => <li key={id} className="tenant-row"><code>{id}</code>
         {id === account.userId ? <span>Verwaltung (Sie)</span> : <button type="button" className="craft-action" disabled={busy}

@@ -1,3 +1,4 @@
+import { LogIn } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { supportsPasskeys } from './passkeys';
 import { Panel } from './design';
@@ -35,7 +36,7 @@ export function SignInPanel({ busy, submit, external }: {
     submit(mode, values);
     if (restore) setMode('login');
   }
-  return <Panel titleId="sign-in" title={names[mode]}>
+  return <Panel icon={LogIn} titleId="sign-in" title={names[mode]}>
     {restore && <p>Ihr Einmalcode entfernt die App und alle Passkeys. Alle Sitzungen und API-Zugänge enden.
       Melden Sie sich anschließend mit Ihrem Passwort an und richten Sie die App wieder ein.</p>}
     <form key={mode} onSubmit={send}>
@@ -54,7 +55,7 @@ export function SignInPanel({ busy, submit, external }: {
         {!activate && !restore && <TotpInput required={false} />}
         {activate && <p id="password-hint">Verwenden Sie 15 bis 256 Zeichen und ein eigenes Passwort für dieses Konto.</p>}
         <div className="org-actions">
-          <button className="craft-action primary">{activate ? 'Aktivieren und anmelden'
+          <button type="submit" className="craft-action primary">{activate ? 'Aktivieren und anmelden'
             : restore ? 'Faktoren zurücksetzen' : names[mode]}</button>
           {mode === 'login' ? <>
             {supportsPasskeys() && <button type="button" className="craft-action" onClick={() => setMode('passkey')}>Passkey verwenden</button>}

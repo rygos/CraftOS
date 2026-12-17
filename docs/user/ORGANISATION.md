@@ -1,6 +1,6 @@
 # Unternehmensstruktur verwalten
 
-Wählen Sie unter [Mandantenverwaltung](MANDANTEN.md) den Betrieb und dann „Unternehmensstruktur“. Oben stehen der Mandantenname, der aktuelle Stand und Ihre Berechtigung. Verwenden Sie in der lokalen Testumgebung nur erfundene Daten.
+Wählen Sie [Ihren Betrieb](MANDANTEN.md) und öffnen Sie „Unternehmensstruktur“ in der Navigation. Oben stehen der Mandantenname, der aktuelle Stand und Ihre Berechtigung. Verwenden Sie in der lokalen Testumgebung nur erfundene Daten.
 
 ## Gruppen und Gesellschaften
 

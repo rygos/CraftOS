@@ -153,7 +153,7 @@ test('scans a serialized spare into the selected customer equipment after migrat
   await fill('Etikett scannen', 'V1:A785');
   await field(page, 'Etikett scannen').press('Enter');
   await expect(page.getByText('Ersatzteil zugeordnet.')).toBeVisible();
-  await expect(page.locator('#article-assets').locator('..').locator('dd').last()).toHaveText('Charge 2026-X · Serie 0015');
+  await expect(page.getByRole('region', { name: 'H1 · Heizkreis', exact: true }).locator('dd').last()).toHaveText('Charge 2026-X · Serie 0015');
   await audit(page);
 });
 
@@ -203,7 +203,7 @@ test('normalizes packages and automatically applies an effective supplier update
   await expect(page.getByText('Preisliste übernommen.')).toBeVisible();
   await fill('Stichtag', '2026-06-30');
   await click('Stichtag prüfen');
-  const results = page.locator('#price-compare').locator('..').locator('li strong:first-child');
+  const results = page.getByRole('region', { name: /^Lieferantenvergleich am / }).locator('li strong:first-child');
   await expect(results.first()).toHaveText('GH · 2 EUR je STK');
   await fill('Stichtag', '2026-07-01');
   await click('Stichtag prüfen');
@@ -275,10 +275,10 @@ test('calculates package quantities and preserves earlier editions after migrati
   await click('Fassung speichern');
   await expect(page.getByRole('heading', { name: 'P1 · Ventilset · Stand 2' })).toBeVisible();
   await click('Mengen berechnen');
-  await expect(page.locator('#assembly-totals').locator('..').getByText('1 STK', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: /^Bedarf für / }).getByText('1 STK', { exact: true })).toBeVisible();
   await click('Alle Fassungen');
   await click('P1 · Ventilset · Stand 1');
   await expect(button(page, 'Neue Fassung')).toHaveCount(0);
   await click('Mengen berechnen');
-  await expect(page.locator('#assembly-totals').locator('..').getByText('2 STK', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: /^Bedarf für / }).getByText('2 STK', { exact: true })).toBeVisible();
 });

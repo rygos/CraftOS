@@ -1,3 +1,4 @@
+import { FilePenLine, TextCursorInput } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { LogoField } from './LogoField';
 import { Panel } from './design';
@@ -18,7 +19,7 @@ export function FieldEditor({ current, save, busy, cancel }: Editor & { current?
     const get = values(event);
     save({ code: get('code'), label: get('label'), value: get('value'), edition: current?.edition ?? 0, access: get('access') });
   }
-  return <Panel titleId="template-field" title={current ? 'Vorlagenfeld ändern' : 'Vorlagenfeld anlegen'}>
+  return <Panel icon={TextCursorInput} titleId="template-field" title={current ? 'Vorlagenfeld ändern' : 'Vorlagenfeld anlegen'}>
     <p>Der Wert gehört zur ausgewählten Gesellschaft. Die Freigabe gilt sofort für alle Vorlagen mit diesem Feld.</p>
     <form className="crm-stack" onSubmit={post}>
       <div className="org-fields">
@@ -45,7 +46,7 @@ export function FormEditor({ current, page, save, busy, cancel }: Editor & { cur
     save({ logo, id: current?.id, edition: current?.edition ?? 0, name: get('name'), letterheadId: get('letterheadId'),
       brand: get('brand'), color: get('color'), body: get('body') });
   }
-  return <Panel titleId="template-edit" title={current ? 'Vorlage überarbeiten' : 'Vorlage erstellen'}>
+  return <Panel icon={FilePenLine} titleId="template-edit" title={current ? 'Vorlage überarbeiten' : 'Vorlage erstellen'}>
     <form className="crm-stack" onSubmit={post}>
       <div className="org-fields">
         <label>Vorlagenname<input name="name" required maxLength={100} defaultValue={current?.name} /></label>
@@ -59,15 +60,17 @@ export function FormEditor({ current, page, save, busy, cancel }: Editor & { cur
         </select></label>
       </div>
       <LogoField logo={logo} update={setLogo} loading={reading || busy} working={setReading} />
-      <label className="sales-wide">Brieftext mit Platzhaltern<textarea rows={10} name="body" required maxLength={6000}
-        defaultValue={current?.body ?? starter} /></label>
-      <div>
-        <strong>Verfügbare Platzhalter</strong>
-        <p className="sales-text">{'{{firma}} · {{rechtsform}} · {{sitz}} · {{datum}} · {{empfaenger}} · {{betreff}} · {{text}}'}</p>
-        <small>Empfänger, Datum und Betreff stehen auch im Briefkopfbereich. Der Platzhalter für Text erfordert bei jeder Ausgabe eine Nachricht.</small>
-        <ul>{page.fields.filter(field => field.access !== 'blocked').map(field => <li key={field.code}>
-          <code className="sales-text">{'{{feld.' + field.code + '}}'}</code> · {field.label} · {fieldAccess[field.access]}
-        </li>)}</ul>
+      <div className="work-pair">
+        <label className="sales-wide">Brieftext mit Platzhaltern<textarea rows={10} name="body" required maxLength={6000}
+          defaultValue={current?.body ?? starter} /></label>
+        <div className="document-text">
+          <strong>Verfügbare Platzhalter</strong>
+          <p className="sales-text">{'{{firma}} · {{rechtsform}} · {{sitz}} · {{datum}} · {{empfaenger}} · {{betreff}} · {{text}}'}</p>
+          <small>Empfänger, Datum und Betreff stehen auch im Briefkopfbereich. Der Platzhalter für Text erfordert bei jeder Ausgabe eine Nachricht.</small>
+          <ul>{page.fields.filter(field => field.access !== 'blocked').map(field => <li key={field.code}>
+            <code className="sales-text">{'{{feld.' + field.code + '}}'}</code> · {field.label} · {fieldAccess[field.access]}
+          </li>)}</ul>
+        </div>
       </div>
       <p>Nach der Veröffentlichung können Berechtigte die aktuelle Fassung sofort verwenden. Verwenden Sie nur freigegebene Inhalte.</p>
       <Controls busy={busy || reading} cancel={cancel} action="Vorlage veröffentlichen" />

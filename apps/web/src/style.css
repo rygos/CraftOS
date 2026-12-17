@@ -75,7 +75,7 @@ button svg, a svg, .lucide { flex: none; }
 .lucide { stroke-width: 1.8; }
 button, legend, label, fieldset { min-inline-size: 0; }
 button, legend { overflow-wrap: anywhere; max-inline-size: 100%; }
-button, input, textarea, select, summary, a { scroll-margin-block: 5rem 1rem; }
+button, input, textarea, select, summary, a { scroll-margin-block: var(--craft-gap); }
 h1, h2, h3 { line-height: 1.28; text-wrap: pretty; }
 h1 { font-size: clamp(1.375rem, 1.05rem + 1vw, 1.875rem); font-weight: 720; letter-spacing: -.035em; }
 h2 { font-size: 1.0625rem; font-weight: 680; letter-spacing: -.018em; }
@@ -201,10 +201,6 @@ code, time, dd { font-variant-numeric: tabular-nums; }
 .settings-lines { white-space: pre-line; }
 .tenancy .settings-series { align-items: start; }
 .setup-flow { display: grid; min-width: 0; gap: var(--craft-space-4); }
-.setup-steps { display: flex; flex-wrap: wrap; list-style: none; padding: 0; gap: var(--craft-space-2); }
-.tenancy .setup-steps li { flex: 1 1 12rem; border-block-start: 3px solid var(--craft-border); padding-block-start: var(--craft-space-2); }
-.tenancy .setup-steps [aria-current] { color: var(--craft-brand); font-weight: 700; border-color: currentColor; }
-.setup-steps span { margin-inline-end: var(--craft-space-1); font-variant-numeric: tabular-nums; }
 .settings-receipt { display: grid; min-width: 0; gap: var(--craft-space-3); padding: var(--craft-space-4); background: var(--craft-canvas); border-inline-start: 3px solid var(--craft-brand); }
 .tenancy code { font-size: .875rem; overflow-wrap: anywhere; }
 .tenancy .tenant-row { justify-content: space-between; align-items: center; }
@@ -213,12 +209,11 @@ code, time, dd { font-variant-numeric: tabular-nums; }
 .audit-events { margin: 0; padding: 0; list-style: none; min-width: 0; }
 .audit-events time, .audit-revision { color: var(--craft-muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
 .audit-revision { display: inline-block; margin-inline-start: var(--craft-space-2); }
-.audit-denied { color: var(--craft-danger-ink); font-weight: 600; }
 .audit-rights { margin-block-start: var(--craft-space-2); border-inline-start: 3px solid var(--craft-brand); padding-inline-start: var(--craft-space-3); }
 .tenancy [role=status] { color: var(--craft-brand); }
 button.craft-link, .organization summary { min-block-size: 2.75rem; cursor: pointer; text-align: start; }
 .organization button.craft-link, .users button.craft-link { color: var(--craft-brand); }
-.users .craft-intro p, .tenancy strong { min-width: 0; overflow-wrap: anywhere; }
+.tenancy strong { min-width: 0; overflow-wrap: anywhere; }
 .organization button[aria-current=true], .organization h3, .organization summary { font-weight: 700; }
 .organization summary { padding-block: var(--craft-space-3); }
 .org-columns, .org-fields, .org-profile {
@@ -229,9 +224,9 @@ button.craft-link, .organization summary { min-block-size: 2.75rem; cursor: poin
   width: 100%;
 }
 .org-fields { align-items: start; }
-.org-columns > section, .org-unit { min-inline-size: 0; overflow-wrap: anywhere; }
-.org-columns > section { display: grid; align-content: start; justify-items: start; gap: var(--craft-space-3); }
-.org-columns > section ul { width: 100%; }
+.org-columns > section, .unit-grid > section, .org-unit { min-inline-size: 0; overflow-wrap: anywhere; }
+.unit-grid > section { display: grid; align-content: start; justify-items: start; gap: var(--craft-space-3); }
+.unit-grid > section ul { width: 100%; }
 .org-unit { display: grid; gap: var(--craft-space-1); }
 .org-unit small { color: var(--craft-muted); font-size: .875rem; }
 .org-field { display: grid; gap: var(--craft-space-2); min-width: 0; }
@@ -240,15 +235,13 @@ button.craft-link, .organization summary { min-block-size: 2.75rem; cursor: poin
 .org-profile { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
 .organization li { padding-block: var(--craft-space-1); }
 .organization .craft-link { max-inline-size: 100%; }
-.permission-editor, .tenancy .permission-form {
+.tenancy .permission-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--craft-space-3);
   min-width: 0;
   align-items: start;
 }
-.permission-editor { border-block: 1px solid var(--craft-border); padding-block: var(--craft-space-4); }
-.permission-editor h3 { font-weight: 700; }
 .tenancy .permission-check {
   min-block-size: 2.75rem;
   grid-template-columns: auto minmax(0, 1fr);

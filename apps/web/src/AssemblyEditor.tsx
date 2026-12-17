@@ -1,3 +1,4 @@
+import { Boxes, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { identify, values, variantName, variantPath, type CatalogControls, type ProductView, type Target } from './catalog';
@@ -57,7 +58,7 @@ function PartEditor(props: CatalogControls & { add: (part: Part) => void; cancel
     }, 'Aktuelle Fassung geladen.');
   }
 
-  return <Panel titleId="assembly-part-edit" title="Position hinzufügen">
+  return <Panel icon={Plus} titleId="assembly-part-edit" title="Position hinzufügen">
     <label>Positionsart<select value={mode} disabled={busy} onChange={event => {
       setChild(undefined); setMaterial(undefined); setMode(event.target.value as 'material' | 'assembly');
     }}>
@@ -125,7 +126,7 @@ export function AssemblyEditor(props: Props) {
   return <>{adding && <PartEditor {...props} add={part => {
     setParts([...parts, part]); setAdding(false); clear();
   }} cancel={() => { clear(); setAdding(false); }} />}
-    <div hidden={adding}><Panel titleId="assembly-edit" title={kinds[kind] + (view ? ' überarbeiten' : ' anlegen')}>
+    <div hidden={adding}><Panel icon={Boxes} titleId="assembly-edit" title={kinds[kind] + (view ? ' überarbeiten' : ' anlegen')}>
     {view && <p>Grundlage · {title(view.item)}</p>}
     {appliesTo && <p>Bezugsvariante · {materialName(appliesTo)}</p>}
     {!view && <div className="org-actions"><button className="craft-link" disabled={busy} onClick={() => {

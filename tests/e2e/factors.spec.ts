@@ -27,7 +27,7 @@ test('registers, uses and retires a verified discoverable passkey after migratio
     await field(page, 'Benutzername').fill('web.passkey');
     await field(page, 'Anzeigename').fill('Büro Süd');
     await button(page, 'Benutzer speichern').click();
-    await button(page, 'web.passkey aktivieren').click();
+    await button(page, 'Aktivierungscode für web.passkey').click();
     const code = await field(page, 'Einmalcode').inputValue();
     await button(page, 'Anzeige schließen').click();
     await expect(field(page, 'Einmalcode')).toHaveCount(0);

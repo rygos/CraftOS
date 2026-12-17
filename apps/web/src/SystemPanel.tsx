@@ -1,4 +1,4 @@
-import { ArrowRight, Server } from 'lucide-react';
+import { Activity, ArrowRight, Server } from 'lucide-react';
 import { useAppearance } from './Appearance';
 import { PublicBar } from './Brand';
 import { ActionButton, Panel, StatusNotice, type Tone } from './design';
@@ -30,7 +30,7 @@ export function SystemPanel({ status, onRetry }: { status: PanelStatus; onRetry?
           <h1>CraftOS</h1>
           <p>Systemstatus und Verbindung</p>
         </header>
-        <Panel titleId="system-api" title="System-API">
+        <Panel icon={Activity} titleId="system-api" title="System-API">
           <StatusNotice {...appearances[status.state]}><p>{detail}</p></StatusNotice>
           {onRetry && <div className="craft-panel-actions">
             <ActionButton disabled={status.state === 'loading'} onClick={onRetry}>Verbindung erneut prüfen</ActionButton>

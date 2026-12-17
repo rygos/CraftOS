@@ -1,3 +1,4 @@
+import { FileInput } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { values, type VariantContext } from './catalog';
 import { display, readQuotes, type PriceSetup } from './prices';
@@ -21,7 +22,7 @@ export function SupplierPrices({ setup, run, api, busy, finish }: VariantContext
     } catch { setInvalid(true); }
   }
 
-  return <Panel titleId="price-list-import" title="Einkaufspreise aus einer Liste">
+  return <Panel icon={FileInput} titleId="price-list-import" title="Einkaufspreise aus einer Liste">
     <p>Bis zu 50 Zeilen desselben Lieferanten in {setup.currency}. Fügen Sie sechs Spalten ohne Kopfzeile ein.
       Trennen Sie die Spalten durch Tabulator oder |.</p>
     <p id="quote-format">Lieferantenartikelnummer | Variante | Gebinde | Anzahl Gebinde | Nettolistenpreis | Rabatt in Prozent</p>

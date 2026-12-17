@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Panel } from './design';
+import { ArrowLeft, ArrowUpRight, Building2, ContactRound, ListFilter, MapPin, Pencil, Plus, RefreshCw, Search, UsersRound,
+  Warehouse, Waypoints } from 'lucide-react';
+import { EmptyState, Panel, Tag } from './design';
+import { RecordTable } from './RecordTable';
 import { ActivityPanel } from './ActivityPanel';
 import { ConsolidationPanel } from './ConsolidationPanel';
 import { loadArea, sections, type Workspace } from './sales';
@@ -8,7 +11,6 @@ import type { ProtectedApi } from './SignInPanel';
 import { AddressBook, type AddressBookView } from './AddressBook';
 import { ContactEditor, ContactSummary, CustomerEditor } from './CustomerEditor';
 import { customerKinds, type Contact, type CrmControls, type CustomerDetail, type CustomerPage } from './customers';
-import './customers.css';
 
 type Filter = { term: string; kind: string; archived: boolean };
 const emptyFilter: Filter = { term: '', kind: '', archived: false };
@@ -89,58 +91,67 @@ export function CustomersPanel({ api, busy, run, first, selected, kind, clear, p
       editing ? <CustomerEditor {...controls} detail={detail} rights={detail?.rights ?? page.rights} /> :
       contact && detail ? <ContactEditor {...controls} person={contact} detail={detail} /> :
       current && detail ? <>
-        <div className="tenant-row">
-          <button className="craft-link" disabled={busy} onClick={() => search(filter)}>Zur Kundenliste</button>
-          <button className="craft-link" disabled={busy} onClick={() => open(current.id)}>Profil aktualisieren</button>
+        <div className="record-tools">
+          <button type="button" className="craft-link" disabled={busy} onClick={() => search(filter)}>
+            <ArrowLeft size={17} aria-hidden="true" />Zur Kundenliste
+          </button>
+          <button type="button" className="craft-link" disabled={busy} onClick={() => open(current.id)}>
+            <RefreshCw size={16} aria-hidden="true" />Profil aktualisieren
+          </button>
         </div>
-        <Panel titleId="customer-profile" title={current.name}>
-          <dl className="crm-facts">
-            <div><dt>Kundennummer</dt><dd>{current.number}</dd></div>
-            <div><dt>Kundenart</dt><dd>{customerKinds[current.kind]}</dd></div>
-            <div><dt>Bestand</dt><dd>{current.archived ? 'Archiviert' : 'Aktiv'}</dd></div>
-          </dl>
-          {firstArea && !confirm && <div>
-            <button className="craft-action" disabled={busy} onClick={() => void run(async () =>
-              setActivity(await loadArea({ ...controls, customer: current, rights: detail.rights.activity, source: preview }, firstArea)),
-            'Kundenaktivitäten geladen.')}>Aktivitäten und Vertrieb</button>
+        <div className="work-pair">
+          <Panel titleId="customer-profile" title={current.name} icon={current.kind === 'business' ? Building2 : ContactRound}>
+            <dl className="crm-facts">
+              <div><dt>Kundennummer</dt><dd>{current.number}</dd></div>
+              <div><dt>Kundenart</dt><dd>{customerKinds[current.kind]}</dd></div>
+              <div><dt>Bestand</dt><dd><Tag tone={current.archived ? 'neutral' : 'success'}>
+                {current.archived ? 'Archiviert' : 'Aktiv'}
+              </Tag></dd></div>
+            </dl>
+            {!confirm && (firstArea || detail.rights.properties.read || detail.rights.readAddresses) &&
+              <div className="record-paths">
+                {firstArea && <button type="button" disabled={busy} onClick={() => void run(async () =>
+                  setActivity(await loadArea({ ...controls, customer: current, rights: detail.rights.activity, source: preview }, firstArea)),
+                'Kundenaktivitäten geladen.')}>
+                  <Waypoints size={18} aria-hidden="true" />Aktivitäten und Vertrieb<ArrowUpRight size={16} aria-hidden="true" />
+                </button>}
+                {detail.rights.properties.read && <button type="button" disabled={busy} onClick={() => void run(async () =>
+                  setProperties(await api<PropertyPage>('/customers/' + current.id + '/properties')), 'Objektliste geladen.')}>
+                  <Warehouse size={18} aria-hidden="true" />Immobilien<ArrowUpRight size={16} aria-hidden="true" />
+                </button>}
+                {detail.rights.readAddresses && <button type="button" disabled={busy} onClick={() => void run(async () =>
+                  setBook(await api<AddressBookView>('/customers/' + current.id + '/addresses')), 'Adressen und Rollen geladen.')}>
+                  <MapPin size={18} aria-hidden="true" />Adressen und Geschäftsrollen<ArrowUpRight size={16} aria-hidden="true" />
+                </button>}
+              </div>}
+            {detail.rights.editCustomers && !detail.mergedInto && <div className="org-actions">
+              {!current.archived && !confirm && <button className="craft-action primary" disabled={busy}
+                onClick={() => { clear(); setEditing(true); }}><Pencil size={16} aria-hidden="true" />Kunde bearbeiten</button>}
+              {confirm && <p>Der Kunde wechselt ins Archiv. Seine Kontaktdaten und Zuordnungen bleiben erhalten.</p>}
+              <button className="craft-action" disabled={busy} onClick={archive}>
+                {current.archived ? 'Kunde reaktivieren' : confirm ? 'Archivierung bestätigen' : 'Kunde archivieren'}
+              </button>
+              {confirm && <button className="craft-action" disabled={busy} onClick={() => setConfirm(false)}>Abbrechen</button>}
+            </div>}
+          </Panel>
+          {(detail.contacts || !confirm) && <div className="workspace-stack">
+            {detail.contacts && <Panel titleId="customer-contacts" title="Ansprechpartner" icon={UsersRound}>
+              {!detail.contacts.length ? <EmptyState icon={ContactRound}>Es sind noch keine Kontakte zugeordnet.</EmptyState> :
+                <ul className="contact-list">{detail.contacts.map(person => <li className="tenant-row" key={person.id}>
+                  <ContactSummary person={person} />
+                  {detail.rights.editContacts && !current.archived && !confirm && <button className="craft-action" disabled={busy}
+                    aria-label={'Kontakt bearbeiten: ' + person.name} onClick={() => { clear(); setContact(person); }}>
+                    Kontakt bearbeiten
+                  </button>}
+                </li>)}</ul>}
+            </Panel>}
+            {!confirm && <ConsolidationPanel key={current.id + ':' + current.revision} {...controls} detail={detail} open={open} />}
           </div>}
-          {detail.rights.properties.read && !confirm && <div>
-            <button className="craft-action" disabled={busy} onClick={() => void run(async () =>
-              setProperties(await api<PropertyPage>('/customers/' + current.id + '/properties')), 'Objektliste geladen.')}>
-              Immobilien
-            </button>
-          </div>}
-          {detail.rights.readAddresses && !confirm && <div>
-            <button className="craft-action" disabled={busy} onClick={() => void run(async () =>
-              setBook(await api<AddressBookView>('/customers/' + current.id + '/addresses')), 'Adressen und Rollen geladen.')}>
-              Adressen und Geschäftsrollen
-            </button>
-          </div>}
-          {detail.rights.editCustomers && !detail.mergedInto && <div className="org-actions">
-            {!current.archived && !confirm && <button className="craft-action primary" disabled={busy}
-              onClick={() => { clear(); setEditing(true); }}>Kunde bearbeiten</button>}
-            {confirm && <p>Der Kunde wechselt ins Archiv. Seine Kontaktdaten und Zuordnungen bleiben erhalten.</p>}
-            <button className="craft-action" disabled={busy} onClick={archive}>
-              {current.archived ? 'Kunde reaktivieren' : confirm ? 'Archivierung bestätigen' : 'Kunde archivieren'}
-            </button>
-            {confirm && <button className="craft-action" disabled={busy} onClick={() => setConfirm(false)}>Abbrechen</button>}
-          </div>}
-        </Panel>
-        {!confirm && <ConsolidationPanel key={current.id + ':' + current.revision} {...controls} detail={detail} open={open} />}
-        {detail.contacts && <Panel titleId="customer-contacts" title="Ansprechpartner">
-          {!detail.contacts.length ? <p>Es sind noch keine Kontakte zugeordnet.</p> :
-            <ul>{detail.contacts.map(person => <li className="tenant-row" key={person.id}>
-              <ContactSummary person={person} />
-              {detail.rights.editContacts && !current.archived && !confirm && <button className="craft-action" disabled={busy}
-                aria-label={'Kontakt bearbeiten: ' + person.name} onClick={() => { clear(); setContact(person); }}>
-                Kontakt bearbeiten
-              </button>}
-            </li>)}</ul>}
-        </Panel>}
+        </div>
       </> : <>
-        <Panel titleId="customer-search" title="Kunden finden">
+        <Panel titleId="customer-search" title="Kunden finden" icon={ListFilter}>
           <form onSubmit={submit} autoComplete="off" className="crm-search">
-            <label>Name oder Nummer<input type="search" maxLength={160} name="term" defaultValue={filter.term} /></label>
+            <label>Name oder Nummer<input type="search" maxLength={160} name="term" placeholder="Kundenname oder Kundennummer" defaultValue={filter.term} /></label>
             <label>Kundenart<select name="kind" defaultValue={filter.kind}>
               <option value="">Alle Arten</option>
               {Object.entries(customerKinds).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
@@ -148,22 +159,27 @@ export function CustomersPanel({ api, busy, run, first, selected, kind, clear, p
             <label>Bestand<select name="stock" defaultValue={filter.archived ? 'archived' : 'active'}>
               <option value="active">Aktiv</option><option value="archived">Archiviert</option>
             </select></label>
-            <button className="craft-action" disabled={busy}>Suchen</button>
+            <button type="submit" className="craft-action" disabled={busy}><Search size={16} aria-hidden="true" />Suchen</button>
           </form>
         </Panel>
-        <Panel titleId="customer-list" title={filter.archived ? 'Archivierte Kunden' : 'Aktive Kunden'}>
-          <div className="tenant-row">
-            <span className="crm-muted">{page.items.length} {page.items.length === 1 ? 'Eintrag' : 'Einträge'} geladen</span>
-            {page.rights.editCustomers && <button className="craft-action primary" disabled={busy}
-              onClick={() => { clear(); setEditing(true); }}>Kunde anlegen</button>}
-          </div>
-          {!page.items.length ? <p>{filter.kind || filter.term || filter.archived
-            ? 'Für diese Auswahl gibt es keine Treffer.' : 'Im aktiven Kundenstamm gibt es noch keine Einträge.'}</p> :
-            <ul>{page.items.map(row => <li key={row.id} className="crm-result">
-              <span className="crm-number">{row.number}</span>
-              <button className="craft-link" disabled={busy} onClick={() => open(row.id)}>{row.name}</button>
-              <span className="crm-muted">{customerKinds[row.kind]}</span>
-            </li>)}</ul>}
+        <Panel titleId="customer-list" title={filter.archived ? 'Archivierte Kunden' : 'Aktive Kunden'} icon={UsersRound}
+          caption={page.items.length + (page.items.length === 1 ? ' Eintrag' : ' Einträge') + ' geladen'}
+          actions={page.rights.editCustomers && <button type="button" className="craft-action primary" disabled={busy}
+            onClick={() => { clear(); setEditing(true); }}><Plus size={17} aria-hidden="true" />Kunde anlegen</button>}>
+          {!page.items.length ? <EmptyState icon={ContactRound}>{filter.kind || filter.term || filter.archived
+            ? 'Für diese Auswahl gibt es keine Treffer.' : 'Im aktiven Kundenstamm gibt es noch keine Einträge.'}</EmptyState> :
+            <RecordTable entries={page.items} rowKey={row => row.id} caption="Kunden im gewählten Bestand" columns={[
+              { label: 'Kunde', size: 'wide', render: row => <button type="button" className="record-link" disabled={busy}
+                onClick={() => open(row.id)}>
+                {row.kind === 'business' ? <Building2 size={17} aria-hidden="true" /> : <ContactRound size={17} aria-hidden="true" />}
+                {row.name}
+              </button> },
+              { label: 'Kundennummer', render: row => row.number },
+              { label: 'Kundenart', render: row => customerKinds[row.kind] },
+              { label: 'Bestand', render: row => <Tag tone={row.archived ? 'neutral' : 'success'}>
+                {row.archived ? 'Archiviert' : 'Aktiv'}
+              </Tag> },
+            ]} />}
           {page.next && <div><button className="craft-action" disabled={busy}
             onClick={() => search(filter, true)}>Weitere Kunden laden</button></div>}
         </Panel>

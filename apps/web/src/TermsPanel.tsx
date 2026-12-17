@@ -1,3 +1,4 @@
+import { BadgePercent, Tags, UsersRound } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { date, field, pathFor, today, type Group, type Page, type SalesProps } from './sales';
@@ -62,7 +63,7 @@ export function TermsPanel({ api, run, customer, rights, busy, first }: SalesPro
   const options = groups.items.map(g => <option key={g.id} value={g.id}>{g.label} · {g.code}</option>);
   const moreGroups = groups.next && <button type="button" className="craft-link" disabled={busy} onClick={more}>Weitere Gruppen</button>;
 
-  if (editor) return <Panel titleId="price-editor" title={editor === 'new' ? 'Neue Kundengruppe' :
+  if (editor) return <Panel icon={Tags} titleId="price-editor" title={editor === 'new' ? 'Neue Kundengruppe' :
     editor === 'select' ? 'Gruppe zuordnen' : 'Kondition erfassen'}>
     <form onSubmit={save} autoComplete="off">
       {editor === 'new' ? <>
@@ -88,8 +89,8 @@ export function TermsPanel({ api, run, customer, rights, busy, first }: SalesPro
     </form>
   </Panel>;
 
-  return <>
-    <Panel titleId="sales-terms" title="Preise und Rabatte">
+  return <div className="work-pair">
+    <Panel icon={BadgePercent} titleId="sales-terms" title="Preise und Rabatte">
       <p>Eine individuelle Kondition hat Vorrang. Andernfalls gilt der Gruppenpreis für den gewählten Tag.</p>
       <form autoComplete="off" onChange={() => setResult(undefined)} onSubmit={event => {
         event.preventDefault();
@@ -119,7 +120,7 @@ export function TermsPanel({ api, run, customer, rights, busy, first }: SalesPro
         <button className="craft-action" disabled={busy} onClick={() => { setSaved(undefined); setEditor('rate'); }}>Kondition anlegen</button>
       </div>}
     </Panel>
-    <Panel titleId="customer-groups" title="Kundengruppen">
+    <Panel icon={UsersRound} titleId="customer-groups" title="Kundengruppen">
       {groups.items.length ? <ul>{groups.items.map(g => <li key={g.id} className="tenant-row">
         <span className="crm-number">{g.code}</span><strong>{g.label}</strong>
       </li>)}</ul> : <p>Noch keine Gruppen angelegt.</p>}
@@ -130,5 +131,5 @@ export function TermsPanel({ api, run, customer, rights, busy, first }: SalesPro
         </>}
       </div>
     </Panel>
-  </>;
+  </div>;
 }

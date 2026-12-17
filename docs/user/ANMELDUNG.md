@@ -23,7 +23,7 @@ Wählen Sie „Firmenkonto verwenden“ und anschließend den von Ihrer Organisa
 
 ## Authenticator-App und Passkeys
 
-Öffnen Sie nach der persönlichen Anmeldung „Anmeldeverfahren verwalten“. Die lokalen Testkonten mit direktem Zugang bieten diese Einstellung nicht an.
+Wählen Sie nach der persönlichen Anmeldung **Sicherheit → Anmeldeverfahren verwalten**. Die lokalen Testkonten mit direktem Zugang bieten diese Einstellung nicht an.
 
 1. Wählen Sie „App einrichten“, bestätigen Sie Ihr Passwort und öffnen Sie „Schlüssel anzeigen“. Übertragen Sie den Schlüssel vertraulich in Ihre Authenticator-App. Wählen Sie TOTP, sechs Ziffern, 30 Sekunden und SHA-1.
 2. Geben Sie innerhalb von fünf Minuten den angezeigten App-Code ein. Erst mit „App bestätigen“ wird der zweite Faktor aktiv. Verwahren Sie den einmalig angezeigten Wiederherstellungscode getrennt vom Gerät und schließen Sie die Anzeige.
@@ -36,7 +36,7 @@ Wenn die App verloren geht, wählen Sie „Zugang wiederherstellen“. Mit Benut
 
 ## Sitzungen und Geräteverlust
 
-Unter „Geräte und Sitzungen“ zeigt „Sitzungen anzeigen“ die aktiven Zugänge des eigenen Kontos. Die aktuelle Sitzung trägt den Hinweis „Dieses Gerät“. Der Gerätename ist die bei der Anmeldung festgelegte Beschreibung.
+Unter **Sicherheit → Geräte und Sitzungen** zeigt „Sitzungen anzeigen“ die aktiven Zugänge des eigenen Kontos. Die aktuelle Sitzung trägt den Hinweis „Dieses Gerät“. Der Gerätename ist die bei der Anmeldung festgelegte Beschreibung.
 
 - Eine Sitzung gilt 30 Minuten. Über „Sitzung verlängern“ erneuern Sie sie vor Ablauf um bis zu 30 Minuten ab jetzt. Spätestens zwölf Stunden nach der Anmeldung ist ein neuer Login nötig.
 - „Abmelden“ auf einem anderen Gerät beendet nur dessen Sitzung. „Abmelden“ beim eigenen Zugang beendet die aktuelle Sitzung. Schließen des Tabs allein entfernt lediglich den lokalen Zugriff. Bei fehlender Bestätigung prüfen Sie die Liste von einem anderen Gerät.
@@ -44,7 +44,7 @@ Unter „Geräte und Sitzungen“ zeigt „Sitzungen anzeigen“ die aktiven Zug
 
 ## Lesezugang für eine Schnittstelle
 
-Wählen Sie den Mandanten und „API-Zugänge“. Geben Sie eine Bezeichnung und eine Gültigkeit von 1 bis 720 Stunden an. „Token ausstellen“ zeigt das Geheimnis genau einmal. Speichern Sie es ausschließlich im vorgesehenen geschützten Speicher der angebundenen Anwendung. Schließen Sie die Anzeige anschließend.
+Wählen Sie den Betrieb und öffnen Sie **Mandanten → API-Zugänge**. Geben Sie eine Bezeichnung und eine Gültigkeit von 1 bis 720 Stunden an. „Token ausstellen“ zeigt das Geheimnis genau einmal. Speichern Sie es ausschließlich im vorgesehenen geschützten Speicher der angebundenen Anwendung. Schließen Sie die Anzeige anschließend.
 
 Der Zugang darf den Namen, die Kennung und den Stand dieses Mandanten lesen. Er darf weder Mitglieder noch Gesellschaften auflisten und keine Änderungen durchführen. Er ist unabhängig von der Sitzung, in der er erstellt wurde.
 

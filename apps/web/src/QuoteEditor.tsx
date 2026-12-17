@@ -1,3 +1,4 @@
+import { FilePlus2 } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { assemblyPath, type AssemblyPage } from './assemblies';
 import { extended, type CatalogControls, type Page, values } from './catalog';
@@ -103,23 +104,32 @@ export function QuoteEditor({ controls, resources: first, customers, saved, canc
     setVariants([...variants, { ...row, id: crypto.randomUUID(), name: '', englishName: '',
       items: row.items.map(item => ({ ...item, id: crypto.randomUUID() })) }]);
   }
-  return <Panel titleId="quote-editor" title="Neues Angebot">
+  return <Panel icon={FilePlus2} titleId="quote-editor" title="Neues Angebot">
     <form className="crm-stack" onSubmit={submit}>
-      <div className="crm-lookup">
-        <label>Kundenname oder Nummer<input value={term} maxLength={120} onChange={e => setTerm(e.target.value)} /></label>
-        <button type="button" className="craft-action" disabled={busy} onClick={() => search(false)}>Kunden suchen</button>
-        {clients.next && <button type="button" className="craft-link" disabled={busy}
-          onClick={() => search(true)}>Weitere Kunden</button>}
+      <div className="quote-basics">
+        <section className="workspace-stack" aria-labelledby="quote-customer">
+          <h3 id="quote-customer">Auftraggeber</h3>
+          <div className="crm-lookup">
+            <label>Kundenname oder Nummer<input value={term} maxLength={120} onChange={e => setTerm(e.target.value)} /></label>
+            <button type="button" className="craft-action" disabled={busy} onClick={() => search(false)}>Kunden suchen</button>
+            {clients.next && <button type="button" className="craft-link" disabled={busy}
+              onClick={() => search(true)}>Weitere Kunden</button>}
+          </div>
+          <label>Angebot für<select value={clientId} onChange={e => setClient(e.target.value)} required>
+            <option value="">Kunden auswählen</option>
+            {clients.items.map(row => <option key={row.id} value={row.id}>{row.number} · {row.name}</option>)}
+          </select></label>
+        </section>
+        <section className="workspace-stack" aria-labelledby="quote-period">
+          <h3 id="quote-period">Zeitraum und Währung</h3>
+          <div className="crm-fields">
+            <label>Angebotsdatum<input type="date" name="issued" defaultValue={today()} required /></label>
+            <label>Gültig bis<input type="date" name="validUntil" required /></label>
+            <label>Währung<select name="currency">{['EUR', 'GBP', 'USD', 'CHF'].map(c => <option key={c}>{c}</option>)}</select></label>
+          </div>
+        </section>
       </div>
-      <label>Angebot für<select value={clientId} onChange={e => setClient(e.target.value)} required>
-        <option value="">Kunden auswählen</option>
-        {clients.items.map(row => <option key={row.id} value={row.id}>{row.number} · {row.name}</option>)}
-      </select></label>
-      <div className="crm-fields">
-        <label>Angebotsdatum<input type="date" name="issued" defaultValue={today()} required /></label>
-        <label>Gültig bis<input type="date" name="validUntil" required /></label>
-        <label>Währung<select name="currency">{['EUR', 'GBP', 'USD', 'CHF'].map(c => <option key={c}>{c}</option>)}</select></label>
-      </div>
+      <h3>Briefkopf und Angebotstext</h3>
       <p className="crm-muted">Die Vorlage liefert das Logo, den Briefkopf und die freigegebenen Textbausteine. Die ausgewählte Rechnungsanschrift wird übernommen.</p>
       {forms.next && <button type="button" disabled={busy} className="craft-link"
         onClick={() => more('forms')}>Weitere Vorlagen laden</button>}
@@ -130,6 +140,7 @@ export function QuoteEditor({ controls, resources: first, customers, saved, canc
       }} />Englische Ausgabe ergänzen</label>
       {translate && <LetterChoice controls={controls} resources={resources} english selected={english} pick={secondary}
         other={german?.id} />}
+      <h3>Varianten und Positionen</h3>
       <p className="crm-muted">Pflichtpositionen zählen immer. Für Alternativen dieselbe Gruppe angeben, etwa A, und genau eine Position wählen. Gleiche Paketnamen bündeln die gewählten Beträge pro Variante.</p>
       <div className="org-actions">
         {assemblies?.next && <button type="button" className="craft-link" disabled={busy}
@@ -137,7 +148,7 @@ export function QuoteEditor({ controls, resources: first, customers, saved, canc
         {estimates?.next && <button type="button" className="craft-link" disabled={busy}
           onClick={() => more('estimates')}>Weitere Voranschläge laden</button>}
       </div>
-      {variants.map((row, i) => <div className="crm-stack" key={row.id}>
+      {variants.map((row, i) => <div className="crm-stack variant-block" key={row.id}>
         <VariantEditor variant={row} number={i + 1} resources={resources} english={translate} canAdd={count < 120}
           change={next => setVariants(variants.map(v => v.id === next.id ? next : v))} />
         <div className="org-actions">

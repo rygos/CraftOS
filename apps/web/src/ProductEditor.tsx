@@ -1,3 +1,4 @@
+import { Package } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { entryName, extended, products, values, type CatalogControls, type Directory, type Entry,
@@ -100,7 +101,7 @@ export function ProductEditor({ first, view, api, busy, run, saved, cancel }: Ed
   }
 
   return <div className="crm-stack">
-    <Panel titleId="article-edit" title={product ? 'Artikel bearbeiten' : 'Artikel anlegen'}>
+    <Panel icon={Package} titleId="article-edit" title={product ? 'Artikel bearbeiten' : 'Artikel anlegen'}>
       {makers && groups && <div className="crm-stack">
         <p>Hersteller und Gruppe legen den Nummernkreis und die Merkmale fest. Die Zuordnung bleibt nach dem Speichern bestehen.</p>
         <div className="org-actions">
@@ -121,7 +122,7 @@ export function ProductEditor({ first, view, api, busy, run, saved, cancel }: Ed
           <button className="craft-link" disabled={busy} onClick={() => setCreate(undefined)}>Eingabe schließen</button>
         </fieldset>}
       </div>}
-      <form className="crm-fields" onSubmit={save}>
+      <form className="crm-fields product-fields" onSubmit={save}>
         {!product && <label>Interne Artikelnummer<input name="number" required maxLength={48} /></label>}
         <label>Artikelbezeichnung<input name="name" required maxLength={160} defaultValue={product?.name} /></label>
         {makers && groups && <>

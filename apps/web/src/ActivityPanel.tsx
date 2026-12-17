@@ -1,5 +1,6 @@
+import { ClipboardCheck, MessagesSquare } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Panel } from './design';
+import { EmptyState, Panel } from './design';
 import { Satisfaction } from './FeedbackPanel';
 import { Pipeline } from './Pipeline';
 import { TermsPanel } from './TermsPanel';
@@ -10,7 +11,7 @@ import { areas, field, loadArea, pathFor, sections, when, type Area, type Credit
 function ConversationNotes({ api, customer, rights, run, busy, first }: SalesProps & { readonly first: Page<Note> }) {
   const [notes, setNotes] = useState(first);
   const path = pathFor(customer.id) + '/notes';
-  return <Panel titleId="sales-notes" title="Gesprächsnotizen">
+  return <Panel icon={MessagesSquare} titleId="sales-notes" title="Gesprächsnotizen">
     {!customer.archived && rights.editNotes && <form autoComplete="off" onSubmit={event => {
       event.preventDefault();
       const form = event.currentTarget;
@@ -21,11 +22,11 @@ function ConversationNotes({ api, customer, rights, run, busy, first }: SalesPro
         form.reset();
       }, 'Gesprächsnotiz gespeichert.');
     }}>
-      <label>Gesprächsnotiz<input name="body" maxLength={1600} required /></label>
+      <label className="note-text">Gesprächsnotiz<textarea name="body" rows={2} maxLength={1600} required /></label>
       <label>Sichtbarkeit<select name="scope"><option value="private">Nur ich</option><option value="team">Berechtigtes Team</option></select></label>
       <button className="craft-action primary" disabled={busy}>Notiz speichern</button>
     </form>}
-    {!notes.items.length ? <p>Keine sichtbaren Notizen.</p> : <ul>{notes.items.map(note =>
+    {!notes.items.length ? <EmptyState icon={MessagesSquare}>Keine sichtbaren Notizen.</EmptyState> : <ul>{notes.items.map(note =>
       <li className="org-unit" key={note.id}><small>{note.private ? 'Privat' : 'Team'} · {when(note.occurredAt)}</small>
         <span>{note.body}</span></li>)}</ul>}
     {notes.next && <button className="craft-action" disabled={busy} onClick={() => void run(async () => {
@@ -49,7 +50,7 @@ function CreditPanel({ api, customer, run, busy, first }: SalesProps & { readonl
       }));
     }, data ? 'Testadapter aktiviert.' : 'Testadapter deaktiviert.');
   }
-  return <Panel titleId="credit" title="Optionale Bonitätsprüfung">
+  return <Panel icon={ClipboardCheck} titleId="credit" title="Optionale Bonitätsprüfung">
     <p>Nur für einen synthetischen Test. Das Verfahren versendet keine Kundendaten und liefert keine Bonitätsauskunft.</p>
     {!profile.available ? <p>In dieser Umgebung ist kein Anbieter verfügbar.</p> : profile.enabled ? <>
       <p>Lokaler Testadapter aktiv · Testvorgabe zur Aufbewahrung von höchstens {profile.retentionDays} Tagen</p>
@@ -100,7 +101,7 @@ export function ActivityPanel({ initial, leave, ...props }: SalesProps & {
     </div>
     <nav className="org-actions sales-nav" aria-label="Kundenaktivitäten">
       {sections.filter(area => props.rights[area]).map(area =>
-        <button key={area} className={'craft-action' + (area === view.area ? ' primary' : '')}
+        <button key={area} type="button" className="craft-action"
           aria-pressed={area === view.area} disabled={props.busy} onClick={() => open(area)}>{areas[area]}</button>)}
     </nav>
     {view.area === 'readHistory' && <Timeline key={version} {...props} first={view.first} />}

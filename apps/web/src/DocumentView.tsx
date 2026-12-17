@@ -1,5 +1,6 @@
+import { BellRing, FileText, Upload } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Panel } from './design';
+import { Panel, Tag } from './design';
 import { values, type CatalogControls } from './catalog';
 import { categories, date, foldersOf, path, states, today, type DocumentEntry, type Folder } from './documents';
 import { DocumentVersions } from './DocumentVersions';
@@ -23,7 +24,7 @@ export function DocumentUpload({ folder, team, busy, run, api, saved, cancel }: 
       saved(entry);
     }, 'Prüfstatus aktualisiert.', 'Prüfen Sie Titel, Dateigröße und Format. Der Dateiname darf Buchstaben A–Z, Ziffern, Leerzeichen, Punkte, Binde- und Unterstriche enthalten.');
   }
-  return <Panel titleId="document-upload" title="Dokument ablegen">
+  return <Panel icon={Upload} titleId="document-upload" title="Dokument ablegen">
     <strong>{folder.name}</strong>
     <p>PDF, PNG, einfache ODT-Textdokumente oder UTF-8-Text bis 4 MiB. Die Datei bleibt bis zur erfolgreichen Prüfung gesperrt.</p>
     <form className="crm-stack" onSubmit={post}>
@@ -68,14 +69,16 @@ export function DocumentView(props: Props & {
       saveFile(await file(base + '/versions/' + row.file.id + '/content'), row.file.fileName);
     }, 'Download gestartet.');
   }
-  return <>
-    <Panel titleId="document-detail" title={row.title}>
+  return <div className="work-pair">
+    <Panel icon={FileText} titleId="document-detail" title={row.title}>
       <dl className="crm-facts">
-        <div><dt>Prüfstatus</dt><dd>{states[row.file.state]}</dd></div>
+        <div><dt>Prüfstatus</dt><dd><Tag tone={ready ? 'success' : row.file.state === 'rejected' ? 'danger' : 'warning'}>
+          {states[row.file.state]}
+        </Tag></dd></div>
         <div><dt>Datei · Version {row.file.version}</dt><dd>{row.file.fileName} · {row.file.size} Byte</dd></div>
         <div><dt>Zugriff</dt><dd>{row.team ? 'Berechtigtes Team' : 'Privat'}</dd></div>
       </dl>
-      <small>Dokument-ID · <code>{row.id}</code></small>
+      <small className="crm-muted">Dokument-ID · <code>{row.id}</code></small>
       {ready && <div className="org-actions">
         <button className="craft-action" disabled={busy} onClick={download}>Herunterladen</button>
         {row.file.format === 'txt' && <button className="craft-link" disabled={busy} onClick={() => {
@@ -84,7 +87,7 @@ export function DocumentView(props: Props & {
             'Textvorschau geladen.');
         }}>{preview ? 'Vorschau schließen' : 'Textvorschau'}</button>}
       </div>}
-      {preview && <div>
+      {preview && <div className="document-text">
         <p className="sales-text">{preview.text}</p>
         {preview.truncated && <small>Gekürzte Vorschau. Die vollständige Datei ist als Download verfügbar.</small>}
       </div>}
@@ -95,38 +98,40 @@ export function DocumentView(props: Props & {
       {row.canRetry && <button className="craft-action" disabled={busy}
         onClick={() => change('/versions/' + row.file.id + '/retry', {}, 'Prüfstatus aktualisiert.')}>Erneut prüfen</button>}
       <h3>Zugeordnete Mappen</h3>
-      <ul className="sales-log">{foldersOf(row).map(folder => <li key={folder.name}>
+      <ul className="folder-links">{foldersOf(row).map(folder => <li key={folder.name}>
         <button className="craft-link" disabled={busy} onClick={() => open(folder)}>{folder.name}</button>
       </li>)}</ul>
     </Panel>
-    {ready && <DocumentVersions {...props} />}
-    {ready && <Panel titleId="document-task" title="Wiedervorlage">
-      {row.category && row.dueOn ? <>
-        <strong>{categories[row.category]} · {row.completed ? 'Erledigt' : 'Fällig am ' + date(row.dueOn)}</strong>
-        <p>{row.assignedToMe ? 'Mir zugewiesen' : 'Einer anderen Person zugewiesen'}</p>
-      </> : <p>Noch nicht klassifiziert. Es ist kein Termin vorgemerkt.</p>}
-      {row.canComplete && <div className="org-actions">
-        <button className="craft-action" disabled={busy} onClick={() => {
-          if (confirm) change('/complete', { revision: row.revision }, 'Vorgang abgeschlossen.');
-          else setConfirm(true);
-        }}>{confirm ? 'Abschluss bestätigen' : 'Als erledigt markieren'}</button>
-        {confirm && <button className="craft-link" disabled={busy} onClick={() => setConfirm(false)}>Abbrechen</button>}
-      </div>}
-      {row.canClassify && <form className="crm-stack" onSubmit={classify} key={row.revision}>
-        <div className="crm-fields">
-          <label>Dokumentklasse<select name="category" required defaultValue={row.category ?? ''}>
-            <option value="">Bitte auswählen</option>
-            {Object.entries(categories).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-          </select></label>
-          <label>Belegdatum<input type="date" name="date" min="1900-01-01" max={today()} required defaultValue={row.documentDate ?? today()} /></label>
-          <label>Zuständig<select name="user" required defaultValue="">
-            <option value="" disabled>Person auswählen</option>
-            <option value="self">Ich selbst</option>
-            {members.map(id => <option key={id} value={id}>Konto {id}</option>)}
-          </select></label>
-        </div>
-        <button className="craft-action" disabled={busy}>Wiedervorlage speichern</button>
-      </form>}
-    </Panel>}
-  </>;
+    {ready && <div className="workspace-stack">
+      <DocumentVersions {...props} />
+      <Panel icon={BellRing} titleId="document-task" title="Wiedervorlage">
+        {row.category && row.dueOn ? <>
+          <strong>{categories[row.category]} · {row.completed ? 'Erledigt' : 'Fällig am ' + date(row.dueOn)}</strong>
+          <p>{row.assignedToMe ? 'Mir zugewiesen' : 'Einer anderen Person zugewiesen'}</p>
+        </> : <p>Noch nicht klassifiziert. Es ist kein Termin vorgemerkt.</p>}
+        {row.canComplete && <div className="org-actions">
+          <button className="craft-action" disabled={busy} onClick={() => {
+            if (confirm) change('/complete', { revision: row.revision }, 'Vorgang abgeschlossen.');
+            else setConfirm(true);
+          }}>{confirm ? 'Abschluss bestätigen' : 'Als erledigt markieren'}</button>
+          {confirm && <button className="craft-link" disabled={busy} onClick={() => setConfirm(false)}>Abbrechen</button>}
+        </div>}
+        {row.canClassify && <form className="crm-stack" onSubmit={classify} key={row.revision}>
+          <div className="crm-fields">
+            <label>Dokumentklasse<select name="category" required defaultValue={row.category ?? ''}>
+              <option value="">Bitte auswählen</option>
+              {Object.entries(categories).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+            </select></label>
+            <label>Belegdatum<input type="date" name="date" min="1900-01-01" max={today()} required defaultValue={row.documentDate ?? today()} /></label>
+            <label>Zuständig<select name="user" required defaultValue="">
+              <option value="" disabled>Person auswählen</option>
+              <option value="self">Ich selbst</option>
+              {members.map(id => <option key={id} value={id}>Konto {id}</option>)}
+            </select></label>
+          </div>
+          <button className="craft-action" disabled={busy}>Wiedervorlage speichern</button>
+        </form>}
+      </Panel>
+    </div>}
+  </div>;
 }

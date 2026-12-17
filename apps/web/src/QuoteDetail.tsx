@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { Download, FileText, ListChecks } from 'lucide-react';
 import { Panel } from './design';
 import type { CatalogControls } from './catalog';
 import { saveFile } from './files';
 import { Wordmark } from './LogoField';
-import { display } from './prices';
+import { display, unitPrice } from './prices';
 import { labels, quotePath, type Quote, type Preview, type Variant } from './quotes';
 import { date, when } from './sales';
 
@@ -31,14 +32,15 @@ function VariantView({ quote, variant, controls, print }: {
     void run(async () => saveFile(await file(path + '/pdf?' + params),
       'Angebot-' + quote.id + '-' + quote.revision + '-' + language + '.pdf'), 'PDF bereitgestellt.');
   }
-  return <Panel titleId="quote-variant" title={variant.name}>
+  return <Panel titleId="quote-variant" title={variant.name} icon={ListChecks}
+    actions={<strong className="quote-total">{display(variant.net)} {quote.currency} netto</strong>}>
     <div className="crm-stack">
       <p className="crm-muted">Die Auswahl lässt sich zum Vergleich ändern. Die Berechnung der Vorschau verändert weder den gespeicherten Stand noch dessen PDF.</p>
-      <ol>{variant.items.map((row, i) => <li key={row.id} className="tenant-row">
+      <ol className="quote-lines">{variant.items.map((row, i) => <li key={row.id} className="tenant-row">
         <div className="org-unit">
           <strong>{i + 1}. {row.name}</strong>
           <small>{labels[row.kind]} {row.group}{row.package && ' · ' + row.package}</small>
-          <span>{display(row.quantity)} {row.unit} × {display(row.unitNet)} {quote.currency}</span>
+          <span>{display(row.quantity)} {row.unit} × {unitPrice(row.unitNet)} {quote.currency}</span>
           {row.assembly && <details>
             <summary>{row.assembly.number} · Stand {row.assembly.revision}</summary>
             <ul>{row.assembly.components.map((part, j) => <li key={j}>
@@ -69,9 +71,9 @@ function VariantView({ quote, variant, controls, print }: {
         {preview.packages.map(p => <p key={p.name}>{p.name} · {display(p.net)} {quote.currency}</p>)}
       </div>}
       {print && !changed && <div className="org-actions">
-        <button className="craft-action primary" disabled={busy} onClick={() => download('de')}>PDF auf Deutsch</button>
+        <button className="craft-action primary" disabled={busy} onClick={() => download('de')}><Download size={16} aria-hidden="true" />PDF auf Deutsch</button>
         {quote.english && <button className="craft-action" disabled={busy}
-          onClick={() => download('en')}>PDF auf Englisch</button>}
+          onClick={() => download('en')}><Download size={16} aria-hidden="true" />PDF auf Englisch</button>}
       </div>}
     </div>
   </Panel>;
@@ -82,13 +84,16 @@ export function QuoteDetail({ quote, controls, print }: {
 }) {
   const [variant, choose] = useState(quote.variants[0]);
   return <>
-    <Panel titleId="quote-detail" title={quote.german.title}>
+    <Panel titleId="quote-detail" title={quote.german.title} icon={FileText}
+      caption={'Entwurf · Stand ' + quote.revision + ' · ' + date(quote.issued) + ' bis ' + date(quote.validUntil)}>
       <div className="crm-stack">
         {quote.german.logo && <Wordmark logo={quote.german.logo} />}
-        <p>Entwurf · Stand {quote.revision} · {date(quote.issued)} bis {date(quote.validUntil)}</p>
         <p className="sales-text">{quote.german.recipient}</p>
         <p className="sales-text">{quote.german.introduction}</p>
-        <p className="crm-muted">{when(quote.occurredAt)} · Konto {quote.actorId}</p>
+        <details className="account-details">
+          <summary>{when(quote.occurredAt)} · Bearbeitendes Konto</summary>
+          <code>{quote.actorId}</code>
+        </details>
         <h3>Varianten vergleichen</h3>
         <div className="org-actions sales-nav">{quote.variants.map(row =>
           <button key={row.id} className="craft-action" aria-current={row.id === variant.id}

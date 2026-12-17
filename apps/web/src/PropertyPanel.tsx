@@ -1,5 +1,7 @@
+import { Building2, CircleAlert, ClipboardList, Link2, Network, Warehouse } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Panel } from './design';
+import { RecordTable } from './RecordTable';
+import { EmptyState, Panel } from './design';
 import type { CrmControls, Customer, CustomerPage, PropertyRights } from './customers';
 import type { ProtectedApi } from './SignInPanel';
 
@@ -83,7 +85,7 @@ function RelationEditor({ busy, api, run, view, change, cancel }: CrmControls & 
     if (!end && !target) return;
     change({ role, customerId: end ? null : target?.id, since: new FormData(event.currentTarget).get('since') });
   }
-  return <Panel titleId="relationship" title="Beziehung ändern">
+  return <Panel icon={Link2} titleId="relationship" title="Beziehung ändern">
     <p>{view.property.name} · Das neue Datum beendet die bisherige Beziehung dieser Rolle. Der Verlauf bleibt erhalten.</p>
     <form onSubmit={submit} autoComplete="off">
       <fieldset disabled={busy} className="crm-stack">
@@ -169,7 +171,7 @@ export function PropertyPanel({ customer, first, api, preview, busy, run, leave,
 
   if (editor?.mode === 'relations' && view) return <RelationEditor {...{ api, busy, run, view }} cancel={() => edit()}
     change={data => request(base + '/relations', 'PUT', data, 'Beziehung gespeichert.')} />;
-  if (editor?.mode === 'remove' || editor?.mode === 'archive') return <Panel titleId="estate-confirm"
+  if (editor?.mode === 'remove' || editor?.mode === 'archive') return <Panel icon={CircleAlert} titleId="estate-confirm"
     title={editor.mode === 'remove' ? 'Eintrag entfernen' : 'Immobilie archivieren'}>
     <p>{editor.mode === 'remove' ? 'Der leere Eintrag „' + editor.node.name + '“ wird dauerhaft entfernt.' :
       'Die Immobilie „' + row?.name + '“ wechselt mit ihrer Struktur und ihren Beziehungen ins Archiv.'}</p>
@@ -184,7 +186,7 @@ export function PropertyPanel({ customer, first, api, preview, busy, run, leave,
     const node = editor.mode === 'edit' || editor.mode === 'add';
     const title = editor.mode === 'create' ? 'Immobilie anlegen' : editor.mode === 'add' ?
       levels[editor.kind] + ' hinzufügen' : node ? 'Eintrag umbenennen' : 'Immobilie umbenennen';
-    return <Panel titleId="estate-editor" title={title}>
+    return <Panel icon={Building2} titleId="estate-editor" title={title}>
       <p>{row?.name ?? customer.name}{editor.mode === 'add' && editor.parent ? ' · ' + editor.parent.name : ''}</p>
       <form onSubmit={submit}>
         {editor.mode === 'create' && <label>Objektnummer<input name="number" maxLength={32} required disabled={busy}
@@ -203,18 +205,20 @@ export function PropertyPanel({ customer, first, api, preview, busy, run, leave,
         {archived ? 'Aktive Immobilien' : 'Immobilienarchiv'}
       </button>
     </div>
-    <Panel titleId="property-list" title={archived ? 'Archivierte Immobilien' : 'Immobilien'}>
+    <Panel icon={Warehouse} titleId="property-list" title={archived ? 'Archivierte Immobilien' : 'Immobilien'}>
       <div className="tenant-row">
         <strong>{customer.name}</strong>
         {page.rights.edit && !customer.archived && !archived && <button className="craft-action primary" disabled={busy}
           onClick={() => edit({ mode: 'create' })}>Immobilie anlegen</button>}
       </div>
-      {!page.items.length ? <p>Keine Immobilien in dieser Auswahl.</p> :
-        <ul>{page.items.map(item => <li className="tenant-row" key={item.id}>
-          <span>{item.number}</span>
-          <button className="craft-link" disabled={busy}
-            onClick={() => request('/properties/' + item.id, 'GET', undefined, 'Immobilie geladen.')}>{item.name}</button>
-        </li>)}</ul>}
+      {!page.items.length ? <EmptyState icon={Warehouse}>Keine Immobilien in dieser Auswahl.</EmptyState> :
+        <RecordTable entries={page.items} rowKey={item => item.id} caption="Immobilien des Kunden" columns={[
+          { label: 'Objekt', render: item => <button type="button" className="record-link" disabled={busy}
+            onClick={() => request('/properties/' + item.id, 'GET', undefined, 'Immobilie geladen.')}>
+            <Building2 size={17} aria-hidden="true" />{item.name}
+          </button> },
+          { label: 'Objektnummer', render: item => item.number },
+        ]} />}
       {page.next && <button className="craft-link" disabled={busy} onClick={() => list(archived, page.next!)}>Weitere Immobilien</button>}
     </Panel>
   </>;
@@ -225,7 +229,7 @@ export function PropertyPanel({ customer, first, api, preview, busy, run, leave,
       <button className="craft-link" disabled={busy} onClick={() => list(archived)}>Zur Objektliste</button>
       <button className="craft-link" disabled={busy} onClick={() => request(base, 'GET', undefined, 'Immobilie geladen.')}>Objekt aktualisieren</button>
     </div>
-    <Panel titleId="estate" title={row.name}>
+    <Panel icon={Warehouse} titleId="estate" title={row.name}>
       <p>{row.number} · {view.customerName} · {row.archived ? 'Archiviert' : 'Aktiv'}</p>
       {view.rights.edit && !customer.archived && <div className="org-actions">
         {writable && <button className="craft-action" disabled={busy} onClick={() => edit({ mode: 'rename' })}>Objekt umbenennen</button>}
@@ -234,24 +238,28 @@ export function PropertyPanel({ customer, first, api, preview, busy, run, leave,
           {row.archived ? 'Immobilie reaktivieren' : 'Immobilie archivieren'}</button>
       </div>}
     </Panel>
-    <Panel titleId="property-structure" title="Gebäudestruktur">
-      {writable && <div><button className="craft-action primary" disabled={busy}
-        onClick={() => edit({ mode: 'add', kind: 'building' })}>Gebäude hinzufügen</button></div>}
-      {!view.nodes.length && <p>Noch kein Gebäude erfasst.</p>}
-      <Structure entries={view.nodes} edit={writable ? edit : undefined} busy={busy} />
-    </Panel>
-    {view.relations && <Panel titleId="property-relations" title="Objektbeziehungen">
-      {view.rights.editRelations && writable && <div><button className="craft-action" disabled={busy}
-        onClick={() => edit({ mode: 'relations' })}>Beziehung ändern</button></div>}
-      {active.length ? <RelationList items={active} /> : <p>Keine aktuellen Beziehungen.</p>}
-      {history.length > 0 && <details><summary>Bisherige Beziehungen</summary><RelationList items={history} /></details>}
-    </Panel>}
-    {!row.archived && !customer.archived && <Panel titleId="property-context" title="Verwendung">
-      <div className="org-actions">
-        <button className="craft-action" disabled={busy} onClick={() => showReference('/sales/quotation-subject')}>Angebotsbetreff anzeigen</button>
-        <button className="craft-action" disabled={busy} onClick={() => showReference('/field-service/visit-site')}>Einsatzort anzeigen</button>
-      </div>
-      {label && <p>{label}</p>}
-    </Panel>}
+    <div className="work-pair">
+      <Panel icon={Network} titleId="property-structure" title="Gebäudestruktur">
+        {writable && <div><button className="craft-action primary" disabled={busy}
+          onClick={() => edit({ mode: 'add', kind: 'building' })}>Gebäude hinzufügen</button></div>}
+        {!view.nodes.length && <p>Noch kein Gebäude erfasst.</p>}
+        <Structure entries={view.nodes} edit={writable ? edit : undefined} busy={busy} />
+      </Panel>
+      {(view.relations || !row.archived && !customer.archived) && <div className="workspace-stack">
+        {view.relations && <Panel icon={Link2} titleId="property-relations" title="Objektbeziehungen">
+          {view.rights.editRelations && writable && <div><button className="craft-action" disabled={busy}
+            onClick={() => edit({ mode: 'relations' })}>Beziehung ändern</button></div>}
+          {active.length ? <RelationList items={active} /> : <p>Keine aktuellen Beziehungen.</p>}
+          {history.length > 0 && <details><summary>Bisherige Beziehungen</summary><RelationList items={history} /></details>}
+        </Panel>}
+        {!row.archived && !customer.archived && <Panel icon={ClipboardList} titleId="property-context" title="Verwendung">
+          <div className="org-actions">
+            <button className="craft-action" disabled={busy} onClick={() => showReference('/sales/quotation-subject')}>Angebotsbetreff anzeigen</button>
+            <button className="craft-action" disabled={busy} onClick={() => showReference('/field-service/visit-site')}>Einsatzort anzeigen</button>
+          </div>
+          {label && <p>{label}</p>}
+        </Panel>}
+      </div>}
+    </div>
   </>;
 }

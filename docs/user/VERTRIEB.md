@@ -2,7 +2,7 @@
 
 [API und Rechte](../api/ACTIVITIES-V1.md) · [Prüfprotokoll](../testing/P02-04-ACCEPTANCE.md) · [Kundenstamm](KUNDEN.md)
 
-Öffnen Sie in der Mandantenverwaltung den **Kundenstamm**, wählen Sie den Kunden und anschließend **Aktivitäten und Vertrieb**. Die Auswahl richtet sich nach Ihren Leserechten. Der Bereich **Ansicht aktualisieren** lädt den aktuellen Stand. Nicht gespeicherte Eingaben gehen dabei verloren.
+Wählen Sie den Betrieb, öffnen Sie in der Navigation den **Kundenstamm**, wählen Sie den Kunden und anschließend **Aktivitäten und Vertrieb**. Die Auswahl richtet sich nach Ihren Leserechten. Der Bereich **Ansicht aktualisieren** lädt den aktuellen Stand. Nicht gespeicherte Eingaben gehen dabei verloren.
 
 ## Kundenhistorie und Gesprächsnotizen
 

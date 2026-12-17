@@ -1,5 +1,6 @@
+import { Wrench } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Panel } from './design';
+import { EmptyState, Panel, Tag } from './design';
 import { describeLot, entryName, extended, values, variantName, type Entry, type Page, type Target,
   type VariantContext } from './catalog';
 
@@ -123,7 +124,7 @@ export function EquipmentPanel(props: VariantContext & { first: Page<Entry> }) {
     }, 'Ersatzteil zugeordnet.', 'Prüfen Sie die Codeart und das Etikett.');
   }
 
-  return <Panel titleId="article-assets" title={active ? entryName(active.equipment) : 'Anlagen'}>
+  return <Panel icon={Wrench} titleId="article-assets" title={active ? entryName(active.equipment) : 'Anlagen'}>
     {active ? <>
       <div className="org-actions">
         <button className="craft-link" disabled={busy} onClick={() => {
@@ -138,8 +139,10 @@ export function EquipmentPanel(props: VariantContext & { first: Page<Entry> }) {
       </form>}
       {active.positions.items.length ? <ul>{active.positions.items.map(row => <li className="tenant-row" key={row.id}>
         <button className="craft-link" disabled={busy} onClick={() => open(row)}>{entryName(row)}</button>
-        <small>{row.installedVariantId ? describeLot(row) || 'Zugeordnet' : 'Noch nicht belegt'}</small>
-      </li>)}</ul> : <p>Noch keine Ersatzteilpositionen vorhanden.</p>}
+        <Tag tone={row.installedVariantId ? 'success' : 'neutral'}>
+          {row.installedVariantId ? describeLot(row) || 'Zugeordnet' : 'Noch nicht belegt'}
+        </Tag>
+      </li>)}</ul> : <EmptyState>Noch keine Ersatzteilpositionen vorhanden.</EmptyState>}
       {active.positions.next && <button className="craft-link" disabled={busy}
         onClick={() => load(active.equipment, true)}>Weitere Positionen</button>}
       {selected && <div className="crm-stack" key={selected.row.id}>
@@ -158,8 +161,9 @@ export function EquipmentPanel(props: VariantContext & { first: Page<Entry> }) {
         </form>}
       </div>}
     </> : <>
-      {rights.editAssets && <button className="craft-action" disabled={busy} onClick={() => { clear(); setCreate(!create); }}>
-        {create ? 'Eingabe abbrechen' : 'Anlage anlegen'}</button>}
+      {rights.editAssets && <div><button type="button" className="craft-action" disabled={busy}
+        onClick={() => { clear(); setCreate(!create); }}>
+        {create ? 'Eingabe abbrechen' : 'Anlage anlegen'}</button></div>}
       {create && <RegisterEquipment {...props} added={item => {
         setList({ ...list, items: [item, ...list.items] });
         setCreate(false);
@@ -167,7 +171,7 @@ export function EquipmentPanel(props: VariantContext & { first: Page<Entry> }) {
       }} />}
       {list.items.length ? <ul>{list.items.map(item => <li key={item.id}>
         <button className="craft-link" disabled={busy} onClick={() => load(item)}>{entryName(item)}</button>
-      </li>)}</ul> : <p>Keine Anlagen im aktuellen Zugriff.</p>}
+      </li>)}</ul> : <EmptyState>Keine Anlagen im aktuellen Zugriff.</EmptyState>}
       {list.next && <button className="craft-link" disabled={busy} onClick={() => void run(async () =>
         setList(extended(list, await api<Page<Entry>>(base + '?after=' + list.next))), 'Anlagen geladen.')}>Weitere Anlagen</button>}
     </>}

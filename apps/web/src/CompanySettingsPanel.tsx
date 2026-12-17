@@ -1,5 +1,6 @@
+import { Blocks, FileText, ListOrdered, ReceiptText } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
-import { Panel } from './design';
+import { Panel, Tag } from './design';
 import type { ProtectedApi } from './SignInPanel';
 
 type Profile = {
@@ -125,34 +126,39 @@ export function CompanySettingsPanel({ api, setView, view, run, busy }: Props) {
   }
 
   return <>
-    <Panel titleId="company-modules" title="Module der Gesellschaft">
-      <ul>{view.modules.map(m => <li className="tenant-row" key={m.code}>
-        <div className="org-unit"><strong>{titles[m.code]}</strong>
-          <small>{!m.licensed ? 'Keine Lizenz' : m.enabled ? 'Aktiv' : 'Inaktiv'}</small></div>
-        {(m.licensed || m.enabled) && <button className="craft-action" disabled={busy}
-          aria-label={titles[m.code] + (m.enabled ? ' deaktivieren' : ' aktivieren')}
-          onClick={() => save('/modules/' + m.code, 'PUT', { enabled: !m.enabled },
-            m.enabled ? 'Modul deaktiviert. Die Daten bleiben erhalten.' : 'Modul aktiviert.')}>
-          {m.enabled ? 'Deaktivieren' : 'Aktivieren'}</button>}
-      </li>)}</ul>
-    </Panel>
-    {enabled('M36') && <>
-      <Panel titleId="letterheads" title="Briefköpfe">
+    <div className="work-pair">
+      <Panel focusOnOpen icon={Blocks} titleId="company-modules" title="Module der Gesellschaft">
+        <ul>{view.modules.map(m => <li className="tenant-row" key={m.code}>
+          <div className="org-unit"><strong>{titles[m.code]}</strong>
+            <div><Tag tone={!m.licensed ? 'warning' : m.enabled ? 'success' : 'neutral'}>
+              {!m.licensed ? 'Keine Lizenz' : m.enabled ? 'Aktiv' : 'Inaktiv'}
+            </Tag></div>
+          </div>
+          {(m.licensed || m.enabled) && <button type="button" className="craft-action" disabled={busy}
+            aria-label={titles[m.code] + (m.enabled ? ' deaktivieren' : ' aktivieren')}
+            onClick={() => save('/modules/' + m.code, 'PUT', { enabled: !m.enabled },
+              m.enabled ? 'Modul deaktiviert. Die Daten bleiben erhalten.' : 'Modul aktiviert.')}>
+            {m.enabled ? 'Deaktivieren' : 'Aktivieren'}</button>}
+        </li>)}</ul>
+      </Panel>
+      {enabled('M36') && <Panel icon={FileText} titleId="letterheads" title="Briefköpfe">
         <p>Neue Fassungen ändern bereits ausgestellte Belege nicht.</p>
         <ul>{view.letterheads.map((h, index) => <li key={h.id}>
           <strong>Briefkopf {index + 1}</strong><p className="settings-lines">{h.lines}</p>
         </li>)}</ul>
-        <form onSubmit={event => {
+        <form className="letterhead-form" onSubmit={event => {
           event.preventDefault();
           save('/letterheads', 'POST', { lines: new FormData(event.currentTarget).get('lines') },
             'Briefkopf hinzugefügt.', event.currentTarget);
         }}>
           <label>Neuer Briefkopf<textarea rows={3} name="lines" maxLength={600} required disabled={busy} />
             <small>Bis zu sechs Zeilen und 600 Zeichen.</small></label>
-          <button className="craft-action" disabled={busy}>Briefkopf hinzufügen</button>
+          <button type="submit" className="craft-action" disabled={busy}>Briefkopf hinzufügen</button>
         </form>
-      </Panel>
-      {view.letterheads.length > 0 && <Panel titleId="series" title="Nummernkreise">
+      </Panel>}
+    </div>
+    {enabled('M36') && <>
+      {view.letterheads.length > 0 && <Panel icon={ListOrdered} titleId="series" title="Nummernkreise">
         <label>Nummernkreis auswählen<select disabled={busy} value={current?.id ?? ''}
           onChange={event => choose(event.target.value)}>
           <option value="">Neuer Nummernkreis</option>
@@ -170,7 +176,7 @@ export function CompanySettingsPanel({ api, setView, view, run, busy }: Props) {
           <label>Länderprofil<select name="profile" required disabled={busy} defaultValue={current?.profile}>
             {view.profiles.map(p => <option value={p.version} key={p.version}>{p.version} · {p.standardRateBasisPoints / 100} %</option>)}
           </select></label>
-          <div className="org-actions"><button className="craft-action primary" disabled={busy}>Nummernkreis speichern</button></div>
+          <div className="org-actions"><button type="submit" className="craft-action primary" disabled={busy}>Nummernkreis speichern</button></div>
         </form>
         <details><summary>Regelversionen und Nachweise</summary>
           <ul>{view.profiles.map(p => <li key={p.version}><strong>{p.version} · {p.purpose}</strong>
@@ -179,7 +185,7 @@ export function CompanySettingsPanel({ api, setView, view, run, busy }: Props) {
           </li>)}</ul>
         </details>
       </Panel>}
-      {current && <Panel titleId="internal-document" title="Interner Rechenbeleg">
+      {current && <Panel icon={ReceiptText} titleId="internal-document" title="Interner Rechenbeleg">
         <p>{current.prefix} · {current.profile} · Nur Prüfdaten eingeben. Keine Rechnung.</p>
         <form className="org-fields" onSubmit={issue} onChange={() => { request.current = ''; }} key={selected}>
           <label>Vorgang<input name="title" maxLength={120} required disabled={busy} /></label>
@@ -187,7 +193,7 @@ export function CompanySettingsPanel({ api, setView, view, run, busy }: Props) {
           <label>Nettobetrag in Euro<input name="amount" inputMode="decimal" pattern="[0-9]{1,9}([,.][0-9]{1,2})?"
             placeholder="100,00" required disabled={busy} /></label>
           <div className="org-actions">
-            <button className="craft-action primary" disabled={busy}>Rechenbeleg erstellen</button>
+            <button type="submit" className="craft-action primary" disabled={busy}>Rechenbeleg erstellen</button>
             <button type="button" className="craft-action" disabled={busy} onClick={() => list()}>Belege anzeigen</button>
           </div>
         </form>
@@ -195,10 +201,10 @@ export function CompanySettingsPanel({ api, setView, view, run, busy }: Props) {
         {history && (history.length === 0 ? <p>Keine weiteren Belege.</p> : <>
           <ul>{history.map(doc => <li key={doc.id}>
             <Receipt document={doc} />
-            {enabled('M28') && <button className="craft-action" disabled={busy} onClick={() => copy(doc)}>
+            {enabled('M28') && <button type="button" className="craft-action" disabled={busy} onClick={() => copy(doc)}>
               {doc.number} herunterladen</button>}
           </li>)}</ul>
-          {history.length === 25 && <button className="craft-action" disabled={busy}
+          {history.length === 25 && <button type="button" className="craft-action" disabled={busy}
             onClick={() => list(history.at(-1)?.sequence)}>Ältere Belege</button>}
         </>)}
       </Panel>}

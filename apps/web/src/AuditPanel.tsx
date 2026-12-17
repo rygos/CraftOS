@@ -1,6 +1,7 @@
+import { ClipboardList, ScrollText } from 'lucide-react';
 import { useState } from 'react';
 import { actions } from './PermissionPanels';
-import { Panel } from './design';
+import { EmptyState, Launcher, Panel, Tag, useLauncherFocus } from './design';
 import type { ProtectedApi } from './SignInPanel';
 
 type Rights = { membershipId: string | null; roleIds: string[]; allow: string[]; deny: string[] };
@@ -57,9 +58,9 @@ function EventRow({ entry }: { readonly entry: Entry }) {
   return <li>
     <div className="tenant-row">
       <strong>{descriptions[entry.action] ?? 'Ereignis'}</strong>
-      <span className={entry.outcome === 'denied' ? 'audit-denied' : undefined}>
+      <Tag tone={entry.outcome === 'denied' ? 'danger' : 'success'}>
         {entry.outcome === 'denied' ? 'Abgelehnt' : 'Erfolgreich'}
-      </span>
+      </Tag>
     </div>
     <time dateTime={entry.occurredAt}>{time.format(new Date(entry.occurredAt))} UTC</time>
     {entry.revision !== null && <span className="audit-revision">Stand {entry.revision}</span>}
@@ -79,6 +80,7 @@ export function AuditPanel({ api, tenantId, run, busy }: Controls) {
   const title = tenantId ? 'Mandantenprotokoll' : 'Sicherheitsprotokoll';
   const sources = tenantId ? tenantSources : platformSources;
   const [page, setPage] = useState<Page>();
+  const trigger = useLauncherFocus(!!page);
   const [history, setHistory] = useState<string[]>([]);
 
   function read(source: string, cursors: string[] = []) {
@@ -96,26 +98,29 @@ export function AuditPanel({ api, tenantId, run, busy }: Controls) {
 
   function close() { setPage(undefined); setHistory([]); }
 
-  if (!page) return <div>
-    <button className="craft-action" disabled={busy} onClick={() => read(tenantId ? 'changes' : 'access')}>{title}</button>
-  </div>;
-  return <Panel titleId={tenantId ? 'tenant-audit' : 'security-audit'} title={title}>
+  const icon = tenantId ? ClipboardList : ScrollText;
+  if (!page) return <Launcher trigger={trigger} icon={icon} title={title} disabled={busy}
+    description={tenantId ? 'Änderungen an Organisation, Rollen und Rechten nachvollziehen.'
+      : 'Anmeldungen, Konten und Änderungen an den Netzregeln prüfen.'}
+    onClick={() => read(tenantId ? 'changes' : 'access')} />;
+  return <Panel focusOnOpen icon={icon} titleId={tenantId ? 'tenant-audit' : 'security-audit'} title={title}
+    actions={<button type="button" className="craft-link" disabled={busy} onClick={close}
+      aria-label={title + ' schließen'}>Schließen</button>}>
     {tenantId && <p>Mandant <code>{tenantId}</code></p>}
-    <div className="tenant-row">
+    <div className="audit-tools">
       <label>Bereich
         <select aria-label={'Bereich im ' + title} value={page.source} disabled={busy} onChange={event => read(event.target.value)}>
           {sources.map(([source, label]) => <option value={source} key={source}>{label}</option>)}
         </select>
       </label>
-      <button className="craft-action" disabled={busy} onClick={() => read(page.source)}>Neueste anzeigen</button>
-      <button className="craft-action" disabled={busy} onClick={close} aria-label={title + ' schließen'}>Schließen</button>
+      <button type="button" className="craft-action" disabled={busy} onClick={() => read(page.source)}>Neueste anzeigen</button>
     </div>
-    {page.items.length === 0 ? <p>Keine Einträge vorhanden.</p> : <>
+    {page.items.length === 0 ? <EmptyState>Keine Einträge vorhanden.</EmptyState> : <>
       <div className="tenant-row">
         <p>Seite {history.length + 1} · Neueste zuerst</p>
-        {history.length > 0 && <button className="craft-action" disabled={busy}
+        {history.length > 0 && <button type="button" className="craft-action" disabled={busy}
           onClick={() => read(page.source, history.slice(0, -1))}>Neuere Einträge</button>}
-        {page.next && <button className="craft-action" disabled={busy}
+        {page.next && <button type="button" className="craft-action" disabled={busy}
           onClick={() => read(page.source, [...history, page.next!])}>Ältere Einträge</button>}
       </div>
       <ol className="audit-events">{page.items.map((entry, index) => <EventRow entry={entry} key={index} />)}</ol>
