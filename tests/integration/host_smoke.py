@@ -217,7 +217,10 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                     ('/companies/{companyId}/branches', {'post'}), ('/companies/{companyId}/branches/{branchId}', {'put'}),
                     ('/companies/{companyId}/departments', {'post'}), ('/companies/{companyId}/departments/{departmentId}', {'put'}),
                     ('/companies/{companyId}/teams', {'post'}), ('/companies/{companyId}/teams/{teamId}', {'put'}),
-                    ('/companies/{companyId}/members/{userId}', {'put', 'delete'})
+                    ('/companies/{companyId}/members/{userId}', {'put', 'delete'}),
+                    ('/companies/{companyId}/members/{userId}/fields', {'put'}),
+                    ('/companies/{companyId}/fields/{field}', {'put'}),
+                    ('/companies/{companyId}/export', {'get'}), ('/search', {'post'})
                 )), 'OpenAPI includes group, company, access, branch, department and team operations')
                 if browser:
                     verify_browser('before', env)
@@ -255,7 +258,7 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                 require('schema current' in second.stdout, 'The same migration is idempotent on a second invocation')
                 require(sql('SELECT count(*) FROM craftos_host.__ef_migrations_history').stdout.strip() == '1', 'Host schema history contains one recorded migration')
                 journal = sql('SELECT "MigrationId" FROM tenancy.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in journal] == ['InitialTenancy', 'Organization', 'OrganizationUnits', 'MembershipBinding']
+                require([entry.split('_', 1)[1] for entry in journal] == ['InitialTenancy', 'Organization', 'OrganizationUnits', 'MembershipBinding', 'CompanyFields']
                         and all(entry in first.stdout for entry in journal),
                         'Tenancy migration has its own idempotent journal')
                 users = sql('SELECT "MigrationId" FROM identity.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()

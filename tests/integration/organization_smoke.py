@@ -67,7 +67,7 @@ def verify_organization(call, sql, require):
     path = company + '/members/' + reader
     change(path, {}, 'PUT')
     shared = call('b', base + company)
-    require(state['selected']['access'] == [{'userId': reader, 'canRead': True}]
+    require(state['selected']['access'] == [{'userId': reader, 'canRead': True, 'legalFormAccess': 'read', 'seatAccess': 'read'}]
             and [c['id'] for c in shared['companies']] == [north] and shared['selected']['access'] == []
             and shared['selected']['seat'] == 'Köln', 'A grant reveals one company and hides its access list')
     call('b', base + second, expected=404)

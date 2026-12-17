@@ -28,5 +28,6 @@
 - P01-04: Plattformkonten mit eigenem Profil, Benutzerverwaltung, Sperren und Reaktivierung. Farbschema und Abstände werden pro Konto gespeichert.
 - P01-05: Persönlicher Erstzugang, Anmeldung und einzeln widerrufbare Gerätesitzungen. Zeitlich begrenzte API-Lesezugänge lassen sich pro Mitgliedschaft ausstellen, rotieren und zurücknehmen.
 - P01-06: Mandantenweite Rollen und persönliche Freigaben oder Sperren für Mandantennamen und Gruppen. Die Plattformverwaltung kann direkte Netze für Anmeldungen und geschützte API-Aufrufe zulassen oder sperren.
+- P01-07: Rechtsform und Sitz je Gesellschaft und Mitglied verbergen, zum Lesen oder zur Bearbeitung freigeben. Die Gesellschaftssuche und der JSON-Export prüfen die aktuellen Feldrechte.
 
 Noch keine öffentliche oder produktive Version.

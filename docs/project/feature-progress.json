@@ -74,7 +74,7 @@
       ]
     },
     "REQ-M33-L1294": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Identity/Infrastructure/PermissionService.cs",
         "src/Modules/Tenancy/Infrastructure/TenantService.cs",
@@ -96,7 +96,7 @@
       ]
     },
     "REQ-M33-L1295": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Identity/Infrastructure/PermissionService.cs",
         "src/Modules/Tenancy/Infrastructure/TenantService.cs",
@@ -114,6 +114,38 @@
           "path": "docs/testing/P01-06-ACCEPTANCE.md",
           "result": "Neue Mitgliedschaft",
           "limits": "Bestehende Zuweisungen gelten nur für eine Mitgliedschaft."
+        }
+      ]
+    },
+    "REQ-M33-L1296": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Tenancy/Infrastructure/CompanyFields.cs",
+        "src/Modules/Tenancy/Infrastructure/OrganizationService.cs",
+        "src/Api/OrganizationEndpoints.cs",
+        "apps/web/src/CompanyFields.tsx",
+        "apps/web/src/OrganizationPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-07-ACCEPTANCE.md",
+          "result": "Datensätze",
+          "limits": "Auswahl freigegebener Gesellschaften im Tenancy-Modul."
+        },
+        {
+          "path": "docs/testing/P01-07-ACCEPTANCE.md",
+          "result": "Feldrechte",
+          "limits": "Rechtsform und Sitz. Für weitere Fachdatensätze getrennt nachweisen."
+        },
+        {
+          "path": "docs/testing/P01-07-ACCEPTANCE.md",
+          "result": "Suche und Export",
+          "limits": "Gesellschaftssuche und Einzel-JSON-Export. Keine globale Suche."
+        },
+        {
+          "path": "docs/testing/P01-07-ACCEPTANCE.md",
+          "result": "Browser",
+          "limits": "Lokales Chromium mit synthetischen Daten und zwei Profilen."
         }
       ]
     },
@@ -179,7 +211,7 @@
       ]
     },
     "REQ-M33-L1313": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Identity/Infrastructure/NetworkPolicyService.cs",
         "src/Host/Web/LocalTenantAccess.cs",

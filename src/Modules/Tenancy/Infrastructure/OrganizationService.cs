@@ -27,23 +27,30 @@ public sealed partial class TenantService
                 SaveDepartment department => await WriteDepartment(tenant, department, ct),
                 SaveTeam team => await WriteTeam(tenant, team, ct),
                 SetAccess access => await WriteAccess(tenant, access, ct),
+                SetFields fields => await WriteFields(tenant, fields, ct),
                 _ => throw new TenantException(Reason.Invalid)
             };
             await db.SaveChangesAsync(ct);
             return await DirectoryView(tenant, selected, ct);
         }, ct);
 
-    private IQueryable<Company> VisibleCompanies(Guid tenantId) =>
+    private sealed class GrantedCompany
+    {
+        public required Company Company { get; init; }
+        public required CompanyAccess Grant { get; init; }
+    }
+
+    private IQueryable<GrantedCompany> GrantedCompanies(Guid tenantId) =>
         from company in db.Set<Company>()
         join grant in db.Set<CompanyAccess>() on new { company.TenantId, company.Id }
             equals new { grant.TenantId, Id = grant.CompanyId }
         where company.TenantId == tenantId && grant.UserId == actor.UserId
-        select company;
+        select new GrantedCompany { Company = company, Grant = grant };
 
     // A company is opened only after the current tenant membership and the specific grant are verified.
     private async Task<Company> OpenCompany(Guid tenantId, Guid companyId, CancellationToken ct)
     {
-        var row = await VisibleCompanies(tenantId).SingleOrDefaultAsync(c => c.Id == companyId, ct)
+        var row = await GrantedCompanies(tenantId).Select(c => c.Company).SingleOrDefaultAsync(c => c.Id == companyId, ct)
             ?? throw new TenantException(Reason.NotFound);
         await SelectCompany(row.Id, ct);
         return row;
@@ -56,30 +63,37 @@ public sealed partial class TenantService
     {
         var groups = await db.Set<CompanyGroup>().Where(g => g.TenantId == tenant.Id)
             .OrderBy(g => g.Name).ThenBy(g => g.Id).Select(g => new GroupView(g.Id, g.Name)).ToArrayAsync(ct);
-        var companies = await VisibleCompanies(tenant.Id).OrderBy(c => c.Name).ThenBy(c => c.Id)
-            .Select(c => new CompanyItem(c.Id, c.Name, c.GroupId)).ToArrayAsync(ct);
+        var visible = await GrantedCompanies(tenant.Id).OrderBy(c => c.Company.Name).ThenBy(c => c.Company.Id).ToArrayAsync(ct);
+        var companies = visible.Select(c => new CompanyItem(c.Company.Id, c.Company.Name, c.Company.GroupId)).ToArray();
         CompanyView? details = null;
         if (selected is Guid id)
         {
-            var company = companies.SingleOrDefault(c => c.Id == id) ?? throw new TenantException(Reason.NotFound);
-            var profile = await Profile(tenant.Id, id, ct);
+            var item = visible.SingleOrDefault(c => c.Company.Id == id) ?? throw new TenantException(Reason.NotFound);
+            var company = item.Company;
+            var rights = Rights(tenant, item.Grant);
+            var profile = await ProjectCompany(company, rights, ct);
             var branches = await db.Set<Branch>().Where(b => b.TenantId == tenant.Id && b.CompanyId == id)
                 .OrderBy(b => b.Code).Select(b => new BranchView(b.Id, b.Code, b.Name)).ToArrayAsync(ct);
-            CompanyAccessView[] access = tenant.CreatorId == actor.UserId
-                ? await db.Set<Membership>().Where(m => m.TenantId == tenant.Id && m.UserId != tenant.CreatorId)
-                    .OrderBy(m => m.UserId).Select(m => new CompanyAccessView(m.UserId,
-                        db.Set<CompanyAccess>().Any(a => a.TenantId == m.TenantId && a.CompanyId == id && a.UserId == m.UserId)))
-                    .ToArrayAsync(ct)
-                : [];
+            CompanyAccessView[] access = tenant.CreatorId == actor.UserId ? await AccessList(tenant, id, ct) : [];
             var departments = await Departments(tenant.Id, id).OrderBy(d => d.Name).ThenBy(d => d.Id)
                 .Select(d => new DepartmentView(d.Id, d.Name, d.BranchId)).ToArrayAsync(ct);
             var teams = await Teams(tenant.Id, id).OrderBy(t => t.Name).ThenBy(t => t.Id)
                 .Select(t => new TeamView(t.Id, t.Name, t.DepartmentId)).ToArrayAsync(ct);
-            details = new(id, company.Name, company.GroupId, profile.LegalForm, profile.Seat, access, branches,
+            details = new(id, company.Name, company.GroupId, profile.LegalForm, profile.Seat, rights.Editable, access, branches,
                 departments, teams);
         }
         return new(tenant.Revision, groups, companies, details);
     }
+
+    private Task<CompanyAccessView[]> AccessList(Tenant tenant, Guid id, CancellationToken ct) =>
+        (from member in db.Set<Membership>()
+         where member.TenantId == tenant.Id && member.UserId != tenant.CreatorId
+         join grant in db.Set<CompanyAccess>().Where(g => g.CompanyId == id)
+             on new { member.TenantId, member.UserId } equals new { grant.TenantId, grant.UserId } into rights
+         from grant in rights.DefaultIfEmpty()
+         orderby member.UserId
+         select new CompanyAccessView(member.UserId, grant != null,
+             grant == null ? "hidden" : grant.LegalFormAccess, grant == null ? "hidden" : grant.SeatAccess)).ToArrayAsync(ct);
 
     private async Task<CompanyProfile> Profile(Guid tenantId, Guid companyId, CancellationToken ct) =>
         await db.Set<CompanyProfile>().SingleOrDefaultAsync(p => p.TenantId == tenantId && p.CompanyId == companyId, ct)

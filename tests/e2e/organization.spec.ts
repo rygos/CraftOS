@@ -155,3 +155,69 @@ test('company access can be granted and revoked independently of tenant membersh
     await expect(reader.getByText('Bamberg')).toHaveCount(0);
   } finally { await reader.close(); }
 });
+
+test('filters company fields in a second profile, search and a downloaded export after migration', async ({ browser, page }) => {
+  const reader = await browser.newPage({ baseURL: test.info().project.use.baseURL });
+  const button = (tab: Page, name: string) => tab.getByRole('button', { name, exact: true });
+  try {
+    await connect(reader, 'b');
+    await connect(page, 'a');
+    await page.getByLabel('Neuer Mandantenname').fill('Werkstattverbund');
+    await button(page, 'Mandant anlegen').click();
+    const id = await page.getByTestId('tenant-id').innerText();
+    await page.getByLabel('Konto-ID des neuen Mitglieds').fill(await reader.getByTestId('account-id').innerText());
+    await button(page, 'Mitglied hinzufügen').click();
+    await expect(page.getByRole('status')).toHaveText('Mitglied hinzugefügt.');
+    await button(page, 'Unternehmensstruktur').click();
+    await button(page, 'Neue Gesellschaft').click();
+    await page.getByLabel('Firmenname').fill('Südbetrieb');
+    await page.getByLabel('Rechtsform').fill('Testform');
+    await page.getByLabel('Sitz').fill('Erfurt');
+    await button(page, 'Gesellschaft speichern').click();
+    const controls = page.getByText('Lesefreigaben für diese Gesellschaft');
+    await controls.click();
+    await page.getByLabel('Zugriff auf Sitz').selectOption('edit');
+    await button(page, 'Feldrechte speichern').click();
+    await expect(page.getByRole('status')).toHaveText('Feldrechte gespeichert.');
+    await button(reader, 'Aktualisieren').click();
+    await reader.getByLabel('Aktiver Mandant').selectOption(id);
+    await button(reader, 'Unternehmensstruktur').click();
+
+    const search = reader.getByRole('region', { name: 'Gesellschaften suchen' });
+    await search.getByLabel('Suchbegriff').fill('Testform');
+    await button(reader, 'Suchen').click();
+    await expect(search.getByText('Keine Treffer auf dieser Seite.')).toBeVisible();
+    await search.getByLabel('Suchbegriff').fill('Erfurt');
+    await button(reader, 'Suchen').click();
+    await search.getByRole('button', { name: 'Südbetrieb' }).click();
+    await expect(reader.getByText('Testform')).toHaveCount(0);
+    await expect(reader.getByLabel('Rechtsform ändern')).toHaveCount(0);
+    await reader.getByLabel('Sitz ändern').fill('Jena');
+    await button(reader, 'Sitz speichern').click();
+    await expect(reader.getByRole('status')).toHaveText('Angabe gespeichert.');
+    await expect(reader.getByText('Jena')).toBeVisible();
+    await reader.setViewportSize({ width: 320, height: 720 });
+    expect(await reader.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    const download = async () => {
+      const file = reader.waitForEvent('download');
+      await button(reader, 'Stammdaten exportieren').click();
+      const saved = await file;
+      expect(saved.suggestedFilename()).toMatch(/^gesellschaft-[a-f0-9-]+\.json$/);
+      return JSON.parse(readFileSync(await saved.path(), 'utf8'));
+    };
+    expect(await download()).toEqual({ id: expect.any(String), name: 'Südbetrieb', seat: 'Jena' });
+
+    await button(page, 'Aktualisieren').click();
+    await button(page, 'Südbetrieb').click();
+    await controls.click();
+    await page.getByLabel('Zugriff auf Sitz').selectOption('hidden');
+    await button(page, 'Feldrechte speichern').click();
+    await expect(page.getByRole('status')).toHaveText('Feldrechte gespeichert.');
+    expect(await download()).toEqual({ id: expect.any(String), name: 'Südbetrieb' });
+    await button(reader, 'Aktualisieren').click();
+    await button(reader, 'Südbetrieb').click();
+    await expect(reader.getByRole('heading', { name: 'Südbetrieb' })).toBeVisible();
+    await expect(reader.getByText('Jena')).toHaveCount(0);
+    await expect(reader.getByLabel('Sitz ändern')).toHaveCount(0);
+  } finally { await reader.close(); }
+});
