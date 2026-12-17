@@ -1,3 +1,4 @@
+import { verifyContract } from './contracts';
 import { navigate } from './navigation';
 import { expect, test, type Page } from '@playwright/test';
 import axeCore from 'axe-core';
@@ -196,6 +197,7 @@ test('accepts a portal review on one released order and returns it to CRM after 
     await button(page, 'Auftrag anzeigen für Bewertung 1').click();
     await expect(page.getByText('Auftrag A-42 · Neue Leitungen')).toBeVisible();
     await audit(page);
+    await verifyContract(page, customer, audit);
     await navigate(customer, 'Abmelden');
   } finally { await customer.close(); }
 });

@@ -303,6 +303,11 @@ BEGIN
             RAISE EXCEPTION 'Existing project planning grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('projects.order_contract_grants_ok()') IS NOT NULL THEN
+        IF projects.order_contract_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing order contract grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('documents.runtime_grants_ok()') IS NOT NULL THEN
         IF documents.runtime_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing Documents grants differ from the module contract';

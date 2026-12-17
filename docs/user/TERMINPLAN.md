@@ -30,3 +30,5 @@ Soll der Vertragstermin geändert werden, öffnen Sie den Meilenstein und wähle
 4. **Originalnachricht** erscheint nur, wenn Sie die Nachricht aktuell lesen dürfen. Auch ohne diesen Zugriff kann eine berechtigte zuständige Person den eigenständigen Aufgabentitel sehen und die Aufgabe **Erledigen**. Sie finden sie anschließend unter **Erledigt**.
 
 Interne Aufgaben aus der Kundenhistorie haben eine Fälligkeit. Sie wirken sich nicht auf den Projektterminplan aus.
+
+Die interne Änderung einer Meilensteinfrist ist von der [Kundenentscheidung zum Vertragsnachtrag](NACHTRAEGE.md) getrennt. Prüfen Sie nach einer Annahme die betroffenen Termine und halten Sie die geänderte Vereinbarung als Bezug fest.

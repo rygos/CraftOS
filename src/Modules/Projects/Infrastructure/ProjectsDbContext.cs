@@ -20,6 +20,7 @@ public sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> option
         OrderOriginModel.Configure(builder);
         OrderDocumentsModel.Configure(builder);
         ProjectJournal.Configure(builder);
+        ContractJournal.Configure(builder);
         builder.Entity<RegisteredProject>(table =>
         {
             table.ToTable("project", t =>

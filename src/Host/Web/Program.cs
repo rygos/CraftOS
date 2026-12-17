@@ -61,8 +61,8 @@ if (!Monitoring.Configure(builder))
 }
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi("v1");
-// Four pools cover the longest nested call: Tenancy, Identity, CRM and a single source transaction.
-settings.MaxPoolSize = 24;
+// A portal grant can stay locked while Projects commits a decision. Bound all five pools to 95 connections.
+settings.MaxPoolSize = 19;
 var identityConnection = new NpgsqlConnectionStringBuilder(settings.ConnectionString)
 {
     ApplicationName = "CraftOS.Identity"
@@ -70,6 +70,10 @@ var identityConnection = new NpgsqlConnectionStringBuilder(settings.ConnectionSt
 var crmConnection = new NpgsqlConnectionStringBuilder(settings.ConnectionString)
 {
     ApplicationName = "CraftOS.CRM"
+}.ConnectionString;
+var portalConnection = new NpgsqlConnectionStringBuilder(settings.ConnectionString)
+{
+    ApplicationName = "CraftOS.CustomerPortal"
 }.ConnectionString;
 var sourceConnection = new NpgsqlConnectionStringBuilder(settings.ConnectionString)
 {
@@ -109,6 +113,7 @@ builder.Services.AddDbContext<AssetManagementDbContext>(options => AssetManageme
 builder.Services.AddScoped<IAssetComponents, AssetService>();
 builder.Services.AddDbContext<ProjectsDbContext>(options => ProjectsDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IOrderRegister, OrderRegister>();
+builder.Services.AddScoped<IOrderContracts, OrderRegister>();
 builder.Services.AddScoped<IOrderConversion, OrderRegister>();
 builder.Services.AddScoped<IProjectSources, ProjectSources>();
 builder.Services.AddScoped<IOrderDocuments, OrderRegister>();
@@ -120,8 +125,9 @@ builder.Services.AddDbContext<CommunicationDbContext>(options => CommunicationDb
 builder.Services.AddScoped<IMessageStore, MessageStore>();
 builder.Services.AddScoped<IInternalTasks, MessageStore>();
 builder.Services.AddScoped<ITaskDirectory, TaskDirectory>();
-builder.Services.AddDbContext<CustomerPortalDbContext>(options => CustomerPortalDbContext.Configure(options, sourceConnection));
+builder.Services.AddDbContext<CustomerPortalDbContext>(options => CustomerPortalDbContext.Configure(options, portalConnection));
 builder.Services.AddScoped<ICustomerCases, CaseService>();
+builder.Services.AddScoped<IContractGrants, ContractGrants>();
 builder.Services.AddScoped<ICustomerAccess, CustomerAccess>();
 builder.Services.AddScoped<ITenantGate, TenantGate>();
 builder.Services.AddScoped<ICustomerLink, CustomerService>();
@@ -297,7 +303,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND projects.runtime_grants_ok()
                     AND projects.directory_grants_ok()
                     AND projects.order_origin_grants_ok()
-                    AND projects.project_work_grants_ok()
+                    AND projects.order_contract_grants_ok()
                     AND sales.calculation_grants_ok()
                     AND sales.quote_grants_ok()
                     AND sales.quote_history_grants_ok()

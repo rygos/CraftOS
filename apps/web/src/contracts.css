@@ -1,0 +1,98 @@
+.contract-area, .contract-area .org-unit, .contract-area details {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.contract-area code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8125rem; }
+.contract-area :is(.contract-work, .contract-stats, .contract-line, .contract-entry, .contract-difference) {
+  font-variant-numeric: tabular-nums;
+}
+.contract-area .contract-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--craft-gap);
+}
+.contract-stats .org-unit {
+  border-inline-start: .2rem solid var(--craft-border);
+  padding-inline-start: .875rem;
+  align-content: start;
+}
+.contract-stats .org-unit:nth-child(2) { border-color: var(--craft-chart); }
+.contract-stats .org-unit:nth-child(3) { border-color: var(--craft-comparison); }
+.contract-stats strong { font-size: 1.125rem; }
+.contract-comparison { container: comparison / inline-size; }
+.contract-side-by-side, .contract-area .contract-work, .contract-area .contract-entry {
+  display: grid;
+  gap: var(--craft-gap);
+  min-width: 0;
+}
+.contract-area .contract-work {
+  padding: var(--craft-gap);
+  background: var(--craft-surface);
+  border: 1px solid var(--craft-border);
+  border-radius: var(--craft-radius);
+  grid-template-rows: auto 1fr auto;
+}
+.contract-work ol { align-content: start; padding: 0; margin: 0; }
+.contract-work .tenant-row { gap: var(--craft-space-2); }
+.contract-work ol .tenant-row { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(45%); }
+.contract-work ol .tenant-row > span { text-align: end; }
+.contract-area .contract-change {
+  display: inline-block;
+  margin-inline-start: .5rem;
+  padding: .0625rem .4rem;
+  border-radius: .375rem;
+  background: var(--craft-success-bg);
+  color: var(--craft-success-ink);
+  font-weight: 650;
+}
+.contract-area .contract-change[data-kind="Entfällt"] { background: var(--craft-warning-bg); color: var(--craft-warning-ink); }
+.contract-work > :last-child { border-top: 1px solid var(--craft-border); padding-top: var(--craft-space-3); }
+.contract-area .contract-work[data-emphasis=true] { border-block-start: .2rem solid var(--craft-brand); }
+.contract-area .contract-difference {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--craft-space-3);
+  padding: var(--craft-space-3) var(--craft-gap);
+  background: var(--craft-canvas);
+  border-radius: var(--craft-radius);
+}
+.contract-date, .contract-difference span { display: inline-flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.contract-side-by-side > svg { justify-self: center; align-self: center; color: var(--craft-brand); transform: rotate(90deg); }
+.contract-area .contract-entry { padding-block: .875rem; gap: .625rem; }
+.contract-area .contract-entry + .contract-entry { border-top: 1px solid var(--craft-border); }
+.contract-area .contract-line {
+  display: grid;
+  min-inline-size: 0;
+  margin: 0;
+  padding: .875rem;
+  border: 1px solid var(--craft-border);
+  border-radius: var(--craft-radius);
+  gap: var(--craft-space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  align-items: end;
+}
+.contract-area .contract-line button { justify-self: start; min-height: 2.75rem; }
+.contract-area .contract-line legend { padding-inline: .5rem; font-weight: 650; }
+.contract-area .contract-hint {
+  padding: var(--craft-space-3);
+  background: var(--craft-warning-bg);
+  color: var(--craft-warning-ink);
+  border-radius: var(--craft-radius);
+}
+@container comparison (min-width: 42rem) {
+  .contract-side-by-side { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--craft-space-3); }
+  .contract-side-by-side > svg { transform: none; }
+}
+@container workspace (min-width: 47rem) {
+  .contract-area .contract-line { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) auto; }
+}
+@container workspace (max-width: 38rem) {
+  .contract-area .contract-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .contract-area .contract-stats .org-unit { padding-inline-start: .625rem; }
+  .contract-area .contract-stats strong { font-size: 1rem; }
+}
+@container workspace (max-width: 20rem) {
+  .contract-area .contract-stats { grid-template-columns: minmax(0, 1fr); }
+}

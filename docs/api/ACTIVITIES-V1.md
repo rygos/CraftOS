@@ -41,3 +41,7 @@ Unter `/api/v1/tenants/{tenantId}/communication/customers/{customerId}` gelten d
 | `POST /tasks/{id}/completion` | Nur die zuständige Person kann abschließen. Eine erneute erfolgreiche Abfrage liefert denselben Abschlusszeitpunkt. |
 
 [`InternalTask`](../../src/Modules/Communication/Contracts/InternalTasks.cs) enthält eigene ID, Titel, Fälligkeit, Zuständigkeit, Anlage- und gegebenenfalls Abschlusszeit, `canFinish` und optional `messageId`. Der Titel wird unabhängig vom Nachrichtenrecht angezeigt. Inhalt und Betreff werden nicht übernommen. Die Verknüpfung wird bei jedem Abruf erneut geprüft. Bei fehlendem Zugriff bleibt `messageId` null. Fehler folgen den Kundenregeln mit 400, 403, 404 und 409. [Anleitung](../user/TERMINPLAN.md#aus-einer-nachricht-eine-aufgabe-machen).
+
+## Nachträge zu freigegebenen Aufträgen
+
+Ein persönlicher Portalvorgang kann [gesondert vorgelegte Vertragsnachträge](CONTRACTS-V1.md) enthalten. Der Zugriff endet mit dem Entzug des Vorgangs. Weder die Bewertung noch die Zustellung einer Auftragsbestätigung legt einen Nachtrag vor.

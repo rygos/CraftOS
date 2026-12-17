@@ -521,6 +521,46 @@
         }
       ]
     },
+    "REQ-M03-L409": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Projects/Infrastructure/ContractNotices.cs",
+        "src/Modules/Projects/Infrastructure/ContractActions.cs",
+        "src/Modules/CustomerPortal/Infrastructure/ContractGrants.cs",
+        "apps/web/src/PortalChanges.tsx",
+        "apps/web/src/ContractComparison.tsx",
+        "apps/web/src/ChangeActions.tsx",
+        "tests/integration/contract_smoke.py",
+        "tests/e2e/contracts.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-08-ACCEPTANCE.md",
+          "result": "Nachtrag und Kundenentscheidung",
+          "limits": "Persönliches Portal mit Prüfsumme. Keine automatische E-Mail, qualifizierte Signatur oder fachliche Freigabe."
+        }
+      ]
+    },
+    "REQ-M03-L410": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Projects/Infrastructure/ContractHistory.cs",
+        "src/Modules/Projects/Infrastructure/ContractFiles.cs",
+        "src/Modules/Projects/Infrastructure/ContractRules.cs",
+        "src/Modules/Projects/Infrastructure/ContractJournal.cs",
+        "apps/web/src/ContractWorkspace.tsx",
+        "apps/web/src/ContractEditor.tsx",
+        "tests/integration/order_document_smoke.py",
+        "tests/unit/CraftOS.Host.Tests/ContractTests.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-08-ACCEPTANCE.md",
+          "result": "Vertragsgrundlage und ältere Stände",
+          "limits": "Direkte EUR-Vereinbarung oder angenommene Angebotsvariante. Meilensteinfristen und ausgestellte Auftragsbestätigungen bleiben getrennt."
+        }
+      ]
+    },
     "REQ-M03-L411": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
@@ -579,6 +619,25 @@
           "path": "docs/testing/P03-07-ACCEPTANCE.md",
           "result": "Vertragsfristen und Verzögerungen",
           "limits": "Dokumentierte interne Entscheidung. Externe Nachträge und Kundenfreigaben sind P03-08 zugeordnet."
+        }
+      ]
+    },
+    "REQ-M03-L418": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Projects/Infrastructure/SecurityLedger.cs",
+        "src/Modules/Projects/Contracts/ContractSecurities.cs",
+        "src/Modules/Projects/Infrastructure/ContractActions.cs",
+        "apps/web/src/ContractSecurities.tsx",
+        "apps/web/src/SecurityForms.tsx",
+        "tests/integration/contract_security_smoke.py",
+        "tests/unit/CraftOS.Host.Tests/ContractTests.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-08-ACCEPTANCE.md",
+          "result": "Einbehalt, Bürgschaft und Zahlung",
+          "limits": "Beträge netto am Vertrag, Nachweis als gesonderte Abschrift. Keine Bankbewegung, keine Rechnungsbuchung und keine Echtheitsprüfung des Originals."
         }
       ]
     },

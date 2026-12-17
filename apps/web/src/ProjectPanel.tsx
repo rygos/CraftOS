@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { ClipboardList, FileCheck2, HardHat, Hash, Plus, Search } from 'lucide-react';
+import { lazy, Suspense, useState } from 'react';
+import { ClipboardList, FileCheck2, FileText, HardHat, Hash, Plus, Search } from 'lucide-react';
+import type { ContractFile } from './contracts';
 import { extended } from './catalog';
 import { EmptyState, Panel, Tag } from './design';
 import { OrderBasis } from './OrderBasis';
@@ -14,8 +15,11 @@ import { RecordTable } from './RecordTable';
 import { field, when, type Company } from './sales';
 import './projects.css';
 
+const ContractWorkspace = lazy(() => import('./ContractWorkspace').then(m => ({ default: m.ContractWorkspace })));
+
 type View = { kind: 'new' } | { kind: 'setup'; company: Company; first: NumberSettings }
   | { kind: 'basis'; data: Conversion } | { kind: 'file'; data: ProjectFile; customer: string; archived: boolean }
+  | { kind: 'contract'; data: ContractFile; item: RegisterItem; grants: Grant[]; basis?: Conversion }
   | { kind: 'letter'; copy: Confirmation; grants: Grant[]; item: RegisterItem };
 type Filters = { term: string; company: string; orders: boolean };
 
@@ -50,11 +54,24 @@ export function ProjectPanel({ first, ...controls }: ProjectControls & { first: 
       setView({ kind: 'letter', copy, grants, item: row });
     }, orders ? 'Auftragsbestätigung geladen.' : 'Projektakte geladen.');
   }
+  function contract(item: RegisterItem) {
+    void run(async () => {
+      const path = orderPath(item.customerId) + '/' + item.id;
+      const data = await api<ContractFile>(path + '/contract');
+      const grants = data.rights.send && !item.archived ? await api<Grant[]>(orderGrantPath(item.customerId, item.id)) : [];
+      const basis = item.fromQuote && !data.versions.length && data.rights.edit && !item.archived
+        ? await api<Conversion>(path + '/basis') : undefined;
+      setView({ kind: 'contract', item, data, grants, basis });
+    }, 'Vertrag geladen.');
+  }
   function configure(company: Company) {
     void run(async () => setView({ kind: 'setup', company, first: await api<NumberSettings>(settingsPath(company.id)) }),
       'Nummernkreis geladen.');
   }
 
+  if (view?.kind === 'contract') return <Suspense fallback={<p role="status">Vertrag wird geladen …</p>}>
+    <ContractWorkspace {...controls} initial={view.data} item={view.item} grants={view.grants} basis={view.basis} back={back} />
+  </Suspense>;
   if (view?.kind === 'setup') return <OrderSettings {...controls} company={view.company} first={view.first} back={back} />;
   if (view?.kind === 'letter') return <OrderLetter {...controls} customerId={view.item.customerId} archived={view.item.archived}
     initial={view.copy} grants={view.grants} back={back} />;
@@ -81,7 +98,7 @@ export function ProjectPanel({ first, ...controls }: ProjectControls & { first: 
       </button>)}
     </div>}
     <Panel titleId="project-register" title={orders ? 'Auftragsverzeichnis' : 'Projektakten'} icon={orders ? ClipboardList : HardHat}
-      caption={orders ? 'Auftragsgrundlagen und Bestätigungen' : 'Projektleitung, Baustellen, Termine und Kosten'}
+      caption={orders ? 'Verträge, Nachträge und Bestätigungen' : 'Projektleitung, Baustellen, Termine und Kosten'}
       actions={canCreate && list.companies.length > 0 && <button className="craft-action primary" disabled={busy}
         onClick={() => { clear(); setView({ kind: 'new' }); }}><Plus size={16} aria-hidden="true" />
         {orders ? 'Neuer Auftrag' : 'Neues Projekt'}</button>}>
@@ -127,7 +144,10 @@ export function ProjectPanel({ first, ...controls }: ProjectControls & { first: 
               aria-label={(orders ? 'Bestätigung öffnen für ' : 'Akte öffnen für ') + row.number}>
               {orders ? <FileCheck2 size={16} aria-hidden="true" /> : <HardHat size={16} aria-hidden="true" />}
               {orders ? 'Bestätigung' : 'Akte'}</button>}
-            {orders && !row.canInspect && <span>Nur Übersicht</span>}
+            {orders && row.canReadContract && <button className="craft-action" disabled={busy}
+              onClick={() => contract(row)} aria-label={'Vertrag öffnen für ' + row.number}>
+              <FileText size={16} aria-hidden="true" />Vertrag</button>}
+            {orders && !row.canInspect && !row.canReadContract && <span>Nur Übersicht</span>}
           </div> }
         ]} />}
       {list.next && <div><button className="craft-action" disabled={busy} onClick={() => void run(() =>
