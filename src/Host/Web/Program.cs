@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using CraftOS.Api;
+using CraftOS.CRM;
+using CraftOS.CRM.Contracts.V1;
 using CraftOS.Host;
 using CraftOS.Host.Persistence;
 using CraftOS.Identity;
@@ -44,17 +46,24 @@ if (!Monitoring.Configure(builder))
 }
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi("v1");
-// Tenancy holds its scope while Identity checks rights. Reserve an independent pool for those reads.
+// Tenancy holds its scope while Identity checks rights and CRM runs its transaction. Use independent pools.
 settings.MaxPoolSize = 32;
 var identityConnection = new NpgsqlConnectionStringBuilder(settings.ConnectionString)
 {
     ApplicationName = "CraftOS.Identity"
+}.ConnectionString;
+var crmConnection = new NpgsqlConnectionStringBuilder(settings.ConnectionString)
+{
+    ApplicationName = "CraftOS.CRM"
 }.ConnectionString;
 builder.Services.AddDbContext<HostDbContext>(options => HostDbContext.Configure(options, settings.ConnectionString));
 builder.Services.AddScoped(_ => new NpgsqlConnection(settings.ConnectionString));
 builder.Services.AddDbContext<TenancyDbContext>((services, options) =>
     TenancyDbContext.Configure(options, services.GetRequiredService<NpgsqlConnection>()));
 builder.Services.AddDbContext<IdentityDbContext>(options => IdentityDbContext.Configure(options, identityConnection));
+builder.Services.AddDbContext<CrmDbContext>(options => CrmDbContext.Configure(options, crmConnection));
+builder.Services.AddScoped<ICustomerAccess, CustomerAccess>();
+builder.Services.AddScoped<ICustomers, CustomerService>();
 builder.Services.AddScoped<IAccountRegistry, AccountRegistry>();
 builder.Services.AddScoped<IUserActor>(services => services.GetRequiredService<RequestActor>());
 builder.Services.AddScoped<IUsers, UserService>();
@@ -146,6 +155,7 @@ app.MapPermissionEndpoints();
 app.MapAuditEndpoints();
 app.MapCompanySettings();
 app.MapSetupWizard();
+app.MapCustomers();
 app.MapPrivacy();
 await app.RunAsync();
 return 0;
@@ -167,8 +177,10 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'craftos_host', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'tenancy', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'identity', 'CREATE')
+                    AND NOT pg_catalog.has_schema_privilege(current_user, 'crm', 'CREATE')
                     AND tenancy.runtime_grants_ok()
                     AND identity.runtime_grants_ok()
+                    AND crm.runtime_grants_ok()
                     AND identity.access_grants_ok()
                     AND identity.permission_grants_ok()
                     AND identity.factor_grants_ok()
@@ -182,8 +194,10 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND tenancy.unit_grants_ok()
                     AND NOT pg_catalog.has_table_privilege(current_user, 'tenancy.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'identity.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                    AND NOT pg_catalog.has_table_privilege(current_user, 'crm.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'tenancy.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'identity.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
+                    AND NOT pg_catalog.has_any_column_privilege(current_user, 'crm.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND (SELECT count(*) FROM pg_catalog.pg_class WHERE relnamespace = 'tenancy'::regnamespace
                         AND relname IN ('tenant','membership','audit','outbox') AND relrowsecurity AND relforcerowsecurity
                         AND relowner = 'craftos_tenancy_owner'::regrole) = 4

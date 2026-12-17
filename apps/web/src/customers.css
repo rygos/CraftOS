@@ -1,0 +1,29 @@
+.crm-stack, .crm-fields, .crm-facts, .crm-person, .crm-result {
+  display: grid;
+  min-inline-size: 0;
+  inline-size: 100%;
+  gap: var(--craft-space-4);
+}
+.crm-stack .craft-panel, .crm-stack .org-actions { min-inline-size: 0; }
+.crm-fields, .crm-facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.crm-facts > div { min-inline-size: 0; border-inline-start: 3px solid var(--craft-brand); padding-inline: var(--craft-space-3); }
+.crm-muted, .crm-facts dt { color: var(--craft-muted); font-size: .875rem; }
+.crm-facts dd, .crm-result button, .crm-person legend { font-weight: 700; }
+.crm-lookup { display: flex; flex-wrap: wrap; align-items: end; gap: var(--craft-space-3); min-inline-size: 0; }
+.tenancy .crm-search label { flex-basis: 9rem; }
+.tenancy .crm-search label:first-child { flex-basis: 14rem; }
+.crm-person {
+  background: var(--craft-canvas);
+  border: 1px solid var(--craft-border);
+  border-radius: var(--craft-radius);
+  padding: var(--craft-space-3);
+  gap: var(--craft-space-2);
+}
+.crm-person legend { padding-inline: var(--craft-space-2); background: var(--craft-surface); }
+.crm-person .craft-link { justify-self: start; }
+.crm-result { grid-template-columns: minmax(0, 9rem) minmax(0, 1fr) minmax(0, 10rem); align-items: center; }
+.crm-number { font-variant-numeric: tabular-nums; color: var(--craft-brand); font-weight: 700; }
+@media (max-width: 40rem) {
+  .crm-result { grid-template-columns: minmax(0, 1fr); gap: var(--craft-space-1); }
+  .crm-lookup label { flex-basis: 100%; }
+}

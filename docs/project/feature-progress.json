@@ -1,6 +1,29 @@
 {
   "version": 1,
   "requirements": {
+    "REQ-M01-L363": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/CRM/Contracts/Customers.cs",
+        "src/Modules/CRM/Infrastructure/CustomerService.cs",
+        "src/Host/Web/CustomerAccess.cs",
+        "src/Api/CustomerEndpoints.cs",
+        "apps/web/src/CustomersPanel.tsx",
+        "apps/web/src/CustomerEditor.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-01-ACCEPTANCE.md",
+          "result": "Kundenarten",
+          "limits": "Zentraler mandantenweiter Kundenstamm mit drei Arten und Archiv."
+        },
+        {
+          "path": "docs/testing/P02-01-ACCEPTANCE.md",
+          "result": "Kontakte",
+          "limits": "Mehrere getrennt autorisierte Kontakte und Zuordnungen. Adressen und Geschäftsrollen folgen in P02-02."
+        }
+      ]
+    },
     "REQ-M32-L1274": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
@@ -500,7 +523,7 @@
       ]
     },
     "REQ-M33-L1311": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Tenancy/Infrastructure/CompanyFields.cs",
         "src/Modules/Tenancy/Infrastructure/CompanyExportQueue.cs",

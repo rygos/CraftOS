@@ -13,6 +13,7 @@ TABLES = (
     'tenancy.number_edition', 'tenancy.company_document', 'tenancy.audit',
     'identity.permission_version', 'identity.permission_role', 'identity.member_policy',
     'identity.permission_audit',
+    'crm.customer', 'crm.contact', 'crm.customer_contact', 'crm.change_log',
 )
 TRANSFER = 'tenant.cot'
 

@@ -12,7 +12,7 @@ from xml.etree import ElementTree
 from .vault import LIMIT, check, digest, encode, pack, private_directory, read_file
 
 PODMAN = ['podman', '--remote=false']
-SCHEMAS = ('craftos_host', 'tenancy', 'identity')
+SCHEMAS = ('craftos_host', 'tenancy', 'identity', 'crm')
 
 
 def command(args, *, data=None, env=None, timeout=90):
@@ -51,11 +51,12 @@ def sql(db, text):
 def tables(db):
     result = sql(db, """
         SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-        WHERE n.nspname IN ('craftos_host','tenancy','identity') AND c.relkind='r' ORDER BY 1;
+        WHERE n.nspname IN ('craftos_host','tenancy','identity','crm') AND c.relkind='r' ORDER BY 1;
     """).splitlines()
     check({'tenancy.tenant', 'tenancy.company_document', 'identity.account', 'identity.privacy_receipt',
+           'crm.customer', 'crm.contact', 'crm.customer_contact', 'crm.change_log',
            'craftos_host.capability'} <= set(result)
-          and all(re.fullmatch(r'(?:craftos_host|identity|tenancy)\.[a-z_][a-z0-9_]*', name) for name in result),
+          and all(re.fullmatch(r'(?:craftos_host|identity|tenancy|crm)\.[a-z_][a-z0-9_]*', name) for name in result),
           'Unerwartetes oder unvollständiges Datenbankschema.')
     return result
 

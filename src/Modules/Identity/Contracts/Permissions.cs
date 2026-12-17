@@ -4,8 +4,13 @@ public static class PermissionNames
 {
     public const string RenameTenant = "tenant.rename";
     public const string EditGroups = "groups.edit";
+    public const string ReadCustomers = "crm.customers.read";
+    public const string EditCustomers = "crm.customers.edit";
+    public const string ReadContacts = "crm.contacts.read";
+    public const string EditContacts = "crm.contacts.edit";
 
-    public static bool Known(string? value) => value is RenameTenant or EditGroups;
+    public static bool Known(string? value) => value is RenameTenant or EditGroups
+        or ReadCustomers or EditCustomers or ReadContacts or EditContacts;
 }
 
 public sealed record RoleView(Guid Id, string Name, string[] Permissions);

@@ -45,6 +45,12 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P01-14](P01-14-ACCEPTANCE.md) | Verschlüsselte Sicherung, Wiederherstellungsübung, einzelner Mandant, RPO und RTO sowie PostgreSQL-Zeitpunkt. | Lokales Profil mit synthetischen Daten. Externe Betriebsabnahme und produktive Umschaltung offen. |
 | [P01-15](P01-15-ACCEPTANCE.md) | Zwei selbstständig betriebene Mandanten, gleiche Geschäftsschlüssel, Datenbankverbindung, parallele Aufträge, Cache, Suche, Export und Dateien. | Lokale [Prüfmatrix](../security/TENANT-ISOLATION.md#gemeinsame-prüfung-p01-15). Dauerhafte externe Zustellung und produktive Abnahme separat. |
 
+## P02 – CRM, Artikelstamm und Dokumente
+
+| Paket | Nachweis | Grenze |
+| --- | --- | --- |
+| [P02-01](P02-01-ACCEPTANCE.md) | Drei Kundenarten, mehrere zentrale Kontakte, Rechte, Archiv und Wiederherstellung. | Mandantenweiter Kundenstamm. Adressen und Geschäftsrollen folgen in P02-02. |
+
 ## Fortschreibung
 
 Für jedes weitere Paket den tatsächlichen Prüfstand, positive und negative Fälle, Ergebnis und offene Nachweise verlinken. Die [Feature-Zuordnung](../project/FEATURE-BACKLOG.md) führt Implementierungen und ausgeführte Nachweise je Anforderung. Die Abnahme einer Phase ersetzt keine Einzelprüfung in den Folgephasen. Für die Produktfreigabe gelten die [Kriterien für 1.0](../project/RELEASE-CRITERIA.md).
