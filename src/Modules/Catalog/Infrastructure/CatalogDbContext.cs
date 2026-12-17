@@ -27,6 +27,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.HasDefaultSchema("catalog");
+        PricingModel.Configure(builder);
         builder.Entity<Manufacturer>(table =>
         {
             table.ToTable("manufacturer", t =>

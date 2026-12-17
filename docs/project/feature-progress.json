@@ -179,7 +179,7 @@
       ]
     },
     "REQ-M06-L501": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Catalog/Infrastructure/CatalogService.cs",
         "src/Api/CatalogEndpoints.cs",
@@ -194,7 +194,7 @@
       ]
     },
     "REQ-M06-L502": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Catalog/Infrastructure/CatalogService.cs",
         "src/Modules/Catalog/Infrastructure/CatalogDbContext.cs",
@@ -208,8 +208,38 @@
         }
       ]
     },
-    "REQ-M06-L505": {
+    "REQ-M06-L503": {
       "status": "TESTING",
+      "implementations": [
+        "src/Modules/Catalog/Infrastructure/PricingService.cs",
+        "src/Modules/Catalog/Infrastructure/PricingModel.cs",
+        "apps/web/src/PricingPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-06-ACCEPTANCE.md",
+          "result": "Preisverlauf",
+          "limits": "Unveränderliche Preisstände. Keine Belegfreigabe."
+        }
+      ]
+    },
+    "REQ-M06-L504": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Catalog/Infrastructure/PricingModel.cs",
+        "src/Modules/Catalog/Infrastructure/PricingRules.cs",
+        "apps/web/src/PricingPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-06-ACCEPTANCE.md",
+          "result": "Einheiten",
+          "limits": "Eine feste Basiseinheit und Währung je Variante."
+        }
+      ]
+    },
+    "REQ-M06-L505": {
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Catalog/Infrastructure/Variants.cs",
         "src/Modules/Documents/Infrastructure/MediaService.cs",
@@ -224,7 +254,7 @@
       ]
     },
     "REQ-M06-L506": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Catalog/Infrastructure/CatalogService.cs",
         "src/Modules/Catalog/Infrastructure/CatalogRules.cs",
@@ -239,7 +269,7 @@
       ]
     },
     "REQ-M06-L508": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Catalog/Infrastructure/Variants.cs",
         "apps/web/src/CatalogPanel.tsx",
@@ -254,7 +284,7 @@
       ]
     },
     "REQ-M06-L509": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Catalog/Infrastructure/Variants.cs",
         "apps/web/src/VariantPanel.tsx",
@@ -268,8 +298,23 @@
         }
       ]
     },
-    "REQ-M06-L511": {
+    "REQ-M06-L510": {
       "status": "TESTING",
+      "implementations": [
+        "src/Modules/Catalog/Infrastructure/PriceImporter.cs",
+        "src/Modules/Catalog/Infrastructure/PricingService.cs",
+        "apps/web/src/SupplierPrices.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-06-ACCEPTANCE.md",
+          "result": "Listenübernahme",
+          "limits": "Automatische Übernahme und Wirksamkeit übergebener Listen. Liveangebote folgen in P04-14."
+        }
+      ]
+    },
+    "REQ-M06-L511": {
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Catalog/Infrastructure/Variants.cs",
         "apps/web/src/VariantPanel.tsx"
@@ -282,8 +327,23 @@
         }
       ]
     },
-    "REQ-M06-L515": {
+    "REQ-M06-L513": {
       "status": "TESTING",
+      "implementations": [
+        "src/Modules/Catalog/Infrastructure/PricingService.cs",
+        "src/Modules/Catalog/Infrastructure/PricingRules.cs",
+        "apps/web/src/PricingPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-06-ACCEPTANCE.md",
+          "result": "Preisvergleich",
+          "limits": "Vergleich der gespeicherten Nettopreise. Keine Echtzeitverfügbarkeit."
+        }
+      ]
+    },
+    "REQ-M06-L515": {
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/AssetManagement/Infrastructure/AssetService.cs",
         "src/Host/Web/CatalogAssignments.cs",

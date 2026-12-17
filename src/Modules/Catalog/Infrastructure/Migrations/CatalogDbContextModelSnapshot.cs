@@ -212,6 +212,239 @@ namespace CraftOS.Catalog.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Catalog.PackUnit", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("variant_id");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("code");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<decimal>("Factor")
+                        .HasPrecision(12, 6)
+                        .HasColumnType("numeric(12,6)")
+                        .HasColumnName("factor");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.HasKey("TenantId", "VariantId", "Code")
+                        .HasName("pk_pack_unit");
+
+                    b.ToTable("pack_unit", "catalog", t =>
+                        {
+                            t.HasCheckConstraint("ck_pack_unit_code", "code ~ '^[A-Z0-9][A-Z0-9_./-]{0,15}$'");
+
+                            t.HasCheckConstraint("ck_pack_unit_factor", "factor > 0 AND factor < 1000000");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Catalog.PriceBasis", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("variant_id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("unit");
+
+                    b.HasKey("TenantId", "VariantId")
+                        .HasName("pk_price_basis");
+
+                    b.ToTable("price_basis", "catalog", t =>
+                        {
+                            t.HasCheckConstraint("ck_price_basis_currency", "currency IN ('EUR','CHF','USD','GBP')");
+
+                            t.HasCheckConstraint("ck_price_basis_unit", "unit ~ '^[A-Z0-9][A-Z0-9_./-]{0,15}$'");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Catalog.PriceEdition", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 4)
+                        .HasColumnType("numeric(12,4)")
+                        .HasColumnName("amount");
+
+                    b.Property<decimal>("Discount")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("numeric(4,2)")
+                        .HasColumnName("discount");
+
+                    b.Property<Guid?>("ImportId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("import_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Pack")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("pack");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("quantity");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("reason");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Rule")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("rule");
+
+                    b.Property<string>("Supplier")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("supplier");
+
+                    b.Property<DateOnly>("ValidFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_from");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("variant_id");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_price_edition");
+
+                    b.HasIndex("TenantId", "ImportId", "VariantId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_price_edition_batch")
+                        .HasFilter("import_id IS NOT NULL");
+
+                    b.HasIndex("TenantId", "VariantId", "Pack");
+
+                    b.HasIndex("TenantId", "VariantId", "Kind", "Supplier", "Revision")
+                        .IsUnique()
+                        .HasDatabaseName("ux_price_edition_revision");
+
+                    b.HasIndex("TenantId", "VariantId", "Kind", "Supplier", "ValidFrom", "Revision")
+                        .IsDescending(false, false, false, false, true, true)
+                        .HasDatabaseName("ix_price_edition_effective");
+
+                    b.ToTable("price_edition", "catalog", t =>
+                        {
+                            t.HasCheckConstraint("ck_price_edition_amount", "amount > 0 AND amount < 100000000");
+
+                            t.HasCheckConstraint("ck_price_edition_discount", "discount >= 0 AND discount < 100");
+
+                            t.HasCheckConstraint("ck_price_edition_quantity", "quantity BETWEEN 1 AND 1000000");
+
+                            t.HasCheckConstraint("ck_price_edition_reason", "length(btrim(reason)) > 0");
+
+                            t.HasCheckConstraint("ck_price_edition_revision", "revision >= 1");
+
+                            t.HasCheckConstraint("ck_price_edition_rule", "rule = 'net-pack-v1'");
+
+                            t.HasCheckConstraint("ck_price_edition_series", "(kind = 'sale' AND supplier = '' AND import_id IS NULL) OR (kind = 'purchase' AND length(btrim(supplier)) > 0)");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Catalog.PriceImport", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Digest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("digest");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Supplier")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("supplier");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_price_import");
+
+                    b.ToTable("price_import", "catalog", t =>
+                        {
+                            t.HasCheckConstraint("ck_price_import_supplier", "length(btrim(supplier)) > 0");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Catalog.Product", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -484,6 +717,42 @@ namespace CraftOS.Catalog.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_feature_value_product");
+                });
+
+            modelBuilder.Entity("CraftOS.Catalog.PackUnit", b =>
+                {
+                    b.HasOne("CraftOS.Catalog.PriceBasis", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "VariantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_pack_unit_basis");
+                });
+
+            modelBuilder.Entity("CraftOS.Catalog.PriceBasis", b =>
+                {
+                    b.HasOne("CraftOS.Catalog.Variant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "VariantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_price_basis_variant");
+                });
+
+            modelBuilder.Entity("CraftOS.Catalog.PriceEdition", b =>
+                {
+                    b.HasOne("CraftOS.Catalog.PriceImport", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ImportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_price_edition_import");
+
+                    b.HasOne("CraftOS.Catalog.PackUnit", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "VariantId", "Pack")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_price_edition_pack");
                 });
 
             modelBuilder.Entity("CraftOS.Catalog.Product", b =>

@@ -81,6 +81,7 @@ builder.Services.AddDbContext<IdentityDbContext>(options => IdentityDbContext.Co
 builder.Services.AddDbContext<CrmDbContext>(options => CrmDbContext.Configure(options, crmConnection));
 builder.Services.AddDbContext<CatalogDbContext>(options => CatalogDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IProductCatalog, CatalogService>();
+builder.Services.AddScoped<ICatalogPricing, CatalogService>();
 builder.Services.AddScoped<ICatalogAssignments, CatalogAssignments>();
 builder.Services.AddDbContext<DocumentsDbContext>(options => DocumentsDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IVariantMedia, MediaService>();
@@ -201,6 +202,7 @@ app.MapSetupWizard();
 app.MapCustomers();
 app.MapActivities();
 app.MapCatalog();
+app.MapPricing();
 app.MapProperties();
 app.MapPrivacy();
 await app.RunAsync();
@@ -234,6 +236,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND identity.runtime_grants_ok()
                     AND crm.runtime_grants_ok()
                     AND catalog.runtime_grants_ok()
+                    AND catalog.pricing_grants_ok()
                     AND documents.runtime_grants_ok()
                     AND assets.runtime_grants_ok()
                     AND projects.runtime_grants_ok()
