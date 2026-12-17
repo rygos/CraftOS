@@ -25,6 +25,10 @@ Die [Referenzprobe](../../tools/probes/p00-05/README.md) übt Schema- und Rollen
 
 Für die erste Auswahl darf der Adapter im leeren Mandantenkontext ausschließlich eigene Mitgliedschaften über `craftos.actor_id` ermitteln. Erst die geprüfte Auswahl setzt `craftos.tenant_id`; der leere Gesellschaftswert bleibt ohne Zugriffsrecht auf Gesellschaftsdaten. Die Anlage erhält einen neuen serverseitigen Scope und eigene Erstellberechtigung. Der [Anwendungsnachweis](../testing/P01-01-ACCEPTANCE.md) nutzt lokale Testidentitäten, einen eigenen Tenancy-Owner und einen gemeinsamen Runtime-Zugang ohne Owner-Mitgliedschaft. [Grenzen und Folgeprüfungen](../security/TENANT-ISOLATION.md).
 
+### Leserechte für Ereignisse in P01-10
+
+Je Modul stellt eine [PostgreSQL-Sicht mit Sicherheitsbarriere](https://www.postgresql.org/docs/18/sql-createview.html) eine feste Auswahl für das [Protokoll](../api/AUDIT-V1.md) bereit. Die Basisdaten bleiben für die Hostrolle ausschließlich beschreibbar durch Einfügen. Die Lesepolicies gelten für den jeweiligen Moduleigentümer mit erzwungener Zeilensicherheit [1]. Ohne transaktionslokale Leserauswahl und Akteur bleiben die Sichten leer. Für Rechteänderungen werden zusätzlich der Mandant und das Recht zur Rollenverwaltung verlangt. Die Anwendung prüft den Inhaber vor der Auswahl. Hoststart und Bootstrap ändern keine fachlichen Grants.
+
 ## Quellen
 
 [1] PostgreSQL 18: [Row Security Policies](https://www.postgresql.org/docs/18/ddl-rowsecurity.html).

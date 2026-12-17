@@ -44,4 +44,4 @@ Für [externe Anmeldeverfahren](EXTERNAL-V1.md) gelten zusätzliche Prüfungen b
 
 Beide Passkey-Starts liefern `options`, `state` und `expiresAt` für zwei Minuten. Den Zustand unverändert und die Antwort des Browsers als WebAuthn-JSON übermitteln. Die erfolgreiche Einrichtung oder Deaktivierung der App sowie das Entfernen eines Passkeys widerrufen alle anderen Sitzungen und API-Zugänge. Die aktuelle Sitzung bleibt dabei erhalten. Eine fehlende oder ungültige Bestätigung liefert 401. Ein falscher oder unkonfigurierter Ursprung liefert 403.
 
-[Bedienung](../user/ANMELDUNG.md) · [Sicherheitsgrenzen](../architecture/IDENTITY.md) · [Prüfprotokoll](../testing/P01-05-ACCEPTANCE.md)
+[Bedienung](../user/ANMELDUNG.md) · [Sicherheitsgrenzen](../architecture/IDENTITY.md) · [Prüfprotokoll](../testing/P01-05-ACCEPTANCE.md) · [Protokolle](AUDIT-V1.md)

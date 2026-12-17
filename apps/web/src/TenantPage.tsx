@@ -8,6 +8,7 @@ import { ExternalPanel } from './ExternalPanel';
 import { PasskeyError, provePasskey } from './passkeys';
 import { ApiTokens, DevicePanel } from './AccessPanels';
 import { NetworkRules, Permissions } from './PermissionPanels';
+import { AuditPanel } from './AuditPanel';
 
 type Account = { userId: string; tenantIds: string[] };
 type Tenant = {
@@ -269,6 +270,7 @@ export function TenantPage() {
           </div>
         </Panel>
         {profile?.canManageUsers && <NetworkRules api={send} run={perform} busy={busy} />}
+        {profile?.canManageUsers && <AuditPanel api={send} run={perform} busy={busy} />}
         {session && <FactorPanel api={send} run={perform} busy={busy} retired={() => setAccessRevision(n => n + 1)} />}
         {session && <DevicePanel key={accessRevision} api={send} run={perform} busy={busy} current={session} onRenew={setLogin} />}
         <Panel titleId="create" title="Neuer Mandant">
@@ -310,6 +312,7 @@ export function TenantPage() {
           </form>
         </>}
       </Panel>}
+      {tenant?.canManage && <AuditPanel key={tenant.id} tenantId={tenant.id} api={send} run={perform} busy={busy} />}
     </main>
   </>;
 }
