@@ -68,4 +68,6 @@ Jeder Plan braucht eine unabhängige Freigabe. Danach **Plan aktivieren**. **Fä
 
 Der derzeitige Umfang umfasst inländische EUR-Fälle mit einem geprüften Satz je Beleg. Die technische Probe ersetzt weder eine fachliche Prüfung der Steuerbehandlung noch eine produktive Übermittlung. Für Testzwecke gibt es keine Mahnung, Geldbewegung oder Verbuchung.
 
+Für eine Zahlung vor Ausführung, einen verrechneten Abschlag oder eine abgeschlossene Teilleistung wählen Sie beim Entwurf die passende **Rechnungsart**. Die Anleitung [Vom ersten Abschlag bis zur Schlussrechnung](ABSCHLAEGE.md) führt durch einen Auftrag mit mehreren Zahlungen.
+
 [Rechte und Schnittstelle](../api/BILLING-V1.md) · [Prüfprotokoll](../testing/P03-09-ACCEPTANCE.md) · [Aufträge](PROJEKTE.md)

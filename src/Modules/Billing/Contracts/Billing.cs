@@ -16,7 +16,8 @@ public sealed record SetInvoiceRecipient([property: JsonRequired] long Revision,
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record InvoiceDraft(Guid CustomerId, Guid OrderId, Guid ContractId, long RecipientRevision,
     long RuleRevision, DateOnly ServiceDate, string? Subject, string? Note, int Months, DateOnly? Until,
-    [property: JsonRequired] bool PropertyService, string? OrderReference = null);
+    [property: JsonRequired] bool PropertyService, string? OrderReference = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ProgressDraft? Progress = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record NewInvoice(Guid RequestId, InvoiceDraft Draft);
@@ -33,7 +34,7 @@ public sealed record DispatchInvoice(string? Digest, [property: JsonRequired] bo
 
 public sealed record InvoiceCompany(Guid Id, string Name);
 public sealed record InvoiceRights(bool Configure, bool Verify, bool Edit, bool Approve, bool Issue, bool Plans,
-    bool Process, bool Dispatch);
+    bool Process, bool Dispatch, bool RecordPayments);
 public sealed record BillingIndex(InvoiceCompany[] Companies, InvoiceRights Rights, DateOnly Today, string TimeZone);
 public sealed record BillAddress(string Street, string PostalCode, string City, string Country);
 public sealed record InvoiceSeller(string Name, BillAddress Address, string VatId, string Contact, string Phone,
@@ -52,7 +53,8 @@ public sealed record BillableOrder(Guid CustomerId, Guid OrderId, Guid CompanyId
 public sealed record InvoiceInput(BillableOrder Order, RecipientCheck Recipient, Guid? FileId = null);
 public sealed record InvoiceTotals(string Net, string Tax, string Gross, string Payable, string Rate);
 public sealed record InvoiceTerms(BillableOrder Order, InvoiceRoute Route, InvoiceRule Rule, DateOnly ServiceDate,
-    string Subject, string? Note, int Months, DateOnly? Until, bool PropertyService, InvoiceTotals Totals, string? OrderReference = null);
+    string Subject, string? Note, int Months, DateOnly? Until, bool PropertyService, InvoiceTotals Totals, string? OrderReference = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] InvoiceSettlement? Settlement = null);
 public sealed record InvoiceReview(long Revision, string Digest, Guid ActorId, DateTime OccurredAt, string Reason);
 public sealed record InvoiceRecord(Guid Id, string Number, long Sequence, Guid FileId, long Revision,
     DateOnly IssuedOn, DateOnly DueOn, InvoiceTerms Terms, InvoiceReview? Approval, Guid IssuedBy, DateTime IssuedAt);
@@ -67,7 +69,8 @@ public sealed record InvoiceSummary(Guid Id, long Revision, string Kind, string 
     string Subject, string Recipient, string Gross, DateTime UpdatedAt, DateOnly? NextDate, string? LastNumber);
 public sealed record InvoicePage(InvoiceSummary[] Items, Guid? Next, InvoiceRule[] Rules, long LastSequence);
 public sealed record FileState(Guid Id, long Revision, string Digest, string Status, InvoiceTerms Terms,
-    Guid PreparedBy, InvoiceReview? Approval, DateOnly? NextDate, InvoiceAudit[] History, InvoiceEvidence[] Invoices);
+    Guid PreparedBy, InvoiceReview? Approval, DateOnly? NextDate, InvoiceAudit[] History, InvoiceEvidence[] Invoices,
+    ProgressAccount? Balance);
 
 public interface IInvoicePrinter
 {
@@ -85,6 +88,7 @@ public interface IBilling
     Task<FileState> Create(Guid tenant, Guid company, NewInvoice input, CancellationToken ct);
     Task<FileState> Read(Guid tenant, Guid company, Guid id, CancellationToken ct);
     Task<FileState> Revise(Guid tenant, Guid company, Guid id, InvoiceAction input, CancellationToken ct);
+    Task<FileState> RecordPayment(Guid tenant, Guid company, Guid id, RecordInvoicePayment input, CancellationToken ct);
     Task<FileState> Run(Guid tenant, Guid company, Guid id, InvoiceTrigger input, CancellationToken ct);
     Task<InvoiceEvidence> Dispatch(Guid tenant, Guid company, Guid invoice, DispatchInvoice input, CancellationToken ct);
     Task<InvoiceCopy> Download(Guid tenant, Guid company, Guid invoice, bool delivered, CancellationToken ct);

@@ -689,6 +689,42 @@
         }
       ]
     },
+    "REQ-M04-L428": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Billing/Contracts/Progress.cs",
+        "src/Modules/Billing/Infrastructure/InvoiceWorkflow.cs",
+        "src/Modules/Billing/Application/UblInvoice.cs",
+        "src/Host/Web/InvoicePrinter.cs",
+        "apps/web/src/InvoiceEditor.tsx",
+        "tests/integration/progress_smoke.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-10-ACCEPTANCE.md",
+          "result": "Vier Belegarten und Ausstellungen",
+          "limits": "Inländische Testfälle mit einheitlichem Steuersatz je offenem Abschnitt. Keine VOB- oder fachliche Freigabe."
+        }
+      ]
+    },
+    "REQ-M04-L429": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Billing/Application/ProgressRules.cs",
+        "src/Modules/Billing/Infrastructure/InvoicePayments.cs",
+        "apps/web/src/InvoiceProgress.tsx",
+        "tests/unit/CraftOS.Host.Tests/ProgressTests.cs",
+        "tests/integration/progress_smoke.py",
+        "tests/e2e/billing.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-10-ACCEPTANCE.md",
+          "result": "Kumulativer Zahlungsstand",
+          "limits": "Lokale Nachweise, keine Bankintegration oder Finanzbuchung."
+        }
+      ]
+    },
     "REQ-M04-L430": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [

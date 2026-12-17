@@ -90,8 +90,8 @@ def verify_billing(base, accounts, sql, require, *, interrupted=True, capture=No
                                                    'confirmed': True, 'lines': lines}})['versions'][0]
         return entry, version
 
-    def prepare(kind, *, plan=False, linked=False, manual=False):
-        label = 'Plan' if plan else 'Manuell' if manual else kind.upper()
+    def prepare(kind, *, plan=False, linked=False, manual=False, code=None, progress=None):
+        label = code or ('Plan' if plan else 'Manuell' if manual else kind.upper())
         customer = create_customer(label, 'private' if kind == 'b2c' else 'business')
         recipient = create_customer('Zentrale') if linked else customer
         endpoint = invoices + '/customers/' + customer
@@ -125,6 +125,8 @@ def verify_billing(base, accounts, sql, require, *, interrupted=True, capture=No
                  'serviceDate': (first if plan else today).isoformat(), 'ruleRevision': 1 if plan else 3 if manual else 2,
                  'subject': 'Arbeiten ' + label, 'orderReference': 'BEST-41', 'note': 'Werft <Nord>', 'propertyService': kind == 'b2c',
                  'months': 1 if plan else 0, 'until': current_month.isoformat() if plan else None}
+        if progress:
+            draft['progress'] = progress
         request = {'requestId': uid(), 'draft': draft}
         post(files, request, 409)
         verified = post(target, route)
@@ -288,3 +290,6 @@ def verify_billing(base, accounts, sql, require, *, interrupted=True, capture=No
     call('a', foreign_area + '/customers/' + draft['customerId'] + '/orders/' + draft['orderId'], expected=404)
     require(call('a', foreign_area)['lastSequence'] == 0, 'Unrelated tenant cannot access invoice, order or numbering')
     call('a', invoices + '/files/' + uid(), expected=404)
+
+    from progress_smoke import verify_progress
+    verify_progress(invoices, foreign_area, prepare, command, approve, post, download, require, today, capture)

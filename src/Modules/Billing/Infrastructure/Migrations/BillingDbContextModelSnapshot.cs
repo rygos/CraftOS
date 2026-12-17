@@ -284,7 +284,15 @@ namespace CraftOS.Billing.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_billing_sequence");
 
-                    b.HasIndex("TenantId", "CompanyId", "FileId", "Revision");
+                    b.HasIndex("TenantId", "CompanyId", "FileId", "Revision")
+                        .IsUnique()
+                        .HasDatabaseName("ux_billing_issue_version")
+                        .HasFilter("purpose <> 'recurring'");
+
+                    b.HasIndex("TenantId", "CompanyId", "OrderId", "Purpose")
+                        .IsUnique()
+                        .HasDatabaseName("ux_billing_ends")
+                        .HasFilter("purpose IN ('advance','final')");
 
                     b.HasIndex("TenantId", "CompanyId", "OrderId", "ServiceDate")
                         .IsUnique()
@@ -295,7 +303,77 @@ namespace CraftOS.Billing.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("ck_billing_original", "sequence > 0 AND length(content) > 2 AND digest ~ '^[0-9A-F]{64}$' AND octet_length(original) BETWEEN 1 AND 8388608 AND format IN ('pdf','ubl')");
 
-                            t.HasCheckConstraint("ck_billing_purpose", "purpose IN ('standard','recurring')");
+                            t.HasCheckConstraint("ck_billing_purpose", "purpose IN ('standard','recurring','advance','instalment','partial','final')");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Billing.Infrastructure.PaymentEntry", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("numeric(19,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("Digest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("digest");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("invoice_id");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<DateOnly>("PaidOn")
+                        .HasColumnType("date")
+                        .HasColumnName("paid_on");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("reference");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.HasKey("TenantId", "CompanyId", "Id")
+                        .HasName("pk_billing_payment");
+
+                    b.HasIndex("TenantId", "CompanyId", "InvoiceId");
+
+                    b.HasIndex("TenantId", "CompanyId", "Reference")
+                        .IsUnique()
+                        .HasDatabaseName("ux_billing_payment_ref");
+
+                    b.HasIndex("TenantId", "CompanyId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_billing_payment_request");
+
+                    b.ToTable("payment_entry", "billing", t =>
+                        {
+                            t.HasCheckConstraint("ck_billing_payment", "amount > 0 AND amount <> 'NaN'::numeric AND length(reference) BETWEEN 1 AND 80 AND digest ~ '^[0-9A-F]{64}$' AND paid_on BETWEEN DATE '2000-01-01' AND DATE '2199-12-31'");
                         });
                 });
 
@@ -420,6 +498,16 @@ namespace CraftOS.Billing.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_billing_basis");
+                });
+
+            modelBuilder.Entity("CraftOS.Billing.Infrastructure.PaymentEntry", b =>
+                {
+                    b.HasOne("CraftOS.Billing.Infrastructure.IssuedInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_billing_payment");
                 });
 
             modelBuilder.Entity("CraftOS.Billing.Infrastructure.TestEnvelope", b =>

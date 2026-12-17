@@ -27,7 +27,7 @@ public sealed partial class InvoiceLedger
                 var bill = issued.Where(i => i.FileId == row.FileId).ToArray();
                 var recurring = terms.Months > 0;
                 var next = row.Status is "active" or "paused" ? Next(terms, bill.Length) : null;
-                return new InvoiceSummary(row.FileId, row.Revision, recurring ? "recurring" : "standard",
+                return new InvoiceSummary(row.FileId, row.Revision, recurring ? "recurring" : terms.Settlement?.Kind ?? "standard",
                     row.Status, terms.Order.Number, terms.Subject, terms.Route.Party.Name, terms.Totals.Gross,
                     row.OccurredAt, next, bill.MaxBy(i => i.Sequence)?.Number);
             }).ToArray();
@@ -68,8 +68,10 @@ public sealed partial class InvoiceLedger
                 Decode<StoredStep>(row.Content).Reason, row.ActorId, row.OccurredAt)).ToArray();
             var documents = await Evidence(tenant, company, Documents(tenant, company).Where(r => r.FileId == id), ct);
             var next = latest.Status is "active" or "paused" ? Next(data.Terms, documents.Length) : null;
+            var balance = data.Terms.Settlement == null ? null :
+                await Balance(tenant, company, documents.Reverse().Select(i => i.Document).ToArray(), ct);
             return new(id, latest.Revision, latest.Digest, latest.Status, data.Terms, data.PreparedBy, data.Approval,
-                next, history, documents);
+                next, history, documents, balance);
         }, ct);
 
     public Task<InvoiceCopy> Download(Guid tenant, Guid company, Guid invoice, bool delivered, CancellationToken ct) =>

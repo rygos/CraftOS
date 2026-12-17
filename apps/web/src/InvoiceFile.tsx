@@ -5,6 +5,8 @@ import { actions, applicable, deliveryStatus, eur, interval, preview, states, to
 import { EmptyState, Panel, Tag } from './design';
 import { saveFile } from './files';
 import { BillAmounts, InvoiceSummary } from './InvoiceSummary';
+import { PaymentPanel, PaymentStatus, StageSummary } from './InvoiceProgress';
+import { hasStaleBalance, stageNames } from './progressBilling';
 import { date, field, when } from './sales';
 
 type Props = BillingControls & { data: FileState; update: (file: FileState) => void; edit: () => void };
@@ -26,11 +28,13 @@ export function availableActions({ index: { today, rights }, data, actor }: Pick
   const { status, terms, approval, preparedBy, history, nextDate } = data;
   const plan = terms.months > 0;
   const buttons: InvoiceAction[] = [];
+  if (hasStaleBalance(data)) return buttons;
   if (status === 'draft' && rights.edit && (!plan || rights.plans)) buttons.push('submit');
   if (status === 'submitted' && rights.approve && preparedBy !== actor && history.at(-1)?.actorId !== actor)
     buttons.push('approve', 'reject');
   if ((status === 'approved' || (status === 'draft' && !plan && !terms.rule.approvalRequired)) &&
-    rights.issue && actor !== approval?.actorId && (plan ? rights.plans : terms.serviceDate <= today) &&
+    rights.issue && actor !== approval?.actorId &&
+    (plan ? rights.plans : terms.settlement?.kind === 'advance' ? terms.serviceDate >= today : terms.serviceDate <= today) &&
     (plan || !terms.rule.autoDispatch || rights.dispatch)) buttons.push('issue');
   if (status === 'active' && rights.process && rights.issue && actor !== approval?.actorId && nextDate && nextDate <= today)
     buttons.push('run');
@@ -47,7 +51,8 @@ function ActionForm(props: Props) {
   const action = buttons.find(value => value === selected) ?? buttons[0];
   const plan = terms.months > 0;
   const label = (key: InvoiceAction) => key === 'issue' && plan ? 'Plan aktivieren' : labels[key];
-  const canEdit = index.rights.edit && !['issued', 'active'].includes(status) && (!plan || index.rights.plans);
+  const following = status === 'issued' && terms.settlement && terms.settlement.kind !== 'final';
+  const canEdit = index.rights.edit && (following || !['issued', 'active'].includes(status)) && (!plan || index.rights.plans);
   const nextRule = nextDate && applicable(props.page.rules, nextDate);
   const change = history.at(-1);
   return <Panel titleId="invoice-step" title={plan ? 'Abrechnungsplan' : 'Bearbeitungsstand'} icon={plan ? CalendarRange : BadgeCheck}
@@ -56,7 +61,8 @@ function ActionForm(props: Props) {
       <RefreshCw size={16} aria-hidden="true" />Vorgang aktualisieren</button>}>
     <div className="record-tools">
       <Tag tone={tone(status)}>{status === 'active' && !nextDate ? 'Plan beendet' : states[status]}</Tag>
-      {!plan && <div className="billing-amount"><small>Bruttobetrag</small><strong>{eur(terms.totals.gross)}</strong></div>}
+      {!plan && <div className="billing-amount"><small>{terms.settlement ? status === 'issued' ? 'Zahlbetrag bei Ausgabe' : 'Zahlbetrag' : 'Bruttobetrag'}</small>
+        <strong>{eur(terms.totals.payable)}</strong></div>}
       <small>Fassung {data.revision}</small>
     </div>
     {plan && <div className="org-unit">
@@ -71,9 +77,13 @@ function ActionForm(props: Props) {
       <strong>Freigabe für Fassung {approval.revision}</strong>
       <span>{approval.reason}</span><small>{when(approval.occurredAt)} · Konto {approval.actorId}</small>
     </div>}
-    {status === 'submitted' && !buttons.length && <p>Eine andere berechtigte Person prüft diese Fassung.</p>}
+    {hasStaleBalance(data) && <p role="status">Die Zahlungseingänge haben sich geändert. Bitte den Entwurf
+      mit dem aktuellen Stand bearbeiten und neu prüfen.</p>}
+    {status === 'submitted' && !hasStaleBalance(data) && !buttons.length && <p>Eine andere berechtigte Person prüft diese Fassung.</p>}
     {status === 'approved' && actor === approval?.actorId && <p>Freigabe und Ausstellung erfordern unterschiedliche Personen.</p>}
-    {!plan && terms.serviceDate > index.today && <p>Ausstellung frühestens am {date(terms.serviceDate)}.</p>}
+    {!plan && terms.settlement?.kind !== 'advance' && terms.serviceDate > index.today && <p>Ausstellung frühestens am {date(terms.serviceDate)}.</p>}
+    {status !== 'issued' && terms.settlement?.kind === 'advance' && terms.serviceDate < index.today &&
+      <p>Der geplante Leistungstag ist verstrichen. Bitte den Leistungsstand neu prüfen.</p>}
     {terms.rule.autoDispatch && !index.rights.dispatch && index.rights.issue &&
       <p>Für die automatische Zustellung benötigt die ausstellende Person auch das Versandrecht.</p>}
     {buttons.length > 1 && <div className="org-actions" role="group" aria-label="Nächster Schritt">
@@ -97,7 +107,8 @@ function ActionForm(props: Props) {
         {action === 'reject' ? 'Ablehnung speichern' : action === 'approve' ? 'Freigabe bestätigen' :
           buttons.length > 1 ? label(action) + ' bestätigen' : label(action)}</button>
     </form>}
-    {canEdit && <button className="craft-action" type="button" disabled={busy} onClick={edit}>Entwurf bearbeiten</button>}
+    {canEdit && <button className={following ? 'craft-action primary' : 'craft-action'} type="button"
+      disabled={busy} onClick={edit}>{following ? 'Folgerechnung erstellen' : 'Entwurf bearbeiten'}</button>}
   </Panel>;
 }
 
@@ -115,14 +126,14 @@ function Output({ item, controls }: { item: Evidence; controls: Props }) {
   }, 'Belegdatei heruntergeladen.');
   return <article className="bill-output">
     <div className="record-tools">
-      <h3>{document.number}</h3>
+      <h3>{document.terms.settlement && stageNames[document.terms.settlement.kind] + ' · '}{document.number}</h3>
       <Tag tone={received ? 'success' : 'warning'}>{last ? deliveryStatus[last] : 'Noch nicht zugestellt'}</Tag>
     </div>
     <div className="bill-context">
       <div><small>Ausgestellt</small><strong>{date(document.issuedOn)}</strong></div>
-      <div><small>Leistung</small><strong>{date(serviceDate)}</strong></div>
+      <div><small>{document.terms.settlement?.kind === 'advance' ? 'Geplant für' : 'Leistung'}</small><strong>{date(serviceDate)}</strong></div>
       <div><small>Zahlbar bis</small><strong>{date(document.dueOn)}</strong></div>
-      <div><small>Bruttobetrag</small><strong>{eur(totals.gross)}</strong></div>
+      <div><small>{document.terms.settlement ? 'Zahlbetrag bei Ausgabe' : 'Bruttobetrag'}</small><strong>{eur(totals.payable)}</strong></div>
     </div>
     <div className="org-actions">
       <button type="button" disabled={busy} className="craft-action primary" onClick={() => download(false)}>
@@ -154,7 +165,8 @@ function Output({ item, controls }: { item: Evidence; controls: Props }) {
         <span>Regel {rule.version} · Stand {rule.revision} · {rule.seller.name}</span>
         <small>Ausgestellt am {when(document.issuedAt)} · Konto {document.issuedBy}</small>
         <small>Beleg aus Fassung {document.revision} {document.approval && ' · Freigabe für Fassung ' + document.approval.revision}</small>
-        <BillAmounts order={document.terms.order} totals={totals} />
+        {document.terms.settlement ? <StageSummary terms={document.terms} /> :
+          <BillAmounts order={document.terms.order} totals={totals} />}
         <small>SHA-256 · Original</small><code>{digest}</code>
         {receipt && <>
           <small>Empfangsnummer {receipt.receiptId}</small>
@@ -174,6 +186,7 @@ export function InvoiceFile(props: Props) {
       <InvoiceSummary titleId={'bill-' + data.revision} focus terms={data.terms} status={plan ? 'Plan bei Beginn' : states[data.status]} />
       <div className="crm-stack">
         <ActionForm key={data.revision} {...props} />
+        <PaymentStatus {...props} />
         <Panel titleId="invoice-history" title="Verlauf" icon={History}>
           <details>
             <summary>{data.history.length} {data.history.length === 1 ? 'Eintrag' : 'Einträge'} · jüngste zuerst</summary>
@@ -187,6 +200,7 @@ export function InvoiceFile(props: Props) {
         </Panel>
       </div>
     </div>
+    <PaymentPanel {...props} />
     {(data.invoices.length > 0 || data.status === 'active' || data.status === 'paused') &&
       <Panel titleId="billing-evidence" title="Ausgestellte Belege" icon={FileCheck2}
         caption="Original und Empfangskopie aus dem lokalen Testpostfach">

@@ -56,25 +56,33 @@ public static class UblInvoice
         var seller = terms.Rule.Seller;
         var totals = terms.Totals;
         var note = "Testbeleg · " + terms.Subject + (terms.Note == null ? "" : " · " + terms.Note);
+        var stage = terms.Settlement;
+        if (stage != null) note += " · " + string.Join(" · ", ProgressRules.Statement(terms));
+        var code = stage?.Kind is "instalment" or "partial" ? "326" : "380";
         var invoice = new XDocument(new XElement(Invoice + "Invoice",
             new XAttribute(XNamespace.Xmlns + "ubl", Invoice), new XAttribute(XNamespace.Xmlns + "cac", Cac),
             new XAttribute(XNamespace.Xmlns + "cbc", Cbc),
             Field("CustomizationID", "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0"),
             Field("ProfileID", "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0"),
             Field("ID", document.Number), Date("IssueDate", document.IssuedOn), Date("DueDate", document.DueOn),
-            Field("InvoiceTypeCode", "380"), Field("Note", note), Field("DocumentCurrencyCode", "EUR"),
+            Field("InvoiceTypeCode", code), Field("Note", note), Field("DocumentCurrencyCode", "EUR"),
             Field("BuyerReference", route.BuyerReference),
+            stage?.Kind == "advance" ? Group("InvoicePeriod", Date("StartDate", terms.ServiceDate),
+                Date("EndDate", terms.ServiceDate)) : null,
             Group("OrderReference", Field("ID", terms.OrderReference ?? "NA"),
                 Field("SalesOrderID", terms.Order.Number)),
+            stage?.Previous.Select(item => Group("BillingReference",
+                Group("InvoiceDocumentReference", Field("ID", item.Number), Date("IssueDate", item.IssuedOn)))),
             Supplier(seller, route.VendorNumber), Customer(route),
-            Group("Delivery", Date("ActualDeliveryDate", terms.ServiceDate)),
+            stage?.Kind == "advance" ? null : Group("Delivery", Date("ActualDeliveryDate", terms.ServiceDate)),
             Group("PaymentMeans", Field("PaymentMeansCode", "58"), Field("PaymentID", document.Number),
                 Group("PayeeFinancialAccount", Field("ID", seller.Iban), Field("Name", seller.Name))),
             Group("TaxTotal", Amount("TaxAmount", totals.Tax), Group("TaxSubtotal",
                 Amount("TaxableAmount", totals.Net), Amount("TaxAmount", totals.Tax), Category("TaxCategory", totals.Rate))),
             Group("LegalMonetaryTotal", Amount("LineExtensionAmount", totals.Net), Amount("TaxExclusiveAmount", totals.Net),
-                Amount("TaxInclusiveAmount", totals.Gross), Amount("PayableAmount", totals.Payable)),
-            terms.Order.Lines.Select((row, index) => Line(row, index + 1, totals.Rate))));
+                Amount("TaxInclusiveAmount", totals.Gross),
+                stage == null ? null : Amount("PrepaidAmount", stage.CreditGross), Amount("PayableAmount", totals.Payable)),
+            ProgressRules.Lines(terms).Select((row, index) => Line(row, index + 1, totals.Rate))));
         return Encoding.UTF8.GetBytes(invoice.ToString(SaveOptions.DisableFormatting));
     }
 }

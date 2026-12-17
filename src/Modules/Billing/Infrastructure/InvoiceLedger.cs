@@ -30,7 +30,7 @@ public sealed partial class InvoiceLedger(BillingDbContext db, ITenantGate gate,
     private static InvoiceRights Rights(ModuleActor actor) => new(actor.Can("billing.rules.manage"),
         actor.Can("billing.recipients.verify"), actor.Can("billing.invoices.edit"), actor.Can("billing.invoices.approve"),
         actor.Can("billing.invoices.issue"), actor.Can("billing.plans.manage"), actor.Can("billing.plans.run"),
-        actor.Can("billing.invoices.send"));
+        actor.Can("billing.invoices.send"), actor.Can("billing.payments.record"));
 
     private static bool Authorize(ModuleActor actor, Guid company, string action)
     {
@@ -47,6 +47,7 @@ public sealed partial class InvoiceLedger(BillingDbContext db, ITenantGate gate,
             "pause" or "resume" => rights.Plans,
             "run" => rights.Process && rights.Issue,
             "dispatch" => rights.Dispatch,
+            "payment" => rights.RecordPayments,
             _ => false
         };
     }
@@ -145,12 +146,15 @@ public sealed partial class InvoiceLedger(BillingDbContext db, ITenantGate gate,
     }
 
     private async Task<InvoiceTerms> Prepare(Guid tenant, Guid company, (BillableOrder Order, BillParty Party) source,
-        InvoiceDraft draft, ModuleActor actor, CancellationToken ct)
+        InvoiceDraft draft, ModuleActor actor, CancellationToken ct, Guid? file = null)
     {
         if (draft.Months != 0 && !Rights(actor).Plans) throw Forbidden();
         var route = await Match(tenant, company, source.Party, ct);
         var rule = await Applicable(tenant, company, draft.ServiceDate, actor, ct);
-        return Terms(new(source.Order, route), rule, draft);
+        var terms = Terms(new(source.Order, route), rule, draft);
+        if (draft.Progress == null) return terms;
+        var account = file.HasValue ? await Progress(tenant, company, file.Value, terms, ct) : ProgressRules.Account([], []);
+        return ProgressRules.Settle(terms, draft.Progress, account);
     }
 
     private async Task<InvoiceStep> Latest(Guid tenant, Guid company, Guid file, CancellationToken ct) =>

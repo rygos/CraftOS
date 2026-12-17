@@ -25,6 +25,8 @@ Die Domäne Billing liest die vom Kundenstamm gewählte Rechnungsadresse und geg
 
 Eine automatische Zustellregel setzt beim Ausstellen ebenfalls das Versandrecht voraus. Alle Schreibbefehle akzeptieren maximal 32 KiB JSON. Unbekannte Eigenschaften, manipulierte Betragsfelder und ungültige Bestätigungen werden abgewiesen. Bei 400 Eingaben oder Pflichtangaben prüfen, bei 403 Rechte und Funktionstrennung, bei 404 die Ressource und bei 409 den aktuellen Stand. Nach einer unterbrochenen Antwort zuerst erneut lesen.
 
+Die [Erweiterung für Abrechnungsreihen](PROGRESS-BILLING-V1.md) beschreibt `progress`, die Folgefassung nach einem ausgestellten Beleg, das zusätzliche Recht und `POST /files/{id}/payments`. Für Einzelrechnung und Abrechnungsplan bleibt die folgende Abfolge erhalten.
+
 ## Zustandswechsel
 
 | Aktion | Voraussetzungen und Ergebnis | Zusätzliches Recht |

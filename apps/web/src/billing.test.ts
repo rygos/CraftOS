@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest';
 import { applicable, eur, latestRevision, preview, type BillingIndex, type FileState, type Rule } from './billing';
+import { normalizedAmount, previewStage, type Account, type Settlement } from './progressBilling';
 import { availableActions } from './InvoiceFile';
 
 const index: BillingIndex = {
   today: '2027-01-31', companies: [], timeZone: 'Europe/Berlin',
-  rights: { configure: true, edit: true, approve: true, dispatch: true, issue: true, plans: true, process: true, verify: true },
+  rights: { configure: true, edit: true, approve: true, dispatch: true, issue: true, plans: true, process: true, verify: true, recordPayments: true },
 };
 const evidence = { revision: 1, verifiedAt: '2027-01-10T12:15:00Z', verifiedBy: 'owner', evidence: 'Auftrag' };
 const address = { street: 'Kai 1', postalCode: '24103', city: 'Kiel', country: 'DE' };
@@ -17,7 +18,7 @@ const party = { customerId: 'buyer', customerRevision: 3, recipientId: 'buyer', 
   number: 'B', name: 'Büro', address, addressId: 'address', kind: 'business' as const };
 const approval = { actorId: 'reviewer', revision: 2, occurredAt: '2027-01-31T12:00:00Z', digest: 'abc', reason: 'In Ordnung' };
 const file: FileState = {
-  id: 'W', status: 'submitted', revision: 2, digest: 'abc', approval: null, preparedBy: 'writer',
+  balance: null, id: 'W', status: 'submitted', revision: 2, digest: 'abc', approval: null, preparedBy: 'writer',
   history: [{ ...approval, actorId: 'submitter', status: 'submitted', action: 'submit' }], invoices: [], nextDate: null,
   terms: {
     months: 0, serviceDate: index.today, subject: 'Stahlrohr', rule, propertyService: false, note: null,
@@ -62,4 +63,37 @@ test('only offers the run for a due and approved active plan', () => {
   expect(show({ ...plan, nextDate: '2027-02-01' })).toEqual(['pause']);
   expect(show({ ...plan, nextDate: null })).toEqual([]);
   expect(availableActions({ index, data: plan, actor: 'reviewer' })).toEqual(['pause']);
+});
+
+const account: Account = {
+  digest: 'new', items: [], payments: [], paidGross: '0.00', openGross: '0.00', closedNet: '0.00',
+  creditGross: '0.00', separateOpenGross: '0.00',
+};
+
+test('normalizes user amounts before computing a partial or final balance', () => {
+  for (const invalid of ['', '0', '-1', '+2', '.2', '1.234,00', '1,211', '3e4']) expect(normalizedAmount(invalid)).toBeNull();
+  expect(normalizedAmount(' 5,1 ')).toBe('5.10');
+  expect(normalizedAmount('90071992547409.93')).toBe('90071992547409.93');
+  expect(previewStage('partial', '100.00', '100.00', 1900).error).toBeTruthy();
+  expect(previewStage('advance', '100.00', '100.01', 1900).error).toBeTruthy();
+  expect(previewStage('instalment', '1208.00', '600', 1900, { ...account, creditGross: '238.00' })
+    .totals?.payable).toBe('476.00');
+  const closed = { ...account, paidGross: '876.00', closedNet: '800.00', separateOpenGross: '76.00' };
+  const last = previewStage('final', '1208.00', '', 1900, closed);
+  expect(last.totals).toEqual({ net: '408.00', tax: '77.52', gross: '485.52', payable: '485.52', rate: '19' });
+  expect(previewStage('final', '0.50', '', 1900, { ...account, creditGross: '0.60' }).totals?.payable).toBe('0.00');
+  expect(previewStage('final', '0.50', '', 1900, { ...account, creditGross: '0.61' }).error).toBeTruthy();
+});
+
+test('withholds approval and issuance until a changed payment basis has been reviewed', () => {
+  const settlement: Settlement = {
+    kind: 'instalment', balanceDigest: 'old', description: 'Aufmaß', cumulativeNet: '12.30', previous: [],
+    paidGross: '0.00', creditNet: '0.00', creditTax: '0.00', creditGross: '0.00', closedNet: '0.00',
+    separateOpenGross: '0.00', openGross: '14.64',
+  };
+  const data = { ...file, terms: { ...file.terms, settlement }, balance: account };
+  expect(availableActions({ actor: 'reviewer', index, data })).toEqual([]);
+  expect(availableActions({ actor: 'writer', index, data: { ...data, status: 'approved', approval } })).toEqual([]);
+  expect(availableActions({ actor: 'reviewer', index, data: { ...data, balance: { ...account, digest: 'old' } } }))
+    .toEqual(['approve', 'reject']);
 });

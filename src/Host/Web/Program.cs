@@ -315,7 +315,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND projects.directory_grants_ok()
                     AND projects.order_origin_grants_ok()
                     AND projects.order_contract_grants_ok()
-                    AND billing.invoice_grants_ok()
+                    AND billing.payment_grants_ok()
                     AND sales.calculation_grants_ok()
                     AND sales.quote_grants_ok()
                     AND sales.quote_history_grants_ok()

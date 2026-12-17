@@ -103,3 +103,26 @@
 .billing-area fieldset > legend { font-weight: 650; color: var(--craft-brand); padding-block-end: .625rem; }
 .billing-area .billing-amount { display: inline-grid; gap: .125rem; font-variant-numeric: tabular-nums; }
 .billing-area .billing-amount strong { font-size: 1.25rem; }
+.billing-area .payment-progress {
+  width: 100%;
+  appearance: none;
+  border: none;
+  height: .625rem;
+  border-radius: 1rem;
+  overflow: hidden;
+  color: var(--craft-brand);
+  background: var(--craft-border);
+}
+.payment-progress::-webkit-progress-bar { background: var(--craft-border); }
+.payment-progress::-webkit-progress-value { background: var(--craft-brand); border-radius: 1rem; }
+.payment-progress::-moz-progress-bar { background: var(--craft-brand); border-radius: 1rem; }
+.billing-area #account-balance { scroll-margin-block-start: 7rem; }
+.billing-area .bill-amounts + small { line-height: 1.5; }
+.billing-area .billing-stage {
+  display: grid;
+  gap: var(--craft-space-3);
+  padding: var(--craft-gap);
+  background: var(--craft-canvas);
+  border-radius: var(--craft-radius);
+}
+.billing-area .billing-stage > * { min-width: 0; }
