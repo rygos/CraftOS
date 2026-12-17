@@ -46,6 +46,8 @@ P01-11 ergänzt `20261217013707_CompanySettings` im Tenancy-Journal. Die fünf T
 
 P01-12 legt mit `20261217015422_SetupWizard` die leere Tabelle `tenancy.setup_draft`, erzwungene Zeilensicherheit und `tenancy.setup_grants_ok()` an. Zuerst migrieren und Readiness prüfen, dann Anwendung und Webclient umstellen. Die alte Anwendung kann bei Rückkehr zum vorherigen Stand bestehende Gesellschaften weiterhin verwenden. Während des Rückwechsels die Ersteinrichtung pausieren. Die frühere Version kann Entwürfe weder bearbeiten noch bei manueller Erstanlage bereinigen. Ein Down würde Entwürfe und Abschlussquittungen verwerfen. Vor einer Rückmigration Daten sichern und Erhalt der Quittungen fachlich klären.
 
+P01-13 ergänzt `20261217021141_PersonalPrivacy` im Identity-Journal. Die Tabellen `privacy_hold` und `privacy_receipt` starten leer. Die Migration vor dem Host ausrollen und `identity.privacy_grants_ok()` prüfen. Bei einer Rückkehr zur vorherigen Anwendung die Bearbeitung pausieren und Tabellen samt Sperren erhalten. Der Down-Schritt entfernt Sperren und Nachweise und stellt gelöschte Angaben nicht wieder her. Keine Rückmigration ohne fachlich freigegebenen Erhalt der bisherigen Entscheidungen. Vor jeder Datenwiederherstellung das [Datenschutzverfahren](../compliance/DATENSCHUTZVERFAHREN.md) beachten.
+
 ## Quellen
 
 [1] PostgreSQL 18: [CREATE INDEX – Building Indexes Concurrently](https://www.postgresql.org/docs/18/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY).

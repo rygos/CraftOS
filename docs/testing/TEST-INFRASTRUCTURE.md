@@ -37,6 +37,8 @@ Bei aktivem Ubuntu-Profil für `slapd` muss der Verzeichnisdienst seine private 
 
 [P01-12](P01-12-ACCEPTANCE.md) prüft in [setup_smoke.py](../../tests/integration/setup_smoke.py) den Abbruch vor dem Abschluss, das Wiederaufnehmen und die Rücknahme nach erzwungenem Audit-Fehler. Der bereits gestartete zweite Host simuliert den Wegfall der Lizenz vor dem Abschluss. Der [Browserfall](../../tests/e2e/setup.spec.ts) meldet das Konto zwischen zwei Schritten ab und verifiziert nach der erneuten Anmeldung auch Korrektur und Zielgesellschaft.
 
+[P01-13](P01-13-ACCEPTANCE.md) verwendet [privacy_smoke.py](../../tests/integration/privacy_smoke.py) mit zwei Mandanten, einem fremden Mandanten und zwei Geräten. Sperre und Fehler beim Audit werden ausschließlich in der temporären Datenbank eingerichtet. Der [Browserfall](../../tests/e2e/privacy.spec.ts) prüft die heruntergeladene JSON-Datei, die Bestätigung und das Ergebnis im Profil.
+
 ## Browser und Flutter lokal ausführen
 
 1. Den .NET-Release-Build und die Rootless-Podman-Werkzeuge gemäß [Backend-Anleitung](../operations/LOCAL-BACKEND.md) bereitstellen. Den persönlichen Entwicklungstack nicht für den Test starten.

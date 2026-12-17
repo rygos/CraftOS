@@ -6,6 +6,21 @@ namespace CraftOS.Identity;
 
 internal static class AccountScope
 {
+    internal static Task<T> WithSession<T>(this IdentityDbContext db, ILoginActor actor,
+        Func<UserAccount, Task<T>> action, CancellationToken ct)
+    {
+        if (actor.Kind != AccessKind.Session) throw new AccountException(AccountError.Forbidden);
+        return db.Run(actor.UserId, false, async () =>
+        {
+            var account = await db.LockAccount(actor.UserId, ct);
+            var now = DateTime.UtcNow;
+            if (!await db.Set<AccessGrant>().AnyAsync(g => g.Id == actor.AccessId && g.UserId == account.Id
+                && g.TenantId == null && g.Digest == actor.AccessDigest && g.RevokedAt == null && g.ExpiresAt > now
+                && g.AbsoluteEnd > now, ct)) throw new AccountException(AccountError.Unauthorized);
+            return await action(account);
+        }, ct);
+    }
+
     internal static Task<T> Run<T>(this IdentityDbContext db, Guid actorId, bool manage,
         Func<Task<T>> execute, CancellationToken ct) =>
         Transaction(db, actorId, manage, "", execute, ct);

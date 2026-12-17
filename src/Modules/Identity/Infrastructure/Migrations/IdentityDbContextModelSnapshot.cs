@@ -460,6 +460,88 @@ namespace CraftOS.Identity.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Identity.PrivacyHold", b =>
+                {
+                    b.Property<Guid>("GrantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grant_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateOnly>("ReviewOn")
+                        .HasColumnType("date")
+                        .HasColumnName("review_on");
+
+                    b.HasKey("GrantId")
+                        .HasName("pk_privacy_hold");
+
+                    b.ToTable("privacy_hold", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_privacy_reason", "reason IN ('legal-obligation', 'legal-claim')");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Identity.PrivacyReceipt", b =>
+                {
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("case_id");
+
+                    b.Property<string>("Action")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("action");
+
+                    b.Property<int>("Blocked")
+                        .HasColumnType("integer")
+                        .HasColumnName("blocked");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<int>("Removed")
+                        .HasColumnType("integer")
+                        .HasColumnName("removed");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("scope");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("CaseId", "Action")
+                        .HasName("pk_privacy_receipt");
+
+                    b.HasIndex("UserId", "TenantId", "OccurredAt")
+                        .HasDatabaseName("ix_privacy_subject");
+
+                    b.ToTable("privacy_receipt", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_privacy_action", "action IN ('disclose','erase')");
+
+                            t.HasCheckConstraint("ck_privacy_counts", "removed >= 0 AND blocked >= 0");
+
+                            t.HasCheckConstraint("ck_privacy_scope", "scope IN ('tenant','tenant-and-profile')");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Identity.SecondFactor", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -629,6 +711,26 @@ namespace CraftOS.Identity.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_passkey_user");
+                });
+
+            modelBuilder.Entity("CraftOS.Identity.PrivacyHold", b =>
+                {
+                    b.HasOne("CraftOS.Identity.AccessGrant", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.Identity.PrivacyHold", "GrantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_hold_grant");
+                });
+
+            modelBuilder.Entity("CraftOS.Identity.PrivacyReceipt", b =>
+                {
+                    b.HasOne("CraftOS.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_privacy_user");
                 });
 
             modelBuilder.Entity("CraftOS.Identity.SecondFactor", b =>

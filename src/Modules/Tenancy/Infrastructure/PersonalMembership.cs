@@ -1,0 +1,24 @@
+using CraftOS.Tenancy.Contracts.V1;
+using Microsoft.EntityFrameworkCore;
+
+namespace CraftOS.Tenancy;
+
+public sealed partial class TenantService : IPersonalMembership
+{
+    public Task<T> WithOwnMembership<T>(Guid tenantId, Func<OwnMembership, Task<T>> read, CancellationToken ct) =>
+        InTransaction(async () =>
+        {
+            if (actor.TokenMembershipId is not null) throw new TenantException(Reason.Forbidden);
+            var tenant = await Load(tenantId, false, ct);
+            var binding = await db.Set<Membership>().Where(m => m.TenantId == tenantId && m.UserId == actor.UserId)
+                .Select(m => m.Id).SingleAsync(ct);
+            var companies = await GrantedCompanies(tenantId).OrderBy(g => g.Company.Id).ToArrayAsync(ct);
+            var grants = companies.Select(row =>
+            {
+                var fields = Rights(tenant, row.Grant);
+                return new OwnCompanyGrant(row.Company.Id, row.Company.Name, fields.LegalForm, fields.Seat);
+            }).ToArray();
+            // The shared tenant lock keeps membership and company grants stable until the consumer returns.
+            return await read(new(tenantId, tenant.Name, binding, actor.UserId == tenant.CreatorId, grants));
+        }, ct);
+}

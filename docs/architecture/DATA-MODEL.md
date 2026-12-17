@@ -44,6 +44,12 @@ Der [Nummernkreis](../api/COMPANY-SETTINGS-V1.md) ist an eine Gesellschaft und d
 
 `tenancy.setup_draft` führt pro Mandant höchstens einen [Einrichtungsentwurf](../api/SETUP-V1.md). Die Mitgliedschaft ist Fremdschlüssel, Mandant und handelndes Konto sind beide für die Zeilensicht erforderlich. Die Versionsnummer schützt gegen konkurrierende Korrekturen. Die serverseitige Ablauf-ID reserviert die künftige Gesellschafts-ID. Nur der Abschluss setzt die Gesellschaftsreferenz. Er löscht die Kopien der Eingaben aus dem Entwurf. Eine manuelle Erstanlage verwirft offene Eingaben ebenfalls. Die Mandantensperre serialisiert beide Wege. Frühe Speicherschritte im Abschluss bleiben bis zur gemeinsamen Bestätigung der Datenbanktransaktion unsichtbar.
 
+## Datenschutz in P01-13
+
+`identity.privacy_receipt` führt pro Vorgang und Zweck genau einen Nachweis. Die Laufzeitrolle hat Lese- und Anlegerechte im aktuellen Konto-, Mandanten- und Mitgliedschaftskontext. Die Nachweise enthalten Kennungen, Zeitpunkt, Umfang und Zählwerte. `identity.privacy_hold` schützt einen Zugang per restriktivem Fremdschlüssel. Die [Aufbewahrungsentscheidung](../compliance/DATENSCHUTZVERFAHREN.md) gehört der zuständigen Fachstelle.
+
+Die Laufzeitrolle kann die Zugangstabelle nicht direkt löschen. Die Funktion `identity.purge_revoked` entfernt nur bereits widerrufene API-Zugänge im bestätigten Umfang, ohne Sperre und mit aktuellem Auskunftsnachweis. Auch der Eigentümer ist an Zeilensicherheit gebunden. Die Funktion verwendet qualifizierte Tabellen, einen festgelegten Suchpfad und eingeschränkte Ausführungsrechte gemäß [PostgreSQL 18, CREATE FUNCTION](https://www.postgresql.org/docs/18/sql-createfunction.html#SQL-CREATEFUNCTION-SECURITY). Identity liest die persönliche Mandantensicht über den Tenancy-Vertrag. Es gibt keinen schemaübergreifenden SQL-Zugriff.
+
 ## Quellen
 
 [1] PostgreSQL 18: [Constraints](https://www.postgresql.org/docs/18/ddl-constraints.html), Abschnitte zu Check Constraints und Foreign Keys.

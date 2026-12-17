@@ -20,6 +20,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
         AccessModel.Configure(builder);
         PermissionModel.Configure(builder);
         FactorModel.Configure(builder);
+        PrivacyModel.Configure(builder);
         builder.Entity<UserAccount>(table =>
         {
             table.ToTable("account", t =>
