@@ -13,6 +13,7 @@ public sealed class TenancyDbContext(DbContextOptions<TenancyDbContext> options)
         builder.HasDefaultSchema("tenancy");
         OrganizationModel.Configure(builder);
         UnitModel.Configure(builder);
+        SettingsModel.Configure(builder);
         builder.Entity<Tenant>(table =>
         {
             table.ToTable("tenant", t =>

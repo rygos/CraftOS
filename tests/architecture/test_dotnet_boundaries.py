@@ -21,12 +21,15 @@ CONTRACTS = 'src/Modules/Tenancy/Contracts/CraftOS.Tenancy.Contracts.csproj'
 TENANCY = 'src/Modules/Tenancy/Infrastructure/CraftOS.Tenancy.csproj'
 IDENTITY_CONTRACTS = "src/Modules/Identity/Contracts/CraftOS.Identity.Contracts.csproj"
 IDENTITY = "src/Modules/Identity/Infrastructure/CraftOS.Identity.csproj"
+AUTOMATION = "src/Modules/Automation/Domain/CraftOS.Automation.csproj"
+LICENSING = "src/Modules/Licensing/Domain/CraftOS.Licensing.csproj"
 
 
 class ProjectGraphTests(unittest.TestCase):
     def setUp(self):
         self.graph = {API: {CONTRACTS, IDENTITY_CONTRACTS}, PERSISTENCE: set(),
-                      WEB: {API, PERSISTENCE, TENANCY, CONTRACTS, IDENTITY, IDENTITY_CONTRACTS},
+                      WEB: {API, PERSISTENCE, TENANCY, CONTRACTS, IDENTITY, IDENTITY_CONTRACTS, AUTOMATION, LICENSING},
+                      AUTOMATION: set(), LICENSING: set(),
                       MIGRATOR: {PERSISTENCE, TENANCY, IDENTITY}, TENANCY: {CONTRACTS}, CONTRACTS: set(),
                       IDENTITY: {IDENTITY_CONTRACTS}, IDENTITY_CONTRACTS: set()}
 
@@ -34,6 +37,13 @@ class ProjectGraphTests(unittest.TestCase):
         self.graph[TENANCY].add(IDENTITY)
         with self.assertRaisesRegex(BoundaryError, r"Tenancy.*forbidden ProjectReference.*Identity"):
             verify_project_graph(self.graph)
+
+    def test_configuration_policies_have_no_module_dependencies(self):
+        for module in (AUTOMATION, LICENSING):
+            self.graph[module].add(TENANCY)
+            with self.assertRaisesRegex(BoundaryError, r"forbidden ProjectReference.*Tenancy"):
+                verify_project_graph(self.graph)
+            self.graph[module].clear()
 
     def test_api_cannot_use_tenancy_infrastructure(self):
         self.graph[API].add(TENANCY)
@@ -70,6 +80,7 @@ class AssemblyMetadataTests(unittest.TestCase):
             API: self.report("CraftOS.Api", ["System.Runtime", "CraftOS.Tenancy.Contracts", "CraftOS.Identity.Contracts"]),
             CONTRACTS: self.report("CraftOS.Tenancy.Contracts"),
             IDENTITY_CONTRACTS: self.report("CraftOS.Identity.Contracts"),
+            AUTOMATION: self.report("CraftOS.Automation"), LICENSING: self.report("CraftOS.Licensing"),
             IDENTITY: self.report("CraftOS.Identity", ["CraftOS.Identity.Contracts", "Microsoft.EntityFrameworkCore"],
                                   ["DbContext", "Migration", "ModelSnapshot"]),
             TENANCY: self.report("CraftOS.Tenancy", ["CraftOS.Tenancy.Contracts", "Microsoft.EntityFrameworkCore"],
@@ -77,6 +88,7 @@ class AssemblyMetadataTests(unittest.TestCase):
             PERSISTENCE: self.report("CraftOS.Host.Persistence", ["Microsoft.EntityFrameworkCore"],
                                      ["DbContext", "Migration", "ModelSnapshot"]),
             WEB: self.report("CraftOS.Host", ["CraftOS.Api", "CraftOS.Host.Persistence", "Npgsql",
+                                             "CraftOS.Automation", "CraftOS.Licensing",
                                              "CraftOS.Tenancy.Contracts", "CraftOS.Tenancy",
                                              "CraftOS.Identity.Contracts", "CraftOS.Identity"]),
             MIGRATOR: self.report("CraftOS.Host.Migrator", ["CraftOS.Host.Persistence", "CraftOS.Tenancy", "CraftOS.Identity"],

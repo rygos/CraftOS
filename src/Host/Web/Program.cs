@@ -106,6 +106,19 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddScoped<ITenantActor>(services => services.GetRequiredService<RequestActor>());
 builder.Services.AddScoped<ITenants, TenantService>();
 builder.Services.AddScoped<ITenantAudit, TenantService>();
+try
+{
+    var local = builder.Environment.IsDevelopment() && !string.IsNullOrWhiteSpace(builder.Configuration["CRAFTOS_DEV_ACCOUNTS"]);
+    var grants = new CraftOS.Licensing.ModuleEntitlements(builder.Configuration["CRAFTOS_COMPANY_ENTITLEMENTS"], local);
+    builder.Services.AddSingleton<ICompanyFeatures>(new CompanyFeatures(grants));
+}
+catch (FormatException)
+{
+    Console.Error.WriteLine("CraftOS Host: invalid company module assignments.");
+    return 1;
+}
+builder.Services.AddSingleton<INumberRules, SeriesPolicy>();
+builder.Services.AddScoped<ICompanySettings, TenantService>();
 builder.Services.AddScoped<IOrganizations, TenantService>();
 builder.Services.AddHealthChecks().AddCheck<DatabaseReadiness>("postgresql", HealthStatus.Unhealthy, ["ready"], TimeSpan.FromSeconds(5));
 var app = builder.Build();
@@ -124,6 +137,7 @@ app.MapFactorEndpoints();
 app.MapExternalEndpoints();
 app.MapPermissionEndpoints();
 app.MapAuditEndpoints();
+app.MapCompanySettings();
 await app.RunAsync();
 return 0;
 
@@ -151,6 +165,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND identity.factor_grants_ok()
                     AND identity.audit_grants_ok()
                     AND tenancy.audit_grants_ok()
+                    AND tenancy.settings_grants_ok()
                     AND EXISTS (SELECT 1 FROM identity.network_policy WHERE id = 1)
                     AND tenancy.organization_grants_ok()
                     AND tenancy.unit_grants_ok()

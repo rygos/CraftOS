@@ -11,6 +11,12 @@ Grundlage: [Master-Prompt §§ 4.2, 4.3, 5 und 9](../requirements/MASTER-PROMPT.
 - Jedes Modul besitzt seine Daten, Persistenzarrangements und Migrationsverantwortung. Keine SQL-Verknüpfungen zu fremden internen Tabellen. Physische Konventionen und zulässige Datenbank-Constraints werden in P00-05 innerhalb dieser Grenzen konkretisiert. Verteilte Workflows verwenden eine verbuchte Prozessfolge statt einer gemeinsamen Transaktion über die Eigentümergrenzen.
 - Mandant, Gesellschaft und Fachautorisation sind unabhängig von der Host-/Instanzgrenze. APIs, Jobs, Cache, Blob, Portale und Auswertungen müssen ihren [Scope](../architecture/TENANCY.md) eigenständig bewahren und prüfen.
 
+## Unternehmenskonfiguration ab P01-11
+
+Der Host stellt Tenancy zwei getrennte Adapter zur Verfügung. [Licensing](../../src/Modules/Licensing/Domain/ModuleEntitlements.cs) prüft explizite Modulzuordnungen des Betreibers. [Automation](../../src/Modules/Automation/Domain/NumberRules.cs) prüft Präfix und Wertebereich und formatiert die Nummer. Beide Bibliotheken sind unabhängig von der Datenbank und anderen Fachprojekten. Die Architekturtests prüfen die Referenzen der Projekte und der gebauten Assemblies.
+
+[Tenancy](../api/COMPANY-SETTINGS-V1.md) verwaltet die Auswahl der Firma und die atomare Vergabe für interne Rechenbelege. Der zuständige Fachkontext bleibt später für die Ausgabe seiner eigenen Geschäftsbelege, deren Zustandsübergänge und Berechtigungen verantwortlich. Dokumentkopien der internen Probe ersetzen weder ein DMS noch die Lizenzverwaltung des Betreiberportals. Das fachliche Prüftor für Deutschland bleibt offen.
+
 ## Alternativen und Folgen
 
 Ein unstrukturierter Monolith würde kurzfristig direkte Joins erleichtern, aber Querveränderungen, Mandantentrennung und spätere Extraktion erschweren. Sofortige Microservices zwingten auch den Einzelbetrieb zu verteiltem Betrieb, Deployments und Fehlerbehandlung. Eine spätere Extraktion eines Moduls bleibt möglich, wenn sein Vertrags-, Daten- und Betriebsverhalten unabhängig nachgewiesen ist. P00-11 ergänzt echte Referenztests; die P00-04-Prüfungen prüfen nur die vereinbarte Architektur und referenzierte Verzeichnisse.

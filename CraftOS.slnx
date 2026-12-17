@@ -14,9 +14,15 @@
     <Project Path="src/Host/Web/CraftOS.Host.csproj" />
   </Folder>
   <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Automation/">
+    <Project Path="src/Modules/Automation/Domain/CraftOS.Automation.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Identity/">
     <Project Path="src/Modules/Identity/Contracts/CraftOS.Identity.Contracts.csproj" />
     <Project Path="src/Modules/Identity/Infrastructure/CraftOS.Identity.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Licensing/">
+    <Project Path="src/Modules/Licensing/Domain/CraftOS.Licensing.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Tenancy/">
     <Project Path="src/Modules/Tenancy/Contracts/CraftOS.Tenancy.Contracts.csproj" />

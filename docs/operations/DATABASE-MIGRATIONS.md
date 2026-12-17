@@ -42,6 +42,8 @@ P01-08 ergänzt `20261217002441_LoginFactors` im Identity-Journal mit `second_fa
 
 P01-10 fügt in Tenancy `20261217011705_TenantAuditView` und in Identity `20261217011709_IdentityAuditView` hinzu. Beide fügen SELECT-Policies für die jeweilige Eigentümerrolle, die Sicht `audit_timeline` und die Vertragsprüfung `audit_grants_ok()` hinzu. Vor dem Start des neuen Hosts beide Schemata migrieren, Bereitschaft und die zwei Lesewege prüfen. Bereits vorhandene Ereignisse sind unmittelbar lesbar. Keine Umschreibung der Fachdaten. Bei Bedarf die bisherige Anwendung mit den additiven Sichten weiterbetreiben. Die Rückmigration entfernt die Lesepfade und erhält die Ereignisse. Zuerst alle neuen Hosts vom Dienst nehmen. [Prüfung](../testing/P01-10-ACCEPTANCE.md).
 
+P01-11 ergänzt `20261217013707_CompanySettings` im Tenancy-Journal. Die fünf Tabellen `company_module`, `letterhead`, `number_series`, `number_edition` und `company_document` bleiben zunächst leer. Keine bestehende Gesellschaft wird beim Upgrade freigeschaltet. Zuerst migrieren, dann die Bereitschaft mit `tenancy.settings_grants_ok()` und die [Betreiberzuordnung](LOCAL-BACKEND.md#modulzuordnung) prüfen. Die bisherige Anwendung kann mit den neuen Tabellen weiterlaufen. Bei Fehlern bevorzugt die Module deaktivieren und vorwärts korrigieren. Eine Rückmigration verwirft ausgestellte Belege und Zähler und ist auf befüllten Systemen ungeeignet. [Upgrade-Probe](../testing/P01-11-ACCEPTANCE.md).
+
 ## Quellen
 
 [1] PostgreSQL 18: [CREATE INDEX – Building Indexes Concurrently](https://www.postgresql.org/docs/18/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY).

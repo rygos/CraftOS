@@ -5,7 +5,8 @@ using Npgsql;
 
 namespace CraftOS.Tenancy;
 
-public sealed partial class TenantService(TenancyDbContext db, ITenantActor actor) : ITenants, IOrganizations
+public sealed partial class TenantService(TenancyDbContext db, ITenantActor actor, ICompanyFeatures features,
+    INumberRules numbering) : ITenants, IOrganizations
 {
     public Task<AccountTenants> List(CancellationToken ct) => InTransaction(async () =>
     {

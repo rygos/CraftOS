@@ -58,6 +58,24 @@
         }
       ]
     },
+    "REQ-M32-L1278": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Tenancy/Infrastructure/CompanySettings.cs",
+        "src/Api/CompanySettingsEndpoints.cs",
+        "apps/web/src/CompanySettingsPanel.tsx",
+        "src/Modules/Tenancy/Infrastructure/Migrations/20261217013707_CompanySettings.cs",
+        "src/Modules/Tenancy/Infrastructure/CompanyDocuments.cs",
+        "src/Modules/Automation/Domain/NumberRules.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-11-ACCEPTANCE.md",
+          "result": "Briefköpfe",
+          "limits": "Interne Rechenbelege. Rechnungen und Angebote folgen in eigenen Fachmodulen."
+        }
+      ]
+    },
     "REQ-M32-L1281": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
@@ -70,6 +88,76 @@
           "path": "docs/testing/P01-02-ACCEPTANCE.md",
           "result": "Gruppenverwaltung",
           "limits": "Gruppenzuordnung innerhalb eines Mandanten. Keine Konzernbuchhaltung."
+        }
+      ]
+    },
+    "REQ-M32-L1282": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Tenancy/Infrastructure/CompanySettings.cs",
+        "src/Api/CompanySettingsEndpoints.cs",
+        "apps/web/src/CompanySettingsPanel.tsx",
+        "src/Modules/Tenancy/Infrastructure/Migrations/20261217013707_CompanySettings.cs",
+        "src/Modules/Licensing/Domain/ModuleEntitlements.cs",
+        "src/Host/Web/CompanyFeatures.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-11-ACCEPTANCE.md",
+          "result": "Modulwechsel",
+          "limits": "Testzuordnung und explizite Betreiberkonfiguration, kein kommerzieller Lizenzdienst."
+        }
+      ]
+    },
+    "REQ-M32-L1283": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Tenancy/Infrastructure/CompanySettings.cs",
+        "src/Api/CompanySettingsEndpoints.cs",
+        "apps/web/src/CompanySettingsPanel.tsx",
+        "src/Modules/Tenancy/Infrastructure/Migrations/20261217013707_CompanySettings.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-11-ACCEPTANCE.md",
+          "result": "Konfiguration",
+          "limits": "Lokale Gesellschaften und Rechenbelege."
+        }
+      ]
+    },
+    "REQ-M32-L1286": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Tenancy/Infrastructure/CompanySettings.cs",
+        "src/Api/CompanySettingsEndpoints.cs",
+        "apps/web/src/CompanySettingsPanel.tsx",
+        "src/Modules/Tenancy/Infrastructure/Migrations/20261217013707_CompanySettings.cs",
+        "src/Modules/Tenancy/Infrastructure/Jurisdictions.cs",
+        "src/Modules/Tenancy/Infrastructure/CompanyDocuments.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-11-ACCEPTANCE.md",
+          "result": "Länderversionen",
+          "limits": "Deutscher Referenzfall und zwei synthetische Versionen ohne produktive Freigabe."
+        }
+      ]
+    },
+    "REQ-M32-L1288": {
+      "status": "WAITING_FOR_EXTERNAL_APPROVAL",
+      "implementations": [
+        "src/Modules/Tenancy/Infrastructure/CompanySettings.cs",
+        "src/Api/CompanySettingsEndpoints.cs",
+        "apps/web/src/CompanySettingsPanel.tsx",
+        "src/Modules/Tenancy/Infrastructure/Migrations/20261217013707_CompanySettings.cs",
+        "src/Modules/Tenancy/Infrastructure/Jurisdictions.cs",
+        "src/Modules/Tenancy/Infrastructure/CompanyDocuments.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-11-ACCEPTANCE.md",
+          "result": "Deutschland",
+          "limits": "Fachprüfungen, externe Nachweise und Freigabe in P19 stehen aus."
         }
       ]
     },
@@ -273,7 +361,7 @@
       ]
     },
     "REQ-M33-L1302": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Identity/Infrastructure/IdentityAudit.cs",
         "src/Modules/Tenancy/Infrastructure/TenantAudit.cs",
@@ -517,6 +605,24 @@
           "path": "docs/testing/P00-11-ACCEPTANCE.md",
           "result": "Browser",
           "limits": "Automatisierter Browser-Smoke gegen den realen Host, keine vollständige Fachregression."
+        }
+      ]
+    },
+    "REQ-M36-L1380": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Tenancy/Infrastructure/CompanySettings.cs",
+        "src/Api/CompanySettingsEndpoints.cs",
+        "apps/web/src/CompanySettingsPanel.tsx",
+        "src/Modules/Tenancy/Infrastructure/Migrations/20261217013707_CompanySettings.cs",
+        "src/Modules/Tenancy/Infrastructure/CompanyDocuments.cs",
+        "src/Modules/Automation/Domain/NumberRules.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-11-ACCEPTANCE.md",
+          "result": "Nummernvergabe",
+          "limits": "Zeitgleiche Vergaben in zwei Gesellschaften. Kein Lastnachweis."
         }
       ]
     }

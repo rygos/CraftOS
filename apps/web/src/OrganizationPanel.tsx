@@ -36,6 +36,7 @@ type Props = ProfileQueries & {
   readonly busy: boolean;
   readonly request: (command: OrganizationRequest) => void;
   readonly clearMessage: () => void;
+  readonly openSettings: (id: string) => void;
 };
 type Editor =
   | UnitEdit
@@ -114,7 +115,7 @@ function EditorForm({ editor, groups, busy, request, cancel }: {
   </Panel>;
 }
 
-export function OrganizationPanel({ view, canManage, canEditGroups, busy, request, api, run, clearMessage }: Props) {
+export function OrganizationPanel({ view, canManage, canEditGroups, busy, request, api, run, openSettings, clearMessage }: Props) {
   const [editor, setEditor] = useState<Editor>();
   const company = view.selected;
   function edit(next?: Editor) {
@@ -155,6 +156,8 @@ export function OrganizationPanel({ view, canManage, canEditGroups, busy, reques
         <div><dt>Unternehmensgruppe</dt><dd>{view.groups.find(g => g.id === company.groupId)?.name ?? 'Ohne Gruppe'}</dd></div>
       </dl>
       <CompanyExport busy={busy} api={api} run={run} id={company.id} />
+      {canManage && <div><button className="craft-action" disabled={busy}
+        onClick={() => openSettings(company.id)}>Unternehmenskonfiguration</button></div>}
       {!canManage && <FieldEditor company={company} busy={busy} request={request} />}
       {canManage && <div><button className="craft-action" disabled={busy}
         onClick={() => edit({ kind: 'Gesellschaft', item: company })}>Gesellschaft bearbeiten</button></div>}

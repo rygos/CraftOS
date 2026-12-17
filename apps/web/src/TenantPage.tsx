@@ -9,6 +9,7 @@ import { PasskeyError, provePasskey } from './passkeys';
 import { ApiTokens, DevicePanel } from './AccessPanels';
 import { NetworkRules, Permissions } from './PermissionPanels';
 import { AuditPanel } from './AuditPanel';
+import { CompanySettingsPanel, type CompanySetup } from './CompanySettingsPanel';
 
 type Account = { userId: string; tenantIds: string[] };
 type Tenant = {
@@ -44,6 +45,7 @@ export function TenantPage() {
   }, [profile]);
   const [tenant, setTenant] = useState<Tenant>();
   const [organization, setOrganization] = useState<Organization>();
+  const [setup, setSetup] = useState<CompanySetup>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -53,6 +55,7 @@ export function TenantPage() {
 
   function clearSelection() {
     setOrganization(undefined);
+    setSetup(undefined);
     setTenant(undefined);
     setMember('');
     setNextName('');
@@ -119,7 +122,11 @@ export function TenantPage() {
       setNotice(success);
     } catch (reason) {
       if (!account || reason === 401) disconnect();
-      else if (organization && (reason === 400 || reason === 409)) {
+      else if (setup && (reason === 400 || reason === 409)) {
+        setError(reason === 400 ? (invalid ?? 'Bitte prüfen Sie Ihre Angaben.')
+          : 'Stand oder Nummernkreis hat sich geändert. Aktualisieren Sie die Konfiguration. Bereits vergebene Nummern sind gesperrt.');
+        return;
+      } else if (organization && (reason === 400 || reason === 409)) {
         setError(reason === 400 ? 'Bitte prüfen Sie die Eingaben und das gewählte Konto.'
           : 'Der Stand hat sich geändert oder das Kürzel ist belegt. Eingabe prüfen oder aktualisieren.');
         return;
@@ -213,6 +220,36 @@ export function TenantPage() {
       refresh(tenant?.id);
     }} />;
 
+  function openSettings(companyId: string) {
+    if (!tenant?.canManage || organization?.selected?.id !== companyId) return;
+    void perform(async () => setSetup(await api<CompanySetup>('/' + tenant.id + '/organization/companies/' + companyId + '/configuration')),
+      'Unternehmenskonfiguration geladen.');
+  }
+
+  if (account && tenant && organization?.selected && setup) {
+    const company = organization.selected;
+    const url = '/' + tenant.id + '/organization/companies/' + company.id;
+    return <>
+      <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
+      <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><span>{tenant.name}</span>
+        <button className="craft-link" disabled={busy} onClick={logout}>Abmelden</button></div></header>
+      <main className="craft-wrap craft-main tenancy organization" id="inhalt" tabIndex={-1}>
+        <div className="tenant-row">
+          <button className="craft-link" disabled={busy} onClick={() => {
+            setSetup(undefined);
+            structure({ path: '/companies/' + company.id, method: 'GET', notice: 'Gesellschaft geladen.' });
+          }}>Zur Gesellschaft</button>
+          <button className="craft-action" disabled={busy} onClick={() => openSettings(company.id)}>Aktualisieren</button>
+        </div>
+        <header className="craft-intro"><h1>Unternehmenskonfiguration</h1>
+          <p>{company.name} · Stand {setup.revision}</p></header>
+        <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
+        <CompanySettingsPanel view={setup} setView={setSetup} run={perform} busy={busy}
+          api={(path, method, data) => api(url + '/configuration' + path, method, data)} />
+      </main>
+    </>;
+  }
+
   if (account && tenant && organization) return <>
     <a className="craft-skip" href="#inhalt">Zum Inhalt</a>
     <header className="craft-bar"><div className="craft-wrap"><span>CraftOS</span><span>{tenant.name}</span>
@@ -230,7 +267,7 @@ export function TenantPage() {
       </header>
       <div role={error ? 'alert' : 'status'}>{busy ? 'Bitte warten …' : error || notice}</div>
       <OrganizationPanel key={`${organization.revision}:${organization.selected?.id ?? ''}`}
-        view={organization} canManage={tenant.canManage} canEditGroups={tenant.canEditGroups}
+        view={organization} canManage={tenant.canManage} canEditGroups={tenant.canEditGroups} openSettings={openSettings}
         api={(path, method, data) => api('/' + tenant.id + '/organization' + path, method, data)} run={perform}
         busy={busy} request={structure} clearMessage={() => { setError(''); setNotice(''); }} />
     </main>
