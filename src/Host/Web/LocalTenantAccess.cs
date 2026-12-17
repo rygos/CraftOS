@@ -90,6 +90,20 @@ internal sealed class RequestActor(IAccountRegistry registry, ISignIn login, IPe
 
 internal static class LocalTenantAccess
 {
+    private static async Task Denied(HttpContext context, RequestActor actor, Refusal reason)
+    {
+        context.Response.StatusCode = 403;
+        if (actor.UserId == Guid.Empty) return;
+        try
+        {
+            await context.RequestServices.GetRequiredService<IIdentityAudit>().Refused(reason, context.RequestAborted);
+        }
+        catch (Exception e) when (e is NpgsqlException or DbUpdateException or TimeoutException)
+        {
+            context.Response.StatusCode = 503;
+        }
+    }
+
     public static void UseTenantAccess(this WebApplication app)
     {
         var path = app.Environment.IsDevelopment() ? app.Configuration["CRAFTOS_DEV_ACCOUNTS"] : null;
@@ -124,7 +138,7 @@ internal static class LocalTenantAccess
                 var network = context.RequestServices.GetRequiredService<INetworkPolicy>();
                 if (!await network.Admits(context.Connection.RemoteIpAddress?.ToString(), context.RequestAborted))
                 {
-                    context.Response.StatusCode = 403;
+                    await Denied(context, actor, Refusal.Network);
                     return;
                 }
                 if (actor.Kind == AccessKind.ApiToken &&
@@ -133,13 +147,18 @@ internal static class LocalTenantAccess
                      !Guid.TryParse(context.Request.RouteValues["id"]?.ToString(), out var id) ||
                      actor.TokenTenantId != id || actor.TokenMembershipId is null))
                 {
-                    context.Response.StatusCode = 403;
+                    await Denied(context, actor, Refusal.TokenScope);
                     return;
                 }
                 await next(context);
             }
             catch (AccountException e) when (!context.Response.HasStarted)
             {
+                if (e.Error == AccountError.Forbidden)
+                {
+                    await Denied(context, actor, Refusal.Authorization);
+                    return;
+                }
                 context.Response.StatusCode = e.Error switch
                 {
                     AccountError.Unauthorized => 401,
@@ -149,6 +168,11 @@ internal static class LocalTenantAccess
             }
             catch (TenantException e) when (!context.Response.HasStarted)
             {
+                if (e.Reason == Reason.Forbidden)
+                {
+                    await Denied(context, actor, Refusal.Authorization);
+                    return;
+                }
                 context.Response.StatusCode = e.Reason switch
                 {
                     Reason.Invalid => 400, Reason.NotFound => 404, Reason.Conflict => 409, _ => 403

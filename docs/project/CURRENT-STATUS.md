@@ -30,12 +30,13 @@ Stand: 2026-12-17 · P00 technisch abgenommen auf `4abb335`, integriert über `c
 | P01-06 | TECHNICALLY_COMPLETE | [Rollen und Rechte](../testing/P01-06-ACCEPTANCE.md) über [PR #41](https://github.com/rygos/CraftOS/pull/41) in `main` (`3192ddc`), [alle vier CI-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49938420767). |
 | P01-07 | TECHNICALLY_COMPLETE | [Datensatz- und Feldberechtigungen](../testing/P01-07-ACCEPTANCE.md) über [PR #44](https://github.com/rygos/CraftOS/pull/44) in `main` (`ed4c056`), [alle vier CI-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49940886244). |
 | P01-08 | TECHNICALLY_COMPLETE | [MFA und Passkeys](../testing/P01-08-ACCEPTANCE.md) über [PR #46](https://github.com/rygos/CraftOS/pull/46) in `main` (`124c973`), [alle vier CI-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49943729327). |
-| P01-09 | TESTING | [SSO und externe Identitätsanbieter #45](https://github.com/rygos/CraftOS/issues/45) mit [lokalem Nachweis](../testing/P01-09-ACCEPTANCE.md). |
+| P01-09 | TECHNICALLY_COMPLETE | [SSO und externe Identitätsanbieter](../testing/P01-09-ACCEPTANCE.md) über [PR #48](https://github.com/rygos/CraftOS/pull/48) in `main` (`15b1662`), [alle vier CI-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/49949172586). |
+| P01-10 | TESTING | [Audit-Protokollierung #47](https://github.com/rygos/CraftOS/issues/47) mit [lokalem Nachweis](../testing/P01-10-ACCEPTANCE.md). |
 | Übrige Pakete P01–P19 | PLANNED | Jeweilige Vorgänger und Freigaben gemäß [Backlog](BACKLOG.md). |
 
 ## Nächste freigegebene Arbeiten
 
-1. Nach der Integration von P01-09 folgt das Paket [Audit-Protokollierung](BACKLOG.md#p01-10).
+1. Nach der Integration von P01-10 folgt das Paket [Mandantenspezifische Konfiguration](BACKLOG.md#p01-11).
 2. Prüfrollen je Compliance-Bereich besetzen; fachliche Nachweise bei den Folgepaketen führen. Monitoring-Image-Befunde vor jeder Produktionsfreigabe abarbeiten.
 3. Podman bleibt Standard; native Docker-Kompatibilität ist optional. Android- und iOS-Geräteabnahme in [P06-17](BACKLOG.md#p06-17) durchführen (BL-003). Die betroffenen Container-Images bleiben für Produktion gesperrt (BL-004).
 

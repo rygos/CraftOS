@@ -31,6 +31,8 @@ Für [P01-09](P01-09-ACCEPTANCE.md) zusätzlich `python3 -B tests/integration/ho
 
 Bei aktivem Ubuntu-Profil für `slapd` muss der Verzeichnisdienst seine private Datenbank einschließlich Sperrdateien im zugelassenen Pfad anlegen können. Auf dem einmaligen CI-Runner erhält der Testbenutzer ausschließlich Durchgang durch das leere `/var/lib/ldap` und einen eigenen Ordner `craftos-tests` mit Modus 0700. `CRAFTOS_TEST_PROVIDER_DIR` benennt den Elternordner für die temporären Anbieterdaten. Ohne diese Variable gilt der System-Temporärpfad. Keine bestehenden LDAP-Verzeichnisse als Testumgebung verwenden.
 
+[P01-10](P01-10-ACCEPTANCE.md) läuft in derselben Umgebung. Die [Protokollprüfungen](../../tests/integration/audit_smoke.py) verwenden zuvor erzeugte Anmeldeereignisse, legen eigene Mandanten an und erzwingen im Wegwerfschema eine fehlgeschlagene Rechteänderung. Der [Chromium-Fall](../../tests/e2e/audit.spec.ts) prüft Konto- und Mandantenwechsel, Seitenwechsel, leere Trefferliste und Bedienung bei 320 CSS-Pixeln.
+
 ## Browser und Flutter lokal ausführen
 
 1. Den .NET-Release-Build und die Rootless-Podman-Werkzeuge gemäß [Backend-Anleitung](../operations/LOCAL-BACKEND.md) bereitstellen. Den persönlichen Entwicklungstack nicht für den Test starten.

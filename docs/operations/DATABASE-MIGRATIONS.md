@@ -40,6 +40,8 @@ P01-07 ergänzt `20261217000858_CompanyFields` im Tenancy-Journal. Vorhandene Le
 
 P01-08 ergänzt `20261217002441_LoginFactors` im Identity-Journal mit `second_factor`, `passkey`, `factor_use` und der Prüfung `factor_grants_ok()`. Bestehende Konten erhalten keine automatischen Faktoren. Vor dem Freischalten alle Webhosts ersetzen. Ein älterer Host kennt die zusätzliche Anmeldepflicht nicht und darf nach Einrichtung eines Faktors keine Anmeldungen mehr annehmen. Bei Fehlern Zugriff anhalten und vorwärts korrigieren. Ein Down entfernt die Faktoren unwiederbringlich. Für eine Wiederherstellung müssen die Datenbank und die passende [Schlüsselablage](LOCAL-BACKEND.md#anmeldesicherheit) verfügbar sein. [Upgrade-Nachweis](../testing/P01-08-ACCEPTANCE.md).
 
+P01-10 fügt in Tenancy `20261217011705_TenantAuditView` und in Identity `20261217011709_IdentityAuditView` hinzu. Beide fügen SELECT-Policies für die jeweilige Eigentümerrolle, die Sicht `audit_timeline` und die Vertragsprüfung `audit_grants_ok()` hinzu. Vor dem Start des neuen Hosts beide Schemata migrieren, Bereitschaft und die zwei Lesewege prüfen. Bereits vorhandene Ereignisse sind unmittelbar lesbar. Keine Umschreibung der Fachdaten. Bei Bedarf die bisherige Anwendung mit den additiven Sichten weiterbetreiben. Die Rückmigration entfernt die Lesepfade und erhält die Ereignisse. Zuerst alle neuen Hosts vom Dienst nehmen. [Prüfung](../testing/P01-10-ACCEPTANCE.md).
+
 ## Quellen
 
 [1] PostgreSQL 18: [CREATE INDEX – Building Indexes Concurrently](https://www.postgresql.org/docs/18/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY).

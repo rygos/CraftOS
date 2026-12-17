@@ -219,6 +219,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers):
                     ('/tenants/{tenantId}/permissions/roles/{roleId}', {'put'}),
                     ('/tenants/{tenantId}/permissions/members/{userId}', {'put'})
                 )), 'OpenAPI includes network admission and tenant permission administration')
+                require(all(set(spec['paths']['/api/v1' + path]) == {'get'} for path in (
+                    '/audit/{source}', '/tenants/{tenantId}/audit/{source}')), 'Audit endpoints are read-only')
                 directory = '/api/v1/tenants/{tenantId}/organization'
                 require(all(set(spec['paths'][directory + path]) >= operations for path, operations in (
                     ('', {'get'}), ('/groups', {'post'}), ('/groups/{groupId}', {'put'}),
@@ -267,11 +269,11 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers):
                 require('schema current' in second.stdout, 'The same migration is idempotent on a second invocation')
                 require(sql('SELECT count(*) FROM craftos_host.__ef_migrations_history').stdout.strip() == '1', 'Host schema history contains one recorded migration')
                 journal = sql('SELECT "MigrationId" FROM tenancy.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in journal] == ['InitialTenancy', 'Organization', 'OrganizationUnits', 'MembershipBinding', 'CompanyFields']
+                require([entry.split('_', 1)[1] for entry in journal] == ['InitialTenancy', 'Organization', 'OrganizationUnits', 'MembershipBinding', 'CompanyFields', 'TenantAuditView']
                         and all(entry in first.stdout for entry in journal),
                         'Tenancy migration has its own idempotent journal')
                 users = sql('SELECT "MigrationId" FROM identity.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies', 'LoginFactors']
+                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies', 'LoginFactors', 'IdentityAuditView']
                         and all(entry in first.stdout for entry in users), 'Identity has its own idempotent journal')
                 require(sql("""SELECT count(*) FROM pg_class WHERE relnamespace = 'identity'::regnamespace
                             AND relname IN ('account','account_audit') AND relrowsecurity
@@ -348,6 +350,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers):
                 require(get(base + '/health/ready') == (503, b'Unhealthy'), 'Overprivileged runtime role makes readiness fail')
                 sql('REVOKE CREATE ON SCHEMA craftos_host FROM craftos_host_runtime')
                 for table, privilege in (('audit', 'UPDATE (revision)'), ('outbox', 'DELETE'), ('tenant', 'UPDATE (creator_id)'),
+                                         ('audit_timeline', 'UPDATE'),
                                          ('company_access', 'UPDATE (user_id)'), ('branch', 'UPDATE (company_id)'),
                                          ('department', 'UPDATE (company_id)'), ('team', 'DELETE')):
                     sql(f'GRANT {privilege} ON tenancy.{table} TO craftos_host_runtime')
@@ -359,6 +362,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers):
                     finally:
                         sql(f'REVOKE {privilege} ON tenancy.{table} FROM craftos_host_runtime')
                 for table, privilege in (('account', 'UPDATE (handle)'), ('account_audit', 'SELECT'),
+                                         ('audit_timeline', 'UPDATE'),
                                          ('access_grant', 'UPDATE (user_id)'), ('access_audit', 'SELECT'),
                                          ('permission_role', 'UPDATE (id)'), ('member_policy', 'UPDATE (user_id)'),
                                          ('permission_audit', 'SELECT'), ('network_policy', 'INSERT'), ('network_audit', 'SELECT'),

@@ -163,6 +163,11 @@ body {
 .tenancy .tenant-row { justify-content: space-between; align-items: center; }
 .tenancy li { padding-block: var(--craft-space-3); border-top: 1px solid var(--craft-border); }
 .tenancy [role=alert] { color: var(--craft-danger-ink); }
+.audit-events { margin: 0; padding: 0; list-style: none; min-width: 0; }
+.audit-events time, .audit-revision { color: var(--craft-muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.audit-revision { display: inline-block; margin-inline-start: var(--craft-space-2); }
+.audit-denied { color: var(--craft-danger-ink); font-weight: 600; }
+.audit-rights { margin-block-start: var(--craft-space-2); border-inline-start: 3px solid var(--craft-brand); padding-inline-start: var(--craft-space-3); }
 .tenancy [role=status] { color: var(--craft-brand); }
 .craft-bar button.craft-link { margin-inline-start: auto; overflow-wrap: anywhere; }
 button.craft-link, .organization summary { min-block-size: 2.75rem; cursor: pointer; text-align: start; }

@@ -50,3 +50,7 @@ Die [Netzregeln](../operations/NETWORK-POLICY.md) gehören der Plattform. Über 
 ## Offene Betriebsgrenzen
 
 Die lokale Plattformverwaltung dient der Entwicklung. Die [Feldrechte für Gesellschaften](../security/TENANT-ISOLATION.md#gesellschaftsfelder) liegen im Fachmodul Tenancy. Die autorisierte Auditansicht folgt in einem eigenen Paket. Vor Produktion sind unter anderem die Ersteinrichtung ohne Entwicklungsmanifest, die Prüfung häufig verwendeter oder kompromittierter Passwörter, Wiederherstellung ohne verfügbare Faktoren, Lastgrenzen über mehrere Instanzen und externe Abnahme offen. [NIST SP 800-63B](https://pages.nist.gov/800-63-4/sp800-63b.html) und [OWASP zur Sitzungsverwaltung](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) dienen der Orientierung. Eine Konformität ist nicht nachgewiesen.
+
+## Änderungs- und Sicherheitsprotokolle
+
+Die [Leseschnittstelle](../api/AUDIT-V1.md) verbindet keine Tabellen zwischen Modulen. Tenancy prüft die Mitgliedschaft und hält bei einer Rollenabfrage die Mandantensperre für die Berechtigungsprüfung in Identity. Identity liefert nur die angeforderten, auf feste Felder begrenzten Einträge. Die zwei Plattformbereiche Konten und Netze sowie das Zugangsprotokoll prüfen das Verwaltungsrecht im Hostkontext. Die Sitzungsablehnung eines identifizierten Akteurs erhält einen eigenen, minimierten Eintrag nach Abschluss der fehlgeschlagenen Transaktion. Das ersetzt keine externe, manipulationssichere Archivierung.

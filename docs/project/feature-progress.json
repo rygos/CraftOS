@@ -200,7 +200,7 @@
       ]
     },
     "REQ-M33-L1299": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Identity/Infrastructure/ExternalProviders.cs",
         "src/Modules/Identity/Infrastructure/ExternalSignIn.cs",
@@ -223,7 +223,7 @@
       ]
     },
     "REQ-M33-L1300": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Identity/Infrastructure/ExternalProviders.cs",
         "src/Modules/Identity/Infrastructure/ExternalSignIn.cs",
@@ -247,7 +247,7 @@
       ]
     },
     "REQ-M33-L1301": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Identity/Infrastructure/ExternalProviders.cs",
         "src/Modules/Identity/Infrastructure/ExternalSignIn.cs",
@@ -269,6 +269,37 @@
           "path": "docs/testing/P01-09-ACCEPTANCE.md",
           "result": "SAML",
           "limits": "Signierte lokale Antworten. Produktionsanbieter noch offen."
+        }
+      ]
+    },
+    "REQ-M33-L1302": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Identity/Infrastructure/IdentityAudit.cs",
+        "src/Modules/Tenancy/Infrastructure/TenantAudit.cs",
+        "src/Modules/Identity/Infrastructure/Migrations/20261217011709_IdentityAuditView.cs",
+        "src/Modules/Tenancy/Infrastructure/Migrations/20261217011705_TenantAuditView.cs",
+        "src/Api/AuditEndpoints.cs",
+        "src/Host/Web/LocalTenantAccess.cs",
+        "apps/web/src/AuditPanel.tsx",
+        "tests/integration/audit_smoke.py",
+        "tests/e2e/audit.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P01-10-ACCEPTANCE.md",
+          "result": "Rechteänderung",
+          "limits": "Synthetische Mandanten, geprüfter Rollen- und Zuweisungsumfang."
+        },
+        {
+          "path": "docs/testing/P01-10-ACCEPTANCE.md",
+          "result": "Rücknahme",
+          "limits": "Absichtlich abgewiesener Audit-Eintrag in der isolierten PostgreSQL-Datenbank."
+        },
+        {
+          "path": "docs/testing/P01-10-ACCEPTANCE.md",
+          "result": "Zugriff",
+          "limits": "Lokaler Host. Keine externe Integritäts- oder Aufbewahrungsfreigabe."
         }
       ]
     },
