@@ -10,6 +10,7 @@ import './shell.css';
 import './dashboard.css';
 import './customers.css';
 import './workspaces.css';
+import './approvals.css';
 
 if (import.meta.env.DEV && import.meta.env.VITE_CRAFTOS_REACT_TOOLS === '1') {
   void import('react-grab');

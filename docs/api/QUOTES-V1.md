@@ -1,4 +1,4 @@
-# Angebote V1 · Entwürfe
+# Angebote V1 · Fassungen, Freigabe und Annahme
 
 [Verträge](../../src/Modules/Sales/Contracts/Quotes.cs) · [Regeln](../../src/Modules/Sales/Application/QuoteRules.cs) · [Bedienung](../user/ANGEBOTE.md) · [Prüfung](../testing/P03-02-ACCEPTANCE.md)
 
@@ -36,7 +36,7 @@ Für eine englische Ausgabe müssen Übersetzungen für die gewählte Variante, 
 
 Das Logo ist ein optionaler Bestandteil der Vorlagenfassung. Die Webanwendung liest eine lokale PNG-Datei bis 2 MiB und 4096 Pixel je Seite, passt sie proportional auf weißen Hintergrund ein und sendet nur die RGB-Farbwerte von 240 × 96 Pixeln in Leserichtung. Die API akzeptiert hierfür exakt 92.160 Base64-Zeichen ohne Auffüllung. Das entspricht 69.120 Farbbytes. Der Dienst erzeugt den [Bitmap-Kopf](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-bitmapfileheader) und die [Bildzeilen](https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage) selbst und übergibt die begrenzte Grafik an [PDFsharp](https://docs.pdfsharp.net/PDFsharp/Topics/Bitmap-Images/Formats.html). Die ursprüngliche Bilddatei und deren Metadaten verlassen den Browser nicht.
 
-Die Ausgabe hat höchstens 32 Seiten, verwendet eingebettete DejaVu-Schrift und bleibt als Entwurf gekennzeichnet. Positionen verwenden positive Nettowerte in einer Währung. Freigabe, Annahme, Versand und Steuerberechnung sind eigene Arbeitspakete.
+Die Ausgabe hat höchstens 32 Seiten, verwendet eingebettete DejaVu-Schrift und bleibt als Entwurf gekennzeichnet. Positionen verwenden positive Nettowerte in einer Währung. Für die angenommene Fassung gibt es einen eigenen Nachweis. Versand und Steuerberechnung folgen separat.
 
 ## Versionsverlauf
 
@@ -44,7 +44,7 @@ Die Grundlage bleibt die [Entwurfs-API](#zugriffe-und-bestand). Die Liste liefer
 
 | Aufruf ab `/sales/quotes/{id}` | Vertrag |
 | --- | --- |
-| `GET /revisions?companyId=…&before=…` | `current` ist die höchste vorhandene Revision. `canRevise` berücksichtigt die Quellenrechte. `items` enthält bis zu 25 Einträge mit Revision, Vorgänger, Zeitpunkt, Konto, Grund, Titel, Datum und Frist. Die jüngste Fassung erscheint zuerst. `next` als exklusives `before` übernehmen. |
+| `GET /revisions?companyId=…&before=…` | `current` ist die höchste vorhandene Revision. `canRevise` berücksichtigt Quellenrechte, Freigabe und abschließende Entscheidung. `items` enthält bis zu 25 Einträge mit Revision, Vorgänger, Zeitpunkt, Konto, Grund, Titel, Datum und Frist. Die jüngste Fassung erscheint zuerst. `next` als exklusives `before` übernehmen. |
 | `POST /revisions` | [ReviseQuote](../../src/Modules/Sales/Contracts/QuoteHistory.cs) mit `companyId`, eigener `requestId`, `baseRevision`, `reason` mit bis zu 240 Zeichen, `validUntil`, `changes` und optional `letters`. Höchstens 128 KiB. Liefert den gespeicherten Stand. |
 
 Für die Änderung gelten alle Rechte zum Erstellen und die Leserechte sämtlicher übernommener Leistungs- und Voranschlagsquellen. Die Freigabe der verwendeten Vorlagenfelder wird erneut geprüft. Bei Entzug des Zugriffs bleiben auch Wiederholung und historische Vollansicht gesperrt. Die ursprünglichen Kundendaten, die Währung, Varianten- und Positions-IDs bleiben erhalten.
@@ -56,3 +56,41 @@ Ohne `letters` bleiben der Vorlagenstand, die aufgelösten Texte und das Ausstel
 Der Dienst prüft die Ausgangsrevision beim Lesen und erneut in der serialisierbaren Schreibtransaktion. Eine parallele Änderung mit veralteter Ausgangsrevision ergibt 409. Bei unklarer Antwort denselben Auftrag mit identischer Anfrage-ID und denselben Daten wiederholen. Die Prüfung umfasst die Angebots-ID und liefert auch nach einer weiteren Bearbeitung genau die damals gespeicherte Fassung. Die Historie enthält interne Gründe. Sie ist kein Kundendokument und kein Annahmenachweis.
 
 [Prüfung der Versionierung](../testing/P03-03-ACCEPTANCE.md) · [Bedienung](../user/ANGEBOTE.md#fassungen-speichern-und-vergleichen)
+
+## Freigabe und Annahme
+
+[Verträge](../../src/Modules/Sales/Contracts/QuoteApprovals.cs) · [Entscheidungsregeln](../../src/Modules/Sales/Application/QuoteApprovalRules.cs) · [Prüfung](../testing/P03-04-ACCEPTANCE.md)
+
+Angebotsliste und Einzelabruf enthalten den aktuellen Zustand `state` mit `draft`, `released`, `withdrawn` oder `accepted`. Die Zeitgrenze wird getrennt ausgewertet. Für die Freigabe und die Annahme müssen sowohl Ausstellungsdatum als auch Frist den aktuellen UTC-Tag einschließen. Ein Ablauf erzeugt keine Entscheidung. Er verhindert die Annahme, bis eine neue Fassung nach Rücknahme freigegeben wird.
+
+### Im Betrieb
+
+Alle folgenden Pfade beginnen mit `/api/v1/tenants/{tenantId}/sales/quotes/{id}`. Lesende Aufrufe erwarten `companyId` und `revision` als Abfrageparameter. Für die POST-Aufrufe gilt eine Grenze von je 4096 Bytes. Die Lesevoraussetzungen für Angebote gelten zusätzlich.
+
+| Methode und Pfad | Eingabe und Wirkung |
+| --- | --- |
+| `GET /approval` | Zustand, letzter Stand, mögliche Aktionen. Nur mit `sales.quotes.release` kommen freigebendes Konto, Empfängerkonto, Freigabe-ID, Sprache, Zeiten und interne Gründe hinzu. Der Text der Fassung wird nicht geöffnet. |
+| `POST /release` | `companyId`, `revision`, `customerId`, `userId`, `language` mit `de` oder `en`, `reason` bis 240 Zeichen. Benötigt `sales.quotes.release` und die Druckrechte für Angebote und Vorlagen. Prüft Kundenstand, Gesellschaft, unveränderte letzte Fassung, Vorlagenfelder und aktives Zielkonto. |
+| `POST /withdraw` | `companyId`, `revision`, `releaseId` und `reason` bis 240 Zeichen. Benötigt `sales.quotes.release`. Vor der Annahme auch nach Fristablauf oder Sperrung eines Vorlagenfelds möglich. Bei suspendiertem Vorlagenmodul kann die Rücknahme mit der bereits bekannten Freigabe-ID erfolgen. |
+| `GET /acceptance` und `GET /acceptance/pdf` | Zusätzlich `sales.quotes.proof` und aktueller Zugang zur vollständigen Fassung. Liefert den geprüften Nachweis bzw. die ausgewählte Variante und Unterschrift als PDF-Anhang. Die Entwurfs-PDF bleibt erhalten. |
+
+Der Mitarbeiter bestätigt die Zuordnung des Kundenkontos und klärt die Vertretungsberechtigung außerhalb des Systems. Empfänger dürfen weder das freigebende noch das letzte bearbeitende Konto sein. Es gibt keine automatische Identitätsfeststellung oder Vier-Augen-Pflicht zwischen Autor und Freigebendem.
+
+Die Freigabe speichert eine eigene Kopie in der gewählten Sprache mit den gespeicherten Varianten, allen Positionen einschließlich nicht enthaltener Alternativen und den jeweiligen Nettobeträgen. Sie enthält weder interne Änderungsgründe noch Kalkulationsdaten, Quelldatensätze der Baugruppen oder die übrigen CRM-Anschriften. Die Freigabe ist eine bewusste Weitergabe. Eine spätere Sperre einer Quelle entzieht nicht automatisch die bereits weitergegebenen Daten. Offene Freigaben dazu ausdrücklich zurückziehen.
+
+### Im Kundenportal
+
+Unter `/api/v1/portal/{tenantId}/quotes` ist eine persönliche Sitzung des Zielkontos erforderlich. Die Mandanten-ID allein gewährt keinen Zugriff. Eine Mitgliedschaft, ein Entwicklungskonto oder ein API-Zugang ersetzen die Sitzung nicht.
+
+| Methode und Pfad | Wirkung |
+| --- | --- |
+| `GET ?after=…` | Bis 25 eigene Freigaben, neueste zuerst, mit `next` als exklusiver Fortsetzung. Zurückgezogene und abgelaufene offene Freigaben fehlen. Angenommene bleiben für den Nachweis abrufbar. |
+| `GET /{releaseId}` | Kopie, Prüfsumme `digest` und Annahmestatus. Pro Variante werden Betrag und vollständige Erklärung vom Server geliefert. |
+| `POST /{releaseId}/accept` | Höchstens 64 KiB. `quoteId`, `revision`, `variantId`, `digest`, `currency` und die exakte Dezimalzeichenkette `net` aus dem Abruf. Dazu `signedName` bis 100 Zeichen, `confirmed: true` und optional `ink`. Liefert den gespeicherten Nachweis. |
+| `GET /{releaseId}/acceptance` und `GET /{releaseId}/acceptance/pdf` | Nachweis bzw. PDF zum eigenen angenommenen Angebot. |
+
+Die Zeichnung ist eine Liste von höchstens 32 Linien mit jeweils mindestens zwei unterschiedlichen Punkten und zusammen höchstens 1600 Punkten. Jeder Punkt enthält ganze Koordinaten `x` von 0 bis 640 und `y` von 0 bis 200. Ohne Zeichnung `ink` weglassen oder `null` senden. Vor einer abschließenden Entscheidung wird der Nachweis im Arbeitsspeicher zur Probe ausgegeben. Nicht darstellbare Zeichen oder ein Überschreiten der Druckgrenzen verhindern die Annahme. Der Server übernimmt Zeitpunkt, Konto, Erklärung, Positionsauswahl und Betrag aus der Sitzung und der unveränderten Freigabe.
+
+Die beiden Tabellen `sales.quote_release` und `sales.quote_decision` erlauben dem Anwendungsdienst nur Lesen und Einfügen im jeweils gesetzten Kontext. Pro Fassung gibt es höchstens eine Freigabe und dazu höchstens eine abschließende Entscheidung. Rücknahme, neue Revision und Kundenannahme prüfen ihren Ausgangszustand erneut. Bei einem Konflikt (409) den Stand neu laden. Nach einer Rücknahme ist das Portalziel nicht mehr sichtbar (404). Ungültige Eingaben ergeben 400.
+
+Der Nachweis enthält Angebot und signierte Entscheidung. SHA-256 bezieht sich auf die gespeicherten UTF-8-Daten der Freigabe. Die PDF-Datei wird bei Bedarf erzeugt. [ASP.NET Core Data Protection](https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/consumer-apis/purpose-strings?view=aspnetcore-10.0) trennt den geschützten Nachweis nach Zweck, Mandant, Freigabe und Konto. Beim Abruf werden diese Bindungen, Zeitpunkt, Wortlaut, Währung und Positionsauswahl erneut verglichen. Der [Schlüsselbund](../operations/RECOVERY.md) wird zum Lesen benötigt. Keine qualifizierte elektronische Signatur oder rechtliche Freigabe.

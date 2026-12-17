@@ -1,3 +1,4 @@
+import { quoteStates } from './approvals';
 import { useState } from 'react';
 import { Download, FileText, ListChecks } from 'lucide-react';
 import { Panel } from './design';
@@ -70,6 +71,9 @@ function VariantView({ quote, variant, controls, print }: {
         <strong className="crm-number">Vorschau netto {display(preview.net)} {quote.currency}</strong>
         {preview.packages.map(p => <p key={p.name}>{p.name} · {display(p.net)} {quote.currency}</p>)}
       </div>}
+      {print && !changed && quote.state !== 'draft' && <p className="crm-muted">
+        Diese PDF zeigt den ursprünglichen Entwurf. Den Annahmenachweis finden Sie bei berechtigtem Zugriff unter „Freigabe und Annahme“.
+      </p>}
       {print && !changed && <div className="org-actions">
         <button className="craft-action primary" disabled={busy} onClick={() => download('de')}><Download size={16} aria-hidden="true" />PDF auf Deutsch</button>
         {quote.english && <button className="craft-action" disabled={busy}
@@ -85,7 +89,7 @@ export function QuoteDetail({ quote, controls, print }: {
   const [variant, choose] = useState(quote.variants[0]);
   return <>
     <Panel titleId="quote-detail" title={quote.german.title} icon={FileText}
-      caption={'Entwurf · Stand ' + quote.revision + ' · ' + date(quote.issued) + ' bis ' + date(quote.validUntil)}>
+      caption={quoteStates[quote.state] + ' · Stand ' + quote.revision + ' · ' + date(quote.issued) + ' bis ' + date(quote.validUntil)}>
       <div className="crm-stack">
         {quote.german.logo && <Wordmark logo={quote.german.logo} />}
         <p className="sales-text">{quote.german.recipient}</p>

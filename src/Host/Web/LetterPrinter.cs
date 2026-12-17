@@ -43,6 +43,30 @@ internal sealed partial class LetterPrinter : IPdfPrinter
         }
     }
 
+    private static PdfDocument NewDocument()
+    {
+        Configure();
+        var document = new PdfDocument();
+        // PDFsharp 6.2.4 omits the zlib trailer on compressed streams. Keep exports readable by strict parsers.
+        document.Options.NoCompression = true;
+        document.Options.CompressContentStreams = false;
+        return document;
+    }
+
+    private static byte[] WriteDocument(PdfDocument document)
+    {
+        // Embedded bitmaps are compressed even with NoCompression set on the document.
+        foreach (var item in document.Internals.GetAllObjects().OfType<PdfDictionary>())
+        {
+            if (item.Elements.GetName("/Subtype") == "/Image" && item.Elements.ContainsKey("/Filter") &&
+                item.Stream?.TryUncompress() != true)
+                throw ModuleException.Unavailable();
+        }
+        using var stream = new MemoryStream();
+        document.Save(stream, false);
+        return stream.ToArray();
+    }
+
     private static XFont Face(double size, bool bold = false) => new("CraftOS Sans", size,
         bold ? XFontStyleEx.Bold : XFontStyleEx.Regular, XPdfFontOptions.UnicodeDefault);
 
@@ -96,8 +120,7 @@ internal sealed partial class LetterPrinter : IPdfPrinter
     {
         try
         {
-            Configure();
-            using var document = new PdfDocument();
+            using var document = NewDocument();
             document.Info.Title = page.Subject;
             var accent = Accent(page.Color);
             using var logo = Logo(page.Logo);
@@ -141,9 +164,7 @@ internal sealed partial class LetterPrinter : IPdfPrinter
                     Left + Width, 792, XStringFormats.TopRight);
             }
             if (document.PageCount == 0) throw ModuleException.Invalid();
-            using var stream = new MemoryStream();
-            document.Save(stream, false);
-            return stream.ToArray();
+            return WriteDocument(document);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
         {

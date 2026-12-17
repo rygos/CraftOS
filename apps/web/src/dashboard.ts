@@ -54,8 +54,10 @@ export function series(days: QuoteOverview['days'], through: string, period: Per
 }
 
 export function quoteState(row: QuoteRow, through: string): { tone: Tone; text: string } {
+  if (row.state === 'accepted') return { tone: 'success', text: 'Angenommen' };
+  if (row.state === 'withdrawn') return { tone: 'neutral', text: 'Zurückgezogen' };
   if (row.issued > through) return { tone: 'neutral', text: 'Ab ' + day(row.issued) };
   if (row.validUntil < through) return { tone: 'neutral', text: 'Abgelaufen' };
   if (row.validUntil <= inSixDays(through)) return { tone: 'warning', text: row.validUntil === through ? 'Bis heute' : 'Endet bald' };
-  return { tone: 'success', text: 'Gültig' };
+  return { tone: 'success', text: row.state === 'released' ? 'Freigegeben' : 'Gültig' };
 }

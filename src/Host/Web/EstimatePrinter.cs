@@ -14,8 +14,7 @@ internal sealed partial class LetterPrinter : IEstimatePrinter
     {
         try
         {
-            Configure();
-            using var document = new PdfDocument();
+            using var document = NewDocument();
             document.Info.Title = estimate.Notice;
             var brand = new XSolidBrush(XColor.FromArgb(16, 95, 82));
             var rule = new XPen(XColor.FromArgb(207, 220, 216), .7);
@@ -78,9 +77,7 @@ internal sealed partial class LetterPrinter : IEstimatePrinter
                 canvas.DrawString("Seite " + document.PageCount.ToString(CultureInfo.InvariantCulture),
                     small, Gray, Left + Width, 792, XStringFormats.TopRight);
             }
-            using var stream = new MemoryStream();
-            document.Save(stream, false);
-            return stream.ToArray();
+            return WriteDocument(document);
         }
         catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException)
         {

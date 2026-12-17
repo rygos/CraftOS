@@ -213,6 +213,60 @@ namespace CraftOS.Sales.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Sales.Infrastructure.QuoteDecision", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("ReleaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("release_id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("ProtectedProof")
+                        .HasMaxLength(262144)
+                        .HasColumnType("character varying(262144)")
+                        .HasColumnName("protected_proof");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("state");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("TenantId", "ReleaseId")
+                        .HasName("pk_quote_decision");
+
+                    b.HasIndex("TenantId", "ReleaseId", "CompanyId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("quote_decision", "sales", t =>
+                        {
+                            t.HasCheckConstraint("ck_quote_decision", "(state = 'withdrawn' AND actor_id <> user_id AND reason IS NOT NULL AND length(btrim(reason)) > 0\n    AND protected_proof IS NULL)\nOR (state = 'accepted' AND actor_id = user_id AND reason IS NULL AND protected_proof IS NOT NULL\n    AND length(protected_proof) BETWEEN 64 AND 262144)");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Sales.Infrastructure.QuoteRecord", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -313,6 +367,113 @@ namespace CraftOS.Sales.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Sales.Infrastructure.QuoteRelease", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Company")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("company");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("Digest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("digest");
+
+                    b.Property<DateOnly>("Issued")
+                        .HasColumnType("date")
+                        .HasColumnName("issued");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("language");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Publication")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("publication");
+
+                    b.Property<Guid>("QuoteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("quote_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)")
+                        .HasColumnName("reason");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("title");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateOnly>("ValidUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_until");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_quote_release");
+
+                    b.HasAlternateKey("TenantId", "Id", "CompanyId", "UserId")
+                        .HasName("ak_release_party");
+
+                    b.HasIndex("TenantId", "UserId", "Id")
+                        .HasDatabaseName("ix_release_recipient");
+
+                    b.HasIndex("TenantId", "CompanyId", "QuoteId", "Revision")
+                        .IsUnique()
+                        .HasDatabaseName("ux_release_revision");
+
+                    b.ToTable("quote_release", "sales", t =>
+                        {
+                            t.HasCheckConstraint("ck_release_date", "valid_until >= issued");
+
+                            t.HasCheckConstraint("ck_release_language", "language IN ('de','en')");
+
+                            t.HasCheckConstraint("ck_release_party", "user_id <> actor_id");
+
+                            t.HasCheckConstraint("ck_release_publication", "length(publication) BETWEEN 2 AND 2097152 AND digest ~ '^[0-9A-F]{64}$'");
+
+                            t.HasCheckConstraint("ck_release_reason", "length(btrim(reason)) > 0");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Sales.Infrastructure.Calculation", b =>
                 {
                     b.HasOne("CraftOS.Sales.Infrastructure.CostPolicy", null)
@@ -333,6 +494,17 @@ namespace CraftOS.Sales.Infrastructure.Migrations
                         .HasConstraintName("fk_estimate_calculation");
                 });
 
+            modelBuilder.Entity("CraftOS.Sales.Infrastructure.QuoteDecision", b =>
+                {
+                    b.HasOne("CraftOS.Sales.Infrastructure.QuoteRelease", null)
+                        .WithOne("Decision")
+                        .HasForeignKey("CraftOS.Sales.Infrastructure.QuoteDecision", "TenantId", "ReleaseId", "CompanyId", "UserId")
+                        .HasPrincipalKey("CraftOS.Sales.Infrastructure.QuoteRelease", "TenantId", "Id", "CompanyId", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_decision_recipient");
+                });
+
             modelBuilder.Entity("CraftOS.Sales.Infrastructure.QuoteRecord", b =>
                 {
                     b.HasOne("CraftOS.Sales.Infrastructure.QuoteRecord", null)
@@ -340,6 +512,21 @@ namespace CraftOS.Sales.Infrastructure.Migrations
                         .HasForeignKey("TenantId", "CompanyId", "Id", "ParentRevision")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_quote_parent");
+                });
+
+            modelBuilder.Entity("CraftOS.Sales.Infrastructure.QuoteRelease", b =>
+                {
+                    b.HasOne("CraftOS.Sales.Infrastructure.QuoteRecord", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "QuoteId", "Revision")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_release_revision");
+                });
+
+            modelBuilder.Entity("CraftOS.Sales.Infrastructure.QuoteRelease", b =>
+                {
+                    b.Navigation("Decision");
                 });
 #pragma warning restore 612, 618
         }

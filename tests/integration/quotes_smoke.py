@@ -6,6 +6,7 @@ from urllib.error import HTTPError
 from uuid import uuid4
 
 from quote_history_smoke import verify_history
+from quote_approval_smoke import verify_approvals
 from tenancy_smoke import client
 
 
@@ -165,7 +166,11 @@ def verify_quotes(base, accounts, sql, require):
     def pdf(record, locale, expected=200, account='a'):
         url = (base + '/api/v1/tenants' + quotes + '/' + record['id'] + '/pdf?companyId=' + north +
                '&revision=' + str(record['revision']) + '&variantId=' + record['variants'][0]['id'] + '&language=' + locale)
-        req = Request(url, headers={'Authorization': 'Bearer ' + (accounts / account).read_text().strip()})
+        return document(url.removeprefix(base + '/api/v1'), account, expected)
+
+    def document(route, account, expected=200, session=None):
+        access = session if session else (accounts / account).read_text().strip()
+        req = Request(base + '/api/v1' + route, headers={'Authorization': 'Bearer ' + access})
         try:
             response = build_opener(ProxyHandler({})).open(req, timeout=15)
         except HTTPError as error:
@@ -241,6 +246,9 @@ def verify_quotes(base, accounts, sql, require):
     history, replay, extension = verify_history(call, post, permit, base_grants, quote, payload, quotes, south,
                                               pdf, rendered, sql, require)
 
+    withdraw_without_text = verify_approvals(call, post, permit, base_grants, request, quotes, south,
+                                             sql, require, document, rendered)
+
     post(catalog + '/assemblies/' + kit['id'] + '/versions', {'revision': 1, 'contents': {
         'name': 'Neuer Bausatz', 'reason': 'Menge geändert', 'parts': [{'quantity': '1', 'variantId': variant, 'pack': 'RING'}]}})
     published = post(forms, template | {'id': de['id'], 'edition': 1, 'brand': 'NEUE MARKE', 'logo': None,
@@ -258,6 +266,7 @@ def verify_quotes(base, accounts, sql, require):
     post(history, extension, 404)
     call('a', detail, expected=404)
     pdf(quote, 'de', 404)
+    withdraw_without_text()
     post(forms + '/fields', field | {'edition': 3, 'value': 'Service 216'})
     require(call('a', detail) == quote and rendered(pdf(quote, 'de')) == one,
             'Withdrawing a field prevents new use, old downloads and idempotent replay until released again')

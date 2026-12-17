@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Building2, GitCompare, History as HistoryIcon, Plus } from 'lucide-react';
+import { ArrowLeft, Building2, CheckCheck, GitCompare, History as HistoryIcon, Plus } from 'lucide-react';
 import { Panel, Tag } from './design';
+import type { Approval } from './approvals';
+import { QuoteApproval } from './QuoteApproval';
 import type { CatalogControls } from './catalog';
 import { display, netChange, unitPrice } from './prices';
 import { QuoteDetail } from './QuoteDetail';
 import { RevisionForm } from './RevisionForm';
-import { quotePath, type History, type Quote, type QuoteItem } from './quotes';
+import { quotePath, type History, type Quote, type QuoteItem, type Rights } from './quotes';
 import { date, when } from './sales';
 import type { TemplateCompany } from './templates';
 
@@ -70,10 +72,11 @@ function Comparison({ shown, other }: { shown: Quote; other: Quote }) {
   </Panel>;
 }
 
-export function QuoteHistory({ item, company, controls, print, show, back }: {
-  item: Quote; company: TemplateCompany; controls: CatalogControls; print: boolean; show: (item: Quote) => void; back: () => void;
+export function QuoteHistory({ item, company, controls, rights, show, back }: {
+  item: Quote; company: TemplateCompany; controls: CatalogControls; rights: Rights; show: (item: Quote) => void; back: () => void;
 }) {
   const { api, run, busy, clear } = controls;
+  const [approval, review] = useState<Approval>();
   const [history, setHistory] = useState<History>();
   const [comparison, compare] = useState<Quote>();
   const [editing, edit] = useState(false);
@@ -83,7 +86,7 @@ export function QuoteHistory({ item, company, controls, print, show, back }: {
     title.tabIndex = -1;
     title.focus({ preventScroll: !!comparison });
     if (comparison) title.scrollIntoView({ block: 'center' });
-  }, [editing, comparison, item.revision]);
+  }, [editing, comparison, item.revision, approval]);
   const path = quotePath + '/' + item.id;
   function versions(more = false) {
     void run(async () => {
@@ -101,6 +104,10 @@ export function QuoteHistory({ item, company, controls, print, show, back }: {
       else { show(quote); compare(undefined); }
     }, asComparison ? 'Fassungen verglichen.' : 'Fassung geladen.');
   }
+  if (approval) return <QuoteApproval quote={item} rights={rights} first={approval} controls={controls}
+    back={latest => {
+      clear(); setHistory(undefined); compare(undefined); review(undefined); show({ ...item, state: latest.state });
+    }} />;
   if (editing) return <RevisionForm quote={item} company={company} controls={controls}
     cancel={() => { clear(); edit(false); }} saved={value => {
       show(value); edit(false); setHistory(undefined); compare(undefined);
@@ -115,6 +122,11 @@ export function QuoteHistory({ item, company, controls, print, show, back }: {
         <button type="button" className="craft-action" disabled={busy} onClick={() => versions()}>
           <HistoryIcon size={17} aria-hidden="true" />{history ? 'Verlauf aktualisieren' : 'Versionsverlauf'}
         </button>
+        {(rights.release || rights.proof) && <button type="button" className="craft-action" disabled={busy}
+          onClick={() => void run(async () => review(await api<Approval>(path + '/approval?companyId=' + company.id +
+            '&revision=' + item.revision)), 'Freigabestand geladen.')}>
+          <CheckCheck size={17} aria-hidden="true" />Freigabe und Annahme
+        </button>}
         {history && <button type="button" className="craft-link" disabled={busy}
           onClick={() => { clear(); setHistory(undefined); compare(undefined); }}>Verlauf schließen</button>}
       </div>
@@ -152,7 +164,7 @@ export function QuoteHistory({ item, company, controls, print, show, back }: {
       </Panel>}
       {comparison && <Comparison shown={item} other={comparison} />}
       <div className="quote-details">
-        <QuoteDetail key={item.revision} quote={item} controls={controls} print={print} />
+        <QuoteDetail key={item.revision} quote={item} controls={controls} print={rights.print} />
       </div>
     </div>
   </>;

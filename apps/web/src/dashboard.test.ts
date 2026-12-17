@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { inSixDays, quoteState, series } from './dashboard';
 import { choiceName } from './workspace';
 
-const row = { title: 'Ausbau', id: 'a', revision: 1, issued: '2026-03-04', validUntil: '2026-03-18', currency: 'EUR' };
+const row = { state: 'draft' as const, title: 'Ausbau', id: 'a', revision: 1, issued: '2026-03-04', validUntil: '2026-03-18', currency: 'EUR' };
 
 test('seven days include today and six more days, independent of DST or leap years', () => {
   expect(inSixDays('2026-03-26')).toBe('2026-04-01');
@@ -47,4 +47,10 @@ test('duplicate tenant names get distinct labels without exposing the full ID by
   const item = { id: 'section-00000001', name: 'West' };
   expect(choiceName([item], item)).toBe('West');
   expect(choiceName([item, { ...item, id: 'section-00000002' }], item)).toBe('West · 00000001');
+});
+
+test('a final decision overrides the expiry label, including historical dates', () => {
+  expect(quoteState({ ...row, state: 'accepted' }, '2026-03-19').text).toBe('Angenommen');
+  expect(quoteState({ ...row, state: 'withdrawn' }, '2026-03-17').text).toBe('Zurückgezogen');
+  expect(quoteState({ ...row, state: 'released' }, '2026-03-05').text).toBe('Freigegeben');
 });

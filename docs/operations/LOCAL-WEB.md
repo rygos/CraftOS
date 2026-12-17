@@ -32,4 +32,6 @@ Im ausgewählten Mandanten kann das anlegende Konto den [Einrichtungsassistenten
 
 Für [Meine Daten](../user/DATENSCHUTZ.md) ein persönliches Testkonto aktivieren und mit dem lokalen Passwort anmelden. Der Testausweis allein kann keine Datenauskunft anfordern.
 
+Für die [Angebotsfreigabe](../user/ANGEBOTE.md#im-kundenportal-freigeben) zuerst die Migration `QuoteApprovals` anwenden. Betrieb und Kunde in zwei getrennten Browserprofilen öffnen. Für den Kunden ein eigenes Testkonto ohne Mitgliedschaft aktivieren. Dem Betrieb dessen Konto-ID, dem Kunden die Mandanten-ID mitteilen. Nur Beispieldaten verwenden.
+
 Für ein persönliches Testkonto mit `a` einen [Erstzugang](../user/ANMELDUNG.md) ausstellen. In einem zweiten Browserprofil „Konto aktivieren“ wählen. Vorher `MembershipBinding` und `LoginAccess` anwenden. Alle Aufrufe bleiben auf demselben Ursprung. Die Web-App hält die aktuelle Sitzung im Arbeitsspeicher. Vor dem Schließen des Tabs abmelden.

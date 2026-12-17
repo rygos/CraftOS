@@ -174,6 +174,12 @@ export function TenantPage() {
           ? 'Identität oder Bestätigung ungültig. Prüfen Sie Ihr lokales Passwort und bei aktiver App einen neuen Code.'
           : 'Daten oder Umfang haben sich geändert. Fordern Sie eine neue Auskunft an.');
         return;
+      } else if (place.id === 'portal' && reason !== 403) {
+        setError(reason === 400 ? (invalid ?? 'Bitte die Angaben prüfen.') : reason === 404
+          ? 'Diese Freigabe ist nicht verfügbar. Bitte laden Sie die Liste erneut.'
+          : reason === 409 ? 'Der Stand hat sich geändert. Prüfen Sie die Freigabe erneut.'
+          : 'Die Antwort fehlt. Prüfen Sie vor einer erneuten Abgabe den aktuellen Stand.');
+        return;
       } else if (place.id === 'quotes' && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte die Angaben prüfen.') : reason === 409
           ? 'Stand, Währung oder Übersetzung prüfen. Bei parallelen Änderungen den Versionsverlauf aktualisieren.'
@@ -462,7 +468,8 @@ export function TenantPage() {
     {(id !== 'profile' || error) && feedback}
     {id === 'profile' && <UserPanel profile={profile} setProfile={setProfile} api={users}
       lock={setProfileBusy} disabled={busy || changingTheme} expired={disconnect} />}
-    {id === 'portal' && session && <PortalPanel key={session.sessionId} api={send} run={perform} busy={busy} />}
+    {id === 'portal' && session && <PortalPanel key={session.sessionId} api={send} run={perform} busy={busy}
+      file={async path => (await requestData(path, 'GET')).blob()} />}
     {id === 'security' && <>
       {session && <div className="work-pair">
         <FactorPanel api={send} run={perform} busy={busy} retired={() => setAccessRevision(n => n + 1)} />

@@ -1,5 +1,4 @@
 using System.Globalization;
-using CraftOS.Api;
 using CraftOS.Context;
 using CraftOS.Sales.Contracts.V1;
 using PdfSharp;
@@ -10,10 +9,14 @@ namespace CraftOS.Host;
 
 internal sealed partial class LetterPrinter : IQuotePrinter
 {
-    private sealed class QuotePages(PdfDocument document, QuotePrint draft, XImage? logo) : IDisposable
+    private sealed record QuotePaper(Guid Id, long Revision, string Language, string Currency, DateOnly Issued,
+        DateOnly ValidUntil, string Company, string Header, string Brand, string Color, string? Logo, string Recipient,
+        string Title, string Introduction, string Variant, QuotePrintLine[] Items, PackagePrice[] Packages, string Net);
+
+    private sealed class QuotePages(PdfDocument document, QuotePaper draft, XImage? logo, SignedAcceptance? receipt) : IDisposable
     {
         private readonly bool en = draft.Language == "en";
-        private readonly XBrush brand = new XSolidBrush(Accent(draft.Layout.Color));
+        private readonly XBrush brand = new XSolidBrush(Accent(draft.Color));
         private readonly XPen divider = new(XColor.FromArgb(207, 220, 216), .7);
         private readonly XFont normal = Face(10);
         private readonly XFont small = Face(9);
@@ -46,9 +49,10 @@ internal sealed partial class LetterPrinter : IQuotePrinter
             var page = document.AddPage();
             page.Size = PageSize.A4;
             canvas = XGraphics.FromPdfPage(page);
-            var layout = draft.Layout;
+            var layout = draft;
             canvas.DrawRectangle(brand, Left, 38, Width, 4);
-            var status = T("Angebotsentwurf", "Draft quotation");
+            var status = receipt == null ? T("Angebotsentwurf", "Draft quotation") :
+                T("Angenommenes Angebot", "Accepted quotation");
             canvas.DrawLine(divider, Left, 782, Right, 782);
             LeftText(status + " · " + draft.Id.ToString("D") + " · " + T("Stand ", "Revision ") + draft.Revision,
                 small, Gray, Left, 793);
@@ -135,8 +139,8 @@ internal sealed partial class LetterPrinter : IQuotePrinter
         public void Render()
         {
             Next();
-            Paragraph(draft.Layout.Title, Face(16, true), Ink, 21);
-            Paragraph(draft.Layout.Introduction, normal, Ink);
+            Paragraph(draft.Title, Face(16, true), Ink, 21);
+            Paragraph(draft.Introduction, normal, Ink);
             y += 8;
             if (y + 130 > 750) Next();
             Paragraph(T("Variante · ", "Variant · ") + draft.Variant, Face(12, true), brand, 17);
@@ -159,8 +163,34 @@ internal sealed partial class LetterPrinter : IQuotePrinter
             LeftText(T("Auswahl netto", "Selected net total"), Face(12, true), brand, Left, y + 6);
             RightText(Amount(draft.Net) + " " + draft.Currency, Face(12, true), brand, Right, y + 6);
             y += 37;
-            Paragraph(T("Entwurf ohne Freigabe. Alle Beträge verstehen sich ohne Umsatzsteuer.",
-                "Draft pending approval. All amounts exclude VAT."), small, Gray);
+            if (receipt == null)
+            {
+                Paragraph(T("Entwurf ohne Freigabe. Alle Beträge verstehen sich ohne Umsatzsteuer.",
+                    "Draft pending approval. All amounts exclude VAT."), small, Gray);
+                return;
+            }
+            Paragraph(T("Alle Beträge verstehen sich ohne Umsatzsteuer.", "All amounts exclude VAT."), small, Gray);
+            if (y + 400 > 758) Next();
+            Paragraph(T("Annahmenachweis", "Acceptance record"), Face(14, true), brand, 19);
+            Paragraph(receipt.Declaration, normal, Ink);
+            Paragraph(T("Unterzeichnet von ", "Signed by ") + receipt.SignedName + " · " +
+                receipt.AcceptedAt.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture), label, Ink);
+            if (receipt.Ink is { } strokes)
+            {
+                if (y + 110 > 758) Next();
+                var pen = new XPen(XColors.Black, 1.15);
+                foreach (var stroke in strokes)
+                    for (var i = 1; i < stroke.Length; i++)
+                        canvas.DrawLine(pen, Left + stroke[i - 1].X * .45, y + stroke[i - 1].Y * .45,
+                            Left + stroke[i].X * .45, y + stroke[i].Y * .45);
+                y += 100;
+            }
+            Paragraph(T("Einfache elektronische Unterschrift im Kundenportal.",
+                "Simple electronic signature in the customer portal."), small, Gray);
+            Paragraph(T("Nachweis ", "Record ") + receipt.Id +
+                T("\nFreigabe ", "\nRelease ") + receipt.ReleaseId +
+                T("\nUnterzeichnendes Konto ", "\nSigning account ") + receipt.UserId +
+                T("\nAngebotsdaten (SHA-256) ", "\nQuotation data (SHA-256) ") + receipt.Digest, small, Gray, 13);
         }
 
         public void Dispose() => canvas?.Dispose();
@@ -168,16 +198,31 @@ internal sealed partial class LetterPrinter : IQuotePrinter
 
     public byte[] Create(QuotePrint document)
     {
+        var layout = document.Layout;
+        return RenderQuote(new(document.Id, document.Revision, document.Language, document.Currency,
+            document.Issued, document.ValidUntil, layout.Company, layout.Header, layout.Brand, layout.Color,
+            layout.Logo, layout.Recipient, layout.Title, layout.Introduction, document.Variant,
+            document.Items, document.Packages, document.Net), null);
+    }
+
+    public byte[] Create(AcceptanceProof proof)
+    {
+        var offer = proof.Offer;
+        var variant = offer.Variants.Single(v => v.Id == proof.Acceptance.VariantId);
+        return RenderQuote(new(offer.Id, offer.Revision, offer.Language, offer.Currency, offer.Issued, offer.ValidUntil,
+            offer.Company, offer.Header, offer.Brand, offer.Color, offer.Logo, offer.Recipient, offer.Title,
+            offer.Introduction, variant.Name, variant.Items, variant.Packages, variant.Net), proof.Acceptance);
+    }
+
+    private static byte[] RenderQuote(QuotePaper document, SignedAcceptance? receipt)
+    {
         try
         {
-            Configure();
-            using var pdf = new PdfDocument();
-            pdf.Info.Title = document.Layout.Title;
-            using var logo = Logo(document.Layout.Logo);
-            using (var pages = new QuotePages(pdf, document, logo)) pages.Render();
-            using var stream = new MemoryStream();
-            pdf.Save(stream, false);
-            return stream.ToArray();
+            using var pdf = NewDocument();
+            pdf.Info.Title = document.Title;
+            using var logo = Logo(document.Logo);
+            using (var pages = new QuotePages(pdf, document, logo, receipt)) pages.Render();
+            return WriteDocument(pdf);
         }
         catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
