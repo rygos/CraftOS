@@ -1,0 +1,126 @@
+using System.Globalization;
+using CraftOS.Billing.Contracts.V1;
+using CraftOS.Context;
+using PdfSharp;
+using PdfSharp.Drawing;
+
+namespace CraftOS.Host;
+
+internal sealed partial class LetterPrinter : IInvoicePrinter
+{
+    public byte[] Print(InvoiceRecord invoice)
+    {
+        try
+        {
+            using var document = NewDocument();
+            var terms = invoice.Terms;
+            var customer = terms.Route.Party;
+            var seller = terms.Rule.Seller;
+            var totals = terms.Totals;
+            var title = "Rechnung " + invoice.Number;
+            document.Info.Title = title;
+            var accent = new XSolidBrush(XColor.FromArgb(0, 98, 79));
+            var tint = new XSolidBrush(XColor.FromArgb(237, 247, 241));
+            var body = Face(10);
+            var bold = Face(10, true);
+            var small = Face(9);
+            XGraphics canvas = null!;
+            double y = 0;
+            void Page()
+            {
+                if (document.PageCount >= 32) throw ModuleException.Invalid();
+                canvas?.Dispose();
+                var page = document.AddPage();
+                page.Size = PageSize.A4;
+                canvas = XGraphics.FromPdfPage(page);
+                canvas.DrawRectangle(accent, Left, 38, Width, 4);
+                canvas.DrawString(title + " · Testbeleg", small, Gray, Left, 786, XStringFormats.TopLeft);
+                canvas.DrawString("Seite " + document.PageCount, small, Gray, Left + Width, 786, XStringFormats.TopRight);
+                y = 56;
+            }
+            void Space(double height)
+            {
+                if (height + y > 755) Page();
+            }
+            void Block(string text, XFont face, XBrush color, int height = 15)
+            {
+                foreach (var line in Wrap(canvas, face, text, Width))
+                {
+                    Space(height);
+                    if (line.Length > 0) canvas.DrawString(line, face, color, Left, y, XStringFormats.TopLeft);
+                    y += height;
+                }
+            }
+            void Row(string label, string value, bool strong = false)
+            {
+                var face = strong ? bold : body;
+                var brush = strong ? accent : Ink;
+                if (strong) canvas.DrawRectangle(tint, Left, y - 4, Width, 22);
+                canvas.DrawString(label, face, brush, Left + 8, y, XStringFormats.TopLeft);
+                canvas.DrawString(value, face, brush, Left + Width - 8, y, XStringFormats.TopRight);
+                y += 24;
+            }
+            static string AddressOf(BillAddress a) => a.Street + " · " + a.PostalCode + " " + a.City + " · " + a.Country;
+            static string Date(DateOnly value) => value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+            static string Amount(string value) =>
+                decimal.Parse(value, CultureInfo.InvariantCulture).ToString("N2", CultureInfo.GetCultureInfo("de-DE")) + " EUR";
+            try
+            {
+                Page();
+                Block(seller.Name, Face(14, true), accent, 20);
+                Block(AddressOf(seller.Address), small, Gray);
+                Block("USt-IdNr. " + seller.VatId + " · " + seller.Contact + " · " + seller.Phone + " · " + seller.Email,
+                    small, Gray);
+                y += 22;
+                Block(customer.Name, bold, Ink);
+                Block(customer.Address.Street, body, Ink);
+                Block(customer.Address.PostalCode + " " + customer.Address.City + " · " + customer.Address.Country, body, Ink);
+                y += 20;
+                Block(title, Face(17, true), Ink, 26);
+                Block("Ausgestellt am " + Date(invoice.IssuedOn) + " · Leistung am " + Date(terms.ServiceDate) +
+                    " · Auftrag " + terms.Order.Number, small, Gray);
+                y += 12;
+                Block(terms.Subject, Face(12, true), accent, 19);
+                if (terms.Note != null) Block(terms.Note, body, Ink);
+                y += 9;
+                void Header() => Row("Leistung und Menge", "Betrag netto", true);
+                Space(90);
+                Header();
+                var index = 0;
+                foreach (var line in terms.Order.Lines)
+                {
+                    var lines = Wrap(canvas, body, ++index + ". " + line.Name, Width - 16).ToArray();
+                    if (y + lines.Length * 15 + 24 > 755) { Page(); Header(); }
+                    foreach (var label in lines)
+                    {
+                        canvas.DrawString(label, body, Ink, Left + 8, y, XStringFormats.TopLeft);
+                        y += 15;
+                    }
+                    Row(line.Quantity.Replace('.', ',') + " " + line.Unit, Amount(line.Net));
+                }
+                Space(140);
+                canvas.DrawRectangle(tint, Left, y - 5, Width, 1);
+                Row("Nettosumme", Amount(totals.Net));
+                Row("Umsatzsteuer " + totals.Rate + " %", Amount(totals.Tax));
+                Row("Rechnungsbetrag brutto", Amount(totals.Gross), true);
+                y += 7;
+                Block("Zahlbar bis " + Date(invoice.DueOn) + " · Verwendungszweck " + invoice.Number, bold, Ink);
+                Block("IBAN " + seller.Iban + " · " + seller.Name, body, Ink);
+                if (terms.PropertyService)
+                {
+                    y += 5;
+                    Block("Bitte bewahren Sie diese Rechnung für die Grundstücksleistung zwei Jahre auf. " +
+                        "Die Frist beginnt mit Ablauf des Kalenderjahrs der Ausstellung.", small, Gray);
+                }
+                y += 10;
+                Block("Testbeleg · Bitte keine Zahlung veranlassen.", small, accent);
+            }
+            finally { canvas?.Dispose(); }
+            return WriteDocument(document);
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            throw ModuleException.Unavailable();
+        }
+    }
+}

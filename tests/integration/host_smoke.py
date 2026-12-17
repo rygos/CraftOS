@@ -137,7 +137,7 @@ def verify_flutter(env):
             CRAFTOS_LIVE_API='1', CRAFTOS_LIVE_API_PORT=env['CRAFTOS_HTTP_TEST_PORT']))
 
 
-def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=False):
+def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=False, invoice_samples=None):
     state = checkout / '.craftos-dev'
     db_port, web_port = env['CRAFTOS_POSTGRES_PORT'], env['CRAFTOS_HTTP_TEST_PORT']
     host = artifacts / 'Web' / 'CraftOS.Host.dll'
@@ -200,7 +200,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
     # The ASP.NET process sees only the runtime connection setting.
     with (checkout / 'host.log').open('w+') as log:
         with subprocess.Popen(['dotnet', str(host), '--urls', base], cwd=checkout,
-                              env=web_env, stdout=log, stderr=subprocess.STDOUT) as process:
+                              env=web_env | {'Billing__TestInterruptDelivery': 'true'},
+                              stdout=log, stderr=subprocess.STDOUT) as process:
             try:
                 for _ in range(60):
                     if process.poll() is not None:
@@ -223,6 +224,11 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require(all(crm + route in spec['paths'] for route in (
                     'customers', 'customers/search', 'customers/{id}', 'customers/{id}/archive', 'contacts/search',
                     'contacts/{id}')), 'OpenAPI includes customer and shared contact operations')
+                billing = '/api/v1/tenants/{tenantId}/billing/companies/{companyId}'
+                require(all(billing + path in spec['paths'] for path in ('', '/rules', '/customers/{customerId}/recipient',
+                        '/customers/{customerId}/orders/{orderId}', '/files', '/files/{id}', '/files/{id}/run',
+                        '/invoices/{invoiceId}/dispatch', '/invoices/{invoiceId}/original', '/invoices/{invoiceId}/receipt')),
+                        'OpenAPI includes the full billing, delivery and schedule API')
                 addresses = crm + 'customers/{customerId}/addresses'
                 require(all(addresses + path in spec['paths'] for path in ('', '/{addressId}', '/selection')),
                         'OpenAPI includes typed addresses and commercial parties')
@@ -371,6 +377,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts']),
+                                         ('billing', ['InvoiceLedger']),
                                          ('communication', ['CustomerMessages', 'InternalTasks']),
                                          ('portal', ['ReleasedCases', 'OrderPost']),
                                          ('documents', ['VariantMedia', 'DocumentStorage', 'DocumentVersions', 'DocumentTemplates', 'DocumentSearch', 'TemplateLogo']),
@@ -383,6 +390,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require(get(base + '/health/ready')[0] == 200, 'CRM isolation recovers without restarting')
                 run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env)
                 require(get(base + '/health/ready')[0] == 200, 'Bootstrap also succeeds after all migrations')
+                sql('ALTER TABLE billing.issued_invoice NO FORCE ROW LEVEL SECURITY')
+                require(get(base + '/health/ready')[0] == 503, 'Readiness detects unprotected invoice originals')
+                sql('ALTER TABLE billing.issued_invoice FORCE ROW LEVEL SECURITY')
                 sql('ALTER TABLE identity.account NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness detects missing account row security')
                 sql('ALTER TABLE identity.account FORCE ROW LEVEL SECURITY')
@@ -450,6 +460,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_schedule(base, accounts, sql, require)
                 from contract_smoke import verify_contracts
                 verify_contracts(base, accounts, sql, require, recipients)
+                from billing_smoke import verify_billing
+                verify_billing(base, accounts, sql, require,
+                               capture=invoice_samples.__setitem__ if invoice_samples is not None else None)
                 from templates_smoke import verify_templates
                 verify_templates(base, accounts, sql, require)
                 from documents_smoke import verify_documents
@@ -488,6 +501,14 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'UPDATE projects.contract_entry SET content = content',
                                   'UPDATE projects.order_deed SET content = content',
                                   'DELETE FROM portal.order_confirmation',
+                                  'SELECT * FROM billing.__ef_migrations_history',
+                                  'UPDATE billing.company_rule SET content = content',
+                                  'UPDATE billing.recipient_route SET content = content',
+                                  'UPDATE billing.invoice_step SET status = status',
+                                  'UPDATE billing.issued_invoice SET original = original',
+                                  'DELETE FROM billing.issued_invoice',
+                                  'UPDATE billing.dispatch_attempt SET status = status',
+                                  'DELETE FROM billing.test_envelope',
                                   'UPDATE sales.cost_policy SET wage = wage',
                                   'DELETE FROM sales.estimate',
                                   'UPDATE sales.calculation SET detail = detail',
@@ -602,7 +623,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         require(rejected.returncode == 1, f'Bootstrap rejects excess rights on crm.{table}')
                     finally:
                         sql(f'REVOKE {privilege} ON crm.{table} FROM craftos_host_runtime')
-                for table in ('sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
+                for table in ('billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
                               'portal.case_grant', 'portal.case_rating', 'portal.order_confirmation',
                               'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
                               'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',
@@ -658,6 +679,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
         text = log.read()
         require(all((accounts / user).read_text().strip() not in text for user in ('a', 'b')) and
                 'Musterbetrieb' not in text, 'Host log excludes account credentials and tenant names')
+        require(all(value not in text for value in ('Muster Zentrale', 'Abrechnung Halle Nord', 'DE79000000001234567890',
+                                                  '04011000-1234512345-06', 'rechnung@example.invalid')),
+                'Host log excludes invoice text, account details, routing IDs and recipient information')
         require(all(value not in text for value in login_values),
                 'Host log excludes test passwords, activation codes, sessions and API values')
         require(f'Content root path: {host.parent}' in text, 'Host loads its artifact configuration from a different working directory')
@@ -672,7 +696,11 @@ def main():
     parser.add_argument('--providers', action='store_true', help='Exercise local OpenID Connect, SAML and LDAPS providers')
     parser.add_argument('--recovery', action='store_true', help='Exercise encrypted backup and isolated disaster recovery')
     parser.add_argument('--flutter', action='store_true', help='Run the Flutter client against the migrated host')
+    parser.add_argument('--invoice-samples', type=Path, help='Write only synthetic test invoices to a new directory')
     args = parser.parse_args()
+    invoices = {} if args.invoice_samples else None
+    if args.invoice_samples and args.invoice_samples.exists():
+        parser.error('Choose a new directory for the synthetic invoices.')
     # Both programs live under different project folders, not a shared output directory.
     with tempfile.TemporaryDirectory(prefix='craftos-host-smoke-') as name:
         checkout = Path(name).resolve()
@@ -739,7 +767,12 @@ def main():
             from document_processor import processor
             with scanner(checkout, env) as scan, processor() as processing:
                 verify(checkout, artifacts, env | scan | processing, browser=args.browser, flutter=args.flutter,
-                       providers=args.providers, recovery=args.recovery)
+                       providers=args.providers, recovery=args.recovery, invoice_samples=invoices)
+            if args.invoice_samples:
+                args.invoice_samples.mkdir(mode=0o700)
+                for filename, content in invoices.items():
+                    with (args.invoice_samples / filename).open('xb') as sample:
+                        sample.write(content)
         finally:
             test_error = sys.exc_info()[1]
             try:

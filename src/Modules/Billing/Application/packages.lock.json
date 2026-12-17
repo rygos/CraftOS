@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "craftos.billing.contracts": {
+        "type": "Project"
+      },
+      "craftos.context": {
+        "type": "Project"
+      },
+      "craftos.crm.contracts": {
+        "type": "Project"
+      },
+      "craftos.projects.contracts": {
+        "type": "Project"
+      }
+    }
+  }
+}

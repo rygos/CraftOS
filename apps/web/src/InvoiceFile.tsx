@@ -1,0 +1,197 @@
+import { useState } from 'react';
+import { BadgeCheck, CalendarRange, Download, FileCheck2, History, MailCheck, RefreshCw, Send } from 'lucide-react';
+import { actions, applicable, deliveryStatus, eur, interval, preview, states, tone, type BillingControls,
+  type Evidence, type FileState, type InvoiceAction } from './billing';
+import { EmptyState, Panel, Tag } from './design';
+import { saveFile } from './files';
+import { BillAmounts, InvoiceSummary } from './InvoiceSummary';
+import { date, field, when } from './sales';
+
+type Props = BillingControls & { data: FileState; update: (file: FileState) => void; edit: () => void };
+const descriptions = {
+  approve: 'Ich habe Empfänger, Beträge und die vorliegende Fassung geprüft.',
+  reject: 'Ich sende diese Fassung mit meinem Vermerk zur Überarbeitung zurück.',
+  submit: 'Ich reiche diese Fassung zur unabhängigen Prüfung ein.',
+  pause: 'Während der Pause werden keine neuen Belege ausgestellt.',
+  resume: 'Offene Fälligkeiten werden beim nächsten Lauf nachgeholt.',
+  issue: 'Ich bestätige die verbindliche Ausstellung im lokalen Testsystem.',
+  run: 'Ich bestätige die Ausstellung für alle fälligen Termine dieses Laufs.',
+};
+const labels = {
+  submit: 'Zur Prüfung einreichen', approve: 'Freigabe erteilen', reject: 'Ablehnen',
+  pause: 'Plan pausieren', resume: 'Plan fortsetzen', issue: 'Rechnung ausstellen', run: 'Fälligkeiten verarbeiten',
+};
+
+export function availableActions({ index: { today, rights }, data, actor }: Pick<Props, 'index' | 'data' | 'actor'>) {
+  const { status, terms, approval, preparedBy, history, nextDate } = data;
+  const plan = terms.months > 0;
+  const buttons: InvoiceAction[] = [];
+  if (status === 'draft' && rights.edit && (!plan || rights.plans)) buttons.push('submit');
+  if (status === 'submitted' && rights.approve && preparedBy !== actor && history.at(-1)?.actorId !== actor)
+    buttons.push('approve', 'reject');
+  if ((status === 'approved' || (status === 'draft' && !plan && !terms.rule.approvalRequired)) &&
+    rights.issue && actor !== approval?.actorId && (plan ? rights.plans : terms.serviceDate <= today) &&
+    (plan || !terms.rule.autoDispatch || rights.dispatch)) buttons.push('issue');
+  if (status === 'active' && rights.process && rights.issue && actor !== approval?.actorId && nextDate && nextDate <= today)
+    buttons.push('run');
+  if (status === 'active' && rights.plans && nextDate) buttons.push('pause');
+  if (status === 'paused' && rights.plans) buttons.push('resume');
+  return buttons;
+}
+
+function ActionForm(props: Props) {
+  const { data, actor, index, busy, api, path, run, update, edit } = props;
+  const { status, terms, nextDate, approval, history } = data;
+  const [selected, setSelected] = useState<InvoiceAction>();
+  const buttons = availableActions(props);
+  const action = buttons.find(value => value === selected) ?? buttons[0];
+  const plan = terms.months > 0;
+  const label = (key: InvoiceAction) => key === 'issue' && plan ? 'Plan aktivieren' : labels[key];
+  const canEdit = index.rights.edit && !['issued', 'active'].includes(status) && (!plan || index.rights.plans);
+  const nextRule = nextDate && applicable(props.page.rules, nextDate);
+  const change = history.at(-1);
+  return <Panel titleId="invoice-step" title={plan ? 'Abrechnungsplan' : 'Bearbeitungsstand'} icon={plan ? CalendarRange : BadgeCheck}
+    actions={<button className="craft-action" disabled={busy} onClick={() => void run(async () =>
+      update(await api<FileState>(path + '/files/' + data.id)), 'Vorgang geladen.')}>
+      <RefreshCw size={16} aria-hidden="true" />Vorgang aktualisieren</button>}>
+    <div className="record-tools">
+      <Tag tone={tone(status)}>{status === 'active' && !nextDate ? 'Plan beendet' : states[status]}</Tag>
+      {!plan && <div className="billing-amount"><small>Bruttobetrag</small><strong>{eur(terms.totals.gross)}</strong></div>}
+      <small>Fassung {data.revision}</small>
+    </div>
+    {plan && <div className="org-unit">
+      <strong>{interval(terms.months)} ab {date(terms.serviceDate)}</strong>
+      <span>{terms.until ? 'Bis einschließlich ' + date(terms.until) : 'Ohne Enddatum'} · {index.timeZone}</span>
+      {nextDate && <span>Nächste Fälligkeit · {date(nextDate)}</span>}
+      {nextRule && <strong>{eur(preview(terms.order.net, nextRule.taxBasisPoints).gross)} · Regel {nextRule.version}</strong>}
+      <small>Je Termin zählt die dann gültige Regel. Der Lauf holt bis zu zwölf fällige Termine nach.</small>
+    </div>}
+    {change?.action === 'reject' && <p>Zur Überarbeitung · {change.reason}</p>}
+    {approval && <div className="org-unit">
+      <strong>Freigabe für Fassung {approval.revision}</strong>
+      <span>{approval.reason}</span><small>{when(approval.occurredAt)} · Konto {approval.actorId}</small>
+    </div>}
+    {status === 'submitted' && !buttons.length && <p>Eine andere berechtigte Person prüft diese Fassung.</p>}
+    {status === 'approved' && actor === approval?.actorId && <p>Freigabe und Ausstellung erfordern unterschiedliche Personen.</p>}
+    {!plan && terms.serviceDate > index.today && <p>Ausstellung frühestens am {date(terms.serviceDate)}.</p>}
+    {terms.rule.autoDispatch && !index.rights.dispatch && index.rights.issue &&
+      <p>Für die automatische Zustellung benötigt die ausstellende Person auch das Versandrecht.</p>}
+    {buttons.length > 1 && <div className="org-actions" role="group" aria-label="Nächster Schritt">
+      {buttons.map(key => <button type="button" className="craft-action" key={key} disabled={busy}
+        aria-pressed={action === key} onClick={() => { props.clear(); setSelected(key); }}>{label(key)}</button>)}
+    </div>}
+    {action && <form className="crm-stack" key={action} onSubmit={event => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      const base = { revision: data.revision, digest: data.digest, confirmed: form.has('confirmed') };
+      const trigger = action === 'run';
+      void run(async () => update(await api<FileState>(path + '/files/' + data.id + (trigger ? '/run' : ''), 'POST',
+        trigger ? base : { ...base, action, reason: field(form, 'reason') })),
+      action === 'issue' && plan ? 'Abrechnungsplan aktiviert.' : actions[action] + '.');
+    }}>
+      {['approve', 'reject', 'pause', 'resume'].includes(action) &&
+        <label>{action === 'reject' ? 'Ablehnungsgrund' : 'Vermerk'}<input name="reason" maxLength={300} required /></label>}
+      <label className="quote-check"><input type="checkbox" name="confirmed" required />
+        {action === 'issue' && plan ? 'Ich aktiviere diese Fassung als wiederkehrenden Abrechnungsplan.' : descriptions[action]}</label>
+      <button className={'craft-action' + (action === 'reject' ? '' : ' primary')} disabled={busy}>
+        {action === 'reject' ? 'Ablehnung speichern' : action === 'approve' ? 'Freigabe bestätigen' :
+          buttons.length > 1 ? label(action) + ' bestätigen' : label(action)}</button>
+    </form>}
+    {canEdit && <button className="craft-action" type="button" disabled={busy} onClick={edit}>Entwurf bearbeiten</button>}
+  </Panel>;
+}
+
+function Output({ item, controls }: { item: Evidence; controls: Props }) {
+  const { data, busy, file, path, run, api, update, index } = controls;
+  const { document, receipt, attempts, digest } = item;
+  const { totals, serviceDate, rule, route } = document.terms;
+  const endpoint = path + '/invoices/' + document.id;
+  const last = attempts.at(-1)?.status;
+  const format = item.format === 'ubl' ? 'XML' : 'PDF';
+  const received = last === 'received';
+  const download = (delivered: boolean) => void run(async () => {
+    const blob = await file(endpoint + (delivered ? '/receipt' : '/original'));
+    saveFile(blob, document.number + (delivered ? '-Empfang' : '') + '.' + format.toLowerCase());
+  }, 'Belegdatei heruntergeladen.');
+  return <article className="bill-output">
+    <div className="record-tools">
+      <h3>{document.number}</h3>
+      <Tag tone={received ? 'success' : 'warning'}>{last ? deliveryStatus[last] : 'Noch nicht zugestellt'}</Tag>
+    </div>
+    <div className="bill-context">
+      <div><small>Ausgestellt</small><strong>{date(document.issuedOn)}</strong></div>
+      <div><small>Leistung</small><strong>{date(serviceDate)}</strong></div>
+      <div><small>Zahlbar bis</small><strong>{date(document.dueOn)}</strong></div>
+      <div><small>Bruttobetrag</small><strong>{eur(totals.gross)}</strong></div>
+    </div>
+    <div className="org-actions">
+      <button type="button" disabled={busy} className="craft-action primary" onClick={() => download(false)}>
+        <Download size={16} aria-hidden="true" />Original als {format}</button>
+      {receipt && <button className="craft-action" disabled={busy} onClick={() => download(true)}>
+        <MailCheck size={16} aria-hidden="true" />Empfangskopie als {format}</button>}
+    </div>
+    <small>Testpostfach · {route.kind === 'b2g' ? route.buyerReference : route.email}</small>
+    {receipt && <small>Eingegangen am {when(receipt.receivedAt)} · {receipt.destination}</small>}
+    {last === 'route_changed' && <small>Die Empfängerprüfung passt nicht mehr zum Original. Die Zustellung ist gesperrt.</small>}
+    {!received && last !== 'route_changed' && index.rights.dispatch && <form className="crm-stack" onSubmit={event => {
+      event.preventDefault();
+      const confirmed = new FormData(event.currentTarget).has('confirmed');
+      void run(async () => {
+        await api<Evidence>(endpoint + '/dispatch', 'POST', { digest, confirmed });
+        update(await api<FileState>(path + '/files/' + data.id));
+      }, 'Zustellstatus aktualisiert.');
+    }}>
+      <label className="quote-check"><input type="checkbox" name="confirmed" required />
+        Empfänger und Testkanal geprüft</label>
+      <button className="craft-action" disabled={busy}><Send size={16} aria-hidden="true" />
+        {last === 'receipt_pending' ? 'Bestätigung abrufen' : last ? 'Zustellung wiederholen' : 'Ins Testpostfach zustellen'}
+      </button>
+    </form>}
+    <details>
+      <summary>Belegstand und Versandverlauf</summary>
+      <div className="org-unit">
+        <strong>{document.terms.subject} · {route.party.name}</strong>
+        <span>Regel {rule.version} · Stand {rule.revision} · {rule.seller.name}</span>
+        <small>Ausgestellt am {when(document.issuedAt)} · Konto {document.issuedBy}</small>
+        <small>Beleg aus Fassung {document.revision} {document.approval && ' · Freigabe für Fassung ' + document.approval.revision}</small>
+        <BillAmounts order={document.terms.order} totals={totals} />
+        <small>SHA-256 · Original</small><code>{digest}</code>
+        {receipt && <>
+          <small>Empfangsnummer {receipt.receiptId}</small>
+          <small>{receipt.digest === digest ? 'Prüfwerte von Original und Empfangskopie stimmen überein.' : 'Prüfwerte weichen ab.'}</small>
+        </>}
+        {attempts.map(row => <span key={row.attempt}>{row.attempt}. {when(row.occurredAt)} · {deliveryStatus[row.status]}</span>)}
+      </div>
+    </details>
+  </article>;
+}
+
+export function InvoiceFile(props: Props) {
+  const { data } = props;
+  const plan = data.terms.months > 0;
+  return <div className="crm-stack">
+    <div className="invoice-split">
+      <InvoiceSummary titleId={'bill-' + data.revision} focus terms={data.terms} status={plan ? 'Plan bei Beginn' : states[data.status]} />
+      <div className="crm-stack">
+        <ActionForm key={data.revision} {...props} />
+        <Panel titleId="invoice-history" title="Verlauf" icon={History}>
+          <details>
+            <summary>{data.history.length} {data.history.length === 1 ? 'Eintrag' : 'Einträge'} · jüngste zuerst</summary>
+            {[...data.history].reverse().map(entry => <div className="org-unit" key={entry.revision}>
+              <strong>{entry.revision}. {entry.action === 'issue' && plan ? 'Plan aktiviert' : actions[entry.action]}</strong>
+              {entry.reason && <span>{entry.reason}</span>}
+              <small>{when(entry.occurredAt)} · Konto {entry.actorId}</small>
+              <small>SHA-256 · Entwurf</small><code>{entry.digest}</code>
+            </div>)}
+          </details>
+        </Panel>
+      </div>
+    </div>
+    {(data.invoices.length > 0 || data.status === 'active' || data.status === 'paused') &&
+      <Panel titleId="billing-evidence" title="Ausgestellte Belege" icon={FileCheck2}
+        caption="Original und Empfangskopie aus dem lokalen Testpostfach">
+        {!data.invoices.length && <EmptyState>Für diesen Plan wurde noch kein Beleg ausgestellt.</EmptyState>}
+        {data.invoices.map(item => <Output key={item.document.id + ':' + item.attempts.length} item={item} controls={props} />)}
+      </Panel>}
+  </div>;
+}

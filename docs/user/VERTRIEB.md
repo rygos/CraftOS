@@ -44,3 +44,5 @@ Der Aufruf gibt nur die feste Testreferenz `DEMO-OK` an einen Adapter im selben 
 Für einen realen Anbieter bleiben insbesondere Zweck und Datenumfang, einschlägige Rechtsgrundlage, gegebenenfalls Einwilligung und Widerruf, Anbieterprüfung, Information, Löschfristen, Betroffenenrechte sowie die Grenzen automatisierter Entscheidungen fachlich zu klären. Prüfgrundlagen sind [DSGVO, insbesondere Art. 5, 6 und 22](https://eur-lex.europa.eu/eli/reg/2016/679/oj/deu) und die [Einordnung von § 31 BDSG](https://www.gesetze-im-internet.de/bdsg_2018/__31.html). Es gibt keinen konfigurierbaren externen Endpunkt und keine Produktivfreigabe.
 
 Für Änderungen an einem bestehenden Auftrag öffnen Sie [Vertrag und Nachträge](NACHTRAEGE.md). Die Portalbewertung ist von der Entscheidung über einen Nachtrag getrennt.
+
+Nach dem vereinbarten Vertragsstand folgt die [Rechnung](RECHNUNGEN.md). Prüfen Sie zuvor die ausgewählte Rechnungsanschrift im Kundenstamm und gegebenenfalls die Geschäftsrolle des abweichenden Empfängers.

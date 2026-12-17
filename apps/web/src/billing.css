@@ -1,0 +1,105 @@
+.billing-area {
+  container: billing / inline-size;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.billing-area :is(.org-unit, .bill-line, .invoice-company, .invoice-fields, .bill-amounts, article, details) {
+  min-inline-size: 0;
+}
+.billing-area :is(.invoice-metrics, .bill-context, .invoice-addresses, .invoice-split, .invoice-fields, .invoice-search, .bill-output) {
+  display: grid;
+  align-items: start;
+  gap: var(--craft-gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+.billing-area :is(.invoice-split, .invoice-fields, .invoice-addresses, .bill-context, .bill-line, .invoice-metrics) > * { min-width: 0; }
+.billing-area .invoice-company {
+  display: flex;
+  gap: var(--craft-space-2);
+  align-items: center;
+  font-size: .875rem;
+  color: var(--craft-muted);
+}
+.billing-area .invoice-company svg { flex: none; color: var(--craft-brand); }
+.billing-area .invoice-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--craft-space-3);
+}
+.invoice-metrics > div {
+  padding: .875rem;
+  display: grid;
+  align-items: center;
+  gap: var(--craft-space-2);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  border-radius: var(--craft-radius);
+  background: var(--craft-canvas);
+  font-size: .875rem;
+  color: var(--craft-muted);
+}
+.invoice-metrics svg { color: var(--craft-brand); }
+.invoice-metrics strong { color: var(--craft-ink); font-size: 1.25rem; }
+.billing-area :is(code, .bill-line, .bill-context, .invoice-metrics) { font-variant-numeric: tabular-nums; }
+.billing-area code { font-size: .8125rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.billing-area .invoice-addresses, .billing-area .invoice-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr));
+}
+.billing-area .invoice-fields { align-items: end; }
+.billing-area h3 { font-size: 1rem; line-height: 1.4; }
+.billing-area .invoice-addresses h3 { color: var(--craft-brand); margin-block-end: .375rem; }
+.billing-area .bill-context {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  border-radius: var(--craft-radius);
+  padding: var(--craft-space-3) var(--craft-gap);
+  background: var(--craft-canvas);
+}
+.bill-context > div { display: grid; gap: .125rem; }
+.billing-area .bill-output + .bill-output { border-top: 1px solid var(--craft-border); padding-top: var(--craft-gap); }
+.billing-area .bill-amounts { font-variant-numeric: tabular-nums; }
+.bill-amounts ol { padding: 0; list-style: none; margin-block: 0 .375rem; }
+.bill-amounts .bill-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(47%);
+  gap: .875rem;
+  align-items: baseline;
+  padding: .5rem .25rem;
+}
+.bill-amounts ol .bill-line { border-bottom: 1px solid var(--craft-border); padding-block: .75rem; }
+.bill-amounts .bill-line > :last-child { text-align: end; }
+.bill-amounts .bill-total {
+  padding: .875rem .75rem;
+  margin-top: .375rem;
+  border-radius: var(--craft-radius);
+  color: var(--craft-success-ink);
+  background: var(--craft-success-bg);
+}
+.billing-area .org-actions .craft-action[aria-pressed=true] {
+  border-color: var(--craft-brand);
+  color: var(--craft-success-ink);
+  background: var(--craft-success-bg);
+}
+.billing-area fieldset { min-inline-size: 0; }
+.billing-area details > .org-unit { padding-block-start: var(--craft-space-3); }
+.billing-area details > .org-unit + .org-unit { margin-top: .75rem; border-top: 1px solid var(--craft-border); }
+.billing-area summary { cursor: pointer; }
+.billing-area details[open] > summary { margin-block-end: .5rem; }
+
+@container billing (min-width: 34rem) {
+  .billing-area .invoice-search { grid-template-columns: minmax(0, 2fr) minmax(10rem, 1fr); align-items: end; }
+}
+@container billing (min-width: 54rem) {
+  .billing-area .invoice-split { grid-template-columns: minmax(0, 1.4fr) minmax(20rem, 1fr); }
+}
+
+@container billing (max-width: 34rem) {
+  .billing-area .invoice-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .invoice-metrics > div { grid-template-columns: minmax(0, 1fr) auto; padding: .5rem; gap: .375rem; }
+  .invoice-metrics svg { display: none; }
+  .invoice-metrics strong { font-size: 1.0625rem; }
+  .invoice-metrics > div { font-size: .8125rem; }
+}
+@container billing (max-width: 20rem) {
+  .invoice-metrics > div { grid-template-columns: 1fr; }
+}
+.billing-area fieldset > legend { font-weight: 650; color: var(--craft-brand); padding-block-end: .625rem; }
+.billing-area .billing-amount { display: inline-grid; gap: .125rem; font-variant-numeric: tabular-nums; }
+.billing-area .billing-amount strong { font-size: 1.25rem; }

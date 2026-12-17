@@ -1,0 +1,85 @@
+using CraftOS.Billing.Contracts.V1;
+using Microsoft.EntityFrameworkCore;
+using static CraftOS.Billing.InvoiceRules;
+using static CraftOS.Context.ModuleException;
+
+namespace CraftOS.Billing.Infrastructure;
+
+public sealed partial class InvoiceLedger
+{
+    private async Task<long> LastSequence(Guid tenant, Guid company, CancellationToken ct) =>
+        await Documents(tenant, company).MaxAsync(r => (long?)r.Sequence, ct) ?? 0;
+
+    public Task<InvoicePage> List(Guid tenant, Guid company, Guid? after, CancellationToken ct) =>
+        Scope<InvoicePage>(tenant, company, "read", async _ =>
+        {
+            if (after == Guid.Empty) throw Invalid();
+            var steps = Steps(tenant, company);
+            var query = steps.Where(r => !steps.Any(newer => newer.FileId == r.FileId && newer.Revision > r.Revision));
+            if (after is Guid cursor) query = query.Where(r => r.FileId.CompareTo(cursor) < 0);
+            var rows = await query.OrderByDescending(r => r.FileId).Take(26).ToArrayAsync(ct);
+            var ids = rows.Take(25).Select(r => r.FileId).ToArray();
+            var issued = await Documents(tenant, company).Where(r => ids.Contains(r.FileId))
+                .Select(r => new { r.FileId, r.Sequence, r.Number }).ToArrayAsync(ct);
+            var items = rows.Take(25).Select(row =>
+            {
+                var terms = Content(row).Terms;
+                var bill = issued.Where(i => i.FileId == row.FileId).ToArray();
+                var recurring = terms.Months > 0;
+                var next = row.Status is "active" or "paused" ? Next(terms, bill.Length) : null;
+                return new InvoiceSummary(row.FileId, row.Revision, recurring ? "recurring" : "standard",
+                    row.Status, terms.Order.Number, terms.Subject, terms.Route.Party.Name, terms.Totals.Gross,
+                    row.OccurredAt, next, bill.MaxBy(i => i.Sequence)?.Number);
+            }).ToArray();
+            var rules = await Rules(tenant, company).OrderByDescending(r => r.Effective)
+                .ThenByDescending(r => r.Revision).Select(r => r.Content).ToArrayAsync(ct);
+            return new(items, rows.Length > 25 ? ids[^1] : null, rules.Select(Decode<InvoiceRule>).ToArray(),
+                await LastSequence(tenant, company, ct));
+        }, ct);
+
+    private async Task<InvoiceEvidence[]> Evidence(Guid tenant, Guid company, IQueryable<IssuedInvoice> documents,
+        CancellationToken ct)
+    {
+        var originals = await documents.OrderByDescending(r => r.Sequence)
+            .Select(r => new { r.Id, r.Content, r.Format, r.Digest }).ToArrayAsync(ct);
+        if (originals.Length == 0) return [];
+        var ids = originals.Select(r => r.Id).ToArray();
+        var receipts = await db.Set<TestEnvelope>().AsNoTracking().Where(r => r.TenantId == tenant &&
+            r.CompanyId == company && ids.Contains(r.InvoiceId)).Select(r => new
+            {
+                r.InvoiceId, Receipt = new SentInvoice(r.ReceiptId, r.Channel, r.Destination, r.Digest, r.OccurredAt)
+            }).ToDictionaryAsync(r => r.InvoiceId, r => r.Receipt, ct);
+        var tries = await db.Set<DispatchAttempt>().AsNoTracking().Where(r => r.TenantId == tenant &&
+            r.CompanyId == company && ids.Contains(r.InvoiceId)).OrderBy(r => r.Attempt).ToArrayAsync(ct);
+        var byInvoice = tries.ToLookup(r => r.InvoiceId);
+        return originals.Select(row => new InvoiceEvidence(Decode<InvoiceRecord>(row.Content), row.Format, row.Digest,
+            byInvoice[row.Id].Select(a => new InvoiceAttempt(a.Attempt, a.Status, a.ActorId, a.OccurredAt)).ToArray(),
+            receipts.GetValueOrDefault(row.Id))).ToArray();
+    }
+
+    public Task<FileState> Read(Guid tenant, Guid company, Guid id, CancellationToken ct) =>
+        Scope<FileState>(tenant, company, "read", async _ =>
+        {
+            var rows = await Steps(tenant, company).Where(r => r.FileId == id)
+                .OrderBy(r => r.Revision).ToArrayAsync(ct);
+            var latest = rows.LastOrDefault() ?? throw Missing();
+            var data = Content(latest);
+            var history = rows.Select(row => new InvoiceAudit(row.Revision, row.Kind, row.Status, row.Digest,
+                Decode<StoredStep>(row.Content).Reason, row.ActorId, row.OccurredAt)).ToArray();
+            var documents = await Evidence(tenant, company, Documents(tenant, company).Where(r => r.FileId == id), ct);
+            var next = latest.Status is "active" or "paused" ? Next(data.Terms, documents.Length) : null;
+            return new(id, latest.Revision, latest.Digest, latest.Status, data.Terms, data.PreparedBy, data.Approval,
+                next, history, documents);
+        }, ct);
+
+    public Task<InvoiceCopy> Download(Guid tenant, Guid company, Guid invoice, bool delivered, CancellationToken ct) =>
+        Scope<InvoiceCopy>(tenant, company, "read", async _ =>
+        {
+            var row = await Documents(tenant, company).SingleOrDefaultAsync(r => r.Id == invoice, ct) ?? throw Missing();
+            var content = delivered ? await db.Set<TestEnvelope>().AsNoTracking().Where(r => r.TenantId == tenant &&
+                r.CompanyId == company && r.InvoiceId == invoice && r.Digest == row.Digest).Select(r => r.Original)
+                .SingleOrDefaultAsync(ct) ?? throw Missing() : row.Original;
+            if (Hash(content) != row.Digest) throw Unavailable();
+            return new(content, row.Format, row.Number, row.Digest);
+        }, ct);
+}

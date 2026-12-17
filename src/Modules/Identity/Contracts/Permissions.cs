@@ -63,6 +63,15 @@ public static class PermissionNames
     public const string ManageContractors = "projects.external.edit";
     public const string ManageDeadlines = "projects.deadlines.edit";
     public const string ReviewDeadlines = "projects.deadlines.approve";
+    public const string ReadInvoices = "billing.invoices.read";
+    public const string ConfigureInvoices = "billing.rules.manage";
+    public const string VerifyRecipients = "billing.recipients.verify";
+    public const string PrepareInvoices = "billing.invoices.edit";
+    public const string ApproveInvoices = "billing.invoices.approve";
+    public const string IssueInvoices = "billing.invoices.issue";
+    public const string ManagePlans = "billing.plans.manage";
+    public const string ProcessPlans = "billing.plans.run";
+    public const string SendInvoices = "billing.invoices.send";
     public const string ReadContracts = "projects.contracts.read";
     public const string EditContracts = "projects.contracts.edit";
     public const string SendContracts = "projects.contracts.send";
@@ -101,6 +110,8 @@ public static class PermissionNames
         or ReadProjects or EditProjects or ManageOrderNumbers or ConfirmOrders or SendOrderConfirmations
         or ReadProjectTime or ReadProjectCosts or MaintainProjectValues or AuthorizeProjectValues
         or ManageContractors or CloseProjects
+        or ReadInvoices or ConfigureInvoices or VerifyRecipients or PrepareInvoices or ApproveInvoices
+        or IssueInvoices or ManagePlans or ProcessPlans or SendInvoices
         or ReadContracts or EditContracts or SendContracts or ReadSecurities or ManageSecurities
         or ReadDeeds or ReleaseSecurities or PaySecurities
         or ManageDeadlines or ReviewDeadlines or ReadInternalTasks or EditInternalTasks

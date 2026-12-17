@@ -5,6 +5,9 @@
       "craftos.assetmanagement.contracts": {
         "type": "Project"
       },
+      "craftos.billing.contracts": {
+        "type": "Project"
+      },
       "craftos.catalog.contracts": {
         "type": "Project"
       },

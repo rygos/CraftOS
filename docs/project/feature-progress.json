@@ -673,6 +673,83 @@
         }
       ]
     },
+    "REQ-M04-L427": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Billing/Infrastructure/InvoiceWorkflow.cs",
+        "src/Modules/Billing/Application/BillingSources.cs",
+        "src/Modules/Billing/Infrastructure/BillingDbContext.cs",
+        "apps/web/src/InvoiceEditor.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-09-ACCEPTANCE.md",
+          "result": "Standardrechnung und Nummernvergabe",
+          "limits": "Inländische EUR-Fälle mit vollständigem Vertragsstand. Keine Buchung oder Produktivfreigabe."
+        }
+      ]
+    },
+    "REQ-M04-L430": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Billing/Infrastructure/InvoiceWorkflow.cs",
+        "src/Modules/Billing/Application/InvoiceRules.cs",
+        "apps/web/src/InvoiceFile.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-09-ACCEPTANCE.md",
+          "result": "Abrechnungsplan und Regelwechsel",
+          "limits": "Autorisierter Auslöser im Betrieb, höchstens zwölf Termine je Lauf. Kein externer Zeitgeber."
+        }
+      ]
+    },
+    "REQ-M04-L432": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Billing/Infrastructure/InvoiceDispatch.cs",
+        "src/Modules/Billing/Application/TestMailbox.cs",
+        "apps/web/src/InvoiceFile.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-09-ACCEPTANCE.md",
+          "result": "Zustellung und Wiederholung",
+          "limits": "Nur lokales Testpostfach. Keine echte E-Mail, Peppol-Übermittlung oder Behördenzustellung."
+        }
+      ]
+    },
+    "REQ-M04-L443": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Billing/Infrastructure/InvoiceWorkflow.cs",
+        "src/Modules/Billing/Infrastructure/InvoiceLedger.cs",
+        "apps/web/src/InvoiceFile.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-09-ACCEPTANCE.md",
+          "result": "Freigabe einer konkreten Fassung",
+          "limits": "Eigene fachliche Rollen für Billing. Keine integrationsübergreifende Workflow-Engine."
+        }
+      ]
+    },
+    "REQ-M04-L445": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Billing/Application/UblInvoice.cs",
+        "src/Host/Web/InvoicePrinter.cs",
+        "src/Modules/Billing/Application/InvoiceRules.cs",
+        "apps/web/src/InvoiceEditor.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-09-ACCEPTANCE.md",
+          "result": "Unternehmen, Privatperson und Bundesstelle",
+          "limits": "Prüfmuster für XRechnung UBL und Verbraucher-PDF. Keine universelle Format-, Steuer- oder Plattformfreigabe."
+        }
+      ]
+    },
     "REQ-M06-L501": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [

@@ -49,3 +49,7 @@ Prüfen Sie unter **Abschluss** die offenen Punkte. Jede Friständerung muss ent
 ## Verträge am Auftrag
 
 Unter **Aufträge → Vertrag** finden Sie [Vertragsstände, Nachträge und Sicherheiten](NACHTRAEGE.md). Der Auftrag behält seine Nummer. Die Kundenantwort aktualisiert die Vereinbarung, ohne bereits ausgestellte Bestätigungen zu ändern.
+
+## Leistungen abrechnen
+
+Unter **Vertrieb → Rechnungen** können Sie einen Auftrag mit vereinbartem Vertragsstand [abrechnen](RECHNUNGEN.md). Die Auswahl übernimmt die Leistungspositionen und den geprüften Empfänger. Die Projektwerte für Plan und Ist bleiben separat.

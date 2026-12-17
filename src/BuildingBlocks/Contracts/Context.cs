@@ -12,12 +12,16 @@ public sealed class ModuleException(Failure failure) : Exception
     public static ModuleException Unavailable() => new(Failure.Unavailable);
 }
 
-public sealed class ModuleActor(Guid tenantId, Guid userId, Guid membershipId, bool owner, IReadOnlySet<string> permissions)
+public sealed record ModuleCompany(Guid Id, string Name);
+
+public sealed class ModuleActor(Guid tenantId, Guid userId, Guid membershipId, bool owner, IReadOnlySet<string> permissions,
+    IReadOnlyList<ModuleCompany>? companies = null)
 {
     public Guid TenantId { get; } = tenantId;
     public Guid UserId { get; } = userId;
     public Guid MembershipId { get; } = membershipId;
     public bool Owner => owner;
+    public IReadOnlyList<ModuleCompany> Companies { get; } = companies ?? [];
     public bool Can(string permission) => owner || permissions.Contains(permission);
 }
 

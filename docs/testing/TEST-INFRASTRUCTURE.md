@@ -98,3 +98,27 @@ Die [Testcontainers-Tests](../../tests/integration/CraftOS.PostgreSql.Tests/READ
 [P03-07](P03-07-ACCEPTANCE.md) verbindet [Terminplanung](../../tests/integration/schedule_smoke.py), [interne Aufgaben](../../tests/integration/internal_task_smoke.py) und Wiederherstellung im Hosttest. Die Prüfung umfasst zwei Konten, eine eingeschränkte Baustelle, parallele Revisionen und die Sicht nach Rechteentzug. Der Browser prüft unter anderem die Frist nach einer Verschiebung, die Erledigung aus der Kundenhistorie und die feststehende Navigation bei schmalen, langen Tabellen.
 
 Die [Vertragsprüfung](P03-08-ACCEPTANCE.md) verwendet für Angebot und Nachtrag dieselben zwei aktivierten synthetischen Konten in verschiedenen Mandanten. Dadurch bleibt das Anmeldelimit im vollständigen HTTP-Lauf unverändert. Der Browser prüft den Nachtrag mit demselben Portalvorgang wie Bestätigung und Bewertung. Urkundenwortlaut und Auszahlungsbelege gehören ausschließlich in die isolierte Testdatenbank.
+
+## Lokale Rechnungsprüfung
+
+Der [Rechnungstest](../../tests/integration/billing_smoke.py) verwendet temporäre Gesellschaften, getrennte Konten und synthetische Empfänger. Der erste Entwicklungshost des HTTP-Laufs simuliert eine Störung vor dem Empfang und eine unterbrochene Bestätigung danach. Der zweite Host für Chromium verwendet die normale Zustellung. Die Standardeinstellung bleibt in beiden Fällen rein lokal.
+
+Mit den Voraussetzungen für den Release-Build und den isolierten HTTP-Test kann man die fünf synthetischen Datei-Originale zusätzlich ausgeben. Das Zielverzeichnis darf noch nicht existieren. Es wird mit privaten Zugriffsrechten angelegt. Der Test läuft auch ohne diese Option.
+
+```bash
+work=$(mktemp -d)
+python3 -B tests/integration/host_smoke.py --invoice-samples "$work/muster"
+qpdf --check "$work/muster/privat.pdf"
+pdftotext -layout "$work/muster/privat.pdf" -
+```
+
+Für den separaten Formattest das [KoSIT-Bundle 3.0.2 vom 31. August 2026](https://xeinkauf.de/xrechnung/versionen-und-bundles/) in einem lokalen Arbeitsverzeichnis entpacken. Die Version der Prüfszenarien steht in `scenarios.xml`. Verwenden Sie für `-r` den absoluten Pfad zum entpackten Konfigurationsverzeichnis mit dem Unterordner `resources`. Die folgenden Befehle setzen das zuvor angelegte `work` und das Arbeitsverzeichnis mit den beiden genannten Dateien voraus.
+
+```bash
+mkdir "$work/konfiguration" "$work/protokolle"
+unzip -q xrechnung-3.0.2-validator-configuration-2026-08-31.zip -d "$work/konfiguration"
+java -jar validator-1.6.3-standalone.jar -s "$work/konfiguration/scenarios.xml" \
+  -r "$work/konfiguration" -o "$work/protokolle" -h "$work/muster/"*.xml
+```
+
+Für `betrieb.xml`, `bund.xml`, `plan-1.xml` und `plan-2.xml` die Einstufung je Datei, die Schema- und Schematronspalten sowie Fehler und Warnungen in den Einzelberichten prüfen. Der [lokale Nachweis](P03-09-ACCEPTANCE.md) hält die geprüften Versionen fest. Der reguläre CI-Lauf lädt kein externes Prüfwerkzeug für diese Formate herunter.

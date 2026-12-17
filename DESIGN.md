@@ -139,3 +139,7 @@ Im [Terminplan](docs/user/TERMINPLAN.md) gehören Balken, Rauten und Vertragsmar
 ## Verträge
 
 [Vertrag und Nachträge](docs/user/NACHTRAEGE.md) verwenden dieselben Flächen, Schriftgrößen, Fokusmarkierungen und Zustandsfarben wie die Projektakte. Der aktuelle Stand und die vorgeschlagene Fassung sind beschriftet und jeweils vollständig lesbar. Die Darstellung wechselt bei knappem Platz von zwei Spalten zu einer und behält die Reihenfolge bei. Preis- und Datumsänderungen stehen in Textform über dem Vergleich. Neue, geänderte und entfallene Positionen werden auch ohne Farbe gekennzeichnet. Die Auswahl einer Entscheidung bestätigt diese noch nicht. Bei einem Wechsel ist die Bestätigung erneut erforderlich.
+
+## Rechnungsausgang
+
+Der [Rechnungsausgang](docs/user/RECHNUNGEN.md) zeigt den Betrieb, vier beschriftete Zähler und eine filterbare Liste. Auf schmalen Geräten stehen jeweils zwei Zähler nebeneinander und die Tabellenzellen erhalten sichtbare Bezeichnungen. Im Vorgang stehen Beträge und Bearbeitung ab 54 rem verfügbarer Breite nebeneinander. In der einspaltigen Ansicht geht die Rechnungsgrundlage der Bestätigung voraus. Der Bruttobetrag der Einzelrechnung steht auch an der Entscheidung. Die Entscheidung lässt sich wechseln, dabei wird die Bestätigung zurückgesetzt. Belegdatei und lokale Empfangskopie sind separat und mit Dateityp benannt.

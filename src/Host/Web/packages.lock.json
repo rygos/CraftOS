@@ -272,6 +272,7 @@
         "type": "Project",
         "dependencies": {
           "CraftOS.AssetManagement.Contracts": "[1.0.0, )",
+          "CraftOS.Billing.Contracts": "[1.0.0, )",
           "CraftOS.CRM.Contracts": "[1.0.0, )",
           "CraftOS.Catalog.Contracts": "[1.0.0, )",
           "CraftOS.Communication.Contracts": "[1.0.0, )",
@@ -299,6 +300,29 @@
       },
       "craftos.automation": {
         "type": "Project"
+      },
+      "craftos.billing": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.Billing.Contracts": "[1.0.0, )",
+          "CraftOS.CRM.Contracts": "[1.0.0, )",
+          "CraftOS.Context": "[1.0.0, )",
+          "CraftOS.Projects.Contracts": "[1.0.0, )"
+        }
+      },
+      "craftos.billing.contracts": {
+        "type": "Project"
+      },
+      "craftos.billing.infrastructure": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.Billing": "[1.0.0, )",
+          "CraftOS.Billing.Contracts": "[1.0.0, )",
+          "CraftOS.Context": "[1.0.0, )",
+          "CraftOS.Postgres": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
+        }
       },
       "craftos.catalog": {
         "type": "Project",

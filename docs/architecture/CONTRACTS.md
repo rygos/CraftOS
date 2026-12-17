@@ -37,3 +37,9 @@ Die Berechtigungsprüfung setzt keinen frei übergebenen Scope voraus. Wenn der 
 ## Vertragsänderungen am Auftrag
 
 [Projects](../api/CONTRACTS-V1.md) führt Vertragsstände und Einbehalte als fortlaufendes Journal je Auftrag. Sales liefert bei der Anlage aus einem Angebot die angenommene Variante. CustomerPortal prüft die aktive Zuordnung zum Empfängerkonto und hält während der Verarbeitung eine geteilte Sperre auf die Freigabe. Der fachliche Schreibvorgang bleibt bei Projects. Die Portalantwort belegt exakt den vorgelegten Vergleich. Interne Prüfungen, Freigaben und Zahlungsnachweise gehen nicht in das Portal. Die Abstimmung mit der [Projektplanung](../api/PROJECTS-V1.md#terminplan) bleibt ein eigener Vorgang.
+
+## Ausgangsrechnungen
+
+[Billing V1](../api/BILLING-V1.md) verwendet für den aktuellen Auftragsfall `IOrderContracts.Contract` und die bestätigten Positionen des letzten Vertragsstands. `ICustomers.Read` und `ICustomers.Addresses` bestimmen den Rechnungsempfänger und die ausgewählte Anschrift einschließlich ihrer Revisionen. Der Host übergibt die Gesellschafts-IDs und Namen aus der geprüften Mitgliedschaft. Die Billing-Anwendung hat ausschließlich Verträge als Referenzen. Ihre Infrastruktur verwaltet die eigenen Tabellen und stellt den Beleg aus. Der PDF-Drucker im Host erhält den fachlichen Beleg über `IInvoicePrinter`.
+
+Abfragen der fremden Module und der Schreibvorgang in Billing erfolgen über getrennte Modultransaktionen. Der Vorgang vergleicht den geladenen Quellstand mit dem Entwurf und prüft unmittelbar vor der Übernahme den im Rechnungsmodul freigegebenen Empfänger- und Regelstand. Die Sperre der Nummernvergabe erstreckt sich auf Billing. Eine verteilte Transaktion über alle Fachmodule besteht nicht. Der spätere Accounting-Vertrag und eine weitergehende projektbezogene Abrechnung bleiben getrennte Aufgaben.

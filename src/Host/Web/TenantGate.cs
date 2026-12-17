@@ -15,6 +15,7 @@ internal sealed class TenantGate(IPersonalMembership membership, RequestActor ac
             var allowed = current.Creator ? [] :
                 await permissions.Effective(actor.UserId, tenantId, current.MembershipId, ct);
             return await action(new ModuleActor(tenantId, actor.UserId, current.MembershipId, current.Creator,
-                allowed.ToHashSet(StringComparer.Ordinal)));
+                allowed.ToHashSet(StringComparer.Ordinal), current.Grants.Select(company =>
+                    new ModuleCompany(company.CompanyId, company.CompanyName)).ToArray()));
         }, ct);
 }
