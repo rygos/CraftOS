@@ -53,3 +53,7 @@ Unter **Aufträge → Vertrag** finden Sie [Vertragsstände, Nachträge und Sich
 ## Leistungen abrechnen
 
 Unter **Vertrieb → Rechnungen** können Sie einen Auftrag mit vereinbartem Vertragsstand [abrechnen](RECHNUNGEN.md). Die Auswahl übernimmt die Leistungspositionen und den geprüften Empfänger. Die Projektwerte für Plan und Ist bleiben separat.
+
+## Abnahmen und Mängel
+
+Unter **Abnahmen & Mängel** Teilabnahmen protokollieren, Fotobelege einer konkreten Leistung zuordnen und die Behebung getrennt bestätigen. Die [Anleitung zu Abnahmen und Gewährleistung](ABNAHMEN.md) erklärt auch, wie Sie einen Fristbezug später berichtigen.

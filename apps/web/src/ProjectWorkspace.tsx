@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowLeft, CircleCheckBig, ClipboardCheck, HardHat, RefreshCw } from 'lucide-react';
 import { Panel, Tag } from './design';
 import type { DocumentPage } from './documents';
+import { ProjectInspections } from './ProjectInspections';
 import { ProjectDocuments } from './ProjectDocuments';
 import { Comparison, ProjectFigures } from './ProjectFigures';
 import { ProjectSchedule } from './ProjectSchedule';
@@ -45,7 +46,7 @@ function Finish({ record, busy, change, archived }: FileControls) {
 }
 
 const sections = { plan: 'Planung', schedule: 'Terminplan', values: 'Soll und Ist', services: 'Fremdleistungen',
-  documents: 'Dokumente', finish: 'Abschluss' };
+  documents: 'Dokumente', inspections: 'Abnahmen & Mängel', finish: 'Abschluss' };
 type Section = keyof typeof sections;
 
 export function ProjectWorkspace({ initial, back, customer, archived, ...controls }: ProjectControls & {
@@ -61,6 +62,7 @@ export function ProjectWorkspace({ initial, back, customer, archived, ...control
   const visible: Section[] = ['plan', 'schedule', 'values'];
   if (rights.costs) visible.push('services');
   if (controls.documents && !siteId) visible.push('documents');
+  if (record.inspections) visible.push('inspections');
   if (!siteId && !partial && (record.closure || (!closed && rights.costs && rights.time))) visible.push('finish');
 
   function load(site: string | null, refresh = false) {
@@ -68,7 +70,7 @@ export function ProjectWorkspace({ initial, back, customer, archived, ...control
       const data = await api<ProjectFile>(path + (site ? '?siteId=' + site : ''));
       if (refresh && part === 'documents') setDocs(await api<DocumentPage>('/documents?projectId=' + project.id));
       else if (part === 'documents' || part === 'finish' && (site || data.partial || !data.rights.costs || !data.rights.time) ||
-        part === 'services' && !data.rights.costs) select('plan');
+        part === 'services' && !data.rights.costs || part === 'inspections' && !data.inspections) select('plan');
       setRecord(data);
       reset(v => v + 1);
     }, 'Projektakte aktualisiert.');
@@ -125,6 +127,8 @@ export function ProjectWorkspace({ initial, back, customer, archived, ...control
       {part === 'values' && <ProjectFigures {...props} />}
       {part === 'services' && rights.costs && <ProjectServices {...props} />}
       {part === 'documents' && docs && <ProjectDocuments {...props} first={docs} />}
+      {part === 'inspections' && record.inspections && <ProjectInspections {...props}
+        log={record.inspections} updated={setRecord} />}
       {part === 'finish' && visible.includes('finish') && <Finish {...props} />}
     </div>
   </div>;

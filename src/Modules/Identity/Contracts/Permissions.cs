@@ -65,6 +65,13 @@ public static class PermissionNames
     public const string AuthorizeProjectValues = "projects.values.approve";
     public const string ManageContractors = "projects.external.edit";
     public const string ManageDeadlines = "projects.deadlines.edit";
+    public const string ReadInspections = "projects.inspections.read";
+    public const string RecordInspections = "projects.inspections.record";
+    public const string ReadInspectionProof = "projects.inspections.proof";
+    public const string ManageDefects = "projects.defects.manage";
+    public const string ReportRepairs = "projects.defects.report";
+    public const string VerifyRepairs = "projects.defects.verify";
+    public const string ManageWarranty = "projects.warranty.manage";
     public const string ReviewDeadlines = "projects.deadlines.approve";
     public const string ReadInvoices = "billing.invoices.read";
     public const string ConfigureInvoices = "billing.rules.manage";
@@ -137,6 +144,8 @@ public static class PermissionNames
         or DownloadIncomingInvoices or TransferIncomingInvoices or ReadPurchaseReferences
         or ReadContracts or EditContracts or SendContracts or ReadSecurities or ManageSecurities
         or ReadDeeds or ReleaseSecurities or PaySecurities
+        or ReadInspections or RecordInspections or ReadInspectionProof or ManageDefects
+        or ReportRepairs or VerifyRepairs or ManageWarranty
         or ManageDeadlines or ReviewDeadlines or ReadInternalTasks or EditInternalTasks
         or ReadDocuments or EditDocuments or ClassifyDocuments or TeamDocuments
         or ReadTemplates or PrintTemplates or ReadRestrictedFields

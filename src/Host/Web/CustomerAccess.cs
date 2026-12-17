@@ -24,6 +24,7 @@ internal sealed class CustomerAccess(IPersonalMembership membership, RequestActo
             var editProperties = properties && Can(PermissionNames.EditProperties);
             var contracts = Can(PermissionNames.ReadOrders) && Can(PermissionNames.ReadContracts);
             var securities = contracts && Can(PermissionNames.ReadSecurities);
+            var inspections = properties && Can(PermissionNames.ReadProjects) && Can(PermissionNames.ReadInspections);
             var activity = new ActivityRights(
                 Can(PermissionNames.ReadHistory),
                 Can(PermissionNames.ReadOrders),
@@ -65,7 +66,12 @@ internal sealed class CustomerAccess(IPersonalMembership membership, RequestActo
                 contracts && Can(PermissionNames.ShareCase) && Can(PermissionNames.SendContracts),
                 securities, securities && Can(PermissionNames.ManageSecurities),
                 securities && Can(PermissionNames.ReadDeeds), securities && Can(PermissionNames.ReleaseSecurities),
-                securities && Can(PermissionNames.PaySecurities));
+                securities && Can(PermissionNames.PaySecurities),
+                inspections, inspections && Can(PermissionNames.RecordInspections),
+                inspections && Can(PermissionNames.ReadInspectionProof),
+                inspections && Can(PermissionNames.ManageDefects), inspections && Can(PermissionNames.ReportRepairs),
+                inspections && Can(PermissionNames.VerifyRepairs), inspections && Can(PermissionNames.ManageWarranty),
+                inspections && Can(PermissionNames.ReadDocuments) && Can(PermissionNames.TeamDocuments));
             var rights = new CustomerRights(edit, contact, contact && Can(PermissionNames.EditContacts),
                 addresses, addresses && edit && Can(PermissionNames.EditAddresses),
                 new(properties, editProperties, relations,

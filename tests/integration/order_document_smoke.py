@@ -5,6 +5,8 @@ from subprocess import DEVNULL, run
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
+from quote_to_invoice_smoke import verify_quote_invoice
+
 
 def verify_order_documents(call, post, permit, base_grants, require, sql, quotes, south, draft, grant, portal,
                            sign, document, rendered, session, outsider):
@@ -91,12 +93,15 @@ def verify_order_documents(call, post, permit, base_grants, require, sql, quotes
     initial = {'delivery': '2027-02-27', 'reference': 'Annahme zur Montage', 'confirmed': True}
     call('b', contract, expected=403)
     post(contract, {'revision': 0, 'base': initial | {'lines': []}}, 400)
-    agreed = post(contract, {'revision': 0, 'base': initial})['versions'][0]['work']
+    version = post(contract, {'revision': 0, 'base': initial})['versions'][0]
+    agreed = version['work']
     accepted_lines = [{k: row[k] for k in ('name', 'quantity', 'unit', 'net')}
                       for row in issued['letter']['lines']]
     require(agreed['currency'] == 'EUR' and agreed['net'] == '1251.75' and agreed['lines'] == accepted_lines and
             agreed['delivery'] == initial['delivery'],
             'A linked contract takes every accepted line and the total exclusively from the original offer')
+
+    verify_quote_invoice(call, post, require, root, offer, version, proof, document)
 
     grants = root + '/portal/customers/' + customer + '/orders/' + offer['id'] + '/grants'
     link = post(grants, {'userId': grant['userId'], 'label': 'Montage am Hafen'})

@@ -1,6 +1,6 @@
 # Aktueller Projektstatus
 
-Stand: 2026-12-17 · P00 technisch abgenommen auf `4abb335`, integriert über `cd88938` · P01 technisch geprüft auf `3ef9fe5` · P02 technisch geprüft auf `9aba0ae` · P03 in Arbeit · [Abnahmematrix](../testing/ACCEPTANCE-MATRIX.md)
+Stand: 2026-12-17 · P00 technisch abgenommen auf `4abb335`, integriert über `cd88938` · P01 technisch geprüft auf `3ef9fe5` · P02 technisch geprüft auf `9aba0ae` · [P03 technisch geprüft](../testing/P03-ACCEPTANCE.md) · Entwicklung nach P03 pausiert · [Abnahmematrix](../testing/ACCEPTANCE-MATRIX.md)
 
 | Paket | Status | Nachweis bzw. Voraussetzung |
 | --- | --- | --- |
@@ -63,12 +63,13 @@ Stand: 2026-12-17 · P00 technisch abgenommen auf `4abb335`, integriert über `c
 | P03-12 | TECHNICALLY_COMPLETE | [E-Rechnungen](../testing/P03-12-ACCEPTANCE.md) über [PR #112](https://github.com/rygos/CraftOS/pull/112) in `main` (`d1757e7`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50145373401) · [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/50148578064). |
 | P03-13 | TECHNICALLY_COMPLETE | [Storno und Korrektur](../testing/P03-13-ACCEPTANCE.md) über [PR #114](https://github.com/rygos/CraftOS/pull/114) in `main` (`21be3e2`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50150728472) · [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/50154669902). |
 | P03-14 | TECHNICALLY_COMPLETE | [Zahlungen und Mahnwesen](../testing/P03-14-ACCEPTANCE.md) über [PR #116](https://github.com/rygos/CraftOS/pull/116) in `main` (`d6cdaf9`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50158932854) · [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/50162630391). |
-| P03-15 | TESTING | [GAEB-Import und -Export #115](https://github.com/rygos/CraftOS/issues/115) mit [lokalem Prüfprotokoll](../testing/P03-15-ACCEPTANCE.md). |
-| Übrige Pakete P03–P19 | PLANNED | Jeweilige Vorgänger und Freigaben gemäß [Backlog](BACKLOG.md). |
+| P03-15 | TECHNICALLY_COMPLETE | [GAEB-Import und -Export](../testing/P03-15-ACCEPTANCE.md) über [PR #118](https://github.com/rygos/CraftOS/pull/118) in `main` (`423d144`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50166297120) · [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/50170437659). |
+| P03-16 | TECHNICALLY_COMPLETE | [Abnahmen und Gewährleistung](../testing/P03-16-ACCEPTANCE.md) · [Issue #117 mit zugehörigem PR](https://github.com/rygos/CraftOS/issues/117) · [technische Phasenprüfung](../testing/P03-ACCEPTANCE.md). |
+| Übrige Pakete P04–P19 | PLANNED | Jeweilige Vorgänger und Freigaben gemäß [Backlog](BACKLOG.md). |
 
-## Nächste freigegebene Arbeiten
+## Stand bei der Entwicklungspause
 
-1. Das [Dashboard](../testing/P00-12-DASHBOARD.md) ist über [PR #92](https://github.com/rygos/CraftOS/pull/92) in `main` (`d797ef3`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50041088710) · [Kontrolllauf erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50043517294). Die [Arbeitsbereiche](../testing/P00-12-WORKSPACES.md) sind über [PR #94](https://github.com/rygos/CraftOS/pull/94) in `main` integriert (`b24e65a`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50056412526) · [Kontrolllauf erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50059514067). Gestaltungsrichtung am 17.12.2026 bestätigt. Das [gemeinsame Theme](../architecture/DESIGN-SYSTEM.md) gilt für folgende Pakete. Nach P03-15 folgt das Paket [Abnahmen und Gewährleistung](BACKLOG.md#p03-16).
+1. Das [Dashboard](../testing/P00-12-DASHBOARD.md) ist über [PR #92](https://github.com/rygos/CraftOS/pull/92) in `main` (`d797ef3`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50041088710) · [Kontrolllauf erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50043517294). Die [Arbeitsbereiche](../testing/P00-12-WORKSPACES.md) sind über [PR #94](https://github.com/rygos/CraftOS/pull/94) in `main` integriert (`b24e65a`). [Vier PR-Jobs erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50056412526) · [Kontrolllauf erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50059514067). Gestaltungsrichtung am 17.12.2026 bestätigt. Das [gemeinsame Theme](../architecture/DESIGN-SYSTEM.md) gilt für folgende Pakete. Die Weiterentwicklung ist nach Phase 3 auf Wunsch des Auftraggebers pausiert. Bei Wiederaufnahme ist [P04-01 Lieferanten](BACKLOG.md#p04-01) mit [Issue #119](https://github.com/rygos/CraftOS/issues/119) das nächste geplante Paket.
 2. Prüfrollen je Compliance-Bereich besetzen; fachliche Nachweise bei den Folgepaketen führen. Die [Fachprüfung der deutschen Rechenregel](../testing/P01-11-ACCEPTANCE.md) bleibt offen. Monitoring-Image-Befunde vor jeder Produktionsfreigabe abarbeiten.
 3. Podman bleibt Standard; native Docker-Kompatibilität ist optional. Android- und iOS-Geräteabnahme in [P06-17](BACKLOG.md#p06-17) durchführen (BL-003). Die betroffenen Container-Images bleiben für Produktion gesperrt (BL-004).
 

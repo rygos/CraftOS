@@ -187,13 +187,13 @@
       "id": "CMP-15",
       "baselineLine": 1635,
       "title": "BGB – Werkvertragsrecht",
-      "sources": ["https://www.gesetze-im-internet.de/bgb/BJNR001950896.html"],
+      "sources": ["https://www.gesetze-im-internet.de/bgb/BJNR001950896.html", "https://www.gesetze-im-internet.de/bgb/__640.html", "https://www.gesetze-im-internet.de/bgb/__634a.html"],
       "scope": "Vertragsabschluss, Abnahme, Nachträge und Mängel je Werk-, Bau- oder Verbrauchervertragsfall.",
       "validity": {"kind": "case_specific", "date": null, "basis": "Vertragstyp, Vertragsdatum und jeweilige Gesetzesfassung bestimmen."},
       "modules": ["M02", "M03", "M04", "M14", "M21", "M26", "M28"],
-      "implementation": {"status": "planned", "summary": "Keine fachliche Vertrags- und Abnahmekette implementiert.", "followUp": ["P03", "P06", "P11", "P14", "P19"]},
-      "testEvidence": {"executed": [], "acceptance": "Versionierte Angebotsannahme, Nachtrag und dokumentierte Abnahme mit fachlich abgenommenen Fällen prüfen."},
-      "review": {"role": "Bau- und Vertragsrechtsprüfung", "status": "pending", "assignee": null, "lastSourceCheckOn": "2026-12-16", "lastExpertReviewOn": null},
+      "implementation": {"status": "partial", "summary": "Gespeicherte Angebotsannahme, Auftragsbasis, Nachträge, Teil- und Gesamtabnahmen, Mängel und begründete Gewährleistungszeiträume. Fachprüfung von Vertragstyp, Vertretung, Form und Fristen offen.", "followUp": ["P03", "P06", "P11", "P14", "P19"]},
+      "testEvidence": {"executed": [{"path": "docs/testing/P03-16-ACCEPTANCE.md", "result": "Mangel vom Fotobeleg bis zur unabhängigen Bestätigung", "limits": "Ablage einer PNG-Kopie mit Versionsbezug. Inhalt und tatsächliche Behebung sind im Betrieb zu prüfen."}, {"path": "docs/testing/P03-16-ACCEPTANCE.md", "result": "Zwei Teilabnahmen und eine Gesamtabnahme", "limits": "Internes Protokoll und optionaler Unterschriftsnachweis. Keine Identitäts- oder Vertretungsprüfung und keine qualifizierte elektronische Signatur."}, {"path": "docs/testing/P03-16-ACCEPTANCE.md", "result": "Fristgrundlagen je abgenommener Leistung", "limits": "Fachlich einzutragende Termine. Keine automatische gesetzliche Berechnung, Anspruchs- oder Verjährungsentscheidung."}], "acceptance": "Versionierte Angebotsannahme, Nachtrag und dokumentierte Abnahme mit fachlich abgenommenen Fällen prüfen."},
+      "review": {"role": "Bau- und Vertragsrechtsprüfung", "status": "pending", "assignee": null, "lastSourceCheckOn": "2026-12-17", "lastExpertReviewOn": null},
       "openQuestions": ["Welche Vertragsarten, Formerfordernisse und Abnahmeereignisse gehören zur ersten Abnahme?"]
     },
     {

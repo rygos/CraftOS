@@ -47,7 +47,7 @@ public sealed partial class OrderRegister : IProjectWork
             writable && a.ManageDeadlines, writable && a.ReviewDeadlines);
     }
 
-    private static ProjectFile DisplayFile(CustomerScope scope, ProjectRecord project, WorkState state, Guid? siteId)
+    private ProjectFile DisplayFile(CustomerScope scope, ProjectRecord project, WorkState state, Guid? siteId)
     {
         var sites = state.Sites.Values.Where(s => s.Visible(scope)).ToArray();
         if (siteId != null && !sites.Any(s => s.Id == siteId)) throw Unknown();
@@ -68,7 +68,8 @@ public sealed partial class OrderRegister : IProjectWork
             rights.Orders ? packages : packages.Select(p => p with { OrderId = null }).ToArray(),
             values, rights.Costs ? state.Services.Values.Where(s => keys.Contains(s.PackageId)).ToArray() : [],
             analysis, state.Closure != null, report, rights, siteId, partial,
-            ScheduleView(state, keys, partial || siteId != null));
+            ScheduleView(state, keys, partial || siteId != null),
+            state.Inspections.View(scope, keys, partial || siteId != null, InspectionDay(ContractNow())));
     }
 
     private static bool CanSee(ProjectFileAccess rights, string? metric) => metric switch
@@ -86,7 +87,7 @@ public sealed partial class OrderRegister : IProjectWork
     public async Task<ProjectPerson[]> People(Guid tenantId, Guid customerId, Guid projectId, CancellationToken ct)
     {
         var file = await ReadFile(tenantId, customerId, projectId, null, ct);
-        if (!file.Rights.Edit) throw Denied();
+        if (!file.Rights.Edit && file.Inspections?.Rights.Defects != true) throw Denied();
         return (await sources.Team(tenantId, file.Project.CompanyId, ct)).Select(m => m.Person).ToArray();
     }
 

@@ -42,6 +42,8 @@ public sealed partial class OrderRegister
                 if (work.Done && state.Tasks.Values.Any(t => t.PackageId == id && !t.Done)) throw Stale();
                 // A re-plan must never transfer existing readings or service costs to another order or site.
                 if (previous.OrderId != work.OrderId || previous.SiteId != work.SiteId) throw Stale();
+                if (state.Inspections.First(id) != null && (!work.Done || previous.Title != work.Title?.Trim()
+                    || previous.Trade != work.Trade?.Trim())) throw Stale();
             }
             return new(Package: new(work.Id ?? Guid.CreateVersion7(), Label(work.Title, 160), work.OrderId,
                 work.SiteId, Label(work.Trade, 80), Member(work.ResponsibleId).Person, work.Start, work.End, work.Done));

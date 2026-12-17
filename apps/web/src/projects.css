@@ -68,6 +68,10 @@
 .tenancy .project-area .project-section-picker { display: none; }
 .project-area .project-tools { column-gap: var(--craft-space-4); }
 .project-area .build-chart .record-link { min-height: 2rem; }
+@container workspace (max-width: 55rem) {
+  .tenancy .project-area .project-tabs:has(> :nth-child(7)) { display: none; }
+  .tenancy .project-area .project-tabs:has(> :nth-child(7)) + .project-section-picker { display: grid; }
+}
 @container workspace (max-width: 39rem) {
   .tenancy .project-area .project-tabs { display: none; }
   .tenancy .project-area .project-section-picker { display: grid; }

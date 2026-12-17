@@ -64,3 +64,7 @@ Die Akte enthält [`schedule`](../../src/Modules/Projects/Contracts/Schedule.cs)
 Daten sind Kalendertage im Format YYYY-MM-DD. Je Vorgang ist `start` das Maximum aus frühestem Beginn und dem Folgetag des spätesten Vorgängerendes zuzüglich der eigenen `delayDays`. `end` liegt `days − 1` Tage danach. Für Meilensteine mit bestätigter Vertragsfrist gilt `varianceDays = end − contractDate`, sonst sind beide Vertragsangaben null. Ein anderer Plantermin passt die Frist nicht an. Es gibt keinen Ausschluss von Feiertagen und keine automatische Änderung des Paketzeitraums.
 
 Der Server berechnet bei jeder Änderung die vollständige Abhängigkeitsfolge. Zyklen, offene Vorgänger oder Prüfpunkte beim Erledigen und die Erledigung während einer Fristprüfung ergeben 409. Ein bereits erledigter Vorgang muss für eine Änderung wieder geöffnet werden. Dabei dürfen keine erledigten Nachfolger zurückbleiben. Ein Paket mit offenen Vorgängen lässt sich nicht abschließen. Für Baustellenausschnitte wird die Prognose aus dem Gesamtplan übernommen, die Antwort enthält nur sichtbare Vorgänge, zugehörige Phasen, Verbindungen und Protokolle.
+
+## Abnahmen nach der Ausführung
+
+Die [Inspektionsvorgänge](ABNAHMEN-V1.md) verwenden dieselbe Aktenrevision. Auch nach dem Abschluss dürfen berechtigte Personen neue Nachweise und Friständerungen anfügen. Der Abschlussbericht selbst bleibt unverändert. Die Personenauswahl ist für die berechtigte Zuweisung eines Mangels auch ohne Planungsrechte verfügbar.

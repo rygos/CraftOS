@@ -61,9 +61,29 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P02-10](P02-10-ACCEPTANCE.md) | Gesellschaftsspezifische Briefvorlagen, Freigaben, Feldrechte, PDF-Ausgabe und Wiederherstellung. | A4-Briefe auf Linux mit DejaVu Sans. Kein PDF/A-, PDF/UA- oder Rechnungsnachweis. |
 | [P02-11](P02-11-ACCEPTANCE.md) | Suche über aktive Kunden, sichtbare Kontaktnamen und aktuelle Dokumente mit Rechteentzug, Versionswechsel und Navigation. | Ganze Wörter, TXT und OCR. Keine allgemeine Office-Inhaltssuche oder Leistungsabnahme. |
 | [P02-12](P02-12-ACCEPTANCE.md) | Dublettenvergleich, erhaltene Objekt- und Dokumentbezüge, getrennte Herstellernummern, Mehrmillionenprofil und Dateirundläufe. | Synthetisches ToolTime-Zuordnungsprofil und lokale Messung. Kein Livekonto oder Produktivlastnachweis. |
+
+## P03 – Angebote, Aufträge und Rechnungen
+
+| Paket | Nachweis | Grenze |
+| --- | --- | --- |
 | [P03-01](P03-01-ACCEPTANCE.md) | Zwei Sollrechnungen um die Staffelgrenze, Margensperre und automatische Voranschläge aus fester Stückliste. Berechtigungen, PDF und Historie geprüft. | Nettobeträge. Keine Steuerprüfung oder Angebotsannahme. |
 | [P03-02](P03-02-ACCEPTANCE.md) | Zwei Angebotsvarianten mit übernommenen Bausteinen, Auswahlregeln, Firmenlogo und zweisprachigem PDF. Änderungen und spätere Feldsperren geprüft. | Nettoentwürfe. Keine Annahme oder Versandfreigabe. |
 | [P03-03](P03-03-ACCEPTANCE.md) | Begründete Angebotsfassungen, unveränderter Altbestand, zwei gleichzeitige Bearbeitungen, Versionsvergleich und historische PDF-Ausgabe. | Teilnachweis für Freigabe und Annahme. Keine Unterschrift. |
+| [P03-04](P03-04-ACCEPTANCE.md) | Freigabe und Annahme der gewählten Angebotsfassung im Kundenportal, Einzelberechtigung und Nachweis. | Interne Signaturdokumentation. Form und Vertretung fachlich prüfen. |
+| [P03-05](P03-05-ACCEPTANCE.md) | Einmalige Umwandlung der angenommenen Fassung, Nummernkreise und unveränderte Bestätigungen. | Zustellung auf den eingerichteten Testkanal begrenzt. |
+| [P03-06](P03-06-ACCEPTANCE.md) | Projektleitung, Baustellen, Arbeitspakete, Fremdleistungen, Messwerte und Nachkalkulation. | Geräte- und Außendienstabläufe folgen in P06. |
+| [P03-07](P03-07-ACCEPTANCE.md) | Abhängigkeiten, Prognose, Verzögerungen, Prüfpunkte und gesondert bestätigte Vertragsfristen. | Kein externer Bauzeitenplan oder rechtliche Terminprüfung. |
+| [P03-08](P03-08-ACCEPTANCE.md) | Annahme und Ablehnung von Nachträgen, Vertragsstände und getrennte Sicherheitsleistungen. | Vertrags- und Bürgschaftsprüfung offen. |
+| [P03-09](P03-09-ACCEPTANCE.md) | Rechnungsfassungen, Nummern, Empfänger und Vergleich der ausgegebenen Belege. | Testpostfach. Steuer- und Betriebsfreigabe offen. |
+| [P03-10](P03-10-ACCEPTANCE.md) | Anzahlungen, Abschlags-, Teil- und Schlussrechnungen einschließlich Teilzahlung, Rest und Belegbezug. | Keine Finanzbuchhaltung. Fachliche Einzelfälle gesondert prüfen. |
+| [P03-11](P03-11-ACCEPTANCE.md) | Steuergruppen, begründete Ausnahmen, Arbeitskosten und Gültigkeit. | Fachliche Steuerprüfung und Nachweise bleiben erforderlich. |
+| [P03-12](P03-12-ACCEPTANCE.md) | XRechnung, hybride Ausgabe, Prüfläufe, Eingangsablage und Übergabe an den Einkauf. | Beschriebene Formate und Profile, keine Freigabe eines Übertragungsnetzes. |
+| [P03-13](P03-13-ACCEPTANCE.md) | Vollstorno, Einzelkorrektur, Ersatzrechnung und Verknüpfung zum unveränderten Original. | Steuerliche Einordnung und Buchungsperioden offen. |
+| [P03-14](P03-14-ACCEPTANCE.md) | Zahlungsvereinbarungen, Teilzahlungen, Mahnsperre und Zustellnachweis, QR und Anbieterrückmeldung. | Lokale Testadapter. Keine echte Zahlung oder automatische Verzugsfeststellung. |
+| [P03-15](P03-15-ACCEPTANCE.md) | Leistungsverzeichnisse, Aufmaßänderung, Angebotskopie und unabhängige XSD-Prüfungen. | Teilprofil für X81 und X83. Kein X84 oder Zertifikat. |
+| [P03-16](P03-16-ACCEPTANCE.md) | Teil- und Gesamtabnahme, Fristbezug, Fotoversionen und unabhängige Bestätigung der Behebung. | Keine automatische rechtliche Abnahme oder Berechnung der Verjährung. |
+
+[Phasenprüfung P03](P03-ACCEPTANCE.md) · Von der angenommenen Angebotsvariante bis zum strukturierten Rechnungsoriginal.
 
 ## Fortschreibung
 

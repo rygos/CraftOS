@@ -11,7 +11,9 @@ public sealed record ActivityRights(
     bool ManageContractors, bool CloseProjects, bool ManageDeadlines, bool ReviewDeadlines,
     bool ReadInternalTasks, bool EditInternalTasks,
     bool ReadContracts, bool EditContracts, bool SendContracts, bool ReadSecurities,
-    bool ManageSecurities, bool ReadDeeds, bool ReleaseSecurities, bool PaySecurities);
+    bool ManageSecurities, bool ReadDeeds, bool ReleaseSecurities, bool PaySecurities,
+    bool ReadInspections, bool RecordInspections, bool ReadInspectionProof, bool ManageDefects,
+    bool ReportRepairs, bool VerifyRepairs, bool ManageWarranty, bool ReadProjectPhotos);
 public sealed record CustomerCompany(Guid Id, string Name);
 
 // The directory returns only scoped summaries for the requested page. The individual link contains no customer fields.

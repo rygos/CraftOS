@@ -56,7 +56,7 @@ public static class InvoiceRules
         "kg" => "KGM",
         "t" => "TNE",
         "l" or "liter" => "LTR",
-        "psch" or "pauschal" or "pauschale" or "pausch" => "LS",
+        "pau" or "psch" or "pauschal" or "pauschale" or "pausch" => "LS",
         "satz" or "set" => "SET",
         _ => throw Invalid()
     };
