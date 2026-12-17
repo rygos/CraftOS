@@ -54,6 +54,7 @@ export function series(days: QuoteOverview['days'], through: string, period: Per
 }
 
 export function quoteState(row: QuoteRow, through: string): { tone: Tone; text: string } {
+  if (row.acceptedRevision) return { tone: 'neutral', text: 'Interner Entwurf' };
   if (row.state === 'accepted') return { tone: 'success', text: 'Angenommen' };
   if (row.state === 'withdrawn') return { tone: 'neutral', text: 'Zurückgezogen' };
   if (row.issued > through) return { tone: 'neutral', text: 'Ab ' + day(row.issued) };

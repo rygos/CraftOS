@@ -1,6 +1,8 @@
 import { FileText, History, NotebookPen, UserRoundCheck } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
+import { OrderBasis } from './OrderBasis';
+import type { Conversion } from './orderBasis';
 import { field, pathFor, portalCustomer, when, type Entry, type Feed, type Note, type SalesProps } from './sales';
 
 const changes: Record<string, string> = {
@@ -10,13 +12,14 @@ const changes: Record<string, string> = {
   'customer.destinations_changed': 'Adressauswahl oder Geschäftsrollen geändert'
 };
 const kinds = { customer: 'Kundenprofil', order: 'Auftrag', message: 'Nachricht', note: 'Gesprächsnotiz' };
-type Order = { id: string; number: string; title: string; occurredAt: string };
+type Order = { fromQuote?: boolean; id: string; number: string; title: string; occurredAt: string };
 type Release = { id: string; label: string; userId: string; sharedAt: string };
 type Original = { title: string; text: string; active?: Order; grants?: Release[] };
 
 export function Timeline({ api, customer, rights, source, busy, run, first }: SalesProps & { readonly first: Feed }) {
   const [feed, setFeed] = useState(first);
   const [editor, setEditor] = useState<'order' | 'message'>();
+  const [basis, setBasis] = useState<Conversion>();
   const [original, setOriginal] = useState<Original>();
   const requestId = useRef('');
   const activity = pathFor(customer.id) + '/activity';
@@ -81,6 +84,7 @@ export function Timeline({ api, customer, rights, source, busy, run, first }: Sa
     </form>
   </Panel>;
 
+  if (basis) return <OrderBasis current={basis} busy={busy} back={() => setBasis(undefined)} />;
   if (original) {
     const order = original.active;
     async function update(url: string, method: string, data?: object) {
@@ -91,7 +95,12 @@ export function Timeline({ api, customer, rights, source, busy, run, first }: Sa
     return <div className="work-pair">
       <Panel icon={FileText} titleId="activity-original" title={original.title}>
         <p className="sales-text">{original.text}</p>
-        <div><button className="craft-link" disabled={busy} onClick={() => setOriginal(undefined)}>Zur Historie</button></div>
+        <div className="org-actions">
+          <button className="craft-link" disabled={busy} onClick={() => setOriginal(undefined)}>Zur Historie</button>
+          {order?.fromQuote && <button className="craft-action" disabled={busy} onClick={() => void run(async () =>
+            setBasis(await source<Conversion>(orders + '/' + order.id + '/basis')),
+          'Auftragsgrundlage geladen.')}>Auftragsgrundlage öffnen</button>}
+        </div>
       </Panel>
       {order && original.grants && <Panel icon={UserRoundCheck} titleId="order-releases" title="Freigaben im Kundenportal">
         <p>Nur das ausgewählte Konto sieht die freigegebene Vorgangsbezeichnung. Teilen Sie die Mandanten-ID separat mit.</p>

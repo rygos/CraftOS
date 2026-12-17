@@ -69,3 +69,16 @@ Nach der Rücknahme verschwindet das Angebot aus dem Portal. Im Versionsverlauf 
 Im Betrieb **Freigabe und Annahme → Status aktualisieren → Annahmenachweis öffnen** wählen. Der Nachweis erfordert ein eigenes Leserecht. Die PDF-Schaltflächen am ursprünglichen Entwurf liefern weiterhin die damalige Entwurfsausgabe. Unter **Konto, Fassung und Prüfsumme** stehen die eindeutigen Kennungen und die Prüfsumme der freigegebenen Angebotsdaten.
 
 Diese Funktion erfasst eine einfache elektronische Unterschrift. Sie prüft weder die reale Vertretungsmacht der Person noch gesetzliche Formanforderungen und erzeugt keine qualifizierte elektronische Signatur. Vor dem produktiven Einsatz sind Vertragsart, Pflichtangaben, Steuern, Datenschutz und Aufbewahrung fachlich zu klären. [Technische Prüfung und Grenzen](../testing/P03-04-ACCEPTANCE.md).
+
+## Aus einer Annahme einen Auftrag anlegen
+
+1. Im Betrieb **Angebote** und die Gesellschaft wählen. Das angenommene Angebot öffnen. Gibt es inzwischen einen internen Folgeentwurf, führt **Angenommenen Stand öffnen** mit der angezeigten Nummer zur vereinbarten Fassung.
+2. Unter **Freigabe und Annahme → Auftrag prüfen** die gewählte Variante, Leistungen, Nettobetrag und Adressen kontrollieren. Die Paketsummen sind schon enthalten. Bei einer Abweichung zur aktuellen Anschrift im Kundenstamm erst die Klärung im Betrieb abwarten. Die Übernahme verwendet die damaligen Daten.
+3. **Auftrag anlegen** vergibt die nächste freie Nummer für die Gesellschaft. Mit reinem Leserecht sehen Sie die Auftragsgrundlage ohne diese Aktion. Ein erneuter Aufruf zeigt denselben Auftrag. Das System verschickt keine Bestätigung.
+4. Über **Kundenstamm → Kunde → Aktivitäten und Vertrieb → Historie** den Eintrag mit der Auftragsnummer öffnen und **Auftragsgrundlage öffnen** wählen. Unter **Verknüpfungen und Prüfsumme** stehen die Kennungen von Angebot, Freigabe, Annahme und Auftrag sowie das anlegende Konto. Für den unterschriebenen Nachweis ist weiterhin das gesonderte Recht im Angebot erforderlich.
+
+### Spätere Änderungen prüfen
+
+Nach der Annahme lässt sich über **Versionsverlauf → Internen Folgeentwurf anlegen** zum Beispiel eine teurere Ausführung durchrechnen. Die neue Fassung bleibt intern und lässt sich nicht im Portal freigeben. Der angenommene Stand bleibt unverändert. Auch wenn der Auftrag erst später angelegt wird, zählt der vereinbarte Preis. Zur Kontrolle im **Versionsverlauf** beide Stände vergleichen. Eine Vertragsänderung muss gesondert vereinbart werden.
+
+[Technische Prüfung und Grenzen](../testing/P03-05-ACCEPTANCE.md)

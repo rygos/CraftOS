@@ -54,3 +54,8 @@ test('a final decision overrides the expiry label, including historical dates', 
   expect(quoteState({ ...row, state: 'withdrawn' }, '2026-03-17').text).toBe('Zurückgezogen');
   expect(quoteState({ ...row, state: 'released' }, '2026-03-05').text).toBe('Freigegeben');
 });
+
+test('a later internal draft is not an expiring customer offer', () => {
+  expect(quoteState({ ...row, revision: 3, acceptedRevision: 2 }, row.validUntil))
+    .toEqual({ tone: 'neutral', text: 'Interner Entwurf' });
+});

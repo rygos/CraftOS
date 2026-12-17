@@ -6,6 +6,7 @@ export const quoteStates = {
 export type QuoteState = keyof typeof quoteStates;
 export type Approval = {
   tenantId: string; state: QuoteState; current: number; canRelease: boolean; canWithdraw: boolean; canReadProof: boolean;
+  acceptedRevision: number | null; canReadOrder: boolean;
   release: { id: string; userId: string; actorId: string; language: 'de' | 'en'; occurredAt: string; reason: string;
     withdrawnBy: string | null; withdrawnAt: string | null; withdrawalReason: string | null } | null;
 };

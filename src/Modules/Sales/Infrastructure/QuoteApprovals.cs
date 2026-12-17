@@ -13,14 +13,27 @@ public sealed partial class QuoteService
         db.Set<QuoteRelease>().AsNoTracking().Where(r => r.TenantId == tenant && r.CompanyId == company &&
             r.QuoteId == quote && r.Revision == revision);
 
-    private Task<bool> IsLocked(Guid tenant, Guid company, Guid quote, long revision, CancellationToken ct) =>
-        Releases(tenant, company, quote, revision).AnyAsync(r => r.Decision == null || r.Decision.State == "accepted", ct);
+    private Task<long?> AcceptedRevision(Guid tenant, Guid company, Guid quote, CancellationToken ct) =>
+        db.Set<QuoteRelease>().AsNoTracking().Where(r => r.TenantId == tenant && r.CompanyId == company &&
+            r.QuoteId == quote && r.Decision != null && r.Decision.State == "accepted")
+            .Select(r => (long?)r.Revision).SingleOrDefaultAsync(ct);
+
+    private async Task<bool> CanAppend(Guid tenant, Guid company, Guid quote, long revision,
+        bool internalFollowUp, CancellationToken ct)
+    {
+        var state = await Releases(tenant, company, quote, revision)
+            .Select(r => r.Decision == null ? "released" : r.Decision.State).SingleOrDefaultAsync(ct);
+        return internalFollowUp ? state == "accepted" : state is null or "withdrawn";
+    }
 
     private IQueryable<QuoteRow> Rows(IQueryable<QuoteRecord> source) =>
         source.Select(q => new QuoteRow(q.Id, q.Revision, q.Title, q.Issued, q.ValidUntil, q.Currency,
             db.Set<QuoteRelease>().Where(r => r.TenantId == q.TenantId && r.CompanyId == q.CompanyId &&
                 r.QuoteId == q.Id && r.Revision == q.Revision)
-                .Select(r => r.Decision == null ? "released" : r.Decision.State).FirstOrDefault() ?? "draft"));
+                .Select(r => r.Decision == null ? "released" : r.Decision.State).FirstOrDefault() ?? "draft",
+            db.Set<QuoteRelease>().Where(r => r.TenantId == q.TenantId && r.CompanyId == q.CompanyId &&
+                r.QuoteId == q.Id && r.Revision < q.Revision && r.Decision != null && r.Decision.State == "accepted")
+                .Select(r => (long?)r.Revision).FirstOrDefault()));
 
     private async Task<ApprovalState> Inspect(Guid tenant, Guid company, Guid id, long revision,
         ModuleActor actor, CancellationToken ct)
@@ -33,14 +46,16 @@ public sealed partial class QuoteService
         var decision = release?.Decision;
         var state = decision?.State ?? (release is null ? "draft" : "released");
         var rights = Rights(actor);
+        var accepted = await AcceptedRevision(tenant, company, id, ct);
         var details = release != null && rights.Release ? new ReleaseDetails(release.Id, release.UserId,
             release.Language, release.ActorId, release.OccurredAt, release.Reason,
             state == "withdrawn" ? decision!.ActorId : null, state == "withdrawn" ? decision!.OccurredAt : null,
             decision?.Reason) : null;
-        return new(tenant, state, latest, latest == revision && release is null && rights.Release && rights.Print &&
+        return new(tenant, state, latest, latest == revision && release is null && accepted == null &&
+                rights.Release && rights.Print &&
                 QuoteApprovalRules.InTerm(dates.Issued, dates.ValidUntil, clock.GetUtcNow().UtcDateTime),
             rights.Release && state == "released" && release!.UserId != actor.UserId,
-            rights.Proof && state == "accepted", details);
+            rights.Proof && state == "accepted", details, accepted, rights.Orders && state == "accepted");
     }
 
     public async Task<ApprovalState> Status(Guid tenantId, Guid companyId, Guid id, long revision, CancellationToken ct)
@@ -62,7 +77,8 @@ public sealed partial class QuoteService
         {
             if (input.UserId == actor.UserId || input.UserId == quote.ActorId) throw Invalid();
             var latest = await Records(tenantId, company).Where(q => q.Id == id).MaxAsync(q => q.Revision, ct);
-            if (latest != input.Revision || await Releases(tenantId, company, id, latest).AnyAsync(ct))
+            if (latest != input.Revision || await Releases(tenantId, company, id, latest).AnyAsync(ct) ||
+                await AcceptedRevision(tenantId, company, id, ct) != null)
                 throw Conflict();
             var now = QuoteEvidence.Timestamp(clock);
             var offer = QuoteApprovalRules.Publish(quote, input, now);

@@ -20,7 +20,7 @@ public sealed record ReleaseDetails(Guid Id, Guid UserId, string Language, Guid 
     string Reason, Guid? WithdrawnBy, DateTime? WithdrawnAt, string? WithdrawalReason);
 
 public sealed record ApprovalState(Guid TenantId, string State, long Current, bool CanRelease, bool CanWithdraw, bool CanReadProof,
-    ReleaseDetails? Release);
+    ReleaseDetails? Release, long? AcceptedRevision, bool CanReadOrder);
 
 public sealed record PublishedVariant(Guid Id, string Name, string Net, string Declaration,
     QuotePrintLine[] Items, PackagePrice[] Packages);

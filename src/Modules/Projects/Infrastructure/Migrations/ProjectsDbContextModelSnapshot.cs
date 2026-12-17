@@ -23,6 +23,98 @@ namespace CraftOS.Projects.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("CraftOS.Projects.OrderOrigin", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<Guid>("AcceptanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("acceptance_id");
+
+                    b.Property<DateTime>("AcceptedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("accepted_at");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("Digest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("digest");
+
+                    b.Property<string>("Net")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("net");
+
+                    b.Property<Guid>("QuoteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("quote_id");
+
+                    b.Property<Guid>("ReleaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("release_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sequence");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("variant_id");
+
+                    b.HasKey("TenantId", "OrderId")
+                        .HasName("pk_order_origin");
+
+                    b.HasIndex("TenantId", "AcceptanceId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_order_acceptance");
+
+                    b.HasIndex("TenantId", "CompanyId", "Sequence")
+                        .IsUnique()
+                        .HasDatabaseName("ux_order_sequence");
+
+                    b.HasIndex("TenantId", "CompanyId", "QuoteId", "Revision")
+                        .IsUnique()
+                        .HasDatabaseName("ux_order_edition");
+
+                    b.HasIndex("TenantId", "OrderId", "CompanyId", "CustomerId")
+                        .IsUnique();
+
+                    b.ToTable("order_origin", "projects", t =>
+                        {
+                            t.HasCheckConstraint("ck_order_contract_amount", "currency IN ('EUR','CHF','GBP','USD') AND net ~ '^[0-9]+[.][0-9]{2}$'");
+
+                            t.HasCheckConstraint("ck_order_contract_digest", "digest ~ '^[0-9A-F]{64}$'");
+
+                            t.HasCheckConstraint("ck_order_contract_numbers", "revision >= 1 AND sequence >= 1");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Projects.RegisteredOrder", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -63,6 +155,9 @@ namespace CraftOS.Projects.Migrations
 
                     b.HasKey("TenantId", "Id")
                         .HasName("pk_customer_order");
+
+                    b.HasAlternateKey("TenantId", "Id", "CompanyId", "CustomerId")
+                        .HasName("ak_order_party");
 
                     b.HasIndex("TenantId", "CompanyId", "Number")
                         .IsUnique()
@@ -133,6 +228,17 @@ namespace CraftOS.Projects.Migrations
 
                             t.HasCheckConstraint("ck_project_number", "number ~ '^[A-Z0-9][A-Z0-9_.-]{0,31}$'");
                         });
+                });
+
+            modelBuilder.Entity("CraftOS.Projects.OrderOrigin", b =>
+                {
+                    b.HasOne("CraftOS.Projects.RegisteredOrder", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.Projects.OrderOrigin", "TenantId", "OrderId", "CompanyId", "CustomerId")
+                        .HasPrincipalKey("CraftOS.Projects.RegisteredOrder", "TenantId", "Id", "CompanyId", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_order_party");
                 });
 #pragma warning restore 612, 618
         }

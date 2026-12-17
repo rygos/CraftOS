@@ -78,6 +78,15 @@ public static class ActivityEndpoints
         messages.MapPost("", (Guid tenantId, Guid customerId, RecordMessage input, IMessageStore store, CancellationToken ct) =>
             store.Record(tenantId, customerId, input, ct));
 
+        orders.MapGet("/{orderId:guid}/basis", (Guid tenantId, Guid customerId, Guid orderId,
+            IOrderConversion conversion, CancellationToken ct) => conversion.Basis(tenantId, customerId, orderId, ct));
+        var conversion = tenant.MapGroup("/projects/orders/from-quote/{quoteId:guid}").WithTags("Projects");
+        conversion.MapGet("", (Guid tenantId, Guid quoteId, Guid companyId, long revision,
+            IOrderConversion service, CancellationToken ct) => service.Prepare(tenantId, companyId, quoteId, revision, ct));
+        conversion.MapPost("", (Guid tenantId, Guid quoteId, ConvertQuote input, IOrderConversion service,
+            CancellationToken ct) => service.Convert(tenantId, quoteId, input, ct))
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2048));
+
         var releases = tenant.MapGroup("/portal/customers/{customerId:guid}").WithTags("CustomerPortal");
         var access = releases.MapGroup("/orders/{orderId:guid}/grants");
         access.MapGet("", (Guid tenantId, Guid customerId, Guid orderId, ICustomerCases cases, CancellationToken ct) =>

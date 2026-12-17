@@ -109,4 +109,42 @@ public sealed class QuoteApprovalTests
                      Enumerable.Repeat<InkPoint[]>([new(0, 0), new(10, 10)], 33).ToArray() })
             Assert.Throws<ModuleException>(() => Sign(q, Input(q) with { Ink = ink }));
     }
+
+    [Fact]
+    public void OrderAgreementTransfersTheAcceptedSelectionWithoutTheSignature()
+    {
+        var source = Source();
+        var release = new PortalQuote(Guid.NewGuid(), new string('A', 64),
+            QuoteApprovalRules.Publish(source, Request() with { Language = "en" }, Now), false);
+        var signed = Sign(release, Input(release) with { Ink = [[new(7, 8), new(10, 12)]] });
+        var result = OrderAgreement.FromVerifiedProof(Tenant, source, new(release.Offer, signed));
+        Assert.Equal("Offer", result.Title);
+        Assert.Equal("Basic", result.Variant);
+        Assert.Equal("Service", Assert.Single(result.Selected).Name);
+        Assert.Equal("160.00", result.Net);
+        Assert.Equal("Bundle", Assert.Single(result.Packages).Name);
+        Assert.Equal(source.Customer, result.Customer);
+        Assert.Equal(signed.Id, result.AcceptanceId);
+        var json = JsonSerializer.Serialize(result);
+        foreach (var value in new[] { "SignedName", "Ink", "Kim Nord", Recipient.ToString(), "EstimateId", "Assembly" })
+            Assert.DoesNotContain(value, json);
+    }
+
+    [Fact]
+    public void AgreementRejectsAReplacementDraftOrMismatchedPartyAndPrice()
+    {
+        var source = Source();
+        var release = new PortalQuote(Guid.NewGuid(), new string('A', 64),
+            QuoteApprovalRules.Publish(source, Request(), Now), false);
+        var signed = Sign(release, Input(release));
+        var proof = new AcceptanceProof(release.Offer, signed);
+        foreach (var wrong in new[] { source with { Id = Guid.NewGuid() }, source with { Revision = 3 },
+            source with { CompanyId = Guid.NewGuid() }, source with { Customer = source.Customer with { Id = Guid.NewGuid() } } })
+            Assert.Throws<ModuleException>(() => OrderAgreement.FromVerifiedProof(Tenant, wrong, proof));
+        foreach (var other in new[] { signed with { Selected = [] }, signed with { Net = "159.99" },
+            signed with { Currency = "GBP" }, signed with { TenantId = Guid.NewGuid() } })
+            Assert.Throws<ModuleException>(() => OrderAgreement.FromVerifiedProof(Tenant, source, new(release.Offer, other)));
+        var renamed = release.Offer with { Title = "A later offer" };
+        Assert.Throws<ModuleException>(() => OrderAgreement.FromVerifiedProof(Tenant, source, new(renamed, signed)));
+    }
 }

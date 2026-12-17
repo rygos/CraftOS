@@ -5,7 +5,7 @@ public sealed record ActivityRights(
     bool ReadTenantMessages, bool EditTenantMessages,
     bool ReadNotes, bool EditNotes, bool ReadPrices, bool EditPrices, bool ReadPipeline, bool EditPipeline,
     bool CheckCredit, bool ReadFeedback, bool EditFeedback, bool ShareCase,
-    bool ReadProjects, bool EditProjects);
+    bool ReadProjects, bool EditProjects, bool ReadOrderBasis);
 public sealed record CustomerCompany(Guid Id, string Name);
 
 // A verified customer reference for a source module. No customer fields or contacts leave the module.

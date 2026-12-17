@@ -109,6 +109,8 @@ builder.Services.AddDbContext<AssetManagementDbContext>(options => AssetManageme
 builder.Services.AddScoped<IAssetComponents, AssetService>();
 builder.Services.AddDbContext<ProjectsDbContext>(options => ProjectsDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IOrderRegister, OrderRegister>();
+builder.Services.AddScoped<IOrderConversion, OrderRegister>();
+builder.Services.AddScoped<IAcceptedOffers, QuoteService>();
 builder.Services.AddScoped<IProjectDirectory, OrderRegister>();
 builder.Services.AddDbContext<CommunicationDbContext>(options => CommunicationDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IMessageStore, MessageStore>();
@@ -287,6 +289,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND assets.runtime_grants_ok()
                     AND projects.runtime_grants_ok()
                     AND projects.directory_grants_ok()
+                    AND projects.order_origin_grants_ok()
                     AND sales.calculation_grants_ok()
                     AND sales.quote_grants_ok()
                     AND sales.quote_history_grants_ok()

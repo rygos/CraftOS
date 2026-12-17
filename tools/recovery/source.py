@@ -59,7 +59,7 @@ def tables(db):
            'crm.address', 'crm.selected_address', 'crm.customer_party',
            'crm.property', 'crm.structure_node', 'crm.property_assignment',
            'crm.conversation_note', 'crm.price_group', 'crm.group_selection', 'crm.customer_rate',
-           'crm.opportunity', 'crm.customer_rating', 'crm.credit_permission', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order',
+           'crm.opportunity', 'crm.customer_rating', 'crm.credit_permission', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order', 'projects.order_origin',
            'communication.customer_message', 'portal.case_grant', 'portal.case_rating',
            'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
            'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',

@@ -55,7 +55,7 @@ class ProjectGraphTests(unittest.TestCase):
                       CATALOG: {CATALOG_CONTRACTS, CONTEXT, POSTGRES}, CATALOG_CONTRACTS: set(),
                       DOCUMENTS: {DOCUMENTS_CONTRACTS, CONTEXT, POSTGRES}, DOCUMENTS_CONTRACTS: set(),
                       ASSETS: {ASSETS_CONTRACTS, CONTEXT, POSTGRES, CRM_CONTRACTS}, ASSETS_CONTRACTS: set(),
-                      PROJECTS: {PROJECTS_CONTRACTS, CRM_CONTRACTS}, PROJECTS_CONTRACTS: set(),
+                      PROJECTS: {PROJECTS_CONTRACTS, CRM_CONTRACTS, SALES_CONTRACTS}, PROJECTS_CONTRACTS: set(),
                       COMMUNICATION: {COMMUNICATION_CONTRACTS, CRM_CONTRACTS}, COMMUNICATION_CONTRACTS: set(),
                       PORTAL: {PORTAL_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS}, PORTAL_CONTRACTS: set(),
                       SALES: {DOCUMENTS_CONTRACTS, CRM_CONTRACTS, SALES_CONTRACTS, CATALOG_CONTRACTS, CONTEXT},
@@ -81,7 +81,8 @@ class ProjectGraphTests(unittest.TestCase):
                 self.graph[consumer].remove(owner)
 
     def test_activity_sources_only_use_contracts(self):
-        for consumer, owner in ((PORTAL, PROJECTS), (PROJECTS, CRM), (COMMUNICATION, CRM)):
+        for consumer, owner in ((PORTAL, PROJECTS), (PROJECTS, CRM), (PROJECTS, SALES),
+                                (PROJECTS, SALES_STORE), (COMMUNICATION, CRM)):
             with self.subTest(consumer=consumer):
                 self.graph[consumer].add(owner)
                 with self.assertRaisesRegex(BoundaryError, r"forbidden ProjectReference"):
@@ -153,7 +154,7 @@ class AssemblyMetadataTests(unittest.TestCase):
             ASSETS: self.report("CraftOS.AssetManagement", ["CraftOS.AssetManagement.Contracts", "CraftOS.Context", "CraftOS.Postgres", "CraftOS.CRM.Contracts",
                                     "Microsoft.EntityFrameworkCore"], ["DbContext", "Migration", "ModelSnapshot"]),
             PROJECTS_CONTRACTS: self.report("CraftOS.Projects.Contracts"),
-            PROJECTS: self.report("CraftOS.Projects", ["CraftOS.Projects.Contracts", "CraftOS.CRM.Contracts",
+            PROJECTS: self.report("CraftOS.Projects", ["CraftOS.Projects.Contracts", "CraftOS.CRM.Contracts", "CraftOS.Sales.Contracts",
                                     "Microsoft.EntityFrameworkCore"], ["DbContext", "Migration", "ModelSnapshot"]),
             COMMUNICATION_CONTRACTS: self.report("CraftOS.Communication.Contracts"),
             COMMUNICATION: self.report("CraftOS.Communication", ["CraftOS.Communication.Contracts", "CraftOS.CRM.Contracts",
@@ -207,6 +208,14 @@ class AssemblyMetadataTests(unittest.TestCase):
 
     def test_accepts_current_assembly_and_database_boundaries(self):
         self.verify()
+
+    def test_orders_can_only_read_sales_through_the_contract(self):
+        for name in ("CraftOS.Sales", "CraftOS.Sales.Infrastructure"):
+            with self.subTest(reference=name):
+                self.reports[PROJECTS]["references"].append(name)
+                with self.assertRaisesRegex(BoundaryError, r"Projects.*forbidden AssemblyRef.*sales"):
+                    self.verify()
+                self.reports[PROJECTS]["references"].pop()
 
     def test_sales_application_and_contracts_have_no_persistence_dependencies(self):
         for project in (SALES, SALES_CONTRACTS):

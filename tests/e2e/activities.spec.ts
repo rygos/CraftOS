@@ -599,9 +599,53 @@ test('releases the current offer and proves the precise variant chosen in the po
     await expect(page.getByText('Maren Groß', { exact: true })).toBeVisible();
     await expect(page.getByText(/Ich nehme das Angebot.*Erweitert.*286,00 EUR/)).toBeVisible();
     await audit(page);
+    await convertEarlierOffer(page);
     await navigate(customer, 'Abmelden');
   } finally { await customer.close(); }
 });
+
+async function convertEarlierOffer(page: Page) {
+  const click = (name: string) => button(page, name).click();
+  await click('Zur Freigabe');
+  await click('Zum Angebot');
+  await click('Versionsverlauf');
+  await click('Internen Folgeentwurf anlegen');
+  await input(page, 'Änderungsgrund (intern)').fill('Mehraufwand prüfen');
+  await input(page, 'Einzelpreis netto (EUR)').last().fill('60');
+  await click('Neue Fassung speichern');
+  await expect(button(page, 'Erweitert · 301,00 EUR')).toBeVisible();
+  await click('Freigabe und Annahme');
+  await expect(page.getByText(/Angenommen wurde Stand 1/)).toBeVisible();
+  await expect(button(page, 'Im Portal freigeben')).toHaveCount(0);
+  await click('Zum Angebot');
+  await click('Angenommenen Stand 1 öffnen');
+  await expect(button(page, 'Erweitert · 286,00 EUR')).toBeVisible();
+  await click('Freigabe und Annahme');
+  await click('Auftrag prüfen');
+  await expect(page.locator('#agreed-order')).toBeFocused();
+  await expect(page.getByText('286,00 EUR netto', { exact: true })).toBeVisible();
+  await expect(page.getByText('Maren Groß')).toHaveCount(0);
+  await expect(page.getByText('Erweitert', { exact: true })).toBeVisible();
+  await audit(page);
+  await button(page, 'Auftrag anlegen').press('Enter');
+  await expect(page.locator('#agreed-order')).toHaveText('Auftrag AU-000001');
+  await expect(button(page, 'Auftrag anlegen')).toHaveCount(0);
+  await click('Zur Freigabe');
+  await click('Auftrag prüfen');
+  await expect(page.locator('#agreed-order')).toHaveText('Auftrag AU-000001');
+  await expect(button(page, 'Auftrag anlegen')).toHaveCount(0);
+  await navigate(page, 'Kundenstamm');
+  await click('Bauverein Hafen');
+  await click('Aktivitäten und Vertrieb');
+  await click('AU-000001 · Installation im Keller');
+  await click('Auftragsgrundlage öffnen');
+  await expect(page.locator('#order-source')).toHaveText('Angebot · Stand 1');
+  await expect(page.getByText('286,00 EUR netto', { exact: true })).toBeVisible();
+  await page.getByText('Verknüpfungen und Prüfsumme').click();
+  await audit(page);
+  await click('Zum Vorgang');
+  await expect(page.locator('#activity-original')).toHaveText('Auftrag AU-000001');
+}
 
 test('compares saved quote variants and downloads localized company documents after migration', async ({ page }) => {
   const click = (name: string) => button(page, name).click();

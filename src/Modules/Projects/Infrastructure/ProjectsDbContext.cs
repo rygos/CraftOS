@@ -17,6 +17,7 @@ public sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> option
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.HasDefaultSchema("projects");
+        OrderOriginModel.Configure(builder);
         builder.Entity<RegisteredProject>(table =>
         {
             table.ToTable("project", t =>
