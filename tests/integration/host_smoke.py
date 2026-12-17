@@ -137,7 +137,7 @@ def verify_flutter(env):
             CRAFTOS_LIVE_API='1', CRAFTOS_LIVE_API_PORT=env['CRAFTOS_HTTP_TEST_PORT']))
 
 
-def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=False, invoice_samples=None):
+def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=False, invoice_samples=None, gaeb_samples=None):
     state = checkout / '.craftos-dev'
     db_port, web_port = env['CRAFTOS_POSTGRES_PORT'], env['CRAFTOS_HTTP_TEST_PORT']
     host = artifacts / 'Web' / 'CraftOS.Host.dll'
@@ -380,7 +380,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 catalog_history = sql('SELECT "MigrationId" FROM catalog.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
-                for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts']),
+                for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts']),
                                          ('billing', ['InvoiceLedger', 'ProgressInvoices', 'ElectronicInvoices', 'InvoiceCorrections', 'InvoiceAccounts']),
                                          ('communication', ['CustomerMessages', 'InternalTasks']),
                                          ('portal', ['ReleasedCases', 'OrderPost']),
@@ -402,6 +402,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require(get(base + '/health/ready')[0] == 503, 'Readiness detects unprotected payment activity')
                 sql('ALTER TABLE billing.payment_activity FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 200, 'Payment activity isolation recovers without restarting')
+                sql('ALTER TABLE sales.gaeb_draft NO FORCE ROW LEVEL SECURITY')
+                require(get(base + '/health/ready')[0] == 503, 'Readiness detects unprotected GAEB drafts')
+                sql('ALTER TABLE sales.gaeb_draft FORCE ROW LEVEL SECURITY')
+                require(get(base + '/health/ready')[0] == 200, 'GAEB draft isolation recovers without restarting')
                 sql('ALTER TABLE billing.payment_entry NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness detects unprotected invoice payments')
                 sql('ALTER TABLE billing.payment_entry FORCE ROW LEVEL SECURITY')
@@ -472,6 +476,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 recipients = portal_accounts(base, accounts)
                 verify_project_document = verify_quotes(base, accounts, sql, require, recipients)
                 verify_project_document()
+                from gaeb_smoke import verify_gaeb
+                verify_gaeb(base, accounts, sql, require,
+                            capture=gaeb_samples.__setitem__ if gaeb_samples is not None else None)
                 from schedule_smoke import verify_schedule
                 verify_schedule(base, accounts, sql, require)
                 from contract_smoke import verify_contracts
@@ -544,6 +551,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'DELETE FROM sales.quote_release',
                                   'UPDATE sales.quote_decision SET protected_proof = NULL',
                                   'DELETE FROM sales.quote_decision',
+                                  'UPDATE sales.gaeb_draft SET content = NULL',
+                                  'DELETE FROM sales.gaeb_draft',
                                   'DELETE FROM communication.customer_message',
                                   'UPDATE communication.internal_task SET title = title',
                                   'DELETE FROM communication.task_completion',
@@ -649,7 +658,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         require(rejected.returncode == 1, f'Bootstrap rejects excess rights on crm.{table}')
                     finally:
                         sql(f'REVOKE {privilege} ON crm.{table} FROM craftos_host_runtime')
-                for table in ('billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'billing.payment_entry', 'billing.electronic_copy', 'billing.incoming_invoice', 'billing.purchase_handoff', 'billing.payment_activity', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
+                for table in ('billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'billing.payment_entry', 'billing.electronic_copy', 'billing.incoming_invoice', 'billing.purchase_handoff', 'billing.payment_activity', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'sales.gaeb_draft', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
                               'portal.case_grant', 'portal.case_rating', 'portal.order_confirmation',
                               'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
                               'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',
@@ -726,10 +735,13 @@ def main():
     parser.add_argument('--recovery', action='store_true', help='Exercise encrypted backup and isolated disaster recovery')
     parser.add_argument('--flutter', action='store_true', help='Run the Flutter client against the migrated host')
     parser.add_argument('--invoice-samples', type=Path, help='Write only synthetic test invoices to a new directory')
+    parser.add_argument('--gaeb-samples', type=Path, help='Write only synthetic GAEB exports to a new directory')
     args = parser.parse_args()
     invoices = {} if args.invoice_samples else None
-    if args.invoice_samples and args.invoice_samples.exists():
-        parser.error('Choose a new directory for the synthetic invoices.')
+    schedules = {} if args.gaeb_samples else None
+    targets = [directory.resolve() for directory in (args.gaeb_samples, args.invoice_samples) if directory]
+    if len(set(targets)) != len(targets) or any(t.exists() for t in targets):
+        parser.error('Choose separate new directories for synthetic samples.')
     # Both programs live under different project folders, not a shared output directory.
     with tempfile.TemporaryDirectory(prefix='craftos-host-smoke-') as name:
         checkout = Path(name).resolve()
@@ -796,11 +808,13 @@ def main():
             from document_processor import processor
             with scanner(checkout, env) as scan, processor() as processing:
                 verify(checkout, artifacts, env | scan | processing, browser=args.browser, flutter=args.flutter,
-                       providers=args.providers, recovery=args.recovery, invoice_samples=invoices)
-            if args.invoice_samples:
-                args.invoice_samples.mkdir(mode=0o700)
-                for filename, content in invoices.items():
-                    with (args.invoice_samples / filename).open('xb') as sample:
+                       providers=args.providers, recovery=args.recovery, invoice_samples=invoices, gaeb_samples=schedules)
+            for directory, samples in ((args.invoice_samples, invoices), (args.gaeb_samples, schedules)):
+                if directory is None:
+                    continue
+                directory.mkdir(mode=0o700)
+                for filename, content in samples.items():
+                    with (directory / filename).open('xb') as sample:
                         sample.write(content)
         finally:
             test_error = sys.exc_info()[1]

@@ -23,6 +23,7 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
         builder.HasDefaultSchema("sales");
         QuoteModel.Configure(builder);
         ApprovalModel.Configure(builder);
+        GaebModel.Configure(builder);
         builder.Entity<CostPolicy>(m =>
         {
             m.ToTable("cost_policy", table =>

@@ -161,3 +161,7 @@ Ausgang, Eingang und Einkauf teilen die Gesellschaftsauswahl und zeigen nur erla
 ### Zahlungsstand
 
 [Zahlungen und Mahnwesen](docs/user/ZAHLUNGEN.md) zeigen die vier Beträge auf schmalen Geräten in zwei Spalten. Die nächste Teilzahlung steht mit Termin und Textstatus über den einzelnen Raten. Überfällige Beträge verwenden die Warnfarbe. Zahlungsweg und Mahnstufen stehen auf breiten Geräten nebeneinander, mobil nacheinander. Beim QR-Code bleiben Empfänger, IBAN, Betrag und Verwendungszweck auch als Text lesbar. Die helle Ruhezone bleibt im Dunkelmodus bestehen.
+
+### Leistungsverzeichnisse
+
+Beim [GAEB-Import](docs/user/GAEB.md) stehen Projekt, Verzeichnis, Positionszahl und Austauschphase je nach Breite in vier, zwei oder einer Spalte. Die Vorschau zeigt deutlich, dass die Übernahme noch aussteht. Ein Treffer behält seine übergeordneten Titel. Im Dunkelmodus bleiben Bereich, Nummer und Menge zusätzlich durch Beschriftung und Anordnung unterscheidbar. Auf dem Handy teilen sich Menge und Einheit eine Zeile. Bei der Bearbeitung gehört die vollständige Ordnungszahl zur zugänglichen Beschriftung jedes Feldes.

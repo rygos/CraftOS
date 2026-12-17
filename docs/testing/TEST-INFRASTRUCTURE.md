@@ -154,3 +154,21 @@ done
 Alle Berichte einschließlich Warnungen einzeln prüfen. Das [Abnahmeprotokoll](P03-12-ACCEPTANCE.md) dokumentiert die zwei Hinweise für Anzahlungen. Für Gegenproben in getrennten Kopien von `mischsatz.xml` die Käuferreferenz entfernen und in `zugferd-cii.xml` den Zahlbetrag allein um einen Euro erhöhen. Jede Kopie mit ihrem jeweiligen Prüfer auf Ablehnung testen. Die formalen Vergleichsläufe gehören zur lokalen Abnahme.
 
 Für [Zahlungen und Mahnwesen](P03-14-ACCEPTANCE.md) erzeugt dieselbe Probe `skonto.xml`, `raten.xml`, `skonto.pdf`, `hybrid-skonto.pdf` und `hybrid-skonto-cii.xml`. Verwenden Sie die obigen Prüfläufe für UBL, CII und PDF/A-3b. Mit `pdftotext -layout` den Abzug und das Datum beider Skonto-PDFs prüfen. Der [HTTP-Test](../../tests/integration/payment_smoke.py) dekodiert die QR-Codes ohne das Erzeugerpaket. Ein [Browsertest](../../tests/e2e/billing.spec.ts) vergleicht auch einen Absender mit Umlaut, die IBAN, den reduzierten Zahlbetrag und die sichtbare Rechnungsnummer.
+
+## GAEB lokal gegenprüfen
+
+Der [HTTP-Test](../../tests/integration/gaeb_smoke.py) verarbeitet das [Leistungsverzeichnis Lesegarten](../user/beispiele/Lesegarten.x83) in der isolierten Testumgebung. Nach dem Release-Build wie oben aus dem Repository-Stamm ausführen. Für die zusätzliche Prüfung mit `xmllint` die [offiziellen Pakete](https://www.gaeb.de/de/service/downloads/gaeb-datenaustausch/) außerhalb des Repository entpacken und die beiden Verzeichnisse mit den jeweiligen LV-Schemata als `lv33` und `lv34` setzen.
+
+```sh
+set -eu
+belege=$(mktemp -d)
+python3 -B tests/integration/host_smoke.py --gaeb-samples "$belege/gaeb"
+for phase in 81 83; do
+  xmllint --nonet --noout --schema "$lv33/GAEB_DA_XML_${phase}_3.3_2021-05.xsd" "$belege/gaeb/lesegarten-33.x$phase"
+  xmllint --nonet --noout --schema "$lv34/GAEB_DA_XML_${phase}_3.4_2026-09.xsd" "$belege/gaeb/lesegarten-34.x$phase"
+done
+xmllint --nonet --noout --schema "$lv34/GAEB_DA_XML_83_3.4_2026-09.xsd" \
+  docs/user/beispiele/Lesegarten.x83 "$belege/gaeb/aufmass-34.x83"
+```
+
+Der Server verwendet keine Netzwerkauflösung und lädt keine Schemata aus Eingabedateien. Die GitHub-Prüfung benötigt weder Netzabruf noch ein zusätzliches Prüfpaket für den [fachlichen Vergleich](P03-15-ACCEPTANCE.md). Der unabhängige XSD-Lauf bleibt Teil der lokalen Abnahme.

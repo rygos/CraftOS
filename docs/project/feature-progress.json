@@ -372,6 +372,28 @@
         }
       ]
     },
+    "REQ-M02-L391": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Sales/Contracts/Gaeb.cs",
+        "src/Modules/Sales/Application/GaebXml.cs",
+        "src/Modules/Sales/Application/GaebLines.cs",
+        "src/Modules/Sales/Application/GaebWriter.cs",
+        "src/Modules/Sales/Infrastructure/GaebDrafts.cs",
+        "src/Api/GaebEndpoints.cs",
+        "apps/web/src/GaebPanel.tsx",
+        "apps/web/src/GaebLines.tsx",
+        "apps/web/src/GaebForms.tsx",
+        "apps/web/src/gaeb.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-15-ACCEPTANCE.md",
+          "result": "Leistungsverzeichnis einlesen und exportieren",
+          "limits": "Unbepreiste Normalpositionen in X81 und X83 in den geprüften LV-Ausgaben 3.3 und 3.4. Keine Anlagen, Sonderpositionen, beliebigen Erweiterungen, X84-Angebote oder GAEB-Zertifizierung."
+        }
+      ]
+    },
     "REQ-M02-L392": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [

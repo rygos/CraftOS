@@ -9,7 +9,7 @@ export const quotePath = '/sales/quotes';
 export const labels = {
   fixed: 'Pflichtposition', alternative: 'Alternative', optional: 'Optional', demand: 'Auf Bedarf'
 };
-export type Rights = { compose: boolean; print: boolean; assemblies: boolean; estimates: boolean; release: boolean; proof: boolean; orders: boolean };
+export type Rights = { compose: boolean; print: boolean; assemblies: boolean; estimates: boolean; release: boolean; proof: boolean; orders: boolean; gaeb?: boolean };
 export type QuoteRow = {
   id: string; revision: number; state: QuoteState; acceptedRevision?: number; title: string; issued: string; validUntil: string; currency: string;
 };

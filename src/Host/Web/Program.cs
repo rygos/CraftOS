@@ -160,6 +160,7 @@ builder.Services.AddSingleton(new TestMailbox(builder.Environment.IsDevelopment(
     builder.Configuration["Billing:TestInterruptDelivery"] == "true"));
 builder.Services.AddScoped<CraftOS.Sales.QuoteComposer>();
 builder.Services.AddScoped<IQuotes, QuoteService>();
+builder.Services.AddScoped<IGaebDrafts, GaebDrafts>();
 builder.Services.AddScoped<IQuoteApprovals, QuoteService>();
 builder.Services.AddScoped<IPortalQuotes, PortalQuoteService>();
 builder.Services.AddScoped<IQuotePrincipal, PortalPrincipal>();
@@ -264,6 +265,7 @@ app.MapOrderDocuments();
 app.MapCatalog();
 app.MapCalculations();
 app.MapQuotes();
+app.MapGaeb();
 app.MapBilling();
 app.MapPricing();
 app.MapAssemblies();
@@ -324,6 +326,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND sales.quote_grants_ok()
                     AND sales.quote_history_grants_ok()
                     AND sales.quote_approval_grants_ok()
+                    AND sales.gaeb_grants_ok()
                     AND communication.task_grants_ok()
                     AND portal.runtime_grants_ok()
                     AND portal.confirmation_grants_ok()

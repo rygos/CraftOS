@@ -2,6 +2,8 @@
 
 [Kalkulation](KALKULATION.md) · [Vorlagen](VORLAGEN.md) · [Schnittstelle](../api/QUOTES-V1.md) · [Abnahme](../testing/P03-02-ACCEPTANCE.md)
 
+Im Bereich **Angebote** lassen sich auch [Leistungsverzeichnisse einlesen und exportieren](GAEB.md). Eine Kopie der geprüften Positionen kann als Ausgangspunkt für eine Angebotsvariante dienen.
+
 ## Gesellschaft und Texte vorbereiten
 
 1. Im gewünschten Mandanten die Gesellschaft einrichten, das Vorlagenmodul aktivieren und einen Briefkopf erfassen. Unter **Dokumentvorlagen** eine deutsche Vorlage veröffentlichen. Die Wortmarke, Akzentfarbe und das optionale Firmenlogo werden in das Angebot übernommen. Das Logo als PNG wählen. Die Vorschau zeigt die auf weißer Fläche eingepasste Grafik.
