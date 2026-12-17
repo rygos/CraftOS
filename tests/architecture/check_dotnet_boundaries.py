@@ -19,6 +19,8 @@ CONTRACTS = "src/Modules/Tenancy/Contracts/CraftOS.Tenancy.Contracts.csproj"
 TENANCY = "src/Modules/Tenancy/Infrastructure/CraftOS.Tenancy.csproj"
 IDENTITY_CONTRACTS = "src/Modules/Identity/Contracts/CraftOS.Identity.Contracts.csproj"
 IDENTITY = "src/Modules/Identity/Infrastructure/CraftOS.Identity.csproj"
+AUTOMATION = "src/Modules/Automation/Domain/CraftOS.Automation.csproj"
+LICENSING = "src/Modules/Licensing/Domain/CraftOS.Licensing.csproj"
 
 # A new production project needs an explicit policy, not just a solution entry.
 PROJECT_EDGES = {
@@ -27,9 +29,11 @@ PROJECT_EDGES = {
     TENANCY: {CONTRACTS},
     IDENTITY_CONTRACTS: set(),
     IDENTITY: {IDENTITY_CONTRACTS},
+    AUTOMATION: set(),
+    LICENSING: set(),
     PERSISTENCE: set(),
     MIGRATOR: {PERSISTENCE, TENANCY, IDENTITY},
-    WEB: {API, PERSISTENCE, CONTRACTS, TENANCY, IDENTITY_CONTRACTS, IDENTITY},
+    WEB: {API, PERSISTENCE, CONTRACTS, TENANCY, IDENTITY_CONTRACTS, IDENTITY, AUTOMATION, LICENSING},
 }
 ASSEMBLY_NAMES = {project: Path(project).stem for project in PROJECT_EDGES}
 DATABASE_TYPES = {"DbContext", "Migration", "ModelSnapshot"}
@@ -98,7 +102,7 @@ def verify_assemblies(reports):
         craftos = {name.casefold() for name in references if name.casefold().split(".")[0] == "craftos"}
         expected = {ASSEMBLY_NAMES[dependency].casefold() for dependency in PROJECT_EDGES[project]}
         verify_edges(project, craftos, expected, "AssemblyRef")
-        if project in (API, CONTRACTS, IDENTITY_CONTRACTS):
+        if project in (API, CONTRACTS, IDENTITY_CONTRACTS, AUTOMATION, LICENSING):
             verify_db_free(project, references, "AssemblyRef")
 
         types = read_names(project, report, "databaseTypes")
@@ -176,7 +180,7 @@ def parse_evaluation(root, project, evaluation):
         path = path.resolve()
         references.add(path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path))
     packages = evaluated_items(items, project, "PackageReference", "Identity")
-    if project in (API, CONTRACTS, IDENTITY_CONTRACTS):
+    if project in (API, CONTRACTS, IDENTITY_CONTRACTS, AUTOMATION, LICENSING):
         verify_db_free(project, packages, "PackageReference")
 
     value = properties.get("TargetPath")

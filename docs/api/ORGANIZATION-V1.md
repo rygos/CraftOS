@@ -1,6 +1,6 @@
 # Organisations-API v1
 
-[P01-02](../project/BACKLOG.md#p01-02) · [P01-03](../project/BACKLOG.md#p01-03) · [HTTP-Adapter](../../src/Api/OrganizationEndpoints.cs) · [Modulvertrag](../../src/Modules/Tenancy/Contracts/Organizations.cs)
+[P01-02](../project/BACKLOG.md#p01-02) · [P01-03](../project/BACKLOG.md#p01-03) · [HTTP-Adapter](../../src/Api/OrganizationEndpoints.cs) · [Modulvertrag](../../src/Modules/Tenancy/Contracts/Organizations.cs) · [Unternehmenskonfiguration](COMPANY-SETTINGS-V1.md)
 
 Basis `/api/v1/tenants/{tenantId}/organization`. Es gelten der [Zugang und die Fehlercodes der Mandanten-API](TENANCY-V1.md). Der Client gibt ausschließlich die gewünschte Auswahl an. Alle IDs sind UUIDs. Jeder Schreibaufruf hat ein JSON-Objekt mit der zuletzt gelesenen `revision` des Mandanten und den unten genannten Feldern. Weitere Felder werden abgewiesen. Änderungen benötigen grundsätzlich die Mandantenverwaltung. Ausnahmen sind die unten beschriebenen einzelnen Feldänderungen und Gruppenrechte. Die beiden Schreiboperationen unter `/groups` sind zusätzlich mit dem [Recht `groups.edit`](PERMISSIONS-V1.md) erlaubt. Die Serverantwort hat bei Erfolg immer Status 200 und liefert die aktuelle Ansicht.
 

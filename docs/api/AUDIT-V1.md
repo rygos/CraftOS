@@ -26,6 +26,8 @@ Bis zu 25 Einträge pro Aufruf. Mandantenänderungen nach absteigender Revision,
 | changes | `group.created`, `group.renamed`, `company.created`, `company.updated`, `branch.created`, `branch.updated` | Gruppe, Gesellschaft, Niederlassung |
 | changes | `company.access.granted`, `company.access.revoked`, `company.fields.assigned`, `company.seat.updated`, `company.legal_form.updated` | Gesellschaft und gegebenenfalls Konto |
 | changes | `department.created`, `department.updated`, `team.created`, `team.updated` | Gesellschaft und Einheit |
+| changes | `module.M36.enabled`, `module.M36.disabled`, `module.M28.enabled`, `module.M28.disabled` | Gesellschaft und Modul |
+| changes | `letterhead.created`, `series.created`, `series.updated`, `document.issued` | Gesellschaft und Briefkopf, Nummernkreis oder interner Beleg |
 | permissions | `role.created`, `role.updated`, `permissions.assigned` | Rolle oder Konto mit zugewiesenen Rechten |
 | accounts | `account.created`, `account.renamed`, `account.profile`, `account.suspended`, `account.enabled` | Konto |
 | access | `login.invited`, `login.activated`, `access.suspended`, `session.created`, `session.renewed`, `session.revoked` | Konto |

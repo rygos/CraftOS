@@ -147,6 +147,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers):
     web_env = env.copy()
     del web_env['CRAFTOS_DB_MIGRATION_FILE']
     web_env.pop('CRAFTOS_EXTERNAL_PROVIDERS_FILE', None)
+    web_env.pop('CRAFTOS_COMPANY_ENTITLEMENTS', None)
     web_env['ASPNETCORE_ENVIRONMENT'] = 'Development'
     from tenancy_smoke import verify_tenancy
     accounts = state / 'accounts'
@@ -233,6 +234,12 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers):
                     ('/companies/{companyId}/fields/{field}', {'put'}),
                     ('/companies/{companyId}/export', {'get'}), ('/search', {'post'})
                 )), 'OpenAPI includes group, company, access, branch, department and team operations')
+                settings = directory + '/companies/{companyId}/configuration'
+                require(all(set(spec['paths'][settings + path]) == operations for path, operations in (
+                    ('', {'get'}), ('/modules/{module}', {'put'}), ('/letterheads', {'post'}), ('/series', {'post'}),
+                    ('/series/{seriesId}', {'put'}), ('/series/{seriesId}/documents', {'get', 'post'}),
+                    ('/archive/{documentId}', {'get'})
+                )), 'OpenAPI includes company configuration and issued document queries')
                 if browser:
                     verify_browser('before', env)
                 lock_client = [shutil.which('psql') or 'psql', '-X', '-w', '-qAt', '-h', '127.0.0.1', '-p', db_port, '-d', 'craftos', '-U', 'postgres']
@@ -269,7 +276,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers):
                 require('schema current' in second.stdout, 'The same migration is idempotent on a second invocation')
                 require(sql('SELECT count(*) FROM craftos_host.__ef_migrations_history').stdout.strip() == '1', 'Host schema history contains one recorded migration')
                 journal = sql('SELECT "MigrationId" FROM tenancy.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in journal] == ['InitialTenancy', 'Organization', 'OrganizationUnits', 'MembershipBinding', 'CompanyFields', 'TenantAuditView']
+                require([entry.split('_', 1)[1] for entry in journal] == ['InitialTenancy', 'Organization', 'OrganizationUnits', 'MembershipBinding', 'CompanyFields', 'TenantAuditView', 'CompanySettings']
                         and all(entry in first.stdout for entry in journal),
                         'Tenancy migration has its own idempotent journal')
                 users = sql('SELECT "MigrationId" FROM identity.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
@@ -316,6 +323,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers):
                             holder.stdin.close()
 
                 login_values = verify_tenancy(base, accounts, sql, require, hold_tenant_writes)
+                from settings_smoke import verify_settings
+                verify_settings(base, accounts, sql, require, host, web_env, checkout, get, browser_process, free_ports)
                 require(get(base + '/api/v1/auth/providers') == (200, b'[]'),
                         'External identities are unavailable without an explicit provider configuration')
                 if browser:
@@ -352,6 +361,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers):
                 for table, privilege in (('audit', 'UPDATE (revision)'), ('outbox', 'DELETE'), ('tenant', 'UPDATE (creator_id)'),
                                          ('audit_timeline', 'UPDATE'),
                                          ('company_access', 'UPDATE (user_id)'), ('branch', 'UPDATE (company_id)'),
+                                         ('company_module', 'UPDATE (code)'), ('letterhead', 'DELETE'),
+                                         ('number_series', 'UPDATE (prefix)'), ('number_edition', 'UPDATE (profile)'),
+                                         ('company_document', 'UPDATE (net_amount)'),
                                          ('department', 'UPDATE (company_id)'), ('team', 'DELETE')):
                     sql(f'GRANT {privilege} ON tenancy.{table} TO craftos_host_runtime')
                     try:

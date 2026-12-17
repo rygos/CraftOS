@@ -36,6 +36,10 @@ P00-05 · Die [Entitätenliste v1](data-entities.v1.json) ordnet jede der 104 in
 - Die [Ereignisplattform](EVENTS.md) schreibt Fachänderung und unveränderlichen Outbox-Datensatz in dieselbe Transaktion des Moduls. Der Datensatz enthält Event-ID, Scope, Typ/Vertragsversion, Aggregat-ID/-Revision, Zeit und Payload. Mandantenbezogene Ereignisse identifizieren sich über `(tenant_id, event_id)`; Plattformereignisse werden separat modelliert. Der Zustellzustand samt Lease wird je `(tenant_id, event_id, subscription_id)` geführt; ein Claim-Token verhindert das Bestätigen einer abgelösten Lease. Die Inbox dedupliziert über `(tenant_id, subscription_id, event_id)` und wird zusammen mit der lokalen Wirkung bestätigt. Worker nutzen geprüfte Scope-Listen; RLS wird nicht für Queue-Abfragen global abgeschaltet. P00-05 implementiert noch keine Queue.
 - [Migrationskonventionen](../operations/DATABASE-MIGRATIONS.md) trennen Bootstrap, Modulversionen und Migrationsrechte; [Referenzprobe](../../tools/probes/p00-05/README.md) prüft einen PostgreSQL-Ausschnitt der Organisationsstruktur.
 
+## Interne Rechenbelege in P01-11
+
+Der [Nummernkreis](../api/COMPANY-SETTINGS-V1.md) ist an eine Gesellschaft und die Belegart gebunden. Der Mandantenstand schützt die Konfiguration. Der Fortschritt des Zählers wird auch in der UPDATE-Bedingung geprüft. Jede Konfigurationsfassung steht unveränderlich in `number_edition`. Der Ausgabepfad sperrt die Mandantenzeile und prüft die Fassung vor der Vergabe. Der Beleg speichert Geldbeträge in Dezimalspalten und seine Ausgabefassung einschließlich Regelprofil in JSONB. Die Laufzeitrolle hat ausschließlich SELECT und INSERT auf Briefköpfen, Fassungen und Belegen. Das Protokoll enthält Kennungen und keine Brieftexte oder Preise. Die Serialisierung über die Mandantenzeile ist eine Konsistenzentscheidung. Die Auswirkung auf den Durchsatz ist vor Produktivbetrieb zu messen.
+
 ## Quellen
 
 [1] PostgreSQL 18: [Constraints](https://www.postgresql.org/docs/18/ddl-constraints.html), Abschnitte zu Check Constraints und Foreign Keys.

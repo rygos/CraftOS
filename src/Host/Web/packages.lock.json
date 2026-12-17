@@ -232,6 +232,9 @@
           "CraftOS.Tenancy.Contracts": "[1.0.0, )"
         }
       },
+      "craftos.automation": {
+        "type": "Project"
+      },
       "craftos.host.persistence": {
         "type": "Project",
         "dependencies": {
@@ -254,6 +257,9 @@
         }
       },
       "craftos.identity.contracts": {
+        "type": "Project"
+      },
+      "craftos.licensing": {
         "type": "Project"
       },
       "craftos.tenancy": {

@@ -6,6 +6,8 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <ProjectReference Include="../../../src/Host/Persistence/CraftOS.Host.Persistence.csproj" />
+    <ProjectReference Include="../../../src/Modules/Automation/Domain/CraftOS.Automation.csproj" />
+    <ProjectReference Include="../../../src/Modules/Licensing/Domain/CraftOS.Licensing.csproj" />
     <ProjectReference Include="../../../src/Modules/Tenancy/Infrastructure/CraftOS.Tenancy.csproj" />
   </ItemGroup>
 </Project>

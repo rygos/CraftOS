@@ -15,6 +15,16 @@ public sealed class TenantTests
         public Task<bool> IsKnownAccount(Guid id, CancellationToken ct) => Task.FromResult(id == UserId);
     }
 
+    private static readonly UnusedPolicies Unused = new();
+
+    private sealed class UnusedPolicies : ICompanyFeatures, INumberRules
+    {
+        public bool Licensed(Guid tenantId, Guid companyId, string code) => throw new InvalidOperationException();
+        public bool SyntheticProfiles => throw new InvalidOperationException();
+        public string? Prefix(string? value) => throw new InvalidOperationException();
+        public string? Format(string prefix, long sequence) => throw new InvalidOperationException();
+    }
+
     // No provider: these preconditions have to hold even before opening a connection.
     private static TenancyDbContext Context() => new(new DbContextOptionsBuilder<TenancyDbContext>().Options);
 
@@ -22,7 +32,7 @@ public sealed class TenantTests
     public async Task MissingActorCannotReadMemberships()
     {
         await using var db = Context();
-        var tenants = new TenantService(db, new Actor(Guid.Empty, true));
+        var tenants = new TenantService(db, new Actor(Guid.Empty, true), Unused, Unused);
         var error = await Assert.ThrowsAsync<TenantException>(() => tenants.List(TestContext.Current.CancellationToken));
         Assert.Equal(Reason.Forbidden, error.Reason);
     }
@@ -31,7 +41,7 @@ public sealed class TenantTests
     public async Task CreatingRequiresExplicitPermissionBeforeDatabaseAccess()
     {
         await using var db = Context();
-        var tenants = new TenantService(db, new Actor(Guid.NewGuid(), false));
+        var tenants = new TenantService(db, new Actor(Guid.NewGuid(), false), Unused, Unused);
         var error = await Assert.ThrowsAsync<TenantException>(() =>
             tenants.Create(Guid.NewGuid(), "Testbetrieb", TestContext.Current.CancellationToken));
         Assert.Equal(Reason.Forbidden, error.Reason);
@@ -45,7 +55,7 @@ public sealed class TenantTests
     public async Task RejectsMissingOrControlCharactersBeforeTrimming(string? name)
     {
         await using var db = Context();
-        var tenants = new TenantService(db, new Actor(Guid.NewGuid(), true));
+        var tenants = new TenantService(db, new Actor(Guid.NewGuid(), true), Unused, Unused);
         var error = await Assert.ThrowsAsync<TenantException>(() =>
             tenants.Create(Guid.NewGuid(), name, TestContext.Current.CancellationToken));
         Assert.Equal(Reason.Invalid, error.Reason);
@@ -55,7 +65,7 @@ public sealed class TenantTests
     public async Task RejectsOversizeNameOrMissingRequestId()
     {
         await using var db = Context();
-        var tenants = new TenantService(db, new Actor(Guid.NewGuid(), true));
+        var tenants = new TenantService(db, new Actor(Guid.NewGuid(), true), Unused, Unused);
         var ct = TestContext.Current.CancellationToken;
         var longName = await Assert.ThrowsAsync<TenantException>(() => tenants.Create(Guid.NewGuid(), new string('a', 121), ct));
         var missing = await Assert.ThrowsAsync<TenantException>(() => tenants.Create(Guid.Empty, "Betrieb", ct));

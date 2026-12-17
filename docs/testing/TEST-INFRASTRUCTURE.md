@@ -33,6 +33,8 @@ Bei aktivem Ubuntu-Profil für `slapd` muss der Verzeichnisdienst seine private 
 
 [P01-10](P01-10-ACCEPTANCE.md) läuft in derselben Umgebung. Die [Protokollprüfungen](../../tests/integration/audit_smoke.py) verwenden zuvor erzeugte Anmeldeereignisse, legen eigene Mandanten an und erzwingen im Wegwerfschema eine fehlgeschlagene Rechteänderung. Der [Chromium-Fall](../../tests/e2e/audit.spec.ts) prüft Konto- und Mandantenwechsel, Seitenwechsel, leere Trefferliste und Bedienung bei 320 CSS-Pixeln.
 
+[P01-11](P01-11-ACCEPTANCE.md) startet im [Integrationstest](../../tests/integration/settings_smoke.py) einen zusätzlichen temporären Host mit expliziten Firmenzuordnungen gegen den isolierten Testbestand. Der [Browserfall](../../tests/e2e/settings.spec.ts) prüft die Bedienung bis zur erneuten Einsicht nach einem Modulwechsel. Die Regression verwendet feste Kalenderdaten.
+
 ## Browser und Flutter lokal ausführen
 
 1. Den .NET-Release-Build und die Rootless-Podman-Werkzeuge gemäß [Backend-Anleitung](../operations/LOCAL-BACKEND.md) bereitstellen. Den persönlichen Entwicklungstack nicht für den Test starten.

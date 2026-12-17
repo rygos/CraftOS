@@ -197,6 +197,89 @@ namespace CraftOS.Tenancy.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Tenancy.CompanyDocument", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<DateOnly>("DocumentDate")
+                        .HasColumnType("date")
+                        .HasColumnName("document_date");
+
+                    b.Property<decimal>("GrossAmount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("gross_amount");
+
+                    b.Property<decimal>("NetAmount")
+                        .HasPrecision(11, 2)
+                        .HasColumnType("numeric(11,2)")
+                        .HasColumnName("net_amount");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sequence_number");
+
+                    b.Property<Guid>("SeriesId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("series_id");
+
+                    b.Property<string>("Snapshot")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("snapshot");
+
+                    b.Property<decimal>("TaxAmount")
+                        .HasPrecision(11, 2)
+                        .HasColumnType("numeric(11,2)")
+                        .HasColumnName("tax_amount");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("title");
+
+                    b.HasKey("TenantId", "CompanyId", "Id")
+                        .HasName("pk_company_document");
+
+                    b.HasIndex("TenantId", "CompanyId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_document_request");
+
+                    b.HasIndex("TenantId", "CompanyId", "SeriesId", "Sequence")
+                        .IsUnique()
+                        .HasDatabaseName("uq_document_number");
+
+                    b.ToTable("company_document", "tenancy", t =>
+                        {
+                            t.HasCheckConstraint("ck_document_currency", "currency = 'EUR'");
+
+                            t.HasCheckConstraint("ck_document_number", "sequence_number BETWEEN 1 AND 999999999");
+
+                            t.HasCheckConstraint("ck_document_value", "net_amount BETWEEN 0.01 AND 999999999.99 AND tax_amount >= 0 AND gross_amount = net_amount + tax_amount");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Tenancy.CompanyGroup", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -220,6 +303,31 @@ namespace CraftOS.Tenancy.Migrations
                         {
                             t.HasCheckConstraint("ck_group_name", "length(btrim(name)) > 0");
                         });
+                });
+
+            modelBuilder.Entity("CraftOS.Tenancy.CompanyModule", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("code");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.HasKey("TenantId", "CompanyId", "Code")
+                        .HasName("pk_company_module");
+
+                    b.ToTable("company_module", "tenancy");
                 });
 
             modelBuilder.Entity("CraftOS.Tenancy.CompanyProfile", b =>
@@ -289,6 +397,35 @@ namespace CraftOS.Tenancy.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Tenancy.Letterhead", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Lines")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("lines");
+
+                    b.HasKey("TenantId", "CompanyId", "Id")
+                        .HasName("pk_letterhead");
+
+                    b.ToTable("letterhead", "tenancy", t =>
+                        {
+                            t.HasCheckConstraint("ck_letterhead_text", "length(btrim(lines)) > 0");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Tenancy.Membership", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -316,6 +453,110 @@ namespace CraftOS.Tenancy.Migrations
                         .HasDatabaseName("ix_membership_user");
 
                     b.ToTable("membership", "tenancy");
+                });
+
+            modelBuilder.Entity("CraftOS.Tenancy.NumberEdition", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("SeriesId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("series_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Evidence")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("evidence");
+
+                    b.Property<Guid>("LetterheadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("letterhead_id");
+
+                    b.Property<long>("Next")
+                        .HasColumnType("bigint")
+                        .HasColumnName("next_number");
+
+                    b.Property<string>("Profile")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("profile");
+
+                    b.Property<string>("Review")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("review");
+
+                    b.HasKey("TenantId", "CompanyId", "SeriesId", "Revision")
+                        .HasName("pk_number_edition");
+
+                    b.HasIndex("TenantId", "CompanyId", "LetterheadId");
+
+                    b.ToTable("number_edition", "tenancy");
+                });
+
+            modelBuilder.Entity("CraftOS.Tenancy.NumberSeries", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("LetterheadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("letterhead_id");
+
+                    b.Property<long>("Next")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("next_number");
+
+                    b.Property<string>("Prefix")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("prefix");
+
+                    b.Property<string>("Profile")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("profile");
+
+                    b.HasKey("TenantId", "CompanyId", "Id")
+                        .HasName("pk_number_series");
+
+                    b.HasIndex("TenantId", "CompanyId", "LetterheadId");
+
+                    b.HasIndex("TenantId", "CompanyId", "Prefix")
+                        .IsUnique()
+                        .HasDatabaseName("uq_series_prefix");
+
+                    b.ToTable("number_series", "tenancy", t =>
+                        {
+                            t.HasCheckConstraint("ck_series_counter", "next_number BETWEEN 1 AND 1000000000");
+
+                            t.HasCheckConstraint("ck_series_prefix", "prefix ~ '^[A-Z][A-Z0-9-]{0,15}$'");
+                        });
                 });
 
             modelBuilder.Entity("CraftOS.Tenancy.Team", b =>
@@ -457,6 +698,16 @@ namespace CraftOS.Tenancy.Migrations
                         .HasConstraintName("fk_access_membership");
                 });
 
+            modelBuilder.Entity("CraftOS.Tenancy.CompanyDocument", b =>
+                {
+                    b.HasOne("CraftOS.Tenancy.NumberSeries", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "SeriesId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_document_series");
+                });
+
             modelBuilder.Entity("CraftOS.Tenancy.CompanyGroup", b =>
                 {
                     b.HasOne("CraftOS.Tenancy.Tenant", null)
@@ -465,6 +716,16 @@ namespace CraftOS.Tenancy.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_group_tenant");
+                });
+
+            modelBuilder.Entity("CraftOS.Tenancy.CompanyModule", b =>
+                {
+                    b.HasOne("CraftOS.Tenancy.Company", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_company_module_company");
                 });
 
             modelBuilder.Entity("CraftOS.Tenancy.CompanyProfile", b =>
@@ -493,6 +754,16 @@ namespace CraftOS.Tenancy.Migrations
                         .HasConstraintName("fk_department_branch");
                 });
 
+            modelBuilder.Entity("CraftOS.Tenancy.Letterhead", b =>
+                {
+                    b.HasOne("CraftOS.Tenancy.Company", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_letterhead_company");
+                });
+
             modelBuilder.Entity("CraftOS.Tenancy.Membership", b =>
                 {
                     b.HasOne("CraftOS.Tenancy.Tenant", null)
@@ -501,6 +772,33 @@ namespace CraftOS.Tenancy.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_membership_tenant");
+                });
+
+            modelBuilder.Entity("CraftOS.Tenancy.NumberEdition", b =>
+                {
+                    b.HasOne("CraftOS.Tenancy.Letterhead", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "LetterheadId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_edition_letterhead");
+
+                    b.HasOne("CraftOS.Tenancy.NumberSeries", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "SeriesId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_edition_series");
+                });
+
+            modelBuilder.Entity("CraftOS.Tenancy.NumberSeries", b =>
+                {
+                    b.HasOne("CraftOS.Tenancy.Letterhead", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "LetterheadId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_series_letterhead");
                 });
 
             modelBuilder.Entity("CraftOS.Tenancy.Team", b =>

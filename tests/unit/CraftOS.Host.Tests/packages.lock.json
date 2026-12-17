@@ -252,12 +252,18 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
+      "craftos.automation": {
+        "type": "Project"
+      },
       "craftos.host.persistence": {
         "type": "Project",
         "dependencies": {
           "Microsoft.EntityFrameworkCore": "[10.0.16, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
         }
+      },
+      "craftos.licensing": {
+        "type": "Project"
       },
       "craftos.tenancy": {
         "type": "Project",

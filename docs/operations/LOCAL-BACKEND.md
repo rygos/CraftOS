@@ -77,6 +77,12 @@ python3 tests/integration/host_smoke.py
 
 Für den Integrationstest `dotnet` aus dem gepinnten SDK und `psql` im `PATH` halten. Der Test erzeugt einen separaten Stack mit temporären Daten und prüft die tatsächliche Kommunikation über HTTP und PostgreSQL. [Abnahmeprotokoll](../testing/P00-07-ACCEPTANCE.md).
 
+## Modulzuordnung
+
+Für die [Unternehmenskonfiguration](../api/COMPANY-SETTINGS-V1.md) liest der Host beim Start `CRAFTOS_COMPANY_ENTITLEMENTS`. Das Format ist `Mandanten-UUID/Gesellschafts-UUID/Modulcode`. Mehrere Einträge werden mit einem Semikolon ohne Leerzeichen getrennt. Erlaubt sind M36 für eigene Nummernkreise und Rechenbelege und M28 für zusätzliche Belegkopien. Die Kopie erfordert beide Freischaltungen. Leere IDs, doppelte Zuordnungen, unbekannte Codes oder ungültige Einträge verhindern den Start. Änderungen auf allen Hosts einheitlich ausrollen. Erst danach die benötigten Module in der Gesellschaft aktivieren.
+
+Ohne gesetzte Zuordnung ist kein Modul lizenziert. Nur in Development mit konfiguriertem lokalem Testmanifest erhält jede Testgesellschaft ohne explizite Liste eine M36-Testzuordnung. Eine explizite Liste ersetzt diese Vorgabe. Die synthetischen XZ-Prüfprofile sind ausschließlich in diesem Entwicklungsmodus verfügbar. Diese Betreiberangaben sind ein technischer Eingang für die isolierte Entwicklungsumgebung. Die kommerzielle Bereitstellung und Vertragsprüfung bleiben P18 vorbehalten.
+
 ## Sources
 
 [1] https://learn.microsoft.com/en-us/ef/core/managing-schemas/migrations/applying

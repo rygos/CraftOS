@@ -8,7 +8,7 @@ from urllib.request import build_opener, ProxyHandler, Request
 from uuid import uuid4
 
 
-def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
+def client(base, directory):
     opener = build_opener(ProxyHandler({}))
 
     def call(account, path='', *, collection='tenants', access=None, method='GET', body=None, expected=200):
@@ -31,6 +31,12 @@ def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
             if response.headers.get('Cache-Control') != 'no-store':
                 raise RuntimeError('Tenant data must not be cached')
             return json.loads(response.read() or 'null')
+
+    return call
+
+
+def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
+    call = client(base, directory)
 
     def create(account):
         body = {'requestId': str(uuid4()), 'name': '  Musterbetrieb  '}

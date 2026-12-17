@@ -1,0 +1,53 @@
+import { expect, test } from '@playwright/test';
+import axeCore from 'axe-core';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+declare const axe: typeof axeCore;
+test('configures a company and retains a numbered document after migration', async ({ page }) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const directory = process.env.CRAFTOS_E2E_ACCOUNTS!;
+  await page.goto('/mandanten');
+  await page.getByLabel('Lokaler Zugang').fill(readFileSync(join(directory, 'a'), 'utf8').trim());
+  await button('Verbinden').click();
+  await page.getByLabel('Neuer Mandantenname').fill('Niederlassung Nord');
+  await button('Mandant anlegen').click();
+  await button('Unternehmensstruktur').click();
+  await button('Neue Gesellschaft').click();
+  await page.getByLabel('Firmenname').fill('Weser GmbH');
+  await page.getByLabel('Rechtsform').fill('GmbH');
+  await page.getByLabel('Sitz').fill('Bremen');
+  await button('Gesellschaft speichern').click();
+  await button('Unternehmenskonfiguration').click();
+  await expect(page.getByText('Keine Lizenz')).toBeVisible();
+  await button('Nummernkreise und Rechenbelege aktivieren').click();
+  await page.getByLabel('Neuer Briefkopf').fill('Weser GmbH\nBremen');
+  await button('Briefkopf hinzufügen').click();
+  await page.getByLabel('Präfix').fill('we');
+  await page.getByRole('spinbutton', { name: 'Nächste Nummer' }).fill('120');
+  await button('Nummernkreis speichern').click();
+  await page.getByLabel('Vorgang').fill('Arbeitsprobe');
+  await page.getByLabel('Belegdatum').fill('2026-03-20');
+  await page.getByLabel('Nettobetrag in Euro').fill('100,00');
+  await button('Rechenbeleg erstellen').click();
+  const result = page.getByRole('article', { name: 'Rechenbeleg WE-000120' });
+  await expect(result).toContainText('Weser GmbH');
+  await expect(result).toContainText('119,00');
+  await expect(result).toContainText('Fachprüfung offen');
+  await expect(page.getByRole('spinbutton', { name: 'Nächste Nummer' })).toHaveValue('121');
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.addScriptTag({ content: axeCore.source });
+  expect(await page.evaluate(async () => (await axe.run({
+    runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
+  })).violations.map(v => v.id))).toEqual([]);
+  await button('Nummernkreise und Rechenbelege deaktivieren').click();
+  await expect(result).toHaveCount(0);
+  await expect(button('Rechenbeleg erstellen')).toHaveCount(0);
+  await button('Nummernkreise und Rechenbelege aktivieren').click();
+  await page.getByLabel('Nummernkreis auswählen').selectOption({ index: 1 });
+  await button('Belege anzeigen').click();
+  await expect(result).toContainText('Arbeitsprobe');
+  await button('Zur Gesellschaft').click();
+  await expect(page.locator('#company-profile')).toHaveText('Weser GmbH');
+});

@@ -26,6 +26,10 @@ Die [Berichte zu `4abb335`](../testing/P00-18-ACCEPTANCE.md) unterscheiden das e
 
 Die Entwicklung muss vor dem jeweiligen Rollout die Zielplattformen und freizugebenden Images festlegen, gepflegte Versionen per Digest binden, Kompatibilität, Datenübernahme und Neustart prüfen sowie die [Scan- und Lizenznachweise](../operations/CI.md) einschließlich SBOM erneuern. Restbefunde beheben oder einzeln mit Begründung und zuständiger Freigabe dokumentieren. Ein grüner Entwicklungsbuild hebt die Produktionssperre nicht auf. Für P01 ist keine pauschale Risikoübernahme erforderlich.
 
+## Deutsche Fachabnahme ab P01-11
+
+REQ-M32-L1288 bleibt `WAITING_FOR_EXTERNAL_APPROVAL`. Der [Nachweis zu P01-11](../testing/P01-11-ACCEPTANCE.md) belegt Rechenbeispiele und die getrennte Kennzeichnung ungeprüfter Rechtsordnungen. Für eine vollständige Unterstützung fehlen die freigegebenen Referenzfälle, zuständigen externen Prüfungen und fachlichen Abnahmen in P19-07 bis P19-10 sowie die abschließende Release-Entscheidung P19-21. Keine weitere Rechtsordnung vor Deutschland freigeben. Die Entwicklung unabhängiger Funktionen kann fortgesetzt werden.
+
 ## Weitere externe Freigaben für spätere Pakete
 
 - P00-13/P00-15: Grafana-Deployment ohne betroffene Fremdplugins und ohne Zugangsdaten in Plugin-URLs prüfen; Lizenzauflagen vor Distribution klären. Die [CI](../operations/CI.md) erfasst tatsächliche Container-Layer; künftige Images und Zielarchitekturen sind separat nachzuweisen.
