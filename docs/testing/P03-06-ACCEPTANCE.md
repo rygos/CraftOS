@@ -24,12 +24,14 @@ Die getrennte Testinstallation enthielt einen vor der Aktualisierung übernommen
 
 Chromium prüfte unter anderem die Planung, den Baustellenfilter, die Eingabe, die Quellenauswahl, Fremdleistungen, Dokumente, die Abschlusssperre, Nummerneinstellungen und die Zustellung. Stichproben von 320 bis 1920 CSS-Pixeln umfassten helle und dunkle Ansichten. Die geprüften Bereiche liefen nicht horizontal über. Während des Farbwechsels zeigten zwei Auswahlfelder vorübergehend zu wenig Kontrast. Nach dem gleichzeitigen Wechsel von Text- und Hintergrundfarbe meldeten die gewählten axe-Regeln keine Verstöße. Bei teilweise verdeckten Texten war die automatische Prüfung stellenweise unvollständig. Der Test stellt die bisherige Profileinstellung wieder her. Keine vollständige Prüfung mit Screenreader oder physischen Mobilgeräten.
 
+Beim Einrichten eines Betriebs ohne aktiviertes M36 beendete der nicht erlaubte Abruf der Angebotsstatistik zunächst die Mandantenauswahl. Der [Verfügbarkeitshinweis](../api/DASHBOARD-V1.md) behebt dieses Problem. In der Testinstallation öffneten sich die Planung mit beiden Baustellen sowie die separate Prüfansicht für den offenen Beleg bei deaktivierter Angebotsfunktion. Auch die bisherigen Einstiege in den Betrieb mit aktiven Angeboten und ins Kundenportal funktionierten. Die [Browserprüfung](../../tests/e2e/organization.spec.ts) durchläuft die Übersicht, die manuelle Gesellschaftswahl und die Projektakten. Der Test für einen tatsächlichen Rechteentzug bleibt unverändert.
+
 ## Prüfstand
 
 - Release-Build und 246 .NET-Tests erfolgreich, elf EF-Modellvergleiche ohne ausstehende Änderungen. Architekturprüfung mit 31 Projekten, 81 Referenzbeziehungen und vier kompilierten Proben bestanden.
 - 24 Webtests sowie Typprüfung von Web und Browserabläufen, Produktionsbuild und acht Designprüfungen erfolgreich.
-- Der vollständige Hostlauf mit `--browser --providers --recovery --flutter` bestand 887 Prüfungen. Die Wiederherstellung verglich 112 Tabellen, 53 Mandanten und 27 Objekte. Im ersten Browserlauf blieb eine geänderte Profileinstellung zurück. Nach der Korrektur bestanden 1/37/1 Chromium-Fälle vor und nach der Migration sowie mit Testanbieter ohne Anpassung der Erwartungen für das Benutzerprofil.
-- 79 Projekttests, 39 Architekturtests, Baseline, Backlog, Workflow und Quellscan bestanden. Die Diagnostik meldete für 21 geänderte TypeScript-Dateien keine Fehler.
+- Der vollständige Hostlauf mit `--browser --providers --recovery --flutter` bestand nach der Ergänzung zur Modulverfügbarkeit 889 Prüfungen. Die Wiederherstellung verglich 112 Tabellen, 53 Mandanten und 27 Objekte. Im ersten Browserlauf blieb eine geänderte Profileinstellung zurück. Nach der Korrektur bestanden 1/37/1 Chromium-Fälle vor und nach der Migration sowie mit Testanbieter ohne Anpassung der Erwartungen für das Benutzerprofil.
+- 79 Projekttests, 39 Architekturtests, Baseline, Backlog, Workflow und Quellscan bestanden. Die Diagnostik meldete für die geänderten TypeScript-Dateien keine Fehler.
 
 ## Betrieb und Grenzen
 

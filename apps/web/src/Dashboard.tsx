@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import { ArrowUpRight, Building2, ChevronDown, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { Comparison } from './Comparison';
 import { CustomersByKind, Indicators, MyFollowUps, RecentQuotes } from './DashboardWidgets';
-import { formatDay, inSixDays, type QuoteOverview, type CustomerCount, type Upcoming } from './dashboard';
+import { formatDay, inSixDays, quoteActivationHint, quoteAvailability, type QuoteOverview, type CustomerCount, type Upcoming } from './dashboard';
 import type { QuoteRow } from './quotes';
 import { today } from './sales';
 import type { CompanyMatches } from './templates';
@@ -52,12 +52,14 @@ export function Dashboard(props: Props) {
   const companies = useResource<CompanyMatches>(props, version, access.quotes ? '/organization/search' : undefined, cursors.at(-1));
   const options = companies?.data;
   const company = options?.items.find(c => c.id === selected) ?? options?.items[0];
-  const quotes = useResource<QuoteOverview>(props, version, company ?
+  const availability = useResource<{ enabled: boolean }>(props, version, company ? quoteAvailability(company.id) : undefined);
+  const quotes = useResource<QuoteOverview>(props, version, company && availability?.data?.enabled ?
     '/sales/quotes/overview?through=' + through + '&companyId=' + company.id : undefined);
   const customers = useResource<CustomerCount[]>(props, version, access.customers ? '/crm/customers/summary' : undefined);
   const due = useResource<Upcoming>(props, version, access.pipeline ? '/crm/leads/upcoming?through=' + inSixDays(through) : undefined);
-  const failed = [companies, customers, due, quotes].some(r => r?.failed);
-  const loading = (access.quotes && !companies) || (company && !quotes) ||
+  const failed = [companies, customers, due, availability, quotes].some(r => r?.failed);
+  const loading = (access.quotes && !companies) || (company && !availability) ||
+    (availability?.data?.enabled && !quotes) ||
     (access.customers && !customers) || (access.pipeline && !due);
   const overview = quotes?.data;
   function show(row?: QuoteRow) {
@@ -88,7 +90,7 @@ export function Dashboard(props: Props) {
         </div>}
         <button type="button" className="icon-action" title="Übersicht aktualisieren" disabled={busy}
           aria-label="Übersicht aktualisieren" onClick={reload}><RefreshCw size={17} aria-hidden="true" /></button>
-        {company ? <button type="button" className="craft-action primary" disabled={busy} onClick={() => show()}>
+        {company && availability?.data?.enabled ? <button type="button" className="craft-action primary" disabled={busy} onClick={() => show()}>
           Angebote öffnen <ArrowUpRight size={18} aria-hidden="true" />
         </button> : access.customers ? <button type="button" className="craft-action primary" disabled={busy} onClick={() => open('customers')}>
           Kunden öffnen <ArrowUpRight size={18} aria-hidden="true" />
@@ -100,6 +102,11 @@ export function Dashboard(props: Props) {
       <button type="button" className="craft-link" disabled={busy} onClick={reload}>Erneut versuchen</button>
     </div>}
     {loading && <p className="dashboard-loading" aria-live="polite">Übersicht wird geladen …</p>}
+    {availability?.data?.enabled === false && <section className="craft-panel dashboard-start">
+      <div><h2>Angebote sind deaktiviert</h2><p>{quoteActivationHint}</p></div>
+      {tenant.canManage && <button type="button" className="craft-action" disabled={busy}
+        onClick={() => open('organization')}>Unternehmensstruktur öffnen</button>}
+    </section>}
     {options?.items.length === 0 && <section className="craft-panel dashboard-start">
       <div><h2>Gesellschaft für Angebote</h2>
         <p>{tenant.canManage ? 'Richten Sie Ihre erste Gesellschaft ein, um mit Angeboten zu arbeiten.'

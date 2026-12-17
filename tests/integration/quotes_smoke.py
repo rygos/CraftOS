@@ -213,6 +213,9 @@ def verify_quotes(base, accounts, sql, require):
     base_grants = ('crm.customers.read', 'crm.addresses.read', 'sales.quotes.read', 'documents.templates.read')
     permit(0, *base_grants)
     overview = quotes + '/overview?through=2026-03-07&companyId=' + north
+    availability = quotes + '/availability?companyId=' + north
+    call('b', availability, expected=404)
+    require(call('a', availability) == {'enabled': True}, 'The dashboard can check quote availability without data')
     call('b', overview, expected=404)
     call('a', quotes + '/overview?through=0001-01-01&companyId=' + north, expected=400)
     require(not call('a', overview.replace(north, south))['total'], 'The quote chart never mixes companies')
@@ -284,6 +287,8 @@ def verify_quotes(base, accounts, sql, require):
     require(sql("SELECT count(*) FROM sales.quote_revision", role='craftos_host_runtime').stdout.splitlines()[-1] == '0',
             'Tenant and company scope are mandatory for quotation history')
     change(companies + '/' + north + '/configuration/modules/M36', {'enabled': False}, 'PUT')
+    require(call('a', availability) == {'enabled': False}, 'Disabled offers expose only their availability flag')
+    call('a', overview, expected=403)
     call('a', detail, expected=403)
     pdf(quote, 'de', 403)
     series = root + '/projects/companies/' + north + '/order-series'

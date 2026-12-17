@@ -29,6 +29,7 @@ public sealed record QuoteRights(bool Compose, bool Print, bool Assemblies, bool
 public sealed record QuoteRow(Guid Id, long Revision, string Title, DateOnly Issued, DateOnly ValidUntil, string Currency,
     string State, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? AcceptedRevision);
 public sealed record QuotePage(QuoteRights Rights, QuoteRow[] Items, Guid? Next);
+public sealed record QuoteAvailability(bool Enabled);
 public sealed record QuoteDay(DateOnly Date, int Count);
 public sealed record QuoteOverview(int Total, int Active, int Expiring, QuoteDay[] Days, QuoteRow[] Recent);
 public sealed record QuoteAddress(Guid Id, string Kind, string Street, string PostalCode, string City, string Country);
@@ -56,6 +57,7 @@ public sealed record QuotePrint(Guid Id, long Revision, Guid VariantId, string V
 
 public interface IQuotes
 {
+    Task<QuoteAvailability> Availability(Guid tenantId, Guid companyId, CancellationToken ct);
     Task<QuoteOverview> Overview(Guid tenantId, Guid companyId, DateOnly through, CancellationToken ct);
     Task<QuotePage> List(Guid tenantId, Guid companyId, Guid? after, CancellationToken ct);
     Task<QuoteView> Create(Guid tenantId, NewQuote input, CancellationToken ct);

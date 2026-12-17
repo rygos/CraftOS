@@ -2,6 +2,8 @@
 
 Unter **Betrieb → Projekte & Aufträge** finden Sie die Akten Ihrer Gesellschaften. Suchen Sie nach Nummer oder Titel. Auf dem Handy öffnen Sie zuerst das Menü. In einer Akte wechselt **Projektbereich** zwischen Planung, Soll und Ist, Fremdleistungen, Dokumenten und Abschluss. Am großen Bildschirm stehen die Bereiche nebeneinander. Was zur Auswahl steht, hängt von Ihren Rechten ab.
 
+Sie können auch dann mit Projekten und direkten Aufträgen arbeiten, wenn die Übersicht **Angebote sind deaktiviert** anzeigt. Für Angebote und eigene Nummernkreise kann die Mandantenleitung M36 in der Unternehmensstruktur aktivieren, sofern das Modul für die Gesellschaft freigeschaltet ist.
+
 ## Aufträge bestätigen
 
 1. Wählen Sie **Aufträge**. Übernehmen Sie ein [angenommenes Angebot](ANGEBOTE.md#aus-einer-annahme-einen-auftrag-anlegen) oder wählen Sie **Neuer Auftrag**. Bei direkter Anlage wählen Sie den Kunden und die Gesellschaft und geben den Titel ein. Die Nummer wird beim Speichern vergeben.
