@@ -37,6 +37,7 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P01-06](P01-06-ACCEPTANCE.md) | Rollen, persönliche Ausnahmen, Entzug, konkurrierende Änderungen und IP-Regeln | Mandantenname und Gruppen. Lokaler Host mit direkter Verbindung. |
 | [P01-07](P01-07-ACCEPTANCE.md) | Feldrechte für Rechtsform und Sitz, Einzelfeldänderung, Suche und JSON-Export nach Rechtewechsel | Gesellschaften im Tenancy-Modul. Weitere Fachmodule separat prüfen. |
 | [P01-08](P01-08-ACCEPTANCE.md) | TOTP, Wiederherstellung, Passkey-Registrierung und Anmeldung mit Benutzerverifikation | Virtueller CTAP2-Authentifikator. Physische Geräte und produktive Schlüsselablage offen. |
+| [P01-09](P01-09-ACCEPTANCE.md) | Anmeldung mit OIDC, SAML, LDAP und AD-Attributen. Zusätzlich LDAPS gegen Samba AD. | Lokale Testanbieter. Abnahme der produktiven Verzeichnisse und Anbieter offen. |
 
 ## Fortschreibung
 

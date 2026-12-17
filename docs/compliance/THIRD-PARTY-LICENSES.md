@@ -38,6 +38,12 @@ Die .NET-Lockfiles des Hosts, Migrators und von Identity enthalten [Fido2](https
 
 NSec.Cryptography 25.4.0 (MIT, Klaus Hartke) enthält eine NOTICE für libsodium. Das native Paket libsodium 1.0.20.1 (ISC, Frank Denis) führt eine LICENSE-Datei mit. Bei Auslieferung Lizenztexte, Urhebervermerke und NOTICE aus dem tatsächlich gebauten Paket für jede Zielplattform berücksichtigen. Keine neue npm- oder Flutter-Abhängigkeit.
 
+## Externe Anmeldung P01-09
+
+Direkte .NET-Abhängigkeiten laut NuGet-Metadaten und den Lockfiles der betroffenen Projekte sind [ITfoxtec.Identity.Saml2 4.21.0](https://www.nuget.org/packages/ITfoxtec.Identity.Saml2/4.21.0) (BSD-3-Clause), [Microsoft.IdentityModel.JsonWebTokens 8.25.0](https://www.nuget.org/packages/Microsoft.IdentityModel.JsonWebTokens/8.25.0) und [Novell.Directory.Ldap.NETStandard 4.1.0](https://www.nuget.org/packages/Novell.Directory.Ldap.NETStandard/4.1.0) (jeweils MIT). Microsoft.Bcl.Cryptography und im Migrator System.Security.Cryptography.Xml sind auf 10.0.16 festgelegt. Die geänderten transitiven Microsoft- und System-Pakete weisen MIT aus. Für Distributionen die BSD- und MIT-Texte mit Urheberhinweisen und alle enthaltenen Drittanbieterhinweise übernehmen.
+
+OpenLDAP, Python mit cryptography und lxml sowie Samba für die ergänzende lokale Domänenprobe sind Testwerkzeuge. Sie werden nicht in den Anwendungsprojekten eingebettet. Die Freigabe und etwaige Kosten konkreter Identitätsdienste liegen beim Betreiber. Die Testanbieter sind lokal und benötigen keine Fremdkonten.
+
 ## Prüftore vor Verteilung
 
 1. [P00-10](../operations/CI.md) erzeugt eine SBOM aus dem tatsächlichen Backend-OCI-Image und seinen OS-Layern, eigene SBOMs für die Entwicklungsimages sowie Eingabe-SBOMs für die Clients. Der vollständige Abgleich der Web-/Flutter-Auslieferungsdateien, nativen Zielpakete, Codegeneratoren, transitiven Hinweise und fremden Assets bleibt Prüftor vor Verteilung. Lockfiles der [Proben](../../tools/probes/p00-03/README.md) sind keine Produkt-SBOM.

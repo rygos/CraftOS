@@ -23,6 +23,8 @@ Der feste Umfang `tenant:read` erlaubt genau `GET /tenants/{id}` für den gewäh
 
 Erfolge liefern 200, Löschaufrufe 204 ohne Antwortkörper. Eingabefehler ergeben 400, fehlende oder ungültige Anmeldung 401, unzulässiger Umfang 403, unbekanntes oder nicht sichtbares Ziel 404 und widersprüchlicher Stand 409. Bei ausgeschöpftem Anmeldelimit gilt 429, bei Datenbankausfall 503. Nach verlorener Antwort den gespeicherten Stand erneut prüfen. Ein einmal ausgegebenes Geheimnis ist nicht nachlesbar.
 
+Für [externe Anmeldeverfahren](EXTERNAL-V1.md) gelten zusätzliche Prüfungen bei demselben lokalen Sitzungsmodell.
+
 ## Anmeldesicherheit
 
 [P01-08](../project/BACKLOG.md#p01-08) · [HTTP-Adapter](../../src/Api/FactorEndpoints.cs) · [Vertrag](../../src/Modules/Identity/Contracts/Factors.cs). Die Verwaltung setzt eine persönliche Sitzung voraus. Für die Passkey-Aufrufe mit WebAuthn-Nachweisen und für die Ausgabe der Optionen muss der Browser den [konfigurierten Ursprung](../operations/LOCAL-BACKEND.md#anmeldesicherheit) senden.

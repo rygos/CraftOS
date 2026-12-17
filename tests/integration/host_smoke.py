@@ -115,7 +115,7 @@ def verify_flutter(env):
             CRAFTOS_LIVE_API='1', CRAFTOS_LIVE_API_PORT=env['CRAFTOS_HTTP_TEST_PORT']))
 
 
-def verify(checkout, artifacts, env, *, browser, flutter):
+def verify(checkout, artifacts, env, *, browser, flutter, providers):
     state = checkout / '.craftos-dev'
     db_port, web_port = env['CRAFTOS_POSTGRES_PORT'], env['CRAFTOS_HTTP_TEST_PORT']
     host = artifacts / 'Web' / 'CraftOS.Host.dll'
@@ -146,6 +146,7 @@ def verify(checkout, artifacts, env, *, browser, flutter):
     base = f'http://127.0.0.1:{web_port}'
     web_env = env.copy()
     del web_env['CRAFTOS_DB_MIGRATION_FILE']
+    web_env.pop('CRAFTOS_EXTERNAL_PROVIDERS_FILE', None)
     web_env['ASPNETCORE_ENVIRONMENT'] = 'Development'
     from tenancy_smoke import verify_tenancy
     accounts = state / 'accounts'
@@ -313,11 +314,16 @@ def verify(checkout, artifacts, env, *, browser, flutter):
                             holder.stdin.close()
 
                 login_values = verify_tenancy(base, accounts, sql, require, hold_tenant_writes)
+                require(get(base + '/api/v1/auth/providers') == (200, b'[]'),
+                        'External identities are unavailable without an explicit provider configuration')
                 if browser:
                     with tempfile.TemporaryDirectory(prefix='craftos-e2e-accounts-') as browser_dir:
                         for user in ('a', 'b'):
                             shutil.copy(accounts / user, browser_dir)
                         verify_browser('after', env, browser_dir)
+                if providers:
+                    from providers_smoke import verify_providers
+                    verify_providers(host, web_env, sql, require, browser, free_ports, browser_process, verify_browser)
                 if flutter:
                     verify_flutter(env)
                 role = 'craftos_host_runtime'
@@ -416,6 +422,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--configuration', default='Release', choices=('Debug', 'Release'))
     parser.add_argument('--browser', action='store_true', help='Exercise the built React app in Chromium')
+    parser.add_argument('--providers', action='store_true', help='Exercise local OpenID Connect, SAML and LDAPS providers')
     parser.add_argument('--flutter', action='store_true', help='Run the Flutter client against the migrated host')
     args = parser.parse_args()
     # Both programs live under different project folders, not a shared output directory.
@@ -480,7 +487,7 @@ def main():
             run([*db_admin, 'ALTER ROLE postgres IN DATABASE craftos RESET log_min_duration_statement'])
             require(all(path.read_bytes() == value and path.stat().st_mode & 0o777 == 0o600 for path, value in snapshots.items()),
                     'Local bootstrap preserves separate private connection files')
-            verify(checkout, artifacts, env, browser=args.browser, flutter=args.flutter)
+            verify(checkout, artifacts, env, browser=args.browser, flutter=args.flutter, providers=args.providers)
         finally:
             test_error = sys.exc_info()[1]
             try:

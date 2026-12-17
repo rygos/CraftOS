@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { OrganizationPanel, type Organization, type OrganizationRequest } from './OrganizationPanel';
 import { UserPanel, type Profile } from './UserPanel';
-import { SignInPanel, type Mode, type Session } from './SignInPanel';
+import { type Mode, type Session } from './SignInPanel';
 import { FactorPanel } from './FactorPanel';
+import { ExternalPanel } from './ExternalPanel';
 import { PasskeyError, provePasskey } from './passkeys';
 import { ApiTokens, DevicePanel } from './AccessPanels';
 import { NetworkRules, Permissions } from './PermissionPanels';
@@ -99,7 +100,7 @@ export function TenantPage() {
 
   async function send<T>(path: string, method = 'GET', body?: object): Promise<T> {
     const response = await fetch(`/api/v1${path}`, {
-      method, redirect: 'error', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(12000),
+      method, redirect: 'error', credentials: path.startsWith('/auth/sso/') ? 'same-origin' : 'omit', cache: 'no-store', signal: AbortSignal.timeout(12000),
       headers: { ...(access.current ? { Authorization: `Bearer ${access.current}` } : {}), 'Content-Type': 'application/json' },
       body: body && JSON.stringify(body)
     });
@@ -147,6 +148,12 @@ export function TenantPage() {
     }, 'Zugehörigkeiten aktualisiert.');
   }
 
+  async function enter(current: Session) {
+    setLogin(current);
+    setProfile(await users<Profile>('/me'));
+    setAccount(await api<Account>());
+  }
+
   function signIn(mode: Mode, values: FormData) {
     void perform(async () => {
       const data = Object.fromEntries(values);
@@ -154,11 +161,9 @@ export function TenantPage() {
         await send('/auth/recover', 'POST', data);
         return;
       }
-      setLogin(mode === 'passkey'
+      await enter(mode === 'passkey'
         ? await send<Session>('/auth/passkeys/finish', 'POST', { ...data, ...await provePasskey(send) })
         : await send<Session>('/auth/' + mode, 'POST', data));
-      setProfile(await users<Profile>('/me'));
-      setAccount(await api<Account>());
     }, mode === 'recover' ? 'Faktoren zurückgesetzt. Bitte erneut anmelden.' : 'Angemeldet.',
       'Prüfen Sie Gerätename und Eingaben. Verwenden Sie für ein neues Passwort 15 bis 256 Zeichen.');
   }
@@ -236,7 +241,7 @@ export function TenantPage() {
     <main className="craft-wrap craft-main tenancy" id="inhalt" tabIndex={-1}>
       <header className="craft-intro"><h1>Mandantenverwaltung</h1><p>Lokale Entwicklung · Nur synthetische Daten verwenden.</p></header>
       {!account ? <>
-        <SignInPanel busy={busy} submit={signIn} />
+        <ExternalPanel api={send} run={perform} busy={busy} enter={enter} signIn={signIn} />
         <Panel titleId="connect" title="Testkonto verbinden">
           <p>Verwenden Sie den einstündigen Zugang aus der lokalen Testumgebung. Er wird nicht im Browser gespeichert.</p>
           <form onSubmit={connect} autoComplete="off">
