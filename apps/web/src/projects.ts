@@ -1,3 +1,4 @@
+import type { Schedule } from './schedule';
 import type { CatalogControls } from './catalog';
 import type { Company } from './sales';
 
@@ -45,9 +46,9 @@ export type ProjectFile = {
   project: { id: string; customerId: string; companyId: string; name: string; number: string };
   revision: number; leader: Person | null; orders: SubOrder[]; sites: Site[]; packages: WorkPackage[];
   values: Value[]; services: Service[]; analysis: Results; closed: boolean; closure: Closure | null;
-  siteId: string | null; partial: boolean;
+  siteId: string | null; partial: boolean; schedule: Schedule;
   rights: { edit: boolean; orders: boolean; properties: boolean; time: boolean; costs: boolean;
-    values: boolean; approve: boolean; services: boolean; close: boolean };
+    values: boolean; approve: boolean; services: boolean; close: boolean; deadlines: boolean; reviewDeadlines: boolean };
 };
 export type ProjectControls = CatalogControls & { actor: string; documents: boolean; calculations: boolean };
 export type FileControls = ProjectControls & {
@@ -78,6 +79,8 @@ export function missing(record: ProjectFile) {
     hints.push('Jedem Teilauftrag ein Arbeitspaket zuordnen');
   }
   if (record.packages.some(p => !p.done)) hints.push('Alle Arbeitspakete als erledigt markieren');
+  if (record.schedule.items.some(row => !row.task.done)) hints.push('Offene Vorgänge im Terminplan abschließen');
+  if (record.schedule.deadlines.some(d => d.status === 'pending')) hints.push('Offene Friständerungen prüfen');
   if (record.services.some(s => s.status === 'requested' || s.status === 'awarded')) {
     hints.push('Offene Fremdleistungen abschließen oder stornieren');
   }

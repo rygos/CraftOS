@@ -10,6 +10,8 @@ Die Historie beginnt mit dem neuesten Ereignis. Sie zeigt Änderungen des Kunden
 
 Für **Auftrag erfassen** wählen Sie eine Gesellschaft und geben einen Titel ein. Für die automatische Nummer lassen Sie das Feld Auftragsnummer leer. Eine manuelle Nummer ist nur vor der ersten eigenen Konfiguration möglich. Öffnen Sie am Original die [Auftragsbestätigung](PROJEKTE.md#aufträge-bestätigen). Das Auftragsregister bildet den Eingang ab. Für ein bereits angenommenes Angebot nutzen Sie stattdessen die [Übernahme ins Auftragsregister](ANGEBOTE.md#aus-einer-annahme-einen-auftrag-anlegen). Beim zugehörigen Auftrag können Sie dann die Auftragsgrundlage öffnen. **Nachricht dokumentieren** legt ein Original im Kommunikationsmodul an, ohne einen Versand auszulösen. Wählen Sie den Geltungsbereich ausdrücklich aus. Für mandantenweite Nachrichten werden zusätzliche Rechte benötigt. Bei einer Gesellschaft müssen Sie zu dieser zugelassen sein. Nutzen Sie **Nur ich** für persönliche Nachrichten und **Berechtigtes Team** für gemeinsame Einträge. Die Sichtbarkeit kann nach dem Speichern nicht erweitert werden.
 
+Über **Aufgabe aus Nachricht** können Sie einen eigenen Titel, die Zuständigkeit und eine Fälligkeit erfassen. Unter **Interne Aufgaben** sehen Sie eigene und zugewiesene Aufgaben, bei Bedarf auch die erledigten. [Anleitung und Leserechte](TERMINPLAN.md#aus-einer-nachricht-eine-aufgabe-machen).
+
 Unter **Notizen** hält der Vertrieb Gesprächsnotizen getrennt von Nachrichten fest. Sie beginnen privat. Eine Teamnotiz ist für berechtigte Personen desselben Mandanten lesbar. Keine vertraulichen Preis- oder Zugangsdaten in Freitext übernehmen. Nach Archivierung bleibt die Historie lesbar. Neue Einträge und neue Portalfreigaben werden abgelehnt.
 
 ## Konditionen

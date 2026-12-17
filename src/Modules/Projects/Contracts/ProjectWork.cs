@@ -5,7 +5,8 @@ namespace CraftOS.Projects.Contracts.V1;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ProjectChange([property: JsonRequired] long Revision, Guid? LeaderId, SubOrderPlan? Order,
     SitePlan? Site, SchedulePlan? Package, CalculationPlan? Calculation, ProjectEntry? Entry, Guid? Approve,
-    ServicePlan? Service, ServiceChange? Progress, Completion? Close);
+    ServicePlan? Service, ServiceChange? Progress, Completion? Close,
+    PhaseInput? Phase, TaskInput? Task, DelayInput? Delay, DeadlineInput? Deadline, DeadlineDecision? ReviewDeadline);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SubOrderPlan(Guid OrderId, Guid ResponsibleId);
@@ -50,10 +51,11 @@ public sealed record ProjectResult(ProjectMeasure[] Totals, PackageResult[] Pack
 public sealed record ProjectClosure(long Revision, long DataRevision, Guid ActorId, DateTime OccurredAt,
     string Note, ProjectResult Report);
 public sealed record ProjectFileAccess(bool Edit, bool Orders, bool Properties, bool Time, bool Costs, bool Values,
-    bool Approve, bool Services, bool Close);
+    bool Approve, bool Services, bool Close, bool Deadlines, bool ReviewDeadlines);
 public sealed record ProjectFile(ProjectRecord Project, long Revision, ProjectPerson? Leader, ProjectOrder[] Orders,
     ProjectSite[] Sites, ProjectPackage[] Packages, ProjectValue[] Values, ProjectService[] Services,
-    ProjectResult Analysis, bool Closed, ProjectClosure? Closure, ProjectFileAccess Rights, Guid? SiteId, bool Partial);
+    ProjectResult Analysis, bool Closed, ProjectClosure? Closure, ProjectFileAccess Rights, Guid? SiteId, bool Partial,
+    ProjectSchedule Schedule);
 public sealed record AssignableOrders(OrderEntry[] Items, Guid? Next);
 
 public sealed record RegisterItem(Guid Id, Guid CompanyId, Guid CustomerId, string Number, string Name,

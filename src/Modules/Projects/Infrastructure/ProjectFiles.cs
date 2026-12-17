@@ -43,7 +43,8 @@ public sealed partial class OrderRegister : IProjectWork
         return new(writable && a.EditProjects, a.ReadOrders, scope.Rights.Properties.Read,
             a.ReadProjectTime, a.ReadProjectCosts, writable && a.MaintainProjectValues,
             writable && a.AuthorizeProjectValues, writable && a.ManageContractors && a.ReadProjectCosts,
-            writable && a.CloseProjects && a.ReadProjectTime && a.ReadProjectCosts);
+            writable && a.CloseProjects && a.ReadProjectTime && a.ReadProjectCosts,
+            writable && a.ManageDeadlines, writable && a.ReviewDeadlines);
     }
 
     private static ProjectFile DisplayFile(CustomerScope scope, ProjectRecord project, WorkState state, Guid? siteId)
@@ -66,7 +67,8 @@ public sealed partial class OrderRegister : IProjectWork
                 rights.Edit ? s.Readers.Select(r => r.Person.UserId).ToArray() : null)).ToArray(),
             rights.Orders ? packages : packages.Select(p => p with { OrderId = null }).ToArray(),
             values, rights.Costs ? state.Services.Values.Where(s => keys.Contains(s.PackageId)).ToArray() : [],
-            analysis, state.Closure != null, report, rights, siteId, partial);
+            analysis, state.Closure != null, report, rights, siteId, partial,
+            ScheduleView(state, keys, partial || siteId != null));
     }
 
     private static bool CanSee(ProjectFileAccess rights, string? metric) => metric switch
@@ -107,7 +109,9 @@ public sealed partial class OrderRegister : IProjectWork
     {
         var choices = new (string Kind, object? Input)[] { ("leader", input.LeaderId), ("order", input.Order),
             ("site", input.Site), ("package", input.Package), ("calculation", input.Calculation), ("value", input.Entry),
-            ("approval", input.Approve), ("service", input.Service), ("progress", input.Progress), ("close", input.Close) };
+            ("approval", input.Approve), ("service", input.Service), ("progress", input.Progress), ("close", input.Close),
+            ("phase", input.Phase), ("task", input.Task), ("delay", input.Delay), ("deadline", input.Deadline),
+            ("deadline_review", input.ReviewDeadline) };
         var selected = choices.Where(i => i.Input != null).ToArray();
         if (input.Revision < 0 || selected.Length != 1) throw BadPlan();
         return selected[0].Kind;
@@ -117,7 +121,9 @@ public sealed partial class OrderRegister : IProjectWork
     {
         var allowed = kind switch
         {
-            "leader" => rights.Edit,
+            "leader" or "phase" or "task" or "delay" => rights.Edit,
+            "deadline" => rights.Deadlines,
+            "deadline_review" => rights.ReviewDeadlines,
             "order" => rights.Edit && rights.Orders,
             "site" => rights.Edit && rights.Properties,
             "package" => rights.Edit && rights.Properties && rights.Orders,
@@ -138,7 +144,7 @@ public sealed partial class OrderRegister : IProjectWork
     private async Task<PlanReferences> ResolvePlan(Guid tenant, ProjectRecord project, string kind,
         ProjectChange input, CancellationToken ct)
     {
-        var staff = kind is "leader" or "order" or "package" || input.Site?.Readers is { Length: > 0 }
+        var staff = kind is "leader" or "order" or "package" or "task" || input.Site?.Readers is { Length: > 0 }
             ? await sources.Team(tenant, project.CompanyId, ct) : [];
         var order = input.Order == null ? null : await Read(tenant, project.CustomerId, input.Order.OrderId, ct);
         if (order != null && order.CompanyId != project.CompanyId) throw Unknown();

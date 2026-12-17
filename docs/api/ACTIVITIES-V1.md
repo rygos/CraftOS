@@ -28,3 +28,16 @@ Der [Host](../../src/Host/Web/ActivityFeedReader.cs) führt schmale Lesemodelle 
 - GET `T/portal/customers/{customerId}/ratings` verlangt Feedback- und Auftragsleserecht. Nur autorisierte Gesellschaften fließen in Zeilen, Anzahl und Punktesumme ein. Der Antwort fehlt die Konto-ID. Historische Rückmeldungen bleiben nach dem Entzug des Portalzugangs erhalten. Eine erneute Freigabe hat eine eigene ID.
 
 Fehlercodes sind 400 für ungültige Daten oder Übergänge, 401 für ungültige Anmeldung, 403 bei fehlendem Recht oder deaktiviertem Adapter, 404 bei nicht zugänglicher Zuordnung, 409 für Paralleländerungen und konkurrierende Schlüssel, 503 beim simulierten Anbieterausfall. Die Testabfrage veranlasst keine Entscheidung und keinen erneuten Versuch.
+
+## Interne Aufgaben zu Nachrichten
+
+Unter `/api/v1/tenants/{tenantId}/communication/customers/{customerId}` gelten die Kunden- und Gesellschaftsrechte sowie `communication.tasks.read`. Zum Zuweisen oder Erledigen ist zusätzlich `communication.tasks.edit` erforderlich. Für die Zuweisung und die Auswahl der Personen muss die Nachricht im aktuellen Kontext lesbar sein. Für die Aufgabenliste und den Abschluss kann der Nachrichtenlesezugriff fehlen.
+
+| Methode und Pfad | Verhalten |
+| --- | --- |
+| `GET /messages/{id}/assignees` | Aktive Konten der Gesellschaft bzw. des Mandanten mit `userId` und `name`. Für private Nachrichten nur das eigene Konto. |
+| `POST /messages/{id}/tasks` | Bis 2.048 Byte. `requestId` als neue UUID, `responsibleId`, eigenständiger `title` mit 1–160 Zeichen und `due` als Kalendertag YYYY-MM-DD. Gleiche Wiederholung liefert die bekannte Aufgabe, abweichende Wiederverwendung ist ein Konflikt. |
+| `GET /tasks` | Offene Aufgaben, mit `completed=true` erledigte. Für Ersteller und zuständige Person in ihrer jeweiligen Mitgliedschaft. Bis 25 Zeilen aufsteigend nach Fälligkeit und ID. `next` als exklusives `after` verwenden. Wenn der Bezug nicht mehr sichtbar ist, die Liste neu laden. |
+| `POST /tasks/{id}/completion` | Nur die zuständige Person kann abschließen. Eine erneute erfolgreiche Abfrage liefert denselben Abschlusszeitpunkt. |
+
+[`InternalTask`](../../src/Modules/Communication/Contracts/InternalTasks.cs) enthält eigene ID, Titel, Fälligkeit, Zuständigkeit, Anlage- und gegebenenfalls Abschlusszeit, `canFinish` und optional `messageId`. Der Titel wird unabhängig vom Nachrichtenrecht angezeigt. Inhalt und Betreff werden nicht übernommen. Die Verknüpfung wird bei jedem Abruf erneut geprüft. Bei fehlendem Zugriff bleibt `messageId` null. Fehler folgen den Kundenregeln mit 400, 403, 404 und 409. [Anleitung](../user/TERMINPLAN.md#aus-einer-nachricht-eine-aufgabe-machen).

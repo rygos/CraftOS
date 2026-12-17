@@ -139,6 +139,7 @@
 }
 .profile-link:hover .avatar, .profile-link[aria-current] .avatar { border-color: var(--craft-brand); }
 .workspace-main {
+  position: relative;
   width: 100%;
   min-height: 0;
   overflow-y: auto;

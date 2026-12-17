@@ -276,7 +276,7 @@ namespace CraftOS.Projects.Migrations
 
                     b.ToTable("project_revision", "projects", t =>
                         {
-                            t.HasCheckConstraint("ck_project_operation", "kind IN ('leader','order','site','package','calculation','value','approval','service','progress','close')");
+                            t.HasCheckConstraint("ck_project_operation", "kind IN ('leader','order','site','package','calculation','value','approval','service','progress','close','phase','task','delay','deadline','deadline_review')");
 
                             t.HasCheckConstraint("ck_project_revision", "revision > 0 AND length(content) > 2");
                         });
