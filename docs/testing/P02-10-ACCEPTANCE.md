@@ -19,6 +19,12 @@ Vor dem Upgrade lieferte die Vorlagenroute HTTP 404. Nach Bootstrap, Publication
 
 Im Browser ein Feld freigegeben, einen ungültigen Platzhalter abgewiesen, den Text berichtigt und die Vorlage veröffentlicht. Der Download hieß `Brief-20261217.pdf` und begann mit der PDF-Kennung. Automatisierte A/AA-Prüfung bei 320 CSS-Pixeln bestanden. Manuelle Sichtprüfung der Vorlagenpflege und des ausgefüllten Briefs. Kein horizontaler Überlauf bei 320, 390, 1440 und 1920 CSS-Pixeln in heller und dunkler Darstellung. Keine Konsolenfehler.
 
+## Gehosteter Erstlauf
+
+Im [ersten PR-Lauf](https://github.com/rygos/CraftOS/actions/runs/50001511020) erreichte die serielle Reihe nach 26 bestandenen Fällen die frühere Gesamtdauer von 60 Sekunden. Der letzte Kontoverwaltungstest kam nicht mehr zum Zug. Das Zeitbudget der gesamten Reihe beträgt jetzt vier Minuten. Die Grenzen je Test und die Anzahl der Testfälle bleiben unverändert. Die CI muss den Folgecommit vollständig prüfen.
+
+Ein isolierter Aufruf gegen eine leere Testumgebung hatte zu wenige Ereignisse für die zweite Auditseite. Im anschließenden Hostlauf ohne Wiederherstellung trafen die HTTP- und Browserfälle dasselbe Anmeldelimit. Die Browserreihe nutzt nun einen eigenen Prozess mit denselben produktseitigen Limits und der über HTTP vorbereiteten Datenbank.
+
 ## Grenzen und Rückfall
 
 Das geprüfte Ausgabeprofil umfasst A4-Geschäftsbriefe mit Wortmarke, vier Akzentfarben und lateinischer Schrift auf einem Linux-Host mit DejaVu Sans. Kein automatischer Versand und keine Archivierung der Ausgabe. PDF/A, PDF/UA, digitale Signatur, fachliche Rechnungsprüfung, manuelle Screenreader-Prüfung und Betrieb im Produktionsimage sind nicht nachgewiesen.

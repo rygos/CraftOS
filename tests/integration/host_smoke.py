@@ -103,9 +103,31 @@ def verify_browser(phase, env, accounts=None):
         with browser_process(command, interrupt=signal.SIGINT, cwd=ROOT / 'tests/e2e', env=client_env(
                 CRAFTOS_E2E_PHASE=phase, CRAFTOS_E2E_WEB_PORT=web_port,
                 CRAFTOS_E2E_ACCOUNTS=str(accounts) if accounts else '')) as browser:
-            status = browser.wait(timeout=90)
+            status = browser.wait(timeout=270 if phase == 'after' else 90)
             if status:
                 raise subprocess.CalledProcessError(status, command)
+
+
+def verify_migrated_browser(host, checkout, env, accounts, log):
+    # The HTTP suite and browser suite have independent sign-in limits, but share the migrated data.
+    port = str(free_ports(1)[0])
+    origin = 'http://127.0.0.1:' + port
+    browser_env = env | {'CRAFTOS_HTTP_TEST_PORT': port}
+    with browser_process(['dotnet', str(host), '--urls', origin], cwd=checkout, env=browser_env,
+                         stdout=log, stderr=subprocess.STDOUT, interrupt=signal.SIGTERM) as server:
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            if server.poll() is not None:
+                raise RuntimeError('Browser host stopped unexpectedly')
+            try:
+                ready = get(origin + '/health/ready') == (200, b'Healthy')
+            except OSError:
+                ready = False
+            if ready:
+                verify_browser('after', browser_env, accounts)
+                return
+            time.sleep(.2)
+        raise RuntimeError('Browser host did not become ready')
 
 
 def verify_flutter(env):
@@ -407,7 +429,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                     with tempfile.TemporaryDirectory(prefix='craftos-e2e-accounts-') as browser_dir:
                         for user in ('a', 'b'):
                             shutil.copy(accounts / user, browser_dir)
-                        verify_browser('after', env, browser_dir)
+                        verify_migrated_browser(host, checkout, web_env, browser_dir, log)
                 if providers:
                     from providers_smoke import verify_providers
                     verify_providers(host, web_env, sql, require, browser, free_ports, browser_process, verify_browser)
