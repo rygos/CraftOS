@@ -58,3 +58,7 @@ Die Referenzfälle orientieren sich an [§ 14 UStG](https://www.gesetze-im-inter
 Steuerliche Einordnung, Zustellpflicht, Ausnahmen und zuständiges Empfängerportal bleiben extern zu prüfen. Die Proben belegen keine allgemeine rechtliche oder steuerliche Konformität, keine Anerkennung durch eine Behörde und keine Produktionsfreigabe. Die [E-Rechnungsschnittstelle](ELECTRONIC-INVOICES-V1.md) ergänzt XRechnung, eine zusätzliche ZUGFeRD-Ausfertigung, den Eingang und den geprüften Bestellbezug. [Storno und Korrektur](CORRECTIONS-V1.md) ergänzen die Einzelrechnung um referenzierte Gegenbelege und Neuabrechnungen. Der Zahlungsausgleich erfolgt getrennt.
 
 [Zahlungskonto V1](PAYMENTS-V1.md) ergänzt optionale Konditionen, Restbeträge, bestätigte Zahlungseingänge und Mahnstufen für Einzelrechnungen. Bei einem offenen Zahlungsauftrag oder einem bereits verbuchten Eingang ist die Stornovorbereitung gesperrt. Die Belegsumme bleibt von der Zahlung getrennt.
+
+## Kalkulierte Pauschalen
+
+Die aus dem Angebot übernommene interne Einheit `PAU` wird wie andere Pauschalen als `LS` ausgegeben. Der [durchgängige Abgleich](../testing/P03-ACCEPTANCE.md) vergleicht dieselben Positionen im angenommenen Angebot, Auftrag, Vertrag und strukturierten Rechnungsoriginal.

@@ -55,7 +55,8 @@ public sealed record ProjectFileAccess(bool Edit, bool Orders, bool Properties, 
 public sealed record ProjectFile(ProjectRecord Project, long Revision, ProjectPerson? Leader, ProjectOrder[] Orders,
     ProjectSite[] Sites, ProjectPackage[] Packages, ProjectValue[] Values, ProjectService[] Services,
     ProjectResult Analysis, bool Closed, ProjectClosure? Closure, ProjectFileAccess Rights, Guid? SiteId, bool Partial,
-    ProjectSchedule Schedule);
+    ProjectSchedule Schedule, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    InspectionLog? Inspections = null);
 public sealed record AssignableOrders(OrderEntry[] Items, Guid? Next);
 
 public sealed record RegisterItem(Guid Id, Guid CompanyId, Guid CustomerId, string Number, string Name,

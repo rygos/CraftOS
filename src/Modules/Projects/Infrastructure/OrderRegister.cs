@@ -9,7 +9,8 @@ namespace CraftOS.Projects;
 
 public sealed partial class OrderRegister(ProjectsDbContext db, ICustomerLink customers, IAcceptedOffers offers,
     ICustomerAccess access, ICustomers clients, IProjectSources sources, IConfirmationPrinter printer,
-    IPropertyReferenceReader properties, ICalculations calculations, TimeProvider clock, IContractGrants contractGrants)
+    IPropertyReferenceReader properties, ICalculations calculations, TimeProvider clock, IContractGrants contractGrants,
+    IInspectionSeal inspectionSeal)
     : IOrderRegister
 {
     public async Task<OrderEntry> Register(Guid tenantId, Guid customerId, RegisterOrder input, CancellationToken ct)

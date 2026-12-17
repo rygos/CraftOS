@@ -57,3 +57,7 @@ Für [Storno und Neuausstellung](../user/STORNO.md) eine ausgestellte Einzelrech
 Für [Zahlungen und Mahnwesen](../user/ZAHLUNGEN.md) eine ausgestellte Einzelrechnung öffnen. Einen QR-Code mit den angezeigten Testdaten vergleichen und einen Teilbetrag erfassen. Im zweiten Konto den aktualisierten Rest prüfen. Für Mahnstufen zuerst die Fristen festlegen. Das Vorsetzen des Testtags ist nur in der lokalen Entwicklungsumgebung verfügbar.
 
 Unter **Angebote → Gesellschaft → Leistungsverzeichnisse** das [Beispiel Lesegarten](../user/beispiele/Lesegarten.x83) als Datei auswählen. Nach der Prüfung die vier Positionen öffnen, eine Menge ändern und den vorherigen Stand aufrufen. Die [Testanleitung](../user/GAEB.md) führt auch durch den Export und die Übernahme ins Angebot.
+
+## Abnahmen und Nachweise
+
+Zum Testen eine Projektakte mit mindestens einem erledigten Arbeitspaket und aktiver Baustelle öffnen. Die [Anleitung](../user/ABNAHMEN.md) führt durch Teilabnahme, Fotobeleg, Behebung mit zwei Konten und Fristpflege. Für die Ablage nur synthetische Fotos verwenden. Auf schmalen Geräten den Projektbereich über die Auswahlliste wechseln.

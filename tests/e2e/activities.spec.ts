@@ -836,13 +836,12 @@ test('creates a new quote revision, compares changes and opens the previous PDF 
   await expect(button(page, 'Basis · 296,00 EUR')).toBeVisible();
 });
 
-test('schedules a project with an automatic order and switches to mobile figures after migration', async ({ page }) => {
+async function prepareProject(page: Page, name: string) {
   const click = (name: string) => button(page, name).click();
   const fill = (name: string, value: string) => input(page, name).fill(value);
-  const combo = (name: string) => page.getByRole('combobox', { name, exact: true });
-  const choose = (name: string) => combo(name).selectOption({ index: 1 });
+  const choose = (name: string) => page.getByRole('combobox', { name, exact: true }).selectOption({ index: 1 });
   await connect(page);
-  await start(page, 'Küstenwerk');
+  await start(page, name);
   await click('Zurück zum Kunden');
   await click('Immobilien');
   await click('Immobilie anlegen');
@@ -854,7 +853,7 @@ test('schedules a project with an automatic order and switches to mobile figures
   await click('Aufträge');
   await click('Neuer Auftrag');
   await click('Suchen');
-  await click('Küstenwerk');
+  await click(name);
   await fill('Auftragstitel', 'Leitungssatz');
   await click('Auftrag speichern');
   await expect(button(page, 'Bestätigung öffnen für AU-000001')).toBeVisible();
@@ -862,7 +861,7 @@ test('schedules a project with an automatic order and switches to mobile figures
   await click('Neues Projekt');
   await fill('Kundenname oder Nummer', 'K-10');
   await click('Suchen');
-  await click('Küstenwerk');
+  await click(name);
   await fill('Projektnummer', 'BAU-001');
   await fill('Projektname', 'Hallenausbau');
   await click('Projekt speichern');
@@ -885,6 +884,92 @@ test('schedules a project with an automatic order and switches to mobile figures
   await choose('Verantwortlich');
   await fill('Beginn', '2027-01-04');
   await fill('Ende', '2027-03-26');
+}
+
+test('records a partial handover and reports a defect with a mobile photo after migration', async ({ page }) => {
+  const click = (name: string) => button(page, name).click();
+  const fill = (name: string, value: string) => input(page, name).fill(value);
+  const combo = (name: string) => page.getByRole('combobox', { name, exact: true });
+  const choose = (name: string) => combo(name).selectOption({ index: 1 });
+  await prepareProject(page, 'Holzhaus');
+  await input(page, 'Arbeitspaket erledigt').check();
+  await click('Arbeitspaket speichern');
+  await click('Abnahmen & Mängel');
+  await click('Abnahme erfassen');
+  await fill('Abnahmedatum', '2025-03-17');
+  await fill('Abgenommene Leistung', 'Rohinstallation im Erdgeschoss');
+  await fill('Vorbehalte (optional)', 'Rosette am Anschluss nachziehen');
+  await fill('Name der abnehmenden Person', 'Lara Muster');
+  await input(page, 'Ich bestätige das Protokoll einschließlich aller Vorbehalte.').check();
+  await click('Abnahme festhalten');
+  await expect(page.getByText('Lara Muster')).toHaveCount(0);
+  await click('Unterschrift ansehen');
+  await expect(page.getByText('Lara Muster')).toBeVisible();
+  await click('Unterschrift ausblenden');
+  await click('Gewährleistung ansehen');
+  await expect(page.getByText('Grundlage offen', { exact: true })).toBeVisible();
+  await fill('Grundlage und Fundstelle', 'Werkvertrag Nr. 14');
+  await expect(input(page, 'Fristbeginn')).toHaveValue('2025-03-17');
+  await fill('Fristende', '2025-03-17');
+  await fill('Begründung', 'Vereinbarung geprüft');
+  await click('Frist speichern');
+  await expect(input(page, 'Fristende')).toHaveJSProperty('validationMessage', 'Das Fristende muss nach dem Fristbeginn liegen.');
+  await fill('Fristende', '2028-03-17');
+  await click('Frist speichern');
+  await expect(page.getByText('17.03.2025 bis 17.03.2028')).toBeVisible();
+  await page.getByRole('button', { name: /^Mängel / }).click();
+  await click('Mangel erfassen');
+  await click('Hafenhalle · Rohinstallation');
+  await fill('Genauer Ort', 'Flur EG');
+  await fill('Mangelbeschreibung', 'Rosette sitzt locker');
+  await choose('Verantwortlich');
+  await fill('Beheben bis', '2080-08-03');
+  await audit(page);
+  await expect(button(page, 'Mangel speichern')).toBeDisabled();
+  const jpeg = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1600;
+    canvas.height = 800;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#ddd';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = '#333';
+    context.font = '48px sans-serif';
+    context.fillText('TESTBILD FLUR EG', 50, 80);
+    return canvas.toDataURL('image/jpeg').split(',')[1];
+  });
+  const photo = input(page, 'Foto auswählen');
+  await photo.setInputFiles({ name: 'Flur.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('ungültiges Foto') });
+  await expect(page.getByText(/Bitte wählen Sie ein lesbares PNG/)).toBeVisible();
+  await expect(button(page, 'Mangel speichern')).toBeDisabled();
+  await photo.setInputFiles({ name: 'Flur.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg, 'base64') });
+  await expect(page.getByRole('img', { name: 'Vorschau des ausgewählten Bildes' })).toHaveJSProperty('naturalWidth', 1200);
+  await click('Foto prüfen und ablegen');
+  await expect(button(page, 'Mangel speichern')).toBeEnabled();
+  await click('Mangel speichern');
+  await expect(page.locator('#defect')).toHaveText('Rosette sitzt locker');
+  await click('Foto ansehen · Version 1');
+  await expect(page.getByRole('img', { name: /Fotobeleg/ })).toHaveJSProperty('naturalHeight', 600);
+  await audit(page);
+  await click('Behebung melden');
+  await fill('Ausgeführte Arbeiten', 'Rosette neu befestigt');
+  await click('Behebung melden');
+  await expect(page.getByText('Prüfung ausstehend', { exact: true })).toBeVisible();
+  await expect(button(page, 'Behebung prüfen')).toHaveCount(0);
+  await click('Akte aktualisieren');
+  await page.getByRole('button', { name: /^Mängel / }).click();
+  await combo('Bearbeitungsstand').selectOption('reported');
+  await click('Rosette sitzt locker');
+  await expect(page.getByText('Rosette neu befestigt')).toBeVisible();
+  await audit(page);
+});
+
+test('schedules a project with an automatic order and switches to mobile figures after migration', async ({ page }) => {
+  const click = (name: string) => button(page, name).click();
+  const fill = (name: string, value: string) => input(page, name).fill(value);
+  const combo = (name: string) => page.getByRole('combobox', { name, exact: true });
+  const choose = (name: string) => combo(name).selectOption({ index: 1 });
+  await prepareProject(page, 'Küstenwerk');
   await click('Arbeitspaket speichern');
   await expect(button(page, 'Rohinstallation')).toBeVisible();
   await expect(page.getByText('04.01.2027 – 26.03.2027', { exact: true })).toBeVisible();

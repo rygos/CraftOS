@@ -165,3 +165,7 @@ Ausgang, Eingang und Einkauf teilen die Gesellschaftsauswahl und zeigen nur erla
 ### Leistungsverzeichnisse
 
 Beim [GAEB-Import](docs/user/GAEB.md) stehen Projekt, Verzeichnis, Positionszahl und Austauschphase je nach Breite in vier, zwei oder einer Spalte. Die Vorschau zeigt deutlich, dass die Übernahme noch aussteht. Ein Treffer behält seine übergeordneten Titel. Im Dunkelmodus bleiben Bereich, Nummer und Menge zusätzlich durch Beschriftung und Anordnung unterscheidbar. Auf dem Handy teilen sich Menge und Einheit eine Zeile. Bei der Bearbeitung gehört die vollständige Ordnungszahl zur zugänglichen Beschriftung jedes Feldes.
+
+## Projektabnahmen
+
+Drei auswählbare Bereiche zeigen protokollierte Abnahmen, noch unbestätigte Mängel und Leistungen ohne geklärte Frist. Die Projektakte stellt Protokoll und Umfang beziehungsweise Mangel und Verlauf auf breiten Geräten nebeneinander. Der Fotobeleg öffnet erst auf Anforderung. Die schmale Ansicht stellt die Abschnitte untereinander und verwendet für die erweiterte Projektleiste eine Auswahl. Die Zeichnung bleibt optional. Status und Frist sind immer ausgeschrieben.

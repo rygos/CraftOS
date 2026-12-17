@@ -127,3 +127,7 @@ Nach `InvoiceCorrections` richtet `InvoiceAccounts` das Zahlungsjournal ein. Die
 Nur mit Development und der bereits beschriebenen lokalen Kontendatei sind die Testanbieter und der simulierte Stichtag verfügbar. Die Schlüssel entstehen bei jedem Start neu. Nach einem Neustart für eine offene Anfrage die Testantwort neu abrufen. Ein realer Zahlungsdienst oder eine elektronische Kasse werden hier nicht konfiguriert. [Ablauf und Rechte](../api/PAYMENTS-V1.md)
 
 Für [Leistungsverzeichnisse](../api/GAEB-V1.md) folgt `GaebDrafts` in Sales auf `QuoteApprovals`. Sie ergänzt die Tabelle `sales.gaeb_draft` und die Bereitschaftsprüfung `sales.gaeb_grants_ok()`. Vor dem Wechsel sichern und den Migrator vor dem Host ausführen. [Hinweise zur Wiederherstellung](RECOVERY.md). Die XML-Verarbeitung benötigt keine externen Dienste.
+
+## Abnahmen und Gewährleistung
+
+Nach `OrderContracts` die Projects-Migration `ProjectInspections` anwenden. Sie erweitert die zulässigen Eintragsarten im vorhandenen Projektjournal. Host und Web gemeinsam aktualisieren. [Zugriffsrechte](../api/ABNAHMEN-V1.md) getrennt vergeben. Für Fotoablage und Abruf die [Dokumentdienste](DOCUMENT-STORAGE.md) betreiben und den Schlüsselbund für die geschützten Unterschriften dauerhaft sichern.

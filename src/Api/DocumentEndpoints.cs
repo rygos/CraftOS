@@ -21,6 +21,13 @@ public static class DocumentEndpoints
         file.MapPost("", (Guid tenantId, Guid customerId, Guid projectId, ProjectChange input,
             IProjectWork service, CancellationToken ct) => service.Apply(tenantId, customerId, projectId, input, ct))
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(65536));
+        file.MapPost("/inspections", (Guid tenantId, Guid customerId, Guid projectId, InspectionChange input,
+            IProjectInspections inspections, IInspectionPhotos photos, CancellationToken ct) =>
+                inspections.Record(tenantId, customerId, projectId, input, photos, ct))
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(131072));
+        file.MapGet("/inspections/{handoverId:guid}/proof", (Guid tenantId, Guid customerId, Guid projectId,
+            Guid handoverId, IProjectInspections inspections, CancellationToken ct) =>
+                inspections.Proof(tenantId, customerId, projectId, handoverId, ct));
         file.MapGet("/people", (Guid tenantId, Guid customerId, Guid projectId,
             IProjectWork service, CancellationToken ct) => service.People(tenantId, customerId, projectId, ct));
         file.MapGet("/orders", (Guid tenantId, Guid customerId, Guid projectId, Guid? after,

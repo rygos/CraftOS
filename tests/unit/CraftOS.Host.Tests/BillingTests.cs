@@ -84,6 +84,7 @@ public sealed partial class BillingTests
         Assert.Throws<ModuleException>(() => InvoiceRules.Iban("DE79000000001234567891"));
         Assert.Throws<ModuleException>(() => InvoiceRules.Iban("DEZZ000000001234567890"));
         Assert.Equal("MTK", InvoiceRules.UnitCode("m²"));
+        Assert.Equal("LS", InvoiceRules.UnitCode("PAU"));
         Assert.Equal("C62", InvoiceRules.UnitCode("Stk."));
         Assert.Throws<ModuleException>(() => InvoiceRules.UnitCode("Unbekannt"));
         Assert.Throws<ModuleException>(() => InvoiceRules.Text("Name\uffff", 14));

@@ -380,7 +380,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 catalog_history = sql('SELECT "MigrationId" FROM catalog.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
-                for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts']),
+                for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
                                          ('billing', ['InvoiceLedger', 'ProgressInvoices', 'ElectronicInvoices', 'InvoiceCorrections', 'InvoiceAccounts']),
                                          ('communication', ['CustomerMessages', 'InternalTasks']),
                                          ('portal', ['ReleasedCases', 'OrderPost']),
@@ -474,13 +474,16 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 from quotes_smoke import verify_quotes
                 from portal_fixture import portal_accounts
                 recipients = portal_accounts(base, accounts)
-                verify_project_document = verify_quotes(base, accounts, sql, require, recipients)
+                verify_project_document = verify_quotes(base, accounts, sql, require, recipients,
+                    capture=invoice_samples.__setitem__ if invoice_samples is not None else None)
                 verify_project_document()
                 from gaeb_smoke import verify_gaeb
                 verify_gaeb(base, accounts, sql, require,
                             capture=gaeb_samples.__setitem__ if gaeb_samples is not None else None)
                 from schedule_smoke import verify_schedule
                 verify_schedule(base, accounts, sql, require)
+                from inspections_smoke import verify_inspections
+                verify_inspections(base, accounts, sql, require)
                 from contract_smoke import verify_contracts
                 verify_contracts(base, accounts, sql, require, recipients)
                 from billing_smoke import verify_billing

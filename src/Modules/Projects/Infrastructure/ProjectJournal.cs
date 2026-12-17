@@ -18,7 +18,8 @@ internal static class ProjectJournal
             {
                 t.HasCheckConstraint("ck_project_revision", "revision > 0 AND length(content) > 2");
                 t.HasCheckConstraint("ck_project_operation", "kind IN ('leader','order','site','package','calculation'," +
-                    "'value','approval','service','progress','close','phase','task','delay','deadline','deadline_review')");
+                    "'value','approval','service','progress','close','phase','task','delay','deadline','deadline_review'," +
+                    "'handover','defect','reassign','repair','verify_repair','warranty')");
             });
             row.HasKey(r => new { r.TenantId, r.ProjectId, r.Revision }).HasName("pk_project_revision");
             row.HasIndex(r => new { r.TenantId, r.ProjectId }).IsUnique().HasFilter("kind = 'close'")
@@ -55,6 +56,7 @@ internal sealed record WorkEvent(ProjectPerson? Leader = null, ProjectOrder? Ord
 internal sealed class WorkState
 {
     internal long Revision { get; private set; }
+    internal InspectionHistory Inspections { get; } = new();
     internal ProjectPerson? Leader { get; private set; }
     internal ProjectClosure? Closure { get; private set; }
     internal Dictionary<Guid, ProjectOrder> Orders { get; } = [];
@@ -69,7 +71,14 @@ internal sealed class WorkState
 
     internal void Apply(ProjectRevision row)
     {
-        if (row.Revision != Revision + 1 || Closure != null) throw new CustomerException(CustomerError.Unavailable);
+        if (row.Revision != Revision + 1) throw new CustomerException(CustomerError.Unavailable);
+        if (InspectionHistory.IsInspection(row.Kind))
+        {
+            Inspections.Apply(row);
+            Revision = row.Revision;
+            return;
+        }
+        if (Closure != null) throw new CustomerException(CustomerError.Unavailable);
         var change = JsonSerializer.Deserialize<WorkEvent>(row.Content) ?? throw new CustomerException(CustomerError.Unavailable);
         if (change.Leader != null) Leader = change.Leader;
         if (change.Order != null) Orders[change.Order.Id] = change.Order;

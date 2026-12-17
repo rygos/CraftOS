@@ -172,3 +172,7 @@ xmllint --nonet --noout --schema "$lv34/GAEB_DA_XML_83_3.4_2026-09.xsd" \
 ```
 
 Der Server verwendet keine Netzwerkauflösung und lädt keine Schemata aus Eingabedateien. Die GitHub-Prüfung benötigt weder Netzabruf noch ein zusätzliches Prüfpaket für den [fachlichen Vergleich](P03-15-ACCEPTANCE.md). Der unabhängige XSD-Lauf bleibt Teil der lokalen Abnahme.
+
+## Abnahmen und Phasenprüfung P03
+
+Der Hosttest ruft [inspections_smoke.py](../../tests/integration/inspections_smoke.py) mit zwei lokalen Testkonten auf. Er benötigt den isolierten Testscanner, den Objektspeicher und die vorhandene Ghostscript-Testbildvorlage. Der Browser erzeugt lokal ein JPEG zur Prüfung der Verkleinerung und der erneuten Anzeige aus der Projektakte. Der [Phasentest](P03-ACCEPTANCE.md) führt eine angenommene Angebotsvariante bis zum XML-Download fort. Mit `--invoice-samples` enthält das neue Ausgabeverzeichnis auch `angebot-auftrag.xml` zur separaten KoSIT-Prüfung.

@@ -55,3 +55,7 @@ Die [Steuerprüfung V1](../api/TAX-RULES-V1.md) ergänzt die bestehenden Regel- 
 [Zahlungskonto V1](../api/PAYMENTS-V1.md) trennt den ausgestellten Betrag vom offenen Rest. Billing führt bestätigte Zahlungsvorgänge und Mahnstufen. Die Host-Komponente erzeugt den QR-Code aus dem geprüften Zahlungsauftrag. Testantworten beziehen sich auf einen bestimmten Beleg und eine einzelne Anfrage. Finanzbuchhaltung, Kundengeld und produktiver Kassenbetrieb bleiben außerhalb dieses Vertrags.
 
 [Leistungsverzeichnisse V1](../api/GAEB-V1.md) liegen bei Sales. Vorschau, bestätigter Import, fortgeschriebenes Aufmaß und Ausgabe verwenden dieselbe geprüfte Gliederung. Das Dashboard übernimmt die Positionen nur auf ausdrückliche Auswahl in eine neue Variante. Ein gespeicherter Angebotsstand bleibt vom weiteren Aufmaß unabhängig.
+
+## Projektabnahmen
+
+[Projects](../api/ABNAHMEN-V1.md) verantwortet Umfang, Protokoll, Mangelverlauf und Fristbezug. Der Host löst die aktuelle Teamversion über den Vertrag von Documents auf und schützt die Unterschrift. Die Verbindung zur Ablage erfolgt über Kunde, Immobilie, Projekt, Dokument, Version und Prüfsumme. Die Fachmodule schreiben weiterhin ausschließlich ihre eigenen Daten.

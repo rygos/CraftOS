@@ -644,6 +644,57 @@
         }
       ]
     },
+    "REQ-M03-L415": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Projects/Infrastructure/InspectionRules.cs",
+        "src/Modules/Projects/Infrastructure/InspectionHistory.cs",
+        "src/Host/Web/InspectionEvidence.cs",
+        "apps/web/src/InspectionDefects.tsx",
+        "apps/web/src/InspectionPhotos.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-16-ACCEPTANCE.md",
+          "result": "Mangel vom Fotobeleg bis zur unabhängigen Bestätigung",
+          "limits": "Ablage einer PNG-Kopie mit Versionsbezug. Inhalt und tatsächliche Behebung sind im Betrieb zu prüfen."
+        }
+      ]
+    },
+    "REQ-M03-L416": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Projects/Contracts/Inspections.cs",
+        "src/Modules/Projects/Infrastructure/ProjectInspections.cs",
+        "src/Modules/Projects/Infrastructure/ProjectPlanning.cs",
+        "src/Host/Web/InspectionEvidence.cs",
+        "apps/web/src/HandoverForms.tsx",
+        "apps/web/src/ProjectInspections.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-16-ACCEPTANCE.md",
+          "result": "Zwei Teilabnahmen und eine Gesamtabnahme",
+          "limits": "Internes Protokoll und optionaler Unterschriftsnachweis. Keine Identitäts- oder Vertretungsprüfung und keine qualifizierte elektronische Signatur."
+        }
+      ]
+    },
+    "REQ-M03-L417": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Projects/Infrastructure/InspectionRules.cs",
+        "src/Modules/Projects/Infrastructure/ProjectJournal.cs",
+        "apps/web/src/HandoverForms.tsx",
+        "apps/web/src/inspections.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-16-ACCEPTANCE.md",
+          "result": "Fristgrundlagen je abgenommener Leistung",
+          "limits": "Fachlich einzutragende Termine. Keine automatische gesetzliche Berechnung, Anspruchs- oder Verjährungsentscheidung."
+        }
+      ]
+    },
     "REQ-M03-L418": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [

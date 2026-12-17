@@ -11,7 +11,7 @@ from project_work_smoke import verify_project_work
 from tenancy_smoke import client
 
 
-def verify_quotes(base, accounts, sql, require, recipients):
+def verify_quotes(base, accounts, sql, require, recipients, *, capture=None):
     call = client(base, accounts)
     peer = call('b')['userId']
     tid = call('a', method='POST', expected=201, body={'requestId': str(uuid4()), 'name': 'Angebotswerkstatt'})['id']
@@ -169,7 +169,7 @@ def verify_quotes(base, accounts, sql, require, recipients):
                '&revision=' + str(record['revision']) + '&variantId=' + record['variants'][0]['id'] + '&language=' + locale)
         return document(url.removeprefix(base + '/api/v1'), account, expected)
 
-    def document(route, account, expected=200, session=None):
+    def document(route, account, expected=200, session=None, *, xml=False):
         access = session if session else (accounts / account).read_text().strip()
         req = Request(base + '/api/v1' + route, headers={'Authorization': 'Bearer ' + access})
         try:
@@ -183,6 +183,11 @@ def verify_quotes(base, accounts, sql, require, recipients):
             assert 'no-store' in response.headers['Cache-Control']
             assert response.headers.get_content_disposition() == 'attachment'
             result = response.read()
+        if xml:
+            assert response.headers.get_content_type() == 'application/xml'
+            if capture:
+                capture('angebot-auftrag.xml', result)
+            return result
         assert result.startswith(b'%PDF-') and result.rstrip().endswith(b'%%EOF')
         return result
 

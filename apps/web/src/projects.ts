@@ -1,3 +1,4 @@
+import type { InspectionLog } from './inspections';
 import type { Schedule } from './schedule';
 import type { CatalogControls } from './catalog';
 import type { Company } from './sales';
@@ -46,7 +47,7 @@ export type ProjectFile = {
   project: { id: string; customerId: string; companyId: string; name: string; number: string };
   revision: number; leader: Person | null; orders: SubOrder[]; sites: Site[]; packages: WorkPackage[];
   values: Value[]; services: Service[]; analysis: Results; closed: boolean; closure: Closure | null;
-  siteId: string | null; partial: boolean; schedule: Schedule;
+  siteId: string | null; partial: boolean; schedule: Schedule; inspections?: InspectionLog;
   rights: { edit: boolean; orders: boolean; properties: boolean; time: boolean; costs: boolean;
     values: boolean; approve: boolean; services: boolean; close: boolean; deadlines: boolean; reviewDeadlines: boolean };
 };
