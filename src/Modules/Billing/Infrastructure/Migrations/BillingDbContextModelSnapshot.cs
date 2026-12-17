@@ -489,6 +489,99 @@ namespace CraftOS.Billing.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Billing.Infrastructure.PaymentActivity", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("invoice_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Channel")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("channel");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(65536)
+                        .HasColumnType("character varying(65536)")
+                        .HasColumnName("content");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("IntentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("intent_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("reference");
+
+                    b.Property<string>("RequestDigest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("request_digest");
+
+                    b.Property<Guid?>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.HasKey("TenantId", "CompanyId", "InvoiceId", "Revision")
+                        .HasName("pk_payment_activity");
+
+                    b.HasAlternateKey("TenantId", "CompanyId", "InvoiceId", "Id")
+                        .HasName("uk_payment_event");
+
+                    b.HasIndex("TenantId", "CompanyId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_payment_command")
+                        .HasFilter("request_id IS NOT NULL");
+
+                    b.HasIndex("TenantId", "CompanyId", "Channel", "Reference")
+                        .IsUnique()
+                        .HasDatabaseName("ux_payment_receipt")
+                        .HasFilter("reference IS NOT NULL");
+
+                    b.HasIndex("TenantId", "CompanyId", "InvoiceId", "IntentId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_payment_result")
+                        .HasFilter("intent_id IS NOT NULL AND kind IN ('declined','receipt')");
+
+                    b.ToTable("payment_activity", "billing", t =>
+                        {
+                            t.HasCheckConstraint("ck_payment_event", "revision >= 1 AND length(content) > 2 AND request_digest ~ '^[0-9A-F]{64}$' AND kind IN ('terms','schedule','hold','release','simulate','intent','pending','declined','receipt','remind') AND ((kind = 'receipt') = (reference IS NOT NULL)) AND ((kind IN ('pending','declined') OR (kind = 'receipt' AND channel <> 'bank')) = (intent_id IS NOT NULL)) AND ((request_id IS NULL) = (intent_id IS NOT NULL)) AND ((kind IN ('intent','pending','declined','receipt')) = (channel IS NOT NULL)) AND (channel IS NULL OR channel IN ('bank','online','till')) AND (channel <> 'bank' OR kind = 'receipt')");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Billing.Infrastructure.PaymentEntry", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -756,6 +849,23 @@ namespace CraftOS.Billing.Infrastructure.Migrations
                         .HasPrincipalKey("TenantId", "CompanyId", "FileId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_billing_correction");
+                });
+
+            modelBuilder.Entity("CraftOS.Billing.Infrastructure.PaymentActivity", b =>
+                {
+                    b.HasOne("CraftOS.Billing.Infrastructure.IssuedInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_payment_invoice");
+
+                    b.HasOne("CraftOS.Billing.Infrastructure.PaymentActivity", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "InvoiceId", "IntentId")
+                        .HasPrincipalKey("TenantId", "CompanyId", "InvoiceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_payment_intent");
                 });
 
             modelBuilder.Entity("CraftOS.Billing.Infrastructure.PaymentEntry", b =>

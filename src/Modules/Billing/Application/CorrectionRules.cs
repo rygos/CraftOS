@@ -15,7 +15,7 @@ public static class CorrectionRules
     {
         var terms = original.Terms;
         if (!Individual(terms) || terms.Correction?.Kind == "cancellation") throw Conflict();
-        return terms with { Correction = new("cancellation", revision, Link(original, digest), null, ProgressRules.Lines(terms)) };
+        return terms with { Plan = null, Correction = new("cancellation", revision, Link(original, digest), null, ProgressRules.Lines(terms)) };
     }
 
     public static InvoiceTerms Replace(InvoiceRecord credit, string digest, long revision, string[]? amounts,

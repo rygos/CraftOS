@@ -249,3 +249,95 @@
 .billing-area .correction-form summary svg { vertical-align: middle; margin-inline-end: var(--craft-space-2); }
 .billing-area .correction-form form { margin-block-start: var(--craft-space-2); }
 .billing-area .correction-form input:not([type='checkbox']) { width: 100%; min-width: 0; }
+.billing-area :is(.payment-fields, .payment-preview, .payment-metrics, .payment-target,
+  .payment-rate-fields, .payment-rates, .payment-history, .payment-qr, .payment-deadlines, .payment-steps) {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--craft-space-3);
+  font-variant-numeric: tabular-nums;
+}
+.billing-area :is(.payment-form, .payment-fields) :is(input:not([type='checkbox']), select) {
+  min-inline-size: 0;
+  inline-size: 100%;
+  max-inline-size: 100%;
+}
+.billing-area :is(.payment-fields, .payment-form, .payment-workspace) label { min-width: 0; }
+.billing-area .payment-fields {
+  padding-block: var(--craft-space-3);
+  border-block: 1px solid var(--craft-border);
+}
+.billing-area .payment-rate-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+.billing-area .payment-preview, .billing-area .payment-target {
+  padding: var(--craft-space-3);
+  background: var(--craft-success-bg);
+  color: var(--craft-success-ink);
+  border-radius: var(--craft-radius);
+  gap: var(--craft-space-2);
+}
+.billing-area .payment-preview { font-size: .9375rem; }
+.billing-area .payment-target { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.billing-area .payment-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.billing-area .payment-metrics > div {
+  padding: var(--craft-gap);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  color: var(--craft-muted);
+  font-size: .875rem;
+  gap: var(--craft-space-2);
+  background: var(--craft-canvas);
+  border-radius: var(--craft-radius);
+}
+.billing-area .payment-metrics svg, .billing-area .payment-rates svg { color: var(--craft-brand); vertical-align: middle; }
+.billing-area .payment-metrics strong { grid-column: 1 / -1; color: var(--craft-ink); font-size: 1.375rem; }
+.billing-area :is(.payment-rates, .payment-steps, .payment-history) { list-style: none; padding: 0; margin: 0; }
+.billing-area .payment-rates { grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
+.billing-area .payment-rates > li, .billing-area .payment-history > li {
+  display: flex;
+  min-inline-size: 0;
+  flex-wrap: wrap;
+  gap: var(--craft-space-2);
+  justify-content: space-between;
+  align-items: start;
+  border-block-start: 1px solid var(--craft-border);
+  padding-block-start: var(--craft-space-3);
+}
+.billing-area .payment-history > li > :first-child { flex: 1 1 16rem; }
+.billing-area .payment-history > li:first-child { border: 0; padding-block-start: 0; }
+.billing-area :is(.payment-rates, .payment-history) li > :last-child { margin-inline-start: auto; text-align: end; }
+.billing-area .payment-workspace .payment-actions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); }
+.billing-area .payment-qr { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); align-items: center; }
+.billing-area .payment-qr img { width: min(100%, 15rem); height: auto; image-rendering: pixelated; justify-self: center; }
+.billing-area .payment-details { border-block-start: 1px solid var(--craft-border); padding-block-start: var(--craft-space-2); }
+.billing-area .payment-details summary { color: var(--craft-brand); }
+.billing-area .payment-details form { margin-block-start: var(--craft-space-2); }
+.billing-area .payment-steps, .billing-area .payment-deadlines {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+  align-items: end;
+  gap: var(--craft-space-2);
+}
+.billing-area .payment-steps > li {
+  display: grid;
+  gap: .25rem;
+  padding: var(--craft-space-2);
+  background: var(--craft-canvas);
+  border-block-start: 2px solid var(--craft-border);
+  border-radius: var(--craft-radius);
+}
+.billing-area .payment-steps .current { border-color: var(--craft-brand); color: var(--craft-brand); }
+@container billing (max-width: 33rem) {
+  .billing-area .payment-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--craft-space-2); }
+  .billing-area .payment-metrics > div { grid-template-columns: minmax(0, 1fr); gap: .25rem; padding: var(--craft-space-2); }
+  .billing-area .payment-metrics strong { font-size: 1.0625rem; }
+  .billing-area .payment-metrics svg { display: none; }
+}
+.billing-area .payment-target[data-status='overdue'] { background: var(--craft-warning-bg); color: var(--craft-warning-ink); }
+.billing-area .payment-rates .payment-paid { display: flex; gap: .25rem; align-items: center; justify-content: flex-end; color: var(--craft-brand); }
+.billing-area .payment-search select { min-inline-size: 0; inline-size: 100%; }
+@container billing (min-width: 34rem) and (max-width: 53.99rem) {
+  .billing-area .payment-search { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .billing-area .payment-search > :first-child { grid-column: 1 / -1; }
+}
+@container billing (min-width: 54rem) {
+  .billing-area .payment-search { grid-template-columns: minmax(0, 1.5fr) minmax(10rem, .75fr) minmax(14rem, 1fr); }
+}

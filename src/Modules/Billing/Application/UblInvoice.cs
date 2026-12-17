@@ -96,7 +96,8 @@ public static class UblInvoice
             stage?.Kind == "advance" ? null : Group("Delivery", Date("ActualDeliveryDate", terms.ServiceDate)),
             Group("PaymentMeans", Field("PaymentMeansCode", "58"), Field("PaymentID", document.Number),
                 Group("PayeeFinancialAccount", Field("ID", seller.Iban), Field("Name", seller.Name))),
-            credit ? Group("PaymentTerms", Field("Note", "Vollstorno. Keine Zahlung veranlassen.")) : null,
+            credit ? Group("PaymentTerms", Field("Note", "Vollstorno. Keine Zahlung veranlassen.")) :
+                PaymentRules.StructuredTerms(document) is { } plan ? Group("PaymentTerms", Field("Note", plan)) : null,
             Group("TaxTotal", Amount("TaxAmount", totals.Tax), groups.Select(TaxSubtotal)),
             Group("LegalMonetaryTotal", Amount("LineExtensionAmount", totals.Net), Amount("TaxExclusiveAmount", totals.Net),
                 Amount("TaxInclusiveAmount", totals.Gross),

@@ -1,3 +1,4 @@
+import type { PaymentPlan, PaymentSummary, PaymentView } from './payments';
 import type { Correction, CorrectionAccount } from './corrections';
 import type { ElectronicFormat } from './electronic';
 import type { Assessment, TaxWindow, TaxMode } from './invoiceTax';
@@ -12,7 +13,8 @@ export type BillingIndex = {
   rights: { configure: boolean; verify: boolean; edit: boolean; approve: boolean; issue: boolean;
     plans: boolean; process: boolean; dispatch: boolean; recordPayments: boolean; publishTaxRules: boolean; assessTax: boolean;
     createFormat: boolean; readIncoming: boolean; receiveIncoming: boolean; downloadIncoming: boolean;
-    transferIncoming: boolean; readPurchases: boolean; correct: boolean };
+    transferIncoming: boolean; readPurchases: boolean; correct: boolean;
+    managePayments: boolean; connectPayments: boolean; manageReminders: boolean; sendReminders: boolean; simulatePayments: boolean };
 };
 export type Address = { street: string; postalCode: string; city: string; country: string };
 export type Rule = {
@@ -38,6 +40,7 @@ export type Order = {
 };
 export type Source = { fileId: string | null; order: Order; recipient: { party: Party; route: Route | null; current: boolean } };
 export type Terms = {
+  plan?: PaymentPlan;
   correction?: Correction;
   settlement?: Settlement;
   tax?: Assessment;
@@ -71,12 +74,14 @@ export type Evidence = {
   attempts: { attempt: number; status: keyof typeof deliveryStatus; actorId: string; occurredAt: string }[];
 };
 export type FileState = {
+  account?: PaymentView | null;
   corrections: CorrectionAccount | null;
   balance: Account | null;
   id: string; revision: number; status: keyof typeof states; digest: string; terms: Terms; preparedBy: string;
   approval: Review | null; nextDate: string | null; history: Stop[]; invoices: Evidence[];
 };
 export type InvoiceRow = {
+  payment: PaymentSummary | null;
   id: string; status: keyof typeof states; orderNumber: string; subject: string; recipient: string; gross: string;
   kind: 'standard' | 'recurring' | Stage | Correction['kind']; lastNumber: string | null; nextDate: string | null; updatedAt: string;
 };

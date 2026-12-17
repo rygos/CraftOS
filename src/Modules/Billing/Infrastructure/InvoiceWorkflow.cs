@@ -103,6 +103,7 @@ public sealed partial class InvoiceLedger
                 case "edit":
                     if (correction != null || row.Status == "active" || row.Status == "issued" &&
                         (data.Terms.Settlement == null || data.Terms.Settlement.Kind == "final")) throw Conflict();
+                    if (data.Terms.Plan != null && !rights.ManagePayments) throw Forbidden();
                     if (plan && !rights.Plans || data.Terms.Tax != null && !rights.AssessTax) throw Forbidden();
                     if (data.Terms.Tax != null && input.Draft!.Tax == null && reason == null) throw Invalid();
                     var terms = await Prepare(tenant, company, source!.Value, input.Draft!, actor, ct, id);
@@ -161,7 +162,7 @@ public sealed partial class InvoiceLedger
         var number = "RE-" + date.ToString("yyyy", CultureInfo.InvariantCulture) + "-" +
             sequence.ToString("D6", CultureInfo.InvariantCulture);
         var record = new InvoiceRecord(Guid.CreateVersion7(), number, sequence, row.FileId, row.Revision,
-            date, terms.Correction?.Kind == "cancellation" ? date : date.AddDays(terms.Rule.PaymentDays),
+            date, terms.Correction?.Kind == "cancellation" ? date : PaymentRules.Due(terms, date),
             terms, approval, actor.UserId, at);
         var pdf = terms.Route.Kind == "b2c";
         var original = pdf ? printer.Print(record) : UblInvoice.Write(record);

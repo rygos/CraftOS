@@ -308,6 +308,11 @@ BEGIN
             RAISE EXCEPTION 'Existing billing grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('billing.account_grants_ok()') IS NOT NULL THEN
+        IF billing.account_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing billing grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('sales.calculation_grants_ok()') IS NOT NULL THEN
         IF sales.calculation_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing Sales grants differ from the module contract';

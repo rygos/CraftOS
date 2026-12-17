@@ -19,7 +19,8 @@ public sealed record InvoiceDraft(Guid CustomerId, Guid OrderId, Guid ContractId
     long RuleRevision, DateOnly ServiceDate, string? Subject, string? Note, int Months, DateOnly? Until,
     [property: JsonRequired] bool PropertyService, string? OrderReference = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ProgressDraft? Progress = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] TaxDraft? Tax = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] TaxDraft? Tax = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] PaymentPlan? Plan = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record NewInvoice(Guid RequestId, InvoiceDraft Draft);
@@ -38,7 +39,8 @@ public sealed record InvoiceCompany(Guid Id, string Name);
 public sealed record InvoiceRights(bool Configure, bool Verify, bool Edit, bool Approve, bool Issue, bool Plans,
     bool Process, bool Dispatch, bool RecordPayments, bool PublishTaxRules, bool AssessTax,
     bool CreateFormat, bool ReadIncoming, bool ReceiveIncoming, bool DownloadIncoming, bool TransferIncoming, bool ReadPurchases,
-    bool Correct);
+    bool Correct, bool ManagePayments, bool ConnectPayments, bool ManageReminders, bool SendReminders,
+    bool SimulatePayments);
 public sealed record BillingIndex(InvoiceCompany[] Companies, InvoiceRights Rights, DateOnly Today, string TimeZone);
 public sealed record BillAddress(string Street, string PostalCode, string City, string Country);
 public sealed record InvoiceSeller(string Name, BillAddress Address, string VatId, string Contact, string Phone,
@@ -60,7 +62,8 @@ public sealed record InvoiceTerms(BillableOrder Order, InvoiceRoute Route, Invoi
     string Subject, string? Note, int Months, DateOnly? Until, bool PropertyService, InvoiceTotals Totals, string? OrderReference = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] InvoiceSettlement? Settlement = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] TaxAssessment? Tax = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] InvoiceCorrection? Correction = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] InvoiceCorrection? Correction = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] PaymentPlan? Plan = null);
 public sealed record InvoiceReview(long Revision, string Digest, Guid ActorId, DateTime OccurredAt, string Reason);
 public sealed record InvoiceRecord(Guid Id, string Number, long Sequence, Guid FileId, long Revision,
     DateOnly IssuedOn, DateOnly DueOn, InvoiceTerms Terms, InvoiceReview? Approval, Guid IssuedBy, DateTime IssuedAt);
@@ -72,11 +75,12 @@ public sealed record SentInvoice(Guid ReceiptId, string Channel, string Destinat
 public sealed record InvoiceEvidence(InvoiceRecord Document, string Format, string Digest, InvoiceAttempt[] Attempts,
     SentInvoice? Receipt, ElectronicFormat? Hybrid = null);
 public sealed record InvoiceSummary(Guid Id, long Revision, string Kind, string Status, string OrderNumber,
-    string Subject, string Recipient, string Gross, DateTime UpdatedAt, DateOnly? NextDate, string? LastNumber);
+    string Subject, string Recipient, string Gross, DateTime UpdatedAt, DateOnly? NextDate, string? LastNumber,
+    PaymentSummary? Payment = null);
 public sealed record InvoicePage(InvoiceSummary[] Items, Guid? Next, InvoiceRule[] Rules, long LastSequence);
 public sealed record FileState(Guid Id, long Revision, string Digest, string Status, InvoiceTerms Terms,
     Guid PreparedBy, InvoiceReview? Approval, DateOnly? NextDate, InvoiceAudit[] History, InvoiceEvidence[] Invoices,
-    ProgressAccount? Balance, CorrectionAccount? Corrections = null);
+    ProgressAccount? Balance, CorrectionAccount? Corrections = null, PaymentView? Account = null);
 
 public interface IInvoicePrinter
 {

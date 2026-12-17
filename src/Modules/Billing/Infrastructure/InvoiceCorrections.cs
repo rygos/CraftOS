@@ -21,6 +21,12 @@ public sealed partial class InvoiceLedger
             var issued = await Documents(tenant, company).Where(r => r.FileId == id)
                 .OrderByDescending(r => r.Sequence).FirstOrDefaultAsync(ct) ?? throw Conflict();
             if (issued.Id != input.InvoiceId || issued.Digest != input.InvoiceDigest) throw Conflict();
+            if (input.Action == "cancel")
+            {
+                var history = await AccountEvents(tenant, company, issued.Id, ct);
+                if (history.Any(entry => entry.Kind == "receipt") || PaymentHistory.Pending(history) != null)
+                    throw Conflict();
+            }
             var record = Decode<InvoiceRecord>(issued.Content);
             if (Hash(issued.Original) != issued.Digest || record.Id != issued.Id || record.Number != issued.Number ||
                 record.FileId != id || record.Revision != issued.Revision || record.Terms.Order.CompanyId != company)

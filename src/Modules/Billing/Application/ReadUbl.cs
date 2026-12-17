@@ -41,6 +41,7 @@ public static partial class ElectronicRules
         var account = means.Group("PayeeFinancialAccount");
         var iban = Iban(account.Field("ID", 32));
         account.Expect("Name", seller.Name);
+        var conditions = root.Maybe("PaymentTerms")?.Field("Note", 2048, paymentTerms: true);
         var totals = root.Group("TaxTotal");
         var tax = totals.Amount("TaxAmount", true);
         var groups = totals.Many("TaxSubtotal", 10).Select(UblTax).ToArray();
@@ -53,7 +54,7 @@ public static partial class ElectronicRules
         var lines = root.Many("InvoiceLine", 200).Select(UblPosition).ToArray();
         return new(number, type, issued, due, service, period != null, note, seller, name, phone, buyer,
             buyerReference, purchase == "NA" ? null : purchase, sale, iban, payment, previous, lines, groups,
-            net, tax, gross, prepaid, payable);
+            net, tax, gross, prepaid, payable, conditions);
     }
 
     private static ReceivedParty UblParty(Fields party, bool seller)

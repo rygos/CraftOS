@@ -158,6 +158,18 @@ internal sealed partial class LetterPrinter : IInvoicePrinter
                 {
                     Block(totals.Payable == "0.00" ? "Der Betrag ist vollständig abgedeckt." :
                         "Zahlbar bis " + Date(invoice.DueOn) + " · Verwendungszweck " + invoice.Number, bold, Ink);
+                    if (terms.Plan != null)
+                    {
+                        var claim = PaymentRules.Claim(invoice, terms.Plan, [], invoice.IssuedOn);
+                        if (claim.Discount is { } discount)
+                        {
+                            var percent = (discount.BasisPoints / 100m).ToString("F2", CultureInfo.GetCultureInfo("de-DE"));
+                            Block(percent + " % Skonto bis " + Date(discount.Until) + " · Abzug " + Amount(discount.Amount) +
+                                " · Zahlbetrag " + Amount(discount.Discounted), bold, accent);
+                        }
+                        else foreach (var rate in claim.Rates)
+                            Block("Rate " + rate.Number + " bis " + Date(rate.DueOn) + " · " + Amount(rate.Amount), body, Ink);
+                    }
                     Block("IBAN " + seller.Iban + " · " + seller.Name, body, Ink);
                 }
                 if (terms.Tax?.Labor is { } work)

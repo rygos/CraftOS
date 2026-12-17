@@ -1,9 +1,10 @@
+import { paymentStates } from './payments';
 import { CorrectionForm, DocumentChain } from './InvoiceCorrections';
 import { correctionNames, documentAmounts, signed } from './corrections';
 import { hybridProfile, profiles } from './electronic';
 import { TaxReview } from './InvoiceTax';
 import { nextTotals, taxModes } from './invoiceTax';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { BadgeCheck, CalendarRange, Download, FileCheck2, History, MailCheck, RefreshCw, Send } from 'lucide-react';
 import { actions, applicable, deliveryStatus, eur, interval, states, tone, type BillingControls,
   type Evidence, type FileState, type InvoiceAction } from './billing';
@@ -13,6 +14,8 @@ import { BillAmounts, InvoiceSummary } from './InvoiceSummary';
 import { PaymentPanel, PaymentStatus, StageSummary } from './InvoiceProgress';
 import { hasStaleBalance, stageNames } from './progressBilling';
 import { date, field, when } from './sales';
+
+const InvoiceAccount = lazy(() => import('./InvoiceAccount'));
 
 type Props = BillingControls & { data: FileState; update: (file: FileState) => void; edit: () => void };
 const descriptions = {
@@ -49,7 +52,7 @@ export function availableActions({ index: { today, rights }, data, actor }: Pick
   return buttons;
 }
 
-function ActionForm(props: Props) {
+function ActionForm(props: Props & { payment: () => void }) {
   const { data, actor, index, busy, api, path, run, update, edit } = props;
   const { status, terms, nextDate, approval, history } = data;
   const [selected, setSelected] = useState<InvoiceAction>();
@@ -64,7 +67,7 @@ function ActionForm(props: Props) {
   const label = (key: InvoiceAction) => key !== 'issue' ? labels[key] : plan ? 'Plan aktivieren' :
     credit ? 'Storno ausstellen' : terms.correction ? 'Korrekturrechnung ausstellen' : labels[key];
   const following = status === 'issued' && terms.settlement && terms.settlement.kind !== 'final';
-  const canEdit = !terms.correction && index.rights.edit && (!terms.tax || index.rights.assessTax) && (following || !['issued', 'active'].includes(status)) && (!plan || index.rights.plans);
+  const canEdit = !terms.correction && (!terms.plan || index.rights.managePayments) && index.rights.edit && (!terms.tax || index.rights.assessTax) && (following || !['issued', 'active'].includes(status)) && (!plan || index.rights.plans);
   const change = history.at(-1);
   const preparation = terms.correction && history.find(item => item.revision === terms.correction?.preparedRevision);
   return <Panel titleId="invoice-step" title={plan ? 'Abrechnungsplan' : 'Bearbeitungsstand'} icon={plan ? CalendarRange : BadgeCheck}
@@ -125,7 +128,13 @@ function ActionForm(props: Props) {
         {action === 'reject' ? 'Ablehnung speichern' : action === 'approve' ? 'Freigabe bestätigen' :
           buttons.length > 1 ? label(action) + ' bestätigen' : label(action)}</button>
     </form>}
-    <CorrectionForm {...props} />
+    {data.account && <div className="org-unit">
+      <strong>{paymentStates[data.account.status]} · Rest {eur(data.account.claim.open)}</strong>
+      {data.account.active && <small>Fällig am {date(data.account.claim.dueOn)}{data.account.intent && ' · Bestätigung steht aus'}</small>}
+      <button className="craft-action primary" disabled={busy} onClick={props.payment}>Zahlungen und Mahnwesen</button>
+    </div>}
+    {data.account && (data.account.intent || data.account.claim.paid !== '0.00') ?
+      <small>Vor einem Storno muss die Zahlung geklärt werden.</small> : <CorrectionForm {...props} />}
     {canEdit && <button className={following ? 'craft-action primary' : 'craft-action'} type="button"
       disabled={busy} onClick={edit}>{following ? 'Folgerechnung erstellen' : 'Entwurf bearbeiten'}</button>}
   </Panel>;
@@ -231,6 +240,10 @@ function Output({ item, controls }: { item: Evidence; controls: Props }) {
 
 export function InvoiceFile(props: Props) {
   const { data } = props;
+  const [payment, showPayment] = useState(false);
+  if (payment && data.account) return <Suspense fallback={<p role="status">Zahlungsstand wird geladen …</p>}>
+    <InvoiceAccount {...props} account={data.account} close={() => showPayment(false)} />
+  </Suspense>;
   const plan = data.terms.months > 0;
   const showChain = data.corrections && data.corrections.entries.length > 1 &&
     (data.status === 'cancelled' || data.status === 'issued');
@@ -239,7 +252,7 @@ export function InvoiceFile(props: Props) {
     <div className="invoice-split">
       <InvoiceSummary titleId={'bill-' + data.revision} focus={!showChain} terms={data.terms} status={plan ? 'Plan bei Beginn' : states[data.status]} />
       <div className="crm-stack">
-        <ActionForm key={data.revision} {...props} />
+        <ActionForm key={data.revision} {...props} payment={() => showPayment(true)} />
         <PaymentStatus {...props} />
         <Panel titleId="invoice-history" title="Verlauf" icon={History}>
           <details>

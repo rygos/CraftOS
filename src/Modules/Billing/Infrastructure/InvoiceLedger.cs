@@ -10,7 +10,8 @@ using static CraftOS.Context.ModuleException;
 namespace CraftOS.Billing.Infrastructure;
 
 public sealed partial class InvoiceLedger(BillingDbContext db, ITenantGate gate, BillingSources sources,
-    IInvoicePrinter printer, TimeProvider clock, TestMailbox mailbox, IElectronicFiles electronic) : IBilling
+    IInvoicePrinter printer, TimeProvider clock, TestMailbox mailbox, IElectronicFiles electronic,
+    TestPayments adapters, IPaymentRenderer paymentRenderer) : IBilling
 {
     private sealed record StoredStep(InvoiceTerms Terms, Guid PreparedBy, long DraftRevision, string RequestDigest,
         InvoiceReview? Approval, string? Reason);
@@ -34,7 +35,9 @@ public sealed partial class InvoiceLedger(BillingDbContext db, ITenantGate gate,
         actor.Can("billing.tax.publish"), actor.Can("billing.tax.assess"),
         actor.Can("billing.formats.create"), actor.Can("billing.incoming.read"), actor.Can("billing.incoming.receive"),
         actor.Can("billing.incoming.original"), actor.Can("billing.incoming.transfer"), actor.Can("billing.purchases.read"),
-        actor.Can("billing.invoices.correct"));
+        actor.Can("billing.invoices.correct"), actor.Can("billing.payments.manage"),
+        actor.Can("billing.payments.connect"), actor.Can("billing.reminders.manage"), actor.Can("billing.reminders.send"),
+        actor.Can("billing.payments.simulate"));
 
     private static bool Authorize(ModuleActor actor, Guid company, string action)
     {
@@ -53,6 +56,12 @@ public sealed partial class InvoiceLedger(BillingDbContext db, ITenantGate gate,
             "run" => rights.Process && rights.Issue,
             "dispatch" => rights.Dispatch,
             "payment" => rights.RecordPayments,
+            "terms" => rights.ManagePayments,
+            "collect" => rights.RecordPayments,
+            "connect" => rights.ConnectPayments && rights.RecordPayments,
+            "simulate" => rights.SimulatePayments,
+            "schedule" or "hold" or "release" => rights.ManageReminders,
+            "remind" => rights.SendReminders,
             "format" => rights.CreateFormat,
             "incoming" => rights.ReadIncoming,
             "receive" => rights.ReadIncoming && rights.ReceiveIncoming,
@@ -178,7 +187,9 @@ public sealed partial class InvoiceLedger(BillingDbContext db, ITenantGate gate,
                 ProgressRules.Account([], []);
             terms = ProgressRules.Settle(terms, draft.Progress, account);
         }
-        return InvoiceTax.Assess(terms, draft.Tax, actor.UserId, Now());
+        if (draft.Plan != null && !Rights(actor).ManagePayments) throw Forbidden();
+        terms = InvoiceTax.Assess(terms, draft.Tax, actor.UserId, Now());
+        return terms with { Plan = PaymentRules.Validate(draft.Plan, terms) };
     }
 
     private async Task<InvoiceStep> Latest(Guid tenant, Guid company, Guid file, CancellationToken ct) =>

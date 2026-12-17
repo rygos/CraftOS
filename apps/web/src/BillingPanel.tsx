@@ -1,3 +1,4 @@
+import { paymentStates } from './payments';
 import { correctionNames } from './corrections';
 import { InvoiceInbox, PurchaseQueue, type ElectronicView } from './InvoiceInbox';
 import type { Inbox, Purchases } from './electronic';
@@ -31,6 +32,7 @@ export function BillingPanel({ first, index: initial, actor, orders, ...controls
   const [inboxKey, setInboxKey] = useState(0);
   const [phrase, setPhrase] = useState('');
   const [status, setStatus] = useState('');
+  const [paymentStatus, setPaymentStatus] = useState('');
   const path = company ? companyPath(company.id) : '';
 
   async function load(id: string) {
@@ -38,7 +40,7 @@ export function BillingPanel({ first, index: initial, actor, orders, ...controls
     const chosen = next.companies.find(c => c.id === id);
     const data = chosen ? await api<InvoicePage>(companyPath(id)) : undefined;
     setIndex(next); setCompany(chosen); setPage(data); setView(undefined); setElectronic(undefined);
-    setPhrase(''); setStatus('');
+    setPhrase(''); setStatus(''); setPaymentStatus('');
   }
 
   const back = () => void run(() => load(company!.id), 'Rechnungen geladen.');
@@ -90,6 +92,7 @@ export function BillingPanel({ first, index: initial, actor, orders, ...controls
   const entries = page?.items ?? [];
   const term = phrase.trim().toLocaleLowerCase('de');
   const filtered = entries.filter(row => (!status || row.status === status) &&
+    (!paymentStatus || (paymentStatus === 'remind' ? row.payment?.reminderDue : row.payment?.status === paymentStatus)) &&
     [row.subject, row.orderNumber, row.recipient, row.lastNumber].some(part => part?.toLocaleLowerCase('de').includes(term)));
   const metrics = [
     { label: 'In Arbeit', icon: FilePenLine, count: entries.filter(r => ['draft', 'rejected'].includes(r.status)).length },
@@ -148,13 +151,18 @@ export function BillingPanel({ first, index: initial, actor, orders, ...controls
         ? 'Legen Sie zuerst unter Rechnungsregeln die Absenderdaten, das Zahlungsziel und die Freigabe fest.'
         : 'Noch keine Vorgänge. Für eine neue Rechnung benötigen Sie einen Auftrag mit vereinbartem Vertragsstand.'}</EmptyState>
         : <>
-          <div className="invoice-search">
+          <div className="invoice-search payment-search">
             <label>{page.next ? 'In geladenen Vorgängen suchen' : 'Rechnung, Auftrag oder Empfänger'}
               <input type="search" value={phrase} onChange={event => setPhrase(event.target.value)} />
             </label>
             <label>Status<select value={status} onChange={event => setStatus(event.target.value)}>
               <option value="">Alle Status</option>
               {Object.entries(states).map(([key, title]) => <option value={key} key={key}>{title}</option>)}
+            </select></label>
+            <label>Zahlungsstand<select value={paymentStatus} onChange={event => setPaymentStatus(event.target.value)}>
+              <option value="">Alle Zahlungsstände</option>
+              {(['open', 'partial', 'overdue', 'paid'] as const).map(key => <option value={key} key={key}>{paymentStates[key]}</option>)}
+              <option value="remind">Erinnerung oder Mahnung fällig</option>
             </select></label>
           </div>
           {!filtered.length ? <EmptyState>Keine Treffer. Prüfen Sie den Suchbegriff und den Status.</EmptyState> :
@@ -173,6 +181,12 @@ export function BillingPanel({ first, index: initial, actor, orders, ...controls
                 row.kind !== 'recurring' ? stageNames[row.kind] : row.nextDate ? 'Nächste am ' + date(row.nextDate) : 'Wiederkehrend' },
               { label: 'Brutto', numeric: true, render: row => <div className="org-unit">
                 {eur(row.gross)}{row.kind === 'recurring' && <small>Planbeginn</small>}</div> },
+              { label: 'Offener Rest', numeric: true, render: row => row.payment ? <div className="org-unit">
+                <strong>{eur(row.payment.open)}</strong>
+                <small>{paymentStates[row.payment.status]}{row.payment.status !== 'paid' && ' · ' + date(row.payment.dueOn)}</small>
+                {row.payment.pending ? <small>Bestätigung offen</small> : row.payment.suspended && row.payment.status !== 'paid' ?
+                  <small>Mahnsperre</small> : row.payment.reminderDue && <small>Mahnstufe fällig</small>}
+              </div> : '–' },
             ]} />}
         </>}
       {page.next && <button className="craft-action" disabled={busy} onClick={() => void run(async () => {

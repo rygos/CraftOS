@@ -44,7 +44,9 @@ public static partial class ElectronicRules
             service = CiiDate(period.Group("StartDateTime"));
             Require(service == CiiDate(period.Group("EndDateTime")));
         }
-        var due = CiiDate(settlement.Group("SpecifiedTradePaymentTerms").Group("DueDateDateTime"));
+        var paymentTerms = settlement.Group("SpecifiedTradePaymentTerms");
+        var conditions = paymentTerms.Has("Description") ? paymentTerms.Field("Description", 2048, paymentTerms: true) : null;
+        var due = CiiDate(paymentTerms.Group("DueDateDateTime"));
         var totals = settlement.Group("SpecifiedTradeSettlementHeaderMonetarySummation");
         var net = totals.Amount("LineTotalAmount");
         Require(totals.Amount("TaxBasisTotalAmount") == net, "amount");
@@ -57,7 +59,7 @@ public static partial class ElectronicRules
                 CiiDate(reference.Group("FormattedIssueDateTime"), true))).ToArray();
         return new(number, type, issued, due, service, delivery == null, note, seller, contact, phone, buyer,
             buyerReference, purchase == "NA" ? null : purchase, sale, iban, payment, previous, lines, groups,
-            net, tax, gross, prepaid, payable);
+            net, tax, gross, prepaid, payable, conditions);
     }
 
     private static ReceivedParty CiiParty(Fields party, bool seller, out string contact, out string phone)

@@ -13,6 +13,9 @@ internal sealed record InvoiceStep(Guid TenantId, Guid CompanyId, Guid FileId, l
 internal sealed record IssuedInvoice(Guid TenantId, Guid CompanyId, Guid Id, Guid FileId, long Revision, Guid OrderId,
     string Purpose, DateOnly ServiceDate, long Sequence, string Number, string Content, string Format, byte[] Original,
     string Digest, Guid ActorId, DateTime OccurredAt, Guid? SourceId = null);
+internal sealed record PaymentActivity(Guid TenantId, Guid CompanyId, Guid InvoiceId, long Revision, Guid Id,
+    Guid? RequestId, string Kind, string? Channel, string? Reference, Guid? IntentId, string RequestDigest,
+    string Content, Guid ActorId, DateTime OccurredAt);
 internal sealed record PaymentEntry(Guid TenantId, Guid CompanyId, Guid Id, Guid InvoiceId, Guid RequestId,
     string Reference, DateOnly PaidOn, decimal Amount, string Digest, Guid ActorId, DateTime OccurredAt);
 internal sealed record DispatchAttempt(Guid TenantId, Guid CompanyId, Guid InvoiceId, int Attempt, string Status,
@@ -136,6 +139,49 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options)
             row.Property(r => r.Format).HasColumnName("format").HasMaxLength(8);
             row.Property(r => r.Original).HasColumnName("original");
             row.Property(r => r.Digest).HasColumnName("digest").HasMaxLength(64);
+            row.Property(r => r.ActorId).HasColumnName("actor_id");
+            row.Property(r => r.OccurredAt).HasColumnName("occurred_at");
+        });
+        builder.Entity<PaymentActivity>(row =>
+        {
+            row.ToTable("payment_activity", t =>
+            {
+                t.HasCheckConstraint("ck_payment_event", "revision >= 1 AND length(content) > 2 AND " +
+                    "request_digest ~ '^[0-9A-F]{64}$' AND kind IN ('terms','schedule','hold','release','simulate'," +
+                    "'intent','pending','declined','receipt','remind') AND " +
+                    "((kind = 'receipt') = (reference IS NOT NULL)) AND " +
+                    "((kind IN ('pending','declined') OR (kind = 'receipt' AND channel <> 'bank')) = (intent_id IS NOT NULL)) AND " +
+                    "((request_id IS NULL) = (intent_id IS NOT NULL)) AND " +
+                    "((kind IN ('intent','pending','declined','receipt')) = (channel IS NOT NULL)) AND " +
+                    "(channel IS NULL OR channel IN ('bank','online','till')) AND (channel <> 'bank' OR kind = 'receipt')");
+            });
+            row.HasKey(r => new { r.TenantId, r.CompanyId, r.InvoiceId, r.Revision }).HasName("pk_payment_activity");
+            row.HasAlternateKey(r => new { r.TenantId, r.CompanyId, r.InvoiceId, r.Id }).HasName("uk_payment_event");
+            row.HasOne<IssuedInvoice>().WithMany().HasForeignKey(r => new { r.TenantId, r.CompanyId, r.InvoiceId })
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_payment_invoice");
+            row.HasOne<PaymentActivity>().WithMany()
+                .HasForeignKey(r => new { r.TenantId, r.CompanyId, r.InvoiceId, r.IntentId })
+                .HasPrincipalKey(r => new { r.TenantId, r.CompanyId, r.InvoiceId, r.Id })
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_payment_intent");
+            row.HasIndex(r => new { r.TenantId, r.CompanyId, r.RequestId }).HasFilter("request_id IS NOT NULL")
+                .IsUnique().HasDatabaseName("ux_payment_command");
+            row.HasIndex(r => new { r.TenantId, r.CompanyId, r.Channel, r.Reference }).HasFilter("reference IS NOT NULL")
+                .IsUnique().HasDatabaseName("ux_payment_receipt");
+            row.HasIndex(r => new { r.TenantId, r.CompanyId, r.InvoiceId, r.IntentId })
+                .HasFilter("intent_id IS NOT NULL AND kind IN ('declined','receipt')").IsUnique()
+                .HasDatabaseName("ux_payment_result");
+            row.Property(r => r.TenantId).HasColumnName("tenant_id");
+            row.Property(r => r.CompanyId).HasColumnName("company_id");
+            row.Property(r => r.InvoiceId).HasColumnName("invoice_id");
+            row.Property(r => r.Revision).HasColumnName("revision");
+            row.Property(r => r.Id).HasColumnName("id");
+            row.Property(r => r.RequestId).HasColumnName("request_id");
+            row.Property(r => r.Kind).HasColumnName("kind").HasMaxLength(16);
+            row.Property(r => r.Channel).HasColumnName("channel").HasMaxLength(12);
+            row.Property(r => r.Reference).HasColumnName("reference").HasMaxLength(80);
+            row.Property(r => r.IntentId).HasColumnName("intent_id");
+            row.Property(r => r.RequestDigest).HasColumnName("request_digest").HasMaxLength(64);
+            row.Property(r => r.Content).HasColumnName("content").HasMaxLength(65536);
             row.Property(r => r.ActorId).HasColumnName("actor_id");
             row.Property(r => r.OccurredAt).HasColumnName("occurred_at");
         });

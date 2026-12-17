@@ -319,3 +319,7 @@ def verify_billing(base, accounts, sql, require, *, interrupted=True, capture=No
     from correction_smoke import verify_corrections
     verify_corrections(invoices, foreign_area, profile, prepare, command, approve, post, call, download, require,
                        today, actor, settled, final, capture)
+
+    from payment_smoke import verify_payments
+    verify_payments(invoices, foreign_area, prepare, command, approve, post, call, download, require,
+                    today, actor, address, final, capture)

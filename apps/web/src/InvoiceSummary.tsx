@@ -1,3 +1,4 @@
+import { TermsNote } from './PaymentPlanFields';
 import { correctionNames, documentAmounts } from './corrections';
 import { TaxBreakdown, TaxReview } from './InvoiceTax';
 import { costLabels, type Split } from './invoiceTax';
@@ -74,9 +75,10 @@ export function InvoiceSummary({ terms, status, focus, titleId }: {
     </div>
     <div className="bill-context">
       <div><small>{terms.months ? 'Erste Leistung' : terms.settlement?.kind === 'advance' ? 'Geplant für' : 'Leistungsdatum'}</small><strong>{date(terms.serviceDate)}</strong></div>
-      <div><small>Zahlungsziel</small><strong>{credit ? 'Entfällt' : rule.paymentDays + ' Tage'}</strong></div>
+      <div><small>Zahlungsziel</small><strong>{credit ? 'Entfällt' : terms.plan?.instalments ? 'Ratenplan' : rule.paymentDays + ' Tage'}</strong></div>
       <div><small>Regel</small><strong>{rule.version} · Stand {rule.revision}</strong></div>
     </div>
+    <TermsNote plan={terms.plan} />
     {correction && <div className="tax-note">
       <strong>{correctionNames[correction.kind]} zu {correction.source.number} vom {date(correction.source.issuedOn)}</strong>
       {correction.cancellation && <small>Nach Storno {correction.cancellation.number} vom {date(correction.cancellation.issuedOn)}</small>}

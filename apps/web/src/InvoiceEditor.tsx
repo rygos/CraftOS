@@ -1,3 +1,5 @@
+import { PaymentPlanFields } from './PaymentPlanFields';
+import { editPlan, previewPlan, type PlanFields } from './payments';
 import { TaxFields } from './InvoiceTax';
 import { choiceFor, previewTax, selection, taxModes, zero, type Choice } from './invoiceTax';
 import { useState } from 'react';
@@ -94,6 +96,9 @@ export function InvoiceEditor(props: Props) {
   const choice = picked?.key === scope ? picked.value : initial;
   const rate = choice && zero(choice.mode) ? 0 : rule?.taxBasisPoints;
   const breakdown = choice && single ? previewTax(order, choice) : null;
+  const gross = breakdown?.totals.gross ?? (rule ? preview(order.net, rule.taxBasisPoints).gross : '0.00');
+  const [payment, setPayment] = useState<PlanFields>(() => editPlan(gross, rule?.paymentDays ?? 14, defaults?.plan));
+  const offer = single && !months && rule && index.rights.managePayments ? previewPlan(payment, gross, rule.paymentDays) : null;
   const calculation = !single && rate != null ? previewStage(mode, order.net, value, rate, account) : null;
   const removeTax = Boolean(baseline && !choice);
   const requiresTaxRight = Boolean(choice || baseline);
@@ -102,7 +107,7 @@ export function InvoiceEditor(props: Props) {
     (baseline?.mode ?? 'regular') !== (choice?.mode ?? 'regular') && previous?.status === 'issued');
   const taxUnavailable = !index.rights.assessTax && requiresTaxRight;
   const title = following ? 'Folgerechnung erstellen' : previous ? 'Rechnung bearbeiten' : index.rights.edit ? 'Neue Rechnung' : 'Empfänger prüfen';
-  const canEdit = index.rights.edit && Boolean(route) && (index.rights.plans || !months);
+  const canEdit = index.rights.edit && Boolean(route) && (index.rights.plans || !months) && (!defaults?.plan || index.rights.managePayments);
 
   return <div className={'invoice-split' + (single && order.lines.length <= 4 ? ' invoice-compose' : '')}>
     <div className="crm-stack">
@@ -117,11 +122,11 @@ export function InvoiceEditor(props: Props) {
             if (!(event.target instanceof HTMLInputElement && event.target.name === 'confirmed')) setChanges(n => n + 1);
           }} onSubmit={event => {
             event.preventDefault();
-            if (!rule || !route || taxUnavailable || lockedTax || (mode !== 'standard' && !calculation?.totals)) return;
+            if (!rule || !route || offer?.error || taxUnavailable || lockedTax || (mode !== 'standard' && !calculation?.totals)) return;
             const form = new FormData(event.currentTarget);
             const draft = { customerId: order.customerId, orderId: order.orderId, contractId: order.contractId,
               ruleRevision: rule.revision, recipientRevision: route.revision, serviceDate, months,
-              tax: selection(form, choice),
+              tax: selection(form, choice), plan: offer?.plan,
               orderReference: field(form, 'orderReference'), subject: field(form, 'subject'), note: field(form, 'note'), propertyService: form.has('property'),
               progress: mode === 'standard' ? null : {
                 kind: mode, cumulativeNet: mode === 'final' ? null : calculation?.net,
@@ -203,6 +208,8 @@ export function InvoiceEditor(props: Props) {
               {choice?.mode === 'regular' && <span>Davon {eur(breakdown.totals.tax)} Umsatzsteuer</span>}
               {breakdown.split.labor && <span>Darin {eur(breakdown.split.labor.gross)} Arbeitskosten</span>}
             </div>}
+            {offer && rule && <PaymentPlanFields value={payment} setValue={setPayment}
+              gross={gross} busy={busy} days={rule.paymentDays} onEdit={() => setChanges(n => n + 1)} />}
             {taxUnavailable && <p role="status">Für diese Fassung ist die Berechtigung zur Steuerprüfung erforderlich.</p>}
             {lockedTax && <p role="status">Der offene Abschnitt muss dasselbe Steuerverfahren wie der vorherige Beleg verwenden.</p>}
             {removeTax && !taxUnavailable && !lockedTax && <>
@@ -215,7 +222,7 @@ export function InvoiceEditor(props: Props) {
               {' '}{rule.autoDispatch ? 'Automatische' : 'Manuelle'} Zustellung ins lokale Testpostfach.</small>}
             <label className="quote-check" key={changes + scope}>
               <input type="checkbox" name="confirmed" required />Vertragsstand, Empfänger und Beträge geprüft.</label>
-            <button type="submit" className="craft-action primary" disabled={busy || !rule || taxUnavailable || lockedTax || (mode !== 'standard' && !calculation?.totals)}>Entwurf speichern</button>
+            <button type="submit" className="craft-action primary" disabled={busy || !rule || Boolean(offer?.error) || taxUnavailable || lockedTax || (mode !== 'standard' && !calculation?.totals)}>Entwurf speichern</button>
           </form>}
       </Panel>
       <RecipientForm {...props} />

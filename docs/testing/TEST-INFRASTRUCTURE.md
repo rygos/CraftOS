@@ -101,7 +101,7 @@ Die [Vertragsprüfung](P03-08-ACCEPTANCE.md) verwendet für Angebot und Nachtrag
 
 ## Lokale Rechnungsprüfung
 
-Der [Rechnungstest](../../tests/integration/billing_smoke.py) verwendet temporäre Gesellschaften, getrennte Konten und synthetische Empfänger. Der erste Entwicklungshost des HTTP-Laufs simuliert eine Störung vor dem Empfang und eine unterbrochene Bestätigung danach. Der zweite Host für Chromium verwendet die normale Zustellung. Die Standardeinstellung bleibt in beiden Fällen rein lokal.
+Das Programm `zbarimg` muss für die unabhängige QR-Prüfung erreichbar sein. Unter Debian und Ubuntu liefert es das Paket `zbar-tools`. Der [Rechnungstest](../../tests/integration/billing_smoke.py) verwendet temporäre Gesellschaften, getrennte Konten und synthetische Empfänger. Der erste Entwicklungshost des HTTP-Laufs simuliert eine Störung vor dem Empfang und eine unterbrochene Bestätigung danach. Der zweite Host für Chromium verwendet die normale Zustellung. Die Standardeinstellung bleibt in beiden Fällen rein lokal.
 
 Mit den Voraussetzungen für den Release-Build und den isolierten HTTP-Test kann man die 16 bisherigen synthetischen Belegdateien, 14 ZUGFeRD-PDFs und 14 ausgelesenen CII-Anlagen zusätzlich ausgeben. Das Zielverzeichnis darf noch nicht existieren. Es wird mit privaten Zugriffsrechten angelegt. Der Test läuft auch ohne diese Option.
 
@@ -152,3 +152,5 @@ done
 ```
 
 Alle Berichte einschließlich Warnungen einzeln prüfen. Das [Abnahmeprotokoll](P03-12-ACCEPTANCE.md) dokumentiert die zwei Hinweise für Anzahlungen. Für Gegenproben in getrennten Kopien von `mischsatz.xml` die Käuferreferenz entfernen und in `zugferd-cii.xml` den Zahlbetrag allein um einen Euro erhöhen. Jede Kopie mit ihrem jeweiligen Prüfer auf Ablehnung testen. Die formalen Vergleichsläufe gehören zur lokalen Abnahme.
+
+Für [Zahlungen und Mahnwesen](P03-14-ACCEPTANCE.md) erzeugt dieselbe Probe `skonto.xml`, `raten.xml`, `skonto.pdf`, `hybrid-skonto.pdf` und `hybrid-skonto-cii.xml`. Verwenden Sie die obigen Prüfläufe für UBL, CII und PDF/A-3b. Mit `pdftotext -layout` den Abzug und das Datum beider Skonto-PDFs prüfen. Der [HTTP-Test](../../tests/integration/payment_smoke.py) dekodiert die QR-Codes ohne das Erzeugerpaket. Ein [Browsertest](../../tests/e2e/billing.spec.ts) vergleicht auch einen Absender mit Umlaut, die IBAN, den reduzierten Zahlbetrag und die sichtbare Rechnungsnummer.

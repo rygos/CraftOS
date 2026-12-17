@@ -52,6 +52,18 @@ public static class BillingEndpoints
         copies.MapGet("/zugferd", (Guid tenantId, Guid companyId, Guid invoiceId, IBilling invoices,
             HttpContext context, CancellationToken ct) => Download(context, invoices.Hybrid(tenantId, companyId, invoiceId, ct)));
 
+        var account = copies.MapGroup("/account");
+        account.MapGet("", (Guid tenantId, Guid companyId, Guid invoiceId, IBilling invoices, CancellationToken ct) =>
+            invoices.Receivable(tenantId, companyId, invoiceId, ct));
+        account.MapPost("", (Guid tenantId, Guid companyId, Guid invoiceId, PaymentCommand input,
+            IBilling invoices, CancellationToken ct) => invoices.Payment(tenantId, companyId, invoiceId, input, ct));
+        account.MapGet("/qr", (Guid tenantId, Guid companyId, Guid invoiceId, IBilling invoices, CancellationToken ct) =>
+            invoices.TransferCode(tenantId, companyId, invoiceId, ct));
+        account.MapPost("/test-reply", (Guid tenantId, Guid companyId, Guid invoiceId, TestPaymentReply input,
+            IBilling invoices, CancellationToken ct) => invoices.TestReply(tenantId, companyId, invoiceId, input, ct));
+        account.MapPost("/confirm", (Guid tenantId, Guid companyId, Guid invoiceId, ProviderNotice input,
+            IBilling invoices, CancellationToken ct) => invoices.ConfirmPayment(tenantId, companyId, invoiceId, input, ct));
+
         var inbox = company.MapGroup("/incoming");
         inbox.MapGet("", (Guid tenantId, Guid companyId, Guid? after, IBilling invoices, CancellationToken ct) =>
             invoices.Inbox(tenantId, companyId, after, ct));

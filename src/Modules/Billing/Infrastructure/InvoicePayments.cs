@@ -70,7 +70,9 @@ public sealed partial class InvoiceLedger
             var now = Now();
             if (input.PaidOn < item.IssuedOn || input.PaidOn > Day(now)) throw Invalid();
             if (account.Digest != input.BalanceDigest || item.Superseded || amount > Value(item.OpenGross) ||
-                await entries.AnyAsync(p => p.Reference == reference, ct)) throw Conflict();
+                await entries.AnyAsync(p => p.Reference == reference, ct) ||
+                await Activity(tenant, company).AnyAsync(e => e.Channel == "bank" && e.Reference == reference, ct))
+                throw Conflict();
             db.Add(new PaymentEntry(tenant, company, Guid.CreateVersion7(), item.Id, input.RequestId, reference,
                 input.PaidOn, amount, digest, actor.UserId, now));
             await db.SaveChangesAsync(ct);
