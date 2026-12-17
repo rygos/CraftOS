@@ -288,6 +288,11 @@ BEGIN
             RAISE EXCEPTION 'Existing CRM activity grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('crm.consolidation_grants_ok()') IS NOT NULL THEN
+        IF crm.consolidation_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing consolidation grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('crm.history_grants_ok()') IS NOT NULL THEN
         IF crm.history_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing CRM history grants differ from the module contract';

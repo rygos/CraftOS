@@ -371,6 +371,50 @@ namespace CraftOS.CRM.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.CRM.CustomerMerge", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<long>("SourceRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("source_revision");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_id");
+
+                    b.Property<long>("TargetRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("target_revision");
+
+                    b.HasKey("TenantId", "SourceId")
+                        .HasName("pk_customer_merge");
+
+                    b.HasIndex("TenantId", "TargetId", "SourceId")
+                        .HasDatabaseName("ix_merge_sources");
+
+                    b.ToTable("customer_merge", "crm", t =>
+                        {
+                            t.HasCheckConstraint("ck_merge_distinct", "source_id <> target_id");
+
+                            t.HasCheckConstraint("ck_merge_revisions", "source_revision > 0 AND target_revision > 0");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.CRM.CustomerParty", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -609,6 +653,60 @@ namespace CraftOS.CRM.Migrations
                         .HasDatabaseName("ux_customer_group_date");
 
                     b.ToTable("group_selection", "crm");
+                });
+
+            modelBuilder.Entity("CraftOS.CRM.ImportLink", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Origin")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("origin");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("reference");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<Guid?>("ContactId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contact_id");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<DateTime>("ImportedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("imported_at");
+
+                    b.HasKey("TenantId", "Origin", "Kind", "Reference")
+                        .HasName("pk_import_link");
+
+                    b.HasIndex("TenantId", "ContactId");
+
+                    b.HasIndex("TenantId", "CustomerId");
+
+                    b.ToTable("import_link", "crm", t =>
+                        {
+                            t.HasCheckConstraint("ck_import_link_key", "length(btrim(reference)) > 0");
+
+                            t.HasCheckConstraint("ck_import_link_origin", "origin IN ('craftos','tooltime')");
+
+                            t.HasCheckConstraint("ck_import_link_type", "(kind = 'customer' AND customer_id IS NOT NULL AND contact_id IS NULL) OR\n(kind = 'contact' AND customer_id IS NULL AND contact_id IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("CraftOS.CRM.Opportunity", b =>
@@ -889,6 +987,23 @@ namespace CraftOS.CRM.Migrations
                         .HasConstraintName("fk_address_customer");
                 });
 
+            modelBuilder.Entity("CraftOS.CRM.CustomerMerge", b =>
+                {
+                    b.HasOne("CraftOS.CRM.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SourceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_merge_source");
+
+                    b.HasOne("CraftOS.CRM.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "TargetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_merge_target");
+                });
+
             modelBuilder.Entity("CraftOS.CRM.CustomerParty", b =>
                 {
                     b.HasOne("CraftOS.CRM.Customer", null)
@@ -955,6 +1070,21 @@ namespace CraftOS.CRM.Migrations
                         .HasForeignKey("TenantId", "GroupId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_group_selection_group");
+                });
+
+            modelBuilder.Entity("CraftOS.CRM.ImportLink", b =>
+                {
+                    b.HasOne("CraftOS.CRM.Contact", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ContactId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_import_link_contact");
+
+                    b.HasOne("CraftOS.CRM.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_import_link_customer");
                 });
 
             modelBuilder.Entity("CraftOS.CRM.Opportunity", b =>

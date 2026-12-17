@@ -54,7 +54,7 @@ def tables(db):
         WHERE n.nspname IN ('craftos_host','tenancy','identity','crm','projects','communication','portal','catalog','documents','assets') AND c.relkind='r' ORDER BY 1;
     """).splitlines()
     check({'tenancy.tenant', 'tenancy.company_document', 'identity.account', 'identity.privacy_receipt',
-           'crm.customer', 'crm.contact', 'crm.customer_contact', 'crm.change_log',
+           'crm.customer', 'crm.contact', 'crm.customer_contact', 'crm.customer_merge', 'crm.import_link', 'crm.change_log',
            'crm.address', 'crm.selected_address', 'crm.customer_party',
            'crm.property', 'crm.structure_node', 'crm.property_assignment',
            'crm.conversation_note', 'crm.price_group', 'crm.group_selection', 'crm.customer_rate',

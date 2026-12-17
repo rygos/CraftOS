@@ -394,6 +394,9 @@
       "craftos.identity.contracts": {
         "type": "Project"
       },
+      "craftos.integrations": {
+        "type": "Project"
+      },
       "craftos.licensing": {
         "type": "Project"
       },

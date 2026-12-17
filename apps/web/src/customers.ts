@@ -13,7 +13,7 @@ export type CustomerRights = {
   editCustomers: boolean; readContacts: boolean; editContacts: boolean;
   readAddresses: boolean; editAddresses: boolean; properties: PropertyRights;
 };
-export type CustomerDetail = { customer: Customer; contacts?: Contact[]; rights: CustomerRights };
+export type CustomerDetail = { customer: Customer; contacts?: Contact[]; rights: CustomerRights; canConsolidate: boolean; mergedInto?: Customer };
 export type CustomerPage = { items: Customer[]; next: string | null; rights: CustomerRights };
 export type ContactPage = { items: Contact[]; next: string | null };
 export type CrmControls = {

@@ -8,6 +8,7 @@
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
     <ProjectReference Include="../../Api/CraftOS.Api.csproj" />
     <ProjectReference Include="../../BuildingBlocks/Contracts/CraftOS.Context.csproj" />
+    <ProjectReference Include="../../Integrations/Tabular/CraftOS.Integrations.csproj" />
     <ProjectReference Include="../../Modules/Automation/Domain/CraftOS.Automation.csproj" />
     <ProjectReference Include="../../Modules/Licensing/Domain/CraftOS.Licensing.csproj" />
     <ProjectReference Include="../../Modules/Identity/Contracts/CraftOS.Identity.Contracts.csproj" />

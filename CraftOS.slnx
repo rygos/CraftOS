@@ -18,6 +18,9 @@
     <Project Path="src/Host/Web/CraftOS.Host.csproj" />
   </Folder>
   <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Integrations/">
+    <Project Path="src/Integrations/Tabular/CraftOS.Integrations.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Automation/">
     <Project Path="src/Modules/Automation/Domain/CraftOS.Automation.csproj" />
   </Folder>

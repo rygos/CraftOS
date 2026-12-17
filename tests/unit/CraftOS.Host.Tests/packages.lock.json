@@ -302,6 +302,9 @@
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
         }
       },
+      "craftos.integrations": {
+        "type": "Project"
+      },
       "craftos.licensing": {
         "type": "Project"
       },

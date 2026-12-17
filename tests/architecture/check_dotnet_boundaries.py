@@ -37,6 +37,7 @@ PORTAL_CONTRACTS = "src/Modules/CustomerPortal/Contracts/CraftOS.CustomerPortal.
 PORTAL = "src/Modules/CustomerPortal/Infrastructure/CraftOS.CustomerPortal.csproj"
 SALES = "src/Modules/Sales/Application/CraftOS.Sales.csproj"
 FIELD_SERVICE = "src/Modules/FieldService/Application/CraftOS.FieldService.csproj"
+INTEGRATIONS = "src/Integrations/Tabular/CraftOS.Integrations.csproj"
 AUTOMATION = "src/Modules/Automation/Domain/CraftOS.Automation.csproj"
 LICENSING = "src/Modules/Licensing/Domain/CraftOS.Licensing.csproj"
 
@@ -58,11 +59,12 @@ PROJECT_EDGES = {
     PORTAL: {PORTAL_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS}, PORTAL_CONTRACTS: set(),
     SALES: {CRM_CONTRACTS},
     FIELD_SERVICE: {CRM_CONTRACTS},
+    INTEGRATIONS: set(),
     AUTOMATION: set(),
     LICENSING: set(),
     PERSISTENCE: set(),
     MIGRATOR: {PERSISTENCE, TENANCY, IDENTITY, CRM, PROJECTS, COMMUNICATION, PORTAL, CATALOG, DOCUMENTS, ASSETS},
-    WEB: {API, PERSISTENCE, CONTRACTS, TENANCY, IDENTITY_CONTRACTS, IDENTITY, AUTOMATION, LICENSING, CRM, CRM_CONTRACTS, SALES, FIELD_SERVICE, PROJECTS, COMMUNICATION, PORTAL, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CONTEXT, CATALOG, DOCUMENTS, ASSETS, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS},
+    WEB: {API, INTEGRATIONS, PERSISTENCE, CONTRACTS, TENANCY, IDENTITY_CONTRACTS, IDENTITY, AUTOMATION, LICENSING, CRM, CRM_CONTRACTS, SALES, FIELD_SERVICE, PROJECTS, COMMUNICATION, PORTAL, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CONTEXT, CATALOG, DOCUMENTS, ASSETS, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS},
 }
 ASSEMBLY_NAMES = {project: Path(project).stem for project in PROJECT_EDGES}
 DATABASE_TYPES = {"DbContext", "Migration", "ModelSnapshot"}
@@ -131,7 +133,7 @@ def verify_assemblies(reports):
         craftos = {name.casefold() for name in references if name.casefold().split(".")[0] == "craftos"}
         expected = {ASSEMBLY_NAMES[dependency].casefold() for dependency in PROJECT_EDGES[project]}
         verify_edges(project, craftos, expected, "AssemblyRef")
-        if project in (API, CONTRACTS, IDENTITY_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CONTEXT, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS, AUTOMATION, LICENSING, SALES, FIELD_SERVICE):
+        if project in (API, CONTRACTS, IDENTITY_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CONTEXT, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS, AUTOMATION, LICENSING, INTEGRATIONS, SALES, FIELD_SERVICE):
             verify_db_free(project, references, "AssemblyRef")
 
         types = read_names(project, report, "databaseTypes")
@@ -209,7 +211,7 @@ def parse_evaluation(root, project, evaluation):
         path = path.resolve()
         references.add(path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path))
     packages = evaluated_items(items, project, "PackageReference", "Identity")
-    if project in (API, CONTRACTS, IDENTITY_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CONTEXT, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS, AUTOMATION, LICENSING, SALES, FIELD_SERVICE):
+    if project in (API, CONTRACTS, IDENTITY_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CONTEXT, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS, AUTOMATION, LICENSING, INTEGRATIONS, SALES, FIELD_SERVICE):
         verify_db_free(project, packages, "PackageReference")
 
     value = properties.get("TargetPath")

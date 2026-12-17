@@ -39,6 +39,7 @@ PORTAL_CONTRACTS = "src/Modules/CustomerPortal/Contracts/CraftOS.CustomerPortal.
 PORTAL = "src/Modules/CustomerPortal/Infrastructure/CraftOS.CustomerPortal.csproj"
 SALES = "src/Modules/Sales/Application/CraftOS.Sales.csproj"
 FIELD_SERVICE = "src/Modules/FieldService/Application/CraftOS.FieldService.csproj"
+INTEGRATIONS = "src/Integrations/Tabular/CraftOS.Integrations.csproj"
 AUTOMATION = "src/Modules/Automation/Domain/CraftOS.Automation.csproj"
 LICENSING = "src/Modules/Licensing/Domain/CraftOS.Licensing.csproj"
 
@@ -46,7 +47,7 @@ LICENSING = "src/Modules/Licensing/Domain/CraftOS.Licensing.csproj"
 class ProjectGraphTests(unittest.TestCase):
     def setUp(self):
         self.graph = {API: {CONTRACTS, IDENTITY_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS}, PERSISTENCE: set(),
-                      WEB: {API, PERSISTENCE, TENANCY, CONTRACTS, IDENTITY, IDENTITY_CONTRACTS, AUTOMATION, LICENSING, CRM, CRM_CONTRACTS, SALES, FIELD_SERVICE, PROJECTS, COMMUNICATION, PORTAL, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CONTEXT, CATALOG, DOCUMENTS, ASSETS, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS},
+                      WEB: {API, INTEGRATIONS, PERSISTENCE, TENANCY, CONTRACTS, IDENTITY, IDENTITY_CONTRACTS, AUTOMATION, LICENSING, CRM, CRM_CONTRACTS, SALES, FIELD_SERVICE, PROJECTS, COMMUNICATION, PORTAL, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CONTEXT, CATALOG, DOCUMENTS, ASSETS, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS},
                       CRM: {CRM_CONTRACTS}, CRM_CONTRACTS: set(),
                       CONTEXT: set(), POSTGRES: {CONTEXT},
                       CATALOG: {CATALOG_CONTRACTS, CONTEXT, POSTGRES}, CATALOG_CONTRACTS: set(),
@@ -56,7 +57,7 @@ class ProjectGraphTests(unittest.TestCase):
                       COMMUNICATION: {COMMUNICATION_CONTRACTS, CRM_CONTRACTS}, COMMUNICATION_CONTRACTS: set(),
                       PORTAL: {PORTAL_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS}, PORTAL_CONTRACTS: set(),
                       SALES: {CRM_CONTRACTS}, FIELD_SERVICE: {CRM_CONTRACTS},
-                      AUTOMATION: set(), LICENSING: set(),
+                      INTEGRATIONS: set(), AUTOMATION: set(), LICENSING: set(),
                       MIGRATOR: {PERSISTENCE, TENANCY, IDENTITY, CRM, PROJECTS, COMMUNICATION, PORTAL, CATALOG, DOCUMENTS, ASSETS}, TENANCY: {CONTRACTS}, CONTRACTS: set(),
                       IDENTITY: {IDENTITY_CONTRACTS}, IDENTITY_CONTRACTS: set()}
 
@@ -162,6 +163,7 @@ class AssemblyMetadataTests(unittest.TestCase):
                              ["DbContext", "Migration", "ModelSnapshot"]),
             CONTRACTS: self.report("CraftOS.Tenancy.Contracts"),
             IDENTITY_CONTRACTS: self.report("CraftOS.Identity.Contracts"),
+            INTEGRATIONS: self.report("CraftOS.Integrations"),
             AUTOMATION: self.report("CraftOS.Automation"), LICENSING: self.report("CraftOS.Licensing"),
             IDENTITY: self.report("CraftOS.Identity", ["CraftOS.Identity.Contracts", "Microsoft.EntityFrameworkCore"],
                                   ["DbContext", "Migration", "ModelSnapshot"]),
@@ -170,7 +172,7 @@ class AssemblyMetadataTests(unittest.TestCase):
             PERSISTENCE: self.report("CraftOS.Host.Persistence", ["Microsoft.EntityFrameworkCore"],
                                      ["DbContext", "Migration", "ModelSnapshot"]),
             WEB: self.report("CraftOS.Host", ["CraftOS.Api", "CraftOS.Host.Persistence", "Npgsql",
-                                             "CraftOS.Automation", "CraftOS.Licensing",
+                                             "CraftOS.Automation", "CraftOS.Licensing", "CraftOS.Integrations",
                                              "CraftOS.Tenancy.Contracts", "CraftOS.Tenancy",
                                              "CraftOS.Identity.Contracts", "CraftOS.Identity",
                                              "CraftOS.CRM.Contracts", "CraftOS.CRM", "CraftOS.Sales", "CraftOS.FieldService",
@@ -196,6 +198,11 @@ class AssemblyMetadataTests(unittest.TestCase):
 
     def test_accepts_current_assembly_and_database_boundaries(self):
         self.verify()
+
+    def test_tabular_integration_cannot_reference_the_database(self):
+        self.reports[INTEGRATIONS]['references'].append('Npgsql')
+        with self.assertRaisesRegex(BoundaryError, r"Integrations.*database AssemblyRef.*Npgsql"):
+            self.verify()
 
     def test_contract_assembly_must_not_depend_on_database(self):
         self.reports[CONTRACTS]['references'].append('Npgsql')

@@ -133,6 +133,22 @@
         }
       ]
     },
+    "REQ-M01-L370": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/CRM/Infrastructure/Consolidation.cs",
+        "src/Modules/CRM/Infrastructure/PropertyService.cs",
+        "src/Api/CustomerEndpoints.cs",
+        "apps/web/src/ConsolidationPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-12-ACCEPTANCE.md",
+          "result": "Kundenzusammenführung",
+          "limits": "Kontakte gemeinsam verknüpft. Frühere Akten mit Objekt- und Dokumentbezug erhalten. Keine Ketten."
+        }
+      ]
+    },
     "REQ-M01-L371": {
       "status": "WAITING_FOR_EXTERNAL_APPROVAL",
       "implementations": [
@@ -375,6 +391,21 @@
         }
       ]
     },
+    "REQ-M06-L514": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Catalog/Infrastructure/ArticleTransfers.cs",
+        "src/Modules/Catalog/Infrastructure/CatalogDbContext.cs",
+        "src/Host/Web/TransferService.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-12-ACCEPTANCE.md",
+          "result": "Artikeldubletten",
+          "limits": "Interne und herstellerbezogene Schlüssel gemeinsam geprüft. Keine implizite Aktualisierung."
+        }
+      ]
+    },
     "REQ-M06-L515": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
@@ -387,6 +418,20 @@
           "path": "docs/testing/P02-05-ACCEPTANCE.md",
           "result": "Ersatzteilposition",
           "limits": "Einbau an einer eigenen Anlage. Weitere Anlagenprozesse folgen separat."
+        }
+      ]
+    },
+    "REQ-M06-L517": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Catalog/Infrastructure/ArticleTransfers.cs",
+        "src/Modules/Catalog/Infrastructure/CatalogDbContext.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-12-ACCEPTANCE.md",
+          "result": "Millionenprofil",
+          "limits": "Zwei Millionen synthetische Artikel und 200 Importzeilen lokal geprüft. Keine Produktionslatenz zugesichert."
         }
       ]
     },
@@ -453,7 +498,7 @@
       ]
     },
     "REQ-M28-L1137": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Documents/Infrastructure/DocumentSearch.cs",
         "src/Modules/Documents/Infrastructure/SearchSegment.cs",
@@ -1167,6 +1212,44 @@
         }
       ]
     },
+    "REQ-M34-L1331": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Integrations/Tabular/TabularFile.cs",
+        "src/Integrations/Tabular/Workbook.cs",
+        "src/Api/TransferEndpoints.cs",
+        "src/Host/Web/TransferService.cs",
+        "src/Modules/CRM/Infrastructure/ClientTransfers.cs",
+        "src/Modules/Catalog/Infrastructure/ArticleTransfers.cs",
+        "apps/web/src/TransferPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-12-ACCEPTANCE.md",
+          "result": "Dateiaustausch",
+          "limits": "Kunden, Kontakte und Artikelstamm je Datei bis 200 Datenzeilen. Excel mit Textzellen."
+        }
+      ]
+    },
+    "REQ-M34-L1332": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Integrations/Tabular/TabularFile.cs",
+        "src/Integrations/Tabular/Workbook.cs",
+        "src/Api/TransferEndpoints.cs",
+        "src/Host/Web/TransferService.cs",
+        "src/Modules/CRM/Infrastructure/ClientTransfers.cs",
+        "src/Modules/Catalog/Infrastructure/ArticleTransfers.cs",
+        "apps/web/src/TransferPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P02-12-ACCEPTANCE.md",
+          "result": "Altbestand",
+          "limits": "ToolTime mit dokumentierter Zuordnung je Kundennummer und synthetischen Datensätzen. Kein Livekonto."
+        }
+      ]
+    },
     "REQ-M35-L1347": {
       "status": "IN_PROGRESS",
       "implementations": [
@@ -1254,7 +1337,7 @@
       ]
     },
     "REQ-M35-L1362": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Host/Web/GlobalSearch.cs",
         "src/Api/SearchEndpoints.cs",

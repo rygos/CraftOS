@@ -27,6 +27,7 @@ public sealed partial class CustomerService : IProperties, IPropertyReferenceRea
             var estate = await GetEstate(tenantId, propertyId, ct);
             if (estate.CustomerId != customerId) throw Missing();
             var customer = await Get(tenantId, customerId, ct);
+            if (customer.Archived) customer = await Successor(tenantId, customerId, ct) ?? throw Conflict();
             if (estate.Archived || customer.Archived) throw Conflict();
             return new(tenantId, customerId, propertyId, customer.Number, customer.Name, estate.Number, estate.Name,
                 customer.Revision, estate.Revision);

@@ -13,7 +13,7 @@ TABLES = (
     'tenancy.number_edition', 'tenancy.company_document', 'tenancy.audit',
     'identity.permission_version', 'identity.permission_role', 'identity.member_policy',
     'identity.permission_audit',
-    'crm.customer', 'crm.contact', 'crm.customer_contact', 'crm.change_log',
+    'crm.customer', 'crm.contact', 'crm.customer_contact', 'crm.customer_merge', 'crm.import_link', 'crm.change_log',
     'crm.address', 'crm.selected_address', 'crm.customer_party',
     'crm.property', 'crm.structure_node', 'crm.property_assignment',
     'crm.conversation_note', 'crm.price_group', 'crm.group_selection', 'crm.customer_rate',

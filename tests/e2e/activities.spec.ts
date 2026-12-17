@@ -305,3 +305,61 @@ test('finds and opens a customer and a document in the same search after migrati
   await expect(page.getByText('Keine passenden Einträge gefunden.')).toBeVisible();
   await expect(button(page, 'Abnahme der Werkstatt')).toHaveCount(0);
 });
+
+test('reconciles an import then confirms a customer duplicate and opens the retained source after migration', async ({ page }) => {
+  await connect(page);
+  await input(page, 'Neuer Mandantenname').fill('Übernahme Werkstatt');
+  await button(page, 'Mandant anlegen').click();
+  await button(page, 'Datenaustausch').click();
+  await page.getByRole('combobox', { name: 'Datenprofil' }).selectOption('tooltime');
+  const file = (text: string) => input(page, 'Importdatei').setInputFiles({
+    name: 'altbestand.csv', mimeType: 'text/csv', buffer: Buffer.from(text)
+  });
+  const sample = 'Kundennummer;Firma;Vorname;Nachname;E-Mail;Telefon\r\n' +
+    'H-10;Werkstatt am Hafen;Jana;Stahl;;+49 400\r\nH-12;Werkstatt am Hafen;Kai;Meier;;+49 410';
+  await file(sample.replace('H-12', 'H-10'));
+  await button(page, 'Vorschau prüfen').click();
+  await expect(page.getByRole('heading', { name: 'Datei korrigieren' })).toBeVisible();
+  await expect(page.getByText('Zeile 3')).toBeVisible();
+  await expect(button(page, 'Import bestätigen')).toHaveCount(0);
+  await file(sample);
+  await button(page, 'Vorschau prüfen').click();
+  await expect(page.getByRole('heading', { name: 'Vorschau', exact: true })).toBeFocused();
+  await expect(button(page, 'Import bestätigen')).toBeDisabled();
+  await button(page, 'Auswahl verwerfen').click();
+  await file(sample);
+  await button(page, 'Vorschau prüfen').click();
+  await expect(page.locator('#transfer-result')).toHaveText('Vorschau');
+  await audit(page);
+  await input(page, 'Ich habe die Mengen und die Zuordnung geprüft.').check();
+  await button(page, 'Import bestätigen').click();
+  await expect(page.locator('#transfer-result')).toHaveText('Übernahme abgeschlossen');
+  await page.getByRole('combobox', { name: 'Datenprofil' }).selectOption('customers');
+  await page.getByRole('combobox', { name: 'Dateiformat' }).selectOption('xlsx');
+  const pending = page.waitForEvent('download');
+  await button(page, 'Bestand exportieren').click();
+  const xlsx = await pending;
+  expect(xlsx.suggestedFilename()).toBe('craftos-customers-1.xlsx');
+  const data = readFileSync(await xlsx.path());
+  expect(data.subarray(0, 2).toString()).toBe('PK');
+  await input(page, 'Importdatei').setInputFiles({ name: 'Kunden.xlsx', mimeType: 'application/octet-stream', buffer: data });
+  await button(page, 'Vorschau prüfen').click();
+  await expect(page.getByText('0 neu · 2 vorhanden')).toHaveCount(2);
+  await button(page, 'Zur Mandantenverwaltung').click();
+  await button(page, 'Kundenstamm').click();
+  await page.locator('.crm-result').filter({ hasText: 'H-10' }).getByRole('button').click();
+  await button(page, 'Dubletten prüfen').click();
+  await button(page, 'Vergleichen · H-12').click();
+  await expect(button(page, 'Zusammenführung bestätigen')).toBeDisabled();
+  await button(page, 'Vergleich abbrechen').click();
+  await button(page, 'Vergleichen · H-12').click();
+  await input(page, 'Kundennummer der früheren Akte').fill('H-12');
+  await audit(page);
+  await button(page, 'Zusammenführung bestätigen').click();
+  await expect(page.getByText('Kai Meier', { exact: true })).toBeVisible();
+  await button(page, 'Frühere Akten anzeigen').click();
+  await button(page, 'Akte öffnen · H-12').click();
+  await expect(button(page, 'Kunde reaktivieren')).toHaveCount(0);
+  await button(page, 'Zum Hauptprofil · H-10 · Werkstatt am Hafen').click();
+  await expect(page.getByText('Jana Stahl', { exact: true })).toBeVisible();
+});
