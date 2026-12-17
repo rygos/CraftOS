@@ -153,6 +153,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
     accounts = state / 'accounts'
     run([sys.executable, '-B', str(checkout / 'tools/dev_accounts.py')])
     web_env['CRAFTOS_DEV_ACCOUNTS'] = str(accounts / 'accounts.json')
+    web_env['CRAFTOS_DEMO_CREDIT'] = 'synthetic-v1'
     # An opt-in flag alone must not enable the development adapter outside Development.
     for mode, manifest in [('Production', web_env['CRAFTOS_DEV_ACCOUNTS']), ('Development', '')]:
         disabled = web_env | {'DOTNET_ENVIRONMENT': mode, 'ASPNETCORE_ENVIRONMENT': mode, 'CRAFTOS_DEV_ACCOUNTS': manifest}
@@ -203,6 +204,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 addresses = crm + 'customers/{customerId}/addresses'
                 require(all(addresses + path in spec['paths'] for path in ('', '/{addressId}', '/selection')),
                         'OpenAPI includes typed addresses and commercial parties')
+                require(crm + 'customers/{customerId}/activity' in spec['paths'] and
+                        '/api/v1/portal/{tenantId}/cases/{grantId}/rating' in spec['paths'],
+                        'Activity history and released-case feedback have separate OpenAPI operations')
                 require(crm + 'customers/{customerId}/properties' in spec['paths'] and all(
                     crm + 'properties/{propertyId}' + route in spec['paths'] for route in (
                         '', '/archive', '/nodes', '/nodes/{nodeId}', '/relations')), 'OpenAPI includes the property hierarchy')
@@ -308,8 +312,12 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         'Tenancy tables have a separate owner and forced row security')
                 require(get(base + '/health/ready') == (200, b'Healthy'), 'Readiness verifies migration and runtime login without restarting')
                 crm_history = sql('SELECT "MigrationId" FROM crm.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in crm_history] == ['CustomerDirectory', 'CustomerAddresses', 'PropertyDirectory'],
+                require([entry.split('_', 1)[1] for entry in crm_history] == ['CustomerDirectory', 'CustomerAddresses', 'PropertyDirectory', 'CustomerActivity'],
                         'CRM records its own migration history')
+                for module, name in (('projects', 'CustomerOrders'), ('communication', 'CustomerMessages'),
+                                     ('portal', 'ReleasedCases')):
+                    names = sql(f'SELECT "MigrationId" FROM {module}.__ef_migrations_history').stdout.splitlines()
+                    require([m.split('_', 1)[1] for m in names] == [name], module + ' tracks its own schema')
                 sql('ALTER TABLE crm.contact NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness rejects missing CRM contact isolation')
                 sql('ALTER TABLE crm.contact FORCE ROW LEVEL SECURITY')
@@ -360,6 +368,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_addresses(base, accounts, sql, require)
                 from properties_smoke import verify_properties
                 verify_properties(base, accounts, sql, require)
+                from activities_smoke import verify_activities
+                login_values += verify_activities(base, accounts, sql, require)
                 if recovery:
                     from recovery_smoke import verify_recovery
                     verify_recovery(checkout, artifacts / 'Web', sql, require, sites)
@@ -382,6 +392,12 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'SET ROLE craftos_crm_owner',
                                   'SELECT * FROM crm.__ef_migrations_history',
                                   'SELECT * FROM crm.change_log',
+                                  'UPDATE projects.customer_order SET title = title',
+                                  'DELETE FROM communication.customer_message',
+                                  'UPDATE portal.case_rating SET score = score',
+                                  'DELETE FROM crm.conversation_note',
+                                  'SELECT * FROM portal.__ef_migrations_history',
+                                  'SET ROLE craftos_communication_owner',
                                   'DELETE FROM crm.customer',
                                   'UPDATE crm.contact SET id = id',
                                   'SET ROLE craftos_identity_owner',
@@ -439,6 +455,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                          ('customer_party', 'UPDATE (role)'),
                                          ('property', 'UPDATE (customer_id)'), ('structure_node', 'UPDATE (parent_id)'),
                                          ('property_assignment', 'UPDATE (since)'),
+                                         ('opportunity', 'UPDATE (customer_id)'), ('customer_rate', 'DELETE'),
+                                         ('customer_timeline', 'UPDATE (action)'), ('credit_permission', 'UPDATE (id)'),
                                          ('customer_contact', 'UPDATE (contact_id)'), ('change_log', 'SELECT (subject_id)')):
                     sql(f'GRANT {privilege} ON crm.{table} TO craftos_host_runtime')
                     try:
@@ -448,6 +466,16 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         require(rejected.returncode == 1, f'Bootstrap rejects excess rights on crm.{table}')
                     finally:
                         sql(f'REVOKE {privilege} ON crm.{table} FROM craftos_host_runtime')
+                for table in ('projects.customer_order', 'communication.customer_message',
+                              'portal.case_grant', 'portal.case_rating'):
+                    sql(f'GRANT DELETE ON {table} TO craftos_host_runtime')
+                    try:
+                        require(get(base + '/health/ready')[0] == 503, f'Readiness rejects excess rights on {table}')
+                        rejected = run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env,
+                                       capture_output=True, check=False)
+                        require(rejected.returncode == 1, f'Bootstrap rejects excess rights on {table}')
+                    finally:
+                        sql(f'REVOKE DELETE ON {table} FROM craftos_host_runtime')
                 for table, privilege in (('capability', 'UPDATE (version)'), ('__ef_migrations_history', 'SELECT')):
                     sql(f'GRANT {privilege} ON craftos_host.{table} TO craftos_host_runtime')
                     try:

@@ -21,6 +21,15 @@
 }
 .crm-person legend { padding-inline: var(--craft-space-2); background: var(--craft-surface); }
 .crm-person .craft-link { justify-self: start; }
+.tenancy .sales-wide { flex-basis: 100%; }
+.sales-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sales-log .craft-link { justify-self: start; text-align: start; max-inline-size: 100%; overflow-wrap: anywhere; }
+.sales-nav { padding-block: var(--craft-space-2); border-block: 1px solid var(--craft-border); }
+.sales-nav .craft-action { flex: 1 1 auto; }
+@media (max-width: 40rem) {
+  .sales-nav { gap: var(--craft-space-2); }
+  .sales-nav .craft-action { flex-basis: 9rem; }
+}
 .crm-result { grid-template-columns: minmax(0, 9rem) minmax(0, 1fr) minmax(0, 10rem); align-items: center; }
 .crm-number { font-variant-numeric: tabular-nums; color: var(--craft-brand); font-weight: 700; }
 .crm-party { display: grid; gap: var(--craft-space-1); min-inline-size: 0; }

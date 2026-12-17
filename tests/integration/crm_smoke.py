@@ -74,7 +74,8 @@ def verify_customers(base, accounts, sql, require):
     assign(0, read)
     limited = call('b', item)
     require('contacts' not in limited
-            and not any(value for key, value in limited['rights'].items() if key != 'properties')
+            and not any(value for key, value in limited['rights'].items() if key not in ('properties', 'activity'))
+            and not any(limited['rights']['activity'].values())
             and not any(limited['rights']['properties'].values()),
             'Customer-only readers receive neither contact data nor link counts')
     call('b', contacts + '/search', method='POST', body={}, expected=403)

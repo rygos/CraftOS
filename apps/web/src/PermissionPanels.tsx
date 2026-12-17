@@ -24,7 +24,24 @@ export const actions = [
   { id: 'crm.properties.read', title: 'Immobilien lesen' },
   { id: 'crm.properties.edit', title: 'Immobilien bearbeiten' },
   { id: 'crm.relations.read', title: 'Objektbeziehungen lesen' },
-  { id: 'crm.relations.edit', title: 'Objektbeziehungen bearbeiten' }
+  { id: 'crm.relations.edit', title: 'Objektbeziehungen bearbeiten' },
+  { id: 'crm.history.read', title: 'Kundenhistorie lesen' },
+  { id: 'projects.orders.read', title: 'Aufträge lesen' },
+  { id: 'projects.orders.edit', title: 'Aufträge erfassen' },
+  { id: 'communication.messages.read', title: 'Nachrichten lesen' },
+  { id: 'communication.messages.edit', title: 'Nachrichten erfassen' },
+  { id: 'communication.tenant.read', title: 'Mandantenweite Nachrichten lesen' },
+  { id: 'communication.tenant.edit', title: 'Mandantenweite Nachrichten erfassen' },
+  { id: 'crm.notes.read', title: 'Notizen lesen' },
+  { id: 'crm.notes.edit', title: 'Notizen erfassen' },
+  { id: 'crm.prices.read', title: 'Konditionen lesen' },
+  { id: 'crm.prices.edit', title: 'Konditionen bearbeiten' },
+  { id: 'crm.pipeline.read', title: 'Eigene Verkaufschancen lesen' },
+  { id: 'crm.pipeline.edit', title: 'Eigene Verkaufschancen bearbeiten' },
+  { id: 'crm.credit.check', title: 'Freigegebene Bonitätsprüfung auslösen' },
+  { id: 'crm.feedback.read', title: 'Kundenfeedback lesen' },
+  { id: 'crm.feedback.edit', title: 'Kundenfeedback erfassen' },
+  { id: 'portal.cases.share', title: 'Vorgänge im Portal freigeben' }
 ];
 function describe(values: string[]) {
   return actions.filter(a => values.includes(a.id)).map(a => a.title).join(', ') || 'Keine zusätzlichen Rechte';

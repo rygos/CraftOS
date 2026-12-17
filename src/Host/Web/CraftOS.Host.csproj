@@ -8,11 +8,17 @@
     <ProjectReference Include="../../Modules/Licensing/Domain/CraftOS.Licensing.csproj" />
     <ProjectReference Include="../../Modules/Identity/Contracts/CraftOS.Identity.Contracts.csproj" />
     <ProjectReference Include="../../Modules/CRM/Contracts/CraftOS.CRM.Contracts.csproj" />
+    <ProjectReference Include="../../Modules/Projects/Contracts/CraftOS.Projects.Contracts.csproj" />
+    <ProjectReference Include="../../Modules/Communication/Contracts/CraftOS.Communication.Contracts.csproj" />
+    <ProjectReference Include="../../Modules/CustomerPortal/Contracts/CraftOS.CustomerPortal.Contracts.csproj" />
     <ProjectReference Include="../../Modules/Sales/Application/CraftOS.Sales.csproj" />
     <ProjectReference Include="../../Modules/FieldService/Application/CraftOS.FieldService.csproj" />
     <ProjectReference Include="../../Modules/Tenancy/Contracts/CraftOS.Tenancy.Contracts.csproj" />
     <ProjectReference Include="../../Modules/Identity/Infrastructure/CraftOS.Identity.csproj" />
     <ProjectReference Include="../../Modules/CRM/Infrastructure/CraftOS.CRM.csproj" />
+    <ProjectReference Include="../../Modules/Projects/Infrastructure/CraftOS.Projects.csproj" />
+    <ProjectReference Include="../../Modules/Communication/Infrastructure/CraftOS.Communication.csproj" />
+    <ProjectReference Include="../../Modules/CustomerPortal/Infrastructure/CraftOS.CustomerPortal.csproj" />
     <ProjectReference Include="../../Modules/Tenancy/Infrastructure/CraftOS.Tenancy.csproj" />
     <ProjectReference Include="../Persistence/CraftOS.Host.Persistence.csproj" />
   </ItemGroup>

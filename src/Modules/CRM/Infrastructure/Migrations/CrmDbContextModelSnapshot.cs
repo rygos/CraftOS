@@ -88,6 +88,112 @@ namespace CraftOS.CRM.Migrations
                     b.ToTable("customer_contact", "crm");
                 });
 
+            modelBuilder.Entity("CraftOS.CRM.ConversationNote", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(1600)
+                        .HasColumnType("character varying(1600)")
+                        .HasColumnName("body");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<bool>("Private")
+                        .HasColumnType("boolean")
+                        .HasColumnName("private");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_conversation_note");
+
+                    b.HasIndex("TenantId", "CustomerId", "OccurredAt", "Id")
+                        .HasDatabaseName("ix_note_history");
+
+                    b.ToTable("conversation_note", "crm", t =>
+                        {
+                            t.HasCheckConstraint("ck_conversation_note_body", "length(btrim(body)) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.CRM.CreditPermission", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Approval")
+                        .IsRequired()
+                        .HasMaxLength(72)
+                        .HasColumnType("character varying(72)")
+                        .HasColumnName("approval");
+
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasMaxLength(72)
+                        .HasColumnType("character varying(72)")
+                        .HasColumnName("basis");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("purpose");
+
+                    b.Property<int>("RetentionDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("retention_days");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_credit_permission");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_credit_permission");
+
+                    b.ToTable("credit_permission", "crm", t =>
+                        {
+                            t.HasCheckConstraint("ck_credit_permission_review", "NOT enabled OR (provider = 'synthetic-v1' AND length(btrim(approval)) > 0 AND length(btrim(basis)) > 0 AND purpose = 'test' AND retention_days BETWEEN 1 AND 30)");
+
+                            t.HasCheckConstraint("ck_credit_permission_revision", "revision >= 1");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.CRM.Customer", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -296,6 +402,128 @@ namespace CraftOS.CRM.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.CRM.CustomerRate", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<int>("DiscountBps")
+                        .HasColumnType("integer")
+                        .HasColumnName("discount_bps");
+
+                    b.Property<Guid?>("GroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("group_id");
+
+                    b.Property<DateOnly>("Since")
+                        .HasColumnType("date")
+                        .HasColumnName("since");
+
+                    b.Property<DateOnly?>("Until")
+                        .HasColumnType("date")
+                        .HasColumnName("until");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_customer_rate");
+
+                    b.HasIndex("TenantId", "CustomerId", "Code", "Currency", "Since")
+                        .IsUnique()
+                        .HasDatabaseName("ux_customer_rate_start")
+                        .HasFilter("customer_id IS NOT NULL");
+
+                    b.HasIndex("TenantId", "GroupId", "Code", "Currency", "Since")
+                        .IsUnique()
+                        .HasDatabaseName("ux_group_rate_start")
+                        .HasFilter("group_id IS NOT NULL");
+
+                    b.ToTable("customer_rate", "crm", t =>
+                        {
+                            t.HasCheckConstraint("ck_customer_rate_currency", "currency ~ '^[A-Z]{3}$'");
+
+                            t.HasCheckConstraint("ck_customer_rate_dates", "until IS NULL OR since < until");
+
+                            t.HasCheckConstraint("ck_customer_rate_price", "amount >= 0 AND discount_bps BETWEEN 0 AND 10000");
+
+                            t.HasCheckConstraint("ck_customer_rate_target", "(customer_id IS NULL) <> (group_id IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.CRM.CustomerRating", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(800)
+                        .HasColumnType("character varying(800)")
+                        .HasColumnName("comment");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<int>("Score")
+                        .HasColumnType("integer")
+                        .HasColumnName("score");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_customer_rating");
+
+                    b.HasIndex("TenantId", "CustomerId");
+
+                    b.HasIndex("TenantId", "ActorId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rating_request");
+
+                    b.ToTable("customer_rating", "crm", t =>
+                        {
+                            t.HasCheckConstraint("ck_customer_rating_scale", "score BETWEEN 1 AND 5");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.CRM.Estate", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -346,6 +574,139 @@ namespace CraftOS.CRM.Migrations
                             t.HasCheckConstraint("ck_property_fields", "length(btrim(name)) > 0 AND revision >= 1");
 
                             t.HasCheckConstraint("ck_property_number", "number ~ '^[A-Z0-9][A-Z0-9_.-]{0,31}$'");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.CRM.GroupSelection", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<Guid?>("GroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("group_id");
+
+                    b.Property<DateOnly>("Since")
+                        .HasColumnType("date")
+                        .HasColumnName("since");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_group_selection");
+
+                    b.HasIndex("TenantId", "GroupId");
+
+                    b.HasIndex("TenantId", "CustomerId", "Since")
+                        .IsUnique()
+                        .HasDatabaseName("ux_customer_group_date");
+
+                    b.ToTable("group_selection", "crm");
+                });
+
+            modelBuilder.Entity("CraftOS.CRM.Opportunity", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<DateOnly?>("FollowUp")
+                        .HasColumnType("date")
+                        .HasColumnName("follow_up");
+
+                    b.Property<Guid>("OwnerMembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_membership_id");
+
+                    b.Property<string>("Qualification")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("qualification");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("stage");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("title");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_opportunity");
+
+                    b.HasIndex("TenantId", "CustomerId");
+
+                    b.HasIndex("TenantId", "OwnerMembershipId", "FollowUp", "Id")
+                        .HasDatabaseName("ix_own_due");
+
+                    b.ToTable("opportunity", "crm", t =>
+                        {
+                            t.HasCheckConstraint("ck_opportunity_follow_up", "(stage IN ('won','lost')) = (follow_up IS NULL)");
+
+                            t.HasCheckConstraint("ck_opportunity_qualified", "stage IN ('new','lost') OR qualification IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_opportunity_revision", "revision > 0");
+
+                            t.HasCheckConstraint("ck_opportunity_stage", "stage IN ('new','qualified','proposal','won','lost')");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.CRM.PriceGroup", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("label");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_price_group");
+
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ux_group_code");
+
+                    b.ToTable("price_group", "crm", t =>
+                        {
+                            t.HasCheckConstraint("ck_price_group_code", "code ~ '^[A-Z0-9][A-Z0-9_.-]{0,31}$'");
                         });
                 });
 
@@ -508,6 +869,16 @@ namespace CraftOS.CRM.Migrations
                         .HasConstraintName("fk_customer_contact_customer");
                 });
 
+            modelBuilder.Entity("CraftOS.CRM.ConversationNote", b =>
+                {
+                    b.HasOne("CraftOS.CRM.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_conversation_note_customer");
+                });
+
             modelBuilder.Entity("CraftOS.CRM.CustomerAddress", b =>
                 {
                     b.HasOne("CraftOS.CRM.Customer", null)
@@ -535,6 +906,31 @@ namespace CraftOS.CRM.Migrations
                         .HasConstraintName("fk_party_target");
                 });
 
+            modelBuilder.Entity("CraftOS.CRM.CustomerRate", b =>
+                {
+                    b.HasOne("CraftOS.CRM.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_customer_rate_customer");
+
+                    b.HasOne("CraftOS.CRM.PriceGroup", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_customer_rate_group");
+                });
+
+            modelBuilder.Entity("CraftOS.CRM.CustomerRating", b =>
+                {
+                    b.HasOne("CraftOS.CRM.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_customer_rating_customer");
+                });
+
             modelBuilder.Entity("CraftOS.CRM.Estate", b =>
                 {
                     b.HasOne("CraftOS.CRM.Customer", null)
@@ -543,6 +939,32 @@ namespace CraftOS.CRM.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_property_customer");
+                });
+
+            modelBuilder.Entity("CraftOS.CRM.GroupSelection", b =>
+                {
+                    b.HasOne("CraftOS.CRM.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_group_selection_customer");
+
+                    b.HasOne("CraftOS.CRM.PriceGroup", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_group_selection_group");
+                });
+
+            modelBuilder.Entity("CraftOS.CRM.Opportunity", b =>
+                {
+                    b.HasOne("CraftOS.CRM.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_opportunity_customer");
                 });
 
             modelBuilder.Entity("CraftOS.CRM.PropertyAssignment", b =>

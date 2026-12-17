@@ -8,6 +8,9 @@
     <ProjectReference Include="../Persistence/CraftOS.Host.Persistence.csproj" />
     <ProjectReference Include="../../Modules/Identity/Infrastructure/CraftOS.Identity.csproj" />
     <ProjectReference Include="../../Modules/CRM/Infrastructure/CraftOS.CRM.csproj" />
+    <ProjectReference Include="../../Modules/Projects/Infrastructure/CraftOS.Projects.csproj" />
+    <ProjectReference Include="../../Modules/Communication/Infrastructure/CraftOS.Communication.csproj" />
+    <ProjectReference Include="../../Modules/CustomerPortal/Infrastructure/CraftOS.CustomerPortal.csproj" />
     <ProjectReference Include="../../Modules/Tenancy/Infrastructure/CraftOS.Tenancy.csproj" />
   </ItemGroup>
 </Project>

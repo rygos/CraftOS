@@ -13,6 +13,7 @@ import { CompanySettingsPanel, type CompanySetup } from './CompanySettingsPanel'
 import { SetupWizard, type SetupPage } from './SetupWizard';
 import { PrivacyPanel } from './PrivacyPanel';
 import { CustomersPanel } from './CustomersPanel';
+import { PortalPanel } from './FeedbackPanel';
 import type { CustomerPage } from './customers';
 
 type Account = { userId: string; tenantIds: string[] };
@@ -392,6 +393,7 @@ export function TenantPage() {
             <button className="craft-action" disabled={busy} onClick={() => refresh(tenant?.id)}>Aktualisieren</button>
           </div>
         </Panel>
+        {session && <PortalPanel key={session.sessionId} api={send} run={perform} busy={busy} />}
         {profile?.canManageUsers && <NetworkRules api={send} run={perform} busy={busy} />}
         {profile?.canManageUsers && <AuditPanel api={send} run={perform} busy={busy} />}
         {session && <FactorPanel api={send} run={perform} busy={busy} retired={() => setAccessRevision(n => n + 1)} />}

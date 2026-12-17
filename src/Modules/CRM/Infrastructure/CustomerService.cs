@@ -8,7 +8,7 @@ using static CraftOS.CRM.CustomerRules;
 
 namespace CraftOS.CRM;
 
-public sealed partial class CustomerService(CrmDbContext db, ICustomerAccess access) : ICustomers
+public sealed partial class CustomerService(CrmDbContext db, ICustomerAccess access, ICreditAdapter credit) : ICustomers, ICustomerLink
 {
     private const int PageSize = 25;
 
@@ -162,13 +162,14 @@ public sealed partial class CustomerService(CrmDbContext db, ICustomerAccess acc
         return await Detail(scope, next, ct);
     }
 
-    private Task<T> InScope<T>(Guid tenantId, Func<CustomerScope, Task<T>> action, CancellationToken ct) =>
+    private Task<T> InScope<T>(Guid tenantId, Func<CustomerScope, Task<T>> action, CancellationToken ct,
+        IsolationLevel isolation = IsolationLevel.RepeatableRead) =>
         access.WithAccess(tenantId, async scope =>
         {
             if (tenantId == Guid.Empty || scope.TenantId != tenantId || scope.ActorId == Guid.Empty ||
                 scope.MembershipId == Guid.Empty || (scope.Rights.EditContacts && !scope.Rights.ReadContacts) ||
                 (scope.Rights.EditAddresses && (!scope.Rights.ReadAddresses || !scope.Rights.EditCustomers))) throw Forbidden();
-            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+            await using var tx = await db.Database.BeginTransactionAsync(isolation, ct);
             try
             {
                 var contacts = scope.Rights.EditContacts ? "edit" : scope.Rights.ReadContacts ? "read" : "none";

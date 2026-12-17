@@ -3,6 +3,9 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../Modules/Identity/Contracts/CraftOS.Identity.Contracts.csproj" />
     <ProjectReference Include="../Modules/CRM/Contracts/CraftOS.CRM.Contracts.csproj" />
+    <ProjectReference Include="../Modules/Projects/Contracts/CraftOS.Projects.Contracts.csproj" />
+    <ProjectReference Include="../Modules/Communication/Contracts/CraftOS.Communication.Contracts.csproj" />
+    <ProjectReference Include="../Modules/CustomerPortal/Contracts/CraftOS.CustomerPortal.Contracts.csproj" />
     <ProjectReference Include="../Modules/Tenancy/Contracts/CraftOS.Tenancy.Contracts.csproj" />
   </ItemGroup>
 </Project>

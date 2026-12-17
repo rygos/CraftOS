@@ -22,6 +22,7 @@ Sicht mit `revision`, `roles` (jeweils `id`, `name`, `permissions`) und `members
 - `crm.customers.read` und `crm.customers.edit` erlauben Lesen bzw. Bearbeiten von Kunden. `crm.contacts.read` und `crm.contacts.edit` regeln die Kontakte separat. Zum Bearbeiten ist das zugehörige Leserecht erforderlich. Die [CRM-API](CRM-V1.md) nennt die Kombinationen.
 - `crm.addresses.read` und `crm.addresses.edit` regeln [Adressen und Geschäftsrollen](ADDRESSES-V1.md) eines Kunden. Zum Lesen ist Kundenleserecht nötig. Änderungen erfordern beide Lese- und Bearbeitungsrechte.
 - `crm.properties.read` und `crm.properties.edit` regeln die Immobilien. `crm.relations.read` und `crm.relations.edit` regeln [Beziehungen und Verlauf](PROPERTIES-V1.md) zusätzlich zu den entsprechenden Objekt- und Kundenleserechten.
+- [Aktivitäten und Vertrieb](ACTIVITIES-V1.md) trennen Historie, Aufträge, Nachrichten, Notizen, Preise, Pipeline, Bewertungen, optionale Testprüfung und Portalfreigabe. Ein Leserecht für die Historie verleiht keine Rechte an Originalen.
 
 Die wirksamen Rechte sind die Vereinigung der Rollen und persönlichen Freigaben abzüglich persönlicher Sperren. Die serverseitige Prüfung erfolgt für die aktuelle Mitgliedschaft. Die Hinweise `canRename` und `canEditGroups` in der Mandantenansicht gelten zum Abrufzeitpunkt.
 

@@ -1,0 +1,146 @@
+using System.Data;
+using CraftOS.CRM.Contracts.V1;
+using CraftOS.CustomerPortal.Contracts.V1;
+using CraftOS.Projects.Contracts.V1;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace CraftOS.CustomerPortal;
+
+public sealed class CaseService(CustomerPortalDbContext db, IPortalPrincipal principal,
+    ICustomerLink customers, IOrderRegister orders) : ICustomerCases
+{
+    public Task<CaseLink> Share(Guid tenantId, Guid customerId, Guid orderId, ShareCase input, CancellationToken ct) =>
+        Manage(tenantId, customerId, orderId, true, async (scope, order, grants) =>
+        {
+            if (string.IsNullOrWhiteSpace(input.Label) || input.Label.Length > 120 || input.Label.Any(char.IsControl) ||
+                input.UserId == Guid.Empty || input.UserId == scope.ActorId)
+                throw Invalid();
+            if (!await principal.IsEnabled(input.UserId, ct)) throw Missing();
+            var active = await grants.ToArrayAsync(ct);
+            if (active.Length >= 25 || active.Any(g => g.UserId == input.UserId)) throw Conflict();
+            var grant = new CaseGrant(tenantId, Guid.CreateVersion7(), customerId, order.CompanyId, orderId,
+                input.UserId, input.Label.Trim(), scope.ActorId, DateTime.UtcNow, null, null);
+            db.Add(grant);
+            await db.SaveChangesAsync(ct);
+            await db.Entry(grant).ReloadAsync(ct);
+            return View(grant);
+        }, ct);
+
+    public Task<CaseLink[]> Releases(Guid tenantId, Guid customerId, Guid orderId, CancellationToken ct) =>
+        Manage(tenantId, customerId, orderId, false, async (_, _, grants) =>
+            (await grants.OrderBy(g => g.Id).ToArrayAsync(ct)).Select(View).ToArray(), ct);
+
+    public Task Revoke(Guid tenantId, Guid customerId, Guid orderId, Guid grantId, CancellationToken ct) =>
+        Manage(tenantId, customerId, orderId, false, async (scope, _, grants) =>
+        {
+            var grant = await grants.SingleOrDefaultAsync(g => g.Id == grantId, ct) ?? throw Missing();
+            db.Entry(grant).CurrentValues.SetValues(grant with { RevokedBy = scope.ActorId, RevokedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync(ct);
+            return true;
+        }, ct);
+
+    public Task<MyCases> List(Guid tenantId, Guid? after, CancellationToken ct) =>
+        Session<MyCases>(tenantId, async (user, grants) =>
+        {
+            if (after is Guid cursor) grants = grants.Where(g => g.Id.CompareTo(cursor) > 0);
+            var rows = await grants.OrderBy(g => g.Id).Take(26)
+                .Select(g => new MyCase(g.Id, g.Label, g.OccurredAt,
+                    db.Set<CaseRating>().Any(r => r.TenantId == tenantId && r.GrantId == g.Id))).ToArrayAsync(ct);
+            return new(rows.Take(25).ToArray(), rows.Length > 25 ? rows[24].Id : null);
+        }, ct);
+
+    public Task Rate(Guid tenantId, Guid grantId, RateCase input, CancellationToken ct) =>
+        Session(tenantId, async (user, _) =>
+        {
+            if (input.Score is < 1 or > 5 || input.Comment is { Length: > 800 } || input.Comment?.Any(char.IsControl) == true)
+                throw Invalid();
+            // The grant cannot be revoked between checking ownership and committing the review.
+            var grant = await db.Set<CaseGrant>().FromSql($"""
+                SELECT * FROM portal.case_grant WHERE tenant_id = {tenantId} AND id = {grantId}
+                    AND user_id = {user} AND revoked_at IS NULL FOR SHARE
+                """).AsNoTracking().ToArrayAsync(ct);
+            if (grant.Length != 1) throw Missing();
+            db.Add(new CaseRating(tenantId, grantId, input.Score,
+                string.IsNullOrWhiteSpace(input.Comment) ? null : input.Comment.Trim(), DateTime.UtcNow));
+            await db.SaveChangesAsync(ct);
+            return true;
+        }, ct);
+
+    public Task<CaseResults> Results(Guid tenantId, Guid customerId, Guid? after, CancellationToken ct) =>
+        customers.WithCustomer(tenantId, customerId, false, scope =>
+        {
+            if (!scope.Rights.Activity.ReadFeedback || !scope.Rights.Activity.ReadOrders) throw Forbidden();
+            var companies = scope.Companies.Select(c => c.Id).ToArray();
+            return Transaction<CaseResults>(tenantId, scope.ActorId, "results", companies, async () =>
+            {
+                var query = from grant in db.Set<CaseGrant>().AsNoTracking()
+                            join rating in db.Set<CaseRating>().AsNoTracking()
+                                on new { grant.TenantId, GrantId = grant.Id } equals new { rating.TenantId, rating.GrantId }
+                            where grant.TenantId == tenantId && grant.CustomerId == customerId && companies.Contains(grant.CompanyId)
+                            select new { grant.Id, grant.OrderId, grant.CompanyId, rating.Score, rating.Comment, rating.SubmittedAt };
+                var count = await query.LongCountAsync(ct);
+                var stars = await query.SumAsync(r => (long)r.Score, ct);
+                if (after is Guid cursor) query = query.Where(r => r.Id.CompareTo(cursor) > 0);
+                var rows = await query.OrderBy(r => r.Id).Take(26).ToArrayAsync(ct);
+                return new(rows.Take(25).Select(r =>
+                    new CaseResponse(r.OrderId, r.CompanyId, r.Score, r.Comment, r.SubmittedAt)).ToArray(),
+                    count, stars, rows.Length > 25 ? rows[24].Id : null);
+            }, ct);
+        }, ct);
+
+    private async Task<T> Manage<T>(Guid tenantId, Guid customerId, Guid orderId, bool share,
+        Func<CustomerScope, OrderEntry, IQueryable<CaseGrant>, Task<T>> action, CancellationToken ct)
+    {
+        var order = await orders.Read(tenantId, customerId, orderId, ct);
+        return await customers.WithCustomer(tenantId, customerId, share, scope =>
+        {
+            if (!scope.Rights.Activity.ShareCase || !scope.Rights.Activity.ReadOrders ||
+                !scope.Companies.Any(c => c.Id == order.CompanyId)) throw Forbidden();
+            return Transaction(tenantId, scope.ActorId, "manage", [order.CompanyId], () =>
+                action(scope, order, db.Set<CaseGrant>().Where(g => g.TenantId == tenantId && g.CustomerId == customerId &&
+                    g.CompanyId == order.CompanyId && g.OrderId == orderId && g.RevokedAt == null)), ct);
+        }, ct);
+    }
+
+    private Task<T> Session<T>(Guid tenantId, Func<Guid, IQueryable<CaseGrant>, Task<T>> action, CancellationToken ct)
+    {
+        var user = principal.SessionUser;
+        if (user == Guid.Empty || tenantId == Guid.Empty) throw Forbidden();
+        return Transaction(tenantId, user, "own", [], () => action(user, db.Set<CaseGrant>().AsNoTracking()
+            .Where(g => g.TenantId == tenantId && g.UserId == user && g.RevokedAt == null)), ct);
+    }
+
+    private async Task<T> Transaction<T>(Guid tenantId, Guid actorId, string mode, Guid[] companies,
+        Func<Task<T>> action, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(mode == "manage" ? IsolationLevel.Serializable : IsolationLevel.RepeatableRead, ct);
+        try
+        {
+            await db.Database.ExecuteSqlAsync($"""
+                SELECT set_config('craftos.tenant_id', {tenantId.ToString()}, true),
+                       set_config('craftos.actor_id', {actorId.ToString()}, true),
+                       set_config('craftos.portal', {mode}, true),
+                       set_config('craftos.companies', {string.Join(",", companies)}, true)
+                """, ct);
+            var result = await action();
+            await tx.CommitAsync(ct);
+            return result;
+        }
+        catch (Exception e) when (e is DbUpdateConcurrencyException ||
+            e.GetBaseException() is PostgresException { SqlState: "23505" or "40001" or "40P01" })
+        {
+            throw Conflict();
+        }
+        finally
+        {
+            db.ChangeTracker.Clear();
+        }
+    }
+
+    private static CaseLink View(CaseGrant row) => new(row.Id, row.UserId, row.Label, row.OccurredAt);
+    private static CustomerException Invalid() => new(CustomerError.Invalid);
+    private static CustomerException Missing() => new(CustomerError.NotFound);
+    private static CustomerException Conflict() => new(CustomerError.Conflict);
+    private static CustomerException Forbidden() => new(CustomerError.Forbidden);
+}

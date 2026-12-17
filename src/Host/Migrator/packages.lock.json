@@ -514,6 +514,18 @@
           "System.Security.Cryptography.Xml": "10.0.0"
         }
       },
+      "craftos.communication": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.CRM.Contracts": "[1.0.0, )",
+          "CraftOS.Communication.Contracts": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
+        }
+      },
+      "craftos.communication.contracts": {
+        "type": "Project"
+      },
       "craftos.crm": {
         "type": "Project",
         "dependencies": {
@@ -523,6 +535,19 @@
         }
       },
       "craftos.crm.contracts": {
+        "type": "Project"
+      },
+      "craftos.customerportal": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.CRM.Contracts": "[1.0.0, )",
+          "CraftOS.CustomerPortal.Contracts": "[1.0.0, )",
+          "CraftOS.Projects.Contracts": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
+        }
+      },
+      "craftos.customerportal.contracts": {
         "type": "Project"
       },
       "craftos.host.persistence": {
@@ -547,6 +572,18 @@
         }
       },
       "craftos.identity.contracts": {
+        "type": "Project"
+      },
+      "craftos.projects": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.CRM.Contracts": "[1.0.0, )",
+          "CraftOS.Projects.Contracts": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
+        }
+      },
+      "craftos.projects.contracts": {
         "type": "Project"
       },
       "craftos.tenancy": {

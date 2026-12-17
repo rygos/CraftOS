@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
+import { ActivityPanel } from './ActivityPanel';
+import { loadArea, sections, type Workspace } from './sales';
 import { PropertyPanel, type PropertyPage } from './PropertyPanel';
 import type { ProtectedApi } from './SignInPanel';
 import { AddressBook, type AddressBookView } from './AddressBook';
@@ -18,6 +20,7 @@ export function CustomersPanel({ api, busy, run, first, clear, preview }: CrmCon
   const [page, setPage] = useState(first);
   const [filter, setFilter] = useState(emptyFilter);
   const [detail, setDetail] = useState<CustomerDetail>();
+  const [activity, setActivity] = useState<Workspace>();
   const [book, setBook] = useState<AddressBookView>();
   const [properties, setProperties] = useState<PropertyPage>();
   const [contact, setContact] = useState<Contact>();
@@ -25,14 +28,16 @@ export function CustomersPanel({ api, busy, run, first, clear, preview }: CrmCon
   const [confirm, setConfirm] = useState(false);
   const heading = useRef<HTMLDivElement>(null);
   const current = detail?.customer;
+  const firstArea = detail && sections.find(key => detail.rights.activity[key]);
 
   useEffect(() => {
     const title = heading.current?.querySelector('h2');
     if (title) { title.tabIndex = -1; title.focus(); }
-  }, [current?.id, editing, contact?.id, book?.customerId, properties]);
+  }, [current?.id, editing, contact?.id, book?.customerId, properties, activity]);
 
   function select(next?: CustomerDetail) {
     setDetail(next);
+    setActivity(undefined);
     setBook(undefined);
     setProperties(undefined);
     setEditing(false);
@@ -72,7 +77,9 @@ export function CustomersPanel({ api, busy, run, first, clear, preview }: CrmCon
   const controls = { api, busy, run, cancel: () => { clear(); select(detail); }, saved: select };
 
   return <div ref={heading} className="crm-stack">
-    {properties && current ? <PropertyPanel {...controls} preview={preview} first={properties} clear={clear}
+    {activity && current && detail ? <ActivityPanel {...controls} source={preview} customer={current}
+      rights={detail.rights.activity} initial={activity} leave={() => open(current.id)} /> :
+      properties && current ? <PropertyPanel {...controls} preview={preview} first={properties} clear={clear}
       customer={current} leave={() => open(current.id)} /> :
       book && current ? <AddressBook {...controls} customer={current} view={book} clear={clear}
       update={setBook} leave={() => open(current.id)} /> :
@@ -89,6 +96,11 @@ export function CustomersPanel({ api, busy, run, first, clear, preview }: CrmCon
             <div><dt>Kundenart</dt><dd>{customerKinds[current.kind]}</dd></div>
             <div><dt>Bestand</dt><dd>{current.archived ? 'Archiviert' : 'Aktiv'}</dd></div>
           </dl>
+          {firstArea && !confirm && <div>
+            <button className="craft-action" disabled={busy} onClick={() => void run(async () =>
+              setActivity(await loadArea({ ...controls, customer: current, rights: detail.rights.activity, source: preview }, firstArea)),
+            'Kundenaktivitäten geladen.')}>Aktivitäten und Vertrieb</button>
+          </div>}
           {detail.rights.properties.read && !confirm && <div>
             <button className="craft-action" disabled={busy} onClick={() => void run(async () =>
               setProperties(await api<PropertyPage>('/customers/' + current.id + '/properties')), 'Objektliste geladen.')}>

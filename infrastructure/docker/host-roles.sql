@@ -20,18 +20,27 @@ BEGIN
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'craftos_crm_owner') THEN
         CREATE ROLE craftos_crm_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
     END IF;
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'craftos_projects_owner') THEN
+        CREATE ROLE craftos_projects_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+    END IF;
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'craftos_communication_owner') THEN
+        CREATE ROLE craftos_communication_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+    END IF;
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'craftos_portal_owner') THEN
+        CREATE ROLE craftos_portal_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+    END IF;
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'craftos_tenancy_owner') THEN
         CREATE ROLE craftos_tenancy_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
     END IF;
-    IF EXISTS (SELECT FROM pg_roles WHERE rolname IN ('craftos_host_owner','craftos_host_migrator','craftos_host_runtime','craftos_tenancy_owner','craftos_identity_owner','craftos_crm_owner')
+    IF EXISTS (SELECT FROM pg_roles WHERE rolname IN ('craftos_host_owner','craftos_host_migrator','craftos_host_runtime','craftos_tenancy_owner','craftos_identity_owner','craftos_crm_owner','craftos_projects_owner','craftos_communication_owner','craftos_portal_owner')
         AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls OR rolinherit
-            OR rolcanlogin = (rolname IN ('craftos_host_owner','craftos_tenancy_owner','craftos_identity_owner','craftos_crm_owner')))) THEN
+            OR rolcanlogin = (rolname IN ('craftos_host_owner','craftos_tenancy_owner','craftos_identity_owner','craftos_crm_owner','craftos_projects_owner','craftos_communication_owner','craftos_portal_owner')))) THEN
         RAISE EXCEPTION 'Existing Host roles have unexpected attributes';
     END IF;
     IF EXISTS (SELECT FROM pg_auth_members membership JOIN pg_roles member ON member.oid = membership.member
         JOIN pg_roles granted ON granted.oid = membership.roleid
-        WHERE member.rolname IN ('craftos_host_owner','craftos_host_migrator','craftos_host_runtime','craftos_tenancy_owner','craftos_identity_owner','craftos_crm_owner')
-        AND NOT (member.rolname = 'craftos_host_migrator' AND granted.rolname IN ('craftos_host_owner','craftos_tenancy_owner','craftos_identity_owner','craftos_crm_owner')
+        WHERE member.rolname IN ('craftos_host_owner','craftos_host_migrator','craftos_host_runtime','craftos_tenancy_owner','craftos_identity_owner','craftos_crm_owner','craftos_projects_owner','craftos_communication_owner','craftos_portal_owner')
+        AND NOT (member.rolname = 'craftos_host_migrator' AND granted.rolname IN ('craftos_host_owner','craftos_tenancy_owner','craftos_identity_owner','craftos_crm_owner','craftos_projects_owner','craftos_communication_owner','craftos_portal_owner')
             AND NOT membership.inherit_option AND NOT membership.admin_option AND membership.set_option)) THEN
         RAISE EXCEPTION 'Existing Host roles have unexpected memberships';
     END IF;
@@ -43,18 +52,33 @@ GRANT craftos_host_owner TO craftos_host_migrator WITH INHERIT FALSE, SET TRUE, 
 GRANT craftos_tenancy_owner TO craftos_host_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
 GRANT craftos_identity_owner TO craftos_host_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
 GRANT craftos_crm_owner TO craftos_host_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
+GRANT craftos_projects_owner TO craftos_host_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
+GRANT craftos_communication_owner TO craftos_host_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
+GRANT craftos_portal_owner TO craftos_host_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
 CREATE SCHEMA IF NOT EXISTS tenancy AUTHORIZATION craftos_tenancy_owner;
 CREATE SCHEMA IF NOT EXISTS identity AUTHORIZATION craftos_identity_owner;
 CREATE SCHEMA IF NOT EXISTS crm AUTHORIZATION craftos_crm_owner;
+CREATE SCHEMA IF NOT EXISTS projects AUTHORIZATION craftos_projects_owner;
+CREATE SCHEMA IF NOT EXISTS communication AUTHORIZATION craftos_communication_owner;
+CREATE SCHEMA IF NOT EXISTS portal AUTHORIZATION craftos_portal_owner;
 REVOKE ALL ON SCHEMA tenancy FROM PUBLIC;
 REVOKE ALL ON SCHEMA identity FROM PUBLIC;
 REVOKE ALL ON SCHEMA crm FROM PUBLIC;
+REVOKE ALL ON SCHEMA projects FROM PUBLIC;
+REVOKE ALL ON SCHEMA communication FROM PUBLIC;
+REVOKE ALL ON SCHEMA portal FROM PUBLIC;
 GRANT USAGE ON SCHEMA tenancy TO craftos_host_runtime;
 GRANT USAGE ON SCHEMA identity TO craftos_host_runtime;
 GRANT USAGE ON SCHEMA crm TO craftos_host_runtime;
+GRANT USAGE ON SCHEMA projects TO craftos_host_runtime;
+GRANT USAGE ON SCHEMA communication TO craftos_host_runtime;
+GRANT USAGE ON SCHEMA portal TO craftos_host_runtime;
 ALTER DEFAULT PRIVILEGES FOR ROLE craftos_tenancy_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES FOR ROLE craftos_identity_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES FOR ROLE craftos_crm_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE craftos_projects_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE craftos_communication_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE craftos_portal_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 CREATE SCHEMA IF NOT EXISTS craftos_host AUTHORIZATION craftos_host_owner;
 DO $$
 BEGIN
@@ -65,6 +89,18 @@ BEGIN
     IF NOT EXISTS (SELECT FROM pg_namespace WHERE nspname = 'crm'
                   AND nspowner = 'craftos_crm_owner'::regrole) THEN
         RAISE EXCEPTION 'Existing CRM schema has unexpected owner';
+    END IF;
+    IF NOT EXISTS (SELECT FROM pg_namespace WHERE nspname = 'projects'
+                  AND nspowner = 'craftos_projects_owner'::regrole) THEN
+        RAISE EXCEPTION 'Existing Projects schema has unexpected owner';
+    END IF;
+    IF NOT EXISTS (SELECT FROM pg_namespace WHERE nspname = 'communication'
+                  AND nspowner = 'craftos_communication_owner'::regrole) THEN
+        RAISE EXCEPTION 'Existing Communication schema has unexpected owner';
+    END IF;
+    IF NOT EXISTS (SELECT FROM pg_namespace WHERE nspname = 'portal'
+                  AND nspowner = 'craftos_portal_owner'::regrole) THEN
+        RAISE EXCEPTION 'Existing CustomerPortal schema has unexpected owner';
     END IF;
     IF NOT EXISTS (SELECT FROM pg_namespace WHERE nspname = 'tenancy'
                   AND nspowner = 'craftos_tenancy_owner'::regrole) THEN
@@ -90,12 +126,21 @@ BEGIN
        OR has_schema_privilege(runtime, 'tenancy', 'CREATE')
        OR has_schema_privilege(runtime, 'identity', 'CREATE')
        OR has_schema_privilege(runtime, 'crm', 'CREATE')
+       OR has_schema_privilege(runtime, 'projects', 'CREATE')
+       OR has_schema_privilege(runtime, 'communication', 'CREATE')
+       OR has_schema_privilege(runtime, 'portal', 'CREATE')
        OR has_table_privilege(runtime, to_regclass('tenancy.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
        OR has_table_privilege(runtime, to_regclass('identity.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
        OR has_table_privilege(runtime, to_regclass('crm.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+       OR has_table_privilege(runtime, to_regclass('projects.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+       OR has_table_privilege(runtime, to_regclass('communication.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+       OR has_table_privilege(runtime, to_regclass('portal.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
        OR has_any_column_privilege(runtime, to_regclass('tenancy.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,REFERENCES')
        OR has_any_column_privilege(runtime, to_regclass('identity.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,REFERENCES')
        OR has_any_column_privilege(runtime, to_regclass('crm.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,REFERENCES')
+       OR has_any_column_privilege(runtime, to_regclass('projects.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,REFERENCES')
+       OR has_any_column_privilege(runtime, to_regclass('communication.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,REFERENCES')
+       OR has_any_column_privilege(runtime, to_regclass('portal.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,REFERENCES')
        OR has_table_privilege(runtime, capability, 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN,SELECT WITH GRANT OPTION')
        OR has_any_column_privilege(runtime, capability, 'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
        OR has_table_privilege(runtime, journal, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
@@ -118,9 +163,34 @@ BEGIN
             RAISE EXCEPTION 'Existing CRM grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('projects.runtime_grants_ok()') IS NOT NULL THEN
+        IF projects.runtime_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing Projects grants differ from the module contract';
+        END IF;
+    END IF;
+    IF to_regprocedure('communication.runtime_grants_ok()') IS NOT NULL THEN
+        IF communication.runtime_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing Communication grants differ from the module contract';
+        END IF;
+    END IF;
+    IF to_regprocedure('portal.runtime_grants_ok()') IS NOT NULL THEN
+        IF portal.runtime_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing CustomerPortal grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('crm.property_grants_ok()') IS NOT NULL THEN
         IF crm.property_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing CRM property grants differ from the module contract';
+        END IF;
+    END IF;
+    IF to_regprocedure('crm.activity_grants_ok()') IS NOT NULL THEN
+        IF crm.activity_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing CRM activity grants differ from the module contract';
+        END IF;
+    END IF;
+    IF to_regprocedure('crm.history_grants_ok()') IS NOT NULL THEN
+        IF crm.history_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing CRM history grants differ from the module contract';
         END IF;
     END IF;
     IF to_regprocedure('crm.address_grants_ok()') IS NOT NULL THEN
