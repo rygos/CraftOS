@@ -124,6 +124,8 @@ builder.Services.AddSingleton<INumberRules, SeriesPolicy>();
 builder.Services.AddScoped<ICompanySettings, TenantService>();
 builder.Services.AddScoped<IInitialConfiguration, TenantService>();
 builder.Services.AddScoped<ISetupWizard, SetupWizard>();
+builder.Services.AddSingleton<CompanyExportQueue>();
+builder.Services.AddHostedService<CompanyExportWorker>();
 builder.Services.AddScoped<IOrganizations, TenantService>();
 builder.Services.AddHealthChecks().AddCheck<DatabaseReadiness>("postgresql", HealthStatus.Unhealthy, ["ready"], TimeSpan.FromSeconds(5));
 var app = builder.Build();

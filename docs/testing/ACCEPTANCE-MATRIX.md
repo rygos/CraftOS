@@ -43,6 +43,7 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P01-12](P01-12-ACCEPTANCE.md) | Fortsetzbare Ersteinrichtung mit privatem Entwurf, Niederlassung und optionaler Modulwahl. | Erstellerkonto, Konflikte, Lizenzwechsel, Rücknahme und parallele Abschlüsse mit synthetischen Konten. |
 | [P01-13](P01-13-ACCEPTANCE.md) | Eigenauskunft für Identity und Tenancy, begrenzte Löschung, Sperrprüfung und Nachweise. | Technische Prüfung mit synthetischen Konten. Datenschutzfachprüfung und weitere Datenquellen separat. |
 | [P01-14](P01-14-ACCEPTANCE.md) | Verschlüsselte Sicherung, Wiederherstellungsübung, einzelner Mandant, RPO und RTO sowie PostgreSQL-Zeitpunkt. | Lokales Profil mit synthetischen Daten. Externe Betriebsabnahme und produktive Umschaltung offen. |
+| [P01-15](P01-15-ACCEPTANCE.md) | Zwei selbstständig betriebene Mandanten, gleiche Geschäftsschlüssel, Datenbankverbindung, parallele Aufträge, Cache, Suche, Export und Dateien. | Lokale [Prüfmatrix](../security/TENANT-ISOLATION.md#gemeinsame-prüfung-p01-15). Dauerhafte externe Zustellung und produktive Abnahme separat. |
 
 ## Fortschreibung
 

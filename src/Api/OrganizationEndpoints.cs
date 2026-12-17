@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using CraftOS.Tenancy.Contracts.V1;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using static CraftOS.Tenancy.Contracts.V1.OrganizationChange;
@@ -56,8 +57,9 @@ internal static class OrganizationEndpoints
             service.Search(tenantId, input.Query, input.After, ct));
 
         var company = organization.MapGroup("/companies/{companyId:guid}");
-        company.MapGet("/export", (Guid tenantId, Guid companyId, IOrganizations service, CancellationToken ct) =>
-            service.Export(tenantId, companyId, ct));
+        company.MapGet("/export", async (Guid tenantId, Guid companyId, IOrganizations service, CancellationToken ct) =>
+            Results.Bytes(await service.Export(tenantId, companyId, ct), "application/json", $"gesellschaft-{companyId:D}.json"))
+            .Produces<CompanyRow>();
         company.MapPut("/fields/{field}", (Guid tenantId, Guid companyId, string field, FieldEditInput input,
             IOrganizations service, CancellationToken ct) =>
             service.EditField(tenantId, companyId, input.Revision, field, input.Value, ct));

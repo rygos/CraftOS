@@ -335,9 +335,11 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_setup(base, accounts, sql, require)
                 from privacy_smoke import verify_privacy
                 login_values += verify_privacy(base, accounts, sql, require)
+                from isolation_smoke import verify_isolation
+                sites = verify_isolation(base, accounts, sql, require)
                 if recovery:
                     from recovery_smoke import verify_recovery
-                    verify_recovery(checkout, artifacts / 'Web', sql, require)
+                    verify_recovery(checkout, artifacts / 'Web', sql, require, sites)
                 require(get(base + '/api/v1/auth/providers') == (200, b'[]'),
                         'External identities are unavailable without an explicit provider configuration')
                 if browser:

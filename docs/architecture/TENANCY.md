@@ -2,9 +2,9 @@
 
 P00-04 · Zielarchitektur. P00-05 konkretisiert [Datenmodell und Constraints](DATA-MODEL.md) sowie [RLS-Rollen](../adr/0005-postgres-isolation.md). Die produktnahe Schutzprüfung mit echten Anwendungskontexten folgt in P01.
 
-## Umsetzungsstand P01-03
+## Umsetzungsstand P01-15
 
-Die [Mandanten-API](../api/TENANCY-V1.md) und die [Organisations-API](../api/ORGANIZATION-V1.md) verwenden den Tenancy-Kontext. [P01-01](../testing/P01-01-ACCEPTANCE.md) prüft Mitgliedschaften, [P01-02](../testing/P01-02-ACCEPTANCE.md) die Unternehmensstruktur mit getrennten Leserechten und [P01-03](../testing/P01-03-ACCEPTANCE.md) die Zuordnung der Abteilungen und Teams. Der Host prüft [Identität und Rechte](IDENTITY.md) über die Verträge der beteiligten Module. Weitere Fachmodule und die phasenweite Abnahme bleiben offen. [Umgesetzte Prüfungen und Einschränkungen](../security/TENANT-ISOLATION.md).
+Die [Mandanten-API](../api/TENANCY-V1.md) und die [Organisations-API](../api/ORGANIZATION-V1.md) verwenden den Tenancy-Kontext. [P01-01](../testing/P01-01-ACCEPTANCE.md) prüft Mitgliedschaften, [P01-02](../testing/P01-02-ACCEPTANCE.md) die Unternehmensstruktur mit getrennten Leserechten und [P01-03](../testing/P01-03-ACCEPTANCE.md) die Zuordnung der Abteilungen und Teams. Der Host prüft [Identität und Rechte](IDENTITY.md) über die Verträge der beteiligten Module. [P01-15](../testing/P01-15-ACCEPTANCE.md) führt die mandantenübergreifende Prüfung mit zwei unabhängigen Betrieben durch. Für weitere Fachmodule wird sie jeweils erweitert. [Umgesetzte Prüfungen und Einschränkungen](../security/TENANT-ISOLATION.md).
 
 ## Zuordnung
 

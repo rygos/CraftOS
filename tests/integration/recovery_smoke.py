@@ -11,21 +11,25 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def verify_recovery(source, app, sql, require):
+def verify_recovery(source, app, sql, require, sites):
     sys.path.insert(0, str(ROOT / 'tools'))
     try:
         from recovery.source import Objects
         from recovery.vault import Vault, encode, pack, write_file
     finally:
         sys.path.pop(0)
-    document = sql("SELECT tenant_id,company_id,id FROM tenancy.company_document ORDER BY id LIMIT 1").stdout.strip()
-    tenant, company, item = document.split('|')
-    key = f'documents/{tenant}/{company}/{item}/nachweis.bin'
-    attachment = b'CraftOS - synthetischer Lieferschein\x00\xff'
+    tenant = sites[0]['tenant']
     store = Objects(source)
-    store.put(key, attachment)
-    checksum = hashlib.sha256(attachment).hexdigest()
-    require(store.get(key) == attachment, 'Synthetic receipt has a real binary S3 attachment')
+    attachments = {}
+    for site in sites:
+        path = f"documents/{site['tenant']}/{site['company']}/{site['document']['id']}/nachweis.bin"
+        value = b'CraftOS - synthetischer Lieferschein\x00\xff' + site['row']['seat'].encode()
+        store.put(path, value)
+        attachments[path] = value
+    key, attachment = next(iter(attachments.items()))
+    checksums = {path: hashlib.sha256(value).hexdigest() for path, value in attachments.items()}
+    require(len(attachments) == 3 and all(store.get(path) == value for path, value in attachments.items()),
+            'Identically named files are bound to different tenant, company and receipt records in S3')
     extra = source / '.craftos-dev/recovery-config'
     extra.mkdir(mode=0o700)
     write_file(extra / 'site.json', encode({'edition': 'local'}))
@@ -37,7 +41,7 @@ def verify_recovery(source, app, sql, require):
             folder.mkdir(mode=0o700)
         key_path = keys / 'aes'
         config = work / 'policy.json'
-        settings = {'installation': str(uuid4()), 'anchor': tenant, 'attachments': {key: checksum},
+        settings = {'installation': str(uuid4()), 'anchor': tenant, 'attachments': checksums,
                     'configuration': ['site.json'], 'intervalSeconds': 600, 'rpoSeconds': 900, 'rtoSeconds': 14400, 'keep': 2}
         write_file(config, encode(settings))
 
@@ -61,7 +65,7 @@ def verify_recovery(source, app, sql, require):
         operation('snapshot', '--vault', work / 'missing', success=False)
         operation('snapshot', '--vault', keys, success=False)
         invalid = work / 'invalid.json'
-        write_file(invalid, encode(settings | {'attachments': {key + '.missing': checksum}}))
+        write_file(invalid, encode(settings | {'attachments': {key + '.missing': checksums[key]}}))
         operation('snapshot', '--policy', invalid, success=False)
         operation('status', success=False)
         require(not list(vault_path.glob('*.cob')), 'Unavailable destination and missing attachment never publish a set')
@@ -91,7 +95,7 @@ def verify_recovery(source, app, sql, require):
         require(not (vault_path / (identifier + '.ok')).exists(),
                 'Damaged, incomplete and wrong-scope sets and reuse of a running target have no restore proof')
         result = operation('drill', offline=True)
-        require(result['result'] == 'verified' and result['objects'] >= 1 and result['tenants'] == len(manifest['tenants'])
+        require(result['result'] == 'verified' and result['objects'] == 3 and result['tenants'] == len(manifest['tenants'])
                 and result['tables'] == len(manifest['rows']) and result['dataAgeSeconds'] <= 900
                 and result['recoverySeconds'] <= 14400, 'Offline restore verifies all tables, tenants, binary objects and Host')
         print('Recovery metrics:', json.dumps({k: result[k] for k in ('tables', 'tenants', 'objects', 'dataAgeSeconds',
@@ -147,6 +151,10 @@ def verify_recovery(source, app, sql, require):
                 and not (staged / 'identity.access_grant.json').exists()
                 and not (staged / 'identity.account.json').exists() and not (staged / 'keys').exists(),
                 'Staging restores only scoped business rows and files, excluding credentials and platform accounts')
+        present = {path.relative_to(staged).as_posix(): path.read_bytes()
+                   for path in (staged / 'documents').rglob('*') if path.is_file()}
+        entitled = {path: value for path, value in attachments.items() if path.startswith(f'documents/{tenant}/')}
+        require(present == entitled and len(entitled) == 2, 'The exported tenant gets its two exact files and no foreign object')
         operation('stage', *args, '--tenant', tenant, success=False)
         path = vault_path / third['set']
         raw = path.read_bytes()

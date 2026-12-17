@@ -36,12 +36,15 @@ public sealed partial class TenantService
         return new(company.Id, company.Name, profile.LegalForm, profile.Seat);
     }
 
-    public Task<CompanyRow> Export(Guid tenantId, Guid companyId, CancellationToken ct) =>
+    public Task<byte[]> Export(Guid tenantId, Guid companyId, CancellationToken ct) =>
         InTransaction(async () =>
         {
             var tenant = await Load(tenantId, false, ct);
             var company = await OpenCompany(tenant.Id, companyId, ct);
-            return await ProjectCompany(company, Rights(tenant, await MyGrant(tenant.Id, companyId, ct)), ct);
+            var row = await ProjectCompany(company, Rights(tenant, await MyGrant(tenant.Id, companyId, ct)), ct);
+            var membership = await db.Set<Membership>().Where(m => m.TenantId == tenant.Id && m.UserId == actor.UserId)
+                .Select(m => m.Id).SingleAsync(ct);
+            return await exports.Submit(new(tenant.Id, company.Id, actor.UserId, membership, tenant.Revision, row), ct);
         }, ct);
 
     public Task<CompanyPage> Search(Guid tenantId, string? query, Guid? after, CancellationToken ct) =>

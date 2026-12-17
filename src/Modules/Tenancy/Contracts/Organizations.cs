@@ -35,7 +35,7 @@ public interface IOrganizations
 {
     Task<OrganizationView> ReadOrganization(Guid tenantId, Guid? companyId, CancellationToken ct);
     Task<CompanyPage> Search(Guid tenantId, string? query, Guid? after, CancellationToken ct);
-    Task<CompanyRow> Export(Guid tenantId, Guid companyId, CancellationToken ct);
+    Task<byte[]> Export(Guid tenantId, Guid companyId, CancellationToken ct);
     Task<OrganizationView> EditField(Guid tenantId, Guid companyId, long revision, string field, string? value, CancellationToken ct);
     Task<OrganizationView> ChangeOrganization(Guid tenantId, long revision, OrganizationChange change, CancellationToken ct);
 }

@@ -41,6 +41,8 @@ Bei aktivem Ubuntu-Profil für `slapd` muss der Verzeichnisdienst seine private 
 
 [P01-14](P01-14-ACCEPTANCE.md) ergänzt mit `--recovery` eine [Wiederherstellungsübung](../../tests/integration/recovery_smoke.py) im Host-Test. Sie benötigt Python mit `cryptography`, curl mit AWS-Signatur, Rootless Podman und ausreichend Platz für kurzlebige Kopien. `bash tests/integration/pitr_smoke.sh` prüft zusätzlich die zeitbezogene PostgreSQL-Wiederherstellung ohne Netzwerkzugriff. Beide Prüfungen laufen im Backend-Job.
 
+[P01-15](P01-15-ACCEPTANCE.md) prüft in [isolation_smoke.py](../../tests/integration/isolation_smoke.py) gleiche Geschäftsschlüssel, eine wiederverwendete PostgreSQL-Verbindung, parallele Exporte und Rechtewechsel. Mit `--recovery` wird zusätzlich die Auswahl der zugehörigen Objekte geprüft. Die [Unit-Tests](../../tests/unit/CraftOS.Host.Tests/ExportIsolationTests.cs) prüfen den Cache, den Empfänger der Fertigmeldung und Kapazitätsgrenzen.
+
 ## Browser und Flutter lokal ausführen
 
 1. Den .NET-Release-Build und die Rootless-Podman-Werkzeuge gemäß [Backend-Anleitung](../operations/LOCAL-BACKEND.md) bereitstellen. Den persönlichen Entwicklungstack nicht für den Test starten.
