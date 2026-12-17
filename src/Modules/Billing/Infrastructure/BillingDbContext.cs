@@ -20,6 +20,14 @@ internal sealed record DispatchAttempt(Guid TenantId, Guid CompanyId, Guid Invoi
 internal sealed record TestEnvelope(Guid TenantId, Guid CompanyId, Guid InvoiceId, Guid ReceiptId, string Channel,
     string Destination, string Digest, byte[] Original, Guid ActorId, DateTime OccurredAt);
 
+internal sealed record ElectronicCopy(Guid TenantId, Guid CompanyId, Guid InvoiceId, string Number, string Profile,
+    string Digest, string XmlDigest, byte[] Original, Guid ActorId, DateTime OccurredAt);
+internal sealed record IncomingInvoice(Guid TenantId, Guid CompanyId, Guid Id, string Format, string Status, string Reason,
+    string? BusinessKey, string? Number, string? Seller, string? Payable, string Digest, string? XmlDigest,
+    byte[] Original, string Content, string Rules, Guid ActorId, DateTime OccurredAt);
+internal sealed record PurchaseHandoff(Guid TenantId, Guid CompanyId, Guid Id, Guid IncomingId, string Status,
+    string Digest, string Content, Guid ActorId, DateTime OccurredAt);
+
 public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options) : DbContext(options)
 {
     public static void Configure(DbContextOptionsBuilder options, System.Data.Common.DbConnection connection) =>
@@ -157,6 +165,82 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options)
             row.Property(r => r.InvoiceId).HasColumnName("invoice_id");
             row.Property(r => r.Attempt).HasColumnName("attempt");
             row.Property(r => r.Status).HasColumnName("status").HasMaxLength(32);
+            row.Property(r => r.ActorId).HasColumnName("actor_id");
+            row.Property(r => r.OccurredAt).HasColumnName("occurred_at");
+        });
+        builder.Entity<ElectronicCopy>(row =>
+        {
+            row.ToTable("electronic_copy", t => t.HasCheckConstraint("ck_billing_copy",
+                "profile = 'zugferd-2.5.2-en16931' AND digest ~ '^[0-9A-F]{64}$' AND xml_digest ~ '^[0-9A-F]{64}$' " +
+                "AND octet_length(original) BETWEEN 8 AND 3000000"));
+            row.HasKey(r => new { r.TenantId, r.CompanyId, r.InvoiceId }).HasName("pk_billing_copy");
+            row.HasOne<IssuedInvoice>().WithMany().HasForeignKey(r => new { r.TenantId, r.CompanyId, r.InvoiceId })
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_billing_copy");
+            row.Property(r => r.TenantId).HasColumnName("tenant_id");
+            row.Property(r => r.CompanyId).HasColumnName("company_id");
+            row.Property(r => r.InvoiceId).HasColumnName("invoice_id");
+            row.Property(r => r.Number).HasColumnName("number").HasMaxLength(80);
+            row.Property(r => r.Profile).HasColumnName("profile").HasMaxLength(40);
+            row.Property(r => r.Digest).HasColumnName("digest").HasMaxLength(64);
+            row.Property(r => r.XmlDigest).HasColumnName("xml_digest").HasMaxLength(64);
+            row.Property(r => r.Original).HasColumnName("original");
+            row.Property(r => r.ActorId).HasColumnName("actor_id");
+            row.Property(r => r.OccurredAt).HasColumnName("occurred_at");
+        });
+        builder.Entity<IncomingInvoice>(row =>
+        {
+            row.ToTable("incoming_invoice", t =>
+            {
+                t.HasCheckConstraint("ck_billing_incoming_file", "digest ~ '^[0-9A-F]{64}$' AND " +
+                    "length(content) > 2 AND (xml_digest IS NULL OR xml_digest ~ '^[0-9A-F]{64}$') AND " +
+                    "((format = 'ubl' AND octet_length(original) BETWEEN 8 AND 524288) OR " +
+                    "(format = 'zugferd' AND octet_length(original) BETWEEN 8 AND 4194304))");
+                t.HasCheckConstraint("ck_billing_incoming_status", "(status = 'checked' AND reason = 'complete' " +
+                    "AND business_key IS NOT NULL AND business_key ~ '^[0-9A-F]{64}$' AND number IS NOT NULL " +
+                    "AND seller IS NOT NULL AND payable IS NOT NULL AND xml_digest IS NOT NULL) OR " +
+                    "(status = 'rejected' AND reason <> 'complete' AND business_key IS NULL AND number IS NULL " +
+                    "AND seller IS NULL AND payable IS NULL)");
+            });
+            row.HasKey(r => new { r.TenantId, r.CompanyId, r.Id }).HasName("pk_billing_incoming");
+            row.HasAlternateKey(r => new { r.TenantId, r.CompanyId, r.Id, r.Status, r.Digest })
+                .HasName("ak_billing_incoming_status");
+            row.HasIndex(r => new { r.TenantId, r.CompanyId, r.Digest }).IsUnique().HasDatabaseName("ux_billing_file");
+            row.HasIndex(r => new { r.TenantId, r.CompanyId, r.BusinessKey }).IsUnique().HasDatabaseName("ux_billing_supplier_number");
+            row.Property(r => r.TenantId).HasColumnName("tenant_id");
+            row.Property(r => r.CompanyId).HasColumnName("company_id");
+            row.Property(r => r.Id).HasColumnName("id");
+            row.Property(r => r.Format).HasColumnName("format").HasMaxLength(16);
+            row.Property(r => r.Status).HasColumnName("status").HasMaxLength(16);
+            row.Property(r => r.Reason).HasColumnName("reason").HasMaxLength(40);
+            row.Property(r => r.BusinessKey).HasColumnName("business_key").HasMaxLength(64);
+            row.Property(r => r.Number).HasColumnName("number").HasMaxLength(80);
+            row.Property(r => r.Seller).HasColumnName("seller").HasMaxLength(200);
+            row.Property(r => r.Payable).HasColumnName("payable").HasMaxLength(24);
+            row.Property(r => r.Digest).HasColumnName("digest").HasMaxLength(64);
+            row.Property(r => r.XmlDigest).HasColumnName("xml_digest").HasMaxLength(64);
+            row.Property(r => r.Original).HasColumnName("original");
+            row.Property(r => r.Content).HasColumnName("content").HasMaxLength(4194304);
+            row.Property(r => r.Rules).HasColumnName("rules").HasMaxLength(40);
+            row.Property(r => r.ActorId).HasColumnName("actor_id");
+            row.Property(r => r.OccurredAt).HasColumnName("occurred_at");
+        });
+        builder.Entity<PurchaseHandoff>(row =>
+        {
+            row.ToTable("purchase_handoff", t => t.HasCheckConstraint("ck_billing_handoff",
+                "status = 'checked' AND length(content) > 2"));
+            row.HasKey(r => new { r.TenantId, r.CompanyId, r.Id }).HasName("pk_billing_handoff");
+            row.HasIndex(r => new { r.TenantId, r.CompanyId, r.IncomingId }).IsUnique().HasDatabaseName("ux_billing_transfer");
+            row.HasOne<IncomingInvoice>().WithMany()
+                .HasForeignKey(r => new { r.TenantId, r.CompanyId, r.IncomingId, r.Status, r.Digest })
+                .HasPrincipalKey(r => new { r.TenantId, r.CompanyId, r.Id, r.Status, r.Digest })
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_billing_transfer");
+            row.Property(r => r.TenantId).HasColumnName("tenant_id");
+            row.Property(r => r.CompanyId).HasColumnName("company_id");
+            row.Property(r => r.Id).HasColumnName("id");
+            row.Property(r => r.IncomingId).HasColumnName("incoming_id");
+            row.Property(r => r.Status).HasColumnName("status").HasMaxLength(16);
+            row.Property(r => r.Digest).HasColumnName("digest").HasMaxLength(64);
+            row.Property(r => r.Content).HasColumnName("content").HasMaxLength(8192);
             row.Property(r => r.ActorId).HasColumnName("actor_id");
             row.Property(r => r.OccurredAt).HasColumnName("occurred_at");
         });

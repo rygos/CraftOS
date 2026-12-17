@@ -74,6 +74,12 @@ public static class PermissionNames
     public const string PublishTaxRules = "billing.tax.publish";
     public const string AssessInvoiceTax = "billing.tax.assess";
     public const string RecordInvoicePayments = "billing.payments.record";
+    public const string CreateElectronicFormat = "billing.formats.create";
+    public const string ReadIncomingInvoices = "billing.incoming.read";
+    public const string ReceiveInvoices = "billing.incoming.receive";
+    public const string DownloadIncomingInvoices = "billing.incoming.original";
+    public const string TransferIncomingInvoices = "billing.incoming.transfer";
+    public const string ReadPurchaseReferences = "billing.purchases.read";
     public const string SendInvoices = "billing.invoices.send";
     public const string ReadContracts = "projects.contracts.read";
     public const string EditContracts = "projects.contracts.edit";
@@ -116,6 +122,8 @@ public static class PermissionNames
         or ReadInvoices or ConfigureInvoices or VerifyRecipients or PrepareInvoices or ApproveInvoices
         or IssueInvoices or ManagePlans or ProcessPlans or SendInvoices or RecordInvoicePayments
         or PublishTaxRules or AssessInvoiceTax
+        or CreateElectronicFormat or ReadIncomingInvoices or ReceiveInvoices
+        or DownloadIncomingInvoices or TransferIncomingInvoices or ReadPurchaseReferences
         or ReadContracts or EditContracts or SendContracts or ReadSecurities or ManageSecurities
         or ReadDeeds or ReleaseSecurities or PaySecurities
         or ManageDeadlines or ReviewDeadlines or ReadInternalTasks or EditInternalTasks

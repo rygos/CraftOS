@@ -755,6 +755,46 @@
         }
       ]
     },
+    "REQ-M04-L433": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Billing/Application/UblInvoice.cs",
+        "src/Modules/Billing/Application/CiiInvoice.cs",
+        "src/Modules/Billing/Infrastructure/ElectronicLedger.cs",
+        "src/Host/Web/InvoicePrinter.cs",
+        "src/Host/Web/ElectronicFiles.cs",
+        "tools/document_processing/hybrid.py",
+        "apps/web/src/InvoiceFile.tsx",
+        "tests/integration/electronic_smoke.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-12-ACCEPTANCE.md",
+          "result": "XRechnung und ZUGFeRD",
+          "limits": "Inländische EUR-Testfälle. Zusätzliche ZUGFeRD-Ausfertigung für B2B. Zwei akzeptierte Anzahlungen mit Hinweis zum leeren Lieferabschnitt. Unabhängige Interoperabilitätsprüfung offen."
+        }
+      ]
+    },
+    "REQ-M04-L434": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Billing/Application/ElectronicRules.cs",
+        "src/Modules/Billing/Application/ReadUbl.cs",
+        "src/Modules/Billing/Application/ReadCii.cs",
+        "src/Modules/Billing/Infrastructure/ElectronicLedger.cs",
+        "src/Api/BillingEndpoints.cs",
+        "apps/web/src/InvoiceInbox.tsx",
+        "apps/web/src/IncomingDetail.tsx",
+        "tests/integration/electronic_smoke.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-12-ACCEPTANCE.md",
+          "result": "Eingang und Bestellbezug",
+          "limits": "Manueller Upload und lokale Profilprüfung für einen dokumentierten Ausschnitt. Die Geschäftspartner- und Leistungsprüfung sowie der externe Zustellkanal, die Bestellzuordnung in Purchasing und die produktive Aufbewahrung bleiben separat."
+        }
+      ]
+    },
     "REQ-M04-L435": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [

@@ -7,7 +7,8 @@ import { availableActions } from './InvoiceFile';
 const index: BillingIndex = {
   today: '2027-01-31', companies: [], timeZone: 'Europe/Berlin',
   rights: { configure: true, edit: true, approve: true, dispatch: true, issue: true, plans: true, process: true, verify: true, recordPayments: true,
-    publishTaxRules: true, assessTax: true },
+    publishTaxRules: true, assessTax: true, createFormat: true, readIncoming: true, receiveIncoming: true,
+    downloadIncoming: true, transferIncoming: true, readPurchases: true },
 };
 const evidence = { revision: 1, verifiedAt: '2027-01-10T12:15:00Z', verifiedBy: 'owner', evidence: 'Auftrag' };
 const address = { street: 'Kai 1', postalCode: '24103', city: 'Kiel', country: 'DE' };

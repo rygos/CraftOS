@@ -152,6 +152,7 @@ builder.Services.AddScoped<ICalculations, CalculationService>();
 builder.Services.AddScoped<BillingSources>();
 builder.Services.AddScoped<IBilling, InvoiceLedger>();
 builder.Services.AddSingleton<IInvoicePrinter, LetterPrinter>();
+builder.Services.AddSingleton<IElectronicFiles, ElectronicFiles>();
 builder.Services.AddSingleton(new TestMailbox(builder.Environment.IsDevelopment() &&
     builder.Configuration["Billing:TestInterruptDelivery"] == "true"));
 builder.Services.AddScoped<CraftOS.Sales.QuoteComposer>();
@@ -315,7 +316,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND projects.directory_grants_ok()
                     AND projects.order_origin_grants_ok()
                     AND projects.order_contract_grants_ok()
-                    AND billing.payment_grants_ok()
+                    AND billing.electronic_grants_ok()
                     AND sales.calculation_grants_ok()
                     AND sales.quote_grants_ok()
                     AND sales.quote_history_grants_ok()

@@ -156,3 +156,4 @@ def verify_tax(invoices, profile, prepare, command, post, call, download, requir
     historic = call('a', invoices + '/files/' + first['id'])
     require(historic == first and historic['terms']['rule']['revision'] == 4 and
             original(historic, 'mischsatz.xml') == mixed_bytes, 'Stored tax rule, decision and bytes remain unchanged after correction')
+    return first

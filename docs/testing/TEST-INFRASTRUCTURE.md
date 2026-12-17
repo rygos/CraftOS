@@ -103,7 +103,7 @@ Die [Vertragsprüfung](P03-08-ACCEPTANCE.md) verwendet für Angebot und Nachtrag
 
 Der [Rechnungstest](../../tests/integration/billing_smoke.py) verwendet temporäre Gesellschaften, getrennte Konten und synthetische Empfänger. Der erste Entwicklungshost des HTTP-Laufs simuliert eine Störung vor dem Empfang und eine unterbrochene Bestätigung danach. Der zweite Host für Chromium verwendet die normale Zustellung. Die Standardeinstellung bleibt in beiden Fällen rein lokal.
 
-Mit den Voraussetzungen für den Release-Build und den isolierten HTTP-Test kann man die 16 synthetischen Datei-Originale zusätzlich ausgeben. Das Zielverzeichnis darf noch nicht existieren. Es wird mit privaten Zugriffsrechten angelegt. Der Test läuft auch ohne diese Option.
+Mit den Voraussetzungen für den Release-Build und den isolierten HTTP-Test kann man die 16 bisherigen synthetischen Belegdateien, 14 ZUGFeRD-PDFs und 14 ausgelesenen CII-Anlagen zusätzlich ausgeben. Das Zielverzeichnis darf noch nicht existieren. Es wird mit privaten Zugriffsrechten angelegt. Der Test läuft auch ohne diese Option.
 
 ```bash
 work=$(mktemp -d)
@@ -121,8 +121,9 @@ Für den separaten Formattest das [KoSIT-Bundle 3.0.2 vom 31. August 2026](https
 ```bash
 mkdir "$work/konfiguration" "$work/protokolle"
 unzip -q xrechnung-3.0.2-validator-configuration-2026-08-31.zip -d "$work/konfiguration"
+mapfile -t ubl < <(find "$work/muster" -maxdepth 1 -name '*.xml' ! -name '*-cii.xml' -print | sort)
 java -jar validator-1.6.3-standalone.jar -s "$work/konfiguration/scenarios.xml" \
-  -r "$work/konfiguration" -o "$work/protokolle" -h "$work/muster/"*.xml
+  -r "$work/konfiguration" -o "$work/protokolle" -h "${ubl[@]}"
 ```
 
 Für `betrieb.xml`, `bund.xml`, `plan-1.xml`, `plan-2.xml`, `anzahlung.xml`, `abschlag.xml`, `teilrechnung.xml` und `schlussrechnung.xml` die Einstufung je Datei, die Schema- und Schematronspalten sowie Fehler und Warnungen in den Einzelberichten prüfen. Der [lokale Nachweis](P03-09-ACCEPTANCE.md) hält die geprüften Versionen fest. Der reguläre CI-Lauf lädt kein externes Prüfwerkzeug für diese Formate herunter.
@@ -130,3 +131,22 @@ Für `betrieb.xml`, `bund.xml`, `plan-1.xml`, `plan-2.xml`, `anzahlung.xml`, `ab
 Die [Ergänzung für Abrechnungsreihen](P03-10-ACCEPTANCE.md) prüft zusätzlich die Vorbelege, Netto- und Steueranteile, fälligen Beträge und die Trennung von internen Zahlungsreferenzen. Die PDF- und XML-Beispiele stammen aus unterschiedlichen Aufträgen.
 
 Der [Steuervergleich](P03-11-ACCEPTANCE.md) ergänzt `mischsatz.xml`, `befreiung.xml`, `kleinbetrieb.xml`, `construction.xml` und `cleaning.xml` sowie `arbeitskosten.pdf`. Prüfen Sie diese XML-Dateien im selben Validatorlauf. Für das PDF die Positionsnummer und die getrennten Arbeitskosten mit den Sollbeträgen vergleichen. Die [HTTP-Probe](../../tests/integration/tax_smoke.py) kontrolliert zusätzlich den internen Verlauf und die Regelgrenzen.
+
+## ZUGFeRD und Eingang
+
+Die [E-Rechnungsprüfung](P03-12-ACCEPTANCE.md) erzeugt zusätzlich 14 ZUGFeRD-Dateien und liest die 14 CII-Anlagen separat aus. Im HTTP-Lauf ohne Musterausgabe werden ein Hybridbeleg, zwei getrennte Empfänger, der Abruf gesperrter und freigegebener Originale, die Übergabe an den Einkauf und die Zugriffstrennung geprüft. Für die unabhängige lokale Wiederholung die [Prüfkonfiguration](https://github.com/LandrixSoftware/validator-configuration-zugferd/tree/8399f5459df34b2af9cae0d613870649b3f17a58) außerhalb des Checkout vorbereiten und `cii` auf deren absoluten Pfad setzen. [veraPDF](https://docs.verapdf.org/cli/validation/) und Poppler müssen im Suchpfad liegen.
+
+```bash
+mkdir "$work/cii-berichte"
+java -jar validator-1.6.3-standalone.jar -s "$cii/scenarios.xml" \
+  -r "$cii" -o "$work/cii-berichte" -h "$work/muster/"*-cii.xml
+verapdf --format text --flavour 3b "$work/muster/"hybrid-*.pdf "$work/muster/zugferd.pdf"
+for xml in "$work/muster/"*-cii.xml; do
+  pdf="${xml%-cii.xml}.pdf"
+  qpdf --check "$pdf" || exit 1
+  pdfdetach -savefile factur-x.xml -o "$xml.ausgelesen" "$pdf" || exit 1
+  cmp "$xml" "$xml.ausgelesen" || exit 1
+done
+```
+
+Alle Berichte einschließlich Warnungen einzeln prüfen. Das [Abnahmeprotokoll](P03-12-ACCEPTANCE.md) dokumentiert die zwei Hinweise für Anzahlungen. Für Gegenproben in getrennten Kopien von `mischsatz.xml` die Käuferreferenz entfernen und in `zugferd-cii.xml` den Zahlbetrag allein um einen Euro erhöhen. Jede Kopie mit ihrem jeweiligen Prüfer auf Ablehnung testen. Die formalen Vergleichsläufe gehören zur lokalen Abnahme.

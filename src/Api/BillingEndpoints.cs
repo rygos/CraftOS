@@ -45,6 +45,24 @@ public static class BillingEndpoints
             HttpContext context, CancellationToken ct) => Download(context, invoices.Download(tenantId, companyId, invoiceId, false, ct)));
         copies.MapGet("/receipt", (Guid tenantId, Guid companyId, Guid invoiceId, IBilling invoices,
             HttpContext context, CancellationToken ct) => Download(context, invoices.Download(tenantId, companyId, invoiceId, true, ct)));
+        copies.MapPost("/formats", (Guid tenantId, Guid companyId, Guid invoiceId, PrepareElectronicCopy input,
+            IBilling invoices, CancellationToken ct) => invoices.ConvertInvoice(tenantId, companyId, invoiceId, input, ct));
+        copies.MapGet("/zugferd", (Guid tenantId, Guid companyId, Guid invoiceId, IBilling invoices,
+            HttpContext context, CancellationToken ct) => Download(context, invoices.Hybrid(tenantId, companyId, invoiceId, ct)));
+
+        var inbox = company.MapGroup("/incoming");
+        inbox.MapGet("", (Guid tenantId, Guid companyId, Guid? after, IBilling invoices, CancellationToken ct) =>
+            invoices.Inbox(tenantId, companyId, after, ct));
+        inbox.MapPost("", (Guid tenantId, Guid companyId, ReceiveInvoice input, IBilling invoices, CancellationToken ct) =>
+            invoices.Receive(tenantId, companyId, input, ct)).WithMetadata(new RequestSizeLimitAttribute(5700000));
+        inbox.MapGet("/{id:guid}", (Guid tenantId, Guid companyId, Guid id, IBilling invoices, CancellationToken ct) =>
+            invoices.Incoming(tenantId, companyId, id, ct));
+        inbox.MapGet("/{id:guid}/original", (Guid tenantId, Guid companyId, Guid id, IBilling invoices,
+            HttpContext context, CancellationToken ct) => Download(context, invoices.IncomingOriginal(tenantId, companyId, id, ct)));
+        inbox.MapPost("/{id:guid}/transfer", (Guid tenantId, Guid companyId, Guid id, TransferInvoice input,
+            IBilling invoices, CancellationToken ct) => invoices.Transfer(tenantId, companyId, id, input, ct));
+        company.MapGet("/purchases", (Guid tenantId, Guid companyId, Guid? after, IBilling invoices, CancellationToken ct) =>
+            invoices.Purchases(tenantId, companyId, after, ct));
     }
 
     private static async Task<IResult> Download(HttpContext context, Task<InvoiceCopy> load)
@@ -53,6 +71,7 @@ public static class BillingEndpoints
         context.Response.Headers.CacheControl = "private, no-store";
         context.Response.Headers.ContentSecurityPolicy = "sandbox; default-src 'none'";
         context.Response.Headers.XContentTypeOptions = "nosniff";
+        if (copy.Format == "binary") return Results.File(copy.Content, "application/octet-stream", copy.Number + ".bin");
         return copy.Format == "ubl"
             ? Results.File(copy.Content, "application/xml", copy.Number + ".xml")
             : Results.File(copy.Content, "application/pdf", copy.Number + ".pdf");

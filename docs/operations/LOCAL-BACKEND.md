@@ -112,4 +112,8 @@ Nach `InvoiceLedger` führt der Migrator `ProgressInvoices` aus. Die [Erweiterun
 
 ### Steuerregeln
 
-Für [Steuerprüfung V1](../api/TAX-RULES-V1.md) Host und Webclient gemeinsam aktualisieren. Die letzte Migration bleibt `ProgressInvoices`. Regelzeitraum und Zuordnung werden in den vorhandenen versionierten Belegständen geführt. Prüfen Sie beim Testkonto die Rechte `billing.tax.publish` und `billing.tax.assess` getrennt von allgemeiner Regelpflege und Entwurfsbearbeitung. Die Oberfläche zeigt neue Rechte erst nach erneuter Abfrage an. Nach dem Anlegen befristeter Regeln oder steuerlich zugeordneter Belege kein Downgrade auf ältere Leser vornehmen.
+Für [Steuerprüfung V1](../api/TAX-RULES-V1.md) Host und Webclient gemeinsam aktualisieren. Die Steuerprüfung allein benötigt keine weitere Migration nach `ProgressInvoices`. Regelzeitraum und Zuordnung werden in den vorhandenen versionierten Belegständen geführt. Prüfen Sie beim Testkonto die Rechte `billing.tax.publish` und `billing.tax.assess` getrennt von allgemeiner Regelpflege und Entwurfsbearbeitung. Die Oberfläche zeigt neue Rechte erst nach erneuter Abfrage an. Nach dem Anlegen befristeter Regeln oder steuerlich zugeordneter Belege kein Downgrade auf ältere Leser vornehmen.
+
+### Elektronische Rechnungen
+
+Nach `ProgressInvoices` die Rolleninitialisierung ausführen und die Migration `ElectronicInvoices` anwenden. Web, Host und [Dokumentverarbeitung](DOCUMENT-PROCESSING.md) gemeinsam aktualisieren. Die Betriebsbereitschaft des Hosts prüft auch `billing.electronic_grants_ok()`. Für den Empfang ist der [Dateiprüfdienst](DOCUMENT-STORAGE.md) erforderlich. Ohne laufenden Dokumentprozessor stehen die Erstellung und das Einlesen von ZUGFeRD nicht zur Verfügung. Ein fehlender Dienst ergibt beim betroffenen Vorgang 503. Die isolierte Testsignatur ist ausschließlich für erzeugte Musterdaten bestimmt. [Berechtigungen und Dateigrenzen](../api/ELECTRONIC-INVOICES-V1.md) vor dem Versuch prüfen.

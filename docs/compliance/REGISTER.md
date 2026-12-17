@@ -4,6 +4,8 @@ Stand der Ersterfassung: 2026-12-16. Das [maschinenlesbare Register](compliance-
 
 Der [technische Nachweis für Steuerregeln](../testing/P03-11-ACCEPTANCE.md) ergänzt CMP-04 und CMP-05 um konkrete Ausgangsbelege und den Arbeitskostenausweis. Die steuerfachliche Prüfung und die Gewinnermittlung bleiben offen.
 
+Die [technische Prüfung elektronischer Rechnungen](../testing/P03-12-ACCEPTANCE.md) ergänzt CMP-06 bis CMP-09 für einen abgegrenzten Ausschnitt von XRechnung und ZUGFeRD. Bei zwei Anzahlungen ist ein Prüfhinweis zum leeren Lieferabschnitt dokumentiert. Die unabhängige fachliche Beurteilung bleibt offen.
+
 ## Register lesen
 
 | Felder | Bedeutung |

@@ -148,7 +148,8 @@
 .billing-area .tax-options label { min-inline-size: 0; }
 .billing-area .tax-fields select { inline-size: 100%; max-inline-size: 100%; }
 .billing-area .tax-note strong:first-child { color: var(--craft-brand); }
-.billing-area .tax-note span { font-size: .875rem; }.billing-area .tax-fields { container: tax-fields / inline-size; }
+.billing-area .tax-note span { font-size: .875rem; }
+.billing-area .tax-fields { container: tax-fields / inline-size; }
 @container tax-fields (min-width: 32rem) {
   .billing-area .tax-line {
     align-items: center;
@@ -173,4 +174,37 @@
   @container billing (min-width: 54rem) {
     .billing-area .invoice-compose .tax-preview { display: none; }
   }
+}
+.billing-area .invoice-sections {
+  display: flex;
+  gap: var(--craft-space-2);
+  flex-wrap: wrap;
+  align-items: center;
+}
+.billing-area .incoming-drop {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--craft-space-2);
+  background: var(--craft-canvas);
+  border: 1px dashed var(--craft-border);
+  border-radius: var(--craft-radius);
+  padding: var(--craft-gap);
+}
+.billing-area .incoming-drop label,
+.billing-area .incoming-drop input {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.billing-area .incoming-drop input { padding: .5rem; inline-size: 100%; }
+.billing-area .incoming-checks code { overflow-wrap: anywhere; }
+@container billing (min-width: 54rem) {
+  .billing-area .incoming-detail { grid-template-rows: auto 1fr; }
+  .billing-area .incoming-checks { grid-column: 2; grid-row: 1; }
+  .billing-area .incoming-order { grid-column: 2; grid-row: 2; }
+  .billing-area .incoming-detail > :nth-child(2) { grid-column: 1; grid-row: 1 / span 2; }
+}
+@container billing (max-width: 29rem) {
+  .billing-area .invoice-sections { gap: .375rem; }
+  .billing-area .invoice-sections .craft-action { flex: 1 1 auto; padding-inline: .5rem; }
+  .billing-area .invoice-sections svg { display: none; }
 }

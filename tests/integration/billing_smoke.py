@@ -287,7 +287,7 @@ def verify_billing(base, accounts, sql, require, *, interrupted=True, capture=No
             'One numbering series, six immutable invoices, five delivery receipts and no duplicate')
     foreign = '/' + post('', {'requestId': uid(), 'name': 'Andere Abrechnung'}, 201)['id']
     call('a', foreign + '/billing/companies/' + company + '/files/' + file['id'], expected=403)
-    other = post(foreign + '/organization/companies', {'revision': 1, 'name': 'Innenhof GmbH',
+    other = post(foreign + '/organization/companies', {'revision': 1, 'name': 'Muster Mischsatz',
                  'legalForm': 'GmbH', 'seat': 'Kiel'})['selected']['id']
     foreign_area = foreign + '/billing/companies/' + other
     call('a', foreign_area + '/files/' + file['id'], expected=404)
@@ -305,5 +305,13 @@ def verify_billing(base, accounts, sql, require, *, interrupted=True, capture=No
         return call('b', area)['rights']
 
     from tax_smoke import verify_tax
-    verify_tax(invoices, profile, prepare, command, post, call, download, require, today, actor,
-               edit_without_tax_rights, capture)
+    mixed = verify_tax(invoices, profile, prepare, command, post, call, download, require, today, actor,
+                       edit_without_tax_rights, capture)
+
+    def grant(revision, extra):
+        call('a', root + '/permissions/members/' + peer, method='PUT', body={'membershipId': member['membershipId'],
+             'revision': revision, 'roleIds': [], 'allow': permissions + extra, 'deny': []})
+
+    from electronic_smoke import verify_electronic
+    verify_electronic(invoices, foreign_area, mixed, authority, personal, pdf, call, post, download, require,
+                      actor, grant, capture)
