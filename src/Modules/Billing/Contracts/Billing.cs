@@ -37,7 +37,8 @@ public sealed record DispatchInvoice(string? Digest, [property: JsonRequired] bo
 public sealed record InvoiceCompany(Guid Id, string Name);
 public sealed record InvoiceRights(bool Configure, bool Verify, bool Edit, bool Approve, bool Issue, bool Plans,
     bool Process, bool Dispatch, bool RecordPayments, bool PublishTaxRules, bool AssessTax,
-    bool CreateFormat, bool ReadIncoming, bool ReceiveIncoming, bool DownloadIncoming, bool TransferIncoming, bool ReadPurchases);
+    bool CreateFormat, bool ReadIncoming, bool ReceiveIncoming, bool DownloadIncoming, bool TransferIncoming, bool ReadPurchases,
+    bool Correct);
 public sealed record BillingIndex(InvoiceCompany[] Companies, InvoiceRights Rights, DateOnly Today, string TimeZone);
 public sealed record BillAddress(string Street, string PostalCode, string City, string Country);
 public sealed record InvoiceSeller(string Name, BillAddress Address, string VatId, string Contact, string Phone,
@@ -58,7 +59,8 @@ public sealed record InvoiceTotals(string Net, string Tax, string Gross, string 
 public sealed record InvoiceTerms(BillableOrder Order, InvoiceRoute Route, InvoiceRule Rule, DateOnly ServiceDate,
     string Subject, string? Note, int Months, DateOnly? Until, bool PropertyService, InvoiceTotals Totals, string? OrderReference = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] InvoiceSettlement? Settlement = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] TaxAssessment? Tax = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] TaxAssessment? Tax = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] InvoiceCorrection? Correction = null);
 public sealed record InvoiceReview(long Revision, string Digest, Guid ActorId, DateTime OccurredAt, string Reason);
 public sealed record InvoiceRecord(Guid Id, string Number, long Sequence, Guid FileId, long Revision,
     DateOnly IssuedOn, DateOnly DueOn, InvoiceTerms Terms, InvoiceReview? Approval, Guid IssuedBy, DateTime IssuedAt);
@@ -74,7 +76,7 @@ public sealed record InvoiceSummary(Guid Id, long Revision, string Kind, string 
 public sealed record InvoicePage(InvoiceSummary[] Items, Guid? Next, InvoiceRule[] Rules, long LastSequence);
 public sealed record FileState(Guid Id, long Revision, string Digest, string Status, InvoiceTerms Terms,
     Guid PreparedBy, InvoiceReview? Approval, DateOnly? NextDate, InvoiceAudit[] History, InvoiceEvidence[] Invoices,
-    ProgressAccount? Balance);
+    ProgressAccount? Balance, CorrectionAccount? Corrections = null);
 
 public interface IInvoicePrinter
 {

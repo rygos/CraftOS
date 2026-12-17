@@ -153,3 +153,7 @@ Für kurze Einzelrechnungen bleibt die Betragsvorschau beim Bearbeiten neben dem
 ### Rechnungseingang
 
 Ausgang, Eingang und Einkauf teilen die Gesellschaftsauswahl und zeigen nur erlaubte Bereiche. Prüfergebnis und Sperrgrund erscheinen als Text. Die Desktopansicht stellt die erfassten Belegdaten neben Bericht und Übergabe. Auf schmalen Geräten folgen Bericht, Positionen, Summen und Übergabe untereinander. Die Dateien werden als Download angeboten. XML und PDF werden nie in der Seite eingebettet.
+
+### Belegkette
+
+[Storno und Korrektur](docs/user/STORNO.md) zeigen die nummerierten Belege in zeitlicher Reihenfolge. Die aktuelle Forderung hat eine Textmarkierung und einen farbigen Rahmen. In einer Spalte bleibt der Gesamtsaldo über den Einzelbelegen. Pro Beleg stehen Bezeichnung und Betrag in getrennten Spalten. Nach der Ausstellung liegt der Fokus auf der Kette. Für einen Entwurf bleiben Vermerk, Prüfung und Bestätigung im Bearbeitungsbereich.

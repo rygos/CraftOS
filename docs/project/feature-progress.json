@@ -740,6 +740,26 @@
         }
       ]
     },
+    "REQ-M04-L431": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Billing/Contracts/Corrections.cs",
+        "src/Modules/Billing/Application/CorrectionRules.cs",
+        "src/Modules/Billing/Infrastructure/InvoiceCorrections.cs",
+        "src/Modules/Billing/Application/UblInvoice.cs",
+        "src/Host/Web/InvoicePrinter.cs",
+        "apps/web/src/InvoiceCorrections.tsx",
+        "tests/integration/correction_smoke.py",
+        "tests/e2e/billing.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P03-13-ACCEPTANCE.md",
+          "result": "Storno und Neuausstellung",
+          "limits": "Vollständige Stornos und Preisberichtigungen einzelner EUR-Rechnungen. Keine Serien- oder Abschlagsrückabwicklung, keine Buchung, Zahlung oder Produktionsfreigabe."
+        }
+      ]
+    },
     "REQ-M04-L432": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [

@@ -31,6 +31,8 @@ public sealed partial class InvoiceLedger
             var current = await Inspect(tenant, company, invoice, ct);
             if (current.Digest != input.Digest) throw Conflict();
             if (current.Attempts.LastOrDefault()?.Status == "received") return current;
+            if (current.Receipt == null && await Documents(tenant, company)
+                .AnyAsync(r => r.SourceId == invoice && r.Purpose == "cancellation", ct)) throw Conflict();
             var route = current.Document.Terms.Route;
             var expected = route.Channel == "test-bund" ? route.BuyerReference : route.Email;
             var valid = party != null && party == route.Party && (await Match(tenant, company, party, ct)).Route == route;

@@ -208,3 +208,44 @@
   .billing-area .invoice-sections .craft-action { flex: 1 1 auto; padding-inline: .5rem; }
   .billing-area .invoice-sections svg { display: none; }
 }
+.billing-area .bill-chain {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--craft-space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  font-variant-numeric: tabular-nums;
+}
+.billing-area .bill-chain li {
+  display: grid;
+  gap: var(--craft-space-3);
+  grid-template-rows: auto 1fr auto auto;
+  border: 1px solid var(--craft-border);
+  border-radius: var(--craft-radius);
+  padding: var(--craft-space-3);
+  min-inline-size: 0;
+}
+.billing-area .bill-chain li.current { border-color: var(--craft-brand); }
+.billing-area .bill-chain .bill-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+}
+.billing-area .bill-chain .bill-line > :last-child { margin-inline-start: auto; text-align: end; }
+.billing-area .bill-chain .bill-total {
+  border-block-start: 1px solid var(--craft-border);
+  padding-block-start: var(--craft-space-3);
+}
+.billing-area .bill-chain .current .bill-total { color: var(--craft-brand); }
+.billing-area #bill-chain { scroll-margin-block-start: 7rem; }
+.billing-area .correction-form {
+  border-block-start: 1px solid var(--craft-border);
+  padding-block-start: var(--craft-space-3);
+}
+.billing-area .correction-form summary { color: var(--craft-brand); }
+.billing-area .correction-form summary svg { vertical-align: middle; margin-inline-end: var(--craft-space-2); }
+.billing-area .correction-form form { margin-block-start: var(--craft-space-2); }
+.billing-area .correction-form input:not([type='checkbox']) { width: 100%; min-width: 0; }

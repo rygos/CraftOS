@@ -1,3 +1,4 @@
+import { correctionNames, documentAmounts } from './corrections';
 import { TaxBreakdown, TaxReview } from './InvoiceTax';
 import { costLabels, type Split } from './invoiceTax';
 import { ArrowDownToLine, FileText } from 'lucide-react';
@@ -52,7 +53,8 @@ export function BillAmounts({ order, totals, split }: { order: Order; totals?: T
 export function InvoiceSummary({ terms, status, focus, titleId }: {
   terms: Terms; status: string; focus?: boolean; titleId: string;
 }) {
-  const { order, rule, route } = terms;
+  const { order, rule, route, correction } = terms;
+  const credit = correction?.kind === 'cancellation';
   return <Panel titleId={titleId} title={terms.subject} icon={FileText} focusOnOpen={focus}
     caption={order.number + ' · Vertrag ' + order.edition + (order.title !== terms.subject ? ' · ' + order.title : '')}
     actions={<Tag>{status}</Tag>}>
@@ -72,9 +74,14 @@ export function InvoiceSummary({ terms, status, focus, titleId }: {
     </div>
     <div className="bill-context">
       <div><small>{terms.months ? 'Erste Leistung' : terms.settlement?.kind === 'advance' ? 'Geplant für' : 'Leistungsdatum'}</small><strong>{date(terms.serviceDate)}</strong></div>
-      <div><small>Zahlungsziel</small><strong>{rule.paymentDays} Tage</strong></div>
+      <div><small>Zahlungsziel</small><strong>{credit ? 'Entfällt' : rule.paymentDays + ' Tage'}</strong></div>
       <div><small>Regel</small><strong>{rule.version} · Stand {rule.revision}</strong></div>
     </div>
+    {correction && <div className="tax-note">
+      <strong>{correctionNames[correction.kind]} zu {correction.source.number} vom {date(correction.source.issuedOn)}</strong>
+      {correction.cancellation && <small>Nach Storno {correction.cancellation.number} vom {date(correction.cancellation.issuedOn)}</small>}
+      {credit && <small>Der Gegenbeleg hebt die Forderung bei Ausstellung vollständig auf.</small>}
+    </div>}
     {terms.note && <p>{terms.note}</p>}
     {terms.settlement ? <>
       <StageSummary terms={terms} />
@@ -82,11 +89,15 @@ export function InvoiceSummary({ terms, status, focus, titleId }: {
         <summary>Vereinbarte Positionen des gesamten Auftrags</summary>
         <BillAmounts order={order} />
       </details>
-    </> : <BillAmounts order={order} totals={terms.totals} split={terms.tax} />}
+    </> : <BillAmounts {...documentAmounts(terms)} />}
+    {correction && <details>
+      <summary>Unveränderter Auftrag · {eur(order.net)} netto</summary>
+      <BillAmounts order={order} />
+    </details>}
     <TaxReview terms={terms} />
     <div className="invoice-company"><ArrowDownToLine size={16} aria-hidden="true" />
       {rule.autoDispatch ? 'Automatische' : 'Manuelle'} Zustellung ins Testpostfach</div>
-    <small>IBAN {rule.seller.iban} · Kein echter Versand</small>
+    {!credit && <small>IBAN {rule.seller.iban} · Kein echter Versand</small>}
     {terms.propertyService && route.kind === 'b2c' && <small>Hinweis zur Aufbewahrung im PDF enthalten.</small>}
   </Panel>;
 }

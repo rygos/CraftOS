@@ -33,7 +33,7 @@ public sealed partial class InvoiceLedger
             return new(existing.Profile, existing.Digest, existing.XmlDigest, existing.ActorId, existing.OccurredAt);
         }
         var record = Decode<InvoiceRecord>(source.Content);
-        if (source.Format != "ubl" || record.Terms.Route.Kind != "b2b") throw Invalid();
+        if (source.Format != "ubl" || record.Terms.Route.Kind != "b2b" || record.Terms.Correction != null) throw Invalid();
         if (Hash(source.Original) != source.Digest || record.Id != invoice || record.Number != source.Number) throw Unavailable();
         var customer = record.Terms.Route.Party.Name;
         var original = ElectronicRules.Inspect("ubl", source.Original, customer).Invoice;
@@ -49,6 +49,8 @@ public sealed partial class InvoiceLedger
             var row = await Formats(tenant, company).SingleOrDefaultAsync(r => r.InvoiceId == invoice, ct);
             if (row == null)
             {
+                if (await Documents(tenant, company).AnyAsync(r => r.SourceId == invoice && r.Purpose == "cancellation", ct))
+                    throw Conflict();
                 row = new ElectronicCopy(tenant, company, invoice, source.Number, ElectronicRules.Hybrid, Hash(pdf),
                     Hash(xml), pdf, actor.UserId, Now());
                 db.Add(row);

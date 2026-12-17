@@ -58,6 +58,7 @@ export const actions = [
   { id: 'billing.recipients.verify', title: 'Rechnungsempfänger prüfen' },
   { id: 'billing.invoices.edit', title: 'Rechnungen vorbereiten und einreichen' },
   { id: 'billing.invoices.approve', title: 'Rechnungen prüfen und freigeben' },
+  { id: 'billing.invoices.correct', title: 'Rechnungen stornieren und korrigieren' },
   { id: 'billing.invoices.issue', title: 'Rechnungen ausstellen' },
   { id: 'billing.plans.manage', title: 'Abrechnungspläne verwalten' },
   { id: 'billing.plans.run', title: 'Fällige Abrechnungen ausführen' },

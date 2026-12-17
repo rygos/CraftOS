@@ -1,3 +1,4 @@
+import { documentAmounts, previewCorrection } from './corrections';
 import { choiceFor, nextTotals, previewTax } from './invoiceTax';
 import { expect, test } from 'vitest';
 import { applicable, eur, latestRevision, preview, type BillingIndex, type FileState, type Rule } from './billing';
@@ -8,7 +9,7 @@ const index: BillingIndex = {
   today: '2027-01-31', companies: [], timeZone: 'Europe/Berlin',
   rights: { configure: true, edit: true, approve: true, dispatch: true, issue: true, plans: true, process: true, verify: true, recordPayments: true,
     publishTaxRules: true, assessTax: true, createFormat: true, readIncoming: true, receiveIncoming: true,
-    downloadIncoming: true, transferIncoming: true, readPurchases: true },
+    downloadIncoming: true, transferIncoming: true, readPurchases: true, correct: true },
 };
 const evidence = { revision: 1, verifiedAt: '2027-01-10T12:15:00Z', verifiedBy: 'owner', evidence: 'Auftrag' };
 const address = { street: 'Kai 1', postalCode: '24103', city: 'Kiel', country: 'DE' };
@@ -21,7 +22,7 @@ const party = { customerId: 'buyer', customerRevision: 3, recipientId: 'buyer', 
   number: 'B', name: 'Büro', address, addressId: 'address', kind: 'business' as const };
 const approval = { actorId: 'reviewer', revision: 2, occurredAt: '2027-01-31T12:00:00Z', digest: 'abc', reason: 'In Ordnung' };
 const file: FileState = {
-  balance: null, id: 'W', status: 'submitted', revision: 2, digest: 'abc', approval: null, preparedBy: 'writer',
+  corrections: null, balance: null, id: 'W', status: 'submitted', revision: 2, digest: 'abc', approval: null, preparedBy: 'writer',
   history: [{ ...approval, actorId: 'submitter', status: 'submitted', action: 'submit' }], invoices: [], nextDate: null,
   terms: {
     months: 0, serviceDate: index.today, subject: 'Stahlrohr', rule, propertyService: false, note: null,
@@ -139,4 +140,25 @@ test('does not silently reactivate the old rule after expiration or predict inco
   const terms = { ...file.terms, orderReference: 'BEST-1' };
   expect(nextTotals(terms, bounded, index.today)?.gross).toBe('14.64');
   expect(nextTotals(terms, { ...bounded, policy: { ...bounded.policy!, regime: 'small' } }, index.today)).toBeNull();
+});
+
+test('adjusts selected line amounts without rewriting the order or dropping cents', () => {
+  const order = { ...file.terms.order, net: '100.50',
+    lines: [{ name: 'Rohr', quantity: '3', unit: 'm', net: '100.50' }] };
+  const terms = { ...file.terms, order, totals: preview(order.net, 1900) };
+  expect(previewCorrection(terms, ['100,5'])?.changed).toBe(false);
+  expect(previewCorrection(terms, ['90,00'])?.totals.gross).toBe('107.10');
+  expect(previewCorrection(terms, ['0'])).toBeNull();
+  expect(previewCorrection(terms, ['10000000000000000'])).toBeNull();
+  expect(previewCorrection(terms, ['11.123'])).toBeNull();
+  expect(order.lines[0].net).toBe('100.50');
+  const source = { id: 'D', number: 'RE-17', issuedOn: index.today, digest: 'abc' };
+  const credit = { ...terms, correction: { kind: 'cancellation' as const, preparedRevision: 5, source, cancellation: null,
+    lines: order.lines } };
+  expect(documentAmounts(credit).totals.gross).toBe('-119.60');
+  expect(documentAmounts(credit).order.lines[0].net).toBe('-100.50');
+  const data = { ...file, terms: credit, status: 'approved' as const, approval };
+  expect(availableActions({ actor: 'writer', index, data })).toEqual(['issue']);
+  expect(availableActions({ actor: 'writer', index: { ...index, rights: { ...index.rights, correct: false } }, data }))
+    .toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { correctionNames } from './corrections';
 import { InvoiceInbox, PurchaseQueue, type ElectronicView } from './InvoiceInbox';
 import type { Inbox, Purchases } from './electronic';
 import { useState } from 'react';
@@ -168,6 +169,7 @@ export function BillingPanel({ first, index: initial, actor, orders, ...controls
               { label: 'Status', render: row => <Tag tone={tone(row.status)}>{row.status === 'active' &&
                 !row.nextDate ? 'Plan beendet' : states[row.status]}</Tag> },
               { label: 'Abrechnung', render: row => row.kind === 'standard' ? 'Einmalig' :
+                row.kind === 'cancellation' || row.kind === 'replacement' ? correctionNames[row.kind] :
                 row.kind !== 'recurring' ? stageNames[row.kind] : row.nextDate ? 'Nächste am ' + date(row.nextDate) : 'Wiederkehrend' },
               { label: 'Brutto', numeric: true, render: row => <div className="org-unit">
                 {eur(row.gross)}{row.kind === 'recurring' && <small>Planbeginn</small>}</div> },

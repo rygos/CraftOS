@@ -73,3 +73,5 @@ Die Vorschau unterstützt inländische EUR-Fälle. Für gemischte Sätze, Steuer
 Für eine Zahlung vor Ausführung, einen verrechneten Abschlag oder eine abgeschlossene Teilleistung wählen Sie beim Entwurf die passende **Rechnungsart**. Die Anleitung [Vom ersten Abschlag bis zur Schlussrechnung](ABSCHLAEGE.md) führt durch einen Auftrag mit mehreren Zahlungen.
 
 [Rechte und Schnittstelle](../api/BILLING-V1.md) · [Prüfprotokoll](../testing/P03-09-ACCEPTANCE.md) · [Aufträge](PROJEKTE.md)
+
+Für ausgestellte Einzelrechnungen bleibt das Original erhalten. [Storno und Preisberichtigung](STORNO.md) erzeugen eigene Belege mit den jeweiligen Referenzen.

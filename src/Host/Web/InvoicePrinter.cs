@@ -20,7 +20,11 @@ internal sealed partial class LetterPrinter : IInvoicePrinter
             var seller = terms.Rule.Seller;
             var totals = terms.Totals;
             var stage = terms.Settlement;
-            var title = (stage == null ? "Rechnung" : ProgressRules.Label(stage.Kind)) + " " + invoice.Number;
+            var change = terms.Correction;
+            var credit = change?.Kind == "cancellation";
+            var documentKind = credit ? "Stornorechnung" : change != null ? "Korrekturrechnung" :
+                stage == null ? "Rechnung" : ProgressRules.Label(stage.Kind);
+            var title = documentKind + " " + invoice.Number;
             document.Info.Title = title;
             var accent = new XSolidBrush(XColor.FromArgb(0, 98, 79));
             var tint = new XSolidBrush(XColor.FromArgb(237, 247, 241));
@@ -65,8 +69,11 @@ internal sealed partial class LetterPrinter : IInvoicePrinter
             }
             static string AddressOf(BillAddress a) => a.Street + " · " + a.PostalCode + " " + a.City + " · " + a.Country;
             static string Date(DateOnly value) => value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
-            static string Amount(string value) =>
-                decimal.Parse(value, CultureInfo.InvariantCulture).ToString("N2", CultureInfo.GetCultureInfo("de-DE")) + " EUR";
+            string Amount(string value)
+            {
+                var number = decimal.Parse(value, CultureInfo.InvariantCulture);
+                return (credit ? -number : number).ToString("N2", CultureInfo.GetCultureInfo("de-DE")) + " EUR";
+            }
             try
             {
                 Page();
@@ -89,6 +96,13 @@ internal sealed partial class LetterPrinter : IInvoicePrinter
                 Block("Ausgestellt am " + Date(invoice.IssuedOn) + (stage?.Kind == "advance" ? " · Geplant für " : " · Leistung am ") +
                     Date(terms.ServiceDate) +
                     " · Auftrag " + terms.Order.Number, small, Gray);
+                if (change != null)
+                {
+                    Block((credit ? "Vollstorno zu " : "Berichtigung zu ") + change.Source.Number +
+                        " vom " + Date(change.Source.IssuedOn), bold, Ink);
+                    if (change.Cancellation is { } reversal)
+                        Block("Nach Storno " + reversal.Number + " vom " + Date(reversal.IssuedOn), small, Gray);
+                }
                 y += 12;
                 Block(terms.Subject, Face(12, true), accent, 19);
                 if (terms.Note != null) Block(terms.Note, body, Ink);
@@ -139,9 +153,13 @@ internal sealed partial class LetterPrinter : IInvoicePrinter
                     Row("Jetzt zu zahlen", Amount(totals.Payable), true);
                 }
                 y += 7;
-                Block(totals.Payable == "0.00" ? "Der Betrag ist vollständig abgedeckt." :
-                    "Zahlbar bis " + Date(invoice.DueOn) + " · Verwendungszweck " + invoice.Number, bold, Ink);
-                Block("IBAN " + seller.Iban + " · " + seller.Name, body, Ink);
+                if (credit) Block("Die ursprüngliche Forderung ist aufgehoben. Bitte nicht überweisen.", bold, Ink);
+                else
+                {
+                    Block(totals.Payable == "0.00" ? "Der Betrag ist vollständig abgedeckt." :
+                        "Zahlbar bis " + Date(invoice.DueOn) + " · Verwendungszweck " + invoice.Number, bold, Ink);
+                    Block("IBAN " + seller.Iban + " · " + seller.Name, body, Ink);
+                }
                 if (terms.Tax?.Labor is { } work)
                 {
                     Space(72);

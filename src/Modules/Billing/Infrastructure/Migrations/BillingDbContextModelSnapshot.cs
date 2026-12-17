@@ -355,7 +355,7 @@ namespace CraftOS.Billing.Infrastructure.Migrations
 
                     b.ToTable("invoice_step", "billing", t =>
                         {
-                            t.HasCheckConstraint("ck_billing_action", "kind IN ('draft','edit','submit','approve','reject','issue','pause','resume') AND status IN ('draft','submitted','approved','rejected','issued','active','paused')");
+                            t.HasCheckConstraint("ck_billing_action", "kind IN ('draft','edit','submit','approve','reject','issue','pause','resume','cancel','replace','withdraw') AND status IN ('draft','submitted','approved','rejected','issued','active','paused','cancelled')");
 
                             t.HasCheckConstraint("ck_billing_step", "revision >= 1 AND length(content) > 2 AND digest ~ '^[0-9A-F]{64}$' AND (request_id IS NOT NULL) = (revision = 1)");
                         });
@@ -438,8 +438,15 @@ namespace CraftOS.Billing.Infrastructure.Migrations
                         .HasColumnType("date")
                         .HasColumnName("service_date");
 
+                    b.Property<Guid?>("SourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_id");
+
                     b.HasKey("TenantId", "CompanyId", "Id")
                         .HasName("pk_issued_invoice");
+
+                    b.HasAlternateKey("TenantId", "CompanyId", "FileId", "Id")
+                        .HasName("uk_billing_file_original");
 
                     b.HasIndex("TenantId", "CompanyId", "Number")
                         .IsUnique()
@@ -469,11 +476,16 @@ namespace CraftOS.Billing.Infrastructure.Migrations
                         .HasDatabaseName("ux_billing_cycle")
                         .HasFilter("purpose = 'recurring'");
 
+                    b.HasIndex("TenantId", "CompanyId", "FileId", "SourceId", "Purpose")
+                        .IsUnique()
+                        .HasDatabaseName("ux_billing_correction")
+                        .HasFilter("source_id IS NOT NULL");
+
                     b.ToTable("issued_invoice", "billing", t =>
                         {
                             t.HasCheckConstraint("ck_billing_original", "sequence > 0 AND length(content) > 2 AND digest ~ '^[0-9A-F]{64}$' AND octet_length(original) BETWEEN 1 AND 8388608 AND format IN ('pdf','ubl')");
 
-                            t.HasCheckConstraint("ck_billing_purpose", "purpose IN ('standard','recurring','advance','instalment','partial','final')");
+                            t.HasCheckConstraint("ck_billing_purpose", "purpose IN ('standard','recurring','advance','instalment','partial','final','cancellation','replacement') AND ((purpose IN ('cancellation','replacement')) = (source_id IS NOT NULL)) AND source_id IS DISTINCT FROM id");
                         });
                 });
 
@@ -737,6 +749,13 @@ namespace CraftOS.Billing.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_billing_basis");
+
+                    b.HasOne("CraftOS.Billing.Infrastructure.IssuedInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "FileId", "SourceId")
+                        .HasPrincipalKey("TenantId", "CompanyId", "FileId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_billing_correction");
                 });
 
             modelBuilder.Entity("CraftOS.Billing.Infrastructure.PaymentEntry", b =>

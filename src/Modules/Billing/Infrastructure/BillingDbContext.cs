@@ -12,7 +12,7 @@ internal sealed record InvoiceStep(Guid TenantId, Guid CompanyId, Guid FileId, l
     Guid ActorId, DateTime OccurredAt);
 internal sealed record IssuedInvoice(Guid TenantId, Guid CompanyId, Guid Id, Guid FileId, long Revision, Guid OrderId,
     string Purpose, DateOnly ServiceDate, long Sequence, string Number, string Content, string Format, byte[] Original,
-    string Digest, Guid ActorId, DateTime OccurredAt);
+    string Digest, Guid ActorId, DateTime OccurredAt, Guid? SourceId = null);
 internal sealed record PaymentEntry(Guid TenantId, Guid CompanyId, Guid Id, Guid InvoiceId, Guid RequestId,
     string Reference, DateOnly PaidOn, decimal Amount, string Digest, Guid ActorId, DateTime OccurredAt);
 internal sealed record DispatchAttempt(Guid TenantId, Guid CompanyId, Guid InvoiceId, int Attempt, string Status,
@@ -69,8 +69,8 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options)
             {
                 t.HasCheckConstraint("ck_billing_step", "revision >= 1 AND length(content) > 2 AND " +
                     "digest ~ '^[0-9A-F]{64}$' AND (request_id IS NOT NULL) = (revision = 1)");
-                t.HasCheckConstraint("ck_billing_action", "kind IN ('draft','edit','submit','approve','reject','issue','pause','resume') " +
-                    "AND status IN ('draft','submitted','approved','rejected','issued','active','paused')");
+                t.HasCheckConstraint("ck_billing_action", "kind IN ('draft','edit','submit','approve','reject','issue','pause','resume','cancel','replace','withdraw') " +
+                    "AND status IN ('draft','submitted','approved','rejected','issued','active','paused','cancelled')");
             });
             row.HasKey(r => new { r.TenantId, r.CompanyId, r.FileId, r.Revision }).HasName("pk_billing_step");
             row.HasIndex(r => new { r.TenantId, r.CompanyId, r.ActorId, r.RequestId }).HasFilter("request_id IS NOT NULL")
@@ -96,9 +96,19 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options)
             {
                 t.HasCheckConstraint("ck_billing_original", "sequence > 0 AND length(content) > 2 AND " +
                     "digest ~ '^[0-9A-F]{64}$' AND octet_length(original) BETWEEN 1 AND 8388608 AND format IN ('pdf','ubl')");
-                t.HasCheckConstraint("ck_billing_purpose", "purpose IN ('standard','recurring','advance','instalment','partial','final')");
+                t.HasCheckConstraint("ck_billing_purpose", "purpose IN ('standard','recurring','advance','instalment'," +
+                    "'partial','final','cancellation','replacement') AND " +
+                    "((purpose IN ('cancellation','replacement')) = (source_id IS NOT NULL)) AND source_id IS DISTINCT FROM id");
             });
             row.HasKey(r => new { r.TenantId, r.CompanyId, r.Id }).HasName("pk_issued_invoice");
+            row.HasAlternateKey(r => new { r.TenantId, r.CompanyId, r.FileId, r.Id }).HasName("uk_billing_file_original");
+            row.HasOne<IssuedInvoice>().WithMany()
+                .HasForeignKey(r => new { r.TenantId, r.CompanyId, r.FileId, r.SourceId })
+                .HasPrincipalKey(r => new { r.TenantId, r.CompanyId, r.FileId, r.Id })
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_billing_correction");
+            row.HasIndex(r => new { r.TenantId, r.CompanyId, r.FileId, r.SourceId, r.Purpose })
+                .HasFilter("source_id IS NOT NULL").IsUnique().HasDatabaseName("ux_billing_correction");
+            row.Property(r => r.SourceId).HasColumnName("source_id");
             row.HasIndex(r => new { r.TenantId, r.CompanyId, r.Number }).IsUnique().HasDatabaseName("ux_billing_number");
             row.HasIndex(r => new { r.TenantId, r.CompanyId, r.Sequence }).IsUnique().HasDatabaseName("ux_billing_sequence");
             row.HasIndex(r => new { r.TenantId, r.CompanyId, r.OrderId }).HasFilter("purpose = 'standard'")
