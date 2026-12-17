@@ -6,3 +6,12 @@ export function toBase64(file: File) {
     reader.readAsDataURL(file);
   });
 }
+
+export function saveFile(content: Blob, name: string) {
+  const url = URL.createObjectURL(content);
+  const link = document.createElement('a');
+  link.download = name;
+  link.href = url;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

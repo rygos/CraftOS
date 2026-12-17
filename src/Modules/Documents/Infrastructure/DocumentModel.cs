@@ -5,9 +5,12 @@ namespace CraftOS.Documents;
 internal sealed record DocumentRecord(Guid TenantId, Guid Id, Guid CustomerId, Guid? PropertyId, Guid? ProjectId,
     Guid? EquipmentId, Guid ActorId, Guid OwnerMembershipId, bool Team, string Title, DateTime CreatedAt,
     long Revision, string? Category, DateOnly? DocumentDate, Guid? ResponsibleId, DateOnly? DueOn,
-    DateTime? CompletedAt);
+    DateTime? CompletedAt, bool Incoming = false);
 internal sealed record StoredVersion(Guid TenantId, Guid Id, Guid DocumentId, long Version, string FileName,
-    string Format, int Size, string Digest, string State, DateTime? CheckedAt, Guid ActorId, DateTime CreatedAt);
+    string Format, int Size, string Digest, string State, DateTime? CheckedAt, Guid ActorId, DateTime CreatedAt,
+    Guid? ParentId = null, string? Reason = null);
+internal sealed record RecognizedText(Guid TenantId, Guid VersionId, string Digest, string Content,
+    int Confidence, int Pages, string Engine, DateTime CreatedAt, Guid ActorId);
 internal sealed record Quarantine(Guid TenantId, Guid VersionId, byte[]? Content);
 internal sealed record FileIndex(Guid TenantId, Guid VersionId, string Subject, DateTime ReleasedAt);
 internal sealed record ReviewNotice(Guid TenantId, Guid Id, Guid DocumentId, long Revision, Guid ResponsibleId,
@@ -48,6 +51,7 @@ internal static class DocumentModel
             t.Property(r => r.ResponsibleId).HasColumnName("responsible_id");
             t.Property(r => r.DueOn).HasColumnName("due_on");
             t.Property(r => r.CompletedAt).HasColumnName("completed_at");
+            t.Property(r => r.Incoming).HasColumnName("incoming").IsConcurrencyToken();
             t.HasIndex(r => new { r.TenantId, r.CustomerId, r.Id }).HasDatabaseName("ix_document_customer");
             t.HasIndex(r => new { r.TenantId, r.PropertyId, r.Id }).HasDatabaseName("ix_document_property");
             t.HasIndex(r => new { r.TenantId, r.ProjectId, r.Id }).HasDatabaseName("ix_document_project");
@@ -58,7 +62,11 @@ internal static class DocumentModel
             t.ToTable("file_version", checks =>
             {
                 checks.HasCheckConstraint("ck_file_version_size", "size BETWEEN 8 AND 4194304");
-                checks.HasCheckConstraint("ck_file_version_format", "format IN ('pdf','png','txt')");
+                checks.HasCheckConstraint("ck_file_version_format", "format IN ('pdf','png','txt','odt')");
+                checks.HasCheckConstraint("ck_file_version_parent", """
+                    (version = 1 AND parent_id IS NULL AND reason IS NULL) OR
+                    (version > 1 AND parent_id IS NOT NULL AND parent_id <> id AND reason IS NOT NULL AND length(btrim(reason)) > 0)
+                    """);
                 checks.HasCheckConstraint("ck_file_version_state", """
                     (state IN ('pending','unavailable') AND checked_at IS NULL)
                     OR (state IN ('ready','rejected') AND checked_at IS NOT NULL)
@@ -77,11 +85,43 @@ internal static class DocumentModel
             t.Property(r => r.Digest).HasColumnName("digest").HasMaxLength(64);
             t.Property(r => r.State).HasColumnName("state").HasMaxLength(16).IsConcurrencyToken();
             t.Property(r => r.CheckedAt).HasColumnName("checked_at");
+            t.Property(r => r.ParentId).HasColumnName("parent_id");
+            t.Property(r => r.Reason).HasColumnName("reason").HasMaxLength(200);
+            t.HasAlternateKey(r => new { r.TenantId, r.DocumentId, r.Id }).HasName("ak_file_document_version");
+            t.HasOne<StoredVersion>().WithMany().HasForeignKey(r => new { r.TenantId, r.DocumentId, r.ParentId })
+                .HasPrincipalKey(r => new { r.TenantId, r.DocumentId, r.Id })
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_file_parent");
+            t.HasIndex(r => new { r.TenantId, r.DocumentId }).IsUnique().HasFilter("state IN ('pending','unavailable')")
+                .HasDatabaseName("ux_one_incoming_version");
+            t.HasIndex(r => new { r.TenantId, r.ParentId }).IsUnique().HasFilter("state = 'ready' AND parent_id IS NOT NULL")
+                .HasDatabaseName("ux_one_ready_successor");
             t.Property(r => r.ActorId).HasColumnName("actor_id");
             t.Property(r => r.CreatedAt).HasColumnName("created_at");
             t.HasIndex(r => new { r.TenantId, r.DocumentId, r.Version }).IsUnique().HasDatabaseName("ux_file_version");
             t.HasOne<DocumentRecord>().WithMany().HasForeignKey(r => new { r.TenantId, r.DocumentId })
                 .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_file_document");
+        });
+        builder.Entity<RecognizedText>(t =>
+        {
+            t.ToTable("recognized_text", checks =>
+            {
+                checks.HasCheckConstraint("ck_recognition_digest", "digest ~ '^[0-9a-f]{64}$'");
+                checks.HasCheckConstraint("ck_recognition_quality", "confidence BETWEEN 0 AND 100 AND pages BETWEEN 1 AND 10");
+                checks.HasCheckConstraint("ck_recognition_content", "length(btrim(content)) > 0 AND octet_length(content) <= 131072");
+                checks.HasCheckConstraint("ck_recognition_engine", "length(btrim(engine)) > 0");
+            });
+            t.HasKey(r => new { r.TenantId, r.VersionId }).HasName("pk_recognized_text");
+            t.Property(r => r.TenantId).HasColumnName("tenant_id");
+            t.Property(r => r.VersionId).HasColumnName("version_id");
+            t.Property(r => r.Digest).HasColumnName("digest").HasMaxLength(64);
+            t.Property(r => r.Content).HasColumnName("content");
+            t.Property(r => r.Confidence).HasColumnName("confidence");
+            t.Property(r => r.Pages).HasColumnName("pages");
+            t.Property(r => r.Engine).HasColumnName("engine").HasMaxLength(48);
+            t.Property(r => r.CreatedAt).HasColumnName("created_at");
+            t.Property(r => r.ActorId).HasColumnName("actor_id");
+            t.HasOne<StoredVersion>().WithOne().HasForeignKey<RecognizedText>(r => new { r.TenantId, r.VersionId })
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_recognition_version");
         });
         builder.Entity<Quarantine>(t =>
         {

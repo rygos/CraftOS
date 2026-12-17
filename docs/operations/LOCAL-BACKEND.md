@@ -80,7 +80,7 @@ python3 tests/integration/host_smoke.py
 
 Für den Integrationstest `dotnet` aus dem gepinnten SDK und `psql` im `PATH` halten. Der Test erzeugt einen separaten Stack mit temporären Daten und prüft die tatsächliche Kommunikation über HTTP und PostgreSQL. [Abnahmeprotokoll](../testing/P00-07-ACCEPTANCE.md).
 
-Für die Integrationstests zusätzlich `clamd` und `bubblewrap` mit Benutzer-Namensräumen installieren. Der Host kann ohne [konfigurierten Dokumentenspeicher](DOCUMENT-STORAGE.md) starten. Für `/documents` und die Artikelmedien den Prüfdienst bereitstellen. Freigegebene Dokumente benötigen zudem den privaten S3-Speicher.
+Für die Integrationstests zusätzlich `clamd` und `bubblewrap` mit Benutzer-Namensräumen installieren. Der Host kann ohne [konfigurierten Dokumentenspeicher](DOCUMENT-STORAGE.md) starten. Für `/documents` und die Artikelmedien den Prüfdienst bereitstellen. Freigegebene Dokumente benötigen zudem den privaten S3-Speicher. Für die [Dokumentverarbeitung](DOCUMENT-PROCESSING.md) Tesseract mit deutschen und englischen Daten sowie Poppler einrichten. Die Integrationstests benötigen auch Ghostscript und URW-Schriften.
 
 ## Modulzuordnung
 

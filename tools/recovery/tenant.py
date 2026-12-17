@@ -23,7 +23,7 @@ TABLES = (
     'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
     'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
     'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
-    'projects.project', 'documents.document_record', 'documents.file_version', 'documents.file_index', 'documents.review_notice',
+    'projects.project', 'documents.document_record', 'documents.file_version', 'documents.file_index', 'documents.review_notice', 'documents.recognized_text',
     'assets.equipment', 'assets.spare_position', 'assets.component_change',
 )
 TRANSFER = 'tenant.cot'
@@ -46,6 +46,8 @@ def validate(manifest, files, transfer):
     check(names <= files.keys(), 'Unvollständige Mandantendaten.')
     documents = set()
     library = {}
+    versions = {}
+    recognition = []
     for table in TABLES:
         rows = json.loads(files[table + '.json'])
         check(isinstance(rows, list) and all(row[field(table)] == tenant for row in rows),
@@ -57,6 +59,18 @@ def validate(manifest, files, transfer):
         if table == 'documents.file_version':
             check(all(row['state'] == 'ready' for row in rows), 'Ungeprüfte Version im Mandantenexport.')
             library = {f"library/{tenant}/{row['document_id']}/{row['id']}": row['digest'] for row in rows}
+            versions = {row['id']: row for row in rows}
+        if table == 'documents.recognized_text':
+            recognition = rows
+        if table == 'documents.document_record':
+            check(not any(row['incoming'] for row in rows), 'Unveröffentlichte Folgefassung im Export.')
+    for row in versions.values():
+        if row['parent_id'] is not None:
+            parent = versions.get(row['parent_id'])
+            check(parent and parent['document_id'] == row['document_id'] and parent['version'] < row['version'],
+                  'Vorgängerfassung fehlt im Export.')
+    check(all(r['version_id'] in versions and versions[r['version_id']]['digest'] == r['digest']
+              for r in recognition), 'OCR-Ergebnis ohne passendes Original.')
     check(all(key in files and digest(files[key]) == checksum for key, checksum in library.items()),
           'Unvollständige Dokumentablage im Mandantenexport.')
     check(all(name.rpartition('/')[0] in documents for name in files.keys() - names - library.keys()),
@@ -75,6 +89,9 @@ def tenant_data(db, manifest, files, transfer):
         }.get(table, '')
         rows = sql(db, f"""SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text COLLATE "C"), '[]')
                          FROM {table} t WHERE {field(table)} = '{tenant}'::uuid{released};""")
+        if table == 'documents.document_record':
+            # Pending versions are not part of a tenant transfer. Do not retain their edit lock.
+            rows = json.dumps([row | {'incoming': False} for row in json.loads(rows)])
         entries[table + '.json'] = rows.encode()
     for path, data in files.items():
         if path.startswith('objects/documents/' + tenant + '/'):

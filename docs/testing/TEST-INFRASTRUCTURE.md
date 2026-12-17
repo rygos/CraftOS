@@ -33,6 +33,8 @@ Bei aktivem Ubuntu-Profil für `slapd` muss der Verzeichnisdienst seine private 
 
 Ab [P02-08](P02-08-ACCEPTANCE.md) setzt der Hosttest außerdem `clamd` und `bubblewrap` mit Benutzer-Namensräumen voraus. Die [isolierte Testinstanz](../operations/DOCUMENT-STORAGE.md#testbetrieb) verwendet ausschließlich eine synthetische Signatur und einen privaten Socket.
 
+Für [P02-09](P02-09-ACCEPTANCE.md) startet der Hosttest zusätzlich den [Verarbeitungsdienst](../operations/DOCUMENT-PROCESSING.md). Ghostscript erzeugt synthetische Belege. Die Prüfung umfasst echte PNG- und PDF-Erkennung mit Tesseract, die Rückgabe von ODT-Dateien und einen Dienststillstand.
+
 [P01-10](P01-10-ACCEPTANCE.md) läuft in derselben Umgebung. Die [Protokollprüfungen](../../tests/integration/audit_smoke.py) verwenden zuvor erzeugte Anmeldeereignisse, legen eigene Mandanten an und erzwingen im Wegwerfschema eine fehlgeschlagene Rechteänderung. Der [Chromium-Fall](../../tests/e2e/audit.spec.ts) prüft Konto- und Mandantenwechsel, Seitenwechsel, leere Trefferliste und Bedienung bei 320 CSS-Pixeln.
 
 [P01-11](P01-11-ACCEPTANCE.md) startet im [Integrationstest](../../tests/integration/settings_smoke.py) einen zusätzlichen temporären Host mit expliziten Firmenzuordnungen gegen den isolierten Testbestand. Der [Browserfall](../../tests/e2e/settings.spec.ts) prüft die Bedienung bis zur erneuten Einsicht nach einem Modulwechsel. Die Regression verwendet feste Kalenderdaten.

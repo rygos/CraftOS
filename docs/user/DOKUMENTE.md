@@ -1,13 +1,13 @@
 # Dokumente ablegen und wiederfinden
 
-[Mandantenverwaltung](MANDANTEN.md) · [Kunden](KUNDEN.md) · [API](../api/DOCUMENTS-V1.md) · [Betrieb und Quarantäne](../operations/DOCUMENT-STORAGE.md)
+[Mandantenverwaltung](MANDANTEN.md) · [Kunden](KUNDEN.md) · [API](../api/DOCUMENTS-V1.md) · [Betrieb und Quarantäne](../operations/DOCUMENT-STORAGE.md) · [Versionen, Texterkennung und Office](VERSIONEN.md)
 
 ## Die richtige Mappe wählen
 
 1. Im Mandanten **Dokumentablage** und **Mappe auswählen** öffnen. Einen Teil des Kundennamens oder der Nummer eingeben und den Kunden auswählen. Eine leere Suche listet aktive Kunden.
 2. Optional ein Projekt auswählen. Wer Projekte anlegen darf, kann hier Gesellschaft, Projektnummer und Namen erfassen. Die Projektnummer ist je Gesellschaft eindeutig.
 3. Für eine Zuordnung zur Immobilie das **Objekt** wählen. Dann stehen die dafür sichtbaren Anlagen zur Auswahl. **Mappe öffnen** übernimmt die Auswahl.
-4. Über **Dokument ablegen** einen Titel und eine PDF-, PNG- oder UTF-8-Textdatei von 8 Byte bis 4 MiB auswählen. Der Dateiname beginnt mit Buchstabe oder Ziffer. Erlaubt sind A–Z, a–z, Ziffern, Punkt, Leerzeichen, Binde- und Unterstrich.
+4. Über **Dokument ablegen** einen Titel und eine PDF-, PNG- oder UTF-8-Textdatei oder ein einfaches ODT-Textdokument von 8 Byte bis 4 MiB auswählen. Der Dateiname beginnt mit Buchstabe oder Ziffer. Erlaubt sind A–Z, a–z, Ziffern, Punkt, Leerzeichen, Binde- und Unterstrich.
 5. Die Datei ist standardmäßig privat. Mit **Für das berechtigte Team freigeben** können auch Teammitglieder mit den erforderlichen Rechten sie öffnen. **Hochladen und prüfen** startet die Prüfung.
 
 Die Kundenmappe enthält auch die Dokumente aus ihren Projekten, Objekten und Anlagen. Eine zusätzliche Auswahl schränkt die Treffer ein. Ein Dokument aus der Kunden- und der Projektmappe hat dieselbe Dokument-ID. Die Verweise im Dokument öffnen die einzelnen Mappen. Unter **Alle Dokumente** oder in einer Mappe sucht **Titel suchen** nach dem vollständigen Titel ohne Unterscheidung der Groß- und Kleinschreibung. Mit leerer Eingabe werden alle sichtbaren Treffer geladen.

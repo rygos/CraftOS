@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Panel } from './design';
 import { values, type CatalogControls } from './catalog';
 import { categories, date, foldersOf, path, states, today, type DocumentEntry, type Folder } from './documents';
-import { toBase64 } from './files';
+import { DocumentVersions } from './DocumentVersions';
+import { saveFile, toBase64 } from './files';
 
 type Props = CatalogControls & { saved: (next: DocumentEntry) => void };
 
@@ -24,11 +25,11 @@ export function DocumentUpload({ folder, team, busy, run, api, saved, cancel }: 
   }
   return <Panel titleId="document-upload" title="Dokument ablegen">
     <strong>{folder.name}</strong>
-    <p>PDF, PNG oder UTF-8-Text bis 4 MiB. Die Datei bleibt bis zur erfolgreichen Prüfung gesperrt.</p>
+    <p>PDF, PNG, einfache ODT-Textdokumente oder UTF-8-Text bis 4 MiB. Die Datei bleibt bis zur erfolgreichen Prüfung gesperrt.</p>
     <form className="crm-stack" onSubmit={post}>
       <div className="crm-fields">
         <label>Dokumenttitel<input name="title" required maxLength={160} /></label>
-        <label>Datei auswählen<input type="file" name="file" accept=".pdf,.png,.txt" required /></label>
+        <label>Datei auswählen<input type="file" name="file" accept=".pdf,.png,.txt,.odt" required /></label>
       </div>
       {team && <label className="permission-check">
         <input type="checkbox" name="team" />Für das berechtigte Team freigeben
@@ -64,10 +65,7 @@ export function DocumentView(props: Props & {
   }
   function download() {
     void run(async () => {
-      const url = URL.createObjectURL(await file(base + '/content'));
-      const link = document.createElement('a');
-      link.download = row.file.fileName; link.href = url; link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      saveFile(await file(base + '/versions/' + row.file.id + '/content'), row.file.fileName);
     }, 'Download gestartet.');
   }
   return <>
@@ -90,16 +88,18 @@ export function DocumentView(props: Props & {
         <p className="sales-text">{preview.text}</p>
         {preview.truncated && <small>Gekürzte Vorschau. Die vollständige Datei ist als Download verfügbar.</small>}
       </div>}
+      {!ready && row.file.parentId && <p>Die zuletzt freigegebene Fassung bleibt in der Mappe verfügbar.</p>}
       {!ready && <p>{row.canRetry
         ? 'Die Datei ist in Quarantäne. Wiederholen Sie die Prüfung, sobald Scanner und Ablage verfügbar sind.'
         : 'Diese Datei wurde abgewiesen. Laden Sie bei Bedarf eine geprüfte neue Datei hoch.'}</p>}
       {row.canRetry && <button className="craft-action" disabled={busy}
-        onClick={() => change('/retry', {}, 'Prüfstatus aktualisiert.')}>Erneut prüfen</button>}
+        onClick={() => change('/versions/' + row.file.id + '/retry', {}, 'Prüfstatus aktualisiert.')}>Erneut prüfen</button>}
       <h3>Zugeordnete Mappen</h3>
       <ul className="sales-log">{foldersOf(row).map(folder => <li key={folder.name}>
         <button className="craft-link" disabled={busy} onClick={() => open(folder)}>{folder.name}</button>
       </li>)}</ul>
     </Panel>
+    {ready && <DocumentVersions {...props} />}
     {ready && <Panel titleId="document-task" title="Wiedervorlage">
       {row.category && row.dueOn ? <>
         <strong>{categories[row.category]} · {row.completed ? 'Erledigt' : 'Fällig am ' + date(row.dueOn)}</strong>

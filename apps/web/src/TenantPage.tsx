@@ -157,7 +157,7 @@ export function TenantPage() {
         setError(reason === 400 ? (invalid ?? 'Bitte prüfen Sie die Angaben und das Belegdatum.') : reason === 409
           ? 'Der Stand hat sich geändert oder die Nummer ist bereits vergeben. Laden Sie die Mappe erneut.'
           : reason === 413 ? 'Diese Datei ist größer als 4 MiB.'
-          : reason === 503 ? 'Der Speicher ist nicht verfügbar. Versuchen Sie es später erneut.'
+          : reason === 503 ? 'Der Speicher oder Prüfdienst ist nicht verfügbar. Versuchen Sie es später erneut.'
           : 'Übertragung unterbrochen. Prüfen Sie vor einer Wiederholung die Mappe und die gesperrten Uploads.');
         return;
       } else if (catalog && reason !== 403) {

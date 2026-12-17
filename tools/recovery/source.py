@@ -65,7 +65,7 @@ def tables(db):
            'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
            'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
            'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
-           'projects.project', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice',
+           'projects.project', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice', 'documents.recognized_text',
            'assets.equipment', 'assets.spare_position', 'assets.component_change',
            'craftos_host.capability'} <= set(result)
           and all(re.fullmatch(r'(?:craftos_host|identity|tenancy|crm|projects|communication|portal|catalog|documents|assets)\.[a-z_][a-z0-9_]*', name) for name in result),
