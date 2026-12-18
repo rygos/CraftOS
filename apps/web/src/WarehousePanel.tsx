@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowUpRight, Boxes, Building2, CirclePlus, HardHat, RefreshCw, Truck, Users, Warehouse } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Boxes, Building2, CirclePlus, ClipboardList, HardHat, RefreshCw, Truck, Users, Warehouse } from 'lucide-react';
 import { products, type Products } from './catalog';
 import { ActionButton, EmptyState, Panel, Tag } from './design';
 import { RecordTable } from './RecordTable';
@@ -10,6 +10,8 @@ import { ArticleCard, SafetyForm } from './WarehouseArticle';
 import { MovementForm } from './MovementForm';
 import { MaterialPanel, type MaterialView } from './MaterialPanel';
 import type { Journal, Valuation } from './material';
+import { CountPanel } from './CountPanel';
+import type { CountPage } from './counts';
 import { ReservationPanel } from './ReservationPanel';
 import type { Reservations } from './reservations';
 import { WarehouseStock } from './WarehouseStock';
@@ -24,6 +26,7 @@ type Pane = { kind: 'overview' | 'register' | 'warehouse' | 'place' }
   | { kind: 'access'; people: WarehousePermission[] } | { kind: 'add'; catalog: Products }
   | { kind: 'permit'; place: Place; permits: Permit[] }
   | { kind: 'article'; card: StockCard } | { kind: 'post'; card: StockCard; options: Source[] }
+  | { kind: 'counts'; list: CountPage }
   | { kind: 'reservations'; card: StockCard; list: Reservations }
   | { kind: 'material'; card: StockCard; first: MaterialView }
   | { kind: 'safety'; card: StockCard; versions: Safety[] };
@@ -95,16 +98,17 @@ export function WarehousePanel({ first, access, ...controls }: Props) {
     const cancel = () => show({ kind: 'warehouse' });
     const reload = () => load(warehouse.id);
 
-    async function readCard(item: StoredArticle, list?: Reservations) {
+    async function readCard(item: StoredArticle, list?: Reservations, trace = false) {
       const [history, journal] = await Promise.all([api<StockHistory>(itemPath(item)), api<Journal>(itemPath(item) + '/journal')]);
       if (history.balance.sequence !== item.stock.sequence ||
         journal.destinations.some(d => d.accountId === item.stock.id && d.sequence !== item.stock.sequence)) throw 409;
       const card = { item, history, journal };
       if (list && !journal.rights.reserve) throw 403;
-      setPane(list ? { kind: 'reservations', card, list } : { kind: 'article', card });
+      if (trace) setPane({ kind: 'material', card, first: { section: 'journal' } });
+      else setPane(list ? { kind: 'reservations', card, list } : { kind: 'article', card });
     }
 
-    async function refreshCard(id: string, list?: Reservations) {
+    async function refreshCard(id: string, list?: Reservations, trace = false) {
       let result = await api<WarehouseView>(url);
       while (!result.items.some(row => row.stock.id === id) && result.next) {
         result = mergeWarehouse(result, await api<WarehouseView>(url + '?after=' + result.next));
@@ -112,9 +116,12 @@ export function WarehousePanel({ first, access, ...controls }: Props) {
       setView(result);
       const item = result.items.find(row => row.stock.id === id);
       if (!item) throw 404;
-      await readCard(item, list);
+      await readCard(item, list, trace);
     }
 
+    if (pane.kind === 'counts') return <CountPanel {...form} run={run} api={api} first={pane.list} view={view}
+      path={url + '/counts'} initialPlace={placeId} back={() => void run(reload, 'Lager geladen.')}
+      journal={id => void run(() => refreshCard(id, undefined, true), 'Bewegungsjournal geladen.')} />;
     if (pane.kind === 'add') return <NewStock {...controls} name={name + ' · ' + warehouse.name} company={company}
       filter={warehouse.code} codes={[warehouse.code]} locations={[warehouse.code]} catalog={pane.catalog}
       saved={id => refreshCard(id)} cancel={cancel} />;
@@ -174,6 +181,11 @@ export function WarehousePanel({ first, access, ...controls }: Props) {
         <ActionButton disabled={busy} onClick={() => void run(() => overview(), 'Lager geladen.')}>
           <ArrowLeft size={16} aria-hidden="true" />Zur Lagerübersicht</ActionButton>
         <div className="org-actions">
+          {rights.counts && <ActionButton disabled={busy} onClick={() => void run(async () => {
+            const [current, list] = await Promise.all([api<WarehouseView>(url), api<CountPage>(url + '/counts')]);
+            setView(current);
+            setPane({ kind: 'counts', list });
+          }, 'Inventur geladen.')}><ClipboardList size={16} aria-hidden="true" />Inventur</ActionButton>}
           {rights.manage && <ActionButton disabled={busy} onClick={() => void run(async () => {
             setPane({ kind: 'access', people: await api<WarehousePermission[]>(url + '/access') });
           }, 'Zugriffe geladen.')}><Users size={16} aria-hidden="true" />Lagerzugriff</ActionButton>}

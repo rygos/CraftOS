@@ -23,6 +23,9 @@ public sealed partial class StockBook(InventoryDbContext db, ITenantGate gate, S
             "manage" => Manager(actor),
             "price" => Permissions(actor).EditPrice,
             "reserve" => Permissions(actor).Reserve,
+            "counts" => actor.Can("inventory.counts.read"),
+            "count" => CanCount(actor),
+            "count-review" => CanDecide(actor),
             "permit" => actor.Can("inventory.places.release"),
             "mark" => actor.Can("inventory.hazards.edit"),
             "approve" => actor.Can("inventory.safety.approve"),
@@ -32,8 +35,15 @@ public sealed partial class StockBook(InventoryDbContext db, ITenantGate gate, S
     private Task<T> Scope<T>(Guid tenant, Guid? company, string operation, Func<ModuleActor, Task<T>> action,
         CancellationToken ct)
     {
-        var write = operation is "open" or "change" or "post" or "manage" or "permit" or "mark" or "approve" or "price" or "reserve";
-        var scope = operation is "price" or "reserve" ? "manage" : operation;
+        var write = operation is "open" or "change" or "post" or "manage" or "permit" or "mark" or "approve" or "price" or "reserve"
+            or "count" or "count-review";
+        var scope = operation switch
+        {
+            "price" or "reserve" or "count" => "manage",
+            "counts" => "read",
+            "count-review" => "post",
+            _ => operation
+        };
         return db.RunScoped(gate, tenant, "inventory." + scope, actor => Allowed(actor, company, operation),
             async actor =>
             {

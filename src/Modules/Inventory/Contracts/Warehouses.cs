@@ -25,7 +25,8 @@ public sealed record DecideSafety(long Revision, bool? Approve, string? Reason);
 public sealed record WarehouseBranch(Guid Id, string Code, string Name);
 public sealed record WarehouseMember(Guid MembershipId, Guid UserId, string Name);
 public sealed record Consignor(Guid Id, string Number, string Name, bool Active);
-public sealed record StorageRights(bool Manage, bool Mark, bool Approve, bool Permit, bool Consign, bool Suppliers);
+public sealed record StorageRights(bool Manage, bool Mark, bool Approve, bool Permit, bool Consign, bool Suppliers,
+    bool Counts);
 public sealed record WarehouseRow(Guid Id, string Code, string Name, string Kind, WarehouseBranch Branch,
     string? Assignment, bool Writable, int Locations, int Places, int Accounts);
 public sealed record WarehouseIndex(StorageRights Rights, WarehouseBranch[] Branches, WarehouseRow[] Warehouses,

@@ -50,3 +50,5 @@ Die hier eingegebenen Angaben dokumentieren betriebliche Entscheidungen. CraftOS
 Die Lagerverwaltung sieht alle Lager ihrer Gesellschaften und vergibt unter **Lagerzugriff** je Person **Kein Zugriff**, **Nur lesen** oder **Lesen und buchen**. Die Person muss der Gesellschaft angehören. Geben Sie für jede Änderung eine Begründung ein. Das Lagerrecht ergänzt die Rollenrechte für Artikel, Bestände, Schwellen und Buchungen.
 
 Ohne Lieferantenleserecht erscheinen fremde Mengen zusammengefasst je Platz. Für Konsignation, Gefahrstoffpflege, Freigabe der Sicherheitsinformation und Platzfreigabe gibt es eigene Rechte. Die Zugriffsliste enthält keine Zugangsdaten.
+
+Mit **Inventur** erfassen Sie den eigenen Bestand je Platz. Eine [Anleitung mit Nachzählung](INVENTUR.md) erläutert den Vergleich und die getrennte Freigabe. Ein im Lager gewählter Platz ist bei der Erfassung vorbelegt.

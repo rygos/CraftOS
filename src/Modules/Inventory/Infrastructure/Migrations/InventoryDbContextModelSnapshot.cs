@@ -68,6 +68,115 @@ namespace CraftOS.Inventory.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.CountStep", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("CountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("count_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Batch")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("batch");
+
+                    b.Property<decimal>("Counted")
+                        .HasPrecision(15, 6)
+                        .HasColumnType("numeric(15,6)")
+                        .HasColumnName("counted");
+
+                    b.Property<decimal>("Expected")
+                        .HasPrecision(15, 6)
+                        .HasColumnType("numeric(15,6)")
+                        .HasColumnName("expected");
+
+                    b.Property<Guid>("LabelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("label_id");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("PlaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("place_id");
+
+                    b.Property<long?>("Posting")
+                        .HasColumnType("bigint")
+                        .HasColumnName("posting");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sequence");
+
+                    b.Property<string>("Serial")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("serial");
+
+                    b.Property<long>("Tracking")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tracking");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
+
+                    b.HasKey("TenantId", "CompanyId", "CountId", "Revision");
+
+                    b.HasIndex("TenantId", "CompanyId", "PlaceId");
+
+                    b.HasIndex("TenantId", "CompanyId", "RequestId")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "CompanyId", "AccountId", "Posting")
+                        .IsUnique()
+                        .HasFilter("posting IS NOT NULL");
+
+                    b.HasIndex("TenantId", "CompanyId", "WarehouseId", "CountId");
+
+                    b.ToTable("stock_count", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_stock_count_step", "revision >= 1 AND sequence >= 0 AND tracking >= 0 AND expected >= 0 AND counted >= 0\nAND (serial IS NULL OR (expected IN (0,1) AND counted IN (0,1)))\nAND ((revision = 1 AND action = 'count') OR\n     (revision > 1 AND action IN ('recount', 'approve', 'reject')))\nAND ((action = 'approve' AND counted <> expected AND posting IS NOT NULL AND posting = sequence + 1)\n     OR (action <> 'approve' AND posting IS NULL))");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Inventory.Infrastructure.EntryPrice", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -916,6 +1025,33 @@ namespace CraftOS.Inventory.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_permit_bin");
+                });
+
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.CountStep", b =>
+                {
+                    b.HasOne("CraftOS.Inventory.Infrastructure.StockAccount", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_count_account");
+
+                    b.HasOne("CraftOS.Inventory.Infrastructure.StorageBin", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "PlaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CraftOS.Inventory.Infrastructure.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CraftOS.Inventory.Infrastructure.StockEntry", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "AccountId", "Posting")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("CraftOS.Inventory.Infrastructure.EntryPrice", b =>

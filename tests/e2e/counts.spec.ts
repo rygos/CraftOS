@@ -1,0 +1,86 @@
+import { expect, test } from '@playwright/test';
+import axeCore from 'axe-core';
+import { registerValveWarehouse } from './inventory-fixture';
+
+declare const axe: typeof axeCore;
+
+test('reads an EAN-13 in a phone viewport and preserves a pending count after migration', async ({ page }) => {
+  const barcode = '2090000000535';
+  const { button, click, fill, combo, main, own, article } = await registerValveWarehouse(page, 'Inventur der Armaturen',
+    { barcode, batch: 'Nord' });
+  await click('Bestand buchen');
+  await fill('Menge in STK', '20');
+  await fill('Buchungsgrund', 'Zugang im Hauptlager');
+  await click('Buchung bestätigen');
+  await expect(own).toHaveText('20 STK');
+  await click('Zum Lager');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const reader = await page.evaluateHandle(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 480;
+    canvas.height = 270;
+    const ctx = canvas.getContext('2d')!;
+    const bits = 'A345A74E353AB972E53A14EA'.split('').map(v => parseInt(v, 16).toString(2).padStart(4, '0')).join('');
+    const tracks: MediaStreamTrack[] = [];
+    const capture = async () => {
+      const feed = canvas.captureStream(12);
+      tracks.push(...feed.getTracks());
+      ctx.fillStyle = 'white';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = 'black';
+      for (let i = 0; i < 95; i++) if (bits[i] === '1') ctx.fillRect(50 + i * 4, 45, 4, 180);
+      return feed;
+    };
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: capture, configurable: true });
+    return tracks;
+  });
+  await click('Inventur');
+  await expect(main.getByText('Keine offenen Differenzen in diesem Lager.')).toBeVisible();
+  const reload = page.waitForResponse(response => response.url().endsWith('/counts?closed=false'));
+  await click('Aktualisieren');
+  expect((await reload).ok()).toBe(true);
+  await expect(button('Aktualisieren')).toBeEnabled();
+  await expect(button('Aktualisieren')).toBeFocused();
+  await click('Artikel zählen');
+  await expect(combo('Lagerplatz').locator('option:checked')).toContainText('Armaturen');
+  await fill('Code', 'UNBEKANNT');
+  await click('Artikel prüfen');
+  await expect(page.getByRole('alert')).toContainText('Kein passender Lagerartikel');
+  await expect(page.getByLabel('Code', { exact: true })).toHaveValue('UNBEKANNT');
+  expect(await reader.evaluate(tracks => tracks.length)).toBe(0);
+  await click('Mit Kamera scannen');
+  const code = page.getByLabel('Code', { exact: true });
+  await expect(code).toHaveValue(barcode);
+  await expect(code).toBeFocused();
+  expect(await reader.evaluate(tracks => tracks.map(track => track.readyState))).toEqual(['ended']);
+  await expect(combo('Codeart')).toHaveValue('barcode');
+  await code.press('Enter');
+  await expect(main.locator('#count-form')).toBeFocused();
+  await expect(main.getByText('Eckventil', { exact: true })).toBeVisible();
+  await fill('Gezählt in STK', '17');
+  await fill('Begründung', 'Regal gezählt');
+  await click('Zählung speichern');
+  await expect(main.locator('#count-detail')).toBeFocused();
+  await expect(main.locator('.stock-totals')).toContainText('Differenz-3 STK');
+  await expect(button('Differenz freigeben')).toHaveCount(0);
+  await click('Nachzählen');
+  await fill('Gezählt in STK', '19');
+  await fill('Begründung', 'Zweite Kiste geprüft');
+  await click('Nachzählung speichern');
+  await expect(main.locator('.stock-totals')).toContainText('Differenz-1 STK');
+  await expect(main.locator('#count-history')).toBeVisible();
+  await expect(main.getByRole('row', { name: /1 · Gezählt .*Regal gezählt Konto .*20 STK 17 STK -3 STK/ })).toBeVisible();
+  await expect(main.getByRole('row', { name: /2 · Nachgezählt .*Zweite Kiste geprüft Konto .*20 STK 19 STK -1 STK/ })).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.addScriptTag({ content: axeCore.source });
+  const errors = await page.evaluate(async () =>
+    (await axe.run({ runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] })).violations.map(v => v.id));
+  expect(errors).toEqual([]);
+  expect(await main.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await click('Zur Inventur');
+  await expect(main.locator('#count-index')).toBeFocused();
+  await expect(main.getByRole('table', { name: 'Inventur je Lagerplatz' }).getByText('-1 STK', { exact: true })).toBeVisible();
+  await click('Zum Lager');
+  await article.click();
+  await expect(own).toHaveText('20 STK');
+});

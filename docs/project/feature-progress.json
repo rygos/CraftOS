@@ -1389,7 +1389,7 @@
       ]
     },
     "REQ-M07-L527": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Purchasing/Infrastructure/GoodsQueries.cs",
         "src/Modules/Purchasing/Infrastructure/GoodsChanges.cs",
@@ -1405,7 +1405,7 @@
       ]
     },
     "REQ-M07-L528": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Purchasing/Application/GoodsRules.cs",
         "src/Modules/Purchasing/Infrastructure/GoodsChanges.cs",
@@ -1423,7 +1423,7 @@
       ]
     },
     "REQ-M07-L529": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Purchasing/Infrastructure/GoodsModel.cs",
         "src/Modules/Purchasing/Infrastructure/GoodsQueries.cs",
@@ -1475,7 +1475,7 @@
       ]
     },
     "REQ-M07-L535": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Api/PurchasingEndpoints.cs",
         "src/Modules/Purchasing/Application/Receiving.cs",
@@ -1597,6 +1597,34 @@
           "path": "docs/testing/P04-03-ACCEPTANCE.md",
           "result": "Automatische Vorschläge und kontrollierte Übernahme",
           "limits": "Bedarf wird beim Abruf neu gerechnet. Keine selbstständige Freigabe, Bestellung, Zustellung oder physische Vereinnahmung. Einkauf verwendet das lokale Testpostfach."
+        }
+      ]
+    },
+    "REQ-M09-L574": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Api/CountEndpoints.cs",
+        "src/Modules/Inventory/Contracts/StockCounts.cs",
+        "src/Modules/Inventory/Application/CountRules.cs",
+        "src/Modules/Inventory/Infrastructure/CountScan.cs",
+        "src/Modules/Inventory/Infrastructure/CountChanges.cs",
+        "src/Modules/Inventory/Infrastructure/CountQueries.cs",
+        "src/Modules/Inventory/Infrastructure/CountModel.cs",
+        "apps/web/src/CountPanel.tsx",
+        "apps/web/src/CountScan.tsx",
+        "apps/web/src/CountCamera.tsx",
+        "apps/web/src/countDecoder.ts",
+        "apps/web/src/CountForm.tsx",
+        "apps/web/src/CountDetail.tsx",
+        "tests/unit/CraftOS.Host.Tests/CountTests.cs",
+        "tests/integration/count_smoke.py",
+        "tests/e2e/counts.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-08-ACCEPTANCE.md",
+          "result": "Platzbezogene Inventur per Barcode und QR-Code mit unabhängiger Freigabe",
+          "limits": "Browserkamera mit künstlichem Videostream sowie Hand- und Scannereingaben im Web. Keine Prüfung auf physischen Mobilgeräten. Die gezählte Menge bezieht sich auf den Eigenbestand am gewählten Platz einschließlich Reservierungen."
         }
       ]
     },

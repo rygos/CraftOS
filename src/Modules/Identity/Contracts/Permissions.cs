@@ -83,6 +83,9 @@ public static class PermissionNames
     public const string ReadValuation = "inventory.valuation.read";
     public const string EditValuation = "inventory.valuation.edit";
     public const string CorrectStock = "inventory.stock.correct";
+    public const string ReadCounts = "inventory.counts.read";
+    public const string RecordCounts = "inventory.counts.record";
+    public const string ApproveCounts = "inventory.counts.approve";
     public const string ReserveStock = "inventory.stock.reserve";
     public const string PostConsignment = "inventory.consignment.post";
     public const string ReadSuppliers = "purchasing.suppliers.read";
@@ -166,6 +169,7 @@ public static class PermissionNames
         or ManageContractors or CloseProjects
         or ReadStock or EditStockLevels or PostStock
         or ReadValuation or EditValuation or CorrectStock or ReserveStock
+        or ReadCounts or RecordCounts or ApproveCounts
         or ManageWarehouses or MarkHazards or ApproveSafety or PermitStorage or PostConsignment
         or ReadSuppliers or EditSuppliers or RateSuppliers or ReadSupplierAgreements or EditSupplierAgreements
         or ReadPurchases or EditPurchases or ReleasePlans or EditPurchaseLimits

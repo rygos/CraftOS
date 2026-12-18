@@ -14,7 +14,7 @@ public sealed partial class StockBook : IWarehouses
     private static StorageRights Rights(ModuleActor actor) => new(Manager(actor), actor.Can("inventory.hazards.edit"),
         actor.Can("inventory.safety.approve"), actor.Can("inventory.places.release"),
         actor.Can("inventory.consignment.post") && actor.Can("inventory.stock.post") &&
-        actor.Can("purchasing.suppliers.read"), actor.Can("purchasing.suppliers.read"));
+        actor.Can("purchasing.suppliers.read"), actor.Can("purchasing.suppliers.read"), actor.Can("inventory.counts.read"));
 
     private Task Check(Guid tenant, Guid company, bool manage, CancellationToken ct) =>
         gate.WithActor(tenant, actor =>

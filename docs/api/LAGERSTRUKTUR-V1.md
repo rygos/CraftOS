@@ -44,3 +44,5 @@ Revisionsgebundene Entscheidungen beginnen bei `revision=0` und speichern Grund,
 `inventory.consignment.post` und `purchasing.suppliers.read` ergänzen das Buchungsrecht bei Lieferantenware. Ohne das Leserecht werden Fremdmengen je Platz zusammengefasst. Namen, Nummern und Kennungen der Lieferanten fehlen. Die Gefahrstoffpflege nutzt `inventory.hazards.edit`, Entscheidungen `inventory.safety.approve`, Platzfreigaben `inventory.places.release`. Alle drei erfordern Schreibzuordnung am jeweiligen Lager. Der Gefahrstoffstand gilt gesellschaftsweit je Variante.
 
 Die [Bestandsbewegungen](BESTANDSBEWEGUNGEN-V1.md) ergänzen den Buchungsbefehl um Seriennummer, Charge, Ziel, Auftragsbezug und Gegenbeleg. Das Journal liefert die zugänglichen Bezüge und die aktuell freien Mengen.
+
+`rights.counts` zeigt die Leseberechtigung für die [Inventur](INVENTUR-V1.md) an. Die konkrete Lagerfreigabe und die getrennten Zähl- und Prüfberechtigungen werden im jeweiligen Lager ausgewertet.

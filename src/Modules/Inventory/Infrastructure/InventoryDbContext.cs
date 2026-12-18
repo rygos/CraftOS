@@ -31,6 +31,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         builder.HasDefaultSchema("inventory");
         StorageModel(builder);
         MovementModel(builder);
+        CountModel(builder);
         builder.Entity<StockAccount>(row =>
         {
             Scoped(row);

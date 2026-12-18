@@ -16,6 +16,7 @@ public static class WarehouseEndpoints
             CancellationToken ct) => book.Register(tenantId, companyId, input, ct));
 
         var warehouse = warehouses.MapGroup("/{warehouseId:guid}");
+        warehouse.MapCounts();
         warehouse.MapGet("", (Guid tenantId, Guid companyId, Guid warehouseId, Guid? after,
             IWarehouses book, CancellationToken ct) => book.View(tenantId, companyId, warehouseId, after, ct));
         warehouse.MapPost("/places", (Guid tenantId, Guid companyId, Guid warehouseId, AddPlace input,
