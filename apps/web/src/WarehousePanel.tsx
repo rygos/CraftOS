@@ -10,6 +10,8 @@ import { ArticleCard, SafetyForm } from './WarehouseArticle';
 import { MovementForm } from './MovementForm';
 import { MaterialPanel, type MaterialView } from './MaterialPanel';
 import type { Journal, Valuation } from './material';
+import { ReservationPanel } from './ReservationPanel';
+import type { Reservations } from './reservations';
 import { WarehouseStock } from './WarehouseStock';
 import { branchName, findWarehouses, mergeWarehouse, warehousePath, warehouseTypes,
   type Permit, type Place, type Safety, type StockCard, type StoredArticle, type WarehouseAction,
@@ -22,6 +24,7 @@ type Pane = { kind: 'overview' | 'register' | 'warehouse' | 'place' }
   | { kind: 'access'; people: WarehousePermission[] } | { kind: 'add'; catalog: Products }
   | { kind: 'permit'; place: Place; permits: Permit[] }
   | { kind: 'article'; card: StockCard } | { kind: 'post'; card: StockCard; options: Source[] }
+  | { kind: 'reservations'; card: StockCard; list: Reservations }
   | { kind: 'material'; card: StockCard; first: MaterialView }
   | { kind: 'safety'; card: StockCard; versions: Safety[] };
 const symbols = { main: Warehouse, outside: Building2, vehicle: Truck, site: HardHat };
@@ -92,14 +95,16 @@ export function WarehousePanel({ first, access, ...controls }: Props) {
     const cancel = () => show({ kind: 'warehouse' });
     const reload = () => load(warehouse.id);
 
-    async function readCard(item: StoredArticle) {
+    async function readCard(item: StoredArticle, list?: Reservations) {
       const [history, journal] = await Promise.all([api<StockHistory>(itemPath(item)), api<Journal>(itemPath(item) + '/journal')]);
       if (history.balance.sequence !== item.stock.sequence ||
         journal.destinations.some(d => d.accountId === item.stock.id && d.sequence !== item.stock.sequence)) throw 409;
-      setPane({ kind: 'article', card: { item, history, journal } });
+      const card = { item, history, journal };
+      if (list && !journal.rights.reserve) throw 403;
+      setPane(list ? { kind: 'reservations', card, list } : { kind: 'article', card });
     }
 
-    async function refreshCard(id: string) {
+    async function refreshCard(id: string, list?: Reservations) {
       let result = await api<WarehouseView>(url);
       while (!result.items.some(row => row.stock.id === id) && result.next) {
         result = mergeWarehouse(result, await api<WarehouseView>(url + '?after=' + result.next));
@@ -107,12 +112,12 @@ export function WarehousePanel({ first, access, ...controls }: Props) {
       setView(result);
       const item = result.items.find(row => row.stock.id === id);
       if (!item) throw 404;
-      await readCard(item);
+      await readCard(item, list);
     }
 
     if (pane.kind === 'add') return <NewStock {...controls} name={name + ' · ' + warehouse.name} company={company}
       filter={warehouse.code} codes={[warehouse.code]} locations={[warehouse.code]} catalog={pane.catalog}
-      saved={refreshCard} cancel={cancel} />;
+      saved={id => refreshCard(id)} cancel={cancel} />;
     if (pane.kind === 'place') return <WarehouseForm {...form} index={index} path={url + '/places'} company={name}
       existing={view} done={reload} cancel={cancel} />;
     if (pane.kind === 'access') return <WarehouseAccess {...form} path={url + '/access'} caption={branchName(warehouse)}
@@ -128,6 +133,9 @@ export function WarehousePanel({ first, access, ...controls }: Props) {
       const back = () => show({ kind: 'article', card });
       const done = () => refreshCard(id);
       const canWrite = warehouse.writable && card.history.writable;
+      if (pane.kind === 'reservations') return <ReservationPanel {...form} api={api} run={run} card={card}
+        path={base + '/reservations'} company={company} places={places} initialPlace={placeId} first={pane.list}
+        writable={canWrite} post={access.post} back={back} refresh={list => refreshCard(id, list)} />;
       if (pane.kind === 'material') return <MaterialPanel {...form} api={api} run={run} card={card} post={access.post}
         first={pane.first} company={company} back={back} done={done} />;
       if (pane.kind === 'post') return <MovementForm {...form} initialPlace={placeId} path={base + '/movements'}
@@ -138,6 +146,10 @@ export function WarehousePanel({ first, access, ...controls }: Props) {
       return <ArticleCard card={card} busy={busy} places={places} back={cancel}
         refresh={() => void run(done, 'Lagerartikel geladen.')}
         trace={() => show({ kind: 'material', card, first: { section: 'journal' } })}
+        reservations={card.journal.rights.reserve ? () => void run(async () => {
+          const list = await api<Reservations>(base + '/reservations');
+          await refreshCard(id, list);
+        }, 'Reservierungen geladen.') : undefined}
         tracking={card.journal.canChangeTracking ? () => show({ kind: 'material', card, first: { section: 'tracking' } }) : undefined}
         valuation={card.journal.rights.value ? () => void run(async () => {
           const value = await api<Valuation>(base + '/valuation');

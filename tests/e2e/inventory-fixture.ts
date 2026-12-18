@@ -102,3 +102,23 @@ export async function registerValveWarehouse(page: Page, tenantName: string, lab
   await expect(own).toHaveText('0 STK');
   return { button, click, fill, combo, main, bin, article, own };
 }
+
+export async function registerHarbourOrder(page: Page, warehouse: Awaited<ReturnType<typeof registerValveWarehouse>>) {
+  const { button, click, combo, fill, main, article } = warehouse;
+  await navigate(page, 'Kundenstamm');
+  await click('Kunde anlegen');
+  await combo('Kundenart').selectOption('business');
+  await fill('Kundennummer', 'B-910');
+  await fill('Kundenname', 'Technisches Amt');
+  await click('Kunde speichern');
+  await click('Aktivitäten und Vertrieb');
+  await click('Auftrag erfassen');
+  await combo('Geltungsbereich').selectOption({ label: 'Werft GmbH' });
+  await fill('Auftragsnummer', 'AU-207');
+  await fill('Auftragstitel', 'Beleuchtung am Kai');
+  await click('Auftrag speichern');
+  await expect(button('AU-207 · Beleuchtung am Kai')).toBeVisible();
+  await navigate(page, 'Lager');
+  await main.getByRole('button', { name: /Teilelager.*NORD/ }).click();
+  await article.click();
+}

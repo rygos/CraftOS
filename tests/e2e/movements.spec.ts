@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 import axeCore from 'axe-core';
-import { registerValveWarehouse } from './inventory-fixture';
-import { navigate } from './navigation';
+import { registerHarbourOrder, registerValveWarehouse } from './inventory-fixture';
 
 declare const axe: typeof axeCore;
 
 test('tracks a batch from receipt through transfer, order and partial return after migration', async ({ page }) => {
   const label = { barcode: '000780', batch: 'KI-42' };
-  const { button, click, fill, combo, main, article, own } = await registerValveWarehouse(page, 'Materialnachweis', label);
+  const warehouse = await registerValveWarehouse(page, 'Materialnachweis', label);
+  const { button, click, fill, combo, main, article, own } = warehouse;
   await click('Kennzeichen festlegen');
   await combo('Kennzeichenpflicht').selectOption('batch');
   await fill('Begründung', 'Rückverfolgung im Einbau');
@@ -49,22 +49,7 @@ test('tracks a batch from receipt through transfer, order and partial return aft
   await fill('Buchungsgrund', 'Zur Ausgabe');
   await click('Umlagerung bestätigen');
   await expect(own).toHaveText('10 STK');
-  await navigate(page, 'Kundenstamm');
-  await click('Kunde anlegen');
-  await combo('Kundenart').selectOption('business');
-  await fill('Kundennummer', 'B-910');
-  await fill('Kundenname', 'Technisches Amt');
-  await click('Kunde speichern');
-  await click('Aktivitäten und Vertrieb');
-  await click('Auftrag erfassen');
-  await combo('Geltungsbereich').selectOption({ label: 'Werft GmbH' });
-  await fill('Auftragsnummer', 'AU-207');
-  await fill('Auftragstitel', 'Beleuchtung am Kai');
-  await click('Auftrag speichern');
-  await expect(button('AU-207 · Beleuchtung am Kai')).toBeVisible();
-  await navigate(page, 'Lager');
-  await main.getByRole('button', { name: /Teilelager.*NORD/ }).click();
-  await article.click();
+  await registerHarbourOrder(page, warehouse);
   await click('Bestand buchen');
   await combo('Buchungsart').selectOption('out');
   await combo('Lagerplatz').selectOption({ label: 'A / 02 · Montage' });

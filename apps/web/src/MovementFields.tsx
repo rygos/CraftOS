@@ -28,8 +28,8 @@ export function PlacePicker({ busy, options }: { busy: boolean; options: Destina
   </div>;
 }
 
-export function OrderPicker({ busy, api, company, run, clear }: Controls & { company: string }) {
-  const [list, setList] = useState<ProjectIndex>();
+export function OrderPicker({ busy, api, company, run, clear, initial }: Controls & { company: string; initial?: ProjectIndex }) {
+  const [list, setList] = useState<ProjectIndex | undefined>(initial);
   const [term, setTerm] = useState('');
   const [applied, setApplied] = useState('');
   const [order, setOrder] = useState('');
@@ -83,10 +83,10 @@ export function OrderPicker({ busy, api, company, run, clear }: Controls & { com
     {!items.length && <p role="status">Keine aktiven Aufträge für diese Auswahl.</p>}
     <div className="org-actions">
       {list.next && <ActionButton disabled={busy} onClick={() => load(list.next ?? undefined)}>Weitere Aufträge laden</ActionButton>}
-      <ActionButton disabled={busy} onClick={() => {
+      {!initial && <ActionButton disabled={busy} onClick={() => {
         focus.current = 'launcher';
         clear(); setList(undefined); setOrder(''); setTerm(''); setApplied('');
-      }}>Zuordnung entfernen</ActionButton>
+      }}>Zuordnung entfernen</ActionButton>}
     </div>
   </div>;
 }

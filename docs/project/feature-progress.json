@@ -1474,7 +1474,7 @@
       ]
     },
     "REQ-M09-L571": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Inventory/Infrastructure/MaterialPosting.cs",
         "src/Modules/Inventory/Infrastructure/WarehouseStock.cs",
@@ -1530,8 +1530,45 @@
         }
       ]
     },
-    "REQ-M09-L577": {
+    "REQ-M09-L575": {
       "status": "TESTING",
+      "implementations": [
+        "src/Modules/Inventory/Infrastructure/MaterialReservations.cs",
+        "src/Modules/Inventory/Infrastructure/ReservationQueries.cs",
+        "src/Modules/Inventory/Contracts/MaterialJournal.cs",
+        "apps/web/src/ReservationPanel.tsx",
+        "apps/web/src/ReservationForms.tsx",
+        "tests/integration/picking_smoke.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-06-ACCEPTANCE.md",
+          "result": "Reservieren und freigeben",
+          "limits": "Die Bindung gilt für einen Platz mit konkretem Auftrag, Einheit und Kennzeichen. Angebrochene Reservierungen lösen sich nicht automatisch."
+        }
+      ]
+    },
+    "REQ-M09-L576": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Inventory/Application/ReservationRules.cs",
+        "src/Modules/Inventory/Infrastructure/MaterialReservations.cs",
+        "src/Modules/Inventory/Infrastructure/MovementModel.cs",
+        "src/Api/MaterialEndpoints.cs",
+        "apps/web/src/ReservationDetail.tsx",
+        "tests/unit/CraftOS.Host.Tests/ReservationTests.cs",
+        "tests/e2e/reservations.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-06-ACCEPTANCE.md",
+          "result": "Kommissionieren und ausgeben",
+          "limits": "Erst die Ausgabebuchung verringert den Bestand. Die physische Entnahme vor Ort und der Einsatz realer Scanner wurden nicht geprüft."
+        }
+      ]
+    },
+    "REQ-M09-L577": {
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Inventory/Infrastructure/MaterialJournal.cs",
         "src/Modules/Inventory/Infrastructure/MaterialPosting.cs",
@@ -1548,7 +1585,7 @@
       ]
     },
     "REQ-M09-L578": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Inventory/Infrastructure/StockValuation.cs",
         "src/Modules/Inventory/Application/MovementRules.cs",
@@ -1565,7 +1602,7 @@
       ]
     },
     "REQ-M09-L579": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Inventory/Infrastructure/MaterialTracking.cs",
         "src/Modules/Inventory/Infrastructure/MovementModel.cs",
@@ -1582,7 +1619,7 @@
       ]
     },
     "REQ-M09-L580": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Inventory/Infrastructure/MaterialPosting.cs",
         "src/Modules/Inventory/Infrastructure/StockValuation.cs",
@@ -1635,7 +1672,7 @@
       ]
     },
     "REQ-M09-L585": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Inventory/Infrastructure/MaterialPosting.cs",
         "src/Modules/Inventory/Infrastructure/MaterialReservations.cs",

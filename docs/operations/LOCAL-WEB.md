@@ -81,3 +81,5 @@ Unter **Unternehmensstruktur** eine Niederlassung anlegen. Über **Einkauf → L
 ### Material verfolgen
 
 Für den [Bewegungsablauf](../user/BESTANDSBEWEGUNGEN.md) eine neue Variante verwenden und vor dem ersten Eingang die Chargenpflicht setzen. An einem Platz 10 Stück zu 2,50 EUR buchen. Die Anzeige bleibt bis zur Preiseingabe offen. Nach der Eingabe müssen 25,00 EUR erscheinen. Sechs Stück auf einen zweiten Platz umlagern, vier davon mit Auftrag ausgeben und zwei als Rest zurücknehmen. Das Journal muss beide Seiten der Umlagerung zeigen. Der Wert beträgt jetzt 20,00 EUR. Auf schmalem Bildschirm auch die Filter für Auftrag und Charge sowie die Navigation zum Preisverlauf prüfen.
+
+Für [Reservierungen](../user/RESERVIERUNGEN.md) einen Auftrag derselben Gesellschaft und einen Artikel mit 20 Stück Eigenbestand verwenden. 12 Stück reservieren, 7 kommissionieren und 2 zurücklegen. Noch sind 20 Stück im Lager. Die Ausgabe von 5 Stück senkt den Bestand auf 15. Nach Freigabe der restlichen 7 Stück sind sämtliche 15 Stück frei. Bei einem Benutzer mit reinen Lagerleserechten sind die Mengen, aber keine Auftragsbezüge sichtbar.

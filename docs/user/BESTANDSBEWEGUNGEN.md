@@ -2,6 +2,8 @@
 
 Öffnen Sie **Einkauf → Lager**. Wählen Sie die Gesellschaft, ein Lager und den Artikel. **Bestand buchen** verändert Mengen. Das **Bewegungsjournal** zeigt die Herkunft der Ware. Unter **Lagerwert** sehen Sie, welche Zugänge zum gewählten Tag noch im Bestand sind. Fehlende Schaltflächen können an Ihren Lager- oder Rollenrechten liegen.
 
+Für bereits gebundene Ware öffnen Sie [Reservierungen](RESERVIERUNGEN.md) und dort den Auftrag. Kommissionieren Sie die Ware und wählen Sie **Ausgeben**. Eine zusätzliche freie Abgangsbuchung ist dafür nicht nötig.
+
 ## Vor der ersten Buchung
 
 Richten Sie den Artikel mit derselben Variante und Einheit in allen beteiligten [Lagern](LAGERSTRUKTUR.md) ein. Legen Sie vor dem ersten Zugang unter **Kennzeichen festlegen** fest, ob Sie eine Charge, eine Seriennummer oder beides benötigen. Geben Sie eine Begründung an. Die Regel gilt für die Variante in der ganzen Gesellschaft. Mit der ersten Buchung ist sie festgelegt.

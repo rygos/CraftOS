@@ -41,7 +41,7 @@ public sealed partial class StockBook
             db.Add(hold);
             LinkOrder(actor, company, id, input.RequestId, order, hold.OccurredAt);
             await db.SaveChangesAsync(ct);
-            return new HeldStock(hold.ReservationId, 1, place.Id, order, Format(quantity), serial, batch);
+            return await Held(tenant, company, id, hold.ReservationId, order, ct);
         }, ct);
     }
 
@@ -50,47 +50,56 @@ public sealed partial class StockBook
         if (await Rows<StockEntry>(tenant, company).AnyAsync(e => e.RequestId == request, ct)) throw Conflict();
     }
 
-    private async Task<HeldStock> Held(Guid tenant, Guid company, Guid id, Guid reservation,
-        StockAssignment order, CancellationToken ct)
-    {
-        var history = Rows<MaterialHold>(tenant, company).Where(h => h.AccountId == id && h.ReservationId == reservation);
-        var start = await history.SingleOrDefaultAsync(h => h.Revision == 1, ct) ?? throw Missing();
-        var link = await Rows<MaterialOrder>(tenant, company)
-            .SingleOrDefaultAsync(o => o.AccountId == id && o.RequestId == start.RequestId, ct);
-        if (link == null || OrderInfo(link) != order) throw Conflict();
-        var last = await history.MaxAsync(h => h.Revision, ct);
-        var quantity = await history.SumAsync(h => h.Delta, ct);
-        return new(reservation, last, start.PlaceId, order, Format(quantity), start.Serial, start.Batch);
-    }
+    public Task<HeldStock> Release(Guid tenant, Guid company, Guid id, Guid reservation, ReleaseQuantity input,
+        CancellationToken ct) => Pick(tenant, company, id, reservation, "release",
+            new PickQuantity(input.RequestId, input.Revision, Guid.Empty, input.Order, input.Quantity, input.Reason), ct);
 
-    public async Task<HeldStock> Release(Guid tenant, Guid company, Guid id, Guid reservation, ReleaseQuantity input,
-        CancellationToken ct)
+    public async Task<HeldStock> Pick(Guid tenant, Guid company, Guid id, Guid reservation, string action,
+        PickQuantity input, CancellationToken ct)
     {
+        var issue = action == "issue";
+        if (input.RequestId == Guid.Empty || input.Revision < 1 || issue != input.Sequence.HasValue ||
+            input.Sequence is < 0 || (action == "release") != (input.PlaceId == Guid.Empty)) throw Invalid();
         var order = await VerifyOrder(tenant, company, input.Order, ct);
         var quantity = Quantity(input.Quantity);
         var reason = Text(input.Reason);
-        if (input.RequestId == Guid.Empty || input.Revision < 1) throw Invalid();
-        return await Scope(tenant, company, "reserve", async actor =>
+        return await Scope(tenant, company, issue ? "post" : "reserve", async actor =>
         {
+            if (!Permissions(actor).Reserve) throw Forbidden();
             var stock = await Current(tenant, company, id, ct);
-            await Writable(tenant, company, actor, stock.Warehouse, ct);
+            var warehouse = await Writable(tenant, company, actor, stock.Warehouse, ct) ?? throw Invalid();
             var current = await Held(tenant, company, id, reservation, order, ct);
+            if (action != "release" && current.PlaceId != input.PlaceId) throw Conflict();
             var prior = await Rows<MaterialHold>(tenant, company)
                 .SingleOrDefaultAsync(h => h.RequestId == input.RequestId, ct);
             if (prior != null)
             {
-                if (prior.ReservationId != reservation || prior.Revision != input.Revision + 1 ||
-                    prior.Action != "release" || prior.ActorId != actor.UserId ||
-                    prior.Reason != reason || prior.Delta != -quantity) throw Conflict();
+                if (prior.ReservationId != reservation || prior.Revision - 1 != input.Revision ||
+                    prior.Action != action || prior.ActorId != actor.UserId || prior.Reason != reason ||
+                    Math.Abs(prior.Delta == 0 ? prior.PickedDelta : prior.Delta) != quantity) throw Conflict();
+                if (issue && !await Rows<StockEntry>(tenant, company).AnyAsync(e => e.AccountId == id &&
+                    e.RequestId == input.RequestId && e.Sequence - 1 == input.Sequence, ct)) throw Conflict();
                 return current;
             }
             await ExcludeMovement(tenant, company, input.RequestId, ct);
             WarehouseRules.CheckRevision(input.Revision, current.Revision);
-            if (quantity > Read(current.Quantity) || current.Serial != null && quantity != 1) throw Conflict();
+            if (issue && input.Sequence != stock.Sequence) throw Conflict();
+            var (held, picked) = ReservationRules.Change(current, action, quantity);
             db.Add(new MaterialHold(tenant, company, id, reservation, current.Revision + 1, input.RequestId,
-                current.PlaceId, current.Serial, current.Batch, -quantity, "release", reason, actor.UserId, Now));
+                current.PlaceId, current.Serial, current.Batch, held, action, reason, actor.UserId, Now, picked));
             await db.SaveChangesAsync(ct);
-            return current with { Revision = current.Revision + 1, Quantity = Format(Read(current.Quantity) - quantity) };
+            if (issue)
+            {
+                var balance = await Current(tenant, company, id, ct);
+                var command = new PostStockEntry(input.RequestId, balance.Sequence, "out", Format(quantity), reason,
+                    current.PlaceId, Serial: current.Serial, Batch: current.Batch, Order: input.Order);
+                var entry = await PlaceEntry(actor, company, balance, warehouse, command, -quantity, reason, ct);
+                var tagged = entry with { Serial = current.Serial, Batch = current.Batch, Digest = "reservation" };
+                db.Add(tagged with { Layers = await Consume(tagged, false, ct) });
+                LinkOrder(actor, company, id, input.RequestId, order, entry.OccurredAt);
+                await db.SaveChangesAsync(ct);
+            }
+            return await Held(tenant, company, id, reservation, order, ct);
         }, ct);
     }
 }

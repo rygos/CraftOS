@@ -163,3 +163,5 @@ Vor der ersten Zuordnung eine vollständige Sicherung prüfen. Nach Platz- oder 
 ## Bewegungen und Bewertung
 
 Die fünf Tabellen `inventory.tracking_rule`, `entry_price`, `material_order`, `material_return` und `material_hold` gehören zusammen mit `stock_entry` zur vollständigen Sicherung und zum Mandantenexport. Nach der Wiederherstellung im [Bewegungsjournal](../user/BESTANDSBEWEGUNGEN.md) ein Umlagerungspaar, die Zugangsanteile, eine Auftragsausgabe und deren rücknehmbare Menge vergleichen. Anschließend den Stichtagswert einschließlich fehlender Preise und die Differenz zwischen Eigenbestand und verfügbarer Menge kontrollieren. Auch den eingeschränkten Lagerzugang prüfen. Fehlende Ursprungsbelege dürfen nicht durch neu eingebuchte Anfangsmengen ersetzt werden.
+
+Nach der Migration `ReservationPicking` zusätzlich im [Reservierungsverlauf](../user/RESERVIERUNGEN.md) die Summe der noch reservierten Mengen und die davon bereitgestellten Teilmengen prüfen. Die Summen von `delta` und `picked_delta` in `inventory.material_hold` ergeben die beiden Stände je Reservierung. Jede Ausgabe muss genau einen Abgang am selben Lagerkonto mit derselben Vorgangskennung haben.

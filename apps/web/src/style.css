@@ -148,7 +148,7 @@ code, time, dd { font-variant-numeric: tabular-nums; }
 .tool-link { padding-inline: .5rem; color: var(--craft-muted); }
 .craft-action {
   padding: .625rem .9375rem;
-  border: 1px solid color-mix(in srgb, var(--craft-control) 52%, var(--craft-border));
+  border: 1px solid var(--craft-control);
   background: var(--craft-surface);
   color: var(--craft-ink);
   box-shadow: var(--craft-shadow);
@@ -160,7 +160,7 @@ code, time, dd { font-variant-numeric: tabular-nums; }
 .craft-action.primary {
   background: var(--craft-accent);
   color: var(--craft-on-accent);
-  border-color: color-mix(in srgb, var(--craft-on-accent) 24%, var(--craft-accent));
+  border-color: color-mix(in srgb, var(--craft-on-accent) 60%, var(--craft-accent));
   font-weight: 680;
 }
 .craft-action.primary:not(:disabled, [aria-disabled=true]):hover {
@@ -168,7 +168,7 @@ code, time, dd { font-variant-numeric: tabular-nums; }
   color: var(--craft-on-accent);
 }
 .craft-action:is(:disabled, [aria-disabled=true]) {
-  color: var(--craft-muted); border-color: var(--craft-border); background: var(--craft-neutral-bg); box-shadow: none;
+  color: var(--craft-muted); border-color: var(--craft-control); background: var(--craft-neutral-bg); box-shadow: none;
 }
 .craft-link {
   color: var(--craft-brand);

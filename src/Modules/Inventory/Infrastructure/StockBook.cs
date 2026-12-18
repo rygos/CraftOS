@@ -44,6 +44,7 @@ public sealed partial class StockBook(InventoryDbContext db, ITenantGate gate, S
                         SELECT set_config('craftos.company_id', {selected.ToString()}, true),
                                set_config('craftos.inventory_manager', {(Manager(actor) ? "yes" : "no")}, true),
                                set_config('craftos.inventory_orders', {(rights.Orders ? "yes" : "no")}, true),
+                               set_config('craftos.inventory_reserve', {(rights.Reserve ? "yes" : "no")}, true),
                                set_config('craftos.inventory_value', {(rights.Value ? "yes" : "no")}, true),
                                set_config('craftos.inventory_mode', {operation}, true)
                         """, ct);
