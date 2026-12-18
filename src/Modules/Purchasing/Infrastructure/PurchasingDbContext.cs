@@ -12,7 +12,7 @@ internal sealed record SupplierReview(Guid TenantId, Guid CompanyId, Guid Suppli
 internal sealed record SupplierContract(Guid TenantId, Guid CompanyId, Guid SupplierId, string Reference, long Revision,
     string Content, Guid ActorId, DateTime OccurredAt);
 
-public sealed class PurchasingDbContext(DbContextOptions<PurchasingDbContext> options) : DbContext(options)
+public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbContext> options) : DbContext(options)
 {
     public static void Configure(DbContextOptionsBuilder options, System.Data.Common.DbConnection connection) =>
         options.UseNpgsql(connection, pg => pg.MigrationsHistoryTable("__ef_migrations_history", "purchasing"));
@@ -23,6 +23,7 @@ public sealed class PurchasingDbContext(DbContextOptions<PurchasingDbContext> op
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.HasDefaultSchema("purchasing");
+        ConfigureOrders(builder);
         builder.Entity<Supplier>(row =>
         {
             row.ToTable("supplier", t => t.HasCheckConstraint("ck_supplier_number", "number ~ '^[A-Z0-9][A-Z0-9._/-]*$'"));

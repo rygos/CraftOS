@@ -63,3 +63,7 @@ Die [Steuerprüfung V1](../api/TAX-RULES-V1.md) ergänzt die bestehenden Regel- 
 ## Lieferanten und Artikelnummern
 
 [Purchasing V1](../api/PURCHASING-V1.md) führt die mandantenweite Nummer, Stammdaten und die je Gesellschaft getrennten Vertrags- und Bewertungsverläufe. Das öffentliche Katalogformat `CatalogNumber` normalisiert Lieferantenschlüssel und Artikelnummern. Über `IProductCatalog.Find` liest Purchasing nach eigener Berechtigungsprüfung genau den Treffer für Schlüssel und Lieferantenartikelnummer. Der Katalog prüft den Zugriff erneut. Die beiden Modultransaktionen sind getrennt. Es gibt weder einen schemaübergreifenden Fremdschlüssel noch eine Kopie der Artikelpflege.
+
+## Bedarfe, Bestellungen und Testpostfach
+
+[Bestellungen V1](../api/BESTELLUNGEN-V1.md) liest Lieferantenartikel über Catalog und offene Projektmaterialien über `IProjectWork`. Bei der Übernahme hält Purchasing die ausgewählte Position mit Projektstand, Artikelzuordnung, Lieferant, Menge und Einheit fest. Ein Bedarf kann nur einer Bestellung zugeordnet sein. Die Betragsfreigabe bezieht sich auf eine konkrete Fassung. Der lokale Testadapter legt den Sendebeleg und das zugehörige Ereignis in derselben Transaktion an. Integrationsanbieter, Lagerbewegungen und Verbindlichkeiten führen ihren jeweiligen Fachstand getrennt.

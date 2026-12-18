@@ -31,5 +31,52 @@ public static class PurchasingEndpoints
             CancellationToken ct) => directory.Rate(tenantId, companyId, id, input, ct));
         company.MapPost("/agreements", (Guid tenantId, Guid companyId, Guid id, SetAgreement input, ISuppliers directory,
             CancellationToken ct) => directory.Agree(tenantId, companyId, id, input, ct));
+
+        purchasing.MapGet("/access", (Guid tenantId,
+            IPurchaseOrders orders, CancellationToken ct) =>
+            orders.Access(tenantId, ct));
+        var office = purchasing.MapGroup("/companies/{companyId:guid}");
+        office.MapGet("/board", (Guid tenantId, Guid companyId,
+            IPurchaseOrders orders, CancellationToken ct) =>
+            orders.Board(tenantId, companyId, ct));
+        office.MapGet("/demands", (Guid tenantId, Guid companyId,
+            Guid? after, IPurchaseOrders orders, CancellationToken ct) =>
+            orders.Open(tenantId, companyId, after, ct));
+        office.MapGet("/orders", (Guid tenantId, Guid companyId,
+            Guid? after, IPurchaseOrders orders, CancellationToken ct) =>
+            orders.List(tenantId, companyId, after, ct));
+        office.MapPost("/limit", (Guid tenantId, Guid companyId,
+            SetPurchaseLimit input, IPurchaseOrders orders, CancellationToken ct) =>
+            orders.SetLimit(tenantId, companyId, input, ct));
+        office.MapGet("/projects", (Guid tenantId, Guid companyId,
+            string? term, Guid? after, IPurchaseOrders orders, CancellationToken ct) =>
+            orders.Projects(tenantId, companyId, term, after, ct));
+        office.MapGet("/projects/{customerId:guid}/{projectId:guid}", (Guid tenantId, Guid companyId,
+            Guid customerId, Guid projectId, IPurchaseOrders orders, CancellationToken ct) =>
+            orders.Plan(tenantId, companyId, customerId, projectId, ct));
+        office.MapPost("/demands", (Guid tenantId, Guid companyId,
+            AddDemand input, IPurchaseOrders orders, CancellationToken ct) =>
+            orders.Add(tenantId, companyId, input, ct));
+        office.MapPost("/orders", (Guid tenantId, Guid companyId,
+            StartPurchase input, IPurchaseOrders orders, CancellationToken ct) =>
+            orders.Start(tenantId, companyId, input, ct));
+        office.MapGet("/orders/{id:guid}", (Guid tenantId, Guid companyId, Guid id,
+            IPurchaseOrders orders, CancellationToken ct) =>
+            orders.Read(tenantId, companyId, id, ct));
+        office.MapPost("/orders/{id:guid}/revisions", (Guid tenantId, Guid companyId, Guid id,
+            RevisePurchase input, IPurchaseOrders orders, CancellationToken ct) =>
+            orders.Revise(tenantId, companyId, id, input, ct));
+        office.MapPost("/orders/{id:guid}/approvals", (Guid tenantId, Guid companyId, Guid id,
+            ApprovePurchase input, IPurchaseOrders orders, CancellationToken ct) =>
+            orders.Approve(tenantId, companyId, id, input, ct));
+        office.MapPost("/orders/{id:guid}/transmissions", (Guid tenantId, Guid companyId, Guid id,
+            SendPurchase input, IPurchaseOrders orders, CancellationToken ct) =>
+            orders.Send(tenantId, companyId, id, input, ct));
+        office.MapPost("/orders/{id:guid}/verification", (Guid tenantId, Guid companyId, Guid id,
+            VerifyReceipt input, IPurchaseOrders orders, CancellationToken ct) =>
+            orders.Verify(tenantId, companyId, id, input, ct));
+        office.MapPost("/orders/{id:guid}/replies", (Guid tenantId, Guid companyId, Guid id,
+            PurchaseReply input, IPurchaseOrders orders, CancellationToken ct) =>
+            orders.Reply(tenantId, companyId, id, input, ct));
     }
 }

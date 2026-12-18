@@ -1,3 +1,6 @@
+.area-heading[data-inline-feedback] { min-block-size: 2.75rem; }
+.area-heading[data-inline-feedback] .feedback:not(:empty) { padding: var(--craft-space-2); }
+.record-table .record-link[aria-disabled=true] { color: var(--craft-muted); text-decoration: none; }
 /* Shared headings, actions and data lists for every workspace. */
 .panel-heading, .panel-identity, .panel-actions, .record-tools {
   display: flex;

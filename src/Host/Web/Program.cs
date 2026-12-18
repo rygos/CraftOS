@@ -160,6 +160,10 @@ builder.Services.AddScoped<BillingSources>();
 builder.Services.AddScoped<IBilling, InvoiceLedger>();
 builder.Services.AddScoped<SupplierArticles>();
 builder.Services.AddScoped<ISuppliers, SupplierDirectory>();
+builder.Services.AddScoped<PurchaseSources>();
+builder.Services.AddScoped<IPurchaseOrders, PurchaseOffice>();
+builder.Services.AddSingleton(new TestSupplierMailbox(builder.Environment.IsDevelopment() &&
+    !string.IsNullOrWhiteSpace(builder.Configuration["CRAFTOS_DEV_ACCOUNTS"])));
 builder.Services.AddSingleton<IInvoicePrinter, LetterPrinter>();
 builder.Services.AddSingleton<IElectronicFiles, ElectronicFiles>();
 builder.Services.AddSingleton<IPaymentRenderer, PaymentRenderer>();
@@ -333,7 +337,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND projects.order_origin_grants_ok()
                     AND projects.order_contract_grants_ok()
                     AND billing.account_grants_ok()
-                    AND purchasing.supplier_grants_ok()
+                    AND purchasing.order_grants_ok()
                     AND sales.calculation_grants_ok()
                     AND sales.quote_grants_ok()
                     AND sales.quote_history_grants_ok()

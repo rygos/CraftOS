@@ -65,3 +65,7 @@ Zum Testen eine Projektakte mit mindestens einem erledigten Arbeitspaket und akt
 ## Einkauf
 
 Im Testmandanten eine Gesellschaft anlegen und unter **Einkauf → Lieferanten** einen Lieferanten erfassen. Mit der [Anleitung für Lieferanten](../user/LIEFERANTEN.md) Bewertung und Rabatt am ersten und letzten Vertragstag prüfen. Mit einem zweiten Konto ohne Vertragsleserecht entfällt der gesamte Vertragsbereich. Auf schmalen Geräten öffnet **Menü öffnen** die Navigation.
+
+## Bestellungen
+
+Eine Gesellschaft und einen Lieferanten anlegen. Unter **Artikelstamm** den Lieferantenschlüssel und seine Artikelnummer zuordnen. In **Einkauf → Bestellungen** zwei Bedarfe für unterschiedliche Lagerkürzel speichern und als Sammelbestellung öffnen. Nach der [Anleitung](../user/BESTELLUNGEN.md) die Freigabe und das Szenario mit fehlender Empfangsbestätigung durchspielen. Die Bestellnummer und die Sendereferenz müssen beim Abgleich gleich bleiben.
