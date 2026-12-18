@@ -2,6 +2,8 @@
 
 [Mandantenverwaltung](MANDANTEN.md) · [API](../api/CATALOG-V1.md) · [Prüfung](../testing/P02-05-ACCEPTANCE.md) · [Preise und Einheiten](PREISE.md) · [Stücklisten und Leistungen](LEISTUNGEN.md) · [Datenaustausch](DATENAUSTAUSCH.md)
 
+Für Artikeldateien mit Einkaufspreisen verwenden Sie das [DATANORM-Profil](DATANORM.md).
+
 ## Vom Hersteller zum Artikel
 
 1. Im gewählten Mandanten **Artikelstamm → Artikel anlegen** öffnen. Einen vorhandenen Hersteller und eine Artikelgruppe wählen oder beide im Formular anlegen. Neue Stammdaten bleiben erhalten, auch wenn Sie die anschließende Artikeleingabe abbrechen.

@@ -43,3 +43,5 @@ Gib unter **Artikel nachschlagen** die Artikelnummer des Lieferanten ein. Wenn d
 Die Verwaltung vergibt [getrennte Rechte](../api/PURCHASING-V1.md). Das Verzeichnis und die Kontaktdaten gelten im gesamten Mandanten. Bewertung und Vertrag gelten für eine zugeordnete Gesellschaft. Wer nur Lieferanten lesen darf, sieht bei seiner Gesellschaft Bewertungen, aber keine Vertragsinhalte. Ohne Gesellschaft bleiben die Stammdaten erreichbar. Die Artikelsuche setzt Leserechte am Artikelstamm voraus.
 
 Die Lieferantenverwaltung allein löst keine Bestellung, Nachricht, Zahlung oder Lagerbewegung aus. Verwende in der lokalen Vorschau ausschließlich erfundene Daten.
+
+Die [DATANORM-Übernahme](DATANORM.md) verwendet die Nummer eines aktiven Lieferanten zur Zuordnung der Artikel. Prüfe deshalb zuerst die Lieferantennummer im Stamm.

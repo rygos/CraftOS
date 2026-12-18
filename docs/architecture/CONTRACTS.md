@@ -95,3 +95,7 @@ Bei [Retouren](../api/RETOUREN-V1.md) bindet Purchasing jede Reklamation an gena
 ## Fahrzeug- und Baustellenlager
 
 [Nachfüllung V1](../api/NACHFUELLUNG-V1.md) bleibt im Modul Inventory. Ein Vorschlag ist eine berechnete Ansicht ohne Buchung und ohne eigenen Datensatz. Bei der Bestätigung prüft Inventory die Quell- und Zielbestände, beide Schwellenstände, Kennzeichen und Freigaben unter derselben Sperre wie andere Umlagerungen. Die Zuordnung zu einem Fahrzeug oder einer Baustelle verleiht kein Lagerrecht. Es entsteht kein Bestellbedarf in Purchasing.
+
+## DATANORM 4 und 5
+
+Der [Integrationsadapter](../api/DATANORM-V1.md) liest die Dateibytes ohne Datenbankzugriff. Der Host verbindet das Ergebnis mit den gewählten Konditionen und einem zeitlich begrenzten Nachweis der Vorschau. Catalog erhält über `ICatalogTransfers.ImportSupply` die Artikel, eine Lesefunktion für den Lieferanten aus Purchasing und eine Freigabefunktion. Die Prüfung der Lieferantenfassung erfolgt unter der gemeinsamen Lieferantensperre. Catalog schreibt Artikel, Preisbasis und Preisfassungen in einer Transaktion. Purchasing erhält keine Schreibzugriffe auf den Artikelstamm.

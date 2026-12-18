@@ -30,7 +30,7 @@ import { PrivacyPanel } from './PrivacyPanel';
 import type { CostWorkspace } from './calculations';
 import type { CompanyMatches } from './templates';
 import type { DocumentPage } from './documents';
-import type { Products } from './catalog';
+import { identify as findArticle, type Products, type ProductView } from './catalog';
 import { PortalPanel } from './FeedbackPanel';
 import type { CustomerDetail, CustomerKind, CustomerPage } from './customers';
 
@@ -46,7 +46,7 @@ type Place =
   | { id: 'organization'; view: Organization; setup?: CompanySetup }
   | { id: 'wizard'; view: SetupPage; load: number }
   | { id: 'customers'; first: CustomerPage; selected?: CustomerDetail; kind?: CustomerKind }
-  | { id: 'catalog'; first: Products }
+  | { id: 'catalog'; first: Products; selected?: ProductView }
   | { id: 'warehouses'; Panel: typeof import('./WarehousePanel').WarehousePanel; access: StockAccess; first?: WarehouseStart }
   | { id: 'stock'; Panel: typeof import('./StockPanel').StockPanel; access: StockAccess; first?: StockPage }
   | { id: 'purchases'; Panel: typeof import('./PurchasesPanel').PurchasesPanel; access: PurchaseAccess; first?: Board }
@@ -161,7 +161,7 @@ export function TenantPage() {
   }
 
   async function requestData(path: string, method: string, body?: object, cancellation?: AbortSignal) {
-    const timeout = AbortSignal.timeout(path.includes('/documents') ? 65000 : 12000);
+    const timeout = AbortSignal.timeout(path.includes('/documents') || path.includes('/transfers/datanorm/') ? 65000 : 12000);
     const response = await fetch(`/api/v1${path}`, {
       method, redirect: 'error', credentials: path.startsWith('/auth/sso/') ? 'same-origin' : 'omit', cache: 'no-store',
       signal: cancellation ? AbortSignal.any([timeout, cancellation]) : timeout,
@@ -233,9 +233,9 @@ export function TenantPage() {
         return;
       } else if (place.id === 'transfer' && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Dateiformat oder Angaben prüfen.') : reason === 409
-          ? 'Vorschau abgelaufen oder Bestand geändert. Prüfen Sie die Datei erneut.'
-          : reason === 413 ? 'Bitte eine Datei bis 1 MiB auswählen.'
-          : 'Übertragung unterbrochen. Prüfen Sie den Bestand vor einem erneuten Import.');
+          ? failure?.conflict ?? 'Vorschau abgelaufen oder Bestand geändert. Prüfen Sie die Datei erneut.'
+          : reason === 413 ? 'Die Datei ist zu groß. Beachten Sie die Grenze im gewählten Datenprofil.'
+          : failure?.interrupted ?? 'Übertragung unterbrochen. Prüfen Sie den Bestand vor einem erneuten Import.');
         return;
       } else if (place.id === 'search' && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte die Angaben prüfen.') : reason === 409
@@ -374,7 +374,7 @@ export function TenantPage() {
     refresh();
   }
 
-  async function readDashboard<T>(path: string, signal: AbortSignal, body?: object): Promise<T> {
+  async function readScoped<T>(path: string, signal: AbortSignal, body?: object): Promise<T> {
     if (!tenant) throw 404;
     const response = await requestData('/tenants/' + tenant.id + path, body ? 'POST' : 'GET', body, signal);
     return response.json();
@@ -577,7 +577,7 @@ export function TenantPage() {
       refresh={() => refresh(tenant?.id)} select={select} more={more} send={send} api={api} run={perform} busy={busy} />}
     {tenant && <Suspense fallback={<p>Bereich wird geladen …</p>}>
       {id === 'dashboard' && rights && <Dashboard key={tenant.id} tenant={tenant} access={rights} busy={busy}
-        user={profile.account.displayName} open={open} read={readDashboard} unavailable={unavailable} />}
+        user={profile.account.displayName} open={open} read={readScoped} unavailable={unavailable} />}
       {session && id === 'privacy' && <PrivacyPanel run={perform} busy={busy}
         api={(path, method, data) => scoped('/privacy' + path, method, data)} />}
       {place.id === 'wizard' && <SetupWizard key={place.load} view={place.view}
@@ -604,6 +604,13 @@ export function TenantPage() {
       {place.id === 'quotes' && <place.Panel {...controls} first={place.first} selected={place.selected} />}
       {place.id === 'costs' && <place.Panel {...controls} initial={place.initial} />}
       {id === 'transfer' && tenant.canManage && <TransferPanel run={perform} busy={busy} clear={clear}
+        previewPrices={(data, signal) => readScoped('/transfers/datanorm/preview', signal, data)}
+        registry={scoped} showArticle={number => void perform(async () => {
+          const [first, selected] = await Promise.all([
+            scoped<Products>('/catalog/products/search', 'POST', {}), findArticle(scoped, number)
+          ]);
+          setPlace({ id: 'catalog', first, selected });
+        }, 'Artikel geladen.')}
         download={body => requestData('/tenants/' + tenant.id + '/transfers/export', 'POST', body)}
         api={(path, method, data) => scoped('/transfers' + path, method, data)} />}
       {id === 'search' && <SearchPanel {...controls} members={tenant.members.filter(other => other !== account.userId)} />}
@@ -611,7 +618,7 @@ export function TenantPage() {
         pdf={async (path, data) => (await requestData('/tenants/' + tenant.id + path, 'POST', data)).blob()} />}
       {place.id === 'documents' && <DocumentPanel {...controls} first={place.first}
         members={tenant.members.filter(other => other !== account.userId)} />}
-      {place.id === 'catalog' && <CatalogPanel {...controls} first={place.first} />}
+      {place.id === 'catalog' && <CatalogPanel {...controls} first={place.first} selected={place.selected} />}
       {place.id === 'customers' && <CustomersPanel {...controls} first={place.first} selected={place.selected}
         kind={place.kind} preview={scoped} api={(path, method, data) => scoped('/crm' + path, method, data)} />}
     </Suspense>}
