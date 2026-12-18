@@ -341,6 +341,11 @@ BEGIN
             RAISE EXCEPTION 'Existing Inventory grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('inventory.warehouse_grants_ok()') IS NOT NULL THEN
+        IF inventory.warehouse_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing warehouse grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('purchasing.supplier_grants_ok()') IS NOT NULL THEN
         IF purchasing.supplier_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing Purchasing grants differ from the module contract';

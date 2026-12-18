@@ -1438,8 +1438,43 @@
         }
       ]
     },
-    "REQ-M09-L572": {
+    "REQ-M09-L569": {
       "status": "TESTING",
+      "implementations": [
+        "src/Modules/Inventory/Contracts/Warehouses.cs",
+        "src/Modules/Inventory/Application/WarehouseRules.cs",
+        "src/Modules/Inventory/Infrastructure/WarehouseStructure.cs",
+        "src/Api/WarehouseEndpoints.cs",
+        "apps/web/src/WarehousePanel.tsx",
+        "apps/web/src/WarehouseSetup.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-04-ACCEPTANCE.md",
+          "result": "Lagertypen und Zuordnung",
+          "limits": "Fahrzeug und Baustelle sind Standortangaben. Die Disposition und der Nachschub für Fahrzeuge folgen gesondert."
+        }
+      ]
+    },
+    "REQ-M09-L570": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Inventory/Infrastructure/WarehouseModel.cs",
+        "src/Modules/Inventory/Infrastructure/WarehouseStructure.cs",
+        "src/Modules/Inventory/Infrastructure/WarehouseStock.cs",
+        "src/Modules/Inventory/Infrastructure/StockChanges.cs",
+        "apps/web/src/WarehouseStock.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-04-ACCEPTANCE.md",
+          "result": "Lagerorte und Plätze",
+          "limits": "Bisherige Buchungen ohne Platz werden beim Zuordnen am Erstplatz gelesen. Umlagerungen folgen mit P04-05."
+        }
+      ]
+    },
+    "REQ-M09-L572": {
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Inventory/Contracts/StockLevels.cs",
         "src/Modules/Inventory/Application/StockRules.cs",
@@ -1459,7 +1494,7 @@
       ]
     },
     "REQ-M09-L573": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Purchasing/Contracts/Replenishment.cs",
         "src/Modules/Purchasing/Application/SupplyPlanner.cs",
@@ -1475,6 +1510,43 @@
           "path": "docs/testing/P04-03-ACCEPTANCE.md",
           "result": "Automatische Vorschläge und kontrollierte Übernahme",
           "limits": "Bedarf wird beim Abruf neu gerechnet. Keine selbstständige Freigabe, Bestellung, Zustellung oder physische Vereinnahmung. Einkauf verwendet das lokale Testpostfach."
+        }
+      ]
+    },
+    "REQ-M09-L581": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Inventory/Application/WarehouseRules.cs",
+        "src/Modules/Inventory/Infrastructure/WarehouseSafety.cs",
+        "src/Modules/Inventory/Infrastructure/WarehouseStock.cs",
+        "src/Api/WarehouseEndpoints.cs",
+        "apps/web/src/WarehouseArticle.tsx",
+        "apps/web/src/WarehouseSetup.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-04-ACCEPTANCE.md",
+          "result": "Stoff- und Platzfreigabe",
+          "limits": "Technische Prüfung mit fiktiven Angaben. Stoffbewertung und operative Sicherheitsfreigabe bleiben bei den zuständigen Personen."
+        }
+      ]
+    },
+    "REQ-M09-L582": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Inventory/Infrastructure/StockBook.cs",
+        "src/Modules/Inventory/Infrastructure/StockChanges.cs",
+        "src/Modules/Inventory/Infrastructure/WarehouseStock.cs",
+        "src/Modules/Inventory/Application/StockRules.cs",
+        "src/Host/Web/WarehouseSources.cs",
+        "apps/web/src/WarehouseArticle.tsx",
+        "apps/web/src/warehouses.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-04-ACCEPTANCE.md",
+          "result": "Konsignation und Eigentumswechsel",
+          "limits": "Keine Rechnung, Zahlung oder automatische Bewertung. Eine Rückgabe ist in diesem Paket eine Bestandsbewegung."
         }
       ]
     },
@@ -1784,6 +1856,24 @@
           "path": "docs/testing/P01-03-ACCEPTANCE.md",
           "result": "Unzulässige Zuordnung",
           "limits": "HTTP-Prüfung mit synthetischen Konten, keine Produktivfreigabe."
+        }
+      ]
+    },
+    "REQ-M32-L1277": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Host/Web/WarehouseSources.cs",
+        "src/Modules/Identity/Contracts/Permissions.cs",
+        "src/Modules/Inventory/Infrastructure/WarehouseStructure.cs",
+        "src/Modules/Inventory/Infrastructure/StockBook.cs",
+        "src/Modules/Inventory/Infrastructure/Migrations/20261218093154_Warehouses.cs",
+        "apps/web/src/WarehouseSetup.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-04-ACCEPTANCE.md",
+          "result": "Bestände und Rechte je Niederlassung",
+          "limits": "Die Verwaltung weist Lager innerhalb der zugänglichen Gesellschaft zu. Rollenrechte bleiben zusätzlich notwendig."
         }
       ]
     },

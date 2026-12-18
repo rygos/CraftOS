@@ -153,3 +153,9 @@ Zu den [Bestellungen](../api/BESTELLUNGEN-V1.md) gehören `purchasing.authority_
 ## Bestand und Nachschub
 
 Die Vollsicherung erfasst das Schema `inventory` einschließlich Migrationshistorie. Die Mandantenübernahme berücksichtigt `inventory.stock_account` vor `stock_policy` und `stock_entry`. Die Einkaufsseite nutzt zusätzlich berechnete Spalten aus dem unveränderten Inhalt von `purchasing.purchase_demand`. Für die Gegenprobe nach dem Wiederanlauf dieselbe Gesellschaft, Variante und dasselbe Lager öffnen. Prüfen Sie Bestand, letzte Schwellenbegründung, Buchungen und [Deckung im Einkauf](../user/BEDARFSERMITTLUNG.md). Ein neuer Abruf darf keine Buchung oder Bestellposition hinzufügen.
+
+## Lagerplätze und Eigentumsstände
+
+Die Sicherung und der mandantengebundene Export umfassen auch `inventory.warehouse`, `storage_location`, `storage_bin`, `warehouse_grant`, `bin_permit` und `material_safety`. Die Adressen und Lieferantenbezüge stehen in den Buchungen. Nach der Wiederherstellung ein Lager mit mehreren Plätzen öffnen. Vergleichen Sie pro Platz die Eigenmenge, die Fremdmengen und die Buchungen mit der Sicherungsreferenz. Bei gekennzeichneten Artikeln auch die Freigabestände der letzten Buchung prüfen. Prüfen Sie mit einem zweiten Testzugang, ob entzogene Zuordnungen gesperrt bleiben.
+
+Vor der ersten Zuordnung eine vollständige Sicherung prüfen. Nach Platz- oder Konsignationsbuchungen darf kein älterer Stand die Bewegungen als einheitlichen Eigenbestand auswerten. Bei einem Rückwechsel Datenbank und Anwendung aus demselben geprüften Stand wiederherstellen.

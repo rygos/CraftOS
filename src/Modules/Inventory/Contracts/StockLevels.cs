@@ -10,7 +10,8 @@ public sealed record StartStock(Guid RequestId, string? Warehouse, Guid ProductI
     string? Unit, SetLevels? Levels);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record PostStockEntry(Guid RequestId, long Sequence, string? Kind, string? Quantity, string? Reason);
+public sealed record PostStockEntry(Guid RequestId, long Sequence, string? Kind, string? Quantity, string? Reason,
+    Guid? PlaceId = null, Guid? SupplierId = null);
 
 public sealed record StockCompany(Guid Id, string Name);
 public sealed record StockAccess(StockCompany[] Companies, bool Levels, bool Post, bool Prepare);
@@ -20,8 +21,10 @@ public sealed record StockLimits(long Revision, string Minimum, string Reorder, 
 public sealed record StockBalance(Guid Id, string Warehouse, StockArticle Article, string Unit,
     StockLimits Limits, long Sequence, string OnHand, string Reserved, string Available);
 public sealed record StockPage(StockBalance[] Items, Guid? Next);
-public sealed record Movement(long Sequence, string Kind, string Quantity, string Reason, Guid Actor, DateTime RecordedAt);
-public sealed record StockHistory(StockBalance Balance, Movement[] Movements, long? Earlier, StockLimits[] Policies);
+public sealed record Movement(long Sequence, string Kind, string Quantity, string Reason, Guid Actor, DateTime RecordedAt,
+    WarehouseAddress? Address = null);
+public sealed record StockHistory(StockBalance Balance, Movement[] Movements, long? Earlier, StockLimits[] Policies,
+    Guid? WarehouseId = null, bool Writable = true);
 public sealed record StockThresholds(string Available, string Minimum, string Reorder, string Target, bool Enabled);
 public sealed record StockAdvice(string Projected, string Suggested, string Status, bool BelowMinimum);
 

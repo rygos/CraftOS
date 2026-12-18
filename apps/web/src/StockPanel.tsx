@@ -5,16 +5,17 @@ import { ActionButton, EmptyState, Panel, Tag } from './design';
 import { RecordTable } from './RecordTable';
 import { amount, appendPage, articleName, sources, states, stockPath, unchanged, type Proposal, type Source,
   type Statement, type StockAccess, type StockControls, type StockHistory, type StockPage } from './stock';
+import { warehousePath, type WarehouseIndex } from './warehouses';
 import { StockDetail } from './StockDetail';
 import { NewStock, StockEditor } from './StockEditors';
 import './stock.css';
 
-type Props = StockControls & { access: StockAccess; first?: StockPage };
-type View = { kind: 'list' } | { kind: 'add'; catalog: Products } | { kind: 'saved'; id: string }
+type Props = StockControls & { access: StockAccess; first?: StockPage; showWarehouse: (company: string, warehouse: string) => void };
+type View = { kind: 'list' } | { kind: 'add'; catalog: Products; locations?: string[] } | { kind: 'saved'; id: string }
   | { kind: 'detail'; data: Statement } | { kind: 'post' | 'policy'; data: Statement }
   | { kind: 'prepare'; data: Statement; options: Source[] };
 
-export function StockPanel({ access, first, ...controls }: Props) {
+export function StockPanel({ access, first, showWarehouse, ...controls }: Props) {
   const { busy, api, clear, run } = controls;
   const [company, setCompany] = useState(first ? access.companies[0].id : '');
   const [page, setPage] = useState(first);
@@ -74,13 +75,14 @@ export function StockPanel({ access, first, ...controls }: Props) {
     <ActionButton disabled={busy} onClick={() => open(view.id)}>Lagerartikel öffnen</ActionButton>
   </Panel>;
 
-  if (view.kind === 'add') return <NewStock {...scoped} catalog={view.catalog} filter={filter} codes={codes}
+  if (view.kind === 'add') return <NewStock {...scoped} catalog={view.catalog} filter={filter} codes={codes} locations={view.locations}
     cancel={() => local({ kind: 'list' })} saved={saved} />;
 
   if (view.kind === 'detail') {
     const data = view.data;
     const stock = data.row.stock;
     return <StockDetail {...scoped} data={data} access={access} back={() => reload()} refresh={() => open(stock.id)}
+      showWarehouse={id => showWarehouse(company, id)}
       post={() => local({ kind: 'post', data })} policy={() => local({ kind: 'policy', data })}
       prepare={() => void run(async () => {
         setView({ kind: 'prepare', data, options: await sources(api, stock) });
@@ -115,7 +117,10 @@ export function StockPanel({ access, first, ...controls }: Props) {
   const short = rows.filter(r => r.belowMinimum).length;
   function add() {
     void run(async () => {
-      setView({ kind: 'add', catalog: await api<Products>(products + '/search', 'POST', {}) });
+      const [catalog, index] = await Promise.all([
+        api<Products>(products + '/search', 'POST', {}), api<WarehouseIndex>(warehousePath(company))]);
+      setView({ kind: 'add', catalog, locations: index.structured
+        ? index.warehouses.filter(w => w.writable).map(w => w.code) : undefined });
     }, 'Artikelstamm geladen.');
   }
 

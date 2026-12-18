@@ -50,9 +50,7 @@ public sealed class SupplierDirectory(PurchasingDbContext db, ITenantGate gate, 
                 if (writeSupplier.HasValue)
                 {
                     // A change of status must serialize with reviews and overlapping contracts in every company.
-                    var key = $"{tenant:N}/{writeSupplier:N}";
-                    await db.Database.ExecuteSqlAsync(
-                        $"SELECT pg_advisory_xact_lock(hashtext('craftos.supplier'), hashtext({key}))", ct);
+                    await db.LockSupplier(tenant, writeSupplier.Value, ct);
                 }
                 return await action(actor);
             }, ct, writeSupplier.HasValue ? IsolationLevel.ReadCommitted : IsolationLevel.RepeatableRead);

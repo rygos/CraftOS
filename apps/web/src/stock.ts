@@ -1,11 +1,12 @@
 import type { CatalogControls, Page, ProductView } from './catalog';
 import { products } from './catalog';
+import type { MovementKind } from './warehouses';
 import type { Tone } from './design';
 import type { ProtectedApi } from './SignInPanel';
 import { suppliersPath, type Company, type SupplierIndex, type SupplierSummary } from './suppliers';
 
 export type StockAccess = { companies: Company[]; levels: boolean; post: boolean; prepare: boolean };
-export type StockErrors = { conflict: string; interrupted: string };
+export type StockErrors = { conflict: string; interrupted: string; activity?: string };
 export type StockControls = Omit<CatalogControls, 'run'> & {
   run: (action: () => Promise<void>, success: string, invalid?: string, failure?: StockErrors) => Promise<void>;
 };
@@ -16,9 +17,14 @@ export type Stock = Thresholds & {
   id: string; productId: string; variantId: string; number: string; name: string; variant: string; warehouse: string;
   unit: string; policy: number; sequence: number; onHand: string; reserved: string; available: string;
 };
-type Movement = { sequence: number; kind: 'in' | 'out'; quantity: string; reason: string; recordedAt: string };
+type Movement = {
+  sequence: number; kind: MovementKind; quantity: string; reason: string; recordedAt: string;
+  address: { placeId: string; location: string; code: string; supplierNumber: string | null; supplierName: string | null;
+    safetyRevision: number | null; permitRevision: number | null } | null;
+};
 export type StockHistory = {
   balance: { sequence: number; limits: Snapshot };
+  warehouseId: string | null; writable: boolean;
   movements: Movement[]; earlier: number | null; policies: Snapshot[];
 };
 export type Proposal = {

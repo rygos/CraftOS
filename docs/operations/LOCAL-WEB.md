@@ -73,3 +73,7 @@ Eine Gesellschaft und einen Lieferanten anlegen. Unter **Artikelstamm** den Lief
 ## Bedarfsermittlung
 
 Unter **Einkauf → Bedarfsermittlung** eine aktive Artikelvariante der Gesellschaft in einem Lager mit 4 Stück Mindestbestand, 10 Stück Meldebestand und 24 Stück Zielbestand einrichten. Ein Zugang von 15 und eine Entnahme von 12 ergeben einen Vorschlag von 21 Stück. Über **Bedarf vorbereiten** eine zugeordnete Bezugsquelle, den Preis und einen Termin festlegen. Nach **Bedarf übernehmen** den offenen Eintrag unter **Bestellungen** prüfen. Siehe [Anleitung](../user/BEDARFSERMITTLUNG.md).
+
+## Lager und Standorte
+
+Unter **Unternehmensstruktur** eine Niederlassung anlegen. Über **Einkauf → Lager** ein Hauptlager mit einem ersten Platz einrichten. Für eine Variante mit aktivem Lieferanten 10 eigene Stück und 8 Stück in Konsignation buchen. Bei der Übernahme von 3 Stück am selben Platz müssen 13 eigene und 5 fremde Stück erscheinen. Vergleichen Sie den Eigenbestand unter **Bedarfsermittlung**. Prüfen Sie Lagerzugriff und die getrennten Freigaben für einen fiktiven Prüfstoff nach der [Anleitung](../user/LAGERSTRUKTUR.md).

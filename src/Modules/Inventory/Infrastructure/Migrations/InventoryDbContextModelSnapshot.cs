@@ -23,6 +23,118 @@ namespace CraftOS.Inventory.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.BinPermit", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("PlaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("place_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<bool>("Allowed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("allowed");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("TenantId", "CompanyId", "PlaceId", "Revision")
+                        .HasName("pk_bin_permit");
+
+                    b.ToTable("bin_permit", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_bin_permit_revision", "revision > 0");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.MaterialSafety", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("variant_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<bool>("Approved")
+                        .HasColumnType("boolean")
+                        .HasColumnName("approved");
+
+                    b.Property<string>("Information")
+                        .HasMaxLength(1200)
+                        .HasColumnType("character varying(1200)")
+                        .HasColumnName("information");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("number");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("reference");
+
+                    b.HasKey("TenantId", "CompanyId", "VariantId", "Revision")
+                        .HasName("pk_material_safety");
+
+                    b.ToTable("material_safety", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_material_safety", "revision > 0 AND ((reference IS NULL AND information IS NULL AND NOT approved) OR (reference IS NOT NULL AND information IS NOT NULL))");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Inventory.Infrastructure.StockAccount", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -129,9 +241,22 @@ namespace CraftOS.Inventory.Infrastructure.Migrations
                         .HasColumnType("numeric(15,6)")
                         .HasColumnName("delta");
 
+                    b.Property<string>("Kind")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("kind");
+
                     b.Property<DateTime>("OccurredAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("occurred_at");
+
+                    b.Property<long?>("PermitRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("permit_revision");
+
+                    b.Property<Guid?>("PlaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("place_id");
 
                     b.Property<string>("Reason")
                         .IsRequired()
@@ -143,8 +268,26 @@ namespace CraftOS.Inventory.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("request_id");
 
+                    b.Property<long?>("SafetyRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("safety_revision");
+
+                    b.Property<Guid?>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.Property<string>("SupplierName")
+                        .HasColumnType("text")
+                        .HasColumnName("supplier_name");
+
+                    b.Property<string>("SupplierNumber")
+                        .HasColumnType("text")
+                        .HasColumnName("supplier_number");
+
                     b.HasKey("TenantId", "CompanyId", "AccountId", "Sequence")
                         .HasName("pk_stock_entry");
+
+                    b.HasIndex("TenantId", "CompanyId", "PlaceId");
 
                     b.HasIndex("TenantId", "CompanyId", "RequestId")
                         .IsUnique()
@@ -152,6 +295,8 @@ namespace CraftOS.Inventory.Infrastructure.Migrations
 
                     b.ToTable("stock_entry", "inventory", t =>
                         {
+                            t.HasCheckConstraint("ck_entry_place", "(place_id IS NULL AND kind IS NULL OR place_id IS NOT NULL AND kind IS NOT NULL AND\n((kind IN ('in','consign','take') AND delta > 0) OR (kind IN ('out','return') AND delta < 0)))\nAND ((COALESCE(kind, 'in') IN ('in','out') AND supplier_id IS NULL AND supplier_name IS NULL AND supplier_number IS NULL)\n   OR (kind IS NOT NULL AND kind IN ('consign','take','return') AND supplier_id IS NOT NULL\n       AND supplier_name IS NOT NULL AND supplier_number IS NOT NULL))\nAND ((safety_revision IS NULL AND permit_revision IS NULL)\n   OR (safety_revision IS NOT NULL AND permit_revision IS NOT NULL AND place_id IS NOT NULL))");
+
                             t.HasCheckConstraint("ck_stock_entry", "sequence > 0 AND delta <> 0 AND abs(delta) <= 999999999.999999");
                         });
                 });
@@ -216,6 +361,242 @@ namespace CraftOS.Inventory.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.StorageBin", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("code");
+
+                    b.Property<bool>("Initial")
+                        .HasColumnType("boolean")
+                        .HasColumnName("initial");
+
+                    b.Property<Guid>("LocationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("location_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
+
+                    b.HasKey("TenantId", "CompanyId", "Id")
+                        .HasName("pk_storage_bin");
+
+                    b.HasIndex("TenantId", "CompanyId", "WarehouseId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_initial_bin")
+                        .HasFilter("initial");
+
+                    b.HasIndex("TenantId", "CompanyId", "WarehouseId", "LocationId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ux_bin_code");
+
+                    b.ToTable("storage_bin", "inventory");
+                });
+
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.StorageLocation", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.HasKey("TenantId", "CompanyId", "WarehouseId", "Id")
+                        .HasName("pk_storage_location");
+
+                    b.HasIndex("TenantId", "CompanyId", "WarehouseId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ux_location_code");
+
+                    b.ToTable("storage_location", "inventory");
+                });
+
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.Warehouse", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Assignment")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("assignment");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.HasKey("TenantId", "CompanyId", "Id")
+                        .HasName("pk_warehouse");
+
+                    b.HasIndex("TenantId", "CompanyId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ux_warehouse_code");
+
+                    b.ToTable("warehouse", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_warehouse_kind", "(kind IN ('main','outside') AND assignment IS NULL) OR (kind IN ('vehicle','site') AND assignment IS NOT NULL AND length(assignment) > 0)");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.WarehouseGrant", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Access")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("access");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("TenantId", "CompanyId", "WarehouseId", "MembershipId", "Revision")
+                        .HasName("pk_warehouse_grant");
+
+                    b.ToTable("warehouse_grant", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_warehouse_grant", "revision > 0 AND access IN ('none','read','book')");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.BinPermit", b =>
+                {
+                    b.HasOne("CraftOS.Inventory.Infrastructure.StorageBin", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "PlaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_permit_bin");
+                });
+
             modelBuilder.Entity("CraftOS.Inventory.Infrastructure.StockEntry", b =>
                 {
                     b.HasOne("CraftOS.Inventory.Infrastructure.StockAccount", null)
@@ -224,6 +605,12 @@ namespace CraftOS.Inventory.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_stock_entry_account");
+
+                    b.HasOne("CraftOS.Inventory.Infrastructure.StorageBin", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "PlaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_entry_bin");
                 });
 
             modelBuilder.Entity("CraftOS.Inventory.Infrastructure.StockPolicy", b =>
@@ -234,6 +621,34 @@ namespace CraftOS.Inventory.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_stock_policy_account");
+                });
+
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.StorageBin", b =>
+                {
+                    b.HasOne("CraftOS.Inventory.Infrastructure.StorageLocation", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "WarehouseId", "LocationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_bin_location");
+                });
+
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.StorageLocation", b =>
+                {
+                    b.HasOne("CraftOS.Inventory.Infrastructure.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.WarehouseGrant", b =>
+                {
+                    b.HasOne("CraftOS.Inventory.Infrastructure.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

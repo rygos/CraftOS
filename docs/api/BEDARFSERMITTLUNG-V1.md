@@ -1,6 +1,6 @@
 # Bedarfsermittlung V1
 
-Basis `/api/v1/tenants/{tenantId}/inventory`. Mit der gewählten Gesellschaft beginnt der Kontopfad `L = /companies/{companyId}/levels`. Das Lagerkürzel ist in P04-03 ein fachlicher Schlüssel pro Gesellschaft. Die Zuordnung zu Lagerorten und Plätzen folgt in P04-04.
+Basis `/api/v1/tenants/{tenantId}/inventory`. Mit der gewählten Gesellschaft beginnt der Kontopfad `L = /companies/{companyId}/levels`. Das Lagerkürzel ist ein fachlicher Schlüssel pro Gesellschaft. Für Lager mit Orten und Plätzen gilt zusätzlich [Lagerstruktur V1](LAGERSTRUKTUR-V1.md).
 
 | Methode und Pfad | Eingabe und Ergebnis |
 | --- | --- |
@@ -9,7 +9,7 @@ Basis `/api/v1/tenants/{tenantId}/inventory`. Mit der gewählten Gesellschaft be
 | POST `L` | `StartStock` mit Aufrufkennung, Lagerkürzel, Artikel, aktiver Variante, Einheit und Schwellen mit Revision 0. Liefert den neuen Saldo mit Sequenz 0 und Schwellenfassung 1. |
 | GET `L/{id}` | Saldo, letzte 25 Schwellenfassungen und bis zu 25 Bewegungen absteigend. Bei `earlier` mit `before=earlier` ältere Buchungen abfragen. |
 | POST `L/{id}/policies` | `SetLevels` mit aktueller Revision, drei Grenzen, aktivem Zustand und Begründung. Unveränderte Einstellungen sind unzulässig. |
-| POST `L/{id}/movements` | `PostStockEntry` mit Aufrufkennung, aktueller Sequenz, `kind` gleich `in` oder `out`, positiver Menge und Grund. Liefert den Saldo. |
+| POST `L/{id}/movements` | `PostStockEntry` mit Aufrufkennung, aktueller Sequenz, positiver Menge und Grund. Ohne Lagerstruktur gilt `kind` gleich `in` oder `out`. Bei zugeordneten Lagern sind Platz und gegebenenfalls Lieferant nötig. Nur eigene Mengen zählen zum Saldo. |
 | GET `L/{id}/proposal` | Verfügbar, Zulauf, vorgemerkt, Planbestand, Vorschlag, Zustand und unabhängige Warnung `belowMinimum`. |
 | POST `L/{id}/demands` | `TakeProposal` mit aktuellem Stand, Aufrufkennung, Vorschlagsmenge, Lieferant, Lieferantenartikelnummer, Nettopreis und Bedarfstermin. Liefert den [Bedarfsbeleg](BESTELLUNGEN-V1.md), bei einer Wiederholung gegebenenfalls mit inzwischen verknüpfter Bestellung. |
 
