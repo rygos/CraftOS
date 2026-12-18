@@ -1,5 +1,6 @@
 import type { CatalogControls, Page, ProductView } from './catalog';
 import { products } from './catalog';
+import type { MovementAction, Labels } from './material';
 import type { MovementKind } from './warehouses';
 import type { Tone } from './design';
 import type { ProtectedApi } from './SignInPanel';
@@ -17,7 +18,8 @@ export type Stock = Thresholds & {
   id: string; productId: string; variantId: string; number: string; name: string; variant: string; warehouse: string;
   unit: string; policy: number; sequence: number; onHand: string; reserved: string; available: string;
 };
-type Movement = {
+export type Movement = Labels & {
+  action: MovementAction | null;
   sequence: number; kind: MovementKind; quantity: string; reason: string; recordedAt: string;
   address: { placeId: string; location: string; code: string; supplierNumber: string | null; supplierName: string | null;
     safetyRevision: number | null; permitRevision: number | null } | null;

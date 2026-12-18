@@ -2,7 +2,8 @@ import { ArrowLeft, ArrowLeftRight, Boxes, ClipboardList, History, PackagePlus, 
 import { ActionButton, EmptyState, Panel, Tag } from './design';
 import { RecordTable } from './RecordTable';
 import { amount, articleName, decimalText, states, type Statement, type StockAccess, type Warehouse } from './stock';
-import { movementNames, isReceipt } from './warehouses';
+import { markings, movementTitle } from './material';
+import { isReceipt } from './warehouses';
 import { evidenceTime } from './suppliers';
 
 type Props = Warehouse & {
@@ -68,7 +69,8 @@ export function StockDetail({ busy, name, access, data, back, refresh, post, pol
         {history.movements.length ? <RecordTable entries={history.movements} rowKey={entry => entry.sequence}
           caption="Buchungen, neueste zuerst" columns={[
             { label: 'Buchung', size: 'wide', render: entry => <span className="stock-item">
-              {movementNames[entry.kind]} · {entry.sequence}
+              {movementTitle(entry)} · {entry.sequence}
+              {markings(entry) && <small>{markings(entry)}</small>}
               {entry.address && <small>{[entry.address.location + ' / ' + entry.address.code, entry.address.supplierName]
                 .filter(Boolean).join(' · ')}</small>}
               <small><time dateTime={entry.recordedAt}>{evidenceTime(entry.recordedAt)}</time></small></span> },

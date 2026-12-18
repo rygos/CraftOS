@@ -28,7 +28,7 @@ Die Feldnamen stehen in [Inventory](../../src/Modules/Inventory/Contracts/StockL
 
 ## Berechnung und Wiederholung
 
-`minimum <= reorder < target`. `available = onHand - reserved`, aktuell ist `reserved` null. Unter dem Minimum ist der verfügbare Bestand kritisch. Für `projected` werden exakt gleichartige Lagerpositionen derselben Gesellschaft, Variante und Einheit betrachtet. Aus offenen Bedarfen und ihrer höchstens einen Bestellzuordnung wird die letzte Stufe ermittelt. `sent` und `confirmed` zählen zu `incoming`, `declined` entfällt, die übrigen Positionen zählen zu `pending`. Projektpositionen ohne Lager zählen nicht.
+`minimum <= reorder < target`. `available = onHand - reserved`. `reserved` ist die Summe der noch gebundenen eigenen Mengen über alle Plätze des Kontos. Siehe [Bestandsbewegungen](BESTANDSBEWEGUNGEN-V1.md). Unter dem Minimum ist der verfügbare Bestand kritisch. Für `projected` werden exakt gleichartige Lagerpositionen derselben Gesellschaft, Variante und Einheit betrachtet. Aus offenen Bedarfen und ihrer höchstens einen Bestellzuordnung wird die letzte Stufe ermittelt. `sent` und `confirmed` zählen zu `incoming`, `declined` entfällt, die übrigen Positionen zählen zu `pending`. Projektpositionen ohne Lager zählen nicht.
 
 1. Deaktivierte Schwellen ergeben `paused`. Bestehen andere offene Einheiten, ergibt die aktive Position `unit`.
 2. Sonst gilt `projected = available + incoming + pending`. Bei `projected <= reorder` lautet der Zustand `needed` und die Menge `target - projected`.

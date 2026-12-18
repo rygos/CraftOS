@@ -6,7 +6,10 @@ import { RecordTable } from './RecordTable';
 import { NewStock } from './StockEditors';
 import { sources, stockPath, type Source, type StockAccess, type StockControls, type StockHistory } from './stock';
 import { WarehouseAccess, WarehouseForm, PermitForm } from './WarehouseSetup';
-import { ArticleCard, MovementForm, SafetyForm } from './WarehouseArticle';
+import { ArticleCard, SafetyForm } from './WarehouseArticle';
+import { MovementForm } from './MovementForm';
+import { MaterialPanel, type MaterialView } from './MaterialPanel';
+import type { Journal, Valuation } from './material';
 import { WarehouseStock } from './WarehouseStock';
 import { branchName, findWarehouses, mergeWarehouse, warehousePath, warehouseTypes,
   type Permit, type Place, type Safety, type StockCard, type StoredArticle, type WarehouseAction,
@@ -19,6 +22,7 @@ type Pane = { kind: 'overview' | 'register' | 'warehouse' | 'place' }
   | { kind: 'access'; people: WarehousePermission[] } | { kind: 'add'; catalog: Products }
   | { kind: 'permit'; place: Place; permits: Permit[] }
   | { kind: 'article'; card: StockCard } | { kind: 'post'; card: StockCard; options: Source[] }
+  | { kind: 'material'; card: StockCard; first: MaterialView }
   | { kind: 'safety'; card: StockCard; versions: Safety[] };
 const symbols = { main: Warehouse, outside: Building2, vehicle: Truck, site: HardHat };
 
@@ -89,9 +93,10 @@ export function WarehousePanel({ first, access, ...controls }: Props) {
     const reload = () => load(warehouse.id);
 
     async function readCard(item: StoredArticle) {
-      const history = await api<StockHistory>(itemPath(item));
-      if (history.balance.sequence !== item.stock.sequence) throw 409;
-      setPane({ kind: 'article', card: { item, history } });
+      const [history, journal] = await Promise.all([api<StockHistory>(itemPath(item)), api<Journal>(itemPath(item) + '/journal')]);
+      if (history.balance.sequence !== item.stock.sequence ||
+        journal.destinations.some(d => d.accountId === item.stock.id && d.sequence !== item.stock.sequence)) throw 409;
+      setPane({ kind: 'article', card: { item, history, journal } });
     }
 
     async function refreshCard(id: string) {
@@ -123,12 +128,21 @@ export function WarehousePanel({ first, access, ...controls }: Props) {
       const back = () => show({ kind: 'article', card });
       const done = () => refreshCard(id);
       const canWrite = warehouse.writable && card.history.writable;
-      if (pane.kind === 'post') return <MovementForm {...form} initialPlace={placeId} path={base + '/movements'} item={item}
+      if (pane.kind === 'material') return <MaterialPanel {...form} api={api} run={run} card={card} post={access.post}
+        first={pane.first} company={company} back={back} done={done} />;
+      if (pane.kind === 'post') return <MovementForm {...form} initialPlace={placeId} path={base + '/movements'}
+        api={api} run={run} card={card} company={company}
         places={places} options={pane.options} consign={rights.consign} done={done} cancel={back} />;
       if (pane.kind === 'safety') return <SafetyForm {...form} path={base + '/safety'} item={item} versions={pane.versions}
         edit={canWrite && rights.mark} decide={canWrite && rights.approve} done={done} cancel={back} />;
       return <ArticleCard card={card} busy={busy} places={places} back={cancel}
         refresh={() => void run(done, 'Lagerartikel geladen.')}
+        trace={() => show({ kind: 'material', card, first: { section: 'journal' } })}
+        tracking={card.journal.canChangeTracking ? () => show({ kind: 'material', card, first: { section: 'tracking' } }) : undefined}
+        valuation={card.journal.rights.value ? () => void run(async () => {
+          const value = await api<Valuation>(base + '/valuation');
+          setPane({ kind: 'material', card, first: { section: 'value', value } });
+        }, 'Lagerwert geladen.') : undefined}
         post={canWrite && access.post ? () => void run(async () => {
           const options = rights.consign ? await sources(api, item.stock.article) : [];
           setPane({ kind: 'post', card, options });
@@ -139,7 +153,7 @@ export function WarehousePanel({ first, access, ...controls }: Props) {
         earlier={before => void run(async () => {
           const more = await api<StockHistory>(base + '?before=' + before);
           if (more.balance.sequence !== item.stock.sequence) throw 409;
-          setPane({ kind: 'article', card: { item, history: { ...more, movements: [...card.history.movements, ...more.movements] } } });
+          setPane({ kind: 'article', card: { ...card, history: { ...more, movements: [...card.history.movements, ...more.movements] } } });
         }, 'Weitere Bewegungen geladen.')} />;
     }
 

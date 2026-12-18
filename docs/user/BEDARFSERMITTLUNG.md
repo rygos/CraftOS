@@ -25,7 +25,7 @@ Ist die Verbindung unterbrochen, kontrollieren Sie nach dem erneuten Öffnen zue
 
 | Anzeige | Was zählt |
 | --- | --- |
-| Verfügbar | Gebuchter Bestand abzüglich Reservierungen. In diesem Ausbaustand ist die Reservierung null. Der Balken zeigt den verfügbaren Anteil am Ziel, höchstens 100 %. |
+| Verfügbar | Gebuchter Eigenbestand abzüglich der noch für Aufträge reservierten Menge. Lieferantenware zählt erst nach der Übernahme. Der Balken zeigt den verfügbaren Anteil am Ziel, höchstens 100 %. |
 | Im Zulauf | Bereits versandte oder bestätigte Bestellpositionen. Die Ware ist noch nicht im Lager gebucht. |
 | Vorgemerkt | Offene Bedarfe, Bestellentwürfe, freigegebene Bestellungen und Sendungen, deren Eingang noch geklärt wird. |
 | Planbestand | Verfügbar plus Zulauf plus vorgemerkt. |

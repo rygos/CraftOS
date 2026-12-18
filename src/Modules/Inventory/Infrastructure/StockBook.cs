@@ -21,6 +21,8 @@ public sealed partial class StockBook(InventoryDbContext db, ITenantGate gate, S
             "open" or "change" or "prepare" => actor.Can("inventory.levels.edit"),
             "post" => actor.Can("inventory.stock.post"),
             "manage" => Manager(actor),
+            "price" => Permissions(actor).EditPrice,
+            "reserve" => Permissions(actor).Reserve,
             "permit" => actor.Can("inventory.places.release"),
             "mark" => actor.Can("inventory.hazards.edit"),
             "approve" => actor.Can("inventory.safety.approve"),
@@ -30,15 +32,20 @@ public sealed partial class StockBook(InventoryDbContext db, ITenantGate gate, S
     private Task<T> Scope<T>(Guid tenant, Guid? company, string operation, Func<ModuleActor, Task<T>> action,
         CancellationToken ct)
     {
-        var write = operation is "open" or "change" or "post" or "manage" or "permit" or "mark" or "approve";
-        return db.RunScoped(gate, tenant, "inventory." + operation, actor => Allowed(actor, company, operation),
+        var write = operation is "open" or "change" or "post" or "manage" or "permit" or "mark" or "approve" or "price" or "reserve";
+        var scope = operation is "price" or "reserve" ? "manage" : operation;
+        return db.RunScoped(gate, tenant, "inventory." + scope, actor => Allowed(actor, company, operation),
             async actor =>
             {
                 if (company is Guid selected)
                 {
+                    var rights = Permissions(actor);
                     await db.Database.ExecuteSqlAsync($"""
                         SELECT set_config('craftos.company_id', {selected.ToString()}, true),
-                               set_config('craftos.inventory_manager', {(Manager(actor) ? "yes" : "no")}, true)
+                               set_config('craftos.inventory_manager', {(Manager(actor) ? "yes" : "no")}, true),
+                               set_config('craftos.inventory_orders', {(rights.Orders ? "yes" : "no")}, true),
+                               set_config('craftos.inventory_value', {(rights.Value ? "yes" : "no")}, true),
+                               set_config('craftos.inventory_mode', {operation}, true)
                         """, ct);
                     if (write) await db.LockSupply(tenant, selected, ct);
                 }
@@ -72,14 +79,18 @@ public sealed partial class StockBook(InventoryDbContext db, ITenantGate gate, S
             .GroupBy(m => m.AccountId)
             .Select(g => new { Id = g.Key, Sequence = g.Max(m => m.Sequence), Total = g.Sum(m => m.Kind == "consign" || m.Kind == "return" ? 0m : m.Delta) })
             .ToDictionaryAsync(g => g.Id, ct);
+        var holds = await Rows<MaterialHold>(tenant, company).Where(m => ids.Contains(m.AccountId))
+            .GroupBy(m => m.AccountId).Select(g => new { Id = g.Key, Quantity = g.Sum(m => m.Delta) })
+            .ToDictionaryAsync(g => g.Id, g => g.Quantity, ct);
         return accounts.Select(a =>
         {
             if (!latest.TryGetValue(a.Id, out var policy)) throw Unavailable();
             var journal = booked.GetValueOrDefault(a.Id);
-            var total = Format(journal?.Total ?? 0m);
+            var total = journal?.Total ?? 0m;
+            var reserved = holds.GetValueOrDefault(a.Id);
             var item = new StockArticle(a.ProductId, a.VariantId, a.Number, a.Name, a.Variant);
             return new StockBalance(a.Id, a.Warehouse, item, a.Unit, Limits(policy), journal?.Sequence ?? 0,
-                total, "0", total);
+                Format(total), Format(reserved), Format(total - reserved));
         }).ToArray();
     }
 

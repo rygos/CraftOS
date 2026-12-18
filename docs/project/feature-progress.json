@@ -1439,7 +1439,7 @@
       ]
     },
     "REQ-M09-L569": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Inventory/Contracts/Warehouses.cs",
         "src/Modules/Inventory/Application/WarehouseRules.cs",
@@ -1457,7 +1457,7 @@
       ]
     },
     "REQ-M09-L570": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Inventory/Infrastructure/WarehouseModel.cs",
         "src/Modules/Inventory/Infrastructure/WarehouseStructure.cs",
@@ -1470,6 +1470,23 @@
           "path": "docs/testing/P04-04-ACCEPTANCE.md",
           "result": "Lagerorte und Plätze",
           "limits": "Bisherige Buchungen ohne Platz werden beim Zuordnen am Erstplatz gelesen. Umlagerungen folgen mit P04-05."
+        }
+      ]
+    },
+    "REQ-M09-L571": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Inventory/Infrastructure/MaterialPosting.cs",
+        "src/Modules/Inventory/Infrastructure/WarehouseStock.cs",
+        "src/Api/InventoryEndpoints.cs",
+        "apps/web/src/MovementForm.tsx",
+        "tests/e2e/movements.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-05-ACCEPTANCE.md",
+          "result": "Ein-, Ausgang und Umlagerung",
+          "limits": "Buchungen betreffen Lagerkonten. Der Abgleich von Bestellungen und Lieferungen folgt in P04-07."
         }
       ]
     },
@@ -1513,8 +1530,75 @@
         }
       ]
     },
-    "REQ-M09-L581": {
+    "REQ-M09-L577": {
       "status": "TESTING",
+      "implementations": [
+        "src/Modules/Inventory/Infrastructure/MaterialJournal.cs",
+        "src/Modules/Inventory/Infrastructure/MaterialPosting.cs",
+        "src/Modules/Inventory/Contracts/MaterialJournal.cs",
+        "apps/web/src/MaterialPanel.tsx",
+        "apps/web/src/MovementDetails.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-05-ACCEPTANCE.md",
+          "result": "Journal und Korrekturen",
+          "limits": "Berichtigungen sind auf den jeweils letzten einfachen Zugang oder Abgang mit vollständigem Mengenbezug begrenzt."
+        }
+      ]
+    },
+    "REQ-M09-L578": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Inventory/Infrastructure/StockValuation.cs",
+        "src/Modules/Inventory/Application/MovementRules.cs",
+        "apps/web/src/MovementPrices.tsx",
+        "tests/unit/CraftOS.Host.Tests/MovementTests.cs",
+        "tests/integration/movement_smoke.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-05-ACCEPTANCE.md",
+          "result": "Wert am Stichtag",
+          "limits": "Interne Nettobewertung in EUR je Lagerkonto. Keine Abschlussbuchung oder fachliche Bewertung von Bilanzansätzen."
+        }
+      ]
+    },
+    "REQ-M09-L579": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Inventory/Infrastructure/MaterialTracking.cs",
+        "src/Modules/Inventory/Infrastructure/MovementModel.cs",
+        "apps/web/src/MovementFields.tsx",
+        "apps/web/src/MaterialPanel.tsx",
+        "tests/e2e/movements.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-05-ACCEPTANCE.md",
+          "result": "Serie und Charge",
+          "limits": "Der Scanner verarbeitet vorhandene Artikelcodes per Texteingabe. Physische Scanner und mobile Kameras sind gesondert zu prüfen."
+        }
+      ]
+    },
+    "REQ-M09-L580": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Inventory/Infrastructure/MaterialPosting.cs",
+        "src/Modules/Inventory/Infrastructure/StockValuation.cs",
+        "apps/web/src/MovementDetails.tsx",
+        "tests/integration/movement_smoke.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-05-ACCEPTANCE.md",
+          "result": "Restmaterial zum Auftrag",
+          "limits": "Verwendbares eigenes Material aus belegten Auftragsausgaben. Die Behandlung von Lieferantenretouren bleibt getrennt."
+        }
+      ]
+    },
+    "REQ-M09-L581": {
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Inventory/Application/WarehouseRules.cs",
         "src/Modules/Inventory/Infrastructure/WarehouseSafety.cs",
@@ -1532,7 +1616,7 @@
       ]
     },
     "REQ-M09-L582": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Inventory/Infrastructure/StockBook.cs",
         "src/Modules/Inventory/Infrastructure/StockChanges.cs",
@@ -1547,6 +1631,23 @@
           "path": "docs/testing/P04-04-ACCEPTANCE.md",
           "result": "Konsignation und Eigentumswechsel",
           "limits": "Keine Rechnung, Zahlung oder automatische Bewertung. Eine Rückgabe ist in diesem Paket eine Bestandsbewegung."
+        }
+      ]
+    },
+    "REQ-M09-L585": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Inventory/Infrastructure/MaterialPosting.cs",
+        "src/Modules/Inventory/Infrastructure/MaterialReservations.cs",
+        "src/Modules/Inventory/Infrastructure/StockBook.cs",
+        "src/Api/MaterialEndpoints.cs",
+        "tests/integration/movement_smoke.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-05-ACCEPTANCE.md",
+          "result": "Wiederholung und Konkurrenz",
+          "limits": "Reservieren und Freigeben sind hier auf API-Ebene geprüft. Kommissionierung und Bedienung der Reservierungen folgen in P04-06."
         }
       ]
     },
@@ -1860,7 +1961,7 @@
       ]
     },
     "REQ-M32-L1277": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Host/Web/WarehouseSources.cs",
         "src/Modules/Identity/Contracts/Permissions.cs",

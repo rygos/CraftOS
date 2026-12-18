@@ -41,20 +41,25 @@ public sealed partial class StockBook
             return new PlaceQuantity(group.Key, Format(group.Sum(p => p.Own)), suppliers);
         }).Where(p => p.Own != "0" || p.Consignments.Length != 0).ToArray();
 
-    private async Task<StoragePlace[]> Places(Guid tenant, Guid company, Guid warehouse, CancellationToken ct)
+    private async Task<StoragePlace[]> Places(Guid tenant, Guid company, Guid warehouse, CancellationToken ct) =>
+        (await SitePlaces(tenant, company, [warehouse], ct)).GetValueOrDefault(warehouse) ?? [];
+
+    private async Task<Dictionary<Guid, StoragePlace[]>> SitePlaces(Guid tenant, Guid company, Guid[] warehouses,
+        CancellationToken ct)
     {
         var permits = Rows<BinPermit>(tenant, company);
         var latest = permits.Where(p => !permits.Any(newer => newer.PlaceId == p.PlaceId && newer.Revision > p.Revision));
-        var locations = Rows<StorageLocation>(tenant, company).Where(l => l.WarehouseId == warehouse);
-        var bins = Rows<StorageBin>(tenant, company).Where(b => b.WarehouseId == warehouse);
+        var locations = Rows<StorageLocation>(tenant, company).Where(l => warehouses.Contains(l.WarehouseId));
+        var bins = Rows<StorageBin>(tenant, company).Where(b => warehouses.Contains(b.WarehouseId));
         var places = await (from bin in bins
                             join location in locations on bin.LocationId equals location.Id
                             join permit in latest on bin.Id equals permit.PlaceId into history
                             from decision in history.DefaultIfEmpty()
                             orderby location.Code, bin.Code
                             select new { Bin = bin, Location = location, Permit = decision }).ToArrayAsync(ct);
-        return places.Select(p => new StoragePlace(p.Bin.Id, p.Location.Code, p.Location.Name, p.Bin.Code,
-            p.Bin.Name, p.Bin.Initial, p.Permit is null ? null : PermitInfo(p.Permit))).ToArray();
+        return places.GroupBy(p => p.Bin.WarehouseId).ToDictionary(g => g.Key, g => g.Select(p =>
+            new StoragePlace(p.Bin.Id, p.Location.Code, p.Location.Name, p.Bin.Code,
+                p.Bin.Name, p.Bin.Initial, p.Permit is null ? null : PermitInfo(p.Permit))).ToArray());
     }
 
     public async Task<WarehouseView> View(Guid tenant, Guid company, Guid warehouse, Guid? after, CancellationToken ct)
@@ -92,11 +97,12 @@ public sealed partial class StockBook
             suppliers ? entry.SupplierNumber : null, suppliers ? entry.SupplierName : null,
             entry.SafetyRevision, entry.PermitRevision);
         return new Movement(entry.Sequence, entry.Kind ?? (entry.Delta > 0 ? "in" : "out"), Format(Math.Abs(entry.Delta)),
-            entry.Reason, entry.ActorId, entry.OccurredAt, address);
+            entry.Reason, entry.ActorId, entry.OccurredAt, address, entry.Action, entry.Serial, entry.Batch);
     }
 
     private async Task<StockEntry> PlaceEntry(ModuleActor actor, Guid company, StockBalance balance,
-        Warehouse warehouse, PostStockEntry input, decimal delta, string reason, CancellationToken ct)
+        Warehouse warehouse, PostStockEntry input, decimal delta, string reason, CancellationToken ct,
+        decimal movedWithin = 0m)
     {
         var tenant = actor.TenantId;
         if (input.PlaceId is not Guid placeId) throw Invalid();
@@ -108,7 +114,9 @@ public sealed partial class StockBook
         var kind = input.Kind!;
         CheckPosition(kind, delta, positions.Sum(s => s.Own),
             positions.Where(s => s.SupplierId == input.SupplierId).Sum(s => s.Consigned),
-            Read(balance.Available), Read(balance.OnHand));
+            Read(balance.Available), Read(balance.OnHand) - movedWithin);
+        if (input.Serial != null || input.Batch != null || kind == "out")
+            await CheckTagBalance(balance, place, input, delta, tenant, company, ct);
         var hazard = await LatestSafety(tenant, company, balance.Article.VariantId, ct);
         if (hazard != null && delta > 0 && (!hazard.Approved || place.Permit?.Allowed != true)) throw Conflict();
         Consignor? supplier = null;

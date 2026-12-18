@@ -48,6 +48,7 @@ public interface IWarehouseSources
 {
     Task<WarehouseBranch[]> Branches(Guid tenant, Guid company, CancellationToken ct);
     Task<WarehouseMember[]> Members(Guid tenant, Guid company, CancellationToken ct);
+    Task<StockAssignment> Order(Guid tenant, Guid company, MovementOrder order, CancellationToken ct);
     Task<Consignor> Supplier(Guid tenant, Guid supplier, CancellationToken ct);
 }
 

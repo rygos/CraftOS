@@ -18,7 +18,7 @@ const shelf: Place = { id: '1', code: 'L1', name: 'Fach', location: 'H', locatio
 const safe = { ...shelf, id: '2', initial: false, permit: { ...decision, allowed: true } };
 const places = [shelf, safe];
 const stock = { id: 'R', warehouse: 'HH-01', article: { productId: 'P', variantId: 'V', number: 'R', name: 'Ring', variant: 'S' },
-  unit: 'STK', sequence: 3, onHand: '2', available: '2' };
+  unit: 'STK', sequence: 3, onHand: '2', reserved: '0', available: '2' };
 const item: StoredArticle = { stock, hazard: null, quantities: [
   { placeId: shelf.id, own: '2', consignments: [] },
   { placeId: safe.id, own: '0', consignments: [{ supplierId: '42', number: 'GH', name: 'Werk', quantity: '3' }] }

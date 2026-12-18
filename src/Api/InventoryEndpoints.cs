@@ -17,6 +17,7 @@ public static class InventoryEndpoints
 
         stock.MapStorage();
         var levels = stock.MapGroup("/companies/{companyId:guid}/levels");
+        levels.MapJournal();
         levels.MapGet("", (Guid tenantId, Guid companyId, string? warehouse, Guid? after,
             IReplenishment plans, CancellationToken ct) => plans.List(tenantId, companyId, warehouse, after, ct));
         levels.MapPost("", (Guid tenantId, Guid companyId, StartStock input,
