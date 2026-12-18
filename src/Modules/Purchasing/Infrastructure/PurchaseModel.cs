@@ -13,6 +13,7 @@ internal sealed record PurchaseDemand(Guid TenantId, Guid CompanyId, Guid Id, Gu
     internal Guid? VariantId { get; private set; }
     internal string? Unit { get; private set; }
     internal decimal Quantity { get; private set; }
+    internal DateOnly NeededBy { get; private set; }
 }
 
 internal sealed record PurchaseOrder(Guid TenantId, Guid CompanyId, Guid Id, Guid RequestId, Guid SupplierId,
@@ -50,6 +51,10 @@ public sealed partial class PurchasingDbContext
                 .HasComputedColumnSql("(content::jsonb #>> '{Article,Variant,Id}')::uuid", stored: true);
             row.Property(r => r.Unit).HasColumnName("unit")
                 .HasComputedColumnSql("content::jsonb ->> 'Unit'", stored: true);
+            row.Property(r => r.NeededBy).HasColumnName("needed_by").HasComputedColumnSql(
+                "make_date(substr(content::jsonb ->> 'NeededBy', 1, 4)::integer, " +
+                "substr(content::jsonb ->> 'NeededBy', 6, 2)::integer, substr(content::jsonb ->> 'NeededBy', 9, 2)::integer)",
+                stored: true);
             row.Property(r => r.Quantity).HasColumnName("quantity").HasPrecision(15, 6)
                 .HasComputedColumnSql("(content::jsonb ->> 'Quantity')::numeric", stored: true);
             row.HasIndex(r => new { r.TenantId, r.CompanyId, r.VariantId, r.Warehouse })

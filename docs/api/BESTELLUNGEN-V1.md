@@ -55,3 +55,5 @@ Nur aus `approved` kann der Testadapter einen einzigen Beleg für die Bestellung
 Ohne Bestätigung des Eingangs steht die Bestellung auf `uncertain`. Der Abgleich prüft Empfänger, Referenz, Fassung und Prüfsumme des vorhandenen Belegs und setzt `sent`. Er erzeugt keine Übertragung. Erst in `sent` ist eine einmalige Antwort zulässig. Die Bestellakte ist nach Verbindungsabbruch die maßgebliche Auskunft.
 
 Die Gruppe akzeptiert höchstens 32 KiB. Unbekannte Eingabefelder und ungültige Werte ergeben HTTP 400, fehlende Rechte 403, unbekannte oder nicht sichtbare Einträge 404 und konkurrierende oder unzulässige Zustandswechsel 409. Bei Erfolg liefert der Server HTTP 200 mit der Darstellung.
+
+Für `sent` und `confirmed` bietet der [Wareneingang](WARENEINGANG-V1.md) je Position Liefertermine, Eingänge und Prüfung. Die Zugriffsflags `receipts` und `projectReceipts` steuern die Anzeige. Eine nachträgliche Ablehnung der Bestellung wird nach dem ersten Eingang mit 409 abgewiesen.

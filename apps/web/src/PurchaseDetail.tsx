@@ -6,7 +6,9 @@ import { evidenceTime } from './suppliers';
 import { Lines, PurchaseStatusTag } from './PurchaseLines';
 import { canApprove, euros, purchasesPath, types, type Office, type Order, type Revision } from './purchases';
 
-type Props = Office & { order: Order; back: () => void; refresh: () => void; replace: (order: Order) => void };
+type Props = Office & {
+  order: Order; back: () => void; refresh: () => void; replace: (order: Order) => void; delivery: (id: string) => void;
+};
 type Action = 'revisions' | 'approvals' | 'transmissions' | 'verification' | 'replies';
 
 const actions: Record<Action, [string, string, string]> = {
@@ -174,6 +176,12 @@ export function PurchaseDetail(props: Props) {
     <Panel titleId="purchase-lines" title="Positionen" icon={PackageCheck}
       caption={'Fassung ' + current.revision + ' · ' + date(current.orderDate)}>
       <Lines version={current} />
+      {!action && order.rights.receipts && (latest.status === 'sent' || latest.status === 'confirmed') &&
+        <div className="org-actions">{current.lines.map(({ demand, position }) =>
+          (!demand.project || order.rights.projectReceipts) && <ActionButton key={demand.id} disabled={busy}
+            onClick={() => props.delivery(demand.id)}>
+            <PackageCheck size={16} aria-hidden="true" />Wareneingang · Pos. {position} · {demand.article.name}
+          </ActionButton>)}</div>}
       {order.versions.slice(1).map(version => <details className="purchase-receipt" key={version.revision}>
         <summary>Fassung {version.revision} · {version.supplier.name} · {date(version.orderDate)} · {euros(version.net)}</summary>
         <Lines version={version} />

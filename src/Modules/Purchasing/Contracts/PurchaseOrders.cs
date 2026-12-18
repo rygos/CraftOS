@@ -34,7 +34,7 @@ public sealed record PurchaseReply(long Sequence, long Revision, Guid SupplierId
     string? Decision, string? Message);
 
 public sealed record PurchaseRights(bool Edit, bool Plans, bool Projects, bool ManageLimit, bool Approve,
-    bool Unlimited, bool Send, bool TestSupplier, bool TestEnabled);
+    bool Unlimited, bool Send, bool TestSupplier, bool TestEnabled, bool Receipts = false, bool ProjectReceipts = false);
 public sealed record PurchaseAccess(DateOnly Today, BuyerCompany[] Companies, PurchaseRights Rights);
 public sealed record PurchaseLimit(long Revision, string Amount, string Reason, Guid Actor, DateTime RecordedAt);
 public sealed record DemandProject(Guid CustomerId, Guid ProjectId, string Number, string Name);

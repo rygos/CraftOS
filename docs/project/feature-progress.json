@@ -1388,6 +1388,58 @@
         }
       ]
     },
+    "REQ-M07-L527": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Purchasing/Infrastructure/GoodsQueries.cs",
+        "src/Modules/Purchasing/Infrastructure/GoodsChanges.cs",
+        "apps/web/src/Deliveries.tsx",
+        "tests/integration/goods_smoke.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-07-ACCEPTANCE.md",
+          "result": "Liefertermine und überfällige Positionen",
+          "limits": "Der Geschäftstag richtet sich nach Berlin. Die Liste überwacht versandte und bestätigte Positionen ohne automatische Mahnung."
+        }
+      ]
+    },
+    "REQ-M07-L528": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Purchasing/Application/GoodsRules.cs",
+        "src/Modules/Purchasing/Infrastructure/GoodsChanges.cs",
+        "src/Modules/Purchasing/Infrastructure/Replenishment.cs",
+        "apps/web/src/DeliveryEditor.tsx",
+        "tests/unit/CraftOS.Host.Tests/GoodsTests.cs",
+        "tests/e2e/goods.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-07-ACCEPTANCE.md",
+          "result": "Wareneingang und Qualitätskontrolle",
+          "limits": "Erfassung, Prüfung und Übernahme sind getrennte Schritte. Die Prüfung dokumentiert eine menschliche Entscheidung. Die Anwendung bewertet die tatsächliche Beschaffenheit der Ware nicht."
+        }
+      ]
+    },
+    "REQ-M07-L529": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Purchasing/Infrastructure/GoodsModel.cs",
+        "src/Modules/Purchasing/Infrastructure/GoodsQueries.cs",
+        "src/Modules/Purchasing/Contracts/GoodsReceipts.cs",
+        "apps/web/src/DeliveryDetail.tsx",
+        "apps/web/src/goods.ts",
+        "tests/integration/goods_smoke.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-07-ACCEPTANCE.md",
+          "result": "Teillieferungen und Rückstände",
+          "limits": "Eine Lieferscheinzeile wird am angegebenen Platz als Ganzes beurteilt. Bei Serienführung ist je Gerät eine eigene Zeile nötig."
+        }
+      ]
+    },
     "REQ-M07-L532": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
@@ -1419,6 +1471,24 @@
           "path": "docs/testing/P04-01-ACCEPTANCE.md",
           "result": "Rahmenvertrag und Rabatt",
           "limits": "Ein nicht überlappender Rahmenvertrag je Gesellschaft und Lieferant am Stichtag. Sonderkonditionen als Text, keine automatische Auswertung."
+        }
+      ]
+    },
+    "REQ-M07-L535": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Api/PurchasingEndpoints.cs",
+        "src/Modules/Purchasing/Application/Receiving.cs",
+        "src/Modules/Inventory/Infrastructure/InboundStock.cs",
+        "src/Modules/Inventory/Contracts/InboundStock.cs",
+        "tests/integration/goods_fixture.py",
+        "tests/integration/goods_smoke.py"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-07-ACCEPTANCE.md",
+          "result": "Direktlieferungen an die Baustelle",
+          "limits": "Für die Zuordnung muss die Projektnummer am Baustellenlager hinterlegt sein. Tourenplanung und physische Lieferbestätigung sind nicht enthalten."
         }
       ]
     },
@@ -1531,7 +1601,7 @@
       ]
     },
     "REQ-M09-L575": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Inventory/Infrastructure/MaterialReservations.cs",
         "src/Modules/Inventory/Infrastructure/ReservationQueries.cs",
@@ -1549,7 +1619,7 @@
       ]
     },
     "REQ-M09-L576": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Inventory/Application/ReservationRules.cs",
         "src/Modules/Inventory/Infrastructure/MaterialReservations.cs",

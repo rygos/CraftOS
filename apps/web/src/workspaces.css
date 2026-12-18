@@ -1,5 +1,15 @@
+.tenancy:has(> .area-heading[data-inline-feedback]) { grid-template-rows: max-content; }
 .area-heading[data-inline-feedback] { min-block-size: 2.75rem; }
 .area-heading[data-inline-feedback] .feedback:not(:empty) { padding: var(--craft-space-2); }
+@container workspace (max-width: 60rem) {
+  .area-heading:has(+ .stock-workspace .stock-form, + .purchasing .purchase-form) { display: contents; }
+  .area-heading:has(+ .stock-workspace .stock-form, + .purchasing .purchase-form) > div:has(h1) {
+    display: flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+  }
+  .area-heading:has(+ .stock-workspace .stock-form, + .purchasing .purchase-form) .feedback { order: 1; }
+}
 .record-table .record-link[aria-disabled=true] { color: var(--craft-muted); text-decoration: none; }
 /* Shared headings, actions and data lists for every workspace. */
 .panel-heading, .panel-identity, .panel-actions, .record-tools {

@@ -45,3 +45,5 @@ CraftOS entnimmt je Lagerplatz und Kennzeichen zuerst die ältesten dort eingega
 | 2 m kommen vom Auftrag zurück in die Werkstatt | 15 m · 49,20 EUR | 8 m · 21,80 EUR |
 
 Die 12 m im Wagen stammen aus zwei Zugängen. Die ersten 10 m kosten jeweils 2,50 EUR, die übrigen 2 m jeweils 3,40 EUR. Die ausgegebenen 4 m gehören zum ersten Zugang. Deshalb erhöht die Rücknahme von 2 m den Wert der Werkstatt um 5,00 EUR.
+
+Für Ware aus einer Bestellung verwenden Sie den [Wareneingang](WARENEINGANG.md). **Zugang buchen** erstellt die Bewegung direkt. Eine zweite, freie Zugangsbuchung würde die Menge verdoppeln.

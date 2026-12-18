@@ -41,3 +41,7 @@ Mit **Neue Fassung** können Sie vor dem Versand das Datum und den Vermerk ände
 3. Bei **Gesendet** kann das berechtigte Testkonto unter **Lieferantenantwort testen** eine Bestätigung oder Ablehnung mit Mitteilung speichern. Öffnen Sie **Elektronischer Sendebeleg**, um den Inhalt der Übertragung zu prüfen. Die Antwort bleibt mit der versandten Fassung verknüpft.
 
 Nach einem Verbindungsabbruch zuerst die Arbeitsliste oder die Bestellung erneut öffnen. Eine gespeicherte Änderung mit fehlgeschlagenem Folgeabruf lässt sich erneut lesen. Kontrollieren Sie die vorhandene Bestellung, bevor Sie einen neuen Bedarf erfassen.
+
+## Ware zuordnen
+
+Über **Wareneingang** direkt an der versandten oder bestätigten Position gelangen Sie zur [Lieferung und Qualitätsprüfung](WARENEINGANG.md). Die gleichnamige Schaltfläche auf der Arbeitsliste zeigt alle Zielorte der Gesellschaft. Heben Sie zuvor eine laufende Bedarfsauswahl auf. Nach dem ersten Eingang ist die nachträgliche Ablehnung der gesamten Bestellung durch den Testlieferanten gesperrt.

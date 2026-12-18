@@ -138,6 +138,8 @@ public sealed partial class PurchaseOffice
             var file = await Load(actor, company, id, ct);
             mailbox.Match(file, input.Sequence, input.Revision, input.SupplierId, input.Reference, "sent");
             if (input.Decision is not ("confirmed" or "declined")) throw Invalid();
+            if (input.Decision == "declined" && await Rows<GoodsReceipt>(tenant, company).AnyAsync(r => r.OrderId == id, ct))
+                throw Conflict();
             var entry = new PurchaseEvent(input.Sequence + 1, input.Revision, input.Decision, actor.UserId, Now,
                 Text(input.Message, 500), null, input.Reference);
             return await Append(actor, company, id, entry, null, ct);
