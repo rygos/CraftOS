@@ -4,6 +4,8 @@
 
 Alle Pfade beginnen mit `/api/v1/tenants/{tenantId}`. Persönlicher Zugang und aktuelle Mitgliedschaft erforderlich. Die Gründungsmitgliedschaft ist für Dateiübernahme, Dateiausgabe, Dublettenvorschläge und Bestätigung erforderlich. Allgemeine Bearbeitungsrechte allein genügen nicht. Fehlende Berechtigung ergibt 403, fremde oder fehlende Referenzen 404, ungültige Eingaben 400 und ein zwischenzeitlicher Konflikt 409. Für die lokale Erprobung stehen synthetische Entwicklungskonten zur Verfügung.
 
+Für die Übernahme von Lieferantenartikeln und Konditionen gilt der gesonderte [DATANORM-Vertrag](DATANORM-V1.md).
+
 ## Dateien
 
 | POST unter `/transfers` | Vertrag |

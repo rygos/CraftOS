@@ -2,6 +2,8 @@
 
 [Mandantenverwaltung](MANDANTEN.md) · [Kunden](KUNDEN.md) · [Artikel](ARTIKEL.md) · [Felder und API](../api/TRANSFERS-V1.md)
 
+Für Artikeldateien mit Einkaufspreisen verwenden Sie das [DATANORM-Profil](DATANORM.md).
+
 ## Erst prüfen, dann bestätigen
 
 Die gründende Person öffnet den gewünschten Mandanten und **Datenaustausch**. Prüfen Sie den Mandantennamen oben. Verwenden Sie für die Erprobung ausschließlich erfundene Daten. Sichern Sie vor einer Migration den bisherigen Bestand und bewahren Sie die Quelldatei getrennt auf.

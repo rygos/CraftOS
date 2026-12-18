@@ -2,6 +2,8 @@
 
 [Artikel und Varianten](ARTIKEL.md) · [API](../api/PRICING-V1.md) · [Prüfung](../testing/P02-06-ACCEPTANCE.md)
 
+Für Artikeldateien mit Einkaufspreisen verwenden Sie das [DATANORM-Profil](DATANORM.md).
+
 ## Eine Preisbasis festlegen
 
 1. Im **Artikelstamm** den Artikel und die Variante öffnen. **Preise und Einheiten** wählen.

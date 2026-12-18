@@ -10,12 +10,12 @@ import { entryName, extended, identify, products, values, variantName,
   type CatalogControls, type Directory, type Entry, type Page, type Products, type ProductView,
   type ScanResult, type Variant } from './catalog';
 
-export function CatalogPanel(props: CatalogControls & { first: Products }) {
+export function CatalogPanel(props: CatalogControls & { first: Products; selected?: ProductView }) {
   const { api, busy, run, clear } = props;
   const [page, setPage] = useState(props.first);
   const [filter, setFilter] = useState('');
   const [kind, setKind] = useState('term');
-  const [view, setView] = useState<ProductView>();
+  const [view, setView] = useState(props.selected);
   const [editor, setEditor] = useState<Directory | 'edit'>();
   const [scan, setScan] = useState<ScanResult>();
   const [assemblies, setAssemblies] = useState<AssemblyPage>();

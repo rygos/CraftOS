@@ -106,20 +106,26 @@ public sealed partial class CatalogService : ICatalogPricing
         if (terms is null || expected < 0) throw Invalid();
         var tenantId = actor.TenantId;
         var basis = await Basis(tenantId, variantId, ct) ?? throw Conflict();
-        if (Currency(terms.Currency) != basis.Currency) throw Invalid();
         var code = Code(terms.Pack);
         var pack = await Packs(tenantId, variantId).SingleOrDefaultAsync(p => p.Code == code, ct) ?? throw Invalid();
-        BaseQuantity(pack.Factor, terms.Quantity);
         var series = Editions(tenantId, variantId, kind).Where(e => e.Supplier == supplier);
         var previous = await series.OrderByDescending(e => e.Revision).FirstOrDefaultAsync(ct);
+        var row = CreatePrice(actor, kind, supplier, basis, pack, terms, reason, previous, expected, importId);
+        db.Add(row);
+        return (row, basis, pack);
+    }
+
+    private static PriceEdition CreatePrice(ModuleActor actor, string kind, string supplier, PriceBasis basis,
+        PackUnit pack, PriceTerms terms, string? reason, PriceEdition? previous, long? expected, Guid? importId)
+    {
+        if (Currency(terms.Currency) != basis.Currency) throw Invalid();
+        BaseQuantity(pack.Factor, terms.Quantity);
         if (expected is long version && version != (previous?.Revision ?? 0)) throw Conflict();
         var date = Date(terms.ValidFrom);
         if (previous != null && date < previous.ValidFrom) throw Conflict();
-        var row = new PriceEdition(tenantId, Guid.CreateVersion7(), variantId, kind, supplier,
-            (previous?.Revision ?? 0) + 1, date, code, terms.Quantity, Amount(terms.Amount), Discount(terms.Discount),
+        return new PriceEdition(actor.TenantId, Guid.CreateVersion7(), basis.VariantId, kind, supplier,
+            (previous?.Revision ?? 0) + 1, date, pack.Code, terms.Quantity, Amount(terms.Amount), Discount(terms.Discount),
             PricingRules.Rule, CatalogRules.Text(reason, 160), importId, actor.UserId, DateTime.UtcNow);
-        db.Add(row);
-        return (row, basis, pack);
     }
 
     public Task<PriceView> Publish(Guid tenantId, Guid variantId, PublishPrice input, CancellationToken ct) =>

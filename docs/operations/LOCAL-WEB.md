@@ -93,3 +93,7 @@ Für die [Inventur](../user/INVENTUR.md) am lokalen Rechner **Lager → Inventur
 ## Fahrzeug- und Baustellenlager
 
 Öffnen Sie ein Fahrzeug unter **Einkauf → Lager**. Bei freiem Bestand unter dem aktiven Ziel erscheinen [Nachfüllvorschläge](../user/NACHFUELLUNG.md). Lassen Sie zunächst nur die Quelle anzeigen und brechen Sie die Vorbereitung ab. Bestätigen Sie dann eine Teilmenge. Prüfen Sie anschließend Restbedarf, beide Bestände und die verknüpften Buchungen. Mit einem zweiten Konto ohne Zugriff auf die Quelle dürfen weder deren Daten noch die Buchungsaktion erscheinen.
+
+## DATANORM 4 und 5
+
+Unter **Datenaustausch → Datenprofil → DATANORM 4 und 5** stehen zwei [Beispieldateien](../user/DATANORM.md) zum Download bereit. Der Webserver muss `/vorlagen/datanorm-4.001` und `/vorlagen/datanorm-5.001` unverändert ausliefern. Beim Beispiel 5 mit 10 % Listenrabatt und 20 % für Gruppe B2 kostet der Pressbogen 5,04 EUR je Stück. Prüfen Sie diesen Wert vor und nach der Übernahme.

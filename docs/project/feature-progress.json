@@ -1521,6 +1521,32 @@
         }
       ]
     },
+    "REQ-M08-L542": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Integrations/Tabular/DatanormFile.cs",
+        "src/Api/TransferEndpoints.cs",
+        "src/Host/Web/DatanormTransfer.cs",
+        "src/Modules/Catalog/Contracts/Transfers.cs",
+        "src/Modules/Catalog/Infrastructure/SupplierFeeds.cs",
+        "src/Modules/Catalog/Infrastructure/PricingService.cs",
+        "apps/web/src/datanorm.ts",
+        "apps/web/src/DatanormPanel.tsx",
+        "apps/web/src/DatanormResult.tsx",
+        "apps/web/src/TransferPanel.tsx",
+        "tests/unit/CraftOS.Host.Tests/DatanormFileTests.cs",
+        "apps/web/src/datanorm.test.ts",
+        "tests/integration/datanorm_smoke.py",
+        "tests/e2e/datanorm.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-11-ACCEPTANCE.md",
+          "result": "Artikel und Einkaufspreise mit DATANORM 4 und 5 prüfen und übernehmen",
+          "limits": "Begrenztes Profil für neue A-Sätze und zugeordnete Standardvarianten. Keine Löschungen, eigenständigen Rabattdateien, Übernahme von Langtexten oder vollständige Normzertifizierung."
+        }
+      ]
+    },
     "REQ-M08-L555": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
@@ -1799,7 +1825,7 @@
       ]
     },
     "REQ-M09-L583": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Inventory/Contracts/Warehouses.cs",
         "src/Modules/Inventory/Contracts/MaterialJournal.cs",

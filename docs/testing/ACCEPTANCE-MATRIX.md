@@ -99,6 +99,7 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P04-08](P04-08-ACCEPTANCE.md) | Barcode und QR-Code am Lagerplatz, Nachzählung, unabhängige Freigabe und Korrekturbuchung samt Herkunft. | Simulierte Kamera im Browser. Physische Geräte und manuelle Screenreader-Prüfung offen. |
 | [P04-09](P04-09-ACCEPTANCE.md) | Reklamation zur Lieferscheinzeile, Teilretoure aus dem ursprünglichen Zugang und Gutschrift mit unabhängiger Freigabe. | Ohne Lagerzugang kein Abgang. Kein Versand, keine Zahlung oder automatische Ersatzbestellung. |
 | [P04-10](P04-10-ACCEPTANCE.md) | Fahrzeug- und Baustellenlager mit Nachfüllvorschlag aus berechtigter Quelle, Teilmenge und bestätigter Umlagerung. | Nur aktiver Zielbestand. Mindestbestand und Reservierungen geschützt. Keine Buchung beim Lesen. |
+| [P04-11](P04-11-ACCEPTANCE.md) | DATANORM 4 und 5 mit Artikelzuordnung, Preisbasis, Gruppenrabatt und Zeilenprotokoll. | Unterstütztes Artikelprofil. Keine Löschungen, keine gesonderten Rabattdateien und keine vollständige Normzertifizierung. |
 
 ## Fortschreibung
 

@@ -5,13 +5,14 @@ using CraftOS.Catalog.Contracts.V1;
 using CraftOS.Context;
 using CraftOS.CRM.Contracts.V1;
 using CraftOS.Integrations;
+using CraftOS.Purchasing.Contracts.V1;
 using Microsoft.AspNetCore.DataProtection;
 using static CraftOS.Context.ModuleException;
 
 namespace CraftOS.Host;
 
-internal sealed class TransferService(ITenantGate gate, ICustomerTransfers clients, ICatalogTransfers catalog,
-    IDataProtectionProvider protection) : ITransfers
+internal sealed partial class TransferService(ITenantGate gate, ICustomerTransfers clients, ICatalogTransfers catalog,
+    ISuppliers suppliers, IDataProtectionProvider protection) : ITransfers
 {
     private static string[] Headers(string profile) => profile switch
     {

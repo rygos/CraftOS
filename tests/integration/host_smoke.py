@@ -311,6 +311,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         '/api/v1/tenants/{tenantId}/sales/quotes/{id}/pdf' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/sales/quotes/{id}/revisions' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/transfers/commit' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/transfers/datanorm/preview' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/transfers/datanorm/commit' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/transfers/export' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/documents/companies/{companyId}/templates/{id}/pdf' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/documents/{id}/versions/{versionId}/ocr' in spec['paths'] and
@@ -541,6 +543,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_search(base, accounts, sql, require)
                 from transfers_smoke import verify_transfers
                 verify_transfers(base, accounts, sql, require)
+                from datanorm_smoke import verify_datanorm
+                verify_datanorm(base, accounts, require)
                 from calculations_smoke import verify_calculations
                 verify_calculations(base, accounts, sql, require)
                 from quotes_smoke import verify_quotes

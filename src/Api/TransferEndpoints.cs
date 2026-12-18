@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using CraftOS.Catalog.Contracts.V1;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -15,6 +16,20 @@ public sealed record ConfirmTransfer(TransferFile? File, string? Ticket, bool Co
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record RequestExport(string? Profile, string? Format, Guid? After = null);
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record DatanormRate(string? Group, string? Discount);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record DatanormInput(Guid SupplierId, Guid ManufacturerId, Guid GroupId, DateOnly ValidFrom,
+    byte[]? Content, string? ListDiscount = null, DatanormRate[]? Rates = null);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ConfirmDatanorm(DatanormInput? File, string? Ticket, bool Confirmed);
+
+public sealed record DatanormGroup(string Code, int Count);
+public sealed record DatanormReport(int Version, DateOnly? Issued, string? Currency, int Supplementary,
+    DatanormGroup[] ListGroups, FeedReview? Review, TransferIssue[] Issues, string? Ticket, bool Committed);
+
 public sealed record TransferIssue(int Line, string Code);
 public sealed record TransferCounts(int Rows, int Created, int Matched, int NewContacts = 0, int KnownContacts = 0,
     int NewLinks = 0, int KnownLinks = 0, int Manufacturers = 0, int Groups = 0);
@@ -23,6 +38,8 @@ public sealed record ExportedFile(byte[] Content, string ContentType, string Nam
 
 public interface ITransfers
 {
+    Task<DatanormReport> PreviewDatanorm(Guid tenantId, DatanormInput input, CancellationToken ct);
+    Task<DatanormReport> CommitDatanorm(Guid tenantId, ConfirmDatanorm input, CancellationToken ct);
     Task<TransferReport> Preview(Guid tenantId, TransferFile file, CancellationToken ct);
     Task<TransferReport> Commit(Guid tenantId, ConfirmTransfer input, CancellationToken ct);
     Task<ExportedFile> Export(Guid tenantId, RequestExport input, CancellationToken ct);
@@ -34,6 +51,11 @@ public static class TransferEndpoints
     {
         var root = endpoints.MapGroup("/api/v1/tenants/{tenantId:guid}/transfers")
             .WithMetadata(new AccountAccess()).WithTags("Transfers");
+        var datanorm = root.MapGroup("/datanorm").WithMetadata(new RequestSizeLimitAttribute(5900000));
+        datanorm.MapPost("/preview", (Guid tenantId, DatanormInput body, ITransfers service, CancellationToken ct) =>
+            service.PreviewDatanorm(tenantId, body, ct));
+        datanorm.MapPost("/commit", (Guid tenantId, ConfirmDatanorm body, ITransfers service, CancellationToken ct) =>
+            service.CommitDatanorm(tenantId, body, ct));
         root.MapPost("/preview", (Guid tenantId, TransferFile body, ITransfers service, CancellationToken ct) =>
             service.Preview(tenantId, body, ct)).WithMetadata(new RequestSizeLimitAttribute(1420000));
         root.MapPost("/commit", (Guid tenantId, ConfirmTransfer body, ITransfers service, CancellationToken ct) =>

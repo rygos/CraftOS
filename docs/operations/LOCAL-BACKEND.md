@@ -163,3 +163,7 @@ Vor `SupplierReturns` die Rolleninitialisierung ausführen. Die Bereitschaft pr�
 ## Nachfüllung
 
 Die [Nachfüllvorschläge](../api/NACHFUELLUNG-V1.md) berechnet Inventory beim Laden eines Fahrzeug- oder Baustellenlagers. Die vorhandenen Tabellen und Rechte reichen aus. Weder eine neue Migration noch ein Hintergrunddienst ist nötig. Eine Bestätigung verwendet die vorhandene Umlagerung mit zwei zusätzlichen Schwellenrevisionen. Prüfen Sie beim Test beide Salden und die Herkunft im Journal.
+
+## DATANORM 4 und 5
+
+Das [DATANORM-Profil](../api/DATANORM-V1.md) nutzt die vorhandenen Tabellen und den Schlüsselspeicher des Hosts. Für die Artikelsätze ist keine neue Migration erforderlich. Anfragen enthalten Dateidaten und Einkaufskonditionen. Protokollieren Sie weder Anfragekörper noch Tickets oder Anmeldeinformationen. Bei einer Unterbrechung zuerst den Preisverlauf prüfen. Eine erneute Vorschau zeigt nur die noch wirksamen Änderungen.
