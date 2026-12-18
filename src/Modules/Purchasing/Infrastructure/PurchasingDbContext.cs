@@ -24,6 +24,7 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
     {
         builder.HasDefaultSchema("purchasing");
         ConfigureOrders(builder);
+        ConfigureGoods(builder);
         builder.Entity<Supplier>(row =>
         {
             row.ToTable("supplier", t => t.HasCheckConstraint("ck_supplier_number", "number ~ '^[A-Z0-9][A-Z0-9._/-]*$'"));

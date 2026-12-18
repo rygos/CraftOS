@@ -1,4 +1,5 @@
-import type { CatalogControls, Page } from './catalog';
+import type { Page } from './catalog';
+import type { StockControls } from './stock';
 import type { Company, SupplyItem, SupplierIndex } from './suppliers';
 import type { Tone } from './design';
 import { money } from './contracts';
@@ -6,6 +7,7 @@ import { money } from './contracts';
 export type Rights = {
   edit: boolean; plans: boolean; projects: boolean; manageLimit: boolean; approve: boolean;
   unlimited: boolean; send: boolean; testSupplier: boolean; testEnabled: boolean;
+  receipts: boolean; projectReceipts: boolean;
 };
 export type PurchaseAccess = { companies: Company[]; today: string; rights: Rights };
 export type Limit = { revision: number; amount: string; reason: string; actor: string; recordedAt: string };
@@ -39,7 +41,7 @@ export type Order = {
   transmission: { reference: string; revision: number; recipient: string; digest: string; sentAt: string; payload: string } | null;
 };
 export type Intake = { suppliers: SupplierIndex; projects?: Page<Project> };
-export type Office = CatalogControls & { company: string; name: string };
+export type Office = StockControls & { company: string; name: string };
 export const purchasesPath = (company: string) => '/purchasing/companies/' + company;
 export const euros = (value: string) => money(value, 'EUR');
 export const units = (row: { quantity: string; unit: string }) => row.quantity.replace('.', ',') + ' ' + row.unit;

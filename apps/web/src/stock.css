@@ -83,15 +83,6 @@
 @container records (max-width: 15rem) {
   .stock-list .record-value .stock-item { justify-items: start; }
 }
-@container workspace (max-width: 60rem) {
-  .area-heading:has(+ .stock-workspace .stock-form) { display: contents; }
-  .area-heading:has(+ .stock-workspace .stock-form) > div:has(h1) {
-    display: flex;
-    align-items: center;
-    min-block-size: 2.75rem;
-  }
-  .area-heading:has(+ .stock-workspace .stock-form) .feedback { order: 1; }
-}
 @container workspace (max-width: 40rem) {
   .tenancy .stock-filter label { flex-basis: 100%; }
   .stock-workspace :is(.panel-actions, .craft-action) { inline-size: 100%; }

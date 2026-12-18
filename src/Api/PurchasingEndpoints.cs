@@ -36,6 +36,22 @@ public static class PurchasingEndpoints
             IPurchaseOrders orders, CancellationToken ct) =>
             orders.Access(tenantId, ct));
         var office = purchasing.MapGroup("/companies/{companyId:guid}");
+        office.MapGet("/deliveries", (Guid tenantId, Guid companyId, bool? late, bool? complete, DateOnly? date, Guid? after,
+            IGoodsReceipts goods, CancellationToken ct) =>
+            goods.Due(tenantId, companyId, late ?? false, complete ?? false, date, after, ct));
+        var delivery = office.MapGroup("/orders/{orderId:guid}/deliveries/{demandId:guid}");
+        delivery.MapGet("", (Guid tenantId, Guid companyId, Guid orderId, Guid demandId, IGoodsReceipts goods,
+            CancellationToken ct) => goods.Delivery(tenantId, companyId, orderId, demandId, ct));
+        delivery.MapPost("/dates", (Guid tenantId, Guid companyId, Guid orderId, Guid demandId, SetDeliveryDate input,
+            IGoodsReceipts goods, CancellationToken ct) => goods.Promise(tenantId, companyId, orderId, demandId, input, ct));
+        delivery.MapPost("/receipts", (Guid tenantId, Guid companyId, Guid orderId, Guid demandId, ReceiveGoods input,
+            IGoodsReceipts goods, CancellationToken ct) => goods.Receive(tenantId, companyId, orderId, demandId, input, ct));
+        delivery.MapPost("/receipts/{receiptId:guid}/checks", (Guid tenantId, Guid companyId, Guid orderId,
+            Guid demandId, Guid receiptId, InspectGoods input, IGoodsReceipts goods, CancellationToken ct) =>
+            goods.Inspect(tenantId, companyId, orderId, demandId, receiptId, input, ct));
+        delivery.MapPost("/receipts/{receiptId:guid}/postings", (Guid tenantId, Guid companyId, Guid orderId,
+            Guid demandId, Guid receiptId, AcceptStock input, IGoodsReceipts goods, CancellationToken ct) =>
+            goods.Book(tenantId, companyId, orderId, demandId, receiptId, input, ct));
         office.MapGet("/board", (Guid tenantId, Guid companyId,
             IPurchaseOrders orders, CancellationToken ct) =>
             orders.Board(tenantId, companyId, ct));

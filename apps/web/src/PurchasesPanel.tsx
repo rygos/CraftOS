@@ -1,6 +1,10 @@
 import { useState } from 'react';
-import { ArrowUpRight, Boxes, CirclePlus, ClipboardList, Landmark, RefreshCw, ShoppingCart } from 'lucide-react';
-import { extended, type CatalogControls, type Page } from './catalog';
+import { ArrowUpRight, Boxes, CirclePlus, ClipboardList, Landmark, RefreshCw, ShoppingCart, Truck } from 'lucide-react';
+import { extended, type Page } from './catalog';
+import type { StockControls } from './stock';
+import { Deliveries, type DeliveryList } from './Deliveries';
+import { DeliveryDetail } from './DeliveryDetail';
+import { datesPath, deliveryPath, type Delivery, type DeliveryFilter, type DuePage } from './goods';
 import { ActionButton, EmptyState, Panel } from './design';
 import { RecordTable } from './RecordTable';
 import { date, field } from './sales';
@@ -13,9 +17,10 @@ import { euros, purchasesPath, types, units, type Board, type Demand, type Intak
   type Project, type PurchaseAccess, type Receipt } from './purchases';
 import './purchases.css';
 
-type Props = CatalogControls & { access: PurchaseAccess; first?: Board };
+type Props = StockControls & { access: PurchaseAccess; first?: Board };
 type View = { kind: 'board' } | { kind: 'intake'; data: Intake } | { kind: 'limit' }
   | { kind: 'prepare'; selected: Demand[] } | { kind: 'order'; order: Order }
+  | DeliveryList | { kind: 'delivery'; file: Delivery; from: 'order' | DeliveryFilter }
   | { kind: 'saved'; orderId?: string | null };
 
 export function PurchasesPanel({ access, first, ...controls }: Props) {
@@ -63,6 +68,20 @@ export function PurchasesPanel({ access, first, ...controls }: Props) {
     void run(() => read(id), 'Bestellung geladen.');
   }
 
+  function monitor(filter: DeliveryFilter = 'open') {
+    void run(async () => {
+      const page = await api<DuePage>(datesPath(office, filter));
+      setView({ kind: 'deliveries', page, filter });
+    }, 'Liefertermine geladen.');
+  }
+
+  function showDelivery(id: string, demandId: string, from: 'order' | DeliveryFilter) {
+    void run(async () => {
+      const file = await api<Delivery>(deliveryPath(office, id, demandId));
+      setView({ kind: 'delivery', file, from });
+    }, 'Wareneingang geladen.');
+  }
+
   function receive(receipt: Receipt) {
     setView({ kind: 'saved', orderId: receipt.orderId });
     return receipt.orderId ? read(receipt.orderId) : load(office);
@@ -76,7 +95,17 @@ export function PurchasesPanel({ access, first, ...controls }: Props) {
         {id ? 'Bestellung öffnen' : 'Arbeitsliste laden'}</ActionButton>
     </Panel>;
   }
+  if (view.kind === 'deliveries') return <Deliveries {...scoped} {...view} update={setView}
+    back={reload} show={row => showDelivery(row.orderId, row.demandId, view.filter)} />;
+  if (view.kind === 'delivery') {
+    const { file, from } = view;
+    return <DeliveryDetail {...scoped} shipment={file} fromOrder={from === 'order'}
+      order={() => open(file.orderId)} update={next => setView({ ...view, file: next })}
+      refresh={() => showDelivery(file.orderId, file.demand.id, from)}
+      back={() => from === 'order' ? open(file.orderId) : monitor(from)} />;
+  }
   if (view.kind === 'order') return <PurchaseDetail key={view.order.id + ':' + view.order.events[0].sequence} {...scoped} order={view.order} back={reload}
+    delivery={id => showDelivery(view.order.id, id, 'order')}
     refresh={() => open(view.order.id)} replace={order => setView({ kind: 'order', order })} />;
 
   const picker = companies.length < 2 ? null : <label>Gesellschaft
@@ -115,6 +144,8 @@ export function PurchasesPanel({ access, first, ...controls }: Props) {
       {picker ?? <strong>{name}</strong>}
       <div className="panel-actions">
         <span className="crm-muted">Freigabegrenze · {board.limit ? euros(board.limit.amount) : 'nicht festgelegt'}</span>
+        {rights.receipts && <ActionButton disabled={busy || !!supplier} onClick={() => monitor()}>
+          <Truck aria-hidden="true" size={17} />Wareneingang</ActionButton>}
         {rights.manageLimit && <ActionButton disabled={busy || !!supplier} onClick={() => local({ kind: 'limit' })}>
           Grenze {board.limit ? 'ändern' : 'festlegen'}</ActionButton>}
         <ActionButton disabled={busy || !!supplier} onClick={reload}><RefreshCw aria-hidden="true" size={16} />Aktualisieren</ActionButton>

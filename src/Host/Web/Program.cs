@@ -171,6 +171,9 @@ builder.Services.AddScoped<IStockBook>(sp => sp.GetRequiredService<StockBook>())
 builder.Services.AddScoped<IMaterialJournal>(sp => sp.GetRequiredService<StockBook>());
 builder.Services.AddScoped<IWarehouses>(sp => sp.GetRequiredService<StockBook>());
 builder.Services.AddScoped<SupplyPlanner>();
+builder.Services.AddScoped<IInboundStock>(sp => sp.GetRequiredService<StockBook>());
+builder.Services.AddScoped<Receiving>();
+builder.Services.AddScoped<IGoodsReceipts, PurchaseOffice>();
 builder.Services.AddScoped<IReplenishment, PurchaseOffice>();
 builder.Services.AddScoped<PurchaseSources>();
 builder.Services.AddScoped<IPurchaseOrders, PurchaseOffice>();
@@ -354,7 +357,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND inventory.stock_grants_ok()
                     AND inventory.warehouse_grants_ok()
                     AND inventory.journal_grants_ok()
-                    AND purchasing.order_grants_ok()
+                    AND purchasing.goods_grants_ok()
                     AND sales.calculation_grants_ok()
                     AND sales.quote_grants_ok()
                     AND sales.quote_history_grants_ok()

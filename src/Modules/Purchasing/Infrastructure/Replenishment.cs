@@ -21,11 +21,20 @@ public sealed partial class PurchaseOffice : IReplenishment
                      let status = steps.Where(s => s.OrderId == order.OrderId).OrderByDescending(s => s.Sequence)
                          .Select(s => s.Status).FirstOrDefault()
                      where status != "declined"
-                     select new { d.VariantId, d.Warehouse, d.Unit, d.Quantity, Status = status };
+                     select new { d.Id, d.VariantId, d.Warehouse, d.Unit, d.Quantity, Status = status };
         var rows = await active.ToArrayAsync(ct);
+        var demands = rows.Where(r => r.Status is "sent" or "confirmed").Select(r => r.Id).ToArray();
+        var accepted = Rows<GoodsDecision>(tenant, company).Where(v => v.Status == "accepted");
+        var receipts = await CountedReceipts(tenant, company).Where(r => demands.Contains(r.DemandId))
+            .Select(r => new { r.DemandId, r.PostingId, r.Quantity, Accepted = accepted.Any(v => v.ReceiptId == r.Id) })
+            .ToArrayAsync(ct);
+        var posted = await receiving.Posted(tenant, company,
+            receipts.Where(r => r.Accepted).Select(r => r.PostingId).ToArray(), ct);
+        var arrived = receipts.Where(r => !r.Accepted || posted.ContainsKey(r.PostingId))
+            .GroupBy(r => r.DemandId).ToDictionary(g => g.Key, g => g.Sum(r => r.Quantity));
         return rows.GroupBy(r => new { r.VariantId, r.Warehouse, r.Unit })
             .Select(g => new StockCover(g.Key.VariantId!.Value, g.Key.Warehouse!, g.Key.Unit!,
-                g.Where(r => r.Status is "sent" or "confirmed").Sum(r => r.Quantity),
+                g.Where(r => r.Status is "sent" or "confirmed").Sum(r => r.Quantity - arrived.GetValueOrDefault(r.Id)),
                 g.Where(r => r.Status is not ("sent" or "confirmed")).Sum(r => r.Quantity))).ToArray();
     }
 

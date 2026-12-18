@@ -59,6 +59,205 @@ namespace CraftOS.Purchasing.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.DeliveryPromise", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("DemandId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("demand_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<DateOnly>("ExpectedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("expected_on");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("TenantId", "CompanyId", "DemandId", "Revision")
+                        .HasName("pk_delivery_promise");
+
+                    b.HasIndex("TenantId", "CompanyId", "OrderId");
+
+                    b.ToTable("delivery_promise", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("ck_delivery_promise", "revision > 0 AND length(reason) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.GoodsDecision", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("ReceiptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("receipt_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.HasKey("TenantId", "CompanyId", "ReceiptId", "Revision")
+                        .HasName("pk_goods_decision");
+
+                    b.ToTable("goods_decision", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("ck_goods_decision", "revision > 0 AND status IN ('blocked','accepted','rejected') AND length(reason) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.GoodsReceipt", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<DateOnly>("ArrivedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("arrived_on");
+
+                    b.Property<Guid>("DemandId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("demand_id");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<Guid>("PlaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("place_id");
+
+                    b.Property<Guid>("PostingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("posting_id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(15, 6)
+                        .HasColumnType("numeric(15,6)")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<string>("Slip")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("slip");
+
+                    b.Property<int>("SlipLine")
+                        .HasColumnType("integer")
+                        .HasColumnName("slip_line");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.HasKey("TenantId", "CompanyId", "Id")
+                        .HasName("pk_goods_receipt");
+
+                    b.HasIndex("TenantId", "SupplierId");
+
+                    b.HasIndex("TenantId", "CompanyId", "DemandId");
+
+                    b.HasIndex("TenantId", "CompanyId", "OrderId");
+
+                    b.HasIndex("TenantId", "CompanyId", "PostingId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_goods_receipt_posting");
+
+                    b.HasIndex("TenantId", "CompanyId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_goods_receipt_request");
+
+                    b.HasIndex("TenantId", "CompanyId", "SupplierId", "Slip", "SlipLine")
+                        .IsUnique()
+                        .HasDatabaseName("ux_goods_receipt_slip");
+
+                    b.ToTable("goods_receipt", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("ck_goods_receipt", "quantity > 0 AND slip_line BETWEEN 1 AND 999999 AND length(slip) > 0");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.PurchaseDemand", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -81,6 +280,12 @@ namespace CraftOS.Purchasing.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("content");
+
+                    b.Property<DateOnly>("NeededBy")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("date")
+                        .HasColumnName("needed_by")
+                        .HasComputedColumnSql("make_date(substr(content::jsonb ->> 'NeededBy', 1, 4)::integer, substr(content::jsonb ->> 'NeededBy', 6, 2)::integer, substr(content::jsonb ->> 'NeededBy', 9, 2)::integer)", true);
 
                     b.Property<DateTime>("OccurredAt")
                         .HasColumnType("timestamp with time zone")
@@ -513,6 +718,57 @@ namespace CraftOS.Purchasing.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("ck_supplier_revision", "revision > 0 AND length(content) > 2");
                         });
+                });
+
+            modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.DeliveryPromise", b =>
+                {
+                    b.HasOne("CraftOS.Purchasing.Infrastructure.PurchaseOrigin", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "DemandId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_delivery_promise_origin");
+
+                    b.HasOne("CraftOS.Purchasing.Infrastructure.PurchaseOrder", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_delivery_promise_order");
+                });
+
+            modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.GoodsDecision", b =>
+                {
+                    b.HasOne("CraftOS.Purchasing.Infrastructure.GoodsReceipt", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "ReceiptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_goods_decision_receipt");
+                });
+
+            modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.GoodsReceipt", b =>
+                {
+                    b.HasOne("CraftOS.Purchasing.Infrastructure.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_goods_receipt_supplier");
+
+                    b.HasOne("CraftOS.Purchasing.Infrastructure.PurchaseOrigin", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "DemandId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_goods_receipt_origin");
+
+                    b.HasOne("CraftOS.Purchasing.Infrastructure.PurchaseOrder", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_goods_receipt_order");
                 });
 
             modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.PurchaseDemand", b =>

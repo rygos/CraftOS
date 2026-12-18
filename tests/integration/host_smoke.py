@@ -242,7 +242,14 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                     '/companies/{companyId}/orders/{id}/approvals',
                     '/companies/{companyId}/orders/{id}/transmissions',
                     '/companies/{companyId}/orders/{id}/verification',
-                    '/companies/{companyId}/orders/{id}/replies')), 'OpenAPI includes purchasing and test delivery')
+                    '/companies/{companyId}/orders/{id}/replies',
+                    '/companies/{companyId}/deliveries',
+                    '/companies/{companyId}/orders/{orderId}/deliveries/{demandId}',
+                    '/companies/{companyId}/orders/{orderId}/deliveries/{demandId}/dates',
+                    '/companies/{companyId}/orders/{orderId}/deliveries/{demandId}/receipts',
+                    '/companies/{companyId}/orders/{orderId}/deliveries/{demandId}/receipts/{receiptId}/checks',
+                    '/companies/{companyId}/orders/{orderId}/deliveries/{demandId}/receipts/{receiptId}/postings')),
+                    'OpenAPI includes purchasing, test delivery and goods reception')
                 inventory = '/api/v1/tenants/{tenantId}/inventory'
                 levels = inventory + '/companies/{companyId}/levels'
                 require(inventory + '/access' in spec['paths'] and all(levels + path in spec['paths'] for path in (
@@ -418,7 +425,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking']),
-                                         ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage']),
+                                         ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts']),
                                          ('billing', ['InvoiceLedger', 'ProgressInvoices', 'ElectronicInvoices', 'InvoiceCorrections', 'InvoiceAccounts']),
                                          ('communication', ['CustomerMessages', 'InternalTasks']),
                                          ('portal', ['ReleasedCases', 'OrderPost']),
@@ -450,6 +457,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 sql('GRANT UPDATE(status) ON purchasing.purchase_step TO craftos_host_runtime')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness detects editable purchase history')
                 sql('REVOKE UPDATE(status) ON purchasing.purchase_step FROM craftos_host_runtime')
+                sql('GRANT UPDATE(status) ON purchasing.goods_decision TO craftos_host_runtime')
+                require(get(base + '/health/ready')[0] == 503, 'Readiness detects editable inspection history')
+                sql('REVOKE UPDATE(status) ON purchasing.goods_decision FROM craftos_host_runtime')
                 sql('ALTER TABLE billing.incoming_invoice NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness detects unprotected incoming invoices')
                 sql('ALTER TABLE billing.incoming_invoice FORCE ROW LEVEL SECURITY')
@@ -557,6 +567,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_movements(base, accounts, sql, require)
                 from picking_smoke import verify_picking
                 verify_picking(base, accounts, sql, require)
+                from goods_smoke import verify_goods
+                verify_goods(base, accounts, sql, require)
                 from templates_smoke import verify_templates
                 verify_templates(base, accounts, sql, require)
                 from documents_smoke import verify_documents
@@ -649,6 +661,12 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'DELETE FROM purchasing.purchase_step',
                                   'UPDATE purchasing.purchase_envelope SET actor_id = actor_id',
                                   'DELETE FROM purchasing.purchase_envelope',
+                                  'UPDATE purchasing.delivery_promise SET actor_id = actor_id',
+                                  'DELETE FROM purchasing.delivery_promise',
+                                  'UPDATE purchasing.goods_receipt SET actor_id = actor_id',
+                                  'DELETE FROM purchasing.goods_receipt',
+                                  'UPDATE purchasing.goods_decision SET actor_id = actor_id',
+                                  'DELETE FROM purchasing.goods_decision',
                                   'UPDATE billing.issued_invoice SET original = original',
                                   'DELETE FROM billing.issued_invoice',
                                   'UPDATE billing.dispatch_attempt SET status = status',
@@ -782,7 +800,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 for table in ('inventory.stock_account', 'inventory.stock_policy', 'inventory.stock_entry',
                               'inventory.warehouse', 'inventory.storage_location', 'inventory.storage_bin', 'inventory.warehouse_grant', 'inventory.bin_permit', 'inventory.material_safety',
                               'inventory.tracking_rule', 'inventory.entry_price', 'inventory.material_order', 'inventory.material_return', 'inventory.material_hold',
-                              'purchasing.supplier', 'purchasing.supplier_revision', 'purchasing.supplier_review', 'purchasing.supplier_contract', 'purchasing.authority_level', 'purchasing.purchase_demand', 'purchasing.purchase_order', 'purchasing.purchase_origin', 'purchasing.purchase_step', 'purchasing.purchase_envelope', 'billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'billing.payment_entry', 'billing.electronic_copy', 'billing.incoming_invoice', 'billing.purchase_handoff', 'billing.payment_activity', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'sales.gaeb_draft', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
+                              'purchasing.supplier', 'purchasing.supplier_revision', 'purchasing.supplier_review', 'purchasing.supplier_contract', 'purchasing.authority_level', 'purchasing.purchase_demand', 'purchasing.purchase_order', 'purchasing.purchase_origin', 'purchasing.purchase_step', 'purchasing.purchase_envelope', 'purchasing.delivery_promise', 'purchasing.goods_receipt', 'purchasing.goods_decision', 'billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'billing.payment_entry', 'billing.electronic_copy', 'billing.incoming_invoice', 'billing.purchase_handoff', 'billing.payment_activity', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'sales.gaeb_draft', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
                               'portal.case_grant', 'portal.case_rating', 'portal.order_confirmation',
                               'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
                               'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',

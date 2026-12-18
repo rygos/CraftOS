@@ -98,6 +98,9 @@ public static class PermissionNames
     public const string UnlimitedPurchases = "purchasing.orders.unlimited";
     public const string SendPurchases = "purchasing.orders.send";
     public const string TestPurchaseReplies = "purchasing.orders.test";
+    public const string ReadGoods = "purchasing.receipts.read";
+    public const string ReceiveGoods = "purchasing.receipts.receive";
+    public const string InspectGoods = "purchasing.receipts.inspect";
     public const string ReadInvoices = "billing.invoices.read";
     public const string ConfigureInvoices = "billing.rules.manage";
     public const string VerifyRecipients = "billing.recipients.verify";
@@ -167,6 +170,7 @@ public static class PermissionNames
         or ReadSuppliers or EditSuppliers or RateSuppliers or ReadSupplierAgreements or EditSupplierAgreements
         or ReadPurchases or EditPurchases or ReleasePlans or EditPurchaseLimits
         or ApprovePurchases or UnlimitedPurchases or SendPurchases or TestPurchaseReplies
+        or ReadGoods or ReceiveGoods or InspectGoods
         or ReadInvoices or ConfigureInvoices or VerifyRecipients or PrepareInvoices or ApproveInvoices
         or ManagePayments or ConnectPayments or ManageReminders or SendReminders or SimulatePayments
         or IssueInvoices or CorrectInvoices or ManagePlans or ProcessPlans or SendInvoices or RecordInvoicePayments

@@ -201,8 +201,8 @@ export function TenantPage() {
         return;
       } else if (place.id === 'purchases' && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte die Angaben zur Bestellung prüfen.') : reason === 409
-          ? 'Der Stand hat sich geändert. Aktualisieren Sie die Arbeitsliste und prüfen Sie Bedarf, Lieferant und Konditionen.'
-          : 'Die Antwort fehlt. Prüfen Sie vor einer Wiederholung den gespeicherten Stand in der Arbeitsliste.');
+          ? failure?.conflict ?? 'Der Stand hat sich geändert. Aktualisieren Sie die Arbeitsliste und prüfen Sie Bedarf, Lieferant und Konditionen.'
+          : failure?.interrupted ?? 'Die Antwort fehlt. Prüfen Sie vor einer Wiederholung den gespeicherten Stand in der Arbeitsliste.');
         return;
       } else if (place.id === 'suppliers' && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte die Angaben zum Lieferanten prüfen.') : reason === 409

@@ -11,7 +11,8 @@ using static CraftOS.Purchasing.SupplierRules;
 namespace CraftOS.Purchasing.Infrastructure;
 
 public sealed partial class PurchaseOffice(PurchasingDbContext db, ITenantGate gate, SupplierArticles articles,
-    PurchaseSources sources, SupplyPlanner planner, TestSupplierMailbox mailbox, TimeProvider clock) : IPurchaseOrders
+    PurchaseSources sources, SupplyPlanner planner, Receiving receiving, TestSupplierMailbox mailbox,
+    TimeProvider clock) : IPurchaseOrders
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
@@ -20,9 +21,10 @@ public sealed partial class PurchaseOffice(PurchasingDbContext db, ITenantGate g
         var projects = actor.Can("projects.directory.read") && actor.Can("crm.customers.read");
         var edit = actor.Can("purchasing.orders.edit");
         var approve = actor.Can("purchasing.orders.approve");
+        var receipts = actor.Can("purchasing.receipts.read") && actor.Can("inventory.stock.read");
         return new(edit, edit && projects && actor.Can("purchasing.plans.release"), edit && projects,
             actor.Can("purchasing.limits.edit"), approve, approve && actor.Can("purchasing.orders.unlimited"),
-            actor.Can("purchasing.orders.send"), actor.Can("purchasing.orders.test"), mailbox.Enabled);
+            actor.Can("purchasing.orders.send"), actor.Can("purchasing.orders.test"), mailbox.Enabled, receipts, receipts && projects);
     }
 
     private bool Allowed(ModuleActor actor, Guid? company, string operation)
@@ -37,6 +39,10 @@ public sealed partial class PurchaseOffice(PurchasingDbContext db, ITenantGate g
         return operation switch
         {
             "access" or "orders" => true,
+            "deliveries" => rights.Receipts,
+            "promise" or "receive" => rights.Receipts && actor.Can("purchasing.receipts.receive"),
+            "inspect" => rights.Receipts && actor.Can("purchasing.receipts.inspect"),
+            "book" => rights.Receipts && actor.Can("purchasing.receipts.receive") && actor.Can("inventory.stock.post"),
             "project" => rights.Projects,
             "plan" => rights.Plans,
             "limit" => rights.ManageLimit,
@@ -51,13 +57,15 @@ public sealed partial class PurchaseOffice(PurchasingDbContext db, ITenantGate g
     private Task<T> Scope<T>(Guid tenant, Guid? company, string operation, Func<ModuleActor, Task<T>> action,
         CancellationToken ct)
     {
-        var serialized = operation is "replenish" or "limit" or "demand" or "start" or "revise" or "approve" or "send" or "verify" or "reply";
-        return db.RunScoped(gate, tenant, "purchasing." + operation, actor => Allowed(actor, company, operation),
+        var goods = operation is "deliveries" or "promise" or "receive" or "inspect" or "book";
+        var serialized = goods || operation is "replenish" or "limit" or "demand" or "start" or "revise" or "approve" or "send" or "verify" or "reply";
+        return db.RunScoped(gate, tenant, "purchasing." + (goods ? "orders" : operation), actor => Allowed(actor, company, operation),
             async actor =>
             {
                 if (company.HasValue)
                     await db.Database.ExecuteSqlAsync($"""
                         SELECT set_config('craftos.company_id', {company.Value.ToString()}, true),
+                               set_config('craftos.goods_mode', {(goods ? operation : "none")}, true),
                                set_config('craftos.read_supplier_terms', {(operation == "replenish" ? "no" : "yes")}, true)
                         """, ct);
                 if (serialized && company is Guid selected) await db.LockSupply(tenant, selected, ct);

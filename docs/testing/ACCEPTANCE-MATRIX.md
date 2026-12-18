@@ -91,10 +91,11 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | --- | --- | --- |
 | [P04-01](P04-01-ACCEPTANCE.md) | Lieferantenstamm, Bewertung und Rahmenverträge am Bestelldatum. | Keine Ausführung einer Bestellung oder Berechnung von Freitextbedingungen. |
 | [P04-02](P04-02-ACCEPTANCE.md) | Lager- und Projektbedarf, Sammelbestellung, Planübernahme, Freigabegrenze, Sendebeleg und Klärung. | Nur Testpostfach. Eigenständige Fachplanung folgt. |
-| [P04-03](P04-03-ACCEPTANCE.md) | Schwellen je Lagerartikel, Mengenjournal, offene Zugänge und einmalige Übernahme des Vorschlags. | Lagerkürzel ohne Platzhierarchie. Reservierungen und Wareneingang folgen. |
+| [P04-03](P04-03-ACCEPTANCE.md) | Schwellen je Lagerartikel, Mengenjournal, offene Zugänge und einmalige Übernahme des Vorschlags. | Platzzuordnung, Reservierungen und Wareneingang siehe P04-04 bis P04-07. |
 | [P04-04](P04-04-ACCEPTANCE.md) | Niederlassungen, vier Lagertypen, Orte und Plätze, Zugriffsstände, Gefahrstoff- und Platzfreigaben, Konsignation und Eigentumswechsel. | Betriebsinterne Angaben und fiktive Sicherheitsinformationen. [PR #128](https://github.com/rygos/CraftOS/pull/128) mit lokaler Prüfung nach BL-005 integriert. |
 | [P04-05](P04-05-ACCEPTANCE.md) | Buchungspaare, Serien und Chargen, Auftragsausgabe, Restmaterial, Berichtigung, Einstandspreise und FIFO zum Stichtag. | Interne Materialbewertung. Gleichzeitige Reservierungen über die API geprüft. Kommissionierung siehe P04-06. |
-| [P04-06](P04-06-ACCEPTANCE.md) | Auftragsreservierung, Bereitstellung am Platz, Rücklage, Teilausgabe, Freigabe und Verlauf. | Erst Ausgabe verändert Eigenbestand und Bewertung. Wareneingang zu Bestellungen folgt in P04-07. |
+| [P04-06](P04-06-ACCEPTANCE.md) | Auftragsreservierung, Bereitstellung am Platz, Rücklage, Teilausgabe, Freigabe und Verlauf. | Erst Ausgabe verändert Eigenbestand und Bewertung. Wareneingang siehe P04-07. |
+| [P04-07](P04-07-ACCEPTANCE.md) | Liefertermine, Teillieferung und Rückstand, Qualitätsprüfung, direkte Baustellenlieferung und gebuchter Zugang. | Eigener Freigabeschritt vor der Lagerbuchung. Testbestellungen ohne externen Versand. |
 
 ## Fortschreibung
 
