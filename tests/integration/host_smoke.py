@@ -248,6 +248,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require(inventory + '/access' in spec['paths'] and all(levels + path in spec['paths'] for path in (
                     '', '/{id}', '/{id}/policies', '/{id}/movements', '/{id}/proposal', '/{id}/demands')),
                     'OpenAPI includes inventory thresholds, movements and proposals')
+                require(all(levels + '/{id}/' + path in spec['paths'] for path in (
+                    'journal', 'tracking', 'valuation', 'movements/{sequence}/prices',
+                    'reservations', 'reservations/{reservationId}/release')),
+                    'OpenAPI includes material journal, stock valuation, labels and reservations')
                 warehouses = inventory + '/companies/{companyId}/warehouses'
                 require(all(warehouses + path in spec['paths'] for path in (
                     '', '/{warehouseId}', '/{warehouseId}/places', '/{warehouseId}/access',
@@ -411,7 +415,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
-                                         ('inventory', ['StockLevels', 'Warehouses']),
+                                         ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal']),
                                          ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage']),
                                          ('billing', ['InvoiceLedger', 'ProgressInvoices', 'ElectronicInvoices', 'InvoiceCorrections', 'InvoiceAccounts']),
                                          ('communication', ['CustomerMessages', 'InternalTasks']),
@@ -547,6 +551,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_inventory(base, accounts, sql, require)
                 from warehouse_smoke import verify_warehouses
                 verify_warehouses(base, accounts, sql, require)
+                from movement_smoke import verify_movements
+                verify_movements(base, accounts, sql, require)
                 from templates_smoke import verify_templates
                 verify_templates(base, accounts, sql, require)
                 from documents_smoke import verify_documents
@@ -609,6 +615,16 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'DELETE FROM inventory.bin_permit',
                                   'UPDATE inventory.material_safety SET actor_id = actor_id',
                                   'DELETE FROM inventory.material_safety',
+                                  'UPDATE inventory.tracking_rule SET actor_id = actor_id',
+                                  'DELETE FROM inventory.tracking_rule',
+                                  'UPDATE inventory.entry_price SET actor_id = actor_id',
+                                  'DELETE FROM inventory.entry_price',
+                                  'UPDATE inventory.material_order SET actor_id = actor_id',
+                                  'DELETE FROM inventory.material_order',
+                                  'UPDATE inventory.material_return SET actor_id = actor_id',
+                                  'DELETE FROM inventory.material_return',
+                                  'UPDATE inventory.material_hold SET actor_id = actor_id',
+                                  'DELETE FROM inventory.material_hold',
                                   'UPDATE purchasing.supplier SET actor_id = actor_id',
                                   'DELETE FROM purchasing.supplier',
                                   'UPDATE purchasing.supplier_revision SET actor_id = actor_id',
@@ -761,6 +777,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         sql(f'REVOKE {privilege} ON crm.{table} FROM craftos_host_runtime')
                 for table in ('inventory.stock_account', 'inventory.stock_policy', 'inventory.stock_entry',
                               'inventory.warehouse', 'inventory.storage_location', 'inventory.storage_bin', 'inventory.warehouse_grant', 'inventory.bin_permit', 'inventory.material_safety',
+                              'inventory.tracking_rule', 'inventory.entry_price', 'inventory.material_order', 'inventory.material_return', 'inventory.material_hold',
                               'purchasing.supplier', 'purchasing.supplier_revision', 'purchasing.supplier_review', 'purchasing.supplier_contract', 'purchasing.authority_level', 'purchasing.purchase_demand', 'purchasing.purchase_order', 'purchasing.purchase_origin', 'purchasing.purchase_step', 'purchasing.purchase_envelope', 'billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'billing.payment_entry', 'billing.electronic_copy', 'billing.incoming_invoice', 'billing.purchase_handoff', 'billing.payment_activity', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'sales.gaeb_draft', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
                               'portal.case_grant', 'portal.case_rating', 'portal.order_confirmation',
                               'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',

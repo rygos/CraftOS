@@ -55,6 +55,8 @@ Layout: [Bedarfsermittlung](docs/user/BEDARFSERMITTLUNG.md) - Saldo und Bestellv
 
 Layout: [Lager](docs/user/LAGERSTRUKTUR.md) - ab 64 rem Arbeitsbreite stehen die Plätze links und die Bestände rechts im [Raster](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Auf kleineren Flächen folgen die Bestände dem Platzfilter. Der Hauptbereich bleibt die einzige Scrollfläche. Am Artikel stehen eigener Bestand und Lieferantenware getrennt über der Buchungsliste.
 
+Layout: [Bewegungsjournal](docs/user/BESTANDSBEWEGUNGEN.md) - die Filter für Kennzeichen und Auftrag stehen über dem Verlauf. Zusammengehörige Buchungen verwenden die Kombination aus Lagerkürzel und laufender Nummer. Auf kleinen Bildschirmen wird jede Zeile zur beschrifteten Karte. Für den Lagerwert stehen Stichtag, Mengen und Nettowerte über den zugehörigen Zugängen. Fehlende Einstandspreise werden textlich ausgewiesen.
+
 ## 5. Ansichten und Bausteine
 
 | Ansicht | Primäraktion | Inhalte in Lesereihenfolge | Bewusst weggelassen |
@@ -69,6 +71,7 @@ Layout: [Lager](docs/user/LAGERSTRUKTUR.md) - ab 64 rem Arbeitsbreite stehen die
 | Bestellungen | Bedarf erfassen oder Auswahl bestellen | Gesellschaft, offene Bedarfe, Bestellakten mit Fassung, Preis, Freigabe und Versandstand | Außenversand, Zugangsbuchung und Rechnung |
 | Bedarfsermittlung | Lagerartikel einrichten oder ermittelten Bedarf vorbereiten | Gesellschaft und angewandtes Lager, Kennzahlen für die geladenen Positionen, Artikel und Bestände, Rechenweg, Schwellen und Bewegungen | Preise ohne Einkaufsrecht, automatische Bestellfreigabe und Versand |
 | Lager | Lager anlegen oder Bestand am Platz buchen | Niederlassung und Zuordnung, Plätze, eigener und fremder Bestand, Sicherheitsinformation und Änderungen | Lieferantendaten ohne Leserecht, Gleichsetzung von Platzfreigabe und Stofffreigabe |
+| Bewegungsjournal und Lagerwert | Auftrag zurückverfolgen, Ware umlagern oder Rest zurücknehmen | Kennzeichen, Quell- und Zielplatz, Bezugsbuchung und Teilmengen. Unter Lagerwert zusätzlich Stichtag, offene Mengen und Preisverlauf | Fremde Lager, Aufträge oder Preise ohne Leserecht, Gleichsetzung fehlender Preise mit null |
 | Lieferanten | Lieferant anlegen, im Formular speichern | Verzeichnis mit Suche, Profil mit Gesellschaft und Bestelldatum, Bewertung und Vertrag | Rabatte ohne Freigabe und branchenfremde Vergleichswerte |
 | Kalkulation und Angebote | aktuellen Schritt speichern | Gesellschaft, Kosten oder Varianten mit Positionen und Summen, Verlauf, Vergleich und PDF | fiktive Freigabe und Platzhalterbeträge |
 | Ablage und Vorlagen | Dokument öffnen | Filter oder Gesellschaft, Dokument mit Version und Prüfstatus, erlaubte Aktionen | Dateien ohne Leserecht |

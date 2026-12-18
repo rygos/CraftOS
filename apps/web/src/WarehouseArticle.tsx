@@ -1,22 +1,22 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowLeftRight, Boxes, History, MapPin, RefreshCw, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, Boxes, Calculator, History, MapPin, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ActionButton, EmptyState, Panel, Tag } from './design';
 import { RecordTable } from './RecordTable';
-import { decimal } from './prices';
+import { markings, movementTitle, trackingName } from './material';
 import { field } from './sales';
-import { decimalText, type Source } from './stock';
+import { decimalText } from './stock';
 import { evidenceTime } from './suppliers';
-import { eligiblePlaces, isReceipt, labelOf, movementNames, placeName, safetyState, suppliersAt, type MovementKind,
-  type Place, type Safety, type StockCard, type StoredArticle, type WarehouseAction } from './warehouses';
+import { isReceipt, labelOf, placeName, safetyState, type Place, type Safety, type StockCard,
+  type StoredArticle, type WarehouseAction } from './warehouses';
 
 type Controls = { busy: boolean; path: string; save: WarehouseAction; cancel: () => void; clear: () => void;
   item: StoredArticle; done: () => Promise<void> };
 type Card = { busy: boolean; card: StockCard; places: Place[]; back: () => void; refresh: () => void;
+  trace: () => void; valuation?: () => void; tracking?: () => void;
   post?: () => void; safety?: () => void; earlier: (before: number) => void };
-type Booking = Controls & { places: Place[]; options: Source[]; initialPlace: string; consign: boolean };
 type Notice = Controls & { versions: Safety[]; edit: boolean; decide: boolean };
 
-export function ArticleCard({ busy, card, places, back, refresh, post, safety, earlier }: Card) {
+export function ArticleCard({ busy, card, places, back, refresh, post, safety, earlier, trace, valuation, tracking }: Card) {
   const { item, history } = card;
   const { stock, hazard } = item;
   const before = history.earlier;
@@ -34,7 +34,17 @@ export function ArticleCard({ busy, card, places, back, refresh, post, safety, e
           {post && <button type="button" className="craft-action primary" aria-disabled={busy} onClick={busy ? undefined : post}>
             <ArrowLeftRight size={16} aria-hidden="true" />Bestand buchen</button>}
         </div>
-        <p className="crm-muted">Konsignationsware gehört dem Lieferanten. Erst die Übernahme erhöht den Eigenbestand.</p>
+        <div className="storage-marks">
+          {stock.reserved !== '0' && <p><strong>{quantity(stock.available)} frei</strong> · {quantity(stock.reserved)} reserviert</p>}
+          {card.journal.tracking && <p className="crm-muted">Kennzeichnung · {trackingName(card.journal.tracking)}</p>}
+          {item.quantities.some(q => q.consignments.length) &&
+            <p className="crm-muted">Konsignationsware gehört dem Lieferanten. Erst die Übernahme erhöht den Eigenbestand.</p>}
+        </div>
+        <div className="org-actions">
+          <ActionButton disabled={busy} onClick={trace}><History size={16} aria-hidden="true" />Bewegungsjournal</ActionButton>
+          {valuation && <ActionButton disabled={busy} onClick={valuation}><Calculator size={16} aria-hidden="true" />Lagerwert</ActionButton>}
+          {tracking && <ActionButton disabled={busy} onClick={tracking}>Kennzeichen festlegen</ActionButton>}
+        </div>
         {hazard && <div className="stock-offer">
           <Tag tone={hazard.approved ? 'warning' : 'danger'}>Gefahrstoff · {hazard.number}</Tag>
           <strong>{hazard.name}</strong>
@@ -65,7 +75,7 @@ export function ArticleCard({ busy, card, places, back, refresh, post, safety, e
     <Panel titleId="storage-journal" title="Bewegungen und Eigentumswechsel" icon={History}>
       {history.movements.length ? <RecordTable entries={history.movements} rowKey={e => e.sequence} caption="Letzte Buchungen" columns={[
         { label: 'Buchung', size: 'wide', render: e => <span className="stock-item">
-          {movementNames[e.kind]} · {e.sequence}<small>{evidenceTime(e.recordedAt)}</small></span> },
+          {movementTitle(e)} · {e.sequence}{markings(e) && <small>{markings(e)}</small>}<small>{evidenceTime(e.recordedAt)}</small></span> },
         { label: 'Platz', render: e => e.address ? <span className="stock-item">{e.address.location} / {e.address.code}
           {e.address.safetyRevision && <small>Sicherheit {e.address.safetyRevision} · Freigabe {e.address.permitRevision}</small>}
         </span> : '–' },
@@ -74,80 +84,6 @@ export function ArticleCard({ busy, card, places, back, refresh, post, safety, e
         { label: 'Menge', numeric: true, render: e => (isReceipt(e.kind) ? '+ ' : '− ') + quantity(e.quantity) }
       ]} /> : <EmptyState>Für diesen Artikel gibt es noch keine Buchungen.</EmptyState>}
       {before && <ActionButton disabled={busy} onClick={() => earlier(before)}>Ältere Buchungen laden</ActionButton>}
-    </Panel>
-  </div>;
-}
-
-export function MovementForm({ busy, path, save, item, places, options, initialPlace, consign, done, cancel, clear }: Booking) {
-  const { stock, hazard } = item;
-  const [requestId] = useState(() => crypto.randomUUID());
-  const [kind, setKind] = useState<MovementKind>('in');
-  const [target, setTarget] = useState(initialPlace);
-  const allowed = eligiblePlaces(item, places, kind);
-  const placeId = allowed.some(p => p.id === target) ? target : allowed.length === 1 ? allowed[0].id : '';
-  const position = item.quantities.find(q => q.placeId === placeId);
-  const needsVendor = kind !== 'in' && kind !== 'out';
-  const suppliers = kind === 'consign' ? [...new Map(options.map(s => [s.id, s])).values()] : suppliersAt(item, placeId);
-  const blocked = !allowed.length || (needsVendor && !!placeId && !suppliers.length);
-  const reason = hazard && isReceipt(kind) && !hazard.approved ? 'Eine freigegebene Sicherheitsinformation fehlt.'
-    : !allowed.length ? kind === 'out' ? 'Kein Eigenbestand an diesem Lager.'
-      : kind === 'return' || kind === 'take' ? 'Keine verfügbare Konsignation auf einem zulässigen Platz.'
-        : 'Kein Platz ist für Gefahrstoffe freigegeben.'
-      : 'Kein aktiver Lieferant ist dem Artikel zugeordnet.';
-  const title = kind === 'take' ? 'Eigentum übernehmen' : kind === 'return' ? 'Rückgabe bestätigen' : 'Buchung bestätigen';
-
-  function post(form: HTMLFormElement) {
-    if (busy || blocked || !form.reportValidity()) return;
-    const data = new FormData(form);
-    save(path, { requestId, sequence: stock.sequence, kind, placeId, supplierId: needsVendor ? field(data, 'supplier') : null,
-      quantity: decimal(field(data, 'quantity')), reason: field(data, 'reason') }, 'Bestand gebucht.',
-    'Prüfen Sie Menge, Lagerplatz und Zuordnung zum Lieferanten.', done,
-    'Menge, Eigentum oder Freigabe passen nicht zum aktuellen Stand. Bitte prüfen Sie den Lagerartikel.');
-  }
-
-  return <div className="stock-workspace">
-    <Panel titleId="storage-post" title="Bestand buchen" icon={ArrowLeftRight} focusOnOpen
-      caption={[stock.warehouse, stock.article.name, labelOf(stock)].join(' · ')}>
-      <form className="stock-form" onSubmit={event => event.preventDefault()}>
-        <div className="stock-fields">
-          <label>Buchungsart<select value={kind} disabled={busy} onChange={event => {
-            const next = event.currentTarget.value;
-            if (next in movementNames) { clear(); setKind(next as MovementKind); setTarget(placeId); }
-          }}>
-            {Object.entries(movementNames).filter(([key]) => consign || key === 'in' || key === 'out')
-              .map(([key, title]) => <option value={key} key={key}>{title}</option>)}
-          </select></label>
-          <label>Lagerplatz<select required value={placeId} disabled={busy || !allowed.length}
-            onChange={event => { clear(); setTarget(event.currentTarget.value); }}>
-            <option value="">Platz wählen…</option>
-            {allowed.map(p => <option value={p.id} key={p.id}>{placeName(p)}</option>)}
-          </select></label>
-        </div>
-        {placeId && <div className="stock-offer">
-          <strong>Eigenbestand am Platz · {decimalText(position?.own ?? '0')} {stock.unit}</strong>
-          {position?.consignments.map(v => <p key={v.supplierId ?? placeId}>{v.name ?? 'Konsignation'} · {decimalText(v.quantity)} {stock.unit}</p>)}
-          {hazard && <p>{hazard.number} · {safetyState(hazard)}</p>}
-        </div>}
-        {needsVendor && !blocked && <label>Lieferant<select name="supplier" required disabled={busy || !placeId}
-          key={kind + placeId} defaultValue={suppliers.length === 1 ? suppliers[0].id : ''}>
-          <option value="">{placeId ? 'Lieferant wählen…' : 'Zuerst den Lagerplatz wählen'}</option>
-          {suppliers.map(s => <option value={s.id} key={s.id}>{s.number} · {s.name}</option>)}
-        </select></label>}
-        {blocked && <p className="storage-note" role="status">{reason}</p>}
-        {kind === 'take' && !blocked && <p>Die Menge wechselt am selben Platz vom Lieferanten in Ihren Eigenbestand.</p>}
-        {kind === 'return' && !blocked && <p>Die Rückgabe verringert nur den Bestand des Lieferanten an diesem Platz.</p>}
-        <div className="stock-fields">
-          <label>Menge in {stock.unit}<input name="quantity" required inputMode="decimal" pattern="[0-9]{1,9}([,.][0-9]{1,6})?"
-            readOnly={busy} /></label>
-          <label>Buchungsgrund<input name="reason" maxLength={300} required readOnly={busy} /></label>
-        </div>
-        <div className="org-actions">
-          <button type="button" className="craft-action primary" aria-disabled={busy || blocked}
-            onClick={busy || blocked ? undefined : event => { if (event.currentTarget.form) post(event.currentTarget.form); }}>
-            {title}</button>
-          <ActionButton disabled={busy} onClick={cancel}>Abbrechen</ActionButton>
-        </div>
-      </form>
     </Panel>
   </div>;
 }

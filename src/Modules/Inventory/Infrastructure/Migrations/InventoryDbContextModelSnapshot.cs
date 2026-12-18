@@ -68,6 +68,228 @@ namespace CraftOS.Inventory.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.EntryPrice", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sequence");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(15, 6)
+                        .HasColumnType("numeric(15,6)")
+                        .HasColumnName("unit_cost");
+
+                    b.HasKey("TenantId", "CompanyId", "AccountId", "Sequence", "Revision");
+
+                    b.ToTable("entry_price", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_entry_price", "revision > 0 AND unit_cost >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.MaterialHold", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("ReservationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reservation_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Batch")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("batch");
+
+                    b.Property<decimal>("Delta")
+                        .HasPrecision(15, 6)
+                        .HasColumnType("numeric(15,6)")
+                        .HasColumnName("delta");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("PlaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("place_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<string>("Serial")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("serial");
+
+                    b.HasKey("TenantId", "CompanyId", "ReservationId", "Revision");
+
+                    b.HasIndex("TenantId", "CompanyId", "AccountId");
+
+                    b.HasIndex("TenantId", "CompanyId", "PlaceId");
+
+                    b.HasIndex("TenantId", "CompanyId", "RequestId")
+                        .IsUnique();
+
+                    b.ToTable("material_hold", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_hold_action", "revision > 0 AND ((action = 'reserve' AND revision = 1 AND delta > 0) OR (action = 'release' AND revision > 1 AND delta < 0))");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.MaterialOrder", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("number");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.HasKey("TenantId", "CompanyId", "RequestId");
+
+                    b.HasIndex("TenantId", "CompanyId", "AccountId");
+
+                    b.HasIndex("TenantId", "CompanyId", "OrderId");
+
+                    b.ToTable("material_order", "inventory");
+                });
+
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.MaterialReturn", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(15, 6)
+                        .HasColumnType("numeric(15,6)")
+                        .HasColumnName("quantity");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sequence");
+
+                    b.HasKey("TenantId", "CompanyId", "RequestId");
+
+                    b.HasIndex("TenantId", "CompanyId", "AccountId", "Sequence");
+
+                    b.ToTable("material_return", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_return_quantity", "quantity > 0");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Inventory.Infrastructure.MaterialSafety", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -232,23 +454,46 @@ namespace CraftOS.Inventory.Infrastructure.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("sequence");
 
+                    b.Property<string>("Action")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("action");
+
                     b.Property<Guid>("ActorId")
                         .HasColumnType("uuid")
                         .HasColumnName("actor_id");
+
+                    b.Property<string>("Batch")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("batch");
 
                     b.Property<decimal>("Delta")
                         .HasPrecision(15, 6)
                         .HasColumnType("numeric(15,6)")
                         .HasColumnName("delta");
 
+                    b.Property<string>("Digest")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("digest");
+
                     b.Property<string>("Kind")
                         .HasMaxLength(12)
                         .HasColumnType("character varying(12)")
                         .HasColumnName("kind");
 
+                    b.Property<string>("Layers")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("layers");
+
                     b.Property<DateTime>("OccurredAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("occurred_at");
+
+                    b.Property<Guid?>("OriginVariant")
+                        .HasColumnType("uuid")
+                        .HasColumnName("origin_variant");
 
                     b.Property<long?>("PermitRevision")
                         .HasColumnType("bigint")
@@ -264,6 +509,14 @@ namespace CraftOS.Inventory.Infrastructure.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("reason");
 
+                    b.Property<Guid?>("RelatedAccount")
+                        .HasColumnType("uuid")
+                        .HasColumnName("related_account");
+
+                    b.Property<long?>("RelatedSequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("related_sequence");
+
                     b.Property<Guid>("RequestId")
                         .HasColumnType("uuid")
                         .HasColumnName("request_id");
@@ -271,6 +524,11 @@ namespace CraftOS.Inventory.Infrastructure.Migrations
                     b.Property<long?>("SafetyRevision")
                         .HasColumnType("bigint")
                         .HasColumnName("safety_revision");
+
+                    b.Property<string>("Serial")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("serial");
 
                     b.Property<Guid?>("SupplierId")
                         .HasColumnType("uuid")
@@ -293,11 +551,21 @@ namespace CraftOS.Inventory.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_entry_request");
 
+                    b.HasIndex("TenantId", "CompanyId", "OriginVariant", "Serial")
+                        .IsUnique()
+                        .HasDatabaseName("ux_serial_receipt")
+                        .HasFilter("origin_variant IS NOT NULL");
+
+                    b.HasIndex("TenantId", "CompanyId", "Serial", "Batch")
+                        .HasDatabaseName("ix_stock_labels");
+
                     b.ToTable("stock_entry", "inventory", t =>
                         {
                             t.HasCheckConstraint("ck_entry_place", "(place_id IS NULL AND kind IS NULL OR place_id IS NOT NULL AND kind IS NOT NULL AND\n((kind IN ('in','consign','take') AND delta > 0) OR (kind IN ('out','return') AND delta < 0)))\nAND ((COALESCE(kind, 'in') IN ('in','out') AND supplier_id IS NULL AND supplier_name IS NULL AND supplier_number IS NULL)\n   OR (kind IS NOT NULL AND kind IN ('consign','take','return') AND supplier_id IS NOT NULL\n       AND supplier_name IS NOT NULL AND supplier_number IS NOT NULL))\nAND ((safety_revision IS NULL AND permit_revision IS NULL)\n   OR (safety_revision IS NOT NULL AND permit_revision IS NOT NULL AND place_id IS NOT NULL))");
 
                             t.HasCheckConstraint("ck_stock_entry", "sequence > 0 AND delta <> 0 AND abs(delta) <= 999999999.999999");
+
+                            t.HasCheckConstraint("ck_stock_trace", "(serial IS NULL OR (length(serial) > 0 AND abs(delta) = 1))\nAND (batch IS NULL OR length(batch) > 0)\nAND (origin_variant IS NULL OR (serial IS NOT NULL AND kind IN ('in', 'consign') AND action IS NULL))\nAND ((action IS NULL AND related_account IS NULL AND related_sequence IS NULL)\n   OR (action IS NOT NULL AND related_account IS NOT NULL AND related_sequence > 0\n       AND related_sequence IS NOT NULL AND\n       ((action IN ('move-in','rest','reverse-out') AND kind = 'in')\n        OR (action IN ('move-out','reverse-in') AND kind = 'out'))))");
                         });
                 });
 
@@ -470,6 +738,54 @@ namespace CraftOS.Inventory.Infrastructure.Migrations
                     b.ToTable("storage_location", "inventory");
                 });
 
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.TrackingRule", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("variant_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<bool>("Batch")
+                        .HasColumnType("boolean")
+                        .HasColumnName("batch");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<bool>("Serial")
+                        .HasColumnType("boolean")
+                        .HasColumnName("serial");
+
+                    b.HasKey("TenantId", "CompanyId", "VariantId", "Revision");
+
+                    b.ToTable("tracking_rule", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_tracking_revision", "revision > 0");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Inventory.Infrastructure.Warehouse", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -595,6 +911,49 @@ namespace CraftOS.Inventory.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_permit_bin");
+                });
+
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.EntryPrice", b =>
+                {
+                    b.HasOne("CraftOS.Inventory.Infrastructure.StockEntry", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "AccountId", "Sequence")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.MaterialHold", b =>
+                {
+                    b.HasOne("CraftOS.Inventory.Infrastructure.StockAccount", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_material_hold_account");
+
+                    b.HasOne("CraftOS.Inventory.Infrastructure.StorageBin", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "PlaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.MaterialOrder", b =>
+                {
+                    b.HasOne("CraftOS.Inventory.Infrastructure.StockAccount", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CraftOS.Inventory.Infrastructure.MaterialReturn", b =>
+                {
+                    b.HasOne("CraftOS.Inventory.Infrastructure.StockEntry", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "AccountId", "Sequence")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("CraftOS.Inventory.Infrastructure.StockEntry", b =>

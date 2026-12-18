@@ -80,6 +80,10 @@ public static class PermissionNames
     public const string MarkHazards = "inventory.hazards.edit";
     public const string ApproveSafety = "inventory.safety.approve";
     public const string PermitStorage = "inventory.places.release";
+    public const string ReadValuation = "inventory.valuation.read";
+    public const string EditValuation = "inventory.valuation.edit";
+    public const string CorrectStock = "inventory.stock.correct";
+    public const string ReserveStock = "inventory.stock.reserve";
     public const string PostConsignment = "inventory.consignment.post";
     public const string ReadSuppliers = "purchasing.suppliers.read";
     public const string EditSuppliers = "purchasing.suppliers.edit";
@@ -158,6 +162,7 @@ public static class PermissionNames
         or ReadProjectTime or ReadProjectCosts or MaintainProjectValues or AuthorizeProjectValues
         or ManageContractors or CloseProjects
         or ReadStock or EditStockLevels or PostStock
+        or ReadValuation or EditValuation or CorrectStock or ReserveStock
         or ManageWarehouses or MarkHazards or ApproveSafety or PermitStorage or PostConsignment
         or ReadSuppliers or EditSuppliers or RateSuppliers or ReadSupplierAgreements or EditSupplierAgreements
         or ReadPurchases or EditPurchases or ReleasePlans or EditPurchaseLimits

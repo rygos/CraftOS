@@ -31,9 +31,9 @@ Wählen Sie den Artikelnamen, um die Mengen je Platz und das Buchungsjournal zu 
 | Ins Eigentum übernehmen | Die ausgewählte Menge wechselt am selben Platz vom Lieferanten in den Eigenbestand. Die physische Menge ändert sich dabei nicht. |
 | An Lieferanten zurückgeben | Verringert den Bestand dieses Lieferanten. Der Eigenbestand bleibt gleich. |
 
-**Beispiel.** Am Platz liegen 10 eigene Stück und 8 Stück des Lieferanten. Sie übernehmen 3 Stück. Die Anzeige wechselt auf 13 eigene und 5 fremde Stück. Die Bedarfsermittlung berücksichtigt 13 eigene Stück. Eigentumswechsel und Rückgaben erzeugen weder Rechnungen noch Zahlungen. Die Bestandsbewertung folgt mit den Bewegungsfunktionen.
+**Beispiel.** Am Platz liegen 10 eigene Stück und 8 Stück des Lieferanten. Sie übernehmen 3 Stück. Die Anzeige wechselt auf 13 eigene und 5 fremde Stück. Die Bedarfsermittlung berücksichtigt 13 eigene Stück. Eigentumswechsel und Rückgaben erzeugen weder Rechnungen noch Zahlungen. Der [Lagerwert](BESTANDSBEWEGUNGEN.md#lagerwert-und-fehlende-preise) berücksichtigt die übernommene Menge ab dem Eigentumswechsel.
 
-Bei einer unterbrochenen Antwort prüfen Sie vor einem erneuten Versuch das Journal. Hat inzwischen eine andere Person gebucht, laden Sie den Artikel neu. Für eine Umlagerung zwischen Plätzen ist eine zusammengehörige Quell- und Zielbuchung erforderlich. Dieser Ablauf folgt in P04-05.
+Bei einer unterbrochenen Antwort prüfen Sie vor einem erneuten Versuch das Journal. Hat inzwischen eine andere Person gebucht, laden Sie den Artikel neu. Für eine Umlagerung zwischen Plätzen ist eine zusammengehörige Quell- und Zielbuchung erforderlich. Wählen Sie dazu [Umlagern](BESTANDSBEWEGUNGEN.md#von-der-werkstatt-zum-auftrag).
 
 ## Gefahrstoffe und Platzfreigabe
 

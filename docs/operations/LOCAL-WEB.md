@@ -77,3 +77,7 @@ Unter **Einkauf → Bedarfsermittlung** eine aktive Artikelvariante der Gesellsc
 ## Lager und Standorte
 
 Unter **Unternehmensstruktur** eine Niederlassung anlegen. Über **Einkauf → Lager** ein Hauptlager mit einem ersten Platz einrichten. Für eine Variante mit aktivem Lieferanten 10 eigene Stück und 8 Stück in Konsignation buchen. Bei der Übernahme von 3 Stück am selben Platz müssen 13 eigene und 5 fremde Stück erscheinen. Vergleichen Sie den Eigenbestand unter **Bedarfsermittlung**. Prüfen Sie Lagerzugriff und die getrennten Freigaben für einen fiktiven Prüfstoff nach der [Anleitung](../user/LAGERSTRUKTUR.md).
+
+### Material verfolgen
+
+Für den [Bewegungsablauf](../user/BESTANDSBEWEGUNGEN.md) eine neue Variante verwenden und vor dem ersten Eingang die Chargenpflicht setzen. An einem Platz 10 Stück zu 2,50 EUR buchen. Die Anzeige bleibt bis zur Preiseingabe offen. Nach der Eingabe müssen 25,00 EUR erscheinen. Sechs Stück auf einen zweiten Platz umlagern, vier davon mit Auftrag ausgeben und zwei als Rest zurücknehmen. Das Journal muss beide Seiten der Umlagerung zeigen. Der Wert beträgt jetzt 20,00 EUR. Auf schmalem Bildschirm auch die Filter für Auftrag und Charge sowie die Navigation zum Preisverlauf prüfen.

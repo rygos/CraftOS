@@ -1,4 +1,5 @@
 import type { Entry, Page } from './catalog';
+import type { Journal } from './material';
 import type { StockHistory } from './stock';
 
 export const warehouseTypes = { main: 'Hauptlager', outside: 'Außenlager', vehicle: 'Fahrzeuglager', site: 'Baustellenlager' };
@@ -32,11 +33,11 @@ type VendorStock = { supplierId: string | null; number: string | null; name: str
 type BinStock = { placeId: string; own: string; consignments: VendorStock[] };
 export type ArticleStock = {
   id: string; warehouse: string; article: { productId: string; variantId: string; number: string; name: string; variant: string };
-  unit: string; sequence: number; onHand: string; available: string;
+  unit: string; sequence: number; onHand: string; reserved: string; available: string;
 };
 export type StoredArticle = { stock: ArticleStock; hazard: Safety | null; quantities: BinStock[] };
 export type WarehouseView = Page<StoredArticle> & { warehouse: WarehouseRow; places: Place[] };
-export type StockCard = { item: StoredArticle; history: StockHistory };
+export type StockCard = { item: StoredArticle; history: StockHistory; journal: Journal };
 export type WarehouseStart = { company: string; index: WarehouseIndex; view?: WarehouseView };
 export type WarehouseAction = <T>(path: string, body: object, success: string, invalid: string,
   done: (response: T) => Promise<void>, conflict?: string) => void;

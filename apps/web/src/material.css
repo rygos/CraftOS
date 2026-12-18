@@ -1,0 +1,29 @@
+.tenancy .material-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--craft-space-3);
+  max-inline-size: 64rem;
+  inline-size: 100%;
+}
+.tenancy .material-filter label { flex: 1 1 12rem; max-inline-size: 18rem; min-inline-size: 0; }
+.stock-offer > label { inline-size: 100%; }
+.material-options { display: grid; justify-items: start; gap: var(--craft-space-2); min-inline-size: 0; }
+.material-options .craft-action { max-inline-size: 100%; text-align: start; }
+.material-journal .record-table .stock-item { gap: var(--craft-space-2); }
+.material-journal .record-table thead th:first-child { width: 21%; }
+.material-journal .record-table thead th:last-child { width: 19%; }
+.material-journal .record-table thead th:nth-child(3) { width: 24%; }
+.material-journal .record-table :is(td, th) { hyphens: auto; }
+@container records (min-width: 42.01rem) and (max-width: 58rem) {
+  .material-journal .record-table :is(td, th) { padding-inline: .375rem; }
+  .material-journal .record-table thead th:last-child { width: 22%; }
+  .material-journal .craft-action { padding-inline: .5rem; }
+}
+@container records (max-width: 42rem) {
+  .material-options { inline-size: 100%; }
+}
+@container workspace (max-width: 40rem) {
+  .tenancy .material-filter label { flex-basis: 100%; max-inline-size: none; }
+  .stock-workspace .stock-pair .org-actions { inline-size: 100%; }
+}

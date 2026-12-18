@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { navigate } from './navigation';
 
@@ -31,4 +33,72 @@ export async function registerValveSupplier(page: Page) {
   await fill('Lieferantenartikelnummer', '0017');
   await click('Artikel speichern');
   await expect(button('Zur Artikelliste')).toBeVisible();
+}
+
+export async function registerValveWarehouse(page: Page, tenantName: string, label?: { barcode: string; batch: string }) {
+  const directory = process.env.CRAFTOS_E2E_ACCOUNTS;
+  if (!directory) throw new Error('Expected development accounts');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const click = (name: string) => button(name).click();
+  const fill = (name: string, value: string) => page.getByLabel(name, { exact: true }).fill(value);
+  const combo = (name: string) => page.getByRole('combobox', { name, exact: true });
+  const main = page.getByRole('main');
+  await page.goto('/mandanten');
+  await fill('Lokaler Zugang', readFileSync(join(directory, 'a'), 'utf8').trim());
+  await click('Verbinden');
+  await fill('Neuer Mandantenname', tenantName);
+  await click('Mandant anlegen');
+  await navigate(page, 'Lager');
+  await expect(page.getByText('Für die Lagerübersicht benötigen Sie die Zuordnung zu einer Gesellschaft.')).toBeVisible();
+  await navigate(page, 'Unternehmensstruktur');
+  await click('Neue Gesellschaft');
+  await fill('Firmenname', 'Werft GmbH');
+  await fill('Rechtsform', 'GmbH');
+  await fill('Sitz', 'Kiel');
+  await click('Gesellschaft speichern');
+  await expect(page.getByRole('heading', { name: 'Werft GmbH', exact: true })).toBeVisible();
+  await navigate(page, 'Lager');
+  await expect(main.getByText('Legen Sie unter „Unternehmensstruktur“ zuerst eine Niederlassung an.')).toBeVisible();
+  await navigate(page, 'Unternehmensstruktur');
+  await click('Werft GmbH');
+  await click('Neue Niederlassung');
+  await fill('Kürzel', 'KI');
+  await fill('Name der Niederlassung', 'Werft Kiel');
+  await click('Niederlassung speichern');
+  await expect(page.getByText('Werft Kiel', { exact: true })).toBeVisible();
+  await registerValveSupplier(page);
+  if (label) {
+    await click('STD · Standard');
+    await click('Codes und Chargen');
+    await fill('Barcode', label.barcode);
+    await fill('QR-Inhalt', 'V1:' + label.barcode);
+    await fill('Charge', label.batch);
+    await click('Codes zuordnen');
+    await expect(main.getByText(label.barcode, { exact: true })).toBeVisible();
+  }
+  await navigate(page, 'Lager');
+  await click('Lager anlegen');
+  await fill('Lagerkürzel', 'NORD');
+  await fill('Lagername', 'Teilelager');
+  await fill('Ortskürzel', 'A');
+  await fill('Bezeichnung des Ortes', 'Osthalle');
+  await fill('Platzkürzel', '01');
+  await fill('Bezeichnung des Platzes', 'Armaturen');
+  await click('Lager speichern');
+  const bin = main.getByRole('button', { name: /A .*01.*Armaturen/ });
+  await expect(bin).toBeVisible();
+  await click('Lagerartikel einrichten');
+  await fill('Interne Artikelnummer', 'V1');
+  await click('Artikel suchen');
+  await expect(combo('Lagerkürzel')).toHaveValue('NORD');
+  await fill('Einheit', 'STK');
+  await fill('Mindestbestand', '4');
+  await fill('Meldebestand', '10');
+  await fill('Zielbestand', '24');
+  await fill('Begründung', 'Erstbestand');
+  await click('Lagerartikel speichern');
+  const article = main.getByRole('button', { name: /Eckventil.*V1/ });
+  const own = main.locator('.stock-figure strong');
+  await expect(own).toHaveText('0 STK');
+  return { button, click, fill, combo, main, bin, article, own };
 }

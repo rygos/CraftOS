@@ -14,7 +14,9 @@ internal sealed record StockPolicy(Guid TenantId, Guid CompanyId, Guid AccountId
 internal sealed record StockEntry(Guid TenantId, Guid CompanyId, Guid AccountId, long Sequence, Guid RequestId,
     decimal Delta, string Reason, Guid ActorId, DateTime OccurredAt,
     Guid? PlaceId = null, string? Kind = null, Guid? SupplierId = null, string? SupplierNumber = null,
-    string? SupplierName = null, long? SafetyRevision = null, long? PermitRevision = null);
+    string? SupplierName = null, long? SafetyRevision = null, long? PermitRevision = null,
+    string? Action = null, string? Serial = null, string? Batch = null, Guid? OriginVariant = null,
+    Guid? RelatedAccount = null, long? RelatedSequence = null, string? Digest = null, string? Layers = null);
 
 public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : DbContext(options)
 {
@@ -28,6 +30,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
     {
         builder.HasDefaultSchema("inventory");
         StorageModel(builder);
+        MovementModel(builder);
         builder.Entity<StockAccount>(row =>
         {
             Scoped(row);

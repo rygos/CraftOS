@@ -149,3 +149,5 @@ Der Migrator führt `StockLevels` unter der eigenen Rolle für Inventory und `St
 ## Lagerstruktur
 
 Nach `StockLevels` führt der Migrator `Warehouses` aus. Die [Lager-API](../api/LAGERSTRUKTUR-V1.md) nutzt die Niederlassungen aus Tenancy und die aktiven Lieferanten aus Purchasing. Die bisherigen Lagerkonten bleiben erhalten. Die Lagerverwaltung ordnet vorhandene Kürzel einzeln einer Niederlassung und einem ersten Platz zu. Die Bereitschaftsprüfung kontrolliert die sechs zusätzlichen Tabellen, ihre Richtlinien und Berechtigungen. Die Laufzeitrolle darf neue Fassungen anfügen, aber bestehende weder überschreiben noch entfernen.
+
+Die folgende Migration `MaterialJournal` erweitert die Buchungen und ergänzt fünf fortgeschriebene Tabellen. Der Bereitschaftstest prüft die Richtlinien und Zugriffsrechte. Für einen [Auftragsbezug](../api/BESTANDSBEWEGUNGEN-V1.md) liest der Host den Auftrag über Projects. Die Buchung selbst bleibt in Inventory. Für den lokalen Test zwei Lager mit derselben Variante und Einheit, einen Auftrag derselben Gesellschaft und einen zweiten Benutzer mit Zugang zu nur einem Lager verwenden.
