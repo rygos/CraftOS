@@ -1441,7 +1441,7 @@
       ]
     },
     "REQ-M07-L530": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Api/PurchasingEndpoints.cs",
         "src/Modules/Purchasing/Contracts/SupplierClaims.cs",
@@ -1795,6 +1795,34 @@
           "path": "docs/testing/P04-04-ACCEPTANCE.md",
           "result": "Konsignation und Eigentumswechsel",
           "limits": "Keine Rechnung, Zahlung oder automatische Bewertung. Eine Rückgabe ist in diesem Paket eine Bestandsbewegung."
+        }
+      ]
+    },
+    "REQ-M09-L583": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Inventory/Contracts/Warehouses.cs",
+        "src/Modules/Inventory/Contracts/MaterialJournal.cs",
+        "src/Modules/Inventory/Application/RefillRules.cs",
+        "src/Modules/Inventory/Application/MovementRules.cs",
+        "src/Modules/Inventory/Infrastructure/Refills.cs",
+        "src/Modules/Inventory/Infrastructure/WarehouseStock.cs",
+        "src/Modules/Inventory/Infrastructure/MaterialPosting.cs",
+        "apps/web/src/refills.ts",
+        "apps/web/src/RefillList.tsx",
+        "apps/web/src/RefillForm.tsx",
+        "apps/web/src/WarehouseStock.tsx",
+        "apps/web/src/WarehousePanel.tsx",
+        "tests/unit/CraftOS.Host.Tests/RefillTests.cs",
+        "apps/web/src/warehouses.test.ts",
+        "tests/integration/refill_smoke.py",
+        "tests/e2e/refills.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-10-ACCEPTANCE.md",
+          "result": "Automatische Nachfüllvorschläge für Fahrzeuge und Baustellen mit getrennter Umlagerung",
+          "limits": "Kein automatischer Auftrag, keine Reservierung oder Buchung durch den Vorschlag. Nur eingerichtete Lagerartikel mit aktivem Zielbestand. Keine Geräte- oder Produktionsfreigabe."
         }
       ]
     },

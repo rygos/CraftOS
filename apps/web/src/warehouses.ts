@@ -34,8 +34,15 @@ type BinStock = { placeId: string; own: string; consignments: VendorStock[] };
 export type ArticleStock = {
   id: string; warehouse: string; article: { productId: string; variantId: string; number: string; name: string; variant: string };
   unit: string; sequence: number; onHand: string; reserved: string; available: string;
+  limits: Pick<StockHistory['balance']['limits'], 'target' | 'enabled' | 'revision'>;
 };
-export type StoredArticle = { stock: ArticleStock; hazard: Safety | null; quantities: BinStock[] };
+export type RefillSource = {
+  accountId: string; warehouse: string; name: string; sequence: number; revision: number; supply: string; quantity: string;
+};
+export type RefillAdvice = {
+  missing: string; status: 'ready' | 'partial' | 'safety' | 'unavailable' | 'restricted'; source: RefillSource | null;
+};
+export type StoredArticle = { stock: ArticleStock; hazard: Safety | null; quantities: BinStock[]; refill: RefillAdvice | null };
 export type WarehouseView = Page<StoredArticle> & { warehouse: WarehouseRow; places: Place[] };
 export type StockCard = { item: StoredArticle; history: StockHistory; journal: Journal };
 export type WarehouseStart = { company: string; index: WarehouseIndex; view?: WarehouseView };

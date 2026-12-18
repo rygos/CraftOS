@@ -40,7 +40,11 @@ public sealed record HazardInfo(long Revision, string Number, string Name, strin
     bool Approved, string Reason, Guid Actor, DateTime RecordedAt);
 public sealed record VendorQuantity(Guid? SupplierId, string? Number, string? Name, string Quantity);
 public sealed record PlaceQuantity(Guid PlaceId, string Own, VendorQuantity[] Consignments);
-public sealed record StoredArticle(StockBalance Stock, HazardInfo? Hazard, PlaceQuantity[] Quantities);
+public sealed record RefillSource(Guid AccountId, string Warehouse, string Name, long Sequence, long Revision,
+    string Supply, string Quantity);
+public sealed record RefillAdvice(string Missing, string Status, RefillSource? Source);
+public sealed record StoredArticle(StockBalance Stock, HazardInfo? Hazard, PlaceQuantity[] Quantities,
+    RefillAdvice? Refill = null);
 public sealed record WarehouseView(WarehouseRow Warehouse, StoragePlace[] Places, StoredArticle[] Items, Guid? Next);
 public sealed record WarehouseAddress(Guid PlaceId, string Location, string Code, string? SupplierNumber,
     string? SupplierName, long? SafetyRevision, long? PermitRevision);

@@ -579,6 +579,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_counts(base, accounts, sql, require)
                 from claim_smoke import verify_claims
                 verify_claims(base, accounts, sql, require)
+                from refill_smoke import verify_refills
+                verify_refills(base, accounts, require)
                 from templates_smoke import verify_templates
                 verify_templates(base, accounts, sql, require)
                 from documents_smoke import verify_documents

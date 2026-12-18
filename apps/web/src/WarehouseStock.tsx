@@ -1,5 +1,6 @@
 import { ArrowUpRight, Boxes, Check, CirclePlus, MapPin, ShieldCheck, Warehouse } from 'lucide-react';
 import { ActionButton, EmptyState, Panel, Tag } from './design';
+import { RefillList } from './RefillList';
 import { RecordTable } from './RecordTable';
 import { decimalText } from './stock';
 import { branchName, labelOf, placeName, safetyState, warehouseTypes,
@@ -8,10 +9,10 @@ import { branchName, labelOf, placeName, safetyState, warehouseTypes,
 type Props = {
   busy: boolean; manage: boolean; view: WarehouseView; placeId: string; select: (id: string) => void;
   addPlace: () => void; addArticle?: () => void; permit: (place: Place) => void;
-  open: (item: StoredArticle) => void; more: () => void;
+  open: (item: StoredArticle) => void; refill: (item: StoredArticle) => void; more: () => void;
 };
 
-export function WarehouseStock({ view, busy, manage, placeId, select, addPlace, addArticle, permit, open, more }: Props) {
+export function WarehouseStock({ view, busy, manage, placeId, select, addPlace, addArticle, permit, open, refill, more }: Props) {
   const { warehouse, places } = view;
   const place = places.find(p => p.id === placeId);
   const items = view.items.filter(item => !place || item.quantities.some(q => q.placeId === place.id));
@@ -34,6 +35,8 @@ export function WarehouseStock({ view, busy, manage, placeId, select, addPlace, 
         <div><dt>Plätze für Gefahrstoffe</dt><dd>{places.filter(p => p.permit?.allowed).length}</dd></div>
       </dl>
     </Panel>
+    {(warehouse.kind === 'vehicle' || warehouse.kind === 'site') &&
+      <RefillList view={view} busy={busy} refill={refill} />}
     <div className="storage-columns">
       <Panel titleId="storage-places" title="Lagerplätze" icon={MapPin} caption="Nach Platz filtern">
         <div className="storage-choices" role="group" aria-label="Lagerplatz auswählen">

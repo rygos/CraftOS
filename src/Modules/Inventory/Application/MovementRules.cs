@@ -96,6 +96,8 @@ public static class MovementRules
             input.Kind == "rest" && (input.Order == null || input.Unit == null) ||
             input.Order != null && input.Kind is not ("out" or "rest" or "reverse") ||
             input.SupplierId.HasValue && input.Kind is not ("consign" or "take" or "return")) throw Invalid();
+        if (input.Target?.Refill is { } refill &&
+            (input.Kind != "move" || input.Unit == null || refill.Source <= 0 || refill.Target <= 0)) throw Invalid();
         if (input.Target is { } target && (target.AccountId == Guid.Empty ||
             target.PlaceId == Guid.Empty || target.Sequence < 0)) throw Invalid();
     }

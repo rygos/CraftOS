@@ -86,6 +86,7 @@ public sealed partial class StockBook
             var items = stocks.Select(stock => new StoredArticle(stock,
                 latest.TryGetValue(stock.Article.VariantId, out var h) ? Safety(h) : null,
                 Quantities(positions.Where(p => p.AccountId == stock.Id), display))).ToArray();
+            items = await WithRefills(company, actor, head, places, items, ct);
             return new WarehouseView(head, places, items, rows.Length > 25 ? rows[24].Id : null);
         }, ct);
     }

@@ -49,8 +49,15 @@ shutdown_copy() {
     fi
 }
 trap shutdown_copy EXIT
+deadline=$((SECONDS + 120))
 pg_ctl -D "$data" -w -t 120 -l "$target/recovery.log" start
-[[ ! -e "$data/recovery.signal" ]]
+until [[ ! -e "$data/recovery.signal" ]] && pg_isready -q -h "$target" -U postgres -d craftos -t 1; do
+    if (( SECONDS >= deadline )) || ! pg_ctl -D "$data" status >/dev/null; then
+        printf '%s\n' 'Recovery did not finish. Inspect recovery.log in the isolated destination.' >&2
+        exit 1
+    fi
+    sleep 0.1
+done
 result=$(psql -X -qwAt -h "$target" -U postgres -d craftos -v ON_ERROR_STOP=1 -c "
     SELECT NOT pg_is_in_recovery() AND pg_last_xact_replay_timestamp() <= '$point'::timestamptz
       AND EXISTS (SELECT FROM craftos_host.capability WHERE key='foundation' AND version=1)

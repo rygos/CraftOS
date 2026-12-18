@@ -97,6 +97,8 @@ public sealed partial class StockBook
         if (destination.Article.VariantId != source.Article.VariantId || destination.Unit != source.Unit ||
             input.PlaceId == null || input.Kind == "move" && target.PlaceId == input.PlaceId) throw Invalid();
         if (target.Sequence != destination.Sequence) throw Conflict();
+        if (target.Refill is { } revisions)
+            RefillRules.Check(source, warehouse.Kind, destination, site.Kind, revisions, quantity, input.Serial != null);
         var moving = input.Kind == "move";
         var arrival = await PlaceEntry(actor, company, destination, site, input with
         {

@@ -159,3 +159,7 @@ Vor der Migration `GoodsReceipts` die Rolleninitialisierung ausführen. Die Bere
 Vor `StockCounts` die Rolleninitialisierung ausführen. Nach der Migration prüft die Bereitschaft die Rechte auf `inventory.stock_count`. Für den [Inventurtest](../testing/P04-08-ACCEPTANCE.md) brauchen Sie ein Etikett für eine bereits im Lager geführte Variante und zwei Personen mit Zugriff auf das Lager. Die Freigabe ist getrennt von der Erfassung zu vergeben.
 
 Vor `SupplierReturns` die Rolleninitialisierung ausführen. Die Bereitschaft prüft mit `purchasing.claim_grants_ok()` die beiden zusätzlichen Tabellen. Der [Retourentest](../testing/P04-09-ACCEPTANCE.md) verwendet einen Wareneingang mit zwei getrennten Konten für Erfassung und Entscheidung. Für eine gebuchte Teilretoure braucht das erfassende Konto zusätzlich die Berechtigung zur Bestandsbuchung.
+
+## Nachfüllung
+
+Die [Nachfüllvorschläge](../api/NACHFUELLUNG-V1.md) berechnet Inventory beim Laden eines Fahrzeug- oder Baustellenlagers. Die vorhandenen Tabellen und Rechte reichen aus. Weder eine neue Migration noch ein Hintergrunddienst ist nötig. Eine Bestätigung verwendet die vorhandene Umlagerung mit zwei zusätzlichen Schwellenrevisionen. Prüfen Sie beim Test beide Salden und die Herkunft im Journal.
