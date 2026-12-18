@@ -8,6 +8,9 @@
       "craftos.context": {
         "type": "Project"
       },
+      "craftos.projects.contracts": {
+        "type": "Project"
+      },
       "craftos.purchasing.contracts": {
         "type": "Project"
       }

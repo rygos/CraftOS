@@ -49,6 +49,8 @@ Layout: Anmeldung, Wechsel, Formulare und Detailansichten - nach Inhalt umfließ
 
 Layout: Lieferanten - Verzeichnis oder Profil mit Bewertung und Rahmenvertrag nebeneinander → [RAM grid](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Im schmalen Hauptbereich folgen Bewertung und Vertragsbedingungen untereinander. Die Seite hat keine weitere Scrollfläche.
 
+Layout: Bestellungen - die Bedarfs- und Bestelllisten stehen auf breiten Arbeitsflächen nebeneinander → [RAM grid](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Mobil folgen sie aufeinander. Auf kleine Breiten wechseln die Positionszeilen in beschriftete Karten. Im Arbeitsbereich scrollt der Hauptinhalt.
+
 ## 5. Ansichten und Bausteine
 
 | Ansicht | Primäraktion | Inhalte in Lesereihenfolge | Bewusst weggelassen |
@@ -60,6 +62,7 @@ Layout: Lieferanten - Verzeichnis oder Profil mit Bewertung und Rahmenvertrag ne
 | Übersicht | zum nächsten Vorgang | persönliche Wiedervorlagen und Fristen, Angebotsentwicklung der gewählten Gesellschaft, Kundenbestand und Angebote mit Fassung und Gültigkeit | erfundene Umsätze, Geodaten und leere Musterdiagramme |
 | Suche | Suchen | Suchbegriff, Bereiche, Trefferzahl und anklickbare Treffer mit Herkunft | Suchverlauf auf dem Gerät |
 | Stammdaten | Datensatz öffnen | Suchfelder und Filter, gefundene Nummern und Bezeichnungen, Detailansicht mit Bearbeitung und Unterbereichen | Aktionsleisten für andere Datensätze |
+| Bestellungen | Bedarf erfassen oder Auswahl bestellen | Gesellschaft, offene Bedarfe, Bestellakten mit Fassung, Preis, Freigabe und Versandstand | Außenversand, Zugangsbuchung und Rechnung |
 | Lieferanten | Lieferant anlegen, im Formular speichern | Verzeichnis mit Suche, Profil mit Gesellschaft und Bestelldatum, Bewertung und Vertrag | Rabatte ohne Freigabe und branchenfremde Vergleichswerte |
 | Kalkulation und Angebote | aktuellen Schritt speichern | Gesellschaft, Kosten oder Varianten mit Positionen und Summen, Verlauf, Vergleich und PDF | fiktive Freigabe und Platzhalterbeträge |
 | Ablage und Vorlagen | Dokument öffnen | Filter oder Gesellschaft, Dokument mit Version und Prüfstatus, erlaubte Aktionen | Dateien ohne Leserecht |
@@ -113,6 +116,23 @@ Gesellschaft und Bestelldatum gelten zusammen. Die Bewertung zeigt Datum, Mittel
 | Bearbeitung | benannte Felder und Abbrechen | speichern | genau eine Änderung, dann erneuter Abruf | parallele Aktion | gespeicherte Fassung oder Eingabefehler |
 | Konflikt oder Verbindungsfehler | Hinweis, Eingaben bleiben bei fehlender Bestätigung | prüfen und neu laden | kein automatisches Wiederholen | ungeprüfte Erfolgsmeldung | Profil oder Formular |
 | Zugang entzogen | Fehlermeldung im Rahmen | Zugang neu wählen | keine weitere Fachabfrage | vorheriges Profil | Mandantenauswahl |
+
+### Bestellungen im Einkauf
+
+Die Arbeitsliste zeigt offene Bedarfe und bisherige Bestellungen der gewählten Gesellschaft. Die erste Auswahl legt einen Lieferanten fest. Die Bestellakte nennt zuerst Status, Lieferant, Nettowert und nächste Aktion. Danach folgen Positionen mit Menge, Einheit, Preis, Wunschtermin und Herkunft. Der Verlauf führt Freigabe und Lieferantenantwort zur jeweiligen Fassung. Der elektronische Testversand bleibt als solcher erkennbar.
+
+| Zustand und Auslöser | Sichtbar | Nächste Aktion | Anfragen | Nie zeigen | Übergang |
+| --- | --- | --- | --- | --- | --- |
+| Öffnen | erlaubte Gesellschaften, Datum | Gesellschaft auswählen | Rechte, Listen | fremde Gesellschaft | Arbeitsliste |
+| Leere Liste | Hinweis zu Bedarf und Bestellung | Bedarf erfassen | Lieferant und ggf. Projekt | Musterwerte | Erfassung |
+| Bedarf erfassen | Lieferant, Artikelnummer, Preis, Termin, Lager oder Projekt, ggf. Planposition | prüfen und übernehmen | Artikel und Plan am Server prüfen | freie Menge als freigegebene Planmenge | offener Bedarf |
+| Auswahl | gewählte Bedarfe eines Lieferanten | Bestellung vorbereiten | eine Bestellung mit Ursprungspositionen | doppelte Auswahl | Entwurf |
+| Entwurf oder neue Fassung | Rabatt, Betrag, Bestelldatum und Freigabegrenze | freigeben, ändern oder zurück | gewählte Aktion je Fassung | Versand | Freigabe oder neue Fassung |
+| Freigegeben | bestätigte Fassung, Testempfänger | Testversand bestätigen | einmal übermitteln | echter Versand | gesendet oder unklar |
+| Unklar | Referenz und Erklärung | Eingang abgleichen | Testpostfach lesen | erneuter Versand | gesendet |
+| Gesendet | Sendebeleg und Testantwort | Rückmeldung erfassen | Antwort für Fassung und Referenz | fremde Bestätigung | bestätigt oder abgelehnt |
+| Fehler | Ursache, sichere nächste Aktion | prüfen, anschließend bewusst wiederholen | kein automatisches Wiederholen | unbestätigter Erfolg | aktueller Stand |
+| Rechte entzogen oder Mandant gewechselt | Wechsel oder Hinweis | neu auswählen | neue Berechtigungen prüfen | vorherige Auswahl | Arbeitsliste |
 
 ## 6. Interaktion
 

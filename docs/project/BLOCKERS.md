@@ -1,6 +1,6 @@
 # Blocker und externe Voraussetzungen
 
-Stand: 16.12.2026 · [Technische Abnahme P00](../testing/P00-18-ACCEPTANCE.md) auf `4abb335`. Keiner der vier Punkte sperrt P01-01. Für die Integration gilt weiterhin der [PR- und Reviewprozess](../../CONTRIBUTING.md). Eine technische Abnahme ist keine Produktionsfreigabe.
+Stand: 18.12.2026 · [Technische Abnahme P00](../testing/P00-18-ACCEPTANCE.md) auf `4abb335`. Für die Integration gilt weiterhin der [PR- und Reviewprozess](../../CONTRIBUTING.md). Eine technische Abnahme ist keine Produktionsfreigabe.
 
 ## BL-001 – Anforderungsreferenzen (geschlossen)
 
@@ -25,6 +25,12 @@ Serverseitige Durchsetzung erst bei geänderten Voraussetzungen erneut prüfen. 
 Die [Berichte zu `4abb335`](../testing/P00-18-ACCEPTANCE.md) unterscheiden das eigene Backend-Image von den drei Entwicklungsimages. Für die Entwicklungsdienste und den [Monitoring-Stack](../testing/P00-13-ACCEPTANCE.md) bleiben hohe bzw. kritische Befunde offen. Nur für lokale Entwicklung und CI mit synthetischen Daten verwenden.
 
 Die Entwicklung muss vor dem jeweiligen Rollout die Zielplattformen und freizugebenden Images festlegen, gepflegte Versionen per Digest binden, Kompatibilität, Datenübernahme und Neustart prüfen sowie die [Scan- und Lizenznachweise](../operations/CI.md) einschließlich SBOM erneuern. Restbefunde beheben oder einzeln mit Begründung und zuständiger Freigabe dokumentieren. Ein grüner Entwicklungsbuild hebt die Produktionssperre nicht auf. Für P01 ist keine pauschale Risikoübernahme erforderlich.
+
+## BL-005 – GitHub Actions startet keine Jobs
+
+Am 18.12.2026 liefen die vier Prüfungen für [PR #122](https://github.com/rygos/CraftOS/pull/122) auf `97e34a4` [erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50252265473). Der Dateibaum des Merge-Commits `5198df8` ist identisch. Den [Kontrolllauf auf main](https://github.com/rygos/CraftOS/actions/runs/50255549393/job/155001065772) stoppte GitHub vor dem ersten Schritt. Als Ursache nennt die Anmerkung die Abrechnung oder das Ausgabenlimit. Es gibt für diesen Lauf keinen ausgeführten Test.
+
+Die Kontoinhaberin oder der Kontoinhaber kann die Abrechnung prüfen. Nach Entsperrung die betroffenen Läufe erneut starten und alle vier Ergebnisse für den jeweiligen Stand kontrollieren. Lokale Tests und getrennte Paket-PRs bleiben möglich. Der vereinbarte [Reviewprozess](../../CONTRIBUTING.md#review-und-branchschutz) gilt weiter.
 
 ## Deutsche Fachabnahme ab P01-11
 

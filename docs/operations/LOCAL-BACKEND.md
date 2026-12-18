@@ -135,3 +135,9 @@ Nach `OrderContracts` die Projects-Migration `ProjectInspections` anwenden. Sie 
 ## Lieferanten
 
 Vor dem Einsatz von [Purchasing V1](../api/PURCHASING-V1.md) die Rolleninitialisierung erneut ausführen. Sie legt `craftos_purchasing_owner` ohne Anmeldung an und ordnet das Schema `purchasing` zu. Die Migration `SupplierDirectory` legt Nummern und drei getrennte Verläufe an. Die Bereitschaft prüft `purchasing.supplier_grants_ok()` und die Abschottung der Migrationshistorie. Die Tagesgrenze für Bewertungen und das vorgeschlagene Bestelldatum ist Mitternacht in Europe/Berlin.
+
+## Bestellwesen
+
+Nach der Rolleninitialisierung die Migration `PurchaseOrders` mit dem Migrator anwenden. Sie ergänzt sechs Tabellen im vorhandenen Schema `purchasing`. Die Bereitschaft kontrolliert auch die neuen Tabellen und Rechte. Vor dem Test den [Vertrag](../api/BESTELLUNGEN-V1.md) für die benötigten Leserechte und die Gesellschaftszuordnung beachten.
+
+Der Host aktiviert das lokale Testpostfach ausschließlich unter `Development` mit konfiguriertem `CRAFTOS_DEV_ACCOUNTS`. In anderen Umgebungen ist `testEnabled` falsch. Zum Test keine echten Lieferantendaten oder Postfächer verwenden.

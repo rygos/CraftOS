@@ -326,6 +326,11 @@ BEGIN
             RAISE EXCEPTION 'Existing Purchasing grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('purchasing.order_grants_ok()') IS NOT NULL THEN
+        IF purchasing.order_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing purchase order grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('billing.payment_grants_ok()') IS NOT NULL THEN
         IF billing.payment_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing billing grants differ from the module contract';

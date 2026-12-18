@@ -65,7 +65,7 @@ class ProjectGraphTests(unittest.TestCase):
                       COMMUNICATION: {COMMUNICATION_CONTRACTS, CRM_CONTRACTS}, COMMUNICATION_CONTRACTS: set(),
                       PORTAL: {PORTAL_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS}, PORTAL_CONTRACTS: set(),
                       PURCHASING_CONTRACTS: set(),
-                      PURCHASING: {PURCHASING_CONTRACTS, CATALOG_CONTRACTS, CONTEXT},
+                      PURCHASING: {PURCHASING_CONTRACTS, CATALOG_CONTRACTS, PROJECTS_CONTRACTS, CONTEXT},
                       PURCHASING_STORE: {PURCHASING_CONTRACTS, PURCHASING, CONTEXT, POSTGRES},
                       BILLING_CONTRACTS: set(),
                       BILLING: {BILLING_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS, CONTEXT},
@@ -77,7 +77,7 @@ class ProjectGraphTests(unittest.TestCase):
                       MIGRATOR: {PURCHASING_STORE, BILLING_STORE, SALES_STORE, PERSISTENCE, TENANCY, IDENTITY, CRM, PROJECTS, COMMUNICATION, PORTAL, CATALOG, DOCUMENTS, ASSETS}, TENANCY: {CONTRACTS}, CONTRACTS: set(),
                       IDENTITY: {IDENTITY_CONTRACTS}, IDENTITY_CONTRACTS: set()}
 
-    def test_purchasing_only_reads_catalog_contracts(self):
+    def test_purchasing_reads_catalog_and_projects_through_contracts(self):
         for provider in (CATALOG, CRM_CONTRACTS, BILLING_STORE, BILLING_CONTRACTS):
             self.graph[PURCHASING].add(provider)
             with self.assertRaisesRegex(BoundaryError, r"Purchasing.*forbidden ProjectReference"):
@@ -189,7 +189,7 @@ class AssemblyMetadataTests(unittest.TestCase):
             PORTAL: self.report("CraftOS.CustomerPortal", ["CraftOS.CustomerPortal.Contracts", "CraftOS.CRM.Contracts", "CraftOS.Projects.Contracts",
                                     "Microsoft.EntityFrameworkCore"], ["DbContext", "Migration", "ModelSnapshot"]),
             PURCHASING_CONTRACTS: self.report("CraftOS.Purchasing.Contracts"),
-            PURCHASING: self.report("CraftOS.Purchasing", ["CraftOS.Purchasing.Contracts", "CraftOS.Catalog.Contracts",
+            PURCHASING: self.report("CraftOS.Purchasing", ["CraftOS.Purchasing.Contracts", "CraftOS.Catalog.Contracts", "CraftOS.Projects.Contracts",
                                                          "CraftOS.Context"]),
             PURCHASING_STORE: self.report("CraftOS.Purchasing.Infrastructure", ["CraftOS.Purchasing",
                 "CraftOS.Purchasing.Contracts", "CraftOS.Context", "CraftOS.Postgres", "Microsoft.EntityFrameworkCore"],

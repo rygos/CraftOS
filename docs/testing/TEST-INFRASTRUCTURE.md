@@ -179,4 +179,6 @@ Der Hosttest ruft [inspections_smoke.py](../../tests/integration/inspections_smo
 
 ## Einkauf
 
-Der Hostlauf führt [Lieferanten](../../tests/integration/suppliers_smoke.py) mit zwei Konten, verschiedenen Mandanten und zwei Gesellschaften durch. Er prüft echte Katalogauflösung, Datumsgrenzen, Rechteentzug und konkurrierende Änderungen. Die [Browserprobe](../../tests/e2e/purchasing.spec.ts) legt einen Lieferanten an, bewertet ihn und prüft Rabatt, Ablauf, Aufhebung und Wiederaufruf. Der Wiederanlauf umfasst auch die vier Tabellen im Schema `purchasing`.
+Der Hostlauf führt [Lieferanten](../../tests/integration/suppliers_smoke.py) mit zwei Konten, verschiedenen Mandanten und zwei Gesellschaften durch. Er prüft echte Katalogauflösung, Datumsgrenzen, Rechteentzug und konkurrierende Änderungen. Die [Browserprobe](../../tests/e2e/purchasing.spec.ts) legt einen Lieferanten an, bewertet ihn und prüft Rabatt, Ablauf, Aufhebung und Wiederaufruf. Der Wiederanlauf umfasst auch die vier Lieferantentabellen im Schema `purchasing`.
+
+Der [Bestelltest](../../tests/integration/purchase_orders_smoke.py) kombiniert echte Lager- und Projektbedarfe aus Testdaten. Er prüft Grenzen, Planübernahme, konkurrierende Buchungen, geänderte Konditionen, Übermittlung, Zuordnung der Testantwort und Rechteentzug. Die [Browserprobe](../../tests/e2e/purchase-orders.spec.ts) verbindet Katalog und Lieferant mit zwei offenen Bedarfen und prüft auf schmalem Bildschirm genau einen Versand trotz fehlender Bestätigung. Sechs weitere Einkaufstabellen gehen in die Wiederherstellung ein.

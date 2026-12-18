@@ -1317,7 +1317,7 @@
       ]
     },
     "REQ-M07-L523": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Purchasing/Contracts/Suppliers.cs",
         "src/Modules/Purchasing/Application/SupplierArticles.cs",
@@ -1335,8 +1335,61 @@
         }
       ]
     },
-    "REQ-M07-L532": {
+    "REQ-M07-L524": {
       "status": "TESTING",
+      "implementations": [
+        "src/Modules/Purchasing/Contracts/PurchaseOrders.cs",
+        "src/Api/PurchasingEndpoints.cs",
+        "src/Modules/Purchasing/Application/PurchaseRules.cs",
+        "src/Modules/Purchasing/Infrastructure/PurchaseIntake.cs",
+        "apps/web/src/DemandEditor.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-02-ACCEPTANCE.md",
+          "result": "Vom Bedarf zur Bestellung",
+          "limits": "Manuelle Erfassung im Einkauf und Übernahme von Planmaterial. Schwellen und automatische Vorschläge folgen in P04-03."
+        }
+      ]
+    },
+    "REQ-M07-L525": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Purchasing/Application/PurchaseRules.cs",
+        "src/Modules/Purchasing/Infrastructure/PurchaseFlow.cs",
+        "src/Modules/Purchasing/Infrastructure/PurchaseModel.cs",
+        "src/Modules/Purchasing/Infrastructure/Migrations/20261218075443_PurchaseOrders.cs",
+        "apps/web/src/PurchasesPanel.tsx",
+        "apps/web/src/PurchaseLines.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-02-ACCEPTANCE.md",
+          "result": "Einzelbestellung und Sammelbestellung",
+          "limits": "Eine Gesellschaft, ein Lieferant und bis zu 100 getrennte Ursprungspositionen. Die Positionsmengen bleiben nach Entwurfsanlage fest."
+        }
+      ]
+    },
+    "REQ-M07-L526": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Identity/Contracts/Permissions.cs",
+        "src/Modules/Purchasing/Infrastructure/PurchaseOffice.cs",
+        "src/Modules/Purchasing/Application/PurchaseRules.cs",
+        "src/Modules/Purchasing/Infrastructure/PurchaseFlow.cs",
+        "apps/web/src/PurchaseDetail.tsx",
+        "apps/web/src/purchases.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-02-ACCEPTANCE.md",
+          "result": "Freigabe der Fassung",
+          "limits": "Eigene Freigaberechte mit Nettogrenze je Gesellschaft oder zusätzlicher unbeschränkter Freigabe. Kein erzwungenes Vieraugenprinzip."
+        }
+      ]
+    },
+    "REQ-M07-L532": {
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Purchasing/Application/SupplierRules.cs",
         "src/Modules/Purchasing/Infrastructure/SupplierDirectory.cs",
@@ -1352,7 +1405,7 @@
       ]
     },
     "REQ-M07-L533": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Purchasing/Application/SupplierRules.cs",
         "src/Modules/Purchasing/Infrastructure/SupplierDirectory.cs",
@@ -1366,6 +1419,38 @@
           "path": "docs/testing/P04-01-ACCEPTANCE.md",
           "result": "Rahmenvertrag und Rabatt",
           "limits": "Ein nicht überlappender Rahmenvertrag je Gesellschaft und Lieferant am Stichtag. Sonderkonditionen als Text, keine automatische Auswertung."
+        }
+      ]
+    },
+    "REQ-M08-L555": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Purchasing/Application/TestSupplierMailbox.cs",
+        "src/Modules/Purchasing/Infrastructure/PurchaseFlow.cs",
+        "src/Host/Web/Program.cs",
+        "apps/web/src/PurchaseDetail.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-02-ACCEPTANCE.md",
+          "result": "Übermittlung und Rückmeldung",
+          "limits": "Entwicklungsadapter mit lokalem Testpostfach, ohne externen Transport oder Lieferantenzusage. Die Anbindung eines Großhändlers bleibt separat."
+        }
+      ]
+    },
+    "REQ-M18-L932": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Purchasing/Application/PurchaseSources.cs",
+        "src/Modules/Purchasing/Infrastructure/PurchaseIntake.cs",
+        "src/Modules/Purchasing/Infrastructure/PurchaseModel.cs",
+        "apps/web/src/DemandEditor.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-02-ACCEPTANCE.md",
+          "result": "Bestellübergabe aus der Planung",
+          "limits": "Freigabe einer konkreten Materialzeile aus der Projektakte mit Zuordnung von Artikel und Lieferant. Die Badplanung und ihre eigene Stückliste bleiben für P10-16 und P10-17 offen."
         }
       ]
     },

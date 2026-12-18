@@ -357,6 +357,7 @@
         "dependencies": {
           "CraftOS.Catalog.Contracts": "[1.0.0, )",
           "CraftOS.Context": "[1.0.0, )",
+          "CraftOS.Projects.Contracts": "[1.0.0, )",
           "CraftOS.Purchasing.Contracts": "[1.0.0, )"
         }
       },

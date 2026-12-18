@@ -145,3 +145,7 @@ Die [Abnahmehistorie](../api/ABNAHMEN-V1.md) liegt in `projects.project_revision
 ## Lieferanten
 
 Die [Lieferantendaten](../api/PURCHASING-V1.md) enthalten in `purchasing.supplier` die festen Schlüssel. Nach diesen Schlüsseln die zugehörigen Tabellen `supplier_revision`, `supplier_review` und `supplier_contract` vollständig einspielen. Sie enthalten frühere Adressen, Bewertungen und Konditionen. Bei der Prüfung je Mandant die aktuelle Anschrift und je Gesellschaft einen Stichtag mit und ohne Vertrag vergleichen. Die Verbindung zum Katalog verwendet die Lieferantennummer. Die Wiederherstellung darf keine neue Nummer vergeben.
+
+## Bestellungen
+
+Zu den [Bestellungen](../api/BESTELLUNGEN-V1.md) gehören `purchasing.authority_level`, `purchase_demand`, `purchase_order`, `purchase_origin`, `purchase_step` und `purchase_envelope` im selben Schema. Grenzen, Bedarfe, Ursprungsbezüge, vollständigen Verlauf und Sendebelege zusammen mit den Lieferantendaten wiederherstellen. Gesellschaft und Mandant bei allen Zuordnungen berücksichtigen. Nach dem Wiederanlauf die letzte Fassung, die Ereignisfolge und die Referenz des Belegs mit der Bestellung vergleichen. Bei unklarem Eingang den vorhandenen Beleg abgleichen. Eine Wiederherstellung löst keinen erneuten Versand aus.
