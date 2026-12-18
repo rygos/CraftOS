@@ -5,8 +5,17 @@ using static CraftOS.Context.ModuleException;
 
 namespace CraftOS.Inventory;
 
+public sealed record ArticleMark(Guid Id, Guid VariantId, string? Serial, string? Batch);
+
 public sealed class StockArticles(IProductCatalog catalog)
 {
+    public async Task<ArticleMark> Identify(Guid tenant, ScanPlace scan, CancellationToken ct)
+    {
+        var match = await catalog.Identify(tenant, new Scan(scan.Kind, scan.Code), null, ct);
+        var label = match.Label;
+        return new ArticleMark(label.Id, label.VariantId, label.Serial, label.Batch);
+    }
+
     public async Task VerifySupplier(Guid tenant, StockArticle item, string number, CancellationToken ct)
     {
         var product = await catalog.Read(tenant, item.ProductId, ct);

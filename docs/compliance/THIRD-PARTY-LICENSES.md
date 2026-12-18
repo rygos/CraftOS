@@ -108,3 +108,14 @@ OpenLDAP, Python mit cryptography und lxml sowie Samba für die ergänzende loka
 [132] https://registry.npmjs.org/vitest/5.1.2 — artifact-vitest
 [133] https://registry.npmjs.org/@playwright%2ftest/1.66.0 — artifact-@playwright--test
 [135] https://ui.shadcn.com/docs — shadcn-license
+
+## Barcode-Erfassung in der Inventur
+
+Die Webanwendung lädt den Decoder erst beim Öffnen der Kamera. Die Versions- und Integritätsangaben stehen in der [Paketauflösung](../../apps/web/package-lock.json). Die ausgelieferten Lizenztexte stammen aus den jeweiligen npm-Paketen.
+
+| Paket | Lizenz laut Paket | Datei im Web-Build |
+| --- | --- | --- |
+| @zxing/browser 0.2.1 | MIT | [zxing-browser.txt](../../apps/web/public/licenses/zxing-browser.txt) |
+| @zxing/library 0.23.0 | Apache-2.0 mit Hinweisen zu Drittteilen | [zxing-library.txt](../../apps/web/public/licenses/zxing-library.txt) |
+| @zxing/text-encoding 0.9.0 | Unlicense oder Apache-2.0 | [zxing-text-encoding.txt](../../apps/web/public/licenses/zxing-text-encoding.txt) |
+| ts-custom-error 3.3.1 | MIT | [ts-custom-error.txt](../../apps/web/public/licenses/ts-custom-error.txt) |

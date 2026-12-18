@@ -14,7 +14,7 @@ export type WarehouseRow = Branch & {
   writable: boolean; locations: number; places: number; accounts: number;
 };
 export type StorageRights = {
-  manage: boolean; mark: boolean; approve: boolean; permit: boolean; consign: boolean; suppliers: boolean;
+  manage: boolean; mark: boolean; approve: boolean; permit: boolean; consign: boolean; suppliers: boolean; counts: boolean;
 };
 export type WarehouseIndex = {
   rights: StorageRights; branches: Branch[]; warehouses: WarehouseRow[]; unassigned: string[]; structured: boolean;

@@ -1,0 +1,26 @@
+.count-reader, .count-camera {
+  display: grid;
+  gap: var(--craft-space-3);
+  padding: var(--craft-space-4);
+  border-radius: var(--craft-radius);
+  background: var(--craft-canvas);
+  justify-items: start;
+}
+.count-camera video {
+  display: block;
+  inline-size: min(100%, 32rem);
+  max-block-size: 40dvh;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  border-radius: var(--craft-radius);
+  background: var(--craft-ink);
+}
+.inventory-counts .record-link { text-align: start; }
+.inventory-counts .stock-item { justify-items: start; }
+.inventory-counts .stock-totals > :last-child dd { color: var(--craft-ink); }
+@container workspace (min-width: 44rem) {
+  .count-reader { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+}
+@container workspace (max-width: 40rem) {
+  .inventory-counts .section-nav { inline-size: 100%; }
+}

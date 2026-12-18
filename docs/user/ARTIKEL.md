@@ -27,3 +27,5 @@ Unter **Codes und Chargen** den Barcode und den exakten QR-Inhalt des gleichen E
 4. Eine Position mit eigener Nummer für die vorgesehene Variante anlegen. Codeart wählen, Etikett scannen und **Ersatzteil zuordnen**. Bei unbekanntem Code oder unpassendem Teil bleibt die Zuordnung unverändert. Bei einem Konflikt die Positionen aktualisieren. Die Übersicht zeigt geplante und eingebaute Variante getrennt. Eine Seriennummer kann innerhalb derselben Variante nur eine aktuelle Einbaustelle haben.
 
 Die Zuordnung dokumentiert den Einbau. Lagerbuchungen, physische Drucker, Kameraerkennung und die Geräteabnahme werden in den jeweiligen Folgepaketen geprüft.
+
+Das hinterlegte Etikett kann bei der [Inventur](INVENTUR.md) die Variante am Lagerplatz identifizieren. Bei vorgeschriebener Serien- oder Chargenführung prüfen Sie auch die Kennzeichen. Eine Kamera ist für die Eingabe optional.

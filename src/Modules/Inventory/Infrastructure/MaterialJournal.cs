@@ -80,7 +80,7 @@ public sealed partial class StockBook
                 var remaining = assignment != null && entry.Kind == "out" && entry.Action == null &&
                     !reversed.Any(e => e.AccountId == entry.AccountId && e.RelatedSequence == entry.Sequence)
                     ? Format(-entry.Delta - (returned?.Amount ?? 0m)) : null;
-                var canCorrect = rights.Correct && entry.Digest != GoodsOrigin && writable.Contains(account.Warehouse) &&
+                var canCorrect = rights.Correct && entry.Digest is not (GoodsOrigin or CountOrigin) && writable.Contains(account.Warehouse) &&
                     entry.Sequence == sequences[account.Id] && entry.Action == null &&
                     (entry.Kind == "in" || entry.Kind == "out" && rights.Orders && returned == null);
                 var origins = entry.Layers == null ? [] : Decode(entry).Where(p => accounts.ContainsKey(p.AccountId))

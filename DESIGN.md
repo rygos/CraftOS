@@ -57,6 +57,8 @@ Layout: [Lager](docs/user/LAGERSTRUKTUR.md) - ab 64 rem Arbeitsbreite stehen die
 
 Layout: [Bewegungsjournal](docs/user/BESTANDSBEWEGUNGEN.md) - die Filter für Kennzeichen und Auftrag stehen über dem Verlauf. Zusammengehörige Buchungen verwenden die Kombination aus Lagerkürzel und laufender Nummer. Auf kleinen Bildschirmen wird jede Zeile zur beschrifteten Karte. Für den Lagerwert stehen Stichtag, Mengen und Nettowerte über den zugehörigen Zugängen. Fehlende Einstandspreise werden textlich ausgewiesen.
 
+Layout: [Inventur](docs/user/INVENTUR.md) - der Hauptbereich scrollt. Auf die Filter für offene und abgeschlossene Zählungen folgt die Liste je Platz. Bei geringer Breite wechseln ihre Zeilen und die des Verlaufs zu beschrifteten Karten. Platzwahl, Scanner und Code stehen vor dem [Formularraster](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md) für Kennzeichen, Menge und Grund. Auf dem Telefon liegen die Felder untereinander. Im Detail folgen auf Soll, Ist und Differenz die erlaubten Aktionen und der Verlauf. Eine Freigabe zeigt vor der Buchung die Auswirkung am Platz.
+
 ## 5. Ansichten und Bausteine
 
 | Ansicht | Primäraktion | Inhalte in Lesereihenfolge | Bewusst weggelassen |
@@ -71,6 +73,7 @@ Layout: [Bewegungsjournal](docs/user/BESTANDSBEWEGUNGEN.md) - die Filter für Ke
 | Bestellungen | Bedarf erfassen oder Auswahl bestellen | Gesellschaft, offene Bedarfe, Bestellakten mit Fassung, Preis, Freigabe und Versandstand | Außenversand, Zugangsbuchung und Rechnung |
 | Bedarfsermittlung | Lagerartikel einrichten oder ermittelten Bedarf vorbereiten | Gesellschaft und angewandtes Lager, Kennzahlen für die geladenen Positionen, Artikel und Bestände, Rechenweg, Schwellen und Bewegungen | Preise ohne Einkaufsrecht, automatische Bestellfreigabe und Versand |
 | Lager | Lager anlegen oder Bestand am Platz buchen | Niederlassung und Zuordnung, Plätze, eigener und fremder Bestand, Sicherheitsinformation und Änderungen | Lieferantendaten ohne Leserecht, Gleichsetzung von Platzfreigabe und Stofffreigabe |
+| Inventur | Artikel zählen oder als zweite Person die Differenz prüfen | Lagerplatz, Code, Artikel und Zählmenge. Nach dem Speichern Differenz, gegebenenfalls Nachzählung, Entscheidung und Sprung ins Journal | Sollvorgabe beim ersten Zählen, Bilder im Serverprotokoll, eigene Freigabe und automatische Buchung |
 | Bewegungsjournal und Lagerwert | Auftrag zurückverfolgen, Ware umlagern oder Rest zurücknehmen | Kennzeichen, Quell- und Zielplatz, Bezugsbuchung und Teilmengen. Unter Lagerwert zusätzlich Stichtag, offene Mengen und Preisverlauf | Fremde Lager, Aufträge oder Preise ohne Leserecht, Gleichsetzung fehlender Preise mit null |
 | Lieferanten | Lieferant anlegen, im Formular speichern | Verzeichnis mit Suche, Profil mit Gesellschaft und Bestelldatum, Bewertung und Vertrag | Rabatte ohne Freigabe und branchenfremde Vergleichswerte |
 | Kalkulation und Angebote | aktuellen Schritt speichern | Gesellschaft, Kosten oder Varianten mit Positionen und Summen, Verlauf, Vergleich und PDF | fiktive Freigabe und Platzhalterbeträge |

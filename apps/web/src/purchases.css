@@ -171,19 +171,3 @@
 @container records (max-width: 15rem) {
   .deliveries td .purchase-line { justify-items: start; }
 }
-.deliveries .craft-action.danger:not([aria-disabled="true"]) {
-  background: var(--craft-danger-ink);
-  color: var(--craft-danger-bg);
-  border-color: var(--craft-danger-ink);
-  font-weight: 680;
-}
-.deliveries .craft-action.danger:not([aria-disabled="true"]):hover {
-  background: var(--craft-danger-bg);
-  color: var(--craft-danger-ink);
-}
-@container workspace (max-width: 60rem) {
-  .tenancy:has(> .deliveries .purchase-form) {
-    grid-template-rows: max-content max-content minmax(6.5rem, max-content);
-  }
-  .area-heading:has(+ .deliveries .purchase-form) .feedback { align-self: start; }
-}
