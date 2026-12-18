@@ -8,7 +8,7 @@ import { ArrowLeft, ArrowUpRight, Building2, ClipboardCheck, FilePenLine, FileTe
 import { applicable, companyPath, eur, sourcePath, states, tone, type BillingCompany, type BillingControls,
   type BillingIndex, type FileState, type InvoicePage, type Source } from './billing';
 import { extended, type CatalogControls } from './catalog';
-import { EmptyState, Panel, Tag } from './design';
+import { ActionButton, EmptyState, Panel, Tag } from './design';
 import { InvoiceSetup } from './InvoiceSetup';
 import { InvoiceEditor } from './InvoiceEditor';
 import { InvoiceFile } from './InvoiceFile';
@@ -120,17 +120,17 @@ export function BillingPanel({ first, index: initial, actor, orders, ...controls
       {!index.companies.length && <EmptyState>Für die Abrechnung benötigen Sie Zugriff auf eine Gesellschaft.</EmptyState>}
       {company && (index.rights.readIncoming || index.rights.readPurchases) && <nav aria-label="Bereiche der Abrechnung"
         className="org-actions invoice-sections">
-        <button className="craft-action" aria-pressed={!electronic} disabled={busy}
-          onClick={() => { clear(); setElectronic(undefined); }}><Send size={16} aria-hidden="true" />Ausgang</button>
-        {index.rights.readIncoming && <button className="craft-action" aria-pressed={electronic?.kind === 'inbox'}
+        <ActionButton aria-pressed={!electronic} disabled={busy}
+          onClick={() => { clear(); setElectronic(undefined); }}><Send size={16} aria-hidden="true" />Ausgang</ActionButton>
+        {index.rights.readIncoming && <ActionButton aria-pressed={electronic?.kind === 'inbox'}
           disabled={busy} onClick={() => void run(async () => {
             setElectronic({ kind: 'inbox', data: await api<Inbox>(path + '/incoming') });
             setInboxKey(current => current + 1);
-          }, 'Eingangsrechnungen geladen.')}><InboxIcon size={16} aria-hidden="true" />Eingang</button>}
-        {index.rights.readPurchases && <button className="craft-action" aria-pressed={electronic?.kind === 'purchases'}
+          }, 'Eingangsrechnungen geladen.')}><InboxIcon size={16} aria-hidden="true" />Eingang</ActionButton>}
+        {index.rights.readPurchases && <ActionButton aria-pressed={electronic?.kind === 'purchases'}
           disabled={busy} onClick={() => void run(async () => {
             setElectronic({ kind: 'purchases', data: await api<Purchases>(path + '/purchases') });
-          }, 'Bestellbezüge geladen.')}><ShoppingCart size={16} aria-hidden="true" />Einkauf</button>}
+          }, 'Bestellbezüge geladen.')}><ShoppingCart size={16} aria-hidden="true" />Einkauf</ActionButton>}
       </nav>}
       {company && page && !electronic && <div className="invoice-metrics">
         {metrics.map(({ label, icon: Icon, count }) => <div key={label}>

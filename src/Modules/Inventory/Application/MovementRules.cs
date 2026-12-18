@@ -23,6 +23,22 @@ public sealed class ReceiptQueue
         }
     }
 
+    public void RemoveOrigin(ReceiptShare share)
+    {
+        if (share.Quantity <= 0m) throw Invalid();
+        var needed = share.Quantity;
+        for (var index = first; index < layers.Count && needed > 0m; index++)
+        {
+            var layer = layers[index];
+            if (layer.AccountId != share.AccountId || layer.Sequence != share.Sequence) continue;
+            var used = Math.Min(needed, layer.Quantity);
+            if (used == layer.Quantity) layers.RemoveAt(index--);
+            else layers[index] = layer with { Quantity = layer.Quantity - used };
+            needed -= used;
+        }
+        if (needed != 0m) throw Conflict();
+    }
+
     public ReceiptShare[] Remove(decimal quantity, bool newest = false)
     {
         if (quantity <= 0) throw Invalid();

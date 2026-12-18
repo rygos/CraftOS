@@ -97,6 +97,7 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P04-06](P04-06-ACCEPTANCE.md) | Auftragsreservierung, Bereitstellung am Platz, Rücklage, Teilausgabe, Freigabe und Verlauf. | Erst Ausgabe verändert Eigenbestand und Bewertung. Wareneingang siehe P04-07. |
 | [P04-07](P04-07-ACCEPTANCE.md) | Liefertermine, Teillieferung und Rückstand, Qualitätsprüfung, direkte Baustellenlieferung und gebuchter Zugang. | Eigener Freigabeschritt vor der Lagerbuchung. Testbestellungen ohne externen Versand. |
 | [P04-08](P04-08-ACCEPTANCE.md) | Barcode und QR-Code am Lagerplatz, Nachzählung, unabhängige Freigabe und Korrekturbuchung samt Herkunft. | Simulierte Kamera im Browser. Physische Geräte und manuelle Screenreader-Prüfung offen. |
+| [P04-09](P04-09-ACCEPTANCE.md) | Reklamation zur Lieferscheinzeile, Teilretoure aus dem ursprünglichen Zugang und Gutschrift mit unabhängiger Freigabe. | Ohne Lagerzugang kein Abgang. Kein Versand, keine Zahlung oder automatische Ersatzbestellung. |
 
 ## Fortschreibung
 

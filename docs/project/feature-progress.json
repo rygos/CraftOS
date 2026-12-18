@@ -1440,6 +1440,35 @@
         }
       ]
     },
+    "REQ-M07-L530": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Api/PurchasingEndpoints.cs",
+        "src/Modules/Purchasing/Contracts/SupplierClaims.cs",
+        "src/Modules/Purchasing/Application/ClaimRules.cs",
+        "src/Modules/Purchasing/Infrastructure/ClaimModel.cs",
+        "src/Modules/Purchasing/Infrastructure/ClaimQueries.cs",
+        "src/Modules/Purchasing/Infrastructure/ClaimChanges.cs",
+        "src/Modules/Purchasing/Infrastructure/ClaimDispatch.cs",
+        "src/Modules/Inventory/Contracts/InboundStock.cs",
+        "src/Modules/Inventory/Infrastructure/SupplierReturns.cs",
+        "src/Modules/Inventory/Infrastructure/StockValuation.cs",
+        "apps/web/src/DeliveryDetail.tsx",
+        "apps/web/src/claims.ts",
+        "apps/web/src/ClaimPanel.tsx",
+        "apps/web/src/ClaimEditor.tsx",
+        "tests/unit/CraftOS.Host.Tests/ClaimTests.cs",
+        "tests/integration/claim_smoke.py",
+        "tests/e2e/goods.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-09-ACCEPTANCE.md",
+          "result": "Lieferantenreklamation und Teilretoure mit Herkunftsnachweis und getrennter Gutschriftfreigabe",
+          "limits": "Kein Nachrichtenversand, kein automatischer Ersatzauftrag und keine Zahlungs- oder Steuerbuchung. Geräte- und manuelle Screenreader-Prüfung offen."
+        }
+      ]
+    },
     "REQ-M07-L532": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
@@ -1601,7 +1630,7 @@
       ]
     },
     "REQ-M09-L574": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Api/CountEndpoints.cs",
         "src/Modules/Inventory/Contracts/StockCounts.cs",

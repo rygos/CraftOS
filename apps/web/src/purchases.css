@@ -146,8 +146,15 @@
   align-items: center;
   gap: var(--craft-space-3);
 }
-.deliveries :is(.record-link, .craft-action, summary):not(:disabled, [aria-disabled="true"]):active {
-  transform: translateY(1px);
+@media (prefers-reduced-motion: no-preference) {
+  .deliveries :is(.record-link, .craft-action, summary):not(:disabled, [aria-disabled="true"]):active {
+    transform: translateY(1px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deliveries :is(.record-link, .craft-action, summary):not(:disabled, [aria-disabled="true"]):active {
+    box-shadow: inset 0 0 0 2px currentColor;
+  }
 }
 @container inbound (min-width: 61rem) {
   .goods-columns { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }

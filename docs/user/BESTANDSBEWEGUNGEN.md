@@ -49,3 +49,5 @@ Die 12 m im Wagen stammen aus zwei Zugängen. Die ersten 10 m kosten jeweils 2,5
 Für Ware aus einer Bestellung verwenden Sie den [Wareneingang](WARENEINGANG.md). **Zugang buchen** erstellt die Bewegung direkt. Eine zweite, freie Zugangsbuchung würde die Menge verdoppeln.
 
 Eine freigegebene [Inventurdifferenz](INVENTUR.md) erscheint als Zu- oder Abgang mit der Inventurkennung und der Begründung der prüfenden Person. Korrigieren Sie einen Zählfehler durch eine neue Zählung. Der ursprüngliche Vorgang bleibt erhalten.
+
+Verwenden Sie für die Rückgabe gekaufter Ware die [Reklamation zur Lieferscheinzeile](RETOUREN.md). Der Abgang entnimmt den Anteil des ursprünglichen Zugangs am Platz. Verfolgen Sie ihn über die Herkunft im Journal. Erfassen Sie für dieselbe Rücksendung keinen weiteren manuellen Abgang.

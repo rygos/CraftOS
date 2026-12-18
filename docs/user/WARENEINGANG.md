@@ -41,3 +41,7 @@ Ungeprüfte und gesperrte Mengen fehlen auch in der [Bedarfsermittlung](BEDARFSE
 - Nach Verbindungsabbruch zuerst den Beleg mit **Aktualisieren** erneut öffnen. Prüfen Sie auch **Vollständig geliefert**. Ist die Buchungsnummer vorhanden, ist der Zugang bereits erfolgt. Andernfalls übernehmen Sie die freigegebene Zeile mit denselben Kennzeichen erneut. Ändern Sie eine Belegnummer niemals nur zum Umgehen einer Dublettenmeldung.
 
 Der Testversand bleibt im lokalen Testpostfach. Der Wareneingang löst keine Zahlung aus.
+
+## Reklamation nach der Prüfung
+
+Öffnen Sie **Reklamationen** an einer abgewiesenen oder bereits gebuchten Zeile. Bei Ware ohne Lagerkonto reicht die Freigabe. Die [Anleitung zu Retouren](RETOUREN.md) beschreibt Rücksendung und unabhängige Prüfung der Lieferantengutschrift.

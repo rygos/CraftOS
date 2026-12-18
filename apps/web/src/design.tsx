@@ -26,10 +26,18 @@ export function Feedback({ busy, error, notice, activity }: {
     const node = message.current;
     if (!node || !error || busy) return;
     const rect = node.getBoundingClientRect();
-    const viewport = node.closest('main')?.getBoundingClientRect();
-    if (rect.top < Math.max(0, viewport?.top ?? 0) || rect.bottom > Math.min(window.innerHeight, viewport?.bottom ?? Infinity)) {
-      node.focus();
+    const main = node.closest('main');
+    const viewport = main?.getBoundingClientRect();
+    const top = Math.max(0, viewport?.top ?? 0);
+    const bottom = Math.min(window.innerHeight, viewport?.bottom ?? Infinity);
+    if (rect.top >= top && rect.bottom <= bottom) return;
+    const active = document.activeElement;
+    if (rect.bottom > bottom && active instanceof HTMLButtonElement && active.form && main?.contains(active)) {
+      node.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      const button = active.getBoundingClientRect();
+      if (button.top >= top && button.bottom <= bottom) return;
     }
+    node.focus();
   }, [busy, error]);
   const quiet = !busy && !error && /geladen\.$|^Mandant gewechselt\.$|^Angemeldet\.$|^Zugehörigkeiten aktualisiert\.$|^Fassungen verglichen\.$|^Suche abgeschlossen\.$/.test(notice);
   const label = busy ? activity ?? 'Bitte warten …' : error || notice;

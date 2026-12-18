@@ -15,7 +15,7 @@ public sealed record InspectGoods(long Revision, string? Decision, string? Reaso
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AcceptStock(long Revision, string? Serial, string? Batch);
 
-public sealed record DeliveryRights(bool Receive, bool Inspect, bool Post);
+public sealed record DeliveryRights(bool Receive, bool Inspect, bool Post, bool Claims);
 public sealed record DeliveryDate(long Revision, DateOnly ExpectedOn, string Reason, Guid Actor, DateTime RecordedAt);
 public sealed record DeliveryDue(Guid OrderId, Guid DemandId, int Position, string Number, string Supplier, string Article,
     string? Variant, string Destination, bool Site, string Unit, string Ordered, string Remaining,

@@ -353,7 +353,23 @@ test('receives the hybrid original and passes one reviewed order to purchasing a
   const company = page.getByRole('combobox', { name: 'Gesellschaft', exact: true });
   await company.selectOption({ label: 'Technisches Amt' });
   await expect(page.getByRole('heading', { name: 'Technisches Amt', exact: true })).toBeVisible();
-  await click('Eingang');
+  await page.setViewportSize({ width: 320, height: 720 });
+  const inbox = button(page, 'Eingang');
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/billing/companies/*/incoming', async route => {
+    await pending;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await inbox.click();
+    await expect(inbox).toBeDisabled();
+    await expect(inbox).toBeFocused();
+    await audit(page);
+  } finally {
+    release();
+  }
+  await expect(page.locator('#incoming-list')).toBeFocused();
   await audit(page);
   async function upload(name: string, mimeType: string, buffer: Buffer) {
     await click('E-Rechnung einlesen');

@@ -23,7 +23,7 @@ export type Lot = Note & {
 };
 export type Delivery = {
   orderId: string; number: string; orderDate: string; today: string; position: number; demand: Demand;
-  rights: { receive: boolean; inspect: boolean; post: boolean }; promises: PromiseDate[]; expectedOn: string;
+  rights: { receive: boolean; inspect: boolean; post: boolean; claims: boolean }; promises: PromiseDate[]; expectedOn: string;
   remaining: string; received: string; checking: string; blocked: string; accepted: string; rejected: string;
   places: Place[]; receipts: Lot[]; restricted: boolean;
 };
