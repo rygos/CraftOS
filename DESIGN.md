@@ -47,6 +47,8 @@ Layout: Übersicht - Kennzahlen und Diagramm, Vorgänge und Gliederung nebeneina
 
 Layout: Anmeldung, Wechsel, Formulare und Detailansichten - nach Inhalt umfließende Spalten → [RAM grid](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Öffentliche Seiten scrollen mit dem Dokument, Formulare im Arbeitsbereich mit dem Hauptbereich. Breite Gruppen werden in logischer Reihenfolge einspaltig. Keine abgeschnittenen Feldnamen oder horizontalen Seitenleisten.
 
+Layout: Lieferanten - Verzeichnis oder Profil mit Bewertung und Rahmenvertrag nebeneinander → [RAM grid](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Im schmalen Hauptbereich folgen Bewertung und Vertragsbedingungen untereinander. Die Seite hat keine weitere Scrollfläche.
+
 ## 5. Ansichten und Bausteine
 
 | Ansicht | Primäraktion | Inhalte in Lesereihenfolge | Bewusst weggelassen |
@@ -58,6 +60,7 @@ Layout: Anmeldung, Wechsel, Formulare und Detailansichten - nach Inhalt umfließ
 | Übersicht | zum nächsten Vorgang | persönliche Wiedervorlagen und Fristen, Angebotsentwicklung der gewählten Gesellschaft, Kundenbestand und Angebote mit Fassung und Gültigkeit | erfundene Umsätze, Geodaten und leere Musterdiagramme |
 | Suche | Suchen | Suchbegriff, Bereiche, Trefferzahl und anklickbare Treffer mit Herkunft | Suchverlauf auf dem Gerät |
 | Stammdaten | Datensatz öffnen | Suchfelder und Filter, gefundene Nummern und Bezeichnungen, Detailansicht mit Bearbeitung und Unterbereichen | Aktionsleisten für andere Datensätze |
+| Lieferanten | Lieferant anlegen, im Formular speichern | Verzeichnis mit Suche, Profil mit Gesellschaft und Bestelldatum, Bewertung und Vertrag | Rabatte ohne Freigabe und branchenfremde Vergleichswerte |
 | Kalkulation und Angebote | aktuellen Schritt speichern | Gesellschaft, Kosten oder Varianten mit Positionen und Summen, Verlauf, Vergleich und PDF | fiktive Freigabe und Platzhalterbeträge |
 | Ablage und Vorlagen | Dokument öffnen | Filter oder Gesellschaft, Dokument mit Version und Prüfstatus, erlaubte Aktionen | Dateien ohne Leserecht |
 | Datenaustausch | Vorschau prüfen | Quelle, Zuordnung, Prüfergebnis und Bestätigung | Import ohne Vorschau |
@@ -92,6 +95,24 @@ Wiederkehrende Bausteine sind der gemeinsame Rahmen, Beschriftung mit Symbol, An
 | Farbschema gewechselt | wirksame Wahl mit Schalterzustand | weiterarbeiten | bei Anmeldung Profiländerung mit Version | alte Profildaten nach Kontowechsel | gleiche Ansicht |
 | Navigation geöffnet | Ziele, Schließen und aktueller Bereich | wählen, Schließen oder Escape | keine bis zur Auswahl | Fokus hinter dem Dialog | Fokus zum Ziel oder Auslöser |
 | Sitzungsende, Ablauf oder erneuter Aufruf | leere Anmeldung | neu anmelden | bei aktiver Abmeldung Sitzung beenden | letzter Mandant und Vorgänge | Anmeldung |
+
+### Lieferanten im Einkauf
+
+Das Verzeichnis verwendet wie der Kundenstamm die gemeinsame Datentabelle. Die Nummer ist zugleich der Lieferantenschlüssel im Katalog. Im Profil stehen Name, Anschrift, Kontaktperson, Telefon, E-Mail, Sperrstatus und die ungekürzte Nummer. Der Verlauf zeigt frühere Fassungen mit Änderungsgrund. Die Artikelsuche führt über die Lieferantenartikelnummer zu interner Nummer, Name und verfügbaren Varianten.
+
+Gesellschaft und Bestelldatum gelten zusammen. Die Bewertung zeigt Datum, Mittelwert, Qualität, Termintreue und Service mit Zahlen und Balken sowie die Begründung. Der Vertrag nennt Referenz, Laufzeit, Rabatt und Sonderkonditionen. Eine aufgehobene Fassung darf auch bei Rückdatierung keine ältere Fassung reaktivieren.
+
+| Zustand und Auslöser | Sichtbar | Nächste Aktion | Anfragen | Nie zeigen | Übergang |
+| --- | --- | --- | --- | --- | --- |
+| Öffnen | Wartehinweis | warten | Verzeichnis mit Rechten | alte Auswahl | Treffer oder Fehler |
+| Keine Treffer | Suchbegriff, Hinweis | Suche ändern oder bei Recht anlegen | Suche oder Anlage | erfundene Lieferanten | Treffer oder Profil |
+| Treffer | Tabelle mit Nummer, Name, Ort und Status | öffnen oder weitere laden | Profil oder nächste Seite | Daten anderer Mandanten | Profil oder Treffer |
+| Ohne Gesellschaft | Stammdaten und Hinweis | Stammdaten prüfen | nur Stammdaten | Vertrag und Bewertung | Profil oder Liste |
+| Profil | Stichtag, erlaubte Bewertung und Konditionen, Kontakt | Datum oder Gesellschaft wechseln, bei Recht bearbeiten | erneuter Profilabruf | Konditionen bei fehlendem Leserecht oder für abweichende Auswahl | Profil oder Formular |
+| Gesperrt oder außerhalb der Laufzeit | Sperre oder Hinweis auf fehlende Konditionen | Verlauf prüfen | keine | anwendbarer Rabatt | Profil |
+| Bearbeitung | benannte Felder und Abbrechen | speichern | genau eine Änderung, dann erneuter Abruf | parallele Aktion | gespeicherte Fassung oder Eingabefehler |
+| Konflikt oder Verbindungsfehler | Hinweis, Eingaben bleiben bei fehlender Bestätigung | prüfen und neu laden | kein automatisches Wiederholen | ungeprüfte Erfolgsmeldung | Profil oder Formular |
+| Zugang entzogen | Fehlermeldung im Rahmen | Zugang neu wählen | keine weitere Fachabfrage | vorheriges Profil | Mandantenauswahl |
 
 ## 6. Interaktion
 

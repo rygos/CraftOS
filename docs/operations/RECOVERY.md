@@ -55,7 +55,7 @@ Der [Beispieldienst](../../infrastructure/backup/craftos-backup.service) erwarte
 ## Was tatsächlich geprüft wird
 
 1. Im Archivverzeichnis schließt eine exklusive Sperre parallele Läufe aus. Ein verschlüsselter Zeiger markiert den begonnenen Versuch. Ein isoliertes `backup snapshot` endet stets mit `pending`.
-2. Der Betreiberprozess sperrt die vorhandenen Tabellen der Schemata `craftos_host`, `tenancy`, `identity`, `crm`, `projects`, `communication`, `portal`, `catalog`, `documents`, `assets`, `sales` und `billing` mit [SHARE](https://www.postgresql.org/docs/18/explicit-locking.html). Er sichert Zeilenzahlen und geordnete SHA-256-Prüfsummen, einen [PostgreSQL-Dump](https://www.postgresql.org/docs/18/app-pgdump.html), den S3-Bestand, Host-Einstellungen, Schlüsselbund, Profil und deklarierte Dateien. Objektlisten, Bytes, Anwendungsversion und Konfiguration werden erneut verglichen. Sperrwartezeit fünf Sekunden. Lange Aufnahmen können Schreibzugriffe verzögern. Für große Datenmengen dieses Profil nicht verwenden.
+2. Der Betreiberprozess sperrt die vorhandenen Tabellen der Schemata `craftos_host`, `tenancy`, `identity`, `crm`, `projects`, `communication`, `portal`, `catalog`, `documents`, `assets`, `sales`, `billing` und `purchasing` mit [SHARE](https://www.postgresql.org/docs/18/explicit-locking.html). Er sichert Zeilenzahlen und geordnete SHA-256-Prüfsummen, einen [PostgreSQL-Dump](https://www.postgresql.org/docs/18/app-pgdump.html), den S3-Bestand, Host-Einstellungen, Schlüsselbund, Profil und deklarierte Dateien. Objektlisten, Bytes, Anwendungsversion und Konfiguration werden erneut verglichen. Sperrwartezeit fünf Sekunden. Lange Aufnahmen können Schreibzugriffe verzögern. Für große Datenmengen dieses Profil nicht verwenden.
 
    Der gesonderte Mandantenexport enthält Auftrags- und Nachrichtenoriginale, Notizen, Preise, Verkaufschancen sowie direkte Rückmeldungen. Behandeln Sie die Datei wegen privater Inhalte vertraulich. Portalfreigaben, daran gebundene Portalbewertungen und das Testprofil der Bonitätsprüfung liegen nur im vollständigen Sicherungssatz.
 
@@ -141,3 +141,7 @@ Bei [Leistungsverzeichnissen](../api/GAEB-V1.md) gehört `sales.gaeb_draft` mit 
 ## Abnahmeprotokolle und Mängel
 
 Die [Abnahmehistorie](../api/ABNAHMEN-V1.md) liegt in `projects.project_revision`. Für die Wiederherstellung alle referenzierten Fotoversionen im Objektbestand und die zum geschützten Unterschriftsnachweis gehörenden Data-Protection-Schlüssel erhalten. Nach dem Wiederanlauf in einer isolierten Umgebung Protokoll, berechtigten Nachweisabruf, Fotoversionen und die letzte Fristgrundlage vergleichen. Bei vorhandenen neuen Einträgen nicht die frühere Einschränkung der Eintragsarten erzwingen. Den aktuellen Stand sichern und eine Vorwärtskorrektur verwenden.
+
+## Lieferanten
+
+Die [Lieferantendaten](../api/PURCHASING-V1.md) enthalten in `purchasing.supplier` die festen Schlüssel. Nach diesen Schlüsseln die zugehörigen Tabellen `supplier_revision`, `supplier_review` und `supplier_contract` vollständig einspielen. Sie enthalten frühere Adressen, Bewertungen und Konditionen. Bei der Prüfung je Mandant die aktuelle Anschrift und je Gesellschaft einen Stichtag mit und ohne Vertrag vergleichen. Die Verbindung zum Katalog verwendet die Lieferantennummer. Die Wiederherstellung darf keine neue Nummer vergeben.

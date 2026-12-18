@@ -61,3 +61,7 @@ Unter **Angebote → Gesellschaft → Leistungsverzeichnisse** das [Beispiel Les
 ## Abnahmen und Nachweise
 
 Zum Testen eine Projektakte mit mindestens einem erledigten Arbeitspaket und aktiver Baustelle öffnen. Die [Anleitung](../user/ABNAHMEN.md) führt durch Teilabnahme, Fotobeleg, Behebung mit zwei Konten und Fristpflege. Für die Ablage nur synthetische Fotos verwenden. Auf schmalen Geräten den Projektbereich über die Auswahlliste wechseln.
+
+## Einkauf
+
+Im Testmandanten eine Gesellschaft anlegen und unter **Einkauf → Lieferanten** einen Lieferanten erfassen. Mit der [Anleitung für Lieferanten](../user/LIEFERANTEN.md) Bewertung und Rabatt am ersten und letzten Vertragstag prüfen. Mit einem zweiten Konto ohne Vertragsleserecht entfällt der gesamte Vertragsbereich. Auf schmalen Geräten öffnet **Menü öffnen** die Navigation.

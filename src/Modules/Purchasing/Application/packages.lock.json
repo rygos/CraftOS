@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "craftos.catalog.contracts": {
+        "type": "Project"
+      },
+      "craftos.context": {
+        "type": "Project"
+      },
+      "craftos.purchasing.contracts": {
+        "type": "Project"
+      }
+    }
+  }
+}

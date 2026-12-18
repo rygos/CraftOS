@@ -1316,6 +1316,59 @@
         }
       ]
     },
+    "REQ-M07-L523": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Purchasing/Contracts/Suppliers.cs",
+        "src/Modules/Purchasing/Application/SupplierArticles.cs",
+        "src/Modules/Catalog/Contracts/CatalogNumber.cs",
+        "src/Modules/Purchasing/Infrastructure/SupplierDirectory.cs",
+        "src/Api/PurchasingEndpoints.cs",
+        "apps/web/src/SuppliersPanel.tsx",
+        "apps/web/src/SupplierProfile.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-01-ACCEPTANCE.md",
+          "result": "Lieferant und Katalogschlüssel",
+          "limits": "Mandantenweite Nummer, revisionssichere Stammdaten und Artikelauflösung über die Katalogschnittstelle. Kein Bestellversand."
+        }
+      ]
+    },
+    "REQ-M07-L532": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Purchasing/Application/SupplierRules.cs",
+        "src/Modules/Purchasing/Infrastructure/SupplierDirectory.cs",
+        "apps/web/src/SupplierEditor.tsx",
+        "apps/web/src/SupplierAssessments.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-01-ACCEPTANCE.md",
+          "result": "Bewertung am Bestelldatum",
+          "limits": "Gleich gewichtete Kriterien je Gesellschaft. Es zählt die letzte Bewertung bis zum Stichtag, ohne automatische Freigabe."
+        }
+      ]
+    },
+    "REQ-M07-L533": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Purchasing/Application/SupplierRules.cs",
+        "src/Modules/Purchasing/Infrastructure/SupplierDirectory.cs",
+        "src/Modules/Purchasing/Infrastructure/PurchasingDbContext.cs",
+        "src/Modules/Purchasing/Infrastructure/Migrations/20261218070518_SupplierDirectory.cs",
+        "apps/web/src/SupplierEditor.tsx",
+        "apps/web/src/SupplierAssessments.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-01-ACCEPTANCE.md",
+          "result": "Rahmenvertrag und Rabatt",
+          "limits": "Ein nicht überlappender Rahmenvertrag je Gesellschaft und Lieferant am Stichtag. Sonderkonditionen als Text, keine automatische Auswertung."
+        }
+      ]
+    },
     "REQ-M25-L1082": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [

@@ -176,3 +176,7 @@ Der Server verwendet keine Netzwerkauflösung und lädt keine Schemata aus Einga
 ## Abnahmen und Phasenprüfung P03
 
 Der Hosttest ruft [inspections_smoke.py](../../tests/integration/inspections_smoke.py) mit zwei lokalen Testkonten auf. Er benötigt den isolierten Testscanner, den Objektspeicher und die vorhandene Ghostscript-Testbildvorlage. Der Browser erzeugt lokal ein JPEG zur Prüfung der Verkleinerung und der erneuten Anzeige aus der Projektakte. Der [Phasentest](P03-ACCEPTANCE.md) führt eine angenommene Angebotsvariante bis zum XML-Download fort. Mit `--invoice-samples` enthält das neue Ausgabeverzeichnis auch `angebot-auftrag.xml` zur separaten KoSIT-Prüfung.
+
+## Einkauf
+
+Der Hostlauf führt [Lieferanten](../../tests/integration/suppliers_smoke.py) mit zwei Konten, verschiedenen Mandanten und zwei Gesellschaften durch. Er prüft echte Katalogauflösung, Datumsgrenzen, Rechteentzug und konkurrierende Änderungen. Die [Browserprobe](../../tests/e2e/purchasing.spec.ts) legt einen Lieferanten an, bewertet ihn und prüft Rabatt, Ablauf, Aufhebung und Wiederaufruf. Der Wiederanlauf umfasst auch die vier Tabellen im Schema `purchasing`.

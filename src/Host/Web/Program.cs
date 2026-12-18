@@ -7,6 +7,9 @@ using CraftOS.Context;
 using CraftOS.Billing;
 using CraftOS.Billing.Contracts.V1;
 using CraftOS.Billing.Infrastructure;
+using CraftOS.Purchasing;
+using CraftOS.Purchasing.Contracts.V1;
+using CraftOS.Purchasing.Infrastructure;
 using CraftOS.CRM;
 using CraftOS.CRM.Contracts.V1;
 using CraftOS.Catalog;
@@ -149,11 +152,14 @@ builder.Services.AddScoped<IProperties, CustomerService>();
 builder.Services.AddScoped<IPropertyReferenceReader, CustomerService>();
 builder.Services.AddScoped<CraftOS.Sales.QuotationSubject>();
 builder.Services.AddDbContext<BillingDbContext>(options => BillingDbContext.Configure(options, sourceConnection));
+builder.Services.AddDbContext<PurchasingDbContext>(options => PurchasingDbContext.Configure(options, sourceConnection));
 builder.Services.AddDbContext<SalesDbContext>(options => SalesDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<CraftOS.Sales.CostEngine>();
 builder.Services.AddScoped<ICalculations, CalculationService>();
 builder.Services.AddScoped<BillingSources>();
 builder.Services.AddScoped<IBilling, InvoiceLedger>();
+builder.Services.AddScoped<SupplierArticles>();
+builder.Services.AddScoped<ISuppliers, SupplierDirectory>();
 builder.Services.AddSingleton<IInvoicePrinter, LetterPrinter>();
 builder.Services.AddSingleton<IElectronicFiles, ElectronicFiles>();
 builder.Services.AddSingleton<IPaymentRenderer, PaymentRenderer>();
@@ -270,6 +276,7 @@ app.MapCalculations();
 app.MapQuotes();
 app.MapGaeb();
 app.MapBilling();
+app.MapPurchasing();
 app.MapPricing();
 app.MapAssemblies();
 app.MapDocuments();
@@ -305,6 +312,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'projects', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'sales', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'billing', 'CREATE')
+                    AND NOT pg_catalog.has_schema_privilege(current_user, 'purchasing', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'communication', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'portal', 'CREATE')
                     AND tenancy.runtime_grants_ok()
@@ -325,6 +333,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND projects.order_origin_grants_ok()
                     AND projects.order_contract_grants_ok()
                     AND billing.account_grants_ok()
+                    AND purchasing.supplier_grants_ok()
                     AND sales.calculation_grants_ok()
                     AND sales.quote_grants_ok()
                     AND sales.quote_history_grants_ok()
@@ -358,6 +367,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND NOT pg_catalog.has_table_privilege(current_user, 'projects.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'sales.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'billing.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                    AND NOT pg_catalog.has_table_privilege(current_user, 'purchasing.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'communication.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'portal.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'tenancy.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
@@ -369,6 +379,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'projects.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'sales.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'billing.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
+                    AND NOT pg_catalog.has_any_column_privilege(current_user, 'purchasing.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'communication.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'portal.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND (SELECT count(*) FROM pg_catalog.pg_class WHERE relnamespace = 'tenancy'::regnamespace
