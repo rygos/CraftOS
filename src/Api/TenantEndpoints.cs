@@ -12,7 +12,7 @@ public sealed record CreateTenant(Guid RequestId, string? Name);
 public sealed record RenameTenant(long Revision, string? Name);
 
 public sealed record WorkspaceAccess(bool Customers, bool Pipeline, bool Catalog, bool Documents,
-    bool Templates, bool Costs, bool Quotes, bool Projects, bool Orders, bool CostSources, bool Invoices);
+    bool Templates, bool Costs, bool Quotes, bool Projects, bool Orders, bool CostSources, bool Invoices, bool Suppliers);
 
 public interface IWorkspaceNavigation
 {

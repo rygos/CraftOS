@@ -85,6 +85,12 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 
 [Phasenprüfung P03](P03-ACCEPTANCE.md) · Von der angenommenen Angebotsvariante bis zum strukturierten Rechnungsoriginal.
 
+## P04 – Einkauf und Lager
+
+| Paket | Nachweis | Grenze |
+| --- | --- | --- |
+| [P04-01](P04-01-ACCEPTANCE.md) | Lieferantenstamm, Bewertung und Rahmenverträge am Bestelldatum. | Keine Ausführung einer Bestellung oder Berechnung von Freitextbedingungen. |
+
 ## Fortschreibung
 
 Für jedes weitere Paket den tatsächlichen Prüfstand, positive und negative Fälle, Ergebnis und offene Nachweise verlinken. Die [Feature-Zuordnung](../project/FEATURE-BACKLOG.md) führt Implementierungen und ausgeführte Nachweise je Anforderung. Die Abnahme einer Phase ersetzt keine Einzelprüfung in den Folgephasen. Für die Produktfreigabe gelten die [Kriterien für 1.0](../project/RELEASE-CRITERIA.md).

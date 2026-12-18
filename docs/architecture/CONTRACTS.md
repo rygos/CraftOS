@@ -59,3 +59,7 @@ Die [Steuerprüfung V1](../api/TAX-RULES-V1.md) ergänzt die bestehenden Regel- 
 ## Projektabnahmen
 
 [Projects](../api/ABNAHMEN-V1.md) verantwortet Umfang, Protokoll, Mangelverlauf und Fristbezug. Der Host löst die aktuelle Teamversion über den Vertrag von Documents auf und schützt die Unterschrift. Die Verbindung zur Ablage erfolgt über Kunde, Immobilie, Projekt, Dokument, Version und Prüfsumme. Die Fachmodule schreiben weiterhin ausschließlich ihre eigenen Daten.
+
+## Lieferanten und Artikelnummern
+
+[Purchasing V1](../api/PURCHASING-V1.md) führt die mandantenweite Nummer, Stammdaten und die je Gesellschaft getrennten Vertrags- und Bewertungsverläufe. Das öffentliche Katalogformat `CatalogNumber` normalisiert Lieferantenschlüssel und Artikelnummern. Über `IProductCatalog.Find` liest Purchasing nach eigener Berechtigungsprüfung genau den Treffer für Schlüssel und Lieferantenartikelnummer. Der Katalog prüft den Zugriff erneut. Die beiden Modultransaktionen sind getrennt. Es gibt weder einen schemaübergreifenden Fremdschlüssel noch eine Kopie der Artikelpflege.

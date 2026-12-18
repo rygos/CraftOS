@@ -7,6 +7,7 @@ import { Dashboard } from './Dashboard';
 import { Shell } from './Shell';
 import { TenantAdministration } from './TenantAdministration';
 import { titles, type Access, type Account, type Choices, type Destination, type Jump, type Tenant } from './workspace';
+import type { SupplierIndex } from './suppliers';
 import { companyPath, type BillingIndex, type InvoicePage } from './billing';
 import type { ProjectIndex } from './projects';
 import type { QuoteSelection } from './QuotePanel';
@@ -43,6 +44,7 @@ type Place =
   | { id: 'wizard'; view: SetupPage; load: number }
   | { id: 'customers'; first: CustomerPage; selected?: CustomerDetail; kind?: CustomerKind }
   | { id: 'catalog'; first: Products }
+  | { id: 'suppliers'; Panel: typeof import('./SuppliersPanel').SuppliersPanel; index: SupplierIndex }
   | { id: 'invoices'; Panel: typeof import('./BillingPanel').BillingPanel; index: BillingIndex; first?: InvoicePage }
   | { id: 'projects'; Panel: typeof import('./ProjectPanel').ProjectPanel; first: ProjectIndex }
   | { id: 'documents'; first: DocumentPage }
@@ -183,6 +185,11 @@ export function TenantPage() {
           ? 'Diese Freigabe ist nicht verfügbar. Bitte laden Sie die Liste erneut.'
           : reason === 409 ? 'Der Stand hat sich geändert. Prüfen Sie die Freigabe erneut.'
           : 'Die Antwort fehlt. Prüfen Sie vor einer erneuten Abgabe den aktuellen Stand.');
+        return;
+      } else if (place.id === 'suppliers' && reason !== 403 && reason !== 404) {
+        setError(reason === 400 ? (invalid ?? 'Bitte die Angaben zum Lieferanten prüfen.') : reason === 409
+          ? 'Nummer, Stand oder Zeitraum stehen im Konflikt. Prüfen Sie die Vertragslaufzeiten und laden Sie bei Bedarf den aktuellen Stand.'
+          : 'Die Antwort fehlt. Prüfen Sie den gespeicherten Stand vor einem erneuten Versuch.');
         return;
       } else if (place.id === 'invoices' && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte die Rechnungsdaten prüfen.') : reason === 409
@@ -436,6 +443,13 @@ export function TenantPage() {
           setPlace({ id, Panel: ProjectPanel, first });
         }, 'Verzeichnis geladen.');
         break;
+      case 'suppliers':
+        void perform(async () => {
+          const [{ SuppliersPanel }, index] = await Promise.all([
+            import('./SuppliersPanel'), scoped<SupplierIndex>('/purchasing/suppliers')]);
+          setPlace({ id, Panel: SuppliersPanel, index });
+        }, 'Lieferanten geladen.');
+        break;
       case 'invoices':
         void perform(async () => {
           const [{ BillingPanel }, index] = await Promise.all([import('./BillingPanel'), scoped<BillingIndex>('/billing')]);
@@ -469,6 +483,7 @@ export function TenantPage() {
   const controls = { api: scoped, file, run: perform, busy, clear };
   const id = place.id;
   const showTitle = id !== 'tenants' && id !== 'dashboard' && id !== 'profile';
+  const inlineFeedback = id === 'suppliers';
   const refreshable = id === 'organization' || id === 'wizard';
   const subtitle = setup && organization?.selected ? organization.selected.name + ' · Stand ' + setup.revision :
     organization && tenant ? 'Stand ' + organization.revision + ' · ' + (tenant.canManage ? 'Verwaltung' :
@@ -482,8 +497,9 @@ export function TenantPage() {
   return <Shell current={id} user={profile.account.displayName} busy={busy || profileBusy || changingTheme} platform={profile.canManageUsers}
     appearance={appearance} choices={choices} select={select} tenant={tenant} access={rights}
     session={Boolean(session)} open={open} logout={logout}>
-    {showTitle && <header className="area-heading">
+    {showTitle && <header className="area-heading" data-inline-feedback={inlineFeedback || undefined}>
       <div><h1>{setup ? 'Unternehmenskonfiguration' : titles[id]}</h1>{subtitle && <p>{subtitle}</p>}</div>
+      {inlineFeedback && feedback}
       {refreshable && <div className="toolbar">
         {setup && <button type="button" className="craft-link" disabled={busy} onClick={() => structure({
           path: '/companies/' + companyId, method: 'GET', notice: 'Gesellschaft geladen.'
@@ -493,7 +509,7 @@ export function TenantPage() {
         </button>
       </div>}
     </header>}
-    {(id !== 'profile' || error) && feedback}
+    {!inlineFeedback && (id !== 'profile' || error) && feedback}
     {id === 'profile' && <UserPanel profile={profile} setProfile={setProfile} api={users}
       lock={setProfileBusy} disabled={busy || changingTheme} expired={disconnect} />}
     {id === 'portal' && session && <PortalPanel key={session.sessionId} api={send} run={perform} busy={busy}
@@ -530,6 +546,7 @@ export function TenantPage() {
             busy={busy} request={structure} clearMessage={clear} />)}
       {place.id === 'projects' && <place.Panel {...controls} first={place.first} actor={account.userId}
         documents={!!rights?.documents} calculations={!!rights?.costSources} />}
+      {place.id === 'suppliers' && <place.Panel key={tenant.id} {...controls} index={place.index} />}
       {place.id === 'invoices' && <place.Panel {...controls} index={place.index} first={place.first}
         actor={account.userId} orders={!!rights?.orders} />}
       {place.id === 'quotes' && <place.Panel {...controls} first={place.first} selected={place.selected} />}

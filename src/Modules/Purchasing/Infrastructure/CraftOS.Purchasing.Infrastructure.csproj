@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Contracts/CraftOS.Purchasing.Contracts.csproj" />
+    <ProjectReference Include="../Application/CraftOS.Purchasing.csproj" />
+    <ProjectReference Include="../../../BuildingBlocks/Contracts/CraftOS.Context.csproj" />
+    <ProjectReference Include="../../../BuildingBlocks/Persistence/CraftOS.Postgres.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+  </ItemGroup>
+</Project>

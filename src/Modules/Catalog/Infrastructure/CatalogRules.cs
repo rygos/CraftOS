@@ -12,13 +12,7 @@ internal static class CatalogRules
         return value.Trim();
     }
 
-    internal static string Number(string? value)
-    {
-        var key = Text(value, 48);
-        if (!char.IsAsciiLetterOrDigit(key[0]) || key.Any(c => !char.IsAsciiLetterOrDigit(c) &&
-            c is not ('.' or '_' or '-' or '/'))) throw Invalid();
-        return key.ToUpperInvariant();
-    }
+    internal static string Number(string? value) => CatalogNumber.Normalize(value) ?? throw Invalid();
 
     internal static string FeatureValue(string kind, string? input)
     {

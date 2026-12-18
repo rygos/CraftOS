@@ -131,3 +131,7 @@ Für [Leistungsverzeichnisse](../api/GAEB-V1.md) folgt `GaebDrafts` in Sales auf
 ## Abnahmen und Gewährleistung
 
 Nach `OrderContracts` die Projects-Migration `ProjectInspections` anwenden. Sie erweitert die zulässigen Eintragsarten im vorhandenen Projektjournal. Host und Web gemeinsam aktualisieren. [Zugriffsrechte](../api/ABNAHMEN-V1.md) getrennt vergeben. Für Fotoablage und Abruf die [Dokumentdienste](DOCUMENT-STORAGE.md) betreiben und den Schlüsselbund für die geschützten Unterschriften dauerhaft sichern.
+
+## Lieferanten
+
+Vor dem Einsatz von [Purchasing V1](../api/PURCHASING-V1.md) die Rolleninitialisierung erneut ausführen. Sie legt `craftos_purchasing_owner` ohne Anmeldung an und ordnet das Schema `purchasing` zu. Die Migration `SupplierDirectory` legt Nummern und drei getrennte Verläufe an. Die Bereitschaft prüft `purchasing.supplier_grants_ok()` und die Abschottung der Migrationshistorie. Die Tagesgrenze für Bewertungen und das vorgeschlagene Bestelldatum ist Mitternacht in Europe/Berlin.

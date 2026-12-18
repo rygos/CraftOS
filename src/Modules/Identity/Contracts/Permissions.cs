@@ -73,6 +73,11 @@ public static class PermissionNames
     public const string VerifyRepairs = "projects.defects.verify";
     public const string ManageWarranty = "projects.warranty.manage";
     public const string ReviewDeadlines = "projects.deadlines.approve";
+    public const string ReadSuppliers = "purchasing.suppliers.read";
+    public const string EditSuppliers = "purchasing.suppliers.edit";
+    public const string RateSuppliers = "purchasing.reviews.edit";
+    public const string ReadSupplierAgreements = "purchasing.agreements.read";
+    public const string EditSupplierAgreements = "purchasing.agreements.edit";
     public const string ReadInvoices = "billing.invoices.read";
     public const string ConfigureInvoices = "billing.rules.manage";
     public const string VerifyRecipients = "billing.recipients.verify";
@@ -136,6 +141,7 @@ public static class PermissionNames
         or ReadProjects or EditProjects or ManageOrderNumbers or ConfirmOrders or SendOrderConfirmations
         or ReadProjectTime or ReadProjectCosts or MaintainProjectValues or AuthorizeProjectValues
         or ManageContractors or CloseProjects
+        or ReadSuppliers or EditSuppliers or RateSuppliers or ReadSupplierAgreements or EditSupplierAgreements
         or ReadInvoices or ConfigureInvoices or VerifyRecipients or PrepareInvoices or ApproveInvoices
         or ManagePayments or ConnectPayments or ManageReminders or SendReminders or SimulatePayments
         or IssueInvoices or CorrectInvoices or ManagePlans or ProcessPlans or SendInvoices or RecordInvoicePayments
