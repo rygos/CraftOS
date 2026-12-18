@@ -167,3 +167,11 @@ Die [Nachfüllvorschläge](../api/NACHFUELLUNG-V1.md) berechnet Inventory beim L
 ## DATANORM 4 und 5
 
 Das [DATANORM-Profil](../api/DATANORM-V1.md) nutzt die vorhandenen Tabellen und den Schlüsselspeicher des Hosts. Für die Artikelsätze ist keine neue Migration erforderlich. Anfragen enthalten Dateidaten und Einkaufskonditionen. Protokollieren Sie weder Anfragekörper noch Tickets oder Anmeldeinformationen. Bei einer Unterbrechung zuerst den Preisverlauf prüfen. Eine erneute Vorschau zeigt nur die noch wirksamen Änderungen.
+
+## IDS Connect
+
+Im Entwicklungsbetrieb mit eingerichteten lokalen Konten ist für berechtigte Nutzer mit `purchasing.orders.test` ein Testshop verfügbar. Er setzt einen HTTP-Ursprung auf der Loopback-Adresse und einen Lieferanten ohne konfigurierte Shopadresse voraus. Für das [IDS-Profil](../api/IDS-CONNECT-V1.md) ist keine Datenbankmigration nötig.
+
+Für einen vereinbarten Shop hinterlegen Sie in der Hostkonfiguration `Ids:Origin` als exakten öffentlichen HTTPS-Ursprung von CraftOS ohne abschließenden Schrägstrich. Der Schlüssel `Ids:Shops:{Mandant}:{Gesellschaft}:{Lieferant}` enthält die vollständige HTTPS-Adresse des vereinbarten Shop-Einstiegs. Jede ID steht im GUID-Format N mit 32 Hexadezimalzeichen ohne Bindestriche. Bei Umgebungsvariablen trennt ein doppelter Unterstrich die Segmente. Keine Zugangsdaten, Abfrageparameter, Fragmente oder Loopback-Adressen beim Shop hinterlegen. Die Rückgabe muss vom gleichen Ursprung wie der eingetragene Shop kommen. Die direkte Verbindung zum Host muss die geltenden TLS- und Netzwerkregeln erfüllen.
+
+Die drei Schritte Start, Rückgabe und Abruf benötigen denselben laufenden Host. Ein Neustart beendet offene Sitzungen. Nach 15 Minuten ist ein neuer Start nötig. Anfragen an den Rückgabepfad enthalten einen Einmalschlüssel. Protokollieren Sie weder den konkreten Pfad noch Formularinhalte oder das Ergebnis der Prüfung. Prüfen Sie vor der Anbindung eines Lieferanten gemeinsam das [unterstützte Profil](../api/IDS-CONNECT-V1.md#unterstütztes-xml-profil) und einen Rücklauf ohne Bestellung. Ein produktiver Shop wurde in P04-12 nicht abgenommen.

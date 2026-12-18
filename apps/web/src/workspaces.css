@@ -450,13 +450,13 @@
 @media (forced-colors: active) {
   .tenancy .setup-steps li[aria-current] { border: 2px solid Highlight; }
 }
-:is(.deliveries, .inventory-counts) .craft-action.danger:not([aria-disabled="true"]) {
+:is(.deliveries, .inventory-counts, .ids-workspace) .craft-action.danger:not([aria-disabled="true"]) {
   background: var(--craft-danger-ink);
   color: var(--craft-danger-bg);
   border-color: var(--craft-danger-ink);
   font-weight: 680;
 }
-:is(.deliveries, .inventory-counts) .craft-action.danger:not([aria-disabled="true"]):hover {
+:is(.deliveries, .inventory-counts, .ids-workspace) .craft-action.danger:not([aria-disabled="true"]):hover {
   background: var(--craft-danger-bg);
   color: var(--craft-danger-ink);
 }

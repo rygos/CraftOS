@@ -57,3 +57,7 @@ Ohne Bestätigung des Eingangs steht die Bestellung auf `uncertain`. Der Abgleic
 Die Gruppe akzeptiert höchstens 32 KiB. Unbekannte Eingabefelder und ungültige Werte ergeben HTTP 400, fehlende Rechte 403, unbekannte oder nicht sichtbare Einträge 404 und konkurrierende oder unzulässige Zustandswechsel 409. Bei Erfolg liefert der Server HTTP 200 mit der Darstellung.
 
 Für `sent` und `confirmed` bietet der [Wareneingang](WARENEINGANG-V1.md) je Position Liefertermine, Eingänge und Prüfung. Die Zugriffsflags `receipts` und `projectReceipts` steuern die Anzeige. Eine nachträgliche Ablehnung der Bestellung wird nach dem ersten Eingang mit 409 abgewiesen.
+
+## Bedarfe aus dem Lieferantenshop
+
+Die [IDS-Routen](IDS-CONNECT-V1.md) legen ausschließlich offene Bedarfe an. Bei diesen Positionen enthält `shopSource` die Herkunft sowie `netPrice` und `priceBasis`. Die Bestellung berechnet den Positionsbetrag aus diesen Originalwerten. Ein Vertragsrabatt gilt nur für die übrigen Positionen. Enthält eine Bestellung Shoppositionen, bleibt `discount` auf Kopfebene im Testversand leer. Die Zeilen weisen den jeweils wirksamen Rabatt oder bei einer Shopposition `shopNet` und `priceBasis` aus. Ein Hinweis aus dem Shop wird nicht an das Testpostfach übertragen.

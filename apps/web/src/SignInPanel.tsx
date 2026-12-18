@@ -9,7 +9,7 @@ export type Session = {
   readonly expiresAt: string;
   readonly absoluteEnd: string;
 };
-export type ProtectedApi = <T>(path: string, method?: string, data?: object) => Promise<T>;
+export type ProtectedApi = <T>(path: string, method?: string, data?: object, signal?: AbortSignal) => Promise<T>;
 
 export type Mode = 'login' | 'activate' | 'passkey' | 'recover';
 const names = { login: 'Anmelden', activate: 'Konto aktivieren', passkey: 'Mit Passkey anmelden', recover: 'Zugang wiederherstellen' };

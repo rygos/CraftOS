@@ -143,11 +143,16 @@ Gesellschaft und Bestelldatum gelten zusammen. Die Bewertung zeigt Datum, Mittel
 
 Die Arbeitsliste zeigt offene Bedarfe und bisherige Bestellungen der gewählten Gesellschaft. Die erste Auswahl legt einen Lieferanten fest. Die Bestellakte nennt zuerst Status, Lieferant, Nettowert und nächste Aktion. Danach folgen Positionen mit Menge, Einheit, Preis, Wunschtermin und Herkunft. Der Verlauf führt Freigabe und Lieferantenantwort zur jeweiligen Fassung. Der elektronische Testversand bleibt als solcher erkennbar.
 
+Layout: Im [IDS-Warenkorb](docs/user/IDS-CONNECT.md) stehen Lieferant, Gesellschaft und Ablaufzeit vor der Prüfung. Die beiden Positionen im lokalen Testshop stehen auf breiten Flächen nebeneinander und auf schmalen untereinander. Bei der Prüfung folgen auf die Gegenüberstellung von Shopartikel und Artikelstamm Menge, Preisbasis und Betrag. Die mobile Karte beschriftet die Werte einzeln. Der Bereich für die Übernahme erscheint erst bei geklärten Positionen. Der Hauptinhalt bleibt die Scrollfläche.
+
 | Zustand und Auslöser | Sichtbar | Nächste Aktion | Anfragen | Nie zeigen | Übergang |
 | --- | --- | --- | --- | --- | --- |
 | Öffnen | erlaubte Gesellschaften, Datum | Gesellschaft auswählen | Rechte, Listen | fremde Gesellschaft | Arbeitsliste |
 | Leere Liste | Hinweis zu Bedarf und Bestellung | Bedarf erfassen | Lieferant und ggf. Projekt | Musterwerte | Erfassung |
 | Bedarf erfassen | Lieferant, Artikelnummer, Preis, Termin, Lager oder Projekt, ggf. Planposition | prüfen und übernehmen | Artikel und Plan am Server prüfen | freie Menge als freigegebene Planmenge | offener Bedarf |
+| IDS-Warenkorb | Lieferant, Ablaufzeit und Shop | zurückgeben oder abrufen | Sitzung starten und Rückgabe prüfen | externe Zugangsdaten | Warenkorbprüfung |
+| Warenkorbprüfung | Artikel, Einheit, Preisbasis, Zuordnung und Sperrgründe | erneut prüfen oder Ziel angeben und bestätigen | alle Positionen gemeinsam übernehmen | Bestellung ohne gesonderte Auswahl | offene Bedarfe |
+| Sitzung beenden | Warnung und farblich hervorgehobene Aktion zum Verwerfen | zurück zum Warenkorb oder verwerfen | erst nach Bestätigung verwerfen | stiller Datenverlust | bisheriger Warenkorb oder Lieferantenauswahl |
 | Auswahl | gewählte Bedarfe eines Lieferanten | Bestellung vorbereiten | eine Bestellung mit Ursprungspositionen | doppelte Auswahl | Entwurf |
 | Entwurf oder neue Fassung | Rabatt, Betrag, Bestelldatum und Freigabegrenze | freigeben, ändern oder zurück | gewählte Aktion je Fassung | Versand | Freigabe oder neue Fassung |
 | Freigegeben | bestätigte Fassung, Testempfänger | Testversand bestätigen | einmal übermitteln | echter Versand | gesendet oder unklar |

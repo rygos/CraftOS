@@ -99,3 +99,7 @@ Bei [Retouren](../api/RETOUREN-V1.md) bindet Purchasing jede Reklamation an gena
 ## DATANORM 4 und 5
 
 Der [Integrationsadapter](../api/DATANORM-V1.md) liest die Dateibytes ohne Datenbankzugriff. Der Host verbindet das Ergebnis mit den gewählten Konditionen und einem zeitlich begrenzten Nachweis der Vorschau. Catalog erhält über `ICatalogTransfers.ImportSupply` die Artikel, eine Lesefunktion für den Lieferanten aus Purchasing und eine Freigabefunktion. Die Prüfung der Lieferantenfassung erfolgt unter der gemeinsamen Lieferantensperre. Catalog schreibt Artikel, Preisbasis und Preisfassungen in einer Transaktion. Purchasing erhält keine Schreibzugriffe auf den Artikelstamm.
+
+## IDS Connect
+
+Der [Warenkorbadapter](../api/IDS-CONNECT-V1.md) liest das XML ohne Datenbank- oder Netzzugriff. Der Host verbindet den konfigurierten Shop mit einer zeitlich begrenzten Sitzung. Die öffentliche Rückgabe kann nur einen ungeprüften Warenkorb hinterlegen. Für den Artikelabgleich verwendet Purchasing über `ICartIntake` die vorhandenen Leseverträge von Catalog. Beim Bestätigen liest Purchasing die Zuordnung erneut und speichert die offenen Bedarfe zusammen in einer Transaktion. `DemandLine.ShopSource` hält die Herkunft und ursprüngliche Preisbasis. Bestellfreigabe und Versand liegen weiterhin beim [Bestellprozess](../api/BESTELLUNGEN-V1.md).

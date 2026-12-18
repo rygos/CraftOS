@@ -123,6 +123,7 @@ internal static class LocalTenantAccess
                 && IPAddress.IsLoopback(address);
             if ((!context.Request.IsHttps && !local) ||
                 endpoint?.Metadata.GetMetadata<IdentityReturn>() is null &&
+                    endpoint?.Metadata.GetMetadata<IdsReturn>() is null &&
                     string.Equals(context.Request.Headers["Sec-Fetch-Site"], "cross-site", StringComparison.OrdinalIgnoreCase))
             {
                 context.Response.StatusCode = !context.Request.IsHttps && !local ? 401 : 403;

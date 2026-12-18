@@ -155,8 +155,8 @@ export function TenantPage() {
     return send<T>('/users' + path, method, body);
   }
 
-  async function send<T>(path: string, method = 'GET', body?: object): Promise<T> {
-    const response = await requestData(path, method, body);
+  async function send<T>(path: string, method = 'GET', body?: object, signal?: AbortSignal): Promise<T> {
+    const response = await requestData(path, method, body, signal);
     return response.status === 204 ? undefined as T : response.json();
   }
 
@@ -401,9 +401,9 @@ export function TenantPage() {
     }, 'Unternehmenskonfiguration geladen.');
   }
 
-  async function scoped<T>(path: string, method = 'GET', body?: object): Promise<T> {
+  async function scoped<T>(path: string, method = 'GET', body?: object, signal?: AbortSignal): Promise<T> {
     if (!tenant) throw 404;
-    return api('/' + tenant.id + path, method, body);
+    return send('/tenants/' + tenant.id + path, method, body, signal);
   }
 
   async function file(path: string) {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, Boxes, CirclePlus, ClipboardList, Landmark, RefreshCw, ShoppingCart, Truck } from 'lucide-react';
+import { ArrowUpRight, Boxes, CirclePlus, ClipboardList, Landmark, RefreshCw, ShoppingBasket, ShoppingCart, Truck } from 'lucide-react';
 import { extended, type Page } from './catalog';
 import type { StockControls } from './stock';
 import { Deliveries, type DeliveryList } from './Deliveries';
@@ -11,6 +11,7 @@ import { date, field } from './sales';
 import { decimal } from './prices';
 import { suppliersPath, type SupplierIndex } from './suppliers';
 import { DemandEditor } from './DemandEditor';
+import { IdsPanel } from './IdsPanel';
 import { PurchaseDetail } from './PurchaseDetail';
 import { DemandArticle, DemandOrigin, PurchaseStatusTag, StartEditor } from './PurchaseLines';
 import { euros, purchasesPath, types, units, type Board, type Demand, type Intake, type Office, type Order,
@@ -18,7 +19,7 @@ import { euros, purchasesPath, types, units, type Board, type Demand, type Intak
 import './purchases.css';
 
 type Props = StockControls & { access: PurchaseAccess; first?: Board };
-type View = { kind: 'board' } | { kind: 'intake'; data: Intake } | { kind: 'limit' }
+type View = { kind: 'board' } | { kind: 'intake'; data: Intake } | { kind: 'limit' } | { kind: 'ids'; suppliers: SupplierIndex }
   | { kind: 'prepare'; selected: Demand[] } | { kind: 'order'; order: Order }
   | DeliveryList | { kind: 'delivery'; file: Delivery; from: 'order' | DeliveryFilter }
   | { kind: 'saved'; orderId?: string | null };
@@ -57,6 +58,13 @@ export function PurchasesPanel({ access, first, ...controls }: Props) {
       const projects = board?.access.rights.projects ? await api<Page<Project>>(path + '/projects') : undefined;
       setView({ kind: 'intake', data: { suppliers, projects } });
     }, 'Bedarfserfassung geladen.');
+  }
+
+  function ids() {
+    void run(async () => {
+      const suppliers = await api<SupplierIndex>(suppliersPath);
+      setView({ kind: 'ids', suppliers });
+    }, 'Lieferanten geladen.');
   }
 
   async function read(id: string) {
@@ -124,6 +132,11 @@ export function PurchasesPanel({ access, first, ...controls }: Props) {
   const rights = board.access.rights;
   const cancel = () => local({ kind: 'board' });
   if (view.kind === 'intake') return <DemandEditor {...scoped} data={view.data} board={board} cancel={cancel} receive={receive} />;
+  if (view.kind === 'ids') return <IdsPanel {...scoped} first={view.suppliers} today={board.access.today}
+    back={cancel} local={rights.testEnabled && rights.testSupplier} saved={() => {
+      setView({ kind: 'saved' });
+      return load(office);
+    }} />;
   if (view.kind === 'limit') return <LimitEditor {...scoped} board={board} cancel={cancel} saved={() => {
     setView({ kind: 'saved' });
     return load(office);
@@ -154,8 +167,10 @@ export function PurchasesPanel({ access, first, ...controls }: Props) {
     <div className="purchase-lists">
       <Panel titleId="purchase-demands" title="Offene Bedarfe" icon={Boxes} focusOnOpen
         caption={rights.edit && board.open.items.length ? 'Für eine Sammelbestellung mehrere Positionen eines Lieferanten auswählen.' : undefined}
-        actions={rights.edit && !supplier && <button className="craft-action primary" aria-disabled={busy} onClick={busy ? undefined : intake}>
-          <CirclePlus aria-hidden="true" size={17} />Bedarf erfassen</button>}>
+        actions={rights.edit && !supplier && <>
+          <ActionButton disabled={busy} onClick={ids}><ShoppingBasket size={17} aria-hidden="true" />IDS-Warenkorb</ActionButton>
+          <button className="craft-action primary" aria-disabled={busy} onClick={busy ? undefined : intake}>
+            <CirclePlus aria-hidden="true" size={17} />Bedarf erfassen</button></>}>
         {!board.open.items.length ? <EmptyState icon={Boxes}>Es gibt keine offenen Bedarfe für diese Gesellschaft.</EmptyState>
           : <RecordTable caption="Bedarfe nach Erfassung" entries={board.open.items} rowKey={d => d.id} columns={[
             { label: 'Artikel', render: row => {

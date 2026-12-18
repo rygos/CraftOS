@@ -11,8 +11,10 @@ from uuid import uuid4
 def client(base, directory):
     opener = build_opener(ProxyHandler({}))
 
-    def call(account, path='', *, collection='tenants', access=None, method='GET', body=None, expected=200):
+    def call(account, path='', *, collection='tenants', access=None, method='GET', body=None, expected=200, origin=None):
         headers = {'Content-Type': 'application/json'}
+        if origin:
+            headers['Origin'] = origin
         if access:
             headers['Authorization'] = 'Bearer ' + access
         elif account:
