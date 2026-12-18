@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowLeftRight, Boxes, Calculator, History, MapPin, RefreshCw, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, Boxes, Calculator, ClipboardList, History, MapPin, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ActionButton, EmptyState, Panel, Tag } from './design';
 import { RecordTable } from './RecordTable';
 import { markings, movementTitle, trackingName } from './material';
@@ -12,11 +12,11 @@ import { isReceipt, labelOf, placeName, safetyState, type Place, type Safety, ty
 type Controls = { busy: boolean; path: string; save: WarehouseAction; cancel: () => void; clear: () => void;
   item: StoredArticle; done: () => Promise<void> };
 type Card = { busy: boolean; card: StockCard; places: Place[]; back: () => void; refresh: () => void;
-  trace: () => void; valuation?: () => void; tracking?: () => void;
+  trace: () => void; reservations?: () => void; valuation?: () => void; tracking?: () => void;
   post?: () => void; safety?: () => void; earlier: (before: number) => void };
 type Notice = Controls & { versions: Safety[]; edit: boolean; decide: boolean };
 
-export function ArticleCard({ busy, card, places, back, refresh, post, safety, earlier, trace, valuation, tracking }: Card) {
+export function ArticleCard({ busy, card, places, back, refresh, post, safety, earlier, trace, reservations, valuation, tracking }: Card) {
   const { item, history } = card;
   const { stock, hazard } = item;
   const before = history.earlier;
@@ -42,6 +42,8 @@ export function ArticleCard({ busy, card, places, back, refresh, post, safety, e
         </div>
         <div className="org-actions">
           <ActionButton disabled={busy} onClick={trace}><History size={16} aria-hidden="true" />Bewegungsjournal</ActionButton>
+          {reservations && <ActionButton disabled={busy} onClick={reservations}>
+            <ClipboardList size={16} aria-hidden="true" />Reservierungen</ActionButton>}
           {valuation && <ActionButton disabled={busy} onClick={valuation}><Calculator size={16} aria-hidden="true" />Lagerwert</ActionButton>}
           {tracking && <ActionButton disabled={busy} onClick={tracking}>Kennzeichen festlegen</ActionButton>}
         </div>

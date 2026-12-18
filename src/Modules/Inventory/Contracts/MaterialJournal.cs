@@ -36,8 +36,20 @@ public sealed record PriceVersion(long Revision, string UnitCost, string Reason,
 public sealed record PricedLayer(Guid? AccountId, string? Warehouse, long? Sequence, string Quantity, string? UnitCost);
 public sealed record StockValuation(DateOnly Day, string Unit, string Quantity, string Missing, string PricedValue,
     string? Total, PricedLayer[] Layers);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PickQuantity(Guid RequestId, long Revision, Guid PlaceId, MovementOrder? Order, string? Quantity,
+    string? Reason, long? Sequence = null);
+
 public sealed record HeldStock(Guid Id, long Revision, Guid PlaceId, StockAssignment Order, string Quantity,
-    string? Serial, string? Batch);
+    string? Serial, string? Batch, string Initial, string Picked, string Issued, string Released, string Reason,
+    DateTime CreatedAt);
+
+public sealed record ReservationStep(long Revision, string Action, string Quantity, string Reason, Guid Actor,
+    DateTime RecordedAt, long? Movement);
+
+public sealed record ReservationHistory(HeldStock Reservation, ReservationStep[] Steps, long? Earlier);
+
+public sealed record ReservationPage(HeldStock[] Items, Guid? Next);
 
 public interface IMaterialJournal
 {
@@ -47,6 +59,12 @@ public interface IMaterialJournal
     Task<PriceVersion[]> Prices(Guid tenant, Guid company, Guid id, long sequence, CancellationToken ct);
     Task<PriceVersion> Price(Guid tenant, Guid company, Guid id, long sequence, SetEntryPrice input, CancellationToken ct);
     Task<StockValuation> Valuation(Guid tenant, Guid company, Guid id, DateOnly? day, CancellationToken ct);
+    Task<ReservationPage> Reservations(Guid tenant, Guid company, Guid id, string? order, bool closed, Guid? after,
+        CancellationToken ct);
+    Task<ReservationHistory> Reservation(Guid tenant, Guid company, Guid id, Guid reservation, long? before,
+        CancellationToken ct);
+    Task<HeldStock> Pick(Guid tenant, Guid company, Guid id, Guid reservation, string action, PickQuantity input,
+        CancellationToken ct);
     Task<HeldStock> Reserve(Guid tenant, Guid company, Guid id, ReserveQuantity input, CancellationToken ct);
     Task<HeldStock> Release(Guid tenant, Guid company, Guid id, Guid reservation, ReleaseQuantity input, CancellationToken ct);
 }

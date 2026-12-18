@@ -250,7 +250,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                     'OpenAPI includes inventory thresholds, movements and proposals')
                 require(all(levels + '/{id}/' + path in spec['paths'] for path in (
                     'journal', 'tracking', 'valuation', 'movements/{sequence}/prices',
-                    'reservations', 'reservations/{reservationId}/release')),
+                    'reservations', 'reservations/{reservationId}', 'reservations/{reservationId}/release',
+                    'reservations/{reservationId}/pick', 'reservations/{reservationId}/put-back',
+                    'reservations/{reservationId}/issue')),
                     'OpenAPI includes material journal, stock valuation, labels and reservations')
                 warehouses = inventory + '/companies/{companyId}/warehouses'
                 require(all(warehouses + path in spec['paths'] for path in (
@@ -415,7 +417,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
-                                         ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal']),
+                                         ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking']),
                                          ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage']),
                                          ('billing', ['InvoiceLedger', 'ProgressInvoices', 'ElectronicInvoices', 'InvoiceCorrections', 'InvoiceAccounts']),
                                          ('communication', ['CustomerMessages', 'InternalTasks']),
@@ -553,6 +555,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_warehouses(base, accounts, sql, require)
                 from movement_smoke import verify_movements
                 verify_movements(base, accounts, sql, require)
+                from picking_smoke import verify_picking
+                verify_picking(base, accounts, sql, require)
                 from templates_smoke import verify_templates
                 verify_templates(base, accounts, sql, require)
                 from documents_smoke import verify_documents

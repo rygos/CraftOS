@@ -163,6 +163,11 @@ namespace CraftOS.Inventory.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("occurred_at");
 
+                    b.Property<decimal>("PickedDelta")
+                        .HasPrecision(15, 6)
+                        .HasColumnType("numeric(15,6)")
+                        .HasColumnName("picked_delta");
+
                     b.Property<Guid>("PlaceId")
                         .HasColumnType("uuid")
                         .HasColumnName("place_id");
@@ -193,7 +198,7 @@ namespace CraftOS.Inventory.Infrastructure.Migrations
 
                     b.ToTable("material_hold", "inventory", t =>
                         {
-                            t.HasCheckConstraint("ck_hold_action", "revision > 0 AND ((action = 'reserve' AND revision = 1 AND delta > 0) OR (action = 'release' AND revision > 1 AND delta < 0))");
+                            t.HasCheckConstraint("ck_hold_action", "(action = 'reserve' AND revision = 1 AND delta > 0 AND picked_delta = 0) OR (revision > 1 AND ((action = 'release' AND delta < 0 AND picked_delta = 0) OR (action = 'pick' AND delta = 0 AND picked_delta > 0) OR (action = 'put-back' AND delta = 0 AND picked_delta < 0) OR (action = 'issue' AND delta < 0 AND picked_delta = delta)))");
                         });
                 });
 

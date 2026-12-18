@@ -29,7 +29,7 @@ def luminance(color):
 class DesignTokens(unittest.TestCase):
     def test_readability_in_each_scheme(self):
         colors = palette()
-        pairs = [('on-accent', 'accent', 4.5)]
+        pairs = [('on-accent', 'accent', 4.5), ('muted', 'neutral-bg', 4.5), ('control', 'neutral-bg', 3.0)]
         for surface in ('canvas', 'surface'):
             pairs.extend((role, surface, 4.5) for role in ('ink', 'muted', 'brand'))
             pairs.extend((role, surface, 3.0) for role in ('focus', 'control'))

@@ -2,6 +2,8 @@
 
 Basis `/api/v1/tenants/{tenantId}/inventory/companies/{companyId}/levels/{id}`. Die Kennung bezeichnet das Lagerkonto einer Variante. Siehe [Buchungsbefehl](../../src/Modules/Inventory/Contracts/StockLevels.cs), [Journalverträge](../../src/Modules/Inventory/Contracts/MaterialJournal.cs), [Routen](../../src/Api/MaterialEndpoints.cs) und [Lagerstruktur](LAGERSTRUKTUR-V1.md).
 
+[Reservierungen V1](RESERVIERUNGEN-V1.md) beschreibt die Abfragen, die Teilkommissionierung, das Zurücklegen und die Ausgabe aus einer Reservierung.
+
 ## Lesen und Buchen
 
 | Methode und Pfad | Eingabe und Ergebnis |
@@ -13,7 +15,7 @@ Basis `/api/v1/tenants/{tenantId}/inventory/companies/{companyId}/levels/{id}`. 
 | GET `/movements/{sequence}/prices` | Preisfassungen des ursprünglichen Eigenzugangs, neueste zuerst, mit Grund, Bearbeiter und Zeitpunkt. |
 | POST `/movements/{sequence}/prices` | Erwartete `revision` ab 0, `unitCost` je Einheit netto in EUR und `reason`. Ein unveränderter Wert wird abgelehnt. |
 | POST `/reservations` | `requestId`, `placeId`, `order`, `quantity`, `reason` und ggf. `serial` und `batch`. Bindet freien Eigenbestand. Liefert Reservierungskennung, Revision, Auftrag, Platz, Kennzeichen und verbleibende Menge. |
-| POST `/reservations/{reservationId}/release` | Eigene `requestId`, aktuelle `revision`, derselbe `order`, `quantity` und `reason`. Gibt höchstens die noch reservierte Menge frei. |
+| POST `/reservations/{reservationId}/release` | Eigene `requestId`, aktuelle `revision`, derselbe `order`, `quantity` und `reason`. Gibt höchstens die noch nicht kommissionierte Restmenge frei. |
 
 Die Sortierung des Journals ist absteigend nach Buchungszeit, laufender Nummer und Vorgangskennung. Für die nächste Seite `next` als `before` zusammen mit den bisherigen Filtern senden. Die Kennung muss zur sichtbaren Auswahl gehören. Die interne Kontokennung und die laufende Nummer adressieren gemeinsam eine Buchung. `related` verweist auf den Gegenbeleg, `origins` auf die Anteile ursprünglicher Zugänge. Verweise auf nicht zugängliche Lager fehlen. `returnable` nennt bei einer berechtigten Auftragsausgabe den noch rücknehmbaren Anteil.
 

@@ -16,7 +16,7 @@ internal sealed record MaterialReturn(Guid TenantId, Guid CompanyId, Guid Accoun
 
 internal sealed record MaterialHold(Guid TenantId, Guid CompanyId, Guid AccountId, Guid ReservationId,
     long Revision, Guid RequestId, Guid PlaceId, string? Serial, string? Batch, decimal Delta,
-    string Action, string Reason, Guid ActorId, DateTime OccurredAt);
+    string Action, string Reason, Guid ActorId, DateTime OccurredAt, decimal PickedDelta = 0m);
 
 public sealed partial class InventoryDbContext
 {
@@ -96,8 +96,11 @@ public sealed partial class InventoryDbContext
         {
             ForAccount(row, "material_hold");
             row.ToTable("material_hold", t => t.HasCheckConstraint("ck_hold_action",
-                "revision > 0 AND ((action = 'reserve' AND revision = 1 AND delta > 0) OR " +
-                "(action = 'release' AND revision > 1 AND delta < 0))"));
+                "(action = 'reserve' AND revision = 1 AND delta > 0 AND picked_delta = 0) OR " +
+                "(revision > 1 AND ((action = 'release' AND delta < 0 AND picked_delta = 0) OR " +
+                "(action = 'pick' AND delta = 0 AND picked_delta > 0) OR " +
+                "(action = 'put-back' AND delta = 0 AND picked_delta < 0) OR " +
+                "(action = 'issue' AND delta < 0 AND picked_delta = delta)))"));
             row.HasKey(r => new { r.TenantId, r.CompanyId, r.ReservationId, r.Revision });
             row.HasIndex(r => new { r.TenantId, r.CompanyId, r.RequestId }).IsUnique();
             row.Property(r => r.ReservationId).HasColumnName("reservation_id");
@@ -107,6 +110,7 @@ public sealed partial class InventoryDbContext
             row.Property(r => r.Serial).HasColumnName("serial").HasMaxLength(64);
             row.Property(r => r.Batch).HasColumnName("batch").HasMaxLength(64);
             row.Property(r => r.Delta).HasColumnName("delta").HasPrecision(15, 6);
+            row.Property(r => r.PickedDelta).HasColumnName("picked_delta").HasPrecision(15, 6);
             row.Property(r => r.Action).HasColumnName("action").HasMaxLength(16);
             row.HasOne<StorageBin>().WithMany().HasForeignKey(r => new { r.TenantId, r.CompanyId, r.PlaceId })
                 .OnDelete(DeleteBehavior.Restrict);
