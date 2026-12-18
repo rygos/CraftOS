@@ -14,6 +14,8 @@ export function DemandArticle({ row }: { row: Demand }) {
 
 export function DemandOrigin({ row }: { row: Demand }) {
   return <span className="purchase-line">{origin(row)}
+    {row.shopSource && <small>IDS · Pos. {row.shopSource.position} vom {date(row.shopSource.issued)}</small>}
+    {row.shopSource?.notice && <small>Hinweis · {row.shopSource.notice}</small>}
     {row.plan && <small>{row.plan.source} · Stand {row.planRevision} · {row.plan.name}</small>}</span>;
 }
 
@@ -38,6 +40,8 @@ export function Lines({ version }: { version: Revision }) {
       {agreement ? <div>
         <strong>{agreement.discount.replace('.', ',')} % Rabatt · {agreement.reference} · Stand {agreement.revision}</strong>
         <p>{agreement.terms}</p>
+        {version.lines.some(line => line.demand.shopSource) &&
+          <p>Der Rahmenrabatt gilt nur für Positionen ohne IDS-Nettopreis.</p>}
       </div> : <span>Kein Rahmenrabatt am Bestelldatum</span>}
       <strong>Gesamt netto · {euros(version.net)}</strong>
     </div>
@@ -73,6 +77,7 @@ export function StartEditor({ demands, today, cancel, busy, api, company, name, 
         <label>Interner Vermerk (optional)<input name="note" maxLength={500} readOnly={busy} /></label>
       </div>
       <p className="purchase-copy">Der Entwurf bindet diese Positionen und berechnet den gültigen Rabatt.
+        {demands.some(d => d.shopSource) && ' IDS-Nettopreise bleiben unverändert.'}
         Bitte prüfen Sie die Auswahl. Freigabe und Versand folgen getrennt.</p>
       <div className="org-actions"><button className="craft-action primary" aria-disabled={busy}>Entwurf anlegen</button>
         <ActionButton disabled={busy} onClick={cancel}>Zur Auswahl</ActionButton></div>

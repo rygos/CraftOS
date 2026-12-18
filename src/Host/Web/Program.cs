@@ -179,6 +179,9 @@ builder.Services.AddScoped<ISupplierClaims, PurchaseOffice>();
 builder.Services.AddScoped<IReplenishment, PurchaseOffice>();
 builder.Services.AddScoped<PurchaseSources>();
 builder.Services.AddScoped<IPurchaseOrders, PurchaseOffice>();
+builder.Services.AddScoped<ICartIntake, PurchaseOffice>();
+builder.Services.AddSingleton<CartSessions>();
+builder.Services.AddScoped<IIdsConnect, IdsConnect>();
 builder.Services.AddSingleton(new TestSupplierMailbox(builder.Environment.IsDevelopment() &&
     !string.IsNullOrWhiteSpace(builder.Configuration["CRAFTOS_DEV_ACCOUNTS"])));
 builder.Services.AddSingleton<IInvoicePrinter, LetterPrinter>();
@@ -244,7 +247,7 @@ builder.Services.AddRateLimiter(options =>
         context.HttpContext.Response.StatusCode = 429;
         return ValueTask.CompletedTask;
     };
-    foreach (var name in new[] { "sign-in", "factor-sign-in", "factor-change", "privacy-proof", "privacy-confirm", "directory", "external", "external-return", "external-finish" })
+    foreach (var name in new[] { "sign-in", "factor-sign-in", "factor-change", "privacy-proof", "privacy-confirm", "directory", "external", "external-return", "external-finish", "ids-return" })
         options.AddPolicy(name, context => RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
@@ -299,6 +302,7 @@ app.MapGaeb();
 app.MapBilling();
 app.MapInventory();
 app.MapPurchasing();
+app.MapIds();
 app.MapPricing();
 app.MapAssemblies();
 app.MapDocuments();

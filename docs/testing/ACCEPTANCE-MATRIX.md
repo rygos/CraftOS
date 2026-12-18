@@ -100,6 +100,7 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P04-09](P04-09-ACCEPTANCE.md) | Reklamation zur Lieferscheinzeile, Teilretoure aus dem ursprünglichen Zugang und Gutschrift mit unabhängiger Freigabe. | Ohne Lagerzugang kein Abgang. Kein Versand, keine Zahlung oder automatische Ersatzbestellung. |
 | [P04-10](P04-10-ACCEPTANCE.md) | Fahrzeug- und Baustellenlager mit Nachfüllvorschlag aus berechtigter Quelle, Teilmenge und bestätigter Umlagerung. | Nur aktiver Zielbestand. Mindestbestand und Reservierungen geschützt. Keine Buchung beim Lesen. |
 | [P04-11](P04-11-ACCEPTANCE.md) | DATANORM 4 und 5 mit Artikelzuordnung, Preisbasis, Gruppenrabatt und Zeilenprotokoll. | Unterstütztes Artikelprofil. Keine Löschungen, keine gesonderten Rabattdateien und keine vollständige Normzertifizierung. |
+| [P04-12](P04-12-ACCEPTANCE.md) | IDS Connect 2.5 mit einmaliger Warenkorbrückgabe, Artikelabgleich, Preisbasis und bestätigter Übernahme als Bedarfe. | Testshop und lokal nachgestellter Lieferant. Keine automatische Bestellung, kein produktiver Shopzugang. |
 
 ## Fortschreibung
 

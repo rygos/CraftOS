@@ -210,3 +210,7 @@ Die [Zeitpunktprüfung](../../tests/integration/pitr_smoke.sh) kann in einer lan
 ## DATANORM 4 und 5
 
 Die [Parserfälle](../../tests/unit/CraftOS.Host.Tests/DatanormFileTests.cs) verwenden künstliche Preislisten. Der [Hosttest](../../tests/integration/datanorm_smoke.py) verarbeitet die beiden Vorlagen unter `apps/web/public/vorlagen`, prüft Fremdmandanten, Dateigrenzen, fehlende Rabatte, Änderungen zwischen Vorschau und Bestätigung sowie zwei gleichzeitige Bestätigungen. Der [Browserfall](../../tests/e2e/datanorm.spec.ts) lädt die Version 5 herunter, korrigiert eine ungültige Version, setzt zwei Rabatte und vergleicht den Einzelpreis nach der Übernahme im Artikelstamm. Die Prüfung benötigt keine externen Herstellerdateien.
+
+## IDS Connect
+
+Die [Parser- und Sitzungstests](../../tests/unit/CraftOS.Host.Tests/IdsBasketTests.cs) verwenden eine steuerbare Uhr und synthetische XML-Daten. Der [Hosttest](../../tests/integration/ids_smoke.py) erzeugt eine eigene Gesellschaft mit zwei Artikeln und prüft unter anderem die einmalige Rückgabe, einen unvollständigen Formularteil, Änderungen des Lieferanten und die wiederholte Übernahme. Der [Browserfall](../../tests/e2e/ids-connect.spec.ts) prüft die Sperren, beide Positionspreise, das Fortsetzen und die sichtbare Trennung von Bedarf und Bestellung. Der lokale Testshop braucht keine Internetverbindung. Der zusätzliche Test mit getrenntem Shop-Tab ist im [Prüfprotokoll](P04-12-ACCEPTANCE.md) beschrieben.

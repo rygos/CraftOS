@@ -45,3 +45,5 @@ Die Verwaltung vergibt [getrennte Rechte](../api/PURCHASING-V1.md). Das Verzeich
 Die Lieferantenverwaltung allein löst keine Bestellung, Nachricht, Zahlung oder Lagerbewegung aus. Verwende in der lokalen Vorschau ausschließlich erfundene Daten.
 
 Die [DATANORM-Übernahme](DATANORM.md) verwendet die Nummer eines aktiven Lieferanten zur Zuordnung der Artikel. Prüfe deshalb zuerst die Lieferantennummer im Stamm.
+
+Für einen [IDS-Warenkorb](IDS-CONNECT.md) muss der Lieferant aktiv sein. Die Zuordnung zum Artikelstamm verwendet die Nummer des Lieferanten und dessen Artikelnummer. Bei einer Änderung am Lieferanten prüfe den aktuellen Stand und starte bei Bedarf eine neue Sitzung.

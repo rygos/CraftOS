@@ -1522,7 +1522,7 @@
       ]
     },
     "REQ-M08-L542": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Integrations/Tabular/DatanormFile.cs",
         "src/Api/TransferEndpoints.cs",
@@ -1544,6 +1544,60 @@
           "path": "docs/testing/P04-11-ACCEPTANCE.md",
           "result": "Artikel und Einkaufspreise mit DATANORM 4 und 5 prüfen und übernehmen",
           "limits": "Begrenztes Profil für neue A-Sätze und zugeordnete Standardvarianten. Keine Löschungen, eigenständigen Rabattdateien, Übernahme von Langtexten oder vollständige Normzertifizierung."
+        }
+      ]
+    },
+    "REQ-M08-L543": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Integrations/Tabular/IdsXml.cs",
+        "src/Api/IdsEndpoints.cs",
+        "src/Host/Web/IdsConnect.cs",
+        "src/Host/Web/LocalTenantAccess.cs",
+        "src/Host/Web/Program.cs",
+        "src/Modules/Purchasing/Application/CartSessions.cs",
+        "src/Modules/Purchasing/Contracts/ShoppingCarts.cs",
+        "apps/web/src/IdsPanel.tsx",
+        "apps/web/src/IdsShop.tsx",
+        "apps/web/src/IdsReturn.tsx",
+        "apps/web/src/main.tsx",
+        "apps/web/src/ids.ts",
+        "tests/unit/CraftOS.Host.Tests/IdsBasketTests.cs",
+        "tests/integration/ids_smoke.py",
+        "tests/e2e/ids-connect.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-12-ACCEPTANCE.md",
+          "result": "Eine IDS-Sitzung öffnen und einen Lieferantenwarenkorb sicher empfangen",
+          "limits": "Unterstützt wird die Warenkorbrückgabe WKE für IDS Connect 2.5. Geprüft mit lokalem Testshop und zweitem, simuliertem Shop über HTTPS. Ein produktiver Lieferantenzugang und eine Zertifizierung sind offen."
+        }
+      ]
+    },
+    "REQ-M08-L554": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Purchasing/Contracts/ShoppingCarts.cs",
+        "src/Modules/Purchasing/Contracts/PurchaseOrders.cs",
+        "src/Modules/Purchasing/Application/CartRules.cs",
+        "src/Modules/Purchasing/Application/SupplierArticles.cs",
+        "src/Modules/Purchasing/Application/PurchaseRules.cs",
+        "src/Modules/Purchasing/Application/TestSupplierMailbox.cs",
+        "src/Modules/Purchasing/Infrastructure/CartIntake.cs",
+        "apps/web/src/IdsReview.tsx",
+        "apps/web/src/PurchasesPanel.tsx",
+        "apps/web/src/PurchaseLines.tsx",
+        "apps/web/src/purchases.ts",
+        "apps/web/src/ids.css",
+        "tests/unit/CraftOS.Host.Tests/IdsBasketTests.cs",
+        "tests/integration/ids_smoke.py",
+        "tests/e2e/ids-connect.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-12-ACCEPTANCE.md",
+          "result": "Warenkorb mit zwei Artikelzuordnungen prüfen und als offene Bedarfe übernehmen",
+          "limits": "Nur vollständig zugeordnete EUR-Nettopositionen für ein gemeinsames Lagerkürzel und Datum. Kein automatischer Einkauf, keine Lagerbuchung und kein Versand an echte Empfänger."
         }
       ]
     },

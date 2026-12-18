@@ -44,7 +44,8 @@ public sealed record AvailableProjects(DemandProject[] Items, Guid? Next);
 public sealed record DemandItem(Guid ProductId, string Number, string Name, string SupplierItem, SupplyVariant? Variant);
 public sealed record DemandLine(Guid Id, Guid RequestId, Guid SupplierId, string SupplierNumber, string Supplier,
     DemandItem Article, string Quantity, string Unit, string UnitNet, DateOnly NeededBy, string? Warehouse,
-    DemandProject? Project, PlanMaterial? Plan, long? PlanRevision, Guid Actor, DateTime RecordedAt, StockOrigin? StockSource = null);
+    DemandProject? Project, PlanMaterial? Plan, long? PlanRevision, Guid Actor, DateTime RecordedAt, StockOrigin? StockSource = null,
+    ShopOrigin? ShopSource = null);
 public sealed record DemandReceipt(DemandLine Demand, Guid? OrderId);
 public sealed record PurchasePage<T>(T[] Items, Guid? Next);
 public sealed record PurchaseListEntry(Guid Id, string Number, string Supplier, string Kind, int Lines,

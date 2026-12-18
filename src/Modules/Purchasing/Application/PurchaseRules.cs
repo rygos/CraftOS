@@ -56,7 +56,7 @@ public static class PurchaseRules
     }
 
     public static bool Matches(DemandLine line, AddDemand input) =>
-        line.StockSource is null && line.SupplierId == input.SupplierId && line.Article.SupplierItem == input.SupplierItem &&
+        line.StockSource is null && line.ShopSource is null && line.SupplierId == input.SupplierId && line.Article.SupplierItem == input.SupplierItem &&
         line.Article.Variant?.Id == input.VariantId && line.UnitNet == input.UnitNet && line.NeededBy == input.NeededBy &&
         line.Warehouse == input.Warehouse && line.Project?.ProjectId == input.Project?.ProjectId &&
         line.Project?.CustomerId == input.Project?.CustomerId && line.Plan?.Id == input.Project?.PlanId &&
@@ -78,7 +78,8 @@ public static class PurchaseRules
         if (demands.Length is < 1 or > 100 || demands.DistinctBy(d => d.Id).Count() != demands.Length ||
             demands.Any(d => d.SupplierId != supplier.Id || d.NeededBy < orderDate)) throw Invalid();
         var lines = demands.Select((d, index) => new PurchaseLine(index + 1, d,
-            LineNet(d.Quantity, d.UnitNet, agreement?.Discount))).ToArray();
+            d.ShopSource is { } shop ? CartRules.Net(d.Quantity, shop.NetPrice, shop.PriceBasis)
+                : LineNet(d.Quantity, d.UnitNet, agreement?.Discount))).ToArray();
         var total = lines.Sum(line => decimal.Parse(line.Net, Culture));
         if (total > Maximum) throw Invalid();
         var kind = demands.Length > 1 ? "combined" : demands[0].Project is null ? "stock" : "project";

@@ -18,6 +18,7 @@ export type Demand = {
   id: string; requestId: string; supplierId: string; supplierNumber: string; supplier: string;
   article: { productId: string; number: string; name: string; supplierItem: string; variant: SupplyItem['variants'][number] | null };
   warehouse: string | null; project: Project | null; plan: Material | null; planRevision: number | null;
+  shopSource: { cartId: string; position: number; issued: string; netPrice: string; priceBasis: string; notice: string | null } | null;
   quantity: string; unit: string; unitNet: string; neededBy: string; recordedAt: string; actor: string;
 };
 export type Receipt = { demand: Demand; orderId: string | null };

@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { IdsReturn } from './IdsReturn';
 import { App } from './App';
 import { TenantPage } from './TenantPage';
 import '@fontsource-variable/dm-sans/wght.css';
@@ -21,4 +22,5 @@ document.documentElement.dataset.appearance = signedOutTheme();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing root');
-createRoot(root).render(<StrictMode>{location.pathname === '/mandanten' ? <TenantPage /> : <App />}</StrictMode>);
+const Page = location.pathname === '/mandanten' ? TenantPage : location.pathname === '/ids/rueckgabe' ? IdsReturn : App;
+createRoot(root).render(<StrictMode><Page /></StrictMode>);

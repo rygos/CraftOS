@@ -20,16 +20,19 @@ public sealed class TestSupplierMailbox(bool enabled)
             file.Transmission is not null) throw Conflict();
         var reference = "TEST-" + Guid.NewGuid().ToString("N").ToUpperInvariant();
         var recipient = "test/" + file.CompanyId.ToString("N") + "/" + current.Supplier.Id.ToString("N");
+        var shopPrices = current.Lines.Any(line => line.Demand.ShopSource != null);
         var payload = JsonSerializer.Serialize(new
         {
             schema = "craftos.purchase.v1", reference, recipient, order = file.Number, revision = current.Revision,
             supplier = current.Supplier.Number, date = current.OrderDate, currency = current.Currency,
-            agreement = current.Agreement?.Reference, discount = current.Agreement?.Discount, net = current.Net,
+            agreement = current.Agreement?.Reference, discount = shopPrices ? null : current.Agreement?.Discount, net = current.Net,
             lines = current.Lines.Select(line => new
             {
                 position = line.Position, article = line.Demand.Article.SupplierItem,
                 variant = line.Demand.Article.Variant?.Code, quantity = line.Demand.Quantity, unit = line.Demand.Unit,
-                unitNet = line.Demand.UnitNet, net = line.Net, neededBy = line.Demand.NeededBy
+                unitNet = line.Demand.UnitNet, net = line.Net, neededBy = line.Demand.NeededBy,
+                discount = line.Demand.ShopSource == null ? current.Agreement?.Discount : null,
+                shopNet = line.Demand.ShopSource?.NetPrice, priceBasis = line.Demand.ShopSource?.PriceBasis
             })
         });
         return new(reference, current.Revision, recipient, Digest(payload), payload, now);

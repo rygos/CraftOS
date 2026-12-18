@@ -97,3 +97,9 @@ Für die [Inventur](../user/INVENTUR.md) am lokalen Rechner **Lager → Inventur
 ## DATANORM 4 und 5
 
 Unter **Datenaustausch → Datenprofil → DATANORM 4 und 5** stehen zwei [Beispieldateien](../user/DATANORM.md) zum Download bereit. Der Webserver muss `/vorlagen/datanorm-4.001` und `/vorlagen/datanorm-5.001` unverändert ausliefern. Beim Beispiel 5 mit 10 % Listenrabatt und 20 % für Gruppe B2 kostet der Pressbogen 5,04 EUR je Stück. Prüfen Sie diesen Wert vor und nach der Übernahme.
+
+## IDS Connect
+
+Unter **Bestellungen → Offene Bedarfe → IDS-Warenkorb** öffnet ein berechtigter Testzugang den [lokalen Testshop](../user/IDS-CONNECT.md). Verwenden Sie für die beiden Beispiele einen aktiven Lieferanten mit den Lieferantenartikeln `IDS-15` und `IDS-22` und den Basiseinheiten `MTR` und `PCE` in EUR. Bei einer offenen Bedarfsauswahl zuerst die Auswahl aufheben. Das Beispiel ergibt 31,84 EUR. Entfernen Sie den zweiten Nettopreis, muss die Übernahme gesperrt bleiben.
+
+Web und API müssen über denselben Ursprung erreichbar sein. Bei einem konfigurierten Shop muss der Webserver die Rückkehrseite `/ids/rueckgabe` an die React-Anwendung und `/api/v1/ids/return/` an den Host leiten. Diese Antwortseite enthält weder Preis- noch Anmeldedaten. Die Prüfung erfolgt im ursprünglichen Einkaufsfenster.
