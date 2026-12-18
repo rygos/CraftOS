@@ -67,12 +67,7 @@ public sealed partial class PurchaseOffice(PurchasingDbContext db, ITenantGate g
 
     private async Task<PurchaseParty> SupplierAt(Guid tenant, Guid id, bool lockSupplier, CancellationToken ct)
     {
-        if (lockSupplier)
-        {
-            var key = $"{tenant:N}/{id:N}";
-            await db.Database.ExecuteSqlAsync(
-                $"SELECT pg_advisory_xact_lock(hashtext('craftos.supplier'), hashtext({key}))", ct);
-        }
+        if (lockSupplier) await db.LockSupplier(tenant, id, ct);
         var supplier = await db.Set<Supplier>().AsNoTracking()
             .SingleOrDefaultAsync(s => s.TenantId == tenant && s.Id == id, ct) ?? throw Missing();
         var last = await db.Set<SupplierRevision>().AsNoTracking().Where(s => s.TenantId == tenant && s.SupplierId == id)

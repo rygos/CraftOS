@@ -53,6 +53,8 @@ Layout: Bestellungen - die Bedarfs- und Bestelllisten stehen auf breiten Arbeits
 
 Layout: [Bedarfsermittlung](docs/user/BEDARFSERMITTLUNG.md) - Saldo und Bestellvorschlag stehen im [RAM-Raster](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md) nebeneinander. Darunter folgen Buchungen und Schwellenverlauf. Auf schmalen Geräten wechselt das Raster in eine Spalte. Die Liste zeigt Mengen dann mit eigenen Feldnamen je Artikel. Der Hauptbereich bleibt die einzige Scrollfläche des Inhalts. Textauswahl verwendet in beiden Modi die Markenfarbe mit der Flächenfarbe als Schrift. Bei erzwungenen Farben übernimmt das System die Auswahl.
 
+Layout: [Lager](docs/user/LAGERSTRUKTUR.md) - ab 64 rem Arbeitsbreite stehen die Plätze links und die Bestände rechts im [Raster](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Auf kleineren Flächen folgen die Bestände dem Platzfilter. Der Hauptbereich bleibt die einzige Scrollfläche. Am Artikel stehen eigener Bestand und Lieferantenware getrennt über der Buchungsliste.
+
 ## 5. Ansichten und Bausteine
 
 | Ansicht | Primäraktion | Inhalte in Lesereihenfolge | Bewusst weggelassen |
@@ -66,6 +68,7 @@ Layout: [Bedarfsermittlung](docs/user/BEDARFSERMITTLUNG.md) - Saldo und Bestellv
 | Stammdaten | Datensatz öffnen | Suchfelder und Filter, gefundene Nummern und Bezeichnungen, Detailansicht mit Bearbeitung und Unterbereichen | Aktionsleisten für andere Datensätze |
 | Bestellungen | Bedarf erfassen oder Auswahl bestellen | Gesellschaft, offene Bedarfe, Bestellakten mit Fassung, Preis, Freigabe und Versandstand | Außenversand, Zugangsbuchung und Rechnung |
 | Bedarfsermittlung | Lagerartikel einrichten oder ermittelten Bedarf vorbereiten | Gesellschaft und angewandtes Lager, Kennzahlen für die geladenen Positionen, Artikel und Bestände, Rechenweg, Schwellen und Bewegungen | Preise ohne Einkaufsrecht, automatische Bestellfreigabe und Versand |
+| Lager | Lager anlegen oder Bestand am Platz buchen | Niederlassung und Zuordnung, Plätze, eigener und fremder Bestand, Sicherheitsinformation und Änderungen | Lieferantendaten ohne Leserecht, Gleichsetzung von Platzfreigabe und Stofffreigabe |
 | Lieferanten | Lieferant anlegen, im Formular speichern | Verzeichnis mit Suche, Profil mit Gesellschaft und Bestelldatum, Bewertung und Vertrag | Rabatte ohne Freigabe und branchenfremde Vergleichswerte |
 | Kalkulation und Angebote | aktuellen Schritt speichern | Gesellschaft, Kosten oder Varianten mit Positionen und Summen, Verlauf, Vergleich und PDF | fiktive Freigabe und Platzhalterbeträge |
 | Ablage und Vorlagen | Dokument öffnen | Filter oder Gesellschaft, Dokument mit Version und Prüfstatus, erlaubte Aktionen | Dateien ohne Leserecht |

@@ -7,6 +7,13 @@ namespace CraftOS.Inventory;
 
 public sealed class StockArticles(IProductCatalog catalog)
 {
+    public async Task VerifySupplier(Guid tenant, StockArticle item, string number, CancellationToken ct)
+    {
+        var product = await catalog.Read(tenant, item.ProductId, ct);
+        if (!product.Variants.Any(v => v.Id == item.VariantId && !v.Retired) ||
+            !product.Suppliers.Any(s => s.Supplier == number)) throw Invalid();
+    }
+
     public async Task<StockArticle> Select(Guid tenant, Guid id, Guid variantId, CancellationToken ct)
     {
         if (id == Guid.Empty || variantId == Guid.Empty) throw Invalid();

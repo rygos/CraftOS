@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ComponentPropsWithoutRef, type ReactNode, type Ref } from 'react';
-import { ArrowUpRight, CircleAlert, CircleCheck, Inbox, LoaderCircle, type LucideIcon } from 'lucide-react';
+import { ArrowUpRight, CircleAlert, CircleCheck, Inbox, type LucideIcon } from 'lucide-react';
 
 export type Tone = 'neutral' | 'success' | 'warning' | 'danger';
 
@@ -18,7 +18,9 @@ export function StatusNotice({ tone, label, children }: { tone: Tone; label: str
   );
 }
 
-export function Feedback({ busy, error, notice }: { busy: boolean; error: string; notice: string }) {
+export function Feedback({ busy, error, notice, activity }: {
+  busy: boolean; error: string; notice: string; activity?: string;
+}) {
   const message = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const node = message.current;
@@ -30,10 +32,10 @@ export function Feedback({ busy, error, notice }: { busy: boolean; error: string
     }
   }, [busy, error]);
   const quiet = !busy && !error && /geladen\.$|^Mandant gewechselt\.$|^Angemeldet\.$|^Zugehörigkeiten aktualisiert\.$|^Fassungen verglichen\.$|^Suche abgeschlossen\.$/.test(notice);
-  const label = busy ? 'Bitte warten …' : error || notice;
-  const Icon = busy ? LoaderCircle : error ? CircleAlert : CircleCheck;
+  const label = busy ? activity ?? 'Bitte warten …' : error || notice;
+  const Icon = error ? CircleAlert : CircleCheck;
   return <div ref={message} tabIndex={error ? -1 : undefined} role={error ? 'alert' : 'status'} aria-atomic="true" aria-busy={busy}
-    className={quiet ? 'sr-only' : 'feedback'}>{label && <><Icon size={17} aria-hidden="true" />{label}</>}</div>;
+    className={quiet ? 'sr-only' : 'feedback'}>{label && <>{!busy && <Icon size={17} aria-hidden="true" />}{label}</>}</div>;
 }
 
 type PanelProps = {

@@ -7,7 +7,7 @@ import { decimal } from './prices';
 import { amount, articleName, decimalText, stockPath, type Proposal, type Source, type Thresholds, type Warehouse } from './stock';
 
 type Controls = Warehouse & { saved: (id: string, warehouse?: string) => Promise<void>; cancel: () => void };
-type Setup = Controls & { catalog: Products; filter: string; codes: string[] };
+type Setup = Controls & { catalog: Products; filter: string; codes: string[]; locations?: string[] };
 type Editor = Controls & { kind: 'policy' | 'post' | 'prepare'; row: Proposal; options: Source[] };
 const pattern = '[0-9]{1,9}([,.][0-9]{1,6})?';
 const advice = 'Mindestbestand höchstens so hoch wie der Meldebestand. Der Zielbestand muss darüber liegen.';
@@ -35,11 +35,16 @@ function Limits({ busy, current }: { busy: boolean; current?: Thresholds }) {
   </>;
 }
 
-export function NewStock({ catalog, filter, codes, company, name, api, busy, run, cancel, clear, saved }: Setup) {
+export function NewStock({ catalog, filter, codes, locations, company, name, api, busy, run, cancel, clear, saved }: Setup) {
   const [requestId] = useState(() => crypto.randomUUID());
   const [number, setNumber] = useState('');
   const [item, setItem] = useState<ProductView | null>();
   const variants = item?.variants.filter(v => !v.retired) ?? [];
+
+  if (locations?.length === 0) return <Panel titleId="stock-restricted" title="Lagerartikel einrichten" caption={name}
+    icon={Boxes} focusOnOpen actions={<ActionButton disabled={busy} onClick={cancel}>Zurück</ActionButton>}>
+    <EmptyState>Für die Einrichtung benötigen Sie ein Lager mit Buchungsrecht.</EmptyState>
+  </Panel>;
 
   function lookup() {
     if (busy || item) return;
@@ -78,6 +83,7 @@ export function NewStock({ catalog, filter, codes, company, name, api, busy, run
           });
           await saved(balance.id, balance.warehouse);
         }, 'Lagerartikel eingerichtet.', 'Prüfen Sie Lagerkürzel und Einheit. ' + error, {
+          activity: 'Lagerartikel wird eingerichtet …',
           conflict: 'Diese Variante ist für das Lager bereits eingerichtet. Prüfen Sie die Bestandsliste.',
           interrupted: 'Die Antwort fehlt. Prüfen Sie die Bestandsliste vor einem erneuten Versuch.'
         });
@@ -87,8 +93,12 @@ export function NewStock({ catalog, filter, codes, company, name, api, busy, run
             <option value="">Variante wählen…</option>
             {variants.map(v => <option key={v.id} value={v.id}>{variantName(v)}</option>)}
           </select></label>
-          <label>Lagerkürzel<input name="warehouse" readOnly={busy} defaultValue={filter} maxLength={48} required
-            pattern="[A-Za-z0-9][A-Za-z0-9._\/\-]*" title="Kürzel wie HH-01, ohne Leerzeichen" list="warehouse-codes" /></label>
+          {locations ? <label>Lagerkürzel<select name="warehouse" required disabled={busy}
+            defaultValue={locations.includes(filter) ? filter : locations.length === 1 ? locations[0] : ''}>
+            <option value="">Lager wählen…</option>
+            {locations.map(code => <option key={code}>{code}</option>)}
+          </select></label> : <label>Lagerkürzel<input name="warehouse" readOnly={busy} defaultValue={filter} maxLength={48} required
+            pattern="[A-Za-z0-9][A-Za-z0-9._\/\-]*" title="Kürzel wie HH-01, ohne Leerzeichen" list="warehouse-codes" /></label>}
           <datalist id="warehouse-codes">{codes.map(code => <option key={code}>{code}</option>)}</datalist>
           <label>Einheit<input name="unit" required maxLength={16} list="stock-units" readOnly={busy} /></label>
           <datalist id="stock-units">{['STK', 'M', 'M²', 'KG', 'L'].map(x => <option key={x}>{x}</option>)}</datalist>

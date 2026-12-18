@@ -2,18 +2,20 @@ import { ArrowLeft, ArrowLeftRight, Boxes, ClipboardList, History, PackagePlus, 
 import { ActionButton, EmptyState, Panel, Tag } from './design';
 import { RecordTable } from './RecordTable';
 import { amount, articleName, decimalText, states, type Statement, type StockAccess, type Warehouse } from './stock';
+import { movementNames, isReceipt } from './warehouses';
 import { evidenceTime } from './suppliers';
 
 type Props = Warehouse & {
   access: StockAccess; data: Statement; back: () => void; refresh: () => void; post: () => void;
-  policy: () => void; prepare: () => void; earlier: (before: number) => void;
+  showWarehouse: (warehouse: string) => void; policy: () => void; prepare: () => void; earlier: (before: number) => void;
 };
 
-export function StockDetail({ busy, name, access, data, back, refresh, post, policy, prepare, earlier }: Props) {
+export function StockDetail({ busy, name, access, data, back, refresh, post, policy, prepare, earlier, showWarehouse }: Props) {
   const { row, history } = data;
   const { stock } = row;
   const [label, tone, explanation] = states[row.status];
   const before = history.earlier;
+  const warehouse = history.warehouseId;
   const show = (quantity: string) => amount(quantity, stock);
   return <div className="workspace-stack stock-workspace">
     <div className="record-tools">
@@ -32,10 +34,13 @@ export function StockDetail({ busy, name, access, data, back, refresh, post, pol
           <div><dt>Meldebestand</dt><dd>{show(stock.reorder)}</dd></div>
           <div><dt>Zielbestand</dt><dd>{show(stock.target)}</dd></div>
         </dl>
-        {(access.post || access.levels) && <div className="org-actions">
-          {access.post && <ActionButton disabled={busy} onClick={post}>
+        {(!warehouse && !history.writable) && <p>Ordnen Sie das Kürzel unter „Lager“ einer Niederlassung zu.</p>}
+        {(warehouse || (history.writable && (access.post || access.levels))) && <div className="org-actions">
+          {warehouse && <ActionButton disabled={busy} onClick={() => showWarehouse(warehouse)}>
+            <Boxes size={16} aria-hidden="true" />Lagerplätze öffnen</ActionButton>}
+          {access.post && history.writable && !warehouse && <ActionButton disabled={busy} onClick={post}>
             <ArrowLeftRight size={16} aria-hidden="true" />Bestand buchen</ActionButton>}
-          {access.levels && <ActionButton disabled={busy} onClick={policy}>
+          {history.writable && access.levels && <ActionButton disabled={busy} onClick={policy}>
             <SlidersHorizontal size={16} aria-hidden="true" />Schwellen ändern</ActionButton>}
         </div>}
       </Panel>
@@ -63,10 +68,12 @@ export function StockDetail({ busy, name, access, data, back, refresh, post, pol
         {history.movements.length ? <RecordTable entries={history.movements} rowKey={entry => entry.sequence}
           caption="Buchungen, neueste zuerst" columns={[
             { label: 'Buchung', size: 'wide', render: entry => <span className="stock-item">
-              {entry.kind === 'in' ? 'Zugang' : 'Abgang'} · {entry.sequence}
+              {movementNames[entry.kind]} · {entry.sequence}
+              {entry.address && <small>{[entry.address.location + ' / ' + entry.address.code, entry.address.supplierName]
+                .filter(Boolean).join(' · ')}</small>}
               <small><time dateTime={entry.recordedAt}>{evidenceTime(entry.recordedAt)}</time></small></span> },
             { label: 'Grund', render: entry => entry.reason },
-            { label: 'Menge', numeric: true, render: entry => (entry.kind === 'in' ? '+ ' : '− ') + show(entry.quantity) }
+            { label: 'Menge', numeric: true, render: entry => (isReceipt(entry.kind) ? '+ ' : '− ') + show(entry.quantity) }
           ]} /> : <EmptyState>Für diesen Lagerartikel gibt es noch keine Buchungen.</EmptyState>}
         {before && <ActionButton disabled={busy} onClick={() => earlier(before)}>Ältere Buchungen laden</ActionButton>}
       </Panel>

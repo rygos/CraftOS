@@ -7,6 +7,13 @@ namespace CraftOS.Postgres;
 
 public static class ModuleTransactions
 {
+    public static Task LockSupplier(this DbContext db, Guid tenant, Guid supplier, CancellationToken ct)
+    {
+        var key = $"{tenant:N}/{supplier:N}";
+        return db.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtext('craftos.supplier'), hashtext({key}))", ct);
+    }
+
     public static Task LockSupply(this DbContext db, Guid tenant, Guid company, CancellationToken ct)
     {
         var key = $"{tenant:N}/{company:N}";

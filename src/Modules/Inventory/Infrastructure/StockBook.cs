@@ -9,7 +9,7 @@ using static CraftOS.Inventory.StockRules;
 namespace CraftOS.Inventory.Infrastructure;
 
 public sealed partial class StockBook(InventoryDbContext db, ITenantGate gate, StockArticles articles,
-    TimeProvider clock) : IStockBook
+    IWarehouseSources sources, TimeProvider clock) : IStockBook
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
@@ -20,20 +20,26 @@ public sealed partial class StockBook(InventoryDbContext db, ITenantGate gate, S
             "access" or "read" => true,
             "open" or "change" or "prepare" => actor.Can("inventory.levels.edit"),
             "post" => actor.Can("inventory.stock.post"),
+            "manage" => Manager(actor),
+            "permit" => actor.Can("inventory.places.release"),
+            "mark" => actor.Can("inventory.hazards.edit"),
+            "approve" => actor.Can("inventory.safety.approve"),
             _ => false
         };
 
     private Task<T> Scope<T>(Guid tenant, Guid? company, string operation, Func<ModuleActor, Task<T>> action,
         CancellationToken ct)
     {
-        var write = operation is "open" or "change" or "post";
+        var write = operation is "open" or "change" or "post" or "manage" or "permit" or "mark" or "approve";
         return db.RunScoped(gate, tenant, "inventory." + operation, actor => Allowed(actor, company, operation),
             async actor =>
             {
                 if (company is Guid selected)
                 {
-                    await db.Database.ExecuteSqlAsync(
-                        $"SELECT set_config('craftos.company_id', {selected.ToString()}, true)", ct);
+                    await db.Database.ExecuteSqlAsync($"""
+                        SELECT set_config('craftos.company_id', {selected.ToString()}, true),
+                               set_config('craftos.inventory_manager', {(Manager(actor) ? "yes" : "no")}, true)
+                        """, ct);
                     if (write) await db.LockSupply(tenant, selected, ct);
                 }
                 return await action(actor);
@@ -64,7 +70,7 @@ public sealed partial class StockBook(InventoryDbContext db, ITenantGate gate, S
             .ToDictionaryAsync(p => p.AccountId, ct);
         var booked = await Rows<StockEntry>(tenant, company).Where(m => ids.Contains(m.AccountId))
             .GroupBy(m => m.AccountId)
-            .Select(g => new { Id = g.Key, Sequence = g.Max(m => m.Sequence), Total = g.Sum(m => m.Delta) })
+            .Select(g => new { Id = g.Key, Sequence = g.Max(m => m.Sequence), Total = g.Sum(m => m.Kind == "consign" || m.Kind == "return" ? 0m : m.Delta) })
             .ToDictionaryAsync(g => g.Id, ct);
         return accounts.Select(a =>
         {
@@ -98,7 +104,7 @@ public sealed partial class StockBook(InventoryDbContext db, ITenantGate gate, S
         }, ct);
 
     public Task<StockHistory> History(Guid tenant, Guid company, Guid id, long? before, CancellationToken ct) =>
-        Scope(tenant, company, "read", async _ =>
+        Scope(tenant, company, "read", async actor =>
         {
             if (before is <= 0) throw Invalid();
             var balance = await Current(tenant, company, id, ct);
@@ -106,10 +112,14 @@ public sealed partial class StockBook(InventoryDbContext db, ITenantGate gate, S
                 (before == null || m.Sequence < before)).OrderByDescending(m => m.Sequence).Take(26).ToArrayAsync(ct);
             var policies = await Rows<StockPolicy>(tenant, company).Where(p => p.AccountId == id)
                 .OrderByDescending(p => p.Revision).Take(25).ToArrayAsync(ct);
+            var warehouse = await Visible(tenant, company, actor)
+                .SingleOrDefaultAsync(w => w.Code == balance.Warehouse, ct);
+            var places = warehouse == null ? [] : await Places(tenant, company, warehouse.Id, ct);
+            var writable = warehouse == null ? !await Rows<Warehouse>(tenant, company).AnyAsync(ct)
+                : await Visible(tenant, company, actor, true).AnyAsync(w => w.Id == warehouse.Id, ct);
             return new StockHistory(balance, rows.Take(25).Select(m =>
-                new Movement(m.Sequence, m.Delta > 0 ? "in" : "out", Format(Math.Abs(m.Delta)),
-                    m.Reason, m.ActorId, m.OccurredAt)).ToArray(),
-                rows.Length > 25 ? rows[24].Sequence : null, policies.Select(Limits).ToArray());
+                DescribeMovement(m, places, Rights(actor).Suppliers)).ToArray(), rows.Length > 25 ? rows[24].Sequence : null,
+                policies.Select(Limits).ToArray(), warehouse?.Id, writable);
         }, ct);
 
     public StockAdvice Advise(StockThresholds balance, decimal incoming, decimal pending, bool otherUnits) =>

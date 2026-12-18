@@ -186,3 +186,7 @@ Der [Bestelltest](../../tests/integration/purchase_orders_smoke.py) kombiniert e
 ## Bedarfsermittlung
 
 Die [Prüfung mit PostgreSQL](../../tests/integration/inventory_smoke.py) führt konkurrierende Entnahmen und Übernahmen am migrierten Host aus. Sie prüft auch den Wechsel von vorgemerkt zu im Zulauf und die Ablehnung durch den Testlieferanten. Der [Browserablauf](../../tests/e2e/inventory.spec.ts) beginnt im leeren Mandanten und endet mit einem einzelnen Lagerbedarf ohne Bestellentwurf. Das Skript `python3 -B tests/integration/host_smoke.py --browser --providers --recovery --flutter` erfasst beide und prüft die Sicherung der drei Lagertabellen.
+
+## Lagerstruktur
+
+Der [Lagertest](../../tests/integration/warehouse_smoke.py) baut einen Altbestand auf und ordnet ihn einem Lager zu. Er prüft drei weitere Lagertypen, fremde Plätze und Gesellschaften, getrennte Freigaben, zwei konkurrierende Eigentumswechsel und die Sichtbarkeit unter der Laufzeitrolle nach Rechteentzug. Der [Browsertest](../../tests/e2e/warehouses.spec.ts) legt Niederlassung und Lager an, unterbricht einen Buchungsaufruf und kontrolliert Eigentum, Gefahrstoffstatus und Bedarfsermittlung bis zur Ansicht mit 320 Pixeln. Beide laufen über `python3 -B tests/integration/host_smoke.py --browser --providers --recovery --flutter`.

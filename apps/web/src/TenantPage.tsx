@@ -8,6 +8,7 @@ import { Shell } from './Shell';
 import { TenantAdministration } from './TenantAdministration';
 import { titles, type Access, type Account, type Choices, type Destination, type Jump, type Tenant } from './workspace';
 import type { SupplierIndex } from './suppliers';
+import type { WarehouseIndex, WarehouseStart, WarehouseView } from './warehouses';
 import type { StockAccess, StockErrors, StockPage } from './stock';
 import type { PurchaseAccess, Board } from './purchases';
 import { companyPath, type BillingIndex, type InvoicePage } from './billing';
@@ -46,6 +47,7 @@ type Place =
   | { id: 'wizard'; view: SetupPage; load: number }
   | { id: 'customers'; first: CustomerPage; selected?: CustomerDetail; kind?: CustomerKind }
   | { id: 'catalog'; first: Products }
+  | { id: 'warehouses'; Panel: typeof import('./WarehousePanel').WarehousePanel; access: StockAccess; first?: WarehouseStart }
   | { id: 'stock'; Panel: typeof import('./StockPanel').StockPanel; access: StockAccess; first?: StockPage }
   | { id: 'purchases'; Panel: typeof import('./PurchasesPanel').PurchasesPanel; access: PurchaseAccess; first?: Board }
   | { id: 'suppliers'; Panel: typeof import('./SuppliersPanel').SuppliersPanel; index: SupplierIndex }
@@ -76,6 +78,7 @@ export function TenantPage() {
   const [tenant, setTenant] = useState<Tenant>();
   const [place, setPlace] = useState<Place>({ id: 'tenants' });
   const [busy, setBusy] = useState(false);
+  const [activity, setActivity] = useState<string>();
   const [profileBusy, setProfileBusy] = useState(false);
   const [changingTheme, setChangingTheme] = useState(false);
   const [error, setError] = useState('');
@@ -172,6 +175,7 @@ export function TenantPage() {
   async function perform(action: () => Promise<void>, success: string, invalid?: string, failure?: StockErrors) {
     if (busy) return;
     setBusy(true);
+    setActivity(failure?.activity ?? (place.id === 'warehouses' ? 'Lagerdaten werden geladen …' : undefined));
     setError('');
     setNotice('');
     try {
@@ -190,7 +194,7 @@ export function TenantPage() {
           : reason === 409 ? 'Der Stand hat sich geändert. Prüfen Sie die Freigabe erneut.'
           : 'Die Antwort fehlt. Prüfen Sie vor einer erneuten Abgabe den aktuellen Stand.');
         return;
-      } else if (place.id === 'stock' && reason !== 403 && reason !== 404) {
+      } else if ((place.id === 'stock' || place.id === 'warehouses') && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte prüfen Sie Artikel, Einheit und Mengen.') : reason === 409
           ? failure?.conflict ?? 'Der Bestand hat sich geändert. Bitte laden Sie den Lagerartikel erneut.'
           : failure?.interrupted ?? 'Abruf unterbrochen. Versuchen Sie es erneut.');
@@ -282,7 +286,7 @@ export function TenantPage() {
       }
       if (reason instanceof PasskeyError) { setError(reason.message); return; }
       setError(reason === 400 && invalid ? invalid : (typeof reason === 'number' && messages[reason]) || 'Anfrage fehlgeschlagen. Verbindung prüfen und aktualisieren.');
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setActivity(undefined); }
   }
 
   function show(view: Tenant) {
@@ -457,6 +461,18 @@ export function TenantPage() {
           setPlace({ id, Panel: ProjectPanel, first });
         }, 'Verzeichnis geladen.');
         break;
+      case 'warehouses':
+        void perform(async () => {
+          const [{ WarehousePanel }, access] = await Promise.all([
+            import('./WarehousePanel'), scoped<StockAccess>('/inventory/access')]);
+          const target = jump?.area === id ? jump : undefined;
+          const company = target?.company ?? (access.companies.length === 1 ? access.companies[0].id : undefined);
+          const path = '/inventory/companies/' + company + '/warehouses';
+          const first = company ? { company, index: await scoped<WarehouseIndex>(path),
+            view: target ? await scoped<WarehouseView>(path + '/' + target.warehouse) : undefined } : undefined;
+          setPlace({ id, Panel: WarehousePanel, access, first });
+        }, 'Lager geladen.');
+        break;
       case 'stock':
         void perform(async () => {
           const [{ StockPanel }, access] = await Promise.all([
@@ -507,7 +523,7 @@ export function TenantPage() {
     }
   }
 
-  const feedback = <Feedback busy={busy} error={error} notice={notice} />;
+  const feedback = <Feedback busy={busy} activity={activity} error={error} notice={notice} />;
   if (!account || !profile) return <AccessPage appearance={appearance} busy={busy} connect={connect} feedback={feedback}>
     <ExternalPanel api={send} run={perform} busy={busy} enter={enter} signIn={signIn} />
   </AccessPage>;
@@ -515,7 +531,7 @@ export function TenantPage() {
   const controls = { api: scoped, file, run: perform, busy, clear };
   const id = place.id;
   const showTitle = id !== 'tenants' && id !== 'dashboard' && id !== 'profile';
-  const inlineFeedback = id === 'suppliers' || id === 'purchases' || id === 'stock';
+  const inlineFeedback = id === 'suppliers' || id === 'purchases' || id === 'stock' || id === 'warehouses';
   const refreshable = id === 'organization' || id === 'wizard';
   const subtitle = setup && organization?.selected ? organization.selected.name + ' · Stand ' + setup.revision :
     organization && tenant ? 'Stand ' + organization.revision + ' · ' + (tenant.canManage ? 'Verwaltung' :
@@ -578,7 +594,9 @@ export function TenantPage() {
             busy={busy} request={structure} clearMessage={clear} />)}
       {place.id === 'projects' && <place.Panel {...controls} first={place.first} actor={account.userId}
         documents={!!rights?.documents} calculations={!!rights?.costSources} />}
-      {place.id === 'stock' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
+      {place.id === 'warehouses' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
+      {place.id === 'stock' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first}
+        showWarehouse={(company, warehouse) => open('warehouses', { area: 'warehouses', company, warehouse })} />}
       {place.id === 'purchases' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
       {place.id === 'suppliers' && <place.Panel key={tenant.id} {...controls} index={place.index} />}
       {place.id === 'invoices' && <place.Panel {...controls} index={place.index} first={place.first}

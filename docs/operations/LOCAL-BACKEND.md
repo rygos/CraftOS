@@ -145,3 +145,7 @@ Der Host aktiviert das lokale Testpostfach ausschließlich unter `Development` m
 ## Lagerbestand und Bedarf
 
 Der Migrator führt `StockLevels` unter der eigenen Rolle für Inventory und `StockCoverage` für Purchasing aus. Der lokale Bootstrap ergänzt die Rolle auch bei einer vorhandenen Entwicklungsdatenbank. [Bereitschaft und Integration](../../tests/integration/host_smoke.py) prüfen den Tabellenzugriff, erzwungene Zeilenrichtlinien sowie fehlende Änderungsrechte. Bei einer fehlerhaften Rollenkonfiguration meldet der Host fehlende Bereitschaft. Die [Bedarfsermittlung V1](../api/BEDARFSERMITTLUNG-V1.md) nutzt vorhandene Artikelvarianten und die Einkaufsdaten der eigenen Gesellschaft.
+
+## Lagerstruktur
+
+Nach `StockLevels` führt der Migrator `Warehouses` aus. Die [Lager-API](../api/LAGERSTRUKTUR-V1.md) nutzt die Niederlassungen aus Tenancy und die aktiven Lieferanten aus Purchasing. Die bisherigen Lagerkonten bleiben erhalten. Die Lagerverwaltung ordnet vorhandene Kürzel einzeln einer Niederlassung und einem ersten Platz zu. Die Bereitschaftsprüfung kontrolliert die sechs zusätzlichen Tabellen, ihre Richtlinien und Berechtigungen. Die Laufzeitrolle darf neue Fassungen anfügen, aber bestehende weder überschreiben noch entfernen.

@@ -74,6 +74,7 @@ public sealed partial class PurchaseOffice : IReplenishment
                 if (from is null || from.Id != id || from.Policy != input.Policy || from.Sequence != input.Sequence ||
                     old.SupplierId != supplier.Id || old.Article.SupplierItem != code || old.UnitNet != price ||
                     old.Quantity != quantity || old.NeededBy != neededBy) throw Conflict();
+                await planner.Read(tenant, company, id, ct);
                 var origin = await Rows<PurchaseOrigin>(tenant, company).SingleOrDefaultAsync(o => o.DemandId == old.Id, ct);
                 return new DemandReceipt(old, origin?.OrderId);
             }

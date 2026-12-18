@@ -15,6 +15,7 @@ public static class InventoryEndpoints
             .WithMetadata(new AccountAccess(), new RequestSizeLimitAttribute(16384)).WithTags("Inventory");
         stock.MapGet("/access", (Guid tenantId, IStockBook book, CancellationToken ct) => book.Access(tenantId, ct));
 
+        stock.MapStorage();
         var levels = stock.MapGroup("/companies/{companyId:guid}/levels");
         levels.MapGet("", (Guid tenantId, Guid companyId, string? warehouse, Guid? after,
             IReplenishment plans, CancellationToken ct) => plans.List(tenantId, companyId, warehouse, after, ct));

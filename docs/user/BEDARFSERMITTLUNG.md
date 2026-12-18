@@ -4,10 +4,12 @@ Unter **Einkauf → Bedarfsermittlung** zeigt CraftOS die Lagerartikel der gewä
 
 Öffnen Sie einen Artikel über seinen Namen. Oben sehen Sie die verfügbare Menge und den Bestellvorschlag, darunter die Buchungen und die letzten 25 Fassungen der Schwellen. Auf schmalen Geräten stehen diese Bereiche untereinander. Die Farbanzeige über **Dunkelmodus** ändert das Erscheinungsbild für Ihr Konto.
 
+Bei zugeordneten Lagern führt **Lagerplätze öffnen** zum [Lager und seinen Plätzen](LAGERSTRUKTUR.md). Buchen Sie dort am jeweiligen Platz. Konsignationsware zählt erst nach dem Eigentumswechsel zum Eigenbestand.
+
 ## Einen Lagerartikel einrichten
 
 1. Wählen Sie **Lagerartikel einrichten**, geben Sie die interne Artikelnummer aus dem Artikelstamm ein und wählen Sie **Artikel suchen**. Die Vorschläge zeigen die erste Seite des Artikelstamms. Andere Nummern können Sie direkt eingeben.
-2. Wählen Sie eine aktive Variante und geben Sie Lagerkürzel und Einheit ein. Verwenden Sie für jede Variante im selben Lager eine einheitliche Mengeneinheit, etwa `STK` oder `M`.
+2. Wählen Sie eine aktive Variante und geben Sie die Einheit ein. Bei angelegten Lagern wählen Sie das Lagerkürzel aus. Sonst geben Sie es selbst ein. Verwenden Sie für jede Variante im selben Lager eine einheitliche Mengeneinheit, etwa `STK` oder `M`.
 3. Tragen Sie drei Grenzen ein. Der **Mindestbestand** ist die Untergrenze für die Warnung. Der **Meldebestand** löst bei Erreichen oder Unterschreiten die Nachbestellung als Vorschlag aus. Der **Zielbestand** bestimmt, wie weit aufgefüllt wird. Der Mindestbestand darf höchstens dem Meldebestand entsprechen. Das Ziel muss darüber liegen.
 4. Aktivieren Sie die Vorschläge und begründen Sie die Werte. **Lagerartikel speichern** startet das Konto mit null. Erfassen Sie den gezählten Bestand anschließend unter **Bestand buchen** als Zugang.
 

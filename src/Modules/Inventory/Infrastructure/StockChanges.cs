@@ -18,6 +18,7 @@ public sealed partial class StockBook
         var item = await articles.Select(tenant, input.ProductId, input.VariantId, ct);
         return await Scope(tenant, company, "open", async actor =>
         {
+            await Writable(tenant, company, actor, code, ct);
             var existing = await Rows<StockAccount>(tenant, company)
                 .SingleOrDefaultAsync(a => a.RequestId == input.RequestId, ct);
             if (existing != null)
@@ -43,7 +44,9 @@ public sealed partial class StockBook
         Scope(tenant, company, "change", async actor =>
         {
             var (min, reorder, target) = Thresholds(input);
-            var current = (await Current(tenant, company, id, ct)).Limits;
+            var balance = await Current(tenant, company, id, ct);
+            await Writable(tenant, company, actor, balance.Warehouse, ct);
+            var current = balance.Limits;
             if (current.Revision != input.Revision) throw Conflict();
             if (Format(min) == current.Minimum && Format(reorder) == current.Reorder &&
                 Format(target) == current.Target && input.Enabled == current.Enabled) throw Invalid();
@@ -56,21 +59,31 @@ public sealed partial class StockBook
     public Task<StockBalance> Post(Guid tenant, Guid company, Guid id, PostStockEntry input, CancellationToken ct) =>
         Scope(tenant, company, "post", async actor =>
         {
-            var change = Delta(input);
+            var change = WarehouseRules.QuantityChange(input);
+            if (input.SupplierId.HasValue && !Rights(actor).Consign) throw Forbidden();
             var reason = Text(input.Reason);
             var balance = await Current(tenant, company, id, ct);
+            var warehouse = await Writable(tenant, company, actor, balance.Warehouse, ct);
             var existing = await Rows<StockEntry>(tenant, company)
                 .SingleOrDefaultAsync(m => m.RequestId == input.RequestId, ct);
             if (existing != null)
             {
                 if (existing.AccountId != id || existing.Sequence - 1 != input.Sequence ||
-                    existing.Delta != change || existing.Reason != reason) throw Conflict();
+                    existing.Delta != change || existing.Reason != reason || existing.PlaceId != input.PlaceId ||
+                    existing.SupplierId != input.SupplierId || (existing.Kind ?? (change > 0 ? "in" : "out")) != input.Kind)
+                    throw Conflict();
                 return balance;
             }
-            if (input.Sequence != balance.Sequence || Read(balance.Available) + change < 0 ||
-                Read(balance.OnHand) + change > Maximum) throw Conflict();
-            db.Add(new StockEntry(tenant, company, id, balance.Sequence + 1, input.RequestId, change,
-                reason, actor.UserId, Now));
+            if (input.Sequence != balance.Sequence) throw Conflict();
+            if (warehouse != null)
+                db.Add(await PlaceEntry(actor, company, balance, warehouse, input, change, reason, ct));
+            else
+            {
+                if (input.PlaceId.HasValue || input.SupplierId.HasValue) throw Invalid();
+                if (Read(balance.Available) + change < 0 || Read(balance.OnHand) + change > Maximum) throw Conflict();
+                db.Add(new StockEntry(tenant, company, id, balance.Sequence + 1, input.RequestId, change,
+                    reason, actor.UserId, Now));
+            }
             await db.SaveChangesAsync(ct);
             return await Current(tenant, company, id, ct);
         }, ct);

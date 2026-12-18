@@ -165,7 +165,10 @@ builder.Services.AddScoped<IBilling, InvoiceLedger>();
 builder.Services.AddScoped<SupplierArticles>();
 builder.Services.AddScoped<ISuppliers, SupplierDirectory>();
 builder.Services.AddScoped<StockArticles>();
-builder.Services.AddScoped<IStockBook, StockBook>();
+builder.Services.AddScoped<IWarehouseSources, WarehouseSources>();
+builder.Services.AddScoped<StockBook>();
+builder.Services.AddScoped<IStockBook>(sp => sp.GetRequiredService<StockBook>());
+builder.Services.AddScoped<IWarehouses>(sp => sp.GetRequiredService<StockBook>());
 builder.Services.AddScoped<SupplyPlanner>();
 builder.Services.AddScoped<IReplenishment, PurchaseOffice>();
 builder.Services.AddScoped<PurchaseSources>();
@@ -348,6 +351,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND projects.order_contract_grants_ok()
                     AND billing.account_grants_ok()
                     AND inventory.stock_grants_ok()
+                    AND inventory.warehouse_grants_ok()
                     AND purchasing.order_grants_ok()
                     AND sales.calculation_grants_ok()
                     AND sales.quote_grants_ok()
