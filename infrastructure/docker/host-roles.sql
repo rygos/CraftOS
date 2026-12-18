@@ -371,6 +371,11 @@ BEGIN
             RAISE EXCEPTION 'Existing goods receipt grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('purchasing.claim_grants_ok()') IS NOT NULL THEN
+        IF purchasing.claim_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing supplier claim grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('billing.payment_grants_ok()') IS NOT NULL THEN
         IF billing.payment_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing billing grants differ from the module contract';

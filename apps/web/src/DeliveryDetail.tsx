@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { ArrowLeft, CalendarDays, ClipboardCheck, PackageCheck, Plus, RefreshCw } from 'lucide-react';
+import { ClaimPanel } from './ClaimPanel';
+import { canViewClaims, claimPath, type ClaimSheet } from './claims';
 import { DeliveryEditor, type DeliveryEdit } from './DeliveryEditor';
 import { ActionButton, EmptyState, Panel, Tag } from './design';
-import { address, documentLabel, nextLotAction, qualities, quantity, type Delivery, type Lot } from './goods';
+import { address, documentLabel, nextLotAction, qualities, quantity, type Delivery, type Lot, type Place } from './goods';
 import { origin, type Office } from './purchases';
 import { date } from './sales';
 import { evidenceTime } from './suppliers';
@@ -30,8 +32,8 @@ function Timeline({ lot }: { lot: Lot }) {
   </details>;
 }
 
-function ReceiptList({ file, busy, start }: {
-  file: Delivery; busy: boolean; start: (edit: DeliveryEdit) => void;
+function ReceiptList({ file, busy, start, complaints }: {
+  file: Delivery; busy: boolean; start: (edit: DeliveryEdit) => void; complaints: (lot: Lot, place: Place) => void;
 }) {
   const places = new Map(file.places.map(p => [p.placeId, p]));
   return <Panel titleId="goods-receipts" title="Eingänge und Prüfung" icon={ClipboardCheck}>
@@ -53,6 +55,9 @@ function ReceiptList({ file, busy, start }: {
           {action && <ActionButton disabled={busy} onClick={() => start({ kind: action, lot, place })}
             aria-label={(action === 'check' ? 'Qualität prüfen' : 'Bestand übernehmen') + ' · ' + documentLabel(lot)}>
             {action === 'check' ? 'Qualität prüfen' : 'Bestand übernehmen'}</ActionButton>}
+          {canViewClaims(lot, place, file.rights) &&
+            <ActionButton disabled={busy} onClick={() => complaints(lot, place)}
+              aria-label={'Reklamationen · ' + documentLabel(lot)}>Reklamationen</ActionButton>}
         </div>
         {lot.checks[0] && <p>{lot.checks[0].reason}</p>}
         {lot.posting && <p>Im Lager {place.warehouse} gebucht · Zugang Nr. {lot.posting.sequence}
@@ -68,11 +73,24 @@ function ReceiptList({ file, busy, start }: {
 export function DeliveryDetail({ shipment: file, back, fromOrder, refresh, order, update, ...office }: Props) {
   const { busy, clear } = office;
   const [edit, setEdit] = useState<DeliveryEdit>();
+  const [claims, setClaims] = useState<{ lot: Lot; place: Place; first: ClaimSheet }>();
   const { demand, rights, remaining } = file;
   const pending = remaining !== '0';
   const canReceive = pending && rights.receive && file.places.some(p => p.writable);
   const start = (next?: DeliveryEdit) => { clear(); setEdit(next); };
   const measure = (value: string) => quantity(value, demand.unit);
+
+  function complaints(lot: Lot, place: Place) {
+    void office.run(async () => {
+      const first = await office.api<ClaimSheet>(claimPath(office.company, file, lot));
+      setClaims({ lot, place, first });
+    }, 'Reklamationen geladen.', undefined, {
+      activity: 'Reklamationen werden geladen …', conflict: 'Bitte aktualisieren Sie die Lieferposition.',
+      interrupted: 'Abruf unterbrochen. Öffnen Sie die Reklamationen erneut.'
+    });
+  }
+
+  if (claims) return <ClaimPanel {...office} shipment={file} {...claims} back={() => { clear(); setClaims(undefined); }} />;
   if (edit) return <div className="purchasing deliveries"><DeliveryEditor {...office} shipment={file}
     edit={edit} cancel={() => start()} done={next => { update(next); setEdit(undefined); }} /></div>;
 
@@ -107,7 +125,7 @@ export function DeliveryDetail({ shipment: file, back, fromOrder, refresh, order
       {!demand.article.variant && <p>Dieser Artikel hat keine Lagervariante. Die Prüfung wird ohne Bestandsbuchung dokumentiert.</p>}
     </Panel>
     <div className="goods-columns">
-      <ReceiptList file={file} start={start} busy={busy} />
+      <ReceiptList file={file} start={start} busy={busy} complaints={complaints} />
       <Panel titleId="goods-schedule" title="Liefertermin" icon={CalendarDays}>
         <div className="record-tools">
           <strong>{date(file.expectedOn)}</strong>

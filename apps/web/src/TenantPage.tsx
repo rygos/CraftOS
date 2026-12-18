@@ -531,7 +531,7 @@ export function TenantPage() {
   const controls = { api: scoped, file, run: perform, busy, clear };
   const id = place.id;
   const showTitle = id !== 'tenants' && id !== 'dashboard' && id !== 'profile';
-  const inlineFeedback = id === 'suppliers' || id === 'purchases' || id === 'stock' || id === 'warehouses';
+  const inlineFeedback = id === 'invoices' || id === 'suppliers' || id === 'purchases' || id === 'stock' || id === 'warehouses';
   const refreshable = id === 'organization' || id === 'wizard';
   const subtitle = setup && organization?.selected ? organization.selected.name + ' · Stand ' + setup.revision :
     organization && tenant ? 'Stand ' + organization.revision + ' · ' + (tenant.canManage ? 'Verwaltung' :

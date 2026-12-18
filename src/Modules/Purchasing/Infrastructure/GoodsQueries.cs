@@ -111,7 +111,7 @@ public sealed partial class PurchaseOffice : IGoodsReceipts
         var rejected = Total("rejected");
         var receive = actor.Can("purchasing.receipts.receive");
         var rights = new DeliveryRights(receive, actor.Can("purchasing.receipts.inspect"),
-            receive && actor.Can("inventory.stock.post"));
+            receive && actor.Can("inventory.stock.post"), actor.Can("purchasing.claims.read"));
         return new(shipment.Order.Id, shipment.Order.Number, shipment.Ordered, BusinessDay(Now), shipment.Line.Position,
             demand, rights, promises, promises.FirstOrDefault()?.ExpectedOn ?? demand.NeededBy,
             Units(Amount(demand.Quantity) - received + rejected), Units(received), Units(Total("review")),

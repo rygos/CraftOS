@@ -23,6 +23,19 @@ public sealed class Receiving(IInboundStock stock)
             p => new GoodsPosting(p.Sequence, p.Serial, p.Batch, p.Actor, p.RecordedAt));
     }
 
+    public async Task<Dictionary<Guid, ReturnProof>> Returned(Guid tenant, Guid company, Guid[] ids, CancellationToken ct)
+    {
+        if (ids.Length == 0) return [];
+        var results = await stock.Returned(tenant, company, ids, ct);
+        return results.ToDictionary(p => p.PostingId,
+            p => new ReturnProof(p.Reference, p.Sequence, p.Actor, p.RecordedAt));
+    }
+
+    public Task SendBack(Guid tenant, Guid company, DemandLine demand, Guid accountId, Guid placeId,
+        Guid sourceId, Guid postingId, decimal quantity, string reference, Func<Task> checkClaim, CancellationToken ct) =>
+        stock.SendBack(tenant, company, new InboundReturn(Line(demand), accountId, placeId, sourceId, postingId,
+            quantity, reference), checkClaim, ct);
+
     public Task Book(Guid tenant, Guid company, DemandLine demand, Guid accountId, Guid placeId, Guid postingId,
         decimal quantity, string reference, AcceptStock input, CancellationToken ct) =>
         stock.Book(tenant, company, new InboundItem(Line(demand), accountId, placeId, postingId, quantity,

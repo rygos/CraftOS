@@ -142,7 +142,7 @@ public sealed partial class StockBook
     {
         var prior = await Rows<StockEntry>(tenant, company)
             .SingleOrDefaultAsync(e => e.AccountId == id && e.Sequence == input.Against, ct) ?? throw Missing();
-        if (prior.Digest is GoodsOrigin or CountOrigin || prior.Action != null || prior.Kind is not ("in" or "out") || prior.PlaceId != input.PlaceId ||
+        if (prior.Digest is GoodsOrigin or CountOrigin or ReturnOrigin || prior.Action != null || prior.Kind is not ("in" or "out") || prior.PlaceId != input.PlaceId ||
             prior.Serial != input.Serial || prior.Batch != input.Batch) throw Invalid();
         if (await Rows<StockEntry>(tenant, company).AnyAsync(e => e.AccountId == id &&
             e.RelatedSequence == prior.Sequence && e.Action == "reverse-out", ct)) throw Conflict();

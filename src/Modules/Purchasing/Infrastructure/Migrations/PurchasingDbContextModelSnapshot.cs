@@ -59,6 +59,79 @@ namespace CraftOS.Purchasing.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.ClaimStep", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("ClaimId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("claim_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Net")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("net");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("reference");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.HasKey("TenantId", "CompanyId", "ClaimId", "Revision")
+                        .HasName("pk_claim_step");
+
+                    b.HasIndex("TenantId", "CompanyId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_claim_step_request");
+
+                    b.HasIndex("TenantId", "CompanyId", "SupplierId", "Reference")
+                        .HasDatabaseName("ix_claim_step_credit")
+                        .HasFilter("action = 'credit'");
+
+                    b.ToTable("claim_step", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("ck_claim_step", "revision > 0 AND length(reason) > 0 AND (\n    (action = 'credit' AND reference IS NOT NULL AND net IS NOT NULL) OR\n    (action = 'dispatch' AND reference IS NOT NULL AND net IS NULL) OR\n    (action IN ('cancel','approve','decline') AND reference IS NULL AND net IS NULL))");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.DeliveryPromise", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -583,6 +656,76 @@ namespace CraftOS.Purchasing.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.SupplierClaim", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("PostingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("posting_id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(15, 6)
+                        .HasColumnType("numeric(15,6)")
+                        .HasColumnName("quantity");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("ReceiptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("receipt_id");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.HasKey("TenantId", "CompanyId", "Id")
+                        .HasName("pk_supplier_claim");
+
+                    b.HasIndex("TenantId", "SupplierId");
+
+                    b.HasIndex("TenantId", "CompanyId", "PostingId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_supplier_claim_posting");
+
+                    b.HasIndex("TenantId", "CompanyId", "ReceiptId");
+
+                    b.HasIndex("TenantId", "CompanyId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_supplier_claim_request");
+
+                    b.ToTable("supplier_claim", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("ck_supplier_claim", "quantity > 0 AND length(reason) > 0");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.SupplierContract", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -720,6 +863,16 @@ namespace CraftOS.Purchasing.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.ClaimStep", b =>
+                {
+                    b.HasOne("CraftOS.Purchasing.Infrastructure.SupplierClaim", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "ClaimId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_claim_step_claim");
+                });
+
             modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.DeliveryPromise", b =>
                 {
                     b.HasOne("CraftOS.Purchasing.Infrastructure.PurchaseOrigin", null)
@@ -826,6 +979,23 @@ namespace CraftOS.Purchasing.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_purchase_step_order");
+                });
+
+            modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.SupplierClaim", b =>
+                {
+                    b.HasOne("CraftOS.Purchasing.Infrastructure.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_supplier_claim_supplier");
+
+                    b.HasOne("CraftOS.Purchasing.Infrastructure.GoodsReceipt", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "ReceiptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_supplier_claim_receipt");
                 });
 
             modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.SupplierContract", b =>

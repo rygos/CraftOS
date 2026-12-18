@@ -25,13 +25,17 @@ public sealed partial class StockBook
             if (e.Kind is "consign" or "return") continue;
             if (e.Delta > 0)
                 queue.Add(e.Layers == null ? [new ReceiptShare(e.AccountId, e.Sequence, e.Delta)] : Decode(e));
+            else if (e.Digest == ReturnOrigin)
+            {
+                foreach (var share in Decode(e)) queue.RemoveOrigin(share);
+            }
             else
                 queue.Remove(-e.Delta, e.Action == "reverse-in");
         }
         return queue;
     }
 
-    private async Task<string> Consume(StockEntry entry, bool newest, CancellationToken ct)
+    private async Task<ReceiptQueue> RemainingAt(StockEntry entry, CancellationToken ct)
     {
         var initial = await Rows<StorageBin>(entry.TenantId, entry.CompanyId)
             .AnyAsync(p => p.Id == entry.PlaceId && p.Initial, ct);
@@ -39,8 +43,11 @@ public sealed partial class StockBook
             e.AccountId == entry.AccountId && e.Sequence < entry.Sequence &&
             (e.PlaceId == entry.PlaceId || initial && e.PlaceId == null) &&
             e.Serial == entry.Serial && e.Batch == entry.Batch).OrderBy(e => e.Sequence).ToArrayAsync(ct);
-        return JsonSerializer.Serialize(Receipts(rows).Remove(-entry.Delta, newest));
+        return Receipts(rows);
     }
+
+    private async Task<string> Consume(StockEntry entry, bool newest, CancellationToken ct) =>
+        JsonSerializer.Serialize((await RemainingAt(entry, ct)).Remove(-entry.Delta, newest));
 
     private static PriceVersion PriceOf(EntryPrice item) =>
         new(item.Revision, Format(item.UnitCost), item.Reason, item.ActorId, item.OccurredAt);

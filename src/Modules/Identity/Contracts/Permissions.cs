@@ -104,6 +104,11 @@ public static class PermissionNames
     public const string ReadGoods = "purchasing.receipts.read";
     public const string ReceiveGoods = "purchasing.receipts.receive";
     public const string InspectGoods = "purchasing.receipts.inspect";
+    public const string ReadClaims = "purchasing.claims.read";
+    public const string EditClaims = "purchasing.claims.edit";
+    public const string ReturnGoods = "purchasing.claims.return";
+    public const string RecordSupplierCredit = "purchasing.claims.credit";
+    public const string ApproveSupplierCredit = "purchasing.claims.approve";
     public const string ReadInvoices = "billing.invoices.read";
     public const string ConfigureInvoices = "billing.rules.manage";
     public const string VerifyRecipients = "billing.recipients.verify";
@@ -175,6 +180,7 @@ public static class PermissionNames
         or ReadPurchases or EditPurchases or ReleasePlans or EditPurchaseLimits
         or ApprovePurchases or UnlimitedPurchases or SendPurchases or TestPurchaseReplies
         or ReadGoods or ReceiveGoods or InspectGoods
+        or ReadClaims or EditClaims or ReturnGoods or RecordSupplierCredit or ApproveSupplierCredit
         or ReadInvoices or ConfigureInvoices or VerifyRecipients or PrepareInvoices or ApproveInvoices
         or ManagePayments or ConnectPayments or ManageReminders or SendReminders or SimulatePayments
         or IssueInvoices or CorrectInvoices or ManagePlans or ProcessPlans or SendInvoices or RecordInvoicePayments

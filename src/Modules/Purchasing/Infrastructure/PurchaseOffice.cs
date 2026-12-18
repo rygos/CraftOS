@@ -36,10 +36,17 @@ public sealed partial class PurchaseOffice(PurchasingDbContext db, ITenantGate g
             !actor.Can("purchasing.agreements.read") || !actor.Can("catalog.products.read") ||
             company.HasValue && !actor.Companies.Any(c => c.Id == company)) return false;
         var rights = Rights(actor);
+        bool CanClaim(string right) => rights.Receipts && actor.Can("purchasing.claims.read") &&
+            actor.Can("purchasing.claims." + right);
         return operation switch
         {
             "access" or "orders" => true,
             "deliveries" => rights.Receipts,
+            "claims" => rights.Receipts && actor.Can("purchasing.claims.read"),
+            "claim-open" or "claim-cancel" => CanClaim("edit"),
+            "claim-return" or "claim-guard" => CanClaim("return"),
+            "claim-credit" => CanClaim("credit"),
+            "claim-review" => CanClaim("approve"),
             "promise" or "receive" => rights.Receipts && actor.Can("purchasing.receipts.receive"),
             "inspect" => rights.Receipts && actor.Can("purchasing.receipts.inspect"),
             "book" => rights.Receipts && actor.Can("purchasing.receipts.receive") && actor.Can("inventory.stock.post"),
@@ -57,15 +64,18 @@ public sealed partial class PurchaseOffice(PurchasingDbContext db, ITenantGate g
     private Task<T> Scope<T>(Guid tenant, Guid? company, string operation, Func<ModuleActor, Task<T>> action,
         CancellationToken ct)
     {
-        var goods = operation is "deliveries" or "promise" or "receive" or "inspect" or "book";
-        var serialized = goods || operation is "replenish" or "limit" or "demand" or "start" or "revise" or "approve" or "send" or "verify" or "reply";
+        var claims = operation is "claims" or "claim-open" or "claim-cancel" or "claim-return" or "claim-guard"
+            or "claim-credit" or "claim-review";
+        var goods = claims || operation is "deliveries" or "promise" or "receive" or "inspect" or "book";
+        var serialized = goods && operation != "claim-guard" || operation is "replenish" or "limit" or "demand" or "start" or "revise" or "approve" or "send" or "verify" or "reply";
         return db.RunScoped(gate, tenant, "purchasing." + (goods ? "orders" : operation), actor => Allowed(actor, company, operation),
             async actor =>
             {
                 if (company.HasValue)
                     await db.Database.ExecuteSqlAsync($"""
                         SELECT set_config('craftos.company_id', {company.Value.ToString()}, true),
-                               set_config('craftos.goods_mode', {(goods ? operation : "none")}, true),
+                               set_config('craftos.goods_mode', {(claims ? "deliveries" : goods ? operation : "none")}, true),
+                               set_config('craftos.claim_mode', {(claims ? operation : "none")}, true),
                                set_config('craftos.read_supplier_terms', {(operation == "replenish" ? "no" : "yes")}, true)
                         """, ct);
                 if (serialized && company is Guid selected) await db.LockSupply(tenant, selected, ct);

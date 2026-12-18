@@ -52,6 +52,19 @@ public static class PurchasingEndpoints
         delivery.MapPost("/receipts/{receiptId:guid}/postings", (Guid tenantId, Guid companyId, Guid orderId,
             Guid demandId, Guid receiptId, AcceptStock input, IGoodsReceipts goods, CancellationToken ct) =>
             goods.Book(tenantId, companyId, orderId, demandId, receiptId, input, ct));
+        var claims = delivery.MapGroup("/receipts/{receiptId:guid}/claims");
+        claims.MapGet("", (Guid tenantId, Guid companyId, Guid orderId, Guid demandId, Guid receiptId,
+            ISupplierClaims service, CancellationToken ct) =>
+            service.Claims(tenantId, companyId, orderId, demandId, receiptId, ct));
+        claims.MapPost("", (Guid tenantId, Guid companyId, Guid orderId, Guid demandId, Guid receiptId,
+            OpenClaim input, ISupplierClaims service, CancellationToken ct) =>
+            service.OpenComplaint(tenantId, companyId, orderId, demandId, receiptId, input, ct));
+        claims.MapPost("/{claimId:guid}/returns", (Guid tenantId, Guid companyId, Guid orderId, Guid demandId,
+            Guid receiptId, Guid claimId, ShipClaim input, ISupplierClaims service, CancellationToken ct) =>
+            service.Dispatch(tenantId, companyId, orderId, demandId, receiptId, claimId, input, ct));
+        claims.MapPost("/{claimId:guid}/steps", (Guid tenantId, Guid companyId, Guid orderId, Guid demandId,
+            Guid receiptId, Guid claimId, ChangeClaim input, ISupplierClaims service, CancellationToken ct) =>
+            service.RecordDecision(tenantId, companyId, orderId, demandId, receiptId, claimId, input, ct));
         office.MapGet("/board", (Guid tenantId, Guid companyId,
             IPurchaseOrders orders, CancellationToken ct) =>
             orders.Board(tenantId, companyId, ct));
