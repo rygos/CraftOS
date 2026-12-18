@@ -1,4 +1,5 @@
 using CraftOS.Billing.Infrastructure;
+using CraftOS.Inventory.Infrastructure;
 using CraftOS.Purchasing.Infrastructure;
 using CraftOS.CRM;
 using CraftOS.Catalog;
@@ -33,6 +34,7 @@ try
             AND pg_catalog.pg_has_role(current_user, 'craftos_assets_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_projects_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_billing_owner', 'SET')
+            AND pg_catalog.pg_has_role(current_user, 'craftos_inventory_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_purchasing_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_sales_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_communication_owner', 'SET')
@@ -121,6 +123,12 @@ try
     await using var billing = new BillingDbContext(billingOptions.Options);
     var billingPending = await billing.Database.GetPendingMigrationsAsync();
     await billing.Database.MigrateAsync();
+    await database.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_inventory_owner;");
+    var inventoryOptions = new DbContextOptionsBuilder<InventoryDbContext>();
+    InventoryDbContext.Configure(inventoryOptions, database.Database.GetDbConnection());
+    await using var inventory = new InventoryDbContext(inventoryOptions.Options);
+    var inventoryPending = await inventory.Database.GetPendingMigrationsAsync();
+    await inventory.Database.MigrateAsync();
     await database.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_purchasing_owner;");
     var purchasingOptions = new DbContextOptionsBuilder<PurchasingDbContext>();
     PurchasingDbContext.Configure(purchasingOptions, database.Database.GetDbConnection());
@@ -130,7 +138,7 @@ try
     var applied = pending.Concat(modulePending).Concat(identityPending).Concat(crmPending)
         .Concat(catalogPending).Concat(documentsPending).Concat(assetsPending)
         .Concat(projectsPending).Concat(salesPending).Concat(communicationPending).Concat(portalPending).Concat(billingPending)
-        .Concat(purchasingPending).ToArray();
+        .Concat(inventoryPending).Concat(purchasingPending).ToArray();
     Console.WriteLine(applied.Length == 0 ? "CraftOS Migrator: schema current." : $"CraftOS Migrator: applied {string.Join(", ", applied)}.");
     return 0;
 }

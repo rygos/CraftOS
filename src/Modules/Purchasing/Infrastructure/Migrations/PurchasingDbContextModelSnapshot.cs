@@ -90,6 +90,13 @@ namespace CraftOS.Purchasing.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("plan_id");
 
+                    b.Property<decimal>("Quantity")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasPrecision(15, 6)
+                        .HasColumnType("numeric(15,6)")
+                        .HasColumnName("quantity")
+                        .HasComputedColumnSql("(content::jsonb ->> 'Quantity')::numeric", true);
+
                     b.Property<Guid>("RequestId")
                         .HasColumnType("uuid")
                         .HasColumnName("request_id");
@@ -97,6 +104,24 @@ namespace CraftOS.Purchasing.Infrastructure.Migrations
                     b.Property<Guid>("SupplierId")
                         .HasColumnType("uuid")
                         .HasColumnName("supplier_id");
+
+                    b.Property<string>("Unit")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("unit")
+                        .HasComputedColumnSql("content::jsonb ->> 'Unit'", true);
+
+                    b.Property<Guid?>("VariantId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("uuid")
+                        .HasColumnName("variant_id")
+                        .HasComputedColumnSql("(content::jsonb #>> '{Article,Variant,Id}')::uuid", true);
+
+                    b.Property<string>("Warehouse")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("warehouse")
+                        .HasComputedColumnSql("content::jsonb ->> 'Warehouse'", true);
 
                     b.HasKey("TenantId", "CompanyId", "Id")
                         .HasName("pk_purchase_demand");
@@ -110,6 +135,10 @@ namespace CraftOS.Purchasing.Infrastructure.Migrations
                     b.HasIndex("TenantId", "CompanyId", "RequestId")
                         .IsUnique()
                         .HasDatabaseName("ux_purchase_demand_request");
+
+                    b.HasIndex("TenantId", "CompanyId", "VariantId", "Warehouse")
+                        .HasDatabaseName("ix_demand_stock")
+                        .HasFilter("warehouse IS NOT NULL");
 
                     b.ToTable("purchase_demand", "purchasing");
                 });

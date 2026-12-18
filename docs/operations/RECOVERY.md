@@ -149,3 +149,7 @@ Die [Lieferantendaten](../api/PURCHASING-V1.md) enthalten in `purchasing.supplie
 ## Bestellungen
 
 Zu den [Bestellungen](../api/BESTELLUNGEN-V1.md) gehören `purchasing.authority_level`, `purchase_demand`, `purchase_order`, `purchase_origin`, `purchase_step` und `purchase_envelope` im selben Schema. Grenzen, Bedarfe, Ursprungsbezüge, vollständigen Verlauf und Sendebelege zusammen mit den Lieferantendaten wiederherstellen. Gesellschaft und Mandant bei allen Zuordnungen berücksichtigen. Nach dem Wiederanlauf die letzte Fassung, die Ereignisfolge und die Referenz des Belegs mit der Bestellung vergleichen. Bei unklarem Eingang den vorhandenen Beleg abgleichen. Eine Wiederherstellung löst keinen erneuten Versand aus.
+
+## Bestand und Nachschub
+
+Die Vollsicherung erfasst das Schema `inventory` einschließlich Migrationshistorie. Die Mandantenübernahme berücksichtigt `inventory.stock_account` vor `stock_policy` und `stock_entry`. Die Einkaufsseite nutzt zusätzlich berechnete Spalten aus dem unveränderten Inhalt von `purchasing.purchase_demand`. Für die Gegenprobe nach dem Wiederanlauf dieselbe Gesellschaft, Variante und dasselbe Lager öffnen. Prüfen Sie Bestand, letzte Schwellenbegründung, Buchungen und [Deckung im Einkauf](../user/BEDARFSERMITTLUNG.md). Ein neuer Abruf darf keine Buchung oder Bestellposition hinzufügen.

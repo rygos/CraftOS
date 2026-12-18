@@ -73,6 +73,9 @@ public static class PermissionNames
     public const string VerifyRepairs = "projects.defects.verify";
     public const string ManageWarranty = "projects.warranty.manage";
     public const string ReviewDeadlines = "projects.deadlines.approve";
+    public const string ReadStock = "inventory.stock.read";
+    public const string EditStockLevels = "inventory.levels.edit";
+    public const string PostStock = "inventory.stock.post";
     public const string ReadSuppliers = "purchasing.suppliers.read";
     public const string EditSuppliers = "purchasing.suppliers.edit";
     public const string RateSuppliers = "purchasing.reviews.edit";
@@ -149,6 +152,7 @@ public static class PermissionNames
         or ReadProjects or EditProjects or ManageOrderNumbers or ConfirmOrders or SendOrderConfirmations
         or ReadProjectTime or ReadProjectCosts or MaintainProjectValues or AuthorizeProjectValues
         or ManageContractors or CloseProjects
+        or ReadStock or EditStockLevels or PostStock
         or ReadSuppliers or EditSuppliers or RateSuppliers or ReadSupplierAgreements or EditSupplierAgreements
         or ReadPurchases or EditPurchases or ReleasePlans or EditPurchaseLimits
         or ApprovePurchases or UnlimitedPurchases or SendPurchases or TestPurchaseReplies

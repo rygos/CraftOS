@@ -1336,7 +1336,7 @@
       ]
     },
     "REQ-M07-L524": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Purchasing/Contracts/PurchaseOrders.cs",
         "src/Api/PurchasingEndpoints.cs",
@@ -1353,7 +1353,7 @@
       ]
     },
     "REQ-M07-L525": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Purchasing/Application/PurchaseRules.cs",
         "src/Modules/Purchasing/Infrastructure/PurchaseFlow.cs",
@@ -1371,7 +1371,7 @@
       ]
     },
     "REQ-M07-L526": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Identity/Contracts/Permissions.cs",
         "src/Modules/Purchasing/Infrastructure/PurchaseOffice.cs",
@@ -1423,7 +1423,7 @@
       ]
     },
     "REQ-M08-L555": {
-      "status": "TESTING",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Purchasing/Application/TestSupplierMailbox.cs",
         "src/Modules/Purchasing/Infrastructure/PurchaseFlow.cs",
@@ -1438,8 +1438,48 @@
         }
       ]
     },
-    "REQ-M18-L932": {
+    "REQ-M09-L572": {
       "status": "TESTING",
+      "implementations": [
+        "src/Modules/Inventory/Contracts/StockLevels.cs",
+        "src/Modules/Inventory/Application/StockRules.cs",
+        "src/Modules/Inventory/Infrastructure/StockBook.cs",
+        "src/Modules/Inventory/Infrastructure/StockChanges.cs",
+        "src/Modules/Inventory/Infrastructure/InventoryDbContext.cs",
+        "src/Api/InventoryEndpoints.cs",
+        "apps/web/src/StockPanel.tsx",
+        "apps/web/src/StockEditors.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-03-ACCEPTANCE.md",
+          "result": "Lagerbezogene Schwellen und Bewegungen",
+          "limits": "Eine Variante pro Lagerkürzel und Gesellschaft. Benannte Orte und Plätze, Reservierungen und Wareneingang folgen in P04-04 bis P04-07."
+        }
+      ]
+    },
+    "REQ-M09-L573": {
+      "status": "TESTING",
+      "implementations": [
+        "src/Modules/Purchasing/Contracts/Replenishment.cs",
+        "src/Modules/Purchasing/Application/SupplyPlanner.cs",
+        "src/Modules/Purchasing/Infrastructure/Replenishment.cs",
+        "src/Modules/Purchasing/Infrastructure/PurchaseModel.cs",
+        "src/Api/InventoryEndpoints.cs",
+        "apps/web/src/stock.ts",
+        "apps/web/src/StockDetail.tsx",
+        "apps/web/src/StockEditors.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-03-ACCEPTANCE.md",
+          "result": "Automatische Vorschläge und kontrollierte Übernahme",
+          "limits": "Bedarf wird beim Abruf neu gerechnet. Keine selbstständige Freigabe, Bestellung, Zustellung oder physische Vereinnahmung. Einkauf verwendet das lokale Testpostfach."
+        }
+      ]
+    },
+    "REQ-M18-L932": {
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/Purchasing/Application/PurchaseSources.cs",
         "src/Modules/Purchasing/Infrastructure/PurchaseIntake.cs",

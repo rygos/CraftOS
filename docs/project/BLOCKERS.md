@@ -30,7 +30,9 @@ Die Entwicklung muss vor dem jeweiligen Rollout die Zielplattformen und freizuge
 
 Am 18.12.2026 liefen die vier Prüfungen für [PR #122](https://github.com/rygos/CraftOS/pull/122) auf `97e34a4` [erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50252265473). Der Dateibaum des Merge-Commits `5198df8` ist identisch. Den [Kontrolllauf auf main](https://github.com/rygos/CraftOS/actions/runs/50255549393/job/155001065772) stoppte GitHub vor dem ersten Schritt. Als Ursache nennt die Anmerkung die Abrechnung oder das Ausgabenlimit. Es gibt für diesen Lauf keinen ausgeführten Test.
 
-Die Kontoinhaberin oder der Kontoinhaber kann die Abrechnung prüfen. Nach Entsperrung die betroffenen Läufe erneut starten und alle vier Ergebnisse für den jeweiligen Stand kontrollieren. Lokale Tests und getrennte Paket-PRs bleiben möglich. Der vereinbarte [Reviewprozess](../../CONTRIBUTING.md#review-und-branchschutz) gilt weiter.
+Die Kontoinhaberin oder der Kontoinhaber kann die Abrechnung prüfen. Nach Entsperrung die betroffenen Läufe erneut starten und alle vier Ergebnisse für den jeweiligen Stand kontrollieren. Der [Reviewprozess](../../CONTRIBUTING.md#review-und-branchschutz) gilt weiter. Am 18.12.2026 hat der Auftraggeber eine auf die Abrechnungssperre begrenzte Ausnahme genehmigt. Vor dem Merge müssen alle vier Bereiche am geprüften Stand lokal erfolgreich laufen und das Review dokumentiert sein. Dies gilt nur, wenn der GitHub-Lauf laut Anmerkung vor den Tests durch die Abrechnung gestoppt wurde. Fehler in Tests, Builds oder Scans werden von der Ausnahme nicht erfasst.
+
+Bei [PR #124](https://github.com/rygos/CraftOS/pull/124) ist die lokale Prüfung von `4328140` für Quellcode, Backend, Web und Flutter dokumentiert. [PR-Lauf](https://github.com/rygos/CraftOS/actions/runs/50259102731/job/155013006709) und [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/50261915401/job/155022450482) brachen vor dem ersten Schritt ab. Der Merge `7569bf7` enthält den identischen Dateibaum. Die befristete Ausnahme endet, sobald GitHub die Prüfungen wieder ausführt.
 
 ## Deutsche Fachabnahme ab P01-11
 

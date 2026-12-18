@@ -133,6 +133,9 @@
       "craftos.context": {
         "type": "Project"
       },
+      "craftos.inventory.contracts": {
+        "type": "Project"
+      },
       "craftos.postgres": {
         "type": "Project",
         "dependencies": {
@@ -149,6 +152,7 @@
         "dependencies": {
           "CraftOS.Catalog.Contracts": "[1.0.0, )",
           "CraftOS.Context": "[1.0.0, )",
+          "CraftOS.Inventory.Contracts": "[1.0.0, )",
           "CraftOS.Projects.Contracts": "[1.0.0, )",
           "CraftOS.Purchasing.Contracts": "[1.0.0, )"
         }

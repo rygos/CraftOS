@@ -7,6 +7,13 @@ namespace CraftOS.Postgres;
 
 public static class ModuleTransactions
 {
+    public static Task LockSupply(this DbContext db, Guid tenant, Guid company, CancellationToken ct)
+    {
+        var key = $"{tenant:N}/{company:N}";
+        return db.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtext('craftos.purchase'), hashtext({key}))", ct);
+    }
+
     public static Task<T> RunScoped<T>(this DbContext db, ITenantGate gate, Guid tenantId, string operation,
         Func<ModuleActor, bool> authorize, Func<ModuleActor, Task<T>> action, CancellationToken ct,
         IsolationLevel isolation = IsolationLevel.RepeatableRead) =>

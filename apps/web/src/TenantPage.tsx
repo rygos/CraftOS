@@ -8,6 +8,7 @@ import { Shell } from './Shell';
 import { TenantAdministration } from './TenantAdministration';
 import { titles, type Access, type Account, type Choices, type Destination, type Jump, type Tenant } from './workspace';
 import type { SupplierIndex } from './suppliers';
+import type { StockAccess, StockErrors, StockPage } from './stock';
 import type { PurchaseAccess, Board } from './purchases';
 import { companyPath, type BillingIndex, type InvoicePage } from './billing';
 import type { ProjectIndex } from './projects';
@@ -45,6 +46,7 @@ type Place =
   | { id: 'wizard'; view: SetupPage; load: number }
   | { id: 'customers'; first: CustomerPage; selected?: CustomerDetail; kind?: CustomerKind }
   | { id: 'catalog'; first: Products }
+  | { id: 'stock'; Panel: typeof import('./StockPanel').StockPanel; access: StockAccess; first?: StockPage }
   | { id: 'purchases'; Panel: typeof import('./PurchasesPanel').PurchasesPanel; access: PurchaseAccess; first?: Board }
   | { id: 'suppliers'; Panel: typeof import('./SuppliersPanel').SuppliersPanel; index: SupplierIndex }
   | { id: 'invoices'; Panel: typeof import('./BillingPanel').BillingPanel; index: BillingIndex; first?: InvoicePage }
@@ -167,7 +169,7 @@ export function TenantPage() {
     return response;
   }
 
-  async function perform(action: () => Promise<void>, success: string, invalid?: string) {
+  async function perform(action: () => Promise<void>, success: string, invalid?: string, failure?: StockErrors) {
     if (busy) return;
     setBusy(true);
     setError('');
@@ -187,6 +189,11 @@ export function TenantPage() {
           ? 'Diese Freigabe ist nicht verfügbar. Bitte laden Sie die Liste erneut.'
           : reason === 409 ? 'Der Stand hat sich geändert. Prüfen Sie die Freigabe erneut.'
           : 'Die Antwort fehlt. Prüfen Sie vor einer erneuten Abgabe den aktuellen Stand.');
+        return;
+      } else if (place.id === 'stock' && reason !== 403 && reason !== 404) {
+        setError(reason === 400 ? (invalid ?? 'Bitte prüfen Sie Artikel, Einheit und Mengen.') : reason === 409
+          ? failure?.conflict ?? 'Der Bestand hat sich geändert. Bitte laden Sie den Lagerartikel erneut.'
+          : failure?.interrupted ?? 'Abruf unterbrochen. Versuchen Sie es erneut.');
         return;
       } else if (place.id === 'purchases' && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte die Angaben zur Bestellung prüfen.') : reason === 409
@@ -450,6 +457,15 @@ export function TenantPage() {
           setPlace({ id, Panel: ProjectPanel, first });
         }, 'Verzeichnis geladen.');
         break;
+      case 'stock':
+        void perform(async () => {
+          const [{ StockPanel }, access] = await Promise.all([
+            import('./StockPanel'), scoped<StockAccess>('/inventory/access')]);
+          const first = access.companies.length === 1
+            ? await scoped<StockPage>('/inventory/companies/' + access.companies[0].id + '/levels') : undefined;
+          setPlace({ id, Panel: StockPanel, access, first });
+        }, 'Bestände geladen.');
+        break;
       case 'purchases':
         void perform(async () => {
           const [{ PurchasesPanel }, access] = await Promise.all([
@@ -499,7 +515,7 @@ export function TenantPage() {
   const controls = { api: scoped, file, run: perform, busy, clear };
   const id = place.id;
   const showTitle = id !== 'tenants' && id !== 'dashboard' && id !== 'profile';
-  const inlineFeedback = id === 'suppliers' || id === 'purchases';
+  const inlineFeedback = id === 'suppliers' || id === 'purchases' || id === 'stock';
   const refreshable = id === 'organization' || id === 'wizard';
   const subtitle = setup && organization?.selected ? organization.selected.name + ' · Stand ' + setup.revision :
     organization && tenant ? 'Stand ' + organization.revision + ' · ' + (tenant.canManage ? 'Verwaltung' :
@@ -562,6 +578,7 @@ export function TenantPage() {
             busy={busy} request={structure} clearMessage={clear} />)}
       {place.id === 'projects' && <place.Panel {...controls} first={place.first} actor={account.userId}
         documents={!!rights?.documents} calculations={!!rights?.costSources} />}
+      {place.id === 'stock' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
       {place.id === 'purchases' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
       {place.id === 'suppliers' && <place.Panel key={tenant.id} {...controls} index={place.index} />}
       {place.id === 'invoices' && <place.Panel {...controls} index={place.index} first={place.first}
