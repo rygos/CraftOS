@@ -69,3 +69,7 @@ Im Testmandanten eine Gesellschaft anlegen und unter **Einkauf → Lieferanten**
 ## Bestellungen
 
 Eine Gesellschaft und einen Lieferanten anlegen. Unter **Artikelstamm** den Lieferantenschlüssel und seine Artikelnummer zuordnen. In **Einkauf → Bestellungen** zwei Bedarfe für unterschiedliche Lagerkürzel speichern und als Sammelbestellung öffnen. Nach der [Anleitung](../user/BESTELLUNGEN.md) die Freigabe und das Szenario mit fehlender Empfangsbestätigung durchspielen. Die Bestellnummer und die Sendereferenz müssen beim Abgleich gleich bleiben.
+
+## Bedarfsermittlung
+
+Unter **Einkauf → Bedarfsermittlung** eine aktive Artikelvariante der Gesellschaft in einem Lager mit 4 Stück Mindestbestand, 10 Stück Meldebestand und 24 Stück Zielbestand einrichten. Ein Zugang von 15 und eine Entnahme von 12 ergeben einen Vorschlag von 21 Stück. Über **Bedarf vorbereiten** eine zugeordnete Bezugsquelle, den Preis und einen Termin festlegen. Nach **Bedarf übernehmen** den offenen Eintrag unter **Bestellungen** prüfen. Siehe [Anleitung](../user/BEDARFSERMITTLUNG.md).

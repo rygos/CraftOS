@@ -267,3 +267,7 @@ button.craft-link, .organization summary { min-block-size: 2.75rem; cursor: poin
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; scroll-behavior: auto !important; }
 }
+
+@media (forced-colors: none) {
+  ::selection { color: var(--craft-surface); background: var(--craft-brand); }
+}

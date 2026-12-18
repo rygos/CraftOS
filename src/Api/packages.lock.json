@@ -26,6 +26,9 @@
       "craftos.identity.contracts": {
         "type": "Project"
       },
+      "craftos.inventory.contracts": {
+        "type": "Project"
+      },
       "craftos.projects.contracts": {
         "type": "Project"
       },

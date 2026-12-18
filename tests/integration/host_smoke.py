@@ -243,6 +243,11 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                     '/companies/{companyId}/orders/{id}/transmissions',
                     '/companies/{companyId}/orders/{id}/verification',
                     '/companies/{companyId}/orders/{id}/replies')), 'OpenAPI includes purchasing and test delivery')
+                inventory = '/api/v1/tenants/{tenantId}/inventory'
+                levels = inventory + '/companies/{companyId}/levels'
+                require(inventory + '/access' in spec['paths'] and all(levels + path in spec['paths'] for path in (
+                    '', '/{id}', '/{id}/policies', '/{id}/movements', '/{id}/proposal', '/{id}/demands')),
+                    'OpenAPI includes inventory thresholds, movements and proposals')
                 billing = '/api/v1/tenants/{tenantId}/billing/companies/{companyId}'
                 require(all(billing + path in spec['paths'] for path in ('', '/rules', '/customers/{customerId}/recipient',
                         '/customers/{customerId}/orders/{orderId}', '/files', '/files/{id}', '/files/{id}/run', '/files/{id}/payments',
@@ -400,7 +405,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
-                                         ('purchasing', ['SupplierDirectory', 'PurchaseOrders']),
+                                         ('inventory', ['StockLevels']),
+                                         ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage']),
                                          ('billing', ['InvoiceLedger', 'ProgressInvoices', 'ElectronicInvoices', 'InvoiceCorrections', 'InvoiceAccounts']),
                                          ('communication', ['CustomerMessages', 'InternalTasks']),
                                          ('portal', ['ReleasedCases', 'OrderPost']),
@@ -414,6 +420,12 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require(get(base + '/health/ready')[0] == 200, 'CRM isolation recovers without restarting')
                 run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env)
                 require(get(base + '/health/ready')[0] == 200, 'Bootstrap also succeeds after all migrations')
+                sql('ALTER TABLE inventory.stock_entry NO FORCE ROW LEVEL SECURITY')
+                require(get(base + '/health/ready')[0] == 503, 'Readiness rejects missing stock movement isolation')
+                sql('ALTER TABLE inventory.stock_entry FORCE ROW LEVEL SECURITY')
+                sql('GRANT UPDATE(minimum) ON inventory.stock_policy TO craftos_host_runtime')
+                require(get(base + '/health/ready')[0] == 503, 'Readiness detects editable stock limits')
+                sql('REVOKE UPDATE(minimum) ON inventory.stock_policy FROM craftos_host_runtime')
                 sql('ALTER TABLE purchasing.supplier_contract NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness detects unprotected supplier agreements')
                 sql('ALTER TABLE purchasing.supplier_contract FORCE ROW LEVEL SECURITY')
@@ -519,6 +531,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_suppliers(base, accounts, sql, require)
                 from purchase_orders_smoke import verify_purchases
                 verify_purchases(base, accounts, sql, require)
+                from inventory_smoke import verify_inventory
+                verify_inventory(base, accounts, sql, require)
                 from templates_smoke import verify_templates
                 verify_templates(base, accounts, sql, require)
                 from documents_smoke import verify_documents
@@ -557,10 +571,18 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'UPDATE projects.contract_entry SET content = content',
                                   'UPDATE projects.order_deed SET content = content',
                                   'DELETE FROM portal.order_confirmation',
+                                  'SELECT * FROM inventory.__ef_migrations_history',
+                                  'SELECT * FROM purchasing.__ef_migrations_history',
                                   'SELECT * FROM billing.__ef_migrations_history',
                                   'UPDATE billing.company_rule SET content = content',
                                   'UPDATE billing.recipient_route SET content = content',
                                   'UPDATE billing.invoice_step SET status = status',
+                                  'UPDATE inventory.stock_account SET actor_id = actor_id',
+                                  'DELETE FROM inventory.stock_account',
+                                  'UPDATE inventory.stock_policy SET actor_id = actor_id',
+                                  'DELETE FROM inventory.stock_policy',
+                                  'UPDATE inventory.stock_entry SET actor_id = actor_id',
+                                  'DELETE FROM inventory.stock_entry',
                                   'UPDATE purchasing.supplier SET actor_id = actor_id',
                                   'DELETE FROM purchasing.supplier',
                                   'UPDATE purchasing.supplier_revision SET actor_id = actor_id',
@@ -711,7 +733,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         require(rejected.returncode == 1, f'Bootstrap rejects excess rights on crm.{table}')
                     finally:
                         sql(f'REVOKE {privilege} ON crm.{table} FROM craftos_host_runtime')
-                for table in ('purchasing.supplier', 'purchasing.supplier_revision', 'purchasing.supplier_review', 'purchasing.supplier_contract', 'purchasing.authority_level', 'purchasing.purchase_demand', 'purchasing.purchase_order', 'purchasing.purchase_origin', 'purchasing.purchase_step', 'purchasing.purchase_envelope', 'billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'billing.payment_entry', 'billing.electronic_copy', 'billing.incoming_invoice', 'billing.purchase_handoff', 'billing.payment_activity', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'sales.gaeb_draft', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
+                for table in ('inventory.stock_account', 'inventory.stock_policy', 'inventory.stock_entry', 'purchasing.supplier', 'purchasing.supplier_revision', 'purchasing.supplier_review', 'purchasing.supplier_contract', 'purchasing.authority_level', 'purchasing.purchase_demand', 'purchasing.purchase_order', 'purchasing.purchase_origin', 'purchasing.purchase_step', 'purchasing.purchase_envelope', 'billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'billing.payment_entry', 'billing.electronic_copy', 'billing.incoming_invoice', 'billing.purchase_handoff', 'billing.payment_activity', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'sales.gaeb_draft', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
                               'portal.case_grant', 'portal.case_rating', 'portal.order_confirmation',
                               'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
                               'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',

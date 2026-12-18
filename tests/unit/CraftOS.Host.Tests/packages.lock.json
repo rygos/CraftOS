@@ -328,6 +328,28 @@
       "craftos.integrations": {
         "type": "Project"
       },
+      "craftos.inventory": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.Catalog.Contracts": "[1.0.0, )",
+          "CraftOS.Context": "[1.0.0, )",
+          "CraftOS.Inventory.Contracts": "[1.0.0, )"
+        }
+      },
+      "craftos.inventory.contracts": {
+        "type": "Project"
+      },
+      "craftos.inventory.infrastructure": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.Context": "[1.0.0, )",
+          "CraftOS.Inventory": "[1.0.0, )",
+          "CraftOS.Inventory.Contracts": "[1.0.0, )",
+          "CraftOS.Postgres": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
+        }
+      },
       "craftos.licensing": {
         "type": "Project"
       },
@@ -357,6 +379,7 @@
         "dependencies": {
           "CraftOS.Catalog.Contracts": "[1.0.0, )",
           "CraftOS.Context": "[1.0.0, )",
+          "CraftOS.Inventory.Contracts": "[1.0.0, )",
           "CraftOS.Projects.Contracts": "[1.0.0, )",
           "CraftOS.Purchasing.Contracts": "[1.0.0, )"
         }

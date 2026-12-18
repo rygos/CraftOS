@@ -7,7 +7,13 @@ internal sealed record AuthorityLevel(Guid TenantId, Guid CompanyId, long Revisi
     Guid ActorId, DateTime OccurredAt);
 
 internal sealed record PurchaseDemand(Guid TenantId, Guid CompanyId, Guid Id, Guid RequestId, Guid SupplierId,
-    Guid? PlanId, string Content, Guid ActorId, DateTime OccurredAt);
+    Guid? PlanId, string Content, Guid ActorId, DateTime OccurredAt)
+{
+    internal string? Warehouse { get; private set; }
+    internal Guid? VariantId { get; private set; }
+    internal string? Unit { get; private set; }
+    internal decimal Quantity { get; private set; }
+}
 
 internal sealed record PurchaseOrder(Guid TenantId, Guid CompanyId, Guid Id, Guid RequestId, Guid SupplierId,
     string Number, Guid ActorId, DateTime OccurredAt);
@@ -38,6 +44,16 @@ public sealed partial class PurchasingDbContext
             Supplied(row, "purchase_demand");
             row.ToTable("purchase_demand");
             row.Property(r => r.PlanId).HasColumnName("plan_id");
+            row.Property(r => r.Warehouse).HasColumnName("warehouse")
+                .HasComputedColumnSql("content::jsonb ->> 'Warehouse'", stored: true);
+            row.Property(r => r.VariantId).HasColumnName("variant_id")
+                .HasComputedColumnSql("(content::jsonb #>> '{Article,Variant,Id}')::uuid", stored: true);
+            row.Property(r => r.Unit).HasColumnName("unit")
+                .HasComputedColumnSql("content::jsonb ->> 'Unit'", stored: true);
+            row.Property(r => r.Quantity).HasColumnName("quantity").HasPrecision(15, 6)
+                .HasComputedColumnSql("(content::jsonb ->> 'Quantity')::numeric", stored: true);
+            row.HasIndex(r => new { r.TenantId, r.CompanyId, r.VariantId, r.Warehouse })
+                .HasDatabaseName("ix_demand_stock").HasFilter("warehouse IS NOT NULL");
             row.Property(r => r.Content).HasColumnName("content");
             row.HasIndex(r => new { r.TenantId, r.CompanyId, r.PlanId }).IsUnique()
                 .HasDatabaseName("ux_purchase_demand_plan");

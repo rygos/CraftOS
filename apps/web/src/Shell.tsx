@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ArrowLeftRight, Building2, HardHat, ChevronDown, ClipboardList, ContactRound, Files, FileText, FolderOpen,
   KeyRound, LayoutDashboard, LogOut, Menu, Network, Package, PanelLeftClose, PanelLeftOpen, Search,
-  Settings2, ShieldCheck, UserRoundCheck, X, Calculator, ReceiptText, Truck, ShoppingCart, type LucideIcon } from 'lucide-react';
+  Settings2, ShieldCheck, UserRoundCheck, X, Calculator, ReceiptText, Truck, ShoppingCart, PackageSearch, type LucideIcon } from 'lucide-react';
 import { AppearanceSwitch, type useAppearance } from './Appearance';
 import { Wordmark } from './Brand';
 import { choiceName, initials, titles, type Access, type Choices, type Destination, type Tenant } from './workspace';
@@ -31,6 +31,7 @@ function navigation({ access, tenant, session, platform }: Options) {
     const purchasing: Link[] = [];
     if (access?.suppliers) purchasing.push({ id: 'suppliers', icon: Truck });
     if (access?.purchases) purchasing.push({ id: 'purchases', icon: ShoppingCart });
+    if (access?.stock) purchasing.push({ id: 'stock', icon: PackageSearch });
     if (purchasing.length) groups.push({ name: 'Einkauf', links: purchasing });
     const resources: Link[] = [];
     if (access?.projects || access?.orders) resources.push({ id: 'projects', icon: HardHat, label: 'Projekte & Aufträge' });

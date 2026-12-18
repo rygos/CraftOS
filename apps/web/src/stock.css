@@ -1,0 +1,105 @@
+.stock-workspace { min-inline-size: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.stock-workspace p { max-inline-size: 68ch; text-wrap: pretty; }
+.stock-pair, .stock-totals, .stock-fields {
+  display: grid;
+  gap: var(--craft-gap);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  min-inline-size: 0;
+}
+.stock-pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 31rem), 1fr)); align-items: start; }
+.stock-pair > *, .stock-fields > *, .stock-totals > * { min-inline-size: 0; }
+.stock-totals {
+  border-block: 1px solid var(--craft-border);
+  padding-block: var(--craft-space-4);
+  gap: var(--craft-space-3);
+}
+.stock-pair .stock-totals { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+.stock-totals dt, .stock-item small, .stock-figure { color: var(--craft-muted); font-weight: 500; font-size: .875rem; }
+.stock-totals dd {
+  margin-block-start: var(--craft-space-1);
+  font-size: clamp(1.25rem, 2vw, 1.625rem);
+  font-weight: 680;
+  letter-spacing: -.025em;
+  line-height: 1.2;
+}
+.stock-totals > :last-child dd { color: var(--craft-brand); }
+.stock-figure, .stock-offer, .stock-item {
+  display: grid;
+  gap: var(--craft-space-1);
+  min-inline-size: 0;
+}
+.stock-figure strong {
+  font-size: clamp(1.625rem, 3vw, 2.25rem);
+  letter-spacing: -.03em;
+  line-height: 1.15;
+  color: var(--craft-brand);
+}
+.stock-offer {
+  padding: var(--craft-space-4);
+  justify-items: start;
+  gap: var(--craft-space-3);
+  background: var(--craft-canvas);
+  border-radius: var(--craft-radius);
+}
+.stock-calculation { display: grid; gap: var(--craft-space-2); }
+.stock-calculation div { display: flex; flex-wrap: wrap; gap: var(--craft-space-2); justify-content: space-between; }
+.stock-calculation div:last-child { padding-block-start: .625rem; border-block-start: 1px solid var(--craft-border); font-weight: 650; }
+.stock-calculation dd { text-align: end; }
+.tenancy .stock-filter label { flex: 0 1 16rem; }
+.tenancy form.stock-form {
+  display: grid;
+  max-inline-size: 60rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--craft-space-4);
+}
+.stock-fields { align-items: end; }
+.stock-list { min-inline-size: 0; }
+.stock-list .record-table thead th:first-child { width: 25%; }
+.stock-list .record-table thead th:last-child { width: 16%; }
+.stock-list .record-table td, .stock-list .record-table th { hyphens: auto; }
+.stock-list .record-link { max-inline-size: 100%; }
+.stock-list .record-link svg { flex: none; }
+.stock-list .record-value .stock-item { justify-items: end; }
+.stock-item .stock-low { color: var(--craft-danger-ink); font-weight: 600; }
+.stock-item progress {
+  display: block;
+  appearance: none;
+  border: none;
+  border-radius: .25rem;
+  block-size: .375rem;
+  inline-size: min(100%, 5rem);
+  background: var(--craft-border);
+  color: var(--craft-brand);
+}
+.stock-item progress.low { color: var(--craft-danger-ink); }
+.stock-item progress::-webkit-progress-bar { background: transparent; border-radius: inherit; }
+.stock-item progress::-webkit-progress-value { background: currentColor; border-radius: inherit; }
+.stock-item progress::-moz-progress-bar { background: currentColor; border-radius: inherit; }
+@container records (min-width: 42.01rem) and (max-width: 58rem) {
+  .stock-list .record-table :is(td, th) { padding-inline: .375rem; }
+  .stock-list .record-table thead th:first-child { width: 22%; }
+  .stock-list .record-table thead th:last-child { width: 18%; }
+}
+@container records (max-width: 15rem) {
+  .stock-list .record-value .stock-item { justify-items: start; }
+}
+@container workspace (max-width: 60rem) {
+  .area-heading:has(+ .stock-workspace .stock-form) { display: contents; }
+  .area-heading:has(+ .stock-workspace .stock-form) > div:has(h1) {
+    display: flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+  }
+  .area-heading:has(+ .stock-workspace .stock-form) .feedback { order: 1; }
+}
+@container workspace (max-width: 40rem) {
+  .tenancy .stock-filter label { flex-basis: 100%; }
+  .stock-workspace :is(.panel-actions, .craft-action) { inline-size: 100%; }
+  .stock-workspace .stock-totals { grid-template-columns: minmax(0, 1fr); gap: var(--craft-space-2); }
+  .stock-totals div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem; }
+  .stock-totals dd { font-size: 1.125rem; margin-block-start: 0; }
+  .stock-offer { justify-items: stretch; }
+}
+@media (forced-colors: active) {
+  .stock-item progress { appearance: auto; }
+}

@@ -7,15 +7,33 @@ namespace CraftOS.Host;
 internal sealed class TenantGate(IPersonalMembership membership, RequestActor actor, IPermissionReader permissions)
     : ITenantGate
 {
-    public Task<T> WithActor<T>(Guid tenantId, Func<ModuleActor, Task<T>> action, CancellationToken ct) =>
-        membership.WithOwnMembership(tenantId, async current =>
+    private ModuleActor? active;
+
+    public Task<T> WithActor<T>(Guid tenantId, Func<ModuleActor, Task<T>> action, CancellationToken ct)
+    {
+        if (active is { } held)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (held.TenantId != tenantId || held.UserId != actor.UserId) throw ModuleException.Forbidden();
+            return action(held);
+        }
+        return membership.WithOwnMembership(tenantId, async current =>
         {
             if (current.TenantId != tenantId || actor.UserId == Guid.Empty || current.MembershipId == Guid.Empty)
                 throw ModuleException.Forbidden();
             var allowed = current.Creator ? [] :
                 await permissions.Effective(actor.UserId, tenantId, current.MembershipId, ct);
-            return await action(new ModuleActor(tenantId, actor.UserId, current.MembershipId, current.Creator,
+            active = new ModuleActor(tenantId, actor.UserId, current.MembershipId, current.Creator,
                 allowed.ToHashSet(StringComparer.Ordinal), current.Grants.Select(company =>
-                    new ModuleCompany(company.CompanyId, company.CompanyName)).ToArray()));
+                    new ModuleCompany(company.CompanyId, company.CompanyName)).ToArray());
+            try
+            {
+                return await action(active);
+            }
+            finally
+            {
+                active = null;
+            }
         }, ct);
+    }
 }

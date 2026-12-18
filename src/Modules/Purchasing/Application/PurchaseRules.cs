@@ -56,7 +56,7 @@ public static class PurchaseRules
     }
 
     public static bool Matches(DemandLine line, AddDemand input) =>
-        line.SupplierId == input.SupplierId && line.Article.SupplierItem == input.SupplierItem &&
+        line.StockSource is null && line.SupplierId == input.SupplierId && line.Article.SupplierItem == input.SupplierItem &&
         line.Article.Variant?.Id == input.VariantId && line.UnitNet == input.UnitNet && line.NeededBy == input.NeededBy &&
         line.Warehouse == input.Warehouse && line.Project?.ProjectId == input.Project?.ProjectId &&
         line.Project?.CustomerId == input.Project?.CustomerId && line.Plan?.Id == input.Project?.PlanId &&

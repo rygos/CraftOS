@@ -141,3 +141,7 @@ Vor dem Einsatz von [Purchasing V1](../api/PURCHASING-V1.md) die Rolleninitialis
 Nach der Rolleninitialisierung die Migration `PurchaseOrders` mit dem Migrator anwenden. Sie ergänzt sechs Tabellen im vorhandenen Schema `purchasing`. Die Bereitschaft kontrolliert auch die neuen Tabellen und Rechte. Vor dem Test den [Vertrag](../api/BESTELLUNGEN-V1.md) für die benötigten Leserechte und die Gesellschaftszuordnung beachten.
 
 Der Host aktiviert das lokale Testpostfach ausschließlich unter `Development` mit konfiguriertem `CRAFTOS_DEV_ACCOUNTS`. In anderen Umgebungen ist `testEnabled` falsch. Zum Test keine echten Lieferantendaten oder Postfächer verwenden.
+
+## Lagerbestand und Bedarf
+
+Der Migrator führt `StockLevels` unter der eigenen Rolle für Inventory und `StockCoverage` für Purchasing aus. Der lokale Bootstrap ergänzt die Rolle auch bei einer vorhandenen Entwicklungsdatenbank. [Bereitschaft und Integration](../../tests/integration/host_smoke.py) prüfen den Tabellenzugriff, erzwungene Zeilenrichtlinien sowie fehlende Änderungsrechte. Bei einer fehlerhaften Rollenkonfiguration meldet der Host fehlende Bereitschaft. Die [Bedarfsermittlung V1](../api/BEDARFSERMITTLUNG-V1.md) nutzt vorhandene Artikelvarianten und die Einkaufsdaten der eigenen Gesellschaft.

@@ -11,7 +11,7 @@ using static CraftOS.Purchasing.SupplierRules;
 namespace CraftOS.Purchasing.Infrastructure;
 
 public sealed partial class PurchaseOffice(PurchasingDbContext db, ITenantGate gate, SupplierArticles articles,
-    PurchaseSources sources, TestSupplierMailbox mailbox, TimeProvider clock) : IPurchaseOrders
+    PurchaseSources sources, SupplyPlanner planner, TestSupplierMailbox mailbox, TimeProvider clock) : IPurchaseOrders
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
@@ -27,6 +27,9 @@ public sealed partial class PurchaseOffice(PurchasingDbContext db, ITenantGate g
 
     private bool Allowed(ModuleActor actor, Guid? company, string operation)
     {
+        if (operation == "replenish")
+            return actor.Can("inventory.stock.read") && actor.Can("catalog.products.read") &&
+                actor.Companies.Any(c => c.Id == company);
         if (!actor.Can("purchasing.orders.read") || !actor.Can("purchasing.suppliers.read") ||
             !actor.Can("purchasing.agreements.read") || !actor.Can("catalog.products.read") ||
             company.HasValue && !actor.Companies.Any(c => c.Id == company)) return false;
@@ -48,23 +51,18 @@ public sealed partial class PurchaseOffice(PurchasingDbContext db, ITenantGate g
     private Task<T> Scope<T>(Guid tenant, Guid? company, string operation, Func<ModuleActor, Task<T>> action,
         CancellationToken ct)
     {
-        var write = operation is "limit" or "demand" or "start" or "revise" or "approve" or "send" or "verify" or "reply";
+        var serialized = operation is "replenish" or "limit" or "demand" or "start" or "revise" or "approve" or "send" or "verify" or "reply";
         return db.RunScoped(gate, tenant, "purchasing." + operation, actor => Allowed(actor, company, operation),
             async actor =>
             {
                 if (company.HasValue)
                     await db.Database.ExecuteSqlAsync($"""
                         SELECT set_config('craftos.company_id', {company.Value.ToString()}, true),
-                               set_config('craftos.read_supplier_terms', 'yes', true)
+                               set_config('craftos.read_supplier_terms', {(operation == "replenish" ? "no" : "yes")}, true)
                         """, ct);
-                if (write)
-                {
-                    var key = $"{tenant:N}/{company:N}";
-                    await db.Database.ExecuteSqlAsync(
-                        $"SELECT pg_advisory_xact_lock(hashtext('craftos.purchase'), hashtext({key}))", ct);
-                }
+                if (serialized && company is Guid selected) await db.LockSupply(tenant, selected, ct);
                 return await action(actor);
-            }, ct, write ? IsolationLevel.ReadCommitted : IsolationLevel.RepeatableRead);
+            }, ct, serialized ? IsolationLevel.ReadCommitted : IsolationLevel.RepeatableRead);
     }
 
     private async Task<PurchaseParty> SupplierAt(Guid tenant, Guid id, bool lockSupplier, CancellationToken ct)

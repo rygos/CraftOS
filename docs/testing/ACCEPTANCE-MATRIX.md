@@ -90,7 +90,8 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | Paket | Nachweis | Grenze |
 | --- | --- | --- |
 | [P04-01](P04-01-ACCEPTANCE.md) | Lieferantenstamm, Bewertung und Rahmenverträge am Bestelldatum. | Keine Ausführung einer Bestellung oder Berechnung von Freitextbedingungen. |
-| [P04-02](P04-02-ACCEPTANCE.md) | Lager- und Projektbedarf, Sammelbestellung, Planübernahme, Freigabegrenze, Sendebeleg und Klärung. | Nur Testpostfach. Eigenständige Fachplanung und automatische Vorschläge folgen. |
+| [P04-02](P04-02-ACCEPTANCE.md) | Lager- und Projektbedarf, Sammelbestellung, Planübernahme, Freigabegrenze, Sendebeleg und Klärung. | Nur Testpostfach. Eigenständige Fachplanung folgt. |
+| [P04-03](P04-03-ACCEPTANCE.md) | Schwellen je Lagerartikel, Mengenjournal, offene Zugänge und einmalige Übernahme des Vorschlags. | Lagerkürzel ohne Platzhierarchie. Reservierungen und Wareneingang folgen. |
 
 ## Fortschreibung
 

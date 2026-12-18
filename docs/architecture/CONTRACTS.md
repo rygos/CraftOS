@@ -67,3 +67,9 @@ Die [Steuerprüfung V1](../api/TAX-RULES-V1.md) ergänzt die bestehenden Regel- 
 ## Bedarfe, Bestellungen und Testpostfach
 
 [Bestellungen V1](../api/BESTELLUNGEN-V1.md) liest Lieferantenartikel über Catalog und offene Projektmaterialien über `IProjectWork`. Bei der Übernahme hält Purchasing die ausgewählte Position mit Projektstand, Artikelzuordnung, Lieferant, Menge und Einheit fest. Ein Bedarf kann nur einer Bestellung zugeordnet sein. Die Betragsfreigabe bezieht sich auf eine konkrete Fassung. Der lokale Testadapter legt den Sendebeleg und das zugehörige Ereignis in derselben Transaktion an. Integrationsanbieter, Lagerbewegungen und Verbindlichkeiten führen ihren jeweiligen Fachstand getrennt.
+
+## Bestandsführung und Bedarfsermittlung
+
+[Inventory](../../src/Modules/Inventory/Contracts/StockLevels.cs) führt Schwellenfassungen und das Mengenjournal je Mandant, Gesellschaft, Lager und Variante. Die Artikelreferenz stammt aus Catalog. [Purchasing](../../src/Modules/Purchasing/Contracts/Replenishment.cs) ermittelt über `IStockBook` den Saldo und ergänzt ausschließlich Mengen aus eigenen Bedarfen und Bestellständen. Die Mengenregel liegt bei Inventory. Das Modul erhält keine Preise oder Lieferantenkonditionen.
+
+Beide Seiten nutzen dieselbe transaktionsgebundene Sperre pro Mandant und Gesellschaft für Bestandsänderungen, die Ermittlung und die Bedarfsübernahme. Beim verschachtelten Leseaufruf bleibt die bereits geprüfte Mitgliedschaft für denselben Benutzer und Mandanten aktiv. Der aufgerufene Dienst prüft seine eigenen Berechtigungen und setzt den Datenbankkontext in seiner eigenen Transaktion. Die gespeicherte Bedarfsherkunft verweist auf Lagerkonto, Bewegungssequenz und Schwellenfassung. [Schnittstelle und Rechenweg](../api/BEDARFSERMITTLUNG-V1.md).

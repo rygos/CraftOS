@@ -51,6 +51,8 @@ Layout: Lieferanten - Verzeichnis oder Profil mit Bewertung und Rahmenvertrag ne
 
 Layout: Bestellungen - die Bedarfs- und Bestelllisten stehen auf breiten Arbeitsflächen nebeneinander → [RAM grid](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Mobil folgen sie aufeinander. Auf kleine Breiten wechseln die Positionszeilen in beschriftete Karten. Im Arbeitsbereich scrollt der Hauptinhalt.
 
+Layout: [Bedarfsermittlung](docs/user/BEDARFSERMITTLUNG.md) - Saldo und Bestellvorschlag stehen im [RAM-Raster](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md) nebeneinander. Darunter folgen Buchungen und Schwellenverlauf. Auf schmalen Geräten wechselt das Raster in eine Spalte. Die Liste zeigt Mengen dann mit eigenen Feldnamen je Artikel. Der Hauptbereich bleibt die einzige Scrollfläche des Inhalts. Textauswahl verwendet in beiden Modi die Markenfarbe mit der Flächenfarbe als Schrift. Bei erzwungenen Farben übernimmt das System die Auswahl.
+
 ## 5. Ansichten und Bausteine
 
 | Ansicht | Primäraktion | Inhalte in Lesereihenfolge | Bewusst weggelassen |
@@ -63,6 +65,7 @@ Layout: Bestellungen - die Bedarfs- und Bestelllisten stehen auf breiten Arbeits
 | Suche | Suchen | Suchbegriff, Bereiche, Trefferzahl und anklickbare Treffer mit Herkunft | Suchverlauf auf dem Gerät |
 | Stammdaten | Datensatz öffnen | Suchfelder und Filter, gefundene Nummern und Bezeichnungen, Detailansicht mit Bearbeitung und Unterbereichen | Aktionsleisten für andere Datensätze |
 | Bestellungen | Bedarf erfassen oder Auswahl bestellen | Gesellschaft, offene Bedarfe, Bestellakten mit Fassung, Preis, Freigabe und Versandstand | Außenversand, Zugangsbuchung und Rechnung |
+| Bedarfsermittlung | Lagerartikel einrichten oder ermittelten Bedarf vorbereiten | Gesellschaft und angewandtes Lager, Kennzahlen für die geladenen Positionen, Artikel und Bestände, Rechenweg, Schwellen und Bewegungen | Preise ohne Einkaufsrecht, automatische Bestellfreigabe und Versand |
 | Lieferanten | Lieferant anlegen, im Formular speichern | Verzeichnis mit Suche, Profil mit Gesellschaft und Bestelldatum, Bewertung und Vertrag | Rabatte ohne Freigabe und branchenfremde Vergleichswerte |
 | Kalkulation und Angebote | aktuellen Schritt speichern | Gesellschaft, Kosten oder Varianten mit Positionen und Summen, Verlauf, Vergleich und PDF | fiktive Freigabe und Platzhalterbeträge |
 | Ablage und Vorlagen | Dokument öffnen | Filter oder Gesellschaft, Dokument mit Version und Prüfstatus, erlaubte Aktionen | Dateien ohne Leserecht |

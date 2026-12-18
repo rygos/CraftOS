@@ -24,6 +24,8 @@ Bei verzögerter Antwort blieben Auslöser, Fokus und Position stabil. Auch zwei
 
 Die Sichtprüfung umfasste 16 Fälle in zwei Farbschemata bei 390, 1440 und 1920 Pixeln und 14 zusätzliche Abläufe mit abgefangenen Anfragen, Tastaturbedienung und erneutem Einstieg. In 110 Zuständen gab es keinen horizontalen Überlauf und keine automatisierten axe-Befunde. Die zwei Warnungen des Layoutprüfers betrafen die auf schmalen Geräten nur für Hilfstechnik vorhandenen Tabellenköpfe. Im Bild blieb die Kartenbeschriftung frei. In einem weiteren Lauf mit Chromium bei 200 % Zoom blieben Bewertung, Textauswahl und Vertrag in beiden Farbschemata lesbar.
 
+Die ergänzende unabhängige Prüfung der Lieferantenansicht am 18.12.2026 hat die Korrekturen an Suchvorschlägen und Tastaturfokus bestätigt. Vier Lieferantenvorschläge und zwei verschiedene Artikelvorschläge waren erreichbar. Der Wechsel des Lieferanten leerte die Artikelliste. In den verzögerten Desktop-Abläufen blieb der Fokus beim Öffnen, Speichern und Aufheben auf der auslösenden Taste. Beide Sichtungen deckten 110 Zustände und 172 Aufnahmen sowie den Browserzoom ab.
+
 ## Technische Prüfungen am 18.12.2026
 
 - Projektbaseline, 79 Projekttests, 41 Architekturtests und vier Prüfungen der kompilierten Architektur. Die Anwendung und ihre Verträge bleiben von der Persistenz getrennt.
