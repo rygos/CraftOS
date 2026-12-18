@@ -46,3 +46,5 @@ Revisionsgebundene Entscheidungen beginnen bei `revision=0` und speichern Grund,
 Die [Bestandsbewegungen](BESTANDSBEWEGUNGEN-V1.md) ergänzen den Buchungsbefehl um Seriennummer, Charge, Ziel, Auftragsbezug und Gegenbeleg. Das Journal liefert die zugänglichen Bezüge und die aktuell freien Mengen.
 
 `rights.counts` zeigt die Leseberechtigung für die [Inventur](INVENTUR-V1.md) an. Die konkrete Lagerfreigabe und die getrennten Zähl- und Prüfberechtigungen werden im jeweiligen Lager ausgewertet.
+
+In Fahrzeug- und Baustellenlagern liefert `items[].refill` den aktuellen [Nachfüllvorschlag](NACHFUELLUNG-V1.md) für den geladenen Lagerartikel oder null. Die Buchung bleibt ein eigener Vorgang.

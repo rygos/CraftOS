@@ -6,7 +6,11 @@ namespace CraftOS.Inventory.Contracts.V1;
 public sealed record MovementOrder(Guid CustomerId, Guid OrderId);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record MovementTarget(Guid AccountId, Guid PlaceId, long Sequence);
+public sealed record RefillRevisions(long Source, long Target);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record MovementTarget(Guid AccountId, Guid PlaceId, long Sequence,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RefillRevisions? Refill = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SetTracking(long Revision, bool Serial, bool Batch, string? Reason);

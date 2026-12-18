@@ -52,3 +52,5 @@ Die Lagerverwaltung sieht alle Lager ihrer Gesellschaften und vergibt unter **La
 Ohne Lieferantenleserecht erscheinen fremde Mengen zusammengefasst je Platz. Für Konsignation, Gefahrstoffpflege, Freigabe der Sicherheitsinformation und Platzfreigabe gibt es eigene Rechte. Die Zugriffsliste enthält keine Zugangsdaten.
 
 Mit **Inventur** erfassen Sie den eigenen Bestand je Platz. Eine [Anleitung mit Nachzählung](INVENTUR.md) erläutert den Vergleich und die getrennte Freigabe. Ein im Lager gewählter Platz ist bei der Erfassung vorbelegt.
+
+In Fahrzeug- und Baustellenlagern finden Sie über den Plätzen die [Nachfüllvorschläge](NACHFUELLUNG.md). Sie gelten für das ganze Lager, auch wenn Sie in der Bestandsliste nach einem Platz filtern.

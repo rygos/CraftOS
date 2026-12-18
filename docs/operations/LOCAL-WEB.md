@@ -89,3 +89,7 @@ Für [Reservierungen](../user/RESERVIERUNGEN.md) einen Auftrag derselben Gesells
 Für die [Inventur](../user/INVENTUR.md) am lokalen Rechner **Lager → Inventur → Artikel zählen** öffnen und den Platz wählen. Einen hinterlegten Artikelcode eintippen oder über **Mit Kamera scannen** einlesen. Codeprüfung und Zählung verwenden den gelesenen Wert. Das Kamerabild bleibt lokal. Bei verweigertem Kamerazugriff kann der Wert im Codefeld erfasst werden. Die lokale Vorschau ist an die Loopback-Adresse gebunden. Ein anderes Gerät erreicht sie nicht über dessen eigene Adresse `127.0.0.1`.
 
 Öffnen Sie in einer gebuchten Lieferscheinzeile **Reklamationen**. [Reklamieren](../user/RETOUREN.md) Sie zwei der drei Stücke, buchen Sie den Abgang mit einem Rücksendebeleg und kontrollieren Sie im Lager ein verbliebenes Stück. Zur Gutschrift braucht eine zweite Person neben den Leserechten den Buchungszugriff auf dasselbe Lager und die Berechtigung zur Gutschriftprüfung.
+
+## Fahrzeug- und Baustellenlager
+
+Öffnen Sie ein Fahrzeug unter **Einkauf → Lager**. Bei freiem Bestand unter dem aktiven Ziel erscheinen [Nachfüllvorschläge](../user/NACHFUELLUNG.md). Lassen Sie zunächst nur die Quelle anzeigen und brechen Sie die Vorbereitung ab. Bestätigen Sie dann eine Teilmenge. Prüfen Sie anschließend Restbedarf, beide Bestände und die verknüpften Buchungen. Mit einem zweiten Konto ohne Zugriff auf die Quelle dürfen weder deren Daten noch die Buchungsaktion erscheinen.

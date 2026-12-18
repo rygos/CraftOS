@@ -51,3 +51,5 @@ Für Ware aus einer Bestellung verwenden Sie den [Wareneingang](WARENEINGANG.md)
 Eine freigegebene [Inventurdifferenz](INVENTUR.md) erscheint als Zu- oder Abgang mit der Inventurkennung und der Begründung der prüfenden Person. Korrigieren Sie einen Zählfehler durch eine neue Zählung. Der ursprüngliche Vorgang bleibt erhalten.
 
 Verwenden Sie für die Rückgabe gekaufter Ware die [Reklamation zur Lieferscheinzeile](RETOUREN.md). Der Abgang entnimmt den Anteil des ursprünglichen Zugangs am Platz. Verfolgen Sie ihn über die Herkunft im Journal. Erfassen Sie für dieselbe Rücksendung keinen weiteren manuellen Abgang.
+
+Bei Fahrzeugen und Baustellen können Sie auch von einem [Nachfüllvorschlag](NACHFUELLUNG.md) aus umlagern. Der Vorschlag berücksichtigt die verfügbaren Mengen an beiden Lagern und den Mindestbestand der Quelle.

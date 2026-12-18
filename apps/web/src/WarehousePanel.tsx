@@ -7,6 +7,8 @@ import { NewStock } from './StockEditors';
 import { sources, stockPath, type Source, type StockAccess, type StockControls, type StockHistory } from './stock';
 import { WarehouseAccess, WarehouseForm, PermitForm } from './WarehouseSetup';
 import { ArticleCard, SafetyForm } from './WarehouseArticle';
+import { prepareRefill, type RefillPlan } from './refills';
+import { RefillForm } from './RefillForm';
 import { MovementForm } from './MovementForm';
 import { MaterialPanel, type MaterialView } from './MaterialPanel';
 import type { Journal, Valuation } from './material';
@@ -26,6 +28,7 @@ type Pane = { kind: 'overview' | 'register' | 'warehouse' | 'place' }
   | { kind: 'access'; people: WarehousePermission[] } | { kind: 'add'; catalog: Products }
   | { kind: 'permit'; place: Place; permits: Permit[] }
   | { kind: 'article'; card: StockCard } | { kind: 'post'; card: StockCard; options: Source[] }
+  | { kind: 'refill'; plan: RefillPlan }
   | { kind: 'counts'; list: CountPage }
   | { kind: 'reservations'; card: StockCard; list: Reservations }
   | { kind: 'material'; card: StockCard; first: MaterialView }
@@ -108,7 +111,7 @@ export function WarehousePanel({ first, access, ...controls }: Props) {
       else setPane(list ? { kind: 'reservations', card, list } : { kind: 'article', card });
     }
 
-    async function refreshCard(id: string, list?: Reservations, trace = false) {
+    async function refreshedItem(id: string) {
       let result = await api<WarehouseView>(url);
       while (!result.items.some(row => row.stock.id === id) && result.next) {
         result = mergeWarehouse(result, await api<WarehouseView>(url + '?after=' + result.next));
@@ -116,9 +119,20 @@ export function WarehousePanel({ first, access, ...controls }: Props) {
       setView(result);
       const item = result.items.find(row => row.stock.id === id);
       if (!item) throw 404;
-      await readCard(item, list, trace);
+      return item;
     }
 
+    async function refreshCard(id: string, list?: Reservations, trace = false) {
+      await readCard(await refreshedItem(id), list, trace);
+    }
+
+    if (pane.kind === 'refill') return <RefillForm {...form} plan={pane.plan} name={warehouse.name} initialPlace={placeId}
+      path={stockPath(company) + '/' + pane.plan.source.accountId + '/movements'} cancel={cancel}
+      done={async () => {
+        await refreshedItem(pane.plan.stock.id);
+        selectPlace('');
+        setPane({ kind: 'warehouse' });
+      }} />;
     if (pane.kind === 'counts') return <CountPanel {...form} run={run} api={api} first={pane.list} view={view}
       path={url + '/counts'} initialPlace={placeId} back={() => void run(reload, 'Lager geladen.')}
       journal={id => void run(() => refreshCard(id, undefined, true), 'Bewegungsjournal geladen.')} />;
@@ -202,6 +216,16 @@ export function WarehousePanel({ first, access, ...controls }: Props) {
           setPane({ kind: 'permit', place, permits: await api<Permit[]>(url + '/places/' + place.id + '/permits') });
         }, 'Platzfreigaben geladen.')}
         open={item => void run(() => readCard(item), 'Lagerartikel geladen.')}
+        refill={item => void run(async () => {
+          const source = item.refill?.source;
+          if (!source) throw 409;
+          const journal = await api<Journal>(stockPath(company) + '/' + source.accountId + '/journal');
+          setPane({ kind: 'refill', plan: prepareRefill(item, journal) });
+        }, 'Umlagerung vorbereitet.', undefined, {
+          activity: 'Freie Bestände werden geprüft …',
+          conflict: 'Der Bestand hat sich geändert. Aktualisieren Sie das Lager und prüfen Sie den neuen Vorschlag.',
+          interrupted: 'Die Lagerplätze konnten nicht geladen werden. Versuchen Sie es erneut.'
+        })}
         more={() => void run(async () => {
           if (view.next) setView(mergeWarehouse(view, await api<WarehouseView>(url + '?after=' + view.next)));
         }, 'Weitere Artikel geladen.')} />
