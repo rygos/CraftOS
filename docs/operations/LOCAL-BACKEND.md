@@ -189,3 +189,45 @@ Der [Adapter für Preis und Verfügbarkeit](../api/PREISABFRAGE-V1.md) verwendet
 Zugangsdaten über die geschützte Hostkonfiguration bereitstellen. Keine Zugangsdaten in URL, Frontend, eingecheckten Dateien oder Protokollen. Ausgehende Verbindungen auf die vereinbarten Anbieter beschränken. Nach einer Änderung der Umgebung den Host neu starten. Anschließend die Zuordnung und das Antwortprofil für jedes freigegebene Konto mit dem Partner prüfen. Der Browser erhält weder URL noch Token oder Kundennummer. Bei unvollständiger Konfiguration zeigt er **Kein Zugang**.
 
 Ohne Abschnitt `Wholesale` steht ausschließlich unter `Development` mit `CRAFTOS_DEV_ACCOUNTS` und dem Recht `purchasing.orders.test` zusätzlich zu den Einkaufsrechten der [Testadapter](LOCAL-WEB.md#lieferantenabfragen) bereit. Sobald der Abschnitt vorhanden ist, gibt es auch für fehlende Konten keinen Ersatz durch Testwerte. Der Abruf benötigt keine Schemaänderung und speichert keine Kopie eines Angebots.
+
+## Lieferantendienste
+
+Die [neun Profile](../api/LIEFERANTENDIENSTE-V1.md) trennen zwei lokale Katalogimporte und sieben Online-Testadapter. Die Migration `20261219012439_TradeReplySupplier` erweitert die Leseregel für Lieferantenrevisionen bei einer Bestellantwort. Führen Sie die Migration mit dem üblichen Migrator aus. Bei einer Rücknahme zuerst den neuen Antwortweg stilllegen. Das Zurücksetzen der Leseregel löscht keine Einkaufsnachweise.
+
+### Einen Testadapter einrichten
+
+1. Verwenden Sie einen isolierten Entwicklungsmandanten mit synthetischen Daten. Der Host benötigt `Development`, eingerichtete lokale Konten über `CRAFTOS_DEV_ACCOUNTS` und die [passenden Rechte](../api/LIEFERANTENDIENSTE-V1.md#artikel-und-warenkorb). Bei anderer Umgebung oder fehlenden Konten bleibt die Testverbindung gesperrt.
+2. Ohne den Abschnitt `TradeAdapters` antwortet im Entwicklungsbetrieb die lokale Simulation. Sie verwendet das Musterkonto `HK100` sowie die Lieferantennummer als Partner, bei SHK-Connect `4711` und bei Open Connect `4812`. Sobald der Abschnitt Einträge enthält, sind **ausschließlich** einzeln freigegebene Testverbindungen aktiv. Es gibt dann keinen Rückfall auf die Simulation für fehlende Profile.
+3. Hinterlegen Sie im geschützten Hostbetrieb für jede Kombination den Konfigurationspfad `TradeAdapters:{Mandant}:{Gesellschaft}:{Lieferant}:{Profil}`. Die drei IDs haben GUID-Format N, jeweils 32 Hexadezimalzeichen ohne Bindestriche. Bei Umgebungsvariablen trennen zwei Unterstriche die Pfadteile. Verwenden Sie als Profil `omd`, `shk`, `open`, `ugl`, `oci`, `opd` oder `edi`.
+
+| Schlüssel unter diesem Pfad | Inhalt |
+| --- | --- |
+| `Mode` und `Approved` | Exakt `test` und `true`. Die Freigabe gilt nur für den bezeichneten Testanschluss. |
+| `Contract` und `Release` | `craftos.trade/1` und eine kompatible Adapterversion wie `1.0` oder `1.8.2`. Die Version der Fachnachricht ist davon unabhängig. |
+| `Url` | Vollständiger HTTPS-Endpunkt des vereinbarten Testadapters ohne Benutzerdaten, Query, Fragment oder Loopback-Adresse. Zielnetz und Zertifikatskette vor der Freigabe separat kontrollieren. |
+| `Account` und `Partner` | Abgestimmte Kontonummer und externe Lieferantenkennung, bei den Verzeichnissen numerische Unternehmens-ID. Jeweils maximal 35 Zeichen, bei UGL zehn. |
+| `Token` | Getrennter Bearer-Zugang für genau diesen Testadapter. Nur im Secret Store oder der geschützten Prozessumgebung setzen. Keine Ablage in Projektdateien, URLs oder Prüfprotokollen. |
+
+Der Host sendet nur an das konfigurierte Ziel. Der Client folgt keinen Weiterleitungen, führt keine Cookies und protokolliert weder Header noch Nutzdaten. Zeitlimit fünf Sekunden, Antwortheader höchstens 16 KiB, Antwortkörper höchstens 750.000 Bytes. Betreiben Sie die Gegenstelle mit einem eigenen Testkonto und beschränken Sie ausgehende Verbindungen auf vereinbarte Ziele. Ein konfigurierter Testadapter erhält bei der expliziten EDIFACT-Antwortabfrage die vollständige synthetische Bestellnachricht.
+
+### Wechsel und Rücknahme
+
+Vor einem Wechsel laufende EDI-Rückmeldungen mit der ursprünglichen Bindung abschließen. Sichern Sie die funktionierende Konfiguration einschließlich Verweis auf die Zugangsversion. Stellen Sie den Adapter getrennt vom CraftOS-Host bereit. Ändern Sie nur den betreffenden Eintrag und laden Sie die Konfiguration neu. Bei Umgebungsvariablen den Host neu starten. Prüfen Sie mit derselben Artikelzuordnung Version, Gegenkonto, Referenz, Positionen, Summe und Testkennzeichnung. Ein neuer Host-Build ist für einen kompatiblen Adapterwechsel nicht erforderlich.
+
+Bei einem Fehler `Approved` auf `false` setzen. Zur Rückkehr den vorigen Endpunkt, Vertrag, Version und Konten wiederherstellen und erneut prüfen. Den gesamten Abschnitt zu entfernen würde im Entwicklungsbetrieb wieder die lokale Simulation aktivieren. Bei einer abweichenden Hauptversion bleibt das einzelne Profil inaktiv. Eine geänderte Bindung entwertet offene Übernahmetickets und sperrt Antworten zur früheren EDI-Konfiguration. Andere Profile behalten ihre eigene Freigabe.
+
+### Offene Voraussetzungen je Profil
+
+| Profil | Vor einer echten Anbindung zu beschaffen und zu prüfen |
+| --- | --- |
+| Open Masterdata | Vollständige Partnerspezifikation, Produkt- und Herstellerkennungen, Zugangsverfahren, Nutzungsrechte für Dokumente und Bilder sowie freigegebene Dateitypen. |
+| SHK-Connect | Testzugang und Unternehmens-ID des Verzeichnisses, freigegebene Dienstbeschreibung und Beispiele mit Statuscodes. |
+| Open Connect | Separater Verzeichniszugang, Unternehmens-ID, Dienstbeschreibung und Berechtigung zur Auskunft. |
+| UGL | Vereinbarte Dateifassung, Kundennummer, Lieferantenkennung, Preis- und Einheitencodes und zugelassener Transport. |
+| OCI | Shopfreigabe, Testkonto, Rückgabefelder, Einheitencodes und abgestimmter Übergabeweg. Ein Shop-Login ist nicht Teil dieses Tests. |
+| ELDANORM | Freigegebene Lieferantendatei mit passendem Satzprofil, Bezugsdatum, Preisschlüssel und belegtem Nutzungsrecht. |
+| BMEcat | Freigegebener Katalog mit Schemafassung, Lieferantenzuordnung, Preiseinheiten und Nutzungsrecht. |
+| EDIFACT/EDI | Partnervereinbarung für ORDERS und ORDRSP, Kennungen, Testpostfach, Referenz- und Wiederholungsregeln, Transport- und Empfangsnachweise. |
+| Herstellerkonfiguration / xi:opd | Freigabe des Herstellers, verbindliches Schema, eindeutige Variantenabbildung, Preisbasis, Testkonto und Referenzrückgabe. |
+
+Die lokalen Katalogtests belegen nur die dokumentierten Teilprofile. Erfolgreiche Tests setzen keine Produktionsfreigabe. Die Online-Adapter dieses Pakets bieten keinen Produktivmodus.

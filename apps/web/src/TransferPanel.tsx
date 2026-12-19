@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Panel } from './design';
 import { saveFile, toBase64 } from './files';
 import { DatanormPanel } from './DatanormPanel';
-import { loadDirectory, type ImportControls, type Sources } from './datanorm';
+import { loadDirectory, type ImportControls, type PriceProfile, type Sources } from './datanorm';
 
 const profiles = {
   customers: {
@@ -43,7 +43,7 @@ type Controls = ImportControls & { download: (body: object) => Promise<Response>
 
 export function TransferPanel(props: Controls) {
   const { api, run, busy, clear, download, registry } = props;
-  const [sources, setSources] = useState<Sources>();
+  const [source, setSource] = useState<{ profile: PriceProfile; directory: Sources }>();
   const [profile, setProfile] = useState<Profile>('customers');
   const [format, setFormat] = useState('csv');
   const [part, setPart] = useState({ number: 1, after: '' });
@@ -58,7 +58,7 @@ export function TransferPanel(props: Controls) {
   useEffect(() => {
     const title = section.current?.querySelector(report ? '#transfer-result' : '#transfer-format');
     if (title instanceof HTMLElement) { title.tabIndex = -1; title.focus(); }
-  }, [report, sources]);
+  }, [report, source]);
 
   function reset() {
     clear(); setFile(undefined); setReport(undefined); setConfirmed(false);
@@ -87,26 +87,29 @@ export function TransferPanel(props: Controls) {
     }, 'Datei zum Speichern übergeben.');
   }
 
-  const selector = <label>Datenprofil<select aria-disabled={busy} value={sources ? 'datanorm' : profile}
+  const selector = <label>Datenprofil<select aria-disabled={busy} value={source?.profile ?? profile}
     onChange={event => {
       if (busy) return;
       const chosen = event.target.value;
-      if (chosen === 'datanorm') {
+      if (chosen === 'datanorm' || chosen === 'eldanorm' || chosen === 'bmecat') {
         void run(async () => {
           const directory = await loadDirectory(registry);
           reset();
-          setSources(directory);
+          setSource({ profile: chosen, directory });
         }, 'Verzeichnisse geladen.');
       } else {
         reset();
-        setSources(undefined);
+        setSource(undefined);
         setProfile(chosen as Profile);
       }
     }}>{Object.entries(profiles).map(([key, p]) => <option key={key} value={key}>{p.name}</option>)}
     <option value="datanorm">DATANORM 4 und 5</option>
+    <option value="eldanorm">ELDANORM 0196</option>
+    <option value="bmecat">BMEcat 1.2</option>
   </select></label>;
 
-  if (sources) return <DatanormPanel {...props} sources={sources} selector={selector} />;
+  if (source) return <DatanormPanel {...props} key={source.profile} profile={source.profile}
+    sources={source.directory} selector={selector} />;
   return <div ref={section} className="crm-stack">
     <div className="work-pair">
       <Panel icon={Sheet} titleId="transfer-format" title="Daten auswählen">

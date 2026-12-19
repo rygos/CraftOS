@@ -4,8 +4,33 @@ import type { SupplierIndex } from './suppliers';
 import type { ProtectedApi } from './SignInPanel';
 import { decimal } from './prices';
 
+export type PriceProfile = 'datanorm' | 'eldanorm' | 'bmecat';
+export const formats = {
+  datanorm: {
+    name: 'DATANORM', extension: /\.(?!000)\d{3}$/,
+    help: 'Version 4 oder 5 · .001 bis .999 · DOS (CP850)'
+  },
+  eldanorm: {
+    name: 'ELDANORM', extension: /\.(?!000)\d{3}$/,
+    help: 'Version 0196 · .001 bis .999 · DOS (CP850) · Satzpaare A und B'
+  },
+  bmecat: {
+    name: 'BMEcat', extension: /\.xml$/i,
+    help: 'Version 1.2 · Neuer Katalog (T_NEW_CATALOG) · XML'
+  }
+};
+
+export function eldanormExample() {
+  const record = (line: string) => line.padEnd(128) + '\r\n';
+  const header = 'V18122026Elektro 01'.padEnd(99) + '11000000'.padEnd(25) + '0196';
+  const sender = 'K0000000000000Musterhandel'.padEnd(44) + '0000000000000';
+  const article = 'A1'.padEnd(16) + 'DS-12'.padEnd(15) + 'EL-12'.padEnd(15) + 'Druckschalter 12 V';
+  const price = 'B 3EL-12'.padEnd(52) + '00001  010000003100000845EUR01012027';
+  return [header, sender, article, price.padEnd(117) + '0'].map(record).join('') + '\x1a';
+}
+
 export type ImportControls = Pick<StockControls, 'api' | 'busy' | 'run' | 'clear'> & {
-  previewPrices: (file: object, signal: AbortSignal) => Promise<DatanormReport>;
+  previewPrices: (profile: PriceProfile, file: object, signal: AbortSignal) => Promise<DatanormReport>;
   registry: ProtectedApi;
   showArticle: (number: string) => void;
 };
@@ -20,6 +45,7 @@ export type ReviewItem = {
   state: 'new' | 'price' | 'same'; unitNet: string;
 };
 export type DatanormReport = {
+  format: string; origin: string | null; reference: string | null; effective: string | null;
   version: number; issued: string | null; currency: string | null; supplementary: number;
   listGroups: RateGroup[]; issues: Issue[]; ticket: string | null; committed: boolean;
   review: { supplier: Entry; manufacturer: Entry; group: Entry; items: ReviewItem[] } | null;
@@ -34,6 +60,14 @@ export async function loadDirectory(api: ProtectedApi): Promise<Sources> {
 }
 
 const reasons: Record<string, string> = {
+  'elda-length': 'ELDANORM benötigt 128 Bytes je Satz, gefolgt von CR und LF. Prüfen Sie auch die Zahl der Sätze.',
+  'elda-header': 'Bitte Vorlaufsatz V und Absender K der Version 0196 prüfen.',
+  'elda-pair': 'Zu jedem A-Satz gehört ein passender B-Satz mit derselben Artikelreferenz.',
+  'elda-price': 'Prüfen Sie Einheit, Nettopreis, Preiseinheit, EUR und das gemeinsame Gültigkeitsdatum.',
+  'bme-header': 'Ein neuer BMEcat-Katalog in Version 1.2 mit Lieferant und gültiger Katalogversion ist erforderlich.',
+  'bme-xml': 'XML-Aufbau und Pflichtfelder prüfen. Externe Verweise und zusätzliche Elemente sind nicht erlaubt.',
+  'bme-price': 'Prüfen Sie Bestelleinheit, Preiseinheit und den positiven Nettopreis (net_customer) in EUR.',
+  'supplier-conflict': 'Die Lieferantennummer im Katalog passt nicht zum ausgewählten Lieferanten.',
   size: 'Bitte eine Datei mit Inhalt bis 4 MiB auswählen.',
   limit: 'Maximal 3.000 Artikel und 65.000 Zeilen pro Datei.',
   header: 'Die Datei muss mit dem Vorlaufsatz V einer Artikelliste beginnen.',

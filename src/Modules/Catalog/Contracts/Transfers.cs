@@ -10,7 +10,8 @@ public sealed record FeedPartner(Guid Id, string Number, string Name, long Revis
 public sealed record FeedArticle(int Line, string Number, string MakerNumber, string Name,
     string Unit, int Quantity, string Amount, bool ListPrice, string DiscountGroup, string? Discount);
 public sealed record SupplierFeed(Guid SupplierId, Guid ManufacturerId, Guid GroupId, DateOnly ValidFrom,
-    string Currency, string Source, string Digest, FeedArticle[] Articles);
+    string Currency, string Source, string Digest, FeedArticle[] Articles,
+    bool StrictIdentity = false, string? ExpectedSupplier = null);
 public sealed record FeedItem(FeedArticle Article, string InternalNumber, string ProductName, long ProductRevision,
     long PriceRevision, string State, string UnitNet);
 public sealed record FeedReview(FeedPartner Supplier, DirectoryItem Manufacturer, DirectoryItem Group,

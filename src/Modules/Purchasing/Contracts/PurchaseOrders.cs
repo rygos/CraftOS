@@ -58,12 +58,23 @@ public sealed record PurchaseParty(Guid Id, string Number, string Name, long Rev
 public sealed record PurchaseLine(int Position, DemandLine Demand, string Net);
 public sealed record PurchaseVersion(long Revision, DateOnly OrderDate, string Kind, string? Note,
     PurchaseParty Supplier, PurchaseDiscount? Agreement, PurchaseLine[] Lines, string Net, string Currency);
+public sealed record TradeReceipt(string Profile, string Binding, string State, string? Response, string? Order);
+public sealed record OrderFormat(TradeReceipt Stamp, Func<PurchaseVersion, string, DateTime, string> Write);
 public sealed record PurchaseEvent(long Sequence, long Revision, string Status, Guid Actor, DateTime RecordedAt,
-    string? Reason, string? Limit, string? Reference);
+    string? Reason, string? Limit, string? Reference, TradeReceipt? Edi = null);
 public sealed record PurchaseTransmission(string Reference, long Revision, string Recipient, string Digest,
     string Payload, DateTime SentAt);
 public sealed record PurchaseFile(Guid Id, string Number, Guid CompanyId, PurchaseVersion[] Versions,
     PurchaseEvent[] Events, PurchaseTransmission? Transmission, PurchaseLimit? Limit, PurchaseRights Rights);
+
+public interface IOrderExchange
+{
+    Task<PurchaseFile> InspectReply(Guid tenant, Guid company, Guid id, CancellationToken ct);
+    Task<PurchaseFile> Dispatch(Guid tenant, Guid company, Guid id, SendPurchase input, OrderFormat? format,
+        CancellationToken ct);
+    Task<PurchaseFile> RecordReply(Guid tenant, Guid company, Guid id, PurchaseReply input, TradeReceipt? receipt,
+        CancellationToken ct);
+}
 
 public interface IPurchaseOrders
 {

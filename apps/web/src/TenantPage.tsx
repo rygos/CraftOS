@@ -604,7 +604,7 @@ export function TenantPage() {
       {place.id === 'quotes' && <place.Panel {...controls} first={place.first} selected={place.selected} />}
       {place.id === 'costs' && <place.Panel {...controls} initial={place.initial} />}
       {id === 'transfer' && tenant.canManage && <TransferPanel run={perform} busy={busy} clear={clear}
-        previewPrices={(data, signal) => readScoped('/transfers/datanorm/preview', signal, data)}
+        previewPrices={(profile, data, signal) => readScoped('/transfers/' + profile + '/preview', signal, data)}
         registry={scoped} showArticle={number => void perform(async () => {
           const [first, selected] = await Promise.all([
             scoped<Products>('/catalog/products/search', 'POST', {}), findArticle(scoped, number)

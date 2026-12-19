@@ -10,7 +10,8 @@ public sealed class TestSupplierMailbox(bool enabled)
 {
     public bool Enabled => enabled;
 
-    public PurchaseTransmission Prepare(PurchaseFile file, SendPurchase input, DateTime now)
+    public PurchaseTransmission Prepare(PurchaseFile file, SendPurchase input, DateTime now,
+        OrderFormat? format = null)
     {
         var current = file.Versions[0];
         if (!Enabled || !file.Rights.Send || !file.Rights.TestEnabled) throw Forbidden();
@@ -18,10 +19,11 @@ public sealed class TestSupplierMailbox(bool enabled)
         if (file.Events[0].Status != "approved" || input.Sequence != file.Events[0].Sequence ||
             current.Revision != input.Revision || current.Supplier.Id != input.SupplierId ||
             file.Transmission is not null) throw Conflict();
-        var reference = "TEST-" + Guid.NewGuid().ToString("N").ToUpperInvariant();
+        if (format != null && (!file.Rights.TestSupplier || input.TestLostReceipt)) throw Forbidden();
+        var reference = (format == null ? "TEST-" : "EDI") + Guid.NewGuid().ToString("N").ToUpperInvariant();
         var recipient = "test/" + file.CompanyId.ToString("N") + "/" + current.Supplier.Id.ToString("N");
         var shopPrices = current.Lines.Any(line => line.Demand.ShopSource != null);
-        var payload = JsonSerializer.Serialize(new
+        var payload = format?.Write(current, reference, now) ?? JsonSerializer.Serialize(new
         {
             schema = "craftos.purchase.v1", reference, recipient, order = file.Number, revision = current.Revision,
             supplier = current.Supplier.Number, date = current.OrderDate, currency = current.Currency,

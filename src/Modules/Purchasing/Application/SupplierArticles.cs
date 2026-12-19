@@ -24,7 +24,8 @@ public sealed class SupplierArticles(IProductCatalog catalog, ICatalogPricing pr
         SupplyItem product;
         try { product = await Find(tenant, supplier, row.SupplierItem, ct); }
         catch (ModuleException error) when (error.Failure == Failure.NotFound) { return Result("article"); }
-        var variant = product.Variants.Length == 1 ? product.Variants[0]
+        var variant = row.Variant != null ? product.Variants.SingleOrDefault(v => v.Code == row.Variant)
+            : product.Variants.Length == 1 ? product.Variants[0]
             : product.Variants.SingleOrDefault(v => v.Code == "STD");
         if (variant == null) return Result("variant");
         var selected = PurchaseRules.Article(product, variant.Id);

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, Boxes, ListFilter, Package, Plus, Search, Shapes } from 'lucide-react';
-import { EmptyState, Panel } from './design';
+import { ArrowLeft, Boxes, ListFilter, Network, Package, Plus, Search, Shapes } from 'lucide-react';
+import { EmptyState, Panel, useLauncherFocus } from './design';
+import { TradePanel } from './TradePanel';
+import { tradePath, type TradeOptions } from './trade';
 import { RecordTable } from './RecordTable';
 import { ProductEditor } from './ProductEditor';
 import { VariantPanel } from './VariantPanel';
@@ -19,6 +21,8 @@ export function CatalogPanel(props: CatalogControls & { first: Products; selecte
   const [editor, setEditor] = useState<Directory | 'edit'>();
   const [scan, setScan] = useState<ScanResult>();
   const [assemblies, setAssemblies] = useState<AssemblyPage>();
+  const [trade, setTrade] = useState<TradeOptions>();
+  const tradeLauncher = useLauncherFocus(!!trade);
   const [variant, setVariant] = useState<Variant>();
   const heading = useRef<HTMLDivElement>(null);
   const { rights } = page;
@@ -80,6 +84,9 @@ export function CatalogPanel(props: CatalogControls & { first: Products; selecte
     void run(async () => open(await api<ProductView>(products + '/' + id)), 'Artikel geladen.');
   }
 
+  if (view && trade) return <TradePanel {...props} options={trade} view={view}
+    leave={() => { clear(); setTrade(undefined); }} />;
+
   if (assemblies) return <AssemblyPanel {...props} first={assemblies}
     leave={() => { clear(); setAssemblies(undefined); }} />;
 
@@ -111,6 +118,11 @@ export function CatalogPanel(props: CatalogControls & { first: Products; selecte
               </div>)}
             </dl>
             <div className="org-actions">
+              {rights.trade && view.suppliers.length > 0 && <button type="button" className="craft-action"
+                ref={tradeLauncher} data-action="trade" aria-disabled={busy} onClick={busy ? undefined :
+                  () => void run(async () => setTrade(await api<TradeOptions>(tradePath(product.id))), '')}>
+                <Network size={17} aria-hidden="true" />Lieferantendienste
+              </button>}
               {rights.edit && <button className="craft-action" disabled={busy} onClick={() => {
                 clear(); setEditor('edit');
               }}>Artikel bearbeiten</button>}

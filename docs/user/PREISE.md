@@ -41,3 +41,5 @@ Tabulatoren und senkrechte Striche sind als Trenner möglich. Ein Beispiel für 
 **Liste prüfen** zeigt eine Vorschau. Erst **Liste übernehmen** prüft alle Artikelnummern, Varianten, Einheiten und Preise gegen den Katalog und veröffentlicht die Liste gemeinsam. Wenn eine Zeile nicht passt, wird keine Preisversion gespeichert. Prüfen Sie nach einer unterbrochenen Übertragung den Verlauf. Eine Wiederholung derselben Vorschau verwendet dieselbe Vorgangs-ID. Eine neu erzeugte Vorschau ist ein neuer Vorgang.
 
 Das Einlesen ist ein lokaler Import. Mit der [Preisabfrage](PREISABFRAGE.md) können Sie im Einkauf den aktuellen Lieferantenpreis und den verfügbaren Bestand prüfen. Die Abfrage nutzt Basiseinheit, Gebindefaktoren und Währung der Variante. Die gespeicherten Listen bleiben unverändert.
+
+Über **Datenaustausch** können Sie auch [ELDANORM 0196 und BMEcat 1.2](LIEFERANTENDIENSTE.md#eine-katalogdatei-einlesen) einlesen. Prüfen Sie besonders Einheit, Preis je Menge und Gültigkeit. Ein Angebot aus UGL, OCI oder xi:opd verändert den Preisstamm nicht.

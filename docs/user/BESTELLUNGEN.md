@@ -53,3 +53,7 @@ Nach einem Verbindungsabbruch zuerst die Arbeitsliste oder die Bestellung erneut
 ## Preis und Verfügbarkeit vor einer Bestellung
 
 Mit genau einem markierten Bedarf öffnet **Preisabfrage** den [Vergleich für die offene Menge](PREISABFRAGE.md). Ohne Markierung können Sie einen Artikel suchen und die Menge selbst eingeben. Der Vergleich lässt Lieferant und Preis an der Bedarfsposition unverändert. Prüfen Sie vor der Freigabe die Angaben in der Bestellung.
+
+## Lieferantendienste und EDIFACT
+
+Bei Bedarfen aus UGL, OCI oder einer Herstellerkonfiguration stehen Verfahren, Position und Referenz an der Bedarfszeile. Öffnen Sie für einen neuen Abruf die [Lieferantendienste am Artikel](LIEFERANTENDIENSTE.md). Eine freigegebene Testbestellung können Sie im [EDIFACT-Testpostfach](LIEFERANTENDIENSTE.md#eine-bestellantwort-testen) prüfen. Die Anzeige **Klärung erforderlich** bedeutet, dass die Bestellreferenz der Antwort nicht zum Versand passt.

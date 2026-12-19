@@ -109,3 +109,9 @@ Web und API müssen über denselben Ursprung erreichbar sein. Bei einem konfigur
 Unter **Bestellungen → Preisabfrage** einen Artikel oder einen offenen Bedarf wählen. Für den [Vergleich](../user/PREISABFRAGE.md) braucht die Variante eine Preisbasis. Mehrere aktive Lieferanten können an demselben Artikel jeweils eine eigene Nummer haben. Im [lokalen Testbetrieb](LOCAL-BACKEND.md#lieferantenabfragen) zeigt die Auswahl, welche Antwort für den ersten gewählten Lieferanten simuliert wird. Die übrigen liefern ihre jeweilige Standardantwort.
 
 Für das Rechenbeispiel einen Artikel mit Basiseinheit `MTR`, Währung `EUR` und dem Gebinde `BUND` mit Faktor 5 verwenden. Hinterlegen Sie aktive Lieferanten mit den Kürzeln `KL`, `NW` und `WH` und die jeweiligen Artikelnummern `KL-CU15`, `IDS-15` und `WH-15`. Mit Menge 12 ergibt sich zunächst 39,00 EUR als günstigste vollständige Lieferung. Eine nachträgliche Änderung der Lieferantenauswahl entfernt den Vergleich. Nach dem Schließen oder Neuladen erneut **Preise abrufen** wählen.
+
+## Lieferantendienste
+
+Im [lokalen Testbetrieb](LOCAL-BACKEND.md#lieferantendienste) wählen Sie als Inhaber unter **Datenaustausch** das Profil **BMEcat 1.2** oder **ELDANORM 0196**. Benötigt werden eine Gesellschaft, ein aktiver Lieferant, ein Hersteller und eine Artikelgruppe. Nutzen Sie ein Beispiel und öffnen Sie nach der Übernahme die interne Artikelnummer. Unter **Lieferantendienste** finden Sie die [Abrufe, Preisangebote und Konfigurationen](../user/LIEFERANTENDIENSTE.md). Die erste Variante eines importierten Artikels genügt für den lokalen Test.
+
+Für den Variantenvergleich der [Prüfdaten](../../tests/integration/trade_fixture.py) verwenden Sie `V-22` mit Lieferant `NW` und Bezugsnummer `IDS-22`. Ergänzen Sie `WAND` mit Bezeichnung „Wandmontage“ und Preisbasis `PCE` in `EUR`. Die lokale Konfiguration liefert zwei Stück mit 16,50 EUR Gesamtpreis. Der Testversand benötigt eine freigegebene Bestellung und eigene Rechte.

@@ -12,7 +12,8 @@ public sealed record ProductLink(Guid Id, string Number, string Code, string Nam
 public sealed record Substitution(Guid SourceId, ProductLink Target, string Kind);
 public sealed record ProductView(ProductRow Product, DirectoryItem Manufacturer, string MakerNumber, DirectoryItem Group,
     ProductFeature[] Features, SupplyCode[] Suppliers, VariantRow[] Variants, Substitution[] Links);
-public sealed record CatalogRights(bool Edit, bool Approve, bool ReadMedia, bool EditMedia, bool ReadAssets, bool EditAssets, bool ReadAssemblies);
+public sealed record CatalogRights(bool Edit, bool Approve, bool ReadMedia, bool EditMedia, bool ReadAssets, bool EditAssets, bool ReadAssemblies,
+    bool Trade = false);
 public sealed record ProductPage(ProductRow[] Items, Guid? Next, CatalogRights Rights);
 public sealed record MarkView(Guid Id, Guid VariantId, string Barcode, string Qr, string? Batch, string? Serial);
 public sealed record Identification(ProductLink Variant, MarkView Label);
