@@ -2,13 +2,14 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Download, FileUp, Tags } from 'lucide-react';
 import { ActionButton, Panel } from './design';
 import { entryName, extended, type Entry, type Page } from './catalog';
-import { toBase64 } from './files';
+import { saveFile, toBase64 } from './files';
 import { decimal } from './prices';
 import { DatanormResult } from './DatanormResult';
-import { ratesFor, type DatanormReport, type ImportControls, type RateGroup, type Sources } from './datanorm';
+import { eldanormExample, formats, ratesFor, type DatanormReport, type ImportControls, type PriceProfile,
+  type RateGroup, type Sources } from './datanorm';
 import './datanorm.css';
 
-type Props = ImportControls & { sources: Sources; selector: ReactNode };
+type Props = ImportControls & { profile: PriceProfile; sources: Sources; selector: ReactNode };
 const limit = 4 * 1024 * 1024;
 const percent = '[0-9]{1,2}([,.][0-9]{1,2})?';
 
@@ -39,7 +40,8 @@ function Directory({ name, path, title, first, controls }: {
 }
 
 export function DatanormPanel(props: Props) {
-  const { api, sources, selector, showArticle, busy, run, clear } = props;
+  const { api, sources, selector, showArticle, busy, run, clear, profile } = props;
+  const format = formats[profile];
   const [file, setFile] = useState<File>();
   const [groups, setGroups] = useState<RateGroup[]>([]);
   const [rates, setRates] = useState(new Map<string, string>());
@@ -65,7 +67,7 @@ export function DatanormPanel(props: Props) {
     setGroups([]);
     setRates(new Map());
     setFile(next);
-    setInvalid(!!next && (!next.size || next.size > limit || !/\.(?!000)\d{3}$/.test(next.name)));
+    setInvalid(!!next && (!next.size || next.size > limit || !format.extension.test(next.name)));
   }
 
   function edit(target: 'file' | 'discount' | 'options' | 'reset') {
@@ -98,8 +100,8 @@ export function DatanormPanel(props: Props) {
         const data = { ...input, content: await toBase64(file) };
         if (request?.signal.aborted) return;
         const result = request
-          ? await props.previewPrices(data, request.signal)
-          : await api<DatanormReport>('/datanorm/commit', 'POST', { file: data, ticket: report?.ticket, confirmed: true });
+          ? await props.previewPrices(profile, data, request.signal)
+          : await api<DatanormReport>('/' + profile + '/commit', 'POST', { file: data, ticket: report?.ticket, confirmed: true });
         if (request?.signal.aborted) return;
         setGroups(result.listGroups);
         setReport(result);
@@ -112,7 +114,7 @@ export function DatanormPanel(props: Props) {
           requestAnimationFrame(() => submit.current?.focus());
         }
       }
-    }, commit ? 'Übernahme abgeschlossen.' : '', 'Bitte prüfen Sie die Datei, die Zuordnung und die Rabatte.', {
+    }, commit ? 'Übernahme abgeschlossen.' : '', 'Bitte prüfen Sie die Datei, die Zuordnung und die Preisangaben.', {
       activity: commit ? 'Einkaufspreise werden gespeichert …' : 'Preisliste wird geprüft …',
       conflict: commit ? 'Die Vorschau ist nicht mehr aktuell. Wählen Sie „Angaben ändern“ und prüfen Sie erneut.'
         : 'Bitte prüfen Sie, ob der gewählte Lieferant noch aktiv ist.',
@@ -144,26 +146,42 @@ export function DatanormPanel(props: Props) {
               Preise gelten für die Standardvariante.</p>
           </Panel>
           <Panel titleId="dn-upload" title="Preisliste einlesen" icon={FileUp}>
-            <label>DATANORM-Datei<input type="file" name="upload" ref={upload} disabled={busy} required
+            <label>{format.name}-Datei<input type="file" name="upload" ref={upload} disabled={busy} required
               aria-invalid={invalid || undefined} aria-describedby={invalid ? 'dn-file-error' : 'dn-file-help'}
               onChange={event => choose(event.target.files?.[0])} /></label>
             {invalid ? <p id="dn-file-error" role="alert" className="dn-warning">Bitte eine gefüllte Artikelliste
-              bis 4 MiB mit dreistelliger Dateiendung wie .001 auswählen.</p> :
-              <p id="dn-file-help" className="crm-muted">{file ? file.name + ' · ' : ''}Version 4 oder 5 · .001
-                bis .999 · DOS (CP850) · bis 4 MiB und 3.000 Artikel. ZIP vorher entpacken.</p>}
-            <div className="crm-fields">
+              bis 4 MiB {profile === 'bmecat' ? 'als XML-Datei' : 'mit dreistelliger Dateiendung wie .001'} auswählen.</p> :
+              <p id="dn-file-help" className="crm-muted">{file ? file.name + ' · ' : ''}{format.help} · bis 4 MiB und 3.000 Artikel. ZIP vorher entpacken.</p>}
+            {profile !== 'eldanorm' && <div className="crm-fields">
               <label>Preise gültig ab<input name="validFrom" type="date" min="1900-01-01" max="9998-12-31"
                 required value={validFrom} readOnly={busy} onChange={e => setValidFrom(e.target.value)} /></label>
-              <label>Listenrabatt in %<input inputMode="decimal" ref={standard} pattern={percent} maxLength={5}
+              {profile === 'datanorm' && <label>Listenrabatt in %<input inputMode="decimal" ref={standard} pattern={percent} maxLength={5}
                 title="0 bis 99,99 Prozent" readOnly={busy} value={discount} autoComplete="off"
-                placeholder="z. B. 12,5" onChange={e => setDiscount(e.target.value)} /></label>
-            </div>
-            <p className="crm-muted">Ohne Listenrabatt 0 eintragen. Nettopreise bleiben unverändert.
-              Gruppenrabatte können Sie nach der ersten Prüfung ergänzen.</p>
-            <div className="org-actions">{[4, 5].map(version =>
-              <a key={version} className="craft-link" download href={'/vorlagen/datanorm-' + version + '.001'}>
-                <Download size={16} aria-hidden="true" />Beispiel {version} laden
-              </a>)}</div>
+                placeholder="z. B. 12,5" onChange={e => setDiscount(e.target.value)} /></label>}
+            </div>}
+            {profile === 'datanorm' ? <>
+              <p className="crm-muted">Ohne Listenrabatt 0 eintragen. Nettopreise bleiben unverändert.
+                Gruppenrabatte können Sie nach der ersten Prüfung ergänzen.</p>
+              <div className="org-actions">{[4, 5].map(version =>
+                <a key={version} className="craft-link" download href={'/vorlagen/datanorm-' + version + '.001'}>
+                  <Download size={16} aria-hidden="true" />Beispiel {version} laden
+                </a>)}</div>
+            </> : profile === 'eldanorm' ? <>
+              <p className="crm-muted">Die Nettopreise in EUR gelten ab dem Datum im B-Satz. Alle Positionen müssen dasselbe Datum tragen.</p>
+              <div className="org-actions">
+                <ActionButton disabled={busy} onClick={() => saveFile(
+                  new Blob([eldanormExample()], { type: 'application/octet-stream' }), 'ELDANORM.001')}>
+                  <Download size={16} aria-hidden="true" />ELDANORM-Beispiel laden
+                </ActionButton>
+              </div>
+            </> : <>
+              <p className="crm-muted">Je Artikel wird ein kundenspezifischer Nettopreis in EUR übernommen. Prüfen Sie die Preiseinheit in der Vorschau.</p>
+              <div className="org-actions">
+                <a className="craft-link" download href="/vorlagen/bmecat-12.xml">
+                  <Download size={16} aria-hidden="true" />BMEcat-Beispiel laden
+                </a>
+              </div>
+            </>}
           </Panel>
         </div>
         {groups.length > 0 && <Panel titleId="dn-rates" title="Rabattgruppen" icon={Tags}
@@ -185,7 +203,7 @@ export function DatanormPanel(props: Props) {
       </form>
     </div>
     {report && file && <DatanormResult key={report.committed ? 'done' : 'check'} report={report}
-      name={file.name} busy={busy} validFrom={validFrom} edit={edit} showArticle={showArticle}
+      name={file.name} busy={busy} validFrom={report.effective ?? validFrom} edit={edit} showArticle={showArticle}
       commit={() => process(true)} />}
   </div>;
 }

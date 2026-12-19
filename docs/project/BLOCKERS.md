@@ -41,6 +41,7 @@ REQ-M32-L1288 bleibt `WAITING_FOR_EXTERNAL_APPROVAL`. Der [Nachweis zu P01-11](.
 ## Weitere externe Freigaben für spätere Pakete
 
 - P00-13/P00-15: Grafana-Deployment ohne betroffene Fremdplugins und ohne Zugangsdaten in Plugin-URLs prüfen; Lizenzauflagen vor Distribution klären. Die [CI](../operations/CI.md) erfasst tatsächliche Container-Layer; künftige Images und Zielarchitekturen sind separat nachzuweisen.
+- P04-13 deckt ausschließlich [begrenzte Dateiprofile und isolierte Testverbindungen](../operations/LOCAL-BACKEND.md#offene-voraussetzungen-je-profil) ab. Verbindliche Partnerspezifikationen, Herstellerfreigaben, Rechte an Produktunterlagen, Testkonten und Transportnachweise sind je Profil offen. Die produktive Online-Anbindung bleibt gesperrt.
 - P04-14 benötigt vor dem produktiven Einsatz pro Konto einen vereinbarten [Antwortvertrag](../api/PREISABFRAGE-V1.md), geprüfte Artikel- und Gebindezuordnungen und einen Testzugang des Partners. Die technische Prüfung mit lokaler Gegenstelle erteilt keine Anbieterfreigabe.
 - P07/P12/P19: Prüfer für Finanz- und Lohnbuchhaltung, Testzugänge für relevante Meldeschnittstellen und erforderliche externe Verfahren klären. Die produktive Kennzeichnung bleibt bis zum Nachweis aus.
 - P08–P10/P19: Rechte an Normtexten, Herstellerdaten und 3D-Ressourcen sowie fachliche Prüfer und Referenzfälle klären. Externe Schnittstellen und Anbieterfreigaben mit eigenem Nachweis je Integration verfolgen.

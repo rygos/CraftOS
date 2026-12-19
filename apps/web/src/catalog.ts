@@ -9,6 +9,7 @@ export type CatalogControls = {
   clear: () => void;
 };
 export type Rights = {
+  trade: boolean;
   readAssemblies: boolean;
   edit: boolean; approve: boolean; readMedia: boolean; editMedia: boolean; readAssets: boolean; editAssets: boolean;
 };

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using CraftOS.Context;
+using CraftOS.Postgres;
 using CraftOS.Purchasing.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
 using static CraftOS.Context.ModuleException;
@@ -8,7 +9,7 @@ using static CraftOS.Purchasing.SupplierRules;
 
 namespace CraftOS.Purchasing.Infrastructure;
 
-public sealed partial class PurchaseOffice
+public sealed partial class PurchaseOffice : IOrderExchange
 {
     private sealed record Change(PurchaseEvent Event, PurchaseVersion? Version);
 
@@ -110,15 +111,19 @@ public sealed partial class PurchaseOffice
         }, ct);
 
     public Task<PurchaseFile> Send(Guid tenant, Guid company, Guid id, SendPurchase input, CancellationToken ct) =>
+        Dispatch(tenant, company, id, input, null, ct);
+
+    public Task<PurchaseFile> Dispatch(Guid tenant, Guid company, Guid id, SendPurchase input, OrderFormat? format,
+        CancellationToken ct) =>
         Scope(tenant, company, "send", async actor =>
         {
             var file = await Load(actor, company, id, ct);
-            var message = mailbox.Prepare(file, input, Now);
+            var message = mailbox.Prepare(file, input, Now, format);
             await EnsureCurrent(tenant, company, file.Versions[0], ct);
             db.Add(new PurchaseEnvelope(tenant, company, id, message.Reference, message.Revision,
                 message.Recipient, message.Digest, message.Payload, actor.UserId, message.SentAt));
             var entry = new PurchaseEvent(input.Sequence + 1, input.Revision, input.TestLostReceipt ? "uncertain" : "sent",
-                actor.UserId, message.SentAt, null, null, message.Reference);
+                actor.UserId, message.SentAt, null, null, message.Reference, format?.Stamp);
             return await Append(actor, company, id, entry, null, ct);
         }, ct);
 
@@ -133,15 +138,49 @@ public sealed partial class PurchaseOffice
         }, ct);
 
     public Task<PurchaseFile> Reply(Guid tenant, Guid company, Guid id, PurchaseReply input, CancellationToken ct) =>
+        RecordReply(tenant, company, id, input, null, ct);
+
+    private async Task CheckReplySupplier(Guid tenant, PurchaseFile file, CancellationToken ct)
+    {
+        var supplier = file.Versions[0].Supplier;
+        await db.LockSupplier(tenant, supplier.Id, ct);
+        await db.Database.ExecuteSqlAsync($"SELECT set_config('craftos.reply_order', {file.Id.ToString()}, true)", ct);
+        var latest = await db.Set<SupplierRevision>().AsNoTracking()
+            .Where(s => s.TenantId == tenant && s.SupplierId == supplier.Id)
+            .OrderByDescending(s => s.Revision).FirstOrDefaultAsync(ct);
+        if (latest == null || !latest.Active || latest.Revision != supplier.Revision) throw Conflict();
+    }
+
+    public Task<PurchaseFile> InspectReply(Guid tenant, Guid company, Guid id, CancellationToken ct) =>
+        Scope(tenant, company, "reply", async actor =>
+        {
+            var file = await Load(actor, company, id, ct);
+            await CheckReplySupplier(tenant, file, ct);
+            return file;
+        }, ct);
+
+    public Task<PurchaseFile> RecordReply(Guid tenant, Guid company, Guid id, PurchaseReply input, TradeReceipt? receipt,
+        CancellationToken ct) =>
         Scope(tenant, company, "reply", async actor =>
         {
             var file = await Load(actor, company, id, ct);
             mailbox.Match(file, input.Sequence, input.Revision, input.SupplierId, input.Reference, "sent");
-            if (input.Decision is not ("confirmed" or "declined")) throw Invalid();
+            var edi = file.Events[0].Edi;
+            if (edi != null || receipt != null)
+            {
+                if (edi == null || receipt == null || receipt.Binding != edi.Binding ||
+                    receipt.Profile != edi.Profile || receipt.Response == null || receipt.Order == null ||
+                    receipt.State != (receipt.Order == input.Reference ? "processed" : "clarify")) throw Conflict();
+                await CheckReplySupplier(tenant, file, ct);
+                if (file.Events.Any(e => e.Edi?.Response == receipt.Response)) throw Conflict();
+                if ((input.Decision == "sent") != (receipt.State == "clarify")) throw Invalid();
+            }
+            if (input.Decision is not ("confirmed" or "declined") &&
+                !(input.Decision == "sent" && receipt?.State == "clarify")) throw Invalid();
             if (input.Decision == "declined" && await Rows<GoodsReceipt>(tenant, company).AnyAsync(r => r.OrderId == id, ct))
                 throw Conflict();
             var entry = new PurchaseEvent(input.Sequence + 1, input.Revision, input.Decision, actor.UserId, Now,
-                Text(input.Message, 500), null, input.Reference);
+                Text(input.Message, 500), null, input.Reference, receipt);
             return await Append(actor, company, id, entry, null, ct);
         }, ct);
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, ClipboardCheck, History, MailCheck, PackageCheck, RefreshCw, ShoppingCart } from 'lucide-react';
-import { ActionButton, Panel } from './design';
+import { ActionButton, Panel, Tag } from './design';
+import type { Route } from './trade';
 import { date, field } from './sales';
 import { evidenceTime } from './suppliers';
 import { Lines, PurchaseStatusTag } from './PurchaseLines';
@@ -9,6 +10,7 @@ import { canApprove, euros, purchasesPath, types, type Office, type Order, type 
 type Props = Office & {
   order: Order; back: () => void; refresh: () => void; replace: (order: Order) => void; delivery: (id: string) => void;
 };
+const ediPath = (order: Order) => '/trade/companies/' + order.companyId + '/orders/' + order.id + '/edi';
 type Action = 'revisions' | 'approvals' | 'transmissions' | 'verification' | 'replies';
 
 const actions: Record<Action, [string, string, string]> = {
@@ -31,15 +33,22 @@ function ChangeFields({ version, busy }: { version: Revision; busy: boolean }) {
   </>;
 }
 
-function ActionEditor({ action, cancel, props }: { action: Action; cancel: () => void; props: Props }) {
+function ActionEditor({ action, cancel, props, route }: {
+  action: Action; cancel: () => void; props: Props; route?: Route;
+}) {
+  const [sendEdi, setSendEdi] = useState(false);
+  const [scenario, setScenario] = useState('');
   const { order, company, busy, api, run, replace } = props;
   const [title, submitLabel, success] = actions[action];
   const version = order.versions[0];
   const supplierId = version.supplier.id;
   const reference = order.transmission?.reference;
   const latest = order.events[0];
+  const answerEdi = action === 'replies' && !!latest.edi;
+  const exchange = answerEdi || sendEdi;
+  const inactive = exchange && !route?.release;
   function save(form: HTMLFormElement) {
-    if (busy || !form.reportValidity()) return;
+    if (busy || inactive || !form.reportValidity()) return;
     const data = new FormData(form);
     const reason = field(data, 'reason');
     const changes: Record<Action, object> = {
@@ -50,11 +59,19 @@ function ActionEditor({ action, cancel, props }: { action: Action; cancel: () =>
       replies: { revision: version.revision, supplierId, reference, decision: field(data, 'decision'), message: reason }
     };
     void run(async () => {
-      const result = await api<Order>(purchasesPath(company) + '/orders/' + order.id + '/' + action, 'POST',
+      const result = exchange ? await api<Order>(ediPath(order) + (answerEdi ? '/answer' : '/dispatch'), 'POST', {
+        sequence: latest.sequence, revision: version.revision, supplierId, confirmed: data.has('confirm'),
+        reference: answerEdi ? reference : undefined, scenario: scenario || undefined
+      }) : await api<Order>(purchasesPath(company) + '/orders/' + order.id + '/' + action, 'POST',
         { sequence: latest.sequence, ...changes[action] });
       replace(result);
-    }, success, action === 'revisions' ? 'Ändern Sie Datum oder Vermerk oder prüfen Sie die geltenden Konditionen.'
-      : 'Prüfen Sie Ihre Angaben und die erforderliche Bestätigung.');
+    }, exchange ? '' : success, exchange ? 'Prüfen Sie die Freigabe und das vereinbarte EDIFACT-Profil.'
+      : action === 'revisions' ? 'Ändern Sie Datum oder Vermerk oder prüfen Sie die geltenden Konditionen.'
+      : 'Prüfen Sie Ihre Angaben und die erforderliche Bestätigung.', exchange ? {
+        activity: answerEdi ? 'EDIFACT-Antwort wird geprüft …' : 'Bestellung wird ins Testpostfach gelegt …',
+        conflict: 'Die Nachricht wurde bereits verarbeitet oder der Stand hat sich geändert. Aktualisieren Sie die Bestellung und prüfen Sie den Verlauf.',
+        interrupted: 'Der Testdienst antwortet nicht. Prüfen Sie den Bestellverlauf vor einem neuen Versuch.'
+      } : undefined);
   }
 
   return <Panel titleId={'purchase-' + action} title={title} icon={ClipboardCheck} focusOnOpen
@@ -67,16 +84,36 @@ function ActionEditor({ action, cancel, props }: { action: Action; cancel: () =>
       </>}
       {action === 'transmissions' && <>
         <p className="purchase-copy">Der Auftrag bleibt im lokalen Testpostfach. Es wird keine Bestellung bei einem echten Lieferanten ausgelöst.</p>
-        <label className="quote-check"><input name="confirm" type="checkbox" disabled={busy} required />
+        {route && <label>Nachrichtenformat<select aria-disabled={busy} value={sendEdi ? 'edi' : 'regular'}
+          onChange={event => { if (!busy) setSendEdi(event.target.value === 'edi'); }}>
+          <option value="regular">CraftOS · Standard</option>
+          <option value="edi" disabled={!route.release}>{route.standard} · ORDERS{!route.release && ' · Inaktiv'}</option>
+        </select></label>}
+        {sendEdi && <p className="purchase-copy">ORDERS wird im Testpostfach abgelegt. Beim Abruf der Antwort
+          erhält {route?.local ? 'die lokale Simulation' : 'die externe Testgegenstelle'} die Bestellnachricht.</p>}
+        <label key={String(sendEdi)} className="quote-check"><input name="confirm" type="checkbox" disabled={busy} required />
           Empfänger {version.supplier.number} · {version.supplier.name} und Betrag geprüft</label>
-        <label className="quote-check"><input name="lost" type="checkbox" disabled={busy} />
-          Fehlende Empfangsbestätigung simulieren</label>
+        {!sendEdi && <label className="quote-check"><input name="lost" type="checkbox" disabled={busy} />
+          Fehlende Empfangsbestätigung simulieren</label>}
       </>}
       {action === 'verification' && <>
         <p className="purchase-copy">Die Bestätigung fehlt. Gleichen Sie die Referenz mit dem Testpostfach ab. Dabei wird nichts erneut versendet.</p>
         <code>{reference}</code>
       </>}
-      {action === 'replies' && <>
+      {answerEdi && <>
+        <p>{latest.edi?.profile} · ORDERS · <code>{reference}</code></p>
+        {inactive ? <p role="status">Die bisherige Testverbindung ist nicht mehr aktiv. Bitte die ursprüngliche Einrichtung prüfen.</p> : <>
+          {route?.local && <label>Simulierte Antwort<select name="scenario" aria-disabled={busy} value={scenario}
+            onChange={event => { if (!busy) setScenario(event.target.value); }}>
+            <option value="">Bestätigt</option>
+            <option value="declined">Abgelehnt</option>
+            <option value="unknown">Unbekannte Bestellreferenz</option>
+          </select></label>}
+          <label className="quote-check" key={scenario}><input name="confirm" type="checkbox" disabled={busy} required />
+            Bestellung an {route?.local ? 'die lokale Simulation' : 'die externe Testgegenstelle'} übermitteln und ORDRSP verarbeiten</label>
+        </>}
+      </>}
+      {action === 'replies' && !answerEdi && <>
         <p>Antwort im Testpostfach für <code>{reference}</code></p>
         <div className="crm-fields">
           <label>Lieferantenantwort<select name="decision" required disabled={busy} defaultValue="">
@@ -88,9 +125,11 @@ function ActionEditor({ action, cancel, props }: { action: Action; cancel: () =>
       </>}
       <div className="org-actions">
         <ActionButton disabled={busy} onClick={cancel}>Abbrechen</ActionButton>
-        <button className="craft-action primary" type="button" aria-disabled={busy} onClick={event => {
+        <button className="craft-action primary" type="button" aria-disabled={busy || inactive} onClick={event => {
           if (event.currentTarget.form) save(event.currentTarget.form);
-        }}>{submitLabel}</button>
+        }}>
+          {answerEdi ? 'Antwort abrufen' : submitLabel}
+        </button>
       </div>
     </form>
   </Panel>;
@@ -105,11 +144,17 @@ function HistoryPanel({ order }: { order: Order }) {
         <span>Fassung {event.revision} · <time dateTime={event.recordedAt}>{evidenceTime(event.recordedAt)}</time></span>
       </div>
       {event.reason && <p>{event.reason}</p>}
+      {event.edi && <p>{event.edi.profile} · {event.edi.state === 'sent' ? 'ORDERS im Testpostfach'
+        : event.edi.state === 'clarify' ? 'ORDRSP zur Klärung' : 'ORDRSP verarbeitet'}</p>}
       {event.status === 'approved' && <p>{event.limit ? 'Freigabegrenze ' + euros(event.limit) : 'Unbeschränkte Freigabe'}</p>}
       <details>
         <summary>Nachweis anzeigen</summary>
         <p>Konto · <code>{event.actor}</code></p>
         {event.reference && <p>Referenz · <code>{event.reference}</code></p>}
+        {event.edi?.response && <>
+          <p>Nachricht · <code>{event.edi.response}</code></p>
+          <p>Bestellbezug · <code>{event.edi.order}</code></p>
+        </>}
       </details>
     </li>)}</ol>
     {envelope && <details className="purchase-receipt">
@@ -141,12 +186,15 @@ function NextStep({ order, busy, start }: { order: Order; busy: boolean; start: 
     {status === 'approved' && <p>{!rights.testEnabled ? 'Der elektronische Versand ist in dieser Umgebung nicht eingerichtet.'
       : rights.send ? 'Der Versand ist nur an das lokale Testpostfach möglich.' : 'Die Bestellung ist für den Versand freigegeben.'}</p>}
     {status === 'uncertain' && <p>Die Bestätigung fehlt. Prüfen Sie den Eingang im Testpostfach. Ein erneuter Versand ist gesperrt.</p>}
-    {status === 'sent' && <p>Die Bestellung liegt im Testpostfach. Die Antwort steht aus.</p>}
+    {status === 'sent' && (event.edi?.state === 'clarify' ? <div role="status">
+      <Tag tone="warning">Klärung erforderlich</Tag>
+      <p>Die Antwort verweist auf <code>{event.edi.order}</code>. Die Bestellung bleibt gesendet, bis eine passende Antwort vorliegt.</p>
+    </div> : <p>Die Bestellung liegt im Testpostfach. Die Antwort steht aus.</p>)}
     {(status === 'confirmed' || status === 'declined') && <p>Testantwort · {event.reason}</p>}
     {(primary || revise) && <div className="panel-actions">
       {revise && <ActionButton disabled={busy} onClick={() => start('revisions')}>Neue Fassung</ActionButton>}
       {primary && <button className="craft-action primary" type="button" aria-disabled={busy}
-        onClick={busy ? undefined : () => start(primary)}>{actions[primary][0]}</button>}
+        onClick={busy ? undefined : () => start(primary)}>{primary === 'replies' && event.edi ? 'EDIFACT-Antwort testen' : actions[primary][0]}</button>}
     </div>}
   </div>;
 }
@@ -156,9 +204,18 @@ export function PurchaseDetail(props: Props) {
   const [action, setAction] = useState<Action>();
   const current = order.versions[0];
   const latest = order.events[0];
-  const change = (next?: Action) => { clear(); setAction(next); };
+  const [route, setRoute] = useState<Route>();
+  const change = (next?: Action) => {
+    clear();
+    if (order.rights.testSupplier && (next === 'transmissions' || (next === 'replies' && latest.edi))) {
+      void props.run(async () => {
+        setRoute(await props.api<Route>(ediPath(order)));
+        setAction(next);
+      }, '');
+    } else setAction(next);
+  };
   return <div className="workspace-stack purchasing">
-    {action ? <ActionEditor props={props} action={action} cancel={() => change()} />
+    {action ? <ActionEditor props={props} route={route} action={action} cancel={() => change()} />
       : <Panel titleId="purchase-order" title={order.number} icon={ShoppingCart} caption={name + ' · ' + types[current.kind]}
         focusOnOpen actions={<>
           <ActionButton disabled={busy} onClick={back}><ArrowLeft size={16} aria-hidden="true" />Arbeitsliste</ActionButton>

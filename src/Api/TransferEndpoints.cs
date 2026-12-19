@@ -28,7 +28,8 @@ public sealed record ConfirmDatanorm(DatanormInput? File, string? Ticket, bool C
 
 public sealed record DatanormGroup(string Code, int Count);
 public sealed record DatanormReport(int Version, DateOnly? Issued, string? Currency, int Supplementary,
-    DatanormGroup[] ListGroups, FeedReview? Review, TransferIssue[] Issues, string? Ticket, bool Committed);
+    DatanormGroup[] ListGroups, FeedReview? Review, TransferIssue[] Issues, string? Ticket, bool Committed,
+    string? Format = null, string? Origin = null, string? Reference = null, DateOnly? Effective = null);
 
 public sealed record TransferIssue(int Line, string Code);
 public sealed record TransferCounts(int Rows, int Created, int Matched, int NewContacts = 0, int KnownContacts = 0,
@@ -38,8 +39,8 @@ public sealed record ExportedFile(byte[] Content, string ContentType, string Nam
 
 public interface ITransfers
 {
-    Task<DatanormReport> PreviewDatanorm(Guid tenantId, DatanormInput input, CancellationToken ct);
-    Task<DatanormReport> CommitDatanorm(Guid tenantId, ConfirmDatanorm input, CancellationToken ct);
+    Task<DatanormReport> PreviewPrices(Guid tenantId, string profile, DatanormInput input, CancellationToken ct);
+    Task<DatanormReport> CommitPrices(Guid tenantId, string profile, ConfirmDatanorm input, CancellationToken ct);
     Task<TransferReport> Preview(Guid tenantId, TransferFile file, CancellationToken ct);
     Task<TransferReport> Commit(Guid tenantId, ConfirmTransfer input, CancellationToken ct);
     Task<ExportedFile> Export(Guid tenantId, RequestExport input, CancellationToken ct);
@@ -51,11 +52,14 @@ public static class TransferEndpoints
     {
         var root = endpoints.MapGroup("/api/v1/tenants/{tenantId:guid}/transfers")
             .WithMetadata(new AccountAccess()).WithTags("Transfers");
-        var datanorm = root.MapGroup("/datanorm").WithMetadata(new RequestSizeLimitAttribute(5900000));
-        datanorm.MapPost("/preview", (Guid tenantId, DatanormInput body, ITransfers service, CancellationToken ct) =>
-            service.PreviewDatanorm(tenantId, body, ct));
-        datanorm.MapPost("/commit", (Guid tenantId, ConfirmDatanorm body, ITransfers service, CancellationToken ct) =>
-            service.CommitDatanorm(tenantId, body, ct));
+        foreach (var profile in new[] { "datanorm", "eldanorm", "bmecat" })
+        {
+            var files = root.MapGroup("/" + profile).WithMetadata(new RequestSizeLimitAttribute(5900000));
+            files.MapPost("/preview", (Guid tenantId, DatanormInput body, ITransfers service, CancellationToken ct) =>
+                service.PreviewPrices(tenantId, profile, body, ct));
+            files.MapPost("/commit", (Guid tenantId, ConfirmDatanorm body, ITransfers service, CancellationToken ct) =>
+                service.CommitPrices(tenantId, profile, body, ct));
+        }
         root.MapPost("/preview", (Guid tenantId, TransferFile body, ITransfers service, CancellationToken ct) =>
             service.Preview(tenantId, body, ct)).WithMetadata(new RequestSizeLimitAttribute(1420000));
         root.MapPost("/commit", (Guid tenantId, ConfirmTransfer body, ITransfers service, CancellationToken ct) =>

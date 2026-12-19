@@ -195,6 +195,19 @@ builder.Services.AddHttpClient("wholesale", client =>
 });
 builder.Services.AddSingleton<CartSessions>();
 builder.Services.AddScoped<IIdsConnect, IdsConnect>();
+builder.Services.AddScoped<IOrderExchange, PurchaseOffice>();
+builder.Services.AddScoped<TradeChannels>();
+builder.Services.AddScoped<ITradeDesk, TradeDesk>();
+builder.Services.AddHttpClient("trade", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(5);
+    client.MaxResponseContentBufferSize = 750000;
+}).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false,
+    MaxResponseHeadersLength = 16
+});
 builder.Services.AddSingleton(new TestSupplierMailbox(builder.Environment.IsDevelopment() &&
     !string.IsNullOrWhiteSpace(builder.Configuration["CRAFTOS_DEV_ACCOUNTS"])));
 builder.Services.AddSingleton<IInvoicePrinter, LetterPrinter>();
@@ -316,6 +329,7 @@ app.MapBilling();
 app.MapInventory();
 app.MapPurchasing();
 app.MapIds();
+app.MapTrade();
 app.MapPricing();
 app.MapAssemblies();
 app.MapDocuments();

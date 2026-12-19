@@ -313,6 +313,16 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         '/api/v1/tenants/{tenantId}/transfers/commit' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/transfers/datanorm/preview' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/transfers/datanorm/commit' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/transfers/eldanorm/preview' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/transfers/eldanorm/commit' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/transfers/bmecat/preview' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/transfers/bmecat/commit' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/trade/products/{productId}' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/trade/products/{productId}/requests' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/trade/products/{productId}/demands' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/trade/companies/{companyId}/orders/{orderId}/edi' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/trade/companies/{companyId}/orders/{orderId}/edi/dispatch' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/trade/companies/{companyId}/orders/{orderId}/edi/answer' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/purchasing/companies/{companyId}/ids/{id}/demands' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/purchasing/companies/{companyId}/inquiries/options' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/purchasing/companies/{companyId}/inquiries' in spec['paths'] and
@@ -434,7 +444,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
-                                         ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts', 'SupplierReturns']),
+                                         ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts',
+                                                         'SupplierReturns', 'TradeReplySupplier']),
                                          ('billing', ['InvoiceLedger', 'ProgressInvoices', 'ElectronicInvoices', 'InvoiceCorrections', 'InvoiceAccounts']),
                                          ('communication', ['CustomerMessages', 'InternalTasks']),
                                          ('portal', ['ReleasedCases', 'OrderPost']),
@@ -577,6 +588,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 ids_values = verify_ids(base, accounts, require)
                 from inquiry_smoke import verify_inquiries
                 inquiry_values = verify_inquiries(base, accounts, require)
+                from trade_smoke import verify_trade
+                trade_values = verify_trade(base, accounts, require)
                 from inventory_smoke import verify_inventory
                 verify_inventory(base, accounts, sql, require)
                 from warehouse_smoke import verify_warehouses
@@ -892,6 +905,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                                   'UStTG-AB-463', 'Prüfgrund-4321', 'Steuerliste-A40',
                                                   'Korrekturbeleg-431 intern')),
                 'Host log excludes invoice text, account details, routing IDs and recipient information')
+        require(all(value not in text for value in trade_values),
+                'Host log excludes trade tickets, tenant, purchase reference and product details')
         require(all(value not in text for value in inquiry_values),
                 'Host log excludes the inquiry tenant, supplier article and quote reference')
         require(all(value not in text for value in ids_values),

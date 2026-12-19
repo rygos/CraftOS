@@ -1,0 +1,129 @@
+.trade-workspace { overflow-wrap: anywhere; }
+.trade-loading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--craft-space-3);
+}
+.feedback[aria-busy=true]:has(~ .trade-workspace .trade-loading) { display: none; }
+.trade-workspace .ids-message {
+  color: var(--craft-neutral-ink);
+  background: var(--craft-neutral-bg);
+}
+.trade-workspace .craft-action:not(:disabled, [aria-disabled=true]):active,
+.tenancy :is(.dn-workspace, .purchasing .purchase-form) .craft-action:not(:disabled, [aria-disabled=true]):active,
+.tenancy [data-action=trade]:not([aria-disabled=true]):active {
+  transition: none;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.trade-source, .trade-context p, .trade-context small, .trade-routes small {
+  color: var(--craft-muted);
+  font-size: .9375rem;
+}
+.trade-source strong { color: var(--craft-ink); }
+.trade-routes {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--craft-space-2);
+}
+.trade-routes .craft-action {
+  min-inline-size: 0;
+  justify-content: flex-start;
+  align-items: flex-start;
+  text-align: start;
+  padding: var(--craft-space-3);
+  line-height: 1.4;
+}
+.trade-routes svg { color: var(--craft-brand); margin-block-start: .125rem; flex-shrink: 0; }
+.trade-routes .craft-action[aria-pressed=true] {
+  border-color: var(--craft-brand);
+  background: var(--craft-success-bg);
+  color: var(--craft-success-ink);
+  box-shadow: inset 0 0 0 1px var(--craft-brand);
+}
+.trade-routes .craft-action > span { flex: 1; min-inline-size: 0; }
+.trade-routes small {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--craft-space-1);
+  font-weight: 450;
+  margin-block-start: .125rem;
+}
+.trade-routes small svg { margin-block-start: 0; color: inherit; }
+.trade-routes [aria-pressed=false] small svg { visibility: hidden; }
+.trade-routes .craft-action[aria-pressed=true] small { color: inherit; }
+.tenancy form.trade-request {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--craft-space-4);
+  padding-block-start: var(--craft-space-4);
+  border-top: 1px solid var(--craft-border);
+}
+.trade-request .trade-context { flex: 1 1 17rem; }
+.trade-context p { margin-block: .25rem; }
+.trade-context small { display: block; color: var(--craft-brand); }
+.tenancy .trade-request label { flex: 0 1 15rem; }
+.trade-documents {
+  display: grid;
+  gap: var(--craft-space-5);
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+}
+.trade-documents section, .trade-workspace h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--craft-space-2);
+}
+.trade-documents section { min-inline-size: 0; flex-direction: column; align-items: stretch; gap: var(--craft-space-3); }
+.trade-workspace h3 { font-size: 1rem; font-weight: 650; color: var(--craft-ink); }
+.trade-workspace h3 svg { color: var(--craft-brand); }
+.trade-documents img { inline-size: 100%; block-size: auto; border-radius: var(--craft-radius); border: 1px solid var(--craft-border); }
+.trade-workspace .trade-sheet { white-space: pre-line; font-size: 1rem; line-height: 1.6; }
+.trade-documents .craft-action { align-self: flex-start; }
+.trade-missing {
+  padding: var(--craft-space-3);
+  color: var(--craft-warning-ink);
+  background: var(--craft-warning-bg);
+  border-radius: var(--craft-radius);
+}
+@container ids (max-width: 72rem) {
+  .trade-routes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container ids (max-width: 48rem) {
+  .trade-documents { grid-template-columns: minmax(0, 1fr); }
+  .trade-request .trade-context { flex-basis: 100%; }
+  .tenancy .trade-request label { flex-grow: 1; }
+  .trade-request .org-actions { align-self: flex-end; }
+}
+@container workspace (max-width: 36rem) {
+  .area-heading:has(~ .trade-workspace) h1 { font-size: 1.5625rem; }
+}
+@container ids (max-width: 36rem) {
+  .trade-routes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tenancy .trade-workspace :is(.record-table, .record-table tbody th, .purchase-line, input, select, .trade-sheet, h3) {
+    font-size: 1.0625rem;
+  }
+  .tenancy .trade-workspace :is(.panel-identity p, .record-tag, .record-label, small, .craft-action, label) {
+    font-size: .9375rem;
+  }
+  .trade-workspace h2 { font-size: 1.25rem; }
+  .trade-routes .craft-action { padding: var(--craft-space-2); }
+  .trade-request .org-actions, .trade-request .craft-action, .trade-documents .craft-action { inline-size: 100%; }
+}
+@container ids (max-width: 25rem) {
+  .trade-routes .craft-action > svg { display: none; }
+}
+@container ids (max-width: 20rem) {
+  .trade-routes { grid-template-columns: minmax(0, 1fr); }
+}
+@media (forced-colors: none) {
+  .workspace-main:has(.trade-workspace, .dn-workspace, #purchase-order, #purchase-transmissions, #purchase-replies) {
+    scrollbar-color: var(--craft-muted) var(--craft-canvas);
+  }
+  :is(.trade-workspace, .dn-workspace) input { caret-color: var(--craft-brand); }
+}
+@media (forced-colors: active) {
+  .trade-routes .craft-action[aria-pressed=true] { border: 2px solid Highlight; text-decoration: underline; }
+}

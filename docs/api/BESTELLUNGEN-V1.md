@@ -65,3 +65,7 @@ Die [IDS-Routen](IDS-CONNECT-V1.md) legen ausschließlich offene Bedarfe an. Bei
 ## Abfrage eines offenen Bedarfs
 
 Bei `access.rights.inquiries` kann die Oberfläche unter der Gesellschaft die [Preisabfrage](PREISABFRAGE-V1.md) öffnen. Für den gewählten Bedarf genügt die ID. Den Bedarf nach dem ersten Bestellbezug oder unter einer anderen Gesellschaft zu verwenden ergibt HTTP 404. Die Abfrage schreibt keine Ursprungsposition und ändert keinen Preis.
+
+## Weitere Lieferantenprofile
+
+Der [Warenkorb aus einem Lieferantendienst](LIEFERANTENDIENSTE-V1.md#artikel-und-warenkorb) ergänzt `shopSource` um die optionalen Werte `protocol` und `reference`. Bei IDS bleiben beide leer. Das [EDIFACT-Testprofil](LIEFERANTENDIENSTE-V1.md#edifact-am-bestellvorgang) nutzt eigene Versand- und Antwortaktionen. `events[].edi` enthält gegebenenfalls `profile`, `binding`, `state`, `response` und `order`. Eine Klärung erhöht die Ereignisfolge, die Bestellfassung und der Status bleiben erhalten.

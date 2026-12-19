@@ -1550,6 +1550,22 @@
         }
       ]
     },
+    "REQ-M08-L540": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Integrations/Tabular/TradeAdapters.cs",
+        "src/Host/Web/TradeChannels.cs",
+        "src/Host/Web/TradeDesk.cs",
+        "src/Api/TradeEndpoints.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-13-ACCEPTANCE.md",
+          "result": "Adapter registrieren, aktualisieren und zurücknehmen",
+          "limits": "Versionierter HTTPS-Vertrag für Testadapter. Neue Gegenstellen müssen eines der vereinbarten Nachrichtenprofile liefern."
+        }
+      ]
+    },
     "REQ-M08-L542": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
@@ -1600,6 +1616,156 @@
           "path": "docs/testing/P04-12-ACCEPTANCE.md",
           "result": "Eine IDS-Sitzung öffnen und einen Lieferantenwarenkorb sicher empfangen",
           "limits": "Unterstützt wird die Warenkorbrückgabe WKE für IDS Connect 2.5. Geprüft mit lokalem Testshop und zweitem, simuliertem Shop über HTTPS. Ein produktiver Lieferantenzugang und eine Zertifizierung sind offen."
+        }
+      ]
+    },
+    "REQ-M08-L544": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Integrations/Tabular/TradeDocuments.cs",
+        "src/Host/Web/TradeDesk.cs",
+        "apps/web/src/CatalogPanel.tsx",
+        "apps/web/src/TradeResult.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-13-ACCEPTANCE.md",
+          "result": "Artikel, Datenblatt, Zeichnung und Ersatzteile zuordnen",
+          "limits": "Vereinbartes Testprofil mit eingebettetem Text und eingeschränktem SVG. Keine Produktivfreigabe für Herstellerdokumente."
+        }
+      ]
+    },
+    "REQ-M08-L545": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Integrations/Tabular/TradeAdapters.cs",
+        "src/Integrations/Tabular/TradeDocuments.cs",
+        "src/Host/Web/TradeChannels.cs",
+        "apps/web/src/TradeResult.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-13-ACCEPTANCE.md",
+          "result": "Zwei Verzeichnisse getrennt abfragen",
+          "limits": "SOAP-Teilauskunft mit synthetischen Konten, ohne Stammdatenänderung oder Zugriff auf ein öffentliches Verzeichnis."
+        }
+      ]
+    },
+    "REQ-M08-L546": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Integrations/Tabular/TradeCarts.cs",
+        "src/Host/Web/TradeDesk.cs",
+        "src/Modules/Purchasing/Infrastructure/CartIntake.cs",
+        "apps/web/src/IdsReview.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-13-ACCEPTANCE.md",
+          "result": "UGL-Angebot und OCI-Warenkorb getrennt prüfen",
+          "limits": "UGL 4.0 PA und OCI 4.0 in EUR. Getrennte Testendpunkte, kein Shop-Login und keine automatische Bestellung."
+        }
+      ]
+    },
+    "REQ-M08-L547": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Integrations/Tabular/TradeCarts.cs",
+        "src/Host/Web/TradeDesk.cs",
+        "src/Modules/Purchasing/Infrastructure/CartIntake.cs",
+        "apps/web/src/IdsReview.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-13-ACCEPTANCE.md",
+          "result": "UGL-Angebot und OCI-Warenkorb getrennt prüfen",
+          "limits": "UGL 4.0 PA und OCI 4.0 in EUR. Getrennte Testendpunkte, kein Shop-Login und keine automatische Bestellung."
+        }
+      ]
+    },
+    "REQ-M08-L548": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Integrations/Tabular/TradeAdapters.cs",
+        "src/Integrations/Tabular/TradeDocuments.cs",
+        "src/Host/Web/TradeChannels.cs",
+        "apps/web/src/TradeResult.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-13-ACCEPTANCE.md",
+          "result": "Zwei Verzeichnisse getrennt abfragen",
+          "limits": "SOAP-Teilauskunft mit synthetischen Konten, ohne Stammdatenänderung oder Zugriff auf ein öffentliches Verzeichnis."
+        }
+      ]
+    },
+    "REQ-M08-L549": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Integrations/Tabular/SupplierCatalog.cs",
+        "src/Integrations/Tabular/TradeXml.cs",
+        "src/Host/Web/DatanormTransfer.cs",
+        "src/Modules/Catalog/Infrastructure/SupplierFeeds.cs",
+        "apps/web/src/DatanormPanel.tsx",
+        "apps/web/src/DatanormResult.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-13-ACCEPTANCE.md",
+          "result": "Zwei Katalogformate ohne Überschreiben übernehmen",
+          "limits": "ELDANORM 0196 und BMEcat 1.2 als lokale Katalogteilprofile ohne Löschungen. Echte Lieferantendateien erfordern separate Prüfung."
+        }
+      ]
+    },
+    "REQ-M08-L550": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Integrations/Tabular/Edifact.cs",
+        "src/Host/Web/TradeOrders.cs",
+        "src/Modules/Purchasing/Infrastructure/PurchaseFlow.cs",
+        "src/Modules/Purchasing/Application/TestSupplierMailbox.cs",
+        "apps/web/src/PurchaseDetail.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-13-ACCEPTANCE.md",
+          "result": "Bestellnachrichten und Klärung am Vorgang verfolgen",
+          "limits": "Bilaterales Testprofil D.01B mit Gesamtbestätigung oder Gesamtablehnung. Keine reale Bestellung und kein Zustellnachweis eines Partners."
+        }
+      ]
+    },
+    "REQ-M08-L551": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Integrations/Tabular/SupplierCatalog.cs",
+        "src/Integrations/Tabular/TradeXml.cs",
+        "src/Host/Web/DatanormTransfer.cs",
+        "src/Modules/Catalog/Infrastructure/SupplierFeeds.cs",
+        "apps/web/src/DatanormPanel.tsx",
+        "apps/web/src/DatanormResult.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-13-ACCEPTANCE.md",
+          "result": "Zwei Katalogformate ohne Überschreiben übernehmen",
+          "limits": "ELDANORM 0196 und BMEcat 1.2 als lokale Katalogteilprofile ohne Löschungen. Echte Lieferantendateien erfordern separate Prüfung."
+        }
+      ]
+    },
+    "REQ-M08-L552": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Integrations/Tabular/TradeCarts.cs",
+        "src/Host/Web/TradeDesk.cs",
+        "src/Modules/Purchasing/Application/SupplierArticles.cs",
+        "apps/web/src/TradePanel.tsx",
+        "apps/web/src/PurchaseLines.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-13-ACCEPTANCE.md",
+          "result": "Herstellerkonfiguration mit gewählter Variante prüfen",
+          "limits": "xi:opd 1.10 als begrenzte Konfigurationsrückgabe eines Testadapters. Herstellerfreigabe und verbindliches Schema stehen aus."
         }
       ]
     },
@@ -1671,6 +1837,86 @@
           "path": "docs/testing/P04-02-ACCEPTANCE.md",
           "result": "Übermittlung und Rückmeldung",
           "limits": "Entwicklungsadapter mit lokalem Testpostfach, ohne externen Transport oder Lieferantenzusage. Die Anbindung eines Großhändlers bleibt separat."
+        }
+      ]
+    },
+    "REQ-M08-L556": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Integrations/Tabular/TradeDocuments.cs",
+        "src/Host/Web/TradeDesk.cs",
+        "apps/web/src/CatalogPanel.tsx",
+        "apps/web/src/TradeResult.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-13-ACCEPTANCE.md",
+          "result": "Artikel, Datenblatt, Zeichnung und Ersatzteile zuordnen",
+          "limits": "Vereinbartes Testprofil mit eingebettetem Text und eingeschränktem SVG. Keine Produktivfreigabe für Herstellerdokumente."
+        }
+      ]
+    },
+    "REQ-M08-L557": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Integrations/Tabular/TradeDocuments.cs",
+        "src/Host/Web/TradeDesk.cs",
+        "apps/web/src/CatalogPanel.tsx",
+        "apps/web/src/TradeResult.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-13-ACCEPTANCE.md",
+          "result": "Artikel, Datenblatt, Zeichnung und Ersatzteile zuordnen",
+          "limits": "Vereinbartes Testprofil mit eingebettetem Text und eingeschränktem SVG. Keine Produktivfreigabe für Herstellerdokumente."
+        }
+      ]
+    },
+    "REQ-M08-L559": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Integrations/Tabular/TradeAdapters.cs",
+        "src/Host/Web/TradeChannels.cs",
+        "src/Host/Web/TradeDesk.cs",
+        "src/Api/TradeEndpoints.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-13-ACCEPTANCE.md",
+          "result": "Adapter registrieren, aktualisieren und zurücknehmen",
+          "limits": "Versionierter HTTPS-Vertrag für Testadapter. Neue Gegenstellen müssen eines der vereinbarten Nachrichtenprofile liefern."
+        }
+      ]
+    },
+    "REQ-M08-L561": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Integrations/Tabular/TestTradePartner.cs",
+        "src/Host/Web/TradeChannels.cs",
+        "apps/web/src/TradePanel.tsx",
+        "apps/web/src/PurchaseDetail.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-13-ACCEPTANCE.md",
+          "result": "Testbetrieb und fehlende Freigaben trennen",
+          "limits": "Nur synthetische Konten und isolierte Gegenstellen. Keine Zertifizierung, echten Zugangsdaten oder Freigabe eines Produktionsbetriebs."
+        }
+      ]
+    },
+    "REQ-M08-L563": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Integrations/Tabular/TestTradePartner.cs",
+        "src/Host/Web/TradeChannels.cs",
+        "apps/web/src/TradePanel.tsx",
+        "apps/web/src/PurchaseDetail.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-13-ACCEPTANCE.md",
+          "result": "Testbetrieb und fehlende Freigaben trennen",
+          "limits": "Nur synthetische Konten und isolierte Gegenstellen. Keine Zertifizierung, echten Zugangsdaten oder Freigabe eines Produktionsbetriebs."
         }
       ]
     },

@@ -27,6 +27,8 @@ public sealed partial class CatalogService
             var maker = await Maker(tenantId, feed.ManufacturerId, ct);
             var group = await Group(tenantId, feed.GroupId, ct);
             var issues = new List<ArticleIssue>();
+            if (feed.ExpectedSupplier != null && feed.ExpectedSupplier != partner.Number)
+                issues.Add(new(0, "supplier-conflict"));
             var rows = NormalizeFeed(feed, issues);
             var batch = new PriceImport(tenantId, Guid.CreateVersion7(), partner.Number, feed.Digest,
                 actor.UserId, DateTime.UtcNow);
@@ -102,6 +104,12 @@ public sealed partial class CatalogService
         {
             var known = matches.TryGetValue(row.Number, out var existing);
             if (!known && (internalNumbers.Contains(row.Number) || !makerKeys.Add(row.MakerNumber)))
+            {
+                issues.Add(new(row.Line, "article-conflict"));
+                continue;
+            }
+            if (feed.StrictIdentity && existing != null && (existing.ManufacturerId != feed.ManufacturerId ||
+                existing.GroupId != feed.GroupId || existing.MakerNumber != row.MakerNumber || existing.Name != row.Name))
             {
                 issues.Add(new(row.Line, "article-conflict"));
                 continue;

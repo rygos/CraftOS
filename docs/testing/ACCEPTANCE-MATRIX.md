@@ -101,6 +101,7 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P04-10](P04-10-ACCEPTANCE.md) | Fahrzeug- und Baustellenlager mit Nachfüllvorschlag aus berechtigter Quelle, Teilmenge und bestätigter Umlagerung. | Nur aktiver Zielbestand. Mindestbestand und Reservierungen geschützt. Keine Buchung beim Lesen. |
 | [P04-11](P04-11-ACCEPTANCE.md) | DATANORM 4 und 5 mit Artikelzuordnung, Preisbasis, Gruppenrabatt und Zeilenprotokoll. | Unterstütztes Artikelprofil. Keine Löschungen, keine gesonderten Rabattdateien und keine vollständige Normzertifizierung. |
 | [P04-12](P04-12-ACCEPTANCE.md) | IDS Connect 2.5 mit einmaliger Warenkorbrückgabe, Artikelabgleich, Preisbasis und bestätigter Übernahme als Bedarfe. | Testshop und lokal nachgestellter Lieferant. Keine automatische Bestellung, kein produktiver Shopzugang. |
+| [P04-13](P04-13-ACCEPTANCE.md) | Versionierte Adapter, Produktunterlagen, zwei Verzeichnisse, Preisangebot, Warenkorb, Herstellerkonfiguration, zwei Katalogimporte und EDIFACT am Bestellvorgang. | Lokale Dateien und isolierte Testadapter. Keine Herstellerfreigabe, Zertifizierung, produktive Anbindung oder echte Bestellung. |
 | [P04-14](P04-14-ACCEPTANCE.md) | Aktuelle Nettopreise und Verfügbarkeit je Lieferant und Bedarf mit Gebindevergleich, Abbruch, Datenstand und Teilausfall. | Lokale Testkonten und nachgestellte HTTPS-Gegenstelle. Keine Bestellung, Reservierung oder Freigabe eines echten Lieferantenkontos. |
 
 ## Fortschreibung

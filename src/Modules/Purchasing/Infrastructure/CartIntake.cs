@@ -46,7 +46,8 @@ public sealed partial class PurchaseOffice : ICartIntake
             foreach (var item in current.Items)
             {
                 var q = item.Quote;
-                var origin = new ShopOrigin(intake.CartId, q.Position, intake.Issued, q.NetPrice!, q.PriceBasis, q.Notice);
+                var origin = new ShopOrigin(intake.CartId, q.Position, intake.Issued, q.NetPrice!, q.PriceBasis,
+                    q.Notice, intake.Protocol, intake.Reference);
                 var existing = saved.TryGetValue(q.RequestId, out var stored) ? Decode<DemandLine>(stored.Content) : null;
                 var line = new DemandLine(existing?.Id ?? Guid.CreateVersion7(), q.RequestId, supplier.Id, supplier.Number,
                     supplier.Name, item.Article!, q.Quantity, q.Unit, item.UnitNet!, deadline, warehouse, null, null, null,

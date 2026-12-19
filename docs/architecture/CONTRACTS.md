@@ -109,3 +109,11 @@ Der [Warenkorbadapter](../api/IDS-CONNECT-V1.md) liest das XML ohne Datenbank- o
 [Purchasing](../../src/Modules/Purchasing/Contracts/PriceInquiries.cs) ermittelt den offenen Bedarf der Gesellschaft oder die freie Menge. Catalog liefert Artikel, Variante, Bezugsnummern und Preisbasis. Der Host löst das Konto je Mandant, Gesellschaft und Lieferant auf. Die [Integrationskomponente](../../src/Integrations/Tabular/WholesalePrices.cs) übersetzt zwischen den Typen des vereinbarten HTTPS-Profils und der Gegenstelle. Kontodaten bleiben außerhalb der Einkaufs-API.
 
 Die parallelen Aufrufe laufen außerhalb der Datenbanktransaktion. Vor der Antwort liest Purchasing Berechtigungen und Zuordnungen erneut. Der [Vergleich](../api/PREISABFRAGE-V1.md) verändert weder den Preisstamm noch den Bedarf, die Bestellung oder den Lagerbestand. Es gibt kein Schreibereignis.
+
+## Lieferantendienste
+
+Die [Integration](../../src/Integrations/Tabular/TradeAdapters.cs) besitzt die versionierten Nachrichtenprofile. Der [Host](../../src/Host/Web/TradeDesk.cs) wählt je Mandant, Gesellschaft und Lieferant die [freigegebene Testverbindung](../operations/LOCAL-BACKEND.md#lieferantendienste). Er liest Artikel, aktive Bezugsquellen und Preisbasis ausschließlich über Modulverträge. Ein kompatibler externer Adapter lässt sich unabhängig aktualisieren. Die Fachmodule erhalten weder Endpunkte noch Zugangsdaten.
+
+Produktunterlagen und Verzeichnisauskünfte sind flüchtige Ansichten. ELDANORM und BMEcat nutzen den bestehenden [Katalogimport](../../src/Modules/Catalog/Contracts/Transfers.cs) mit Vorschau und atomarer Bestätigung. UGL, OCI und xi:opd liefern [Warenkorbpositionen](../../src/Modules/Purchasing/Contracts/ShoppingCarts.cs). Erst nach erneuter Prüfung übernimmt Purchasing die Bedarfe mit Herkunft und Referenz.
+
+Der [Bestellvertrag](../../src/Modules/Purchasing/Contracts/PurchaseOrders.cs) kapselt den Testversand und das Anhängen eines Antwortnachweises. Nach dem Netzaufruf prüft der Einkauf Berechtigung, Fassung, Lieferantenstand und Ereignisfolge erneut. Die Leseregel für `purchasing.reply` begrenzt die Lieferantenrevision auf den Lieferanten der konkreten Bestellung innerhalb der Gesellschaft. Die [EDI-Antwort](../api/LIEFERANTENDIENSTE-V1.md#edifact-am-bestellvorgang) ergänzt den unveränderlichen Verlauf. Ein fremder Bezug bestätigt keine Bestellung.

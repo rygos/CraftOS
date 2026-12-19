@@ -44,7 +44,7 @@ function ResultTable({ rows, report, busy, showArticle }: Pick<Props, 'report' |
     </div>
     {!visible.length ? <EmptyState>Kein Artikel gefunden. Prüfen Sie die Nummer oder löschen Sie den Suchtext.</EmptyState> :
       <RecordTable entries={visible.slice(page * pageSize, (page + 1) * pageSize)}
-        caption="Artikel und Einkaufspreise" rowKey={item => item.article.line} columns={[
+        caption="Artikel und Einkaufspreise" rowKey={item => item.internalNumber} columns={[
           { label: 'Artikel', render: item => <div className="dn-stack">
             {report.committed || !report.ticket ?
               <button type="button" className="record-link" aria-disabled={busy} onClick={busy ? undefined :
@@ -86,10 +86,10 @@ export function DatanormResult({ report, name, validFrom, edit, commit, showArti
       <div className="record-tools">
         <Pager total={issues.length} page={page} select={setPage} />
         <ActionButton disabled={busy} onClick={() => saveFile(new Blob([protocol(issues)],
-          { type: 'text/plain;charset=utf-8' }), 'datanorm-pruefung.txt')}>Fehlerprotokoll speichern</ActionButton>
+          { type: 'text/plain;charset=utf-8' }), report.format.startsWith('DATANORM') ? 'datanorm-pruefung.txt' : 'katalog-pruefung.txt')}>Fehlerprotokoll speichern</ActionButton>
       </div>
-      <ul className="import-issues">{issues.slice(page * pageSize, (page + 1) * pageSize).map(issue =>
-        <li key={issue.line}><strong>{location(issue)}</strong><span>{message(issue)}</span></li>)}</ul>
+      <ul className="import-issues">{issues.slice(page * pageSize, (page + 1) * pageSize).map((issue, index) =>
+        <li key={issue.line + '-' + index}><strong>{location(issue)}</strong><span>{message(issue)}</span></li>)}</ul>
       <div className="org-actions">
         <button type="button" className="craft-action primary" aria-disabled={busy}
           onClick={busy ? undefined : () => edit(rates ? 'discount' : 'file')}>{rates ? 'Rabatte eintragen' : 'Zur Datei'}</button>
@@ -101,9 +101,11 @@ export function DatanormResult({ report, name, validFrom, edit, commit, showArti
   const changed = review.items.filter(i => i.state === 'price').length;
   const title = committed ? 'Preisliste übernommen' : ticket ? 'Übernahme prüfen' : 'Preisliste bereits aktuell';
   return <Panel titleId="dn-result" title={title} icon={ticket ? ClipboardCheck : CircleCheck} focusOnOpen
-    caption={name + ' · DATANORM ' + report.version + (report.issued ? ' vom ' + day(report.issued) : '')}
+    caption={name + ' · ' + report.format + (report.issued ? ' vom ' + day(report.issued) : '')}
     actions={ticket && <ActionButton disabled={busy} onClick={() => edit('options')}>Angaben ändern</ActionButton>}>
     <dl className="crm-facts">
+      {report.origin && <div><dt>Absender laut Datei</dt><dd>{report.origin}</dd></div>}
+      {report.reference && <div><dt>Katalog</dt><dd>{report.reference}</dd></div>}
       <div><dt>Lieferant</dt><dd>{review.supplier.name} · {review.supplier.number}</dd></div>
       <div><dt>Preise gültig ab</dt><dd>{day(validFrom)}</dd></div>
       <div><dt>Neue Artikel</dt><dd>{created}</dd></div>
@@ -115,8 +117,8 @@ export function DatanormResult({ report, name, validFrom, edit, commit, showArti
       <p className="crm-muted">{report.supplementary} Begleitsätze mit Langtexten oder Zusatzangaben bleiben unberücksichtigt.</p>}
     <ResultTable rows={review.items} busy={busy} report={report} showArticle={showArticle} />
     {ticket ? <>
-      <p>Die Vorschau gilt zehn Minuten. Sie bestätigen alle {review.items.length} Artikel der Datei,
-        auch wenn ein Filter aktiv ist.</p>
+      <p>Die Vorschau gilt zehn Minuten. {review.items.length === 1 ? 'Sie bestätigen einen Artikel.' :
+        'Sie bestätigen alle ' + review.items.length + ' Artikel der Datei, auch wenn ein Filter aktiv ist.'}</p>
       <label className="permission-check"><input type="checkbox" checked={confirmed} disabled={busy}
         onChange={event => setConfirmed(event.target.checked)} />Ich habe die Zuordnung und die Einkaufspreise geprüft.</label>
       <div className="org-actions">
