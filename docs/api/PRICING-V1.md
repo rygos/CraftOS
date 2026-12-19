@@ -34,3 +34,7 @@ Die API transportiert Dezimalwerte in beiden Richtungen als Zeichenketten mit Pu
 POST `/api/v1/tenants/{tenantId}/catalog/pricing/imports` übernimmt eine Liste unter einer im Mandanten eindeutigen `requestId` (UUID). Dazu `supplier`, `reference` als Änderungsgrund und `lines` mit je `number` (externe Nummer), `variantCode` und `terms`. Grenze von 50 eindeutigen Varianten und 65.536 Byte je Anfrage. Der Host löst jede Nummer für den angegebenen Lieferanten auf. Die gesamte Liste wird in einer serialisierbaren Transaktion angenommen oder verworfen. Die Antwort enthält `requestId`, `supplier` und die erzeugten `priceIds`. Gleiche deserialisierte Eingaben einschließlich Reihenfolge unter derselben ID liefern die vorhandene Quittung. Andere Daten unter derselben ID ergeben einen Konflikt.
 
 Erfolgreiche Aufrufe liefern HTTP 200. Ungültige Werte oder Felder ergeben 400, fehlende Rechte 403, fremde oder unbekannte Referenzen 404, Versions- oder Gültigkeitskonflikte 409 und übergroße Anfragen 413. Beim gleichzeitigen Schreiben in dieselbe Reihe den Stand nach einem Konflikt neu abrufen. Für einen unklaren Importzustand die identische Liste mit ursprünglicher ID wiederholen.
+
+## Zeitlich begrenzte Lieferantenantworten
+
+Die [Preisabfrage](PREISABFRAGE-V1.md) verwendet die Preisbasis und die Gebinde der Variante für den Vergleich im Einkauf. Die Antwort legt keine neue Preisfassung an. Bei einem Ausfall wird kein gespeicherter Listenpreis als aktuelle Lieferantenmeldung ausgegeben.

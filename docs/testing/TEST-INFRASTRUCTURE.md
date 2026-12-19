@@ -214,3 +214,9 @@ Die [Parserfälle](../../tests/unit/CraftOS.Host.Tests/DatanormFileTests.cs) ver
 ## IDS Connect
 
 Die [Parser- und Sitzungstests](../../tests/unit/CraftOS.Host.Tests/IdsBasketTests.cs) verwenden eine steuerbare Uhr und synthetische XML-Daten. Der [Hosttest](../../tests/integration/ids_smoke.py) erzeugt eine eigene Gesellschaft mit zwei Artikeln und prüft unter anderem die einmalige Rückgabe, einen unvollständigen Formularteil, Änderungen des Lieferanten und die wiederholte Übernahme. Der [Browserfall](../../tests/e2e/ids-connect.spec.ts) prüft die Sperren, beide Positionspreise, das Fortsetzen und die sichtbare Trennung von Bedarf und Bestellung. Der lokale Testshop braucht keine Internetverbindung. Der zusätzliche Test mit getrenntem Shop-Tab ist im [Prüfprotokoll](P04-12-ACCEPTANCE.md) beschrieben.
+
+## Preis und Verfügbarkeit
+
+Die [Vergleichstests](../../tests/unit/CraftOS.Host.Tests/InquiryTests.cs) verwenden einen festen Zeitpunkt und prüfen die Umrechnung von Gebinden, die Rundung und die Gültigkeitsgrenze. Die [Adaptertests](../../tests/unit/CraftOS.Host.Tests/WholesalePricesTests.cs) untersuchen die gesendeten Felder und die Zuordnung der Antwort mit einem lokalen HTTP-Handler.
+
+Der [Hosttest](../../tests/integration/inquiry_smoke.py) legt die [Prüfdaten](../../tests/integration/inquiry_fixture.py) selbst an. Das umfasst einen Artikel mit drei Bezugsnummern und verschiedene Rechte. Der [Browserfall](../../tests/e2e/price-inquiries.spec.ts) prüft den Vergleich, neue Preise, Abbruch, Zeitlimit, fehlenden Bezug, Artikelwahl und gesperrten Zugang. Die Tests verwenden Entwicklungskonten ohne eingerichtete Partnerverbindung. Der zusätzliche lokale HTTPS-Versuch ist im [Prüfprotokoll](P04-14-ACCEPTANCE.md) beschrieben.

@@ -61,3 +61,7 @@ Für `sent` und `confirmed` bietet der [Wareneingang](WARENEINGANG-V1.md) je Pos
 ## Bedarfe aus dem Lieferantenshop
 
 Die [IDS-Routen](IDS-CONNECT-V1.md) legen ausschließlich offene Bedarfe an. Bei diesen Positionen enthält `shopSource` die Herkunft sowie `netPrice` und `priceBasis`. Die Bestellung berechnet den Positionsbetrag aus diesen Originalwerten. Ein Vertragsrabatt gilt nur für die übrigen Positionen. Enthält eine Bestellung Shoppositionen, bleibt `discount` auf Kopfebene im Testversand leer. Die Zeilen weisen den jeweils wirksamen Rabatt oder bei einer Shopposition `shopNet` und `priceBasis` aus. Ein Hinweis aus dem Shop wird nicht an das Testpostfach übertragen.
+
+## Abfrage eines offenen Bedarfs
+
+Bei `access.rights.inquiries` kann die Oberfläche unter der Gesellschaft die [Preisabfrage](PREISABFRAGE-V1.md) öffnen. Für den gewählten Bedarf genügt die ID. Den Bedarf nach dem ersten Bestellbezug oder unter einer anderen Gesellschaft zu verwenden ergibt HTTP 404. Die Abfrage schreibt keine Ursprungsposition und ändert keinen Preis.

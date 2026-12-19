@@ -1,0 +1,137 @@
+.inquiry-workspace {
+  container: inquiry / inline-size;
+  min-inline-size: 0;
+  font-variant-numeric: tabular-nums;
+}
+.inquiry-workspace [hidden] { display: none; }
+.inquiry-workspace .craft-panel p { text-wrap: pretty; }
+.inquiry-workspace .inquiry-search { max-inline-size: 48rem; }
+.inquiry-workspace .inquiry-search label { flex-basis: 21rem; }
+.inquiry-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--craft-space-2);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+}
+.inquiry-list .record-link {
+  inline-size: 100%;
+  block-size: 100%;
+  justify-content: space-between;
+  padding: var(--craft-space-3);
+  background: var(--craft-canvas);
+  border-radius: var(--craft-radius);
+}
+.inquiry-list .record-link:is(:hover, :focus-visible) { background: var(--craft-success-bg); color: var(--craft-success-ink); }
+.tenancy .inquiry-form {
+  display: grid;
+  align-items: start;
+  gap: var(--craft-gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+.inquiry-item {
+  display: grid;
+  align-items: start;
+  gap: var(--craft-space-4);
+  padding: var(--craft-space-4);
+  border-radius: var(--craft-radius);
+  background: var(--craft-canvas);
+}
+.inquiry-item .purchase-line > strong { font-size: 1.125rem; }
+.inquiry-item .inquiry-quantity > strong {
+  color: var(--craft-brand);
+  font-size: 1.5rem;
+  line-height: 1.15;
+  letter-spacing: -.025em;
+}
+.tenancy fieldset.inquiry-suppliers { display: block; padding: 0; border: 0; margin: 0; }
+.inquiry-suppliers legend {
+  margin-block-end: var(--craft-space-2);
+  font-size: .9375rem;
+  font-weight: 650;
+}
+.inquiry-suppliers > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--craft-space-2);
+}
+.tenancy .inquiry-suppliers label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--craft-space-3);
+  padding: var(--craft-space-3);
+  border: 1px solid var(--craft-control);
+  border-radius: var(--craft-radius);
+  background: var(--craft-surface);
+}
+.inquiry-suppliers .purchase-line { flex: 1 1 7rem; }
+.inquiry-suppliers .purchase-line small { overflow-wrap: anywhere; }
+.tenancy .inquiry-suppliers label:has(:checked) {
+  border-color: var(--craft-brand);
+  background: var(--craft-success-bg);
+}
+.inquiry-suppliers label:has(:checked) small { color: var(--craft-success-ink); }
+.inquiry-suppliers p { margin-block-start: var(--craft-space-2); }
+.inquiry-actions, .inquiry-summary, .inquiry-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--craft-space-3);
+}
+.inquiry-actions {
+  grid-column: 1 / -1;
+  align-items: end;
+  border-block-start: 1px solid var(--craft-border);
+  padding-block-start: var(--craft-space-3);
+}
+.tenancy .inquiry-actions label { max-inline-size: 23rem; }
+.inquiry-summary, .inquiry-alert {
+  padding: var(--craft-space-3);
+  border-radius: var(--craft-radius);
+}
+.inquiry-summary { background: var(--craft-canvas); }
+.inquiry-summary strong { font-size: 1.125rem; color: var(--craft-brand); }
+.tenancy .inquiry-workspace .inquiry-alert {
+  justify-content: start;
+  flex-wrap: nowrap;
+  color: var(--craft-warning-ink);
+  background: var(--craft-warning-bg);
+}
+.inquiry-workspace .record-table .record-tag { white-space: normal; }
+@container inquiry (min-width: 46rem) {
+  .tenancy .inquiry-form { grid-template-columns: minmax(14rem, 1fr) minmax(0, 2.5fr); }
+}
+@container inquiry (max-width: 35rem) {
+  .inquiry-workspace .craft-action, .inquiry-workspace .panel-actions { width: 100%; }
+  .tenancy .inquiry-actions label { max-inline-size: 100%; }
+  .inquiry-item { padding: var(--craft-space-3); gap: var(--craft-space-2); }
+  .tenancy .inquiry-workspace :is(.workspace-stack, .record-table, .record-table tbody th,
+    .purchase-line, .record-link, input, select) { font-size: 1.0625rem; }
+  .tenancy .inquiry-workspace :is(.panel-identity p, .record-tag, .record-label, .crm-muted, small,
+    .craft-action, label) { font-size: .9375rem; }
+  .inquiry-workspace h2 { font-size: 1.25rem; }
+  .inquiry-workspace .feedback[role=alert] { font-size: .9375rem; }
+  .tenancy .inquiry-suppliers label { padding-block: var(--craft-space-2); }
+}
+@container records (min-width: 42.01rem) {
+  .inquiry-workspace .record-table thead th:nth-child(3) { width: 23%; }
+}
+@container records (max-width: 15rem) {
+  .inquiry-workspace .purchase-line.purchase-amount { justify-items: start; }
+}
+@media (hover: hover) {
+  .tenancy .inquiry-suppliers label:not(:has(:disabled)):hover { border-color: currentColor; cursor: pointer; }
+}
+@media (forced-colors: none) {
+  .workspace-main:has(.inquiry-workspace) { scrollbar-color: var(--craft-muted) var(--craft-canvas); }
+  .inquiry-workspace input { caret-color: var(--craft-brand); }
+}
+.purchasing [data-action=inquiry]:not([aria-disabled=true]):active,
+.inquiry-workspace :is(.record-link, .craft-action):not(:disabled, [aria-disabled=true]):active,
+.tenancy .inquiry-suppliers label:not(:has(:disabled)):active {
+  transition: none;
+  box-shadow: inset 0 0 0 2px currentColor;
+}

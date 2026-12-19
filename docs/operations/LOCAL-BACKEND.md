@@ -175,3 +175,17 @@ Im Entwicklungsbetrieb mit eingerichteten lokalen Konten ist für berechtigte Nu
 Für einen vereinbarten Shop hinterlegen Sie in der Hostkonfiguration `Ids:Origin` als exakten öffentlichen HTTPS-Ursprung von CraftOS ohne abschließenden Schrägstrich. Der Schlüssel `Ids:Shops:{Mandant}:{Gesellschaft}:{Lieferant}` enthält die vollständige HTTPS-Adresse des vereinbarten Shop-Einstiegs. Jede ID steht im GUID-Format N mit 32 Hexadezimalzeichen ohne Bindestriche. Bei Umgebungsvariablen trennt ein doppelter Unterstrich die Segmente. Keine Zugangsdaten, Abfrageparameter, Fragmente oder Loopback-Adressen beim Shop hinterlegen. Die Rückgabe muss vom gleichen Ursprung wie der eingetragene Shop kommen. Die direkte Verbindung zum Host muss die geltenden TLS- und Netzwerkregeln erfüllen.
 
 Die drei Schritte Start, Rückgabe und Abruf benötigen denselben laufenden Host. Ein Neustart beendet offene Sitzungen. Nach 15 Minuten ist ein neuer Start nötig. Anfragen an den Rückgabepfad enthalten einen Einmalschlüssel. Protokollieren Sie weder den konkreten Pfad noch Formularinhalte oder das Ergebnis der Prüfung. Prüfen Sie vor der Anbindung eines Lieferanten gemeinsam das [unterstützte Profil](../api/IDS-CONNECT-V1.md#unterstütztes-xml-profil) und einen Rücklauf ohne Bestellung. Ein produktiver Shop wurde in P04-12 nicht abgenommen.
+
+## Lieferantenabfragen
+
+Der [Adapter für Preis und Verfügbarkeit](../api/PREISABFRAGE-V1.md) verwendet ein serverseitig eingerichtetes Konto je Mandant, Gesellschaft und Lieferant. Die drei Schlüssel im Abschnitt `Wholesale` sind die jeweiligen GUIDs im Format `N` ohne Bindestriche.
+
+| Umgebungsschlüssel mit Platzhaltern | Inhalt |
+| --- | --- |
+| `Wholesale__<Mandant>__<Gesellschaft>__<Lieferant>__Url` | Fest vereinbarte HTTPS-Adresse für den POST-Aufruf ohne Benutzerinfo, Query oder Fragment. |
+| `Wholesale__<Mandant>__<Gesellschaft>__<Lieferant>__Account` | Kundennummer dieses Betriebs beim Lieferanten. |
+| `Wholesale__<Mandant>__<Gesellschaft>__<Lieferant>__Token` | Nur für diesen Zugang ausgestelltes Bearer-Token mit Leserecht für die Abfrage. |
+
+Zugangsdaten über die geschützte Hostkonfiguration bereitstellen. Keine Zugangsdaten in URL, Frontend, eingecheckten Dateien oder Protokollen. Ausgehende Verbindungen auf die vereinbarten Anbieter beschränken. Nach einer Änderung der Umgebung den Host neu starten. Anschließend die Zuordnung und das Antwortprofil für jedes freigegebene Konto mit dem Partner prüfen. Der Browser erhält weder URL noch Token oder Kundennummer. Bei unvollständiger Konfiguration zeigt er **Kein Zugang**.
+
+Ohne Abschnitt `Wholesale` steht ausschließlich unter `Development` mit `CRAFTOS_DEV_ACCOUNTS` und dem Recht `purchasing.orders.test` zusätzlich zu den Einkaufsrechten der [Testadapter](LOCAL-WEB.md#lieferantenabfragen) bereit. Sobald der Abschnitt vorhanden ist, gibt es auch für fehlende Konten keinen Ersatz durch Testwerte. Der Abruf benötigt keine Schemaänderung und speichert keine Kopie eines Angebots.

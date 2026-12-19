@@ -314,6 +314,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         '/api/v1/tenants/{tenantId}/transfers/datanorm/preview' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/transfers/datanorm/commit' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/purchasing/companies/{companyId}/ids/{id}/demands' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/purchasing/companies/{companyId}/inquiries/options' in spec['paths'] and
+                        '/api/v1/tenants/{tenantId}/purchasing/companies/{companyId}/inquiries' in spec['paths'] and
                         '/api/v1/ids/return/{token}' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/transfers/export' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/documents/companies/{companyId}/templates/{id}/pdf' in spec['paths'] and
@@ -573,6 +575,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_purchases(base, accounts, sql, require)
                 from ids_smoke import verify_ids
                 ids_values = verify_ids(base, accounts, require)
+                from inquiry_smoke import verify_inquiries
+                inquiry_values = verify_inquiries(base, accounts, require)
                 from inventory_smoke import verify_inventory
                 verify_inventory(base, accounts, sql, require)
                 from warehouse_smoke import verify_warehouses
@@ -888,6 +892,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                                   'UStTG-AB-463', 'Prüfgrund-4321', 'Steuerliste-A40',
                                                   'Korrekturbeleg-431 intern')),
                 'Host log excludes invoice text, account details, routing IDs and recipient information')
+        require(all(value not in text for value in inquiry_values),
+                'Host log excludes the inquiry tenant, supplier article and quote reference')
         require(all(value not in text for value in ids_values),
                 'Host log excludes the IDS callback token, tenant name and cart notice')
         require(all(value not in text for value in login_values),

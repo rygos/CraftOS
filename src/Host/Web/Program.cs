@@ -180,6 +180,19 @@ builder.Services.AddScoped<IReplenishment, PurchaseOffice>();
 builder.Services.AddScoped<PurchaseSources>();
 builder.Services.AddScoped<IPurchaseOrders, PurchaseOffice>();
 builder.Services.AddScoped<ICartIntake, PurchaseOffice>();
+builder.Services.AddScoped<IInquiryDirectory, PurchaseOffice>();
+builder.Services.AddScoped<IInquirySources, InquirySources>();
+builder.Services.AddScoped<IPriceInquiries, InquiryDesk>();
+builder.Services.AddHttpClient("wholesale", client =>
+{
+    client.Timeout = Timeout.InfiniteTimeSpan;
+    client.MaxResponseContentBufferSize = 16384;
+}).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false,
+    MaxResponseHeadersLength = 16
+});
 builder.Services.AddSingleton<CartSessions>();
 builder.Services.AddScoped<IIdsConnect, IdsConnect>();
 builder.Services.AddSingleton(new TestSupplierMailbox(builder.Environment.IsDevelopment() &&

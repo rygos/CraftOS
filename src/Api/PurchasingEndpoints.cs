@@ -36,6 +36,10 @@ public static class PurchasingEndpoints
             IPurchaseOrders orders, CancellationToken ct) =>
             orders.Access(tenantId, ct));
         var office = purchasing.MapGroup("/companies/{companyId:guid}");
+        office.MapPost("/inquiries/options", (Guid tenantId, Guid companyId, InquiryTarget input,
+            IPriceInquiries inquiries, CancellationToken ct) => inquiries.Options(tenantId, companyId, input, ct));
+        office.MapPost("/inquiries", (Guid tenantId, Guid companyId, AskSuppliers input,
+            IPriceInquiries inquiries, CancellationToken ct) => inquiries.Compare(tenantId, companyId, input, ct));
         office.MapGet("/deliveries", (Guid tenantId, Guid companyId, bool? late, bool? complete, DateOnly? date, Guid? after,
             IGoodsReceipts goods, CancellationToken ct) =>
             goods.Due(tenantId, companyId, late ?? false, complete ?? false, date, after, ct));

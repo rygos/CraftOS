@@ -1503,6 +1503,35 @@
         }
       ]
     },
+    "REQ-M07-L534": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Purchasing/Contracts/PriceInquiries.cs",
+        "src/Modules/Purchasing/Contracts/PurchaseOrders.cs",
+        "src/Modules/Purchasing/Application/InquiryDesk.cs",
+        "src/Modules/Purchasing/Infrastructure/InquiryDirectory.cs",
+        "src/Modules/Purchasing/Infrastructure/PurchaseOffice.cs",
+        "src/Api/PurchasingEndpoints.cs",
+        "src/Host/Web/InquirySources.cs",
+        "apps/web/src/PurchasesPanel.tsx",
+        "apps/web/src/InquiryPanel.tsx",
+        "apps/web/src/InquiryPicker.tsx",
+        "apps/web/src/InquiryResults.tsx",
+        "apps/web/src/inquiries.ts",
+        "apps/web/src/purchases.ts",
+        "apps/web/src/inquiries.css",
+        "tests/integration/inquiry_fixture.py",
+        "tests/integration/inquiry_smoke.py",
+        "tests/e2e/price-inquiries.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-14-ACCEPTANCE.md",
+          "result": "Drei getrennte Angebote für dieselbe Bedarfsposition vergleichen",
+          "limits": "Verglichen werden einzelne Nettopreise für dieselbe Menge in derselben Währung. Es entsteht weder eine Bestellung noch eine Reservierung. Liefer- und Versandbedingungen sind nicht Gegenstand der Abfrage."
+        }
+      ]
+    },
     "REQ-M07-L535": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
@@ -1571,6 +1600,34 @@
           "path": "docs/testing/P04-12-ACCEPTANCE.md",
           "result": "Eine IDS-Sitzung öffnen und einen Lieferantenwarenkorb sicher empfangen",
           "limits": "Unterstützt wird die Warenkorbrückgabe WKE für IDS Connect 2.5. Geprüft mit lokalem Testshop und zweitem, simuliertem Shop über HTTPS. Ein produktiver Lieferantenzugang und eine Zertifizierung sind offen."
+        }
+      ]
+    },
+    "REQ-M08-L553": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Integrations/Tabular/WholesalePrices.cs",
+        "src/Host/Web/InquirySources.cs",
+        "src/Host/Web/Program.cs",
+        "src/Modules/Purchasing/Application/InquiryRules.cs",
+        "src/Modules/Purchasing/Application/InquiryDesk.cs",
+        "src/Modules/Purchasing/Contracts/PriceInquiries.cs",
+        "src/Api/PurchasingEndpoints.cs",
+        "apps/web/src/InquiryPanel.tsx",
+        "apps/web/src/InquiryResults.tsx",
+        "apps/web/src/inquiries.ts",
+        "apps/web/src/inquiries.test.ts",
+        "tests/unit/CraftOS.Host.Tests/InquiryTests.cs",
+        "tests/unit/CraftOS.Host.Tests/WholesalePricesTests.cs",
+        "tests/integration/inquiry_smoke.py",
+        "tests/integration/host_smoke.py",
+        "tests/e2e/price-inquiries.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-14-ACCEPTANCE.md",
+          "result": "Preis und verfügbare Menge mit Konto, Quelle, Einheit und Datenstand neu abrufen",
+          "limits": "Geprüft mit Testdaten und lokalem HTTPS-Gegenstück. Das dokumentierte JSON-Profil erfordert je Anbieter eine Vereinbarung und einen gesonderten Nachweis für das echte Lieferantenkonto. Kein produktiver Zugang."
         }
       ]
     },

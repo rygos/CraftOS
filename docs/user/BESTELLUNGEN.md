@@ -49,3 +49,7 @@ Nach einem Verbindungsabbruch zuerst die Arbeitsliste oder die Bestellung erneut
 ## Warenkorb aus dem Shop
 
 Über [IDS-Warenkorb](IDS-CONNECT.md) können Sie mehrere Positionen desselben Lieferanten als offene Lagerbedarfe erfassen. Heben Sie zuvor eine laufende Bedarfsauswahl auf. Die Liste zeigt bei übernommenen Positionen die IDS-Positionsnummer und das Warenkorbdatum. Ein Rahmenrabatt gilt nur für die übrigen Positionen. Prüfen Sie in der Bestellakte den Gesamtbetrag, bevor Sie die Bestellung freigeben.
+
+## Preis und Verfügbarkeit vor einer Bestellung
+
+Mit genau einem markierten Bedarf öffnet **Preisabfrage** den [Vergleich für die offene Menge](PREISABFRAGE.md). Ohne Markierung können Sie einen Artikel suchen und die Menge selbst eingeben. Der Vergleich lässt Lieferant und Preis an der Bedarfsposition unverändert. Prüfen Sie vor der Freigabe die Angaben in der Bestellung.

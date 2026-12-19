@@ -103,3 +103,9 @@ Unter **Datenaustausch → Datenprofil → DATANORM 4 und 5** stehen zwei [Beisp
 Unter **Bestellungen → Offene Bedarfe → IDS-Warenkorb** öffnet ein berechtigter Testzugang den [lokalen Testshop](../user/IDS-CONNECT.md). Verwenden Sie für die beiden Beispiele einen aktiven Lieferanten mit den Lieferantenartikeln `IDS-15` und `IDS-22` und den Basiseinheiten `MTR` und `PCE` in EUR. Bei einer offenen Bedarfsauswahl zuerst die Auswahl aufheben. Das Beispiel ergibt 31,84 EUR. Entfernen Sie den zweiten Nettopreis, muss die Übernahme gesperrt bleiben.
 
 Web und API müssen über denselben Ursprung erreichbar sein. Bei einem konfigurierten Shop muss der Webserver die Rückkehrseite `/ids/rueckgabe` an die React-Anwendung und `/api/v1/ids/return/` an den Host leiten. Diese Antwortseite enthält weder Preis- noch Anmeldedaten. Die Prüfung erfolgt im ursprünglichen Einkaufsfenster.
+
+## Lieferantenabfragen
+
+Unter **Bestellungen → Preisabfrage** einen Artikel oder einen offenen Bedarf wählen. Für den [Vergleich](../user/PREISABFRAGE.md) braucht die Variante eine Preisbasis. Mehrere aktive Lieferanten können an demselben Artikel jeweils eine eigene Nummer haben. Im [lokalen Testbetrieb](LOCAL-BACKEND.md#lieferantenabfragen) zeigt die Auswahl, welche Antwort für den ersten gewählten Lieferanten simuliert wird. Die übrigen liefern ihre jeweilige Standardantwort.
+
+Für das Rechenbeispiel einen Artikel mit Basiseinheit `MTR`, Währung `EUR` und dem Gebinde `BUND` mit Faktor 5 verwenden. Hinterlegen Sie aktive Lieferanten mit den Kürzeln `KL`, `NW` und `WH` und die jeweiligen Artikelnummern `KL-CU15`, `IDS-15` und `WH-15`. Mit Menge 12 ergibt sich zunächst 39,00 EUR als günstigste vollständige Lieferung. Eine nachträgliche Änderung der Lieferantenauswahl entfernt den Vergleich. Nach dem Schließen oder Neuladen erneut **Preise abrufen** wählen.
