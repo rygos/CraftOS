@@ -143,6 +143,8 @@ Gesellschaft und Bestelldatum gelten zusammen. Die Bewertung zeigt Datum, Mittel
 
 Die Arbeitsliste zeigt offene Bedarfe und bisherige Bestellungen der gewählten Gesellschaft. Die erste Auswahl legt einen Lieferanten fest. Die Bestellakte nennt zuerst Status, Lieferant, Nettowert und nächste Aktion. Danach folgen Positionen mit Menge, Einheit, Preis, Wunschtermin und Herkunft. Der Verlauf führt Freigabe und Lieferantenantwort zur jeweiligen Fassung. Der elektronische Testversand bleibt als solcher erkennbar.
 
+Bei der [Preisabfrage](docs/user/PREISABFRAGE.md) stehen Artikel und Menge auf breiten Flächen neben den Lieferanten. Auf schmalen Flächen folgen erst die Auswahl und dann die Beträge mit eigenen Feldnamen je Lieferant. Die schmale Ansicht behält den Seitentitel mit 22 px. Die Überschriften der Preisabfrage sind 20 px, Beträge und Eingaben 17 px und ergänzende Beschriftungen 15 px groß. Zwischen den anklickbaren Lieferanten und Suchtreffern bleiben mindestens 8 px Abstand. Die Zusammenfassung nennt den günstigsten Gesamtpreis für die vollständige Menge. Text kennzeichnet Teilmengen und Fehler auch ohne Farbe. Ein erneuter Abruf hält den Platz des Vergleichs frei, während die neuen Antworten eintreffen. Bei unterbrochener Verbindung erscheint der Hinweis direkt unter der Auswahl. Die Abrufschaltfläche bleibt erreichbar.
+
 Layout: Im [IDS-Warenkorb](docs/user/IDS-CONNECT.md) stehen Lieferant, Gesellschaft und Ablaufzeit vor der Prüfung. Die beiden Positionen im lokalen Testshop stehen auf breiten Flächen nebeneinander und auf schmalen untereinander. Bei der Prüfung folgen auf die Gegenüberstellung von Shopartikel und Artikelstamm Menge, Preisbasis und Betrag. Die mobile Karte beschriftet die Werte einzeln. Der Bereich für die Übernahme erscheint erst bei geklärten Positionen. Der Hauptinhalt bleibt die Scrollfläche.
 
 | Zustand und Auslöser | Sichtbar | Nächste Aktion | Anfragen | Nie zeigen | Übergang |
@@ -150,6 +152,10 @@ Layout: Im [IDS-Warenkorb](docs/user/IDS-CONNECT.md) stehen Lieferant, Gesellsch
 | Öffnen | erlaubte Gesellschaften, Datum | Gesellschaft auswählen | Rechte, Listen | fremde Gesellschaft | Arbeitsliste |
 | Leere Liste | Hinweis zu Bedarf und Bestellung | Bedarf erfassen | Lieferant und ggf. Projekt | Musterwerte | Erfassung |
 | Bedarf erfassen | Lieferant, Artikelnummer, Preis, Termin, Lager oder Projekt, ggf. Planposition | prüfen und übernehmen | Artikel und Plan am Server prüfen | freie Menge als freigegebene Planmenge | offener Bedarf |
+| Preisabfrage | offener Bedarf oder Suche mit Vorschlägen | Artikel wählen | ab zwei Zeichen suchen, leere Suche manuell starten | fremde Gesellschaft | Lieferantenauswahl |
+| Lieferantenauswahl | Menge, Einheit, Bezugsnummern und fehlende Zugänge | bis zu acht Anbieter auswählen | Auswahl allein fragt keinen Lieferanten an | Zugangsdaten | Abruf |
+| Abruf | Fortschritt und Abbruch, Fokus bleibt am Auslöser | abbrechen oder warten | eine getrennte Anfrage je Lieferant | bisherige Angebote | Vergleich oder erneuter Abruf |
+| Vergleich | Preisbasis, Gesamtpreis, Deckung, Quelle und Datenstand | neu abrufen oder zur Arbeitsliste | kein automatischer Abruf | alte Werte nach Fehler oder Ablauf | erneuter Abruf oder Arbeitsliste |
 | IDS-Warenkorb | Lieferant, Ablaufzeit und Shop | zurückgeben oder abrufen | Sitzung starten und Rückgabe prüfen | externe Zugangsdaten | Warenkorbprüfung |
 | Warenkorbprüfung | Artikel, Einheit, Preisbasis, Zuordnung und Sperrgründe | erneut prüfen oder Ziel angeben und bestätigen | alle Positionen gemeinsam übernehmen | Bestellung ohne gesonderte Auswahl | offene Bedarfe |
 | Sitzung beenden | Warnung und farblich hervorgehobene Aktion zum Verwerfen | zurück zum Warenkorb oder verwerfen | erst nach Bestätigung verwerfen | stiller Datenverlust | bisheriger Warenkorb oder Lieferantenauswahl |

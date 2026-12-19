@@ -40,4 +40,4 @@ Tabulatoren und senkrechte Striche sind als Trenner möglich. Ein Beispiel für 
 
 **Liste prüfen** zeigt eine Vorschau. Erst **Liste übernehmen** prüft alle Artikelnummern, Varianten, Einheiten und Preise gegen den Katalog und veröffentlicht die Liste gemeinsam. Wenn eine Zeile nicht passt, wird keine Preisversion gespeichert. Prüfen Sie nach einer unterbrochenen Übertragung den Verlauf. Eine Wiederholung derselben Vorschau verwendet dieselbe Vorgangs-ID. Eine neu erzeugte Vorschau ist ein neuer Vorgang.
 
-Das Einlesen ist ein lokaler Import. Lieferantenportale und aktuelle Verfügbarkeiten werden separat angebunden.
+Das Einlesen ist ein lokaler Import. Mit der [Preisabfrage](PREISABFRAGE.md) können Sie im Einkauf den aktuellen Lieferantenpreis und den verfügbaren Bestand prüfen. Die Abfrage nutzt Basiseinheit, Gebindefaktoren und Währung der Variante. Die gespeicherten Listen bleiben unverändert.

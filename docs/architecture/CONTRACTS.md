@@ -103,3 +103,9 @@ Der [Integrationsadapter](../api/DATANORM-V1.md) liest die Dateibytes ohne Daten
 ## IDS Connect
 
 Der [Warenkorbadapter](../api/IDS-CONNECT-V1.md) liest das XML ohne Datenbank- oder Netzzugriff. Der Host verbindet den konfigurierten Shop mit einer zeitlich begrenzten Sitzung. Die öffentliche Rückgabe kann nur einen ungeprüften Warenkorb hinterlegen. Für den Artikelabgleich verwendet Purchasing über `ICartIntake` die vorhandenen Leseverträge von Catalog. Beim Bestätigen liest Purchasing die Zuordnung erneut und speichert die offenen Bedarfe zusammen in einer Transaktion. `DemandLine.ShopSource` hält die Herkunft und ursprüngliche Preisbasis. Bestellfreigabe und Versand liegen weiterhin beim [Bestellprozess](../api/BESTELLUNGEN-V1.md).
+
+## Preis und Verfügbarkeit
+
+[Purchasing](../../src/Modules/Purchasing/Contracts/PriceInquiries.cs) ermittelt den offenen Bedarf der Gesellschaft oder die freie Menge. Catalog liefert Artikel, Variante, Bezugsnummern und Preisbasis. Der Host löst das Konto je Mandant, Gesellschaft und Lieferant auf. Die [Integrationskomponente](../../src/Integrations/Tabular/WholesalePrices.cs) übersetzt zwischen den Typen des vereinbarten HTTPS-Profils und der Gegenstelle. Kontodaten bleiben außerhalb der Einkaufs-API.
+
+Die parallelen Aufrufe laufen außerhalb der Datenbanktransaktion. Vor der Antwort liest Purchasing Berechtigungen und Zuordnungen erneut. Der [Vergleich](../api/PREISABFRAGE-V1.md) verändert weder den Preisstamm noch den Bedarf, die Bestellung oder den Lagerbestand. Es gibt kein Schreibereignis.

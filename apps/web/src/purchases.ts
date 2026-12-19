@@ -7,7 +7,7 @@ import { money } from './contracts';
 export type Rights = {
   edit: boolean; plans: boolean; projects: boolean; manageLimit: boolean; approve: boolean;
   unlimited: boolean; send: boolean; testSupplier: boolean; testEnabled: boolean;
-  receipts: boolean; projectReceipts: boolean;
+  receipts: boolean; projectReceipts: boolean; inquiries: boolean;
 };
 export type PurchaseAccess = { companies: Company[]; today: string; rights: Rights };
 export type Limit = { revision: number; amount: string; reason: string; actor: string; recordedAt: string };

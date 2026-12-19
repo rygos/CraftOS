@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, Boxes, CirclePlus, ClipboardList, Landmark, RefreshCw, ShoppingBasket, ShoppingCart, Truck } from 'lucide-react';
+import { ArrowUpRight, Boxes, CirclePlus, ClipboardList, Landmark, RefreshCw, Scale, ShoppingBasket, ShoppingCart, Truck } from 'lucide-react';
 import { extended, type Page } from './catalog';
 import type { StockControls } from './stock';
 import { Deliveries, type DeliveryList } from './Deliveries';
@@ -11,6 +11,8 @@ import { date, field } from './sales';
 import { decimal } from './prices';
 import { suppliersPath, type SupplierIndex } from './suppliers';
 import { DemandEditor } from './DemandEditor';
+import { InquiryPanel } from './InquiryPanel';
+import { inquiryPath, type InquiryOptions } from './inquiries';
 import { IdsPanel } from './IdsPanel';
 import { PurchaseDetail } from './PurchaseDetail';
 import { DemandArticle, DemandOrigin, PurchaseStatusTag, StartEditor } from './PurchaseLines';
@@ -20,6 +22,7 @@ import './purchases.css';
 
 type Props = StockControls & { access: PurchaseAccess; first?: Board };
 type View = { kind: 'board' } | { kind: 'intake'; data: Intake } | { kind: 'limit' } | { kind: 'ids'; suppliers: SupplierIndex }
+  | { kind: 'inquiry'; first?: InquiryOptions }
   | { kind: 'prepare'; selected: Demand[] } | { kind: 'order'; order: Order }
   | DeliveryList | { kind: 'delivery'; file: Delivery; from: 'order' | DeliveryFilter }
   | { kind: 'saved'; orderId?: string | null };
@@ -131,6 +134,7 @@ export function PurchasesPanel({ access, first, ...controls }: Props) {
 
   const rights = board.access.rights;
   const cancel = () => local({ kind: 'board' });
+  if (view.kind === 'inquiry') return <InquiryPanel {...scoped} demands={board.open.items} first={view.first} back={cancel} />;
   if (view.kind === 'intake') return <DemandEditor {...scoped} data={view.data} board={board} cancel={cancel} receive={receive} />;
   if (view.kind === 'ids') return <IdsPanel {...scoped} first={view.suppliers} today={board.access.today}
     back={cancel} local={rights.testEnabled && rights.testSupplier} saved={() => {
@@ -145,6 +149,13 @@ export function PurchasesPanel({ access, first, ...controls }: Props) {
     cancel={cancel} open={order => { setSelected([]); setView({ kind: 'order', order }); }} />;
 
   const supplier = selected[0];
+  const inquiry = rights.inquiries && selected.length <= 1 && <ActionButton data-action="inquiry" disabled={busy} onClick={() => {
+    if (!supplier) return local({ kind: 'inquiry' });
+    void run(async () => {
+      const first = await api<InquiryOptions>(inquiryPath(office) + '/options', 'POST', { demandId: supplier.id });
+      setView({ kind: 'inquiry', first });
+    }, 'Lieferantenauswahl geladen.');
+  }}><Scale size={17} aria-hidden="true" />Preisabfrage</ActionButton>;
   const nextDemand = board.open.next;
   const nextOrder = board.orders.next;
   function toggle(row: Demand) {
@@ -168,6 +179,7 @@ export function PurchasesPanel({ access, first, ...controls }: Props) {
       <Panel titleId="purchase-demands" title="Offene Bedarfe" icon={Boxes} focusOnOpen
         caption={rights.edit && board.open.items.length ? 'Für eine Sammelbestellung mehrere Positionen eines Lieferanten auswählen.' : undefined}
         actions={rights.edit && !supplier && <>
+          {inquiry}
           <ActionButton disabled={busy} onClick={ids}><ShoppingBasket size={17} aria-hidden="true" />IDS-Warenkorb</ActionButton>
           <button className="craft-action primary" aria-disabled={busy} onClick={busy ? undefined : intake}>
             <CirclePlus aria-hidden="true" size={17} />Bedarf erfassen</button></>}>
@@ -195,6 +207,7 @@ export function PurchasesPanel({ access, first, ...controls }: Props) {
         {supplier && <div className="record-tools purchase-selection">
           <strong role="status">{selected.length} ausgewählt · {supplier.supplier}</strong>
           <div className="panel-actions">
+            {inquiry}
             <ActionButton disabled={busy} onClick={() => setSelected([])}>Auswahl aufheben</ActionButton>
             <button type="button" className="craft-action primary" aria-disabled={busy}
               onClick={busy ? undefined : () => local({ kind: 'prepare', selected })}>

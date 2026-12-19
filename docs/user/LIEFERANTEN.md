@@ -47,3 +47,5 @@ Die Lieferantenverwaltung allein löst keine Bestellung, Nachricht, Zahlung oder
 Die [DATANORM-Übernahme](DATANORM.md) verwendet die Nummer eines aktiven Lieferanten zur Zuordnung der Artikel. Prüfe deshalb zuerst die Lieferantennummer im Stamm.
 
 Für einen [IDS-Warenkorb](IDS-CONNECT.md) muss der Lieferant aktiv sein. Die Zuordnung zum Artikelstamm verwendet die Nummer des Lieferanten und dessen Artikelnummer. Bei einer Änderung am Lieferanten prüfe den aktuellen Stand und starte bei Bedarf eine neue Sitzung.
+
+Für die [Preisabfrage](PREISABFRAGE.md) braucht jeder aktive Lieferant seine eigene Artikelnummer am selben Artikel und einen Zugang für die ausgewählte Gesellschaft. Eine Änderung der Lieferantendaten während der Anfrage macht die zugehörige Antwort ungültig.

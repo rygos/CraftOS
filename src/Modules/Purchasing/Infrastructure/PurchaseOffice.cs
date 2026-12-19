@@ -24,7 +24,8 @@ public sealed partial class PurchaseOffice(PurchasingDbContext db, ITenantGate g
         var receipts = actor.Can("purchasing.receipts.read") && actor.Can("inventory.stock.read");
         return new(edit, edit && projects && actor.Can("purchasing.plans.release"), edit && projects,
             actor.Can("purchasing.limits.edit"), approve, approve && actor.Can("purchasing.orders.unlimited"),
-            actor.Can("purchasing.orders.send"), actor.Can("purchasing.orders.test"), mailbox.Enabled, receipts, receipts && projects);
+            actor.Can("purchasing.orders.send"), actor.Can("purchasing.orders.test"), mailbox.Enabled, receipts, receipts && projects,
+            edit && actor.Can("catalog.purchase.read"));
     }
 
     private bool Allowed(ModuleActor actor, Guid? company, string operation)
