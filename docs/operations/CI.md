@@ -2,6 +2,8 @@
 
 P00-10 setzt [§ 14.2 des Auftrags](../requirements/MASTER-PROMPT.md#L2358) für den vorhandenen Projektstand um. Der Workflow [`ci`](../../.github/workflows/ci.yml) startet für Pull Requests, Pushes auf `main` und `release/**` sowie manuell, sobald er auf dem Default-Branch verfügbar ist. Er deployt nichts und erstellt weder GitHub Releases noch Registry-Tags.
 
+Der [Workflow-Prüfer](../../tools/check_workflow.py) verlangt unter `jobs` die vier IDs `source`, `backend`, `web` und `flutter`. `python3 tools/check_workflow.py` nennt jede fehlende ID und beendet sich in diesem Fall mit Status 1. Zusätzliche Jobs sind erlaubt und unterliegen denselben Prüfungen. Ob die vier Pflichtjobs für den aktuellen Commit erfolgreich gelaufen sind, muss im [PR-Review](../../CONTRIBUTING.md#review-und-branchschutz) gesondert geprüft werden.
+
 | Job | Prüft und baut |
 | --- | --- |
 | `source` | Projektbaseline, Repository- und Architekturprüfungen, YAML-Prüfung auf unveränderliche Action-Referenzen und reine Leserechte ohne Job-Overrides, `actionlint`, Secret-Scan der versionierten Dateien (Marker und Trivy) |
