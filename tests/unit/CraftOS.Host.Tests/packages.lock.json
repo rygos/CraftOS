@@ -452,6 +452,14 @@
       },
       "craftos.timetracking": {
         "type": "Project"
+      },
+      "craftos.timetracking.infrastructure": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.TimeTracking": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
+        }
       }
     }
   }

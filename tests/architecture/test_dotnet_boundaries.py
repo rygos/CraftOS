@@ -58,6 +58,7 @@ INTEGRATIONS = "src/Integrations/Tabular/CraftOS.Integrations.csproj"
 AUTOMATION = "src/Modules/Automation/Domain/CraftOS.Automation.csproj"
 LICENSING = "src/Modules/Licensing/Domain/CraftOS.Licensing.csproj"
 TIME_TRACKING = "src/Modules/TimeTracking/Domain/CraftOS.TimeTracking.csproj"
+TIME_TRACKING_STORE = "src/Modules/TimeTracking/Infrastructure/CraftOS.TimeTracking.Infrastructure.csproj"
 
 
 class ProjectGraphTests(unittest.TestCase):
@@ -90,6 +91,7 @@ class ProjectGraphTests(unittest.TestCase):
                       FIELD_SERVICE: {CRM_CONTRACTS},
                       INTEGRATIONS: set(), AUTOMATION: set(), LICENSING: set(),
                       TIME_TRACKING: set(),
+                      TIME_TRACKING_STORE: {TIME_TRACKING},
                       MIGRATOR: {SCHEDULING, HUMAN_RESOURCES, INVENTORY_STORE, PURCHASING_STORE, BILLING_STORE, SALES_STORE, PERSISTENCE, TENANCY, IDENTITY, CRM, PROJECTS, COMMUNICATION, PORTAL, CATALOG, DOCUMENTS, ASSETS}, TENANCY: {CONTRACTS}, CONTRACTS: set(),
                       IDENTITY: {IDENTITY_CONTRACTS}, IDENTITY_CONTRACTS: set()}
 
@@ -249,6 +251,9 @@ class AssemblyMetadataTests(unittest.TestCase):
             INTEGRATIONS: self.report("CraftOS.Integrations"),
             AUTOMATION: self.report("CraftOS.Automation"), LICENSING: self.report("CraftOS.Licensing"),
             TIME_TRACKING: self.report("CraftOS.TimeTracking"),
+            TIME_TRACKING_STORE: self.report("CraftOS.TimeTracking.Infrastructure",
+                                             ["CraftOS.TimeTracking", "Microsoft.EntityFrameworkCore"],
+                                             ["DbContext", "Migration", "ModelSnapshot"]),
             IDENTITY: self.report("CraftOS.Identity", ["CraftOS.Identity.Contracts", "Microsoft.EntityFrameworkCore"],
                                   ["DbContext", "Migration", "ModelSnapshot"]),
             TENANCY: self.report("CraftOS.Tenancy", ["CraftOS.Tenancy.Contracts", "Microsoft.EntityFrameworkCore"],
