@@ -1,6 +1,6 @@
 # Blocker und externe Voraussetzungen
 
-Stand: 18.12.2026 · [Technische Abnahme P00](../testing/P00-18-ACCEPTANCE.md) auf `4abb335`. Für die Integration gilt weiterhin der [PR- und Reviewprozess](../../CONTRIBUTING.md). Eine technische Abnahme ist keine Produktionsfreigabe.
+Stand: 21.12.2026 · [Technische Abnahme P00](../testing/P00-18-ACCEPTANCE.md) auf `4abb335`. Für die Integration gilt weiterhin der [PR- und Reviewprozess](../../CONTRIBUTING.md). Eine technische Abnahme ist keine Produktionsfreigabe.
 
 ## BL-001 – Anforderungsreferenzen (geschlossen)
 
@@ -8,11 +8,11 @@ Der Auftraggeber hat am 16.12.2026 [Variante B verbindlich festgelegt](PROJECT-S
 
 ## BL-002 – Manueller PR-Prozess bestätigt, Branchschutz technisch offen
 
-`main` meldet `protected: false`. Die GitHub-API verweigert Branchschutz und Rulesets trotz Adminrechten mit HTTP 403 und verweist für das private persönliche Repository auf GitHub Pro. Die [vier grünen Jobs](https://github.com/rygos/CraftOS/actions/runs/49899623847) werden deshalb nicht serverseitig erzwungen.
+Am 21.12.2026 meldete GitHub für das öffentliche Repository auf `main` weiterhin `protected: false`. Die Liste der Repository-Regelsätze war leer. Gemäß [PR-Prozess](../../CONTRIBUTING.md#review-und-branchschutz) sind Zielbranch, Diff, Review und die vier erfolgreichen Jobs am exakten PR-Commit vor jedem Merge manuell zu prüfen. Direkte Pushes auf `main` oder Release-Branches bleiben ausgeschlossen.
 
-Der Auftraggeber hat am 16.12.2026 den [bisherigen PR-Prozess](../../CONTRIBUTING.md#review-und-branchschutz) ohne Tarifwechsel bestätigt. Das Repository bleibt privat. Vor jedem Merge den Zielbranch, den Diff, das Review und die vier erfolgreichen Checks am aktuellen PR-Commit prüfen. Keine direkten Pushes auf `main` oder Release-Branches.
+**Historie.** Am 16.12.2026 war das Repository privat. Die GitHub-API verwies für Branchschutz und Regelsätze damals auf den Tarif. Der Auftraggeber bestätigte den manuellen Prozess ohne Tarifwechsel. Die [vier grünen Jobs](https://github.com/rygos/CraftOS/actions/runs/49899623847) sind ein früherer Prüfnachweis. Der damalige Tarifhinweis belegt keine aktuelle Einschränkung für das öffentliche Repository.
 
-Serverseitige Durchsetzung erst bei geänderten Voraussetzungen erneut prüfen. BL-002 ist technisch erst geschlossen, wenn die wirksamen Regeln für PRs, Review, Pflichtchecks, Force-Pushes und Löschung nachgewiesen sind. Für eine verpflichtende Fremdfreigabe fehlt derzeit eine zweite Person mit Schreibrecht.
+BL-002 bleibt offen, bis die wirksamen Regeln für PRs, Review, Pflichtchecks, Force-Pushes und Löschung nachgewiesen sind.
 
 ## BL-003 – Docker optional, Geräteabnahme in P06-17
 
@@ -28,11 +28,15 @@ Die Entwicklung muss vor dem jeweiligen Rollout die Zielplattformen und freizuge
 
 ## BL-005 – GitHub Actions startet keine Jobs
 
-Am 18.12.2026 liefen die vier Prüfungen für [PR #122](https://github.com/rygos/CraftOS/pull/122) auf `97e34a4` [erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50252265473). Der Dateibaum des Merge-Commits `5198df8` ist identisch. Den [Kontrolllauf auf main](https://github.com/rygos/CraftOS/actions/runs/50255549393/job/155001065772) stoppte GitHub vor dem ersten Schritt. Als Ursache nennt die Anmerkung die Abrechnung oder das Ausgabenlimit. Es gibt für diesen Lauf keinen ausgeführten Test.
+**Geschlossen am 21.12.2026.** GitHub Actions führt die Prüfungen wieder aus. Die befristete Ausnahme für lokale Nachweise ist beendet. Der [Reviewprozess](../../CONTRIBUTING.md#review-und-branchschutz) verlangt wieder vier erfolgreiche Jobs in GitHub Actions am exakten PR-Commit.
 
-Die Kontoinhaberin oder der Kontoinhaber kann die Abrechnung prüfen. Nach Entsperrung die betroffenen Läufe erneut starten und alle vier Ergebnisse für den jeweiligen Stand kontrollieren. Der [Reviewprozess](../../CONTRIBUTING.md#review-und-branchschutz) gilt weiter. Am 18.12.2026 hat der Auftraggeber eine auf die Abrechnungssperre begrenzte Ausnahme genehmigt. Vor dem Merge müssen alle vier Bereiche am geprüften Stand lokal erfolgreich laufen und das Review dokumentiert sein. Dies gilt nur, wenn der GitHub-Lauf laut Anmerkung vor den Tests durch die Abrechnung gestoppt wurde. Fehler in Tests, Builds oder Scans werden von der Ausnahme nicht erfasst.
+Für [PR #160](https://github.com/rygos/CraftOS/pull/160) bestanden `source`, `backend`, `web` und `flutter` im [zweiten Anlauf auf `f832f15`](https://github.com/rygos/CraftOS/actions/runs/50882714114). Nach dem Merge startete der [CI-Kontrolllauf auf `main` bei `292852f`](https://github.com/rygos/CraftOS/actions/runs/50888995020). Der frühere [erfolgreiche Lauf auf `main` bei `c1b7b7c`](https://github.com/rygos/CraftOS/actions/runs/50883000014) aktualisierte nur den Abhängigkeitsgraphen für pip und zählt daher nicht als Nachweis für die vier Jobs.
 
-Bei [PR #124](https://github.com/rygos/CraftOS/pull/124) ist die lokale Prüfung von `4328140` für Quellcode, Backend, Web und Flutter dokumentiert. [PR-Lauf](https://github.com/rygos/CraftOS/actions/runs/50259102731/job/155013006709) und [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/50261915401/job/155022450482) brachen vor dem ersten Schritt ab. Der Merge `7569bf7` enthält den identischen Dateibaum. Die befristete Ausnahme endet, sobald GitHub die Prüfungen wieder ausführt.
+**Historie.** Am 18.12.2026 liefen die vier Prüfungen für [PR #122](https://github.com/rygos/CraftOS/pull/122) auf `97e34a4` [erfolgreich](https://github.com/rygos/CraftOS/actions/runs/50252265473). Der Dateibaum des Merge-Commits `5198df8` ist identisch. Den [Kontrolllauf auf main](https://github.com/rygos/CraftOS/actions/runs/50255549393/job/155001065772) stoppte GitHub vor dem ersten Schritt. Als Ursache nennt die Anmerkung die Abrechnung oder das Ausgabenlimit. Es gibt für diesen Lauf keinen ausgeführten Test.
+
+Die am 18.12.2026 genehmigte Ausnahme galt ausschließlich für Läufe, die laut GitHub-Anmerkung wegen der Abrechnung vor dem ersten Schritt stoppten. Vor dem Merge mussten alle vier Bereiche am exakten PR-Commit lokal erfolgreich geprüft und das Review dokumentiert sein. Fehler in Tests, Builds oder Scans waren von der Ausnahme ausgeschlossen.
+
+Bei [PR #124](https://github.com/rygos/CraftOS/pull/124) ist die lokale Prüfung von `4328140` für Quellcode, Backend, Web und Flutter dokumentiert. [PR-Lauf](https://github.com/rygos/CraftOS/actions/runs/50259102731/job/155013006709) und [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/50261915401/job/155022450482) brachen vor dem ersten Schritt ab. Der Merge `7569bf7` enthält den identischen Dateibaum.
 
 ## Deutsche Fachabnahme ab P01-11
 
