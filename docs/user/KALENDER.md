@@ -1,0 +1,22 @@
+# Kalender
+
+Unter **Personal & Planung → Kalender** stehen die Termine der gewählten Gesellschaft für 28 Tage. Die Uhrzeit in der Liste bezieht sich auf Berlin. Bei anderen Zeitzonen zeigt der Eintrag zusätzlich die ursprüngliche Ortszeit. **Heute** springt zurück, **Zurück** und **Weiter** wechseln den Zeitraum. Über **Ab dem** und **Zeitraum anzeigen** öffnen Sie ein bestimmtes Datum.
+
+## Anlegen und verschieben
+
+1. **Termin anlegen** öffnen, einen aussagekräftigen internen Titel eingeben und den Betrieb oder eine aktive Person auswählen. Als Einsatzort ist eine Niederlassung möglich.
+2. Datum, Beginn, Dauer zwischen 5 und 1.440 Minuten und Zeitzone festlegen. Unterstützt sind Berlin, London und UTC. Die Dauer ist die verstrichene Zeit. Im Frühjahr fehlende und im Herbst doppelte lokale Anfangszeiten sind gesperrt.
+3. Bei **Wöchentlich** die Anzahl von 2 bis 52 Terminen und den Abstand von einer bis vier Wochen bestimmen. Die Anfangszeit am Ort bleibt über die Zeitumstellung hinweg erhalten. Ist eine der Zeiten unzulässig oder für dieselbe Person bereits belegt, bleibt die ganze Serie ungespeichert.
+4. Über **Im Kalender anzeigen** zum ersten Termin springen. **Bearbeiten** oder **Absagen** betrifft nur den gewählten Termin, auch in einer Serie. Eine Absage verlangt eine Bestätigung und bleibt nachvollziehbar. Eine Verschiebung ändert die Serienposition nicht.
+
+## Persönliche Zeiten
+
+Die Rechte für Betrieb, eigenen Kalender und Disposition werden getrennt vergeben. Der persönliche Kalender setzt eine aktive Verknüpfung zwischen Personal und eigener Mitgliedschaft voraus. Nur dort lässt sich ein eigener Termin als **Privat** markieren. Die Disposition sieht dann ausschließlich die Belegung der Person. Titel, Empfänger und Bearbeitung bleiben geschützt. Eine spätere Zuordnung zu einem anderen Konto überträgt keinen privaten Titel.
+
+## Kunden informieren
+
+Wer das Versandrecht und Zugriff auf Kunden und Kontakte hat, kann beim Anlegen **Testpostfach** wählen, einen Kunden suchen und einen Kontakt auswählen. Das bestätigt noch keinen Termin. Erst mit dem Status **Bestätigt** wird eine Bestätigung erzeugt. Eine Änderung am bestätigten Termin oder seine Absage erzeugt die passende Folgemeldung.
+
+Die Nachricht nennt nur Vorgang, Datum, Uhrzeit und Zeitzone. Der Testkanal nimmt nur aktuelle Adressen unter `.test` an. Ein deaktivierter Kanal, fehlende Adresse, archivierter Kunde oder veralteter Kontaktstand erzeugt keine ausgehende Nachricht. Die Endung `@unavailable.test` simuliert einen Ausfall. Das Ergebnis steht direkt am Termin. Bei einer fehlenden Antwort zuerst den Kalender neu laden und den Stand prüfen.
+
+[Technischer Vertrag](../api/KALENDER-V1.md) · [Prüfprotokoll](../testing/P05-02-ACCEPTANCE.md)

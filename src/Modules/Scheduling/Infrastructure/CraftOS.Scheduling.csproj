@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="CraftOS.Host.Tests" />
+    <ProjectReference Include="../Contracts/CraftOS.Scheduling.Contracts.csproj" />
+    <ProjectReference Include="../../../BuildingBlocks/Contracts/CraftOS.Context.csproj" />
+    <ProjectReference Include="../../../BuildingBlocks/Persistence/CraftOS.Postgres.csproj" />
+    <ProjectReference Include="../../HumanResources/Contracts/CraftOS.HumanResources.Contracts.csproj" />
+    <ProjectReference Include="../../CRM/Contracts/CraftOS.CRM.Contracts.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+  </ItemGroup>
+</Project>

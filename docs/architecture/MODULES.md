@@ -67,7 +67,7 @@ Nur die aufgeführten synchronen Modul-zu-Modul-Reads sind für die Erstarchitek
 | `HeatPumps` | Geräteauswahl, Simulation, Herstellerdatenstand und Freigabe der Auslegung | `Heating`, `Catalog` |
 | `Heating` | Gebäude-Berechnungsstände, Heizlast, Hydraulik und fachlicher Prüfstatus | `CRM` |
 | `Host` | Bereitstellungskonfiguration, Betriebsoberfläche und mandantengebundene Prozesskomposition | – |
-| `HumanResources` | Mitarbeiter, Personalakte, Verträge, Abwesenheiten und Qualifikationen | – |
+| `HumanResources` | Mitarbeiter, Personalakte, Verträge, Abwesenheiten und Qualifikationen | `Tenancy`, `Identity` |
 | `Identity` | Benutzeridentität, Zugangsmittel, Sitzungen, Rollen und Rechtezuweisung | – |
 | `Integrations` | Externe Verbindungsdefinitionen, Adapterläufe, Zuordnung und Übertragungszustände | – |
 | `Inventory` | Lagerorte, Bestandsbewegungen, Reservierungen und Inventuren | `Catalog` |
@@ -80,7 +80,7 @@ Nur die aufgeführten synchronen Modul-zu-Modul-Reads sind für die Erstarchitek
 | `Quality` | Prüfprogramme, Abweichungen, Nachweise zur Arbeitssicherheit und Prüffreigaben | `Projects`, `Tools`, `Fleet` |
 | `Reporting` | Versionierte Kennzahlen, mandantengebundene Projektionen und Berichtssnapshots | – |
 | `Sales` | Kalkulation, Angebotsrevision und unwiderruflicher Annahmenachweis je Revision | `CRM`, `Catalog` |
-| `Scheduling` | Kalender, Ressourcenbelegung und Konfliktprüfung | `HumanResources`, `Projects`, `Maintenance`, `Fleet`, `Tools` |
+| `Scheduling` | Kalender, Ressourcenbelegung und Konfliktprüfung | `CRM`, `HumanResources`, `Projects`, `Maintenance`, `Fleet`, `Tools` |
 | `Tenancy` | Mandanten, Zugehörigkeit, Unternehmensgruppen, Gesellschaften und organisatorische Einheiten | – |
 | `TimeTracking` | Arbeitszeiten, Zuordnung, Korrekturen, Zeitfreigaben und Abrechnungssnapshots | `HumanResources`, `Projects`, `FieldService` |
 | `Tools` | Werkzeuge, Ausgabe, Rückgabe und Prüf- bzw. Kalibrierzustand | – |

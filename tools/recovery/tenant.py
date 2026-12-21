@@ -21,6 +21,7 @@ TABLES = (
     'inventory.warehouse', 'inventory.storage_location', 'inventory.storage_bin', 'inventory.warehouse_grant', 'inventory.bin_permit', 'inventory.material_safety',
     'inventory.tracking_rule', 'inventory.entry_price', 'inventory.material_order', 'inventory.material_return', 'inventory.material_hold', 'inventory.stock_count',
     'personnel.employee', 'personnel.employee_revision',
+    'scheduling.appointment', 'scheduling.test_envelope',
     'purchasing.supplier', 'purchasing.supplier_revision', 'purchasing.supplier_review', 'purchasing.supplier_contract', 'purchasing.authority_level', 'purchasing.purchase_demand', 'purchasing.purchase_order', 'purchasing.purchase_origin', 'purchasing.purchase_step', 'purchasing.purchase_envelope', 'purchasing.delivery_promise', 'purchasing.goods_receipt', 'purchasing.goods_decision', 'purchasing.supplier_claim', 'purchasing.claim_step', 'purchasing.invoice_match', 'billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'billing.payment_entry', 'billing.electronic_copy', 'billing.incoming_invoice', 'billing.purchase_handoff', 'billing.payment_activity', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'sales.gaeb_draft', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
     'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
     'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',
@@ -57,6 +58,8 @@ def validate(manifest, files, transfer):
         rows = json.loads(files[table + '.json'])
         check(isinstance(rows, list) and all(row[field(table)] == tenant for row in rows),
               'Fremder Mandant in den Fachdaten.')
+        if table == 'scheduling.appointment':
+            check(not any(row['private_member_id'] for row in rows), 'Privattermin im Mandantenexport.')
         if table == 'tenancy.tenant':
             check(len(rows) == 1, 'Mandantenstamm fehlt.')
         if table == 'tenancy.company_document':
@@ -88,6 +91,7 @@ def tenant_data(db, manifest, files, transfer):
     entries = {}
     for table in TABLES:
         released = {
+            'scheduling.appointment': " AND private_member_id IS NULL",
             'documents.file_version': " AND state='ready'",
             'documents.document_record': """ AND EXISTS (SELECT 1 FROM documents.file_version v
                 WHERE v.tenant_id=t.tenant_id AND v.document_id=t.id AND v.state='ready')""",

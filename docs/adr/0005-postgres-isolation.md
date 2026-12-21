@@ -17,6 +17,10 @@ Eine PostgreSQL-Datenbank für den regulären Einzelbetrieb. Jedes Fachmodul bes
 - Nur ORM-Filter: einfach, aber vergessene Filter, Bulk-Operationen und Worker-Abfragen hätten keinen zusätzlichen Schutz im Datenbankpfad.
 - Schema bzw. Datenbank pro Mandant: betrieblich aufwendiger bei Updates und gemeinsamen Auswertungen; dedizierte Installationen können dennoch separat betrieben werden. Kein transparenter Sharding-Mechanismus zugesagt.
 
+## Terminkalender
+
+`scheduling` speichert Termin und Kanalnachweis in einer Transaktion. Nach der Sperre für den Mandanten wird der Personalstand der Gesellschaft gegen gleichzeitige Änderungen gesichert. Neueste Fassungen sind für die Konfliktprüfung maßgeblich. Eine private Fassung bleibt an die ursprüngliche Mitgliedschaft und die aktive Personalzuordnung gebunden.
+
 ## Folgen und Nachweis
 
 Die [Referenzprobe](../../tools/probes/p00-05/README.md) übt Schema- und Rollenregeln sowie RLS an synthetischen Organisationen auf PostgreSQL aus. Die Probe belegt weder die Autorisierung des ERP noch tatsächliches Npgsql-Pooling. P00-07/P00-11 integrieren und testen diesen Pfad; P01 prüft API, Worker, Pooling, Datensatz-/Feldrechte und Mandantenwechsel mit echten Anwendungskontexten. Weitere Betriebsregeln siehe [Migrationsverfahren](../operations/DATABASE-MIGRATIONS.md).

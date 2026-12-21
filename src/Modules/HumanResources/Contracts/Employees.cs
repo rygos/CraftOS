@@ -27,3 +27,12 @@ public interface IEmployeeDirectory
     Task<EmployeeView> Register(Guid tenant, Guid company, RegisterEmployee input, CancellationToken ct);
     Task<EmployeeView> Revise(Guid tenant, Guid company, Guid id, ReviseEmployee input, CancellationToken ct);
 }
+
+public sealed record PlanningPerson(Guid Id, string Name, string Number, Guid? BranchId, Guid? TeamId,
+    bool Active, bool Self);
+public sealed record PlanningRoster(PlanningPerson[] People, StaffBranch[] Branches, StaffTeam[] Teams);
+
+public interface IPlanningRoster
+{
+    Task<PlanningRoster> Read(Guid tenant, Guid company, CancellationToken ct);
+}

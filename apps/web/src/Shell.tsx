@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ArrowLeftRight, Building2, HardHat, ChevronDown, ClipboardList, ContactRound, Files, FileText, FolderOpen,
   KeyRound, LayoutDashboard, LogOut, Menu, Network, Package, PanelLeftClose, PanelLeftOpen, Search,
-  Settings2, ShieldCheck, UserRoundCheck, X, Calculator, ReceiptText, Truck, ShoppingCart, PackageSearch, Warehouse, UsersRound, type LucideIcon } from 'lucide-react';
+  Settings2, ShieldCheck, UserRoundCheck, X, Calculator, ReceiptText, Truck, ShoppingCart, PackageSearch, Warehouse, UsersRound, CalendarDays, type LucideIcon } from 'lucide-react';
 import { AppearanceSwitch, type useAppearance } from './Appearance';
 import { Wordmark } from './Brand';
 import { choiceName, initials, titles, type Access, type Choices, type Destination, type Tenant } from './workspace';
@@ -35,6 +35,7 @@ function navigation({ access, tenant, session, platform }: Options) {
     if (purchasing.length) groups.push({ name: 'Einkauf', links: purchasing });
     const planning: Link[] = [];
     if (access?.staff) planning.push({ id: 'staff', icon: UsersRound });
+    if (access?.calendar) planning.push({ id: 'calendar', icon: CalendarDays });
     if (planning.length) groups.push({ name: 'Personal & Planung', planning: true, links: planning });
     const resources: Link[] = [];
     if (access?.projects || access?.orders) resources.push({ id: 'projects', icon: HardHat, label: 'Projekte & Aufträge' });

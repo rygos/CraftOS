@@ -1,20 +1,16 @@
 using CraftOS.CRM.Contracts.V1;
 using CraftOS.Identity.Contracts.V1;
-using CraftOS.Tenancy.Contracts.V1;
+using CraftOS.Context;
 
 namespace CraftOS.Host;
 
-internal sealed class CustomerAccess(IPersonalMembership membership, RequestActor actor, IPermissionReader permissions)
+internal sealed class CustomerAccess(ITenantGate gate)
     : ICustomerAccess
 {
     public Task<T> WithAccess<T>(Guid tenantId, Func<CustomerScope, Task<T>> action, CancellationToken ct) =>
-        membership.WithOwnMembership(tenantId, async current =>
+        gate.WithActor(tenantId, async current =>
         {
-            if (current.TenantId != tenantId || actor.UserId == Guid.Empty || current.MembershipId == Guid.Empty)
-                throw new CustomerException(CustomerError.Forbidden);
-            var grants = current.Creator ? Array.Empty<string>() :
-                await permissions.Effective(actor.UserId, tenantId, current.MembershipId, ct);
-            bool Can(string permission) => current.Creator || grants.Contains(permission);
+            bool Can(string permission) => current.Can(permission);
             if (!Can(PermissionNames.ReadCustomers)) throw new CustomerException(CustomerError.Forbidden);
             var contact = Can(PermissionNames.ReadContacts);
             var edit = Can(PermissionNames.EditCustomers);
@@ -76,7 +72,7 @@ internal sealed class CustomerAccess(IPersonalMembership membership, RequestActo
                 addresses, addresses && edit && Can(PermissionNames.EditAddresses),
                 new(properties, editProperties, relations,
                     editProperties && relations && Can(PermissionNames.EditRelations)), activity);
-            return await action(new(tenantId, actor.UserId, current.MembershipId, rights,
-                current.Grants.Select(c => new CustomerCompany(c.CompanyId, c.CompanyName)).ToArray(), current.Creator));
+            return await action(new(tenantId, current.UserId, current.MembershipId, rights,
+                current.Companies.Select(c => new CustomerCompany(c.Id, c.Name)).ToArray(), current.Owner));
         }, ct);
 }

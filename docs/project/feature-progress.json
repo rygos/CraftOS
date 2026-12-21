@@ -2282,6 +2282,53 @@
         }
       ]
     },
+    "REQ-M10-L591": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Scheduling/Infrastructure/AppointmentCalendar.cs",
+        "src/Modules/HumanResources/Infrastructure/PlanningRoster.cs",
+        "src/Api/SchedulingEndpoints.cs",
+        "apps/web/src/CalendarPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-02-ACCEPTANCE.md",
+          "result": "Betriebs- und persönlicher Kalender mit getrennter Sicht und geschützten Belegungen.",
+          "limits": "Betriebszeit Berlin, drei unterstützte Zeitzonen und begrenzte Wochenserien. Der Kundenkanal ist ein lokales Testprofil ohne externen Versand."
+        }
+      ]
+    },
+    "REQ-M10-L597": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Scheduling/Infrastructure/CalendarRules.cs",
+        "src/Modules/Scheduling/Infrastructure/AppointmentChanges.cs",
+        "apps/web/src/AppointmentEditor.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-02-ACCEPTANCE.md",
+          "result": "Wöchentliche Serie über die Sommerzeit, Änderung und Absage einer einzelnen Instanz.",
+          "limits": "Betriebszeit Berlin, drei unterstützte Zeitzonen und begrenzte Wochenserien. Der Kundenkanal ist ein lokales Testprofil ohne externen Versand."
+        }
+      ]
+    },
+    "REQ-M10-L602": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Scheduling/Infrastructure/AppointmentChanges.cs",
+        "src/Modules/Scheduling/Infrastructure/CalendarRules.cs",
+        "apps/web/src/CalendarPanel.tsx",
+        "apps/web/src/AppointmentEditor.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-02-ACCEPTANCE.md",
+          "result": "Testpostfach mit Bestätigung, Verschiebung und Absage, ohne Doppelversand oder interne Angaben.",
+          "limits": "Betriebszeit Berlin, drei unterstützte Zeitzonen und begrenzte Wochenserien. Der Kundenkanal ist ein lokales Testprofil ohne externen Versand."
+        }
+      ]
+    },
     "REQ-M18-L932": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [

@@ -21,6 +21,10 @@ Der Host stellt Tenancy zwei getrennte Adapter zur Verfügung. [Licensing](../..
 
 [HumanResources](../api/MITARBEITENDE-V1.md) führt die Personalidentität und ihre Fassungen. Der Host setzt den Leseport `IWorkplaceDirectory` mit den Verträgen von Tenancy und Identity um. Er zeigt nur passende Einheiten der angeforderten Gesellschaft und löst Kontonamen nur für die berechtigte Verknüpfung auf. Eine Personaländerung schreibt weder in Tenancy noch in Identity. Die Mitgliedschaft bleibt ein optionaler Bezug. Bei erneuter Aufnahme in den Mandanten wird der Bezug nicht automatisch auf die neue Mitgliedschaft übertragen.
 
+## Kalender und Kontakte
+
+[Scheduling](../api/KALENDER-V1.md) liest Personal und Einsatzorte über `IPlanningRoster`. Das Modul erhält den Eigenbezug, aber keine Kontenliste. Kundenkontakte stammen aus `ICustomers`. Der gemeinsame Zugang über `ITenantGate` hält die geprüfte Mandantenzugehörigkeit für den gesamten Vorgang stabil, auch beim Lesen im CRM. Der lokale Testkanal schreibt nur einen Nachweis pro Terminfassung. Er hat keinen externen Versandweg.
+
 ## Alternativen und Folgen
 
 Ein unstrukturierter Monolith würde kurzfristig direkte Joins erleichtern, aber Querveränderungen, Mandantentrennung und spätere Extraktion erschweren. Sofortige Microservices zwingten auch den Einzelbetrieb zu verteiltem Betrieb, Deployments und Fehlerbehandlung. Eine spätere Extraktion eines Moduls bleibt möglich, wenn sein Vertrags-, Daten- und Betriebsverhalten unabhängig nachgewiesen ist. P00-11 ergänzt echte Referenztests; die P00-04-Prüfungen prüfen nur die vereinbarte Architektur und referenzierte Verzeichnisse.
