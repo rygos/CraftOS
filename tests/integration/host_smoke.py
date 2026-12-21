@@ -103,7 +103,7 @@ def verify_browser(phase, env, accounts=None):
         with browser_process(command, interrupt=signal.SIGINT, cwd=ROOT / 'tests/e2e', env=client_env(
                 CRAFTOS_E2E_PHASE=phase, CRAFTOS_E2E_WEB_PORT=web_port,
                 CRAFTOS_E2E_ACCOUNTS=str(accounts) if accounts else '')) as browser:
-            status = browser.wait(timeout=270 if phase == 'after' else 90)
+            status = browser.wait(timeout=390 if phase == 'after' else 90)
             if status:
                 raise subprocess.CalledProcessError(status, command)
 

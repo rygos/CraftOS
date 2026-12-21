@@ -21,3 +21,4 @@
   gap: var(--craft-gap);
 }
 .staff-editor small { font-size: .8125rem; color: var(--craft-muted); font-weight: normal; }
+.staff-area [id^="staff-row-"]:focus { outline: 2px solid var(--craft-focus); outline-offset: 2px; }

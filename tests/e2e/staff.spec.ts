@@ -12,7 +12,13 @@ test('maintains staff separately from sign-in accounts after migration', async (
   await button('Zurücksetzen').click();
   await expect(button('Joris Brandt bearbeiten')).toBeVisible();
   await page.setViewportSize({ width: 360, height: 800 });
-  await button('Person anlegen').click();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const create = button('Person anlegen');
+  await create.hover();
+  const hovered = await create.evaluate(element => getComputedStyle(element).boxShadow);
+  await page.mouse.down();
+  await expect(create).not.toHaveCSS('box-shadow', hovered);
+  await page.mouse.up();
   await page.getByLabel('Personalnummer').fill('NH-040');
   await page.getByLabel('Vor- und Nachname').fill('Sina Vogt');
   await page.getByLabel('Tätigkeit', { exact: true }).fill('Montage');
@@ -44,7 +50,7 @@ test('maintains staff separately from sign-in accounts after migration', async (
   await button('Aktualisieren').click();
   await expect(button('Aktualisieren')).toBeEnabled();
   await expect(search).toHaveValue('Muster');
-  await button('Weitere Personen').click();
+  await button('Weitere Personen').press('Enter');
   await expect(page.getByText('41 von 41 angezeigt')).toBeAttached();
   await expect(search).toHaveValue('Muster');
   await expect(page.getByRole('combobox', { name: 'Status', exact: true })).toHaveValue('true');
