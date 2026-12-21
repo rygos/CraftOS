@@ -92,6 +92,6 @@ Stand: 2026-12-21 · P00 technisch abgenommen auf `4abb335`, integriert über `c
 2. Prüfrollen je Compliance-Bereich besetzen; fachliche Nachweise bei den Folgepaketen führen. Die [Fachprüfung der deutschen Rechenregel](../testing/P01-11-ACCEPTANCE.md) bleibt offen. Monitoring-Image-Befunde vor jeder Produktionsfreigabe abarbeiten.
 3. Podman bleibt Standard; native Docker-Kompatibilität ist optional. Android- und iOS-Geräteabnahme in [P06-17](BACKLOG.md#p06-17) durchführen (BL-003). Die betroffenen Container-Images bleiben für Produktion gesperrt (BL-004).
 
-Der [PR-Prozess](../../CONTRIBUTING.md#review-und-branchschutz) gilt ohne Tarifwechsel. Bei der nachgewiesenen [Abrechnungssperre](BLOCKERS.md#bl-005--github-actions-startet-keine-jobs) ist seit 18.12.2026 ausnahmsweise die Integration nach vollständiger lokaler Prüfung aller vier Bereiche und dokumentiertem Review erlaubt. Serverseitiger Branchschutz fehlt weiterhin (BL-002). Die manuelle Screenreader-Abnahme bleibt separat.
+Der [PR-Prozess](../../CONTRIBUTING.md#review-und-branchschutz) verlangt vor dem Merge vier erfolgreiche Jobs in GitHub Actions am exakten PR-Commit (`source`, `backend`, `web` und `flutter`). Die befristete Ausnahme für lokale Prüfungen bei der [Abrechnungssperre BL-005](BLOCKERS.md#bl-005--github-actions-startet-keine-jobs) ist beendet. Serverseitiger Branchschutz fehlt weiterhin (BL-002). Die manuelle Screenreader-Abnahme bleibt separat.
 
 Siehe [Blocker und externe Voraussetzungen](BLOCKERS.md).
