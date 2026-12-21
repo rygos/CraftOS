@@ -35,3 +35,8 @@ class Schedule(Staffing):
                              {'customer': data, 'requestId': str(uuid4())}, 201)
         return {c['name']: {'customerId': customer['customer']['id'], 'contactId': c['id'],
                             'revision': c['revision'], 'enabled': True} for c in customer['contacts']}
+
+    def move(self, row, day, at, *, account='a', expected=200, **details):
+        request = {'revision': row['revision'], 'day': str(day), 'at': at,
+                   'employeeId': row['employeeId'], 'branchId': row['plan']['branchId']} | details
+        return self.post(self.calendar + '/' + row['id'] + '/move', request, expected, account)

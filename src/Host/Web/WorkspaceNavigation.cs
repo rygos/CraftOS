@@ -23,6 +23,7 @@ internal sealed class WorkspaceNavigation(ITenantGate gate) : IWorkspaceNavigati
                 Orders: customers && actor.Can(ReadOrders),
                 Staff: actor.Can(ReadStaff),
                 Calendar: actor.Can(ReadCompanyCalendar) || actor.Can(ReadPersonalCalendar) || actor.Can(ReadDispatch),
+                Board: actor.Can(ReadDispatch),
                 Stock: actor.Can(ReadStock) && actor.Can(ReadCatalog),
                 Suppliers: actor.Can(ReadSuppliers),
                 Purchases: actor.Can(ReadPurchases) && actor.Can(ReadSuppliers) &&

@@ -9,6 +9,8 @@ Unter **Personal & Planung → Kalender** stehen die Termine der gewählten Gese
 3. Bei **Wöchentlich** die Anzahl von 2 bis 52 Terminen und den Abstand von einer bis vier Wochen bestimmen. Die Anfangszeit am Ort bleibt über die Zeitumstellung hinweg erhalten. Ist eine der Zeiten unzulässig oder für dieselbe Person bereits belegt, bleibt die ganze Serie ungespeichert.
 4. Über **Im Kalender anzeigen** zum ersten Termin springen. **Bearbeiten** oder **Absagen** betrifft nur den gewählten Termin, auch in einer Serie. Eine Absage verlangt eine Bestätigung und bleibt nachvollziehbar. Eine Verschiebung ändert die Serienposition nicht.
 
+Für zentrale und lokale Einsätze gilt die [Standortfreigabe der Plantafel](PLANTAFEL.md).
+
 ## Persönliche Zeiten
 
 Die Rechte für Betrieb, eigenen Kalender und Disposition werden getrennt vergeben. Der persönliche Kalender setzt eine aktive Verknüpfung zwischen Personal und eigener Mitgliedschaft voraus. Nur dort lässt sich ein eigener Termin als **Privat** markieren. Die Disposition sieht dann ausschließlich die Belegung der Person. Titel, Empfänger und Bearbeitung bleiben geschützt. Eine spätere Zuordnung zu einem anderen Konto überträgt keinen privaten Titel.

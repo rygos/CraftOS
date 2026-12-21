@@ -46,14 +46,21 @@ public sealed partial class AppointmentCalendar
         }, ct);
 
     public Task<CalendarEntry> Change(Guid tenant, Guid company, Guid id, EditAppointment input, CancellationToken ct) =>
+        Revise(tenant, company, id, input.Revision, _ => input.Plan, ct);
+
+    public Task<CalendarEntry> Move(Guid tenant, Guid company, Guid id, MoveAppointment input, CancellationToken ct) =>
+        Revise(tenant, company, id, input.Revision, before => CalendarRules.Move(before, input), ct);
+
+    private Task<CalendarEntry> Revise(Guid tenant, Guid company, Guid id, long revision,
+        Func<AppointmentPlan, AppointmentPlan?> update, CancellationToken ct) =>
         Scope(tenant, company, true, async scope =>
         {
             var current = await Current(scope).SingleOrDefaultAsync(r => r.Id == id, ct) ?? throw Missing();
             if (!scope.CanRead(current) || scope.Hidden(current)) throw Missing();
             var before = Plan(current);
             if (!scope.CanEdit(current.EmployeeId) || (before.Channel is not null && !scope.Access.Notify)) throw Forbidden();
-            if (current.Revision != input.Revision || current.Cancelled) throw Conflict();
-            var plan = CalendarRules.Validate(input.Plan, false);
+            if (current.Revision != revision || current.Cancelled) throw Conflict();
+            var plan = CalendarRules.Validate(update(before), false);
             Authorize(scope, plan);
             if (plan.Private != before.Private || (before.Private && plan.EmployeeId != before.EmployeeId) ||
                 plan.Channel != before.Channel || (before.Status == "confirmed" && plan.Status == "planned") ||

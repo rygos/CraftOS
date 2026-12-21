@@ -251,3 +251,9 @@ Die drei Rechte zum Lesen, Ändern und Verknüpfen getrennt zuweisen. Im Testsys
 [Kalender](../api/KALENDER-V1.md)
 
 Der Migrator führt die eigene Versionshistorie im Schema `scheduling`. Nach Änderung der Rollen und Migration muss `/health/ready` auch die Tabellen für Termine und Kanalnachweise bestätigen. Die Datenbank braucht keine Mail-Verbindung. Das lokale Postfach speichert nur den geprüften Testtext. Fehlerfälle über den Status am Termin prüfen. Keine echten Adressen für Tests hinterlegen.
+
+## P05-03
+
+[Plantafel](../api/PLANTAFEL-V1.md)
+
+Die Plantafel verwendet das Kalenderjournal ohne eigene Kopie. Nach der Aktualisierung die zentrale Berechtigung nur dem dafür zuständigen Personenkreis zuweisen. Bei fehlenden Einträgen zuerst Gesellschaft, aktive Kontoverknüpfung, Niederlassung sowie die Filter prüfen.

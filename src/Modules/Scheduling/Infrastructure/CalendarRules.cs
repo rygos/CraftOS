@@ -41,6 +41,21 @@ public static class CalendarRules
             first with { Day = first.Day.AddDays(7 * i * input.EveryWeeks) }).ToArray();
     }
 
+    public static AppointmentPlan Move(AppointmentPlan plan, MoveAppointment change)
+    {
+        var instant = Start(change.Day, change.At, "Europe/Berlin");
+        var local = TimeZoneInfo.ConvertTimeFromUtc(instant, TimeZoneInfo.FindSystemTimeZoneById(plan.Zone!));
+        var moved = plan with
+        {
+            Day = DateOnly.FromDateTime(local),
+            At = local.ToString("HH:mm", CultureInfo.InvariantCulture),
+            BranchId = change.BranchId,
+            EmployeeId = change.EmployeeId
+        };
+        if (Start(moved.Day, moved.At, moved.Zone) != instant) throw Invalid();
+        return moved;
+    }
+
     public static string? Notice(string? previous, string current) => (previous, current) switch
     {
         ("confirmed", "cancelled") => "cancellation",

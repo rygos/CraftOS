@@ -194,6 +194,23 @@ Layout: Im [IDS-Warenkorb](docs/user/IDS-CONNECT.md) stehen Lieferant, Gesellsch
 
 ### Mitarbeiterstamm
 
+Layout: Plantafel - Im Hauptbereich stehen die Ansichtswechsel und Standortfilter über dem [Tages- und Wochenraster](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Am breiten Bildschirm zeigt die Woche sieben Spalten, der Monat dieselben Wochentage in mehreren Zeilen. Auf schmalen Geräten werden die Tage untereinander gelesen. Die Tagesansicht ordnet Termine in Stundenzeilen ein. Der Hauptbereich bleibt die einzige Scrollfläche.
+
+Die Disposition findet eine Belegung über Person, Titel oder Standort und verschiebt sie nach Prüfung. Sichtbar sind Gesellschaft, Zeitraum, Ansicht, Datum, Einsatzort, Trefferanzahl, Beginn und Ende, Person, Heimatort, Ziel und Status. Das Hauptziel ist **Verschiebung speichern**. Grundlage sind `Panel`, `ActionButton`, `Tag`, `EmptyState` und die gemeinsame Rückmeldung. Beim Ziehen markiert ein Umriss das Ziel. Quelle und Raster bleiben an ihrem Platz. Erst das Ablegen öffnet die Vorschau. Ein Klick, Tippen oder die Eingabetaste führt zur gleichen Eingabe. Die Ansicht wechselt ohne Bewegung der Termine. Farbübergänge entfallen bei reduzierter Bewegung.
+
+| Zustand und Auslöser | Sichtbar | Nächste Aktion | Anfragen | Nie zeigen | Übergang |
+| --- | --- | --- | --- | --- | --- |
+| Öffnen | Gesellschaftswahl oder Fortschritt | Gesellschaft wählen | Kalenderrechte und Zeitraum | fremde Standorte | verfügbare Tage oder Hinweis |
+| Keine Gesellschaft oder keine Rechte | verfügbare Navigation | Kontext ändern | Zugriffsprüfung | Termine des letzten Kontexts | Auswahl |
+| Geladen | Tag, Woche oder Monat mit Zeiten und Orten | suchen, filtern oder Termin wählen | Zeitraum bei Wechsel | private Details Dritter | Treffer oder leere Ansicht |
+| Keine Treffer | Zeitraum mit Hinweis | Auswahl löschen oder Tag wechseln | nur bei Zeitwechsel | falsche Belegung | aktuelle Auswahl |
+| Ziehen | Quelle und Zielmarkierung | ablegen oder abbrechen | keine | vorgetäuschte Buchung | Vorschau oder Tafel |
+| Verschiebung | bisherige Zeit und Ziel, neue Zeit und Ziel | prüfen und bestätigen oder abbrechen | keine | Freigabe privater oder gesperrter Termine | Tafel oder Prüfung |
+| Bestätigen | Fortschritt und gewählte Eingabe | warten | eine versionierte Änderung | doppelte Buchung | Erfolg oder Konflikt |
+| Gespeichert | neuer Termin und Ort | zur Plantafel | neuer Zeitraum | veraltete Vorschau | aktuelle Belegung |
+| Konflikt | Hinweis und neu geladene Belegung | erneut prüfen | betroffener Zeitraum | überschriebenes Update | Tafel |
+| Antwort fehlt | Warnung und erhaltene Eingabe | neu laden | erneuter Abruf auf Wunsch | unbestätigter Erfolg | geprüfter Stand |
+
 Layout: Kalender - Zeitraum, Kalender und neue Termine vor den nach Tagen gruppierten Einträgen. Zeit, Anlass und Aktionen stehen in drei Spalten des [RAM-Rasters](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Mobil stehen sie in Lesereihenfolge untereinander. Private Zeiten anderer bleiben namenlos als „Belegt“ erkennbar. Eine Absage verlangt eine zweite Entscheidung. Nach dem Speichern zeigt der Kalender das betroffene Datum, die lokale Uhrzeit und gegebenenfalls das Ergebnis im Testpostfach.
 
 Die Einsatzleitung prüft Zeit und Belegung, bevor sie einen [Termin](docs/user/KALENDER.md) zusagt. Im eigenen Kalender lässt sich Zeit privat sperren. `Panel`, `ActionButton`, `Tag`, `EmptyState` und die Rückmeldung der Anwendung bilden die Ansicht. Zum Termin gehören Titel, Kalender, Einsatzort, Status, Datum, Beginn, Dauer, Zeitzone, Wiederholung und gegebenenfalls Sichtbarkeit, Kunde, Kontakt und Versand.

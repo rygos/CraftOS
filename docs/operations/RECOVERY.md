@@ -185,3 +185,9 @@ Zuerst Tenant, Gesellschaft, Niederlassungen, Teams und Mitgliedschaften desselb
 [Kalender](../api/KALENDER-V1.md)
 
 Im Gesamtsatz sind sämtliche Terminfassungen, persönliche Belegungen und lokale Testnachweise enthalten. Die verschlüsselte Mandantenübergabe schließt private Einträge aus. Beim Wiederanlauf keine Zustellnachweise erneut ausführen. Für die Funktionsprüfung Kalender einer Gesellschaft öffnen und Einzeltermin, Serie, Ausnahme und Kanalstatus vergleichen.
+
+## P05-03
+
+[Plantafel](../api/PLANTAFEL-V1.md)
+
+Nach Wiederanlauf einen verschobenen Termin über die aktuelle Fassung nachschlagen. Tages-, Wochen- und Monatsansicht müssen Beginn, Heimatort und Einsatzort aus derselben belegten Fassung anzeigen. Die privaten Sichtregeln des Kalenders bleiben wirksam.

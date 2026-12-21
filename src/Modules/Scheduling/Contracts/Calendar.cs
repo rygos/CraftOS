@@ -17,6 +17,9 @@ public sealed record NewAppointments(Guid RequestId, AppointmentPlan? Plan, int 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record EditAppointment(long Revision, AppointmentPlan? Plan);
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record MoveAppointment(long Revision, DateOnly Day, string? At, Guid? BranchId, Guid? EmployeeId);
+
 public sealed record CalendarReceipt(string Kind, string Status, string? Destination, string? Message);
 public sealed record CalendarEntry(Guid? Id, long? Revision, DateTime StartUtc, DateTime EndUtc, Guid? EmployeeId,
     AppointmentPlan? Plan, Guid? SeriesId, int? Position, int? Count, int? EveryWeeks, DateOnly? OriginalDay,
@@ -29,5 +32,7 @@ public interface IAppointmentCalendar
     Task<CalendarAccess> Access(Guid tenant, CancellationToken ct);
     Task<CalendarPage> List(Guid tenant, Guid company, DateOnly? from, int? days, CancellationToken ct);
     Task<CalendarEntry[]> Create(Guid tenant, Guid company, NewAppointments input, CancellationToken ct);
+    Task<CalendarEntry> Read(Guid tenant, Guid company, Guid id, CancellationToken ct);
+    Task<CalendarEntry> Move(Guid tenant, Guid company, Guid id, MoveAppointment input, CancellationToken ct);
     Task<CalendarEntry> Change(Guid tenant, Guid company, Guid id, EditAppointment input, CancellationToken ct);
 }

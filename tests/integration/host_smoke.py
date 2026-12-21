@@ -226,7 +226,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                     'contacts/{id}')), 'OpenAPI includes customer and shared contact operations')
                 scheduling = '/api/v1/tenants/{tenantId}/scheduling'
                 require(all(scheduling + path in spec['paths'] for path in (
-                    '/access', '/companies/{companyId}/appointments', '/companies/{companyId}/appointments/{id}')),
+                    '/access', '/companies/{companyId}/appointments', '/companies/{companyId}/appointments/{id}',
+                    '/companies/{companyId}/appointments/{id}/move')),
                     'OpenAPI includes recurring appointments and individual exceptions')
                 personnel = '/api/v1/tenants/{tenantId}/personnel'
                 require(all(personnel + path in spec['paths'] for path in (
@@ -624,6 +625,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_employees(base, accounts, sql, require)
                 from calendar_smoke import verify_calendar
                 verify_calendar(base, accounts, sql, require)
+                from board_smoke import verify_board
+                verify_board(base, accounts, sql, require)
                 from matching_smoke import verify_matching
                 verify_matching(base, accounts, sql, require, template)
                 from refill_smoke import verify_refills
