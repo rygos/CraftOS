@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+# Isolated local demo from this checkout. All application tools run in containers.
+set -euo pipefail
+umask 077
+cd -- "$(dirname -- "$0")"
+
+fail() { printf 'CraftOS: %s\n' "$*" >&2; exit 1; }
+usage() { echo 'Aufruf: ./test.sh [--engine podman|docker]'; }
+choice=auto
+if [[ $# == 1 && ( $1 == -h || $1 == --help ) ]]; then
+    usage
+    exit 0
+elif [[ $# == 2 && $1 == --engine && ( $2 == podman || $2 == docker ) ]]; then
+    choice=$2
+elif (( $# )); then
+    usage >&2
+    exit 2
+fi
+[[ $OSTYPE == linux* && $EUID != 0 ]] || fail 'Bitte als normaler Linux-Benutzer starten.'
+for tool in find tar mktemp awk; do command -v "$tool" >/dev/null || fail "$tool fehlt."; done
+
+scratch=$(mktemp -d /tmp/craftos-lab.XXXXXXXXXX)
+run="craftos-lab-${scratch##*.}"
+run=${run,,}
+pg="$run-pg"
+app="$run-app"
+label="org.craftos.lab=$run"
+engine=()
+cli() { "${engine[@]}" "$@"; }
+
+cleanup() {
+    local status=$? container owner
+    trap - EXIT
+    trap '' INT TERM HUP
+    set +e
+    if [[ -n ${started:-} ]]; then
+        echo 'Testlabor aufräumen …'
+        for container in "$app" "$pg"; do
+            owner=$(cli inspect --format '{{index .Config.Labels "org.craftos.lab"}}' "$container" 2>/dev/null)
+            if [[ $owner == "$run" ]]; then
+                cli rm -fv "$container" >/dev/null || status=1
+            fi
+        done
+        owner=$(cli network inspect --format '{{index .Labels "org.craftos.lab"}}' "$run" 2>/dev/null)
+        if [[ $owner == "$run" ]]; then cli network rm "$run" >/dev/null || status=1; fi
+    fi
+    # mktemp created this private CLI profile for this invocation alone.
+    rm -rf -- "${scratch:?}"
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 0' INT
+trap 'exit 143' TERM HUP
+
+# No remote engine, inherited registry credentials or Compose project.
+profile=(env -i "PATH=$PATH" "HOME=$HOME" "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$EUID}"
+         "DOCKER_CONFIG=$scratch/docker" "REGISTRY_AUTH_FILE=$scratch/auth.json")
+mkdir "$scratch/docker"
+printf '{}\n' > "$scratch/auth.json"
+if [[ $choice != docker ]] && command -v podman >/dev/null; then
+    engine=("${profile[@]}" podman --remote=false)
+    if [[ $(cli info --format '{{.Host.Security.Rootless}}' 2>/dev/null) != true ]]; then engine=(); fi
+fi
+if (( ! ${#engine[@]} )) && [[ $choice != podman ]] && command -v docker >/dev/null; then
+    for socket in "/run/user/$EUID/docker.sock" /var/run/docker.sock; do
+        [[ -S $socket ]] || continue
+        engine=("${profile[@]}" docker --host "unix://$socket")
+        if [[ $(cli --version) == 'Docker version '* &&
+              $(cli version --format '{{.Server.Version}}' 2>/dev/null) =~ ^([0-9]+)\.[0-9]+\.[0-9]+(\+.*)?$ &&
+              ${BASH_REMATCH[1]} -ge 28 ]]; then break; fi
+        engine=()
+    done
+fi
+(( ${#engine[@]} )) || fail 'Rootless Podman oder lokales Docker ab Version 28 mit BuildKit erforderlich.'
+
+# Only build inputs, never .env, normal dev state, caches or credentials.
+sources() {
+    printf '%s\0' global.json Directory.Build.props infrastructure/docker/{Lab.Containerfile,host-roles.sql} \
+        tools/{test_lab,bootstrap_host_db,dev,dev_accounts}.py \
+        tests/integration/{tenancy_smoke,goods_fixture,movement_fixture,staffing_fixture,schedule_fixture,resource_fixture}.py
+    find src apps/web \( -name bin -o -name obj -o -name node_modules -o -name dist -o -name '.*' \) -prune -o \
+        -type f \( -name '*.cs' -o -name '*.csproj' -o -name packages.lock.json -o -name appsettings.json \
+        -o -name '*.ts' -o -name '*.tsx' -o -name '*.css' -o -name '*.html' -o -name '*.svg' -o -name '*.txt' \
+        -o -name '*.001' -o -name '*.xml' -o -name 'package*.json' -o -name tsconfig.json \) -print0
+}
+build=(build --iidfile "$scratch/image" -f infrastructure/docker/Lab.Containerfile)
+# Optional public trust chain for package downloads behind an HTTPS proxy.
+if [[ -n ${CRAFTOS_LAB_CA:-} ]]; then
+    [[ -f $CRAFTOS_LAB_CA ]] && ! grep -q 'PRIVATE KEY' "$CRAFTOS_LAB_CA" || fail 'Öffentliche CA-Datei prüfen.'
+    build+=(--secret "id=lab_ca,src=$CRAFTOS_LAB_CA")
+fi
+for key in http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; do
+    if [[ ${!key:-} =~ ^https?://[a-zA-Z0-9.-]+(:[0-9]+)?/?$ ]]; then build+=(--build-arg "$key=${!key}"); fi
+done
+
+echo 'Web und Backend im Container bauen. Der erste Start kann mehrere Minuten dauern.'
+echo "Build-Fortschritt in einem zweiten Terminal: tail -f $scratch/build.log"
+sources | tar -cf - --null -T - | cli "${build[@]}" - > "$scratch/build.log" 2>&1 ||
+    { tail -15 "$scratch/build.log" >&2; fail 'Container-Build fehlgeschlagen. Paketquellen und Speicherplatz prüfen.'; }
+image=$(<"$scratch/image")
+postgres=$(awk '/^  postgres:$/ {getline; print $2}' infrastructure/docker/compose.dev.yaml)
+[[ $postgres =~ ^docker.io/library/postgres@sha256:[0-9a-f]{64}$ ]] || fail 'PostgreSQL-Image prüfen.'
+cli image inspect "$postgres" >/dev/null 2>&1 || cli pull "$postgres" >/dev/null
+echo 'Frische Testdatenbank starten …'
+started=1
+cli network create --label "$label" "$run" >/dev/null
+options=(-d --label "$label" --cap-drop=ALL --security-opt=no-new-privileges)
+# PostgreSQL and Kestrel listen only inside this run's shared network namespace.
+cli run "${options[@]}" --name "$pg" --network "$run" -p 127.0.0.1::4173 --user postgres \
+    --tmpfs /var/lib/postgresql:rw,noexec,nosuid,nodev,size=512m,mode=1777 \
+    -e PGDATA=/var/lib/postgresql/lab -e POSTGRES_DB=craftos \
+    -e 'POSTGRES_INITDB_ARGS=--locale=C --encoding=UTF8 --auth-local=peer --auth-host=scram-sha-256' \
+    --entrypoint sh "$postgres" -ec 'POSTGRES_PASSWORD=$(openssl rand -hex 32); export POSTGRES_PASSWORD
+        exec docker-entrypoint.sh postgres -c listen_addresses=127.0.0.1' >/dev/null
+address=$(cli port "$pg" 4173/tcp)
+[[ $address =~ ^127\.0\.0\.1:[0-9]+$ ]] || fail 'Kein eindeutiger lokaler Web-Port.'
+wait_for() {
+    local container=$1 timeout=$2
+    shift 2
+    local until_time=$((SECONDS + timeout))
+    until cli exec "$container" "$@" >/dev/null 2>&1; do
+        if [[ $(cli inspect --format '{{.State.Running}}' "$container") != true || $SECONDS -gt $until_time ]]; then
+            [[ $container != "$app" ]] || cli logs "$app" >&2
+            fail "Start von $container fehlgeschlagen."
+        fi
+        sleep 1
+    done
+}
+wait_for "$pg" 90 pg_isready -q -h 127.0.0.1 -U postgres -d craftos
+cli run "${options[@]}" --name "$app" --network "container:$pg" --read-only \
+    --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 "$image" >/dev/null
+wait_for "$app" 60 test -f /tmp/lab/prepared
+cli exec "$app" cat /tmp/lab/roles.sql | cli exec -i --user postgres "$pg" psql -X -q -w \
+    --single-transaction -v ON_ERROR_STOP=1 -U postgres -d craftos -f - >/dev/null 2>&1 ||
+    fail 'Datenbankeinrichtung fehlgeschlagen.'
+echo 'Migrationen und Beispieldaten einspielen …'
+cli exec "$app" touch /tmp/lab/start
+wait_for "$app" 360 test -f /tmp/lab/ready
+cat <<INFO
+
+CraftOS-Testlabor bereit    http://$address/mandanten
+
+1. In einem zweiten Terminal den Zugang für eine Stunde lokal anzeigen:
+   ${engine[*]:${#profile[@]}} exec $app cat /tmp/lab/accounts/a
+2. Bei „Testkonto verbinden“ in „Lokaler Zugang“ einfügen und „Verbinden“ wählen.
+3. Betrieb wählen:
+   Elbwerk · Einkauf und Lager   – Hafenkontor, AU-207, 25 m Mantelleitung, offene Lieferungen
+   Nordhafen · Einsatzplanung    – Team, Plantafel und Ressourcen für heute
+
+Zugang privat halten. Strg+C beendet das Labor und verwirft alle Testdaten.
+INFO
+while [[ $(cli inspect --format '{{.State.Running}}' "$app" "$pg") == $'true\ntrue' ]]; do sleep 2; done
+fail 'Ein Testdienst wurde unerwartet beendet.'

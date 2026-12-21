@@ -1,0 +1,89 @@
+"""Start the actual interactive lab twice and verify the published web origin."""
+
+import argparse
+import os
+import re
+import signal
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from urllib.request import ProxyHandler, build_opener
+from uuid import uuid4
+
+from tenancy_smoke import client
+
+ROOT = Path(__file__).resolve().parents[2]
+CUSTOMERS = {'Elbwerk · Einkauf und Lager': 'Hafenkontor', 'Nordhafen · Einsatzplanung': 'Elbbogen Wohnen'}
+
+
+def inspect_lab(output, engine, first):
+    address = re.search(r'http://127\.0\.0\.1:([0-9]+)/mandanten', output)
+    account = re.search(r' exec (craftos-lab-[a-z0-9]+-app) cat /tmp/lab/accounts/a$', output, re.MULTILINE)
+    if not address or not account or not 1024 <= int(address[1]) <= 65535:
+        raise RuntimeError('Missing loopback URL or local test account')
+    app = account[1]
+    with build_opener(ProxyHandler({})).open(address[0], timeout=10) as response:
+        if response.status != 200 or b'CraftOS' not in response.read():
+            raise RuntimeError('No CraftOS web client')
+    access = subprocess.check_output([*engine, 'exec', app, 'cat', '/tmp/lab/accounts/a'],
+                                     text=True, timeout=15).strip()
+    if not re.fullmatch('[a-f0-9]{64}', access) or access in output:
+        raise RuntimeError('Expected a private development account')
+    call = client(address[0].removesuffix('/mandanten'), None)
+    rows = call(None, '/choices', access=access)['items']
+    if len(rows) != 2 or {row['name'] for row in rows} != CUSTOMERS.keys():
+        raise RuntimeError('Expected exactly the two fresh demo tenants')
+    for row in rows:
+        result = call(None, '/' + row['id'] + '/search', access=access, method='POST',
+                      body={'query': CUSTOMERS[row['name']]})
+        if result['customers'] != 1:
+            raise RuntimeError('Missing sample customer')
+    if first:
+        call(None, access=access, method='POST', expected=201,
+             body={'name': 'Nur im ersten Lauf', 'requestId': str(uuid4())})
+        if len(call(None, '/choices', access=access)['items']) != 3:
+            raise RuntimeError('Test change did not persist during the first session')
+    return app.removesuffix('-app')
+
+
+def verify_lab(engine_name='podman'):
+    engine = ['podman', '--remote=false'] if engine_name == 'podman' else ['docker']
+    subprocess.run([*engine, '--version'], check=True)
+    for first in (True, False):
+        with tempfile.TemporaryFile() as log, subprocess.Popen(
+                ['./test.sh', '--engine', engine_name], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
+                start_new_session=True) as process:
+            try:
+                deadline = time.monotonic() + 1200
+                while time.monotonic() < deadline:
+                    output = os.pread(log.fileno(), 65536, 0).decode(errors='replace')
+                    if process.poll() is not None:
+                        print(output, flush=True)
+                        raise RuntimeError('Lab stopped before readiness')
+                    if 'Zugang privat halten' in output:
+                        break
+                    time.sleep(1)
+                else:
+                    raise RuntimeError('Lab startup timed out')
+                name = inspect_lab(output, engine, first)
+            finally:
+                process.send_signal(signal.SIGINT)
+                process.wait(timeout=60)
+        if process.returncode:
+            raise RuntimeError('Unexpected lab exit')
+        for command, field, names in [
+                (['ps', '-a'], 'Names', {name + '-pg', name + '-app'}),
+                (['network', 'ls'], 'Name', {name})]:
+            remaining = subprocess.check_output([*engine, *command, '--format', '{{.' + field + '}}'],
+                                                text=True, timeout=30)
+            if names.intersection(remaining.splitlines()):
+                raise RuntimeError('Lab resources remained after SIGINT')
+        print(f'ok - {engine_name} lab, localhost UI, test account, two customers, '
+              f'{"temporary third tenant" if first else "clean restart"}, cleanup', flush=True)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--engine', choices=('podman', 'docker'), default='podman')
+    verify_lab(parser.parse_args().engine)

@@ -2,6 +2,10 @@
 
 CraftOS ist ein modulares ERP-System für Handwerksbetriebe.
 
+## Lokales Testlabor
+
+Im Projektverzeichnis `./test.sh` starten. Das Skript baut den aktuellen Stand, richtet eine frische Testdatenbank ein und zeigt die lokale Webadresse sowie den Befehl für den einstündigen Testzugang. Unter Linux genügt rootless Podman oder Docker ab 28 mit BuildKit. **Strg+C verwirft alle Labordaten.** [Beispielbetriebe und Hinweise](docs/operations/TESTLABOR.md)
+
 ## Projektstart
 
 - [Dashboard und Dark Mode ausprobieren](docs/user/DASHBOARD.md) · [Web-App starten](docs/operations/LOCAL-WEB.md) · [API für Navigation und Übersicht](docs/api/DASHBOARD-V1.md) · [Gestaltungsregeln für neue Bereiche](DESIGN.md)
