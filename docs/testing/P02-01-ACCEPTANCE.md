@@ -24,3 +24,9 @@
 49 .NET-Tests, 77 Projekttests, 33 Architekturtests und vier Tests der kompilierten Modulgrenzen bestanden. Acht Vitest-Fälle, beide Typprüfungen, Release-Build und sechs Designprüfungen waren erfolgreich. Chromium speicherte zwei Kontakte, öffnete das Profil erneut, korrigierte einen Kontakt, verknüpfte einen bestehenden Kontakt und erhielt den Entwurf nach einer doppelten Nummer. Archiv und Reaktivierung sowie die automatisierte Prüfung der Barrierefreiheit im Profil bestanden. Beim manuellen Durchgang mit einem Geschäftskunden und einem Kontakt gab es bei 320, 390, 1440 und 1920 CSS-Pixeln in heller und dunkler Darstellung keine horizontalen Überläufe oder Konsolenfehler. Die Wiederherstellung verglich 42 Tabellen, 25 Mandanten und drei Objekte. Auch der zeitpunktbezogene Wiederanlauf bestand.
 
 Der Kundenstamm gilt mandantenweit. Die zugehörigen Kontaktdaten sind getrennt freizugeben. Adressen und Geschäftsrollen folgen in P02-02. Archivieren erhält die Daten. Eine produktive Datenschutz- oder Löschfreigabe wird aus diesem technischen Nachweis nicht abgeleitet.
+
+## Ergänzung zur Kundensuche am 21.12.2026
+
+Für [#165](https://github.com/rygos/CraftOS/issues/165) bestanden beide [Browserfälle](../../tests/e2e/customers.spec.ts) zweimal mit jeweils frischer Datenbank. Der neue Fall prüft 27 aktive Geschäftskunden und fünf Kontrollfälle in einem eigenen Testmandanten. Nach den ersten 25 Treffern ergänzt „Weitere Kunden laden“ genau zwei weitere in der Reihenfolge der Kunden-IDs. Die Nummernsuche ersetzt die Liste durch einen Treffer. Im Archiv bleibt bei kombinierter Suche nach Nummer und Kundenart nur der passende Geschäftskunde sichtbar.
+
+Die gezielte Prüfung lief mit dem gebauten Webclient, dem ASP.NET-Core-Host, dem Migrator, lokalem PostgreSQL 18.7 und Playwright mit Debian Chromium 156. Der vollständige Compose-Lauf stand lokal mangels Podman aus.
