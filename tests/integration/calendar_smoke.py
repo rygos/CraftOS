@@ -1,5 +1,4 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
 from json import dumps
 from uuid import uuid4
 
@@ -95,5 +94,6 @@ def verify_calendar(base, accounts, sql, require):
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda hour: make(clash | {'at': hour}, expected=None), ['09:00', '09:30']))
     require(sorted(results) == [200, 409], 'Concurrent overlapping employee bookings reserve only one interval')
-    make(shop.plan('Morgenrunde', shop.today, '07:30', status='confirmed'))
-    make(shop.plan('Heizkreis prüfen', shop.today + timedelta(days=1), '10:00', employeeId=shop.second['id']))
+    # calendar.spec.ts selects this fixed window even if Berlin midnight passes after seeding.
+    make(shop.plan('Morgenrunde', '2031-05-05', '07:30', status='confirmed'))
+    make(shop.plan('Heizkreis prüfen', '2031-05-06', '10:00', employeeId=shop.second['id']))

@@ -5,6 +5,8 @@ test('changes one recurring customer slot and confirms its local message after m
   const button = await openPlanning(page, 'Kalender · Elbbogen', 'Kalender');
   const field = (name: string) => page.getByLabel(name, { exact: true });
   const select = (name: string) => page.getByRole('combobox', { name, exact: true });
+  await field('Ab dem').fill('2031-05-05');
+  await button('Zeitraum anzeigen').click();
   await expect(page.getByText('Morgenrunde', { exact: true })).toBeVisible();
   await select('Kalenderauswahl').selectOption({ label: 'Joris Brandt · NH-024' });
   await expect(page.getByText('Morgenrunde', { exact: true })).toHaveCount(0);
