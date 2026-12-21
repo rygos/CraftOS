@@ -2,6 +2,14 @@
 
 [Issue #152](https://github.com/rygos/CraftOS/issues/152) · [Backlog](../project/BACKLOG.md#p05-02) · [Anleitung](../user/KALENDER.md) · [HTTP-Vertrag](../api/KALENDER-V1.md) · [Betrieb](../operations/LOCAL-BACKEND.md#p05-02)
 
+## Prüfergebnisse
+
+| Prüfung | Beobachtung |
+| --- | --- |
+| Betriebs- und persönlicher Kalender mit getrennter Sicht und geschützten Belegungen. | REQ-M10-L591. Das Mitarbeiterkonto sah nur seinen eigenen Kalender, Disponenten beim privaten Eintrag nur die Belegung. Ein Konto ohne Berechtigung erhielt 403. |
+| Wöchentliche Serie über die Sommerzeit, Änderung und Absage einer einzelnen Instanz. | REQ-M10-L597. Die Ortszeit blieb bei 09:00 Uhr. Im Browser war nach dem Absagen der verschobenen ersten Instanz die zweite weiterhin um 16:00 Uhr bearbeitbar. |
+| Testpostfach mit Bestätigung, Verschiebung und Absage, ohne Doppelversand oder interne Angaben. | REQ-M10-L602. Bestätigung, Änderung und Absage erzeugten zusammen drei lokale Nachrichten. Für deaktivierte, blockierte und ausgefallene Zustellung blieb das Nachrichtenfeld leer. |
+
 ## Lokale Prüfung
 
 | Nachweis | Geprüftes Verhalten |
