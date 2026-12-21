@@ -40,7 +40,9 @@ public sealed partial class AppointmentCalendar(SchedulingDbContext db, ITenantG
             ? People.TryGetValue(id, out var person) && (Access.EditDispatch || (person.Self && Access.EditPersonal))
             : Access.EditCompany;
 
-        public bool CanRead(Appointment row) => row.EmployeeId is Guid id ? People.ContainsKey(id) : Access.Company;
+        public bool CanRead(Appointment row) =>
+            (row.EmployeeId is Guid id ? People.ContainsKey(id) : Access.Company) &&
+            (Plan(row).BranchId is not Guid branch || Roster.Branches.Any(b => b.Id == branch));
 
         public bool Hidden(Appointment row) => row.PrivateMemberId is Guid owner &&
             (Member != owner || !People.TryGetValue(row.EmployeeId!.Value, out var person) || !person.Self);
@@ -99,9 +101,17 @@ public sealed partial class AppointmentCalendar(SchedulingDbContext db, ITenantG
         var sent = await db.Set<TestEnvelope>().AsNoTracking()
             .Where(s => s.TenantId == scope.Tenant && s.CompanyId == scope.Company && ids.Contains(s.AppointmentId))
             .ToDictionaryAsync(s => (s.AppointmentId, s.Revision), ct);
-        return rows.Where(r => !(r.Cancelled && scope.Hidden(r)))
+        return rows.Where(r => scope.CanRead(r) && !(r.Cancelled && scope.Hidden(r)))
             .Select(r => scope.View(r, sent.GetValueOrDefault((r.Id, r.Revision)))).ToArray();
     }
+
+    public Task<CalendarEntry> Read(Guid tenant, Guid company, Guid id, CancellationToken ct) =>
+        Scope(tenant, company, false, async scope =>
+        {
+            var current = await Current(scope).SingleOrDefaultAsync(r => r.Id == id, ct) ?? throw Missing();
+            if (!scope.CanRead(current) || scope.Hidden(current)) throw Missing();
+            return (await Entries(scope, [current], ct)).Single();
+        }, ct);
 
     public Task<CalendarPage> List(Guid tenant, Guid company, DateOnly? from, int? days, CancellationToken ct) =>
         Scope(tenant, company, false, async scope =>

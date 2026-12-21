@@ -12,6 +12,7 @@ public static class PermissionNames
     public const string ReadDispatch = "scheduling.dispatch.read";
     public const string EditDispatch = "scheduling.dispatch.edit";
     public const string NotifyAppointments = "scheduling.notify";
+    public const string DispatchAllBranches = "scheduling.dispatch.central";
     public const string RenameTenant = "tenant.rename";
     public const string EditGroups = "groups.edit";
     public const string ReadCustomers = "crm.customers.read";
@@ -169,6 +170,7 @@ public static class PermissionNames
     public static bool Known(string? value) => value is RenameTenant or EditGroups
         or ReadStaff or EditStaff or LinkStaffAccounts
         or ReadCompanyCalendar or EditCompanyCalendar or ReadPersonalCalendar or EditPersonalCalendar or ReadDispatch or EditDispatch or NotifyAppointments
+        or DispatchAllBranches
         or ReadCustomers or EditCustomers or ReadContacts or EditContacts or ReadAddresses or EditAddresses
         or ReadProperties or EditProperties or ReadRelations or EditRelations
         or ReadHistory or ReadOrders or EditOrders or ReadMessages or EditMessages

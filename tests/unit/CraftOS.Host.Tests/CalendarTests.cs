@@ -59,4 +59,28 @@ public class CalendarTests
         Assert.Equal("cancellation", CalendarRules.Notice("confirmed", "cancelled"));
         Assert.Equal("Termin geändert am 21.03.2027 um 09:00 Uhr (Europe/Berlin).", CalendarRules.Message("change", First));
     }
+
+    [Fact]
+    public void BoardUsesBerlinTimeWithoutLosingTheOriginalTimeZone()
+    {
+        var source = First with { Zone = "Europe/London" };
+        var site = Guid.NewGuid();
+        var input = new MoveAppointment(1, new(2031, 2, 1), "00:20", site, source.EmployeeId);
+        var moved = CalendarRules.Move(source, input);
+        Assert.Equal("Europe/London", moved.Zone);
+        Assert.Equal(new DateOnly(2031, 1, 31), moved.Day);
+        Assert.Equal("23:20", moved.At);
+        Assert.Equal(site, moved.BranchId);
+        Assert.Equal(source.EmployeeId, moved.EmployeeId);
+        Assert.Equal(source.Minutes, moved.Minutes);
+    }
+
+    [Theory]
+    [InlineData(3, 28)]
+    [InlineData(10, 31)]
+    public void MovingToASkippedOrRepeatedClockTimeIsRejected(int month, int day)
+    {
+        var input = new MoveAppointment(1, new(2027, month, day), "02:30", null, First.EmployeeId);
+        Assert.Throws<ModuleException>(() => CalendarRules.Move(First, input));
+    }
 }

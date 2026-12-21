@@ -2298,6 +2298,36 @@
         }
       ]
     },
+    "REQ-M10-L592": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "apps/web/src/BoardGrid.tsx",
+        "apps/web/src/board.ts",
+        "apps/web/src/BoardPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-03-ACCEPTANCE.md",
+          "result": "Gleicher Termin in Tages-, Wochen- und Monatsansicht",
+          "limits": "Die freigegebene Gesellschaft und der eigene Standort beziehungsweise die zentrale Disposition bestimmen die Sicht. Die Plantafel zeigt Berliner Ortszeit. Betriebsmittel und Teamkapazität folgen in P05-04."
+        }
+      ]
+    },
+    "REQ-M10-L593": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "apps/web/src/MoveEditor.tsx",
+        "src/Modules/Scheduling/Infrastructure/AppointmentChanges.cs",
+        "src/Api/SchedulingEndpoints.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-03-ACCEPTANCE.md",
+          "result": "Mit der Maus verschieben und veraltete Änderungen abweisen",
+          "limits": "Die freigegebene Gesellschaft und der eigene Standort beziehungsweise die zentrale Disposition bestimmen die Sicht. Die Plantafel zeigt Berliner Ortszeit. Betriebsmittel und Teamkapazität folgen in P05-04."
+        }
+      ]
+    },
     "REQ-M10-L597": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
@@ -2326,6 +2356,21 @@
           "path": "docs/testing/P05-02-ACCEPTANCE.md",
           "result": "Testpostfach mit Bestätigung, Verschiebung und Absage, ohne Doppelversand oder interne Angaben.",
           "limits": "Betriebszeit Berlin, drei unterstützte Zeitzonen und begrenzte Wochenserien. Der Kundenkanal ist ein lokales Testprofil ohne externen Versand."
+        }
+      ]
+    },
+    "REQ-M10-L607": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/HumanResources/Infrastructure/PlanningRoster.cs",
+        "src/Modules/Scheduling/Infrastructure/AppointmentCalendar.cs",
+        "apps/web/src/BoardPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-03-ACCEPTANCE.md",
+          "result": "Niederlassungen lokal begrenzen und zentral disponieren",
+          "limits": "Die freigegebene Gesellschaft und der eigene Standort beziehungsweise die zentrale Disposition bestimmen die Sicht. Die Plantafel zeigt Berliner Ortszeit. Betriebsmittel und Teamkapazität folgen in P05-04."
         }
       ]
     },

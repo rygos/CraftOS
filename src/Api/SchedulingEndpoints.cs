@@ -21,6 +21,10 @@ public static class SchedulingEndpoints
             service.List(tenantId, companyId, from, days, ct));
         calendar.MapPost("", (Guid tenantId, Guid companyId, NewAppointments input,
             IAppointmentCalendar service, CancellationToken ct) => service.Create(tenantId, companyId, input, ct));
+        calendar.MapGet("/{id:guid}", (Guid tenantId, Guid companyId, Guid id,
+            IAppointmentCalendar service, CancellationToken ct) => service.Read(tenantId, companyId, id, ct));
+        calendar.MapPost("/{id:guid}/move", (Guid tenantId, Guid companyId, Guid id, MoveAppointment input,
+            IAppointmentCalendar service, CancellationToken ct) => service.Move(tenantId, companyId, id, input, ct));
         calendar.MapPost("/{id:guid}", (Guid tenantId, Guid companyId, Guid id, EditAppointment input,
             IAppointmentCalendar service, CancellationToken ct) => service.Change(tenantId, companyId, id, input, ct));
     }

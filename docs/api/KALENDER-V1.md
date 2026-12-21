@@ -2,6 +2,8 @@
 
 Basis `/api/v1/tenants/{tenantId}/scheduling`. Alle Routen verlangen einen persönlichen Zugang. `GET /access` liefert Gesellschaften und getrennte Fähigkeiten für Betrieb, eigenen Kalender, Disposition und Testkanal. Leserechte sind `scheduling.company.read`, `scheduling.personal.read` und `scheduling.dispatch.read`, Änderungen verlangen zusätzlich das zugehörige `.edit`. Versand setzt `scheduling.notify`, `crm.customers.read` und `crm.contacts.read` voraus.
 
+Für Kalenderrouten gilt auch die [Standortbegrenzung der Plantafel](PLANTAFEL-V1.md).
+
 Unter `/companies/{companyId}/appointments` liest GET mit optionalem `from` (ISO-Datum) und `days` (1 bis 93, Standard 28) die jüngste Fassung aller überlappenden Einträge. Taggrenzen gelten in Europe/Berlin. Private Fremdbelegungen enthalten nur Beginn, Ende und Personalbezug. Eine private Absage verschwindet aus fremden Kalendern.
 
 POST nimmt `requestId` (UUID), `count` (1–52), `everyWeeks` (1–4, bei Einzeltermin 1) und `plan` entgegen. Der Plan enthält Titel `title`, ISO-Datum `day`, Uhrzeit `at` (HH:mm), `zone` (Europe/Berlin, Europe/London oder UTC), `minutes`, optionale `branchId` und `employeeId`, `private`, `status` (planned oder confirmed) und optional `channel` mit customerId, contactId, revision und enabled. Die Anfragekennung bleibt für identische Wiederholungen desselben Akteurs stabil. Die Antwort enthält alle Vorkommen mit UTC-Intervall, ursprünglichem Datum, Serienposition und Stand.

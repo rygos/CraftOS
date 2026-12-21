@@ -63,6 +63,7 @@ export const actions = [
   { id: 'scheduling.dispatch.read', title: 'Teamkalender einsehen' },
   { id: 'scheduling.dispatch.edit', title: 'Einsätze disponieren' },
   { id: 'scheduling.notify', title: 'Terminbenachrichtigungen im Testkanal auslösen' },
+  { id: 'scheduling.dispatch.central', title: 'Alle Niederlassungen der Gesellschaft disponieren' },
   { id: 'inventory.stock.read', title: 'Bestände und Nachschub je Gesellschaft lesen' },
   { id: 'inventory.levels.edit', title: 'Mindest-, Melde- und Zielbestände pflegen' },
   { id: 'inventory.stock.post', title: 'Lagerzugänge und -ausgänge buchen' },
