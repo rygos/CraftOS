@@ -194,6 +194,21 @@ Layout: Im [IDS-Warenkorb](docs/user/IDS-CONNECT.md) stehen Lieferant, Gesellsch
 
 Layout: Kalender - Zeitraum, Kalender und neue Termine vor den nach Tagen gruppierten Einträgen. Zeit, Anlass und Aktionen stehen in drei Spalten des [RAM-Rasters](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Mobil stehen sie in Lesereihenfolge untereinander. Private Zeiten anderer bleiben namenlos als „Belegt“ erkennbar. Eine Absage verlangt eine zweite Entscheidung. Nach dem Speichern zeigt der Kalender das betroffene Datum, die lokale Uhrzeit und gegebenenfalls das Ergebnis im Testpostfach.
 
+Die Einsatzleitung prüft Zeit und Belegung, bevor sie einen [Termin](docs/user/KALENDER.md) zusagt. Im eigenen Kalender lässt sich Zeit privat sperren. `Panel`, `ActionButton`, `Tag`, `EmptyState` und die Rückmeldung der Anwendung bilden die Ansicht. Zum Termin gehören Titel, Kalender, Einsatzort, Status, Datum, Beginn, Dauer, Zeitzone, Wiederholung und gegebenenfalls Sichtbarkeit, Kunde, Kontakt und Versand.
+
+| Zustand und Auslöser | Sichtbar | Nächste Aktion | Anfragen | Nie zeigen | Übergang |
+| --- | --- | --- | --- | --- | --- |
+| Öffnen | Gesellschaftswahl oder Fortschritt | Gesellschaft wählen | Rechte und Termine | fremder Kontext | Liste oder Zugangsfehler |
+| Leerer Zeitraum | Hinweis und Datumswahl | Tag oder Kalender wechseln | Terminliste | erfundene Buchung | neuer Zeitraum |
+| Geladen | Termine nach Tag mit Zeit und Ort, Privatbelegung ohne Inhalt | filtern oder Termin anlegen | beim Zeitwechsel neue Liste | verdeckte Personendetails | Liste oder Eingabe |
+| Entwurf | Pflichtfelder, Zeitzone und optionale Serienregel | eingeben oder abbrechen | noch keine Buchung | angenommene Verfügbarkeit | Prüfung oder Liste |
+| Kundenbezug | Testpostfach oder deaktivierter Kanal, Kontaktwahl | Kunde suchen und Kontakt bestimmen | Kunden und Details | externe Zustellzusage | Treffer, leer oder Suchfehler |
+| Absage | einzelner Termin und Warnung | beibehalten oder bestätigen | erst bei Bestätigung eine Änderung | Löschung der ganzen Serie | Liste oder Prüfung |
+| Speichern | Eingabe und Fortschritt | warten | eine versionierte Änderung oder Serienanlage | doppelte Anforderung | Ergebnis oder Fehler |
+| Bestätigt | betroffener Zeitraum und Versandstatus | im Kalender anzeigen | Terminliste nach Aktion | vergangene Daten als Erfolg | neuer Stand |
+| Belegt oder Antwort fehlt | Fehlermeldung und erhaltene Eingabe | Zeit korrigieren oder neu laden | erneuter Abruf auf Wunsch | falscher Speichererfolg | Eingabe oder aktueller Stand |
+| Zugang entfällt | Hinweis und verfügbare Navigation | Kontext neu öffnen | Rechte prüfen | alte Belegung | neue Auswahl |
+
 Layout: Mitarbeitende finden und zuordnen - Die Gesellschaft, die Anzahl aktiver und inaktiver Personen sowie die Suche stehen über dem Verzeichnis. Die Eingaben zum Einsatzbereich folgen im [RAM-Raster](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Der Hauptbereich bleibt die Scrollfläche. Schmale Ansichten verwenden beschriftete Karten und ordnen die Eingaben untereinander. Keine zweite Liste oder horizontale Seitenbewegung. Im Bereich Personal und Planung verwenden schmale Ansichten bis 48 rem Breite 17 px für Werte und Fließtext, 15 px für Hinweise und Beschriftungen sowie 25 und 19 px für die Überschriften. Größen bleiben über rem skalierbar.
 
 | Zustand und Auslöser | Sichtbar | Nächste Aktion | Anfragen | Nie zeigen | Übergang |
