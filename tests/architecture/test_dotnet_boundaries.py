@@ -57,6 +57,7 @@ FIELD_SERVICE = "src/Modules/FieldService/Application/CraftOS.FieldService.cspro
 INTEGRATIONS = "src/Integrations/Tabular/CraftOS.Integrations.csproj"
 AUTOMATION = "src/Modules/Automation/Domain/CraftOS.Automation.csproj"
 LICENSING = "src/Modules/Licensing/Domain/CraftOS.Licensing.csproj"
+TIME_TRACKING = "src/Modules/TimeTracking/Domain/CraftOS.TimeTracking.csproj"
 
 
 class ProjectGraphTests(unittest.TestCase):
@@ -88,6 +89,7 @@ class ProjectGraphTests(unittest.TestCase):
                       SALES_STORE: {SALES, SALES_CONTRACTS, CONTEXT, POSTGRES}, SALES_CONTRACTS: set(),
                       FIELD_SERVICE: {CRM_CONTRACTS},
                       INTEGRATIONS: set(), AUTOMATION: set(), LICENSING: set(),
+                      TIME_TRACKING: set(),
                       MIGRATOR: {SCHEDULING, HUMAN_RESOURCES, INVENTORY_STORE, PURCHASING_STORE, BILLING_STORE, SALES_STORE, PERSISTENCE, TENANCY, IDENTITY, CRM, PROJECTS, COMMUNICATION, PORTAL, CATALOG, DOCUMENTS, ASSETS}, TENANCY: {CONTRACTS}, CONTRACTS: set(),
                       IDENTITY: {IDENTITY_CONTRACTS}, IDENTITY_CONTRACTS: set()}
 
@@ -146,8 +148,8 @@ class ProjectGraphTests(unittest.TestCase):
         with self.assertRaisesRegex(BoundaryError, r"Tenancy.*forbidden ProjectReference.*Identity"):
             verify_project_graph(self.graph)
 
-    def test_configuration_policies_have_no_module_dependencies(self):
-        for module in (AUTOMATION, LICENSING):
+    def test_domain_rules_have_no_module_dependencies(self):
+        for module in (AUTOMATION, LICENSING, TIME_TRACKING):
             self.graph[module].add(TENANCY)
             with self.assertRaisesRegex(BoundaryError, r"forbidden ProjectReference.*Tenancy"):
                 verify_project_graph(self.graph)
@@ -246,6 +248,7 @@ class AssemblyMetadataTests(unittest.TestCase):
             IDENTITY_CONTRACTS: self.report("CraftOS.Identity.Contracts"),
             INTEGRATIONS: self.report("CraftOS.Integrations"),
             AUTOMATION: self.report("CraftOS.Automation"), LICENSING: self.report("CraftOS.Licensing"),
+            TIME_TRACKING: self.report("CraftOS.TimeTracking"),
             IDENTITY: self.report("CraftOS.Identity", ["CraftOS.Identity.Contracts", "Microsoft.EntityFrameworkCore"],
                                   ["DbContext", "Migration", "ModelSnapshot"]),
             TENANCY: self.report("CraftOS.Tenancy", ["CraftOS.Tenancy.Contracts", "Microsoft.EntityFrameworkCore"],
@@ -303,6 +306,11 @@ class AssemblyMetadataTests(unittest.TestCase):
     def test_tabular_integration_cannot_reference_the_database(self):
         self.reports[INTEGRATIONS]['references'].append('Npgsql')
         with self.assertRaisesRegex(BoundaryError, r"Integrations.*database AssemblyRef.*Npgsql"):
+            self.verify()
+
+    def test_time_tracking_domain_cannot_reference_the_database(self):
+        self.reports[TIME_TRACKING]['references'].append('Npgsql')
+        with self.assertRaisesRegex(BoundaryError, r"TimeTracking.*database AssemblyRef.*Npgsql"):
             self.verify()
 
     def test_contract_assembly_must_not_depend_on_database(self):
