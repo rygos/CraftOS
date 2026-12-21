@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep the GitHub workflow on pinned first-party actions."""
+"""Check required CI jobs and pinned first-party actions."""
 
 import json
 import re
@@ -17,6 +17,7 @@ ALLOWED_USES = {
     'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9',
 }
 ALLOWED_EVENTS = {'pull_request', 'push', 'workflow_dispatch'}
+REQUIRED_JOBS = ('source', 'backend', 'web', 'flutter')
 
 
 def problems(text):
@@ -40,7 +41,11 @@ def problems(text):
 
     jobs = workflow.get('jobs')
     if not isinstance(jobs, dict) or not jobs:
-        return found + ['missing jobs']
+        found.append('missing jobs')
+        jobs = {}
+    for name in REQUIRED_JOBS:
+        if name not in jobs:
+            found.append(f'missing required job: {name}')
     for name, job in jobs.items():
         if not isinstance(job, dict):
             found.append(f'{name}: job must be a mapping')
