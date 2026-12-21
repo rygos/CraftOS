@@ -167,6 +167,15 @@ code, time, dd { font-variant-numeric: tabular-nums; }
   background: color-mix(in srgb, var(--craft-accent) 90%, var(--craft-on-accent));
   color: var(--craft-on-accent);
 }
+.tenancy :is(.record-link, .craft-action, .craft-link):not(:disabled, [aria-disabled=true]):active {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+@media (forced-colors: active) {
+  .tenancy :is(.record-link, .craft-action, .craft-link):not(:disabled, [aria-disabled=true]):active {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+}
 .craft-action:is(:disabled, [aria-disabled=true]) {
   color: var(--craft-muted); border-color: var(--craft-control); background: var(--craft-neutral-bg); box-shadow: none;
 }

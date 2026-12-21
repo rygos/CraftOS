@@ -1,0 +1,24 @@
+.staff-area, .staff-area .craft-panel, .staff-editor, .staff-area .record-tools > * {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.tenancy .staff-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--craft-space-3);
+  align-items: flex-end;
+}
+.staff-filters > label { flex: 1 1 12rem; min-inline-size: 0; max-inline-size: 100%; }
+.staff-filters > label:has(input) { flex: 2 1 18rem; }
+.staff-filters > label:last-of-type { flex: 1 1 8rem; }
+.staff-area .record-tools { color: var(--craft-muted); font-size: .875rem; }
+.staff-area .record-link { justify-self: start; text-align: start; max-inline-size: 100%; }
+.staff-area .record-link > span { min-inline-size: 0; overflow-wrap: anywhere; }
+.staff-editor .crm-fields {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--craft-gap);
+}
+.staff-editor small { font-size: .8125rem; color: var(--craft-muted); font-weight: normal; }
+.staff-area [id^="staff-row-"]:focus { outline: 2px solid var(--craft-focus); outline-offset: 2px; }

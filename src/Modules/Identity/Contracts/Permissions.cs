@@ -2,6 +2,9 @@ namespace CraftOS.Identity.Contracts.V1;
 
 public static class PermissionNames
 {
+    public const string ReadStaff = "personnel.staff.read";
+    public const string EditStaff = "personnel.staff.edit";
+    public const string LinkStaffAccounts = "personnel.accounts.assign";
     public const string RenameTenant = "tenant.rename";
     public const string EditGroups = "groups.edit";
     public const string ReadCustomers = "crm.customers.read";
@@ -157,6 +160,7 @@ public static class PermissionNames
     public const string EditAssets = "assets.components.edit";
 
     public static bool Known(string? value) => value is RenameTenant or EditGroups
+        or ReadStaff or EditStaff or LinkStaffAccounts
         or ReadCustomers or EditCustomers or ReadContacts or EditContacts or ReadAddresses or EditAddresses
         or ReadProperties or EditProperties or ReadRelations or EditRelations
         or ReadHistory or ReadOrders or EditOrders or ReadMessages or EditMessages

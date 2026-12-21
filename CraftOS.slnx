@@ -50,6 +50,10 @@
     <Project Path="src/Modules/Inventory/Contracts/CraftOS.Inventory.Contracts.csproj" />
     <Project Path="src/Modules/Inventory/Infrastructure/CraftOS.Inventory.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/HumanResources/">
+    <Project Path="src/Modules/HumanResources/Contracts/CraftOS.HumanResources.Contracts.csproj" />
+    <Project Path="src/Modules/HumanResources/Infrastructure/CraftOS.HumanResources.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Purchasing/">
     <Project Path="src/Modules/Purchasing/Application/CraftOS.Purchasing.csproj" />
     <Project Path="src/Modules/Purchasing/Contracts/CraftOS.Purchasing.Contracts.csproj" />

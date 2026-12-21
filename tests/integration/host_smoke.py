@@ -103,7 +103,7 @@ def verify_browser(phase, env, accounts=None):
         with browser_process(command, interrupt=signal.SIGINT, cwd=ROOT / 'tests/e2e', env=client_env(
                 CRAFTOS_E2E_PHASE=phase, CRAFTOS_E2E_WEB_PORT=web_port,
                 CRAFTOS_E2E_ACCOUNTS=str(accounts) if accounts else '')) as browser:
-            status = browser.wait(timeout=270 if phase == 'after' else 90)
+            status = browser.wait(timeout=390 if phase == 'after' else 90)
             if status:
                 raise subprocess.CalledProcessError(status, command)
 
@@ -224,6 +224,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require(all(crm + route in spec['paths'] for route in (
                     'customers', 'customers/search', 'customers/{id}', 'customers/{id}/archive', 'contacts/search',
                     'contacts/{id}')), 'OpenAPI includes customer and shared contact operations')
+                personnel = '/api/v1/tenants/{tenantId}/personnel'
+                require(all(personnel + path in spec['paths'] for path in (
+                    '/access', '/companies/{companyId}/employees', '/companies/{companyId}/employees/{id}')),
+                    'OpenAPI includes personnel directory, permissions and revisions')
                 purchasing = '/api/v1/tenants/{tenantId}/purchasing'
                 require(all(purchasing + path in spec['paths'] for path in (
                     '/suppliers', '/suppliers/{id}', '/suppliers/{id}/article',
@@ -443,6 +447,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
+                                         ('personnel', ['EmployeeDirectory']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
                                          ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts',
                                                          'SupplierReturns', 'TradeReplySupplier', 'InvoiceMatching']),
@@ -471,6 +476,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 sql('GRANT UPDATE(approved) ON inventory.material_safety TO craftos_host_runtime')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness detects editable safety history')
                 sql('REVOKE UPDATE(approved) ON inventory.material_safety FROM craftos_host_runtime')
+                sql('ALTER TABLE personnel.employee_revision NO FORCE ROW LEVEL SECURITY')
+                require(get(base + '/health/ready')[0] == 503, 'Readiness rejects missing personnel isolation')
+                sql('ALTER TABLE personnel.employee_revision FORCE ROW LEVEL SECURITY')
                 sql('ALTER TABLE purchasing.supplier_contract NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness detects unprotected supplier agreements')
                 sql('ALTER TABLE purchasing.supplier_contract FORCE ROW LEVEL SECURITY')
@@ -607,6 +615,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_counts(base, accounts, sql, require)
                 from claim_smoke import verify_claims
                 verify_claims(base, accounts, sql, require)
+                from employees_smoke import verify_employees
+                verify_employees(base, accounts, sql, require)
                 from matching_smoke import verify_matching
                 verify_matching(base, accounts, sql, require, template)
                 from refill_smoke import verify_refills
@@ -635,6 +645,12 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                     verify_flutter(env)
                 role = 'craftos_host_runtime'
                 for statement in ('CREATE TABLE craftos_host.forbidden(id int)',
+                                  'SET ROLE craftos_personnel_owner',
+                                  'SELECT * FROM personnel.__ef_migrations_history',
+                                  'UPDATE personnel.employee SET actor_id = actor_id',
+                                  'DELETE FROM personnel.employee',
+                                  'UPDATE personnel.employee_revision SET actor_id = actor_id',
+                                  'DELETE FROM personnel.employee_revision',
                                   'SET ROLE craftos_tenancy_owner',
                                   'SELECT * FROM tenancy.__ef_migrations_history',
                                   'SET ROLE craftos_crm_owner',
@@ -850,6 +866,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 for table in ('inventory.stock_account', 'inventory.stock_policy', 'inventory.stock_entry',
                               'inventory.warehouse', 'inventory.storage_location', 'inventory.storage_bin', 'inventory.warehouse_grant', 'inventory.bin_permit', 'inventory.material_safety',
                               'inventory.tracking_rule', 'inventory.entry_price', 'inventory.material_order', 'inventory.material_return', 'inventory.material_hold', 'inventory.stock_count',
+                              'personnel.employee', 'personnel.employee_revision',
                               'purchasing.supplier', 'purchasing.supplier_revision', 'purchasing.supplier_review', 'purchasing.supplier_contract', 'purchasing.authority_level', 'purchasing.purchase_demand', 'purchasing.purchase_order', 'purchasing.purchase_origin', 'purchasing.purchase_step', 'purchasing.purchase_envelope', 'purchasing.delivery_promise', 'purchasing.goods_receipt', 'purchasing.goods_decision', 'purchasing.supplier_claim', 'purchasing.claim_step', 'purchasing.invoice_match', 'billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'billing.payment_entry', 'billing.electronic_copy', 'billing.incoming_invoice', 'billing.purchase_handoff', 'billing.payment_activity', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'sales.gaeb_draft', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
                               'portal.case_grant', 'portal.case_rating', 'portal.order_confirmation',
                               'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',

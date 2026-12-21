@@ -131,7 +131,10 @@
   height: 2.25rem;
   font-size: .8125rem;
   font-weight: 710;
-  line-height: 1;
+  line-height: 1.35;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   background: var(--craft-active);
   color: var(--craft-brand);
   border-radius: 50%;

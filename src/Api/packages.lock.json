@@ -23,6 +23,9 @@
       "craftos.documents.contracts": {
         "type": "Project"
       },
+      "craftos.humanresources.contracts": {
+        "type": "Project"
+      },
       "craftos.identity.contracts": {
         "type": "Project"
       },

@@ -173,3 +173,9 @@ Zum [Wareneingang](../api/WARENEINGANG-V1.md) nach den Bestellbezügen `purchasi
 Für die [Inventur](../api/INVENTUR-V1.md) `inventory.stock_count` nach Lagerplätzen und Bewegungen wiederherstellen. Bei freigegebenen Zählungen Kontokennung und Buchungsnummer im Bewegungsjournal abgleichen. Auch bei einer offenen Nachzählung müssen vorherige Schritte und die handelnden Personen erhalten bleiben. Eine Wiederherstellung erzeugt keine neue Korrekturbuchung.
 
 Bei [Retouren](../api/RETOUREN-V1.md) nach dem Wareneingang `purchasing.supplier_claim` und dann `purchasing.claim_step` übernehmen. Für eingelagerte Ware den internen Buchungsschlüssel der Reklamation mit dem Abgang `goods-return` in Inventory abgleichen. Platz, Kennzeichen, Mengenanteil und Ursprungsbewegung müssen erhalten sein. Ohne Lagerzugang liegt der Rücksendenachweis nur als Schritt in Purchasing vor. Die Reihenfolge und Konten der Gutschriftentscheidungen mit prüfen. Keine Bewegung bei der Wiederherstellung erneut auslösen.
+
+## P05-01
+
+[Mitarbeiterstammdaten](../api/MITARBEITENDE-V1.md)
+
+Zuerst Tenant, Gesellschaft, Niederlassungen, Teams und Mitgliedschaften desselben Sicherungsstands wiederherstellen. Im Schema `personnel` die Identitäten aus `employee` vor den Fassungen in `employee_revision` laden. Die Fach-ID und Personalnummer nie aus einem Kontonamen ableiten. Je Person auf lückenlose Revisionen ab 1 und pro Gesellschaft auf eindeutige Kontozuordnungen der letzten Fassungen prüfen. Sichtbarkeit mit lesendem Konto und Gesellschaftswechsel verifizieren.

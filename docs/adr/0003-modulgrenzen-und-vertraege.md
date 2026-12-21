@@ -17,6 +17,10 @@ Der Host stellt Tenancy zwei getrennte Adapter zur Verfügung. [Licensing](../..
 
 [Tenancy](../api/COMPANY-SETTINGS-V1.md) verwaltet die Auswahl der Firma und die atomare Vergabe für interne Rechenbelege. Der zuständige Fachkontext bleibt später für die Ausgabe seiner eigenen Geschäftsbelege, deren Zustandsübergänge und Berechtigungen verantwortlich. Dokumentkopien der internen Probe ersetzen weder ein DMS noch die Lizenzverwaltung des Betreiberportals. Das fachliche Prüftor für Deutschland bleibt offen.
 
+## Personal und Zugangsbezug
+
+[HumanResources](../api/MITARBEITENDE-V1.md) führt die Personalidentität und ihre Fassungen. Der Host setzt den Leseport `IWorkplaceDirectory` mit den Verträgen von Tenancy und Identity um. Er zeigt nur passende Einheiten der angeforderten Gesellschaft und löst Kontonamen nur für die berechtigte Verknüpfung auf. Eine Personaländerung schreibt weder in Tenancy noch in Identity. Die Mitgliedschaft bleibt ein optionaler Bezug. Bei erneuter Aufnahme in den Mandanten wird der Bezug nicht automatisch auf die neue Mitgliedschaft übertragen.
+
 ## Alternativen und Folgen
 
 Ein unstrukturierter Monolith würde kurzfristig direkte Joins erleichtern, aber Querveränderungen, Mandantentrennung und spätere Extraktion erschweren. Sofortige Microservices zwingten auch den Einzelbetrieb zu verteiltem Betrieb, Deployments und Fehlerbehandlung. Eine spätere Extraktion eines Moduls bleibt möglich, wenn sein Vertrags-, Daten- und Betriebsverhalten unabhängig nachgewiesen ist. P00-11 ergänzt echte Referenztests; die P00-04-Prüfungen prüfen nur die vereinbarte Architektur und referenzierte Verzeichnisse.

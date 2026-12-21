@@ -143,7 +143,10 @@
       "path": "src/Modules/HumanResources",
       "eventNamespace": "human-resources",
       "owns": "Mitarbeiter, Personalakte, Verträge, Abwesenheiten und Qualifikationen",
-      "syncReads": []
+      "syncReads": [
+        "Tenancy",
+        "Identity"
+      ]
     },
     "Identity": {
       "path": "src/Modules/Identity",

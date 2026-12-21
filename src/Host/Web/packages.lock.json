@@ -284,6 +284,7 @@
           "CraftOS.Communication.Contracts": "[1.0.0, )",
           "CraftOS.CustomerPortal.Contracts": "[1.0.0, )",
           "CraftOS.Documents.Contracts": "[1.0.0, )",
+          "CraftOS.HumanResources.Contracts": "[1.0.0, )",
           "CraftOS.Identity.Contracts": "[1.0.0, )",
           "CraftOS.Inventory.Contracts": "[1.0.0, )",
           "CraftOS.Projects.Contracts": "[1.0.0, )",
@@ -409,6 +410,19 @@
           "Microsoft.EntityFrameworkCore": "[10.0.16, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
         }
+      },
+      "craftos.humanresources": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.Context": "[1.0.0, )",
+          "CraftOS.HumanResources.Contracts": "[1.0.0, )",
+          "CraftOS.Postgres": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
+        }
+      },
+      "craftos.humanresources.contracts": {
+        "type": "Project"
       },
       "craftos.identity": {
         "type": "Project",

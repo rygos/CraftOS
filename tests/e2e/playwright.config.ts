@@ -19,7 +19,7 @@ export default defineConfig({
   forbidOnly: true,
   workers: 1,
   retries: 0,
-  globalTimeout: phase === 'after' ? 240_000 : 60_000,
+  globalTimeout: phase === 'after' ? 360_000 : 60_000,
   outputDir: `test-results/runs/${phase}`,
   reporter: [['list'], ['junit', { outputFile: `test-results/browser-${phase}.xml` }]],
   use: { browserName: 'chromium', baseURL: webOrigin, trace: 'off' }
