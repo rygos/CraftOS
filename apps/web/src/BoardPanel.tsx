@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarRange, CheckCircle2, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
+import { CalendarRange, Check, CheckCircle2, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { ActionButton, EmptyState, Panel, Tag } from './design';
 import type { StockControls } from './stock';
 import { calendarPath, dateLabel, dayInBerlin, deliveries, shiftDay, statuses, timeLabel, tones,
@@ -108,7 +108,9 @@ export function BoardPanel({ access, first, api, busy, run, clear }: Props) {
     caption={name + ' · Ortszeit Berlin'} icon={CalendarRange} focusOnOpen
     actions={<div className="org-actions board-scales">
       {(Object.keys(scales) as Scale[]).map(mode => <ActionButton key={mode} aria-pressed={scale === mode}
-        disabled={busy} onClick={() => { if (mode !== scale) load(day, mode); }}>{scales[mode]}</ActionButton>)}
+        disabled={busy} onClick={() => { if (mode !== scale) load(day, mode); }}>
+          {scale === mode && <Check size={16} aria-hidden="true" />}{scales[mode]}
+        </ActionButton>)}
     </div>}>
     <div className="record-tools">
       <div className="org-actions">

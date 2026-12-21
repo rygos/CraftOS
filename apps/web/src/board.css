@@ -1,5 +1,13 @@
 .tenancy .board-scales { gap: var(--craft-space-2); }
-.board-scales .craft-action { padding-inline: .75rem; }
+.board-scales .craft-action {
+  inline-size: 5.5rem;
+  padding-inline: .25rem;
+  gap: var(--craft-space-1);
+}
+@container workspace (max-width: 24rem) {
+  .tenancy .board-scales { flex: 1 1 100%; }
+  .board-scales .craft-action { flex: 1 1 4.875rem; }
+}
 .board-scales .craft-action[aria-pressed=true]:not([aria-disabled=true]) {
   background: var(--craft-active);
   color: var(--craft-ink);

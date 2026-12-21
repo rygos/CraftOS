@@ -31,6 +31,9 @@ test('moves a booking by drag, checks all scales and recovers a stale board afte
   await expect(page.locator('[data-placement="2031-02-13-10"]')).toContainText('Mischer einstellen');
   await button('Monat').click();
   await expect(page.locator('.board-month')).toBeVisible();
+  await expect(button('Monat')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button('Monat').locator('svg')).toBeVisible();
+  await expect(button('Woche')).toHaveAttribute('aria-pressed', 'false');
   await expect(thursday).toContainText('Mischer einstellen');
   await checkPlanning(page);
   await page.setViewportSize({ width: 390, height: 844 });
