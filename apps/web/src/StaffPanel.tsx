@@ -101,7 +101,7 @@ export function StaffPanel({ access, first, api, busy, run, clear }: Props) {
       }}>
         {picker}
         <label>Person suchen<input ref={search} type="search" maxLength={120} list="staff-names" autoComplete="off"
-          placeholder="Name, Nr., Tätigkeit" value={query.term} readOnly={busy}
+          placeholder="Name, Nr., Beruf" value={query.term} readOnly={busy}
           onChange={event => setQuery({ ...query, term: event.currentTarget.value })} /></label>
         <datalist id="staff-names">{options.map(option => <option key={option}>{option}</option>)}</datalist>
         <label>Status<select value={query.status} aria-disabled={busy}

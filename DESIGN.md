@@ -192,7 +192,7 @@ Layout: Im [IDS-Warenkorb](docs/user/IDS-CONNECT.md) stehen Lieferant, Gesellsch
 
 ### Mitarbeiterstamm
 
-Layout: Mitarbeitende finden und zuordnen - Die Gesellschaft, die Anzahl aktiver und inaktiver Personen sowie die Suche stehen über dem Verzeichnis. Die Eingaben zum Einsatzbereich folgen im [RAM-Raster](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Der Hauptbereich bleibt die Scrollfläche. Schmale Ansichten verwenden beschriftete Karten und ordnen die Eingaben untereinander. Keine zweite Liste oder horizontale Seitenbewegung.
+Layout: Mitarbeitende finden und zuordnen - Die Gesellschaft, die Anzahl aktiver und inaktiver Personen sowie die Suche stehen über dem Verzeichnis. Die Eingaben zum Einsatzbereich folgen im [RAM-Raster](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Der Hauptbereich bleibt die Scrollfläche. Schmale Ansichten verwenden beschriftete Karten und ordnen die Eingaben untereinander. Keine zweite Liste oder horizontale Seitenbewegung. Im Bereich Personal und Planung verwenden schmale Ansichten bis 48 rem Breite 17 px für Werte und Fließtext, 15 px für Hinweise und Beschriftungen sowie 25 und 19 px für die Überschriften. Größen bleiben über rem skalierbar.
 
 | Zustand und Auslöser | Sichtbar | Nächste Aktion | Anfragen | Nie zeigen | Übergang |
 | --- | --- | --- | --- | --- | --- |

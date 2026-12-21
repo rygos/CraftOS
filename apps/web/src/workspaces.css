@@ -467,3 +467,23 @@
   }
   .area-heading:has(+ .deliveries .purchase-form, + .inventory-counts .stock-form) .feedback { align-self: start; }
 }
+
+.workspace-main[data-planning] :is(.record-tag, .record-label, small, .record-table thead th) {
+  font-size: .875rem;
+}
+@media (max-width: 48rem) {
+  .workspace-main[data-planning] {
+    --planning-body: 1.0625rem;
+    --planning-label: .9375rem;
+    font-size: var(--planning-body);
+  }
+  .workspace-main[data-planning] :is(.record-table, .record-table tbody th, .record-link, input, select, textarea) {
+    font-size: var(--planning-body);
+  }
+  .workspace-main[data-planning] :is(.record-tag, .record-label, small, .record-tools, .panel-identity p,
+    .craft-action, .craft-link, label, .feedback, .record-table thead th) {
+    font-size: var(--planning-label);
+  }
+  .workspace-main[data-planning] h1 { font-size: 1.5625rem; }
+  .workspace-main[data-planning] h2 { font-size: 1.1875rem; }
+}

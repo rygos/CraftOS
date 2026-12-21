@@ -12,6 +12,8 @@ test('maintains staff separately from sign-in accounts after migration', async (
   await button('Zurücksetzen').click();
   await expect(button('Joris Brandt bearbeiten')).toBeVisible();
   await page.setViewportSize({ width: 360, height: 800 });
+  await expect(page.getByRole('main')).toHaveCSS('font-size', '17px');
+  await expect(page.getByRole('cell').first()).toHaveCSS('font-size', '17px');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const create = button('Person anlegen');
   await create.hover();

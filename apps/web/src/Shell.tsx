@@ -7,7 +7,7 @@ import { Wordmark } from './Brand';
 import { choiceName, initials, titles, type Access, type Choices, type Destination, type Tenant } from './workspace';
 
 type Link = { id: Destination; icon: LucideIcon; label?: string };
-type Section = { name?: string; links: Link[] };
+type Section = { name?: string; planning?: boolean; links: Link[] };
 type Options = {
   current: Destination; tenant?: Tenant; access?: Access; session: boolean; platform: boolean;
 };
@@ -35,7 +35,7 @@ function navigation({ access, tenant, session, platform }: Options) {
     if (purchasing.length) groups.push({ name: 'Einkauf', links: purchasing });
     const planning: Link[] = [];
     if (access?.staff) planning.push({ id: 'staff', icon: UsersRound });
-    if (planning.length) groups.push({ name: 'Personal & Planung', links: planning });
+    if (planning.length) groups.push({ name: 'Personal & Planung', planning: true, links: planning });
     const resources: Link[] = [];
     if (access?.projects || access?.orders) resources.push({ id: 'projects', icon: HardHat, label: 'Projekte & Aufträge' });
     if (access?.catalog) resources.push({ id: 'catalog', icon: Package });
@@ -72,6 +72,7 @@ export function Shell(props: ShellProps) {
   const drawer = useRef<HTMLDialogElement>(null);
   const main = useRef<HTMLElement>(null);
   const groups = navigation(props);
+  const planning = groups.some(group => group.planning && group.links.some(link => link.id === current));
   const canSearch = Boolean(tenant && access?.customers);
   const options = tenant && !choices.items.some(t => t.id === tenant.id) ? [tenant, ...choices.items] : choices.items;
   const target = tenant?.id;
@@ -175,7 +176,7 @@ export function Shell(props: ShellProps) {
           </button>
         </div>
       </header>
-      <main ref={main} id="inhalt" tabIndex={-1} className="workspace-main tenancy organization">
+      <main ref={main} data-planning={planning || undefined} id="inhalt" tabIndex={-1} className="workspace-main tenancy organization">
         {children}
       </main>
     </div>
