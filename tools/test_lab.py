@@ -1,0 +1,119 @@
+"""Container entry point for the disposable lab. No host development profile."""
+
+import contextlib
+import http.client
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests/integration')]
+import bootstrap_host_db
+import dev_accounts
+from goods_fixture import GoodsWorkshop
+from movement_fixture import command
+from resource_fixture import ResourceLab
+
+STATE = Path('/tmp/lab')
+BASE = 'http://127.0.0.1:5180'
+
+
+class LabError(Exception):
+    pass
+
+
+@contextlib.contextmanager
+def server(args, cwd, env, port):
+    with subprocess.Popen(args, cwd=cwd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as process:
+        try:
+            deadline = time.monotonic() + 90
+            while process.poll() is None and time.monotonic() < deadline:
+                try:
+                    with contextlib.closing(http.client.HTTPConnection('127.0.0.1', port, timeout=4)) as client:
+                        client.request('GET', '/health/ready')
+                        if client.getresponse().status == 200:
+                            break
+                except (OSError, http.client.HTTPException):
+                    pass
+                time.sleep(.25)
+            else:
+                raise LabError(f'Dienst auf Port {port} wurde nicht bereit.')
+            yield process
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+
+
+def seed(base, accounts):
+    print('Beispieldaten über die lokale API anlegen')
+    shop = GoodsWorkshop(base, accounts, 'Elbwerk · Einkauf und Lager')
+    cable, _ = shop.article('K-15', 'Mantelleitung', 'M')
+    shop.book(cable, command(0, shop.first, 'in', 25))
+    shop.price(cable, 1, '2.50')
+
+    lab = ResourceLab(base, accounts, 'Nordhafen · Einsatzplanung')
+    lab.contact()
+    lab.stock()
+    lab.reserve(lab.work(items=lab.picks, crew=True), lab.window(lab.today, '09:00'), title='Montage am Hafen')
+    lab.book(lab.plan('Wartung in Kiel', lab.today, '14:00', employeeId=lab.third['id'], branchId=lab.other))
+    if (shop.balance(cable)['onHand'] != '25' or len(shop.call('a', shop.buy + '/deliveries')['items']) != 2
+            or not lab.capacity(lab.today, '09:00')['reservations']):
+        raise LabError('Die Beispieldaten sind unvollständig.')
+
+
+def main():
+    os.umask(0o077)
+    STATE.mkdir(mode=0o700)
+    # The launcher pipes this file directly into the disposable database's psql.
+    with (STATE / 'roles.sql').open('x') as stream:
+        stream.write(bootstrap_host_db.provision_sql(STATE, '5432'))
+    (STATE / 'prepared').touch()
+    for _ in range(120):
+        if (STATE / 'start').exists():
+            break
+        time.sleep(1)
+    else:
+        raise LabError('Datenbankeinrichtung nicht bestätigt.')
+    (STATE / 'roles.sql').unlink()
+    env = dict(HOME=str(STATE), PATH=os.environ['PATH'], DOTNET_CLI_TELEMETRY_OPTOUT='1',
+               DOTNET_NOLOGO='1', DOTNET_PROCESSOR_COUNT='4', LANG='C.UTF-8')
+    print('Datenbank migrieren')
+    migration = STATE / 'host-migration.conn'
+    subprocess.run(['dotnet', '/lab/migrator/CraftOS.Host.Migrator.dll'], check=True, timeout=180,
+                   env=env | {'CRAFTOS_DB_MIGRATION_FILE': str(migration)},
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    migration.unlink()
+    accounts = STATE / 'accounts'
+    dev_accounts.issue(accounts)
+    backend = ['dotnet', '/lab/host/CraftOS.Host.dll', '--urls', BASE]
+    runtime = env | dict(DOTNET_ENVIRONMENT='Development', ASPNETCORE_ENVIRONMENT='Development',
+                         CRAFTOS_DB_RUNTIME_FILE=str(STATE / 'host-runtime.conn'),
+                         CRAFTOS_DEV_ACCOUNTS=str(accounts / 'accounts.json'))
+    # Load the project's Vite proxy without writing a bundled config into the read-only image.
+    frontend = ['node', '--input-type=module', '-e',
+                'import { preview } from "vite"; await preview({configLoader:"runner", preview:{host:"0.0.0.0"}})']
+    print('Backend starten')
+    with server(backend, ROOT, runtime, 5180) as api:
+        seed(BASE, accounts)
+        print('Weboberfläche starten')
+        with server(frontend, ROOT / 'apps/web', env | {'CRAFTOS_DEV_API_TARGET': BASE}, 4173) as web:
+            (STATE / 'ready').touch()
+            while api.poll() is None and web.poll() is None:
+                time.sleep(1)
+            raise LabError('Ein Dienst wurde unerwartet beendet.')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except LabError as error:
+        sys.exit(str(error))
+    except Exception as error:
+        # Never send subprocess output, HTTP payloads or credentials to the container log.
+        sys.exit(f'Letzter Laborschritt fehlgeschlagen ({type(error).__name__}).')

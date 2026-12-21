@@ -29,8 +29,8 @@ def podman(*args, sql=None):
     return result.stdout.strip()
 
 
-def connection_file(role, filename, port):
-    path = dev.STATE / filename
+def connection_file(role, filename, port, state=dev.STATE):
+    path = state / filename
     prefix = f'Host=127.0.0.1;Port={port};Database=craftos;Username={role};Password='
     if not path.exists():
         password = secrets.token_hex(32)
@@ -59,6 +59,23 @@ def scram_verifier(password):
     return f'SCRAM-SHA-256${iterations}:{salt64}${stored64}:{server64}'
 
 
+def provision_sql(state, port):
+    config = ((RUNTIME, 'host-runtime.conn'), (MIGRATOR, 'host-migration.conn'))
+    assignments = []
+    for role, name in config:
+        password = connection_file(role, name, port, state)
+        # Role names are constants and verifier alphabet is restricted. No cleartext reaches SQL.
+        assignments.append(f"ALTER ROLE {role} PASSWORD '{scram_verifier(password)}';")
+    sql = (dev.ROOT / 'infrastructure/docker/host-roles.sql').read_text()
+    return """SET LOCAL log_statement = none;
+SET LOCAL log_min_error_statement = panic;
+SET LOCAL log_duration = off;
+SET LOCAL log_min_duration_statement = -1;
+SET LOCAL log_min_duration_sample = -1;
+SET LOCAL log_transaction_sample_rate = 0;
+""" + sql + '\n'.join(assignments)
+
+
 def main():
     if podman('info', '--format', '{{.Host.Security.Rootless}}') != 'true':
         raise BootstrapError('Run the local Host bootstrap as the rootless Podman user.')
@@ -71,22 +88,9 @@ def main():
     if not port_match:
         raise BootstrapError('The local PostgreSQL container is not bound to a single loopback port.')
     dev.init_state()
-    config = ((RUNTIME, 'host-runtime.conn'), (MIGRATOR, 'host-migration.conn'))
-    assignments = []
-    for role, name in config:
-        password = connection_file(role, name, port_match[1])
-        # Role names are constants and verifier alphabet is restricted. No cleartext reaches SQL.
-        assignments.append(f"ALTER ROLE {role} PASSWORD '{scram_verifier(password)}';")
-    sql = (dev.ROOT / 'infrastructure/docker/host-roles.sql').read_text()
     podman('exec', '-i', '--user', 'postgres', container, 'psql', '-X', '-q', '-w',
            '--single-transaction', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'craftos',
-           '-f', '-', sql="""SET LOCAL log_statement = none;
-SET LOCAL log_min_error_statement = panic;
-SET LOCAL log_duration = off;
-SET LOCAL log_min_duration_statement = -1;
-SET LOCAL log_min_duration_sample = -1;
-SET LOCAL log_transaction_sample_rate = 0;
-""" + sql + '\n'.join(assignments))
+           '-f', '-', sql=provision_sql(dev.STATE, port_match[1]))
     print('CraftOS Host: lokale Datenbankrollen eingerichtet; Verbindungsdateien in .craftos-dev/.')
 
 

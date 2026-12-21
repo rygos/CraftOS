@@ -1,0 +1,26 @@
+# CraftOS lokal ausprobieren
+
+Im Projektverzeichnis starten und das Terminal offen lassen.
+
+```sh
+./test.sh
+```
+
+Unter Linux mit Bash und üblichen Systemwerkzeugen (unter anderem GNU tar, find und awk) wählt das Skript zuerst rootless Podman, sonst die lokale Docker Engine ab 28 mit BuildKit. Mit `./test.sh --engine docker` oder `./test.sh --engine podman` lässt sich die Auswahl festlegen. Als normaler Benutzer ausführen. Die Anwendung, .NET, Node, Python und der Datenbankclient laufen in Containern. Compose entfällt.
+
+Der erste Build lädt öffentliche Images sowie die in den Lockdateien festgelegten Paketversionen von npm und NuGet. Das kann mehrere Minuten dauern. Die Ausgabe zeigt einen optionalen Befehl für den Build-Fortschritt. Images und Build-Cache bleiben für weitere Starts verfügbar. Das Skript baut aus dem aktuellen Checkout einschließlich lokaler Quelltextänderungen. Es führt kein Git-Update aus und verwendet keine bestehende `.craftos-dev`-Konfiguration.
+
+Bei einem Netzwerk mit eigenem HTTPS-Proxy kann `CRAFTOS_LAB_CA` auf eine öffentliche PEM-Zertifikatskette für den Build zeigen. Nur Proxy-Adressen ohne Zugangsdaten werden für Paketabrufe übernommen.
+
+1. Die ausgegebene Adresse `http://127.0.0.1:…/mandanten` auf demselben Rechner öffnen. Der Web-Port wird bei jedem Lauf neu vergeben.
+2. Den angezeigten Befehl in einem zweiten Terminal ausführen. Den Wert nur unter **Testkonto verbinden → Lokaler Zugang** einfügen und **Verbinden** wählen. Der Zugang gilt eine Stunde. Den Wert privat halten und die Instanz nicht weiterleiten.
+3. Einen der beiden Betriebe wählen.
+
+| Betrieb | Zum Ausprobieren |
+| --- | --- |
+| Elbwerk · Einkauf und Lager | Kunde Hafenkontor, Auftrag AU-207, Projekt PR-52, Lieferant Förde Kabeltechnik, zwei offene Lieferpositionen und 25 m Mantelleitung im Werkstattlager |
+| Nordhafen · Einsatzplanung | Elbbogen Wohnen mit Kontakten, drei Beschäftigte, Team Montage Nord, heute um 09:00 Uhr ein Einsatz mit Fahrzeug und Werkzeug, um 14:00 Uhr Wartung in Kiel (Europe/Berlin) |
+
+Die Beispieldaten entstehen über die lokale API. Die Anwendung enthält die im Checkout verfügbaren Oberflächen. Es gibt keine zusätzlichen Funktionen für noch offene Arbeitspakete. Externe Anbindungen, Dokumentenspeicher und Scanner werden nicht eingerichtet.
+
+**Strg+C** im ersten Terminal beendet beide Testcontainer und entfernt ihr eigenes Netzwerk. PostgreSQL speichert die Labordaten im flüchtigen Speicher. Beim nächsten Start sind die synthetischen Beispiele wieder im Ausgangszustand. Für eine dauerhafte Entwicklungsumgebung siehe [Installation](INSTALLATION.md).
