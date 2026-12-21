@@ -103,6 +103,9 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P04-12](P04-12-ACCEPTANCE.md) | IDS Connect 2.5 mit einmaliger Warenkorbrückgabe, Artikelabgleich, Preisbasis und bestätigter Übernahme als Bedarfe. | Testshop und lokal nachgestellter Lieferant. Keine automatische Bestellung, kein produktiver Shopzugang. |
 | [P04-13](P04-13-ACCEPTANCE.md) | Versionierte Adapter, Produktunterlagen, zwei Verzeichnisse, Preisangebot, Warenkorb, Herstellerkonfiguration, zwei Katalogimporte und EDIFACT am Bestellvorgang. | Lokale Dateien und isolierte Testadapter. Keine Herstellerfreigabe, Zertifizierung, produktive Anbindung oder echte Bestellung. |
 | [P04-14](P04-14-ACCEPTANCE.md) | Aktuelle Nettopreise und Verfügbarkeit je Lieferant und Bedarf mit Gebindevergleich, Abbruch, Datenstand und Teilausfall. | Lokale Testkonten und nachgestellte HTTPS-Gegenstelle. Keine Bestellung, Reservierung oder Freigabe eines echten Lieferantenkontos. |
+| [P04-15](P04-15-ACCEPTANCE.md) | Bestell-, Liefer- und Rechnungsabgleich mit Teilmengen, Retouren, Klärung und einmaligen Projektkosten je Auftragsposition. | Unterstütztes Rechnungsprofil. Keine Zahlung, Finanzbuchung oder automatische Gutschrift. |
+
+[Phasenprüfung P04](P04-ACCEPTANCE.md) · Vom Auftragsbedarf über Bestellung, Einlagerung und Reservierung bis zum freigegebenen Istwert.
 
 ## Fortschreibung
 

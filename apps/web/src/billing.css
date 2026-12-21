@@ -341,3 +341,68 @@
 @container billing (min-width: 54rem) {
   .billing-area .payment-search { grid-template-columns: minmax(0, 1.5fr) minmax(10rem, .75fr) minmax(14rem, 1fr); }
 }
+
+@media (forced-colors: none) {
+  .workspace-main:has(#purchase-list, #invoice-match) { scrollbar-color: var(--craft-muted) var(--craft-canvas); }
+}
+.billing-area .match-accounts {
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  gap: var(--craft-space-3);
+}
+.match-accounts h3 {
+  display: flex;
+  gap: var(--craft-space-2);
+  align-items: center;
+}
+.match-accounts h3 svg { color: var(--craft-brand); }
+.match-account {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: center;
+  justify-items: start;
+  gap: var(--craft-space-3);
+  padding: var(--craft-space-3);
+  background: var(--craft-canvas);
+  border-radius: var(--craft-radius);
+}
+.match-account > * { min-width: 0; max-width: 100%; }
+.match-account label { width: 100%; }
+.match-account > .org-unit { width: 100%; }
+.match-account select { max-width: 100%; }
+.billing-area :is([aria-labelledby="purchase-list"], [aria-labelledby="invoice-match"])
+  .craft-action:not(:disabled, [aria-disabled=true]):active {
+  transition: none;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.invoice-match .craft-status p { color: var(--craft-ink); }
+.invoice-match .record-table .org-unit { word-break: keep-all; }
+@container records (min-width: 42.01rem) and (max-width: 54rem) {
+  .invoice-match .record-table :is(td, th) { padding-inline: var(--craft-space-2); }
+  .invoice-match .record-table :is(strong, small) { text-wrap: balance; }
+  .invoice-match .record-table thead th:first-child { width: 24%; }
+  .invoice-match .record-table thead th:last-child { width: 22%; }
+}
+@container records (max-width: 18rem) {
+  .invoice-match .record-table tbody td {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--craft-space-1);
+  }
+  .invoice-match .record-value { text-align: start; }
+}
+
+.billing-area :is([aria-labelledby="purchase-list"], [aria-labelledby="invoice-match"]) :is(small, .record-label, .record-tag) {
+  font-size: .875rem;
+}
+@container billing (max-width: 35rem) {
+  .billing-area :is([aria-labelledby="purchase-list"], [aria-labelledby="invoice-match"]) {
+    font-size: 1.0625rem;
+  }
+  .billing-area :is([aria-labelledby="purchase-list"], [aria-labelledby="invoice-match"])
+    :is(.record-table, tbody th, strong, select) { font-size: 1.0625rem; }
+  .billing-area :is([aria-labelledby="purchase-list"], [aria-labelledby="invoice-match"])
+    :is(small, .record-label, .record-tag, .craft-action, .craft-badge, label, .panel-caption) { font-size: .9375rem; }
+  .billing-area :is([aria-labelledby="purchase-list"], [aria-labelledby="invoice-match"]) h2 { font-size: 1.25rem; }
+  .billing-area .invoice-match :is(.craft-action, .org-actions) { width: 100%; }
+  .invoice-match .bill-context { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
+}

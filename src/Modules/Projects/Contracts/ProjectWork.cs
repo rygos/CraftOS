@@ -39,9 +39,14 @@ public sealed record ProjectSite(Guid Id, string Number, string Name, long Prope
     bool Restricted, Guid[]? Readers);
 public sealed record ProjectPackage(Guid Id, string Title, Guid? OrderId, Guid SiteId, string Trade,
     ProjectPerson Responsible, DateOnly Start, DateOnly End, bool Done);
+public sealed record PurchaseSource(Guid IncomingId, string Invoice, string InvoiceLine, string PurchaseNumber,
+    int Position, Guid OrderId, string OrderNumber, string[] DeliveryNotes);
+public sealed record PurchasedCost(Guid PackageId, string Amount, PurchaseSource Source, Guid? PlanId,
+    string? Material, string? Unit, string? Quantity, string? PlanSource);
 public sealed record ProjectValue(Guid Id, Guid PackageId, string Stage, string Metric, string? Material,
     string Unit, string Amount, string Source, Guid? CalculationId, Guid? ServiceId,
-    Guid RecordedBy, DateTime RecordedAt, Guid? ApprovedBy, DateTime? ApprovedAt, string? Correction);
+    Guid RecordedBy, DateTime RecordedAt, Guid? ApprovedBy, DateTime? ApprovedAt, string? Correction,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PurchaseSource? Purchase = null);
 public sealed record ProjectService(Guid Id, Guid PackageId, Guid SupplierId, string Supplier, string Scope,
     string AgreedNet, string Status, string? Award, string? Invoice, DateTime ChangedAt);
 public sealed record ProjectMeasure(string Metric, string? Material, string Unit, string? Planned, string? Actual,
@@ -67,6 +72,7 @@ public sealed record ProjectIndex(RegisterItem[] Items, Guid? Next, ProjectCompa
 
 public interface IProjectWork
 {
+    Task RecordCosts(Guid tenant, Guid company, Guid customer, Guid project, PurchasedCost[] costs, CancellationToken ct);
     Task<ProjectIndex> Browse(Guid tenantId, bool orders, Guid? companyId, string? term, Guid? after,
         CancellationToken ct);
     Task<ProjectFile> ReadFile(Guid tenantId, Guid customerId, Guid projectId, Guid? siteId, CancellationToken ct);

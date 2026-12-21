@@ -25,7 +25,7 @@ export type IncomingRow = Check & { id: string; format: keyof typeof formats; se
 export type Purchase = { id: string; incomingId: string; digest: string; orderReference: string; seller: string;
   number: string; issuedOn: string; gross: string; payable: string; transferredBy: string; transferredAt: string };
 export type Inbox = Page<IncomingRow>;
-export type Purchases = Page<Purchase>;
+export type Purchases = Page<Purchase> & { canCompare: boolean; matched: string[] | null };
 export type ReceivedParty = { name: string; address: Address; email: string; vatId: string | null; code: string | null };
 export type ReceivedInvoice = {
   number: string; type: '380' | '326'; issuedOn: string; dueOn: string; serviceDate: string; planned: boolean;

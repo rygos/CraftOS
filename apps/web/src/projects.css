@@ -83,3 +83,13 @@
 @container workspace (max-width: 20rem) {
   .project-strip { grid-template-columns: minmax(0, 1fr); }
 }
+
+@media (forced-colors: none) {
+  .workspace-main:has(.purchase-value) { scrollbar-color: var(--craft-muted) var(--craft-canvas); }
+}
+.project-area .purchase-value { font-variant-numeric: tabular-nums; }
+.project-area .purchase-value small { font-size: .875rem; }
+@container workspace (max-width: 39rem) {
+  .project-area .purchase-value strong { font-size: 1.0625rem; }
+  .project-area .purchase-value :is(small, .record-tag) { font-size: .9375rem; }
+}

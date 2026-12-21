@@ -152,9 +152,12 @@ export function ProjectFigures(controls: FileControls) {
       actions={filter && <button className="craft-action" disabled={busy} onClick={() => show(undefined)}>
         <ListFilter size={16} aria-hidden="true" />Filter aufheben</button>}>
       {!visible.length ? <EmptyState>Noch keine Belege für diese Auswahl.</EmptyState> : <ul>
-        {visible.map(v => <li key={v.id} className="tenant-row">
-          <div className="org-unit"><strong>{v.source}</strong>
+        {visible.map(v => <li key={v.id} className={v.purchase ? "tenant-row purchase-value" : "tenant-row"}>
+          <div className="org-unit"><strong>{v.purchase
+            ? 'Bestellung ' + v.purchase.purchaseNumber + ' · Pos. ' + v.purchase.position : v.source}</strong>
             <small>{packages.find(p => p.id === v.packageId)?.title} · {metrics[v.metric]}{v.material && ' · ' + v.material} · {when(v.recordedAt)}</small>
+            {v.purchase && <small>Rechnung {v.purchase.invoice} · Position {v.purchase.invoiceLine} · Auftrag {v.purchase.orderNumber}</small>}
+            {v.purchase && <small>Lieferung · {v.purchase.deliveryNotes.join(', ')}</small>}
             {v.correction && <small>Korrektur · {v.correction}</small>}
             {v.approvedAt && <small>Freigegeben am {when(v.approvedAt)}</small>}
           </div>
@@ -162,7 +165,7 @@ export function ProjectFigures(controls: FileControls) {
             <Tag tone={v.stage === 'plan' ? 'neutral' : v.approvedAt ? 'success' : 'warning'}>
               {v.stage === 'plan' ? 'Soll' : v.approvedAt ? 'Ist freigegeben' : 'In Prüfung'}</Tag></div>
           <div className="org-actions">
-            {canWrite && !v.calculationId && (!v.serviceId || rights.services) &&
+            {canWrite && !v.purchase && !v.calculationId && (!v.serviceId || rights.services) &&
               <button className="craft-link" aria-label={'Korrigieren ' + v.source} disabled={busy} onClick={() => edit({ row: v })}>Korrigieren</button>}
             {!archived && rights.approve && v.stage === 'actual' && !v.approvedAt && (actor !== v.recordedBy ?
               <button className="craft-action" disabled={busy} aria-label={'Freigeben ' + v.source}

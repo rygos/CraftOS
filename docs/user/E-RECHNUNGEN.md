@@ -33,7 +33,7 @@ Unter **Archiv und Prüfsummen** stehen Eingangszeit, verantwortliches Konto, Re
 
 ## Einkauf
 
-Stimmt die Bestellnummer mit den Unterlagen überein, den Abgleich bestätigen und **An den Einkauf übergeben** wählen. Fehlt die Bestellnummer, ist die Übergabe gesperrt. Keine Nummer erfinden. Unter **Rechnungen → Einkauf** erhält ein berechtigtes Konto die Referenz und die Beträge mit einem Nachweis. Die endgültige Bestellzuordnung, Buchung und Zahlung erfolgen hier noch nicht.
+Stimmt die Bestellnummer mit den Unterlagen überein, den Abgleich bestätigen und **An den Einkauf übergeben** wählen. Fehlt die Bestellnummer, ist die Übergabe gesperrt. Keine Nummer erfinden. Unter **Rechnungen → Einkauf** erhält ein berechtigtes Konto die Referenz und die Beträge mit einem Nachweis. Öffnen Sie dort den [Rechnungsabgleich](RECHNUNGSABGLEICH.md), um die Bestellung und die Lieferungen zu prüfen. Die Übergabe allein löst weder Projektkosten noch eine Zahlung aus.
 
 ## Beispiel zur Sichtprüfung
 

@@ -23,7 +23,7 @@ public sealed partial class OrderRegister
         {
             if (!state.Values.TryGetValue(id, out var prior) || prior.PackageId != input.PackageId ||
                 !CanSee(rights, prior.Metric)) throw Unknown();
-            if (prior.Stage != input.Stage || prior.Metric != input.Metric || prior.CalculationId.HasValue ||
+            if (prior.Stage != input.Stage || prior.Metric != input.Metric || prior.CalculationId.HasValue || prior.Purchase != null ||
                 prior.ServiceId.HasValue && (!rights.Services || source != prior.Source)) throw Stale();
             correction = Label(input.Correction, 240);
             serviceId = prior.ServiceId;

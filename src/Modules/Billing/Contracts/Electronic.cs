@@ -28,7 +28,10 @@ public sealed record IncomingSummary(Guid Id, string Format, string Status, stri
 public sealed record IncomingPage(IncomingSummary[] Items, Guid? Next);
 public sealed record PurchaseReference(Guid Id, Guid IncomingId, string Digest, string OrderReference,
     string Seller, string Number, DateOnly IssuedOn, string Gross, string Payable, Guid TransferredBy, DateTime TransferredAt);
-public sealed record PurchasePage(PurchaseReference[] Items, Guid? Next);
+public sealed record PurchasePage(PurchaseReference[] Items, Guid? Next, Guid[]? Matched = null)
+{
+    public bool CanCompare => Matched != null;
+}
 public sealed record IncomingFile(Guid Id, string Format, int Size, string Digest, string? XmlDigest,
     string Rules, Guid ReceivedBy, DateTime ReceivedAt, InvoiceInspection Inspection, PurchaseReference? Transfer);
 

@@ -2,11 +2,13 @@ import { ArrowLeft, ArrowUpRight, CheckCheck, CircleAlert, FileCheck2, Inbox, Re
 import { useState } from 'react';
 import { eur, type BillingControls } from './billing';
 import { extended } from './catalog';
-import { EmptyState, Panel, Tag } from './design';
+import { ActionButton, EmptyState, Panel, Tag } from './design';
 import { formats, incomingFormat, issues, searchInbox, type Inbox as IncomingPage, type IncomingFile,
   type Purchases } from './electronic';
 import { toBase64 } from './files';
 import { IncomingDetail } from './IncomingDetail';
+import { InvoiceMatch } from './InvoiceMatch';
+import { comparisonState, type Comparison } from './matching';
 import { RecordTable } from './RecordTable';
 import { date, when } from './sales';
 
@@ -123,18 +125,35 @@ export function InvoiceInbox({ controls, page, update }: InboxProps) {
 export function PurchaseQueue({ controls, page, update }: { controls: BillingControls; page: Purchases;
   update: (next: Purchases) => void }) {
   const { busy, run, path, api } = controls;
+  const [comparison, setComparison] = useState<Comparison>();
+  const matched = new Set(page.matched);
+  const show = (next: Comparison) => {
+    if (next.matchedAt && !matched.has(next.incomingId)) {
+      update({ ...page, matched: [...matched, next.incomingId] });
+    }
+    setComparison(next);
+  };
+  if (comparison) return <InvoiceMatch key={comparisonState(comparison) + comparison.receiptKey}
+    data={comparison} controls={controls} update={show}
+    back={() => { controls.clear(); setComparison(undefined); }} />;
   const refresh = (more = false) => void run(async () => {
     const next = await api<Purchases>(path + '/purchases' + (more && page.next ? '?after=' + page.next : ''));
-    update(more ? extended(page, next) : next);
+    update(more ? { ...next, ...extended(page, next),
+      matched: next.matched && [...matched, ...next.matched] } : next);
   }, 'Bestellbezüge geladen.');
   return <Panel titleId="purchase-list" icon={ShoppingCart} title="Bestellbezüge im Einkauf" focusOnOpen
     caption="Geprüfte Rechnungseingänge · Zur Zuordnung an eine Bestellung übergeben"
-    actions={<button className="craft-action" disabled={busy} onClick={() => refresh()}>
-      <RefreshCw size={16} aria-hidden="true" />Aktualisieren</button>}>
+    actions={<ActionButton disabled={busy} onClick={() => refresh()}>
+      <RefreshCw size={16} aria-hidden="true" />Aktualisieren</ActionButton>}>
     {page.items.length === 0 ? <EmptyState>Für den Einkauf liegen noch keine Bestellbezüge vor.</EmptyState> :
       <RecordTable entries={page.items} caption="Übergebene Bestellbezüge" rowKey={row => row.id} columns={[
         { label: 'Bestellung', render: row => <div className="org-unit">
-          <strong>{row.orderReference}</strong><small>{row.seller}</small></div> },
+          <strong>{row.orderReference}</strong><small>{row.seller}</small>
+          {page.canCompare && matched.has(row.incomingId) && <Tag tone="neutral">Abgleich erfasst</Tag>}
+          {page.canCompare && <ActionButton
+            aria-label={(matched.has(row.incomingId) ? 'Ansehen ' : 'Abgleichen ') + row.number} disabled={busy}
+            onClick={() => void run(async () => show(await api<Comparison>(path + '/purchases/' + row.incomingId + '/match')),
+              'Belege verglichen.')}>{matched.has(row.incomingId) ? 'Ansehen' : 'Abgleichen'}</ActionButton>}</div> },
         { label: 'Rechnung', render: row => <div className="org-unit">{row.number}<small>{date(row.issuedOn)}</small></div> },
         { label: 'Übergabe', render: row => <div className="org-unit">{when(row.transferredAt)}
           <details><summary>Nachweis</summary><small>Konto {row.transferredBy}</small>
@@ -142,6 +161,6 @@ export function PurchaseQueue({ controls, page, update }: { controls: BillingCon
         { label: 'Brutto', numeric: true, render: row => eur(row.gross) },
         { label: 'Zahlbetrag', numeric: true, render: row => eur(row.payable) },
       ]} />}
-    {page.next && <button className="craft-action" disabled={busy} onClick={() => refresh(true)}>Weitere Bestellbezüge laden</button>}
+    {page.next && <ActionButton disabled={busy} onClick={() => refresh(true)}>Weitere Bestellbezüge laden</ActionButton>}
   </Panel>;
 }

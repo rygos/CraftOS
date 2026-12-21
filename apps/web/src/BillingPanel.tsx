@@ -130,6 +130,7 @@ export function BillingPanel({ first, index: initial, actor, orders, ...controls
         {index.rights.readPurchases && <ActionButton aria-pressed={electronic?.kind === 'purchases'}
           disabled={busy} onClick={() => void run(async () => {
             setElectronic({ kind: 'purchases', data: await api<Purchases>(path + '/purchases') });
+            setInboxKey(current => current + 1);
           }, 'Bestellbezüge geladen.')}><ShoppingCart size={16} aria-hidden="true" />Einkauf</ActionButton>}
       </nav>}
       {company && page && !electronic && <div className="invoice-metrics">
@@ -141,7 +142,7 @@ export function BillingPanel({ first, index: initial, actor, orders, ...controls
     </Panel>
     {workspace && electronic?.kind === 'inbox' && <InvoiceInbox key={inboxKey} controls={workspace} page={electronic.data}
       update={data => setElectronic({ kind: 'inbox', data })} />}
-    {workspace && electronic?.kind === 'purchases' && <PurchaseQueue controls={workspace} page={electronic.data}
+    {workspace && electronic?.kind === 'purchases' && <PurchaseQueue key={inboxKey} controls={workspace} page={electronic.data}
       update={data => setElectronic({ kind: 'purchases', data })} />}
     {company && page && !electronic && <Panel titleId="billing-list" icon={ReceiptText} title="Rechnungsausgang"
       caption="Einzelrechnungen und Abrechnungspläne · Nur lokale Testzustellung"

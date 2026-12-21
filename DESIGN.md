@@ -65,6 +65,8 @@ Layout: [Inventur](docs/user/INVENTUR.md) - der Hauptbereich scrollt. Auf die Fi
 
 Layout: [Wareneingang](docs/user/WARENEINGANG.md) und [Retouren](docs/user/RETOUREN.md) - der Hauptbereich scrollt. Auf breiten Flächen stehen Eingänge und Liefertermin nebeneinander, mobil untereinander. Von der Lieferscheinzeile geht es zur Mengenübersicht und zur Reklamationsliste. Ihre Tabelle wird bei geringer Breite zu beschrifteten Karten. Im Vorgang stehen Grund, Menge und erlaubte Entscheidung vor dem Verlauf. Die Formulare nutzen dasselbe [adaptive Raster](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md) wie der Einkauf. Bezugsdaten und Buchungswirkung stehen vor der Bestätigung.
 
+Layout: [Rechnungsabgleich](docs/user/RECHNUNGSABGLEICH.md) - die Positionen stehen auf breiten Flächen in einer Tabelle mit Bestell-, Liefer- und Rechnungsdaten. Auf kleinen Geräten zeigt eine Karte pro Position dieselben beschrifteten Werte. Die Projektzuordnung verwendet das [Formularraster](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Die Bestätigung folgt der Zuordnung im Hauptinhalt, der die einzige Scrollfläche bleibt.
+
 ## 5. Ansichten und Bausteine
 
 | Ansicht | Primäraktion | Inhalte in Lesereihenfolge | Bewusst weggelassen |
@@ -138,6 +140,23 @@ Gesellschaft und Bestelldatum gelten zusammen. Die Bewertung zeigt Datum, Mittel
 | Bearbeitung | benannte Felder und Abbrechen | speichern | genau eine Änderung, dann erneuter Abruf | parallele Aktion | gespeicherte Fassung oder Eingabefehler |
 | Konflikt oder Verbindungsfehler | Hinweis, Eingaben bleiben bei fehlender Bestätigung | prüfen und neu laden | kein automatisches Wiederholen | ungeprüfte Erfolgsmeldung | Profil oder Formular |
 | Zugang entzogen | Fehlermeldung im Rahmen | Zugang neu wählen | keine weitere Fachabfrage | vorheriges Profil | Mandantenauswahl |
+
+### Rechnungen im Einkauf abgleichen
+
+Die Sachbearbeitung braucht vor der Bestätigung drei Antworten. Passen Rechnung und Bestellung zusammen? Welche geprüften Lieferungen decken die Menge? Welcher Auftrag trägt den Projektanteil? Die Ansicht nutzt die Belege und den Soll-Ist-Vergleich des bestehenden Dashboards. Sie zeigt weder Kontoverbindung noch eine Aktion zum Bezahlen.
+
+| Zustand | Anzeige | Primäraktion | Ergebnis |
+| --- | --- | --- | --- |
+| Eingang ohne Übergabe | Leere Liste mit Hinweis | Aktualisieren | Nur übergebene Eingänge der gewählten Gesellschaft |
+| Liste | Bestellnummer, Lieferant und Rechnungsnummer | Abgleichen | Der Fokus wechselt zur gewählten Rechnung |
+| Öffnen oder Speichern | Auftrag bleibt erkennbar, Eingaben und Folgeaktionen gesperrt | Warten | Antwort oder verständliche Fehlermeldung im Arbeitsbereich |
+| Abweichung | Betroffene Zeile, Sollbetrag, Istbetrag und Klärungshinweis | Erneut prüfen | Keine Kostenübernahme |
+| Übereinstimmung | Positionen mit Lieferscheinen und Kontierung | Abgleich bestätigen | Zuordnung und Projektkosten einmalig erfassen |
+| Übernahme unterbrochen | Bereits erfasste und offene Anteile getrennt | Übernahme fortsetzen | Offene Anteile nachholen |
+| Bestätigt | Zeitpunkt, Auftrag und Stand der Kostenfreigabe | Zurück zur Liste | Projektquelle in „Soll und Ist“ wiederfinden |
+| Fehler | Letzte bestätigte Daten und Meldung, keine automatische Wiederholung | Erneut prüfen | Den aktuellen Stand der Belege laden |
+| Lesekonto | Nur freigegebene Belege und Zustände | Zurück zur Liste | Keine Schreibaktion |
+
 
 ### Bestellungen im Einkauf
 
