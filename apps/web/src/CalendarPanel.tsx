@@ -96,7 +96,7 @@ export function CalendarPanel(props: Props) {
       <p>Die Absage bleibt im Kalender sichtbar. Weitere Termine der Serie bleiben bestehen.</p>
       {row.customerEvent && <p>Für bestätigte Kundentermine wird der Testkanal geprüft.</p>}
       <div className="org-actions"><ActionButton disabled={busy} onClick={back}>Beibehalten</ActionButton>
-        <ActionButton disabled={busy} onClick={() => save({ plan: { ...row.plan!, status: 'cancelled' },
+        <ActionButton data-destructive disabled={busy} onClick={() => save({ plan: { ...row.plan!, status: 'cancelled' },
           count: 1, everyWeeks: 1, requestId: row.id! }, row)}>Absage bestätigen</ActionButton>
         <ActionButton disabled={busy} onClick={reload}>Kalender neu laden</ActionButton></div>
     </Panel>;

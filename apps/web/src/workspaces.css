@@ -487,3 +487,42 @@
   .workspace-main[data-planning] h1 { font-size: 1.5625rem; }
   .workspace-main[data-planning] h2 { font-size: 1.1875rem; }
 }
+
+.workspace-main[data-planning] {
+  scrollbar-color: var(--craft-control) var(--craft-canvas);
+}
+.workspace-main[data-planning] :is(input, select, textarea) {
+  caret-color: var(--craft-brand);
+}
+.workspace-main[data-planning] :is(input, select, textarea):not(:disabled, [aria-disabled=true], [readonly]):hover {
+  background: var(--craft-canvas);
+  border-color: var(--craft-brand);
+}
+.workspace-main[data-planning] :is(input, select, textarea):not(:disabled, [aria-disabled=true], [readonly]):active {
+  box-shadow: inset 0 0 0 2px var(--craft-brand);
+}
+.workspace-main[data-planning] :is(input, select, textarea):focus-within {
+  outline: 3px solid var(--craft-focus);
+  outline-offset: 2px;
+}
+.workspace-main[data-planning] :is(input, select, textarea):is(:disabled, [aria-disabled=true], [readonly]) {
+  color: var(--craft-muted);
+  background: var(--craft-neutral-bg);
+  border-color: var(--craft-control);
+}
+.workspace-main[data-planning] :is(input[type=date], input[type=time], input[type=number]) {
+  font-variant-numeric: tabular-nums;
+}
+.workspace-main[data-planning] .craft-action[data-destructive]:not([aria-disabled=true]) {
+  color: var(--craft-danger-bg);
+  background: var(--craft-danger-ink);
+  border-color: var(--craft-danger-ink);
+}
+.workspace-main[data-planning] .craft-action[data-destructive]:not([aria-disabled=true]):hover {
+  color: var(--craft-danger-ink);
+  background: var(--craft-danger-bg);
+}
+@media (forced-colors: active) {
+  .workspace-main[data-planning] :is(input, select, textarea):focus-within { outline-color: Highlight; }
+  .workspace-main[data-planning] .craft-action[data-destructive] { border-width: 2px; }
+}
