@@ -56,6 +56,7 @@ INTEGRATIONS = "src/Integrations/Tabular/CraftOS.Integrations.csproj"
 AUTOMATION = "src/Modules/Automation/Domain/CraftOS.Automation.csproj"
 LICENSING = "src/Modules/Licensing/Domain/CraftOS.Licensing.csproj"
 TIME_TRACKING = "src/Modules/TimeTracking/Domain/CraftOS.TimeTracking.csproj"
+TIME_TRACKING_STORE = "src/Modules/TimeTracking/Infrastructure/CraftOS.TimeTracking.Infrastructure.csproj"
 
 # A new production project needs an explicit policy, not just a solution entry.
 PROJECT_EDGES = {
@@ -94,6 +95,7 @@ PROJECT_EDGES = {
     AUTOMATION: set(),
     LICENSING: set(),
     TIME_TRACKING: set(),
+    TIME_TRACKING_STORE: {TIME_TRACKING},
     PERSISTENCE: set(),
     MIGRATOR: {SCHEDULING, HUMAN_RESOURCES, INVENTORY_STORE, PURCHASING_STORE, BILLING_STORE, SALES_STORE, PERSISTENCE, TENANCY, IDENTITY, CRM, PROJECTS, COMMUNICATION, PORTAL, CATALOG, DOCUMENTS, ASSETS},
     WEB: {API, SCHEDULING, SCHEDULING_CONTRACTS, HUMAN_RESOURCES, HUMAN_RESOURCES_CONTRACTS, INVENTORY, INVENTORY_CONTRACTS, INVENTORY_STORE, PURCHASING, PURCHASING_CONTRACTS, PURCHASING_STORE, BILLING, BILLING_CONTRACTS, BILLING_STORE, SALES_CONTRACTS, SALES_STORE, INTEGRATIONS, PERSISTENCE, CONTRACTS, TENANCY, IDENTITY_CONTRACTS, IDENTITY, AUTOMATION, LICENSING, CRM, CRM_CONTRACTS, SALES, FIELD_SERVICE, PROJECTS, COMMUNICATION, PORTAL, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CONTEXT, CATALOG, DOCUMENTS, ASSETS, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS},
@@ -169,7 +171,7 @@ def verify_assemblies(reports):
             verify_db_free(project, references, "AssemblyRef")
 
         types = read_names(project, report, "databaseTypes")
-        if project in (HUMAN_RESOURCES, SCHEDULING,  INVENTORY_STORE, PURCHASING_STORE, BILLING_STORE, SALES_STORE, PERSISTENCE, TENANCY, IDENTITY, CRM, PROJECTS, COMMUNICATION, PORTAL, CATALOG, DOCUMENTS, ASSETS):
+        if project in (HUMAN_RESOURCES, SCHEDULING, TIME_TRACKING_STORE, INVENTORY_STORE, PURCHASING_STORE, BILLING_STORE, SALES_STORE, PERSISTENCE, TENANCY, IDENTITY, CRM, PROJECTS, COMMUNICATION, PORTAL, CATALOG, DOCUMENTS, ASSETS):
             verify_edges(project, types, DATABASE_TYPES, "EF database types")
         elif types:
             raise BoundaryError(f"{project}: must not own EF database types: {', '.join(sorted(types))}")
@@ -284,7 +286,7 @@ def check(root, configuration):
 
     edges = sum(map(len, graph.values()))  # The verified internal AssemblyRef graph matches these edges.
     print(f".NET architecture OK ({configuration}): {len(graph)} projects, {edges} ProjectReference / AssemblyRef edges.")
-    print("EF ownership: Host.Persistence, Scheduling, HumanResources, Tenancy, Identity, CRM, Billing, Inventory, Purchasing, Sales, Projects, Communication, CustomerPortal, Catalog, Documents and AssetManagement (DbContext, Migration, ModelSnapshot); schema migration: Migrator only.")
+    print("EF ownership: Host.Persistence, Scheduling, HumanResources, TimeTracking, Tenancy, Identity, CRM, Billing, Inventory, Purchasing, Sales, Projects, Communication, CustomerPortal, Catalog, Documents and AssetManagement (DbContext, Migration, ModelSnapshot); schema migration: Migrator only.")
 
 
 def main():

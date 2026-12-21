@@ -57,6 +57,20 @@ public sealed class ReferenceMigrationTests
         Assert.Equal("t|t", catalog.Stdout.Trim());
     }
 
+    [Fact]
+    public async Task TimeTrackingMigrationPreservesCompleteShifts()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        await using var database = CreateContainer();
+        await StartAsync(database, cancellation);
+        var connection = new Npgsql.NpgsqlConnectionStringBuilder(database.GetConnectionString())
+        {
+            Host = Loopback,
+            Pooling = false
+        };
+        await TimeTrackingChecks.VerifyAsync(connection.ConnectionString, cancellation);
+    }
+
     private static (Uri Endpoint, string Run) PodmanEndpoint()
     {
         const string message = "Start these integration tests with run-podman.sh.";

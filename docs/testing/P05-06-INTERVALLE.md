@@ -9,3 +9,13 @@ Die [Intervallprüfung](../../src/Modules/TimeTracking/Domain/ShiftIntervals.cs)
 - **REQ-M12-L677** · Der Beginn gehört zum Intervall, das Ende ist ausgeschlossen. Innerhalb einer Spur sind angrenzende Abschnitte zulässig, Überlappungen und nicht positive Dauern ungültig. Maßgeblich sind die absoluten Zeitpunkte mit angegebenem UTC-Versatz, auch über Mitternacht und bei der Zeitumstellung.
 
 **P05-06 bleibt offen.** Die Summen beschreiben erfasste Dauer. Zuordnung und Berechtigung für konkrete Aufträge, Arbeitszeitmodelle, Anrechnung, Überstunden, Regelwarnungen, Erfassungswege und Speicherung bleiben außerhalb dieser Teilprüfung.
+
+## Teilprüfung der Speicherung · [#169](https://github.com/rygos/CraftOS/issues/169)
+
+Die [Modulmigration](../../src/Modules/TimeTracking/Infrastructure/Migrations/20261221212611_InitialTimeTracking.cs) legt `timesheet` und `time_entry` im Schema `time_tracking` an. EF führt dort das Journal `__ef_migrations_history`. Mandant, Gesellschaft, Person und Aufzeichnungs-ID bilden den gemeinsamen Schlüssel. Die Position unterscheidet die Abschnitte einer Aufzeichnung. UTC-Ticks als `bigint` erhalten die 100-ns-Auflösung der Domäne. Der ursprüngliche Ortszeitversatz wird nicht gespeichert.
+
+Die [Komponententests](../../tests/unit/CraftOS.Host.Tests/TimeTrackingPersistenceTests.cs) prüfen vollständige Schlüssel, eine unveränderliche Eingabekopie und die Intervallregeln. Mindestens ein Abschnitt aus Arbeit, Fahrt oder Pause ist erforderlich. Die Auftragszeit bleibt ausgeschlossen. Die Prüfung gilt innerhalb einer Aufzeichnung.
+
+Der [PostgreSQL-Test](../../tests/integration/CraftOS.PostgreSql.Tests/TimeTrackingChecks.cs) läuft über den [isolierten Runner](../../tests/integration/CraftOS.PostgreSql.Tests/README.md). Er wendet die Migration vor und nach dem Schreiben synthetischer Daten an. Beim erneuten Lesen bleiben zehn Minuten Arbeit und ein Tick Fahrt über Mitternacht sowie eine Stunde von 02:30 +02:00 bis 02:30 +01:00 exakt erhalten. Gleiche IDs in verschiedenen Geltungsbereichen bleiben getrennt. Ein doppelter Schlüssel und der Abbruch einer Transaktion lassen die bereits bestätigten Daten unverändert.
+
+**Vor einer Laufzeitintegration** müssen die Zuordnung der Person zur Gesellschaft, die Berechtigung zur Eigenerfassung, die Datenbankrollen und Richtlinien sowie der zentrale Migrationsweg separat geprüft und freigegeben werden. Die neuen Tabellen erzwingen RLS ohne Freigaberegeln. Die isolierte Datenbank verwendet ihren lokalen PostgreSQL-Administrator und belegt daher keine Laufzeitrechte. Webhost, Produktmigrator und bestehende Rechte bleiben unverändert. Es gibt keine Rückmigration, die Aufzeichnungen löscht.

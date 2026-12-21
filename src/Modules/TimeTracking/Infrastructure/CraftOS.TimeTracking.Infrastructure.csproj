@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Domain/CraftOS.TimeTracking.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+    <InternalsVisibleTo Include="CraftOS.Host.Tests" />
+    <InternalsVisibleTo Include="CraftOS.PostgreSql.Tests" />
+  </ItemGroup>
+</Project>
