@@ -27,7 +27,7 @@ def pg(port, statement, password, *, succeeds=True):
     psql = shutil.which('psql')
     if psql is None:
         raise FileNotFoundError('psql fehlt im PATH. Bitte den PostgreSQL-Client installieren oder PATH ergänzen.')
-    result = execute([psql, '-X', '-w', '-h', '127.0.0.1', '-p', str(port),
+    result = execute([str(Path(psql).absolute()), '-X', '-w', '-h', '127.0.0.1', '-p', str(port),
                       '-U', 'postgres', '-d', 'craftos', '-v', 'ON_ERROR_STOP=1', '-Atc', statement],
                      env={'PGPASSWORD': password, 'PGCONNECT_TIMEOUT': '5', 'LC_ALL': 'C'}, check=False)
     if succeeds:

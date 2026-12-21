@@ -22,6 +22,22 @@ class ComposePostgresTests(unittest.TestCase):
                 'PGPASSWORD': 'fixture', 'PGCONNECT_TIMEOUT': '5', 'LC_ALL': 'C',
             })
 
+    def test_relative_and_empty_path_entries_launch_an_absolute_client(self):
+        with tempfile.TemporaryDirectory() as directory:
+            client = Path(directory).resolve() / 'psql'
+            client.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+            client.chmod(0o700)
+            previous = Path.cwd()
+            try:
+                os.chdir(directory)
+                for path in ('.', os.pathsep + 'missing'):
+                    with self.subTest(path=path), patch.dict(os.environ, {'PATH': path}):
+                        with patch.object(smoke, 'execute') as execute:
+                            smoke.pg(15432, 'SELECT 1', 'fixture')
+                        self.assertEqual(execute.call_args.args[0][0], str(client))
+            finally:
+                os.chdir(previous)
+
     def test_missing_psql_reports_the_required_program_before_launch(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'PATH': directory}):
             with patch.object(smoke, 'execute') as execute:

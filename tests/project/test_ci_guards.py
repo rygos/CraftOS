@@ -48,6 +48,28 @@ class WorkflowPinTests(unittest.TestCase):
         text = Path('.github/workflows/ci.yml').read_text(encoding='utf-8')
         self.assertEqual(problems(text), [])
 
+    @staticmethod
+    def workflow_with_jobs(names):
+        jobs = {name: {'runs-on': 'ubuntu-24.04', 'steps': [{'run': 'date'}]} for name in names}
+        return json.dumps({'on': {'pull_request': {}}, 'permissions': {'contents': 'read'}, 'jobs': jobs})
+
+    def test_each_required_job_must_be_present(self):
+        names = ('source', 'backend', 'web', 'flutter')
+        for missing in names:
+            with self.subTest(missing=missing):
+                sample = self.workflow_with_jobs(name for name in names if name != missing)
+                self.assertEqual(problems(sample), [f'missing required job: {missing}'])
+
+    def test_missing_jobs_are_reported_in_order(self):
+        sample = self.workflow_with_jobs(['web'])
+        self.assertEqual(problems(sample), [
+            'missing required job: source', 'missing required job: backend', 'missing required job: flutter'
+        ])
+
+    def test_additional_valid_job_is_allowed(self):
+        sample = self.workflow_with_jobs(['source', 'backend', 'web', 'flutter', 'extra'])
+        self.assertEqual(problems(sample), [])
+
     def test_public_image_pulls_use_an_empty_job_private_registry_config(self):
         parsed = subprocess.run(['ruby', 'tools/ci_yaml.rb'], text=True, capture_output=True,
                                 input=Path('.github/workflows/ci.yml').read_text(), check=True)
