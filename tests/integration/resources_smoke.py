@@ -1,0 +1,128 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from json import dumps
+from uuid import uuid4
+
+from resource_fixture import ResourceLab
+
+
+def verify_resources(base, accounts, sql, require):
+    lab = ResourceLab(base, accounts)
+    call, pool = lab.call, lab.pool
+    call(None, pool, expected=401)
+    call('b', pool, expected=403)
+    call('a', pool.replace(lab.company, str(uuid4())), expected=403)
+    require(not call('b', lab.root + '/workspace')['resources'], 'No equipment list without dispatch and resource rights')
+    lab.stock()
+    lab.resource('Bohrhammer', 'tool', expected=409)
+    lab.resource('Zwei Fahrzeuge', 'vehicle', 2, expected=400)
+    day = '2031-04-17'
+    first = lab.window(day, '08:00')
+    combined = lab.work(items=lab.picks, crew=True, job='Elektromeisterin')
+    lab.allow('scheduling.dispatch.read', 'scheduling.resources.read')
+    require(call('b', lab.root + '/workspace')['resources'], 'Dispatch can view equipment separately from booking')
+    lab.resource('Ohne Recht', 'tool', expected=403, account='b')
+    lab.reserve(combined, first, expected=403, account='b')
+    lab.preview(lab.work(items=[lab.need(lab.tool)] * 2), first, expected=400)
+    lab.preview(lab.work(items=[{'resourceId': str(uuid4()), 'quantity': 1}]), first, expected=404)
+    lab.preview(lab.work(person=lab.third, crew=True), first, expected=400)
+    require(lab.preview(lab.work(job='Fahrdienst'), first)['excluded'][0]['conflict'] == 'job',
+            'A trade requirement is checked before suggesting a responsible employee')
+    lab.reserve(lab.work(job='Fahrdienst'), first, expected=409)
+    require(all(r['used'] == 0 for r in lab.capacity(day, '08:00')['resources']),
+            'All capacities start free and invalid requests reserve nothing')
+    key = str(uuid4())
+    booked = lab.reserve(combined, first, key=key)
+    require(lab.reserve(combined, first, key=key) == booked, 'A repeated booking returns one appointment')
+    lab.reserve(combined, first, key=key, title='Geändert', expected=409)
+    current = lab.capacity(day, '08:00')
+    require({r['name']: r['free'] for r in current['resources']} ==
+            {'Bohrhammer': 1, 'Montageplatz': 1, 'Transporter HH 31': 0} and
+            [r['name'] for r in current['people'] if r['free']] == ['Alva Hansen'] and
+            current['reservations'][0]['team'] == 'Montage Nord',
+            'Team, vehicle, tools and work bay consume capacity in one atomic operation')
+    lead_path = lab.calendar + '/' + booked['id']
+    require(not call('b', lead_path)['canEdit'], 'A resource booking needs separate editing rights on the board')
+    lab.allow('scheduling.dispatch.read', 'scheduling.dispatch.edit', 'scheduling.resources.read')
+    require(not call('b', lead_path)['canEdit'], 'Dispatch edit alone does not unlock a reserved team')
+    lab.reserve(lab.work(), lab.window(day, '16:00'), account='b', expected=403)
+    lab.move(booked, day, '11:00', account='b', expected=403)
+    minutes = call('a', lab.calendar + '?from=' + day + '&days=1')['entries']
+    require(len(minutes) == 2 and any(e['employeeId'] == lab.second['id'] and e['plan'] is None for e in minutes),
+            'The second team member is occupied on the same board without a second writable copy')
+    lab.book(lab.plan('Kein Zeitfenster', day, '08:30', employeeId=lab.second['id']), expected=409)
+    independent = lab.work(person=lab.third, items=[lab.need(lab.van)])
+    lab.reserve(independent, lab.window(day, '08:50'), expected=409)
+    lab.reserve(lab.work(person=lab.third, items=[lab.need(lab.tool, 2)]), first, expected=409)
+    blocker = lab.reserve(independent, lab.window(day, '09:00'))
+    lab.move(booked, day, '09:00', expected=409)
+    lab.revise(booked, expected=409, at='09:00')
+    require(call('a', lead_path) == booked, 'Calendar and board preserve the full previous booking after a collision')
+    moved = lab.move(booked, day, '10:00')
+    require(all(r['free'] == r['capacity'] for r in lab.capacity(day, '08:00')['resources']) and
+            not any(r['free'] for r in lab.capacity(day, '10:00')['people'] if r['id'] == lab.second['id']),
+            'Moving the lead releases and rebooks every member and item')
+    lab.revise(moved, status='cancelled')
+    lab.revise(blocker, status='cancelled')
+    require(all(r['free'] for r in lab.capacity(day, '10:00')['people']), 'Cancellation releases team capacity')
+    lab.book(lab.plan('Einzeltermin', day, '13:00', employeeId=lab.second['id']))
+    lab.reserve(combined, lab.window(day, '13:00'), expected=409)
+    weather = lab.work(items=lab.picks, crew=True, weather=True)
+    windows = [lab.window(day, at) for at in ('14:00', '15:00', '16:00', '17:00')]
+    local_time = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
+    lab.post(pool + '/weather', {'window': windows[0], 'branchId': lab.branch, 'rain': True, 'wind': 20,
+                                 'temperature': 10, 'issuedUtc': local_time}, 400)
+    lab.report(windows[0], rain=True)
+    lab.report(windows[1], age=1)
+    lab.report(windows[2], age=361)
+    result = lab.preview(weather, windows[0], 4)
+    require([p['window'] for p in result['suggestions']] == [windows[1]] and
+            [p['weather'] for p in result['excluded']] == ['unsuitable', 'unknown', 'unknown'] and
+            not lab.capacity(day, '15:00')['reservations'],
+            'Rain, stale and missing weather leave just one suggestion with no reservation')
+    lab.report(windows[1], wind=60)
+    lab.reserve(weather, windows[1], expected=409)
+    lab.reserve(weather, windows[2], expected=409)
+    lab.report(windows[1])
+    safe = lab.reserve(weather, windows[1])
+    lab.move(safe, day, '17:00', expected=409)
+    require(call('a', lab.calendar + '/' + safe['id']) == safe, 'Weather is rechecked on confirmation and board moves')
+    lab.partner()
+    shared = lab.resource('Hubsteiger L32', 'vehicle', path=lab.fleet)
+    demand = [lab.need(shared)]
+    borrow = lab.work(items=demand)
+    own = lab.work(person=lab.driver, items=demand, partner=True)
+    lab.reserve(borrow, first, expected=404)
+    grant = lab.fleet + '/' + shared['id'] + '/share'
+    lab.post(grant, {'revision': 1, 'sharedWith': [str(uuid4())]}, 403)
+    lab.post(grant, {'revision': 1, 'sharedWith': [lab.company]})
+    lab.post(grant, {'revision': 1, 'sharedWith': []}, 409)
+    lab.allow('scheduling.dispatch.read', 'scheduling.dispatch.edit', 'scheduling.resources.read',
+              'scheduling.resources.book', 'scheduling.resources.manage')
+    call('b', lab.fleet, expected=403)
+    lab.reserve(borrow, first, account='b', expected=404)
+    require('Hubsteiger' not in dumps(lab.capacity(day, '08:00', account='b')),
+            'Sharing never substitutes for the operator’s permission in both companies')
+    external = lab.reserve(borrow, first, title='Adresse am Elbhang')
+    receiver = lab.capacity(day, '08:00')
+    owner = lab.capacity(day, '08:00', path=lab.fleet)
+    require(any(r['id'] == shared['id'] and r['owner']['id'] == lab.partner_id and r['used'] == 1
+                for r in receiver['resources']) and owner['resources'][0]['free'] == 0 and
+            all(fragment not in dumps(owner) for fragment in ('Adresse am Elbhang', 'Mira Thiel', external['id'])),
+            'Both authorized companies see the occupied unit without exposing the other company’s job or person')
+    lab.reserve(own, first, path=lab.fleet, expected=409)
+    lab.post(grant, {'revision': 2, 'sharedWith': []})
+    lab.move(external, day, '09:00', expected=404)
+    lab.revise(external, status='cancelled')
+    require('Hubsteiger' not in dumps(lab.capacity(day, '08:00')) and
+            lab.capacity(day, '08:00', path=lab.fleet)['resources'][0]['free'] == 1,
+            'Withdrawal hides the item, prevents moves and still permits cancellation')
+    lab.post(grant, {'revision': 3, 'sharedWith': [lab.company]})
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        outcomes = list(workers.map(lambda args: lab.reserve(args[0], first, path=args[1], expected=None),
+                                    [(own, lab.fleet), (borrow, pool)]))
+    require(sorted(outcomes) == [200, 409] and lab.capacity(day, '08:00', path=lab.fleet)['resources'][0]['used'] == 1,
+            'Only one company can reserve the same vehicle in a race')
+    for table in ('resource_pool', 'allocation', 'resource_use', 'weather_report'):
+        require(sql('SELECT count(*) FROM scheduling.' + table, role='craftos_host_runtime').stdout.strip() == '0',
+                'No resource rows outside an authorized scope on ' + table)

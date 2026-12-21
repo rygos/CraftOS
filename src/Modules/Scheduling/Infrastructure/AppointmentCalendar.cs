@@ -11,7 +11,7 @@ using static CraftOS.Context.ModuleException;
 namespace CraftOS.Scheduling;
 
 public sealed partial class AppointmentCalendar(SchedulingDbContext db, ITenantGate gate, IPlanningRoster roster,
-    ICustomers customers) : IAppointmentCalendar
+    ICustomers customers) : IAppointmentCalendar, IResourcePlanning
 {
     private static bool MayOpen(ModuleActor a) => a.Can("scheduling.company.read") ||
         a.Can("scheduling.personal.read") || a.Can("scheduling.dispatch.read");
@@ -33,6 +33,7 @@ public sealed partial class AppointmentCalendar(SchedulingDbContext db, ITenantG
         public Guid User => actor.UserId;
         public Guid Member => actor.MembershipId;
         public CalendarAccess Access { get; } = Rights(actor);
+        public ResourceAccess? Resources { get; } = ResourcePermissions(actor);
         public PlanningRoster Roster => workforce;
         public Dictionary<Guid, PlanningPerson> People { get; } = workforce.People.ToDictionary(p => p.Id);
 
@@ -47,7 +48,7 @@ public sealed partial class AppointmentCalendar(SchedulingDbContext db, ITenantG
         public bool Hidden(Appointment row) => row.PrivateMemberId is Guid owner &&
             (Member != owner || !People.TryGetValue(row.EmployeeId!.Value, out var person) || !person.Self);
 
-        public CalendarEntry View(Appointment row, TestEnvelope? sent)
+        public CalendarEntry View(Appointment row, TestEnvelope? sent, bool allocated = false)
         {
             if (!CanRead(row)) throw Missing();
             if (Hidden(row))
@@ -58,7 +59,7 @@ public sealed partial class AppointmentCalendar(SchedulingDbContext db, ITenantG
             return new(row.Id, row.Revision, row.StartUtc, row.EndUtc, row.EmployeeId,
                 Access.Notify ? plan : plan with { Channel = null }, row.SeriesId, row.Position, row.Count,
                 row.EveryWeeks, row.OriginalDay, !row.Cancelled && CanEdit(row.EmployeeId) &&
-                (!contact || Access.Notify), contact, sent is null ? null :
+                (!contact || Access.Notify) && (!allocated || Resources?.CanBook == true), contact, sent is null ? null :
                 new(sent.Kind, sent.Status, Access.Notify ? sent.Destination : null, Access.Notify ? sent.Message : null));
         }
     }
@@ -101,8 +102,11 @@ public sealed partial class AppointmentCalendar(SchedulingDbContext db, ITenantG
         var sent = await db.Set<TestEnvelope>().AsNoTracking()
             .Where(s => s.TenantId == scope.Tenant && s.CompanyId == scope.Company && ids.Contains(s.AppointmentId))
             .ToDictionaryAsync(s => (s.AppointmentId, s.Revision), ct);
+        var assigned = (await db.Set<Allocation>().AsNoTracking()
+            .Where(a => a.TenantId == scope.Tenant && a.CompanyId == scope.Company && ids.Contains(a.AppointmentId))
+            .Select(a => a.AppointmentId).Distinct().ToArrayAsync(ct)).ToHashSet();
         return rows.Where(r => scope.CanRead(r) && !(r.Cancelled && scope.Hidden(r)))
-            .Select(r => scope.View(r, sent.GetValueOrDefault((r.Id, r.Revision)))).ToArray();
+            .Select(r => scope.View(r, sent.GetValueOrDefault((r.Id, r.Revision)), assigned.Contains(r.Id))).ToArray();
     }
 
     public Task<CalendarEntry> Read(Guid tenant, Guid company, Guid id, CancellationToken ct) =>
@@ -126,9 +130,11 @@ public sealed partial class AppointmentCalendar(SchedulingDbContext db, ITenantG
             var rows = await Current(scope).Where(r => r.StartUtc < end && r.EndUtc > start &&
                     (r.EmployeeId == null ? companyCalendar : visible.Contains(r.EmployeeId.Value)))
                 .OrderBy(r => r.StartUtc).ThenBy(r => r.Id).ToArrayAsync(ct);
+            var listed = await Entries(scope, rows, ct);
+            var teamBlocks = await TeamBlocks(scope, start, end, ct);
             return new CalendarPage(day, length,
                 scope.Roster.Branches.Select(b => new CalendarLabel(b.Id, b.Name)).ToArray(),
                 scope.Roster.People.Select(p => new CalendarPerson(p.Id, p.Name, p.Number, p.BranchId, p.Active, p.Self,
-                    scope.CanEdit(p.Id))).ToArray(), await Entries(scope, rows, ct));
+                    scope.CanEdit(p.Id))).ToArray(), listed.Concat(teamBlocks).OrderBy(e => e.StartUtc).ToArray());
         }, ct);
 }

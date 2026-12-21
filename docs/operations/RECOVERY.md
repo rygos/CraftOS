@@ -191,3 +191,9 @@ Im Gesamtsatz sind sämtliche Terminfassungen, persönliche Belegungen und lokal
 [Plantafel](../api/PLANTAFEL-V1.md)
 
 Nach Wiederanlauf einen verschobenen Termin über die aktuelle Fassung nachschlagen. Tages-, Wochen- und Monatsansicht müssen Beginn, Heimatort und Einsatzort aus derselben belegten Fassung anzeigen. Die privaten Sichtregeln des Kalenders bleiben wirksam.
+
+## P05-04
+
+[Team- und Ressourcenplanung](../api/RESSOURCEN-V1.md)
+
+Nach Wiederanlauf die aktuelle Terminrevision, die festgehaltene Besetzung und die Mengen je Einheit abgleichen. Auch im Bestand der verleihenden Gesellschaft die freie Kapazität kontrollieren. Private Einzeltermine bleiben vom Mandantentransfer ausgeschlossen.

@@ -257,3 +257,9 @@ Der Migrator führt die eigene Versionshistorie im Schema `scheduling`. Nach Än
 [Plantafel](../api/PLANTAFEL-V1.md)
 
 Die Plantafel verwendet das Kalenderjournal ohne eigene Kopie. Nach der Aktualisierung die zentrale Berechtigung nur dem dafür zuständigen Personenkreis zuweisen. Bei fehlenden Einträgen zuerst Gesellschaft, aktive Kontoverknüpfung, Niederlassung sowie die Filter prüfen.
+
+## P05-04
+
+[Team- und Ressourcenplanung](../api/RESSOURCEN-V1.md)
+
+Nach der Migration ResourcePlanning die Bereitschaft und die Rechte für Disposition, Ressourcen und Gesellschaften prüfen. Für einen Testbetrieb Wetterwerte am Einsatzort manuell anlegen. Zu alte Berichte ergeben unbekanntes Wetter. Bei konkurrierenden Buchungen zuerst Auslastung und Kalenderrevision laden. Keine direkte Änderung an den Journaltabellen vornehmen.

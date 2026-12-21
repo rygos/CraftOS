@@ -28,7 +28,7 @@ public interface IEmployeeDirectory
     Task<EmployeeView> Revise(Guid tenant, Guid company, Guid id, ReviseEmployee input, CancellationToken ct);
 }
 
-public sealed record PlanningPerson(Guid Id, string Name, string Number, Guid? BranchId, Guid? TeamId,
+public sealed record PlanningPerson(Guid Id, string Name, string Number, string Job, Guid? BranchId, Guid? TeamId,
     bool Active, bool Self);
 public sealed record PlanningRoster(PlanningPerson[] People, StaffBranch[] Branches, StaffTeam[] Teams);
 

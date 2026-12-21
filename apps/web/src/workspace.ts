@@ -9,10 +9,10 @@ export type Tenant = {
 };
 export type Access = {
   customers: boolean; pipeline: boolean; catalog: boolean; documents: boolean;
-  staff: boolean; calendar: boolean; board: boolean; stock: boolean; purchases: boolean; suppliers: boolean; invoices: boolean; templates: boolean; costs: boolean; quotes: boolean; projects: boolean; orders: boolean; costSources: boolean;
+  staff: boolean; calendar: boolean; board: boolean; resources: boolean; stock: boolean; purchases: boolean; suppliers: boolean; invoices: boolean; templates: boolean; costs: boolean; quotes: boolean; projects: boolean; orders: boolean; costSources: boolean;
 };
 export type Choices = { items: { id: string; name: string }[]; next: string | null };
-export type Destination = 'dashboard' | 'customers' | 'quotes' | 'invoices' | 'suppliers' | 'purchases' | 'staff' | 'calendar' | 'board' | 'stock' | 'warehouses' | 'projects' | 'costs' | 'catalog' | 'documents'
+export type Destination = 'dashboard' | 'customers' | 'quotes' | 'invoices' | 'suppliers' | 'purchases' | 'staff' | 'calendar' | 'board' | 'resources' | 'stock' | 'warehouses' | 'projects' | 'costs' | 'catalog' | 'documents'
   | 'templates' | 'search' | 'transfer' | 'organization' | 'wizard' | 'tenants' | 'privacy'
   | 'security' | 'portal' | 'profile';
 export type Jump =
@@ -22,7 +22,7 @@ export type Jump =
 
 export const titles: Record<Destination, string> = {
   dashboard: 'Übersicht', customers: 'Kundenstamm', costs: 'Kalkulation', quotes: 'Angebote', invoices: 'Rechnungen', projects: 'Projekte und Aufträge',
-  suppliers: 'Lieferanten', purchases: 'Bestellungen', staff: 'Mitarbeitende', calendar: 'Kalender', board: 'Plantafel', stock: 'Bedarfsermittlung', warehouses: 'Lager', catalog: 'Artikelstamm', documents: 'Dokumentablage', templates: 'Dokumentvorlagen',
+  suppliers: 'Lieferanten', purchases: 'Bestellungen', staff: 'Mitarbeitende', calendar: 'Kalender', board: 'Plantafel', resources: 'Ressourcen', stock: 'Bedarfsermittlung', warehouses: 'Lager', catalog: 'Artikelstamm', documents: 'Dokumentablage', templates: 'Dokumentvorlagen',
   search: 'Globale Suche', transfer: 'Datenaustausch', organization: 'Unternehmensstruktur',
   wizard: 'Einrichtungsassistent', tenants: 'Mandantenverwaltung', privacy: 'Meine Daten',
   profile: 'Mein Profil', security: 'Sicherheit', portal: 'Kundenportal',

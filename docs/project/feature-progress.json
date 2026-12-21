@@ -2328,6 +2328,34 @@
         }
       ]
     },
+    "REQ-M10-L594": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Scheduling/Infrastructure/Reservation.cs",
+        "apps/web/src/PlanWork.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-04-ACCEPTANCE.md",
+          "result": "Team und Arbeitsmittel gemeinsam buchen",
+          "limits": "Die Tätigkeit der verantwortlichen Person dient als erster Filter. Gültigkeitsnachweise folgen in P05-05. Es gelten Berliner Ortszeit und manuell erfasste Testwetterdaten. Eine Fahrzeug- oder Werkzeugakte ist nicht Teil dieses Pakets."
+        }
+      ]
+    },
+    "REQ-M10-L595": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Scheduling/Infrastructure/AppointmentChanges.cs",
+        "src/Modules/Scheduling/Infrastructure/Reservation.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-04-ACCEPTANCE.md",
+          "result": "Überlappende Belegung verhindern",
+          "limits": "Die Tätigkeit der verantwortlichen Person dient als erster Filter. Gültigkeitsnachweise folgen in P05-05. Es gelten Berliner Ortszeit und manuell erfasste Testwetterdaten. Eine Fahrzeug- oder Werkzeugakte ist nicht Teil dieses Pakets."
+        }
+      ]
+    },
     "REQ-M10-L597": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
@@ -2340,6 +2368,20 @@
           "path": "docs/testing/P05-02-ACCEPTANCE.md",
           "result": "Wöchentliche Serie über die Sommerzeit, Änderung und Absage einer einzelnen Instanz.",
           "limits": "Betriebszeit Berlin, drei unterstützte Zeitzonen und begrenzte Wochenserien. Der Kundenkanal ist ein lokales Testprofil ohne externen Versand."
+        }
+      ]
+    },
+    "REQ-M10-L600": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Scheduling/Infrastructure/Capacity.cs",
+        "apps/web/src/ResourcePanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-04-ACCEPTANCE.md",
+          "result": "Freie Kapazität darstellen",
+          "limits": "Die Tätigkeit der verantwortlichen Person dient als erster Filter. Gültigkeitsnachweise folgen in P05-05. Es gelten Berliner Ortszeit und manuell erfasste Testwetterdaten. Eine Fahrzeug- oder Werkzeugakte ist nicht Teil dieses Pakets."
         }
       ]
     },
@@ -2356,6 +2398,35 @@
           "path": "docs/testing/P05-02-ACCEPTANCE.md",
           "result": "Testpostfach mit Bestätigung, Verschiebung und Absage, ohne Doppelversand oder interne Angaben.",
           "limits": "Betriebszeit Berlin, drei unterstützte Zeitzonen und begrenzte Wochenserien. Der Kundenkanal ist ein lokales Testprofil ohne externen Versand."
+        }
+      ]
+    },
+    "REQ-M10-L604": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Scheduling/Infrastructure/ResourceRules.cs",
+        "apps/web/src/PlanWork.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-04-ACCEPTANCE.md",
+          "result": "Automatische Vorschläge manuell bestätigen",
+          "limits": "Die Tätigkeit der verantwortlichen Person dient als erster Filter. Gültigkeitsnachweise folgen in P05-05. Es gelten Berliner Ortszeit und manuell erfasste Testwetterdaten. Eine Fahrzeug- oder Werkzeugakte ist nicht Teil dieses Pakets."
+        }
+      ]
+    },
+    "REQ-M10-L605": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Scheduling/Infrastructure/ResourceInventory.cs",
+        "apps/web/src/ResourceSettings.tsx",
+        "src/Modules/Scheduling/Infrastructure/Reservation.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-04-ACCEPTANCE.md",
+          "result": "Wetterbedingungen prüfen",
+          "limits": "Die Tätigkeit der verantwortlichen Person dient als erster Filter. Gültigkeitsnachweise folgen in P05-05. Es gelten Berliner Ortszeit und manuell erfasste Testwetterdaten. Eine Fahrzeug- oder Werkzeugakte ist nicht Teil dieses Pakets."
         }
       ]
     },
@@ -2765,6 +2836,21 @@
           "path": "docs/testing/P01-11-ACCEPTANCE.md",
           "result": "Konfiguration",
           "limits": "Lokale Gesellschaften und Rechenbelege."
+        }
+      ]
+    },
+    "REQ-M32-L1284": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Scheduling/Infrastructure/ResourceInventory.cs",
+        "src/Modules/Scheduling/Infrastructure/Capacity.cs",
+        "apps/web/src/ResourceSettings.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-04-ACCEPTANCE.md",
+          "result": "Gesellschaftsübergreifend freigeben und disponieren",
+          "limits": "Die Tätigkeit der verantwortlichen Person dient als erster Filter. Gültigkeitsnachweise folgen in P05-05. Es gelten Berliner Ortszeit und manuell erfasste Testwetterdaten. Eine Fahrzeug- oder Werkzeugakte ist nicht Teil dieses Pakets."
         }
       ]
     },

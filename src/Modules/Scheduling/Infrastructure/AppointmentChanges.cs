@@ -84,15 +84,13 @@ public sealed partial class AppointmentCalendar
     }
 
     private async Task<CalendarEntry> Append(CalendarScope scope, Appointment row, AppointmentPlan plan,
-        AppointmentPlan? before, string? destination, CancellationToken ct)
+        AppointmentPlan? before, string? destination, CancellationToken ct, WorkResources? requirements = null)
     {
-        if (!row.Cancelled && row.EmployeeId is Guid person && await Current(scope)
-            .AnyAsync(r => !r.Cancelled && r.EmployeeId == person && r.Id != row.Id &&
-                r.StartUtc < row.EndUtc && row.StartUtc < r.EndUtc, ct)) throw Conflict();
+        var allocated = await Allocate(scope, row, plan, requirements, ct);
         db.Add(row);
         var delivery = Delivery(row, plan, before, destination);
         if (delivery is not null) db.Add(delivery);
-        return scope.View(row, delivery);
+        return scope.View(row, delivery, allocated);
     }
 
     private async Task<string?> Recipient(CalendarScope scope, CustomerChannel? channel, CancellationToken ct)

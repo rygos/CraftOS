@@ -15,6 +15,22 @@ public static class SchedulingEndpoints
         scheduling.MapGet("/access", (Guid tenantId, IAppointmentCalendar calendar, CancellationToken ct) =>
             calendar.Access(tenantId, ct));
         var companies = scheduling.MapGroup("/companies/{companyId:guid}");
+        scheduling.MapGet("/resources/access", (Guid tenantId, IResourcePlanning service, CancellationToken ct) =>
+            service.ResourceRights(tenantId, ct));
+        var resources = companies.MapGroup("/resources");
+        resources.MapGet("", (Guid tenantId, Guid companyId, DateOnly? day, string? at, int? minutes,
+            IResourcePlanning service, CancellationToken ct) =>
+            service.Capacity(tenantId, companyId, day, at, minutes, ct));
+        resources.MapPost("", (Guid tenantId, Guid companyId, NewResource input,
+            IResourcePlanning service, CancellationToken ct) => service.Register(tenantId, companyId, input, ct));
+        resources.MapPost("/{id:guid}/share", (Guid tenantId, Guid companyId, Guid id, ShareResource input,
+            IResourcePlanning service, CancellationToken ct) => service.Share(tenantId, companyId, id, input, ct));
+        resources.MapPost("/weather", (Guid tenantId, Guid companyId, WeatherSample input,
+            IResourcePlanning service, CancellationToken ct) => service.Report(tenantId, companyId, input, ct));
+        resources.MapPost("/preview", (Guid tenantId, Guid companyId, PreviewWork input,
+            IResourcePlanning service, CancellationToken ct) => service.Preview(tenantId, companyId, input, ct));
+        resources.MapPost("/book", (Guid tenantId, Guid companyId, ReserveWork input,
+            IResourcePlanning service, CancellationToken ct) => service.Reserve(tenantId, companyId, input, ct));
         var calendar = companies.MapGroup("/appointments");
         calendar.MapGet("", (Guid tenantId, Guid companyId, DateOnly? from, int? days,
             IAppointmentCalendar service, CancellationToken ct) =>
