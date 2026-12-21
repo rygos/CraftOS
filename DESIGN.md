@@ -190,6 +190,23 @@ Layout: Im [IDS-Warenkorb](docs/user/IDS-CONNECT.md) stehen Lieferant, Gesellsch
 | Fehler | Ursache, sichere nächste Aktion | prüfen, anschließend bewusst wiederholen | kein automatisches Wiederholen | unbestätigter Erfolg | aktueller Stand |
 | Rechte entzogen oder Mandant gewechselt | Wechsel oder Hinweis | neu auswählen | neue Berechtigungen prüfen | vorherige Auswahl | Arbeitsliste |
 
+### Mitarbeiterstamm
+
+Layout: Mitarbeitende finden und zuordnen - Die Gesellschaft, die Anzahl aktiver und inaktiver Personen sowie die Suche stehen über dem Verzeichnis. Die Eingaben zum Einsatzbereich folgen im [RAM-Raster](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Der Hauptbereich bleibt die Scrollfläche. Schmale Ansichten verwenden beschriftete Karten und ordnen die Eingaben untereinander. Keine zweite Liste oder horizontale Seitenbewegung.
+
+| Zustand und Auslöser | Sichtbar | Nächste Aktion | Anfragen | Nie zeigen | Übergang |
+| --- | --- | --- | --- | --- | --- |
+| Öffnen | Fortschritt und gewählte Gesellschaft | Gesellschaft wählen | Zugriff und Verzeichnis | unbestätigte Daten | Liste oder Fehler |
+| Ohne Gesellschaft | Hinweis auf fehlende Freigabe | Unternehmensstruktur öffnen | Zugriff | freie Anlage | Navigation |
+| Leeres Verzeichnis | Erklärung und bei Schreibrecht Neuanlage | Person anlegen | keine | Beispieldaten | Eingabe |
+| Aktuelle Liste | Anzahl, Suche und Status, Person, Tätigkeit, Einsatzbereich | filtern, bearbeiten oder nachladen | begrenzte Treffer | Kontoverknüpfungen ohne Recht | Liste oder Eingabe |
+| Kein Treffer | angewandte Suche und Filter | Filter zurücksetzen | Verzeichnis | Behauptung, es gebe kein Personal | Liste |
+| Eingabe | Stammfelder und zugehörige Niederlassungen und Teams | speichern oder abbrechen | keine bis zum Speichern | nicht zugehörige Teams | Prüfung oder Liste |
+| Speichern | Angaben und Fortschritt | warten | genau eine geprüfte Änderung | doppelte Anforderung | bestätigter Stand oder Fehler |
+| Erfolgreich | Bestätigung und neuer Stand | Verzeichnis öffnen | keine automatische Wiederholung | alter Stand als aktuell | erneutes Laden |
+| Fehler oder unbekannter Stand | Hinweis zum Konflikt oder Verbindungsabbruch | Eingabe prüfen oder Stand neu laden | nur nach Aktion | falsche Erfolgsmeldung | Liste oder neue Eingabe |
+| Mandant oder Rechte gewechselt | freigegebene Navigation | neuen Bereich öffnen | Zugriffsprüfung | Daten der alten Gesellschaft | neue Auswahl |
+
 ## 6. Interaktion
 
 Tab und Umschalt-Tab folgen der Lesereihenfolge. Der Sprunglink erreicht den Hauptinhalt. Der Modusschalter reagiert auch auf Leertaste. Dialoge schließen mit Escape. Beim Wechsel eines Hauptbereichs rückt die Überschrift in den sichtbaren Bereich. Ein Wechsel der Farben lässt Formularinhalt und Fokus bestehen. Kurze Übergänge bis 160 ms dienen der Orientierung. Reduzierte Bewegung schaltet sie ab.

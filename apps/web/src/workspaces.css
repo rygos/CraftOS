@@ -95,6 +95,7 @@
 @container records (max-width: 42rem) {
   .record-table, .record-table tbody, .record-table th { display: block; width: 100%; }
   .record-table thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .record-table thead th { position: absolute; inset: 0; overflow: hidden; white-space: nowrap; padding: 0; }
   .record-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; padding: .75rem .125rem; }
   .record-table tbody tr:first-child { padding-top: 0; }
   .record-table tbody tr:last-child { padding-bottom: 0; }

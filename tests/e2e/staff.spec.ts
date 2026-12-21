@@ -1,0 +1,38 @@
+import { expect, test } from '@playwright/test';
+import { checkPlanning, openPlanning } from './planning';
+
+test('maintains staff separately from sign-in accounts after migration', async ({ page }) => {
+  const button = await openPlanning(page, 'Einsatzplanung · Nordhafen', 'Mitarbeitende');
+  await page.getByRole('combobox', { name: 'Gesellschaft', exact: true }).selectOption({ label: 'Nordhafen Gebäudetechnik' });
+  await expect(page.locator('#staff-list')).toBeFocused();
+  await expect(button('Mira Thiel bearbeiten')).toBeVisible();
+  await page.getByLabel('Person suchen').fill('meisterin');
+  await page.getByLabel('Person suchen').press('Enter');
+  await expect(button('Joris Brandt bearbeiten')).toHaveCount(0);
+  await button('Zurücksetzen').click();
+  await expect(button('Joris Brandt bearbeiten')).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await button('Person anlegen').click();
+  await page.getByLabel('Personalnummer').fill('NH-040');
+  await page.getByLabel('Vor- und Nachname').fill('Sina Vogt');
+  await page.getByLabel('Tätigkeit', { exact: true }).fill('Montage');
+  const branch = page.getByRole('combobox', { name: 'Niederlassung', exact: true });
+  await branch.selectOption({ label: 'Hamburg · HH' });
+  const team = page.getByRole('combobox', { name: 'Team', exact: true });
+  await team.selectOption({ label: 'Montage Nord' });
+  await branch.selectOption({ label: 'Kiel · KI' });
+  await expect(team).toHaveValue('');
+  await checkPlanning(page);
+  await button('Person speichern').click();
+  await expect(page.locator('#staff-confirmed')).toBeFocused();
+  await button('Zum Verzeichnis').click();
+  await button('Sina Vogt bearbeiten').click();
+  await page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('inactive');
+  await button('Änderungen speichern').click();
+  await button('Zum Verzeichnis').click();
+  await page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('false');
+  await button('Filtern').click();
+  await expect(button('Sina Vogt bearbeiten')).toBeVisible();
+  await expect(button('Mira Thiel bearbeiten')).toHaveCount(0);
+  await expect(page.getByText('1 inaktiv', { exact: true })).toBeVisible();
+});

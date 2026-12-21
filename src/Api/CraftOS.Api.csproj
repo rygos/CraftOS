@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="../Modules/HumanResources/Contracts/CraftOS.HumanResources.Contracts.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../Modules/Billing/Contracts/CraftOS.Billing.Contracts.csproj" />
     <ProjectReference Include="../Modules/Inventory/Contracts/CraftOS.Inventory.Contracts.csproj" />

@@ -107,6 +107,12 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 
 [Phasenprüfung P04](P04-ACCEPTANCE.md) · Vom Auftragsbedarf über Bestellung, Einlagerung und Reservierung bis zum freigegebenen Istwert.
 
+## P05 – Einsatzplanung und Zeiterfassung
+
+| Paket | Technisch geprüft | Grenze |
+| --- | --- | --- |
+| [P05-01](P05-01-ACCEPTANCE.md) | Personalnummer, Einsatzbereich, Status und getrennte Kontoverknüpfung mit Versionsprüfung. | Stammdaten einer Stammgesellschaft. Personalakte, Arbeitsvertrag und Lohnabrechnung folgen in P12. |
+
 ## Fortschreibung
 
 Für jedes weitere Paket den tatsächlichen Prüfstand, positive und negative Fälle, Ergebnis und offene Nachweise verlinken. Die [Feature-Zuordnung](../project/FEATURE-BACKLOG.md) führt Implementierungen und ausgeführte Nachweise je Anforderung. Die Abnahme einer Phase ersetzt keine Einzelprüfung in den Folgephasen. Für die Produktfreigabe gelten die [Kriterien für 1.0](../project/RELEASE-CRITERIA.md).

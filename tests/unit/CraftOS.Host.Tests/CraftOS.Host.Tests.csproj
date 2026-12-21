@@ -4,6 +4,8 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../src/Modules/HumanResources/Contracts/CraftOS.HumanResources.Contracts.csproj" />
+    <ProjectReference Include="../../../src/Modules/HumanResources/Infrastructure/CraftOS.HumanResources.csproj" />
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <ProjectReference Include="../../../src/Modules/Billing/Application/CraftOS.Billing.csproj" />
     <ProjectReference Include="../../../src/Modules/Inventory/Application/CraftOS.Inventory.csproj" />

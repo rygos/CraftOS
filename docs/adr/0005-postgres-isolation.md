@@ -31,6 +31,10 @@ Je Modul stellt eine [PostgreSQL-Sicht mit Sicherheitsbarriere](https://www.post
 
 ## Quellen
 
+## Personalverzeichnis
+
+Das Schema `personnel` trennt die mandantenweit eindeutige Personalnummer von den Fassungen in der Stammgesellschaft. Die Laufzeit liest oder ergänzt im berechtigten Mandanten- und Gesellschaftskontext. Änderungen werden je Gesellschaft mit einer transaktionsgebundenen Sperre und unter Read Committed serialisiert. Nach dem Warten werden die aktuelle Revision und die Eindeutigkeit der optionalen Mitgliedschaft erneut geprüft. Die Nummer ist zusätzlich im gesamten Mandanten durch den eindeutigen Index geschützt.
+
 [1] PostgreSQL 18: [Row Security Policies](https://www.postgresql.org/docs/18/ddl-rowsecurity.html).
 
 [2] PostgreSQL 18: [SET](https://www.postgresql.org/docs/18/sql-set.html), Transaktionsgrenzen.

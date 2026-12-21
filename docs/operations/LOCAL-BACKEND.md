@@ -237,3 +237,11 @@ Bei einem Fehler `Approved` auf `false` setzen. Zur Rückkehr den vorigen Endpun
 | Herstellerkonfiguration / xi:opd | Freigabe des Herstellers, verbindliches Schema, eindeutige Variantenabbildung, Preisbasis, Testkonto und Referenzrückgabe. |
 
 Die lokalen Katalogtests belegen nur die dokumentierten Teilprofile. Erfolgreiche Tests setzen keine Produktionsfreigabe. Die Online-Adapter dieses Pakets bieten keinen Produktivmodus.
+
+## P05-01
+
+[Mitarbeiterstammdaten](../api/MITARBEITENDE-V1.md)
+
+Für bestehende Instanzen die Rollen mit der versionierten `host-roles.sql` aktualisieren und den Migrator vor dem Webhost ausführen. Die Migration `20261221153008_EmployeeDirectory` richtet das Schema `personnel` mit eigener Versionshistorie ein. Der Laufzeitzugang benötigt SELECT und INSERT auf `employee` und `employee_revision`. Die Bereitschaftsprüfung kontrolliert die Rechte und erzwungene Zeilensicherheit über `personnel.directory_grants_ok()`.
+
+Die drei Rechte zum Lesen, Ändern und Verknüpfen getrennt zuweisen. Im Testsystem mit zwei Konten eine Person ohne Anmeldung anlegen, den Eintrag in einer zweiten Gesellschaft suchen und den Lesezugriff ohne Kontodaten prüfen.

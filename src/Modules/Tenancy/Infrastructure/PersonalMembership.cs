@@ -20,13 +20,32 @@ public sealed partial class TenantService : IPersonalMembership
             if (actor.TokenMembershipId != null) throw new TenantException(Reason.Forbidden);
             await Load(tenantId, false, ct);
             await OpenCompany(tenantId, companyId, ct);
-            return await (from member in db.Set<Membership>()
-                          join grant in db.Set<CompanyAccess>() on new { member.TenantId, member.UserId }
-                              equals new { grant.TenantId, grant.UserId }
-                          where member.TenantId == tenantId && grant.CompanyId == companyId
-                          orderby member.UserId
-                          select new CompanyMember(member.UserId, member.Id)).ToArrayAsync(ct);
+            return await CompanyMembers(tenantId, companyId, ct);
         }, ct);
+
+    public async Task<WorkplaceScope> Workplace(Guid tenantId, Guid companyId, bool includeAccounts,
+        CancellationToken ct)
+    {
+        if (actor.TokenMembershipId != null || db.Database.CurrentTransaction == null)
+            throw new TenantException(Reason.Forbidden);
+        await OpenCompany(tenantId, companyId, ct);
+        var branches = await db.Set<Branch>().AsNoTracking()
+            .Where(b => b.TenantId == tenantId && b.CompanyId == companyId).OrderBy(b => b.Code)
+            .Select(b => new BranchView(b.Id, b.Code, b.Name)).ToArrayAsync(ct);
+        var departments = await Departments(tenantId, companyId).OrderBy(d => d.Id)
+            .Select(d => new DepartmentView(d.Id, d.Name, d.BranchId)).ToArrayAsync(ct);
+        var teams = await Teams(tenantId, companyId).OrderBy(t => t.Name).ThenBy(t => t.Id)
+            .Select(t => new TeamView(t.Id, t.Name, t.DepartmentId)).ToArrayAsync(ct);
+        return new(branches, departments, teams, includeAccounts ? await CompanyMembers(tenantId, companyId, ct) : []);
+    }
+
+    private Task<CompanyMember[]> CompanyMembers(Guid tenantId, Guid companyId, CancellationToken ct) =>
+        (from member in db.Set<Membership>()
+         join grant in db.Set<CompanyAccess>() on new { member.TenantId, member.UserId }
+             equals new { grant.TenantId, grant.UserId }
+         where member.TenantId == tenantId && grant.CompanyId == companyId
+         orderby member.UserId
+         select new CompanyMember(member.UserId, member.Id)).ToArrayAsync(ct);
 
     public Task<T> WithOwnMembership<T>(Guid tenantId, Func<OwnMembership, Task<T>> read, CancellationToken ct) =>
         InTransaction(async () =>
