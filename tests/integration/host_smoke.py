@@ -990,6 +990,9 @@ def main():
     targets = [directory.resolve() for directory in (args.gaeb_samples, args.invoice_samples) if directory]
     if len(set(targets)) != len(targets) or any(t.exists() for t in targets):
         parser.error('Choose separate new directories for synthetic samples.')
+    if args.browser:
+        from local_lab_smoke import verify_lab
+        verify_lab()
     # Both programs live under different project folders, not a shared output directory.
     with tempfile.TemporaryDirectory(prefix='craftos-host-smoke-') as name:
         checkout = Path(name).resolve()
