@@ -313,8 +313,8 @@ def verify_billing(base, accounts, sql, require, *, interrupted=True, capture=No
              'revision': revision, 'roleIds': [], 'allow': permissions + extra, 'deny': []})
 
     from electronic_smoke import verify_electronic
-    verify_electronic(invoices, foreign_area, mixed, authority, personal, pdf, call, post, download, require,
-                      actor, grant, capture)
+    template = verify_electronic(invoices, foreign_area, mixed, authority, personal, pdf, call, post, download, require,
+                                 actor, grant, capture)
 
     from correction_smoke import verify_corrections
     verify_corrections(invoices, foreign_area, profile, prepare, command, approve, post, call, download, require,
@@ -323,3 +323,4 @@ def verify_billing(base, accounts, sql, require, *, interrupted=True, capture=No
     from payment_smoke import verify_payments
     verify_payments(invoices, foreign_area, prepare, command, approve, post, call, download, require,
                     today, actor, address, final, capture)
+    return template

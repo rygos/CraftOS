@@ -156,3 +156,4 @@ def verify_electronic(invoices, receiving, mixed, authority, personal, pdf, call
             not call('a', receiving + '/purchases')['items'] and
             sum(1 for row in call('a', local)['items'] if row['transferred']) == 1,
             'One minimal purchase reference, with a separate read permission, identifies the checked original')
+    return data

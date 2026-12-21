@@ -1469,6 +1469,33 @@
         }
       ]
     },
+    "REQ-M07-L531": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Api/BillingEndpoints.cs",
+        "src/Host/Web/InvoiceMatching.cs",
+        "src/Modules/Purchasing/Contracts/InvoiceMatching.cs",
+        "src/Modules/Purchasing/Infrastructure/PurchaseMatches.cs",
+        "src/Modules/Billing/Contracts/Electronic.cs",
+        "src/Modules/Purchasing/Application/MatchingRules.cs",
+        "src/Modules/Purchasing/Infrastructure/MatchModel.cs",
+        "apps/web/src/InvoiceInbox.tsx",
+        "apps/web/src/matching.ts",
+        "tests/unit/CraftOS.Host.Tests/MatchingTests.cs",
+        "apps/web/src/matching.test.ts",
+        "apps/web/src/InvoiceMatch.tsx",
+        "tests/integration/matching_fixture.py",
+        "tests/integration/matching_smoke.py",
+        "tests/e2e/matching.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-15-ACCEPTANCE.md",
+          "result": "Rechnung mit Bestellung und Wareneingang abgleichen",
+          "limits": "Geprüfte und übergebene Eingangsrechnungen im unterstützten Profil. Keine Freigabe zur Zahlung."
+        }
+      ]
+    },
     "REQ-M07-L532": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
@@ -1547,6 +1574,35 @@
           "path": "docs/testing/P04-07-ACCEPTANCE.md",
           "result": "Direktlieferungen an die Baustelle",
           "limits": "Für die Zuordnung muss die Projektnummer am Baustellenlager hinterlegt sein. Tourenplanung und physische Lieferbestätigung sind nicht enthalten."
+        }
+      ]
+    },
+    "REQ-M07-L536": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Api/BillingEndpoints.cs",
+        "src/Host/Web/InvoiceMatching.cs",
+        "src/Modules/Purchasing/Contracts/InvoiceMatching.cs",
+        "src/Modules/Purchasing/Infrastructure/PurchaseMatches.cs",
+        "src/Modules/Projects/Contracts/ProjectWork.cs",
+        "src/Modules/Projects/Infrastructure/PurchasedCosts.cs",
+        "src/Modules/Projects/Infrastructure/ProjectValues.cs",
+        "apps/web/src/ProjectFigures.tsx",
+        "apps/web/src/InvoiceMatch.tsx",
+        "tests/integration/matching_fixture.py",
+        "tests/integration/matching_smoke.py",
+        "tests/e2e/matching.spec.ts"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P04-15-ACCEPTANCE.md",
+          "result": "Projektkosten einmalig übernehmen",
+          "limits": "Projektbezogene Nettokosten mit Fremdfreigabe. Keine Finanzbuchung oder automatische Gutschrift."
+        },
+        {
+          "path": "docs/testing/P04-15-ACCEPTANCE.md",
+          "result": "Unterbrochene Übernahme",
+          "limits": "Getrennte Transaktionen je Projekt. Offene Anteile nach einer Unterbrechung ausdrücklich fortsetzen."
         }
       ]
     },

@@ -46,6 +46,8 @@ Nach einem Verbindungsabbruch zuerst die Arbeitsliste oder die Bestellung erneut
 
 Über **Wareneingang** direkt an der versandten oder bestätigten Position gelangen Sie zur [Lieferung und Qualitätsprüfung](WARENEINGANG.md). Die gleichnamige Schaltfläche auf der Arbeitsliste zeigt alle Zielorte der Gesellschaft. Heben Sie zuvor eine laufende Bedarfsauswahl auf. Nach dem ersten Eingang ist die nachträgliche Ablehnung der gesamten Bestellung durch den Testlieferanten gesperrt.
 
+Für die [Prüfung der Lieferantenrechnung](RECHNUNGSABGLEICH.md) öffnet der Einkauf die übergebene Rechnung unter **Rechnungen → Einkauf**. Halten Sie die Nummer der versandten Bestellung und die zugehörigen Lieferscheinzeilen bereit.
+
 ## Warenkorb aus dem Shop
 
 Über [IDS-Warenkorb](IDS-CONNECT.md) können Sie mehrere Positionen desselben Lieferanten als offene Lagerbedarfe erfassen. Heben Sie zuvor eine laufende Bedarfsauswahl auf. Die Liste zeigt bei übernommenen Positionen die IDS-Positionsnummer und das Warenkorbdatum. Ein Rahmenrabatt gilt nur für die übrigen Positionen. Prüfen Sie in der Bestellakte den Gesamtbetrag, bevor Sie die Bestellung freigeben.

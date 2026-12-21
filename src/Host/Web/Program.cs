@@ -179,6 +179,8 @@ builder.Services.AddScoped<ISupplierClaims, PurchaseOffice>();
 builder.Services.AddScoped<IReplenishment, PurchaseOffice>();
 builder.Services.AddScoped<PurchaseSources>();
 builder.Services.AddScoped<IPurchaseOrders, PurchaseOffice>();
+builder.Services.AddScoped<IPurchaseMatches, PurchaseOffice>();
+builder.Services.AddScoped<IInvoiceMatching, InvoiceMatching>();
 builder.Services.AddScoped<ICartIntake, PurchaseOffice>();
 builder.Services.AddScoped<IInquiryDirectory, PurchaseOffice>();
 builder.Services.AddScoped<IInquirySources, InquirySources>();
@@ -393,6 +395,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND inventory.count_grants_ok()
                     AND purchasing.goods_grants_ok()
                     AND purchasing.claim_grants_ok()
+                    AND purchasing.match_grants_ok()
                     AND sales.calculation_grants_ok()
                     AND sales.quote_grants_ok()
                     AND sales.quote_history_grants_ok()

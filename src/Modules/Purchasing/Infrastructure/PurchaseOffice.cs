@@ -44,6 +44,11 @@ public sealed partial class PurchaseOffice(PurchasingDbContext db, ITenantGate g
             "access" or "orders" => true,
             "deliveries" => rights.Receipts,
             "claims" => rights.Receipts && actor.Can("purchasing.claims.read"),
+            "compare" or "match" => rights.Receipts && actor.Can("purchasing.claims.read") &&
+                actor.Can("billing.purchases.read") && actor.Can("billing.incoming.read") &&
+                actor.Can("projects.costs.read") && actor.Can("projects.directory.read") &&
+                actor.Can("projects.orders.read") && actor.Can("crm.properties.read") &&
+                (operation == "compare" || rights.Edit && actor.Can("billing.incoming.transfer")),
             "claim-open" or "claim-cancel" => CanClaim("edit"),
             "claim-return" or "claim-guard" => CanClaim("return"),
             "claim-credit" => CanClaim("credit"),
@@ -65,7 +70,8 @@ public sealed partial class PurchaseOffice(PurchasingDbContext db, ITenantGate g
     private Task<T> Scope<T>(Guid tenant, Guid? company, string operation, Func<ModuleActor, Task<T>> action,
         CancellationToken ct)
     {
-        var claims = operation is "claims" or "claim-open" or "claim-cancel" or "claim-return" or "claim-guard"
+        var matching = operation is "compare" or "match";
+        var claims = matching || operation is "claims" or "claim-open" or "claim-cancel" or "claim-return" or "claim-guard"
             or "claim-credit" or "claim-review";
         var goods = claims || operation is "deliveries" or "promise" or "receive" or "inspect" or "book";
         var serialized = goods && operation != "claim-guard" || operation is "replenish" or "limit" or "demand" or "start" or "revise" or "approve" or "send" or "verify" or "reply";
@@ -76,7 +82,8 @@ public sealed partial class PurchaseOffice(PurchasingDbContext db, ITenantGate g
                     await db.Database.ExecuteSqlAsync($"""
                         SELECT set_config('craftos.company_id', {company.Value.ToString()}, true),
                                set_config('craftos.goods_mode', {(claims ? "deliveries" : goods ? operation : "none")}, true),
-                               set_config('craftos.claim_mode', {(claims ? operation : "none")}, true),
+                               set_config('craftos.claim_mode', {(matching ? "claims" : claims ? operation : "none")}, true),
+                               set_config('craftos.match_mode', {(matching ? operation : "none")}, true),
                                set_config('craftos.read_supplier_terms', {(operation == "replenish" ? "no" : "yes")}, true)
                         """, ct);
                 if (serialized && company is Guid selected) await db.LockSupply(tenant, selected, ct);

@@ -445,7 +445,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
                                          ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts',
-                                                         'SupplierReturns', 'TradeReplySupplier']),
+                                                         'SupplierReturns', 'TradeReplySupplier', 'InvoiceMatching']),
                                          ('billing', ['InvoiceLedger', 'ProgressInvoices', 'ElectronicInvoices', 'InvoiceCorrections', 'InvoiceAccounts']),
                                          ('communication', ['CustomerMessages', 'InternalTasks']),
                                          ('portal', ['ReleasedCases', 'OrderPost']),
@@ -483,6 +483,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 sql('GRANT UPDATE(net) ON purchasing.claim_step TO craftos_host_runtime')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness detects editable supplier credits')
                 sql('REVOKE UPDATE(net) ON purchasing.claim_step FROM craftos_host_runtime')
+                sql('GRANT UPDATE(content) ON purchasing.invoice_match TO craftos_host_runtime')
+                require(get(base + '/health/ready')[0] == 503, 'Readiness detects editable purchase matches')
+                sql('REVOKE UPDATE(content) ON purchasing.invoice_match FROM craftos_host_runtime')
                 sql('ALTER TABLE billing.incoming_invoice NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness detects unprotected incoming invoices')
                 sql('ALTER TABLE billing.incoming_invoice FORCE ROW LEVEL SECURITY')
@@ -578,8 +581,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 from contract_smoke import verify_contracts
                 verify_contracts(base, accounts, sql, require, recipients)
                 from billing_smoke import verify_billing
-                verify_billing(base, accounts, sql, require,
-                               capture=invoice_samples.__setitem__ if invoice_samples is not None else None)
+                template = verify_billing(base, accounts, sql, require,
+                                          capture=invoice_samples.__setitem__ if invoice_samples is not None else None)
                 from suppliers_smoke import verify_suppliers
                 verify_suppliers(base, accounts, sql, require)
                 from purchase_orders_smoke import verify_purchases
@@ -604,6 +607,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_counts(base, accounts, sql, require)
                 from claim_smoke import verify_claims
                 verify_claims(base, accounts, sql, require)
+                from matching_smoke import verify_matching
+                verify_matching(base, accounts, sql, require, template)
                 from refill_smoke import verify_refills
                 verify_refills(base, accounts, require)
                 from templates_smoke import verify_templates
@@ -710,6 +715,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'DELETE FROM purchasing.supplier_claim',
                                   'UPDATE purchasing.claim_step SET actor_id = actor_id',
                                   'DELETE FROM purchasing.claim_step',
+                                  'UPDATE purchasing.invoice_match SET content = content',
+                                  'DELETE FROM purchasing.invoice_match',
                                   'UPDATE billing.issued_invoice SET original = original',
                                   'DELETE FROM billing.issued_invoice',
                                   'UPDATE billing.dispatch_attempt SET status = status',
@@ -843,7 +850,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 for table in ('inventory.stock_account', 'inventory.stock_policy', 'inventory.stock_entry',
                               'inventory.warehouse', 'inventory.storage_location', 'inventory.storage_bin', 'inventory.warehouse_grant', 'inventory.bin_permit', 'inventory.material_safety',
                               'inventory.tracking_rule', 'inventory.entry_price', 'inventory.material_order', 'inventory.material_return', 'inventory.material_hold', 'inventory.stock_count',
-                              'purchasing.supplier', 'purchasing.supplier_revision', 'purchasing.supplier_review', 'purchasing.supplier_contract', 'purchasing.authority_level', 'purchasing.purchase_demand', 'purchasing.purchase_order', 'purchasing.purchase_origin', 'purchasing.purchase_step', 'purchasing.purchase_envelope', 'purchasing.delivery_promise', 'purchasing.goods_receipt', 'purchasing.goods_decision', 'purchasing.supplier_claim', 'purchasing.claim_step', 'billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'billing.payment_entry', 'billing.electronic_copy', 'billing.incoming_invoice', 'billing.purchase_handoff', 'billing.payment_activity', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'sales.gaeb_draft', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
+                              'purchasing.supplier', 'purchasing.supplier_revision', 'purchasing.supplier_review', 'purchasing.supplier_contract', 'purchasing.authority_level', 'purchasing.purchase_demand', 'purchasing.purchase_order', 'purchasing.purchase_origin', 'purchasing.purchase_step', 'purchasing.purchase_envelope', 'purchasing.delivery_promise', 'purchasing.goods_receipt', 'purchasing.goods_decision', 'purchasing.supplier_claim', 'purchasing.claim_step', 'purchasing.invoice_match', 'billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'billing.payment_entry', 'billing.electronic_copy', 'billing.incoming_invoice', 'billing.purchase_handoff', 'billing.payment_activity', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'sales.gaeb_draft', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
                               'portal.case_grant', 'portal.case_rating', 'portal.order_confirmation',
                               'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
                               'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',

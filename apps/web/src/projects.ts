@@ -24,6 +24,7 @@ export const units = { time: 'Std.', material: '', cost: 'EUR' };
 export const metrics = { time: 'Zeit', material: 'Material', cost: 'Kosten' };
 export type Metric = keyof typeof metrics;
 export type Value = {
+  purchase?: { purchaseNumber: string; position: number; invoice: string; invoiceLine: string; orderNumber: string; deliveryNotes: string[] };
   id: string; packageId: string; stage: 'plan' | 'actual'; metric: Metric; material: string | null; unit: string;
   amount: string; source: string; calculationId: string | null; serviceId: string | null; recordedBy: string;
   recordedAt: string; approvedBy: string | null; approvedAt: string | null; correction: string | null;

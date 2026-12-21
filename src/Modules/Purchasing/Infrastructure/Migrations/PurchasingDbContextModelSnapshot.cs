@@ -331,6 +331,48 @@ namespace CraftOS.Purchasing.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.MatchedInvoice", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("IncomingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("incoming_id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.HasKey("TenantId", "CompanyId", "IncomingId")
+                        .HasName("pk_invoice_match");
+
+                    b.HasIndex("TenantId", "CompanyId", "OrderId");
+
+                    b.ToTable("invoice_match", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("ck_invoice_match", "length(content) > 2 AND (content::jsonb->>'IncomingId')::uuid IS NOT DISTINCT FROM incoming_id AND (content::jsonb->>'OrderId')::uuid IS NOT DISTINCT FROM order_id AND (content::jsonb->>'MatchedBy')::uuid IS NOT DISTINCT FROM actor_id");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.PurchaseDemand", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -922,6 +964,16 @@ namespace CraftOS.Purchasing.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_goods_receipt_order");
+                });
+
+            modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.MatchedInvoice", b =>
+                {
+                    b.HasOne("CraftOS.Purchasing.Infrastructure.PurchaseOrder", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_invoice_match_order");
                 });
 
             modelBuilder.Entity("CraftOS.Purchasing.Infrastructure.PurchaseDemand", b =>

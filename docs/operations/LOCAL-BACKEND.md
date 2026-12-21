@@ -142,6 +142,12 @@ Nach der Rolleninitialisierung die Migration `PurchaseOrders` mit dem Migrator a
 
 Der Host aktiviert das lokale Testpostfach ausschließlich unter `Development` mit konfiguriertem `CRAFTOS_DEV_ACCOUNTS`. In anderen Umgebungen ist `testEnabled` falsch. Zum Test keine echten Lieferantendaten oder Postfächer verwenden.
 
+## Rechnungsabgleich
+
+Vor dem [Abgleich](../api/RECHNUNGSABGLEICH-V1.md) die [Rolleninitialisierung](#datenbankrollen-und-konfiguration) aktualisieren und die Migration `20261221131236_InvoiceMatching` im Purchasing-Kontext anwenden. Sie ergänzt `purchasing.invoice_match` und beschränkt die Einsicht in historische Lieferantenangaben beim Abgleich auf die zur Bestellung gehörende Fassung. Der Laufzeitzugang benötigt Leserecht und darf Zuordnungen nur einfügen. Die Bereitschaft prüft `purchasing.match_grants_ok()`.
+
+Die [Anleitung](../user/RECHNUNGSABGLEICH.md) verwendet synthetische Belege. Ein fehlgeschlagener zweiter Schreibschritt kann eine gespeicherte Zuordnung mit offenen Kosten hinterlassen. Den aktuellen Stand der Rechnung und der Projektakte prüfen und die Übernahme mit den gespeicherten Zielen fortsetzen. Vor einem Versionswechsel die [Wiederherstellung](RECOVERY.md#bestellungen) berücksichtigen. Keine Tabelle mit belegten Zuordnungen zurücksetzen.
+
 ## Lagerbestand und Bedarf
 
 Der Migrator führt `StockLevels` unter der eigenen Rolle für Inventory und `StockCoverage` für Purchasing aus. Der lokale Bootstrap ergänzt die Rolle auch bei einer vorhandenen Entwicklungsdatenbank. [Bereitschaft und Integration](../../tests/integration/host_smoke.py) prüfen den Tabellenzugriff, erzwungene Zeilenrichtlinien sowie fehlende Änderungsrechte. Bei einer fehlerhaften Rollenkonfiguration meldet der Host fehlende Bereitschaft. Die [Bedarfsermittlung V1](../api/BEDARFSERMITTLUNG-V1.md) nutzt vorhandene Artikelvarianten und die Einkaufsdaten der eigenen Gesellschaft.

@@ -1,4 +1,5 @@
 using CraftOS.Billing.Contracts.V1;
+using CraftOS.Purchasing.Contracts.V1;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -75,8 +76,19 @@ public static class BillingEndpoints
             HttpContext context, CancellationToken ct) => Download(context, invoices.IncomingOriginal(tenantId, companyId, id, ct)));
         inbox.MapPost("/{id:guid}/transfer", (Guid tenantId, Guid companyId, Guid id, TransferInvoice input,
             IBilling invoices, CancellationToken ct) => invoices.Transfer(tenantId, companyId, id, input, ct));
-        company.MapGet("/purchases", (Guid tenantId, Guid companyId, Guid? after, IBilling invoices, CancellationToken ct) =>
-            invoices.Purchases(tenantId, companyId, after, ct));
+        var purchases = company.MapGroup("/purchases");
+        purchases.MapGet("", async (Guid tenantId, Guid companyId, Guid? after, IBilling invoices,
+            IInvoiceMatching matches, CancellationToken ct) =>
+        {
+            var page = await invoices.Purchases(tenantId, companyId, after, ct);
+            var ids = page.Items.Select(item => item.IncomingId).ToArray();
+            return page with { Matched = await matches.Matched(tenantId, companyId, ids, ct) };
+        });
+        purchases.MapGet("/{incomingId:guid}/match", (Guid tenantId, Guid companyId, Guid incomingId,
+            IInvoiceMatching matches, CancellationToken ct) => matches.Inspect(tenantId, companyId, incomingId, ct));
+        purchases.MapPost("/{incomingId:guid}/match", (Guid tenantId, Guid companyId, Guid incomingId,
+            ConfirmMatch input, IInvoiceMatching matches, CancellationToken ct) =>
+            matches.Confirm(tenantId, companyId, incomingId, input, ct));
     }
 
     private static async Task<IResult> Download(HttpContext context, Task<InvoiceCopy> load)
