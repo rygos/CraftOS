@@ -9,11 +9,11 @@
 
 ## Review und Branchschutz
 
-Vor einem Merge auf `main` oder einen Release-Branch den Zielbranch, den vollständigen PR-Diff und das Review prüfen. Die vier [CI-Jobs](docs/operations/CI.md) `source`, `backend`, `web` und `flutter` müssen für den aktuellen PR-Commit erfolgreich sein. Fehlende, übersprungene oder noch laufende Jobs zählen nicht als bestanden. Bei Änderungen am PR die Prüfung wiederholen und nur den geprüften Commit mergen. Anschließend den Merge und die CI auf dem Zielbranch kontrollieren.
+Vor einem Merge auf `main` oder einen Release-Branch den Zielbranch, den vollständigen PR-Diff und das Review prüfen. Die vier [CI-Jobs](docs/operations/CI.md) `source`, `backend`, `web` und `flutter` müssen in GitHub Actions für den exakten aktuellen PR-Commit erfolgreich sein. Fehlende, übersprungene oder noch laufende Jobs zählen nicht als bestanden. Bei Änderungen am PR die Prüfung wiederholen und nur den geprüften Commit mergen. Anschließend den Merge und die CI auf dem Zielbranch kontrollieren.
 
-Für die am 18.12.2026 aufgetretene [Abrechnungssperre BL-005](docs/project/BLOCKERS.md#bl-005--github-actions-startet-keine-jobs) hat der Auftraggeber eine befristete Ausnahme genehmigt. Nur bei eindeutig vor dem ersten Schritt aus diesem Grund gestoppten Läufen dürfen die vier Bereiche vollständig lokal geprüft werden. Vor dem Merge den erfolgreichen lokalen Nachweis, den betroffenen Lauf, den exakten PR-Commit und das Review im PR dokumentieren. Übersprungene GitHub-Jobs bleiben als solche ausgewiesen. Fehlgeschlagene Prüfungen fallen nicht unter diese Ausnahme. Sobald Actions wieder startet, gelten die regulären Voraussetzungen.
+Die befristete Ausnahme für die [Abrechnungssperre BL-005](docs/project/BLOCKERS.md#bl-005--github-actions-startet-keine-jobs) ist beendet. Lokale Prüfungen ergänzen die vier erfolgreichen Jobs und können sie nicht ersetzen.
 
-Der Auftraggeber hat diesen manuellen Prozess für das private Repository ohne Tarifwechsel bestätigt. GitHub erzwingt die Regeln derzeit nicht ([BL-002](docs/project/BLOCKERS.md)).
+Im öffentlichen Repository ist der Branchschutz für `main` derzeit nicht aktiviert. Die Prüfung vor dem Merge erfolgt deshalb manuell ([BL-002](docs/project/BLOCKERS.md#bl-002--manueller-pr-prozess-bestätigt-branchschutz-technisch-offen)).
 
 ## Arbeitspakete und Nachweise
 
