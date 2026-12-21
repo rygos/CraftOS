@@ -449,6 +449,9 @@
       },
       "craftos.tenancy.contracts": {
         "type": "Project"
+      },
+      "craftos.timetracking": {
+        "type": "Project"
       }
     }
   }
