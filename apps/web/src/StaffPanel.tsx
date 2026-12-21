@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Building2, CirclePlus, ContactRound, Pencil, RefreshCw, Search, UsersRound } from 'lucide-react';
 import type { StockControls } from './stock';
 import { ActionButton, EmptyState, Panel, Tag } from './design';
@@ -16,20 +16,32 @@ export function StaffPanel({ access, first, api, busy, run, clear }: Props) {
   const [view, setView] = useState<View>({ kind: 'list' });
   const [filter, setFilter] = useState(allStaff);
   const search = useRef<HTMLInputElement>(null);
+  const appended = useRef<string | null>(null);
   const [query, setQuery] = useState(allStaff);
   const [options, setOptions] = useState(() => first?.employees.map(e => e.name) ?? []);
   const name = access.companies.find(c => c.id === company)?.name ?? '';
 
-  function load(id: string, criteria: StaffFilter, after?: string, reset = false) {
+  useLayoutEffect(() => {
+    if (!appended.current) return;
+    const first = document.getElementById(appended.current);
+    first?.focus({ preventScroll: true });
+    first?.scrollIntoView({ block: 'nearest' });
+    appended.current = null;
+  }, [page]);
+
+  function load(id: string, criteria: StaffFilter, mode: 'apply' | 'reset' | 'keep' = 'apply', after?: string) {
     void run(async () => {
       const result = await api<StaffPage>(staffPath(id, criteria, after));
-      if (reset) search.current?.focus();
-      if (after && !result.next) document.getElementById('staff-list')?.focus();
+      if (mode === 'reset') search.current?.focus();
+      if (after) {
+        const firstNew = result.employees[0] ?? page?.employees.at(-1);
+        appended.current = firstNew ? 'staff-row-' + firstNew.id : 'staff-list';
+      }
       setPage(page && after ? mergeStaff(page, result) : result);
       setOptions([...new Set([...(id === company ? options : []), ...result.employees.map(e => e.name)])]);
       setCompany(id);
       setFilter(criteria);
-      setQuery(criteria);
+      if (mode !== 'keep') setQuery(criteria);
       setView({ kind: 'list' });
     }, 'Verzeichnis geladen.', undefined, { activity: 'Verzeichnis wird geladen …',
       conflict: 'Bitte laden Sie das Verzeichnis neu.', interrupted: 'Verzeichnis nicht erreichbar. Bitte erneut laden.' });
@@ -79,7 +91,7 @@ export function StaffPanel({ access, first, api, busy, run, clear }: Props) {
   return <div className="staff-area">
     <Panel titleId="staff-list" title="Personalverzeichnis" icon={UsersRound} focusOnOpen
       caption={name + (access.canEdit ? '' : ' · Lesezugriff')}
-      actions={<><ActionButton disabled={busy} onClick={() => load(company, filter)}>
+      actions={<><ActionButton disabled={busy} onClick={() => load(company, filter, 'keep')}>
         <RefreshCw size={16} aria-hidden="true" />Aktualisieren</ActionButton>
         {access.canEdit && <button className="craft-action primary" aria-disabled={busy}
           onClick={busy ? undefined : () => edit()}><CirclePlus size={17} aria-hidden="true" />Person anlegen</button>}</>}>
@@ -89,7 +101,7 @@ export function StaffPanel({ access, first, api, busy, run, clear }: Props) {
       }}>
         {picker}
         <label>Person suchen<input ref={search} type="search" maxLength={120} list="staff-names" autoComplete="off"
-          placeholder="Name, Nummer oder Tätigkeit" value={query.term} readOnly={busy}
+          placeholder="Name, Nr., Tätigkeit" value={query.term} readOnly={busy}
           onChange={event => setQuery({ ...query, term: event.currentTarget.value })} /></label>
         <datalist id="staff-names">{options.map(option => <option key={option}>{option}</option>)}</datalist>
         <label>Status<select value={query.status} aria-disabled={busy}
@@ -98,7 +110,7 @@ export function StaffPanel({ access, first, api, busy, run, clear }: Props) {
         </select></label>
         <button className="craft-action" aria-disabled={busy}><Search size={16} aria-hidden="true" />Filtern</button>
         {(applied || query.term || query.status) && <ActionButton disabled={busy}
-          onClick={() => load(company, allStaff, undefined, true)}>Zurücksetzen</ActionButton>}
+          onClick={() => load(company, allStaff, 'reset')}>Zurücksetzen</ActionButton>}
       </form>
       <div className="record-tools">
         <div className="org-actions"><Tag tone="success">{page.activeCount} aktiv</Tag>
@@ -108,7 +120,7 @@ export function StaffPanel({ access, first, api, busy, run, clear }: Props) {
       </div>
       {employees.length ? <RecordTable caption="Mitarbeitende der Gesellschaft" entries={employees} rowKey={e => e.id}
         columns={[
-          { label: 'Name und Nummer', size: 'wide', render: e => <div className="org-unit">
+          { label: 'Name und Nummer', size: 'wide', render: e => <div className="org-unit" id={'staff-row-' + e.id} tabIndex={-1}>
             {access.canEdit ? <button className="record-link" type="button" aria-disabled={busy}
               aria-label={e.name + ' bearbeiten'} onClick={busy ? undefined : () => edit(e)}>
               <span>{e.name}</span><Pencil size={14} aria-hidden="true" /></button> : e.name}
@@ -121,7 +133,7 @@ export function StaffPanel({ access, first, api, busy, run, clear }: Props) {
           : access.canEdit ? 'Hier sind noch keine Personen erfasst. Legen Sie die erste Person an.'
           : 'Hier sind noch keine Personen erfasst.'}</EmptyState>}
       {next && <div className="org-actions"><ActionButton disabled={busy}
-        onClick={() => load(company, filter, next)}>Weitere Personen</ActionButton></div>}
+        onClick={() => load(company, filter, 'keep', next)}>Weitere Personen</ActionButton></div>}
     </Panel>
   </div>;
 }

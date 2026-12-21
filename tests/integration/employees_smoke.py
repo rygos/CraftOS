@@ -69,3 +69,11 @@ def verify_employees(base, accounts, sql, require):
     require(attempt.stdout.splitlines()[-6:-1:2] == ['0', '6', '0'],
             'Runtime row policies isolate personnel records by context and company and retain old versions')
     shop.allow('personnel.staff.read')
+    for index in range(41):
+        post(elsewhere, {'number': f'S-{index + 1:03d}', 'details': {
+            'name': f'Alex Muster {index + 1}', 'job': 'Werkstatt', 'active': True}})
+    initial = call('a', elsewhere)
+    last = call('a', elsewhere + '?after=' + initial['next'])
+    combined = initial['employees'] + last['employees']
+    require(len(initial['employees']) == 40 and len(combined) == len({row['id'] for row in combined}) == 41
+            and not last['next'], 'Personnel pagination returns each identity exactly once')

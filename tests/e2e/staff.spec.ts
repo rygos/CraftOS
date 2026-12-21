@@ -35,4 +35,18 @@ test('maintains staff separately from sign-in accounts after migration', async (
   await expect(button('Sina Vogt bearbeiten')).toBeVisible();
   await expect(button('Mira Thiel bearbeiten')).toHaveCount(0);
   await expect(page.getByText('1 inaktiv', { exact: true })).toBeVisible();
+
+  await page.getByRole('combobox', { name: 'Gesellschaft', exact: true }).selectOption({ label: 'Südhafen' });
+  await expect(page.getByText('40 von 41 angezeigt')).toBeVisible();
+  const search = page.getByLabel('Person suchen');
+  await search.fill('Muster');
+  await page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('true');
+  await button('Aktualisieren').click();
+  await expect(button('Aktualisieren')).toBeEnabled();
+  await expect(search).toHaveValue('Muster');
+  await button('Weitere Personen').click();
+  await expect(page.getByText('41 von 41 angezeigt')).toBeAttached();
+  await expect(search).toHaveValue('Muster');
+  await expect(page.getByRole('combobox', { name: 'Status', exact: true })).toHaveValue('true');
+  await expect(page.getByRole('rowheader').last().locator('.org-unit')).toBeFocused();
 });
