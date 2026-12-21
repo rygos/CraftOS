@@ -35,6 +35,8 @@ Die Weboberfläche definiert Rollen einmal als CSS-Variablen mit dem Präfix `--
 
 DM Sans Variable, lokal ausgeliefert, gefolgt von der Systemschrift. Flutter nutzt die Material-Typografie der Plattform. Texte in der Webansicht meist 15 px, Steuerelemente 14–16 px, Hinweise ab 13 px und Gruppenbezeichnungen ab 12 px. Überschriften von 17 bis 30 px, mittlere und kräftige Schnitte. Maße in rem skalieren mit der Browser-Einstellung. Zahlen in Tabellen verwenden gleich breite Ziffern. Lange Namen und Werte dürfen umbrechen. Lucide-Liniensymbole begleiten die Beschriftung. Alleinstehende Symbole besitzen einen zugänglichen Namen und eine sichtbare Erklärung bei Bedarf.
 
+Die kompakte Typografie von Personal und Planung unterscheidet Arbeitsbereich, Panelüberschrift und Tagesmarke. Am Desktop gelten die Seitengröße aus Abschnitt 3, 17 px für das Panel, 16 px für die Tagesmarke, 15 px für den Inhalt und 14 px für Hinweise. Bis 48 rem gelten 25, 19, 17, 17 und 15 px. Die Tagesmarke führt eine Gruppe wie ein Tabellenkopf auf getönter Fläche an. Ihr kräftiger Schnitt und die Fläche halten sie auch bei gleicher Schriftgröße vom Inhalt getrennt. Das erhält Platz für mehrere Einsätze und volle Kontaktangaben im Blickfeld. Die Gruppen folgen dem Panelabstand von 16 px, in kompakter Dichte 12 px. Zwischen Tagesmarke und Liste liegen 8 px, zwischen Daten einer Buchung 3 px. Termine erhalten die normale Mindestzielgröße von 44 px. Rot markiert eine endgültige Absage. Der Fokus liegt zunächst auf der Überschrift.
+
 ## 4. Raum und Raster
 
 Grundabstand 4 px mit Stufen 8, 12, 16, 20, 24, 32 und 40. Flächen mit 12 px und Eingaben mit 8 px Radius. Außenabstand auf schmalen Geräten 12–16 px, auf breiten Geräten 20–32 px. Arbeitsbereich maximal 100 rem. Im Web mindestens 44 CSS-Pixel hohe Bedienelemente, in Flutter 48 logische Pixel. Kompakte Darstellung reduziert Abstände zwischen Einträgen und in Gruppen. Klickziele bleiben groß.
@@ -191,6 +193,23 @@ Layout: Im [IDS-Warenkorb](docs/user/IDS-CONNECT.md) stehen Lieferant, Gesellsch
 | Rechte entzogen oder Mandant gewechselt | Wechsel oder Hinweis | neu auswählen | neue Berechtigungen prüfen | vorherige Auswahl | Arbeitsliste |
 
 ### Mitarbeiterstamm
+
+Layout: Kalender - Zeitraum, Kalender und neue Termine vor den nach Tagen gruppierten Einträgen. Zeit, Anlass und Aktionen stehen in drei Spalten des [RAM-Rasters](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Mobil stehen sie in Lesereihenfolge untereinander. Private Zeiten anderer bleiben namenlos als „Belegt“ erkennbar. Eine Absage verlangt eine zweite Entscheidung. Nach dem Speichern zeigt der Kalender das betroffene Datum, die lokale Uhrzeit und gegebenenfalls das Ergebnis im Testpostfach.
+
+Die Einsatzleitung prüft Zeit und Belegung, bevor sie einen [Termin](docs/user/KALENDER.md) zusagt. Im eigenen Kalender lässt sich Zeit privat sperren. `Panel`, `ActionButton`, `Tag`, `EmptyState` und die Rückmeldung der Anwendung bilden die Ansicht. Zum Termin gehören Titel, Kalender, Einsatzort, Status, Datum, Beginn, Dauer, Zeitzone, Wiederholung und gegebenenfalls Sichtbarkeit, Kunde, Kontakt und Versand.
+
+| Zustand und Auslöser | Sichtbar | Nächste Aktion | Anfragen | Nie zeigen | Übergang |
+| --- | --- | --- | --- | --- | --- |
+| Öffnen | Gesellschaftswahl oder Fortschritt | Gesellschaft wählen | Rechte und Termine | fremder Kontext | Liste oder Zugangsfehler |
+| Leerer Zeitraum | Hinweis und Datumswahl | Tag oder Kalender wechseln | Terminliste | erfundene Buchung | neuer Zeitraum |
+| Geladen | Termine nach Tag mit Zeit und Ort, Privatbelegung ohne Inhalt | filtern oder Termin anlegen | beim Zeitwechsel neue Liste | verdeckte Personendetails | Liste oder Eingabe |
+| Entwurf | Pflichtfelder, Zeitzone und optionale Serienregel | eingeben oder abbrechen | noch keine Buchung | angenommene Verfügbarkeit | Prüfung oder Liste |
+| Kundenbezug | Testpostfach oder deaktivierter Kanal, Kontaktwahl | Kunde suchen und Kontakt bestimmen | Kunden und Details | externe Zustellzusage | Treffer, leer oder Suchfehler |
+| Absage | einzelner Termin und Warnung | beibehalten oder bestätigen | erst bei Bestätigung eine Änderung | Löschung der ganzen Serie | Liste oder Prüfung |
+| Speichern | Eingabe und Fortschritt | warten | eine versionierte Änderung oder Serienanlage | doppelte Anforderung | Ergebnis oder Fehler |
+| Bestätigt | betroffener Zeitraum und Versandstatus | im Kalender anzeigen | Terminliste nach Aktion | vergangene Daten als Erfolg | neuer Stand |
+| Belegt oder Antwort fehlt | Fehlermeldung und erhaltene Eingabe | Zeit korrigieren oder neu laden | erneuter Abruf auf Wunsch | falscher Speichererfolg | Eingabe oder aktueller Stand |
+| Zugang entfällt | Hinweis und verfügbare Navigation | Kontext neu öffnen | Rechte prüfen | alte Belegung | neue Auswahl |
 
 Layout: Mitarbeitende finden und zuordnen - Die Gesellschaft, die Anzahl aktiver und inaktiver Personen sowie die Suche stehen über dem Verzeichnis. Die Eingaben zum Einsatzbereich folgen im [RAM-Raster](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Der Hauptbereich bleibt die Scrollfläche. Schmale Ansichten verwenden beschriftete Karten und ordnen die Eingaben untereinander. Keine zweite Liste oder horizontale Seitenbewegung. Im Bereich Personal und Planung verwenden schmale Ansichten bis 48 rem Breite 17 px für Werte und Fließtext, 15 px für Hinweise und Beschriftungen sowie 25 und 19 px für die Überschriften. Größen bleiben über rem skalierbar.
 

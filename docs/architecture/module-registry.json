@@ -250,6 +250,7 @@
       "eventNamespace": "scheduling",
       "owns": "Kalender, Ressourcenbelegung und Konfliktprüfung",
       "syncReads": [
+        "CRM",
         "HumanResources",
         "Projects",
         "Maintenance",

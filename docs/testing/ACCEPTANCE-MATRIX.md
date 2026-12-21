@@ -112,6 +112,7 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | Paket | Technisch geprüft | Grenze |
 | --- | --- | --- |
 | [P05-01](P05-01-ACCEPTANCE.md) | Personalnummer, Einsatzbereich, Status und getrennte Kontoverknüpfung mit Versionsprüfung. | Stammdaten einer Stammgesellschaft. Personalakte, Arbeitsvertrag und Lohnabrechnung folgen in P12. |
+| [P05-02](P05-02-ACCEPTANCE.md) | Betriebliche, persönliche und private Termine, wöchentliche Serien mit Ausnahmen und Kundenhinweise über ein lokales Testpostfach. | Betriebszeit Berlin, drei unterstützte Zeitzonen und begrenzte Wochenserien. Der Kundenkanal ist ein lokales Testprofil ohne externen Versand. |
 
 ## Fortschreibung
 

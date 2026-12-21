@@ -245,3 +245,9 @@ Die lokalen Katalogtests belegen nur die dokumentierten Teilprofile. Erfolgreich
 Für bestehende Instanzen die Rollen mit der versionierten `host-roles.sql` aktualisieren und den Migrator vor dem Webhost ausführen. Die Migration `20261221153008_EmployeeDirectory` richtet das Schema `personnel` mit eigener Versionshistorie ein. Der Laufzeitzugang benötigt SELECT und INSERT auf `employee` und `employee_revision`. Die Bereitschaftsprüfung kontrolliert die Rechte und erzwungene Zeilensicherheit über `personnel.directory_grants_ok()`.
 
 Die drei Rechte zum Lesen, Ändern und Verknüpfen getrennt zuweisen. Im Testsystem mit zwei Konten eine Person ohne Anmeldung anlegen, den Eintrag in einer zweiten Gesellschaft suchen und den Lesezugriff ohne Kontodaten prüfen.
+
+## P05-02
+
+[Kalender](../api/KALENDER-V1.md)
+
+Der Migrator führt die eigene Versionshistorie im Schema `scheduling`. Nach Änderung der Rollen und Migration muss `/health/ready` auch die Tabellen für Termine und Kanalnachweise bestätigen. Die Datenbank braucht keine Mail-Verbindung. Das lokale Postfach speichert nur den geprüften Testtext. Fehlerfälle über den Status am Termin prüfen. Keine echten Adressen für Tests hinterlegen.

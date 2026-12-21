@@ -10,6 +10,7 @@ import { titles, type Access, type Account, type Choices, type Destination, type
 import type { SupplierIndex } from './suppliers';
 import type { WarehouseIndex, WarehouseStart, WarehouseView } from './warehouses';
 import type { StaffAccess, StaffPage } from './staff';
+import type { CalendarAccess, CalendarPage } from './calendar';
 import type { StockAccess, StockErrors, StockPage } from './stock';
 import type { PurchaseAccess, Board } from './purchases';
 import { companyPath, type BillingIndex, type InvoicePage } from './billing';
@@ -50,6 +51,7 @@ type Place =
   | { id: 'catalog'; first: Products; selected?: ProductView }
   | { id: 'warehouses'; Panel: typeof import('./WarehousePanel').WarehousePanel; access: StockAccess; first?: WarehouseStart }
   | { id: 'staff'; Panel: typeof import('./StaffPanel').StaffPanel; access: StaffAccess; first?: StaffPage }
+  | { id: 'calendar'; Panel: typeof import('./CalendarPanel').CalendarPanel; access: CalendarAccess; first?: CalendarPage }
   | { id: 'stock'; Panel: typeof import('./StockPanel').StockPanel; access: StockAccess; first?: StockPage }
   | { id: 'purchases'; Panel: typeof import('./PurchasesPanel').PurchasesPanel; access: PurchaseAccess; first?: Board }
   | { id: 'suppliers'; Panel: typeof import('./SuppliersPanel').SuppliersPanel; index: SupplierIndex }
@@ -200,6 +202,11 @@ export function TenantPage() {
         setError(reason === 400 ? (invalid ?? 'Bitte die Personaldaten prüfen.') : reason === 409
           ? failure?.conflict ?? 'Bitte laden Sie das Verzeichnis neu.'
           : failure?.interrupted ?? 'Die Antwort fehlt. Prüfen Sie vor der Wiederholung das Verzeichnis.');
+        return;
+      } else if (place.id === 'calendar' && reason !== 403 && reason !== 404) {
+        setError(reason === 400 ? (invalid ?? 'Bitte prüfen Sie Termin, Uhrzeit und Kalender.') : reason === 409
+          ? failure?.conflict ?? 'Der Termin überschneidet sich oder hat sich geändert. Laden Sie den Kalender neu.'
+          : failure?.interrupted ?? 'Prüfen Sie vor der Wiederholung den Kalender.');
         return;
       } else if ((place.id === 'stock' || place.id === 'warehouses') && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte prüfen Sie Artikel, Einheit und Mengen.') : reason === 409
@@ -489,6 +496,15 @@ export function TenantPage() {
           setPlace({ id, Panel: StaffPanel, access, first });
         }, 'Verzeichnis geladen.');
         break;
+      case 'calendar':
+        void perform(async () => {
+          const [{ CalendarPanel }, access] = await Promise.all([
+            import('./CalendarPanel'), scoped<CalendarAccess>('/scheduling/access')]);
+          const first = access.companies.length === 1
+            ? await scoped<CalendarPage>('/scheduling/companies/' + access.companies[0].id + '/appointments') : undefined;
+          setPlace({ id, Panel: CalendarPanel, access, first });
+        }, 'Kalender geladen.');
+        break;
       case 'stock':
         void perform(async () => {
           const [{ StockPanel }, access] = await Promise.all([
@@ -547,7 +563,7 @@ export function TenantPage() {
   const controls = { api: scoped, file, run: perform, busy, clear };
   const id = place.id;
   const showTitle = id !== 'tenants' && id !== 'dashboard' && id !== 'profile';
-  const inlineFeedback = id === 'staff' || id === 'invoices' || id === 'suppliers' || id === 'purchases' || id === 'stock' || id === 'warehouses';
+  const inlineFeedback = id === 'calendar' || id === 'staff' || id === 'invoices' || id === 'suppliers' || id === 'purchases' || id === 'stock' || id === 'warehouses';
   const refreshable = id === 'organization' || id === 'wizard';
   const subtitle = setup && organization?.selected ? organization.selected.name + ' · Stand ' + setup.revision :
     organization && tenant ? 'Stand ' + organization.revision + ' · ' + (tenant.canManage ? 'Verwaltung' :
@@ -612,6 +628,7 @@ export function TenantPage() {
         documents={!!rights?.documents} calculations={!!rights?.costSources} />}
       {place.id === 'warehouses' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
       {place.id === 'staff' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
+      {place.id === 'calendar' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
       {place.id === 'stock' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first}
         showWarehouse={(company, warehouse) => open('warehouses', { area: 'warehouses', company, warehouse })} />}
       {place.id === 'purchases' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}

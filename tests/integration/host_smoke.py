@@ -224,6 +224,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require(all(crm + route in spec['paths'] for route in (
                     'customers', 'customers/search', 'customers/{id}', 'customers/{id}/archive', 'contacts/search',
                     'contacts/{id}')), 'OpenAPI includes customer and shared contact operations')
+                scheduling = '/api/v1/tenants/{tenantId}/scheduling'
+                require(all(scheduling + path in spec['paths'] for path in (
+                    '/access', '/companies/{companyId}/appointments', '/companies/{companyId}/appointments/{id}')),
+                    'OpenAPI includes recurring appointments and individual exceptions')
                 personnel = '/api/v1/tenants/{tenantId}/personnel'
                 require(all(personnel + path in spec['paths'] for path in (
                     '/access', '/companies/{companyId}/employees', '/companies/{companyId}/employees/{id}')),
@@ -448,6 +452,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
                                          ('personnel', ['EmployeeDirectory']),
+                                         ('scheduling', ['AppointmentCalendar']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
                                          ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts',
                                                          'SupplierReturns', 'TradeReplySupplier', 'InvoiceMatching']),
@@ -617,6 +622,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_claims(base, accounts, sql, require)
                 from employees_smoke import verify_employees
                 verify_employees(base, accounts, sql, require)
+                from calendar_smoke import verify_calendar
+                verify_calendar(base, accounts, sql, require)
                 from matching_smoke import verify_matching
                 verify_matching(base, accounts, sql, require, template)
                 from refill_smoke import verify_refills
@@ -651,6 +658,12 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                                   'DELETE FROM personnel.employee',
                                   'UPDATE personnel.employee_revision SET actor_id = actor_id',
                                   'DELETE FROM personnel.employee_revision',
+                                  'SET ROLE craftos_scheduling_owner',
+                                  'SELECT * FROM scheduling.__ef_migrations_history',
+                                  'UPDATE scheduling.appointment SET actor_id = actor_id',
+                                  'DELETE FROM scheduling.appointment',
+                                  'UPDATE scheduling.test_envelope SET actor_id = actor_id',
+                                  'DELETE FROM scheduling.test_envelope',
                                   'SET ROLE craftos_tenancy_owner',
                                   'SELECT * FROM tenancy.__ef_migrations_history',
                                   'SET ROLE craftos_crm_owner',
@@ -867,6 +880,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                               'inventory.warehouse', 'inventory.storage_location', 'inventory.storage_bin', 'inventory.warehouse_grant', 'inventory.bin_permit', 'inventory.material_safety',
                               'inventory.tracking_rule', 'inventory.entry_price', 'inventory.material_order', 'inventory.material_return', 'inventory.material_hold', 'inventory.stock_count',
                               'personnel.employee', 'personnel.employee_revision',
+                              'scheduling.appointment', 'scheduling.test_envelope',
                               'purchasing.supplier', 'purchasing.supplier_revision', 'purchasing.supplier_review', 'purchasing.supplier_contract', 'purchasing.authority_level', 'purchasing.purchase_demand', 'purchasing.purchase_order', 'purchasing.purchase_origin', 'purchasing.purchase_step', 'purchasing.purchase_envelope', 'purchasing.delivery_promise', 'purchasing.goods_receipt', 'purchasing.goods_decision', 'purchasing.supplier_claim', 'purchasing.claim_step', 'purchasing.invoice_match', 'billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'billing.payment_entry', 'billing.electronic_copy', 'billing.incoming_invoice', 'billing.purchase_handoff', 'billing.payment_activity', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'sales.gaeb_draft', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
                               'portal.case_grant', 'portal.case_rating', 'portal.order_confirmation',
                               'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
