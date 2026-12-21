@@ -30,7 +30,7 @@ public sealed partial class EmployeeDirectory : IPlanningRoster
                              where (all && (central || (local.HasValue && r.BranchId == local))) ||
                                    (own && r.Active && r.MembershipId == actor.MembershipId)
                              orderby r.Name, root.Number
-                             select new PlanningPerson(r.EmployeeId, r.Name, root.Number, r.BranchId, r.TeamId,
+                             select new PlanningPerson(r.EmployeeId, r.Name, root.Number, r.Job, r.BranchId, r.TeamId,
                                  r.Active, r.MembershipId == actor.MembershipId && r.Active);
                 return new PlanningRoster(await people.ToArrayAsync(ct), branches, all ? teams : []);
             }, ct);

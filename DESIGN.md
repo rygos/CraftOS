@@ -194,6 +194,24 @@ Layout: Im [IDS-Warenkorb](docs/user/IDS-CONNECT.md) stehen Lieferant, Gesellsch
 
 ### Mitarbeiterstamm
 
+Layout: Ressourcen - Gesellschaft und Zeitfenster stehen vor der Verfügbarkeit. Fahrzeug, Werkzeug und weitere Kapazitäten zeigen eine Zahl und einen Belegungsbalken. Die Personalzeilen benennen Person, Tätigkeit, Team und Verfügbarkeit. Zwei [Spalten im Raster](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md) stellen Bestand und verfügbare Personen gegenüber. Auf kleineren Geräten stehen die Listen untereinander, darunter die Buchungen. Die Eingabe wechselt in ein eigenes Formular im Hauptbereich. Der Hauptbereich bleibt die einzige Scrollfläche.
+
+Die Disposition wählt zuerst Gesellschaft und Zeitraum, prüft die tatsächliche Belegung und plant dann die benötigten Einheiten und Personen. Die Hauptaktionen heißen **Einsatz planen**, **Zeiten prüfen** und nach Auswahl **Einsatz buchen**. Wetter, Tätigkeit und Bedarfe sind Bedingungen. Die Bestätigung zeigt Personen, Einheiten, Standort und Zeitpunkt. Panel, ActionButton, Tag, EmptyState sowie die gemeinsame Rückmeldung verwenden die vorhandenen Zustände für Licht, Dunkel, Fokus, Fortschritt, Druck und reduzierte Bewegung. Freigaben kennzeichnen Auswahl durch Häkchen und Tönung. Der Testbetrieb holt kein Livewetter. Dekorative Kacheln und schwebende Bedienelemente entfallen.
+
+| Zustand und Auslöser | Sichtbar | Nächste Aktion | Anfragen | Nie zeigen | Übergang |
+| --- | --- | --- | --- | --- | --- |
+| Aufruf oder Gesellschaft wechseln | Zugriff und Auswahl | Gesellschaft wählen | Rechte und aktuelles Fenster | alte Gesellschaft als neue | geladene Auslastung |
+| Keine Freigabe oder kein Mandat | Navigation oder Leerzustand | Zugang wechseln | Rechte | frühere Personendaten | Kontext neu öffnen |
+| Kapazität ansehen | Uhrzeit, Bestand, Personen und Buchungen | Zeit ändern, filtern oder planen | beim Laden oder Anzeigen | ausgeblendete Fremdaufträge | aktuelle oder leere Liste |
+| Keine Einheiten oder Treffer | Hinweis | Suchbegriff löschen oder Bestand anlegen | keine | erfundene Belegung | Liste oder Erfassung |
+| Fahrzeug, Werkzeug oder Freigabe | Art, Menge, Gesellschaften mit Häkchen | Änderung speichern oder abbrechen | eine Änderung | Freigabe an Unberechtigte | Ergebnis oder Fehler |
+| Testwetter | Ort, Uhrzeit und lokale Werte | speichern oder abbrechen | ein Bericht | Echtwetter | Ergebnis oder Fehler |
+| Planung | Verantwortung, Zeitraum, Bedarf und Bedingungen | Zeiten prüfen | eine Vorschau | vorzeitige Reservierung | passend oder ausgeschlossen |
+| Vorschläge prüfen | freie Zeitfenster und Ausschlussgründe | auswählen oder Eingaben prüfen | keine | unbekanntes Wetter als geeignet | Bestätigung oder Bearbeitung |
+| Verbindlich buchen | Zusammenfassung und Fortschritt | warten | eine Anfrage mit Wiederholschutz | Doppelbuchung | Ergebnis oder Konflikt |
+| Konflikt oder unterbrochene Verbindung | Erklärung und erhaltener Entwurf | neu prüfen oder Stand laden | auf Wunsch | vorgetäuschter Erfolg | Prüfung oder Übersicht |
+| Gespeichert | bestätigte Änderung | Auslastung öffnen | neuer Stand | ungeprüfte Buchung | aktualisierte Kapazitäten |
+
 Layout: Plantafel - Im Hauptbereich stehen die Ansichtswechsel und Standortfilter über dem [Tages- und Wochenraster](https://raw.githubusercontent.com/changeroa/StyleGallery/main/patterns/grid-repetition/ram-grid.md). Am breiten Bildschirm zeigt die Woche sieben Spalten, der Monat dieselben Wochentage in mehreren Zeilen. Auf schmalen Geräten werden die Tage untereinander gelesen. Die Tagesansicht ordnet Termine in Stundenzeilen ein. Der Hauptbereich bleibt die einzige Scrollfläche.
 
 Die Disposition findet eine Belegung über Person, Titel oder Standort und verschiebt sie nach Prüfung. Sichtbar sind Gesellschaft, Zeitraum, Ansicht, Datum, Einsatzort, Trefferanzahl, Beginn und Ende, Person, Heimatort, Ziel und Status. Das Hauptziel ist **Verschiebung speichern**. Grundlage sind `Panel`, `ActionButton`, `Tag`, `EmptyState` und die gemeinsame Rückmeldung. Beim Ziehen markiert ein Umriss das Ziel. Quelle und Raster bleiben an ihrem Platz. Erst das Ablegen öffnet die Vorschau. Ein Klick, Tippen oder die Eingabetaste führt zur gleichen Eingabe. Die Ansicht wechselt ohne Bewegung der Termine. Farbübergänge entfallen bei reduzierter Bewegung.

@@ -12,6 +12,7 @@ import type { WarehouseIndex, WarehouseStart, WarehouseView } from './warehouses
 import type { StaffAccess, StaffPage } from './staff';
 import type { CalendarAccess, CalendarPage } from './calendar';
 import type { BoardAccess, BoardPage } from './board';
+import type { ResourceAccess, ResourcePage } from './resources';
 import type { StockAccess, StockErrors, StockPage } from './stock';
 import type { PurchaseAccess, Board } from './purchases';
 import { companyPath, type BillingIndex, type InvoicePage } from './billing';
@@ -54,6 +55,7 @@ type Place =
   | { id: 'staff'; Panel: typeof import('./StaffPanel').StaffPanel; access: StaffAccess; first?: StaffPage }
   | { id: 'calendar'; Panel: typeof import('./CalendarPanel').CalendarPanel; access: CalendarAccess; first?: CalendarPage }
   | { id: 'board'; Panel: typeof import('./BoardPanel').BoardPanel; access: BoardAccess; first?: BoardPage }
+  | { id: 'resources'; Panel: typeof import('./ResourcePanel').ResourcePanel; access: ResourceAccess; first?: ResourcePage }
   | { id: 'stock'; Panel: typeof import('./StockPanel').StockPanel; access: StockAccess; first?: StockPage }
   | { id: 'purchases'; Panel: typeof import('./PurchasesPanel').PurchasesPanel; access: PurchaseAccess; first?: Board }
   | { id: 'suppliers'; Panel: typeof import('./SuppliersPanel').SuppliersPanel; index: SupplierIndex }
@@ -214,6 +216,11 @@ export function TenantPage() {
         setError(reason === 400 ? (invalid ?? 'Bitte prüfen Sie Beginn und Einsatzort.') : reason === 409
           ? failure?.conflict ?? 'Die Belegung hat sich geändert. Bitte prüfen Sie den aktuellen Stand.'
           : failure?.interrupted ?? 'Plantafel nicht erreichbar. Laden Sie den Zeitraum erneut.');
+        return;
+      } else if (place.id === 'resources' && reason !== 403 && reason !== 404) {
+        setError(reason === 400 ? (invalid ?? 'Prüfen Sie Personen, Zeitraum und Mengen.') : reason === 409
+          ? failure?.conflict ?? 'Die Belegung oder Freigabe hat sich geändert. Prüfen Sie die Auslastung erneut.'
+          : failure?.interrupted ?? 'Antwort fehlt. Prüfen Sie den gespeicherten Stand vor einer weiteren Änderung.');
         return;
       } else if ((place.id === 'stock' || place.id === 'warehouses') && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte prüfen Sie Artikel, Einheit und Mengen.') : reason === 409
@@ -521,6 +528,15 @@ export function TenantPage() {
           setPlace({ id, Panel: BoardPanel, access, first });
         }, 'Plantafel geladen.');
         break;
+      case 'resources':
+        void perform(async () => {
+          const [{ ResourcePanel }, access] = await Promise.all([
+            import('./ResourcePanel'), scoped<ResourceAccess>('/scheduling/resources/access')]);
+          const first = access.companies.length === 1
+            ? await scoped<ResourcePage>('/scheduling/companies/' + access.companies[0].id + '/resources') : undefined;
+          setPlace({ id, Panel: ResourcePanel, access, first });
+        }, 'Ressourcen geladen.');
+        break;
       case 'stock':
         void perform(async () => {
           const [{ StockPanel }, access] = await Promise.all([
@@ -579,7 +595,7 @@ export function TenantPage() {
   const controls = { api: scoped, file, run: perform, busy, clear };
   const id = place.id;
   const showTitle = id !== 'tenants' && id !== 'dashboard' && id !== 'profile';
-  const inlineFeedback = id === 'board' || id === 'calendar' || id === 'staff' || id === 'invoices' || id === 'suppliers' || id === 'purchases' || id === 'stock' || id === 'warehouses';
+  const inlineFeedback = id === 'resources' || id === 'board' || id === 'calendar' || id === 'staff' || id === 'invoices' || id === 'suppliers' || id === 'purchases' || id === 'stock' || id === 'warehouses';
   const refreshable = id === 'organization' || id === 'wizard';
   const subtitle = setup && organization?.selected ? organization.selected.name + ' · Stand ' + setup.revision :
     organization && tenant ? 'Stand ' + organization.revision + ' · ' + (tenant.canManage ? 'Verwaltung' :
@@ -646,6 +662,7 @@ export function TenantPage() {
       {place.id === 'staff' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
       {place.id === 'calendar' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
       {place.id === 'board' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
+      {place.id === 'resources' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
       {place.id === 'stock' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first}
         showWarehouse={(company, warehouse) => open('warehouses', { area: 'warehouses', company, warehouse })} />}
       {place.id === 'purchases' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}

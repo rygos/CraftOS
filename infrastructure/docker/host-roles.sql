@@ -391,6 +391,11 @@ BEGIN
             RAISE EXCEPTION 'Existing HumanResources grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('scheduling.resources_grants_ok()') IS NOT NULL THEN
+        IF scheduling.resources_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing scheduling resources grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('scheduling.calendar_grants_ok()') IS NOT NULL THEN
         IF scheduling.calendar_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing Scheduling grants differ from the module contract';

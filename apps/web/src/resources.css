@@ -1,0 +1,71 @@
+.resource-columns, .tenancy .resource-form, .resource-options, .tenancy .resource-fields {
+  display: grid;
+  gap: var(--craft-gap);
+  min-inline-size: 0;
+  align-items: start;
+}
+.tenancy .resource-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+  gap: var(--craft-space-3);
+}
+.resource-period > .org-actions { justify-self: start; }
+@container workspace (min-width: 67rem) {
+  .tenancy .resource-period {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  }
+  .tenancy .resource-period:has(select) {
+    grid-template-columns: minmax(15.75rem, 1.65fr) repeat(3, minmax(0, 1fr)) auto;
+  }
+  .resource-period > .org-actions { grid-column: auto; flex-wrap: nowrap; }
+}
+.resource-fields > p { align-self: center; }
+.resource-options { gap: var(--craft-space-3); }
+.resource-options + .resource-options {
+  padding-block-start: var(--craft-space-4);
+  border-top: 1px solid var(--craft-border);
+}
+.resource-options .craft-action[aria-pressed] { padding-inline: 1.25rem; }
+.resource-options .craft-action[aria-pressed=true] { padding-inline: .5rem; }
+.resource-options .craft-action[aria-pressed=true]:not([aria-disabled=true]) {
+  background: var(--craft-active);
+  border-color: var(--craft-brand);
+}
+.resource-options .craft-action[aria-pressed=true]:not([aria-disabled=true]):hover {
+  background: var(--craft-action-hover);
+}
+.resource-item, .resource-level {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--craft-space-3);
+  align-items: center;
+}
+.resource-item { justify-items: start; }
+.resource-level {
+  gap: var(--craft-space-1);
+  font-variant-numeric: tabular-nums;
+  inline-size: 100%;
+  justify-items: start;
+}
+.resource-track {
+  display: block;
+  background: var(--craft-border);
+  block-size: .375rem;
+  inline-size: 100%;
+  overflow: hidden;
+  border-radius: var(--craft-radius);
+}
+.resource-track > span { display: block; background: var(--craft-brand); block-size: 100%; }
+.resource-level small { color: var(--craft-muted); }
+@container workspace (min-width: 33rem) {
+  .resource-item { grid-template-columns: minmax(0, 1fr) 8rem; }
+  .resource-shares .resource-item { grid-template-columns: minmax(0, 1fr) 8rem 6.75rem; }
+  .resource-level { min-inline-size: 7rem; }
+}
+@container workspace (min-width: 58rem) {
+  .resource-columns { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+@media (forced-colors: active) {
+  .resource-track { border: 1px solid CanvasText; }
+  .resource-track > span { background: Highlight; forced-color-adjust: none; }
+}

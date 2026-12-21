@@ -53,7 +53,7 @@ export function slots(page: BoardPage, branch: string, term: string) {
     const name = person?.name ?? 'Betrieb';
     const title = entry.plan?.title ?? 'Belegt';
     const origin = sites.get(person?.branchId ?? '') ?? (person ? 'Übergreifend' : 'Betrieb');
-    const destination = entry.plan ? sites.get(site ?? '') ?? 'Alle Standorte' : 'Privat';
+    const destination = entry.plan ? sites.get(site ?? '') ?? 'Alle Standorte' : 'Belegt';
     if (needle && ![title, name, origin, destination, person?.number ?? '']
         .some(value => value.toLocaleLowerCase('de').includes(needle))) continue;
     result.push({ entry, title, person: name, origin, destination,
