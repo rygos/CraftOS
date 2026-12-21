@@ -37,7 +37,12 @@ Auf Linux mit echter Docker Engine ab 28.0.0 (stabile Server-Version) und Compos
 
 ## Reproduzierbare Abnahme
 
-`python3 tests/integration/dev_compose_smoke.py` startet einen eigenen temporären Podman-Stack auf freien Loopback-Ports. Benötigt zusätzlich `psql` und `curl` mit `--aws-sigv4`. Der Test generiert eigene Secrets, benutzt synthetische Daten und entfernt nur seine eigenen temporären Volumes. Er startet oder bereinigt nicht die normale Entwicklungsumgebung. Siehe [P00-06-Abnahme](../testing/P00-06-ACCEPTANCE.md) und [Image-Scan](../testing/P00-06-IMAGE-SCAN.md).
+Der Smoke-Test benötigt zusätzlich `psql` und `curl` mit `--aws-sigv4`. Für einen lokal installierten PostgreSQL-Client genügt es, sein Programmverzeichnis vor dem Aufruf in `PATH` aufzunehmen. Der Test ermittelt dort den Pfad zu `psql` und startet den Client nur mit `PGPASSWORD`, `PGCONNECT_TIMEOUT` und `LC_ALL`.
+
+- Podman (Standard) mit `python3 -B tests/integration/dev_compose_smoke.py`
+- Native Docker Engine ab 28.0.0 und Compose-Plugin mit `python3 -B tests/integration/dev_compose_smoke.py --engine docker`
+
+Der Test startet einen eigenen temporären Stack auf freien Loopback-Ports, generiert eigene Secrets, benutzt synthetische Daten und entfernt nur seine eigenen temporären Volumes. Er startet oder bereinigt nicht die normale Entwicklungsumgebung. Siehe [P00-06-Abnahme](../testing/P00-06-ACCEPTANCE.md) und [Image-Scan](../testing/P00-06-IMAGE-SCAN.md).
 
 ## Sources
 
