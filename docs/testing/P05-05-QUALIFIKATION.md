@@ -37,4 +37,4 @@ Am 15. Januar 2031 gelten in Berlin drei Fenster derselben Qualifikation für di
 
 [Unit-Tests](../../tests/unit/CraftOS.Host.Tests/QualificationDirectoryTests.cs) prüfen Datumsgrenzen und Rechte. Die [HTTP-Fälle auf PostgreSQL](../../tests/integration/qualification_directory_smoke.py) prüfen außerdem Fassungen, Gesellschaft, Mandant, Wiederholung und den Austausch der Vorgabe. Der [Chromium-Fall](../../tests/e2e/qualification-directory.spec.ts) verwendet zwei getrennte Fachrollen ohne Eigentümerzugriff, prüft Historie und Planungsansicht sowie Tastatur und schmale Ansichten. Der [Webtest](../../apps/web/src/qualifications.test.ts) prüft die Darstellung der jüngsten Fassungen.
 
-**[P05-05 bleibt offen](https://github.com/rygos/CraftOS/issues/158)** bis zur fachlichen Gesamtabnahme. Nachweise und deren gesonderte Rechte gehören zu P12-04.
+Die [technische Abnahme zu #158](P05-05-ACCEPTANCE.md) fasst die Prüfergebnisse und ihre Grenzen zusammen. Fach- und Produktivfreigabe stehen aus. Nachweise und deren gesonderte Rechte gehören zu P12-04.

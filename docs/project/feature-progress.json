@@ -2371,6 +2371,49 @@
         }
       ]
     },
+    "REQ-M10-L598": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/HumanResources/Infrastructure/QualificationDirectory.cs",
+        "src/Modules/HumanResources/Infrastructure/QualificationValidity.cs",
+        "src/Modules/HumanResources/Infrastructure/PlanningQualifications.cs",
+        "src/Api/EmployeeEndpoints.cs",
+        "src/Modules/Scheduling/Infrastructure/Reservation.cs",
+        "src/Modules/Scheduling/Infrastructure/AppointmentChanges.cs",
+        "src/Modules/Scheduling/Infrastructure/QualificationReview.cs",
+        "apps/web/src/QualificationPanel.tsx",
+        "apps/web/src/PlanWork.tsx",
+        "apps/web/src/MoveEditor.tsx",
+        "apps/web/src/BoardPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-05-ACCEPTANCE.md",
+          "result": "Qualifikation erfassen und gültig zuteilen",
+          "limits": "Die Verfügbarkeit bezieht sich auf die ausgewählte verantwortliche Person und das konkrete Fenster."
+        },
+        {
+          "path": "docs/testing/P05-05-ACCEPTANCE.md",
+          "result": "Fehlende oder abgelaufene Deckung ablehnen",
+          "limits": "Geprüft mit synthetischen Personen, Team und Arbeitsmitteln im migrierten PostgreSQL."
+        },
+        {
+          "path": "docs/testing/P05-05-ACCEPTANCE.md",
+          "result": "Gesamte Einsatzdauer prüfen",
+          "limits": "Nur die verantwortliche Person benötigt die Pflichtqualifikation. Ein qualifiziertes Teammitglied kann ihre fehlende Deckung nicht ersetzen."
+        },
+        {
+          "path": "docs/testing/P05-05-ACCEPTANCE.md",
+          "result": "Buchung ändern und erneut prüfen",
+          "limits": "Keine automatische Stornierung oder Umbuchung. Unbetroffene Buchungen und solche ohne Pflicht blieben erhalten."
+        },
+        {
+          "path": "docs/testing/P05-05-ACCEPTANCE.md",
+          "result": "Fachrollen und Sicht trennen",
+          "limits": "Keine Erweiterung von Standardrollen. Persönliche Nachweise und deren gesonderte Autorisierung gehören zu P12-04."
+        }
+      ]
+    },
     "REQ-M10-L600": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
