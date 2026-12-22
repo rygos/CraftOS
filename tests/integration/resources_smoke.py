@@ -56,7 +56,56 @@ def verify_duties(lab, require):
     require(view()['dutyGaps']['standby'] == [gap(6, 8)], 'Cancellation reopens the rest of the window')
 
 
+def verify_private_capacity(base, accounts, require):
+    lab = ResourceLab(base, accounts, 'Disposition · Fleetweg')
+    lab.allow('scheduling.personal.read', 'scheduling.personal.edit')
+    day = '2031-04-22'
+    before, during, after = [lab.window(day, at) for at in ('08:00', '09:00', '10:00')]
+    title = 'Persönlicher Termin 22'
+    slot, = lab.book(lab.plan(title, day, employeeId=lab.lead['id'], private=True), account='b')
+
+    def busy(at):
+        return {p['id'] for p in lab.capacity(day, at)['people'] if not p['free']}
+
+    require(not busy('08:00') and busy('08:30') == busy('09:00') == {lab.lead['id']} and not busy('10:00'),
+            'Only the linked employee is occupied on overlap, with both adjacent hours free')
+    # Keep the team lead free so that only a second member causes the conflict.
+    def demand(crew, kind):
+        work = lab.work(person=lab.second if crew else lab.lead, crew=crew)
+        if kind:
+            work['requirements']['dutyType'] = kind
+        return work
+
+    for crew in (False, True):
+        for kind in (None, 'standby', 'emergency'):
+            work = demand(crew, kind)
+            preview = lab.preview(work, before, count=3)
+            require([p['window'] for p in preview['suggestions']] == [before, after] and
+                    [(p['window'], p['conflict']) for p in preview['excluded']] == [(during, 'person')] and
+                    title not in dumps(preview) and slot['id'] not in dumps(preview),
+                    f'Private occupancy excludes only the middle proposal for {kind or "regular"} (team={crew})')
+            lab.reserve(work, during, expected=409)
+
+    page = lab.capacity(day, '09:00')
+    gap = [{'startUtc': slot['startUtc'], 'endUtc': slot['endUtc']}]
+    require(page['dutyGaps'] == {'standby': gap, 'emergency': gap} and not page['reservations'] and
+            title not in dumps(page) and slot['id'] not in dumps(page),
+            'Private time and rejected bookings leave both duty types uncovered without appointment details')
+    team = demand(True, 'emergency')
+    booking = lab.reserve(team, after)
+    lab.move(booking, day, '09:00', expected=409)
+    require(lab.call('a', lab.calendar + '/' + booking['id']) == booking,
+            'A rejected move keeps the duty at the exclusive end of the private slot')
+    lab.revise(slot, account='b', status='cancelled')
+    require(not busy('09:00') and lab.preview(team, during)['suggestions'],
+            'Cancelling the personal appointment restores team capacity and proposals')
+    lab.reserve(team, during)
+    require(lab.capacity(day, '09:00')['dutyGaps'] == {'standby': gap, 'emergency': []},
+            'The new emergency booking covers only emergency duty')
+
+
 def verify_resources(base, accounts, sql, require):
+    verify_private_capacity(base, accounts, require)
     lab = ResourceLab(base, accounts)
     call, pool = lab.call, lab.pool
     call(None, pool, expected=401)
