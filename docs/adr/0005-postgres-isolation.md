@@ -71,6 +71,8 @@ Die [Monatsfreigabe](../api/MONATSZEITEN-V1.md) verbleibt in TimeTracking. Unter
 
 Anträge, Quellen, Entscheidungen und Konfliktvermerke werden nur angefügt. Die [Migration](../../src/Modules/TimeTracking/Infrastructure/Migrations/20261222190159_MonthlyPeriods.cs) erzwingt RLS auf allen vier Tabellen. Der Prüfvorgang bindet fremde Anträge an die aktuelle Niederlassung und trennt Konto, Mitgliedschaft und Person. Der Host prüft die aktuelle beidseitige Zuordnung zur Gesellschaft und Niederlassung. Die Entscheidung sperrt die antragstellende Person und ist auf die gewählte Einreichung begrenzt.
 
+Die [Rücknahme](../../src/Modules/TimeTracking/Infrastructure/Migrations/20261222195005_PeriodWithdrawal.cs) ergänzt `period_withdrawal` mit erzwungener RLS und Spaltenrechten. Nur das ursprüngliche Konto mit gleicher Mitgliedschaft und aktiver Person derselben Gesellschaft darf eine Zeile zu seinem offenen Antrag anfügen. Die aktuelle Niederlassung muss eindeutig sein und darf sich geändert haben. Der getrennte Abschluss bewahrt die historische Zuordnung und lässt die Entscheidung leer. Unter derselben Personensperre schließen sich Rücknahme und Entscheidung gegenseitig aus. Die Prüfliste enthält nur offene Versionen.
+
 Spätere Erfassungen, Zuordnungen und Korrekturanträge vermerken im selben Commit unter derselben Sperre jeden betroffenen offenen Stand in `period_conflict`. Die Entscheidung liest den Vermerk nach Wartezeiten erneut. Damit kann der Prüfvorgang eine veraltete Genehmigung ablehnen, ohne fremde Zeitquellen oder Projektakten lesen zu dürfen. Der App-Zugang erhält keine Änderungs- oder Löschrechte.
 
 [1] PostgreSQL 18: [Row Security Policies](https://www.postgresql.org/docs/18/ddl-rowsecurity.html).

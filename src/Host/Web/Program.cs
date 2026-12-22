@@ -435,6 +435,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND time_tracking.allocation_grants_ok()
                     AND time_tracking.correction_grants_ok()
                     AND time_tracking.period_grants_ok()
+                    AND time_tracking.withdrawal_grants_ok()
                     AND inventory.stock_grants_ok()
                     AND inventory.warehouse_grants_ok()
                     AND inventory.journal_grants_ok()

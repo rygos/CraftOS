@@ -7,9 +7,13 @@ public sealed partial class TimeTrackingDbContext
     internal IQueryable<PeriodSubmission> Periods(Guid tenant, Guid company) =>
         Set<PeriodSubmission>().AsNoTracking().Where(p => p.TenantId == tenant && p.CompanyId == company);
 
+    internal IQueryable<PeriodWithdrawal> Withdrawals(Guid tenant, Guid company) =>
+        Set<PeriodWithdrawal>().AsNoTracking().Where(w => w.TenantId == tenant && w.CompanyId == company);
+
     internal IQueryable<PeriodSubmission> OpenPeriods(Guid tenant, Guid company) =>
         Periods(tenant, company).Where(p => !Set<PeriodDecision>().Any(d =>
-            d.TenantId == tenant && d.CompanyId == company && d.PeriodId == p.Id));
+            d.TenantId == tenant && d.CompanyId == company && d.PeriodId == p.Id) &&
+            !Set<PeriodWithdrawal>().Any(w => w.TenantId == tenant && w.CompanyId == company && w.PeriodId == p.Id));
 
     internal IQueryable<PeriodConflict> PeriodConflicts(Guid tenant, Guid company) =>
         Set<PeriodConflict>().AsNoTracking().Where(f => f.TenantId == tenant && f.CompanyId == company);

@@ -247,6 +247,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         'OpenAPI separates own correction history and requests from the review queue and decision')
                 periods = times.removesuffix('/me/timesheets') + '/periods'
                 require({'get', 'post'} <= spec['paths'][times.removesuffix('/timesheets') + '/periods/{month}'].keys()
+                        and 'post' in spec['paths'][times.removesuffix('/timesheets') + '/periods/{id}/withdraw']
                         and 'get' in spec['paths'][periods] and 'post' in spec['paths'][periods + '/{id}/decision'],
                         'OpenAPI covers personal Berlin months and separate period review')
                 personnel = '/api/v1/tenants/{tenantId}/personnel'
@@ -481,7 +482,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
                                          ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory', 'AbsenceDirectory']),
                                          ('scheduling', ['AppointmentCalendar', 'ResourcePlanning']),
-                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods']),
+                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods', 'PeriodWithdrawal']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
                                          ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts',
                                                          'SupplierReturns', 'TradeReplySupplier', 'InvoiceMatching']),

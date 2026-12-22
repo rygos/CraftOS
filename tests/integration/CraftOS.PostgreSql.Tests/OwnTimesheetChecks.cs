@@ -121,7 +121,7 @@ internal static class OwnTimesheetChecks
         await using var runtime = await Runtime();
         var service = new OwnTimesheets(runtime, access, access);
         Assert.True(await runtime.Database.SqlQueryRaw<bool>(
-            "SELECT time_tracking.own_grants_ok() AND time_tracking.allocation_grants_ok() AND time_tracking.correction_grants_ok() AND time_tracking.period_grants_ok() AS \"Value\"").SingleAsync(ct));
+            "SELECT time_tracking.own_grants_ok() AND time_tracking.allocation_grants_ok() AND time_tracking.correction_grants_ok() AND time_tracking.period_grants_ok() AND time_tracking.withdrawal_grants_ok() AS \"Value\"").SingleAsync(ct));
         var confirmed = await service.Read(tenant, company, id, ct);
         Assert.Equal(start, confirmed.Start);
         Assert.Equal(end, confirmed.End);

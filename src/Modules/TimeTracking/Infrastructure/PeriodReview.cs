@@ -85,6 +85,7 @@ public sealed partial class TimePeriods
                     previous.Approved != input.Approved) throw Conflict();
                 return new DecisionResult(new(id, previous.Approved), false);
             }
+            if (await db.Withdrawals(tenant, company).AnyAsync(w => w.PeriodId == id, ct)) throw Conflict();
             if (input.Approved && await db.PeriodConflicts(tenant, company).AnyAsync(f => f.PeriodId == id, ct))
                 throw Conflict();
             db.Add(new PeriodDecision(tenant, company, id, reviewer, actor.UserId, actor.MembershipId,

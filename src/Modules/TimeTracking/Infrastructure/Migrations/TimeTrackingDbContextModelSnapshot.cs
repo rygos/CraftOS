@@ -514,6 +514,45 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.TimeTracking.PeriodWithdrawal", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("PeriodId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("period_id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<DateTime>("WithdrawnAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("withdrawn_at");
+
+                    b.HasKey("TenantId", "CompanyId", "PeriodId")
+                        .HasName("pk_period_withdrawal");
+
+                    b.HasIndex("TenantId", "CompanyId", "ActorId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_period_withdrawal_request");
+
+                    b.ToTable("period_withdrawal", "time_tracking", t =>
+                        {
+                            t.HasCheckConstraint("ck_period_withdrawal_ids", "'00000000-0000-0000-0000-000000000000'::uuid NOT IN (actor_id, request_id)");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.TimeTracking.TimeEntry", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -690,6 +729,16 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                         .HasForeignKey("TenantId", "CompanyId", "PreviousId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_period_previous");
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.PeriodWithdrawal", b =>
+                {
+                    b.HasOne("CraftOS.TimeTracking.PeriodSubmission", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.TimeTracking.PeriodWithdrawal", "TenantId", "CompanyId", "PeriodId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_period_withdrawal");
                 });
 
             modelBuilder.Entity("CraftOS.TimeTracking.TimeEntry", b =>

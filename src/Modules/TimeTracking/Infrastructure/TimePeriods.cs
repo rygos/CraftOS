@@ -14,10 +14,10 @@ public sealed partial class TimePeriods(TimeTrackingDbContext db, OwnTimesheets 
             JsonSerializer.Deserialize<PeriodReport>(row.Report) ?? throw Conflict(), stale);
 
     private async Task<Guid> OpenOwn(Guid tenant, Guid company, Guid employee, ModuleActor actor,
-        bool submit, CancellationToken ct)
+        bool write, CancellationToken ct)
     {
         if (!PeriodRules.Own(actor)) throw Forbidden();
-        await db.LockPerson(tenant, company, employee, ct, shared: !submit);
+        await db.LockPerson(tenant, company, employee, ct, shared: !write);
         var branch = await scope.Branch(tenant, company, employee, actor.UserId, actor.MembershipId, ct)
             ?? throw Forbidden();
         await db.Database.ExecuteSqlAsync($"""
@@ -59,6 +59,7 @@ public sealed partial class TimePeriods(TimeTrackingDbContext db, OwnTimesheets 
             await db.Database.ExecuteSqlRawAsync(
                 "SELECT set_config('craftos.operation', 'time_tracking.period_self', true)", ct);
             var conflicts = db.PeriodConflicts(tenant, company);
+            var withdrawals = db.Withdrawals(tenant, company);
             var rows = await (from p in db.Periods(tenant, company)
                               join d in db.Set<PeriodDecision>().AsNoTracking()
                                   on new { p.TenantId, p.CompanyId, p.Id }
@@ -69,11 +70,43 @@ public sealed partial class TimePeriods(TimeTrackingDbContext db, OwnTimesheets 
                               select new
                               {
                                   Submission = p, Stale = conflicts.Any(f => f.PeriodId == p.Id),
+                                  WithdrawnAt = withdrawals.Where(w => w.PeriodId == p.Id)
+                                      .Select(w => (DateTime?)w.WithdrawnAt).SingleOrDefault(),
                                   Decision = d == null ? null : new DecisionView(d.Approved, d.DecidedAt)
                               }).ToArrayAsync(ct);
-            var items = rows.Select(r => new PeriodEntry(View(r.Submission, r.Stale && r.Decision is null),
-                r.Decision)).ToArray();
+            var items = rows.Select(r =>
+            {
+                var open = r.Decision is null && r.WithdrawnAt is null;
+                return new PeriodEntry(View(r.Submission, r.Stale && open), r.Decision, r.WithdrawnAt,
+                    open && r.Submission.ActorId == actor.UserId && r.Submission.MembershipId == actor.MembershipId);
+            }).ToArray();
             return new OwnPeriod(month, current.Snapshot.Report, current.Blocked, current.Preview, items);
+        }, ct);
+
+    public Task<PeriodResult> Withdraw(Guid tenant, Guid company, Guid id, WithdrawPeriod input, CancellationToken ct) =>
+        sheets.Scope(tenant, company, false, async (employee, actor) =>
+        {
+            if (id == Guid.Empty || input.RequestId == Guid.Empty) throw Invalid();
+            // Keep the current active binding, but deliberately allow a different branch.
+            // Every decision on this request waits for the same employee lock.
+            await OpenOwn(tenant, company, employee, actor, true, ct);
+            var receipt = await db.Periods(tenant, company).Where(p => p.EmployeeId == employee && p.Id == id &&
+                p.ActorId == actor.UserId && p.MembershipId == actor.MembershipId)
+                .Select(p => new PeriodReceipt(p.Id, p.Version)).SingleOrDefaultAsync(ct) ?? throw Missing();
+            var prior = await db.Withdrawals(tenant, company).Where(w => w.PeriodId == id)
+                .Select(w => (Guid?)w.RequestId).SingleOrDefaultAsync(ct);
+            if (prior.HasValue)
+                return prior.Value == input.RequestId ? new PeriodResult(receipt, false) : throw Conflict();
+            if (await db.Set<PeriodDecision>().AnyAsync(d =>
+                d.TenantId == tenant && d.CompanyId == company && d.PeriodId == id, ct)) throw Conflict();
+
+            await db.Database.ExecuteSqlAsync($"""
+                SELECT set_config('craftos.period_id', {id.ToString()}, true),
+                       set_config('craftos.withdrawal_id', {input.RequestId.ToString()}, true)
+                """, ct);
+            db.Add(new PeriodWithdrawal(tenant, company, id, actor.UserId, input.RequestId, clock.GetUtcNow().UtcDateTime));
+            await db.SaveChangesAsync(ct);
+            return new PeriodResult(receipt, true);
         }, ct);
 
     public Task<PeriodResult> Submit(Guid tenant, Guid company, string month, SubmitPeriod input, CancellationToken ct) =>

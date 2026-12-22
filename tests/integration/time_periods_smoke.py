@@ -185,7 +185,7 @@ def verify_periods(base, accounts, sql, require, hold_writes):
     shop.allow(READ, REVIEW, DECIDE)
     reviewer = revise(reviewer, active=False)
     post(action, approval, 403, 'b')
-    revise(reviewer, active=True)
+    reviewer = revise(reviewer, active=True)
     require(post(action, approval, 200, 'b') == accepted and call('a', month)['blocked'] == 'Unchanged',
             'A final decision retry is scoped to the same authorized reviewer')
     original, = call('a', month)['items']
@@ -248,9 +248,92 @@ def verify_periods(base, accounts, sql, require, hold_writes):
             and earlier['submission']['report']['totalsTicks']['work'] == '9000000000'
             and all(item['decision']['approved'] for item in (cleared, earlier)),
             'A zero successor is explicit and never erases the original 15 minutes')
-    require(sql('SELECT time_tracking.period_grants_ok(), (SELECT count(*) FROM time_tracking.period_submission), '
-                '(SELECT count(*) FROM time_tracking.period_decision), (SELECT count(*) FROM time_tracking.period_conflict)',
-                'craftos_host_runtime').stdout.strip() == 't|0|0|0', 'Forced period isolation and minimal column grants')
+
+    def withdrawal(item):
+        return scope + '/me/periods/' + item['id'] + '/withdraw'
+
+    # Both operations serialize on the applicant. Exercise either order,
+    # including a waiting withdrawal after approval and the converse.
+    for index, withdraw_first in enumerate((True, False), start=5):
+        stamp = '2025-0' + str(index)
+        url = scope + '/me/periods/' + stamp
+        record(stamp + '-05T08:00:00Z', stamp + '-05T08:30:00Z')
+        pending = post(url, submit(url), 201)
+        request = {'requestId': uid()}
+        approval = decide()
+        take_back = lambda: post(withdrawal(pending), request, None)
+        accept = lambda: post(decision(pending), approval, None, 'b')
+        operations = (take_back, accept) if withdraw_first else (accept, take_back)
+        statuses = queued(shop, applicant, sql, hold_writes, *operations)
+        entry, = call('a', url)['items']
+        require(statuses == (201, 409) and not entry['canWithdraw'] and
+                bool(entry['withdrawnAt']) == withdraw_first and (entry['decision'] is None) == withdraw_first and
+                (withdraw_first or entry['decision']['approved']) and not call('b', queue)['items'],
+                'One terminal outcome under concurrent withdrawal and approval, in either order')
+
+    # Two requests remain in Hamburg while both people permanently transfer to Kiel.
+    # The first is withdrawn by a non-owner here, the second via the ordinary web UI.
+    shop.allow(READ, WRITE, SUBMIT)
+    july = scope + '/me/periods/2025-07'
+    record('2025-07-18T08:00:00Z', '2025-07-18T09:00:00Z', 'b')
+    old = post(july, submit(july, 'b'), 201, 'b')
+    original, = call('b', july)['items']
+    require(original['canWithdraw'] and call('a', queue)['items'] == [original['submission']],
+            'A submitted Hamburg month can originally be reviewed there')
+    browser = scope + '/me/periods/2025-09'
+    record('2025-09-03T08:00:00+02:00', '2025-09-03T10:00:00+02:00')
+    for_browser = post(browser, submit(browser), 201)
+    take_back = withdrawal(old)
+    request = {'requestId': uid()}
+    post(take_back, request, 404)  # The owner cannot withdraw another person's month.
+    post(withdrawal(for_browser), request, 404, 'b')
+    post(take_back, request | {'approved': False}, 400, 'b')
+    for outside in (take_back.replace(shop.root, '/' + foreign['id']), take_back.replace(shop.company, other)):
+        post(outside, request, 404, 'b')
+    for rights in ((READ,), (SUBMIT,), (READ, REVIEW, DECIDE)):
+        shop.allow(*rights)
+        post(take_back, request, 403, 'b')
+    shop.allow(READ, SUBMIT)
+    revision = call('a', shop.organization)['revision']
+    removed = call('a', grant, method='DELETE', body={'revision': revision})
+    post(take_back, request, 404, 'b')
+    call('a', grant, method='PUT', body={'revision': removed['revision']})
+    reviewer = revise(reviewer, active=False)
+    post(take_back, request, 403, 'b')
+    reviewer = revise(reviewer, active=True, branchId=None)
+    post(take_back, request, 403, 'b')
+    reviewer = revise(reviewer, branchId=shop.other)
+    post(decision(old), decide(), 404)
+    require(not call('a', queue)['items'], 'The prior branch can no longer review the moved employee')
+    applicant = revise(applicant, branchId=shop.other)
+    post(decision(old), decide(False), 404)
+    require(not call('a', queue)['items'] and call('b', july)['blocked'] == 'Pending',
+            'The new branch cannot adjudicate an old branch submission either')
+    require(retries(take_back, request, 'b') == old, 'One withdrawal closes the original request in Kiel')
+    post(take_back, {'requestId': uid()}, 409, 'b')
+    shop.allow(READ)
+    post(take_back, request, 403, 'b')
+    shop.allow(READ, SUBMIT)
+    closed, = call('b', july)['items']
+    require(closed['submission'] == original['submission'] and closed['withdrawnAt'] and
+            not closed['canWithdraw'] and closed['decision'] is None,
+            'Withdrawal leaves an immutable original and no review decision')
+    new = post(july, submit(july, 'b'), 201, 'b')
+    post(withdrawal(new), request, 409, 'b')  # A retry ID is bound to the original request.
+    item, = call('a', queue)['items']
+    require(new['id'] == item['id'] != old['id'] and item['version'] == 2 and item['previousId'] is None and
+            item['report'] == original['submission']['report'], 'Only the fresh submission is reviewable in Kiel')
+    post(decision(new), decide(), 201)
+    post(withdrawal(new), {'requestId': uid()}, 409, 'b')
+    latest, earlier = call('b', july)['items']
+    require(latest['decision']['approved'] and not latest['withdrawnAt'] and earlier == closed and
+            post(take_back, request, 200, 'b') == old, 'A retry cannot modify the successor approval')
+    shop.allow(READ, REVIEW, DECIDE)
+    post(decision(for_browser), decide(), 404, 'b')
+    require(sql('SELECT time_tracking.period_grants_ok() AND time_tracking.withdrawal_grants_ok(), '
+                '(SELECT count(*) FROM time_tracking.period_submission), (SELECT count(*) FROM time_tracking.period_decision), '
+                '(SELECT count(*) FROM time_tracking.period_conflict), (SELECT count(*) FROM time_tracking.period_withdrawal)',
+                'craftos_host_runtime').stdout.strip() == 't|0|0|0|0', 'Forced period isolation and minimal column grants')
 
     # One untouched month for the signed-in browser. DST fold, one tick, gap, travel and break.
     start, work_end = '2025-10-26T02:30:00+02:00', '2025-10-26T02:30:00.0000001+01:00'

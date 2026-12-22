@@ -10,6 +10,10 @@ internal sealed record PeriodSubmission(Guid TenantId, Guid CompanyId, Guid Empl
 internal sealed record PeriodSource(Guid TenantId, Guid CompanyId, Guid PeriodId, string Sources);
 internal sealed record PeriodConflict(Guid TenantId, Guid CompanyId, Guid PeriodId);
 
+// A withdrawal closes only the applicant's request. It is never a review decision.
+internal sealed record PeriodWithdrawal(Guid TenantId, Guid CompanyId, Guid PeriodId, Guid ActorId,
+    Guid RequestId, DateTime WithdrawnAt);
+
 internal sealed record PeriodDecision(Guid TenantId, Guid CompanyId, Guid PeriodId, Guid ReviewerId,
     Guid ActorId, Guid MembershipId, Guid RequestId, DateTime DecidedAt, bool Approved);
 
@@ -76,6 +80,23 @@ public sealed partial class TimeTrackingDbContext
             row.Property(f => f.TenantId).HasColumnName("tenant_id");
             row.Property(f => f.CompanyId).HasColumnName("company_id");
             row.Property(f => f.PeriodId).HasColumnName("period_id");
+        });
+        builder.Entity<PeriodWithdrawal>(row =>
+        {
+            row.ToTable("period_withdrawal", table => table.HasCheckConstraint("ck_period_withdrawal_ids",
+                "'00000000-0000-0000-0000-000000000000'::uuid NOT IN (actor_id, request_id)"));
+            row.HasKey(w => new { w.TenantId, w.CompanyId, w.PeriodId }).HasName("pk_period_withdrawal");
+            row.HasOne<PeriodSubmission>().WithOne().HasForeignKey<PeriodWithdrawal>(w =>
+                new { w.TenantId, w.CompanyId, w.PeriodId })
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_period_withdrawal");
+            row.HasIndex(w => new { w.TenantId, w.CompanyId, w.ActorId, w.RequestId })
+                .IsUnique().HasDatabaseName("ux_period_withdrawal_request");
+            row.Property(w => w.TenantId).HasColumnName("tenant_id");
+            row.Property(w => w.CompanyId).HasColumnName("company_id");
+            row.Property(w => w.PeriodId).HasColumnName("period_id");
+            row.Property(w => w.ActorId).HasColumnName("actor_id");
+            row.Property(w => w.RequestId).HasColumnName("request_id");
+            row.Property(w => w.WithdrawnAt).HasColumnName("withdrawn_at");
         });
         builder.Entity<PeriodDecision>(row =>
         {

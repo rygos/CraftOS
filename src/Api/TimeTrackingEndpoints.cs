@@ -69,6 +69,12 @@ public static class TimeTrackingEndpoints
             var result = await service.Submit(tenantId, companyId, month, input, ct);
             return Results.Json(result.Receipt, statusCode: result.Created ? 201 : 200);
         });
+        periods.MapPost("/me/periods/{id}/withdraw", async (Guid tenantId, Guid companyId, Guid id, WithdrawPeriod input,
+            ITimePeriods service, CancellationToken ct) =>
+        {
+            var result = await service.Withdraw(tenantId, companyId, id, input, ct);
+            return Results.Json(result.Receipt, statusCode: result.Created ? 201 : 200);
+        });
         periods.MapGet("/periods", (Guid tenantId, Guid companyId, Guid? after, ITimePeriods service,
             CancellationToken ct) => service.Queue(tenantId, companyId, after, ct));
         periods.MapPost("/periods/{id}/decision", async (Guid tenantId, Guid companyId, Guid id, DecidePeriod input,
