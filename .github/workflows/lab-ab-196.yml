@@ -1,0 +1,25 @@
+name: Laborvergleich 196 (nur QA-Branch)
+on:
+  push:
+    branches: [test/lab-ab-196]
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.repository == 'rygos/CraftOS' && github.event.repository.private == false
+    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Fester Quellstand und isolierte Podman-Profile
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 01ad0c9c9e6a15e62d1c40409ebbc9fc079d2548
+          git diff --quiet HEAD^ HEAD -- . ':(exclude).github/workflows/ab196/' ':(exclude).github/workflows/lab-ab-196.yml'
+          for recipe in D A; do
+            python3 -Bu .github/workflows/ab196/measure.py podman "$recipe" all
+          done
+          git diff --exit-code --quiet
