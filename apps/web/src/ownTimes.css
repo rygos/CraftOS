@@ -1,0 +1,22 @@
+.tenancy .own-time-form, .own-time-form fieldset, .own-time-point, .own-time-totals {
+  display: grid;
+  gap: var(--craft-space-3);
+  min-inline-size: 0;
+}
+.tenancy .own-time-form { grid-template-columns: minmax(0, 1fr); }
+.own-time-form p, .own-time-totals dd { margin: 0; }
+.own-time-form fieldset, .own-time-totals div {
+  border: 1px solid var(--craft-border);
+  border-radius: var(--craft-radius);
+  padding: var(--craft-space-3);
+  margin: 0;
+}
+.own-time-form legend, .own-time-totals dd { font-weight: 700; }
+.own-time-kind { display: flex; align-items: end; gap: var(--craft-space-3); flex-wrap: wrap; }
+.own-time-kind label { flex: 1 1 10rem; }
+.own-time-point, .own-time-totals {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  align-items: end;
+}
+.own-time-problem, .own-time-point [role="status"] { color: var(--craft-danger-ink); font-weight: 600; }
+.own-time-totals dd { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
