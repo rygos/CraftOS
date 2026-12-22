@@ -23,6 +23,8 @@ Der Host stellt Tenancy zwei getrennte Adapter zur Verfügung. [Licensing](../..
 
 Für [eigene Zeitaufzeichnungen](../api/EIGENERFASSUNG-V1.md) liefert HumanResources über `IOwnTimeEmployee.Resolve` ausschließlich die ID der eindeutig aktiven Person zur geprüften Mitgliedschaft und Gesellschaft. TimeTracking verwendet den Vertrag, liest keine Personaltabellen und erhält weder Personalstammdaten noch Kontenlisten. Die Aufzeichnungen verbleiben in TimeTracking.
 
+Für [Auftragszeiten](../api/AUFTRAGSZEITEN-V1.md) verbindet der [Host-Adapter](../../src/Host/Web/TimeProjects.cs) den TimeTracking-Port `ITimeProjects` mit `IProjectActivities.WithPlan`. Projects prüft die Kette aus Aufgabe, Paket, Teilauftrag und Baustelle in der aktuellen Kunden- und Gesellschaftsakte. CRM bestätigt über `WithActiveSites` ausschließlich aktive IDs aus den bereits sichtbaren Baustellen. Der Adapter gibt Projektstand und Tätigkeitsbezüge ohne Werte, Personen oder Leserlisten weiter. Nur TimeTracking speichert die Zuordnung. Der bestehende Projekt-Freigabeweg erhält daraus keine Quelle.
+
 ## Kalender und Kontakte
 
 [Scheduling](../api/KALENDER-V1.md) liest Personal und Einsatzorte über `IPlanningRoster`. Das Modul erhält den Eigenbezug, aber keine Kontenliste. Kundenkontakte stammen aus `ICustomers`. Der gemeinsame Zugang über `ITenantGate` hält die geprüfte Mandantenzugehörigkeit für den gesamten Vorgang stabil, auch beim Lesen im CRM. Der lokale Testkanal schreibt nur einen Nachweis pro Terminfassung. Er hat keinen externen Versandweg.

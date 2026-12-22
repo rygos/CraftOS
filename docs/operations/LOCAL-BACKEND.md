@@ -284,6 +284,12 @@ Vor dem Wechsel den [Gesamtstand sichern](RECOVERY.md#p05-08--abwesenheiten) und
 
 Vor dem Wechsel den Gesamtstand [sichern](RECOVERY.md#p05-06--eigene-zeiten) und die bisherigen Hosts anhalten. Mit `python3 tools/bootstrap_host_db.py` zuerst die Rollen und Schemata aktualisieren. Der neue Eigentümer `craftos_time_tracking_owner` hat keinen Login. Nur der Migrator übernimmt diese Rolle für sein Fachschema.
 
-Den Migrator wie oben ausführen. Das Journal `time_tracking.__ef_migrations_history` enthält anschließend `20261221212611_InitialTimeTracking` und `20261222100712_OwnTimesheets`. Der zweite Lauf meldet den aktuellen Stand. Eine ältere Aufzeichnung behält ihre Zeiten und hat keine Anfragekennung. Es gibt keine datenlöschende Rückmigration.
+Den Migrator wie oben ausführen. Das Journal `time_tracking.__ef_migrations_history` enthält anschließend `20261221212611_InitialTimeTracking`, `20261222100712_OwnTimesheets` und `20261222135325_OwnAllocations`. Der zweite Lauf meldet den aktuellen Stand. Eine Aufzeichnung aus dem ersten Schema behält ihre Zeiten und hat keine Anfragekennung. Bereits vorhandene Anfragekennungen bleiben beim Upgrade erhalten. Es gibt keine datenlöschende Rückmigration.
 
 Vor der Freigabe des Hosts `/health/ready` prüfen. `time_tracking.own_grants_ok()` kontrolliert Eigentümer, erzwungene Zeilenisolation, Richtlinien und Spaltenrechte. Die Laufzeit kann weder Zeitdaten ändern oder löschen noch das Migrationsjournal lesen. Die [persönlichen Rechte](../user/RECHTE.md#eigene-zeiten) und die aktive Zuordnung werden gesondert eingerichtet. Für die [Abnahme](../testing/P05-06-EIGENERFASSUNG.md) ausschließlich synthetische Daten verwenden.
+
+## P05-07 · Auftragszeiten
+
+Die [dritte Migration](../../src/Modules/TimeTracking/Infrastructure/Migrations/20261222135325_OwnAllocations.cs) ergänzt `time_tracking.allocation` ohne Übernahme oder Umbuchung vorhandener Zeitabschnitte. Für das Upgrade dieselbe Reihenfolge aus Sicherung, angehaltenen Hosts, Bootstrap und Migrator wie [oben](#p05-06--eigene-zeiten) einhalten. Anschließend den aktuellen Migrationsstand beim zweiten Lauf, die Rechte beim erneuten Bootstrap und `/health/ready` prüfen. `time_tracking.allocation_grants_ok()` prüft die zusätzliche Tabelle. Abweichungen vor dem Wiederanlauf klären.
+
+Die [Fachrechte](../api/AUFTRAGSZEITEN-V1.md#zugriff) gezielt zuweisen und mit [synthetischen Konten](../testing/P05-07-AUFTRAGSZEITEN.md) die Zuordnungen und den getrennten Projektstand prüfen. Bei Rückbau den [vollständigen Sicherungsstand](RECOVERY.md#p05-07--auftragszeiten) verwenden.
