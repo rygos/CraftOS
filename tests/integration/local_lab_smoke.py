@@ -88,6 +88,45 @@ def inspect_planning_review(call, access, tenant, company, person, first):
     return '.'.join(reversed(day.split('-')))
 
 
+def inspect_own_allocations(call, access, tenant, path, first):
+    peer, = call(None, f'/{tenant}/permissions', access=access)['members']
+    rights = {'timetracking.self.read', 'timetracking.self.write', 'timetracking.self.allocate',
+              'timetracking.billability.set', 'crm.customers.read', 'crm.properties.read',
+              'projects.directory.read', 'projects.orders.read'}
+    if peer['roleIds'] or set(peer['allow']) != rights or set(peer['effective']) != rights:
+        raise RuntimeError('Expected only individual time allocation permissions in Nordhafen')
+
+    sheet = call(None, path, access=access)
+    result = call(None, path + '/allocations', access=access)
+    totals = {'assigned': '45000000000', 'billable': '27000000000', 'nonBillable': '18000000000'}
+    if (sheet['intervals'] != [{'kind': 'Work', 'start': '2026-01-16T07:00:00Z', 'end': '2026-01-16T09:00:00Z'}]
+            or not result['canAllocate'] or result['workTicks'] != '72000000000' or result['totalsTicks'] != totals):
+        raise RuntimeError('Expected two hours of work, 75 minutes assigned and 45 billable')
+
+    project, = call(None, f'/{tenant}/projects/overview?term=PR-240', access=access)['items']
+    customer, project_id = project['customerId'], project['id']
+    file = f'/{tenant}/projects/customers/{customer}/projects/{project_id}/file'
+    choices = call(None, f'{path}/activities?customerId={customer}&projectId={project_id}', access=access)
+    tasks = {row['title']: row['taskId'] for row in choices['items']}
+    entries = [(row['activity']['taskId'], row['activity']['orderNumber'], row['start'], row['end'], row['billable'])
+               for row in result['items']]
+    if (len(choices['items']) != 2 or call(None, file, access=access)['values']
+            or result['projects'] != [{'id': project_id, 'label': 'PR-240 · Hofbeleuchtung', 'totalsTicks': totals}]
+            or entries != [(tasks['Montage'], 'AU-240', '2026-01-16T07:00:00Z', '2026-01-16T07:45:00Z', True),
+                           (tasks['Prüfung'], 'AU-240', '2026-01-16T07:45:00Z', '2026-01-16T08:15:00Z', False)]):
+        raise RuntimeError('Expected two open activities and no project actuals')
+    if first:
+        call(None, path + '/allocations', access=access, method='POST', expected=201, body={
+            'requestId': str(uuid4()), 'customerId': customer, 'projectId': project_id,
+            'projectRevision': choices['projectRevision'], 'taskId': tasks['Prüfung'],
+            'start': '2026-01-16T09:15:00+01:00', 'end': '2026-01-16T09:30:00+01:00', 'billable': True})
+        updated = call(None, path + '/allocations', access=access)
+        if (updated['workTicks'] != result['workTicks'] or updated['totalsTicks'] != {
+                'assigned': '54000000000', 'billable': '36000000000', 'nonBillable': '18000000000'}
+                or call(None, path, access=access) != sheet or call(None, file, access=access)['values']):
+            raise RuntimeError('The extra assignment must preserve work and leave project values empty')
+
+
 def inspect_north(call, access, tenant, first):
     company, = call(None, f'/{tenant}/organization/search', method='POST',
                     body={'query': ''}, access=access)['items']
@@ -98,9 +137,10 @@ def inspect_north(call, access, tenant, first):
         raise RuntimeError('Expected an active personal example outside the installation team')
     path = f"/{tenant}/time-tracking/companies/{company['id']}/me/timesheets"
     page = call(None, path, access=access)
-    if not page['canRecord'] or page['next'] or len(page['items']) != 1:
-        raise RuntimeError('Expected a fresh personal recording and permission to add another')
-    sheet = call(None, path + '/' + page['items'][0]['id'], access=access)
+    if not page['canRecord'] or not page.get('canViewAllocations') or page['next'] or len(page['items']) != 2:
+        raise RuntimeError('Expected two fresh personal recordings with allocation access')
+    sheets = {row['start']: path + '/' + row['id'] for row in page['items']}
+    sheet = call(None, sheets['2026-01-15T06:30:00Z'], access=access)
     intervals = [(row['kind'], row['start'], row['end']) for row in sheet['intervals']]
     if (intervals != [
             ('Travel', '2026-01-15T06:30:00Z', '2026-01-15T07:00:00Z'),
@@ -110,6 +150,7 @@ def inspect_north(call, access, tenant, first):
             or sheet['start'] != intervals[0][1] or sheet['end'] != intervals[-1][2]
             or sheet['totalsTicks'] != {'work': '126000000000', 'travel': '18000000000', 'break': '9000000000'}):
         raise RuntimeError('Unexpected personal time intervals or durations')
+    inspect_own_allocations(call, access, tenant, sheets['2026-01-16T07:00:00Z'], first)
     return inspect_planning_review(call, access, tenant, company['id'], person['id'], first)
 
 
@@ -220,7 +261,7 @@ def verify_lab(engine_name='podman'):
                                                 text=True, timeout=30)
             if names.intersection(remaining.splitlines()):
                 raise RuntimeError('Lab resources remained after SIGINT')
-        print(f'ok - {engine_name} lab, localhost UI, test account, two customers, personal timesheet, planning review, '
+        print(f'ok - {engine_name} lab, localhost UI, test account, two customers, own times, allocations, planning review, '
               f'{"renewed access, same user and three tenants" if first else "clean restart"}, cleanup, '
               f'build_s={build} startup_s={startup}', flush=True)
 

@@ -124,6 +124,59 @@ def seed_own_times(lab):
     return alex
 
 
+def seed_own_allocations(lab, customer):
+    day = '2026-01-16'
+    actor = lab.call('a')['userId']
+    prefix = f'{lab.root}/projects/customers/{customer}'
+    project = lab.post(prefix + '/projects', {
+        'companyId': lab.company, 'number': 'PR-240', 'name': 'Hofbeleuchtung'})['id']
+    order = lab.post(prefix + '/orders', {
+        'companyId': lab.company, 'number': 'AU-240', 'title': 'Beleuchtung erneuern'})
+    site = lab.post(f'{lab.root}/crm/customers/{customer}/properties', {
+        'number': '240', 'name': 'Innenhof'})['property']
+    path = f'{prefix}/projects/{project}/file'
+    record = lab.call('a', path)
+
+    def change(**fields):
+        nonlocal record
+        record = lab.post(path, {'revision': record['revision'], **fields})
+
+    change(leaderId=actor)
+    change(phase={'title': 'Installation'})
+    change(order={'orderId': order['id'], 'responsibleId': actor})
+    change(site={'propertyId': site['id'], 'readers': []})
+    change(package={'title': 'Hofleuchten', 'trade': 'Elektro', 'orderId': order['id'], 'siteId': site['id'],
+                    'responsibleId': actor, 'start': day, 'end': day, 'done': False})
+    parts = [('Montage', '08:00', '08:45', True), ('Prüfung', '08:45', '09:15', False)]
+    for title, *_ in parts:
+        change(task={'kind': 'task', 'title': title, 'phaseId': record['schedule']['phases'][0]['id'],
+                     'packageId': record['packages'][0]['id'], 'responsibleId': actor, 'earliest': day,
+                     'days': 1, 'predecessors': [], 'steps': [], 'done': False})
+
+    def at(hhmm):
+        return f'{day}T{hhmm}:00+01:00'
+
+    times = f'{lab.root}/time-tracking/companies/{lab.company}/me/timesheets'
+    work = {'start': at('08:00'), 'end': at('10:00')}
+    sheet = lab.post(times, {'requestId': str(uuid4()), **work, 'intervals': [{'kind': 'Work', **work}]}, 201)
+    detail = f"{times}/{sheet['id']}"
+    choices = lab.call('a', f'{detail}/activities?customerId={customer}&projectId={project}')
+    tasks = {item['title']: item['taskId'] for item in choices['items']}
+    for title, start, end, billable in parts:
+        lab.post(detail + '/allocations', {
+            'requestId': str(uuid4()), 'customerId': customer, 'projectId': project,
+            'projectRevision': choices['projectRevision'], 'taskId': tasks[title],
+            'start': at(start), 'end': at(end), 'billable': billable}, 201)
+
+    # Alex uses the existing owner account. Only the second lab member needs explicit permissions.
+    lab.allow('timetracking.self.read', 'timetracking.self.write', 'timetracking.self.allocate',
+              'timetracking.billability.set', 'crm.customers.read', 'crm.properties.read',
+              'projects.directory.read', 'projects.orders.read')
+    peer = lab.call('b', times)
+    if not peer['canRecord'] or not peer.get('canViewAllocations') or peer['items']:
+        raise LabError('Das zweite Testkonto benötigt eine eigene, leere Zeitansicht.')
+
+
 def seed_planning_review(lab, alex):
     # Count from the original Berlin seed date even if setup crosses midnight.
     day = (lab.today + timedelta(days=7)).isoformat()
@@ -187,7 +240,8 @@ def seed(base, accounts):
 
     lab = ResourceLab(base, accounts, 'Nordhafen · Einsatzplanung')
     alex = seed_own_times(lab)
-    lab.contact()
+    contacts = lab.contact()
+    seed_own_allocations(lab, contacts['Frau Altmann']['customerId'])
     lab.stock()
     lab.reserve(lab.work(items=lab.picks, crew=True), lab.window(lab.today, '09:00'), title='Montage am Hafen')
     lab.book(lab.plan('Wartung in Kiel', lab.today, '14:00', employeeId=lab.third['id'], branchId=lab.other))

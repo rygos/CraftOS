@@ -8,7 +8,9 @@ Melden Sie sich mit dem [lokalen Testzugang](../operations/TESTLABOR.md) an. Wä
 
 1. Öffnen Sie die Aufzeichnung vom **15.01.2026, 07:30 bis 12:00 Uhr**. Die vier Abschnitte stehen in der Tabelle unten.
 2. Wählen Sie **Zur Übersicht → Zeit erfassen** und als Zeitart **Arbeit**. Stellen Sie für Beginn und Ende den **15.01.2026** ein. Tragen Sie **12:00** bis **12:30** in Berliner Ortszeit ein.
-3. Wählen Sie **Zeit speichern**. Die Bestätigung zeigt 30 Min. Arbeit. Unter **Zur Übersicht** stehen nun zwei Aufzeichnungen. Beim nächsten Laborstart bleibt nur das neu angelegte Ausgangsbeispiel.
+3. Wählen Sie **Zeit speichern**. Die Bestätigung zeigt 30 Min. Arbeit. Unter **Zur Übersicht** sehen Sie die zusätzliche Aufzeichnung vom **15.01.2026, 12:00 bis 12:30 Uhr**. Beim nächsten Laborstart sehen Sie wieder nur die ursprünglichen Beispieldaten.
+
+Für den **16.01.2026** sind bereits zwei [Auftragszeiten im Testlabor](../operations/TESTLABOR.md#nordhafen--auftragszeiten) gespeichert. Die Laboranleitung zeigt, wie Sie eine weitere Viertelstunde zuordnen.
 
 ## Arbeit, Fahrt und Pause
 
