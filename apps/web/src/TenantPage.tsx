@@ -9,6 +9,7 @@ import { TenantAdministration } from './TenantAdministration';
 import { titles, type Access, type Account, type Choices, type Destination, type Jump, type Tenant } from './workspace';
 import type { SupplierIndex } from './suppliers';
 import type { WarehouseIndex, WarehouseStart, WarehouseView } from './warehouses';
+import type { TimePage } from './ownTimes';
 import type { StaffAccess, StaffPage } from './staff';
 import type { CalendarAccess, CalendarPage } from './calendar';
 import type { BoardAccess, BoardPage } from './board';
@@ -52,6 +53,7 @@ type Place =
   | { id: 'customers'; first: CustomerPage; selected?: CustomerDetail; kind?: CustomerKind }
   | { id: 'catalog'; first: Products; selected?: ProductView }
   | { id: 'warehouses'; Panel: typeof import('./WarehousePanel').WarehousePanel; access: StockAccess; first?: WarehouseStart }
+  | { id: 'ownTimes'; Panel: typeof import('./OwnTimePanel').OwnTimePanel; companies: CompanyMatches; first?: TimePage }
   | { id: 'staff'; Panel: typeof import('./StaffPanel').StaffPanel; access: StaffAccess; first?: StaffPage }
   | { id: 'calendar'; Panel: typeof import('./CalendarPanel').CalendarPanel; access: CalendarAccess; first?: CalendarPage }
   | { id: 'board'; Panel: typeof import('./BoardPanel').BoardPanel; access: BoardAccess; first?: BoardPage }
@@ -180,7 +182,8 @@ export function TenantPage() {
     return response;
   }
 
-  async function perform(action: () => Promise<void>, success: string, invalid?: string, failure?: StockErrors) {
+  async function perform(action: () => Promise<void>, success: string, invalid?: string, failure?: StockErrors,
+    opening?: Destination) {
     if (busy) return;
     setBusy(true);
     setActivity(failure?.activity ?? (place.id === 'warehouses' ? 'Lagerdaten werden geladen …' : undefined));
@@ -201,6 +204,15 @@ export function TenantPage() {
           ? 'Diese Freigabe ist nicht verfügbar. Bitte laden Sie die Liste erneut.'
           : reason === 409 ? 'Der Stand hat sich geändert. Prüfen Sie die Freigabe erneut.'
           : 'Die Antwort fehlt. Prüfen Sie vor einer erneuten Abgabe den aktuellen Stand.');
+        return;
+      } else if ((opening ?? place.id) === 'ownTimes') {
+        if (reason === 403 || reason === 404) clearSelection();
+        setError(reason === 403 ? 'Prüfen Sie die Rechte für eigene Zeiten und die Zuordnung Ihres Kontos zu genau einer aktiven Person in dieser Gesellschaft.'
+          : reason === 404 ? 'Die Gesellschaft oder die eigene Aufzeichnung ist nicht mehr verfügbar.'
+          : reason === 400 ? invalid ?? 'Bitte prüfen Sie die Zeitangaben.'
+          : reason === 409 ? failure?.conflict ?? 'Prüfen Sie den Zeitraum und laden Sie Ihre Aufzeichnungen neu.'
+          : reason === 413 ? 'Die Aufzeichnung ist zu groß. Erfassen Sie weniger Abschnitte auf einmal.'
+          : failure?.interrupted ?? 'Eigene Zeiten konnten nicht geladen werden. Bitte versuchen Sie es erneut.');
         return;
       } else if (place.id === 'staff' && reason !== 403 && reason !== 404) {
         setError(reason === 400 ? (invalid ?? 'Bitte die Personaldaten prüfen.') : reason === 409
@@ -501,6 +513,15 @@ export function TenantPage() {
           setPlace({ id, Panel: WarehousePanel, access, first });
         }, 'Lager geladen.');
         break;
+      case 'ownTimes':
+        void perform(async () => {
+          const [{ OwnTimePanel }, { ownTimesPath }, companies] = await Promise.all([
+            import('./OwnTimePanel'), import('./ownTimes'), companyList()]);
+          const first = companies.items.length === 1 && !companies.next
+            ? await scoped<TimePage>(ownTimesPath(companies.items[0].id)) : undefined;
+          setPlace({ id, Panel: OwnTimePanel, companies, first });
+        }, 'Eigene Zeiten geladen.', undefined, undefined, id);
+        break;
       case 'staff':
         void perform(async () => {
           const [{ StaffPanel }, access] = await Promise.all([
@@ -595,7 +616,7 @@ export function TenantPage() {
   const controls = { api: scoped, file, run: perform, busy, clear };
   const id = place.id;
   const showTitle = id !== 'tenants' && id !== 'dashboard' && id !== 'profile';
-  const inlineFeedback = id === 'resources' || id === 'board' || id === 'calendar' || id === 'staff' || id === 'invoices' || id === 'suppliers' || id === 'purchases' || id === 'stock' || id === 'warehouses';
+  const inlineFeedback = id === 'ownTimes' || id === 'resources' || id === 'board' || id === 'calendar' || id === 'staff' || id === 'invoices' || id === 'suppliers' || id === 'purchases' || id === 'stock' || id === 'warehouses';
   const refreshable = id === 'organization' || id === 'wizard';
   const subtitle = setup && organization?.selected ? organization.selected.name + ' · Stand ' + setup.revision :
     organization && tenant ? 'Stand ' + organization.revision + ' · ' + (tenant.canManage ? 'Verwaltung' :
@@ -659,6 +680,7 @@ export function TenantPage() {
       {place.id === 'projects' && <place.Panel {...controls} first={place.first} actor={account.userId}
         documents={!!rights?.documents} calculations={!!rights?.costSources} />}
       {place.id === 'warehouses' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
+      {place.id === 'ownTimes' && <place.Panel key={tenant.id} {...controls} companies={place.companies} first={place.first} />}
       {place.id === 'staff' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
       {place.id === 'calendar' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
       {place.id === 'board' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}

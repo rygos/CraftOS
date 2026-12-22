@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ArrowLeftRight, Building2, HardHat, ChevronDown, ClipboardList, ContactRound, Files, FileText, FolderOpen,
+import { ArrowLeftRight, Building2, HardHat, ChevronDown, ClipboardList, Clock3, ContactRound, Files, FileText, FolderOpen,
   KeyRound, LayoutDashboard, LogOut, Menu, Network, Package, PanelLeftClose, PanelLeftOpen, Search,
   Settings2, ShieldCheck, UserRoundCheck, X, Calculator, ReceiptText, Truck, ShoppingCart, PackageSearch, Warehouse, UsersRound, CalendarDays, CalendarRange, Boxes, type LucideIcon } from 'lucide-react';
 import { AppearanceSwitch, type useAppearance } from './Appearance';
@@ -35,6 +35,7 @@ function navigation({ access, tenant, session, platform }: Options) {
     if (purchasing.length) groups.push({ name: 'Einkauf', links: purchasing });
     const planning: Link[] = [];
     if (access?.staff) planning.push({ id: 'staff', icon: UsersRound });
+    if (access?.ownTimes) planning.push({ id: 'ownTimes', icon: Clock3 });
     if (access?.calendar) planning.push({ id: 'calendar', icon: CalendarDays });
     if (access?.board) planning.push({ id: 'board', icon: CalendarRange });
     if (access?.resources) planning.push({ id: 'resources', icon: Boxes });

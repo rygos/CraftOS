@@ -53,6 +53,8 @@ export const actions = [
   { id: 'projects.values.edit', title: 'Soll- und Ist-Werte erfassen' },
   { id: 'projects.values.approve', title: 'Ist-Werte freigeben' },
   { id: 'projects.external.edit', title: 'Fremdleistungen beauftragen und bearbeiten' },
+  { id: 'timetracking.self.read', title: 'Eigene Zeiten lesen' },
+  { id: 'timetracking.self.write', title: 'Eigene Zeiten erfassen (Leserecht erforderlich)' },
   { id: 'personnel.staff.read', title: 'Mitarbeiter und Einsatzbereiche lesen' },
   { id: 'personnel.staff.edit', title: 'Mitarbeiter anlegen, bearbeiten und deaktivieren' },
   { id: 'personnel.accounts.assign', title: 'Benutzerkonten mit Mitarbeitenden verknüpfen' },
@@ -190,7 +192,7 @@ export const actions = [
 const departments: Record<string, string> = {
   tenant: 'Organisation', groups: 'Organisation', crm: 'Kunden und Vertrieb', projects: 'Aufträge und Projekte',
   communication: 'Nachrichten', portal: 'Kundenportal', catalog: 'Artikel und Preise', documents: 'Dokumente',
-  sales: 'Kalkulation und Angebote', assets: 'Anlagen'
+  sales: 'Kalkulation und Angebote', assets: 'Anlagen', timetracking: 'Zeiterfassung'
 };
 type Permission = (typeof actions)[number];
 const groups = new Map<string, Permission[]>();
