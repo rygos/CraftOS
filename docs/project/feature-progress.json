@@ -2479,6 +2479,52 @@
         }
       ]
     },
+    "REQ-M10-L601": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Scheduling/Contracts/Resources.cs",
+        "src/Modules/Scheduling/Infrastructure/ResourceInventory.cs",
+        "src/Modules/Scheduling/Infrastructure/ResourceRules.cs",
+        "src/Modules/Scheduling/Infrastructure/Reservation.cs",
+        "src/Modules/Scheduling/Infrastructure/Capacity.cs",
+        "src/Modules/Scheduling/Infrastructure/AvailabilityReview.cs",
+        "apps/web/src/PlanWork.tsx",
+        "apps/web/src/ResourcePanel.tsx",
+        "apps/web/src/DutyCoverage.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-10-ACCEPTANCE.md",
+          "result": "Diensttypen und Buchung",
+          "limits": "Die Auswertung gilt für das abgefragte Fenster einer Gesellschaft. Sie bewertet keine Mindestbesetzung."
+        },
+        {
+          "path": "docs/testing/P05-10-ACCEPTANCE.md",
+          "result": "Übergabe am Wochenende",
+          "limits": "Berliner Ortszeit mit exklusivem Ende. Zwei getrennte, synthetische Teams derselben Gesellschaft."
+        },
+        {
+          "path": "docs/testing/P05-10-ACCEPTANCE.md",
+          "result": "Unbesetztes Fenster",
+          "limits": "Die Lücke betrifft den jeweiligen Diensttyp. Reguläre Arbeit und der andere Dienst schließen sie nicht."
+        },
+        {
+          "path": "docs/testing/P05-10-ACCEPTANCE.md",
+          "result": "Ungeklärte Besetzung",
+          "limits": "Ein nachträglicher Hinweis ändert weder Buchung noch Revision. Keine automatische Umbuchung."
+        },
+        {
+          "path": "docs/testing/P05-10-ACCEPTANCE.md",
+          "result": "Sicht und Datenschutz",
+          "limits": "Die Ressourcensicht gibt keine Kontaktfelder aus. Ohne vollständige Sicht bleibt die Abdeckung unbekannt."
+        },
+        {
+          "path": "docs/testing/P05-10-ACCEPTANCE.md",
+          "result": "Bedienung im Browser",
+          "limits": "Automatisierte Browserprüfung am migrierten Host. Manuelle Geräte- und Screenreader-Abnahme bleiben offen."
+        }
+      ]
+    },
     "REQ-M10-L602": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [

@@ -117,6 +117,7 @@ Die Matrix verbindet die [Arbeitspakete](../project/BACKLOG.md) mit ihren Prüfp
 | [P05-04](P05-04-ACCEPTANCE.md) | Teambelegung, Fahrzeug-, Werkzeug- und Mengenplanung mit gesellschaftsübergreifender Freigabe und einzeln bestätigten Vorschlägen. | Die Tätigkeit der verantwortlichen Person dient als erster Filter. Die Prüfung der Pflichtqualifikation folgt in P05-05. Es gelten Berliner Ortszeit und manuell erfasste Testwetterdaten. Eine Fahrzeug- oder Werkzeugakte ist nicht Teil dieses Pakets. |
 | [P05-05](P05-05-ACCEPTANCE.md) | REQ-M10-L598 · HR-Pflege, lückenlose Gültigkeit der verantwortlichen Person bei Vorschlag, Buchung und Änderung sowie Wiedervorlage nach Widerruf. | Technisch mit synthetischen Daten geprüft. Nachweisverwaltung und gesonderte Rechte folgen in P12-04. Keine Fach- oder Produktivfreigabe. |
 | [P05-08](P05-08-ACCEPTANCE.md) | REQ-M10-L596 · Urlaub, Krankheit und Berufsschule sperren betroffene Zeitfenster. Die Disposition sieht nur die Verfügbarkeit und prüft betroffene Buchungen erneut. | Synthetische Konten und getrennte Rollen. Anträge, Urlaubssalden und Zeitkonten bleiben separat. Keine Fach- oder Produktivfreigabe. |
+| [P05-10](P05-10-ACCEPTANCE.md) | REQ-M10-L601 · Bereitschaft und Notdienst mit Einzel- und Teambesetzung, Übergabe an ein zweites Team, sichtbarer Lücke und ungeklärter Besetzung. | Nur bei vollständiger Sicht ist eine Aussage zur gesamten Gesellschaft möglich. Ticketzuweisung und Eskalation folgen in P11-11. |
 
 ## Fortschreibung
 
