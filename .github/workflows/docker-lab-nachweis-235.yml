@@ -1,0 +1,74 @@
+name: Docker-Labornachweis 235
+on:
+  push:
+    branches: [test/docker-labor-nachweis]
+
+permissions:
+  contents: read
+
+jobs:
+  docker-lab:
+    if: github.repository == 'rygos/CraftOS' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: c518d4126b9aaed80b29627436eaf29faed3c778
+          persist-credentials: false
+      - name: Produktstand und Docker-Umgebung
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = c518d4126b9aaed80b29627436eaf29faed3c778
+          test -z "$(git status --porcelain)"
+          echo "product_sha=$(git rev-parse HEAD)"
+          test -S /var/run/docker.sock
+          test ! -S "/run/user/$UID/docker.sock"
+          export DOCKER_HOST=unix:///var/run/docker.sock
+          docker version --format 'client={{.Client.Version}} server={{.Server.Version}}'
+          docker info --format 'storage_driver={{.Driver}}'
+          mode=standard
+          if [[ $(docker info --format '{{json .SecurityOptions}}') == *rootless* ]]; then mode=rootless; fi
+          echo "daemon_mode=$mode"
+          disk=$(docker info --format '{{.DockerRootDir}}')
+          space=$(df -B1 --output=avail "$disk" | tail -1 | tr -d ' ')
+          echo "free_bytes=$space"
+          existing=$(docker ps -aq --filter label=org.craftos.lab)
+          networks=$(docker network ls -q --filter label=org.craftos.lab)
+          test -z "$existing" && test -z "$networks" || exit 1
+      - name: Zwei echte Starts mit unverändertem Smoke-Test
+        run: |
+          set -eu
+          export DOCKER_HOST=unix:///var/run/docker.sock
+          echo "berlin_day_before=$(TZ=Europe/Berlin date +%F)"
+          observe_dates() {
+            local id day previous=''
+            while :; do
+              id=$(docker ps -q --filter label=org.craftos.lab --filter name=-app)
+              if [[ -n "$id" && "$id" != "$previous" ]]; then
+                if day=$(docker exec "$id" cat /tmp/lab/review-day 2>/dev/null) && [[ "$day" =~ ^[0-9]{2}\.[0-9]{2}\.[0-9]{4}$ ]]; then
+                  echo "planning_day=$day"
+                  previous=$id
+                fi
+              fi
+              sleep 0.5
+            done
+          }
+          observe_dates &
+          observer=$!
+          trap 'kill "$observer" 2>/dev/null || true' EXIT
+          python3 -B tests/integration/local_lab_smoke.py --engine docker
+          echo "berlin_day_after=$(TZ=Europe/Berlin date +%F)"
+          git diff --exit-code --quiet
+      - name: Nur Laborressourcen auf Rückstände prüfen
+        if: always()
+        run: |
+          set -eu
+          export DOCKER_HOST=unix:///var/run/docker.sock
+          containers=$(docker ps -aq --filter label=org.craftos.lab)
+          networks=$(docker network ls -q --filter label=org.craftos.lab)
+          test -z "$containers" && test -z "$networks" || exit 1
+          echo 'remaining_lab_containers=0 remaining_lab_networks=0'
