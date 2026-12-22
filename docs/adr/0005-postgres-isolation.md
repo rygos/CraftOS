@@ -39,6 +39,8 @@ Je Modul stellt eine [PostgreSQL-Sicht mit Sicherheitsbarriere](https://www.post
 
 Das Schema `personnel` trennt die mandantenweit eindeutige Personalnummer von den Fassungen in der Stammgesellschaft. Die Laufzeit liest oder ergänzt im berechtigten Mandanten- und Gesellschaftskontext. Änderungen werden je Gesellschaft mit einer transaktionsgebundenen Sperre und unter Read Committed serialisiert. Nach dem Warten werden die aktuelle Revision und die Eindeutigkeit der optionalen Mitgliedschaft erneut geprüft. Die Nummer ist zusätzlich im gesamten Mandanten durch den eindeutigen Index geschützt.
 
+`personnel.employee_qualification` bindet jedes Zeitfenster per Fremdschlüssel an Mandant, Gesellschaft und Personalidentität. Die Laufzeit erhält nur Spaltenleserechte. Erzwungene RLS verlangt den Transaktionskontext für Mandant, Gesellschaft, Akteur und Mitgliedschaft sowie die Operation `personnel.qualification.check` mit genau einer Person und Qualifikation. Die HR-Abfrage für Schreibvorgänge liegt innerhalb der bestehenden Sperrfolge von Scheduling für Mandant und Personalstand. Es gibt keinen schreibenden Laufzeitpfad für Zuordnungen.
+
 [1] PostgreSQL 18: [Row Security Policies](https://www.postgresql.org/docs/18/ddl-rowsecurity.html).
 
 [2] PostgreSQL 18: [SET](https://www.postgresql.org/docs/18/sql-set.html), Transaktionsgrenzen.
