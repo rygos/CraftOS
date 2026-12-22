@@ -46,8 +46,11 @@ export function shiftDay(day: string, delta: number) {
 }
 
 export function timeLabel(event: Pick<CalendarEntry, 'startUtc' | 'endUtc'>) {
-  const overnight = dayInBerlin(event.startUtc) !== dayInBerlin(event.endUtc);
-  return clock.format(new Date(event.startUtc)) + '–' + clock.format(new Date(event.endUtc)) + (overnight ? ' (+1 Tag)' : '');
+  // Berliner Kalendertage unabhängig von ihrer tatsächlichen Länge (23–25 Stunden) zählen.
+  const day = (instant: string) => Date.parse(dayInBerlin(instant) + 'T00:00:00Z') / 86400000;
+  const days = day(event.endUtc) - day(event.startUtc);
+  const suffix = days === 0 ? '' : days === 1 ? ' (+1 Tag)' : ` (+${days} Tage)`;
+  return clock.format(new Date(event.startUtc)) + '–' + clock.format(new Date(event.endUtc)) + suffix;
 }
 
 export function byDay(entries: CalendarEntry[], filter: string) {
