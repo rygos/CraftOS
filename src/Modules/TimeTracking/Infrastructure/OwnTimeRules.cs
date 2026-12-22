@@ -21,7 +21,7 @@ internal static partial class OwnTimeRules
     [GeneratedRegex(@"\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,7})?(?:Z|[+-][0-9]{2}:[0-9]{2})\z")]
     private static partial Regex InstantFormat();
 
-    private static DateTimeOffset Instant(string? text) =>
+    internal static DateTimeOffset Instant(string? text) =>
         text is not null && InstantFormat().IsMatch(text) &&
         DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var instant)
             ? instant : throw Invalid();

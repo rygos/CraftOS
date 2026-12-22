@@ -14,7 +14,11 @@ public sealed record OwnTimesheet(Guid Id, DateTime Start, DateTime End, Recorde
     DurationTicks TotalsTicks);
 public sealed record RecordingResult(OwnTimesheet Sheet, bool Created);
 public sealed record TimesheetSummary(Guid Id, DateTime Start, DateTime End);
-public sealed record OwnTimesheetPage(TimesheetSummary[] Items, Guid? Next, bool CanRecord);
+public sealed record OwnTimesheetPage(TimesheetSummary[] Items, Guid? Next, bool CanRecord)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CanViewAllocations { get; init; }
+}
 
 public interface IOwnTimesheets
 {

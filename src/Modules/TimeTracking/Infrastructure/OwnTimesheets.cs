@@ -11,12 +11,12 @@ namespace CraftOS.TimeTracking;
 public sealed class OwnTimesheets(TimeTrackingDbContext db, ITenantGate gate, IOwnTimeEmployee employees)
     : IOwnTimesheets
 {
-    private Task<T> Scope<T>(Guid tenant, Guid company, bool write, Func<Guid, ModuleActor, Task<T>> action,
-        CancellationToken ct)
+    internal Task<T> Scope<T>(Guid tenant, Guid company, bool write, Func<Guid, ModuleActor, Task<T>> action,
+        CancellationToken ct, bool allocation = false)
     {
         if (tenant == Guid.Empty || company == Guid.Empty) throw Invalid();
-        return db.RunScoped(gate, tenant, write ? "time_tracking.record" : "time_tracking.read",
-            actor => OwnTimeRules.Allowed(actor, company, write),
+        return db.RunScoped(gate, tenant, write && !allocation ? "time_tracking.record" : "time_tracking.read",
+            actor => OwnTimeRules.Allowed(actor, company, write) && (!allocation || AllocationRules.Allowed(actor, write)),
             async actor =>
             {
                 // HR takes the matching exclusive lock before changing the current assignment.
@@ -92,6 +92,7 @@ public sealed class OwnTimesheets(TimeTrackingDbContext db, ITenantGate gate, IO
                 .Select(s => new { s.Id, s.StartUtcTicks, s.EndUtcTicks }).Take(pageSize + 1).ToArrayAsync(ct);
             var items = rows.Take(pageSize).Select(s => new TimesheetSummary(s.Id,
                 new DateTime(s.StartUtcTicks, DateTimeKind.Utc), new DateTime(s.EndUtcTicks, DateTimeKind.Utc))).ToArray();
-            return new OwnTimesheetPage(items, rows.Length > pageSize ? items[^1].Id : null, OwnTimeRules.CanRecord(actor));
+            return new OwnTimesheetPage(items, rows.Length > pageSize ? items[^1].Id : null, OwnTimeRules.CanRecord(actor))
+                { CanViewAllocations = AllocationRules.Allowed(actor, false) };
         }, ct);
 }
