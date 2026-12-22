@@ -1,12 +1,14 @@
 """Container entry point for the disposable lab. No host development profile."""
 
 import contextlib
+from datetime import datetime, time as clock, timedelta
 import http.client
 import os
 from pathlib import Path
 import subprocess
 import sys
 import time
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests/integration')]
@@ -50,6 +52,30 @@ def server(args, cwd, env, port):
                     process.kill()
 
 
+def seed_duties(lab):
+    berlin = ZoneInfo('Europe/Berlin')
+    # The resource page opens on the current Berlin date, even if midnight passed during startup.
+    for day in (lab.today, lab.today + timedelta(days=1)):
+        for person, branch, kind, start, minutes, title in (
+            (lab.lead, lab.branch, 'standby', '10:00', 30, 'Bereitschaft vor der Übergabe'),
+            (lab.second, lab.branch, 'standby', '10:30', 30, 'Bereitschaft nach der Übergabe'),
+            (lab.third, lab.other, 'emergency', '10:00', 20, 'Notdienst Kiel vor der Lücke'),
+            (lab.third, lab.other, 'emergency', '10:40', 20, 'Notdienst Kiel nach der Lücke'),
+        ):
+            work = lab.work(person=person)
+            work['branchId'] = branch
+            work['requirements']['dutyType'] = kind
+            lab.reserve(work, lab.window(day, start, minutes), title=title)
+
+        gaps = lab.capacity(day, '10:00')['dutyGaps']
+        if not gaps or gaps['standby'] or len(gaps['emergency']) != 1:
+            raise LabError('Die Dienstabdeckung in Nordhafen stimmt nicht.')
+        gap = gaps['emergency'][0]
+        if (datetime.fromisoformat(gap['startUtc']) != datetime.combine(day, clock(10, 20), berlin)
+                or datetime.fromisoformat(gap['endUtc']) != datetime.combine(day, clock(10, 40), berlin)):
+            raise LabError('Die Notdienstlücke in Nordhafen stimmt nicht.')
+
+
 def seed(base, accounts):
     print('Beispieldaten über die lokale API anlegen')
     shop = GoodsWorkshop(base, accounts, 'Elbwerk · Einkauf und Lager')
@@ -62,6 +88,7 @@ def seed(base, accounts):
     lab.stock()
     lab.reserve(lab.work(items=lab.picks, crew=True), lab.window(lab.today, '09:00'), title='Montage am Hafen')
     lab.book(lab.plan('Wartung in Kiel', lab.today, '14:00', employeeId=lab.third['id'], branchId=lab.other))
+    seed_duties(lab)
     if (shop.balance(cable)['onHand'] != '25' or len(shop.call('a', shop.buy + '/deliveries')['items']) != 2
             or not lab.capacity(lab.today, '09:00')['reservations']):
         raise LabError('Die Beispieldaten sind unvollständig.')
