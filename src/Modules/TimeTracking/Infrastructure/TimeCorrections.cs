@@ -121,6 +121,10 @@ public sealed partial class TimeCorrections(TimeTrackingDbContext db, OwnTimeshe
                 input.RequestId, DateTime.UtcNow, sequence + 1, state.Version, work.Start.UtcTicks,
                 work.End.UtcTicks, end, proposed.End.UtcTicks, reason));
             await db.SaveChangesAsync(ct);
+            // A later approval can only affect these months. Invalidate a pending
+            // submission now, while the applicant still holds the person lock.
+            await db.InvalidatePeriods(key, state.Effective.Start.UtcTicks,
+                Math.Max(state.Effective.End.UtcTicks, proposed.End.UtcTicks), ct);
             return new CorrectionResult(new(id), true);
         }, ct);
 }

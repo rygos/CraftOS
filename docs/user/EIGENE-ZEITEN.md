@@ -50,6 +50,10 @@ Die Vorschläge berücksichtigen sichtbare Zuordnungen. Bei mehreren Zeiträumen
 
 Alle Zuordnungen sind **ungeprüft**. Die Auswahl der Abrechenbarkeit löst weder eine Rechnung noch eine Freigabe für Projekt-Ist oder Lohn aus.
 
+## Monatszeiten
+
+Unter [Eigene Monatszeiten und Monatszeiten prüfen](MONATSZEITEN.md) finden Sie den Weg von der Monatsübersicht bis zur Entscheidung einer anderen Person. Eine genehmigte Korrektur allein gibt keinen Monat frei.
+
 ## Wenn etwas fehlt
 
 Fehlt der Menüpunkt oder **Zeit erfassen**, lassen Sie die [Rechte](RECHTE.md#eigene-zeiten) prüfen. Auch der Eigentümer benötigt Gesellschaftszugriff und genau eine aktive Verknüpfung zwischen Mitgliedschaft und Person in dieser Gesellschaft.

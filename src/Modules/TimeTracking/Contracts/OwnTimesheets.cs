@@ -22,6 +22,10 @@ public sealed record OwnTimesheetPage(TimesheetSummary[] Items, Guid? Next, bool
     public bool CanViewCorrections { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool CanReviewCorrections { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CanSubmitPeriods { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CanReviewPeriods { get; init; }
 }
 
 public interface IOwnTimesheets

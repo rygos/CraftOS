@@ -3,7 +3,7 @@ using static CraftOS.Context.ModuleException;
 
 namespace CraftOS.TimeTracking;
 
-internal sealed record VersionedShift(RecordedShift Original, RecordedShift Effective, long Version);
+internal sealed record VersionedShift(RecordedShift Original, RecordedShift Effective, long Version, Guid? CorrectionId = null);
 
 internal sealed class ShiftWindow
 {
@@ -75,8 +75,8 @@ public sealed partial class TimeTrackingDbContext
         var original = await ReadAsync(key, ct) ?? throw Missing();
         var latest = await Approved(key.TenantId, key.CompanyId, key.EmployeeId)
             .Where(c => c.TimesheetId == key.Id).OrderByDescending(c => c.BaseVersion)
-            .Select(c => new { c.BaseVersion, c.ProposedEndUtcTicks }).FirstOrDefaultAsync(ct);
+            .Select(c => new { c.Id, c.BaseVersion, c.ProposedEndUtcTicks }).FirstOrDefaultAsync(ct);
         return latest is null ? new(original, original, 0) :
-            new(original, CorrectionRules.Apply(original, latest.ProposedEndUtcTicks), latest.BaseVersion + 1);
+            new(original, CorrectionRules.Apply(original, latest.ProposedEndUtcTicks), latest.BaseVersion + 1, latest.Id);
     }
 }

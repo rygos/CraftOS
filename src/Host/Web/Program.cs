@@ -121,6 +121,7 @@ builder.Services.AddScoped<OwnTimesheets>();
 builder.Services.AddScoped<IOwnTimesheets>(s => s.GetRequiredService<OwnTimesheets>());
 builder.Services.AddScoped<IOwnAllocations, OwnAllocations>();
 builder.Services.AddScoped<ITimeCorrections, TimeCorrections>();
+builder.Services.AddScoped<ITimePeriods, TimePeriods>();
 builder.Services.AddScoped<ITimeProjects, TimeProjects>();
 builder.Services.AddDbContext<CatalogDbContext>(options => CatalogDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IProductCatalog, CatalogService>();
@@ -434,6 +435,8 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND time_tracking.allocation_grants_ok()
                     AND time_tracking.correction_grants_ok()
                     AND time_tracking.correction_withdrawal_grants_ok()
+                    AND time_tracking.period_grants_ok()
+                    AND time_tracking.withdrawal_grants_ok()
                     AND inventory.stock_grants_ok()
                     AND inventory.warehouse_grants_ok()
                     AND inventory.journal_grants_ok()
