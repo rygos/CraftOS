@@ -11,6 +11,18 @@ Der [Workflow-Prüfer](../../tools/check_workflow.py) verlangt unter `jobs` die 
 | `web` | Lockfile-Installation ohne Lifecycle-Skripte, Vitest, TypeScript, Vite-Release-Build, Dev-/Preview-Proxy gegen einen API-Testdienst; npm-Audit und Trivy |
 | `flutter` | Lockfile, Analyse, Tests und Linux-amd64-Release; Pub-, native ELF-/Linker- und Flutter-Notice-Nachweise |
 
+## Laufzeitreserve für das Backend
+
+Für `backend` gilt ein Zeitlimit von 45 Minuten. Beim [Abbruch auf `main`](https://github.com/rygos/CraftOS/actions/runs/51132413542/job/157906647519) bestätigte GitHub das Erreichen des früheren 30-Minuten-Limits. Der APT-Download für PostgreSQL und die Compose-Werkzeuge beanspruchte allein 14:55 Minuten für 55,5 MB. Der Hosttest begann erst um 18:32:30 UTC und wurde um 18:41:14 UTC abgebrochen. Die nachfolgenden Prüfungen und Uploads blieben aus.
+
+| Backend-Job | Installation inkl. APT | Bis Hosttest | Hosttest | Danach | Gesamt |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [`main` vor #244](https://github.com/rygos/CraftOS/actions/runs/51120740827/job/157865746415) | 00:46 | 05:45 | 20:44 | 01:22 | 27:51 |
+| [PR #244](https://github.com/rygos/CraftOS/actions/runs/51127480220/job/157889311663) | 00:29 | 04:10 | 14:54 | 01:05 | 20:09 |
+| [`main` nach #244](https://github.com/rygos/CraftOS/actions/runs/51132413542/job/157906647519) | 15:35 | 21:28 | 08:44 bis Abbruch | – | 30:16 inkl. Abschluss |
+
+Die Zeiten in Minuten und Sekunden stammen aus den Job- und Schrittzeiten. Die Installation ist im Vorlauf enthalten. Mit 21:28 Vorlauf und den 20:44 für den Hosttest plus 01:22 für die restlichen Schritte des vorherigen `main`-Laufs ergeben sich rechnerisch 43:34 Minuten. 45 Minuten lassen in diesem Szenario 01:26 Reserve. Die tatsächliche Restlaufzeit des abgebrochenen Jobs ist unbekannt.
+
 ## Sicherheits- und Lizenznachweise
 
 - Vor dem Compose-Start setzt der Backend-Job `REGISTRY_AUTH_FILE` und `DOCKER_CONFIG` auf eine leere Registry-Konfiguration im privaten temporären Verzeichnis des Jobs. Damit greifen Compose, Image-Build und Scanner für öffentliche Images nicht auf eine vorbelegte Docker-Anmeldung des Runners zurück. Der frühere Testcontainers-Schritt verwendet ein eigenes Wegwerfprofil. Registry-Ausfälle und Abruflimits bleiben Fehler; es gibt keinen Fallback auf Repository-Secrets.
