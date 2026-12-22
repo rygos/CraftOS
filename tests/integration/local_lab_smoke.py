@@ -24,6 +24,34 @@ def lab_timing(output):
     return int(build), int(startup)
 
 
+def inspect_project_times(call, access, tenant):
+    projects = f'/{tenant}/projects'
+    project, = call(None, projects + '/overview?term=PR-52', access=access)['items']
+    path = f"{projects}/customers/{project['customerId']}/projects/{project['id']}/file"
+    record = call(None, path, access=access)
+    orders = {row['id']: row['number'] for row in record['orders']}
+    times = {group['packageId']: next(m for m in group['measures'] if m['metric'] == 'time')
+             for group in record['analysis']['packages']}
+    values = {row['id']: row for row in record['values'] if row['metric'] == 'time'}
+    expected = {
+        ('AU-207', 'Außenleuchten montieren'): ('207-1', '4', '4.5'),
+        ('AU-207', 'Lichtsteuerung prüfen'): ('207-2', '2', '1.5'),
+        ('AU-208', 'Unterverteilung erneuern'): ('208-1', '6', '5.5'),
+    }
+    for package in record['packages']:
+        position, planned, actual = expected.pop((orders[package['orderId']], package['title']))
+        time_row = times[package['id']]
+        sources = [values.pop(key) for key in time_row['sources']]
+        if (time_row['planned'] != planned or time_row['pending'] != 1 or time_row['actual'] is not None
+                or time_row['difference'] is not None
+                or any(v['packageId'] != package['id'] or v['approvedAt'] for v in sources)
+                or {(v['stage'], v['source'], v['amount']) for v in sources} != {
+                    ('plan', 'Plan ' + position, planned), ('actual', 'Rapport ' + position, actual)}):
+            raise RuntimeError('Unexpected project hours or source assignment')
+    if expected or values:
+        raise RuntimeError('Expected exactly three packages with two time sources each')
+
+
 def inspect_lab(output, engine, first):
     from tenancy_smoke import client
 
@@ -48,6 +76,8 @@ def inspect_lab(output, engine, first):
                       body={'query': CUSTOMERS[row['name']]})
         if result['customers'] != 1:
             raise RuntimeError('Missing sample customer')
+        if row['name'] == 'Elbwerk · Einkauf und Lager':
+            inspect_project_times(call, access, row['id'])
     if first:
         call(None, access=access, method='POST', expected=201,
              body={'name': 'Nur im ersten Lauf', 'requestId': str(uuid4())})
