@@ -1,20 +1,20 @@
 # CraftOS lokal ausprobieren
 
-Im Projektverzeichnis starten und das Terminal offen lassen.
+Das Labor baut den lokalen Checkout einschließlich Ihrer Änderungen. Es führt kein Git-Update aus. Wenn Sie neue Funktionen ausprobieren möchten, aktualisieren Sie zuerst Ihre Arbeitskopie. Starten Sie das Labor im Projektverzeichnis und lassen Sie das Terminal offen.
 
 ```sh
 ./test.sh
 ```
 
-Unter Linux mit Bash und üblichen Systemwerkzeugen (unter anderem GNU tar, find und awk) wählt das Skript zuerst rootless Podman, sonst die lokale Docker Engine ab 28 mit BuildKit. Mit `./test.sh --engine docker` oder `./test.sh --engine podman` lässt sich die Auswahl festlegen. Als normaler Benutzer ausführen. Die Anwendung, .NET, Node, Python und der Datenbankclient laufen in Containern. Compose entfällt.
+Unter Linux mit Bash und üblichen Systemwerkzeugen (unter anderem GNU tar, find und awk) genügt rootless Podman oder die lokale Docker Engine ab 28 mit BuildKit. Führen Sie das Skript als normaler Benutzer aus. Es bevorzugt Podman. Mit `./test.sh --engine docker` oder `./test.sh --engine podman` legen Sie die Auswahl fest. Die Anwendung, .NET, Node, Python und der Datenbankclient laufen in Containern. Compose entfällt.
 
-Der erste Build lädt öffentliche Images sowie die in den Lockdateien festgelegten Paketversionen von npm und NuGet. Das kann mehrere Minuten dauern. Die Ausgabe zeigt einen optionalen Befehl für den Build-Fortschritt. Images und Build-Cache bleiben für weitere Starts verfügbar. Das Skript baut aus dem aktuellen Checkout einschließlich lokaler Quelltextänderungen. Es führt kein Git-Update aus und verwendet keine bestehende `.craftos-dev`-Konfiguration.
+Der erste Build lädt öffentliche Images sowie die in den Lockdateien festgelegten Paketversionen von npm und NuGet. Das kann mehrere Minuten dauern. Die Ausgabe zeigt einen optionalen Befehl für den Build-Fortschritt. Images und Build-Cache bleiben für weitere Starts verfügbar. Jeder Start legt eine frische Testdatenbank an. Eine bestehende `.craftos-dev`-Konfiguration bleibt unberührt.
 
 Bei einem Netzwerk mit eigenem HTTPS-Proxy kann `CRAFTOS_LAB_CA` auf eine öffentliche PEM-Zertifikatskette für den Build zeigen. Nur Proxy-Adressen ohne Zugangsdaten werden für Paketabrufe übernommen.
 
 1. Die ausgegebene Adresse `http://127.0.0.1:…/mandanten` auf demselben Rechner öffnen. Der Web-Port wird bei jedem Lauf neu vergeben.
 2. Den vollständigen Befehl ab `env -i` in einem zweiten Terminal mit Bash ausführen. So nutzt der Befehl dieselbe lokale Engine und dasselbe temporäre Profil wie der Starter, auch bei abweichender Docker-API-Version im zweiten Terminal. Den Wert nur unter **Testkonto verbinden → Lokaler Zugang** einfügen und **Verbinden** wählen. Der Zugang gilt eine Stunde. Den Wert privat halten und die Instanz nicht weiterleiten.
-3. Einen der beiden Betriebe wählen.
+3. Einen der beiden Betriebe wählen. Über **Aktiver Mandant** oben im Fenster können Sie später den Betrieb wechseln.
 
 | Betrieb | Zum Ausprobieren |
 | --- | --- |
@@ -25,9 +25,17 @@ Die Beispieldaten entstehen über die lokale API. Die Anwendung enthält die im 
 
 **Strg+C** im ersten Terminal beendet beide Testcontainer und entfernt ihr eigenes Netzwerk. PostgreSQL speichert die Labordaten im flüchtigen Speicher. Beim nächsten Start sind die synthetischen Beispiele wieder im Ausgangszustand. Für eine dauerhafte Entwicklungsumgebung siehe [Installation](INSTALLATION.md).
 
-## Projektzeiten in Elbwerk vergleichen
+## Drei Beispiele
 
-Öffnen Sie **Betrieb → Projekte & Aufträge → PR-52 · Speicher am Kai → Soll und Ist**. Wählen Sie unter **Vergleich für → Zeiten nach Teilauftrag** zuerst **AU-207** und dann **AU-208**.
+### 1. Nordhafen · Dienstübergabe und Lücke finden
+
+Öffnen Sie **Personal & Planung → Ressourcen**. Wählen Sie als **Datum** den Tag des Laborstarts in Berlin oder den Folgetag. Setzen Sie **Beginn in Berlin** auf **10:00** und **Dauer in Minuten** auf **60**. Klicken Sie auf **Anzeigen**.
+
+Unter **Dienstabdeckung** steht für die Bereitschaft von 10:00 bis 11:00 Uhr **Lückenlos**. Um 10:30 Uhr übernimmt Joris Brandt von Mira Thiel. Beim Notdienst in Kiel ist die Zeit von **10:20 bis 10:40 Uhr** unbesetzt.
+
+### 2. Elbwerk · Projektzeiten nach Teilauftrag vergleichen
+
+Öffnen Sie **Betrieb → Projekte & Aufträge → PR-52 · Speicher am Kai → Soll und Ist**. Wählen Sie unter **Vergleich für → Zeiten nach Teilauftrag** zuerst **Zeiten · AU-207** und dann **Zeiten · AU-208**. Die Tabelle wechselt von zwei Arbeitspaketen zu einem.
 
 | Teilauftrag | Arbeitspaket | Soll | Ist in Prüfung | Zeitquellen |
 | --- | --- | ---: | ---: | --- |
@@ -35,7 +43,22 @@ Die Beispieldaten entstehen über die lokale API. Die Anwendung enthält die im 
 | AU-207 · Beleuchtung am Kai | Lichtsteuerung prüfen | 2 Std. | 1,5 Std. | Plan 207-2 und Rapport 207-2 |
 | AU-208 · Werkstattumbau | Unterverteilung erneuern | 6 Std. | 5,5 Std. | Plan 208-1 und Rapport 208-1 |
 
-Die Ansicht zeigt die Zeitquellen und **Offen · 1 ungeprüft** je Paket. Um die erfassten Stunden zu sehen, wählen Sie unter **Vergleich für** das einzelne Arbeitspaket. Unter **Quellen und Freigaben** stehen die Rapporte mit dem Status **In Prüfung**. Dem zweiten Laborkonto fehlt das Recht zur Freigabe von Projektzeiten. Deshalb bleiben freigegebenes Ist und Differenz offen.
+In der Spalte **Ist freigegeben** steht je Paket **Offen · 1 ungeprüft**. Für die erfassten Stunden wählen Sie unter **Vergleich für** das einzelne Arbeitspaket. Unter **Quellen und Freigaben** steht der Rapport mit dem Status **In Prüfung**. Die Ist-Werte sind noch nicht freigegeben. Deshalb bleibt auch die Differenz offen.
+
+### 3. Nordhafen · Zwei Routen vergleichen
+
+Öffnen Sie **Personal & Planung → Plantafel → Routenfolge prüfen**. Dieses Beispiel ist nicht vorbefüllt. Die Vorschau verwendet nur Ihre manuellen Fahrzeiten, fragt keinen Kartendienst ab und bucht keine Termine.
+
+Wählen Sie als **Planungstag** den **17.04.2031** und lassen Sie **Anzahl Stopps** auf **3**. Tragen Sie für jeden Stopp **15 Minuten** Dauer und die folgenden Zeitfenster in Berliner Ortszeit ein. Die drei rechten Spalten zeigen die Fahrminuten vom jeweiligen Stopp zum Ziel. Geben Sie jede Richtung einzeln ein.
+
+| Stopp | Beginn ab | Ende bis | nach A | nach B | nach C |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 08:00 | 08:30 | – | 30 | 5 |
+| B | 08:30 | 09:45 | 25 | – | 20 |
+| C | 08:30 | 09:45 | 25 | 10 | – |
+
+1. Klicken Sie auf **Vorschau berechnen**. **A → C → B** ergibt **15 Minuten Fahrt** und **10 Minuten Wartezeit** vor C. B endet um 09:10 Uhr.
+2. Ändern Sie nur bei **Stopp B** das Feld **Ende bis** auf **09:00** und klicken Sie erneut auf **Vorschau berechnen**. Jetzt passt **A → B → C** mit **50 Minuten Fahrt** und **0 Minuten Wartezeit**. B endet genau um 09:00 Uhr.
 
 ## Integrationsprüfung
 
