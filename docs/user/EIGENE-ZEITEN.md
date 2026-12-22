@@ -4,9 +4,11 @@
 
 ## Im Testlabor ausprobieren
 
-Melden Sie sich mit dem [lokalen Testzugang](../operations/TESTLABOR.md) an. Merken Sie sich den angezeigten Namen Ihres Testkontos unter **Arbeitsbereich wählen**. Wählen Sie **Nordhafen · Einsatzplanung → Personal & Planung → Mitarbeitende → Person anlegen**.
+Melden Sie sich mit dem [lokalen Testzugang](../operations/TESTLABOR.md) an. Wählen Sie **Nordhafen · Einsatzplanung → Personal & Planung → Eigene Zeiten**. Ihr Testkonto ist bereits mit **Alex Beispiel (NH-217)** verknüpft.
 
-Verwenden Sie zum Beispiel **NH-217**, **Alex Beispiel** und **Montage**. Wählen Sie unter **Zugangskonto** Ihren eigenen Testkontonamen und dann **Person speichern**. Öffnen Sie **Eigene Zeiten** und probieren Sie das folgende Beispiel aus. Beim nächsten Laborstart wird die Datenbank neu angelegt.
+1. Öffnen Sie die Aufzeichnung vom **15.01.2026, 07:30 bis 12:00 Uhr**. Die vier Abschnitte stehen in der Tabelle unten.
+2. Wählen Sie **Zur Übersicht → Zeit erfassen** und als Zeitart **Arbeit**. Stellen Sie für Beginn und Ende den **15.01.2026** ein. Tragen Sie **12:00** bis **12:30** in Berliner Ortszeit ein.
+3. Wählen Sie **Zeit speichern**. Die Bestätigung zeigt 30 Min. Arbeit. Unter **Zur Übersicht** stehen nun zwei Aufzeichnungen. Beim nächsten Laborstart bleibt nur das neu angelegte Ausgangsbeispiel.
 
 ## Arbeit, Fahrt und Pause
 
