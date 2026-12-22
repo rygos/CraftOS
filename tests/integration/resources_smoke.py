@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from json import dumps
 from uuid import uuid4
 
+from absence_smoke import absence
 from resource_fixture import ResourceLab
 
 
@@ -82,6 +83,7 @@ def verify_team_handover(base, accounts, require):
     gap = [{'startUtc': change, 'endUtc': end}]
     vacant = lab.capacity(day, '06:00', 120)
     require(not vacant['reservations'] and vacant['dutyGaps']['standby'] == gap and
+            vacant['dutyGaps'].get('uncertain', []) == [] and
             lab.preview(relief, second)['suggestions'], 'The second shift is open before confirmation')
 
     # Only the second member becomes busy between preview and confirmation.
@@ -90,7 +92,8 @@ def verify_team_handover(base, accounts, require):
     blocked = lab.capacity(day, '06:00', 120)
     require(busy(blocked) == {(helper['id'], south)} and not blocked['reservations'] and
             any(p['id'] == lead['id'] and p['free'] for p in blocked['people']) and
-            blocked['dutyGaps']['standby'] == gap and lab.capacity(day, '04:00', 240)['dutyGaps']['standby'] == gap,
+            blocked['dutyGaps']['standby'] == gap and blocked['dutyGaps'].get('uncertain', []) == [] and
+            lab.capacity(day, '04:00', 240)['dutyGaps']['standby'] == gap,
             'A busy helper prevents the handover without assigning the free lead or closing the gap')
 
     lab.revise(blocker, status='cancelled')
@@ -103,10 +106,28 @@ def verify_team_handover(base, accounts, require):
             'At 06:00 both northern members are released and both southern members take over')
     page = lab.capacity(day, '04:00', 240)
     shifts = [(r['team'], r['lead'], r['dutyType'], r['startUtc'], r['endUtc']) for r in page['reservations']]
+    gaps = page['dutyGaps']
     require(shifts == [('Montage Nord', 'Mira Thiel', 'standby', start, change),
                        ('Montage Süd', 'Kim Beispiel', 'standby', change, end)] and
-            page['dutyGaps'] == {'standby': [], 'emergency': [{'startUtc': start, 'endUtc': end}]},
+            gaps['standby'] == [] and gaps.get('uncertain', []) == [] and
+            gaps['emergency'] == [{'startUtc': start, 'endUtc': end}],
             'Two adjacent teams cover Saturday standby and leave emergency duty uncovered')
+
+    # The same helper becoming unavailable after confirmation changes the review, not the booking.
+    path = lab.staff + '/' + helper['id'] + '/absences'
+    record = lab.post(path, absence(day, 'school', '06:30', '07:30'))
+    review = lab.capacity(day, '04:00', 240)
+    require(review['dutyGaps']['standby'] == [] and review['dutyGaps']['uncertain'] == ['standby'] and
+            review['dutyGaps']['emergency'] == gaps['emergency'] and
+            lab.capacity(day, '04:00', 120)['dutyGaps'].get('uncertain', []) == [],
+            'The later absence makes standby uncertain only during the second team’s shift, without a gap')
+    north, south_booking = page['reservations']
+    require(review['reservations'] == [north, south_booking | {'availabilityReview': True}] and
+            lab.call('a', lab.calendar + '/' + late['id']) == late | {'availabilityReview': True},
+            'Only the second team needs review and the confirmed appointment retains its revision')
+    lab.post(path + '/' + record['id'] + '/revoke', {'revision': record['revision']})
+    require(lab.capacity(day, '04:00', 240) == page,
+            'Withdrawing the absence restores the original handover without rebooking')
 
 
 def verify_private_capacity(base, accounts, require):

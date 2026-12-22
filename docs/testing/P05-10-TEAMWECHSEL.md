@@ -17,6 +17,18 @@ Der [Hosttest](../../tests/integration/resources_smoke.py) fragt beide Zeitfenst
 
 Nach der ersten Buchung ist der zweite Abschnitt noch offen. Die Vorschau lässt Montage Süd zu. Vor der Bestätigung erhält Robin Beispiel einen Einzeltermin von 06:30 bis 07:30 Uhr. Obwohl Kim Beispiel frei ist, scheitert die Teambuchung mit HTTP 409. Für 06:00 bis 08:00 Uhr erscheint keine zuständige Reservierung. Die Lücke bleibt im einzelnen Fenster und in der Gesamtansicht bestehen. Nach Absage des Einzeltermins gelingt die Übergabe.
 
+## Abwesenheit nach bestätigter Übergabe
+
+Eine nachträgliche Abwesenheit von Robin Beispiel von 06:30 bis 07:30 Uhr lässt beide Buchungen bestehen. Nur Montage Süd erhält den Hinweis `availabilityReview`. Die Bereitschaft bleibt gebucht, ihre Besetzung ist aber ungeklärt. Der Hosttest unterscheidet drei Zustände in `dutyGaps`.
+
+| Stand | `standby` in Berliner Zeit | `uncertain` |
+| --- | --- | --- |
+| Ablösung fehlt oder wurde abgewiesen | 06:00–08:00 Uhr | leer |
+| Beide Teams bestätigt | leer | leer |
+| Abwesenheit im zweiten Team nachgetragen | leer | `standby` |
+
+Ein leeres `uncertain` kann in der Antwort entfallen. Nach Widerruf der Abwesenheit stimmt die gesamte Auslastungsantwort wieder mit dem bestätigten Stand überein.
+
 ## Nachweis
 
 Der vorhandene Einstieg `python3 -B tests/integration/host_smoke.py --browser` ruft nach der Migration `verify_resources` und damit `verify_team_handover` auf. Der [Chromium-Test](../../tests/e2e/resources.spec.ts) öffnet **Personal & Planung → Ressourcen** und prüft für 04:00 Uhr und 240 Minuten beide Verantwortlichen, Teamnamen, Uhrzeiten und **Lückenlos**. Bei 08:00 Uhr und 120 Minuten zeigt die Oberfläche **Unbesetzt** und keine Buchung.
