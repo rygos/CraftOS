@@ -1,6 +1,8 @@
 # Aktueller Projektstatus
 
-Stand: 2026-12-21 · P00 technisch abgenommen auf `4abb335`, integriert über `cd88938` · P01 technisch geprüft auf `3ef9fe5` · P02 technisch geprüft auf `9aba0ae` · [P03 technisch geprüft](../testing/P03-ACCEPTANCE.md) · [P04 technisch geprüft](../testing/P04-ACCEPTANCE.md) · P05 in Arbeit · [Abnahmematrix](../testing/ACCEPTANCE-MATRIX.md)
+Stand: 2026-12-22 · P00 technisch abgenommen auf `4abb335`, integriert über `cd88938` · P01 technisch geprüft auf `3ef9fe5` · P02 technisch geprüft auf `9aba0ae` · [P03 technisch geprüft](../testing/P03-ACCEPTANCE.md) · [P04 technisch geprüft](../testing/P04-ACCEPTANCE.md) · P05 in Arbeit · [Abnahmematrix](../testing/ACCEPTANCE-MATRIX.md)
+
+Das [Repository](https://github.com/rygos/CraftOS) ist heute öffentlich. Bei der Prüfung zu P00-02 war es noch privat ([BL-002](BLOCKERS.md#bl-002--manueller-pr-prozess-bestätigt-branchschutz-technisch-offen)).
 
 | Paket | Status | Nachweis bzw. Voraussetzung |
 | --- | --- | --- |
@@ -85,6 +87,25 @@ Stand: 2026-12-21 · P00 technisch abgenommen auf `4abb335`, integriert über `c
 | P05-03 | TECHNICALLY_COMPLETE | [Plantafel](../testing/P05-03-ACCEPTANCE.md) über [PR #155](https://github.com/rygos/CraftOS/pull/155) in `main` (`e61060c`). Lokale Prüfung aller vier Bereiche und dokumentiertes Review. [PR-Lauf](https://github.com/rygos/CraftOS/actions/runs/50858855460) und [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/50858920470) wegen BL-005 vor dem ersten Schritt gestoppt. |
 | P05-04 | TECHNICALLY_COMPLETE | [Team- und Ressourcenplanung](../testing/P05-04-ACCEPTANCE.md) · [Issue #156](https://github.com/rygos/CraftOS/issues/156). |
 | Übrige Pakete P05–P19 | PLANNED | Jeweilige Vorgänger und Freigaben gemäß [Backlog](BACKLOG.md). |
+
+## Lokal ausprobieren
+
+Im Projektverzeichnis startet `./test.sh` unter Linux mit rootless Podman oder Docker ab 28 mit BuildKit das [Testlabor](../operations/TESTLABOR.md) ([#176](https://github.com/rygos/CraftOS/pull/176), [CI](https://github.com/rygos/CraftOS/actions/runs/50923956487)). Das Terminal zeigt die lokale Webadresse und den Befehl für den Testzugang. Elbwerk enthält Beispiele für Einkauf und Lager, Nordhafen für die Einsatzplanung. **Strg+C** verwirft die Testdaten. Externe Dienste, Dokumentenspeicher und Scanner bleiben deaktiviert.
+
+## Integrierte Teilnachweise für P05
+
+Die folgenden Teilnachweise sind in `main` integriert. Alle vier CI-Jobs bestanden für jeden PR. Der Paketstatus bleibt unverändert. Eine Produktivfreigabe steht aus.
+
+- **P05-05 · Qualifikationen.** [#180](https://github.com/rygos/CraftOS/pull/180) prüft die [Eingabegrenzen von `RequiredJob`](../../tests/unit/CraftOS.Host.Tests/RequiredJobValidationTests.cs), [#182](https://github.com/rygos/CraftOS/pull/182) die [Gültigkeit einer Qualifikation](../testing/P05-05-QUALIFIKATION.md) zum angegebenen Zeitpunkt. Der Tätigkeitsvergleich bleibt bestehen. Der Disposition fehlen gespeicherte Qualifikationszuordnungen und die Anbindung der HR-Prüfung.
+- **P05-06 · Arbeitszeit.** [#168](https://github.com/rygos/CraftOS/pull/168) prüft Schichtintervalle, [#170](https://github.com/rygos/CraftOS/pull/170) die [isolierte PostgreSQL-Speicherung](../testing/P05-06-INTERVALLE.md) von Arbeit, Fahrt und Pause. [#172](https://github.com/rygos/CraftOS/pull/172) beschreibt die [Eigenerfassung als Vertragsentwurf](../api/EIGENERFASSUNG-V1-ENTWURF.md). Endpunkte und Laufzeitfreigabe stehen aus.
+- **P05-08 · Nichtverfügbarkeit.** [#175](https://github.com/rygos/CraftOS/pull/175) begrenzt vorgegebene Abwesenheiten je Person auf das Planungsfenster und fasst sie zusammen. [Tests](../../tests/unit/CraftOS.Host.Tests/UnavailabilityProjectionTests.cs) belegen die Berechnung. Datenquelle und Wirkung auf Kapazitäten, Vorschläge und Buchungen fehlen.
+- **P05-11 · Routenplanung.** [#184](https://github.com/rygos/CraftOS/pull/184) minimiert die Fahrzeit zwischen bis zu sechs Einsätzen unter Einhaltung der Zeitfenster. Die [Tests](../../tests/unit/CraftOS.Host.Tests/RouteSequenceTests.cs) nutzen vorgegebene Fahrzeiten. Adressauflösung, externer Fahrzeitdienst und Anbindung an die Disposition stehen aus.
+
+## Nächster Integrationsschritt · Freigabe offen
+
+Priorität hat [#185](https://github.com/rygos/CraftOS/issues/185). Vorab ist zu entscheiden, ob die Pflichtqualifikation bei Einsatzbeginn oder durchgehend gelten muss und ob sie die verantwortliche Person oder das gesamte Team betrifft. Die Freigabe für Tabellenrechte und den zulässigen Umfang der HR-Auskunft steht aus.
+
+Danach soll die Disposition bei Vorschlag, Buchung und Verschiebung nur die Gültigkeitsentscheidung erhalten. In isoliertem PostgreSQL sind eine gültige Zuteilung und die Ablehnung bei fehlender, falscher oder abgelaufener Qualifikation nachzuweisen. Buchung und Verschiebung müssen im Konfliktfall mit HTTP 409 ohne Teiländerung enden. [#158](https://github.com/rygos/CraftOS/issues/158) bleibt offen.
 
 ## Nächste freigegebene Arbeiten
 
