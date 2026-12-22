@@ -7,6 +7,9 @@ internal sealed record Employee(Guid TenantId, Guid Id, Guid CompanyId, string N
 internal sealed record EmployeeRevision(Guid TenantId, Guid EmployeeId, Guid CompanyId, long Revision,
     string Name, string Job, Guid? BranchId, Guid? TeamId, Guid? MembershipId, bool Active, Guid ActorId, DateTime OccurredAt);
 
+internal sealed record EmployeeQualification(Guid TenantId, Guid CompanyId, Guid EmployeeId, Guid QualificationId,
+    DateTimeOffset ValidFrom, DateTimeOffset ValidUntilExclusive);
+
 public sealed partial class HumanResourcesDbContext(DbContextOptions<HumanResourcesDbContext> options) : DbContext(options)
 {
     public static void Configure(DbContextOptionsBuilder options, System.Data.Common.DbConnection connection) =>
@@ -30,6 +33,22 @@ public sealed partial class HumanResourcesDbContext(DbContextOptions<HumanResour
             row.Property(r => r.Number).HasColumnName("number").HasMaxLength(32);
             row.Property(r => r.ActorId).HasColumnName("actor_id");
             row.Property(r => r.OccurredAt).HasColumnName("occurred_at");
+        });
+        builder.Entity<EmployeeQualification>(row =>
+        {
+            row.ToTable("employee_qualification", t => t.HasCheckConstraint("ck_employee_qualification_window",
+                "qualification_id <> '00000000-0000-0000-0000-000000000000' AND valid_from < valid_until_exclusive"));
+            row.HasKey(r => new { r.TenantId, r.CompanyId, r.EmployeeId, r.QualificationId, r.ValidFrom, r.ValidUntilExclusive })
+                .HasName("pk_employee_qualification");
+            row.HasOne<Employee>().WithMany().HasForeignKey(r => new { r.TenantId, r.CompanyId, r.EmployeeId })
+                .HasPrincipalKey(r => new { r.TenantId, r.CompanyId, r.Id })
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_employee_qualification_home");
+            row.Property(r => r.TenantId).HasColumnName("tenant_id");
+            row.Property(r => r.CompanyId).HasColumnName("company_id");
+            row.Property(r => r.EmployeeId).HasColumnName("employee_id");
+            row.Property(r => r.QualificationId).HasColumnName("qualification_id");
+            row.Property(r => r.ValidFrom).HasColumnName("valid_from");
+            row.Property(r => r.ValidUntilExclusive).HasColumnName("valid_until_exclusive");
         });
         builder.Entity<EmployeeRevision>(row =>
         {

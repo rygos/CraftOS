@@ -67,6 +67,41 @@ namespace CraftOS.HumanResources.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.HumanResources.EmployeeQualification", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_id");
+
+                    b.Property<Guid>("QualificationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("qualification_id");
+
+                    b.Property<DateTimeOffset>("ValidFrom")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("valid_from");
+
+                    b.Property<DateTimeOffset>("ValidUntilExclusive")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("valid_until_exclusive");
+
+                    b.HasKey("TenantId", "CompanyId", "EmployeeId", "QualificationId", "ValidFrom", "ValidUntilExclusive")
+                        .HasName("pk_employee_qualification");
+
+                    b.ToTable("employee_qualification", "personnel", t =>
+                        {
+                            t.HasCheckConstraint("ck_employee_qualification_window", "qualification_id <> '00000000-0000-0000-0000-000000000000' AND valid_from < valid_until_exclusive");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.HumanResources.EmployeeRevision", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -133,6 +168,17 @@ namespace CraftOS.HumanResources.Migrations
                         {
                             t.HasCheckConstraint("ck_employee_revision", "revision > 0 AND length(trim(name)) > 0 AND length(trim(job)) > 0");
                         });
+                });
+
+            modelBuilder.Entity("CraftOS.HumanResources.EmployeeQualification", b =>
+                {
+                    b.HasOne("CraftOS.HumanResources.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "EmployeeId")
+                        .HasPrincipalKey("TenantId", "CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_employee_qualification_home");
                 });
 
             modelBuilder.Entity("CraftOS.HumanResources.EmployeeRevision", b =>
