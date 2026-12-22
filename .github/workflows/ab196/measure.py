@@ -56,12 +56,16 @@ def setup(work, variant):
 
 
 def profile(work, engine):
-    home, runtime = work / 'home', work / 'run'
-    for path in [home, runtime]:
-        path.mkdir(mode=0o700)
+    # One new hosted VM per recipe. Let the runner create its regular rootless session,
+    # like the official CI. No custom cgroup configuration or driver.
+    need(os.environ.get('GITHUB_ACTIONS') == 'true', 'Fresh hosted runner required')
+    if engine == 'podman':
+        need(out('podman', 'info', '--format', '{{.Host.Security.Rootless}}') == 'true', 'Rootless required')
+    home = Path.home().resolve()
+    runtime = os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.geteuid()}'
     os.environ.clear()
-    os.environ.update(HOME=str(home), XDG_RUNTIME_DIR=str(runtime), PATH='/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
-                      LANG='C.UTF-8')
+    os.environ.update(HOME=str(home), XDG_RUNTIME_DIR=runtime, PATH='/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', LANG='C.UTF-8')
+    print('runner_cores', os.cpu_count(), 'cpu_family', out('uname', '-m'), flush=True)
     if engine == 'podman':
         cli = ['podman', '--remote=false']
         info = json.loads(out(*cli, 'info', '--format', 'json'))
@@ -71,7 +75,7 @@ def profile(work, engine):
         print('engine', out(*cli, '--version'), 'buildah', info['host'].get('buildahVersion'),
               'storage', info['store']['graphDriverName'], 'private_empty_store=yes', flush=True)
         print('uid_ranges', len(info['host'].get('idMappings', {}).get('uidmap', [])),
-              'overlay_helper', bool(info['store'].get('graphOptions', {}).get('overlay.mount_program')),
+              'manager', info['host'].get('cgroupManager'), 'overlay_helper', bool(info['store'].get('graphOptions', {}).get('overlay.mount_program')),
               'fuse_available', bool(shutil.which('fuse-overlayfs')), flush=True)
         return cli, store
     need(not Path(f'/run/user/{os.geteuid()}/docker.sock').is_socket()
@@ -147,6 +151,12 @@ def failure(output):
         "config.json": "config", "helper": "helper", "executable": "executable",
         "subuid": "subuid", "bind mount": "bind-mount", "exec:": "exec", "user namespace": "userns",
         "pivot_root": "pivot-root", "mounting": "mounting", "loading": "load",
+        "cgroup": "cgroup", "resolv.conf": "resolve", "sysfs": "sysfs", "devpts": "devpts",
+        "mount proc": "mount-proc", "proc/self/fd": "self-fd", "dev/shm": "shm", "hostname": "hostname",
+        "run/secrets": "build-secrets", "secrets": "secrets", "run/containers": "containers",
+        "mount source": "source", "mount destination": "target", "mount_setattr": "set-attr",
+        "systemd": "systemd", "private": "private", "remount": "remount",
+        "dev/null": "device", "OCI runtime": "oci", "creating container for": "runtime",
         "find:": "find", "node_modules": "web", "Error:": "engine",
     }
     return ','.join(key for match, key in reasons.items() if match.lower() in output.lower()) or 'other'
@@ -212,7 +222,8 @@ def main(engine, variant, plan):
     cli, store = profile(work, engine)
     cleanup_check(cli)
     initial = shutil.disk_usage(root).free
-    print(f'variant={variant} available_MiB={initial / 1024**2:.1f} {storage(cli, store)}', flush=True)
+    stats = 'images=0' if store else storage(cli, store)
+    print(f'variant={variant} available_MiB={initial / 1024**2:.1f} {stats}', flush=True)
     expected, previous, orig = set(), set(), {}
     for key, (path, old, new) in MARKERS.items():
         orig[key] = (root / path).read_text()

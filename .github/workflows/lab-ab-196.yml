@@ -9,17 +9,21 @@ jobs:
     if: github.repository == 'rygos/CraftOS' && github.event.repository.private == false
     timeout-minutes: 45
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        recipe: [A, D]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 4
-      - name: Fester Quellstand und isolierte Podman-Profile
+          fetch-depth: 5
+      - name: Fester Quellstand und isolierter Runner je Variante
+        env:
+          RECIPE: ${{ matrix.recipe }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD~3)" = 01ad0c9c9e6a15e62d1c40409ebbc9fc079d2548
-          git diff --quiet HEAD~3 HEAD -- . ':(exclude).github/workflows/ab196/' ':(exclude).github/workflows/lab-ab-196.yml'
-          for recipe in D A; do
-            python3 -Bu .github/workflows/ab196/measure.py podman "$recipe" all
-          done
+          test "$(git rev-parse HEAD~4)" = 01ad0c9c9e6a15e62d1c40409ebbc9fc079d2548
+          git diff --quiet HEAD~4 HEAD -- . ':(exclude).github/workflows/ab196/' ':(exclude).github/workflows/lab-ab-196.yml'
+          python3 -Bu .github/workflows/ab196/measure.py podman "$RECIPE" all
           git diff --exit-code --quiet
