@@ -17,7 +17,7 @@
 | [Domäne](../../tests/unit/CraftOS.Host.Tests/CalendarTests.cs) | 09 Uhr vor und nach der Berliner Sommerzeit, fehlende und doppelte Ortszeiten, ungültige Wiederholungen, Privatstatus und öffentlicher Nachrichtentext. |
 | [HTTP und PostgreSQL](../../tests/integration/calendar_smoke.py) | Betrieb und persönlicher Kalender getrennt, private Inhalte vor fremder Disposition geschützt. Verschiebung und Absage einer Serieninstanz lassen die übrigen Termine unverändert. Zwei konkurrierende Buchungen ergeben einmal 200 und einmal 409. |
 | [Kundenkanal](../../tests/integration/calendar_smoke.py) | Bestätigung, Änderung und Absage an genau einen zugeordneten Testkontakt. Wiederholung ohne Duplikat, veralteter Stand, fehlende Adresse, deaktivierter Kanal, simulierte Störung und eingeschränkte Lesesicht. |
-| [Weblogik](../../apps/web/src/calendar.test.ts) | Tagesgrenzen, Sommerzeit, Schaltjahr und Datumswechsel. |
+| [Weblogik](../../apps/web/src/calendar.test.ts) | Tagesgrenzen, Schaltjahr und [Berliner Zeitumstellungen](https://github.com/rygos/CraftOS/issues/203). Ein 24-Stunden-Dienst ab 27.03.2027 um 23:30 Uhr endet am 29.03. um 00:30 Uhr (+2 Tage). Ab 31.10.2027 um 00:30 Uhr endet er noch am selben Tag um 23:30 Uhr. |
 | [Browser](../../tests/e2e/calendar.spec.ts) | Person auswählen, Kundenserie am Telefon anlegen, erste Instanz verschieben, Absage verwerfen und anschließend bestätigen. Zweites Vorkommen bleibt erhalten. Tastatur und automatische Barrierefreiheitsprüfung. |
 
 ## Grenzen der Abnahme
