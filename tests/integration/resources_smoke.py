@@ -6,6 +6,56 @@ from uuid import uuid4
 from resource_fixture import ResourceLab
 
 
+def verify_duties(lab, require):
+    day = '2031-04-19'  # Saturday, Berlin UTC+02
+
+    def duty(person, kind):
+        work = lab.work(person=person)
+        work['requirements']['dutyType'] = kind
+        return work
+
+    def view(account='a'):
+        return lab.capacity(day, '04:00', 240, account=account)
+
+    def gap(start, end):
+        return {'startUtc': f'{day}T{start - 2:02}:00:00Z', 'endUtc': f'{day}T{end - 2:02}:00:00Z'}
+
+    first, second = lab.window(day, '04:00', 120), lab.window(day, '06:00', 120)
+    invalid = duty(lab.lead, 'unknown')
+    lab.preview(invalid, first, expected=400)
+    lab.reserve(invalid, first, expected=400)
+    early = duty(lab.lead, 'standby')
+    early['requirements']['teamId'] = lab.team
+    require(lab.preview(early, first)['suggestions'] and view()['dutyGaps']['standby'] == [gap(4, 8)],
+            'Preview leaves the Saturday window free')
+    key = str(uuid4())
+    a = lab.reserve(early, first, title='Frühdienst', key=key)
+    require(lab.reserve(early, first, title='Frühdienst', key=key) == a, 'Duty booking is idempotent')
+    lab.reserve(lab.work(crew=True), first, title='Frühdienst', key=key, expected=409)
+    lab.reserve(duty(lab.second, 'emergency'), first, expected=409)
+    late = duty(lab.third, 'standby') | {'branchId': lab.other}
+    b = lab.reserve(late, second, title='Folgedienst')
+    page = view()
+    require(page['dutyGaps'] == {'standby': [], 'emergency': [gap(4, 8)]} and
+            [(r['lead'], r['dutyType']) for r in page['reservations']] ==
+            [('Mira Thiel', 'standby'), ('Alva Hansen', 'standby')] and page['reservations'][0]['team'] == 'Montage Nord',
+            'The team hands standby over to the next lead at 06:00 without a gap')
+    local = view('b')
+    require(local.get('dutyGaps') is None and lab.capacity(day, '12:00', account='b').get('dutyGaps') is None
+            and [r['id'] for r in local['reservations']] == [a['id']]
+            and all(value not in dumps(local) for value in (b['id'], 'Folgedienst', 'Alva Hansen')),
+            'Local dispatch cannot infer company coverage or see another branch’s booking')
+    moved = lab.move(b, day, '07:00')
+    lab.reserve(lab.work(), lab.window(day, '06:00'), title='Reguläre Arbeit')
+    lab.reserve(duty(lab.second, 'emergency'), lab.window(day, '06:00'), title='Notdienst')
+    page = view()
+    require(page['dutyGaps'] == {'standby': [gap(6, 7)], 'emergency': [gap(4, 6), gap(7, 8)]}
+            and page['reservations'][-1]['dutyType'] == 'standby',
+            'Neither ordinary work nor emergency duty covers the 06:00–07:00 standby gap after moving')
+    lab.revise(moved, status='cancelled')
+    require(view()['dutyGaps']['standby'] == [gap(6, 8)], 'Cancellation reopens the rest of the window')
+
+
 def verify_resources(base, accounts, sql, require):
     lab = ResourceLab(base, accounts)
     call, pool = lab.call, lab.pool
@@ -20,6 +70,7 @@ def verify_resources(base, accounts, sql, require):
     first = lab.window(day, '08:00')
     combined = lab.work(items=lab.picks, crew=True, job='Elektromeisterin')
     lab.allow('scheduling.dispatch.read', 'scheduling.resources.read')
+    verify_duties(lab, require)
     require(call('b', lab.root + '/workspace')['resources'], 'Dispatch can view equipment separately from booking')
     lab.resource('Ohne Recht', 'tool', expected=403, account='b')
     lab.reserve(combined, first, expected=403, account='b')

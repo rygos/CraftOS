@@ -54,9 +54,30 @@ public static class ResourceRules
         }).ToArray();
     }
 
+    internal static DutyGaps Uncovered(DateTime start, DateTime end, ResourceReservation[] jobs)
+    {
+        DutyGap[] Gaps(string type)
+        {
+            var gaps = new List<DutyGap>();
+            var cursor = start;
+            foreach (var job in jobs.Where(j => j.DutyType == type).OrderBy(j => j.StartUtc))
+            {
+                if (job.StartUtc >= end) break;
+                if (job.EndUtc <= cursor) continue;
+                if (cursor < job.StartUtc) gaps.Add(new(cursor, job.StartUtc));
+                cursor = job.EndUtc;
+            }
+            if (cursor < end) gaps.Add(new(cursor, end));
+            return gaps.ToArray();
+        }
+
+        return new(Gaps("standby"), Gaps("emergency"));
+    }
+
     public static void Validate(WorkResources? requirements)
     {
         if (requirements?.Items is not { Length: <= 32 } items || requirements.TeamId == Guid.Empty ||
+            requirements.DutyType is not (null or "standby" or "emergency") ||
             items.Any(x => x is null || x.ResourceId == Guid.Empty || x.Quantity is < 1 or > 999) ||
             items.Select(x => x.ResourceId).Distinct().Count() != items.Length ||
             requirements.RequiredJob is { } job && (string.IsNullOrWhiteSpace(job) || job.Length > 90 ||

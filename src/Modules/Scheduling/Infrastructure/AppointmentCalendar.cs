@@ -34,6 +34,7 @@ public sealed partial class AppointmentCalendar(SchedulingDbContext db, ITenantG
         public Guid Member => actor.MembershipId;
         public CalendarAccess Access { get; } = Rights(actor);
         public ResourceAccess? Resources { get; } = ResourcePermissions(actor);
+        public bool CentralDispatch => actor.Can("scheduling.dispatch.central");
         public PlanningRoster Roster => workforce;
         public Dictionary<Guid, PlanningPerson> People { get; } = workforce.People.ToDictionary(p => p.Id);
 
