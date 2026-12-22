@@ -19,13 +19,17 @@ Bei einem Netzwerk mit eigenem HTTPS-Proxy kann `CRAFTOS_LAB_CA` auf eine öffen
 | Betrieb | Zum Ausprobieren |
 | --- | --- |
 | Elbwerk · Einkauf und Lager | Kunde Hafenkontor, Projekt PR-52 mit den Teilaufträgen AU-207 und AU-208, Lieferant Förde Kabeltechnik, zwei offene Lieferpositionen und 25 m Mantelleitung im Werkstattlager |
-| Nordhafen · Einsatzplanung | Elbbogen Wohnen mit Kontakten, drei Beschäftigte, Team Montage Nord, heute um 09:00 Uhr ein Einsatz mit Fahrzeug und Werkzeug, um 14:00 Uhr Wartung in Kiel (Europe/Berlin) |
+| Nordhafen · Einsatzplanung | Elbbogen Wohnen mit Kontakten, vier Beschäftigte, Team Montage Nord, heute um 09:00 Uhr ein Einsatz mit Fahrzeug und Werkzeug, um 14:00 Uhr Wartung in Kiel (Europe/Berlin), eigene Zeiten vom 15.01.2026 |
 
 Die Beispieldaten entstehen über die lokale API. Die Anwendung enthält die im Checkout verfügbaren Oberflächen. Es gibt keine zusätzlichen Funktionen für noch offene Arbeitspakete. Externe Anbindungen, Dokumentenspeicher und Scanner werden nicht eingerichtet.
 
 **Strg+C** im ersten Terminal beendet beide Testcontainer und entfernt ihr eigenes Netzwerk. PostgreSQL speichert die Labordaten im flüchtigen Speicher. Beim nächsten Start sind die synthetischen Beispiele wieder im Ausgangszustand. Für eine dauerhafte Entwicklungsumgebung siehe [Installation](INSTALLATION.md).
 
-Für [eigene Arbeits-, Fahrt- und Pausenzeiten](../user/EIGENE-ZEITEN.md#im-testlabor-ausprobieren) legen Sie in Nordhafen eine weitere synthetische Person an und verknüpfen sie mit Ihrem Testkonto. Das Beispiel führt durch die Zuordnung und die Erfassung eines Arbeitstags.
+## Nordhafen · Eigene Zeiten ausprobieren
+
+Das Testkonto ist bereits mit **Alex Beispiel (NH-217)** verknüpft. Alex gehört keinem Einsatzteam an. Öffnen Sie **Personal & Planung → Eigene Zeiten** und wählen Sie den Eintrag vom **15.01.2026, 07:30 bis 12:00 Uhr**. Die vier Abschnitte ergeben 3 Std. 30 Min. Arbeit, 30 Min. Fahrt und 15 Min. Pause.
+
+Über **Zur Übersicht → Zeit erfassen** können Sie am selben Tag ab **12:00 Uhr** direkt anschließen. Die [Schrittfolge für eine weitere halbe Stunde Arbeit](../user/EIGENE-ZEITEN.md#im-testlabor-ausprobieren) verwendet Berliner Ortszeit. Das Datum des Beispiels bleibt bei jedem Neustart gleich.
 
 ## Zugang ohne Neustart erneuern
 
@@ -70,7 +74,7 @@ Wählen Sie als **Planungstag** den **17.04.2031** und lassen Sie **Anzahl Stopp
 
 ## Integrationsprüfung
 
-Der [Host-Test mit `--browser`](../../tests/integration/host_smoke.py) prüft zusätzlich zwei echte Laborstarts mit rootlosem Podman. Die [Einzelprüfung](../../tests/integration/local_lab_smoke.py) lässt sich im Testumfeld mit `python3 -B tests/integration/local_lab_smoke.py --engine podman` oder mit `--engine docker` aufrufen. Sie prüft die ausgegebene Loopback-Adresse, den Testzugang und beide Kunden über den Web-Proxy. Sie prüft auch die Projektzeiten und die Zuordnung der sechs Quellen nach jedem Start. Im ersten Lauf muss nach dem Erneuern dasselbe Konto alle drei Mandanten sehen. Beim Neustart muss der zusätzlich angelegte Mandant fehlen. Nach jedem Abbruch prüft der Test, ob die beiden Container und ihr Netzwerk entfernt wurden. Für die interaktive Nutzung genügt weiterhin `./test.sh`.
+Der [Host-Test mit `--browser`](../../tests/integration/host_smoke.py) prüft zusätzlich zwei echte Laborstarts mit rootlosem Podman. Die [Einzelprüfung](../../tests/integration/local_lab_smoke.py) lässt sich im Testumfeld mit `python3 -B tests/integration/local_lab_smoke.py --engine podman` oder mit `--engine docker` aufrufen. Sie prüft die ausgegebene Loopback-Adresse, den Testzugang und beide Kunden über den Web-Proxy. Nach jedem Start prüft sie die Projektzeiten mit ihren sechs Quellen sowie die aktive Verknüpfung außerhalb des Teams und genau eine eigene Aufzeichnung mit allen vier Abschnitten und den drei Summen. Im ersten Lauf muss nach dem Erneuern dasselbe Konto alle drei Mandanten sehen. Beim Neustart muss der zusätzlich angelegte Mandant fehlen. Nach jedem Abbruch prüft der Test, ob die beiden Container und ihr Netzwerk entfernt wurden. Für die interaktive Nutzung genügt weiterhin `./test.sh`.
 
 ## Laufzeiten
 

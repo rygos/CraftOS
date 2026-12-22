@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -100,6 +101,28 @@ def seed_duties(lab):
             raise LabError('Die Notdienstlücke in Nordhafen stimmt nicht.')
 
 
+def seed_own_times(lab):
+    # Staffing links account b to the crew. Only a remains in this two-account lab.
+    accounts = lab.call('a', lab.staff)['workplace']['accounts']
+    members = {row['membershipId'] for row in accounts}
+    if len(members) != 2 or lab.member not in members:
+        raise LabError('Das eigene Testkonto in Nordhafen ist nicht eindeutig.')
+    owner, = members - {lab.member}
+    lab.add('NH-217', 'Alex Beispiel', 'Montage', branchId=None, teamId=None,
+            membershipId=owner, changeAccount=True)
+
+    # The list includes all dates. Keep the example independent of startup and local midnight.
+    def at(hhmm):
+        return f'2026-01-15T{hhmm}:00+01:00'
+
+    intervals = [{'kind': kind, 'start': at(start), 'end': at(end)} for kind, start, end in (
+        ('Travel', '07:30', '08:00'), ('Work', '08:00', '10:00'),
+        ('Break', '10:00', '10:15'), ('Work', '10:30', '12:00'))]
+    lab.post(f'{lab.root}/time-tracking/companies/{lab.company}/me/timesheets', {
+        'requestId': str(uuid4()), 'start': intervals[0]['start'], 'end': intervals[-1]['end'],
+        'intervals': intervals}, expected=201, account='a')
+
+
 def seed_project_times(shop):
     actor = shop.call('a')['userId']
     path = f"{shop.root}/projects/customers/{shop.customer}/projects/{shop.project['projectId']}/file"
@@ -141,6 +164,7 @@ def seed(base, accounts):
     seed_project_times(shop)
 
     lab = ResourceLab(base, accounts, 'Nordhafen · Einsatzplanung')
+    seed_own_times(lab)
     lab.contact()
     lab.stock()
     lab.reserve(lab.work(items=lab.picks, crew=True), lab.window(lab.today, '09:00'), title='Montage am Hafen')
