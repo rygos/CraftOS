@@ -12,6 +12,7 @@ export type SubmittedPeriod = {
 export type PeriodEntry = {
   submission: SubmittedPeriod;
   decision: { approved: boolean; decidedAt: string } | null;
+  withdrawnAt: string | null; canWithdraw: boolean;
 };
 export const blockReasons = {
   Empty: 'Für diesen Monat liegen keine Aufzeichnungen vor.',
@@ -26,6 +27,9 @@ export type OwnPeriod = {
 export type PeriodQueue = { items: SubmittedPeriod[]; next: string | null; canDecide: boolean };
 export const periodPath = (company: string, month?: string) =>
   '/time-tracking/companies/' + company + (month ? '/me/periods/' + month : '/periods');
+
+export const withdrawalPath = (company: string, id: string) =>
+  '/time-tracking/companies/' + company + '/me/periods/' + id + '/withdraw';
 
 export function lastClosedMonth(now: Date) {
   const day = dayInBerlin(now);

@@ -11,10 +11,18 @@
 
 Bei einer offenen [Zeitkorrektur](ZEITKORREKTUREN.md) warten Sie auf die Entscheidung. Wird das Arbeitsende über eine Monatsgrenze verschoben, sind beide betroffenen Monate gesperrt. Ohne erfasste Zeiten gibt es keinen Erstantrag. Entfernt eine Korrektur den letzten Zeitanteil eines schon genehmigten Monats, reichen Sie den ausdrücklich als leer ausgewiesenen Folgestand ein. Ein bereits genehmigter, unveränderter Stand benötigt keine weitere Freigabe.
 
+## Offenen Antrag zurücknehmen
+
+Wenn Sie nach der Einreichung dauerhaft die Niederlassung wechseln, können weder die bisherige noch die neue Niederlassung diesen Antrag entscheiden.
+
+1. Laden Sie unter **Eigene Monatszeiten** den betroffenen Monat. Öffnen Sie beim eigenen offenen Antrag **Monatsantrag zurücknehmen** und wählen Sie **Rücknahme bestätigen**.
+2. Im Verlauf steht jetzt **Zurückgenommen** mit Zeitpunkt. Die eingereichten Zeiten bleiben erhalten. Falls inzwischen eine andere Person entschieden hat, laden Sie den Monat neu. Eine Entscheidung ist endgültig.
+3. Prüfen Sie den aktuellen Stand und wählen Sie **Monat einreichen**, sobald keine Korrektur mehr offen ist. Nur die neue Version gelangt in die Prüfliste der aktuellen Niederlassung.
+
 ## Monat einer anderen Person prüfen
 
 1. Öffnen Sie **Monatszeiten prüfen**. Vergleichen Sie Monat, Version und Referenz. Sichtbar sind offene Anträge anderer Personen derselben Gesellschaft und Niederlassung. Die Liste enthält keine Namen, Projektakten oder Korrekturgründe.
 2. Prüfen Sie die Summen und öffnen Sie **Abschnitte ansehen**. Wählen Sie **Genehmigen** oder **Ablehnen** und **Entscheidung speichern**. Diese Entscheidung gilt endgültig für die angezeigte Version.
-3. Wenn sich der Stand inzwischen geändert hat, wählen Sie **Liste neu laden**. Ein überholter Antrag kann nur abgelehnt werden. Anschließend kann die einreichende Person den aktuellen Stand erneut prüfen und einreichen.
+3. Wenn sich der Stand inzwischen geändert hat, wählen Sie **Liste neu laden**. Bei einem überholten Antrag bleibt Ihnen nur **Ablehnen**. Die einreichende Person kann den offenen Antrag auch selbst zurücknehmen und den aktuellen Stand erneut prüfen und einreichen.
 
 Bei unklarer Bestätigung laden Sie die Liste oder den eigenen Verlauf erneut. Eine Wiederholung mit unveränderten Angaben im selben Formular bestätigt denselben Vorgang. Die Freigabe bewertet keine Sollzeiten und löst keine Lohn-, Rechnungs- oder Projektbuchung aus.

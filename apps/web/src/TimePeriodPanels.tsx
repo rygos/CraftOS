@@ -3,7 +3,7 @@ import { CalendarDays, ClipboardCheck, RefreshCw } from 'lucide-react';
 import { ActionButton, EmptyState, Panel } from './design';
 import { RecordTable } from './RecordTable';
 import { berlinLabel, durationLabel, timeKinds } from './ownTimes';
-import { blockReasons, lastClosedMonth, periodPath, type OwnPeriod, type PeriodQueue,
+import { blockReasons, lastClosedMonth, periodPath, withdrawalPath, type OwnPeriod, type PeriodQueue,
   type PeriodReport, type SubmittedPeriod } from './timePeriods';
 import type { StockControls } from './stock';
 import type { TemplateCompany } from './templates';
@@ -31,12 +31,12 @@ function Report({ report }: { report: PeriodReport }) {
   </>;
 }
 
-function Submission({ item }: { item: SubmittedPeriod }) {
+function Submission({ item, own = false }: { item: SubmittedPeriod; own?: boolean }) {
   return <>
     <p>Referenz {item.id}<br />Eingereicht am {berlinLabel(item.submittedAt)}</p>
     {item.previousId && <p>Vorherige Freigabe {item.previousId}</p>}
     {item.previousId && !item.report.intervals.length && <p>In diesem Folgestand entfallen alle Zeitabschnitte.</p>}
-    {item.stale && <p>Stand überholt. Nur eine Ablehnung ist noch möglich.</p>}
+    {item.stale && <p>{own ? 'Stand überholt.' : 'Stand überholt. Nur eine Ablehnung ist noch möglich.'}</p>}
     <Report report={item.report} />
   </>;
 }
@@ -47,6 +47,7 @@ export function OwnPeriodPanel({ company, back, api, busy, run, clear }: Props) 
   const [month, setMonth] = useState(() => lastClosedMonth(new Date()));
   const [page, setPage] = useState<OwnPeriod>();
   const prior = useRef<{ requestId: string; preview: string } | undefined>(undefined);
+  const withdrawal = useRef<{ id: string; requestId: string } | undefined>(undefined);
   const path = periodPath(company.id, month);
   function load() {
     void run(async () => {
@@ -65,6 +66,17 @@ export function OwnPeriodPanel({ company, back, api, busy, run, clear }: Props) 
     }, 'Monat zur Prüfung eingereicht.', 'Bitte den Monatsstand prüfen.', {
       conflict: 'Der Monat hat sich geändert. Bitte den Monatsstand erneut laden und prüfen.',
       interrupted: 'Die Bestätigung fehlt. Bitte erneut laden oder dieselbe Einreichung wiederholen.'
+    });
+  }
+  function withdraw(id: string) {
+    if (withdrawal.current?.id !== id) withdrawal.current = { id, requestId: crypto.randomUUID() };
+    const { requestId } = withdrawal.current;
+    void run(async () => {
+      await api(withdrawalPath(company.id, id), 'POST', { requestId });
+      setPage(await api<OwnPeriod>(path));
+    }, 'Monatsantrag zurückgenommen.', 'Bitte den Monatsantrag prüfen.', {
+      conflict: 'Der Antrag ist bereits abgeschlossen. Bitte den Monatsstand neu laden.',
+      interrupted: 'Die Bestätigung fehlt. Bitte erneut laden oder dieselbe Rücknahme wiederholen.'
     });
   }
   return <Panel titleId="own-period" title="Eigene Monatszeiten" icon={CalendarDays} focusOnOpen
@@ -88,11 +100,20 @@ export function OwnPeriodPanel({ company, back, api, busy, run, clear }: Props) 
         onClick={() => submit(page.preview!)}>Monat einreichen</button>}
       {page.items.length > 0 && <>
         <h3>Verlauf</h3>
-        <ol className="time-corrections time-periods">{page.items.map(({ submission, decision }) =>
+        <ol className="time-corrections time-periods">{page.items.map(({ submission, decision, withdrawnAt, canWithdraw }) =>
           <li key={submission.id}>
-            <strong>Version {submission.version} · {decision ? decision.approved ? 'Genehmigt' : 'Abgelehnt' : 'Offen'}</strong>
+            <strong>Version {submission.version} · {withdrawnAt ? 'Zurückgenommen' :
+              decision ? decision.approved ? 'Genehmigt' : 'Abgelehnt' : 'Offen'}</strong>
             {decision && <> am {berlinLabel(decision.decidedAt)}</>}
-            <Submission item={submission} />
+            {withdrawnAt && <> am {berlinLabel(withdrawnAt)}</>}
+            <Submission item={submission} own />
+            {canWithdraw && !decision && !withdrawnAt && <details className="time-period-intervals">
+              <summary>Monatsantrag zurücknehmen</summary>
+              <p>Diese Version bleibt ohne Entscheidung im Verlauf. Sie können den Monat anschließend
+                in Ihrer aktuellen Niederlassung erneut einreichen.</p>
+              <button type="button" className="craft-action" disabled={busy}
+                onClick={() => withdraw(submission.id)}>Rücknahme bestätigen</button>
+            </details>}
           </li>)}</ol>
       </>}
     </>}

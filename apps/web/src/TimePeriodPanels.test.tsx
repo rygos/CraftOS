@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { OwnPeriodPanel, PeriodReviewPanel } from './TimePeriodPanels';
-import { lastClosedMonth, periodPath, type SubmittedPeriod } from './timePeriods';
+import { lastClosedMonth, periodPath, withdrawalPath, type SubmittedPeriod } from './timePeriods';
 
 const controls = { company: { id: 'betrieb', name: 'Beispielwerk' }, back: () => {}, busy: false, clear: () => {},
   run: async () => {}, api: async () => { throw Error('Keine automatische Anfrage'); } };
@@ -21,6 +21,7 @@ test('only the last completed Berlin month is suggested across a year and both D
   expect(lastClosedMonth(new Date('2027-10-31T23:00:00Z'))).toBe('2027-10');
   expect(periodPath('betrieb', '2027-10')).toBe('/time-tracking/companies/betrieb/me/periods/2027-10');
   expect(periodPath('betrieb')).toBe('/time-tracking/companies/betrieb/periods');
+  expect(withdrawalPath('betrieb', 'antrag')).toBe('/time-tracking/companies/betrieb/me/periods/antrag/withdraw');
   expect(renderToStaticMarkup(<OwnPeriodPanel {...controls} />)).not.toContain('Monat einreichen');
 });
 
@@ -33,6 +34,7 @@ test('a readable snapshot displays offsets and exact durations with no decision 
   expect(html).toContain('02:30 UTC+02:00');
   expect(html).toContain('02:30:00,0000001 UTC+01:00');
   expect(html).not.toContain('Entscheidung speichern');
+  expect(html).not.toContain('Monatsantrag zurücknehmen');
 });
 
 test('a reviewed zero successor explains why its previous approval is still referenced', () => {

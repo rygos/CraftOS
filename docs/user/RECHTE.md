@@ -37,7 +37,7 @@ Die [Rechtetabelle](../api/ZEITKORREKTUREN-V1.md#zugriff) nennt die Kennungen. B
 
 Für die [Monatsfreigabe](MONATSZEITEN.md) ist **Eigene Zeiten lesen** die Grundlage. Unter **Zeiterfassung** sind drei zusätzliche Einzelrechte verfügbar.
 
-- **Eigene Monatszeiten einreichen und Verlauf lesen** umfasst den eigenen Monatsstand und seine Versionen.
+- **Eigene Monatszeiten einreichen und Verlauf lesen** umfasst den eigenen Monatsstand, seine Versionen und die Rücknahme selbst eingereichter offener Anträge.
 - **Monatsanträge der eigenen Niederlassung lesen** öffnet die Prüfliste.
 - **Über fremde Monatszeiten entscheiden (Leserecht erforderlich)** erlaubt zusammen mit dem Leserecht für Monatsanträge die Entscheidung.
 

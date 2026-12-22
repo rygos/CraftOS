@@ -91,3 +91,74 @@ test('submits precise Berlin actuals and preserves another person’s monthly de
   await expect(history.last().locator('dd')).toHaveText(actuals);
   await checkPlanning(page);
 });
+
+test('withdraws the original branch request and resubmits for the new branch after migration', async ({ page }) => {
+  const open = (account: string) => openPlanning(page, 'Monatsprüfung · Montage', 'Eigene Zeiten', account);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const history = page.locator('.time-periods > li');
+  const withdraw = page.getByText('Monatsantrag zurücknehmen', { exact: true });
+  const empty = page.getByText('Keine offenen Monatsanträge in Ihrer Niederlassung.');
+  const actuals = ['2 Std.', '0 Min.', '0 Min.', '0 Min.'];
+  async function own() {
+    await open('a');
+    await button('Nordhafen Gebäudetechnik').click();
+    await button('Eigene Monatszeiten').click();
+    await page.getByLabel('Monat', { exact: true }).fill('2025-09');
+    await button('Monatsstand laden').click();
+    await expect(page.getByText('Aktueller Stand · 09.2025')).toBeVisible();
+  }
+
+  // The fixture transferred both employees to Kiel after submission in Hamburg.
+  await open('b');
+  await button('Monatszeiten prüfen').click();
+  await expect(empty).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 900 });
+  await own();
+  await expect(history).toContainText('Version 1 · Offen');
+  await expect(button('Monat einreichen')).toHaveCount(0);
+  const original = await history.locator('p').first().innerText();
+  await withdraw.press('Enter');
+  await checkPlanning(page);
+  const withdrawn = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/withdraw'));
+  await button('Rücknahme bestätigen').press('Enter');
+  const response = await withdrawn;
+  expect(response.status()).toBe(201);
+  expect(response.request().postDataJSON()).toEqual({ requestId: expect.any(String) });
+  const first = await response.json();
+  expect(original).toContain(first.id);
+  expect(response.url()).toContain('/me/periods/' + first.id + '/withdraw');
+  await expect(history).toContainText('Version 1 · Zurückgenommen');
+  await expect(withdraw).toHaveCount(0);
+
+  await own();
+  const submitted = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/me/periods/2025-09'));
+  await button('Monat einreichen').click();
+  const next = await submitted;
+  expect(next.status()).toBe(201);
+  const second = await next.json();
+  expect(second.version).toBe(2);
+  expect(second.id).not.toBe(first.id);
+  await expect(history.first()).toContainText('Version 2 · Offen');
+
+  await open('b');
+  await button('Monatszeiten prüfen').click();
+  await expect(history).toHaveCount(1);
+  await expect(history).toContainText(second.id);
+  await expect(history).not.toContainText(first.id);
+  await expect(history.locator('dd')).toHaveText(actuals);
+  await expect(withdraw).toHaveCount(0);
+  await page.getByRole('combobox', { name: /Entscheidung für Monat 09.2025/ }).selectOption({ label: 'Genehmigen' });
+  const accepted = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/' + second.id + '/decision'));
+  await button('Entscheidung speichern').click();
+  expect((await accepted).status()).toBe(201);
+  await expect(empty).toBeVisible();
+  await own();
+  await expect(history).toHaveCount(2);
+  await expect(history.first()).toContainText('Version 2 · Genehmigt');
+  await expect(history.last()).toContainText('Version 1 · Zurückgenommen');
+  await expect(history.last().locator('p').first()).toHaveText(original, { useInnerText: true });
+  await expect(history.last().locator('dd')).toHaveText(actuals);
+  await expect(withdraw).toHaveCount(0);
+  await expect(button('Monat einreichen')).toHaveCount(0);
+  await checkPlanning(page);
+});
