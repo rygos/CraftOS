@@ -3,8 +3,8 @@ import { Calculator, CheckCheck, ClipboardList, ListFilter, Plus, Scale } from '
 import { extended, type Page } from './catalog';
 import { type Calculation, type RecordSummary } from './calculations';
 import { EmptyState, Panel, Tag } from './design';
-import { amount, decimal, measureName, metrics, type FileControls, type Measure, type Metric, type Value,
-  type WorkPackage } from './projects';
+import { amount, decimal, measureName, metrics, orderTimes, type FileControls, type Measure, type Metric, type Value,
+  type OrderTimeGroup, type WorkPackage } from './projects';
 import { RecordTable } from './RecordTable';
 import { date, field, when } from './sales';
 
@@ -13,6 +13,29 @@ export function WorkChoice({ rows, selected }: { rows: WorkPackage[]; selected?:
     <option value="" disabled>Arbeitspaket auswählen</option>
     {rows.map(row => <option key={row.id} value={row.id}>{row.title} · {row.trade} · {date(row.start)}</option>)}
   </select></label>;
+}
+
+function difference(row: Measure) {
+  if (row.difference === null) return 'Offen';
+  const extra = Number(row.difference) > 0;
+  return <Tag tone={extra ? 'warning' : 'success'}>{extra ? '+' : ''}{amount(row, row.difference)}</Tag>;
+}
+
+function OrderTimes({ group }: { group: OrderTimeGroup }) {
+  return <RecordTable entries={group.rows} caption={'Projektzeiten · ' + group.order.number}
+    rowKey={row => row.work.id} columns={[
+      { label: 'Arbeitspaket', render: ({ work }) => <div className="org-unit">
+        <strong>{work.title}</strong><small>{work.trade} · {date(work.start)}</small>
+      </div> },
+      { label: 'Soll', numeric: true, render: ({ time }) => amount(time, time.planned) },
+      { label: 'Ist freigegeben', numeric: true, render: ({ time }) => time.pending
+        ? <Tag tone="warning">Offen · {time.pending} ungeprüft</Tag> : amount(time, time.actual) },
+      { label: 'Ist − Soll', numeric: true, render: ({ time }) => difference(time) },
+      { label: 'Zeitquellen', size: 'wide', render: ({ sources }) => sources.length ?
+        <ul>{sources.map(v => <li key={v.id}>{v.source}
+          <small> · {v.stage === 'plan' ? 'Soll' : v.approvedAt ? 'Ist freigegeben' : 'In Prüfung'}</small>
+        </li>)}</ul> : 'Keine Belege' }
+    ]} />;
 }
 
 export function Comparison({ rows, title, inspect }: {
@@ -25,9 +48,7 @@ export function Comparison({ rows, title, inspect }: {
     { label: 'Soll', numeric: true, render: row => amount(row, row.planned) },
     { label: 'Ist', numeric: true, render: row => row.pending
       ? <Tag tone="warning">{row.pending} ungeprüft</Tag> : amount(row, row.actual) },
-    { label: 'Ist − Soll', numeric: true, render: row => row.difference === null ? 'Offen' :
-      <Tag tone={Number(row.difference) > 0 ? 'warning' : 'success'}>
-        {Number(row.difference) > 0 ? '+' : ''}{amount(row, row.difference)}</Tag> },
+    { label: 'Ist − Soll', numeric: true, render: difference },
     { label: 'Quellen', size: 'short', render: row => row.sources.length && inspect
       ? <button className="craft-link" onClick={() => inspect(row)}>{row.sources.length} anzeigen</button>
       : String(row.sources.length) }
@@ -127,7 +148,9 @@ export function ProjectFigures(controls: FileControls) {
   const [entry, edit] = useState<{ row?: Value }>();
   const [options, pick] = useState<Page<RecordSummary>>();
   const { rights, packages, analysis, values } = record;
-  const canWrite = rights.values && !archived && !!packages.length;
+  const groups = orderTimes(record);
+  const group = groups.find(g => selected === 'time-' + g.order.id);
+  const canWrite = !group && rights.values && !archived && !!packages.length;
   const rows = selected ? analysis.packages.find(p => p.packageId === selected)?.measures ?? [] : analysis.totals;
   const visible = values.filter(v => (!selected || v.packageId === selected) && (!filter || filter.sources.includes(v.id)));
   function cancel() { edit(undefined); show(undefined); pick(undefined); }
@@ -144,11 +167,16 @@ export function ProjectFigures(controls: FileControls) {
           <Plus size={16} aria-hidden="true" />Wert erfassen</button></>}>
       {packages.length > 0 && <label>Vergleich für<select value={selected} onChange={event => { select(event.target.value); show(undefined); }}>
         <option value="">Alle sichtbaren Arbeitspakete</option>
+        {groups.length > 0 && <optgroup label="Zeiten nach Teilauftrag">
+          {groups.map(({ order }) => <option key={order.id} value={'time-' + order.id}>
+            Zeiten · {order.number} · {order.title}
+          </option>)}
+        </optgroup>}
         {packages.map(p => <option key={p.id} value={p.id}>{p.title} · {p.trade}</option>)}
       </select></label>}
-      <Comparison rows={rows} title="Soll-Ist-Vergleich" inspect={show} />
+      {group ? <OrderTimes group={group} /> : <Comparison rows={rows} title="Soll-Ist-Vergleich" inspect={show} />}
     </Panel>
-    <Panel titleId="project-sources" title={filter ? 'Quellen · ' + measureName(filter) : 'Quellen und Freigaben'} icon={ClipboardList}
+    {!group && <Panel titleId="project-sources" title={filter ? 'Quellen · ' + measureName(filter) : 'Quellen und Freigaben'} icon={ClipboardList}
       actions={filter && <button className="craft-action" disabled={busy} onClick={() => show(undefined)}>
         <ListFilter size={16} aria-hidden="true" />Filter aufheben</button>}>
       {!visible.length ? <EmptyState>Noch keine Belege für diese Auswahl.</EmptyState> : <ul>
@@ -174,6 +202,6 @@ export function ProjectFigures(controls: FileControls) {
           </div>
         </li>)}
       </ul>}
-    </Panel>
+    </Panel>}
   </div>;
 }

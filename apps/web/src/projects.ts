@@ -70,6 +70,25 @@ export function amount(row: Measure | Value, value: string | null) {
   const digits = whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   return digits + (fraction ? ',' + fraction : '') + ' ' + (units[row.metric] || row.unit);
 }
+export type OrderTimeGroup = {
+  order: SubOrder;
+  rows: { work: WorkPackage; time: Measure; sources: Value[] }[];
+};
+export function orderTimes({ rights, orders, packages, analysis, values }: ProjectFile) {
+  if (!rights.orders || !rights.time) return [];
+  const times = new Map(analysis.packages.map(p => [p.packageId, p.measures.find(m => m.metric === 'time')]));
+  const sources = new Map(values.filter(v => v.metric === 'time').map(v => [v.id, v]));
+  const groups = new Map<string, OrderTimeGroup>(orders.map(order => [order.id, { order, rows: [] }]));
+  for (const work of packages) {
+    const group = work.orderId && groups.get(work.orderId);
+    const time = times.get(work.id);
+    if (!group || !time) continue;
+    const linked = time.sources.map(id => sources.get(id)).filter((v): v is Value => v?.packageId === work.id);
+    group.rows.push({ work, time, sources: linked });
+  }
+  return [...groups.values()].filter(group => group.rows.length);
+}
+
 export const actorLabel = (people: Person[], member: Person) => people.some(p =>
   p.userId !== member.userId && p.name === member.name) ? member.name + ' · ' + member.userId.slice(-8) : member.name;
 

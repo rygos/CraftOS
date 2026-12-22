@@ -29,6 +29,8 @@ Unter **Dokumente** stehen die für Sie freigegebenen Projektunterlagen. Verwend
 
 ## Soll und Ist vergleichen
 
+Wählen Sie unter **Vergleich für** im Abschnitt **Zeiten nach Teilauftrag** den gewünschten Auftrag. Pro sichtbarem Arbeitspaket sehen Sie Sollstunden, freigegebene Iststunden, die Differenz und die Zeitquellen. Die Baustellenauswahl gilt weiter. Die Übersicht erscheint mit Lesezugriff auf Aufträge und Projektzeiten und zeigt ausschließlich Projektwerte. Zum Bearbeiten wechseln Sie zurück zum einzelnen Arbeitspaket.
+
 - Wählen Sie **Kalkulation übernehmen**, um die internen Kosten, Arbeitsstunden und Materialmengen einer geeigneten EUR-Kalkulation als Soll für ein Paket zu übernehmen. Prüfen Sie zuerst die Zuordnung. Das geht einmal je Kalkulation im Projekt und nur vor der ersten Soll-Erfassung des Pakets. Übernommene Zeilen bleiben fest.
 - Alternativ wählen Sie **Wert erfassen**. Tragen Sie für jedes Paket Stunden, Material mit Einheit und Nettokosten ein. Geben Sie eine eindeutige Belegposition an, etwa „Stundenzettel KW 14 / Zeile 3“. Erfassen Sie zu den Sollwerten die Istwerte mit übereinstimmender Materialbezeichnung und Einheit.
 - Beim [Rechnungsabgleich](RECHNUNGSABGLEICH.md) erfasst CraftOS die Nettokosten einer Projektposition automatisch. Unter **Quellen und Freigaben** stehen dazu Bestellung, Rechnung, Auftrag und Lieferscheinzeilen. Dieser Eintrag bleibt an die Originale gebunden. Erfassen Sie ihn nicht noch einmal von Hand.
