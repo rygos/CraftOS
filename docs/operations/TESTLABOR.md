@@ -19,7 +19,7 @@ Bei einem Netzwerk mit eigenem HTTPS-Proxy kann `CRAFTOS_LAB_CA` auf eine öffen
 | Betrieb | Zum Ausprobieren |
 | --- | --- |
 | Elbwerk · Einkauf und Lager | Kunde Hafenkontor, Projekt PR-52 mit den Teilaufträgen AU-207 und AU-208, Lieferant Förde Kabeltechnik, zwei offene Lieferpositionen und 25 m Mantelleitung im Werkstattlager |
-| Nordhafen · Einsatzplanung | Elbbogen Wohnen mit Kontakten, vier Beschäftigte, Team Montage Nord, heute um 09:00 Uhr ein Einsatz mit Fahrzeug und Werkzeug, um 14:00 Uhr Wartung in Kiel (Europe/Berlin), eigene Zeiten vom 15.01.2026 |
+| Nordhafen · Einsatzplanung | Elbbogen Wohnen mit Kontakten, vier Beschäftigte, Team Montage Nord, heute um 09:00 Uhr ein Einsatz mit Fahrzeug und Werkzeug, um 14:00 Uhr Wartung in Kiel (Europe/Berlin), eigene Zeiten vom 15.01.2026 und [Prüfeinsatz](#nordhafen--prüfeinsatz) in einer Woche |
 
 Die Beispieldaten entstehen über die lokale API. Die Anwendung enthält die im Checkout verfügbaren Oberflächen. Es gibt keine zusätzlichen Funktionen für noch offene Arbeitspakete. Externe Anbindungen, Dokumentenspeicher und Scanner werden nicht eingerichtet.
 
@@ -30,6 +30,17 @@ Die Beispieldaten entstehen über die lokale API. Die Anwendung enthält die im 
 Das Testkonto ist bereits mit **Alex Beispiel (NH-217)** verknüpft. Alex gehört keinem Einsatzteam an. Öffnen Sie **Personal & Planung → Eigene Zeiten** und wählen Sie den Eintrag vom **15.01.2026, 07:30 bis 12:00 Uhr**. Die vier Abschnitte ergeben 3 Std. 30 Min. Arbeit, 30 Min. Fahrt und 15 Min. Pause.
 
 Über **Zur Übersicht → Zeit erfassen** können Sie am selben Tag ab **12:00 Uhr** direkt anschließen. Die [Schrittfolge für eine weitere halbe Stunde Arbeit](../user/EIGENE-ZEITEN.md#im-testlabor-ausprobieren) verwendet Berliner Ortszeit. Das Datum des Beispiels bleibt bei jedem Neustart gleich.
+
+## Nordhafen · Prüfeinsatz
+
+Direkt unter der Webadresse im Startterminal steht das gebuchte Datum für **Prüfeinsatz Nordhafen**. Es liegt sieben Kalendertage nach dem Berliner Starttag und bleibt auch bei einer Zugangserneuerung gleich. Das Labor bucht **Alex Beispiel (NH-217)** mit der gültigen Qualifikation **Labormontage** und trägt anschließend eine Abwesenheit ein.
+
+1. In **Nordhafen · Einsatzplanung → Personal & Planung → Ressourcen** das angezeigte Datum, **Beginn in Berlin** 11:00 und **Dauer in Minuten** 60 wählen. Auf **Anzeigen** klicken. Unter **Einsätze im Zeitfenster** steht am Prüfeinsatz **Verfügbarkeit erneut prüfen**. Der Grund bleibt in der Personalansicht.
+2. Unter **Personal & Planung → Mitarbeitende** bei Alex **Abwesenheiten** öffnen. **Berufsschule** liegt von 11:15 bis 11:45 Uhr im Einsatz. Über **Zum Verzeichnis** bei Alex **Qualifikationen** öffnen und die Zuordnung für den Einsatztag prüfen.
+3. Bei **Labormontage** auf **Widerrufen → Widerruf bestätigen** klicken. Dasselbe Zeitfenster in **Ressourcen** erneut anzeigen. Jetzt steht dort zusätzlich **Qualifikation erneut prüfen**.
+4. Bei Alex unter **Abwesenheiten → Berufsschule → Korrigieren** die Zeiten auf 12:00–12:30 Uhr setzen und **Speichern**. Beim erneuten Anzeigen bleibt nur der Qualifikationshinweis. Der Einsatz bleibt von 11:00 bis 12:00 Uhr gebucht.
+
+**Strg+C** im Startterminal und ein neuer Aufruf von `./test.sh` setzen das gesamte Labor einschließlich Ihrer Änderungen zurück.
 
 ## Zugang ohne Neustart erneuern
 
