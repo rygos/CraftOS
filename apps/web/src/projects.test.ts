@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { forbiddenLinks, layout, spanText, variance, type Deadline, type Scheduled } from './schedule';
-import { actorLabel, amount, missing, timeline, type Measure, type ProjectFile, type WorkPackage } from './projects';
+import { actorLabel, amount, missing, orderTimes, timeline, type Measure, type ProjectFile, type Value, type WorkPackage } from './projects';
 
 const lead = { userId: '01234567-abcd-0000-0000-123456789abc', name: 'S. Peters' };
 const work: WorkPackage = { id: 'W', title: 'Rohbau', orderId: 'order', siteId: 'hof', trade: 'Maurer',
@@ -91,4 +91,32 @@ test('describes contractual variance separately from a missing date and blocks a
   const blockers = missing({ ...file, schedule: { ...plan, deadlines: [pending] } });
   expect(blockers).toContain('Offene Vorgänge im Terminplan abschließen');
   expect(blockers).toContain('Offene Friständerungen prüfen');
+});
+
+test('links only visible time measures and their own sources by order and package IDs', () => {
+  const packages = [work, { ...work, id: 'B', orderId: 'other', siteId: 'office' }, { ...work, id: 'C' }];
+  const time: Measure = { metric: 'time', unit: 'H', material: null, planned: '2', actual: '0',
+    difference: '-2', pending: 0, sources: ['S1'] };
+  const source: Value = { id: 'S1', packageId: 'W', source: 'Beleg', metric: 'time', stage: 'actual',
+    amount: '0', unit: 'H', material: null, approvedBy: 'B', recordedBy: 'A', approvedAt: '2027-03-28',
+    recordedAt: '2027-03-27', correction: null, calculationId: null, serviceId: null };
+  const record: ProjectFile = { ...file, packages,
+    orders: [...file.orders, { ...file.orders[0], id: 'other', number: '2' }],
+    values: [source, { ...source, id: 'S2', packageId: 'B', source: 'Büro' },
+      { ...source, id: 'S3', metric: 'cost', source: 'Rechnung' }],
+    analysis: { totals: [], packages: [
+      { packageId: 'B', measures: [{ ...time, sources: ['S2'] }] },
+      { packageId: 'C', measures: [{ ...time, planned: null, actual: null, difference: null, sources: [] }] },
+      { packageId: 'W', measures: [metric, { ...time, sources: ['S1', 'S2', 'S3'] }] }
+    ] }
+  };
+  const [first, second] = orderTimes(record);
+  expect(first.rows.map(r => r.work.id)).toEqual(['W', 'C']);
+  expect(first.rows[0].sources).toEqual([source]);
+  expect(first.rows.map(r => amount(r.time, r.time.actual))).toEqual(['0 Std.', 'Offen']);
+  expect(second.rows.map(r => r.work.id)).toEqual(['B']);
+  expect(second.rows[0].sources.map(v => v.source)).toEqual(['Büro']);
+  expect(orderTimes({ ...record, partial: true, packages: [work] }).map(g => g.order.id)).toEqual(['order']);
+  expect(orderTimes({ ...record, rights: { ...file.rights, time: false } })).toEqual([]);
+  expect(orderTimes({ ...record, rights: { ...file.rights, orders: false } })).toEqual([]);
 });
