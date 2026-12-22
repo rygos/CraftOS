@@ -1,0 +1,39 @@
+.tenancy .route-form, .route-fields, .route-stops, .route-matrix, .route-legs, .route-result {
+  display: grid;
+  gap: var(--craft-space-3);
+  min-inline-size: 0;
+}
+.tenancy .route-form { grid-template-columns: minmax(0, 1fr); }
+.route-form :is(h3, p), .route-result :is(h3, p, ol) { margin: 0; }
+.route-form fieldset, .route-result {
+  margin: 0;
+  padding: var(--craft-space-3);
+  border: 1px solid var(--craft-border);
+  border-radius: var(--craft-radius);
+}
+.route-form legend { font-weight: 700; padding-inline: var(--craft-space-1); }
+.route-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+.route-stops, .route-matrix { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+.route-stops .route-fields, .route-legs {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: var(--craft-space-2);
+}
+.route-stops .route-fields label:last-child { grid-column: 1 / -1; }
+.tenancy .route-stops input { padding-inline: var(--craft-space-1); }
+.route-leg { min-inline-size: 0; }
+.tenancy .route-closed {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-block-size: 2.75rem;
+  font-weight: 500;
+}
+.tenancy .route-closed input {
+  width: 1.125rem;
+  min-height: 1.125rem;
+  accent-color: var(--craft-brand);
+}
+.route-result { background: var(--craft-neutral-bg); scroll-margin-block: var(--craft-space-3); }
+.route-result ol { padding-inline-start: 1.5rem; }
+.route-result li { padding-block: var(--craft-space-2); }
+.route-result li span { display: block; color: var(--craft-muted); }

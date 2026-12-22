@@ -8,10 +8,11 @@ import { boardUrl, inRange, neighboring, scales, slots, type BoardAccess, type B
   type Scale, type Target } from './board';
 import { BoardGrid } from './BoardGrid';
 import { MoveEditor } from './MoveEditor';
+import { RoutePreviewPanel } from './RoutePreviewPanel';
 import './board.css';
 
 type Props = StockControls & { access: BoardAccess; first?: BoardPage };
-type View = { kind: 'overview' } | { kind: 'move'; slot: BoardSlot; target: Target }
+type View = { kind: 'overview' } | { kind: 'route' } | { kind: 'move'; slot: BoardSlot; target: Target }
   | { kind: 'saved' | 'conflict'; entry: CalendarEntry };
 const today = () => dayInBerlin(new Date());
 const readHints = { activity: 'Plantafel wird geladen …', conflict: 'Bitte laden Sie den Stand erneut.',
@@ -75,6 +76,9 @@ export function BoardPanel({ access, first, api, busy, run, clear }: Props) {
     {picker ?? <EmptyState>Für die Plantafel benötigen Sie eine Gesellschaft.</EmptyState>}
   </Panel>;
 
+  if (view.kind === 'route') return <RoutePreviewPanel company={company} name={name} day={day}
+    api={api} busy={busy} run={run} clear={clear} back={() => { clear(); setView({ kind: 'overview' }); }} />;
+
   if (view.kind === 'move') return <MoveEditor access={access} initial={view.target} slot={view.slot}
     company={name} page={page} busy={busy} apply={target => apply(view.slot, target)}
     back={() => { clear(); setView({ kind: 'overview' }); }} reload={() => load(day)} />;
@@ -120,6 +124,9 @@ export function BoardPanel({ access, first, api, busy, run, clear }: Props) {
         <ActionButton disabled={busy || !inRange(next)} onClick={() => load(next)}>
           Weiter<ChevronRight size={16} aria-hidden="true" /></ActionButton>
       </div>
+      {access.dispatch && <ActionButton disabled={busy} onClick={() => {
+        clear(); setView({ kind: 'route' });
+      }}>Routenfolge prüfen</ActionButton>}
       <ActionButton disabled={busy} onClick={() => load(day, scale, company, true)}>
         <RefreshCw size={16} aria-hidden="true" />Aktualisieren</ActionButton>
     </div>

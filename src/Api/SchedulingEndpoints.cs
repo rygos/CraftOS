@@ -31,6 +31,8 @@ public static class SchedulingEndpoints
             IResourcePlanning service, CancellationToken ct) => service.Preview(tenantId, companyId, input, ct));
         resources.MapPost("/book", (Guid tenantId, Guid companyId, ReserveWork input,
             IResourcePlanning service, CancellationToken ct) => service.Reserve(tenantId, companyId, input, ct));
+        companies.MapPost("/routes/preview", (Guid tenantId, Guid companyId, ManualRoute input,
+            IRoutePreview service, CancellationToken ct) => service.Preview(tenantId, companyId, input, ct));
         var calendar = companies.MapGroup("/appointments");
         calendar.MapGet("", (Guid tenantId, Guid companyId, DateOnly? from, int? days,
             IAppointmentCalendar service, CancellationToken ct) =>
