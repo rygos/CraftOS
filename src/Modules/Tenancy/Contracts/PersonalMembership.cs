@@ -8,6 +8,11 @@ public sealed record CompanyMember(Guid UserId, Guid MembershipId);
 public sealed record WorkplaceScope(BranchView[] Branches, DepartmentView[] Departments, TeamView[] Teams,
     CompanyMember[] Members);
 
+public interface ICompanyBinding
+{
+    Task<bool> Matches(Guid tenant, Guid company, Guid user, Guid membership, CancellationToken ct);
+}
+
 public interface IPersonalMembership
 {
     Task<WorkplaceScope> Workplace(Guid tenantId, Guid companyId, bool includeAccounts, CancellationToken ct);

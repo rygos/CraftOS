@@ -16,6 +16,24 @@ public static class TimeTrackingEndpoints
             service.List(tenantId, companyId, before, ct));
         sheets.MapGet("/{id}", (Guid tenantId, Guid companyId, Guid id, IOwnTimesheets service, CancellationToken ct) =>
             service.Read(tenantId, companyId, id, ct));
+        sheets.MapGet("/{id}/corrections", (Guid tenantId, Guid companyId, Guid id, ITimeCorrections service,
+            CancellationToken ct) => service.History(tenantId, companyId, id, ct));
+        sheets.MapPost("/{id}/corrections", async (Guid tenantId, Guid companyId, Guid id, RequestCorrection input,
+            ITimeCorrections service, CancellationToken ct) =>
+        {
+            var result = await service.Request(tenantId, companyId, id, input, ct);
+            return Results.Json(result.Receipt, statusCode: result.Created ? 201 : 200);
+        });
+        var review = endpoints.MapGroup("/api/v1/tenants/{tenantId:guid}/time-tracking/companies/{companyId:guid}/corrections")
+            .WithMetadata(new AccountAccess(), new RequestSizeLimitAttribute(4096)).WithTags("TimeTracking");
+        review.MapGet("", (Guid tenantId, Guid companyId, Guid? after, ITimeCorrections service, CancellationToken ct) =>
+            service.Queue(tenantId, companyId, after, ct));
+        review.MapPost("/{id}/decision", async (Guid tenantId, Guid companyId, Guid id, DecideCorrection input,
+            ITimeCorrections service, CancellationToken ct) =>
+        {
+            var result = await service.Decide(tenantId, companyId, id, input, ct);
+            return Results.Json(result.Receipt, statusCode: result.Created ? 201 : 200);
+        });
         sheets.MapGet("/{id}/activities", (Guid tenantId, Guid companyId, Guid id, Guid customerId, Guid projectId,
             IOwnAllocations service, CancellationToken ct) =>
             service.Choices(tenantId, companyId, id, customerId, projectId, ct));
