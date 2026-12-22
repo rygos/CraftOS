@@ -1,0 +1,157 @@
+import { useRef, useState } from 'react';
+import { CalendarDays, ClipboardCheck, RefreshCw } from 'lucide-react';
+import { ActionButton, EmptyState, Panel } from './design';
+import { RecordTable } from './RecordTable';
+import { berlinLabel, durationLabel, timeKinds } from './ownTimes';
+import { blockReasons, lastClosedMonth, periodPath, type OwnPeriod, type PeriodQueue,
+  type PeriodReport, type SubmittedPeriod } from './timePeriods';
+import type { StockControls } from './stock';
+import type { TemplateCompany } from './templates';
+
+type Props = Omit<StockControls, 'file'> & { company: TemplateCompany; back: () => void };
+
+function Report({ report }: { report: PeriodReport }) {
+  const totals = report.totalsTicks;
+  return <>
+    <dl className="own-time-totals">
+      <div><dt>Arbeit</dt><dd>{durationLabel(totals.work)}</dd></div>
+      <div><dt>Fahrt</dt><dd>{durationLabel(totals.travel)}</dd></div>
+      <div><dt>Pause</dt><dd>{durationLabel(totals.break)}</dd></div>
+      <div><dt>Lücken in Schichten</dt><dd>{durationLabel(totals.gaps)}</dd></div>
+    </dl>
+    {report.intervals.length > 0 && <details className="time-period-intervals">
+      <summary>Abschnitte ansehen</summary>
+      <RecordTable caption="Monatsabschnitte in Berliner Ortszeit" entries={report.intervals} rowKey={i => i.start}
+        columns={[
+          { label: 'Zeitart', render: i => i.kind === 'Gap' ? 'Lücke' : timeKinds[i.kind] },
+          { label: 'Beginn', render: i => berlinLabel(i.start) },
+          { label: 'Ende', render: i => berlinLabel(i.end) }
+        ]} />
+    </details>}
+  </>;
+}
+
+function Submission({ item }: { item: SubmittedPeriod }) {
+  return <>
+    <p>Referenz {item.id}<br />Eingereicht am {berlinLabel(item.submittedAt)}</p>
+    {item.previousId && <p>Vorherige Freigabe {item.previousId}</p>}
+    {item.previousId && !item.report.intervals.length && <p>In diesem Folgestand entfallen alle Zeitabschnitte.</p>}
+    {item.stale && <p>Stand überholt. Nur eine Ablehnung ist noch möglich.</p>}
+    <Report report={item.report} />
+  </>;
+}
+
+const monthLabel = (month: string) => month.slice(5) + '.' + month.slice(0, 4);
+
+export function OwnPeriodPanel({ company, back, api, busy, run, clear }: Props) {
+  const [month, setMonth] = useState(() => lastClosedMonth(new Date()));
+  const [page, setPage] = useState<OwnPeriod>();
+  const prior = useRef<{ requestId: string; preview: string } | undefined>(undefined);
+  const path = periodPath(company.id, month);
+  function load() {
+    void run(async () => {
+      setPage(await api<OwnPeriod>(path));
+    }, 'Monatsstand geladen.', 'Bitte einen abgeschlossenen Monat wählen.', {
+      conflict: 'Bitte einen nach Berliner Ortszeit abgeschlossenen Monat wählen.',
+      interrupted: 'Der Monatsstand konnte nicht geladen werden. Bitte erneut laden.'
+    });
+  }
+  function submit(preview: string) {
+    const input = prior.current?.preview === preview ? prior.current : { requestId: crypto.randomUUID(), preview };
+    prior.current = input;
+    void run(async () => {
+      await api(path, 'POST', input);
+      setPage(await api<OwnPeriod>(path));
+    }, 'Monat zur Prüfung eingereicht.', 'Bitte den Monatsstand prüfen.', {
+      conflict: 'Der Monat hat sich geändert. Bitte den Monatsstand erneut laden und prüfen.',
+      interrupted: 'Die Bestätigung fehlt. Bitte erneut laden oder dieselbe Einreichung wiederholen.'
+    });
+  }
+  return <Panel titleId="own-period" title="Eigene Monatszeiten" icon={CalendarDays} focusOnOpen
+    caption={company.name + ' · Ortszeit Berlin'}
+    actions={<ActionButton disabled={busy} onClick={back}>Zur Übersicht</ActionButton>}>
+    <p>Wählen Sie einen abgeschlossenen Monat. Genehmigte Korrekturen sind berücksichtigt.
+      Auftragszeiten sind Teil der Arbeit. Die Freigabe löst keine Abrechnung aus.</p>
+    <form className="own-time-form" onSubmit={event => { event.preventDefault(); if (!busy) load(); }}>
+      <label>Monat<input type="month" value={month} required disabled={busy}
+        onChange={event => { clear(); setMonth(event.currentTarget.value); setPage(undefined); }} /></label>
+      <div className="org-actions"><button type="submit" className="craft-action" aria-disabled={busy}>
+        Monatsstand laden</button></div>
+    </form>
+    {page && <>
+      <h3>Aktueller Stand · {monthLabel(page.month)}</h3>
+      <Report report={page.current} />
+      {page.blocked && <p>{blockReasons[page.blocked]}</p>}
+      {page.preview && !page.current.intervals.length &&
+        <p>Durch die Korrektur entfallen alle Zeitabschnitte. Sie können einen leeren Folgestand einreichen.</p>}
+      {page.preview && !page.blocked && <button type="button" className="craft-action primary" disabled={busy}
+        onClick={() => submit(page.preview!)}>Monat einreichen</button>}
+      {page.items.length > 0 && <>
+        <h3>Verlauf</h3>
+        <ol className="time-corrections time-periods">{page.items.map(({ submission, decision }) =>
+          <li key={submission.id}>
+            <strong>Version {submission.version} · {decision ? decision.approved ? 'Genehmigt' : 'Abgelehnt' : 'Offen'}</strong>
+            {decision && <> am {berlinLabel(decision.decidedAt)}</>}
+            <Submission item={submission} />
+          </li>)}</ol>
+      </>}
+    </>}
+  </Panel>;
+}
+
+type Choice = { requestId: string; approved: boolean };
+function Decide({ item, save, busy, clear }: {
+  item: SubmittedPeriod; save: (id: string, input: Choice) => void; busy: boolean; clear: () => void;
+}) {
+  const [choice, setChoice] = useState('');
+  const prior = useRef<Choice | undefined>(undefined);
+  return <form className="own-time-form" onSubmit={event => {
+    event.preventDefault();
+    if (busy || !choice || (item.stale && choice === 'approve')) return;
+    const approved = choice === 'approve';
+    if (prior.current?.approved !== approved) prior.current = { requestId: crypto.randomUUID(), approved };
+    save(item.id, prior.current);
+  }}>
+    <label>Entscheidung für Monat {monthLabel(item.month)} · {item.id.slice(-8)}
+      <select value={choice} required disabled={busy} onChange={event => { clear(); setChoice(event.currentTarget.value); }}>
+        <option value="">Bitte wählen</option>
+        {!item.stale && <option value="approve">Genehmigen</option>}
+        <option value="decline">Ablehnen</option>
+      </select>
+    </label>
+    <div className="org-actions"><button type="submit" className="craft-action primary" disabled={!choice}
+      aria-disabled={busy}>Entscheidung speichern</button></div>
+  </form>;
+}
+
+export function PeriodReviewPanel({ company, first, back, api, busy, run, clear }: Props & { first: PeriodQueue }) {
+  const [page, setPage] = useState(first);
+  const path = periodPath(company.id);
+  function load(after?: string) {
+    void run(async () => {
+      setPage(await api<PeriodQueue>(path + (after ? '?after=' + after : '')));
+    }, 'Monatsanträge geladen.');
+  }
+  function save(id: string, input: Choice) {
+    void run(async () => {
+      await api(path + '/' + id + '/decision', 'POST', input);
+      setPage(await api<PeriodQueue>(path));
+    }, input.approved ? 'Monat genehmigt.' : 'Monat abgelehnt.', 'Bitte die Entscheidung prüfen.', {
+      conflict: 'Der Monatsstand hat sich geändert. Bitte die Liste neu laden.',
+      interrupted: 'Die Bestätigung fehlt. Laden Sie die Liste neu oder wiederholen Sie dieselbe Entscheidung.'
+    });
+  }
+  return <Panel titleId="period-review" title="Monatszeiten prüfen" icon={ClipboardCheck} focusOnOpen
+    caption={company.name + ' · Eigene Niederlassung · Ortszeit Berlin'}
+    actions={<ActionButton disabled={busy} onClick={back}>Zur Übersicht</ActionButton>}>
+    <p>{page.canDecide ? 'Die Entscheidung gilt endgültig für diese Version. Sie löst keine Abrechnung aus.' :
+      'Sie können die offenen Monatsanträge lesen.'}</p>
+    <ActionButton disabled={busy} onClick={() => load()}><RefreshCw aria-hidden="true" size={16} />Liste neu laden</ActionButton>
+    {page.items.length ? <ol className="time-corrections time-periods">{page.items.map(item => <li key={item.id}>
+      <h3>{monthLabel(item.month)} · Version {item.version}</h3>
+      <Submission item={item} />
+      {page.canDecide && <Decide item={item} key={String(item.stale)} busy={busy} save={save} clear={clear} />}
+    </li>)}</ol> : <EmptyState icon={ClipboardCheck}>Keine offenen Monatsanträge in Ihrer Niederlassung.</EmptyState>}
+    {page.next && <ActionButton disabled={busy} onClick={() => load(page.next!)}>Weitere Anträge</ActionButton>}
+  </Panel>;
+}

@@ -1,0 +1,93 @@
+import { expect, test } from '@playwright/test';
+import { checkPlanning, openPlanning } from './planning';
+
+test.use({ timezoneId: 'America/New_York' });
+
+test('submits precise Berlin actuals and preserves another person’s monthly decision after migration', async ({ page }) => {
+  const open = (account: string) => openPlanning(page, 'Monatsprüfung · Montage', 'Eigene Zeiten', account);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const history = page.locator('.time-periods > li');
+  const totals = page.locator('.own-time-totals').first().locator('dd');
+  const actuals = ['1 Std. 0,0000001 Sek.', '10 Min.', '15 Min.', '5 Min.'];
+
+  async function applicant() {
+    await open('a');
+    await button('Nordhafen Gebäudetechnik').press('Enter');
+    await button('Eigene Monatszeiten').press('Enter');
+    await expect(page.locator('#own-period')).toBeFocused();
+    await page.getByLabel('Monat', { exact: true }).fill('2025-10');
+    await button('Monatsstand laden').press('Enter');
+    await expect(page.getByText('Aktueller Stand · 10.2025')).toBeVisible();
+  }
+  async function submit(version: number) {
+    const sent = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/me/periods/2025-10'));
+    await button('Monat einreichen').press('Enter');
+    const response = await sent;
+    expect(response.status()).toBe(201);
+    expect(response.request().postDataJSON()).toEqual({ requestId: expect.any(String), preview: expect.any(String) });
+    const receipt = await response.json();
+    expect(receipt.version).toBe(version);
+    await expect(history.first()).toContainText('Version ' + version + ' · Offen');
+    await expect(history.first()).toContainText(receipt.id);
+    await expect(button('Monat einreichen')).toHaveCount(0);
+    return receipt.id;
+  }
+  async function review(id: string, approved: boolean) {
+    await open('b');
+    await expect(button('Zeit erfassen')).toHaveCount(0);
+    await expect(button('Eigene Monatszeiten')).toHaveCount(0);
+    await button('Monatszeiten prüfen').press('Enter');
+    await expect(page.locator('#period-review')).toBeFocused();
+    await expect(history).toHaveCount(1);
+    await expect(history).toContainText(id);
+    await expect(button('Entscheidung speichern')).toBeDisabled();
+    await page.getByRole('combobox', { name: /Entscheidung für Monat 10.2025/ })
+      .selectOption({ label: approved ? 'Genehmigen' : 'Ablehnen' });
+    await checkPlanning(page);
+    const sent = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/' + id + '/decision'));
+    await button('Entscheidung speichern').press('Enter');
+    const response = await sent;
+    expect(response.status()).toBe(201);
+    expect(response.request().postDataJSON()).toEqual({ requestId: expect.any(String), approved });
+    await expect(page.getByText('Keine offenen Monatsanträge in Ihrer Niederlassung.')).toBeVisible();
+  }
+
+  await applicant();
+  await expect(totals).toHaveText(actuals);
+  await page.getByText('Abschnitte ansehen', { exact: true }).click();
+  const intervals = page.getByRole('table', { name: 'Monatsabschnitte in Berliner Ortszeit' });
+  await expect(intervals).toContainText('02:30 UTC+02:00');
+  await expect(intervals).toContainText('02:30:00,0000001 UTC+01:00');
+  await expect(intervals).toContainText('Lücke');
+  await checkPlanning(page);
+  const first = await submit(1);
+  await button('Zur Übersicht').click();
+  await button('Monatszeiten prüfen').click();
+  await expect(page.getByText('Keine offenen Monatsanträge in Ihrer Niederlassung.')).toBeVisible();
+  await expect(button('Entscheidung speichern')).toHaveCount(0);
+
+  await review(first, true);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await applicant();
+  await expect(history).toContainText('Version 1 · Genehmigt');
+  await expect(page.getByText('Dieser Stand ist bereits genehmigt.')).toBeVisible();
+  await expect(button('Monat einreichen')).toHaveCount(0);
+  await button('Zur Übersicht').click();
+  await button('Zeit erfassen').click();
+  await page.getByLabel('Beginn · Datum').fill('2025-10-27');
+  await page.getByLabel('Beginn · Uhrzeit').fill('08:00');
+  await page.getByLabel('Ende · Uhrzeit').fill('08:01');
+  await button('Zeit speichern').click();
+  await expect(totals).toHaveText(['1 Min.', '0 Min.', '0 Min.']);
+  await applicant();
+  await expect(totals).toHaveText(['1 Std. 1 Min. 0,0000001 Sek.', ...actuals.slice(1)]);
+  const next = await submit(2);
+  await expect(history.first()).toContainText('Vorherige Freigabe ' + first);
+  await review(next, false);
+  await applicant();
+  await expect(history).toHaveCount(2);
+  await expect(history.first()).toContainText('Version 2 · Abgelehnt');
+  await expect(history.last()).toContainText('Version 1 · Genehmigt');
+  await expect(history.last().locator('dd')).toHaveText(actuals);
+  await checkPlanning(page);
+});

@@ -13,6 +13,7 @@
   border: 1px solid var(--craft-border);
   border-radius: var(--craft-radius);
 }
+.time-period-intervals > summary { cursor: pointer; }
 .time-corrections h3 { margin-block-start: 0; }
 .own-time-form fieldset, .own-time-totals div {
   border: 1px solid var(--craft-border);

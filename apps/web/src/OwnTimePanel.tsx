@@ -4,6 +4,8 @@ import { CompanyPicker } from './CompanyPicker';
 import { ActionButton, EmptyState, Panel } from './design';
 import { RecordTable } from './RecordTable';
 import { OwnTimeEditor } from './OwnTimeEditor';
+import { OwnPeriodPanel, PeriodReviewPanel } from './TimePeriodPanels';
+import { periodPath, type PeriodQueue } from './timePeriods';
 import { CorrectionPanel, ReviewPanel } from './TimeCorrectionPanels';
 import { reviewPath, type CorrectionHistory, type ReviewQueue } from './timeCorrections';
 import { OwnAllocationPanel } from './OwnAllocationPanel';
@@ -19,6 +21,8 @@ type View = { kind: 'companies' }
   | { kind: 'new'; company: TemplateCompany; access: Access }
   | { kind: 'detail'; company: TemplateCompany; sheet: Sheet; access: Access }
   | { kind: 'corrections'; company: TemplateCompany; history: CorrectionHistory; access: Access }
+  | { kind: 'period'; company: TemplateCompany }
+  | { kind: 'period-review'; company: TemplateCompany; queue: PeriodQueue }
   | { kind: 'review'; company: TemplateCompany; queue: ReviewQueue }
   | { kind: 'allocations'; company: TemplateCompany; sheet: Sheet; data: AllocationPage; access: Access };
 type Access = Pick<TimePage, 'canViewAllocations' | 'canViewCorrections'>;
@@ -48,6 +52,9 @@ export function OwnTimePanel({ companies, first, ...controls }: Props) {
   }
   if (view.kind === 'new') return <OwnTimeEditor {...controls} company={company} back={back}
     saved={sheet => setView({ kind: 'detail', company, sheet, access: view.access })} />;
+  if (view.kind === 'period') return <OwnPeriodPanel {...controls} company={company} back={back} />;
+  if (view.kind === 'period-review') return <PeriodReviewPanel {...controls} company={company}
+    first={view.queue} back={back} />;
   if (view.kind === 'review') return <ReviewPanel {...controls} company={company} first={view.queue} back={back} />;
   if (view.kind === 'corrections') return <CorrectionPanel {...controls} company={company} first={view.history}
     back={() => open(view.history.original.id, view.access)} />;
@@ -95,6 +102,13 @@ export function OwnTimePanel({ companies, first, ...controls }: Props) {
       <Plus size={17} aria-hidden="true" />Zeit erfassen</button>}>
     <div className="org-actions">
       <ActionButton disabled={busy} onClick={back}><RefreshCw aria-hidden="true" size={16} />Neueste laden</ActionButton>
+      {page.canSubmitPeriods && <ActionButton disabled={busy} onClick={() => {
+        clear(); setView({ kind: 'period', company });
+      }}>Eigene Monatszeiten</ActionButton>}
+      {page.canReviewPeriods && <ActionButton disabled={busy} onClick={() => void run(async () => {
+        const queue = await api<PeriodQueue>(periodPath(company.id));
+        setView({ kind: 'period-review', company, queue });
+      }, 'Monatsanträge geladen.')}>Monatszeiten prüfen</ActionButton>}
       {page.canReviewCorrections && <ActionButton disabled={busy} onClick={() => void run(async () => {
         const queue = await api<ReviewQueue>(reviewPath(company.id));
         setView({ kind: 'review', company, queue });
