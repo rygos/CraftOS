@@ -17,7 +17,7 @@ export type PeriodEntry = {
 export const blockReasons = {
   Empty: 'Für diesen Monat liegen keine Aufzeichnungen vor.',
   Pending: 'Für diesen Monat ist bereits ein Antrag offen.',
-  Correction: 'Eine offene Zeitkorrektur betrifft diesen Monat. Bitte die Entscheidung abwarten.',
+  Correction: 'Eine offene Zeitkorrektur betrifft diesen Monat. Warten Sie auf die Entscheidung oder nehmen Sie mit dem Antragsrecht Ihren eigenen offenen Antrag unter „Zeitkorrekturen“ zurück.',
   Unchanged: 'Dieser Stand ist bereits genehmigt.'
 };
 export type OwnPeriod = {

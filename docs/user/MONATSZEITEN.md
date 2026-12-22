@@ -9,7 +9,9 @@
 3. Wählen Sie **Monat einreichen**. Prüfen Sie im Verlauf die Version, den Status **Offen** und die Referenz. Anhand dieser Referenz kann die prüfende Person den Antrag zuordnen.
 4. Laden Sie den Monat nach der Entscheidung erneut. Ein geänderter Stand kann als neue Version eingereicht werden. Auch eine zusätzliche Auftragszuordnung kann einen Folgestand ergeben, obwohl die Arbeitszeit gleich bleibt. Eine frühere Genehmigung bleibt mit ihrer Referenz erhalten.
 
-Bei einer offenen [Zeitkorrektur](ZEITKORREKTUREN.md) warten Sie auf die Entscheidung. Wird das Arbeitsende über eine Monatsgrenze verschoben, sind beide betroffenen Monate gesperrt. Ohne erfasste Zeiten gibt es keinen Erstantrag. Entfernt eine Korrektur den letzten Zeitanteil eines schon genehmigten Monats, reichen Sie den ausdrücklich als leer ausgewiesenen Folgestand ein. Ein bereits genehmigter, unveränderter Stand benötigt keine weitere Freigabe.
+Eine offene [Zeitkorrektur](ZEITKORREKTUREN.md) sperrt alle betroffenen Monate. Wird das Arbeitsende über eine Monatsgrenze verschoben, betrifft dies beide Monate. Warten Sie auf die Entscheidung oder [nehmen Sie Ihren eigenen offenen Korrekturantrag zurück](ZEITKORREKTUREN.md#eigenen-offenen-antrag-zurücknehmen). Das geht mit dem Antragsrecht auch nach einem Niederlassungswechsel. Laden Sie danach die betroffenen Monate neu. Einen bereits überholten Monatsantrag müssen Sie vor der erneuten Einreichung zurücknehmen oder ablehnen lassen.
+
+Ohne erfasste Zeiten gibt es keinen Erstantrag. Entfernt eine Korrektur den letzten Zeitanteil eines schon genehmigten Monats, reichen Sie den ausdrücklich als leer ausgewiesenen Folgestand ein. Ein bereits genehmigter, unveränderter Stand benötigt keine weitere Freigabe.
 
 ## Offenen Antrag zurücknehmen
 
