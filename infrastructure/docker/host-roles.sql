@@ -426,6 +426,11 @@ BEGIN
             RAISE EXCEPTION 'Existing Scheduling grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('time_tracking.period_grants_ok()') IS NOT NULL THEN
+        IF time_tracking.period_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing monthly time grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('time_tracking.correction_grants_ok()') IS NOT NULL THEN
         IF time_tracking.correction_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing correction grants differ from the module contract';
