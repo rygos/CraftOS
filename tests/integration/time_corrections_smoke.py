@@ -161,6 +161,41 @@ def verify_corrections(base, accounts, sql, require, hold_writes):
     post(owner_decision, decide(), 404)
     post(owner_decision, decide(False), 404)
     require(not call('a', review)['items'], 'The tenant owner cannot act on either outcome of an own request')
+
+    # Keep the reviewer's own request open. Interleave dates so neither work-date
+    # ordering can substitute for the ascending correction IDs.
+    ids = []
+    for day in (*range(1, 22, 2), *range(2, 22, 2)):
+        date = f'2026-01-{day:02d}T'
+        entry = post(own, work(date + '08:00:00Z', date + '09:00:00Z'), 201, 'b')
+        request = post(own + '/' + entry['id'] + '/corrections', correction(date + '08:45:00Z'), 201, 'b')
+        ids.append(request['id'])
+    ids.sort()
+    first = call('a', review)
+    require(len(set(ids)) == 21 and first['next'] == ids[19] and
+            [item['id'] for item in first['items']] == ids[:20],
+            'The first correction page contains exactly 20 eligible IDs in ascending order')
+    continuation = review + '?after=' + first['next']
+    last = call('a', continuation)
+    require(last['next'] is None and [item['id'] for item in last['items']] == ids[20:],
+            'The exclusive cursor returns only the 21st correction, without duplicates or own requests')
+
+    moved = revise(person, branchId=shop.other)
+    for url in (review, continuation):
+        hidden = call('a', url)
+        require(not hidden['items'] and hidden['next'] is None,
+                'Neither correction page reveals requests after the applicant changes branch')
+    revise(moved, branchId=shop.branch)
+    require(call('a', review) == first and call('a', continuation) == last,
+            'Restoring the branch restores the same pages and cursor')
+    post(review + '/' + first['next'] + '/decision', decide(), 201)
+    remaining = ids[:19] + ids[20:]
+    refreshed = call('a', review)
+    require(refreshed['next'] is None and [item['id'] for item in refreshed['items']] == remaining,
+            'After approval at the boundary the former last correction fills slot 20')
+    for item in remaining:
+        post(review + '/' + item + '/decision', decide(False), 201)
+
     for rights in ((READ, DECIDE), (REVIEW, DECIDE)):
         shop.allow(*rights)
         call('b', review, expected=403)
