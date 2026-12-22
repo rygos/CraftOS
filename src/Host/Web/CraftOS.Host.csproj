@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
+    <ProjectReference Include="../../Modules/TimeTracking/Contracts/CraftOS.TimeTracking.Contracts.csproj" />
+    <ProjectReference Include="../../Modules/TimeTracking/Infrastructure/CraftOS.TimeTracking.Infrastructure.csproj" />
     <ProjectReference Include="../../Modules/Scheduling/Contracts/CraftOS.Scheduling.Contracts.csproj" />
     <ProjectReference Include="../../Modules/Scheduling/Infrastructure/CraftOS.Scheduling.csproj" />
     <ProjectReference Include="../../Modules/HumanResources/Contracts/CraftOS.HumanResources.Contracts.csproj" />

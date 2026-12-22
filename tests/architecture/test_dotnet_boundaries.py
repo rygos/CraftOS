@@ -57,14 +57,15 @@ FIELD_SERVICE = "src/Modules/FieldService/Application/CraftOS.FieldService.cspro
 INTEGRATIONS = "src/Integrations/Tabular/CraftOS.Integrations.csproj"
 AUTOMATION = "src/Modules/Automation/Domain/CraftOS.Automation.csproj"
 LICENSING = "src/Modules/Licensing/Domain/CraftOS.Licensing.csproj"
+TIME_TRACKING_CONTRACTS = "src/Modules/TimeTracking/Contracts/CraftOS.TimeTracking.Contracts.csproj"
 TIME_TRACKING = "src/Modules/TimeTracking/Domain/CraftOS.TimeTracking.csproj"
 TIME_TRACKING_STORE = "src/Modules/TimeTracking/Infrastructure/CraftOS.TimeTracking.Infrastructure.csproj"
 
 
 class ProjectGraphTests(unittest.TestCase):
     def setUp(self):
-        self.graph = {API: {SCHEDULING_CONTRACTS, HUMAN_RESOURCES_CONTRACTS, INVENTORY_CONTRACTS, PURCHASING_CONTRACTS, BILLING_CONTRACTS, SALES_CONTRACTS, CONTRACTS, IDENTITY_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS}, PERSISTENCE: set(),
-                      WEB: {API, SCHEDULING, SCHEDULING_CONTRACTS, HUMAN_RESOURCES, HUMAN_RESOURCES_CONTRACTS, INVENTORY, INVENTORY_CONTRACTS, INVENTORY_STORE, PURCHASING, PURCHASING_CONTRACTS, PURCHASING_STORE, BILLING, BILLING_CONTRACTS, BILLING_STORE, SALES_CONTRACTS, SALES_STORE, INTEGRATIONS, PERSISTENCE, TENANCY, CONTRACTS, IDENTITY, IDENTITY_CONTRACTS, AUTOMATION, LICENSING, CRM, CRM_CONTRACTS, SALES, FIELD_SERVICE, PROJECTS, COMMUNICATION, PORTAL, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CONTEXT, CATALOG, DOCUMENTS, ASSETS, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS},
+        self.graph = {API: {TIME_TRACKING_CONTRACTS, SCHEDULING_CONTRACTS, HUMAN_RESOURCES_CONTRACTS, INVENTORY_CONTRACTS, PURCHASING_CONTRACTS, BILLING_CONTRACTS, SALES_CONTRACTS, CONTRACTS, IDENTITY_CONTRACTS, CRM_CONTRACTS, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS}, PERSISTENCE: set(),
+                      WEB: {API, TIME_TRACKING_STORE, TIME_TRACKING_CONTRACTS, SCHEDULING, SCHEDULING_CONTRACTS, HUMAN_RESOURCES, HUMAN_RESOURCES_CONTRACTS, INVENTORY, INVENTORY_CONTRACTS, INVENTORY_STORE, PURCHASING, PURCHASING_CONTRACTS, PURCHASING_STORE, BILLING, BILLING_CONTRACTS, BILLING_STORE, SALES_CONTRACTS, SALES_STORE, INTEGRATIONS, PERSISTENCE, TENANCY, CONTRACTS, IDENTITY, IDENTITY_CONTRACTS, AUTOMATION, LICENSING, CRM, CRM_CONTRACTS, SALES, FIELD_SERVICE, PROJECTS, COMMUNICATION, PORTAL, PROJECTS_CONTRACTS, COMMUNICATION_CONTRACTS, PORTAL_CONTRACTS, CONTEXT, CATALOG, DOCUMENTS, ASSETS, CATALOG_CONTRACTS, DOCUMENTS_CONTRACTS, ASSETS_CONTRACTS},
                       CRM: {CRM_CONTRACTS}, CRM_CONTRACTS: set(),
                       CONTEXT: set(), POSTGRES: {CONTEXT},
                       CATALOG: {CATALOG_CONTRACTS, CONTEXT, POSTGRES}, CATALOG_CONTRACTS: set(),
@@ -90,9 +91,10 @@ class ProjectGraphTests(unittest.TestCase):
                       SALES_STORE: {SALES, SALES_CONTRACTS, CONTEXT, POSTGRES}, SALES_CONTRACTS: set(),
                       FIELD_SERVICE: {CRM_CONTRACTS},
                       INTEGRATIONS: set(), AUTOMATION: set(), LICENSING: set(),
+                      TIME_TRACKING_CONTRACTS: set(),
                       TIME_TRACKING: set(),
-                      TIME_TRACKING_STORE: {TIME_TRACKING},
-                      MIGRATOR: {SCHEDULING, HUMAN_RESOURCES, INVENTORY_STORE, PURCHASING_STORE, BILLING_STORE, SALES_STORE, PERSISTENCE, TENANCY, IDENTITY, CRM, PROJECTS, COMMUNICATION, PORTAL, CATALOG, DOCUMENTS, ASSETS}, TENANCY: {CONTRACTS}, CONTRACTS: set(),
+                      TIME_TRACKING_STORE: {TIME_TRACKING, TIME_TRACKING_CONTRACTS, HUMAN_RESOURCES_CONTRACTS, CONTEXT, POSTGRES},
+                      MIGRATOR: {TIME_TRACKING_STORE, SCHEDULING, HUMAN_RESOURCES, INVENTORY_STORE, PURCHASING_STORE, BILLING_STORE, SALES_STORE, PERSISTENCE, TENANCY, IDENTITY, CRM, PROJECTS, COMMUNICATION, PORTAL, CATALOG, DOCUMENTS, ASSETS}, TENANCY: {CONTRACTS}, CONTRACTS: set(),
                       IDENTITY: {IDENTITY_CONTRACTS}, IDENTITY_CONTRACTS: set()}
 
     def test_inventory_reads_only_catalog_through_contracts(self):
@@ -133,7 +135,7 @@ class ProjectGraphTests(unittest.TestCase):
 
     def test_activity_sources_only_use_contracts(self):
         for consumer, owner in ((PORTAL, PROJECTS), (PROJECTS, CRM), (PROJECTS, SALES),
-                                (PROJECTS, SALES_STORE), (COMMUNICATION, CRM)):
+                                (PROJECTS, SALES_STORE), (COMMUNICATION, CRM), (TIME_TRACKING_STORE, HUMAN_RESOURCES)):
             with self.subTest(consumer=consumer):
                 self.graph[consumer].add(owner)
                 with self.assertRaisesRegex(BoundaryError, r"forbidden ProjectReference"):
@@ -151,7 +153,7 @@ class ProjectGraphTests(unittest.TestCase):
             verify_project_graph(self.graph)
 
     def test_domain_rules_have_no_module_dependencies(self):
-        for module in (AUTOMATION, LICENSING, TIME_TRACKING):
+        for module in (AUTOMATION, LICENSING, TIME_TRACKING, TIME_TRACKING_CONTRACTS):
             self.graph[module].add(TENANCY)
             with self.assertRaisesRegex(BoundaryError, r"forbidden ProjectReference.*Tenancy"):
                 verify_project_graph(self.graph)
@@ -189,7 +191,7 @@ class ProjectGraphTests(unittest.TestCase):
 class AssemblyMetadataTests(unittest.TestCase):
     def setUp(self):
         self.reports = {
-            API: self.report("CraftOS.Api", ["CraftOS.Scheduling.Contracts", "CraftOS.HumanResources.Contracts", "CraftOS.Inventory.Contracts", "CraftOS.Purchasing.Contracts", "CraftOS.Billing.Contracts", "CraftOS.Sales.Contracts", "System.Runtime", "CraftOS.Tenancy.Contracts", "CraftOS.Identity.Contracts", "CraftOS.CRM.Contracts",
+            API: self.report("CraftOS.Api", ["CraftOS.TimeTracking.Contracts", "CraftOS.Scheduling.Contracts", "CraftOS.HumanResources.Contracts", "CraftOS.Inventory.Contracts", "CraftOS.Purchasing.Contracts", "CraftOS.Billing.Contracts", "CraftOS.Sales.Contracts", "System.Runtime", "CraftOS.Tenancy.Contracts", "CraftOS.Identity.Contracts", "CraftOS.CRM.Contracts",
                 "CraftOS.Projects.Contracts", "CraftOS.Communication.Contracts", "CraftOS.CustomerPortal.Contracts",
                 "CraftOS.Catalog.Contracts", "CraftOS.Documents.Contracts", "CraftOS.AssetManagement.Contracts"]),
             CRM_CONTRACTS: self.report("CraftOS.CRM.Contracts"),
@@ -250,9 +252,11 @@ class AssemblyMetadataTests(unittest.TestCase):
             IDENTITY_CONTRACTS: self.report("CraftOS.Identity.Contracts"),
             INTEGRATIONS: self.report("CraftOS.Integrations"),
             AUTOMATION: self.report("CraftOS.Automation"), LICENSING: self.report("CraftOS.Licensing"),
+            TIME_TRACKING_CONTRACTS: self.report("CraftOS.TimeTracking.Contracts"),
             TIME_TRACKING: self.report("CraftOS.TimeTracking"),
             TIME_TRACKING_STORE: self.report("CraftOS.TimeTracking.Infrastructure",
-                                             ["CraftOS.TimeTracking", "Microsoft.EntityFrameworkCore"],
+                                             ["CraftOS.TimeTracking", "CraftOS.TimeTracking.Contracts", "CraftOS.HumanResources.Contracts",
+                                              "CraftOS.Context", "CraftOS.Postgres", "Microsoft.EntityFrameworkCore"],
                                              ["DbContext", "Migration", "ModelSnapshot"]),
             IDENTITY: self.report("CraftOS.Identity", ["CraftOS.Identity.Contracts", "Microsoft.EntityFrameworkCore"],
                                   ["DbContext", "Migration", "ModelSnapshot"]),
@@ -260,7 +264,7 @@ class AssemblyMetadataTests(unittest.TestCase):
                                  ["DbContext", "Migration", "ModelSnapshot"]),
             PERSISTENCE: self.report("CraftOS.Host.Persistence", ["Microsoft.EntityFrameworkCore"],
                                      ["DbContext", "Migration", "ModelSnapshot"]),
-            WEB: self.report("CraftOS.Host", ["CraftOS.Scheduling", "CraftOS.Scheduling.Contracts", "CraftOS.HumanResources", "CraftOS.HumanResources.Contracts", "CraftOS.Inventory", "CraftOS.Inventory.Contracts", "CraftOS.Inventory.Infrastructure",
+            WEB: self.report("CraftOS.Host", ["CraftOS.TimeTracking.Infrastructure", "CraftOS.TimeTracking.Contracts", "CraftOS.Scheduling", "CraftOS.Scheduling.Contracts", "CraftOS.HumanResources", "CraftOS.HumanResources.Contracts", "CraftOS.Inventory", "CraftOS.Inventory.Contracts", "CraftOS.Inventory.Infrastructure",
                                               "CraftOS.Purchasing", "CraftOS.Purchasing.Contracts", "CraftOS.Purchasing.Infrastructure",
                                               "CraftOS.Billing", "CraftOS.Billing.Contracts", "CraftOS.Billing.Infrastructure",
                                              "CraftOS.Sales.Infrastructure", "CraftOS.Sales.Contracts", "CraftOS.Api", "CraftOS.Host.Persistence", "Npgsql",
@@ -274,7 +278,7 @@ class AssemblyMetadataTests(unittest.TestCase):
                                              "CraftOS.Catalog", "CraftOS.Catalog.Contracts",
                                              "CraftOS.Documents", "CraftOS.Documents.Contracts",
                                              "CraftOS.AssetManagement", "CraftOS.AssetManagement.Contracts"]),
-            MIGRATOR: self.report("CraftOS.Host.Migrator", ["CraftOS.Scheduling", "CraftOS.HumanResources", "CraftOS.Inventory.Infrastructure", "CraftOS.Purchasing.Infrastructure", "CraftOS.Billing.Infrastructure", "CraftOS.Sales.Infrastructure", "CraftOS.Host.Persistence", "CraftOS.Tenancy", "CraftOS.Identity", "CraftOS.CRM",
+            MIGRATOR: self.report("CraftOS.Host.Migrator", ["CraftOS.TimeTracking.Infrastructure", "CraftOS.Scheduling", "CraftOS.HumanResources", "CraftOS.Inventory.Infrastructure", "CraftOS.Purchasing.Infrastructure", "CraftOS.Billing.Infrastructure", "CraftOS.Sales.Infrastructure", "CraftOS.Host.Persistence", "CraftOS.Tenancy", "CraftOS.Identity", "CraftOS.CRM",
                                              "CraftOS.Projects", "CraftOS.Communication", "CraftOS.CustomerPortal",
                                              "CraftOS.Catalog", "CraftOS.Documents", "CraftOS.AssetManagement"],
                                   operations=["MigrateAsync"]),

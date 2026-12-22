@@ -19,6 +19,8 @@ using CraftOS.HumanResources;
 using CraftOS.HumanResources.Contracts.V1;
 using CraftOS.Scheduling;
 using CraftOS.Scheduling.Contracts.V1;
+using CraftOS.TimeTracking;
+using CraftOS.TimeTracking.Contracts.V1;
 using CraftOS.Catalog;
 using CraftOS.Catalog.Contracts.V1;
 using CraftOS.Sales.Contracts.V1;
@@ -108,6 +110,9 @@ builder.Services.AddScoped<IRoutePreview, RoutePreview>();
 builder.Services.AddScoped<IResourcePlanning, AppointmentCalendar>();
 builder.Services.AddScoped<IPlanningRoster, EmployeeDirectory>();
 builder.Services.AddScoped<IPlanningQualifications, EmployeeDirectory>();
+builder.Services.AddScoped<IOwnTimeEmployee, EmployeeDirectory>();
+builder.Services.AddDbContext<TimeTrackingDbContext>(options => TimeTrackingDbContext.Configure(options, sourceConnection));
+builder.Services.AddScoped<IOwnTimesheets, OwnTimesheets>();
 builder.Services.AddDbContext<CatalogDbContext>(options => CatalogDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IProductCatalog, CatalogService>();
 builder.Services.AddScoped<ICatalogPricing, CatalogService>();
@@ -344,6 +349,7 @@ app.MapGaeb();
 app.MapBilling();
 app.MapEmployees();
 app.MapScheduling();
+app.MapOwnTimesheets();
 app.MapInventory();
 app.MapPurchasing();
 app.MapIds();
@@ -386,6 +392,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'inventory', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'personnel', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'scheduling', 'CREATE')
+                    AND NOT pg_catalog.has_schema_privilege(current_user, 'time_tracking', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'purchasing', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'communication', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'portal', 'CREATE')
@@ -412,6 +419,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND personnel.qualification_directory_grants_ok()
                     AND scheduling.calendar_grants_ok()
                     AND scheduling.resources_grants_ok()
+                    AND time_tracking.own_grants_ok()
                     AND inventory.stock_grants_ok()
                     AND inventory.warehouse_grants_ok()
                     AND inventory.journal_grants_ok()
@@ -455,6 +463,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND NOT pg_catalog.has_table_privilege(current_user, 'inventory.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'personnel.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'scheduling.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                    AND NOT pg_catalog.has_table_privilege(current_user, 'time_tracking.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'purchasing.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'communication.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'portal.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
@@ -470,6 +479,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'inventory.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'personnel.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'scheduling.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
+                    AND NOT pg_catalog.has_any_column_privilege(current_user, 'time_tracking.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'purchasing.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'communication.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'portal.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')

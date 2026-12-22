@@ -16,7 +16,7 @@ import sys
 import tempfile
 import unittest
 
-from check_dotnet_boundaries import MIGRATOR, PERSISTENCE, TIME_TRACKING_STORE, WEB
+from check_dotnet_boundaries import MIGRATOR, PERSISTENCE, WEB
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -44,8 +44,7 @@ class CompiledBoundaryTests(unittest.TestCase):
         restore = ["-p:RestoreLockedMode=true"]
         if feed := self.environment.get("CRAFTOS_ARCHITECTURE_OFFLINE_FEED"):
             restore += [f"-p:RestoreSources={Path(feed).resolve()}", "-p:NuGetAudit=false"]
-        # TimeTracking (including its domain) is deliberately not a dependency of either host.
-        for project in (WEB, MIGRATOR, TIME_TRACKING_STORE):
+        for project in (WEB, MIGRATOR):
             build = self.run_command("dotnet", "build", project, "--configuration", "Release", *restore)
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
         return self.run_command(sys.executable, str(GATE), "--root", str(self.root))

@@ -30,6 +30,9 @@ internal sealed class WorkspaceNavigation(ITenantGate gate) : IWorkspaceNavigati
                 Purchases: actor.Can(ReadPurchases) && actor.Can(ReadSuppliers) &&
                     actor.Can(ReadSupplierAgreements) && actor.Can(ReadCatalog),
                 Invoices: customers && actor.Can(ReadAddresses) && actor.Can(ReadInvoices),
-                Quotes: customers && templates && actor.Can(ReadAddresses) && actor.Can(ReadQuotes)));
+                Quotes: customers && templates && actor.Can(ReadAddresses) && actor.Can(ReadQuotes))
+            {
+                OwnTimes = actor.Can(ReadOwnTimes)
+            });
         }, ct);
 }
