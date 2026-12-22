@@ -157,6 +157,7 @@ CraftOS-Testlabor bereit    http://$address/mandanten
    Elbwerk · Einkauf und Lager   – Hafenkontor, AU-207, 25 m Mantelleitung, offene Lieferungen
                                   Projektzeiten in PR-52 unter „Soll und Ist“ nach Teilauftrag filtern
    Nordhafen · Einsatzplanung    – Team, Plantafel und Ressourcen für heute
+                                  Eigene Zeiten am 15.01.2026 öffnen, ab 12:00 Uhr selbst erfassen
 
 Optional können Sie beide Testzugänge für eine Stunde erneuern und den neuen Wert anzeigen.
 Die bisherigen Werte verfallen. Mit dem neuen Wert erneut verbinden. Die Daten bleiben erhalten.
