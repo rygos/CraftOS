@@ -195,7 +195,51 @@ def verify_absences(base, accounts, sql, require):
             'Concurrent HR edit and booking serialize to rejection or a single reviewable assignment')
     require(sql('SELECT personnel.absence_grants_ok();', role='craftos_host_runtime').stdout.strip() == 't',
             'PostgreSQL confirms forced isolation and scoped grants')
+    verify_independent_reviews(lab, require)
     browser_roles(base, accounts)
+
+
+def verify_independent_reviews(lab, require):
+    day = '2031-05-08'
+    person = lab.staff + '/' + lab.lead['id']
+    kinds = lab.staff.removesuffix('/employees') + '/qualification-types'
+    kind = lab.post(kinds, {'name': 'Montageprüfung'})
+    qualifications = person + '/qualifications'
+    coverage = {'qualificationId': kind['id'], 'kindRevision': kind['revision'], 'validFrom': day, 'validThrough': day}
+    assignment = lab.post(qualifications, coverage)
+    lab.allow(*PLAN, 'scheduling.qualifications.select')
+    work = lab.work()
+    work['requirements']['requiredQualificationId'] = kind['id']
+    booking = lab.reserve(work, lab.window(day, '09:00'), account='b')
+
+    def views():
+        single = lab.call('b', lab.calendar + '/' + booking['id'])
+        listed, = lab.call('b', lab.calendar + '?from=' + day + '&days=1')['entries']
+        reserved, = lab.capacity(day, '09:00', account='b')['reservations']
+        return single, listed, reserved
+
+    original = views()
+    require(original[0] == booking and not any('qualificationReview' in item or 'availabilityReview' in item
+                                             for item in original), 'Both conditions initially satisfied')
+    block = lab.post(person + '/absences', absence(day, 'illness', '09:15', '09:30'))
+
+    def check(**flags):
+        observed = views()
+        require(observed == tuple(item | flags for item in original) and
+                not any(value in dumps(observed) for value in (block['id'], 'illness', 'actorMembershipId', 'history')),
+                'Same appointment, revision and reservations with only these review flags: ' + (', '.join(flags) or 'none'))
+
+    check(availabilityReview=True)
+    lab.post(qualifications + '/' + assignment['id'] + '/revoke', {'revision': 1})
+    check(qualificationReview=True, availabilityReview=True)
+    renewed = lab.post(qualifications, coverage)
+    check(availabilityReview=True)
+    lab.post(qualifications + '/' + renewed['id'] + '/revoke', {'revision': 1})
+    check(qualificationReview=True, availabilityReview=True)
+    lab.post(person + '/absences/' + block['id'] + '/revoke', {'revision': 1})
+    check(qualificationReview=True)
+    lab.post(qualifications, coverage)
+    check()
 
 
 def browser_roles(base, accounts):
