@@ -10,6 +10,7 @@ public static class TimeTrackingEndpoints
 {
     public static void MapOwnTimesheets(this IEndpointRouteBuilder endpoints)
     {
+        MapPeriods(endpoints);
         var sheets = endpoints.MapGroup("/api/v1/tenants/{tenantId:guid}/time-tracking/companies/{companyId:guid}/me/timesheets")
             .WithMetadata(new AccountAccess(), new RequestSizeLimitAttribute(65536)).WithTags("TimeTracking");
         sheets.MapGet("", (Guid tenantId, Guid companyId, Guid? before, IOwnTimesheets service, CancellationToken ct) =>
@@ -53,6 +54,28 @@ public static class TimeTrackingEndpoints
             return Results.Created(
                 $"/api/v1/tenants/{tenantId}/time-tracking/companies/{companyId}/me/timesheets/{result.Sheet.Id}",
                 result.Sheet);
+        });
+    }
+
+    private static void MapPeriods(IEndpointRouteBuilder endpoints)
+    {
+        var periods = endpoints.MapGroup("/api/v1/tenants/{tenantId:guid}/time-tracking/companies/{companyId:guid}")
+            .WithMetadata(new AccountAccess(), new RequestSizeLimitAttribute(4096)).WithTags("TimeTracking");
+        periods.MapGet("/me/periods/{month}", (Guid tenantId, Guid companyId, string month, ITimePeriods service,
+            CancellationToken ct) => service.Read(tenantId, companyId, month, ct));
+        periods.MapPost("/me/periods/{month}", async (Guid tenantId, Guid companyId, string month, SubmitPeriod input,
+            ITimePeriods service, CancellationToken ct) =>
+        {
+            var result = await service.Submit(tenantId, companyId, month, input, ct);
+            return Results.Json(result.Receipt, statusCode: result.Created ? 201 : 200);
+        });
+        periods.MapGet("/periods", (Guid tenantId, Guid companyId, Guid? after, ITimePeriods service,
+            CancellationToken ct) => service.Queue(tenantId, companyId, after, ct));
+        periods.MapPost("/periods/{id}/decision", async (Guid tenantId, Guid companyId, Guid id, DecidePeriod input,
+            ITimePeriods service, CancellationToken ct) =>
+        {
+            var result = await service.Decide(tenantId, companyId, id, input, ct);
+            return Results.Json(result.Receipt, statusCode: result.Created ? 201 : 200);
         });
     }
 }

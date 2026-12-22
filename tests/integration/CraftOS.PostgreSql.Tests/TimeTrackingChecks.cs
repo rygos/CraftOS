@@ -96,5 +96,6 @@ internal static class TimeTrackingChecks
         Assert.Equal(TimeSpan.FromTicks(1), saved.Totals.Break);
 
         await OwnTimesheetChecks.VerifyAsync(connectionString, cancellation);
+        await PeriodChecks.VerifyAsync(connectionString, cancellation);
     }
 }

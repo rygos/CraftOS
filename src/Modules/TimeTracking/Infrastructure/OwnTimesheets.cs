@@ -59,6 +59,7 @@ public sealed class OwnTimesheets(TimeTrackingDbContext db, ITenantGate gate, IO
                 shift.Start.UtcTicks < s.EndUtcTicks, ct)) throw Conflict();
             await db.AppendAsync(shift, ct, input.RequestId);
             await db.Invalidate(key, shift, ct);
+            await db.InvalidatePeriods(key, shift.Start.UtcTicks, shift.End.UtcTicks, ct);
             return new RecordingResult(OwnTimeRules.View(shift), true);
         }, ct);
 
@@ -91,7 +92,9 @@ public sealed class OwnTimesheets(TimeTrackingDbContext db, ITenantGate gate, IO
             {
                 CanViewAllocations = AllocationRules.Allowed(actor, false),
                 CanViewCorrections = CorrectionRules.Own(actor, false),
-                CanReviewCorrections = CorrectionRules.Review(actor, false)
+                CanReviewCorrections = CorrectionRules.Review(actor, false),
+                CanSubmitPeriods = PeriodRules.Own(actor),
+                CanReviewPeriods = PeriodRules.Review(actor, false)
             };
         }, ct);
 }

@@ -79,6 +79,7 @@ public sealed class OwnAllocations(TimeTrackingDbContext db, OwnTimesheets sheet
                         choice.PackageId, choice.TaskId, current.UserId, current.MembershipId, DateTime.UtcNow));
                     await db.SaveChangesAsync(ct);
                     await db.Invalidate(key, null, ct);
+                    await db.InvalidatePeriods(key, start, end, ct);
                     return new AllocationResult(new(id, sheet), true);
                 }, ct, allocation: true), ct);
         }, ct);

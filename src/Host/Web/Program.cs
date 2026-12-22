@@ -121,6 +121,7 @@ builder.Services.AddScoped<OwnTimesheets>();
 builder.Services.AddScoped<IOwnTimesheets>(s => s.GetRequiredService<OwnTimesheets>());
 builder.Services.AddScoped<IOwnAllocations, OwnAllocations>();
 builder.Services.AddScoped<ITimeCorrections, TimeCorrections>();
+builder.Services.AddScoped<ITimePeriods, TimePeriods>();
 builder.Services.AddScoped<ITimeProjects, TimeProjects>();
 builder.Services.AddDbContext<CatalogDbContext>(options => CatalogDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IProductCatalog, CatalogService>();
