@@ -128,3 +128,28 @@ test('shows Saturday duty handover, a gap after moving and cancellation after mi
   await expect(standby).toContainText('06:00–08:00');
   await expect(replacement).toHaveCount(0);
 });
+
+test('shows the two staffed teams at a Saturday handover after migration', async ({ page }) => {
+  const button = await openPlanning(page, 'Bereitschaft · Teamwechsel', 'Ressourcen');
+  const field = (name: string) => page.getByLabel(name, { exact: true });
+  const coverage = page.getByRole('region', { name: 'Dienstabdeckung' });
+  const standby = coverage.getByRole('listitem').filter({ hasText: 'Bereitschaft' });
+  const jobs = page.getByRole('region', { name: 'Einsätze im Zeitfenster' }).getByRole('listitem');
+  const show = async (at: string, minutes: string) => {
+    await field('Datum').fill('2031-04-19');
+    await field('Beginn in Berlin').fill(at);
+    await field('Dauer in Minuten').fill(minutes);
+    await button('Anzeigen').click();
+    await expect(coverage).toContainText(at + ' Uhr · ' + minutes + ' Min.');
+  };
+
+  await show('04:00', '240');
+  await expect(standby).toContainText('Lückenlos');
+  await expect(jobs).toHaveCount(2);
+  await expect(jobs.filter({ hasText: '04:00–06:00' })).toContainText('Mira Thiel · Montage Nord');
+  await expect(jobs.filter({ hasText: '06:00–08:00' })).toContainText('Kim Beispiel · Montage Süd');
+  await show('08:00', '120');
+  await expect(standby).toContainText('Unbesetzt');
+  await expect(standby).toContainText('08:00–10:00');
+  await expect(jobs).toHaveCount(0);
+});

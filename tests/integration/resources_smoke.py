@@ -56,6 +56,59 @@ def verify_duties(lab, require):
     require(view()['dutyGaps']['standby'] == [gap(6, 8)], 'Cancellation reopens the rest of the window')
 
 
+def verify_team_handover(base, accounts, require):
+    lab = ResourceLab(base, accounts, 'Bereitschaft · Teamwechsel')
+    day = '2031-04-19'  # Saturday, Berlin UTC+02
+    company = lab.call('a', lab.organization)
+    department = next(t['departmentId'] for t in company['selected']['teams'] if t['id'] == lab.team)
+    teams = lab.post(lab.organization + '/teams', {
+        'revision': company['revision'], 'name': 'Montage Süd', 'departmentId': department})['selected']['teams']
+    south = next(t['id'] for t in teams if t['name'] == 'Montage Süd')
+    lead = lab.add('NH-041', 'Kim Beispiel', 'Montage', teamId=south)
+    helper = lab.add('NH-042', 'Robin Beispiel', 'Montage', teamId=south)
+
+    def standby(person, team):
+        work = lab.work(person)
+        work['requirements'].update(teamId=team, dutyType='standby')
+        return work
+
+    def busy(page):
+        return {(p['id'], p['teamId']) for p in page['people'] if not p['free']}
+
+    first, second = lab.window(day, '04:00', 120), lab.window(day, '06:00', 120)
+    early = lab.reserve(standby(lab.lead, lab.team), first, title='Frühdienst Nord')
+    relief = standby(lead, south)
+    start, change, end = [f'{day}T{hour}:00:00Z' for hour in ('02', '04', '06')]
+    gap = [{'startUtc': change, 'endUtc': end}]
+    vacant = lab.capacity(day, '06:00', 120)
+    require(not vacant['reservations'] and vacant['dutyGaps']['standby'] == gap and
+            lab.preview(relief, second)['suggestions'], 'The second shift is open before confirmation')
+
+    # Only the second member becomes busy between preview and confirmation.
+    blocker, = lab.book(lab.plan('Einzeltermin', day, '06:30', employeeId=helper['id']))
+    lab.reserve(relief, second, expected=409)
+    blocked = lab.capacity(day, '06:00', 120)
+    require(busy(blocked) == {(helper['id'], south)} and not blocked['reservations'] and
+            any(p['id'] == lead['id'] and p['free'] for p in blocked['people']) and
+            blocked['dutyGaps']['standby'] == gap and lab.capacity(day, '04:00', 240)['dutyGaps']['standby'] == gap,
+            'A busy helper prevents the handover without assigning the free lead or closing the gap')
+
+    lab.revise(blocker, status='cancelled')
+    late = lab.reserve(relief, second, title='Ablösung Süd')
+    north_page, south_page = (lab.capacity(day, at, 120) for at in ('04:00', '06:00'))
+    require(busy(north_page) == {(lab.lead['id'], lab.team), (lab.second['id'], lab.team)} and
+            busy(south_page) == {(lead['id'], south), (helper['id'], south)} and
+            [r['id'] for r in north_page['reservations']] == [early['id']] and
+            [r['id'] for r in south_page['reservations']] == [late['id']],
+            'At 06:00 both northern members are released and both southern members take over')
+    page = lab.capacity(day, '04:00', 240)
+    shifts = [(r['team'], r['lead'], r['dutyType'], r['startUtc'], r['endUtc']) for r in page['reservations']]
+    require(shifts == [('Montage Nord', 'Mira Thiel', 'standby', start, change),
+                       ('Montage Süd', 'Kim Beispiel', 'standby', change, end)] and
+            page['dutyGaps'] == {'standby': [], 'emergency': [{'startUtc': start, 'endUtc': end}]},
+            'Two adjacent teams cover Saturday standby and leave emergency duty uncovered')
+
+
 def verify_private_capacity(base, accounts, require):
     lab = ResourceLab(base, accounts, 'Disposition · Fleetweg')
     lab.allow('scheduling.personal.read', 'scheduling.personal.edit')
@@ -106,6 +159,7 @@ def verify_private_capacity(base, accounts, require):
 
 def verify_resources(base, accounts, sql, require):
     verify_private_capacity(base, accounts, require)
+    verify_team_handover(base, accounts, require)
     lab = ResourceLab(base, accounts)
     call, pool = lab.call, lab.pool
     call(None, pool, expected=401)
