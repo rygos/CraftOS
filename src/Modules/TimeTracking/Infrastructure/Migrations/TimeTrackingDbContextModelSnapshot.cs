@@ -93,6 +93,10 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("end_utc_ticks");
 
+                    b.Property<Guid?>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
                     b.Property<long>("StartUtcTicks")
                         .HasColumnType("bigint")
                         .HasColumnName("start_utc_ticks");
@@ -100,11 +104,21 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                     b.HasKey("TenantId", "CompanyId", "EmployeeId", "Id")
                         .HasName("pk_timesheet");
 
+                    b.HasIndex("TenantId", "CompanyId", "EmployeeId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_timesheet_request")
+                        .HasFilter("request_id IS NOT NULL");
+
+                    b.HasIndex("TenantId", "CompanyId", "EmployeeId", "StartUtcTicks", "Id")
+                        .HasDatabaseName("ix_timesheet_start");
+
                     b.ToTable("timesheet", "time_tracking", t =>
                         {
                             t.HasCheckConstraint("ck_timesheet_bounds", "0 <= start_utc_ticks AND start_utc_ticks < end_utc_ticks AND end_utc_ticks <= 3155378975999999999");
 
                             t.HasCheckConstraint("ck_timesheet_key", "tenant_id <> '00000000-0000-0000-0000-000000000000' AND company_id <> '00000000-0000-0000-0000-000000000000' AND employee_id <> '00000000-0000-0000-0000-000000000000' AND id <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("ck_timesheet_request", "request_id <> '00000000-0000-0000-0000-000000000000'");
                         });
                 });
 

@@ -12,8 +12,8 @@ internal static class TimeTrackingChecks
         await using (var db = new TimeTrackingDbContext(options))
         {
             Assert.False(db.Database.HasPendingModelChanges());
-            await db.Database.MigrateAsync(cancellation);
-            Assert.Single(await db.Database.GetAppliedMigrationsAsync(cancellation));
+            await OwnTimesheetChecks.MigrateAsync(db, cancellation);
+            Assert.Equal(2, (await db.Database.GetAppliedMigrationsAsync(cancellation)).Count());
         }
 
         var key = new TimesheetKey(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
@@ -41,7 +41,7 @@ internal static class TimeTrackingChecks
         await using (var db = new TimeTrackingDbContext(options))
         {
             await db.Database.MigrateAsync(cancellation);
-            Assert.Single(await db.Database.GetAppliedMigrationsAsync(cancellation));
+            Assert.Equal(2, (await db.Database.GetAppliedMigrationsAsync(cancellation)).Count());
             Assert.Empty(await db.Database.GetPendingMigrationsAsync(cancellation));
 
             // Reuse the sheet ID in independent scopes, each with different data.
@@ -93,5 +93,7 @@ internal static class TimeTrackingChecks
         Assert.Equal(TimeSpan.FromMinutes(50).Add(TimeSpan.FromTicks(-1)), saved.Totals.Work);
         Assert.Equal(TimeSpan.FromMinutes(10), saved.Totals.Travel);
         Assert.Equal(TimeSpan.FromTicks(1), saved.Totals.Break);
+
+        await OwnTimesheetChecks.VerifyAsync(connectionString, cancellation);
     }
 }

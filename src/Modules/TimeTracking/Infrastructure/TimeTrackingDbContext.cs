@@ -6,13 +6,15 @@ namespace CraftOS.TimeTracking;
 internal sealed record Timesheet(Guid TenantId, Guid CompanyId, Guid EmployeeId, Guid Id,
     long StartUtcTicks, long EndUtcTicks)
 {
+    // Rows recorded before the self-service contract had no client request ID.
+    public Guid? RequestId { get; init; }
     public List<TimeEntry> Entries { get; } = [];
 }
 
 internal sealed record TimeEntry(Guid TenantId, Guid CompanyId, Guid EmployeeId, Guid TimesheetId,
     int Position, TimeKind Kind, long StartUtcTicks, long EndUtcTicks);
 
-internal sealed class TimeTrackingDbContext(DbContextOptions<TimeTrackingDbContext> options) : DbContext(options)
+public sealed class TimeTrackingDbContext(DbContextOptions<TimeTrackingDbContext> options) : DbContext(options)
 {
     private const string Schema = "time_tracking";
     private const string Bounds = "0 <= start_utc_ticks AND start_utc_ticks < end_utc_ticks AND end_utc_ticks <= 3155378975999999999";
@@ -21,15 +23,22 @@ internal sealed class TimeTrackingDbContext(DbContextOptions<TimeTrackingDbConte
         new DbContextOptionsBuilder<TimeTrackingDbContext>()
             .UseNpgsql(connectionString, pg => pg.MigrationsHistoryTable("__ef_migrations_history", Schema)).Options;
 
-    internal async Task AppendAsync(RecordedShift shift, CancellationToken cancellation)
+    public static void Configure(DbContextOptionsBuilder options, System.Data.Common.DbConnection connection) =>
+        options.UseNpgsql(connection, pg => pg.MigrationsHistoryTable("__ef_migrations_history", Schema));
+
+    public static void Configure(DbContextOptionsBuilder options, string connectionString) =>
+        options.UseNpgsql(connectionString, pg => pg.MigrationsHistoryTable("__ef_migrations_history", Schema));
+
+    internal async Task AppendAsync(RecordedShift shift, CancellationToken cancellation, Guid? requestId = null)
     {
         cancellation.ThrowIfCancellationRequested();
         var (tenant, company, employee, id) = shift.Key;
-        var sheet = new Timesheet(tenant, company, employee, id, shift.Start.UtcTicks, shift.End.UtcTicks);
+        var sheet = new Timesheet(tenant, company, employee, id, shift.Start.UtcTicks, shift.End.UtcTicks)
+            { RequestId = requestId };
         sheet.Entries.AddRange(shift.Intervals.Select((interval, position) =>
             new TimeEntry(tenant, company, employee, id, position, interval.Kind, interval.Start.UtcTicks, interval.End.UtcTicks)));
-        // Each append owns one SaveChanges transaction. A failed batch must never
-        // be retried implicitly by a later append on the same context.
+        // One batch inside the caller's transaction (or SaveChanges' own transaction).
+        // Never retry a failed batch implicitly on a later append.
         try
         {
             Add(sheet);
@@ -65,15 +74,21 @@ internal sealed class TimeTrackingDbContext(DbContextOptions<TimeTrackingDbConte
             row.ToTable("timesheet", t =>
             {
                 t.HasCheckConstraint("ck_timesheet_bounds", Bounds);
+                t.HasCheckConstraint("ck_timesheet_request", "request_id <> '00000000-0000-0000-0000-000000000000'");
                 t.HasCheckConstraint("ck_timesheet_key",
                     "tenant_id <> '00000000-0000-0000-0000-000000000000' AND company_id <> '00000000-0000-0000-0000-000000000000' AND " +
                     "employee_id <> '00000000-0000-0000-0000-000000000000' AND id <> '00000000-0000-0000-0000-000000000000'");
             });
             row.HasKey(s => new { s.TenantId, s.CompanyId, s.EmployeeId, s.Id }).HasName("pk_timesheet");
+            row.HasIndex(s => new { s.TenantId, s.CompanyId, s.EmployeeId, s.RequestId })
+                .IsUnique().HasFilter("request_id IS NOT NULL").HasDatabaseName("ux_timesheet_request");
+            row.HasIndex(s => new { s.TenantId, s.CompanyId, s.EmployeeId, s.StartUtcTicks, s.Id })
+                .HasDatabaseName("ix_timesheet_start");
             row.Property(s => s.TenantId).HasColumnName("tenant_id");
             row.Property(s => s.CompanyId).HasColumnName("company_id");
             row.Property(s => s.EmployeeId).HasColumnName("employee_id");
             row.Property(s => s.Id).HasColumnName("id").ValueGeneratedNever();
+            row.Property(s => s.RequestId).HasColumnName("request_id");
             row.Property(s => s.StartUtcTicks).HasColumnName("start_utc_ticks");
             row.Property(s => s.EndUtcTicks).HasColumnName("end_utc_ticks");
         });
