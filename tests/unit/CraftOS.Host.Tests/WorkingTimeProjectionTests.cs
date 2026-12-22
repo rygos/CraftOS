@@ -12,6 +12,11 @@ public class WorkingTimeProjectionTests
         Start, Start.AddHours(6), TimeSpan.FromMinutes(110),
         CreditWork: true, CreditTravel: true, CreditBreak: false,
         MaximumPerShift: Hour * 2, MinimumRest: Hour);
+    private static readonly DateTimeOffset Midnight = new(2027, 1, 5, 0, 0, 0, Hour);
+    private static readonly WorkingTimeProfile BerlinDay = Profile with
+    {
+        ValidFrom = Midnight, ValidUntil = Midnight.AddDays(1), Target = Hour * 2, MinimumRest = Hour * 10
+    };
 
     private static TimeShift Work(DateTimeOffset start, DateTimeOffset end) =>
         new(start, end, [new(TimeKind.Work, start, end)]);
@@ -110,6 +115,72 @@ public class WorkingTimeProjectionTests
     }
 
     [Fact]
+    public void PriorShiftAffectsOnlyRestBeforeTheFirstShift()
+    {
+        var evening = new DateTimeOffset(2027, 1, 4, 20, 0, 0, TimeSpan.Zero);
+        var morning = new DateTimeOffset(2027, 1, 5, 6, 0, 0, TimeSpan.Zero);
+        var prior = Work(evening, evening + Hour * 2);
+        var early = Work(morning, morning + Hour * 2);
+        var result = WorkingTimeProjection.Evaluate(BerlinDay, [early], prior.End);
+        Assert.Equal(new TimeWarning(TimeWarningKind.MinimumRest, prior.End, early.Start,
+            Hour * 8, Hour * 10), Assert.Single(result.Warnings));
+        Assert.Equal(new TimeTotals(Hour * 2, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero), result.Recorded);
+        Assert.Equal(TimeSpan.Zero, result.Gaps);
+        Assert.Equal(Hour * 2, result.Credited);
+        Assert.Equal(Hour * 2, result.Target);
+        Assert.Equal(TimeSpan.Zero, result.Difference);
+
+        Assert.Empty(WorkingTimeProjection.Evaluate(BerlinDay, [early]).Warnings);
+        Assert.Empty(WorkingTimeProjection.Evaluate(BerlinDay, [early], null).Warnings);
+        var later = Work(early.End, early.End.AddHours(2));
+        Assert.Empty(WorkingTimeProjection.Evaluate(BerlinDay, [later], prior.End).Warnings);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void CorrectedPriorEndIsComparedAtTickPrecision(int restDelta)
+    {
+        var start = Start.AddDays(1);
+        var shift = Work(start, start + Hour);
+        var priorEnd = start - BerlinDay.MinimumRest;
+        var corrected = priorEnd.AddTicks(-restDelta);
+        var result = WorkingTimeProjection.Evaluate(BerlinDay, [shift], corrected);
+        if (restDelta < 0)
+            Assert.Equal(new TimeWarning(TimeWarningKind.MinimumRest, corrected, start,
+                Hour * 10 - Tick, Hour * 10), Assert.Single(result.Warnings));
+        else
+            Assert.Empty(result.Warnings);
+        Assert.Empty(WorkingTimeProjection.Evaluate(BerlinDay, [shift], priorEnd).Warnings);
+    }
+
+    [Fact]
+    public void PriorEndAtProfileBoundaryAppliesOnceInChronologicalOrder()
+    {
+        var first = Work(Midnight, Midnight + Hour);
+        var second = Work(first.End + Hour, first.End + Hour * 2);
+        var result = WorkingTimeProjection.Evaluate(BerlinDay, [second, first], Midnight.ToUniversalTime());
+        Assert.Equal(new TimeWarning[]
+        {
+            new(TimeWarningKind.MinimumRest, Midnight.ToUniversalTime(), Midnight.ToUniversalTime(),
+                TimeSpan.Zero, Hour * 10),
+            new(TimeWarningKind.MinimumRest, first.End.ToUniversalTime(), second.Start.ToUniversalTime(),
+                Hour, Hour * 10)
+        }, result.Warnings);
+    }
+
+    [Fact]
+    public void PriorEndCannotReplaceAShiftOrHideWorkInsideThePeriod()
+    {
+        Assert.Throws<ArgumentException>("shifts", () => WorkingTimeProjection.Evaluate(BerlinDay, [], Midnight));
+        var first = Work(Midnight + Hour, Midnight + Hour * 2);
+        foreach (var invalid in new[] { DateTimeOffset.MinValue, Midnight + Tick, first.Start + Tick })
+            Assert.Throws<ArgumentException>("priorShiftEnd", () =>
+                WorkingTimeProjection.Evaluate(BerlinDay, [first], invalid));
+    }
+
+    [Fact]
     public void OneTickAcrossMidnightSurvivesTargetComparison()
     {
         var midnight = new DateTimeOffset(2027, 1, 5, 0, 0, 0, TimeSpan.FromHours(1));
@@ -145,6 +216,15 @@ public class WorkingTimeProjectionTests
         Assert.Equal(TimeSpan.Zero, rest.Difference);
         Assert.Equal(new TimeWarning(TimeWarningKind.MinimumRest, start.ToUniversalTime(),
             end.ToUniversalTime(), Hour, Hour + Tick), Assert.Single(rest.Warnings));
+
+        var next = Profile with { ValidFrom = end, ValidUntil = end + Hour, Target = Hour };
+        Assert.Empty(WorkingTimeProjection.Evaluate(next, [Work(end, end + Hour)], start).Warnings);
+        var across = WorkingTimeProjection.Evaluate(next with { MinimumRest = Hour + Tick },
+            [Work(end, end + Hour)], start);
+        var boundary = Assert.Single(across.Warnings);
+        Assert.Equal(Assert.Single(rest.Warnings), boundary);
+        Assert.True(start.ToUniversalTime().EqualsExact(boundary.StartUtc));
+        Assert.True(end.ToUniversalTime().EqualsExact(boundary.EndUtc));
     }
 
     [Fact]

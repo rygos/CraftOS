@@ -30,7 +30,12 @@ public sealed record WorkingTimeBalance(
 public static class WorkingTimeProjection
 {
     // One person's complete set of shifts for one profile period. No local calendar or clock.
-    public static WorkingTimeBalance Evaluate(WorkingTimeProfile profile, IEnumerable<TimeShift> shifts)
+    public static WorkingTimeBalance Evaluate(WorkingTimeProfile profile, IEnumerable<TimeShift> shifts) =>
+        Evaluate(profile, shifts, null);
+
+    // The preceding shift is outside this period. Only its known end can affect the first rest check.
+    public static WorkingTimeBalance Evaluate(WorkingTimeProfile profile, IEnumerable<TimeShift> shifts,
+        DateTimeOffset? priorShiftEnd)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(shifts);
@@ -44,11 +49,14 @@ public static class WorkingTimeProjection
             throw new ArgumentException("Die Höchstzeit je Schicht muss positiv sein.", nameof(profile));
         if (profile.MinimumRest <= TimeSpan.Zero)
             throw new ArgumentException("Die Mindestruhezeit muss positiv sein.", nameof(profile));
+        if (priorShiftEnd == DateTimeOffset.MinValue || priorShiftEnd > profile.ValidFrom)
+            throw new ArgumentException("Die vorherige Schicht muss ein gültiges Ende spätestens zum Profilbeginn haben.",
+                nameof(priorShiftEnd));
 
         var warnings = new List<TimeWarning>();
         var recorded = new TimeTotals();
         var gaps = TimeSpan.Zero;
-        DateTimeOffset? previousEnd = null;
+        DateTimeOffset? lastEndInPeriod = null;
         foreach (var shift in shifts.OrderBy(s => s.Start))
         {
             if (shift.Start < profile.ValidFrom || shift.End > profile.ValidUntil)
@@ -60,7 +68,7 @@ public static class WorkingTimeProjection
             if (totals.Order != TimeSpan.Zero)
                 throw new ArgumentException("Auftragszeiten sind keine eigenen Zeitabschnitte.", nameof(shifts));
 
-            if (previousEnd is { } end)
+            if ((lastEndInPeriod ?? priorShiftEnd) is { } end)
             {
                 var rest = shift.Start - end;
                 if (rest < TimeSpan.Zero)
@@ -78,10 +86,10 @@ public static class WorkingTimeProjection
             recorded = new(recorded.Work + totals.Work, recorded.Travel + totals.Travel,
                 recorded.Break + totals.Break, TimeSpan.Zero);
             gaps += shift.End - shift.Start - totals.Work - totals.Travel - totals.Break;
-            previousEnd = shift.End;
+            lastEndInPeriod = shift.End;
         }
 
-        if (previousEnd is null)
+        if (lastEndInPeriod is null)
             throw new ArgumentException("Mindestens eine Schicht ist erforderlich.", nameof(shifts));
         return new(recorded, gaps, profile.Credit(recorded), profile.Target, warnings.AsReadOnly());
     }
