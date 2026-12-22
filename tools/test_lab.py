@@ -108,8 +108,8 @@ def seed_own_times(lab):
     if len(members) != 2 or lab.member not in members:
         raise LabError('Das eigene Testkonto in Nordhafen ist nicht eindeutig.')
     owner, = members - {lab.member}
-    lab.add('NH-217', 'Alex Beispiel', 'Montage', branchId=None, teamId=None,
-            membershipId=owner, changeAccount=True)
+    alex = lab.add('NH-217', 'Alex Beispiel', 'Montage', branchId=None, teamId=None,
+                   membershipId=owner, changeAccount=True)
 
     # The list includes all dates. Keep the example independent of startup and local midnight.
     def at(hhmm):
@@ -121,6 +121,28 @@ def seed_own_times(lab):
     lab.post(f'{lab.root}/time-tracking/companies/{lab.company}/me/timesheets', {
         'requestId': str(uuid4()), 'start': intervals[0]['start'], 'end': intervals[-1]['end'],
         'intervals': intervals}, expected=201, account='a')
+    return alex
+
+
+def seed_planning_review(lab, alex):
+    # Count from the original Berlin seed date even if setup crosses midnight.
+    day = (lab.today + timedelta(days=7)).isoformat()
+    person = lab.staff + '/' + alex['id']
+    kinds = lab.staff.removesuffix('/employees') + '/qualification-types'
+    kind = lab.post(kinds, {'name': 'Labormontage'})
+    lab.post(person + '/qualifications', {
+        'qualificationId': kind['id'], 'kindRevision': kind['revision'], 'validFrom': day, 'validThrough': day})
+    work = lab.work(alex) | {'branchId': None}
+    work['requirements']['requiredQualificationId'] = kind['id']
+    booking = lab.reserve(work, lab.window(day, '11:00'), title='Prüfeinsatz Nordhafen')
+
+    # Only the later HR change should flag the existing booking for review.
+    lab.post(person + '/absences', {
+        'kind': 'school', 'allDay': False, 'from': day, 'through': day, 'startAt': '11:15', 'endAt': '11:45'})
+    current = lab.call('a', lab.calendar + '/' + booking['id'])
+    if current != booking | {'availabilityReview': True} or current['plan']['day'] != day:
+        raise LabError('Der Prüfeinsatz in Nordhafen zeigt nicht den erwarteten Verfügbarkeitshinweis.')
+    return datetime.fromisoformat(current['plan']['day']).strftime('%d.%m.%Y')
 
 
 def seed_project_times(shop):
@@ -164,15 +186,17 @@ def seed(base, accounts):
     seed_project_times(shop)
 
     lab = ResourceLab(base, accounts, 'Nordhafen · Einsatzplanung')
-    seed_own_times(lab)
+    alex = seed_own_times(lab)
     lab.contact()
     lab.stock()
     lab.reserve(lab.work(items=lab.picks, crew=True), lab.window(lab.today, '09:00'), title='Montage am Hafen')
     lab.book(lab.plan('Wartung in Kiel', lab.today, '14:00', employeeId=lab.third['id'], branchId=lab.other))
     seed_duties(lab)
+    review_day = seed_planning_review(lab, alex)
     if (shop.balance(cable)['onHand'] != '25' or len(shop.call('a', shop.buy + '/deliveries')['items']) != 2
             or not lab.capacity(lab.today, '09:00')['reservations']):
         raise LabError('Die Beispieldaten sind unvollständig.')
+    return review_day
 
 
 def main():
@@ -208,9 +232,11 @@ def main():
                 'import { preview } from "vite"; await preview({configLoader:"runner", preview:{host:"0.0.0.0"}})']
     print('Backend starten')
     with server(backend, ROOT, runtime, 5180) as api:
-        seed(BASE, accounts)
+        review_day = seed(BASE, accounts)
         print('Weboberfläche starten')
         with server(frontend, ROOT / 'apps/web', env | {'CRAFTOS_DEV_API_TARGET': BASE}, 4173) as web:
+            # Publish the stored date together with readiness, before access can be renewed.
+            (STATE / 'review-day').write_text(review_day)
             (STATE / 'ready').touch()
             while api.poll() is None and web.poll() is None:
                 time.sleep(1)

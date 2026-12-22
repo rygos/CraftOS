@@ -46,6 +46,7 @@ case "$1" in
     exec)
         if [[ $* == *'psql '* ]]; then cat >/dev/null; fi
         if [[ $* == *'roles.sql'* ]]; then echo synthetic; fi
+        if [[ $* == *'cat /tmp/lab/review-day' ]]; then echo 31.10.2027; fi
         if [[ $* == *'/ready'* && -e fail ]]; then exit 1; fi ;;
     inspect)
         if [[ $* == *'State.Running'* ]]; then
@@ -100,6 +101,8 @@ class LocalLabTests(unittest.TestCase):
                     process.kill()
         self.assertEqual(process.returncode, 0, output)
         self.assertIn('http://127.0.0.1:51002/mandanten', output)
+        self.assertIn('Prüfeinsatz Nordhafen · 31.10.2027 · 11:00–12:00 Uhr in Berlin', output)
+        self.assertIn('Eigene Zeiten am 15.01.2026', output)
         self.assertIn('--show-access', output)
         self.assertIn('--renew-access', output)
         self.assertNotIn('synthetic', output)

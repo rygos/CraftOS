@@ -141,6 +141,8 @@ cli exec "$app" cat /tmp/lab/roles.sql | cli exec -i --user postgres "$pg" psql 
 echo 'Migrationen und Beispieldaten einspielen …'
 cli exec "$app" touch /tmp/lab/start
 wait_for "$app" 360 test -f /tmp/lab/ready
+review_day=$(cli exec "$app" cat /tmp/lab/review-day)
+[[ $review_day =~ ^[0-9]{2}\.[0-9]{2}\.[0-9]{4}$ ]] || fail 'Datum des Prüfeinsatzes fehlt.'
 access=("${engine[@]}" exec "$app" python3 -IB /lab/tools/test_lab.py)
 printf -v access_command '%q ' "${access[@]}" --show-access "$run"
 printf -v renew_command '%q ' "${access[@]}" --renew-access "$run"
@@ -149,6 +151,7 @@ printf 'Testlabor · Build %d s · Start bis Bereitschaft %d s\n' \
 cat <<INFO
 
 CraftOS-Testlabor bereit    http://$address/mandanten
+Prüfeinsatz Nordhafen · $review_day · 11:00–12:00 Uhr in Berlin (Ressourcen)
 
 1. In einem zweiten Terminal mit Bash den Zugang für eine Stunde lokal anzeigen:
    ${access_command% }

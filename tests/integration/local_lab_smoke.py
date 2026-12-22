@@ -53,7 +53,42 @@ def inspect_project_times(call, access, tenant):
         raise RuntimeError('Expected exactly three packages with two time sources each')
 
 
-def inspect_own_times(call, access, tenant):
+def inspect_planning_review(call, access, tenant, company, person, first):
+    path = f'/{tenant}/personnel/companies/{company}/employees/{person}'
+    qualifications = call(None, path + '/qualifications', access=access)
+    kind, = qualifications['types']
+    assignment, = qualifications['history']
+    absence, = call(None, path + '/absences', access=access)
+    # The assignment holds the actual seed day, independent of the clock during inspection.
+    day = assignment['validFrom']
+    if (not kind['active'] or kind['name'] != 'Labormontage' or assignment['qualificationId'] != kind['id']
+            or assignment['revoked'] or assignment['validThrough'] != day or absence['revoked']
+            or absence['details'] != {'kind': 'school', 'from': day, 'through': day, 'allDay': False,
+                                      'startAt': '11:15', 'endAt': '11:45'}):
+        raise RuntimeError('Missing fresh qualification or absence')
+
+    calendar = f'/{tenant}/scheduling/companies/{company}/appointments?from={day}&days=1'
+    booking, = call(None, calendar, access=access)['entries']
+    plan = booking['plan']
+    if (booking['employeeId'] != person or booking['revision'] != 1 or plan['title'] != 'Prüfeinsatz Nordhafen'
+            or plan['day'] != day or plan['at'] != '11:00' or plan['minutes'] != 60
+            or not booking.get('availabilityReview') or booking.get('qualificationReview')):
+        raise RuntimeError('Expected only the availability hint on the original booking')
+
+    if first:
+        def revoke(resource, entry, expected):
+            call(None, f"{path}/{resource}/{entry['id']}/revoke", method='POST', access=access,
+                 body={'revision': entry['revision']})
+            if call(None, calendar, access=access)['entries'] != [expected]:
+                raise RuntimeError('Expected independent review hints without changing the booking')
+
+        both = booking | {'qualificationReview': True}
+        revoke('qualifications', assignment, both)
+        revoke('absences', absence, {k: v for k, v in both.items() if k != 'availabilityReview'})
+    return '.'.join(reversed(day.split('-')))
+
+
+def inspect_north(call, access, tenant, first):
     company, = call(None, f'/{tenant}/organization/search', method='POST',
                     body={'query': ''}, access=access)['items']
     staff = f"/{tenant}/personnel/companies/{company['id']}/employees"
@@ -75,6 +110,7 @@ def inspect_own_times(call, access, tenant):
             or sheet['start'] != intervals[0][1] or sheet['end'] != intervals[-1][2]
             or sheet['totalsTicks'] != {'work': '126000000000', 'travel': '18000000000', 'break': '9000000000'}):
         raise RuntimeError('Unexpected personal time intervals or durations')
+    return inspect_planning_review(call, access, tenant, company['id'], person['id'], first)
 
 
 def lab_access_commands(output, engine):
@@ -133,7 +169,9 @@ def inspect_lab(output, engine, first):
         if row['name'] == 'Elbwerk · Einkauf und Lager':
             inspect_project_times(call, access, row['id'])
         elif row['name'] == 'Nordhafen · Einsatzplanung':
-            inspect_own_times(call, access, row['id'])
+            day = inspect_north(call, access, row['id'], first)
+            if f'Prüfeinsatz Nordhafen · {day} · 11:00–12:00 Uhr in Berlin' not in output:
+                raise RuntimeError('Launcher date does not match the stored booking')
     if first:
         call(None, access=access, method='POST', expected=201,
              body={'name': 'Nur im ersten Lauf', 'requestId': str(uuid4())})
@@ -182,7 +220,7 @@ def verify_lab(engine_name='podman'):
                                                 text=True, timeout=30)
             if names.intersection(remaining.splitlines()):
                 raise RuntimeError('Lab resources remained after SIGINT')
-        print(f'ok - {engine_name} lab, localhost UI, test account, two customers, personal timesheet, '
+        print(f'ok - {engine_name} lab, localhost UI, test account, two customers, personal timesheet, planning review, '
               f'{"renewed access, same user and three tenants" if first else "clean restart"}, cleanup, '
               f'build_s={build} startup_s={startup}', flush=True)
 
