@@ -408,6 +408,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND billing.account_grants_ok()
                     AND personnel.directory_grants_ok()
                     AND personnel.qualification_grants_ok()
+                    AND personnel.qualification_directory_grants_ok()
                     AND scheduling.calendar_grants_ok()
                     AND scheduling.resources_grants_ok()
                     AND inventory.stock_grants_ok()
