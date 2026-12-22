@@ -313,6 +313,45 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.TimeTracking.CorrectionWithdrawal", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("CorrectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correction_id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<DateTime>("WithdrawnAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("withdrawn_at");
+
+                    b.HasKey("TenantId", "CompanyId", "CorrectionId")
+                        .HasName("pk_correction_withdrawal");
+
+                    b.HasIndex("TenantId", "CompanyId", "ActorId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_correction_withdrawal_request");
+
+                    b.ToTable("correction_withdrawal", "time_tracking", t =>
+                        {
+                            t.HasCheckConstraint("ck_correction_withdrawal_ids", "'00000000-0000-0000-0000-000000000000'::uuid NOT IN (actor_id, request_id)");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.TimeTracking.TimeEntry", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -450,6 +489,16 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_decision_correction");
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.CorrectionWithdrawal", b =>
+                {
+                    b.HasOne("CraftOS.TimeTracking.Correction", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.TimeTracking.CorrectionWithdrawal", "TenantId", "CompanyId", "CorrectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_withdrawal_correction");
                 });
 
             modelBuilder.Entity("CraftOS.TimeTracking.TimeEntry", b =>

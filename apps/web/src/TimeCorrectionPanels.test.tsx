@@ -41,15 +41,31 @@ test('a reason, a changed end after the start and an existing Berlin time are re
 });
 
 test('an open proposal blocks a second request and readers cannot decide', () => {
-  const pending = { ...history, canRequest: false, items: [{ request, decision: null }] };
+  const pending = { ...history, canRequest: false, items: [{ request, decision: null, withdrawnAt: null, canWithdraw: false }] };
   const page = renderToStaticMarkup(<CorrectionPanel {...controls} first={pending} />);
   expect(page).toContain('Ein Antrag ist noch offen.');
   expect(page).not.toContain('Korrektur beantragen');
+  expect(page).not.toContain('Rücknahme bestätigen');
   const queue = { items: [request], canDecide: false, next: null };
   const list = renderToStaticMarkup(<ReviewPanel {...controls} first={queue} />);
   expect(list).toContain('Ende korrigiert');
   expect(list).not.toContain('Entscheidung speichern');
   expect(list).not.toContain('Genehmigen');
+  expect(list).not.toContain('Rücknahme bestätigen');
   expect(renderToStaticMarkup(<ReviewPanel {...controls} first={{ ...queue, canDecide: true }} />))
     .toContain('Entscheidung speichern');
+});
+
+test('only the open own request offers withdrawal and a withdrawn one has no decision', () => {
+  const open = { request, decision: null, withdrawnAt: null, canWithdraw: true };
+  const pending = renderToStaticMarkup(<CorrectionPanel {...controls}
+    first={{ ...history, canRequest: false, items: [open] }} />);
+  expect(pending).toContain('Korrekturantrag zurücknehmen');
+  expect(pending).toContain('Rücknahme bestätigen');
+  const closed = { ...open, canWithdraw: false, withdrawnAt: '2027-11-01T10:00:00Z' };
+  const page = renderToStaticMarkup(<CorrectionPanel {...controls} first={{ ...history, items: [closed] }} />);
+  expect(page).toContain('Zurückgenommen');
+  expect(page).toContain('Korrektur beantragen');
+  for (const text of ['Genehmigt', 'Abgelehnt', 'Rücknahme bestätigen', 'Ein Antrag ist noch offen.'])
+    expect(page).not.toContain(text);
 });
