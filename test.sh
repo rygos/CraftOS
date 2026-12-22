@@ -145,6 +145,7 @@ review_day=$(cli exec "$app" cat /tmp/lab/review-day)
 [[ $review_day =~ ^[0-9]{2}\.[0-9]{2}\.[0-9]{4}$ ]] || fail 'Datum des Prüfeinsatzes fehlt.'
 access=("${engine[@]}" exec "$app" python3 -IB /lab/tools/test_lab.py)
 printf -v access_command '%q ' "${access[@]}" --show-access "$run"
+printf -v review_command '%q ' "${access[@]}" --show-review-access "$run"
 printf -v renew_command '%q ' "${access[@]}" --renew-access "$run"
 printf 'Testlabor · Build %d s · Start bis Bereitschaft %d s\n' \
     "$((startup_started - build_started))" "$((SECONDS - startup_started))"
@@ -162,9 +163,15 @@ Prüfeinsatz Nordhafen · $review_day · 11:00–12:00 Uhr in Berlin (Ressourcen
    Nordhafen · Einsatzplanung    – Team, Plantafel und Ressourcen für heute
                                   Eigene Zeiten am 15.01.2026 öffnen, ab 12:00 Uhr selbst erfassen
                                   Am 16.01.2026 unter „Eigene Zeiten“ die „Auftragszeiten“ für PR-240 öffnen
+   Zeitwerk · Vier Augen         – Eigene Zeiten am 04.05.2027 → Zeitkorrekturen (120 auf 90 Minuten)
 
-Optional können Sie beide Testzugänge für eine Stunde erneuern und den neuen Wert anzeigen.
-Die bisherigen Werte verfallen. Mit dem neuen Wert erneut verbinden. Die Daten bleiben erhalten.
+Optional für Zeitwerk im zweiten Browserprofil die gleiche Adresse öffnen.
+Diesen Befehl in Bash ausführen und mit dem angezeigten Prüfzugang verbinden:
+   ${review_command% }
+Zeitwerk → Eigene Zeiten → Zeitkorrekturen prüfen. Im ersten Fenster „Verlauf neu laden“.
+
+Optional beide Zugänge für eine Stunde erneuern. Nur der erste neue Wert wird angezeigt.
+Den Prüfzugang danach erneut abrufen. Alte Werte verfallen, die Daten bleiben erhalten.
    ${renew_command% }
 
 Zugang privat halten. Strg+C beendet das Labor und verwirft alle Testdaten.

@@ -4,7 +4,7 @@ from tenancy_smoke import client
 
 
 class Staffing:
-    def __init__(self, base, accounts, name='Einsatzplanung · Nordhafen'):
+    def __init__(self, base, accounts, name='Einsatzplanung · Nordhafen', *, company_name='Nordhafen Gebäudetechnik'):
         self.call = client(base, accounts)
         self.root = '/' + self.post('', {'name': name, 'requestId': str(uuid4())}, 201)['id']
         self.peer = self.call('b')['userId']
@@ -12,7 +12,7 @@ class Staffing:
         self.permissions = self.root + '/permissions'
         self.member = self.call('a', self.permissions)['members'][0]['membershipId']
         companies = self.root + '/organization/companies'
-        self.company = self.post(companies, {'revision': 2, 'name': 'Nordhafen Gebäudetechnik',
+        self.company = self.post(companies, {'revision': 2, 'name': company_name,
                                             'legalForm': 'GmbH', 'seat': 'Hamburg'})['selected']['id']
         self.organization = companies + '/' + self.company
         self.call('a', self.organization + '/members/' + self.peer, method='PUT', body={'revision': 3})
