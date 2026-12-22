@@ -31,29 +31,32 @@ public sealed class RoutePreview(ITenantGate gate) : IRoutePreview
             var start = CalendarRules.Start(input.Day, window.EarliestStart, "Europe/Berlin");
             var end = CalendarRules.Start(input.Day, window.LatestEnd, "Europe/Berlin");
             if (end <= start) throw Invalid();
-            stops.Add(new(id, start, end, window.ServiceMinutes));
+            stops.Add(new(id, start, end, TimeSpan.FromMinutes(window.ServiceMinutes)));
         }
 
-        var matrix = new Dictionary<(Guid, Guid), int?>();
+        var matrix = new Dictionary<(Guid, Guid), TimeSpan?>();
         foreach (var leg in legs)
         {
             if (leg?.From is null || leg.To is null || !ids.TryGetValue(leg.From, out var from) ||
                 !ids.TryGetValue(leg.To, out var to) || from == to) throw Invalid();
             if (leg.Unreachable ? leg.Minutes.HasValue : leg.Minutes is null or < 0) throw Invalid();
-            if (!matrix.TryAdd((from, to), leg.Minutes)) throw Invalid();
+            if (!matrix.TryAdd((from, to), leg.Minutes is int minutes ? TimeSpan.FromMinutes(minutes) : null))
+                throw Invalid();
         }
 
         var plan = RouteSequence.Find([.. stops], matrix);
         if (plan is null) return new("manual", null);
 
         var labels = ids.ToDictionary(pair => pair.Value, pair => pair.Key);
-        var visits = new List<PreviewVisit>();
-        foreach (var visit in plan.Visits)
-        {
-            var travel = visit.TravelMinutesFromPrevious;
-            var wait = visits.Count == 0 ? 0 : (int)(visit.StartUtc - visits[^1].EndUtc).TotalMinutes - travel;
-            visits.Add(new(labels[visit.Id], visit.StartUtc, visit.EndUtc, travel, wait));
-        }
-        return new("manual", new([.. visits], plan.TravelMinutes, visits.Sum(v => v.WaitMinutes)));
+        var visits = plan.Visits.Select(visit => new PreviewVisit(labels[visit.Id], visit.StartUtc, visit.EndUtc,
+            Minutes(visit.TravelFromPrevious), Minutes(visit.Wait))).ToArray();
+        return new("manual", new(visits, Minutes(plan.Travel), visits.Sum(v => v.WaitMinutes)));
+    }
+
+    // V1 takes whole minutes on one local day. Never truncate a finer duration into this contract.
+    private static int Minutes(TimeSpan duration)
+    {
+        if (duration.Ticks % TimeSpan.TicksPerMinute != 0) throw Invalid();
+        return checked((int)(duration.Ticks / TimeSpan.TicksPerMinute));
     }
 }
