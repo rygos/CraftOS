@@ -22,9 +22,3 @@ public interface IOwnTimesheets
     Task<OwnTimesheet> Read(Guid tenant, Guid company, Guid id, CancellationToken ct);
     Task<OwnTimesheetPage> List(Guid tenant, Guid company, Guid? before, CancellationToken ct);
 }
-
-// The directory resolves the current verified membership. Never accept an employee from the caller.
-public interface IOwnTimeEmployee
-{
-    Task<Guid?> Resolve(Guid tenant, Guid company, CancellationToken ct);
-}

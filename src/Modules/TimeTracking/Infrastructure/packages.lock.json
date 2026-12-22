@@ -130,6 +130,9 @@
       "craftos.context": {
         "type": "Project"
       },
+      "craftos.humanresources.contracts": {
+        "type": "Project"
+      },
       "craftos.postgres": {
         "type": "Project",
         "dependencies": {

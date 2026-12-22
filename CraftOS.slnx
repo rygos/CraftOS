@@ -95,6 +95,7 @@
     <Project Path="src/Modules/Tenancy/Infrastructure/CraftOS.Tenancy.csproj" />
   </Folder>
   <Folder Name="/src/Modules/TimeTracking/">
+    <Project Path="src/Modules/TimeTracking/Contracts/CraftOS.TimeTracking.Contracts.csproj" />
     <Project Path="src/Modules/TimeTracking/Domain/CraftOS.TimeTracking.csproj" />
     <Project Path="src/Modules/TimeTracking/Infrastructure/CraftOS.TimeTracking.Infrastructure.csproj" />
   </Folder>

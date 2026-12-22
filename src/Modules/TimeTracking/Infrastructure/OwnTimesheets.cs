@@ -1,5 +1,6 @@
 using System.Data;
 using CraftOS.Context;
+using CraftOS.HumanResources.Contracts.V1;
 using CraftOS.Postgres;
 using CraftOS.TimeTracking.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
