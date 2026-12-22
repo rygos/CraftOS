@@ -289,9 +289,16 @@ def inspect_lab(output, engine, first, browser):
 
 
 def verify_lab(engine_name='podman', *, browser=True):
+    if engine_name == 'podman':
+        if __package__:
+            from .lab_build import BuildObservation
+        else:
+            from lab_build import BuildObservation
+
     engine = ['podman', '--remote=false'] if engine_name == 'podman' else ['docker']
     subprocess.run([*engine, '--version'], check=True)
     for first in (True, False):
+        observation = BuildObservation() if engine_name == 'podman' else None
         with tempfile.TemporaryFile() as log, subprocess.Popen(
                 ['./test.sh', '--engine', engine_name], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
                 start_new_session=True) as process:
@@ -301,6 +308,8 @@ def verify_lab(engine_name='podman', *, browser=True):
                     output = os.pread(log.fileno(), 65536, 0).decode(errors='replace')
                     if process.poll() is not None:
                         raise RuntimeError('Lab stopped before readiness')
+                    if observation:
+                        observation.poll(output)
                     if 'Zugang privat halten' in output:
                         break
                     time.sleep(1)
@@ -324,6 +333,8 @@ def verify_lab(engine_name='podman', *, browser=True):
               f'{"renewed accounts, four tenants, independent approval" if first else "clean restart, pending request"}, '
               f'{"Chromium, " if browser and first else ""}cleanup, '
               f'build_s={build} startup_s={startup}', flush=True)
+        if observation:
+            observation.report(first)
 
 
 if __name__ == '__main__':

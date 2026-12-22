@@ -120,3 +120,19 @@ Für jeden erfolgreichen Start zeigt `./test.sh` zwei Zeitspannen in ganzen Seku
 - `startup_s` beginnt danach mit der Bereitstellung des PostgreSQL-Images und endet am Bereitschaftssignal. Darin enthalten sind die frische Datenbank, Migrationen, Beispieldaten und der Start der Weboberfläche.
 
 Die anschließenden HTTP-Prüfungen und die Bereinigung liegen außerhalb beider Messwerte. Kurze Phasen können mit null Sekunden erscheinen. Aus den Werten allein lässt sich kein Cache-Treffer ableiten.
+
+### Cache-Diagnose im Podman-Integrationstest
+
+Nur der [Labor-Smoke](../../tests/integration/local_lab_smoke.py) beobachtet bei Podman das private Build-Protokoll. Nach jedem erfolgreichen Durchlauf kennzeichnet `lab_build` fünf Schritte mit `run=1` oder `run=2`. Der erste Lauf kann bereits einen gefüllten Cache vorfinden. Der Starter, der Docker-Pfad und die Build-Optionen bleiben unverändert.
+
+| Schritt | Beobachteter Teil des Builds |
+| --- | --- |
+| `web.dependencies` | Installation der Webpakete |
+| `web.build` | Web-Build |
+| `code.source` | Kopie des Backend-Quellbaums |
+| `backend.publish` | Veröffentlichung von Migrator und Host zusammen |
+| `runtime.assemble` | Zusammenbau des Laufzeitabbilds |
+
+Der [Beobachter](../../tests/integration/lab_build.py) gibt nur feste Kennungen und Messwerte aus. `cache=hit` erfordert eine ausdrückliche Buildah-Cachemeldung mit passendem Layer. `ran` bedeutet, dass eine bekannte Programmausgabe auf Ausführung hinweist. `unmarked` steht für einen abgeschlossenen Schritt ohne eindeutigen Beleg. `unknown` kennzeichnet fehlende oder widersprüchliche Beobachtungen. Fehlende Trefferanzeigen belegen keinen Cache-Verlust.
+
+`observed_s` misst näherungsweise den Abstand zwischen beobachteter Schrittüberschrift und Layerabschluss mit monotoner Uhr. Der Test liest ungefähr einmal pro Sekunde. Liegen beide Zeilen in derselben Abfrage oder fehlen Grenzen, bleibt die Dauer unbekannt. Pufferung kann Arbeit zeitlich verschieben. Die Zuordnung setzt serielle Ausgabe voraus und bricht bei erkennbar überlappenden Schritten ab. Die fünf Werte decken weder alle Schritte noch Image-Downloads vollständig ab. Sie helfen bei der Eingrenzung. Für einen genauen Vergleich braucht es eine separate Messung. Ein unbekanntes Format lässt den regulären Test weiterlaufen.
