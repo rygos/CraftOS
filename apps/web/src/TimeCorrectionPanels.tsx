@@ -66,6 +66,19 @@ export function CorrectionPanel({ company, first, back, ...controls }: Props & {
   const { api, busy, run } = controls;
   const [history, setHistory] = useState(first);
   const path = ownTimesPath(company.id) + '/' + first.original.id + '/corrections';
+  const withdrawal = useRef<{ id: string; requestId: string } | undefined>(undefined);
+  function withdraw(id: string) {
+    if (withdrawal.current?.id !== id) withdrawal.current = { id, requestId: crypto.randomUUID() };
+    const { requestId } = withdrawal.current;
+    void run(async () => {
+      await api(path + '/' + id + '/withdraw', 'POST', { requestId });
+      setHistory(await api<CorrectionHistory>(path));
+    }, 'Korrekturantrag zurückgenommen. Die wirksame Zeit bleibt unverändert.',
+    'Bitte den Korrekturantrag prüfen.', {
+      conflict: 'Der Antrag ist bereits abgeschlossen. Bitte den Verlauf neu laden.',
+      interrupted: 'Die Bestätigung fehlt. Laden Sie den Verlauf neu oder wiederholen Sie dieselbe Rücknahme.'
+    });
+  }
   const original = history.original.intervals.find(row => row.kind === 'Work' && row.start === history.workStart);
   return <Panel titleId="own-corrections" title="Zeitkorrekturen" icon={History} focusOnOpen
     caption={company.name + ' · Ortszeit Berlin'}
@@ -81,16 +94,24 @@ export function CorrectionPanel({ company, first, back, ...controls }: Props & {
       <p>Letzter Arbeitsabschnitt von {berlinLabel(history.workStart)} bis {berlinLabel(history.workEnd)}.
         Ursprüngliches Ende am {berlinLabel(original.end)}.</p>
       {history.canRequest ? <RequestForm {...controls} key={history.version} history={history} path={path} loaded={setHistory} />
-        : <p>{history.items.some(item => !item.decision) ? 'Ein Antrag ist noch offen.' :
+        : <p>{history.items.some(item => !item.decision && !item.withdrawnAt) ? 'Ein Antrag ist noch offen.' :
           'Für einen Antrag sind Schreibrecht und eine eindeutige Niederlassung erforderlich.'}</p>}
     </> : <p>Diese Aufzeichnung enthält keinen Arbeitsabschnitt.</p>}
     <h3>Verlauf</h3>
-    {history.items.length ? <ol className="time-corrections">{history.items.map(({ request, decision }) =>
+    {history.items.length ? <ol className="time-corrections">{history.items.map(({ request, decision, withdrawnAt, canWithdraw }) =>
       <li key={request.id}>
-        <strong>{decision ? decision.approved ? 'Genehmigt' : 'Abgelehnt' : 'Offen'}</strong>
+        <strong>{withdrawnAt ? 'Zurückgenommen' : decision ? decision.approved ? 'Genehmigt' : 'Abgelehnt' : 'Offen'}</strong>
         {decision && <> am {berlinLabel(decision.decidedAt)}</>}
+        {withdrawnAt && <> am {berlinLabel(withdrawnAt)}</>}
         <p>Antrag {request.id.slice(-8)}</p>
         <Change item={request} />
+        {canWithdraw && !decision && !withdrawnAt && <details>
+          <summary>Korrekturantrag zurücknehmen</summary>
+          <p>Die wirksame Zeit bleibt unverändert. Der Antrag bleibt ohne Entscheidung im Verlauf.
+            Bei Bedarf können Sie in Ihrer aktuellen Niederlassung einen neuen Antrag stellen.</p>
+          <button type="button" className="craft-action" disabled={busy}
+            onClick={() => withdraw(request.id)}>Rücknahme bestätigen</button>
+        </details>}
       </li>)}</ol> : <p>Für diese Aufzeichnung liegt noch kein Antrag vor.</p>}
   </Panel>;
 }
