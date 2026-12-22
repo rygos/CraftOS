@@ -90,6 +90,8 @@ public sealed partial class TimeCorrections
                     previous.Approved != input.Approved) throw Conflict();
                 return new DecisionResult(new(id, previous.Approved), false);
             }
+            if (await db.CorrectionWithdrawals(tenant, company).AnyAsync(w => w.CorrectionId == id, ct))
+                throw Conflict();
             if (await decisions.LongCountAsync(d => d.Approved, ct) != request.BaseVersion) throw Conflict();
             if (input.Approved && await db.Set<CorrectionConflict>().AnyAsync(f =>
                 f.TenantId == tenant && f.CompanyId == company && f.CorrectionId == id, ct)) throw Conflict();

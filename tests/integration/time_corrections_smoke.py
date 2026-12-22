@@ -88,11 +88,11 @@ def verify_corrections(base, accounts, sql, require, hold_writes):
     # Keep a real HR change ahead of a review. Both use the company staff lock.
     staff = UUID(shop.root[1:]).hex + '/' + UUID(shop.company).hex
 
-    def waiting(count):
+    def waiting(count, key=staff, namespace='craftos.personnel'):
         deadline = time.monotonic() + 3
         while time.monotonic() < deadline:
             locks = sql("SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND NOT granted "
-                        f"AND classid=hashtext('craftos.personnel')::oid AND objid=hashtext('{staff}')::oid")
+                        f"AND classid=hashtext('{namespace}')::oid AND objid=hashtext('{key}')::oid")
             if locks.stdout.strip() == str(count):
                 return
             time.sleep(.05)
@@ -108,6 +108,9 @@ def verify_corrections(base, accounts, sql, require, hold_writes):
         require(queued.result() == 404 and not call('a', review)['items'],
                 'After waiting for a branch change the pending request is no longer visible or decidable')
     person = revise(person, branchId=None)
+    unassigned = call('b', history)
+    require(unassigned['items'][0]['canWithdraw'] and not unassigned['canRequest'],
+            'An active original applicant needs no branch for a withdrawal')
     post(decision, approval, 404)
     post(history, change, 403, 'b')
     person = revise(person, branchId=shop.branch, active=False)
@@ -120,7 +123,7 @@ def verify_corrections(base, accounts, sql, require, hold_writes):
     post(decision, approval, 403)
     reviewer = revise(reviewer, branchId=shop.other)
     post(decision, approval, 404)
-    revise(reviewer, branchId=shop.branch)
+    reviewer = revise(reviewer, branchId=shop.branch)
     grant = shop.organization + '/members/' + shop.peer
     revision = call('a', shop.organization)['revision']
     withdrawn = call('a', grant, method='DELETE', body={'revision': revision})
@@ -152,6 +155,68 @@ def verify_corrections(base, accounts, sql, require, hold_writes):
     require(declined['version'] == 1 and declined['effective'] == effective and
             declined['items'][1:] == current['items'] and not declined['items'][0]['decision']['approved'],
             'One tick of overlap is rejected in both directions. A declined proposal retains the prior version')
+
+    # A withdrawal after an approval is a neutral event. It must not reappear
+    # in either page of the 20+1 review below.
+    def withdrawal(path, item):
+        return path + '/' + item['id'] + '/withdraw'
+
+    post(withdrawal(history, receipt), {'requestId': uid()}, 409, 'b')
+    post(withdrawal(history, rejected), {'requestId': uid()}, 409, 'b')
+    revision_request = post(history, correction('2027-05-04T07:15:00Z', 1), 201, 'b')
+    take_back = withdrawal(history, revision_request)
+    payload = {'requestId': uid()}
+    post(take_back, payload, 404)  # Owner cannot withdraw another person's correction.
+    post(take_back, payload | {'approved': False}, 400, 'b')
+    post(take_back, {}, 400, 'b')
+    post(take_back.replace(original['id'], uid()), payload, 404, 'b')
+    for rights in ((READ, WRITE), (READ, CORRECT), (WRITE, CORRECT), (READ, REVIEW, DECIDE)):
+        shop.allow(*rights)
+        post(take_back, payload, 403, 'b')
+    shop.allow(READ, CORRECT)
+    require(not call('b', history)['items'][0]['canWithdraw'], 'Read-only history has no withdrawal action')
+    shop.allow(READ, WRITE, CORRECT)
+    revision = call('a', shop.organization)['revision']
+    removed = call('a', grant, method='DELETE', body={'revision': revision})
+    post(take_back, payload, 404, 'b')
+    call('a', grant, method='PUT', body={'revision': removed['revision']})
+    # HR forbids a second active binding. Changing the employee on this same
+    # account must not transfer ownership of the original request.
+    post(shop.staff, {'number': 'ZM-02', 'details': {'name': 'Alex Beispiel', 'job': 'Montage',
+         'active': True, 'membershipId': shop.member, 'changeAccount': True}}, 409)
+    person = revise(person, active=False)
+    post(take_back, payload, 403, 'b')
+    person = revise(person, membershipId=None, changeAccount=True)
+    reviewer = revise(reviewer, membershipId=None, changeAccount=True)
+    person = revise(person, active=True, membershipId=owner, changeAccount=True)
+    post(take_back, payload, 404)  # Same employee but a different account and membership.
+    person = revise(person, membershipId=None, changeAccount=True)
+    reviewer = revise(reviewer, membershipId=owner, changeAccount=True)
+    substitute = revise(shop.second, membershipId=shop.member, changeAccount=True)
+    post(take_back, payload, 404, 'b')
+    revise(substitute, membershipId=None, changeAccount=True)
+    person = revise(person, membershipId=shop.member, changeAccount=True)
+    before = call('b', history)
+    require(before['items'][0]['canWithdraw'] and not before['canRequest'], 'Only the original applicant can withdraw')
+    with ThreadPoolExecutor(4) as pool:
+        statuses = list(pool.map(lambda _: post(take_back, payload, None, 'b'), range(4)))
+    after = call('b', history)
+    neutral = after['items'][0]
+    require(sorted(statuses) == [200, 200, 200, 201] and neutral['withdrawnAt'] and not neutral['canWithdraw'] and
+            neutral['decision'] is None and neutral['request'] == before['items'][0]['request'] and
+            after['items'][1:] == declined['items'] and after['canRequest'] and after['version'] == 1 and
+            after['original'] == original and after['effective'] == effective and not call('a', review)['items'],
+            'One withdrawal leaves the approved work time, prior decisions and proposal unchanged')
+    post(take_back, {'requestId': uid()}, 409, 'b')
+    post(review + '/' + revision_request['id'] + '/decision', decide(False), 409)
+    shop.allow(READ, CORRECT)
+    post(take_back, payload, 403, 'b')
+    shop.allow(READ, WRITE, CORRECT)
+    again = post(history, correction('2027-05-04T07:15:00Z', 1), 201, 'b')
+    post(withdrawal(history, again), payload, 409, 'b')
+    post(review + '/' + again['id'] + '/decision', decide(False), 201)
+    require(post(take_back, payload, 200, 'b') == revision_request and call('b', history)['items'][1:] == after['items'],
+            'Retry confirms only the original withdrawal after a new request and decision')
 
     # Owner as requester. The second account gets just the review rights.
     owner_sheet = post(own, body, 201)
@@ -185,7 +250,7 @@ def verify_corrections(base, accounts, sql, require, hold_writes):
         hidden = call('a', url)
         require(not hidden['items'] and hidden['next'] is None,
                 'Neither correction page reveals requests after the applicant changes branch')
-    revise(moved, branchId=shop.branch)
+    person = revise(moved, branchId=shop.branch)
     require(call('a', review) == first and call('a', continuation) == last,
             'Restoring the branch restores the same pages and cursor')
     post(review + '/' + first['next'] + '/decision', decide(), 201)
@@ -216,6 +281,10 @@ def verify_corrections(base, accounts, sql, require, hold_writes):
     for outside in (review.replace(shop.root, '/' + foreign['id']), review.replace(shop.company, other)):
         call('b', outside, expected=404)
         post(outside + '/' + owner_request['id'] + '/decision', decide(), 404, 'b')
+    shop.allow(READ, WRITE, CORRECT)
+    for outside in (take_back.replace(shop.root, '/' + foreign['id']), take_back.replace(shop.company, other)):
+        post(outside, payload, 404, 'b')
+    shop.allow(READ, REVIEW, DECIDE)
     with ThreadPoolExecutor(2) as pool:
         decisions = list(pool.map(lambda item: post(owner_decision, item, None, 'b'), [decide(), decide(False)]))
     final = call('a', owner_history)
@@ -265,10 +334,68 @@ def verify_corrections(base, accounts, sql, require, hold_writes):
         state = call('a', night_history)
         require(state['effective']['totalsTicks']['work'] == ticks and state['version'] == version + 1 and
                 state['original'] == night, 'Berlin midnight and both autumn offsets preserve the exact tick')
-    require(sql('SELECT time_tracking.correction_grants_ok(), (SELECT count(*) FROM time_tracking.correction), '
+
+    # Queue a withdrawal and a decision on the same person lock in both orders.
+    key = staff + '/' + UUID(reviewer['id']).hex
+    for day, withdraw_first in ((1, True), (2, False)):
+        date = f'2027-11-{day:02d}T'
+        entry = post(own, work(date + '08:00:00Z', date + '09:00:00Z'), 201)
+        changes = own + '/' + entry['id'] + '/corrections'
+        proposal = post(changes, correction(date + '08:45:00Z'), 201)
+        take = (withdrawal(changes, proposal), {'requestId': uid()}, None)
+        approve = (review + '/' + proposal['id'] + '/decision', decide(), None, 'b')
+        operations = (take, approve) if withdraw_first else (approve, take)
+        with ThreadPoolExecutor(2) as pool:
+            with hold_writes(key):
+                first = pool.submit(post, *operations[0])
+                waiting(1, key, 'craftos.time_tracking')
+                second = pool.submit(post, *operations[1])
+                waiting(2, key, 'craftos.time_tracking')
+        closed = call('a', changes)
+        outcome, = closed['items']
+        require((first.result(), second.result()) == (201, 409) and not call('b', review)['items'] and
+                bool(outcome['withdrawnAt']) == withdraw_first and not outcome['canWithdraw'] and
+                (outcome['decision'] is None if withdraw_first else outcome['decision']['approved']) and
+                closed['version'] == (0 if withdraw_first else 1) and
+                closed['effective']['totalsTicks']['work'] == ('36000000000' if withdraw_first else '27000000000'),
+                'Only the first operation closes the request. Withdrawal first = ' + str(withdraw_first))
+
+    # Both applicants move permanently. Keep the owner's original request for the browser.
+    entry = post(own, work('2027-11-12T08:00:00+01:00', '2027-11-12T10:00:00+01:00'), 201)
+    changes = own + '/' + entry['id'] + '/corrections'
+    old = post(changes, correction('2027-11-12T09:30:00+01:00'), 201)
+    old_decision = review + '/' + old['id'] + '/decision'
+    require(call('b', review)['items'][0]['id'] == old['id'], 'Old branch initially sees the request')
+    shop.allow(READ, WRITE, CORRECT)
+    former = post(history, correction('2027-05-04T07:15:00Z', 1), 201, 'b')
+    shop.allow(READ, REVIEW, DECIDE)
+    revise(reviewer, branchId=shop.other)
+    post(old_decision, decide(), 404, 'b')
+    require(not call('b', review)['items'], 'No decision in Hamburg after the applicant leaves')
+    revise(person, branchId=shop.other)
+    post(old_decision, decide(), 404, 'b')
+    post(review + '/' + former['id'] + '/decision', decide(), 404)
+    shop.allow(READ, WRITE, CORRECT)
+    post(withdrawal(history, former), {'requestId': uid()}, 201, 'b')
+    moved = call('b', history)
+    require(moved['canRequest'] and moved['effective'] == effective and moved['version'] == 1 and
+            moved['items'][0]['withdrawnAt'] and moved['items'][0]['decision'] is None,
+            'Withdrawal in Kiel retains the approved work end from Hamburg')
+    fresh = post(history, correction('2027-05-04T07:15:00Z', 1), 201, 'b')
+    require([r['id'] for r in call('a', review)['items']] == [fresh['id']],
+            'Only a new request can be reviewed in Kiel')
+    post(review + '/' + fresh['id'] + '/decision', decide(), 201)
+    latest = call('b', history)
+    require(latest['version'] == 2 and latest['items'][1:] == moved['items'] and
+            latest['effective']['totalsTicks']['work'] == '45000000000',
+            'New approval in Kiel retains the full earlier history')
+    shop.allow(READ, REVIEW, DECIDE)
+    require(sql('SELECT time_tracking.correction_grants_ok() AND time_tracking.correction_withdrawal_grants_ok(), '
+                '(SELECT count(*) FROM time_tracking.correction), '
+                '(SELECT count(*) FROM time_tracking.correction_withdrawal), '
                 '(SELECT count(*) FROM time_tracking.correction_decision), '
                 '(SELECT count(*) FROM time_tracking.correction_conflict)', 'craftos_host_runtime')
-            .stdout.strip() == 't|0|0|0', 'No unscoped runtime rows. Column permissions and forced isolation verified')
+            .stdout.strip() == 't|0|0|0|0', 'No unscoped runtime rows. Column permissions and forced isolation verified')
     # A separate owner recording and a review-only second account are ready in Chromium.
     post(own, work('2028-04-25T08:00:00+02:00', '2028-04-25T10:00:00+02:00'), 201)
     require(not call('b', review)['items'], 'The browser starts with an empty review queue')

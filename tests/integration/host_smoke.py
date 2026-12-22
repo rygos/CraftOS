@@ -243,6 +243,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         'OpenAPI includes task choices and own work allocations')
                 corrections = times.removesuffix('/me/timesheets') + '/corrections'
                 require({'get', 'post'} <= spec['paths'][times + '/{id}/corrections'].keys() and
+                        'post' in spec['paths'][times + '/{id}/corrections/{correctionId}/withdraw'] and
                         'get' in spec['paths'][corrections] and 'post' in spec['paths'][corrections + '/{id}/decision'],
                         'OpenAPI separates own correction history and requests from the review queue and decision')
                 personnel = '/api/v1/tenants/{tenantId}/personnel'
@@ -477,7 +478,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
                                          ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory', 'AbsenceDirectory']),
                                          ('scheduling', ['AppointmentCalendar', 'ResourcePlanning']),
-                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections']),
+                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'CorrectionWithdrawal']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
                                          ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts',
                                                          'SupplierReturns', 'TradeReplySupplier', 'InvoiceMatching']),
@@ -561,9 +562,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                     # Queue the actual HTTP writer, then the reader, in a known order.
                     query = "SELECT count(*) FROM (SELECT id FROM tenancy.tenant FOR UPDATE) rows;"
                     if staff is not None:
-                        if not re.fullmatch('[a-f0-9]{32}/[a-f0-9]{32}', staff):
-                            raise ValueError('Expected a tenant/company key')
-                        query = f"SELECT 1 FROM pg_advisory_xact_lock(hashtext('craftos.personnel'), hashtext('{staff}'));"
+                        if not re.fullmatch('[a-f0-9]{32}(/[a-f0-9]{32}){1,2}', staff):
+                            raise ValueError('Expected a tenant/company or tenant/company/employee key')
+                        locking = 'craftos.time_tracking' if staff.count('/') == 2 else 'craftos.personnel'
+                        query = f"SELECT 1 FROM pg_advisory_xact_lock(hashtext('{locking}'), hashtext('{staff}'));"
                     with subprocess.Popen(lock_client, env={'PGPASSWORD': bootstrap_password, 'PGCONNECT_TIMEOUT': '5'},
                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as holder:
                         assert holder.stdin is not None and holder.stdout is not None
