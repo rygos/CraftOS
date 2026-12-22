@@ -8,6 +8,14 @@ Die lokale Disposition sieht innerhalb der freigegebenen Gesellschaft die eigene
 
 Der Filter **Einsatzort** bezieht sich auf das Ziel, nicht den Heimatort. Bei **Hamburg → Kiel** kommt die Person aus Hamburg und arbeitet in Kiel. Der zentrale Zugriff ist für diesen Einsatz nötig. Die Suche findet auch Namen und Personalnummern. Privat belegte Zeiten bleiben ohne Titel und Ziel. Nur sichtbare Belegungen zählen. Bei gefiltertem Ort fallen verdeckte Ziele aus der Auswahl. Die fehlende Anzeige allein belegt keine freie Zeit.
 
+## Pflichtqualifikation
+
+Mit Buchungs- und Auswahlrecht öffnet **Einsatz planen** die [Ressourcenplanung](RESSOURCEN.md#einsatz-planen) für den angezeigten Tag. Unter **Einsatzbedingungen → Pflichtqualifikation** bei Bedarf eine Art wählen. **Zeiten prüfen** prüft die verantwortliche Person für die gesamte Dauer. Nach **Auswählen** die Zusammenfassung prüfen, **Einsatz buchen** wählen und über **Zur Plantafel** zurückkehren.
+
+Zum Verschieben eine Ressourcenbuchung öffnen. Die bestehende Pflicht bleibt erhalten, auch wenn die Art für neue Einsätze inzwischen inaktiv ist. Eine aktive Art lässt sich ausdrücklich neu wählen. Die Auswahl zeigt keine Qualifikationsliste der Person. Bei Konflikt bleibt die bisherige Buchung erhalten.
+
+**Qualifikation erneut prüfen** weist nach **Aktualisieren** auf eine Lücke bei einem künftigen Einsatz hin. Prüfen Sie Zeitraum und verantwortliche Person. Stimmen Sie eine Korrektur mit der Personalverwaltung ab oder wählen Sie eine geeignete andere Person oder Zeit. Nach erneuter Deckung verschwindet der Hinweis beim Aktualisieren. CraftOS bucht weder automatisch um noch sagt es selbst ab. Die [Absage im Kalender](KALENDER.md) bleibt möglich.
+
 ## Routenfolge prüfen
 
 1. **Routenfolge prüfen** öffnen und einen Planungstag sowie zwei bis sechs Stopps wählen. A bis F sind lokale Kennungen für diese Vorschau. Pro Stopp den frühesten Beginn, das späteste Ende und die Dauer in Minuten eintragen. Der gesamte Einsatz muss in das angegebene Zeitfenster am selben Berliner Tag passen.

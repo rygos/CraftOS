@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CalendarRange } from 'lucide-react';
-import { ActionButton, Panel } from './design';
+import { ActionButton, Panel, Tag } from './design';
+import { QualificationSelect } from './QualificationSelect';
 import { dateLabel, timeLabel } from './calendar';
 import type { BoardAccess, BoardPage, BoardSlot, Target } from './board';
 
@@ -13,11 +14,12 @@ export function MoveEditor({ access, page, company, slot, initial, busy, apply, 
   const [target, setTarget] = useState(initial);
   const { entry } = slot;
   const unchanged = target.day === slot.start && target.at === slot.at && target.branchId === entry.plan?.branchId &&
-    target.employeeId === entry.employeeId;
+    target.employeeId === entry.employeeId && !target.requiredQualificationId;
   return <Panel titleId="board-move" title="Termin verschieben" icon={CalendarRange} caption={company} focusOnOpen>
     <div className="org-unit">
       <strong>{slot.title} · {slot.person}</strong>
       <span>{dateLabel(slot.start)} · {timeLabel(entry)} Uhr · Berlin</span>
+      {entry.qualificationReview && <Tag tone="warning">Qualifikation erneut prüfen</Tag>}
       <span>{slot.origin} → {slot.destination}</span>
     </div>
     {entry.count && entry.count > 1 ? <p>Nur diesen Termin der Serie verschieben.</p> : null}
@@ -41,6 +43,9 @@ export function MoveEditor({ access, page, company, slot, initial, busy, apply, 
         <option value="">Alle Standorte</option>
         {page.branches.map(b => <option value={b.id} key={b.id}>{b.name}</option>)}
       </select></label>
+      {entry.qualification && page.qualificationTypes && <QualificationSelect types={page.qualificationTypes}
+        current={entry.qualification} busy={busy} value={target.requiredQualificationId}
+        change={requiredQualificationId => setTarget({ ...target, requiredQualificationId })} />}
       <div className="org-actions">
         <button className="craft-action primary" aria-disabled={busy || unchanged}>Verschiebung speichern</button>
         <ActionButton disabled={busy} onClick={back}>Abbrechen</ActionButton>

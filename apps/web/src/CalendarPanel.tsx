@@ -19,6 +19,7 @@ function EntryInfo({ row, page }: { row: CalendarEntry; page: CalendarPage }) {
   return <div className="calendar-info">
     <strong>{plan?.title ?? 'Belegt'}</strong>
     <span>{person ? person.name + ' · ' + person.number : 'Betrieb'}{branch && ' · ' + branch.name}</span>
+    {row.qualificationReview && <Tag tone="warning">Qualifikation erneut prüfen</Tag>}
     {plan?.private && <span><LockKeyhole size={15} aria-hidden="true" />Privat</span>}
     {plan && plan.zone !== 'Europe/Berlin' && <span>{dateLabel(plan.day)} · {plan.at} Uhr · {plan.zone}</span>}
     {row.count && row.count > 1 ? <span><Repeat2 size={16} aria-hidden="true" />{row.position} von {row.count}
@@ -62,12 +63,14 @@ export function CalendarPanel(props: Props) {
     void run(async () => {
       const path = calendarPath(company);
       const rows = original
-        ? [await api<CalendarEntry>(path + '/' + original.id, 'POST', { plan: batch.plan, revision: original.revision })]
+        ? [await api<CalendarEntry>(path + '/' + original.id, 'POST', {
+          plan: batch.plan, revision: original.revision, requiredQualificationId: batch.requiredQualificationId
+        })]
         : await api<CalendarEntry[]>(path, 'POST', batch);
       setView({ kind: 'result', rows });
     }, 'Kalender aktualisiert.', 'Bitte prüfen Sie die Eingabe. Bei der Zeitumstellung sind fehlende oder doppelte Uhrzeiten gesperrt.',
     { activity: 'Termin wird gespeichert …',
-      conflict: 'Der Zeitraum ist belegt oder der Termin wurde verändert. Prüfen Sie die Zeit oder laden Sie den Kalender neu.',
+      conflict: 'Der Zeitraum ist belegt, eine Einsatzbedingung fehlt oder der Termin wurde verändert. Bitte prüfen und neu laden.',
       interrupted: 'Speicherung unbestätigt. Bitte vor einer Wiederholung den Kalender neu laden.' });
   }
 

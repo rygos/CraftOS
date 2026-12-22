@@ -170,6 +170,113 @@ namespace CraftOS.HumanResources.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.HumanResources.QualificationAssignment", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<Guid>("ActorMembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_membership_id");
+
+                    b.Property<long>("KindRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("kind_revision");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("QualificationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("qualification_id");
+
+                    b.Property<bool>("Revoked")
+                        .HasColumnType("boolean")
+                        .HasColumnName("revoked");
+
+                    b.Property<DateOnly>("ValidFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_from");
+
+                    b.Property<DateOnly>("ValidThrough")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_through");
+
+                    b.HasKey("TenantId", "CompanyId", "EmployeeId", "Id", "Revision")
+                        .HasName("pk_qualification_assignment");
+
+                    b.HasIndex("TenantId", "QualificationId", "KindRevision")
+                        .HasDatabaseName("ix_assignment_kind");
+
+                    b.ToTable("qualification_assignment", "personnel", t =>
+                        {
+                            t.HasCheckConstraint("ck_qualification_assignment", "revision > 0 AND valid_from <= valid_through AND valid_from >= DATE '2000-01-01' AND valid_through <= DATE '2199-12-31' AND (revision > 1 OR NOT revoked)");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.HumanResources.QualificationKind", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(90)
+                        .HasColumnType("character varying(90)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.HasKey("TenantId", "Id", "Revision")
+                        .HasName("pk_qualification_kind");
+
+                    b.ToTable("qualification_kind", "personnel", t =>
+                        {
+                            t.HasCheckConstraint("ck_qualification_kind", "revision > 0 AND length(btrim(name)) > 0");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.HumanResources.EmployeeQualification", b =>
                 {
                     b.HasOne("CraftOS.HumanResources.Employee", null)
@@ -190,6 +297,24 @@ namespace CraftOS.HumanResources.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_employee_revision_home");
+                });
+
+            modelBuilder.Entity("CraftOS.HumanResources.QualificationAssignment", b =>
+                {
+                    b.HasOne("CraftOS.HumanResources.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "EmployeeId")
+                        .HasPrincipalKey("TenantId", "CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_assignment_employee");
+
+                    b.HasOne("CraftOS.HumanResources.QualificationKind", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "QualificationId", "KindRevision")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_assignment_kind");
                 });
 #pragma warning restore 612, 618
         }

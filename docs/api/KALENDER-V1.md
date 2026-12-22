@@ -10,6 +10,8 @@ POST nimmt `requestId` (UUID), `count` (1–52), `everyWeeks` (1–4, bei Einzel
 
 POST auf `/{id}` erwartet `revision` und den vollständigen neuen Plan. Nur die angegebene Instanz ändert sich. Die Kennzeichnung als privat und der Kontakt sind gebunden. Zur Absage wird ausschließlich der Status auf `cancelled` geändert. Ein bestätigter Termin kann nicht wieder zur Planung werden. Unveränderte Eingaben lösen keinen neuen Versand aus. Pro Termin und Revision ist nur ein Kanalnachweis möglich. `receipt` trägt Art und Status (delivered, disabled, blocked, failed), bei erlaubter Zustellung zusätzlich Ziel und Nachricht für Versandberechtigte.
 
+Bei Ressourcenbuchungen kann `POST /{id}` mit zusätzlichem Auswahlrecht neben dem Plan eine [Pflichtqualifikation](PLANTAFEL-V1.md#pflichtqualifikation) setzen oder ersetzen. Die bestehende Pflicht bleibt ohne ausdrückliche Wahl erhalten. `qualificationReview: true` kennzeichnet betroffene künftige Buchungen. Die Absage mit unverändertem übrigen Plan und ohne Auswahl bleibt auch dann möglich.
+
 400 kennzeichnet ungültige Daten einschließlich mehrdeutiger Ortszeiten. 403 sperrt fehlende Rechte oder eine fremde Gesellschaft, 404 verbirgt nicht zugängliche Termine. 409 bedeutet Zeitüberschneidung, geänderten Stand oder eine anders verwendete Anfragekennung. Intervalle schließen den Beginn ein und das Ende aus.
 
 [Anleitung](../user/KALENDER.md) · [Wiederherstellung](../operations/RECOVERY.md) · [Prüfprotokoll](../testing/P05-02-ACCEPTANCE.md)

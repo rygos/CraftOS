@@ -4,7 +4,7 @@ Alle Pfade beginnen mit `/api/v1/tenants/{tenantId}/personnel`. Eine aktive Mitg
 
 | Methode und Pfad | Verhalten |
 | --- | --- |
-| `GET /access` | Freigegebene `companies` sowie `canEdit` und `canLink`. |
+| `GET /access` | Freigegebene `companies`, `canEdit`, `canLink` und die drei [Qualifikationsrechte](#qualifikationen). |
 | `GET /companies/{companyId}/employees` | Aktuelle Fassungen. `term` sucht in Name, Tätigkeit und Nummer. `active=true` oder `false` grenzt ein. Maximal 40 Treffer nach ID, `next` als `after` der Folgeseite. `activeCount` und `inactiveCount` zählen vor der Filterung. `workplace` enthält die gültigen Auswahlen. |
 | `POST /companies/{companyId}/employees` | Neuanlage mit `number` (1–32 Zeichen, A–Z oder 0–9 am Anfang, danach zusätzlich `._/-`) und `details`. Status muss aktiv sein. Die feste ID ist unabhängig vom Benutzerkonto. |
 | `POST /companies/{companyId}/employees/{id}` | Neue Fassung mit `revision` der aktuellen Antwort und vollständigen `details`. Nummer und Stammgesellschaft bleiben fest. |
@@ -29,5 +29,31 @@ Name und Tätigkeit sind Pflichtfelder mit höchstens 120 und 90 Zeichen. Team u
 `personnel.staff.read` erlaubt das Lesen. Für Änderungen wird zusätzlich `personnel.staff.edit` geprüft. Ohne `personnel.accounts.assign` und Schreibrecht bleiben Kontoliste und Konto-ID verborgen. Der bestehende Bezug bleibt ohne `changeAccount: true` erhalten. Bei ausdrücklicher Änderung muss `membershipId` zu einem aktiven Konto der Gesellschaft gehören oder zum Lösen des Bezugs null sein. Eine Mitgliedschaft darf je Gesellschaft höchstens einer Person zugeordnet sein, auch bei inaktiven Personen. Mandanteninhaber besitzen die Rechte über den bestehenden Eigentümerzugriff.
 
 Fehler liefern 400 bei ungültigen Feldern oder Zuordnungen, 401 ohne gültige Anmeldung, 403 bei fehlendem Recht oder Gesellschaftszugriff, 404 bei fremdem Mandanten oder unbekannter Person und 409 bei belegter Nummer, doppelter Kontozuordnung oder veralteter Fassung. Nach unsicherem Ausgang den Stand lesen und keine Änderung blind wiederholen.
+
+## Qualifikationen
+
+Die folgenden Pfade beginnen unter `/companies/{companyId}`. Das Verzeichnis prüft den aktuellen Gesellschaftszugriff auch beim Lesen und Verwalten des mandantenweiten Artenkatalogs. Die [Rechte](PERMISSIONS-V1.md) sind getrennt zuweisbar.
+
+| Hinweis in `/access` | Erforderliche Kombination |
+| --- | --- |
+| `canReadQualifications` | `personnel.staff.read` und `personnel.qualifications.read` |
+| `canEditQualifications` | Lesen wie oben, dazu `personnel.staff.edit` und `personnel.qualifications.edit` |
+| `canManageQualifications` | Lesen wie oben, dazu `personnel.staff.edit` und `personnel.qualifications.manage` |
+
+| Methode und Pfad | Eingabe und Ergebnis |
+| --- | --- |
+| GET `/qualification-types` | Alle aktuellen Arten des Mandanten mit `id`, `revision`, `name` und `active`. |
+| POST `/qualification-types` | Verwaltung. `name` mit 1–90 Zeichen, neutral und eindeutig auch gegenüber inaktiven Arten. Liefert die aktive Art. |
+| POST `/qualification-types/{id}` | Verwaltung. `revision`, `name`, `active`. Neue Fassung derselben Art bei Änderung. |
+| GET `/employees/{employeeId}/qualifications` | `types` wie im Katalog und `history` der Person in dieser Gesellschaft. |
+| POST `/employees/{employeeId}/qualifications` | Pflege. `qualificationId`, `kindRevision` einer aktiven Art, `validFrom` und `validThrough`. |
+| POST `/employees/{employeeId}/qualifications/{id}` | Pflege. Korrektur mit `revision`, `validFrom` und `validThrough`. Person und Art bleiben fest. |
+| POST `/employees/{employeeId}/qualifications/{id}/revoke` | Pflege. `revision` der zu widerrufenden Zuordnung. Eine spätere Erteilung erhält eine neue ID. |
+
+Die drei Schreibwege für Zuordnungen liefern jeweils eine Fassung wie in `history`. Sie enthält `id`, `revision`, `qualificationId`, den damaligen `name`, beide Datumswerte, `revoked`, `actorMembershipId` und `occurredAt` (UTC). Je Zuordnung steht die neueste Revision zuerst. Nur diese Fassung kann gelten. Frühere Zeiträume werden durch eine Korrektur oder einen Widerruf nicht wieder aktiv.
+
+Beide ISO-Daten schließen den angegebenen Berliner Kalendertag ein (2000–2199). Beginn darf Ende gleichen. Die obere Zeitgrenze ist die folgende lokale Mitternacht, auch nach einem Tag mit 23 oder 25 Stunden. Bei einer Korrektur von `{"revision":1,"validFrom":"2031-10-25","validThrough":"2031-10-26"}` reicht die neue Fassung bis 27. Oktober 00:00 Uhr Berliner Zeit ausschließlich.
+
+HTTP 400 gilt etwa bei umgekehrtem Zeitraum, 403 bei fehlender Berechtigung und 404 bei unbekannter Person, Art oder Zuordnung im gewählten Kontext. Bei veraltetem Stand, inaktiver Neuauswahl, gleichem Namen, doppeltem unverändertem Zeitraum derselben Art oder bereits widerrufener Zuordnung folgt 409. Vor einer Wiederholung den aktuellen Stand lesen. Die [Disposition](RESSOURCEN-V1.md#pflichtqualifikation) liest keine persönliche Historie.
 
 [Anleitung](../user/MITARBEITENDE.md) · [Wiederherstellung](../operations/RECOVERY.md) · [Prüfprotokoll](../testing/P05-01-ACCEPTANCE.md)

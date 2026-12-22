@@ -11,6 +11,10 @@ Unter **Personal & Planung → Kalender** stehen die Termine der gewählten Gese
 
 Für zentrale und lokale Einsätze gilt die [Standortfreigabe der Plantafel](PLANTAFEL.md).
 
+## Gebuchte Einsätze
+
+Bei über die [Plantafel](PLANTAFEL.md#pflichtqualifikation) oder die Ressourcenplanung gebuchten Einsätzen zeigt **Bearbeiten** mit Auswahlrecht die **Pflichtqualifikation**. Sie können die Vorgabe beibehalten oder eine aktive Art wählen. Beim Speichern prüft CraftOS auch nach einem Personenwechsel oder einer Verlängerung die gesamte Einsatzdauer. Bei **Qualifikation erneut prüfen** bleiben Zeit und Ressourcen reserviert. Zum Freigeben des Zeitraums **Absagen → Absage bestätigen** wählen.
+
 ## Persönliche Zeiten
 
 Die Rechte für Betrieb, eigenen Kalender und Disposition werden getrennt vergeben. Der persönliche Kalender setzt eine aktive Verknüpfung zwischen Personal und eigener Mitgliedschaft voraus. Nur dort lässt sich ein eigener Termin als **Privat** markieren. Die Disposition sieht dann ausschließlich die Belegung der Person. Titel, Empfänger und Bearbeitung bleiben geschützt. Eine spätere Zuordnung zu einem anderen Konto überträgt keinen privaten Titel.

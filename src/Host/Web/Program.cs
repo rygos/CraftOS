@@ -100,6 +100,7 @@ builder.Services.AddDbContext<IdentityDbContext>(options => IdentityDbContext.Co
 builder.Services.AddDbContext<CrmDbContext>(options => CrmDbContext.Configure(options, crmConnection));
 builder.Services.AddDbContext<HumanResourcesDbContext>(options => HumanResourcesDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IEmployeeDirectory, EmployeeDirectory>();
+builder.Services.AddScoped<IQualificationDirectory, EmployeeDirectory>();
 builder.Services.AddScoped<IWorkplaceDirectory, WorkplaceDirectory>();
 builder.Services.AddDbContext<SchedulingDbContext>(options => SchedulingDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IAppointmentCalendar, AppointmentCalendar>();
@@ -408,6 +409,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND billing.account_grants_ok()
                     AND personnel.directory_grants_ok()
                     AND personnel.qualification_grants_ok()
+                    AND personnel.qualification_directory_grants_ok()
                     AND scheduling.calendar_grants_ok()
                     AND scheduling.resources_grants_ok()
                     AND inventory.stock_grants_ok()

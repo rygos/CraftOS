@@ -5,6 +5,7 @@ import type { CustomerDetail, CustomerPage } from './customers';
 import { ActionButton, EmptyState, Panel } from './design';
 import { dateLabel, type Appointment, type Batch, type CalendarAccess, type CalendarEntry,
   type CalendarPage, type CustomerChannel } from './calendar';
+import { QualificationSelect } from './QualificationSelect';
 
 type Props = StockControls & {
   access: CalendarAccess; company: string; page: CalendarPage; selected?: string; original?: CalendarEntry;
@@ -75,6 +76,7 @@ export function AppointmentEditor(props: Props) {
   const [calendar, setCalendar] = useState(before ? before.employeeId ?? 'company' : selected ?? '');
   const [confidential, setConfidential] = useState(before?.private ?? false);
   const [branch, setBranch] = useState(before ? before.branchId ?? '' : page.people.find(p => p.id === selected)?.branchId ?? '');
+  const [requiredQualificationId, setQualification] = useState<string>();
   const [repeat, setRepeat] = useState(false);
   const [mode, setMode] = useState<ChannelMode>('none');
   const [recipient, setRecipient] = useState<CustomerChannel | null>(null);
@@ -95,7 +97,7 @@ export function AppointmentEditor(props: Props) {
         minutes: Number(get('minutes')), employeeId: calendar === 'company' ? null : calendar, branchId: branch || null,
         private: confidential, status: get('status') === 'confirmed' ? 'confirmed' : 'planned',
         channel: before?.channel ?? channel };
-      save({ plan, everyWeeks: repeat ? Number(get('weeks')) : 1, count: repeat ? Number(get('count')) : 1, requestId }, original);
+      save({ plan, requiredQualificationId, everyWeeks: repeat ? Number(get('weeks')) : 1, count: repeat ? Number(get('count')) : 1, requestId }, original);
     }}>
       <div className="calendar-fields">
         <label>Titel<input name="title" defaultValue={before?.title} maxLength={120} required pattern=".*\S.*" readOnly={busy} /></label>
@@ -113,6 +115,8 @@ export function AppointmentEditor(props: Props) {
           <option value="">Alle Niederlassungen</option>
           {page.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
         </select></label>
+        {original?.qualification && page.qualificationTypes && <QualificationSelect types={page.qualificationTypes}
+          current={original.qualification} busy={busy} value={requiredQualificationId} change={setQualification} />}
         <label>Status<select name="status" defaultValue={before?.status ?? 'planned'} disabled={busy}>
           {before?.status !== 'confirmed' && <option value="planned">Geplant</option>}
           <option value="confirmed">Bestätigt</option>

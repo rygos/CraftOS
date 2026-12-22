@@ -18,7 +18,12 @@ public sealed partial class EmployeeDirectory(HumanResourcesDbContext db, ITenan
         {
             if (!actor.Can("personnel.staff.read")) throw Forbidden();
             return Task.FromResult(new StaffAccess(actor.Companies.Select(c => new StaffCompany(c.Id, c.Name)).ToArray(),
-                actor.Can("personnel.staff.edit"), CanLink(actor)));
+                actor.Can("personnel.staff.edit"), CanLink(actor))
+            {
+                CanReadQualifications = MayReadQualifications(actor),
+                CanEditQualifications = MayEditQualifications(actor),
+                CanManageQualifications = MayManageQualifications(actor)
+            });
         }, ct);
 
     private Task<T> Scope<T>(Guid tenant, Guid company, bool write, Func<ModuleActor, Task<T>> action,

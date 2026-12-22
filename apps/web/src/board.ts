@@ -3,7 +3,7 @@ import { calendarPath, dayInBerlin, shiftDay, type CalendarAccess, type Calendar
 export type BoardAccess = CalendarAccess;
 export type BoardPage = CalendarPage;
 export type Scale = 'day' | 'week' | 'month';
-export type Target = { day: string; at: string; employeeId: string | null; branchId: string | null };
+export type Target = { day: string; at: string; employeeId: string | null; branchId: string | null; requiredQualificationId?: string };
 export type BoardSlot = { entry: CalendarEntry; title: string; start: string; last: string; at: string;
   person: string; origin: string; destination: string; continuation: boolean };
 export const scales: Record<Scale, string> = { day: 'Tag', week: 'Woche', month: 'Monat' };
