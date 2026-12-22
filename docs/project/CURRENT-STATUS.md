@@ -87,7 +87,7 @@ Das [Repository](https://github.com/rygos/CraftOS) ist heute öffentlich. Bei de
 | P05-03 | TECHNICALLY_COMPLETE | [Plantafel](../testing/P05-03-ACCEPTANCE.md) über [PR #155](https://github.com/rygos/CraftOS/pull/155) in `main` (`e61060c`). Lokale Prüfung aller vier Bereiche und dokumentiertes Review. [PR-Lauf](https://github.com/rygos/CraftOS/actions/runs/50858855460) und [Kontrolllauf](https://github.com/rygos/CraftOS/actions/runs/50858920470) wegen BL-005 vor dem ersten Schritt gestoppt. |
 | P05-04 | TECHNICALLY_COMPLETE | [Team- und Ressourcenplanung](../testing/P05-04-ACCEPTANCE.md) · [Issue #156](https://github.com/rygos/CraftOS/issues/156). |
 | P05-05 | TECHNICALLY_COMPLETE | [Qualifikationsbasierte Disposition](../testing/P05-05-ACCEPTANCE.md) · [Issue #158](https://github.com/rygos/CraftOS/issues/158) · Integriert bis [#218](https://github.com/rygos/CraftOS/pull/218) (`d9dad6a`). Fach- und Produktivfreigabe stehen aus. |
-| P05-08 | IN_PROGRESS | [Abwesenheiten in der Disposition](../testing/P05-08-ACCEPTANCE.md) · [Issue #220](https://github.com/rygos/CraftOS/issues/220). Lokale Nachweise liegen vor. Die Paketabnahme steht aus. |
+| P05-08 | TECHNICALLY_COMPLETE | [Abwesenheiten in der Disposition](../testing/P05-08-ACCEPTANCE.md) · [Abnahme #227](https://github.com/rygos/CraftOS/issues/227) · Integriert mit [#224](https://github.com/rygos/CraftOS/pull/224) (`64a4fb7a`). Fach- und Produktivfreigabe stehen aus. |
 | Übrige Pakete P05–P19 | PLANNED | Jeweilige Vorgänger und Freigaben gemäß [Backlog](BACKLOG.md). |
 
 ## Lokal ausprobieren
@@ -99,7 +99,6 @@ Im Projektverzeichnis startet `./test.sh` unter Linux mit rootless Podman oder D
 Die folgenden Teilnachweise sind in `main` integriert. Alle vier CI-Jobs bestanden für jeden PR. Der Paketstatus bleibt unverändert. Eine Produktivfreigabe steht aus.
 
 - **P05-06 · Arbeitszeit.** [#168](https://github.com/rygos/CraftOS/pull/168) prüft Schichtintervalle, [#170](https://github.com/rygos/CraftOS/pull/170) die [isolierte PostgreSQL-Speicherung](../testing/P05-06-INTERVALLE.md) von Arbeit, Fahrt und Pause. [#172](https://github.com/rygos/CraftOS/pull/172) beschreibt die [Eigenerfassung als Vertragsentwurf](../api/EIGENERFASSUNG-V1-ENTWURF.md). Endpunkte und Laufzeitfreigabe stehen aus.
-- **P05-08 · Nichtverfügbarkeit.** [#175](https://github.com/rygos/CraftOS/pull/175) begrenzt vorgegebene Abwesenheiten je Person auf das Planungsfenster und fasst sie zusammen. [Tests](../../tests/unit/CraftOS.Host.Tests/UnavailabilityProjectionTests.cs) belegen die Berechnung. [#198](https://github.com/rygos/CraftOS/pull/198) prüft davon unabhängig die Wirkung privater Kalendersperren.
 - **P05-11 · Routenplanung.** [#184](https://github.com/rygos/CraftOS/pull/184) minimiert die Fahrzeit zwischen bis zu sechs Einsätzen unter Einhaltung der Zeitfenster. Die [Tests](../../tests/unit/CraftOS.Host.Tests/RouteSequenceTests.cs) nutzen vorgegebene Fahrzeiten. Die [manuelle Vorschau in der Plantafel](../testing/P05-11-ROUTENVORSCHAU.md) verwendet vorgegebene Fahrzeiten. Adressauflösung, Fahrzeitdienst und Ausfallabnahme stehen aus.
 
 ## Nächste freigegebene Arbeiten
