@@ -4,6 +4,9 @@ export type WorkWindow = { day: string; at: string; minutes: number };
 export type ResourceAccess = { companies: CalendarLabel[]; canBook: boolean; canManage: boolean };
 export const kinds = { vehicle: 'Fahrzeug', tool: 'Werkzeug', other: 'Sonstiges' };
 export type ResourceKind = keyof typeof kinds;
+export const dutyLabels = { standby: 'Bereitschaft', emergency: 'Notdienst' };
+export type DutyType = keyof typeof dutyLabels;
+export type DutyGap = { startUtc: string; endUtc: string };
 export type Resource = CalendarLabel & {
   revision: number; owner: CalendarLabel; capacity: number; used: number; free: number;
   kind: ResourceKind; sharedWith: string[];
@@ -13,14 +16,17 @@ export type Worker = CalendarLabel & {
 };
 export type Reservation = {
   id: string; title: string; startUtc: string; endUtc: string; lead: string; team: string | null; items: string[];
+  dutyType?: DutyType;
 };
 export type ResourcePage = {
   window: WorkWindow; branches: CalendarLabel[]; teams: CalendarLabel[];
   people: Worker[]; resources: Resource[]; reservations: Reservation[];
+  dutyGaps?: Record<DutyType, DutyGap[]> | null;
 };
 export type ResourceContext = { access: ResourceAccess; page: ResourcePage; company: CalendarLabel };
 export type Requirements = {
   teamId: string | null; requiredJob: string | null;
+  dutyType?: DutyType;
   weather: { dry: boolean; minTemperature: number; maxWind: number } | null;
   items: { resourceId: string; quantity: number }[];
 };

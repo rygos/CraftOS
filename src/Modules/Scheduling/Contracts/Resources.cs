@@ -8,9 +8,18 @@ public sealed record ResourceReceipt(Guid Id, long Revision);
 public sealed record ResourceLine(Guid Id, long Revision, CalendarLabel Owner, string Name, string Kind,
     int Capacity, int Used, int Free, Guid[] SharedWith);
 public sealed record ResourceReservation(Guid Id, string Title, DateTime StartUtc, DateTime EndUtc,
-    string Lead, string? Team, string[] Items);
+    string Lead, string? Team, string[] Items)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DutyType { get; init; }
+}
+public sealed record DutyGap(DateTime StartUtc, DateTime EndUtc);
+public sealed record DutyGaps(DutyGap[] Standby, DutyGap[] Emergency);
 public sealed record ResourcePage(WorkWindow Window, CalendarLabel[] Branches, CalendarLabel[] Teams,
-    AvailableWorker[] People, ResourceLine[] Resources, ResourceReservation[] Reservations);
+    AvailableWorker[] People, ResourceLine[] Resources, ResourceReservation[] Reservations)
+{
+    public DutyGaps? DutyGaps { get; init; }
+}
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record NewResource(string? Name, string? Kind, int Capacity, Guid[]? SharedWith);
@@ -26,7 +35,11 @@ public sealed record WeatherCriteria(bool Dry, int MaxWind, int MinTemperature);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ResourceDemand(Guid ResourceId, int Quantity);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record WorkResources(Guid? TeamId, string? RequiredJob, WeatherCriteria? Weather, ResourceDemand[]? Items);
+public sealed record WorkResources(Guid? TeamId, string? RequiredJob, WeatherCriteria? Weather, ResourceDemand[]? Items)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DutyType { get; init; }
+}
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record WorkRequest(Guid EmployeeId, Guid? BranchId, WorkResources? Requirements);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

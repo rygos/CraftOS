@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { checkPlanning, openPlanning } from './planning';
+import { navigate } from './navigation';
 
 test('proposes work, confirms one shared vehicle and checks team capacity on a phone after migration', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 980 });
@@ -56,4 +57,74 @@ test('proposes work, confirms one shared vehicle and checks team capacity on a p
   await expect(platform).toContainText('0 von 1 frei');
   await expect(page.getByRole('main')).not.toContainText('Mira Thiel');
   await expect(page.getByRole('main')).not.toContainText('Beleuchtung wechseln');
+});
+
+test('shows Saturday duty handover, a gap after moving and cancellation after migration', async ({ page }) => {
+  const button = await openPlanning(page, 'Ressourcen · Hafenbau', 'Ressourcen');
+  const field = (name: string) => page.getByLabel(name, { exact: true });
+  const choice = (name: string) => page.getByRole('combobox', { name, exact: true });
+  const company = () => choice('Gesellschaft').selectOption({ label: 'Nordhafen Gebäudetechnik' });
+  const day = '2031-04-19';
+  const coverage = page.getByRole('region', { name: 'Dienstabdeckung' });
+  const standby = coverage.getByRole('listitem').filter({ hasText: 'Bereitschaft' });
+  const window = async () => {
+    await company();
+    await field('Datum').fill(day);
+    await field('Beginn in Berlin').fill('04:00');
+    await field('Dauer in Minuten').fill('240');
+    await button('Anzeigen').click();
+    await expect(coverage).toContainText('04:00 Uhr · 240 Min.');
+  };
+
+  // The migrated resource fixture leaves the first team until 06:00 and another duty type at 06:00.
+  await window();
+  await expect(standby).toContainText('06:00–08:00');
+  await button('Einsatz planen').click();
+  await field('Einsatz').fill('Wochenendablösung');
+  await choice('Diensttyp').selectOption({ label: 'Bereitschaft' });
+  await choice('Verantwortlich').selectOption({ label: 'Alva Hansen · NH-031' });
+  await field('Beginn in Berlin').fill('06:00');
+  await field('Dauer in Minuten').fill('120');
+  await button('Zeiten prüfen').click();
+  await page.getByRole('button', { name: /^Auswählen .*06:00 Uhr$/ }).click();
+  await expect(page.getByText('Diensttyp · Bereitschaft')).toBeVisible();
+  await button('Einsatz buchen').click();
+  await button('Auslastung öffnen').click();
+  await field('Beginn in Berlin').fill('04:00');
+  await field('Dauer in Minuten').fill('240');
+  await button('Anzeigen').click();
+  await expect(coverage).toContainText('04:00 Uhr · 240 Min.');
+  await expect(standby).toContainText('Lückenlos');
+
+  await navigate(page, 'Plantafel');
+  await company();
+  await field('Datum').fill(day);
+  await button('Anzeigen').click();
+  const teamBlock = page.locator(`[data-placement="${day}"] div.board-block`).filter({ hasText: 'Joris Brandt' });
+  await expect(teamBlock).toHaveCSS('position', 'static');
+  await page.getByRole('button', { name: /Wochenendablösung.*verschieben/ }).click();
+  await field('Beginn in Berlin').fill('07:00');
+  await button('Verschiebung speichern').click();
+  await expect(page.locator('#board-result')).toHaveText('Termin verschoben');
+  await navigate(page, 'Ressourcen');
+  await window();
+  await expect(standby).toContainText('06:00–07:00');
+  await expect(standby).toContainText('Unbesetzt');
+  const replacement = page.getByRole('listitem').filter({ hasText: 'Wochenendablösung' });
+  await expect(replacement).toContainText('Bereitschaft');
+  await expect(replacement).toContainText('Alva Hansen');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkPlanning(page);
+
+  await navigate(page, 'Kalender');
+  await company();
+  await field('Ab dem').fill(day);
+  await button('Zeitraum anzeigen').click();
+  await button('Wochenendablösung absagen').click();
+  await button('Absage bestätigen').click();
+  await expect(page.locator('#calendar-result')).toHaveText('Termin abgesagt');
+  await navigate(page, 'Ressourcen');
+  await window();
+  await expect(standby).toContainText('06:00–08:00');
+  await expect(replacement).toHaveCount(0);
 });

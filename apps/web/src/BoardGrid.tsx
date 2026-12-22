@@ -27,7 +27,7 @@ export function BoardGrid({ from, days, scale, slots, busy, openDay, choose }: G
   function block(slot: BoardSlot, index: number) {
     const { entry } = slot;
     const token = entry.id ?? entry.startUtc + ':' + index;
-    if (!entry.canEdit || !entry.id || !entry.plan) return <div key={token} className="board-block fixed">
+    if (!entry.canEdit || !entry.id || !entry.plan) return <div key={token} className="board-block board-locked">
       <LockKeyhole size={15} aria-hidden="true" /><SlotText slot={slot} />
     </div>;
     return <button key={token} type="button" className="board-block" draggable={!busy} aria-disabled={busy}

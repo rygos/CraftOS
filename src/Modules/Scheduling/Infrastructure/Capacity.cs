@@ -72,12 +72,18 @@ public sealed partial class AppointmentCalendar
                     var items = work.Items!.Select(item => catalog.TryGetValue(item.ResourceId, out var resource)
                         ? $"{item.Quantity} × {resource.Name}" : "Freigabe entzogen").ToArray();
                     return new ResourceReservation(r.Id, Plan(r).Title!, r.StartUtc, r.EndUtc,
-                        scope.People[r.EmployeeId!.Value].Name, teams.SingleOrDefault(t => t.Id == work.TeamId)?.Name, items);
+                        scope.People[r.EmployeeId!.Value].Name, teams.SingleOrDefault(t => t.Id == work.TeamId)?.Name, items)
+                    { DutyType = work.DutyType };
                 }).ToArray();
             return new ResourcePage(window,
                 scope.Roster.Branches.Select(b => new CalendarLabel(b.Id, b.Name)).ToArray(), teams,
                 scope.Roster.People.Where(p => p.Active).Select(p => new AvailableWorker(
-                    p.Id, p.Name, p.Number, p.Job, p.TeamId, !busy.Contains(p.Id))).ToArray(), resources, jobs);
+                    p.Id, p.Name, p.Number, p.Job, p.TeamId, !busy.Contains(p.Id))).ToArray(), resources, jobs)
+            {
+                // A branch roster cannot establish company-wide coverage, even on an empty day.
+                DutyGaps = scope.CentralDispatch && jobs.Length == active.Count(r => r.Booking is not null)
+                    ? ResourceRules.Uncovered(start, end, jobs) : null
+            };
         }, ct);
 
     private async Task<CalendarEntry[]> TeamBlocks(CalendarScope scope, DateTime start, DateTime end,

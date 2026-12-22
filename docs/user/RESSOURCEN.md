@@ -14,6 +14,14 @@ Mit **Ressource anlegen** erfassen Sie je Fahrzeug eine Einheit, für Werkzeug o
 4. Über **Auswählen** die Zusammenfassung prüfen. Erst **Einsatz buchen** schreibt den Einsatz. Alle Bedingungen werden erneut geprüft. Bei fehlender Antwort dieselbe Anfrage wiederholen oder den gespeicherten Stand laden.
 5. Über **Auslastung öffnen** die Belegung kontrollieren. Auf der [Plantafel](PLANTAFEL.md) lässt sich die verantwortliche Belegung verschieben. Im [Kalender](KALENDER.md) kann sie abgesagt werden. Die übrigen Teammitglieder erscheinen als belegt. Eine neue Einzelbuchung kann die Teambelegung nicht umgehen.
 
+## Bereitschaft und Notdienst
+
+Unter **Einsatz planen → Diensttyp** wählen Sie **Bereitschaft** oder **Notdienst**. Voreingestellt ist **Regulärer Einsatz**. Wählen Sie eine verantwortliche Person und bei Bedarf ein Team. Prüfen und buchen Sie das Zeitfenster wie oben beschrieben. Die üblichen Belegungsregeln gelten auch für Dienste.
+
+Wählen Sie für die Übergabe unter **Auslastung** das gemeinsame Zeitfenster und klicken Sie auf **Anzeigen**. Unter **Einsätze im Zeitfenster** stehen die sichtbaren Buchungen mit Diensttyp und Besetzung. **Dienstabdeckung** zeigt Lücken je Diensttyp für die ganze Gesellschaft. Bei eingeschränkter Sicht bleibt die Abdeckung unbekannt.
+
+Beispiel für Samstag von 04:00 bis 08:00 Uhr in Berlin. Übernimmt die zweite Bereitschaft um 06:00 Uhr direkt vom ersten Team, ist das Fenster lückenlos. Verschieben Sie die Ablösung auf 07:00 Uhr, bleibt 06:00–07:00 Uhr unbesetzt. Auch ein paralleler Notdienst schließt diese Bereitschaftslücke nicht. Nach einer Absage im Kalender prüfen Sie die Abdeckung mit **Aktualisieren** erneut. Die Planung löst keine Benachrichtigung oder Eskalation aus.
+
 ## Wetter am Einsatzort
 
 **Testwetter eintragen** speichert Niederschlag, Wind in km/h und Temperatur in °C für einen Standort und Zeitraum. Es gibt keine Liveabfrage. Für passende Vorschläge muss ein Bericht das gesamte Fenster abdecken und darf höchstens sechs Stunden alt sein. Maßgeblich ist die jüngste Ausgabe. Ohne aktuellen Bericht lautet der Status **Wetter unbekannt**. Bei Außeneinsätzen wählen Sie den Standort und die Grenzen für Regen, Wind und Temperatur. Wetterunabhängige Einsätze brauchen keinen Bericht.

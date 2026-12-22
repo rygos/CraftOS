@@ -17,4 +17,10 @@ Ein Fenster enthält `day` (ISO-Datum), `at` (HH:mm in Berlin) und `minutes` (5 
 
 Die zeitlich höchste gleichzeitige Belegung wird von der Kapazität abgezogen. Das Ende eines Intervalls ist frei. Der Server übernimmt nur bekannte und aktuell freigegebene Referenzen und prüft während der Buchung unter der gemeinsamen Mandantensperre erneut. Die aktuellen Revisionen von Kalender, Team und Einheiten bilden zusammen eine Reservierung. Fehler 400 betrifft ungültige Daten, 403 fehlende Rechte, 404 unsichtbare Referenzen und 409 konkurrierende oder ungeeignete Belegungen.
 
-[Anleitung](../user/RESSOURCEN.md) · [Wiederherstellung](../operations/RECOVERY.md) · [Prüfprotokoll](../testing/P05-04-ACCEPTANCE.md)
+## Bereitschaft und Notdienst
+
+Bei `POST /preview` und `POST /book` ist `work.requirements.dutyType` optional. `standby` bezeichnet Bereitschaft, `emergency` Notdienst. Fehlend oder `null` bedeutet regulärer Einsatz. Andere Werte ergeben HTTP 400. Die Vorschau reserviert nichts. Bei der Buchung gehört der Typ zu den gespeicherten Anforderungen. Derselbe Buchungsschlüssel mit geändertem Typ ergibt HTTP 409. Verschiebungen übernehmen den Typ, Absagen entfernen die Belegung aus der aktuellen Auslastung.
+
+Im GET der Auslastung enthalten sichtbare Dienste unter `reservations` zusätzlich `dutyType`. Bei vollständiger Sicht zeigt `dutyGaps` die unbesetzten Abschnitte der gewählten Gesellschaft im abgefragten Fenster. Die Listen `standby` und `emergency` enthalten jeweils Paare aus `startUtc` einschließlich und `endUtc` ausschließlich. Eine leere Liste bedeutet lückenlose Abdeckung dieses Typs. Für eine verlässliche Auswertung sind zusätzlich zur Ressourcensicht `scheduling.dispatch.central` und Sicht auf alle betroffenen Buchungen erforderlich. Bei fehlendem oder leerem Objektwert (`null`) ist die Abdeckung unbekannt.
+
+[Anleitung](../user/RESSOURCEN.md) · [Wiederherstellung](../operations/RECOVERY.md) · [Prüfprotokoll](../testing/P05-04-ACCEPTANCE.md) · [Dienstplanung](../testing/P05-10-DIENSTE.md)

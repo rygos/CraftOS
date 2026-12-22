@@ -3,7 +3,7 @@ import { CalendarCheck, CalendarPlus, ListChecks } from 'lucide-react';
 import { ActionButton, EmptyState, Panel, Tag } from './design';
 import type { StockControls } from './stock';
 import { dateLabel, type CalendarEntry } from './calendar';
-import { reasons, resourcePath, selectedItems, weather, type Proposal, type ResourceContext,
+import { dutyLabels, reasons, resourcePath, selectedItems, weather, type DutyType, type Proposal, type ResourceContext,
   type Suggestions, type WorkRequest, type WorkWindow } from './resources';
 import { WindowFields } from './WindowFields';
 
@@ -22,6 +22,7 @@ export function PlanWork({ company, page, back, booked, run, api, clear, busy, r
   const [person, setPerson] = useState('');
   const [branch, setBranch] = useState('');
   const [job, setJob] = useState('');
+  const [duty, setDuty] = useState<DutyType | ''>('');
   const [sky, setSky] = useState('any');
   const [wind, setWind] = useState('25');
   const [minimum, setMinimum] = useState('5');
@@ -39,6 +40,7 @@ export function PlanWork({ company, page, back, booked, run, api, clear, busy, r
     <span>{assignedTeam ? assignedTeam.name + ' · ' + possible.length + ' Personen' : 'Einzelperson'}
       {' · '}{page.branches.find(b => b.id === branch)?.name ?? 'Ohne Ortsbindung'}</span>
     {job && <span>Erforderliche Tätigkeit · {job}</span>}
+    {duty && <span>Diensttyp · {dutyLabels[duty]}</span>}
     {items.map(item => <span key={item.resourceId}>{item.quantity} × {
       page.resources.find(r => r.id === item.resourceId)?.name}</span>)}
     {sky !== 'any' && <span>{sky === 'dry' ? 'Trocken' : 'Regen zulässig'} · ab {minimum} °C · bis {wind} km/h</span>}
@@ -47,7 +49,7 @@ export function PlanWork({ company, page, back, booked, run, api, clear, busy, r
   function search() {
     if (busy || !valid) return;
     const work: WorkRequest = { employeeId: person, branchId: branch || null, requirements: {
-      teamId: team || null, requiredJob: job || null, items,
+      teamId: team || null, requiredJob: job || null, items, dutyType: duty || undefined,
       weather: sky === 'any' ? null : { dry: sky === 'dry', maxWind: Number(wind), minTemperature: Number(minimum) }
     }};
     void run(async () => {
@@ -123,6 +125,11 @@ export function PlanWork({ company, page, back, booked, run, api, clear, busy, r
       <div className="resource-fields">
         <label>Einsatz<input value={title} required maxLength={120} readOnly={busy}
           onChange={event => setTitle(event.currentTarget.value)} /></label>
+        <label>Diensttyp<select value={duty} disabled={busy}
+          onChange={event => setDuty(event.currentTarget.value as DutyType | '')}>
+          <option value="">Regulärer Einsatz</option>
+          {Object.entries(dutyLabels).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
+        </select></label>
         <label>Team<select value={team} disabled={busy} onChange={event => {
           setTeam(event.currentTarget.value); setPerson('');
         }}><option value="">Einzelperson</option>
