@@ -34,8 +34,9 @@ Das Testkonto ist bereits mit **Alex Beispiel (NH-217)** verknüpft. Alex gehör
 ## Nordhafen · Auftragszeiten
 
 1. **Nordhafen · Einsatzplanung → Personal & Planung → Eigene Zeiten** öffnen. Die Aufzeichnung vom **16.01.2026, 08:00–10:00 Uhr** wählen und auf **Auftragszeiten** klicken.
-2. Für **PR-240 · Hofbeleuchtung** und den Teilauftrag **AU-240** sind von 2 Std. Arbeit **1 Std. 15 Min. zugeordnet**. Die Montage von 08:00 bis 08:45 Uhr ist abrechenbar (45 Min.), die Prüfung von 08:45 bis 09:15 Uhr nicht (30 Min.).
-3. Zum Ausprobieren **Arbeit zuordnen** wählen, nach **PR-240** suchen, das Projekt und **Prüfung** auswählen. Für 09:15–10:00 Uhr **Nicht abrechenbar** wählen und **Zuordnung speichern**. Jetzt sind alle 2 Std. zugeordnet. Die Arbeit bleibt bei 2 Std. und die abrechenbare Zeit bei 45 Min.
+2. **Zwei Zuordnungen sind bereits gespeichert.** Für **PR-240 · Hofbeleuchtung** und den Teilauftrag **AU-240** sind von 2 Std. Arbeit **1 Std. 15 Min. zugeordnet**. Die Montage von 08:00 bis 08:45 Uhr ist abrechenbar (45 Min.), die Prüfung von 08:45 bis 09:15 Uhr nicht (30 Min.). Lassen Sie beide Einträge unverändert.
+3. Für eine dritte Zuordnung **Arbeit zuordnen** wählen, nach **PR-240** suchen, das Projekt und **Prüfung** auswählen. Wählen Sie **Abrechenbar**, lassen Sie den Beginn auf **09:15** und ändern Sie das Ende auf **09:30**. Klicken Sie auf **Zuordnung speichern**.
+4. Öffnen Sie die Auftragszeiten erneut. Von **2 Std. Arbeit** sind jetzt **1 Std. 30 Min. zugeordnet**, davon **1 Std. abrechenbar** und **30 Min. nicht abrechenbar**.
 
 Die Zuordnungen sind **ungeprüft**. Es entstehen keine Projekt-Ist-Werte, Rechnungen oder Lohnbuchungen. Nach **Strg+C** und erneutem `./test.sh` sind wieder nur 75 Min. zugeordnet.
 

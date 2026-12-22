@@ -119,8 +119,10 @@ def inspect_own_allocations(call, access, tenant, path, first):
         call(None, path + '/allocations', access=access, method='POST', expected=201, body={
             'requestId': str(uuid4()), 'customerId': customer, 'projectId': project_id,
             'projectRevision': choices['projectRevision'], 'taskId': tasks['Prüfung'],
-            'start': '2026-01-16T09:15:00+01:00', 'end': '2026-01-16T10:00:00+01:00', 'billable': False})
-        if (call(None, path + '/allocations', access=access)['totalsTicks']['assigned'] != result['workTicks']
+            'start': '2026-01-16T09:15:00+01:00', 'end': '2026-01-16T09:30:00+01:00', 'billable': True})
+        updated = call(None, path + '/allocations', access=access)
+        if (updated['workTicks'] != result['workTicks'] or updated['totalsTicks'] != {
+                'assigned': '54000000000', 'billable': '36000000000', 'nonBillable': '18000000000'}
                 or call(None, path, access=access) != sheet or call(None, file, access=access)['values']):
             raise RuntimeError('The extra assignment must preserve work and leave project values empty')
 
