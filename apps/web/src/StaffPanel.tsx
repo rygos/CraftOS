@@ -8,10 +8,13 @@ import { accountChange, allStaff, eligibleTeams, mergeStaff, staffPath, type Emp
 import { AbsencePanel, type Absence } from './AbsencePanel';
 import { QualificationPanel } from './QualificationPanel';
 import { qualificationPath, type QualificationFile, type QualificationType } from './qualifications';
+import { WorkModelPanel } from './WorkModelPanel';
+import type { WorkModels, WorkModel, Assignment } from './workModels';
 import './staff.css';
 
 type Props = StockControls & { access: StaffAccess; first?: StaffPage };
 type View = { kind: 'list' } | { kind: 'edit'; original?: Employee } | { kind: 'saved'; record: Employee }
+  | { kind: 'models'; employee?: Employee; data: WorkModels; version: number }
   | { kind: 'absences'; employee: Employee; history: Absence[]; version: number }
   | { kind: 'qualifications'; employee?: Employee; file: QualificationFile; version: number };
 
@@ -65,6 +68,27 @@ export function StaffPanel({ access, first, api, busy, run, clear }: Props) {
   </Panel>;
 
   const { workplace, employees, next } = page;
+  function workModels(employee?: Employee, change?: { suffix: string; body: object; notice: string }) {
+    const profiles = '/personnel/companies/' + company + '/work-models';
+    const path = employee ? staffPath(company) + '/' + employee.id + '/work-assignments' : profiles;
+    void run(async () => {
+      if (change) await api(path + change.suffix, 'POST', change.body);
+      // Fetch the history first so even an older pin can be resolved from the append-only catalog.
+      const assignments = employee ? await api<Assignment[]>(path) : [];
+      const models = await api<WorkModel[]>(profiles);
+      setView({ kind: 'models', employee, data: { models, assignments },
+        version: view.kind === 'models' ? view.version + 1 : 1 });
+    }, change?.notice ?? 'Wochenmodelle geladen.', 'Bitte alle Tageswerte, Zeitarten und Grenzen prüfen.', {
+      activity: change ? 'Änderung wird gespeichert …' : 'Wochenmodelle werden geladen …',
+      conflict: 'Name belegt, Zeitraum überschneidet sich oder Stand geändert. Bitte neu laden und prüfen.',
+      interrupted: 'Stand unbestätigt. Bitte vor einer Wiederholung neu laden.'
+    });
+  }
+  if (view.kind === 'models') return <WorkModelPanel key={view.version} company={name} employee={view.employee}
+    data={view.data} editable={!!access.canEditWorkModels} busy={busy} reload={() => workModels(view.employee)}
+    back={() => { clear(); setView({ kind: 'list' }); }}
+    save={(suffix, body, notice) => workModels(view.employee, { suffix, body, notice })} />;
+
   function absences(employee: Employee, change?: { suffix: string; body: object; notice: string }) {
     const path = staffPath(company) + '/' + employee.id + '/absences';
     void run(async () => {
@@ -134,6 +158,8 @@ export function StaffPanel({ access, first, api, busy, run, clear }: Props) {
       caption={name + (access.canEdit ? '' : ' · Lesezugriff')}
       actions={<><ActionButton disabled={busy} onClick={() => load(company, filter, 'keep')}>
         <RefreshCw size={16} aria-hidden="true" />Aktualisieren</ActionButton>
+        {access.canReadWorkModels && <ActionButton disabled={busy} onClick={() => workModels()}>
+          Wochenmodelle</ActionButton>}
         {access.canReadQualifications && <ActionButton disabled={busy} onClick={() => qualifications()}>
           Qualifikationsarten</ActionButton>}
         {access.canEdit && <button className="craft-action primary" aria-disabled={busy}
@@ -168,6 +194,9 @@ export function StaffPanel({ access, first, api, busy, run, clear }: Props) {
               aria-label={e.name + ' bearbeiten'} onClick={busy ? undefined : () => edit(e)}>
               <span>{e.name}</span><Pencil size={14} aria-hidden="true" /></button> : e.name}
             <small>{e.number}</small>
+            {access.canReadWorkModels && <button type="button" className="record-link" aria-disabled={busy}
+              aria-label={'Wochenmodell von ' + e.name + ' · ' + e.number}
+              onClick={busy ? undefined : () => workModels(e)}>Wochenmodell</button>}
             {access.canReadAbsences && <button type="button" className="record-link" aria-disabled={busy}
               aria-label={'Abwesenheiten von ' + e.name + ' · ' + e.number}
               onClick={busy ? undefined : () => absences(e)}>Abwesenheiten</button>}

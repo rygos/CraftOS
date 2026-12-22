@@ -20,6 +20,10 @@ Falls ein Konto oder eine Personalnummer bereits belegt ist, die Zuordnung prüf
 
 Erfassen Sie hier ausschließlich Angaben für die Einsatzplanung. Lohn-, Gesundheits- und Vertragsdaten gehören nicht in diese Felder.
 
+## Wochenmodelle pflegen
+
+Legen Sie unter **Wochenmodelle** die sieben Sollwerte und die Regeln für die Anrechnung fest. Über **Wochenmodell** bei einer aktiven Person können Sie eine [bestimmte Version für einen Zeitraum zuordnen](WOCHENMODELLE.md#eine-version-zuordnen-oder-wechseln).
+
 ## Abwesenheiten pflegen
 
 1. Unter **Mitarbeitende** die Gesellschaft und bei der gewünschten Personalnummer **Abwesenheiten** öffnen. Dafür sind die [Fachrechte](RECHTE.md#abwesenheiten) erforderlich.

@@ -20,6 +20,8 @@ public sealed partial class EmployeeDirectory(HumanResourcesDbContext db, ITenan
             return Task.FromResult(new StaffAccess(actor.Companies.Select(c => new StaffCompany(c.Id, c.Name)).ToArray(),
                 actor.Can("personnel.staff.edit"), CanLink(actor))
             {
+                CanReadWorkModels = MayReadWorkModels(actor),
+                CanEditWorkModels = MayEditWorkModels(actor),
                 CanReadAbsences = MayReadAbsences(actor),
                 CanEditAbsences = MayEditAbsences(actor),
                 CanReadQualifications = MayReadQualifications(actor),

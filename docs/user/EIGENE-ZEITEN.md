@@ -50,6 +50,10 @@ Die Vorschläge berücksichtigen sichtbare Zuordnungen. Bei mehreren Zeiträumen
 
 Alle Zuordnungen sind **ungeprüft**. Die Auswahl der Abrechenbarkeit löst weder eine Rechnung noch eine Freigabe für Projekt-Ist oder Lohn aus.
 
+## Tagesauswertung
+
+Mit dem passenden [Recht](RECHTE.md#wochenmodelle) können Sie die Zeiten für einen Berliner Kalendertag mit dem [Wochenmodell](WOCHENMODELLE.md#den-eigenen-tag-auswerten) vergleichen und die Hinweise zu ganzen Schichten und Ruhezeiten nachlesen.
+
 ## Monatszeiten
 
 Unter [Eigene Monatszeiten und Monatszeiten prüfen](MONATSZEITEN.md) finden Sie den Weg von der Monatsübersicht bis zur Entscheidung einer anderen Person. Eine genehmigte Korrektur allein gibt keinen Monat frei.

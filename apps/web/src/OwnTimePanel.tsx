@@ -13,6 +13,7 @@ import type { AllocationPage } from './ownAllocations';
 import { berlinLabel, durationLabel, ownTimesPath, timeKinds, type Sheet, type TimePage } from './ownTimes';
 import type { StockControls } from './stock';
 import type { CompanyMatches, TemplateCompany } from './templates';
+import { OwnWorkDayPanel } from './OwnWorkDayPanel';
 import './ownTimes.css';
 
 type Props = Omit<StockControls, 'file'> & { companies: CompanyMatches; first?: TimePage };
@@ -21,6 +22,7 @@ type View = { kind: 'companies' }
   | { kind: 'new'; company: TemplateCompany; access: Access }
   | { kind: 'detail'; company: TemplateCompany; sheet: Sheet; access: Access }
   | { kind: 'corrections'; company: TemplateCompany; history: CorrectionHistory; access: Access }
+  | { kind: 'day'; company: TemplateCompany }
   | { kind: 'period'; company: TemplateCompany }
   | { kind: 'period-review'; company: TemplateCompany; queue: PeriodQueue }
   | { kind: 'review'; company: TemplateCompany; queue: ReviewQueue }
@@ -52,6 +54,7 @@ export function OwnTimePanel({ companies, first, ...controls }: Props) {
   }
   if (view.kind === 'new') return <OwnTimeEditor {...controls} company={company} back={back}
     saved={sheet => setView({ kind: 'detail', company, sheet, access: view.access })} />;
+  if (view.kind === 'day') return <OwnWorkDayPanel {...controls} company={company} back={back} />;
   if (view.kind === 'period') return <OwnPeriodPanel {...controls} company={company} back={back} />;
   if (view.kind === 'period-review') return <PeriodReviewPanel {...controls} company={company}
     first={view.queue} back={back} />;
@@ -102,6 +105,9 @@ export function OwnTimePanel({ companies, first, ...controls }: Props) {
       <Plus size={17} aria-hidden="true" />Zeit erfassen</button>}>
     <div className="org-actions">
       <ActionButton disabled={busy} onClick={back}><RefreshCw aria-hidden="true" size={16} />Neueste laden</ActionButton>
+      {page.canEvaluateDay && <ActionButton disabled={busy} onClick={() => {
+        clear(); setView({ kind: 'day', company });
+      }}>Tagesauswertung</ActionButton>}
       {page.canSubmitPeriods && <ActionButton disabled={busy} onClick={() => {
         clear(); setView({ kind: 'period', company });
       }}>Eigene Monatszeiten</ActionButton>}

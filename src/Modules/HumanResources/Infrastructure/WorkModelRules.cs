@@ -39,14 +39,14 @@ internal static class WorkModelRules
     }
 
     // 'other' contains the latest revision per other assignment of the same employee under the HR lock.
-    internal static WorkAssignmentInput Validate(WorkAssignmentInput? input, IEnumerable<WorkAssignment> other)
+    internal static WorkAssignmentInput Validate(WorkAssignmentInput? input, IEnumerable<WorkAssignmentVersion> other)
     {
         if (input is null || input.ModelId == Guid.Empty || input.ModelRevision <= 0 ||
             input.From.Year is < 2000 or > 2199 || input.UntilExclusive > new DateOnly(2200, 1, 1) ||
             input.UntilExclusive <= input.From) throw Invalid();
         if (other.Any(a => !a.Revoked &&
-            (input.UntilExclusive == null || a.From < input.UntilExclusive) &&
-            (a.UntilExclusive == null || input.From < a.UntilExclusive))) throw Conflict();
+            (input.UntilExclusive == null || a.Details.From < input.UntilExclusive) &&
+            (a.Details.UntilExclusive == null || input.From < a.Details.UntilExclusive))) throw Conflict();
         return input;
     }
 }

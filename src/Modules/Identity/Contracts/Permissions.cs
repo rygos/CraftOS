@@ -5,6 +5,8 @@ public static class PermissionNames
     public const string ReadStaff = "personnel.staff.read";
     public const string EditStaff = "personnel.staff.edit";
     public const string LinkStaffAccounts = "personnel.accounts.assign";
+    public const string ReadWorkModels = "personnel.workmodels.read";
+    public const string EditWorkModels = "personnel.workmodels.edit";
     public const string ReadAbsences = "personnel.absences.read";
     public const string EditAbsences = "personnel.absences.edit";
     public const string ReadQualifications = "personnel.qualifications.read";
@@ -12,6 +14,7 @@ public static class PermissionNames
     public const string ManageQualifications = "personnel.qualifications.manage";
     public const string SelectQualification = "scheduling.qualifications.select";
     public const string ReadOwnTimes = "timetracking.self.read";
+    public const string EvaluateOwnDay = "timetracking.self.evaluate";
     public const string RecordOwnTimes = "timetracking.self.write";
     public const string AllocateOwnTimes = "timetracking.self.allocate";
     public const string SetBillability = "timetracking.billability.set";
@@ -188,6 +191,7 @@ public static class PermissionNames
 
     public static bool Known(string? value) => value is RenameTenant or EditGroups
         or ReadStaff or EditStaff or LinkStaffAccounts or ReadAbsences or EditAbsences
+        or ReadWorkModels or EditWorkModels or EvaluateOwnDay
         or ReadQualifications or EditQualifications or ManageQualifications or SelectQualification
         or ReadOwnTimes or RecordOwnTimes or AllocateOwnTimes or SetBillability
         or CorrectOwnTimes or ReadTimeCorrections or DecideTimeCorrections
