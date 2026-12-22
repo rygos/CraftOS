@@ -47,6 +47,9 @@ BEGIN
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'craftos_scheduling_owner') THEN
         CREATE ROLE craftos_scheduling_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
     END IF;
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'craftos_time_tracking_owner') THEN
+        CREATE ROLE craftos_time_tracking_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+    END IF;
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'craftos_purchasing_owner') THEN
         CREATE ROLE craftos_purchasing_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
     END IF;
@@ -59,15 +62,15 @@ BEGIN
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'craftos_tenancy_owner') THEN
         CREATE ROLE craftos_tenancy_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
     END IF;
-    IF EXISTS (SELECT FROM pg_roles WHERE rolname IN ('craftos_host_owner','craftos_host_migrator','craftos_host_runtime','craftos_tenancy_owner','craftos_identity_owner','craftos_crm_owner','craftos_sales_owner','craftos_billing_owner','craftos_personnel_owner','craftos_scheduling_owner','craftos_purchasing_owner','craftos_inventory_owner','craftos_projects_owner','craftos_communication_owner','craftos_portal_owner','craftos_catalog_owner','craftos_documents_owner','craftos_assets_owner')
+    IF EXISTS (SELECT FROM pg_roles WHERE rolname IN ('craftos_host_owner','craftos_host_migrator','craftos_host_runtime','craftos_tenancy_owner','craftos_identity_owner','craftos_crm_owner','craftos_sales_owner','craftos_billing_owner','craftos_personnel_owner','craftos_scheduling_owner','craftos_time_tracking_owner','craftos_purchasing_owner','craftos_inventory_owner','craftos_projects_owner','craftos_communication_owner','craftos_portal_owner','craftos_catalog_owner','craftos_documents_owner','craftos_assets_owner')
         AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls OR rolinherit
-            OR rolcanlogin = (rolname IN ('craftos_host_owner','craftos_tenancy_owner','craftos_identity_owner','craftos_crm_owner','craftos_sales_owner','craftos_billing_owner','craftos_personnel_owner','craftos_scheduling_owner','craftos_purchasing_owner','craftos_inventory_owner','craftos_projects_owner','craftos_communication_owner','craftos_portal_owner','craftos_catalog_owner','craftos_documents_owner','craftos_assets_owner')))) THEN
+            OR rolcanlogin = (rolname IN ('craftos_host_owner','craftos_tenancy_owner','craftos_identity_owner','craftos_crm_owner','craftos_sales_owner','craftos_billing_owner','craftos_personnel_owner','craftos_scheduling_owner','craftos_time_tracking_owner','craftos_purchasing_owner','craftos_inventory_owner','craftos_projects_owner','craftos_communication_owner','craftos_portal_owner','craftos_catalog_owner','craftos_documents_owner','craftos_assets_owner')))) THEN
         RAISE EXCEPTION 'Existing Host roles have unexpected attributes';
     END IF;
     IF EXISTS (SELECT FROM pg_auth_members membership JOIN pg_roles member ON member.oid = membership.member
         JOIN pg_roles granted ON granted.oid = membership.roleid
-        WHERE member.rolname IN ('craftos_host_owner','craftos_host_migrator','craftos_host_runtime','craftos_tenancy_owner','craftos_identity_owner','craftos_crm_owner','craftos_sales_owner','craftos_billing_owner','craftos_personnel_owner','craftos_scheduling_owner','craftos_purchasing_owner','craftos_inventory_owner','craftos_projects_owner','craftos_communication_owner','craftos_portal_owner','craftos_catalog_owner','craftos_documents_owner','craftos_assets_owner')
-        AND NOT (member.rolname = 'craftos_host_migrator' AND granted.rolname IN ('craftos_host_owner','craftos_tenancy_owner','craftos_identity_owner','craftos_crm_owner','craftos_sales_owner','craftos_billing_owner','craftos_personnel_owner','craftos_scheduling_owner','craftos_purchasing_owner','craftos_inventory_owner','craftos_projects_owner','craftos_communication_owner','craftos_portal_owner','craftos_catalog_owner','craftos_documents_owner','craftos_assets_owner')
+        WHERE member.rolname IN ('craftos_host_owner','craftos_host_migrator','craftos_host_runtime','craftos_tenancy_owner','craftos_identity_owner','craftos_crm_owner','craftos_sales_owner','craftos_billing_owner','craftos_personnel_owner','craftos_scheduling_owner','craftos_time_tracking_owner','craftos_purchasing_owner','craftos_inventory_owner','craftos_projects_owner','craftos_communication_owner','craftos_portal_owner','craftos_catalog_owner','craftos_documents_owner','craftos_assets_owner')
+        AND NOT (member.rolname = 'craftos_host_migrator' AND granted.rolname IN ('craftos_host_owner','craftos_tenancy_owner','craftos_identity_owner','craftos_crm_owner','craftos_sales_owner','craftos_billing_owner','craftos_personnel_owner','craftos_scheduling_owner','craftos_time_tracking_owner','craftos_purchasing_owner','craftos_inventory_owner','craftos_projects_owner','craftos_communication_owner','craftos_portal_owner','craftos_catalog_owner','craftos_documents_owner','craftos_assets_owner')
             AND NOT membership.inherit_option AND NOT membership.admin_option AND membership.set_option)) THEN
         RAISE EXCEPTION 'Existing Host roles have unexpected memberships';
     END IF;
@@ -88,6 +91,7 @@ GRANT craftos_billing_owner TO craftos_host_migrator WITH INHERIT FALSE, SET TRU
 GRANT craftos_inventory_owner TO craftos_host_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
 GRANT craftos_personnel_owner TO craftos_host_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
 GRANT craftos_scheduling_owner TO craftos_host_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
+GRANT craftos_time_tracking_owner TO craftos_host_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
 GRANT craftos_purchasing_owner TO craftos_host_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
 GRANT craftos_communication_owner TO craftos_host_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
 GRANT craftos_portal_owner TO craftos_host_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
@@ -106,6 +110,7 @@ REVOKE ALL ON SCHEMA tenancy FROM PUBLIC;
 CREATE SCHEMA IF NOT EXISTS inventory AUTHORIZATION craftos_inventory_owner;
 CREATE SCHEMA IF NOT EXISTS personnel AUTHORIZATION craftos_personnel_owner;
 CREATE SCHEMA IF NOT EXISTS scheduling AUTHORIZATION craftos_scheduling_owner;
+CREATE SCHEMA IF NOT EXISTS time_tracking AUTHORIZATION craftos_time_tracking_owner;
 CREATE SCHEMA IF NOT EXISTS purchasing AUTHORIZATION craftos_purchasing_owner;
 CREATE SCHEMA IF NOT EXISTS communication AUTHORIZATION craftos_communication_owner;
 CREATE SCHEMA IF NOT EXISTS portal AUTHORIZATION craftos_portal_owner;
@@ -121,6 +126,7 @@ REVOKE ALL ON SCHEMA billing FROM PUBLIC;
 REVOKE ALL ON SCHEMA inventory FROM PUBLIC;
 REVOKE ALL ON SCHEMA personnel FROM PUBLIC;
 REVOKE ALL ON SCHEMA scheduling FROM PUBLIC;
+REVOKE ALL ON SCHEMA time_tracking FROM PUBLIC;
 REVOKE ALL ON SCHEMA purchasing FROM PUBLIC;
 REVOKE ALL ON SCHEMA communication FROM PUBLIC;
 REVOKE ALL ON SCHEMA portal FROM PUBLIC;
@@ -136,6 +142,7 @@ GRANT USAGE ON SCHEMA billing TO craftos_host_runtime;
 GRANT USAGE ON SCHEMA inventory TO craftos_host_runtime;
 GRANT USAGE ON SCHEMA personnel TO craftos_host_runtime;
 GRANT USAGE ON SCHEMA scheduling TO craftos_host_runtime;
+GRANT USAGE ON SCHEMA time_tracking TO craftos_host_runtime;
 GRANT USAGE ON SCHEMA purchasing TO craftos_host_runtime;
 GRANT USAGE ON SCHEMA communication TO craftos_host_runtime;
 GRANT USAGE ON SCHEMA portal TO craftos_host_runtime;
@@ -151,6 +158,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE craftos_billing_owner REVOKE EXECUTE ON FUNCTI
 ALTER DEFAULT PRIVILEGES FOR ROLE craftos_inventory_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES FOR ROLE craftos_personnel_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES FOR ROLE craftos_scheduling_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE craftos_time_tracking_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES FOR ROLE craftos_purchasing_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES FOR ROLE craftos_communication_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES FOR ROLE craftos_portal_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
@@ -201,6 +209,10 @@ BEGIN
                   AND nspowner = 'craftos_scheduling_owner'::regrole) THEN
         RAISE EXCEPTION 'Existing Scheduling schema has unexpected owner';
     END IF;
+    IF NOT EXISTS (SELECT FROM pg_namespace WHERE nspname = 'time_tracking'
+                  AND nspowner = 'craftos_time_tracking_owner'::regrole) THEN
+        RAISE EXCEPTION 'Existing TimeTracking schema has unexpected owner';
+    END IF;
     IF NOT EXISTS (SELECT FROM pg_namespace WHERE nspname = 'purchasing'
                   AND nspowner = 'craftos_purchasing_owner'::regrole) THEN
         RAISE EXCEPTION 'Existing Purchasing schema has unexpected owner';
@@ -246,6 +258,7 @@ BEGIN
        OR has_schema_privilege(runtime, 'inventory', 'CREATE')
        OR has_schema_privilege(runtime, 'personnel', 'CREATE')
        OR has_schema_privilege(runtime, 'scheduling', 'CREATE')
+       OR has_schema_privilege(runtime, 'time_tracking', 'CREATE')
        OR has_schema_privilege(runtime, 'purchasing', 'CREATE')
        OR has_schema_privilege(runtime, 'communication', 'CREATE')
        OR has_schema_privilege(runtime, 'portal', 'CREATE')
@@ -261,6 +274,7 @@ BEGIN
        OR has_table_privilege(runtime, to_regclass('inventory.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
        OR has_table_privilege(runtime, to_regclass('personnel.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
        OR has_table_privilege(runtime, to_regclass('scheduling.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+       OR has_table_privilege(runtime, to_regclass('time_tracking.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
        OR has_table_privilege(runtime, to_regclass('purchasing.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
        OR has_table_privilege(runtime, to_regclass('communication.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
        OR has_table_privilege(runtime, to_regclass('portal.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
@@ -276,6 +290,7 @@ BEGIN
        OR has_any_column_privilege(runtime, to_regclass('inventory.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,REFERENCES')
        OR has_any_column_privilege(runtime, to_regclass('personnel.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,REFERENCES')
        OR has_any_column_privilege(runtime, to_regclass('scheduling.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,REFERENCES')
+       OR has_any_column_privilege(runtime, to_regclass('time_tracking.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,REFERENCES')
        OR has_any_column_privilege(runtime, to_regclass('purchasing.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,REFERENCES')
        OR has_any_column_privilege(runtime, to_regclass('communication.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,REFERENCES')
        OR has_any_column_privilege(runtime, to_regclass('portal.__ef_migrations_history'), 'SELECT,INSERT,UPDATE,REFERENCES')
@@ -404,6 +419,11 @@ BEGIN
     IF to_regprocedure('scheduling.calendar_grants_ok()') IS NOT NULL THEN
         IF scheduling.calendar_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing Scheduling grants differ from the module contract';
+        END IF;
+    END IF;
+    IF to_regprocedure('time_tracking.own_grants_ok()') IS NOT NULL THEN
+        IF time_tracking.own_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing TimeTracking grants differ from the module contract';
         END IF;
     END IF;
     IF to_regprocedure('purchasing.supplier_grants_ok()') IS NOT NULL THEN

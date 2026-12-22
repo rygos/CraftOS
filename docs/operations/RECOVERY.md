@@ -203,3 +203,9 @@ Nach Wiederanlauf die aktuelle Terminrevision, die festgehaltene Besetzung und d
 [Pflichtqualifikation](../testing/P05-05-QUALIFIKATION.md)
 
 Im Gesamtsatz gehören `personnel.employee_qualification` und alle Fassungen aus `personnel.qualification_kind` und `personnel.qualification_assignment` zum selben Stand wie Personalidentitäten und Reservierungen. Die jüngste Fassung einschließlich eines Widerrufs bestimmt die Deckung. Den daraus berechneten Prüfhinweis nach Wiederherstellung im Kalender kontrollieren. Nach Wiederherstellung die Rechteprüfung und je einen abgedeckten und nicht abgedeckten Vorschlag im isolierten Testbestand prüfen. Die separate Mandantenübergabe enthält keine HR-Qualifikationszuordnungen. Eine gespeicherte Anforderung allein belegt keine Gültigkeit.
+
+## P05-06 · Eigene Zeiten
+
+Der Gesamtsatz enthält `time_tracking.timesheet`, die zugehörigen Zeilen in `time_tracking.time_entry` und das Migrationsjournal. Mandanten, Gesellschaftsfreigaben, Mitgliedschaften, Rechte und Personalstände müssen demselben Sicherungszeitpunkt entstammen. Der einzelne Mandantentransfer enthält keine persönlichen Zeitaufzeichnungen.
+
+Bei der Wiederanlaufprobe die Tabellenprüfsummen, die Bereitschaft des Hosts und den [eigenen Abruf](../api/EIGENERFASSUNG-V1.md) mit einer passenden synthetischen Zuordnung prüfen. Die Reihenfolge der Abschnitte, UTC-Ticks und vorhandenen Anfragekennungen bleiben erhalten. Eine unveränderte Wiederholung einer bereits bestätigten Anlage muss dieselbe ID liefern. Keine direkte Bearbeitung von Zeitzeilen zur Korrektur oder zum Rückbau verwenden.

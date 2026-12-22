@@ -353,13 +353,34 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
+      "craftos.context": {
+        "type": "Project"
+      },
+      "craftos.humanresources.contracts": {
+        "type": "Project"
+      },
+      "craftos.postgres": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.Context": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
+        }
+      },
       "craftos.timetracking": {
+        "type": "Project"
+      },
+      "craftos.timetracking.contracts": {
         "type": "Project"
       },
       "craftos.timetracking.infrastructure": {
         "type": "Project",
         "dependencies": {
+          "CraftOS.Context": "[1.0.0, )",
+          "CraftOS.HumanResources.Contracts": "[1.0.0, )",
+          "CraftOS.Postgres": "[1.0.0, )",
           "CraftOS.TimeTracking": "[1.0.0, )",
+          "CraftOS.TimeTracking.Contracts": "[1.0.0, )",
           "Microsoft.EntityFrameworkCore": "[10.0.16, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
         }

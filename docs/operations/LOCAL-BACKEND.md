@@ -273,3 +273,11 @@ Vor dem Wechsel sichern, bisherige Hosts anhalten, den versionierten Bootstrap u
 Bootstrap und Bereitschaft prüfen weiterhin die Leserechte an den bisherigen Zeitfenstern über `personnel.qualification_grants_ok()`. Die additive Migration `20261222094346_QualificationDirectory` legt `personnel.qualification_kind` und `personnel.qualification_assignment` an. Sie übernimmt keine Namen oder Gültigkeitstage aus alten Zeitfenstern und verändert keine Buchung. Der Host prüft bei der Bereitschaft zusätzlich `personnel.qualification_directory_grants_ok()` für die neuen Spaltenrechte und RLS.
 
 Nach der Migration mit getrennten synthetischen [Fachrollen](../user/RECHTE.md#qualifikationen) eine Art und Zuordnung anlegen. Die [Prüffälle](../testing/P05-05-QUALIFIKATION.md) einschließlich Widerruf und erneuter Deckung im isolierten Testbestand ausführen. Es gibt keine automatische Rollenerweiterung oder Zuweisung. Bei einem widersprüchlichen Stand die Umstellung anhalten und den [Gesamtsatz prüfen](RECOVERY.md#p05-05).
+
+## P05-06 · Eigene Zeiten
+
+Vor dem Wechsel den Gesamtstand [sichern](RECOVERY.md#p05-06--eigene-zeiten) und die bisherigen Hosts anhalten. Mit `python3 tools/bootstrap_host_db.py` zuerst die Rollen und Schemata aktualisieren. Der neue Eigentümer `craftos_time_tracking_owner` hat keinen Login. Nur der Migrator übernimmt diese Rolle für sein Fachschema.
+
+Den Migrator wie oben ausführen. Das Journal `time_tracking.__ef_migrations_history` enthält anschließend `20261221212611_InitialTimeTracking` und `20261222100712_OwnTimesheets`. Der zweite Lauf meldet den aktuellen Stand. Eine ältere Aufzeichnung behält ihre Zeiten und hat keine Anfragekennung. Es gibt keine datenlöschende Rückmigration.
+
+Vor der Freigabe des Hosts `/health/ready` prüfen. `time_tracking.own_grants_ok()` kontrolliert Eigentümer, erzwungene Zeilenisolation, Richtlinien und Spaltenrechte. Die Laufzeit kann weder Zeitdaten ändern oder löschen noch das Migrationsjournal lesen. Die [persönlichen Rechte](../user/RECHTE.md#eigene-zeiten) und die aktive Zuordnung werden gesondert eingerichtet. Für die [Abnahme](../testing/P05-06-EIGENERFASSUNG.md) ausschließlich synthetische Daten verwenden.

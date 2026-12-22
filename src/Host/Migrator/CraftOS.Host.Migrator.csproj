@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../Modules/TimeTracking/Infrastructure/CraftOS.TimeTracking.Infrastructure.csproj" />
     <ProjectReference Include="../../Modules/Scheduling/Infrastructure/CraftOS.Scheduling.csproj" />
     <ProjectReference Include="../../Modules/HumanResources/Infrastructure/CraftOS.HumanResources.csproj" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" PrivateAssets="all" />

@@ -19,6 +19,7 @@ Sicht mit `revision`, `roles` (jeweils `id`, `name`, `permissions`) und `members
 
 - `tenant.rename` erlaubt das Umbenennen über die [Mandanten-API](TENANCY-V1.md).
 - `groups.edit` erlaubt Anlage und Umbenennung von Gruppen über die [Organisations-API](ORGANIZATION-V1.md).
+- [Eigene Zeiten](EIGENERFASSUNG-V1.md) verlangen `timetracking.self.read` und beim Speichern zusätzlich `timetracking.self.write`. Diese Rechte sind einzeln zuweisbar. Die Navigation meldet das Leserecht als `ownTimes`. Die Zeitabfrage erfordert in der gewählten Gesellschaft auch für Eigentümer genau eine aktive Personalzuordnung zur eigenen Mitgliedschaft.
 - [HR-Qualifikationen](MITARBEITENDE-V1.md#qualifikationen) verlangen `personnel.staff.read` und `personnel.qualifications.read`. Mit zusätzlichem `personnel.staff.edit` regeln `personnel.qualifications.edit` die Zuordnungen und `personnel.qualifications.manage` den mandantenweiten Katalog unabhängig voneinander.
 - `scheduling.qualifications.select` ergänzt die [Ressourcenrechte](RESSOURCEN-V1.md#pflichtqualifikation) um aktive Arten, Pflichtauswahl und Prüfhilfe. Es vermittelt keinen HR-Zugriff. Bestehende Rollen und Zuweisungen bleiben unverändert. Der bestehende Eigentümerzugriff gilt weiter.
 - `crm.customers.read` und `crm.customers.edit` erlauben Lesen bzw. Bearbeiten von Kunden. `crm.contacts.read` und `crm.contacts.edit` regeln die Kontakte separat. Zum Bearbeiten ist das zugehörige Leserecht erforderlich. Die [CRM-API](CRM-V1.md) nennt die Kombinationen.

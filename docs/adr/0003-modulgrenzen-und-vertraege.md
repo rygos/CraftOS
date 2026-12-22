@@ -21,6 +21,8 @@ Der Host stellt Tenancy zwei getrennte Adapter zur Verfügung. [Licensing](../..
 
 [HumanResources](../api/MITARBEITENDE-V1.md) führt die Personalidentität und ihre Fassungen. Der Host setzt den Leseport `IWorkplaceDirectory` mit den Verträgen von Tenancy und Identity um. Er zeigt nur passende Einheiten der angeforderten Gesellschaft und löst Kontonamen nur für die berechtigte Verknüpfung auf. Eine Personaländerung schreibt weder in Tenancy noch in Identity. Die Mitgliedschaft bleibt ein optionaler Bezug. Bei erneuter Aufnahme in den Mandanten wird der Bezug nicht automatisch auf die neue Mitgliedschaft übertragen.
 
+Für [eigene Zeitaufzeichnungen](../api/EIGENERFASSUNG-V1.md) liefert HumanResources über `IOwnTimeEmployee.Resolve` ausschließlich die ID der eindeutig aktiven Person zur geprüften Mitgliedschaft und Gesellschaft. TimeTracking verwendet den Vertrag, liest keine Personaltabellen und erhält weder Personalstammdaten noch Kontenlisten. Die Aufzeichnungen verbleiben in TimeTracking.
+
 ## Kalender und Kontakte
 
 [Scheduling](../api/KALENDER-V1.md) liest Personal und Einsatzorte über `IPlanningRoster`. Das Modul erhält den Eigenbezug, aber keine Kontenliste. Kundenkontakte stammen aus `ICustomers`. Der gemeinsame Zugang über `ITenantGate` hält die geprüfte Mandantenzugehörigkeit für den gesamten Vorgang stabil, auch beim Lesen im CRM. Der lokale Testkanal schreibt nur einen Nachweis pro Terminfassung. Er hat keinen externen Versandweg.

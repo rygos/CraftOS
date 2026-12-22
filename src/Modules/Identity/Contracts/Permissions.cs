@@ -9,6 +9,8 @@ public static class PermissionNames
     public const string EditQualifications = "personnel.qualifications.edit";
     public const string ManageQualifications = "personnel.qualifications.manage";
     public const string SelectQualification = "scheduling.qualifications.select";
+    public const string ReadOwnTimes = "timetracking.self.read";
+    public const string RecordOwnTimes = "timetracking.self.write";
     public const string ReadCompanyCalendar = "scheduling.company.read";
     public const string EditCompanyCalendar = "scheduling.company.edit";
     public const string ReadPersonalCalendar = "scheduling.personal.read";
@@ -177,6 +179,7 @@ public static class PermissionNames
     public static bool Known(string? value) => value is RenameTenant or EditGroups
         or ReadStaff or EditStaff or LinkStaffAccounts
         or ReadQualifications or EditQualifications or ManageQualifications or SelectQualification
+        or ReadOwnTimes or RecordOwnTimes
         or ReadCompanyCalendar or EditCompanyCalendar or ReadPersonalCalendar or EditPersonalCalendar or ReadDispatch or EditDispatch or NotifyAppointments
         or DispatchAllBranches
         or ReadResourcePlan or BookResources or ManageResources
