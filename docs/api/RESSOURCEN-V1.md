@@ -19,11 +19,15 @@ Die zeitlich höchste gleichzeitige Belegung wird von der Kapazität abgezogen. 
 
 ## Pflichtqualifikation
 
-Für `POST /preview` und `POST /book` bezeichnet `work.requirements.requiredQualificationId` eine vorgegebene UUID. Fehlend oder `null` lässt den bisherigen Ablauf unverändert. Die leere UUID ergibt HTTP 400. Die Prüfung ergänzt eine eventuell geforderte Tätigkeit. Sie betrifft ausschließlich die durch `work.employeeId` verantwortliche Person im zulässigen Standort-, Gesellschafts- und Mandantenkontext.
+Mit zusätzlichem `scheduling.qualifications.select` liefert GET `qualificationTypes` als Liste aktiver Arten mit ausschließlich `id` und `name`. Die Auswahl ist unabhängig von einer Person. Ohne Auswahlrecht entfällt das Feld. Die [HR-Verwaltung](MITARBEITENDE-V1.md#qualifikationen) bleibt getrennt.
+
+Für `POST /preview` und `POST /book` bezeichnet `work.requirements.requiredQualificationId` die UUID einer aktiven Art. Eine explizite Wahl verlangt das Auswahlrecht, sonst folgt HTTP 403. Für `/book` gelten weiterhin beide Schreibrechte. Fehlend oder `null` lässt den bisherigen Ablauf unverändert. Die leere UUID ergibt HTTP 400. Die Prüfung ergänzt eine eventuell geforderte Tätigkeit. Sie betrifft ausschließlich die durch `work.employeeId` verantwortliche Person im zulässigen Standort-, Gesellschafts- und Mandantenkontext.
 
 HR prüft den Zeitraum vom Beginn einschließlich bis zum Ende ausschließlich. Angrenzende und überlappende Gültigkeitsfenster derselben Qualifikation zählen zusammen. Bei fehlender Abdeckung nennt die Vorschau `conflict: "qualification"`. Gültigkeitsfenster, andere Qualifikationen und Nachweise bleiben außerhalb der Antworten. Die Vorschau reserviert nichts.
 
 Die Anforderung bleibt in der Reservierung gespeichert. Buchung, Verschiebung und Änderungen wie Dauer oder verantwortliche Person prüfen die Abdeckung erneut. Ein Konflikt ergibt HTTP 409 ohne Teiländerung. Dieselbe `requestId` mit geänderter oder entfernter Pflicht ergibt ebenfalls HTTP 409. Eine Absage bleibt möglich. [Prüffälle](../testing/P05-05-QUALIFIKATION.md)
+
+Bei einer sichtbaren, noch nicht begonnenen Reservierung mit fehlender Abdeckung erscheint mit Auswahlrecht `qualificationReview: true`. Andernfalls entfällt das Feld. Der Server berechnet es beim Lesen aus der tatsächlichen Abdeckung. Die [Plantafel](PLANTAFEL-V1.md#pflichtqualifikation) und der [Kalender](KALENDER-V1.md) zeigen denselben Stand nach dem Aktualisieren. Eine Korrektur oder ein Widerruf ändert keine Buchung. Ein wieder lückenlos abgedecktes Fenster verliert den Hinweis. Die Deaktivierung einer Art sperrt neue Auswahlen und lässt bestehende Pflichten sowie erteilte Zeiträume bestehen.
 
 ## Bereitschaft und Notdienst
 

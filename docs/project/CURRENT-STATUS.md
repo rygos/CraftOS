@@ -96,16 +96,16 @@ Im Projektverzeichnis startet `./test.sh` unter Linux mit rootless Podman oder D
 
 Die folgenden Teilnachweise sind in `main` integriert. Alle vier CI-Jobs bestanden für jeden PR. Der Paketstatus bleibt unverändert. Eine Produktivfreigabe steht aus.
 
-- **P05-05 · Qualifikationen.** [#180](https://github.com/rygos/CraftOS/pull/180) prüft die [Eingabegrenzen von `RequiredJob`](../../tests/unit/CraftOS.Host.Tests/RequiredJobValidationTests.cs), [#182](https://github.com/rygos/CraftOS/pull/182) die [Gültigkeit einer Qualifikation](../testing/P05-05-QUALIFIKATION.md) zum angegebenen Zeitpunkt. Der Tätigkeitsvergleich bleibt bestehen. Die Anbindung der HR-Prüfung ist ein eigenes Teilpaket.
+- **P05-05 · Qualifikationen.** [#180](https://github.com/rygos/CraftOS/pull/180) prüft die [Eingabegrenzen von `RequiredJob`](../../tests/unit/CraftOS.Host.Tests/RequiredJobValidationTests.cs), [#182](https://github.com/rygos/CraftOS/pull/182) die [Gültigkeit einer Qualifikation](../testing/P05-05-QUALIFIKATION.md) zum angegebenen Zeitpunkt. Die [Prüfung für den gesamten Einsatz](https://github.com/rygos/CraftOS/pull/205) ergänzt den Tätigkeitsvergleich.
 - **P05-06 · Arbeitszeit.** [#168](https://github.com/rygos/CraftOS/pull/168) prüft Schichtintervalle, [#170](https://github.com/rygos/CraftOS/pull/170) die [isolierte PostgreSQL-Speicherung](../testing/P05-06-INTERVALLE.md) von Arbeit, Fahrt und Pause. [#172](https://github.com/rygos/CraftOS/pull/172) beschreibt die [Eigenerfassung als Vertragsentwurf](../api/EIGENERFASSUNG-V1-ENTWURF.md). Endpunkte und Laufzeitfreigabe stehen aus.
 - **P05-08 · Nichtverfügbarkeit.** [#175](https://github.com/rygos/CraftOS/pull/175) begrenzt vorgegebene Abwesenheiten je Person auf das Planungsfenster und fasst sie zusammen. [Tests](../../tests/unit/CraftOS.Host.Tests/UnavailabilityProjectionTests.cs) belegen die Berechnung. Datenquelle und Wirkung auf Kapazitäten, Vorschläge und Buchungen fehlen.
 - **P05-11 · Routenplanung.** [#184](https://github.com/rygos/CraftOS/pull/184) minimiert die Fahrzeit zwischen bis zu sechs Einsätzen unter Einhaltung der Zeitfenster. Die [Tests](../../tests/unit/CraftOS.Host.Tests/RouteSequenceTests.cs) nutzen vorgegebene Fahrzeiten. Die [manuelle Vorschau in der Plantafel](../testing/P05-11-ROUTENVORSCHAU.md) verwendet vorgegebene Fahrzeiten. Adressauflösung, Fahrzeitdienst und Ausfallabnahme stehen aus.
 
 ## P05-05 · Pflichtqualifikation in der Disposition
 
-Für [#185](https://github.com/rygos/CraftOS/issues/185) gilt die Entscheidung vom 22.12.2026. Die verantwortliche Person benötigt durchgehende Gültigkeit für den gesamten Einsatz. Die Freigabe umfasst den begrenzten Datenbankzugriff für diese Prüfung. Die Disposition erhält nur die Gültigkeitsentscheidung. Standardrollen bleiben unverändert.
+Für [#185](https://github.com/rygos/CraftOS/issues/185) gilt die Entscheidung vom 22.12.2026. Die verantwortliche Person benötigt durchgehende Gültigkeit für den gesamten Einsatz. Die Freigabe umfasst den begrenzten Datenbankzugriff für diese Prüfung. Die Gültigkeitsprüfung gibt nur eine Entscheidung zurück. Standardrollen bleiben unverändert.
 
-Die [Teilabnahme](../testing/P05-05-QUALIFIKATION.md) umfasst Vorschläge, Buchungen, Änderungen und Verschiebungen mit synthetischen Zuordnungen. Pflegeoberfläche, Nachweiszugriff und Produktivfreigabe sind nicht enthalten. [#158](https://github.com/rygos/CraftOS/issues/158) bleibt offen.
+[#208](https://github.com/rygos/CraftOS/issues/208) ergänzt die [HR-Pflege](../user/MITARBEITENDE.md#qualifikationen-pflegen), die neutrale Artenauswahl und die Wiedervorlage bei fehlender Deckung. Die [Teilabnahme](../testing/P05-05-QUALIFIKATION.md) umfasst Korrektur, Widerruf, erneute Gültigkeit und Absage mit getrennten Rollen. [#158](https://github.com/rygos/CraftOS/issues/158) bleibt zur Gesamtabnahme offen. Nachweiszugriff und Produktivfreigabe sind nicht enthalten.
 
 ## Nächste freigegebene Arbeiten
 

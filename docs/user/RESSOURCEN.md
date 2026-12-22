@@ -9,16 +9,16 @@ Mit **Ressource anlegen** erfassen Sie je Fahrzeug eine Einheit, für Werkzeug o
 ## Einsatz planen
 
 1. **Einsatz planen** öffnen. Einsatz benennen und die verantwortliche Person einzeln oder als Mitglied eines Teams wählen. Bei einem Team werden alle aktiven Mitglieder reserviert. Angezeigt werden die beteiligten Namen. Ein Wechsel der Besetzung erfordert bei geänderter Teamliste eine neue Planung.
-2. Ersten Beginn, Dauer, Anzahl und Abstand der Fenster setzen. Für jeden benötigten Bestand die Menge eintragen. 0 bedeutet kein Bedarf. Optional eine Tätigkeit der verantwortlichen Person verlangen.
+2. Ersten Beginn, Dauer, Anzahl und Abstand der Fenster setzen. Für jeden benötigten Bestand die Menge eintragen. 0 bedeutet kein Bedarf. Optional eine Tätigkeit und mit Auswahlrecht eine **Pflichtqualifikation** der verantwortlichen Person verlangen.
 3. **Zeiten prüfen** zeigt passende Fenster und erklärt Ausschlüsse. Ein belegtes Teammitglied, zu wenig freie Kapazität, eine unpassende Tätigkeit oder ungeeignetes Wetter schließen einen Vorschlag aus.
 4. Über **Auswählen** die Zusammenfassung prüfen. Erst **Einsatz buchen** schreibt den Einsatz. Alle Bedingungen werden erneut geprüft. Bei fehlender Antwort dieselbe Anfrage wiederholen oder den gespeicherten Stand laden.
 5. Über **Auslastung öffnen** die Belegung kontrollieren. Auf der [Plantafel](PLANTAFEL.md) lässt sich die verantwortliche Belegung verschieben. Im [Kalender](KALENDER.md) kann sie abgesagt werden. Die übrigen Teammitglieder erscheinen als belegt. Eine neue Einzelbuchung kann die Teambelegung nicht umgehen.
 
 ## Einsätze mit Pflichtqualifikation verschieben
 
-Für einen über die Schnittstelle gebuchten Einsatz kann eine Pflichtqualifikation hinterlegt sein. Sie muss bei der verantwortlichen Person von Beginn bis Ende ohne Lücke gelten. Ein Ablauf genau zum Einsatzende genügt. Die anderen Teammitglieder müssen für den Zeitraum frei sein.
+Die gewählte Pflichtqualifikation muss bei der verantwortlichen Person von Beginn bis Ende ohne Lücke gelten. Ein Ablauf genau zum Einsatzende genügt. Die anderen Teammitglieder müssen für den Zeitraum frei sein.
 
-Lehnt die Plantafel eine Verschiebung ab, zeigt **Aktueller Termin** die weiterhin gültige Buchung. Prüfen Sie die Zeit und wählen Sie bei Bedarf ein anderes Fenster. Die allgemeine Konfliktmeldung nennt keine persönlichen Gründe. In dieser Ansicht können Sie keine Qualifikationen einsehen oder ändern.
+Lehnt die Plantafel eine Verschiebung ab, zeigt **Aktueller Termin** die weiterhin gültige Buchung. Prüfen Sie die Zeit und wählen Sie bei Bedarf ein anderes Fenster. Die allgemeine Konfliktmeldung nennt keine persönlichen Gründe. Bei **Qualifikation erneut prüfen** auf der [Plantafel](PLANTAFEL.md#pflichtqualifikation) die verantwortliche Person und den Zeitraum prüfen. Persönliche Zuordnungen pflegt ausschließlich die [Personalverwaltung](MITARBEITENDE.md#qualifikationen-pflegen).
 
 ## Bereitschaft und Notdienst
 

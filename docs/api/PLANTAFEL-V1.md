@@ -8,6 +8,12 @@ POST `/{id}/move` nimmt `revision`, `day`, `at` sowie die Zielwerte `branchId` u
 
 Eine erfolgreiche Verschiebung liefert die neue Fassung. Der Client übernimmt keine unbestätigten Koordinaten. 400 sperrt unzulässige Zeit- und Zielwerte. 403 gilt bei fehlender Befugnis und 404 bei einer unsichtbaren Ausgangsbelegung. Bei 409 lädt die Oberfläche den gültigen Stand erneut. Gleichzeitige Eingaben besitzen nur einen zulässigen Nachfolger.
 
+## Pflichtqualifikation
+
+Mit den [Ressourcenrechten für Buchung und Auswahl](RESSOURCEN-V1.md#pflichtqualifikation) enthält die Liste zusätzlich `qualificationTypes` (aktive ID und Name). Bearbeitbare Ressourcenbuchungen enthalten `qualification.required` und `qualification.currentId`. Bei fehlender oder inzwischen inaktiver Auswahl ist die ID leer. `required: true` bleibt bei einer bestehenden Pflicht gesetzt. Bei fehlender Deckung erscheint bei entsprechendem Lese- und Auswahlrecht `qualificationReview: true` auch am einzeln abgerufenen künftigen Einsatz.
+
+Für eine bestehende Ressourcenbuchung akzeptieren `POST /{id}/move` und `POST /{id}` zusätzlich `requiredQualificationId` neben `revision`. Eine aktive Kennung setzt oder ersetzt die Pflicht. Weglassen oder `null` erhält die Anforderung. Eine leere UUID, eine Wahl bei einem einfachen Kalendereintrag oder bei Absage ergibt 400. Für die Auswahl fehlen ohne das Zusatzrecht die Befugnisse (403). Eine inaktive Neuauswahl oder fehlende durchgehende Gültigkeit ergibt 409. Das übrige Team, Material und die weiteren Bedingungen bleiben gebunden.
+
 ## Manuelle Routenvorschau
 
 `POST /api/v1/tenants/{tenantId}/scheduling/companies/{companyId}/routes/preview` ist eine lesende Berechnung mit `scheduling.dispatch.read` für eine freigegebene Gesellschaft. Keine zusätzlichen Rechte, Tabellen oder externen Dienste. Die Eingabe enthält ausschließlich diese Felder.

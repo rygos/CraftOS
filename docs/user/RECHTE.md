@@ -15,6 +15,14 @@ Wählen Sie den Betrieb und öffnen Sie [Mandanten](MANDANTEN.md). Wer diesen Be
 
 Die Suche verändert Ihre Auswahl nicht. Auch ausgeblendete Häkchen, persönliche Erlaubnisse und Sperren werden gespeichert. Mit „Filter löschen“ prüfen Sie vor dem Speichern die gesamte Auswahl. Die Eingabetaste im Suchfeld speichert die Rolle nicht.
 
+## Qualifikationen
+
+Nach „Qualifikation“ filtern und die Aufgaben je Rolle gezielt auswählen. Bestehende Rollen erhalten keine neuen Häkchen. Der bisherige Eigentümerzugriff bleibt bestehen.
+
+- **Qualifikationsarten und persönliche Zuordnungen lesen** erfordert auch **Mitarbeiter und Einsatzbereiche lesen**.
+- Für Änderungen im [Personalverzeichnis](MITARBEITENDE.md#qualifikationen-pflegen) zusätzlich **Mitarbeiter anlegen, bearbeiten und deaktivieren** und das jeweilige Fachrecht wählen. **Qualifikationen zuordnen, korrigieren und widerrufen** betrifft Personen der erlaubten Gesellschaft. **Qualifikationsarten für alle Gesellschaften verwalten** betrifft den gemeinsamen Katalog. Die beiden Aufgaben sind unabhängig.
+- **Pflichtqualifikation für Einsätze auswählen** ergänzt **Teamkalender einsehen** und **Ressourcen und Auslastung lesen**. Zum Buchen und Ändern sind auch **Einsätze disponieren** und **Teams und Ressourcen buchen** erforderlich. Für die [Disposition](PLANTAFEL.md#pflichtqualifikation) genügen diese Planungsrechte. Sie geben keinen Einblick in die persönlichen Zuordnungen.
+
 ## Angebote und Kundennachweise
 
 „Angebote freigeben und zurückziehen“ sowie „Annahmenachweise mit Unterschrift lesen“ sind getrennte Rechte unter „Kalkulation und Angebote“. Für die Freigabe zusätzlich die Druckrechte für Vorlagen und Angebote vergeben. Zum Zurückziehen genügt das Freigaberecht zusammen mit dem Lesezugang. Das Nachweisrecht nur Personen geben, die unterzeichnete Daten einsehen müssen. Die [Bedienung](ANGEBOTE.md#im-kundenportal-freigeben) beschreibt den Ablauf.
