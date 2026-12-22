@@ -15,6 +15,12 @@ Wählen Sie den Betrieb und öffnen Sie [Mandanten](MANDANTEN.md). Wer diesen Be
 
 Die Suche verändert Ihre Auswahl nicht. Auch ausgeblendete Häkchen, persönliche Erlaubnisse und Sperren werden gespeichert. Mit „Filter löschen“ prüfen Sie vor dem Speichern die gesamte Auswahl. Die Eingabetaste im Suchfeld speichert die Rolle nicht.
 
+## Eigene Zeiten
+
+Suchen Sie unter **Rollen und Rechte** nach „Zeiterfassung“. **Eigene Zeiten lesen** öffnet die Übersicht und die eigenen Details. **Eigene Zeiten erfassen (Leserecht erforderlich)** ermöglicht zusätzlich das Speichern. Wählen Sie beide Rechte gezielt, wenn ein Mitglied [eigene Zeiten erfassen](EIGENE-ZEITEN.md) soll. Bestehende Rollen bleiben unverändert.
+
+Das Mitglied braucht Zugriff auf die Gesellschaft. Eine dazu berechtigte Person verknüpft im [Personalverzeichnis](MITARBEITENDE.md) genau einen aktiven Eintrag der Gesellschaft mit dem Konto. Das gilt auch für Eigentümer. Die Rechte zur Zeiterfassung geben keinen Zugriff auf die Personalverwaltung oder Zeiten anderer Personen.
+
 ## Qualifikationen
 
 Nach „Qualifikation“ filtern und die Aufgaben je Rolle gezielt auswählen. Bestehende Rollen erhalten keine neuen Häkchen. Der bisherige Eigentümerzugriff bleibt bestehen.

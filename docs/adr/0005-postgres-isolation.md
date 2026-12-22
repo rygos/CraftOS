@@ -47,6 +47,12 @@ Der Kontext enthält Mandant, Gesellschaft, Akteur und Mitgliedschaft. Die Opera
 
 HR-Schreibvorgänge sperren wie die Buchung zuerst den Mandanten in `craftos.schedule`, dann die Gesellschaft in `craftos.personnel`. Unter Read Committed wird die Revision nach dem Sperren geprüft. Ein vor der Buchung abgeschlossener Widerruf geht in die Buchungsprüfung ein. Bei umgekehrter Reihenfolge erscheint eine entstandene Lücke beim nächsten Lesen.
 
+## Eigene Zeitaufzeichnungen
+
+Im Schema `time_tracking` erzwingen `timesheet` und `time_entry` RLS. Die Laufzeit darf die notwendigen Spalten lesen und einfügen. Beide Tabellen binden die Zeilen an Mandant, Gesellschaft und die von HR ermittelte Person und verlangen Akteur und Mitgliedschaft im Transaktionskontext. `time_tracking.read` und `time_tracking.record` erlauben den Lesezugriff, nur die zweite Operation darf neue Zeilen ergänzen. Neue Aufzeichnungen benötigen eine Anfragekennung.
+
+[TimeTracking](../api/EIGENERFASSUNG-V1.md) hält vor der HR-Abfrage die gemeinsame Transaktionssperre auf `craftos.personnel` für Mandant und Gesellschaft bis zum Commit. Änderungen der Personalzuordnung verwenden dort die exklusive Sperre. Für eine Anlage folgt eine exklusive Sperre in `craftos.time_tracking` für Mandant, Gesellschaft und Person. Unter Read Committed prüfen die folgenden Abfragen Wiederholung und Überschneidung gegen den vorherigen bestätigten Stand.
+
 [1] PostgreSQL 18: [Row Security Policies](https://www.postgresql.org/docs/18/ddl-rowsecurity.html).
 
 [2] PostgreSQL 18: [SET](https://www.postgresql.org/docs/18/sql-set.html), Transaktionsgrenzen.

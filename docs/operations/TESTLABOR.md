@@ -25,6 +25,8 @@ Die Beispieldaten entstehen über die lokale API. Die Anwendung enthält die im 
 
 **Strg+C** im ersten Terminal beendet beide Testcontainer und entfernt ihr eigenes Netzwerk. PostgreSQL speichert die Labordaten im flüchtigen Speicher. Beim nächsten Start sind die synthetischen Beispiele wieder im Ausgangszustand. Für eine dauerhafte Entwicklungsumgebung siehe [Installation](INSTALLATION.md).
 
+Für [eigene Arbeits-, Fahrt- und Pausenzeiten](../user/EIGENE-ZEITEN.md#im-testlabor-ausprobieren) legen Sie in Nordhafen eine weitere synthetische Person an und verknüpfen sie mit Ihrem Testkonto. Das Beispiel führt durch die Zuordnung und die Erfassung eines Arbeitstags.
+
 ## Zugang ohne Neustart erneuern
 
 Lassen Sie das Labor laufen. Speichern Sie offene Eingaben und wählen Sie **Abmelden**, falls Sie noch verbunden sind. Führen Sie im zweiten Terminal einmal den vollständigen **optionalen** Befehl mit `--renew-access` aus der Ausgabe dieses Laborstarts aus. Verbinden Sie sich mit dem neuen Wert wieder über **Testkonto verbinden → Lokaler Zugang**.
