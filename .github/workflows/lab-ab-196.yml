@@ -18,19 +18,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 6
+          fetch-depth: 7
       - name: Fester Quellstand und isolierter Runner je Variante
         env:
           RECIPE: ${{ matrix.recipe }}
           ENGINE: ${{ matrix.engine }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD~5)" = 01ad0c9c9e6a15e62d1c40409ebbc9fc079d2548
-          git diff --quiet HEAD~5 HEAD -- . ':(exclude).github/workflows/ab196/' ':(exclude).github/workflows/lab-ab-196.yml'
-          case "$ENGINE-$RECIPE" in
-            podman-A) plan=pair ;;
-            podman-E|docker-A|docker-E) plan=all ;;
-            *) exit 1 ;;
-          esac
-          python3 -Bu .github/workflows/ab196/measure.py "$ENGINE" "$RECIPE" "$plan"
+          test "$(git rev-parse HEAD~6)" = 01ad0c9c9e6a15e62d1c40409ebbc9fc079d2548
+          git diff --quiet HEAD~6 HEAD -- . ':(exclude).github/workflows/ab196/' ':(exclude).github/workflows/lab-ab-196.yml'
+          python3 -Bu .github/workflows/ab196/measure.py "$ENGINE" "$RECIPE" pair
           git diff --exit-code --quiet

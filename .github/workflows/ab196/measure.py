@@ -176,6 +176,8 @@ def run(root, cli, store, label, expected, previous):
     need(free > 2800 * 1024**2, 'Stop before low disk space')
     start = time.monotonic()
     low = free
+    warm_start = None
+    before_database = None
     print('starting', label, flush=True)
     with tempfile.TemporaryFile() as stream, subprocess.Popen(
             ['./test.sh', '--engine', cli[0]], cwd=root, stdout=stream, stderr=subprocess.STDOUT,
@@ -184,6 +186,13 @@ def run(root, cli, store, label, expected, previous):
             while True:
                 low = min(low, shutil.disk_usage(root).free)
                 data = os.pread(stream.fileno(), 65536, 0).decode(errors='replace')
+                # The starter records integer seconds. For an unchanged warm run also
+                # time build announcement to DB start (including local image inspection).
+                if label == 'warm' and before_database is None:
+                    if warm_start is None and 'Build-Fortschritt' in data:
+                        warm_start = time.monotonic()
+                    if warm_start is not None and 'Frische Testdatenbank starten' in data:
+                        before_database = time.monotonic() - warm_start
                 if observer:
                     observer.poll(data)
                 if proc.poll() is not None:
@@ -193,7 +202,7 @@ def run(root, cli, store, label, expected, previous):
                 if 'Zugang privat halten' in data:
                     break
                 need(time.monotonic() - start < 1000, 'Readiness timeout')
-                time.sleep(.25)
+                time.sleep(.025 if label == 'warm' and before_database is None else .25)
             elapsed = time.monotonic() - start
             build, startup = lab_timing(data)
             tenant = markers(data, cli, expected)
@@ -208,6 +217,8 @@ def run(root, cli, store, label, expected, previous):
             proc.wait(timeout=60)
     need(proc.returncode == 0, 'Unexpected exit')
     cleanup_check(cli)
+    if before_database is not None:
+        print(f'warm_build_to_db_s={before_database:.3f}', flush=True)
     print(f'result phase={label} build_s={build} startup_s={startup} ready_s={elapsed:.2f} '
           f'image_MiB={size / 1024**2:.1f} peak_delta_MiB={(free-low) / 1024**2:.1f} '
           f'free_MiB={shutil.disk_usage(root).free / 1024**2:.1f} {storage(cli, store)} '
