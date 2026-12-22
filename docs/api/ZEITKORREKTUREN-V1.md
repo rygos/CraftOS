@@ -2,7 +2,7 @@
 
 [P05-09 · #236](https://github.com/rygos/CraftOS/issues/236) · [Eigene Zeiten](EIGENERFASSUNG-V1.md) · [Vertrag](../../src/Modules/TimeTracking/Contracts/TimeCorrections.cs) · [Endpunkte](../../src/Api/TimeTrackingEndpoints.cs) · [Bedienung](../user/ZEITKORREKTUREN.md) · [Teilabnahme](../testing/P05-09-ZEITKORREKTUREN.md)
 
-Die Verwaltung betrifft ausschließlich das Ende des chronologisch letzten Arbeitsabschnitts einer eigenen Aufzeichnung. Eine Genehmigung ändert die wirksame Arbeitszeit. Alle [Auftragszuordnungen](AUFTRAGSZEITEN-V1.md) bleiben unverändert und ungeprüft. Es gibt keine Periodenfreigabe oder Übergabe an Lohn, Rechnung oder Projekt-Ist.
+Die Verwaltung betrifft ausschließlich das Ende des chronologisch letzten Arbeitsabschnitts einer eigenen Aufzeichnung. Eine Genehmigung ändert die wirksame Arbeitszeit. Alle [Auftragszuordnungen](AUFTRAGSZEITEN-V1.md) bleiben unverändert und ungeprüft. Eine Korrektur löst weder eine [Monatsfreigabe](MONATSZEITEN-V1.md) noch eine Übergabe an Lohn, Rechnung oder Projekt-Ist aus.
 
 ## Zugriff
 

@@ -16,6 +16,8 @@ Alle Antworten verwenden `Cache-Control: no-store`. Alle IDs sind UUIDs ungleich
 
 Bei passenden Rechten enthält die Liste zusätzlich `canViewCorrections: true` für den eigenen Verlauf bzw. `canReviewCorrections: true` für die Prüfliste. Übersicht und Details zeigen den wirksamen Stand einschließlich [genehmigter Arbeitsenden](ZEITKORREKTUREN-V1.md). Die Wiederholung der ursprünglichen Anlage bestätigt weiter das Original.
 
+Für [Monatszeiten](MONATSZEITEN-V1.md) meldet die Liste bei passenden Rechten `canSubmitPeriods: true` für Einreichung und Verlauf und `canReviewPeriods: true` für die Prüfliste. Vor jedem Vorgang prüft der Host zusätzlich die aktuelle Zuordnung zur Niederlassung.
+
 ## Eigener Bereich
 
 1. Für jede Anfrage einschließlich Wiederholungen sind eine gültige [Anmeldung](ACCESS-V1.md), aktuelle Mitgliedschaft im Mandanten und Zugriff auf die Gesellschaft erforderlich. Zum Lesen dient `timetracking.self.read`, zum Anlegen zusätzlich `timetracking.self.write`. [Rollen und persönliche Rechte](PERMISSIONS-V1.md) werden ausdrücklich zugewiesen. Personalverwaltung und Disposition verleihen diese Rechte nicht.

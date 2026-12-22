@@ -65,6 +65,14 @@ Für eine neue [Auftragszeit](../api/AUFTRAGSZEITEN-V1.md) sperrt CRM zuerst den
 
 `time_tracking.allocation` ergänzt den eigenen Bereich mit erzwungener RLS. `time_tracking.allocations` liest nur die geöffnete Aufzeichnung. `time_tracking.allocate` prüft Anfragekennung und Überschneidungen im gesamten eigenen Personenbereich, darf aber nur an die geöffnete Aufzeichnung mit passendem Akteur und passender Mitgliedschaft anfügen. Ein zusammengesetzter Fremdschlüssel bindet den Bezug zur Aufzeichnung. Die Laufzeit hat nur Spaltenrechte für Lesen und Einfügen. Akteur, Mitgliedschaft und Erfassungszeit sind ausschließlich beim Einfügen zugänglich. `time_tracking.allocation_grants_ok()` prüft die Berechtigungen und die RLS-Struktur.
 
+## Monatszeiten
+
+Die [Monatsfreigabe](../api/MONATSZEITEN-V1.md) verbleibt in TimeTracking. Unter derselben Personensperre wie bei Erfassung, Korrektur und Zuordnung legt die Einreichung in einer Transaktion zwei Zeilen an. `period_submission` trägt Monatsgrenzen, Version, Vorgänger, interne Vergleichswerte und die auf tatsächliche Zeiten beschränkte Ansicht. `period_source` hält die vollständigen, zeitlich geschnittenen Quellen. Für diese Tabelle hat die Laufzeit ausschließlich Spaltenrechte zum Einfügen.
+
+Anträge, Quellen, Entscheidungen und Konfliktvermerke werden nur angefügt. Die [Migration](../../src/Modules/TimeTracking/Infrastructure/Migrations/20261222190159_MonthlyPeriods.cs) erzwingt RLS auf allen vier Tabellen. Der Prüfvorgang bindet fremde Anträge an die aktuelle Niederlassung und trennt Konto, Mitgliedschaft und Person. Der Host prüft die aktuelle beidseitige Zuordnung zur Gesellschaft und Niederlassung. Die Entscheidung sperrt die antragstellende Person und ist auf die gewählte Einreichung begrenzt.
+
+Spätere Erfassungen, Zuordnungen und Korrekturanträge vermerken im selben Commit unter derselben Sperre jeden betroffenen offenen Stand in `period_conflict`. Die Entscheidung liest den Vermerk nach Wartezeiten erneut. Damit kann der Prüfvorgang eine veraltete Genehmigung ablehnen, ohne fremde Zeitquellen oder Projektakten lesen zu dürfen. Der App-Zugang erhält keine Änderungs- oder Löschrechte.
+
 [1] PostgreSQL 18: [Row Security Policies](https://www.postgresql.org/docs/18/ddl-rowsecurity.html).
 
 [2] PostgreSQL 18: [SET](https://www.postgresql.org/docs/18/sql-set.html), Transaktionsgrenzen.

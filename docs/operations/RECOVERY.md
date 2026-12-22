@@ -225,3 +225,9 @@ Zum [Gesamtsatz](#p05-06--eigene-zeiten) gehören auch `time_tracking.allocation
 Den [Gesamtsatz für Auftragszeiten](#p05-07--auftragszeiten) mit `time_tracking.correction`, `time_tracking.correction_decision` und `time_tracking.correction_conflict` gemeinsam wiederherstellen. Der einzelne Mandantentransfer enthält diese persönlichen Daten nicht. Begründungen sind Teil des geschützten Verlaufs. Die Migration legt keine neue Löschfrist fest.
 
 Nach der Wiederherstellung in eine leere isolierte Datenbank die Prüfsummen, den Rollenbootstrap und die Bereitschaft kontrollieren. Mit synthetischen Konten [Original, wirksame Version, Verlauf](../api/ZEITKORREKTUREN-V1.md), Zuordnungen und Konfliktvermerke abgleichen. Der Rückbau erfolgt über einen konsistenten, abgeglichenen Gesamtstand. Nach dem Sicherungszeitpunkt eingegangene Anträge und Entscheidungen vor einer Wiederöffnung berücksichtigen. Einzelne Zeitzeilen dürfen nicht zurückgesetzt werden.
+
+## P05-09 · Monatszeiten
+
+Den [Gesamtsatz mit Korrekturen](#p05-09--zeitkorrekturen) zusammen mit `time_tracking.period_submission`, `period_source`, `period_decision` und `period_conflict` aus demselben Sicherungszeitpunkt in eine leere isolierte Datenbank wiederherstellen. Alle vier Tabellen gehören zum Schema `time_tracking`. Der Mandantentransfer enthält diese persönlichen Daten nicht.
+
+Prüfsummen aller vier Tabellen, Bootstrap, `time_tracking.period_grants_ok()` und Bereitschaft prüfen. Mit synthetischen Konten [Verlauf, Freigabereferenz und Wiederholung](../api/MONATSZEITEN-V1.md) vergleichen. Bei Rückbau keine einzelnen Anträge, Quellen oder Entscheidungen entfernen. Den abgestimmten Gesamtstand samt passender Hostversion wiederherstellen und spätere Änderungen vor der Wiederöffnung abgleichen.

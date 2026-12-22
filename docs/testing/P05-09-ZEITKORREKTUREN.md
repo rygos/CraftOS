@@ -2,7 +2,7 @@
 
 [Issue #236](https://github.com/rygos/CraftOS/issues/236) · [Zeitfreigaben](../project/BACKLOG.md#p05-09) · [REQ-M12-L676](../project/feature-backlog/M12.json) · [Anleitung](../user/ZEITKORREKTUREN.md) · [HTTP-Vertrag](../api/ZEITKORREKTUREN-V1.md)
 
-**Teilabnahme für das Ende des letzten Arbeitsabschnitts.** Ein genehmigtes Ende gilt für die eigene Zeitaufzeichnung. Die Freigabe einer Periode und der unveränderliche gemeinsame Stand für getrennte Empfänger nach REQ-M12-L679 bleiben offen. Dieser Schritt übergibt keine Zeiten an Lohn, Rechnung oder Projekt-Ist. Er enthält keine produktive Fachfreigabe.
+**Teilabnahme für das Ende des letzten Arbeitsabschnitts.** Ein genehmigtes Ende gilt für die eigene Zeitaufzeichnung. Die [Freigabe eines Monats](P05-09-MONATSZEITEN.md) wird getrennt geprüft. Die Übergaben an getrennte Empfänger nach REQ-M12-L679 bleiben offen. Dieser Schritt übergibt keine Zeiten an Lohn, Rechnung oder Projekt-Ist. Er enthält keine produktive Fachfreigabe.
 
 ## Zwei Konten in derselben Niederlassung
 
