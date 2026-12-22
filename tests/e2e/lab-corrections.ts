@@ -6,12 +6,12 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const totals = (page: Page) => page.locator('.own-time-totals').first().locator('dd');
 const history = (page: Page) => page.locator('.time-corrections li');
 
-async function connect(page: Page, address: string, access: string) {
+async function connect(page: Page, address: string, access: string, tenant = 'Zeitwerk · Vier Augen') {
   await page.goto(address);
   await page.getByLabel('Lokaler Zugang').fill(access);
   await button(page, 'Verbinden').click();
   await expect(page.locator('#my-tenants')).toBeVisible();
-  await button(page, 'Zeitwerk · Vier Augen').click();
+  await button(page, tenant).click();
   await expect(page.getByRole('combobox', { name: 'Aktiver Mandant' })).toBeVisible();
   const menu = button(page, 'Menü öffnen');
   if (await menu.isVisible()) await menu.click();
@@ -34,8 +34,54 @@ async function decide(page: Page, reason: string, choice: 'Genehmigen' | 'Ablehn
 }
 
 let stage = 1;
+async function verifyPeriod(applicant: Page, checker: Page, address: string, owner: string, reviewer: string, month: string) {
+  const tenant = 'Monatswerk · Monatsfreigabe';
+  const amounts = ['2 Std.', '30 Min.', '15 Min.', '5 Min.'];
+  const record = applicant.locator('.time-periods > li');
+  const pending = checker.locator('.time-periods > li');
+  async function load() {
+    await connect(applicant, address, owner, tenant);
+    await button(applicant, 'Eigene Monatszeiten').click();
+    await applicant.getByLabel('Monat', { exact: true }).fill(month);
+    await button(applicant, 'Monatsstand laden').click();
+    await expect(totals(applicant)).toHaveText(amounts);
+  }
+
+  stage = 6;
+  await load();
+  await expect(record).toHaveCount(0);
+  const sent = applicant.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/me/periods/' + month));
+  await button(applicant, 'Monat einreichen').click();
+  const response = await sent;
+  expect(response.status()).toBe(201);
+  const { id } = await response.json();
+  await expect(record).toContainText('Version 1 · Offen');
+  await expect(record).toContainText(id);
+  await button(applicant, 'Zur Übersicht').click();
+  await button(applicant, 'Monatszeiten prüfen').click();
+  await expect(applicant.getByText('Keine offenen Monatsanträge in Ihrer Niederlassung.')).toBeVisible();
+  await expect(button(applicant, 'Entscheidung speichern')).toHaveCount(0);
+
+  stage = 7;
+  await connect(checker, address, reviewer, tenant);
+  await expect(button(checker, 'Eigene Monatszeiten')).toHaveCount(0);
+  await button(checker, 'Monatszeiten prüfen').click();
+  await expect(pending).toHaveCount(1);
+  await expect(pending).toContainText(id);
+  await expect(totals(checker)).toHaveText(amounts);
+  await pending.getByRole('combobox').selectOption({ label: 'Genehmigen' });
+  await button(checker, 'Entscheidung speichern').click();
+  await expect(pending).toHaveCount(0);
+
+  stage = 8;
+  await load();
+  await expect(record).toContainText('Version 1 · Genehmigt');
+  await expect(record).toContainText(id);
+  await expect(button(applicant, 'Monat einreichen')).toHaveCount(0);
+}
+
 async function verify() {
-  const { address, owner, reviewer } = JSON.parse(readFileSync(0, 'utf8'));
+  const { address, owner, reviewer, month } = JSON.parse(readFileSync(0, 'utf8'));
   if (!/^http:\/\/127\.0\.0\.1:\d{4,5}\/mandanten$/.test(address) || owner === reviewer) throw new Error();
   const browser = await chromium.launch();
   try {
@@ -77,6 +123,10 @@ async function verify() {
     await expect(history(reopened).first()).toContainText('Abgelehnt');
     await expect(history(reopened).last()).toContainText('Genehmigt');
     await expect(totals(reopened)).toHaveText(['2 Std.', '1 Std. 30 Min.']);
+    await reopened.close();
+    await second.close();
+    await verifyPeriod(await browser.newPage({ timezoneId: 'America/New_York' }),
+      await browser.newPage(), address, owner, reviewer, month);
   } finally {
     await browser.close();
   }

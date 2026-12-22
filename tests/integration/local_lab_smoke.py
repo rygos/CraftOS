@@ -16,6 +16,7 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[2]
 CUSTOMERS = {'Elbwerk · Einkauf und Lager': 'Hafenkontor', 'Nordhafen · Einsatzplanung': 'Elbbogen Wohnen'}
 CORRECTIONS = 'Zeitwerk · Vier Augen'
+PERIODS = 'Monatswerk · Monatsfreigabe'
 
 
 def lab_timing(output):
@@ -156,10 +157,43 @@ def inspect_north(call, access, tenant, first):
     return inspect_planning_review(call, access, tenant, company['id'], person['id'], first)
 
 
-def inspect_corrections(call, tenant, owner, reviewer, address, first, browser):
+def time_scope(call, tenant, owner):
     company, = call(None, f'/{tenant}/organization/search', method='POST',
                     body={'query': ''}, access=owner)['items']
-    scope = f"/{tenant}/time-tracking/companies/{company['id']}"
+    return f"/{tenant}/time-tracking/companies/{company['id']}"
+
+
+def fresh_period(call, tenant, month, owner, reviewer):
+    peer, = call(None, f'/{tenant}/permissions', access=owner)['members']
+    rights = {'timetracking.self.read', 'timetracking.periods.read', 'timetracking.periods.decide'}
+    if peer['roleIds'] or set(peer['allow']) != rights or set(peer['effective']) != rights:
+        raise RuntimeError('Expected only the three individual period review permissions')
+    scope = time_scope(call, tenant, owner)
+    periods = scope + '/periods'
+    path = scope + '/me/periods/' + month
+    view = call(None, path, access=owner)
+    review = call(None, periods, access=reviewer)
+    totals = {'work': '72000000000', 'travel': '18000000000', 'break': '9000000000', 'gaps': '3000000000'}
+    if (view['month'] != month or view['items'] or not view['preview'] or view['blocked']
+            or view['current']['totalsTicks'] != totals or review['items'] or not review['canDecide']):
+        raise RuntimeError('Expected an unsubmitted month matching the printed hint')
+    return path, periods, view
+
+
+def approve_period(call, owner, reviewer, path, periods, view):
+    receipt = call(None, path, access=owner, method='POST', expected=201,
+                   body={'requestId': str(uuid4()), 'preview': view['preview']})
+    pending, = call(None, periods, access=reviewer)['items']
+    if (call(None, periods, access=owner)['items'] or pending['id'] != receipt['id']
+            or pending['report'] != view['current'] or pending['version'] != 1):
+        raise RuntimeError('Expected independent review of the original submission')
+    call(None, f"{periods}/{receipt['id']}/decision", access=reviewer, method='POST', expected=201,
+         body={'requestId': str(uuid4()), 'approved': True})
+
+
+def inspect_reviews(call, tenant, period_tenant, month, owner, reviewer, address, first, browser):
+    path, periods, view = fresh_period(call, period_tenant, month, owner, reviewer)
+    scope = time_scope(call, tenant, owner)
     own = scope + '/me/timesheets'
     queue = scope + '/corrections'
     sheet, = call(None, own, access=owner)['items']
@@ -181,17 +215,26 @@ def inspect_corrections(call, tenant, owner, reviewer, address, first, browser):
     if browser:
         # Only stdin carries credentials. No argv, environment, files or captured browser output.
         result = subprocess.run(['node', 'lab-corrections.ts'], cwd=ROOT / 'tests/e2e', timeout=120,
-                                input=json.dumps(dict(address=address, owner=owner, reviewer=reviewer)), text=True,
+                                input=json.dumps(dict(address=address, owner=owner, reviewer=reviewer, month=month)),
+                                text=True,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                 env={key: os.environ[key] for key in ('HOME', 'PATH', 'PLAYWRIGHT_BROWSERS_PATH')
                                      if key in os.environ})
         if result.returncode:
-            stages = {2: 'original request', 3: 'independent approval', 4: 'reopening', 5: 'declined follow-up'}
+            stages = {2: 'original request', 3: 'independent approval', 4: 'reopening', 5: 'declined follow-up',
+                      6: 'month submission', 7: 'month review', 8: 'approved month after reopening'}
             raise RuntimeError('Lab Chromium failed during ' + stages.get(result.returncode, 'browser setup'))
     else:
+        approve_period(call, owner, reviewer, path, periods, view)
         call(None, f"{queue}/{request['id']}/decision", access=reviewer, method='POST', expected=201,
              body={'requestId': str(uuid4()), 'approved': True})
 
+    approved = call(None, path, access=owner)
+    entry, = approved['items']
+    if (approved['blocked'] != 'Unchanged' or approved['current'] != view['current']
+            or entry['submission']['report'] != view['current'] or entry['submission']['version'] != 1
+            or not entry['decision']['approved'] or call(None, periods, access=reviewer)['items']):
+        raise RuntimeError('Expected an approved first version with unchanged times')
     current = call(None, history, access=owner)
     if (current['version'] != 1 or current['original'] != original
             or current['effective']['totalsTicks']['work'] != '54000000000'
@@ -250,11 +293,13 @@ def inspect_lab(output, engine, first, browser):
     reviewer = read_access(review, output)
     call = client(address[0].removesuffix('/mandanten'), None)
     rows = call(None, '/choices', access=access)['items']
-    if len(rows) != 3 or {row['name'] for row in rows} != CUSTOMERS.keys() | {CORRECTIONS}:
-        raise RuntimeError('Expected exactly the three fresh demo tenants')
+    if len(rows) != 4 or {row['name'] for row in rows} != CUSTOMERS.keys() | {CORRECTIONS, PERIODS}:
+        raise RuntimeError('Expected exactly the four fresh demo tenants')
     correction_tenant, = [row['id'] for row in rows if row['name'] == CORRECTIONS]
+    period_tenant, = [row['id'] for row in rows if row['name'] == PERIODS]
+    month, = re.findall(r'Eigene Monatszeiten → ([0-9]{4}-(?:0[1-9]|1[0-2]))$', output, re.MULTILINE)
     for row in rows:
-        if row['name'] == CORRECTIONS:
+        if row['name'] in (CORRECTIONS, PERIODS):
             continue
         result = call(None, '/' + row['id'] + '/search', access=access, method='POST',
                       body={'query': CUSTOMERS[row['name']]})
@@ -274,7 +319,7 @@ def inspect_lab(output, engine, first, browser):
         call(None, access=access, method='POST', expected=201,
              body={'name': 'Nur im ersten Lauf', 'requestId': str(uuid4())})
         tenants = call(None, '/choices', access=access)['items']
-        if len(tenants) != 4:
+        if len(tenants) != 5:
             raise RuntimeError('Test change did not persist during the first session')
         renewed = read_access(renew, output)
         renewed_peer = read_access(review, output)
@@ -282,9 +327,9 @@ def inspect_lab(output, engine, first, browser):
             raise RuntimeError('Expected two distinct renewed values')
         if (call(None, access=renewed)['userId'] != identity or call(None, access=renewed_peer)['userId'] != peer
                 or call(None, '/choices', access=renewed)['items'] != tenants):
-            raise RuntimeError('Renewal must preserve both identities and all four owner tenants')
+            raise RuntimeError('Renewal must preserve both identities and all five owner tenants')
         access, reviewer = renewed, renewed_peer
-    inspect_corrections(call, correction_tenant, access, reviewer, address[0], first, browser)
+    inspect_reviews(call, correction_tenant, period_tenant, month, access, reviewer, address[0], first, browser)
     return name
 
 
@@ -330,7 +375,7 @@ def verify_lab(engine_name='podman', *, browser=True):
             if names.intersection(remaining.splitlines()):
                 raise RuntimeError('Lab resources remained after SIGINT')
         print(f'ok - {engine_name} lab, localhost UI, test account, two customers, own times, allocations, planning review, '
-              f'{"renewed accounts, four tenants, independent approval" if first else "clean restart, pending request"}, '
+              f'{"renewed accounts, five tenants, correction and month approved" if first else "clean restart, pending correction, unsubmitted month"}, '
               f'{"Chromium, " if browser and first else ""}cleanup, '
               f'build_s={build} startup_s={startup}', flush=True)
         if observation:

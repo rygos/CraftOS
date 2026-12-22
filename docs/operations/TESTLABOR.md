@@ -14,13 +14,14 @@ Bei einem Netzwerk mit eigenem HTTPS-Proxy kann `CRAFTOS_LAB_CA` auf eine öffen
 
 1. Die ausgegebene Adresse `http://127.0.0.1:…/mandanten` auf demselben Rechner öffnen. Der Web-Port wird bei jedem Lauf neu vergeben.
 2. Den ersten vollständigen Befehl ab `env -i` mit `--show-access` in einem zweiten Terminal mit Bash ausführen. So nutzen Sie dieselbe lokale Engine und dasselbe temporäre Profil wie der Starter. Den angezeigten Wert nur unter **Testkonto verbinden → Lokaler Zugang** einfügen und **Verbinden** wählen. Der Zugang gilt eine Stunde ab Ausstellung. Den Wert privat halten und die Instanz nicht weiterleiten.
-3. Einen der drei Betriebe wählen. Über **Aktiver Mandant** oben im Fenster können Sie später den Betrieb wechseln.
+3. Einen der vier Betriebe wählen. Über **Aktiver Mandant** oben im Fenster können Sie später den Betrieb wechseln.
 
 | Betrieb | Zum Ausprobieren |
 | --- | --- |
 | Elbwerk · Einkauf und Lager | Kunde Hafenkontor, Projekt PR-52 mit den Teilaufträgen AU-207 und AU-208, Lieferant Förde Kabeltechnik, zwei offene Lieferpositionen und 25 m Mantelleitung im Werkstattlager |
 | Nordhafen · Einsatzplanung | Elbbogen Wohnen mit Kontakten, vier Beschäftigte, Team Montage Nord, heute um 09:00 Uhr ein Einsatz mit Fahrzeug und Werkzeug, um 14:00 Uhr Wartung in Kiel (Europe/Berlin), eigene Zeiten vom 15.01.2026, [Auftragszeiten](#nordhafen--auftragszeiten) vom 16.01.2026 und [Prüfeinsatz](#nordhafen--prüfeinsatz) in einer Woche |
 | Zeitwerk · Vier Augen | [Offenen Antrag auf ein früheres Arbeitsende prüfen](#zeitwerk--vier-augen) und die wirksame Zeit mit dem Original vergleichen |
+| Monatswerk · Monatsfreigabe | [Den Vormonat einreichen und mit dem zweiten Konto genehmigen](#monatswerk--monatsfreigabe) |
 
 Die Beispieldaten entstehen über die lokale API. Die Anwendung enthält die im Checkout verfügbaren Oberflächen. Es gibt keine zusätzlichen Funktionen für noch offene Arbeitspakete. Externe Anbindungen, Dokumentenspeicher und Scanner werden nicht eingerichtet.
 
@@ -60,6 +61,17 @@ Direkt unter der Webadresse im Startterminal steht das gebuchte Datum für **Pr�
 4. Im ersten Fenster **Verlauf neu laden**. Das Original bleibt bei **2 Std.**, wirksam sind **1 Std. 30 Min.** Auch nach erneuter Anmeldung steht im Verlauf **Genehmigt**.
 
 Optional im ersten Fenster **09:45** mit der Begründung „Ende erneut prüfen“ beantragen. Im zweiten Fenster **Liste neu laden → Ablehnen → Entscheidung speichern** wählen. Nach **Verlauf neu laden** bleiben 90 Minuten wirksam und beide Entscheidungen sichtbar. Weitere Hinweise stehen in der [Anleitung zu Zeitkorrekturen](../user/ZEITKORREKTUREN.md).
+
+## Monatswerk · Monatsfreigabe
+
+Der Starter zeigt den letzten beim Anlegen vollständig abgeschlossenen Berliner Monat als `JJJJ-MM` an. Wählen Sie genau diesen Monat, auch wenn während des Tests ein neuer Monat begonnen hat. Am **15.** sind in Berliner Ortszeit **08:00–10:00 Arbeit**, **10:00–10:15 Pause** und **10:20–10:50 Fahrt** gespeichert. Die fünf Minuten zwischen Pause und Fahrt sind eine Lücke. Der Monat ist noch nicht eingereicht.
+
+1. Mit dem ersten Zugang **Monatswerk · Monatsfreigabe → Personal & Planung → Eigene Zeiten → Eigene Monatszeiten** öffnen. Den angezeigten Monat auswählen und **Monatsstand laden**. Die Summen in der Oberfläche sind **120 Min. Arbeit, 30 Min. Fahrt, 15 Min. Pause und 5 Min. Lücke**. Mit **Monat einreichen** entsteht **Version 1 · Offen**. Die Referenz merken. Das erste Konto kann den eigenen Antrag nicht entscheiden.
+2. In einem separaten Browserprofil dieselbe lokale Adresse öffnen. Den vollständigen Befehl mit `--show-review-access` aus dem Starter in Bash ausführen, den Wert im zweiten Profil unter **Lokaler Zugang** einfügen und **Verbinden** wählen.
+3. Dort **Monatswerk · Monatsfreigabe → Personal & Planung → Eigene Zeiten → Monatszeiten prüfen** öffnen. Referenz und Summen vergleichen und **Genehmigen → Entscheidung speichern** wählen.
+4. Im ersten Fenster erneut **Monatsstand laden**. **Version 1 · Genehmigt** erscheint mit derselben Referenz und unveränderten Zeiten. Mit **Strg+C** und `./test.sh` beginnt der Versuch wieder ohne Einreichung. Beim nächsten Versuch können Sie auch **Ablehnen** wählen.
+
+Das Beispiel prüft [tatsächliche Monatszeiten](../user/MONATSZEITEN.md). Es setzt keine Sollzeit und löst keine Lohn-, Rechnungs- oder Projektbuchung aus.
 
 ## Zugang ohne Neustart erneuern
 
@@ -110,7 +122,9 @@ Der Test prüft über den Web-Proxy beide Kunden, die sechs Quellen in Elbwerk u
 
 In Zeitwerk gehören beide aktiven Testpersonen zur Gesellschaft Zeitwerk Montage und zur Niederlassung Hamburg. Das zweite Konto erhält hier ausschließlich `timetracking.self.read`, `timetracking.corrections.read` und `timetracking.corrections.decide` als Einzelrechte. Beide Konten behalten ihre bisherigen Mitgliedschaften in den anderen Betrieben.
 
-Im ersten Lauf ergänzt der Test eine Zuordnung und einen vierten Mandanten. Er erneuert beide Zugänge und prüft die Identitäten. Der Host-Test mit `--browser` prüft [getrennte Chromium-Anmeldungen](../../tests/e2e/lab-corrections.ts), Genehmigung, erneute Anmeldung und Ablehnung. Die Einzelprüfung ohne `--browser` genehmigt über die API. Nach dem Neustart sind wieder genau drei Betriebe vorhanden und der ursprüngliche Antrag ist offen. Nach jedem Abbruch prüft der Test, ob beide Container und ihr Netzwerk entfernt wurden.
+In Monatswerk gehören beide aktiven Testpersonen zur Gesellschaft Monatswerk Montage und zur Niederlassung Hamburg. Das zweite Konto erhält ausschließlich `timetracking.self.read`, `timetracking.periods.read` und `timetracking.periods.decide` als Einzelrechte.
+
+Im ersten Lauf ergänzt der Test eine Zuordnung und einen fünften Mandanten. Er erneuert beide Zugänge und prüft die Identitäten. Der Host-Test mit `--browser` prüft [getrennte Chromium-Anmeldungen](../../tests/e2e/lab-corrections.ts), Korrektur und Monatsfreigabe. Die Einzelprüfung ohne `--browser` genehmigt über die API. Nach dem Neustart sind wieder genau vier Betriebe vorhanden. Die Zeitwerk-Korrektur ist offen und der Monatswerk-Monat noch nicht eingereicht. Nach jedem Abbruch prüft der Test, ob beide Container und ihr Netzwerk entfernt wurden.
 
 ## Laufzeiten
 

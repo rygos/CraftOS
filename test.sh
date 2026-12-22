@@ -143,6 +143,8 @@ cli exec "$app" touch /tmp/lab/start
 wait_for "$app" 360 test -f /tmp/lab/ready
 review_day=$(cli exec "$app" cat /tmp/lab/review-day)
 [[ $review_day =~ ^[0-9]{2}\.[0-9]{2}\.[0-9]{4}$ ]] || fail 'Datum des Prüfeinsatzes fehlt.'
+month=$(cli exec "$app" cat /tmp/lab/period-month)
+[[ $month =~ ^[0-9]{4}-(0[1-9]|1[0-2])$ ]] || fail 'Monat der Zeitprüfung fehlt.'
 access=("${engine[@]}" exec "$app" python3 -IB /lab/tools/test_lab.py)
 printf -v access_command '%q ' "${access[@]}" --show-access "$run"
 printf -v review_command '%q ' "${access[@]}" --show-review-access "$run"
@@ -164,11 +166,15 @@ Prüfeinsatz Nordhafen · $review_day · 11:00–12:00 Uhr in Berlin (Ressourcen
                                   Eigene Zeiten am 15.01.2026 öffnen, ab 12:00 Uhr selbst erfassen
                                   Am 16.01.2026 unter „Eigene Zeiten“ die „Auftragszeiten“ für PR-240 öffnen
    Zeitwerk · Vier Augen         – Eigene Zeiten am 04.05.2027 → Zeitkorrekturen (120 auf 90 Minuten)
+   Monatswerk · Monatsfreigabe   – Eigene Zeiten → Eigene Monatszeiten → $month
+                                  Monatsstand laden → Monat einreichen
 
-Optional für Zeitwerk im zweiten Browserprofil die gleiche Adresse öffnen.
+Optional für Zeitwerk oder Monatswerk im zweiten Browserprofil die gleiche Adresse öffnen.
 Diesen Befehl in Bash ausführen und mit dem angezeigten Prüfzugang verbinden:
    ${review_command% }
 Zeitwerk → Eigene Zeiten → Zeitkorrekturen prüfen. Im ersten Fenster „Verlauf neu laden“.
+Monatswerk → Eigene Zeiten → Monatszeiten prüfen → Genehmigen → Entscheidung speichern.
+Im ersten Fenster „Monatsstand laden“ und die Referenz vergleichen.
 
 Optional beide Zugänge für eine Stunde erneuern. Nur der erste neue Wert wird angezeigt.
 Den Prüfzugang danach erneut abrufen. Alte Werte verfallen, die Daten bleiben erhalten.
