@@ -2585,6 +2585,53 @@
         }
       ]
     },
+    "REQ-M12-L668": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/TimeTracking/Infrastructure/OwnTimesheets.cs",
+        "src/Modules/TimeTracking/Infrastructure/OwnAllocations.cs",
+        "apps/web/src/OwnAllocationPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-07-ACCEPTANCE.md",
+          "result": "Arbeitszeit und Auftragszeit trennen",
+          "limits": "Eigene gespeicherte Arbeit und sichtbare Teilaufträge. Nur diese Anforderung von P05-06 ist technisch abgenommen."
+        }
+      ]
+    },
+    "REQ-M12-L669": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/Projects/Infrastructure/ProjectActivities.cs",
+        "src/Modules/TimeTracking/Infrastructure/OwnAllocations.cs",
+        "src/Api/TimeTrackingEndpoints.cs",
+        "apps/web/src/AllocationEditor.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-07-ACCEPTANCE.md",
+          "result": "Projekt und Tätigkeit verbinden",
+          "limits": "Offene Planaufgaben mit Paket, Teilauftrag und sichtbarer Baustelle in derselben Gesellschaft. Keine automatische Übernahme in Projekt-Ist."
+        }
+      ]
+    },
+    "REQ-M12-L672": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/TimeTracking/Infrastructure/AllocationRules.cs",
+        "src/Modules/TimeTracking/Infrastructure/OwnAllocations.cs",
+        "apps/web/src/AllocationEditor.tsx",
+        "apps/web/src/OwnAllocationPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-07-ACCEPTANCE.md",
+          "result": "Abrechenbarkeit getrennt ausweisen",
+          "limits": "Die Abrechenbarkeit wird bei der Anlage ausdrücklich gesetzt. Die Zuordnungen bleiben ungeprüft. Keine Freigabe, Rechnung oder Lohnbuchung."
+        }
+      ]
+    },
     "REQ-M18-L932": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
