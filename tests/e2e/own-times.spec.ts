@@ -1,0 +1,83 @@
+import { expect, test } from '@playwright/test';
+import { checkPlanning, openPlanning } from './planning';
+
+test.use({ timezoneId: 'America/New_York' });
+
+test('records and reopens personal work, travel and break intervals after migration', async ({ page }) => {
+  const open = () => openPlanning(page, 'Zeiterfassung · Testwerk', 'Eigene Zeiten', 'b');
+  const button = await open();
+  const row = (index: number) => page.getByRole('group', { name: 'Abschnitt ' + index, exact: true });
+  const input = (index: number, label: string) => row(index).getByLabel(label, { exact: true });
+  const select = (index: number, name: string) => row(index).getByRole('combobox', { name, exact: true });
+
+  await expect(page.locator('#own-time-list')).toBeFocused();
+  await button('Zeit erfassen').press('Enter');
+  await expect(page.locator('#own-time-new')).toBeFocused();
+  await input(1, 'Beginn · Datum').fill('2027-10-31');
+  await input(1, 'Beginn · Uhrzeit').fill('02:30');
+  await select(1, 'Beginn · UTC-Versatz').selectOption('+02:00');
+  await input(1, 'Ende · Uhrzeit').fill('02:30');
+  await select(1, 'Ende · UTC-Versatz').selectOption('+01:00');
+  await checkPlanning(page);
+
+  const created = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/me/timesheets'));
+  await button('Zeit speichern').click();
+  const response = await created;
+  expect(response.status()).toBe(201);
+  const saved = await response.json();
+  const bounds = { start: '2027-10-31T00:30:00Z', end: '2027-10-31T01:30:00Z' };
+  expect(saved).toMatchObject({ ...bounds, intervals: [{ kind: 'Work', ...bounds }],
+    totalsTicks: { work: '36000000000', travel: '0', break: '0' } });
+  expect(response.headers().location).toBe(new URL(response.url()).pathname + '/' + saved.id);
+  const totals = page.locator('.own-time-totals dd');
+  await expect(totals).toHaveText(['1 Std.', '0 Min.', '0 Min.']);
+  await page.setViewportSize({ width: 390, height: 900 });
+  // openPlanning navigates back to the sign-in page and chooses the account and tenant again.
+  await open();
+  const read = page.waitForResponse(r => r.request().method() === 'GET' && r.url().endsWith('/me/timesheets/' + saved.id));
+  await page.getByRole('button', { name: /Aufzeichnung ab .*02:30 UTC\+02:00 öffnen/ }).click();
+  expect(await (await read).json()).toEqual(saved);
+  await expect(totals).toHaveText(['1 Std.', '0 Min.', '0 Min.']);
+  const sections = page.getByRole('table', { name: 'Erfasste Abschnitte' });
+  await expect(sections).toContainText('02:30 UTC+02:00');
+  await expect(sections).toContainText('02:30 UTC+01:00');
+  await checkPlanning(page);
+
+  await button('Zur Übersicht').click();
+  await button('Zeit erfassen').click();
+  await select(1, 'Zeitart').selectOption('Travel');
+  await input(1, 'Beginn · Datum').fill('2027-10-31');
+  await input(1, 'Beginn · Uhrzeit').fill('02:30');
+  await select(1, 'Beginn · UTC-Versatz').selectOption('+01:00');
+  await input(1, 'Ende · Uhrzeit').fill('02:30:00,00000011');
+  await button('Zeit speichern').click();
+  await expect(page.getByRole('alert')).toContainText('Datum und Uhrzeit');
+  await input(1, 'Ende · Uhrzeit').fill('02:30:00,0000001');
+  await select(1, 'Ende · UTC-Versatz').selectOption('+01:00');
+  await button('Abschnitt hinzufügen').click();
+  await select(2, 'Zeitart').selectOption('Break');
+  await input(2, 'Beginn · Uhrzeit').fill('02:35');
+  await select(2, 'Beginn · UTC-Versatz').selectOption('+01:00');
+  await input(2, 'Ende · Uhrzeit').fill('02:45');
+  await select(2, 'Ende · UTC-Versatz').selectOption('+01:00');
+  await button('Zeit speichern').click();
+  await expect(totals).toHaveText(['0 Min.', '0,0000001 Sek.', '10 Min.']);
+  await expect(sections).toContainText('02:30:00,0000001 UTC+01:00');
+  await checkPlanning(page);
+  await button('Zur Übersicht').click();
+  await button('Zeit erfassen').click();
+  await input(1, 'Beginn · Datum').fill('2027-03-28');
+  await input(1, 'Beginn · Uhrzeit').fill('02:30');
+  await input(1, 'Ende · Uhrzeit').fill('03:30');
+  let submissions = 0;
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/me/timesheets')) submissions++;
+  });
+  await button('Zeit speichern').click();
+  await expect(page.getByRole('alert')).toContainText('gibt es in Berlin nicht');
+  expect(submissions).toBe(0);
+  await input(1, 'Beginn · Uhrzeit').fill('01:30');
+  await button('Zeit speichern').click();
+  await expect(totals).toHaveText(['1 Std.', '0 Min.', '0 Min.']);
+  expect(submissions).toBe(1);
+});
