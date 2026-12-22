@@ -24,9 +24,13 @@ public sealed partial class TimeTrackingDbContext
                 $"SELECT pg_advisory_xact_lock(hashtext('craftos.time_tracking'), hashtext({key}))", ct);
     }
 
+    internal IQueryable<CorrectionWithdrawal> CorrectionWithdrawals(Guid tenant, Guid company) =>
+        Set<CorrectionWithdrawal>().AsNoTracking().Where(w => w.TenantId == tenant && w.CompanyId == company);
+
     internal IQueryable<Correction> Pending(Guid tenant, Guid company) =>
         Set<Correction>().AsNoTracking().Where(c => c.TenantId == tenant && c.CompanyId == company &&
-            !Set<CorrectionDecision>().Any(d => d.TenantId == tenant && d.CompanyId == company && d.CorrectionId == c.Id));
+            !Set<CorrectionDecision>().Any(d => d.TenantId == tenant && d.CompanyId == company && d.CorrectionId == c.Id) &&
+            !Set<CorrectionWithdrawal>().Any(w => w.TenantId == tenant && w.CompanyId == company && w.CorrectionId == c.Id));
 
     // Within the same person lock and transaction as the new recording or allocation.
     // Only the last work end moves. A new shift can therefore collide solely with a

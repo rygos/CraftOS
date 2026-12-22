@@ -11,6 +11,10 @@ internal sealed record Correction(Guid TenantId, Guid CompanyId, Guid EmployeeId
 // No project reference, staff data or automated decision is stored here.
 internal sealed record CorrectionConflict(Guid TenantId, Guid CompanyId, Guid CorrectionId);
 
+// Separate terminal event. Withdrawal never participates in effective time or approval counts.
+internal sealed record CorrectionWithdrawal(Guid TenantId, Guid CompanyId, Guid CorrectionId, Guid ActorId,
+    Guid RequestId, DateTime WithdrawnAt);
+
 internal sealed record CorrectionDecision(Guid TenantId, Guid CompanyId, Guid EmployeeId, Guid TimesheetId,
     Guid CorrectionId, Guid BranchId, long BaseVersion, Guid ReviewerId, Guid ActorId, Guid MembershipId,
     Guid RequestId, DateTime DecidedAt, bool Approved);
@@ -71,6 +75,23 @@ public sealed partial class TimeTrackingDbContext
             row.Property(c => c.TenantId).HasColumnName("tenant_id");
             row.Property(c => c.CompanyId).HasColumnName("company_id");
             row.Property(c => c.CorrectionId).HasColumnName("correction_id");
+        });
+        builder.Entity<CorrectionWithdrawal>(row =>
+        {
+            row.ToTable("correction_withdrawal", t => t.HasCheckConstraint("ck_correction_withdrawal_ids",
+                "'00000000-0000-0000-0000-000000000000'::uuid NOT IN (actor_id, request_id)"));
+            row.HasKey(w => new { w.TenantId, w.CompanyId, w.CorrectionId }).HasName("pk_correction_withdrawal");
+            row.HasOne<Correction>().WithOne().HasForeignKey<CorrectionWithdrawal>(w =>
+                new { w.TenantId, w.CompanyId, w.CorrectionId })
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_withdrawal_correction");
+            row.HasIndex(w => new { w.TenantId, w.CompanyId, w.ActorId, w.RequestId })
+                .IsUnique().HasDatabaseName("ux_correction_withdrawal_request");
+            row.Property(w => w.TenantId).HasColumnName("tenant_id");
+            row.Property(w => w.CompanyId).HasColumnName("company_id");
+            row.Property(w => w.CorrectionId).HasColumnName("correction_id");
+            row.Property(w => w.ActorId).HasColumnName("actor_id");
+            row.Property(w => w.RequestId).HasColumnName("request_id");
+            row.Property(w => w.WithdrawnAt).HasColumnName("withdrawn_at");
         });
         builder.Entity<CorrectionDecision>(row =>
         {

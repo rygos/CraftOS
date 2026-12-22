@@ -14,6 +14,14 @@
 
 Für 08:00 bis 10:00 Uhr stehen zwei Stunden Arbeit im Original. Beantragen Sie 09:30 Uhr als neues Ende. Nach Genehmigung beträgt die wirksame Arbeit eine Stunde und 30 Minuten. Lehnt die zweite Person eine spätere Änderung auf 09:45 Uhr ab, bleiben es 90 Minuten. Original und beide Entscheidungen sind weiter abrufbar.
 
+## Eigenen offenen Antrag zurücknehmen
+
+1. Öffnen Sie die Aufzeichnung und wählen Sie **Zeitkorrekturen**. Vergleichen Sie im **Verlauf** die beiden Endzeiten des offenen Antrags.
+2. Wählen Sie **Korrekturantrag zurücknehmen** und anschließend **Rücknahme bestätigen**. Der Verlauf zeigt **Zurückgenommen** mit Zeitpunkt. Die wirksame Zeit und frühere Entscheidungen bleiben erhalten.
+3. Besteht die Abweichung weiterhin, stellen Sie einen neuen Antrag. Nach einem Wechsel von Hamburg nach Kiel in derselben Gesellschaft geht erst dieser neue Antrag an die Prüfstelle in Kiel.
+
+Ist bereits eine Entscheidung eingegangen, laden Sie den Verlauf neu. Nur offene eigene Anträge lassen sich zurücknehmen. Das gilt auch nach einem Niederlassungswechsel, wenn Ihr Konto weiter mit derselben aktiven Person und Mitgliedschaft verknüpft ist.
+
 ## Fremden Antrag prüfen
 
 1. Wählen Sie in der Übersicht **Zeitkorrekturen prüfen**. Sie sehen offene Anträge anderer Personen Ihrer Niederlassung. Zur Abstimmung können Sie die kurze Antragskennung, das Datum und die Zeiten mit der antragstellenden Person vergleichen. Die Liste zeigt keine Personalakten oder Projektzuordnungen.
@@ -26,6 +34,6 @@ Für 08:00 bis 10:00 Uhr stehen zwei Stunden Arbeit im Original. Beantragen Sie 
 - Auch ausgeblendete [Auftragszeiten](EIGENE-ZEITEN.md#arbeit-einer-tätigkeit-zuordnen) müssen vollständig durch Arbeit gedeckt bleiben. CraftOS verschiebt und kürzt keine Zuordnung. Endet eine Zuordnung um 12:00 Uhr, darf die Arbeit genau um 12:00 Uhr enden.
 - Kommt nach dem Antrag eine Zuordnung dieser Aufzeichnung oder eine kollidierende Erfassung hinzu, ist die Genehmigung gesperrt. Laden Sie die Liste neu, lehnen Sie den überholten Antrag ab und lassen Sie den Zeitraum neu prüfen.
 - Fehlt die Antwort nach dem Speichern, prüfen Sie zuerst den Verlauf bzw. die Prüfliste. Im selben Formular können Sie die unveränderte Eingabe erneut senden.
-- Fehlt der Antrag nach einem Organisationswechsel, prüfen Sie mit der zuständigen Stelle die aktuellen Verknüpfungen. Der Antrag bleibt an die ursprüngliche Niederlassung gebunden. Für eine fehlende oder widersprüchliche Zuordnung gibt es keine automatische Vertretung.
+- Fehlt der Antrag nach einem Organisationswechsel, prüfen Sie mit der zuständigen Stelle die aktuellen Verknüpfungen. Der Antrag bleibt für die Prüfung an die ursprüngliche Niederlassung gebunden. Die antragstellende Person kann ihn [zurücknehmen](#eigenen-offenen-antrag-zurücknehmen). Für eine fehlende oder widersprüchliche Zuordnung gibt es keine automatische Vertretung.
 
 Die Genehmigung betrifft nur das Arbeitsende. Sie löst keine Periodenfreigabe, Lohnabrechnung, Rechnung oder Projektbuchung aus.

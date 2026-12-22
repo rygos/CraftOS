@@ -1,6 +1,7 @@
 """Start the actual interactive lab twice and verify the published web origin."""
 
 import argparse
+import json
 import os
 import re
 import shlex
@@ -14,6 +15,7 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[2]
 CUSTOMERS = {'Elbwerk · Einkauf und Lager': 'Hafenkontor', 'Nordhafen · Einsatzplanung': 'Elbbogen Wohnen'}
+CORRECTIONS = 'Zeitwerk · Vier Augen'
 
 
 def lab_timing(output):
@@ -154,12 +156,58 @@ def inspect_north(call, access, tenant, first):
     return inspect_planning_review(call, access, tenant, company['id'], person['id'], first)
 
 
+def inspect_corrections(call, tenant, owner, reviewer, address, first, browser):
+    company, = call(None, f'/{tenant}/organization/search', method='POST',
+                    body={'query': ''}, access=owner)['items']
+    scope = f"/{tenant}/time-tracking/companies/{company['id']}"
+    own = scope + '/me/timesheets'
+    queue = scope + '/corrections'
+    sheet, = call(None, own, access=owner)['items']
+    history = f"{own}/{sheet['id']}/corrections"
+    pending = call(None, history, access=owner)
+    original = pending['original']
+    item, = pending['items']
+    request = item['request']
+    review = call(None, queue, access=reviewer)
+    if (pending['version'] != 0 or pending['effective'] != original or item['decision'] is not None
+            or original['totalsTicks']['work'] != '72000000000' or original['start'] != '2027-05-04T06:00:00Z'
+            or original['end'] != '2027-05-04T08:00:00Z' or request['proposedEnd'] != '2027-05-04T07:30:00Z'
+            or request['reason'] != 'Montage früher beendet' or not review['canDecide']
+            or review['items'] != [request] or call(None, queue, access=owner)['items']):
+        raise RuntimeError('Expected an independent pending 120 to 90 minute correction')
+    if not first:
+        return  # The second fresh database must have the original pending request again.
+
+    if browser:
+        # Only stdin carries credentials. No argv, environment, files or captured browser output.
+        result = subprocess.run(['node', 'lab-corrections.ts'], cwd=ROOT / 'tests/e2e', timeout=120,
+                                input=json.dumps(dict(address=address, owner=owner, reviewer=reviewer)), text=True,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                env={key: os.environ[key] for key in ('HOME', 'PATH', 'PLAYWRIGHT_BROWSERS_PATH')
+                                     if key in os.environ})
+        if result.returncode:
+            stages = {2: 'original request', 3: 'independent approval', 4: 'reopening', 5: 'declined follow-up'}
+            raise RuntimeError('Lab Chromium failed during ' + stages.get(result.returncode, 'browser setup'))
+    else:
+        call(None, f"{queue}/{request['id']}/decision", access=reviewer, method='POST', expected=201,
+             body={'requestId': str(uuid4()), 'approved': True})
+
+    current = call(None, history, access=owner)
+    if (current['version'] != 1 or current['original'] != original
+            or current['effective']['totalsTicks']['work'] != '54000000000'
+            or current['effective']['end'] != request['proposedEnd']
+            or current['items'][-1]['request'] != request
+            or [row['decision']['approved'] for row in current['items']] != ([False, True] if browser else [True])
+            or call(None, queue, access=reviewer)['items']):
+        raise RuntimeError('Expected 90 minutes with unchanged original and completed review')
+
+
 def lab_access_commands(output, engine):
     # Derive the run independently from the build log, never from the command to execute.
     runs = re.findall(r' tail -f /tmp/craftos-lab\.([a-zA-Z0-9]{10})/build\.log$', output, re.MULTILINE)
     lines = [line for line in output.splitlines() if line.strip().startswith('env -i ')]
-    if len(runs) != 1 or len(lines) != 2:
-        raise RuntimeError('Expected one local lab profile and two access commands')
+    if len(runs) != 1 or len(lines) != 3:
+        raise RuntimeError('Expected one local lab profile and three access commands')
     scratch = Path('/tmp/craftos-lab.' + runs[0])
     if scratch.is_symlink() or not scratch.is_dir() or scratch.stat().st_uid != os.geteuid():
         raise RuntimeError('Expected a local lab directory owned by the current user')
@@ -171,11 +219,12 @@ def lab_access_commands(output, engine):
     if engine == ['docker']:
         sockets = [Path(f'/run/user/{os.geteuid()}/docker.sock'), Path('/var/run/docker.sock')]
         engines = [['docker', '--host', f'unix://{path}'] for path in sockets if path.is_socket()]
-    show, renew = map(shlex.split, lines)
+    show, review, renew = map(shlex.split, lines)
     for cli in engines:
         prefix = [*profile, *cli, 'exec', name + '-app', 'python3', '-IB', '/lab/tools/test_lab.py']
-        if show == [*prefix, '--show-access', name] and renew == [*prefix, '--renew-access', name]:
-            return name, show, renew
+        if (show == [*prefix, '--show-access', name] and review == [*prefix, '--show-review-access', name]
+                and renew == [*prefix, '--renew-access', name]):
+            return name, show, review, renew
     raise RuntimeError('Unexpected local lab access command')
 
 
@@ -187,22 +236,26 @@ def read_access(command, output):
     return access
 
 
-def inspect_lab(output, engine, first):
+def inspect_lab(output, engine, first, browser):
     from tenancy_smoke import client
 
     address = re.search(r'http://127\.0\.0\.1:([0-9]+)/mandanten', output)
     if not address or not 1024 <= int(address[1]) <= 65535:
         raise RuntimeError('Missing loopback URL')
-    name, show, renew = lab_access_commands(output, engine)
+    name, show, review, renew = lab_access_commands(output, engine)
     with build_opener(ProxyHandler({})).open(address[0], timeout=10) as response:
         if response.status != 200 or b'CraftOS' not in response.read():
             raise RuntimeError('No CraftOS web client')
     access = read_access(show, output)
+    reviewer = read_access(review, output)
     call = client(address[0].removesuffix('/mandanten'), None)
     rows = call(None, '/choices', access=access)['items']
-    if len(rows) != 2 or {row['name'] for row in rows} != CUSTOMERS.keys():
-        raise RuntimeError('Expected exactly the two fresh demo tenants')
+    if len(rows) != 3 or {row['name'] for row in rows} != CUSTOMERS.keys() | {CORRECTIONS}:
+        raise RuntimeError('Expected exactly the three fresh demo tenants')
+    correction_tenant, = [row['id'] for row in rows if row['name'] == CORRECTIONS]
     for row in rows:
+        if row['name'] == CORRECTIONS:
+            continue
         result = call(None, '/' + row['id'] + '/search', access=access, method='POST',
                       body={'query': CUSTOMERS[row['name']]})
         if result['customers'] != 1:
@@ -213,23 +266,29 @@ def inspect_lab(output, engine, first):
             day = inspect_north(call, access, row['id'], first)
             if f'Prüfeinsatz Nordhafen · {day} · 11:00–12:00 Uhr in Berlin' not in output:
                 raise RuntimeError('Launcher date does not match the stored booking')
+    identity = call(None, access=access)['userId']
+    peer = call(None, access=reviewer)['userId']
+    if identity == peer:
+        raise RuntimeError('Expected two separate lab identities')
     if first:
         call(None, access=access, method='POST', expected=201,
              body={'name': 'Nur im ersten Lauf', 'requestId': str(uuid4())})
-        identity = call(None, access=access)
         tenants = call(None, '/choices', access=access)['items']
-        if len(tenants) != 3:
+        if len(tenants) != 4:
             raise RuntimeError('Test change did not persist during the first session')
         renewed = read_access(renew, output)
-        if renewed == access or read_access(show, output) != renewed:
-            raise RuntimeError('Expected a new, stable local access value')
-        if (call(None, access=renewed)['userId'] != identity['userId']
+        renewed_peer = read_access(review, output)
+        if len({access, reviewer, renewed, renewed_peer}) != 4 or read_access(show, output) != renewed:
+            raise RuntimeError('Expected two distinct renewed values')
+        if (call(None, access=renewed)['userId'] != identity or call(None, access=renewed_peer)['userId'] != peer
                 or call(None, '/choices', access=renewed)['items'] != tenants):
-            raise RuntimeError('Renewal must preserve the user and all three tenants')
+            raise RuntimeError('Renewal must preserve both identities and all four owner tenants')
+        access, reviewer = renewed, renewed_peer
+    inspect_corrections(call, correction_tenant, access, reviewer, address[0], first, browser)
     return name
 
 
-def verify_lab(engine_name='podman'):
+def verify_lab(engine_name='podman', *, browser=True):
     engine = ['podman', '--remote=false'] if engine_name == 'podman' else ['docker']
     subprocess.run([*engine, '--version'], check=True)
     for first in (True, False):
@@ -247,7 +306,7 @@ def verify_lab(engine_name='podman'):
                     time.sleep(1)
                 else:
                     raise RuntimeError('Lab startup timed out')
-                name = inspect_lab(output, engine, first)
+                name = inspect_lab(output, engine, first, browser)
                 build, startup = lab_timing(output)
             finally:
                 process.send_signal(signal.SIGINT)
@@ -262,11 +321,14 @@ def verify_lab(engine_name='podman'):
             if names.intersection(remaining.splitlines()):
                 raise RuntimeError('Lab resources remained after SIGINT')
         print(f'ok - {engine_name} lab, localhost UI, test account, two customers, own times, allocations, planning review, '
-              f'{"renewed access, same user and three tenants" if first else "clean restart"}, cleanup, '
+              f'{"renewed accounts, four tenants, independent approval" if first else "clean restart, pending request"}, '
+              f'{"Chromium, " if browser and first else ""}cleanup, '
               f'build_s={build} startup_s={startup}', flush=True)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--engine', choices=('podman', 'docker'), default='podman')
-    verify_lab(parser.parse_args().engine)
+    parser.add_argument('--browser', action='store_true', help='Also exercise the lab in the CI Chromium environment')
+    args = parser.parse_args()
+    verify_lab(args.engine, browser=args.browser)

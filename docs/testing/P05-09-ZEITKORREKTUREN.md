@@ -40,3 +40,14 @@ Lokal bestanden Release-Build und EF-Modellvergleich. Direkt über die gebaute T
 Die isolierte Prüfung mit PostgreSQL 18.7, Migrator und echtem Host führte `verify_own_times`, `verify_own_allocations`, `verify_corrections` und alle fünf Chromium-Fälle aus `own-times.spec.ts`, `own-allocations.spec.ts` und `own-corrections.spec.ts` aus. Für den separaten lokalen Kaltabruf des OpenAPI-Dokuments war eine längere Wartezeit nötig. Die [reguläre Hostprüfung](../../tests/integration/host_smoke.py) mit Podman, Browser, Providern und Wiederanlauf behält ihre Zeitgrenzen. Die Ergebnisse der vier CI-Jobs und ihr Commitbezug stehen im Pull Request.
 
 Eine manuelle Screenreader-Prüfung und der Einsatz mit echten Personaldaten waren nicht Teil dieser Abnahme.
+
+## Eigene Rücknahme nach Niederlassungswechsel
+
+[Issue #255](https://github.com/rygos/CraftOS/issues/255) ergänzt den Abschluss einzelner offener Anträge. Der [Hosttest](../../tests/integration/time_corrections_smoke.py) verschiebt die antragstellende Person von Hamburg nach Kiel. Die alte und die neue Prüfstelle können den ursprünglichen Antrag nicht entscheiden. Die eigene Rücknahme lässt 90 bereits genehmigte Minuten in Version 1 bestehen. Erst die Genehmigung eines neuen Antrags in Kiel führt zu 75 Minuten in Version 2. Der ältere Verlauf bleibt unverändert.
+
+- Vier gleichzeitige identische Rücknahmen ergeben einmal `201` und dreimal `200`. Bei konkurrierender Entscheidung und Rücknahme setzt sich in beiden Reihenfolgen der erste Abschluss unter der Personensperre durch. Die zweite Anfrage erhält `409`. Die Prüfung der 20 plus einer offenen Korrektur enthält keine zurückgenommenen Anträge.
+- Fehlende Einzelrechte, Rechteentzug bei Wiederholung, fremde Gesellschaft, anderer Mandant, inaktive oder gewechselte Person und ein fremdes Konto erlauben keine Rücknahme. Die Personalverwaltung lehnt eine zweite aktive Verknüpfung ab.
+- [Chromium](../../tests/e2e/own-corrections.spec.ts) öffnet am 12.11.2027 die Arbeit von 08:00 bis 10:00 Uhr Berlin. Nach Rücknahme und erneutem Öffnen stehen **Zurückgenommen** und 120 Minuten im Verlauf. Nur der neue Antrag auf 09:30 Uhr erreicht die Prüfstelle in Kiel. Nach Genehmigung bleiben die Rücknahme und 90 wirksame Minuten sichtbar.
+- Das lokale Upgrade vom [Bestand mit vier Migrationen](https://github.com/rygos/CraftOS/commit/38f1d2917c2e4cbdb08331cb3d002d9877b25a59) erhielt die erste Genehmigung und den offenen Folgeantrag. Nach zweitem Migrationslauf, Rollenbootstrap, Rücknahme und erneuter Genehmigung wurden drei Anträge, zwei Entscheidungen und eine Rücknahme mit PostgreSQL 18.7 gesichert und in einer leeren Datenbank wiederhergestellt. Verlauf, leere Prüfliste und Wiederholungsbestätigung stimmten überein. Die [Wiederanlaufprüfung](../../tests/integration/recovery_smoke.py) vergleicht auch die neue Tabelle.
+
+Der separate Nachweis gilt für das Arbeitsende. Die Monatsfreigabe und die Übergabe an Empfänger sind eigenständige Schritte.

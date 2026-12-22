@@ -222,9 +222,9 @@ Zum [Gesamtsatz](#p05-06--eigene-zeiten) gehören auch `time_tracking.allocation
 
 ## P05-09 · Zeitkorrekturen
 
-Den [Gesamtsatz für Auftragszeiten](#p05-07--auftragszeiten) mit `time_tracking.correction`, `time_tracking.correction_decision` und `time_tracking.correction_conflict` gemeinsam wiederherstellen. Der einzelne Mandantentransfer enthält diese persönlichen Daten nicht. Begründungen sind Teil des geschützten Verlaufs. Die Migration legt keine neue Löschfrist fest.
+Den [Gesamtsatz für Auftragszeiten](#p05-07--auftragszeiten) mit `time_tracking.correction`, `time_tracking.correction_decision`, `time_tracking.correction_conflict` und `time_tracking.correction_withdrawal` gemeinsam wiederherstellen. Der einzelne Mandantentransfer enthält diese persönlichen Daten nicht. Begründungen sind Teil des geschützten Verlaufs. Die Migration legt keine neue Löschfrist fest.
 
-Nach der Wiederherstellung in eine leere isolierte Datenbank die Prüfsummen, den Rollenbootstrap und die Bereitschaft kontrollieren. Mit synthetischen Konten [Original, wirksame Version, Verlauf](../api/ZEITKORREKTUREN-V1.md), Zuordnungen und Konfliktvermerke abgleichen. Der Rückbau erfolgt über einen konsistenten, abgeglichenen Gesamtstand. Nach dem Sicherungszeitpunkt eingegangene Anträge und Entscheidungen vor einer Wiederöffnung berücksichtigen. Einzelne Zeitzeilen dürfen nicht zurückgesetzt werden.
+Nach der Wiederherstellung in eine leere isolierte Datenbank die Prüfsummen, den Rollenbootstrap und die Bereitschaft kontrollieren. Mit synthetischen Konten [Original, wirksame Version, Verlauf](../api/ZEITKORREKTUREN-V1.md), Zuordnungen und Konfliktvermerke abgleichen. Zurückgenommene Anträge behalten ihren Zeitpunkt und bleiben ohne Entscheidung. Sie dürfen weder als offen erscheinen noch eine erneute Antragstellung blockieren. Der Rückbau erfolgt über einen konsistenten, abgeglichenen Gesamtstand. Nach dem Sicherungszeitpunkt eingegangene Anträge, Rücknahmen und Entscheidungen vor einer Wiederöffnung berücksichtigen. Einzelne Zeitzeilen dürfen nicht zurückgesetzt werden.
 
 ## P05-09 · Monatszeiten
 

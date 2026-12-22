@@ -108,7 +108,7 @@ def verify_recovery(source, app, sql, require, sites):
                                       'personnel.absence_period', 'personnel.absence_detail',
                                       'time_tracking.timesheet', 'time_tracking.time_entry', 'time_tracking.allocation',
                                       'time_tracking.correction', 'time_tracking.correction_decision',
-                                      'time_tracking.correction_conflict', 'time_tracking.period_submission',
+                                      'time_tracking.correction_conflict', 'time_tracking.correction_withdrawal', 'time_tracking.period_submission',
                                       'time_tracking.period_source', 'time_tracking.period_conflict',
                                       'time_tracking.period_decision', 'time_tracking.period_withdrawal',
                                       'scheduling.appointment', 'scheduling.test_envelope',

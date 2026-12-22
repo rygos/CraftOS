@@ -16,6 +16,7 @@ public sealed partial class TimeCorrections(TimeTrackingDbContext db, OwnTimeshe
             await db.LockPerson(tenant, company, employee, ct, shared: true);
             var state = await db.CurrentShift(new(tenant, company, employee, sheet), ct);
             var work = CorrectionRules.LastWork(state.Effective);
+            var withdrawals = db.CorrectionWithdrawals(tenant, company);
             var rows = await (from c in db.Set<Correction>().AsNoTracking()
                               join d in db.Set<CorrectionDecision>().AsNoTracking()
                                   on new { c.TenantId, c.CompanyId, c.Id }
@@ -24,14 +25,49 @@ public sealed partial class TimeCorrections(TimeTrackingDbContext db, OwnTimeshe
                               where c.TenantId == tenant && c.CompanyId == company &&
                                   c.EmployeeId == employee && c.TimesheetId == sheet
                               orderby c.Sequence descending
-                              select new { Request = c, Decision = d == null ? null :
+                              select new { Request = c,
+                                  WithdrawnAt = withdrawals.Where(w => w.CorrectionId == c.Id)
+                                      .Select(w => (DateTime?)w.WithdrawnAt).SingleOrDefault(),
+                                  Decision = d == null ? null :
                                   new DecisionView(d.Approved, d.DecidedAt) }).ToArrayAsync(ct);
-            var canRequest = work.HasValue && CorrectionRules.Own(actor, true) &&
-                rows.All(r => r.Decision != null) &&
+            var canWrite = CorrectionRules.Own(actor, true);
+            var canRequest = work.HasValue && canWrite &&
+                rows.All(r => r.Decision != null || r.WithdrawnAt != null) &&
                 await scope.Branch(tenant, company, employee, actor.UserId, actor.MembershipId, ct) is not null;
-            var items = rows.Select(r => new CorrectionEntry(CorrectionRules.View(r.Request), r.Decision)).ToArray();
+            var items = rows.Select(r => new CorrectionEntry(CorrectionRules.View(r.Request), r.Decision, r.WithdrawnAt,
+                canWrite && r.Decision is null && r.WithdrawnAt is null &&
+                r.Request.ActorId == actor.UserId && r.Request.MembershipId == actor.MembershipId)).ToArray();
             return new CorrectionHistory(OwnTimeRules.View(state.Original), OwnTimeRules.View(state.Effective),
                 state.Version, work?.Start.UtcDateTime, work?.End.UtcDateTime, canRequest, items);
+        }, ct);
+
+    public Task<CorrectionResult> Withdraw(Guid tenant, Guid company, Guid sheet, Guid id, WithdrawCorrection input,
+        CancellationToken ct) =>
+        sheets.Scope(tenant, company, true, async (employee, actor) =>
+        {
+            if (!CorrectionRules.Own(actor, true)) throw Forbidden();
+            if (sheet == Guid.Empty || id == Guid.Empty || input.RequestId == Guid.Empty) throw Invalid();
+
+            // Scope resolved the active employee and holds the same person lock as Decide.
+            // Match the original identity, not the branch in which they submitted.
+            if (!await db.Set<Correction>().AnyAsync(c => c.TenantId == tenant && c.CompanyId == company &&
+                c.EmployeeId == employee && c.TimesheetId == sheet && c.Id == id &&
+                c.ActorId == actor.UserId && c.MembershipId == actor.MembershipId, ct)) throw Missing();
+            var prior = await db.CorrectionWithdrawals(tenant, company).Where(w => w.CorrectionId == id)
+                .Select(w => (Guid?)w.RequestId).SingleOrDefaultAsync(ct);
+            if (prior.HasValue)
+                return prior.Value == input.RequestId ? new CorrectionResult(new(id), false) : throw Conflict();
+            if (await db.Set<CorrectionDecision>().AnyAsync(d =>
+                d.TenantId == tenant && d.CompanyId == company && d.CorrectionId == id, ct)) throw Conflict();
+
+            await db.Database.ExecuteSqlAsync($"""
+                SELECT set_config('craftos.timesheet_id', {sheet.ToString()}, true),
+                       set_config('craftos.correction_id', {id.ToString()}, true),
+                       set_config('craftos.correction_withdrawal_id', {input.RequestId.ToString()}, true)
+                """, ct);
+            db.Add(new CorrectionWithdrawal(tenant, company, id, actor.UserId, input.RequestId, DateTime.UtcNow));
+            await db.SaveChangesAsync(ct);
+            return new CorrectionResult(new(id), true);
         }, ct);
 
     public Task<CorrectionResult> Request(Guid tenant, Guid company, Guid sheet, RequestCorrection input,

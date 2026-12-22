@@ -243,6 +243,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         'OpenAPI includes task choices and own work allocations')
                 corrections = times.removesuffix('/me/timesheets') + '/corrections'
                 require({'get', 'post'} <= spec['paths'][times + '/{id}/corrections'].keys() and
+                        'post' in spec['paths'][times + '/{id}/corrections/{correctionId}/withdraw'] and
                         'get' in spec['paths'][corrections] and 'post' in spec['paths'][corrections + '/{id}/decision'],
                         'OpenAPI separates own correction history and requests from the review queue and decision')
                 periods = times.removesuffix('/me/timesheets') + '/periods'
@@ -482,7 +483,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
                                          ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory', 'AbsenceDirectory']),
                                          ('scheduling', ['AppointmentCalendar', 'ResourcePlanning']),
-                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods', 'PeriodWithdrawal']),
+                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods', 'PeriodWithdrawal', 'CorrectionWithdrawal']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
                                          ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts',
                                                          'SupplierReturns', 'TradeReplySupplier', 'InvoiceMatching']),

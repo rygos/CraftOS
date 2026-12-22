@@ -25,6 +25,12 @@ public static class TimeTrackingEndpoints
             var result = await service.Request(tenantId, companyId, id, input, ct);
             return Results.Json(result.Receipt, statusCode: result.Created ? 201 : 200);
         });
+        sheets.MapPost("/{id}/corrections/{correctionId}/withdraw", async (Guid tenantId, Guid companyId, Guid id,
+            Guid correctionId, WithdrawCorrection input, ITimeCorrections service, CancellationToken ct) =>
+        {
+            var result = await service.Withdraw(tenantId, companyId, id, correctionId, input, ct);
+            return Results.Json(result.Receipt, statusCode: result.Created ? 201 : 200);
+        });
         var review = endpoints.MapGroup("/api/v1/tenants/{tenantId:guid}/time-tracking/companies/{companyId:guid}/corrections")
             .WithMetadata(new AccountAccess(), new RequestSizeLimitAttribute(4096)).WithTags("TimeTracking");
         review.MapGet("", (Guid tenantId, Guid companyId, Guid? after, ITimeCorrections service, CancellationToken ct) =>

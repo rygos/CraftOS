@@ -4,7 +4,10 @@ export type Proposal = {
   id: string; baseVersion: number; start: string; previousEnd: string; proposedEnd: string;
   reason: string; requestedAt: string;
 };
-type Entry = { request: Proposal; decision: { approved: boolean; decidedAt: string } | null };
+type Entry = {
+  request: Proposal; decision: { approved: boolean; decidedAt: string } | null;
+  withdrawnAt: string | null; canWithdraw: boolean;
+};
 export type CorrectionHistory = {
   original: Sheet; effective: Sheet; version: number; canRequest: boolean;
   workStart: string | null; workEnd: string | null; items: Entry[];

@@ -27,11 +27,11 @@ Für [Auftragszeiten](EIGENE-ZEITEN.md#arbeit-einer-tätigkeit-zuordnen) weisen 
 
 Weisen Sie unter **Zeiterfassung** zusätzlich zu **Eigene Zeiten lesen** nur die Rechte für den jeweiligen [Arbeitsschritt](ZEITKORREKTUREN.md) zu.
 
-- **Eigene Zeitkorrekturen einsehen und mit Schreibrecht beantragen** öffnet den eigenen Verlauf. Für den Antrag ist auch **Eigene Zeiten erfassen (Leserecht erforderlich)** nötig.
+- **Eigene Zeitkorrekturen einsehen und mit Schreibrecht beantragen** öffnet den eigenen Verlauf. Für den Antrag und seine [Rücknahme](ZEITKORREKTUREN.md#eigenen-offenen-antrag-zurücknehmen) ist auch **Eigene Zeiten erfassen (Leserecht erforderlich)** nötig.
 - **Korrekturanträge der eigenen Niederlassung lesen** öffnet die Liste fremder Anträge.
 - **Über fremde Zeitkorrekturen entscheiden (Leserecht erforderlich)** erlaubt die Entscheidung zusammen mit dem Leserecht für Korrekturanträge.
 
-Die [Rechtetabelle](../api/ZEITKORREKTUREN-V1.md#zugriff) nennt die Kennungen. Beide Personen benötigen je eine eindeutige aktive Verknüpfung in derselben Gesellschaft und Niederlassung. Die Eigentümerkonvention bleibt bestehen. Eigene Anträge sind für die Entscheidung immer gesperrt. Kein Standardprofil erhält zusätzliche Rechte.
+Die [Rechtetabelle](../api/ZEITKORREKTUREN-V1.md#zugriff) nennt die Kennungen. Für eine Entscheidung benötigen beide Personen je eine eindeutige aktive Verknüpfung in derselben Gesellschaft und Niederlassung. Die Eigentümerkonvention bleibt bestehen. Eigene Anträge sind für die Entscheidung immer gesperrt. Kein Standardprofil erhält zusätzliche Rechte.
 
 ## Monatszeiten
 

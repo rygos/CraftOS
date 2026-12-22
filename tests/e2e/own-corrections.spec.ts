@@ -134,3 +134,59 @@ test('checks the Berlin gap and preserves a selected offset and the final tick a
   await expect(offset).toHaveValue('+02:00');
   await expect(page.locator('.own-time-totals').first().locator('dd').last()).toHaveText('2 Std. 35 Min. 0,0000002 Sek.');
 });
+
+test('withdraws an old-branch request and submits a new one in Kiel after migration', async ({ page }) => {
+  const open = (account: string) => openPlanning(page, 'Zeitprüfung · Montage', 'Eigene Zeiten', account);
+  const history = page.locator('.time-corrections li');
+  const totals = page.locator('.own-time-totals').first().locator('dd');
+  const action = page.getByText('Korrekturantrag zurücknehmen', { exact: true });
+  async function personal() {
+    const button = await open('a');
+    await button('Nordhafen Gebäudetechnik').click();
+    await page.getByRole('button', { name: /Aufzeichnung ab 12\.11\.2027 · 08:00 UTC\+01:00 öffnen/ }).click();
+    await button('Zeitkorrekturen').click();
+    return button;
+  }
+
+  await page.setViewportSize({ width: 390, height: 900 });
+  const button = await personal();
+  await expect(history).toContainText('Offen');
+  await expect(button('Korrektur beantragen')).toHaveCount(0);
+  await action.press('Enter');
+  await expect(button('Rücknahme bestätigen')).toBeVisible();
+  await checkPlanning(page);
+  const sent = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/withdraw'));
+  await button('Rücknahme bestätigen').press('Enter');
+  const response = await sent;
+  expect(response.status()).toBe(201);
+  expect(response.request().postDataJSON()).toEqual({ requestId: expect.any(String) });
+  await expect(history).toContainText('Zurückgenommen');
+  await expect(history).not.toContainText(/Offen|Genehmigt|Abgelehnt/);
+  await expect(totals).toHaveText(['2 Std.', '2 Std.']);
+  await expect(action).toHaveCount(0);
+
+  await personal();
+  await expect(history).toContainText('Zurückgenommen');
+  await expect(page.getByLabel('Neues Ende · Uhrzeit')).toHaveValue('10:00');
+  await page.getByLabel('Neues Ende · Uhrzeit').fill('09:30');
+  await page.getByLabel('Begründung', { exact: true }).fill('Ende in Kiel nachgeprüft');
+  await button('Korrektur beantragen').click();
+  await expect(history.first()).toContainText('Offen');
+  await expect(action).toHaveCount(1);
+
+  await open('b');
+  await button('Zeitkorrekturen prüfen').click();
+  await expect(history).toHaveCount(1);
+  await expect(history).toContainText('Ende in Kiel nachgeprüft');
+  await expect(action).toHaveCount(0);
+  await page.getByRole('combobox', { name: /Entscheidung für Antrag/ }).selectOption('approve');
+  await button('Entscheidung speichern').click();
+  await expect(page.getByText('Keine offenen Anträge in Ihrer Niederlassung.')).toBeVisible();
+  await personal();
+  await expect(history).toHaveCount(2);
+  await expect(history.first()).toContainText('Genehmigt');
+  await expect(history.last()).toContainText('Zurückgenommen');
+  await expect(totals).toHaveText(['2 Std.', '1 Std. 30 Min.']);
+  await expect(action).toHaveCount(0);
+  await checkPlanning(page);
+});
