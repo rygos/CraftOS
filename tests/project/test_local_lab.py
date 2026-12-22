@@ -8,6 +8,8 @@ import tempfile
 import time
 import unittest
 
+from tests.integration.local_lab_smoke import lab_timing
+
 ROOT = Path(__file__).resolve().parents[2]
 
 # Nothing in this PATH can run an application toolchain or a real container.
@@ -46,6 +48,18 @@ esac
 """
 
 
+class LabTimingTests(unittest.TestCase):
+    def test_only_phase_durations_are_extracted(self):
+        line = 'Testlabor · Build 37 s · Start bis Bereitschaft 0 s'
+        self.assertEqual(lab_timing(f'other output\n{line}\nlocal details'), (37, 0))
+
+    def test_missing_ambiguous_or_invalid_timing_fails_without_echoing_output(self):
+        line = 'Testlabor · Build 12 s · Start bis Bereitschaft 5 s'
+        for output in ('', line + '\n' + line, line.replace('12', '-1'), line + ' extra'):
+            with self.subTest(output=output), self.assertRaisesRegex(RuntimeError, '^Expected one lab timing summary$'):
+                lab_timing('local details\n' + output)
+
+
 class LocalLabTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
@@ -78,6 +92,9 @@ class LocalLabTests(unittest.TestCase):
         self.assertIn('http://127.0.0.1:51002/mandanten', output)
         self.assertIn('cat /tmp/lab/accounts/a', output)
         self.assertNotIn('synthetic', output)
+        build, startup = lab_timing(output)
+        self.assertGreaterEqual(build, 0)
+        self.assertGreaterEqual(startup, 0)
         inputs = (self.path / 'inputs').read_text()
         self.assertIn('apps/web/package-lock.json', inputs)
         self.assertIn('src/Host/Web/Program.cs', inputs)
@@ -98,6 +115,7 @@ class LocalLabTests(unittest.TestCase):
             output, _ = process.communicate(timeout=10)
         self.assertNotEqual(process.returncode, 0)
         self.assertNotIn('Testlabor bereit', output)
+        self.assertNotIn('Start bis Bereitschaft', output)
         calls = (self.path / 'calls').read_text()
         name = (self.path / 'owner').read_text().strip()
         self.assertIn(f'rm -fv {name}-app', calls)
