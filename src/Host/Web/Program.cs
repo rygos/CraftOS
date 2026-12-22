@@ -105,6 +105,7 @@ builder.Services.AddDbContext<SchedulingDbContext>(options => SchedulingDbContex
 builder.Services.AddScoped<IAppointmentCalendar, AppointmentCalendar>();
 builder.Services.AddScoped<IResourcePlanning, AppointmentCalendar>();
 builder.Services.AddScoped<IPlanningRoster, EmployeeDirectory>();
+builder.Services.AddScoped<IPlanningQualifications, EmployeeDirectory>();
 builder.Services.AddDbContext<CatalogDbContext>(options => CatalogDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IProductCatalog, CatalogService>();
 builder.Services.AddScoped<ICatalogPricing, CatalogService>();

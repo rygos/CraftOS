@@ -77,6 +77,7 @@ public static class ResourceRules
     public static void Validate(WorkResources? requirements)
     {
         if (requirements?.Items is not { Length: <= 32 } items || requirements.TeamId == Guid.Empty ||
+            requirements.RequiredQualificationId == Guid.Empty ||
             requirements.DutyType is not (null or "standby" or "emergency") ||
             items.Any(x => x is null || x.ResourceId == Guid.Empty || x.Quantity is < 1 or > 999) ||
             items.Select(x => x.ResourceId).Distinct().Count() != items.Length ||

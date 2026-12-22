@@ -39,6 +39,8 @@ public sealed record WorkResources(Guid? TeamId, string? RequiredJob, WeatherCri
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? DutyType { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? RequiredQualificationId { get; init; }
 }
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record WorkRequest(Guid EmployeeId, Guid? BranchId, WorkResources? Requirements);

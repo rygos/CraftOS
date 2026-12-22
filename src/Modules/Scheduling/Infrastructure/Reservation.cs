@@ -46,7 +46,11 @@ public sealed partial class AppointmentCalendar
         var busy = BusyPeople(await Occupancy(scope, start, end, except, ct));
         var peak = await Peaks(scope, owners.Keys, start, end, except, ct);
         var reason = needs.RequiredJob is string job && !string.Equals(job, lead.Job, StringComparison.OrdinalIgnoreCase)
-            ? "job" : crew.Any(busy.Contains) ? "person" :
+            ? "job" :
+            needs.RequiredQualificationId is Guid required &&
+                !await qualifications.Covers(scope.Tenant, scope.Company, lead.Id, required, start, end, ct)
+                ? "qualification" :
+            crew.Any(busy.Contains) ? "person" :
             needs.Items.Any(item => peak.GetValueOrDefault(item.ResourceId) + item.Quantity >
                 resources[item.ResourceId].Capacity) ? "capacity" :
             weather is "unknown" or "unsuitable" ? "weather" : null;
