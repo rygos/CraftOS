@@ -106,6 +106,7 @@ def verify_recovery(source, app, sql, require, sites):
                                       'personnel.employee', 'personnel.employee_revision', 'personnel.employee_qualification',
                                       'personnel.qualification_kind', 'personnel.qualification_assignment',
                                       'personnel.absence_period', 'personnel.absence_detail',
+                                      'personnel.work_model', 'personnel.work_assignment',
                                       'time_tracking.timesheet', 'time_tracking.time_entry', 'time_tracking.allocation',
                                       'time_tracking.correction', 'time_tracking.correction_decision',
                                       'time_tracking.correction_conflict', 'time_tracking.correction_withdrawal', 'time_tracking.period_submission',
@@ -192,6 +193,7 @@ def verify_recovery(source, app, sql, require, sites):
         require(result['result'] == 'staged' and (staged / key).read_bytes() == attachment
                 and not list(staged.glob('time_tracking.*.json'))
                 and not list(staged.glob('personnel.absence_*.json'))
+                and not list(staged.glob('personnel.work_*.json'))
                 and not (staged / 'identity.access_grant.json').exists()
                 and not (staged / 'identity.account.json').exists() and not (staged / 'keys').exists(),
                 'Staging restores only scoped business rows and files, excluding credentials and platform accounts')

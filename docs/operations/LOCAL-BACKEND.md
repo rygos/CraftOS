@@ -288,6 +288,12 @@ Den Migrator wie oben ausführen. Das Journal `time_tracking.__ef_migrations_his
 
 Vor der Freigabe des Hosts `/health/ready` prüfen. `time_tracking.own_grants_ok()` kontrolliert Eigentümer, erzwungene Zeilenisolation, Richtlinien und Spaltenrechte. Die Laufzeit kann weder Zeitdaten ändern oder löschen noch das Migrationsjournal lesen. Die [persönlichen Rechte](../user/RECHTE.md#eigene-zeiten) und die aktive Zuordnung werden gesondert eingerichtet. Für die [Abnahme](../testing/P05-06-EIGENERFASSUNG.md) ausschließlich synthetische Daten verwenden.
 
+## P05-06 · Wochenmodelle
+
+Vor dem Wechsel den [Gesamtstand sichern](RECOVERY.md#p05-06--wochenmodelle) und alte Hosts anhalten. Nach dem Rollenbootstrap den Migrator mit der additiven [HR-Migration WorkModels](../../src/Modules/HumanResources/Infrastructure/Migrations/20261222223502_WorkModels.cs) ausführen. Die bestehende Zeiterfassung bleibt unverändert. Die Migration legt keine Profile oder Zuordnungen an.
+
+Nach zweitem Migratorlauf und erneutem Bootstrap die Bereitschaft unter `/health/ready` prüfen. `personnel.work_model_grants_ok()` prüft Eigentümer, Spaltenrechte, erzwungene Zeilenisolation und Richtlinienstruktur. Für die [Abnahme](../testing/P05-06-WOCHENMODELL.md) die [drei Fachrechte](../user/RECHTE.md#wochenmodelle) getrennt und ausschließlich synthetischen Konten zuweisen.
+
 ## P05-07 · Auftragszeiten
 
 Die [dritte Migration](../../src/Modules/TimeTracking/Infrastructure/Migrations/20261222135325_OwnAllocations.cs) ergänzt `time_tracking.allocation` ohne Übernahme oder Umbuchung vorhandener Zeitabschnitte. Für das Upgrade dieselbe Reihenfolge aus Sicherung, angehaltenen Hosts, Bootstrap und Migrator wie [oben](#p05-06--eigene-zeiten) einhalten. Anschließend den aktuellen Migrationsstand beim zweiten Lauf, die Rechte beim erneuten Bootstrap und `/health/ready` prüfen. `time_tracking.allocation_grants_ok()` prüft die zusätzliche Tabelle. Abweichungen vor dem Wiederanlauf klären.

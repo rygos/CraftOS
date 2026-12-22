@@ -216,6 +216,12 @@ Der Gesamtsatz enthält `time_tracking.timesheet`, die zugehörigen Zeilen in `t
 
 Bei der Wiederanlaufprobe die Tabellenprüfsummen, die Bereitschaft des Hosts und den [eigenen Abruf](../api/EIGENERFASSUNG-V1.md) mit einer passenden synthetischen Zuordnung prüfen. Die Reihenfolge der Abschnitte, UTC-Ticks und vorhandenen Anfragekennungen bleiben erhalten. Eine unveränderte Wiederholung einer bereits bestätigten Anlage muss dieselbe ID liefern. Keine direkte Bearbeitung von Zeitzeilen zur Korrektur oder zum Rückbau verwenden.
 
+## P05-06 · Wochenmodelle
+
+Zum [Gesamtstand](#p05-06--eigene-zeiten) gehören auch `personnel.work_model` und `personnel.work_assignment` mit allen Revisionen, Widerrufen, dem HR-Journal und den dazugehörigen Personal- und Zeitständen. Beim Einzelmandantentransfer bleiben diese Tabellen außerhalb des freigegebenen Umfangs.
+
+Den Abzug in einer leeren isolierten Datenbank mit den vorgesehenen Datenbank- und Rollenrechten wiederherstellen. Prüfsummen, Bootstrap, Migration und Bereitschaft prüfen. Mit getrennten synthetischen Konten die [Zuordnungshistorie und einen eigenen Tag](../user/WOCHENMODELLE.md) erneut öffnen. Modellversion, Zuordnungsstand, wirksame Zeiten und Warnungen müssen zum Sicherungsstand passen. Die Tabellen und verknüpften Zeilen immer gemeinsam wiederherstellen.
+
 ## P05-07 · Auftragszeiten
 
 Zum [Gesamtsatz](#p05-06--eigene-zeiten) gehören auch `time_tracking.allocation` und die zugehörigen CRM- und Projektstände einschließlich Projektjournal. Der einzelne Mandantentransfer lässt die persönlichen Auftragszeiten wie die Aufzeichnungen aus. Bei der Wiederanlaufprobe Zeilenprüfsummen und Hostbereitschaft prüfen. Mit dem passenden synthetischen Konto die [Auftragszeiten](../api/AUFTRAGSZEITEN-V1.md) erneut lesen. Aufzeichnungs- und Zuordnungs-IDs, Projektstände, absolute Grenzen, Abrechenbarkeit und getrennte Summen müssen zum Sicherungsstand passen. Die Wiederholung einer bestätigten Anfrage muss dieselbe Zuordnung liefern. Keine einzelnen Journal- oder Zeitzeilen zurücksetzen.

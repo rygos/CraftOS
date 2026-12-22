@@ -23,6 +23,14 @@ Das Mitglied braucht Zugriff auf die Gesellschaft. Eine dazu berechtigte Person 
 
 Für [Auftragszeiten](EIGENE-ZEITEN.md#arbeit-einer-tätigkeit-zuordnen) weisen Sie zusätzlich zu **Eigene Zeiten lesen** gezielt **Eigene Auftragszeiten einsehen und Arbeit zuordnen** zu. Das Mitglied braucht außerdem Lesezugriff auf Kunden, Objekte, Projekte und Aufträge sowie die jeweilige Baustelle. Für neue Zuordnungen sind auch **Eigene Zeiten erfassen (Leserecht erforderlich)** und **Abrechenbarkeit bei eigener Zuordnung festlegen** nötig. Die beiden neuen Rechte erweitern keine Standardrolle. Die [Rechtetabelle](../api/AUFTRAGSZEITEN-V1.md#zugriff) nennt die einzelnen Kennungen.
 
+## Wochenmodelle
+
+Die drei Rechte für [Wochenmodelle und Tagesauswertung](WOCHENMODELLE.md) werden gezielt zugewiesen. Standardrollen bleiben unverändert.
+
+- Zum Lesen im Personalverzeichnis **Mitarbeiter und Einsatzbereiche lesen** und **Wochenmodelle und Zuordnungshistorie lesen** auswählen.
+- Für Änderungen zusätzlich **Mitarbeiter anlegen, bearbeiten und deaktivieren** und **Wochenmodelle und Zuordnungen pflegen (Lese- und Stammdatenrechte erforderlich)** auswählen.
+- Für eigene Tage genügen **Eigene Zeiten lesen** und **Eigene Tage mit dem Wochenmodell auswerten (Leserecht erforderlich)**. Die [aktive Kontoverknüpfung](#eigene-zeiten) ist auch für Eigentümer erforderlich. Die Tagesansicht gibt keinen Zugriff auf die HR-Pflege oder fremde Zeiten.
+
 ## Zeitkorrekturen
 
 Weisen Sie unter **Zeiterfassung** zusätzlich zu **Eigene Zeiten lesen** nur die Rechte für den jeweiligen [Arbeitsschritt](ZEITKORREKTUREN.md) zu.

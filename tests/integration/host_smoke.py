@@ -246,12 +246,20 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                         'post' in spec['paths'][times + '/{id}/corrections/{correctionId}/withdraw'] and
                         'get' in spec['paths'][corrections] and 'post' in spec['paths'][corrections + '/{id}/decision'],
                         'OpenAPI separates own correction history and requests from the review queue and decision')
+                require('get' in spec['paths'][times.removesuffix('/timesheets') + '/work-days/{day}'],
+                        'OpenAPI includes own daily evaluation')
                 periods = times.removesuffix('/me/timesheets') + '/periods'
                 require({'get', 'post'} <= spec['paths'][times.removesuffix('/timesheets') + '/periods/{month}'].keys()
                         and 'post' in spec['paths'][times.removesuffix('/timesheets') + '/periods/{id}/withdraw']
                         and 'get' in spec['paths'][periods] and 'post' in spec['paths'][periods + '/{id}/decision'],
                         'OpenAPI covers personal Berlin months and separate period review')
                 personnel = '/api/v1/tenants/{tenantId}/personnel'
+                work_assignments = personnel + '/companies/{companyId}/employees/{employeeId}/work-assignments'
+                for path in (personnel + '/companies/{companyId}/work-models', work_assignments):
+                    require({'get', 'post'} <= spec['paths'][path].keys() and
+                            'post' in spec['paths'][path + '/{id}'], 'OpenAPI lists work model history and append operations')
+                require('post' in spec['paths'][work_assignments + '/{id}/revoke'],
+                        'OpenAPI includes assignment revocation')
                 require(all(personnel + path in spec['paths'] for path in (
                     '/access', '/companies/{companyId}/employees', '/companies/{companyId}/employees/{id}',
                     '/companies/{companyId}/qualification-types', '/companies/{companyId}/qualification-types/{id}',
@@ -481,7 +489,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
-                                         ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory', 'AbsenceDirectory']),
+                                         ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory', 'AbsenceDirectory', 'WorkModels']),
                                          ('scheduling', ['AppointmentCalendar', 'ResourcePlanning']),
                                          ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods', 'PeriodWithdrawal', 'CorrectionWithdrawal']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
@@ -666,6 +674,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_corrections(base, accounts, sql, require, hold_writes)
                 from time_periods_smoke import verify_periods
                 verify_periods(base, accounts, sql, require, hold_writes)
+                from work_models_smoke import verify_work_models
+                verify_work_models(base, accounts, sql, require)
                 from calendar_smoke import verify_calendar
                 verify_calendar(base, accounts, sql, require)
                 from board_smoke import verify_board

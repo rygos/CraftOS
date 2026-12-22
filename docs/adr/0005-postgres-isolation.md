@@ -55,6 +55,12 @@ HR-Schreibvorgänge sperren wie die Buchung zuerst den Mandanten in `craftos.sch
 
 Die Operation `personnel.availability` darf ausschließlich Zeitfassungen für die serverseitig ermittelte Schnittmenge aus angefragten und sichtbaren Personen lesen. Sie hat keinen Zugriff auf die Detailtabelle. Vor dem Filtern nach Widerruf und Überlappung bestimmt HR die höchste Revision je Eintrag. Nur die neutralen, zusammengefassten Zeitfenster verlassen das Modul. Der belegte Zeitraum im privaten Kalender bleibt davon unabhängig.
 
+## Wochenmodelle
+
+HR führt `personnel.work_model` und `personnel.work_assignment` als unveränderliche Revisionen mit erzwungener RLS. Nur die benötigten Spalten sind zum Lesen und Anfügen freigegeben. Die Konto-ID darf nur beim Anfügen gesetzt werden. Zwei zusammengesetzte Fremdschlüssel binden eine Zuordnung innerhalb von Mandant und Gesellschaft an eine Person und die exakte Profilversion. Nur `personnel.workmodel.edit` darf Revisionen ergänzen. HR sperrt vor jeder Änderung `craftos.personnel` exklusiv für Mandant und Gesellschaft und prüft unter Read Committed danach den aktuellen Stand einschließlich Aktivität, Revision und Überschneidung.
+
+Die [eigene Auswertung](../api/WOCHENMODELLE-V1.md#persönlicher-tag) hält zuerst die gemeinsame Personalsperre und danach die gemeinsame Zeitsperre der eigenen Person. HR prüft unter dieser Sperre die aktive Mitgliedschaftsbindung erneut. Für `personnel.workmodel.self` sind nur die eigenen Zuordnungen und die durch deren jüngste wirksame Version referenzierten Profile erreichbar. Die Projektion an TimeTracking umfasst für die vollständigen Schichten nur die zugehörigen Regeln und den Sollwert des Berichtstags. Die HR-Historien und Bearbeiter bleiben in HR.
+
 ## Eigene Zeitaufzeichnungen
 
 Im Schema `time_tracking` erzwingen `timesheet` und `time_entry` RLS. Die Laufzeit darf die notwendigen Spalten lesen und einfügen. Beide Tabellen binden die Zeilen an Mandant, Gesellschaft und die von HR ermittelte Person und verlangen Akteur und Mitgliedschaft im Transaktionskontext. `time_tracking.read` und `time_tracking.record` erlauben den Lesezugriff, nur die zweite Operation darf neue Zeilen ergänzen. Neue Aufzeichnungen benötigen eine Anfragekennung.

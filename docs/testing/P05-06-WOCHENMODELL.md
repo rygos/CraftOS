@@ -29,13 +29,27 @@ Am 04.01.2027 enthält die Schicht 08:00–11:00 UTC 90 Minuten Arbeit, 30 Minut
 
 ## Nachweis und Grenzen
 
+[PR #259](https://github.com/rygos/CraftOS/pull/259) belegt den isolierten Kern in [CI 51182548781](https://github.com/rygos/CraftOS/actions/runs/51182548781) auf `9dec0a5f040391354b7f4d898d1b8698f5da3996`. Der folgende Laufzeittest gehört zur anschließenden Anbindung.
+
 Nach dem Release-Build laufen [Profiltests](../../tests/unit/CraftOS.Host.Tests/WorkModelTests.cs), [Tagesfälle](../../tests/unit/CraftOS.Host.Tests/WorkingTimeDayTests.cs) und der [bisherige Regelkern](../../tests/unit/CraftOS.Host.Tests/WorkingTimeProjectionTests.cs) gemeinsam.
 
 ```sh
 dotnet tests/unit/CraftOS.Host.Tests/bin/Release/net10.0/CraftOS.Host.Tests.dll \
   -class CraftOS.Host.Tests.WorkModelTests \
   -class CraftOS.Host.Tests.WorkingTimeDayTests \
-  -class CraftOS.Host.Tests.WorkingTimeProjectionTests
+  -class CraftOS.Host.Tests.WorkingTimeProjectionTests \
+  -class CraftOS.Host.Tests.OwnWorkDayTests
 ```
 
-Dieser Teil prüft die fachliche Berechnung und die Auswahl im Speicher. Die Anbindung an gespeicherte wirksame Schichten, autorisierte HR-Pflege und eigene Auswertung, PostgreSQL-Migration, Wiederherstellung und Browserabnahme folgen getrennt. #245 und P05-06 bleiben offen. Es gibt keine fachliche oder rechtliche Freigabe, keine Zeitkontobuchung und keine Änderung tatsächlicher Monatswerte.
+Die [V1-Anbindung](../api/WOCHENMODELLE-V1.md) ergänzt [Projektionstests](../../tests/unit/CraftOS.Host.Tests/OwnWorkDayTests.cs), den [Hostfall](../../tests/integration/work_models_smoke.py) und den [Chromium-Fall](../../tests/e2e/work-models.spec.ts). Der reguläre [Hostlauf](../../tests/integration/host_smoke.py) führt die Fälle mit synthetischen Konten nach der Migration aus.
+
+### Lokal geprüfte Anbindung
+
+- PostgreSQL 18.7 mit dem echten Migrator und Host. Der Ausgangsstand [fb4bb1b1](https://github.com/rygos/CraftOS/commit/fb4bb1b185896993b8fb4b74a176269ce94664ab) enthielt eine gespeicherte Arbeitszeit von einem Tick. Nach [Upgrade](../operations/LOCAL-BACKEND.md#p05-06--wochenmodelle), zweitem Migratorlauf und erneutem Rollenbootstrap blieb die Aufzeichnung unverändert. Ohne ausdrückliche Zuordnung entstand kein Saldo.
+- Der Host prüfte fehlende Einzelrechte, andere Mandanten und Gesellschaften, eine inaktive und eine fehlende eigene Verknüpfung. Von zwei konkurrierenden überlappenden Zuordnungen speicherte er genau eine. Die andere lieferte 409. Ein Widerruf ließ keine ältere Zuordnung wieder wirksam werden.
+- Die Prüfung des Vorgängerendes reagierte erst nach genehmigter Zeitkorrektur auf den zusätzlichen Tick. Bei einem Wechsel der Anrechnungsregeln über Mitternacht blieb die Schichtprüfung offen. Beide Zeitumstellungen und ein positives Ist bei Soll null waren nachvollziehbar.
+- Nach Freigabe der tatsächlichen Monatszeiten für Mai 2025 änderte eine ausdrückliche Zuordnungskorrektur das anrechenbare Ist am 5. Mai von 120 auf 105 Minuten. Der aktuelle Monatsbericht und die bestätigten Versionen blieben gleich.
+- Der [Bedienweg](../user/WOCHENMODELLE.md) lief mit zwei getrennten Sitzungen und Chromium 156. Die persönliche Ansicht verwendete 390 Pixel Breite und eine abweichende Browserzeitzone. Der Test für den 18. Januar 2027 prüfte Tastaturbedienung, beide Anrechnungsvarianten, die Version vor und nach ausdrücklicher Korrektur und den offenen Saldo nach Widerruf.
+- Ein vollständiger Datenbankabzug wurde mit `pg_restore` in einer getrennten leeren Datenbank mit den vorgesehenen Datenbankrechten wiederhergestellt. Im Testbestand blieben sieben Profil- und 16 Zuordnungsrevisionen erhalten. Nach erneutem Migratorlauf meldete der Host Bereitschaft. Die ursprüngliche Aufzeichnung, die feste Profilrevision und die Ruhezeitwarnung am 5. Januar waren erneut lesbar. Der [reguläre Wiederanlauftest](../../tests/integration/recovery_smoke.py) prüft beide Tabellen im Gesamtabzug.
+
+Die Prüfwerte sind synthetisch und keine Empfehlung für betriebliche Grenzwerte. Es gibt keine fachliche oder rechtliche Freigabe, keine Zeitkontobuchung und keine Änderung bestätigter Monatswerte. Die Gesamtbewertung von P05-06 bleibt gesondert.
