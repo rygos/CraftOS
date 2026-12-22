@@ -82,7 +82,7 @@
 }
 button.board-block:not([aria-disabled=true]) { cursor: grab; }
 .board-block[data-status=confirmed] { background: var(--craft-success-bg); }
-.board-block.fixed { border-color: var(--craft-muted); background: var(--craft-neutral-bg); }
+.board-block.board-locked { border-color: var(--craft-muted); background: var(--craft-neutral-bg); }
 .board-block svg { grid-area: 1 / 1; align-self: start; margin-block-start: .15rem; }
 .board-block span { font-size: var(--planning-label, .875rem); }
 .board-block strong { font-size: var(--planning-body, .9375rem); }
