@@ -23,10 +23,11 @@ public sealed partial class AppointmentCalendar
     }
 
     private async Task<Decision> Assess(CalendarScope scope, WorkRequest? work, DateTime start, DateTime end,
-        Guid? except, Dictionary<Guid, ResourcePool> resources, CancellationToken ct)
+        Guid? except, Dictionary<Guid, ResourcePool> resources, CancellationToken ct, bool selecting = false)
     {
         if (work?.Requirements is not { } needs) throw Invalid();
         ResourceRules.Validate(needs);
+        if (selecting && needs.RequiredQualificationId.HasValue && !scope.CanSelectQualification) throw Forbidden();
         if (!scope.People.TryGetValue(work.EmployeeId, out var lead) || !lead.Active ||
             work.BranchId.HasValue && !scope.Roster.Branches.Any(b => b.Id == work.BranchId)) throw Invalid();
         var crew = new[] { lead.Id };
@@ -48,7 +49,8 @@ public sealed partial class AppointmentCalendar
         var reason = needs.RequiredJob is string job && !string.Equals(job, lead.Job, StringComparison.OrdinalIgnoreCase)
             ? "job" :
             needs.RequiredQualificationId is Guid required &&
-                !await qualifications.Covers(scope.Tenant, scope.Company, lead.Id, required, start, end, ct)
+                ((selecting && !(await Choices(scope, ct)).Any(k => k.Id == required)) ||
+                 !await qualifications.Covers(scope.Tenant, scope.Company, lead.Id, required, start, end, ct))
                 ? "qualification" :
             crew.Any(busy.Contains) ? "person" :
             needs.Items.Any(item => peak.GetValueOrDefault(item.ResourceId) + item.Quantity >
@@ -65,7 +67,7 @@ public sealed partial class AppointmentCalendar
             foreach (var window in ResourceRules.Candidates(input))
             {
                 var (start, end) = ResourceRules.Bounds(window);
-                var result = await Assess(scope, input.Work, start, end, null, catalog, ct);
+                var result = await Assess(scope, input.Work, start, end, null, catalog, ct, selecting: true);
                 results.Add(new(window, result.Weather, result.Reason));
             }
             return new ProposalPage(results.Where(p => p.Conflict is null).ToArray(),
@@ -82,6 +84,7 @@ public sealed partial class AppointmentCalendar
                 window.Minutes, work.BranchId, work.EmployeeId, false, "planned", null), true);
             Authorize(scope, plan);
             ResourceRules.Validate(needs);
+            if (needs.RequiredQualificationId.HasValue && !scope.CanSelectQualification) throw Forbidden();
             var first = await Versions(scope).SingleOrDefaultAsync(
                 r => r.SeriesId == input.RequestId && r.Revision == 1 && r.Position == 1, ct);
             if (first is not null)
@@ -130,7 +133,7 @@ public sealed partial class AppointmentCalendar
         {
             var needs = requirements ?? Details(previous!).Requirements;
             var decision = await Assess(scope, new(lead, plan.BranchId, needs), row.StartUtc, row.EndUtc, row.Id,
-                await Catalog(scope, ct), ct);
+                await Catalog(scope, ct), ct, selecting: requirements is not null);
             if (decision.Reason is not null || needs.TeamId.HasValue && previous is not null &&
                 !decision.Members.SequenceEqual(previous.Members)) throw Conflict();
             assignment = decision.Assignment;

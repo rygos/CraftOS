@@ -16,17 +16,18 @@ export type Worker = CalendarLabel & {
 };
 export type Reservation = {
   id: string; title: string; startUtc: string; endUtc: string; lead: string; team: string | null; items: string[];
-  dutyType?: DutyType;
+  dutyType?: DutyType; qualificationReview?: boolean;
 };
 export type ResourcePage = {
   window: WorkWindow; branches: CalendarLabel[]; teams: CalendarLabel[];
   people: Worker[]; resources: Resource[]; reservations: Reservation[];
+  qualificationTypes?: CalendarLabel[];
   dutyGaps?: Record<DutyType, DutyGap[]> | null;
 };
 export type ResourceContext = { access: ResourceAccess; page: ResourcePage; company: CalendarLabel };
 export type Requirements = {
   teamId: string | null; requiredJob: string | null;
-  dutyType?: DutyType;
+  dutyType?: DutyType; requiredQualificationId?: string;
   weather: { dry: boolean; minTemperature: number; maxWind: number } | null;
   items: { resourceId: string; quantity: number }[];
 };
@@ -34,6 +35,7 @@ export type WorkRequest = { employeeId: string; branchId: string | null; require
 export type Proposal = { window: WorkWindow; conflict: keyof typeof reasons | null; weather: keyof typeof weather };
 export type Suggestions = { suggestions: Proposal[]; excluded: Proposal[] };
 export const reasons = {
+  qualification: 'Pflichtqualifikation nicht durchgehend erfüllt',
   job: 'Tätigkeit passt nicht', capacity: 'Kapazität reicht nicht', person: 'Personal belegt',
   weather: 'Wetterbedingungen nicht erfüllt'
 };

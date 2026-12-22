@@ -21,6 +21,7 @@ public sealed partial class HumanResourcesDbContext(DbContextOptions<HumanResour
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.HasDefaultSchema("personnel");
+        ConfigureQualifications(builder);
         builder.Entity<Employee>(row =>
         {
             row.ToTable("employee", t => t.HasCheckConstraint("ck_employee_number", "number ~ '^[A-Z0-9][A-Z0-9._/-]*$'"));

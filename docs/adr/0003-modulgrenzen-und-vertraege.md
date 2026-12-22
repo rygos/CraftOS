@@ -27,6 +27,8 @@ Der Host stellt Tenancy zwei getrennte Adapter zur Verfügung. [Licensing](../..
 
 Für [Einsätze mit Pflichtqualifikation](../api/RESSOURCEN-V1.md#pflichtqualifikation) fragt Scheduling über `IPlanningQualifications.Covers` die Gültigkeit für die bereits ausgewählte verantwortliche Person, die geforderte Kennung und das gesamte Einsatzfenster ab. HumanResources prüft die Planungsrechte und Sichtbarkeit der aktiven Person erneut und gibt ausschließlich einen Wahrheitswert zurück. Die Zuordnungen bleiben im HR-Modul.
 
+`IQualificationDirectory` gehört zur [Personalverwaltung](../api/MITARBEITENDE-V1.md#qualifikationen). Die Disposition verwendet ausschließlich `IPlanningQualifications`. `Choices` liefert mit Auswahlrecht aktive Arten als ID und Name, unabhängig von einer Person. `Check` liefert für bereits sichtbare Einsatzfenster je eine Entscheidung in Eingabereihenfolge. Aus ihr leitet Scheduling beim Lesen den Prüfhinweis ab. Es gibt keine Kopie der Zuordnungen im Kalender und keine automatische Umbuchung.
+
 ## Alternativen und Folgen
 
 Ein unstrukturierter Monolith würde kurzfristig direkte Joins erleichtern, aber Querveränderungen, Mandantentrennung und spätere Extraktion erschweren. Sofortige Microservices zwingten auch den Einzelbetrieb zu verteiltem Betrieb, Deployments und Fehlerbehandlung. Eine spätere Extraktion eines Moduls bleibt möglich, wenn sein Vertrags-, Daten- und Betriebsverhalten unabhängig nachgewiesen ist. P00-11 ergänzt echte Referenztests; die P00-04-Prüfungen prüfen nur die vereinbarte Architektur und referenzierte Verzeichnisse.

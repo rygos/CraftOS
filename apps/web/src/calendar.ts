@@ -23,9 +23,13 @@ export type CalendarEntry = {
   plan: Appointment | null; seriesId: string | null; position: number | null; count: number | null;
   everyWeeks: number | null; originalDay: string | null; canEdit: boolean; customerEvent: boolean;
   receipt: Receipt | null;
+  qualificationReview?: boolean; qualification?: { required: boolean; currentId: string | null };
 };
-export type CalendarPage = { from: string; days: number; branches: CalendarLabel[]; people: CalendarPerson[]; entries: CalendarEntry[] };
-export type Batch = { plan: Appointment; count: number; everyWeeks: number; requestId: string };
+export type CalendarPage = {
+  from: string; days: number; branches: CalendarLabel[]; people: CalendarPerson[]; entries: CalendarEntry[];
+  qualificationTypes?: CalendarLabel[];
+};
+export type Batch = { plan: Appointment; count: number; everyWeeks: number; requestId: string; requiredQualificationId?: string };
 export const calendarPath = (company: string) => '/scheduling/companies/' + company + '/appointments';
 export const statuses = { planned: 'Geplant', confirmed: 'Bestätigt', cancelled: 'Abgesagt' };
 export const tones: Record<Appointment['status'], Tone> = { planned: 'neutral', confirmed: 'success', cancelled: 'warning' };

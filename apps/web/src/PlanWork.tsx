@@ -6,8 +6,10 @@ import { dateLabel, type CalendarEntry } from './calendar';
 import { dutyLabels, reasons, resourcePath, selectedItems, weather, type DutyType, type Proposal, type ResourceContext,
   type Suggestions, type WorkRequest, type WorkWindow } from './resources';
 import { WindowFields } from './WindowFields';
+import { QualificationSelect } from './QualificationSelect';
+import './resources.css';
 
-type Props = ResourceContext & StockControls & {
+type Props = Omit<ResourceContext, 'access'> & Omit<StockControls, 'file'> & {
   back: () => void; booked: (entry: CalendarEntry, slot: WorkWindow) => void; reload: () => void;
 };
 
@@ -21,6 +23,7 @@ export function PlanWork({ company, page, back, booked, run, api, clear, busy, r
   const [team, setTeam] = useState('');
   const [person, setPerson] = useState('');
   const [branch, setBranch] = useState('');
+  const [qualification, setQualification] = useState<string>();
   const [job, setJob] = useState('');
   const [duty, setDuty] = useState<DutyType | ''>('');
   const [sky, setSky] = useState('any');
@@ -40,6 +43,7 @@ export function PlanWork({ company, page, back, booked, run, api, clear, busy, r
     <span>{assignedTeam ? assignedTeam.name + ' · ' + possible.length + ' Personen' : 'Einzelperson'}
       {' · '}{page.branches.find(b => b.id === branch)?.name ?? 'Ohne Ortsbindung'}</span>
     {job && <span>Erforderliche Tätigkeit · {job}</span>}
+    {qualification && <span>Pflichtqualifikation · {page.qualificationTypes?.find(t => t.id === qualification)?.name}</span>}
     {duty && <span>Diensttyp · {dutyLabels[duty]}</span>}
     {items.map(item => <span key={item.resourceId}>{item.quantity} × {
       page.resources.find(r => r.id === item.resourceId)?.name}</span>)}
@@ -49,6 +53,7 @@ export function PlanWork({ company, page, back, booked, run, api, clear, busy, r
   function search() {
     if (busy || !valid) return;
     const work: WorkRequest = { employeeId: person, branchId: branch || null, requirements: {
+      requiredQualificationId: qualification,
       teamId: team || null, requiredJob: job || null, items, dutyType: duty || undefined,
       weather: sky === 'any' ? null : { dry: sky === 'dry', maxWind: Number(wind), minTemperature: Number(minimum) }
     }};
@@ -176,6 +181,8 @@ export function PlanWork({ company, page, back, booked, run, api, clear, busy, r
             <option value="">Keine Vorgabe</option>
             {[...new Set(page.people.map(p => p.job))].map(j => <option key={j}>{j}</option>)}
           </select></label>
+          {page.qualificationTypes && <QualificationSelect types={page.qualificationTypes} busy={busy}
+            value={qualification} change={setQualification} />}
           <label>Wetter<select value={sky} disabled={busy} onChange={event => setSky(event.currentTarget.value)}>
             <option value="any">Wetterunabhängig</option>
             <option value="dry">Trocken erforderlich</option><option value="rain">Regen zulässig</option>
@@ -187,6 +194,7 @@ export function PlanWork({ company, page, back, booked, run, api, clear, busy, r
               onChange={event => setMinimum(event.currentTarget.value)} /></label>
           </>}
         </div>
+        {qualification && <p>Die verantwortliche Person braucht diese Qualifikation während des gesamten Einsatzes.</p>}
         {sky !== 'any' && <p>Für die Wetterprüfung gelten die lokalen Testdaten am Einsatzort.</p>}
         {!suitable && <p role="status">Bitte wählen Sie einen Einsatzort für die Wetterprüfung.</p>}
       </div>

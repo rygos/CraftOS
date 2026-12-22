@@ -11,11 +11,12 @@ DAY = '2031-01-15'  # Berlin UTC+01
 
 def provision_windows(lab, other, sql, require):
     tenant, company, employee = UUID(lab.root[1:]), UUID(lab.company), UUID(lab.lead['id'])
-    valid, past, future, short, gap = [uuid4() for _ in range(5)]
+    types = lab.staff.removesuffix('/employees') + '/qualification-types'
+    valid, past, future, short, gap = [UUID(lab.post(types, {'name': 'Prüfart ' + key})['id']) for key in 'ABCDE']
     windows = [(valid, '08:00', '08:30'), (valid, '08:30', '09:00'), (valid, '10:00', '11:00'),
                (past, '07:00', '08:00'), (future, '09:00', '10:00'), (short, '08:00', '08:30'),
                (gap, '08:00', '08:30'), (gap, '08:30:00.000001', '09:00')]
-    # Only the disposable database fixture writes assignments. The host has no write grant.
+    # The legacy sub-day windows remain read-only for the host, including the one-microsecond gap.
     rows = ','.join(f"('{tenant}','{company}','{employee}','{key}','{DAY}T{start}Z','{DAY}T{end}Z')"
                     for key, start, end in windows)
     sql('INSERT INTO personnel.employee_qualification '
@@ -64,7 +65,7 @@ def verify_qualifications(base, accounts, sql, require):
                                                        'validFrom', 'validUntilExclusive'))
 
     team = demand(lab.work(crew=True, items=[lab.need(van)]))
-    read = ('scheduling.dispatch.read', 'scheduling.resources.read')
+    read = ('scheduling.dispatch.read', 'scheduling.resources.read', 'scheduling.qualifications.select')
     lab.allow(*read)
     lab.call('b', lab.root + '/personnel/access', expected=403)
     lab.reserve(team, first, account='b', expected=403)
@@ -107,7 +108,11 @@ def verify_qualifications(base, accounts, sql, require):
     require(free('09:00'), 'Rejected assignments leave people and equipment untouched')
     request = {'key': str(uuid4()), 'account': 'b', 'title': 'Montage mit Pflicht'}
     booked = lab.reserve(team, first, **request)
-    require(booked == lab.reserve(team, first, **request) and neutral(booked, lab.capacity(DAY, '09:00')),
+    capacity = lab.capacity(DAY, '09:00', account='b')
+    kinds = capacity.pop('qualificationTypes')
+    require(len(kinds) == 5 and all(set(kind) == {'id', 'name'} for kind in kinds)
+            and kinds[0] == {'id': valid, 'name': 'Prüfart A'}, 'The selector contains neutral types only')
+    require(booked == lab.reserve(team, first, **request) and neutral(booked, capacity),
             'The same request returns the original booking without disclosing qualification data')
     lab.reserve(lab.work(crew=True, items=[lab.need(van)]), first, expected=409, **request)
     lab.reserve(demand(lab.work(crew=True, items=[lab.need(van)]), uuid4()), first, expected=409, **request)
