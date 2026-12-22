@@ -13,12 +13,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 4
       - name: Fester Quellstand und isolierte Podman-Profile
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD~2)" = 01ad0c9c9e6a15e62d1c40409ebbc9fc079d2548
-          git diff --quiet HEAD~2 HEAD -- . ':(exclude).github/workflows/ab196/' ':(exclude).github/workflows/lab-ab-196.yml'
+          test "$(git rev-parse HEAD~3)" = 01ad0c9c9e6a15e62d1c40409ebbc9fc079d2548
+          git diff --quiet HEAD~3 HEAD -- . ':(exclude).github/workflows/ab196/' ':(exclude).github/workflows/lab-ab-196.yml'
           for recipe in D A; do
             python3 -Bu .github/workflows/ab196/measure.py podman "$recipe" all
           done

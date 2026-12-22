@@ -60,7 +60,7 @@ def profile(work, engine):
     for path in [home, runtime]:
         path.mkdir(mode=0o700)
     os.environ.clear()
-    os.environ.update(HOME=str(home), XDG_RUNTIME_DIR=str(runtime), PATH='/usr/local/bin:/usr/bin:/bin',
+    os.environ.update(HOME=str(home), XDG_RUNTIME_DIR=str(runtime), PATH='/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
                       LANG='C.UTF-8')
     if engine == 'podman':
         cli = ['podman', '--remote=false']
@@ -70,6 +70,9 @@ def profile(work, engine):
         need(not out(*cli, 'images', '-aq'), 'Expected cold store')
         print('engine', out(*cli, '--version'), 'buildah', info['host'].get('buildahVersion'),
               'storage', info['store']['graphDriverName'], 'private_empty_store=yes', flush=True)
+        print('uid_ranges', len(info['host'].get('idMappings', {}).get('uidmap', [])),
+              'overlay_helper', bool(info['store'].get('graphOptions', {}).get('overlay.mount_program')),
+              'fuse_available', bool(shutil.which('fuse-overlayfs')), flush=True)
         return cli, store
     need(not Path(f'/run/user/{os.geteuid()}/docker.sock').is_socket()
          and Path('/var/run/docker.sock').is_socket(), 'Expected hosted local Docker')
@@ -136,6 +139,14 @@ def failure(output):
         "STEP": "build-step", "Trying to pull": "base-image", "Copying blob": "base-blob",
         "error building at step": "instruction", "mount": "mount", "namespace": "namespace",
         "exit status": "exit", "chown": "chown", "tar: ": "archive", "overlay": "driver",
+        "fusermount": "fusemount", "fuse-overlayfs": "fuse", "mounting storage": "storage-mount",
+        "rootfs": "root-fs", "re-exec": "reexec", "creating build container": "build-container",
+        "crun": "crun", "runc": "runc", "creating container": "container", "proc/": "proc",
+        "cannot open": "cannot-open", "unpacking": "unpack", "writing blob": "write-blob",
+        "mountpoint": "mountpoint", "failed to create": "create", "temporary": "temporary",
+        "config.json": "config", "helper": "helper", "executable": "executable",
+        "subuid": "subuid", "bind mount": "bind-mount", "exec:": "exec", "user namespace": "userns",
+        "pivot_root": "pivot-root", "mounting": "mounting", "loading": "load",
         "find:": "find", "node_modules": "web", "Error:": "engine",
     }
     return ','.join(key for match, key in reasons.items() if match.lower() in output.lower()) or 'other'
@@ -192,7 +203,7 @@ def run(root, cli, store, label, expected, previous):
 def main(engine, variant, plan):
     need(engine in ('docker', 'podman') and variant in ('A', 'D') and plan in ('all', 'pair'), 'Invalid parameters')
     # A short private prefix also fits AF_UNIX paths inside rootless storage.
-    work = Path(tempfile.mkdtemp(dir='/tmp', prefix='q'))
+    work = Path(tempfile.mkdtemp(dir=Path.home(), prefix='q'))
     root = setup(work, variant)
     sys.path.insert(0, str(root / 'tests/integration'))
     import lab_build
