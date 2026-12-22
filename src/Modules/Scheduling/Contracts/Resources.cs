@@ -14,9 +14,15 @@ public sealed record ResourceReservation(Guid Id, string Title, DateTime StartUt
     public string? DutyType { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool QualificationReview { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AvailabilityReview { get; init; }
 }
 public sealed record DutyGap(DateTime StartUtc, DateTime EndUtc);
-public sealed record DutyGaps(DutyGap[] Standby, DutyGap[] Emergency);
+public sealed record DutyGaps(DutyGap[] Standby, DutyGap[] Emergency)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? Uncertain { get; init; }
+}
 public sealed record ResourcePage(WorkWindow Window, CalendarLabel[] Branches, CalendarLabel[] Teams,
     AvailableWorker[] People, ResourceLine[] Resources, ResourceReservation[] Reservations)
 {

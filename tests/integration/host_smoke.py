@@ -658,6 +658,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_qualifications(base, accounts, sql, require)
                 from qualification_directory_smoke import verify_qualification_directory
                 verify_qualification_directory(base, accounts, sql, require)
+                from absence_smoke import verify_absences
+                verify_absences(base, accounts, sql, require)
                 from matching_smoke import verify_matching
                 verify_matching(base, accounts, sql, require, template)
                 from refill_smoke import verify_refills

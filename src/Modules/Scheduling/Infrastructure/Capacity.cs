@@ -55,6 +55,8 @@ public sealed partial class AppointmentCalendar
             var peaks = await Peaks(scope, catalog.Keys, start, end, null, ct);
             var active = await Occupancy(scope, start, end, null, ct);
             var busy = BusyPeople(active);
+            var status = await Availability(scope, active, ct, (start, end));
+            busy.UnionWith(status.Busy);
             var review = await Review(scope, active, ct);
             var companies = scope.Access.Companies.ToDictionary(c => c.Id);
             var resources = catalog.Values.Select(r =>
@@ -74,7 +76,11 @@ public sealed partial class AppointmentCalendar
                         ? $"{item.Quantity} × {resource.Name}" : "Freigabe entzogen").ToArray();
                     return new ResourceReservation(r.Id, Plan(r).Title!, r.StartUtc, r.EndUtc,
                         scope.People[r.EmployeeId!.Value].Name, teams.SingleOrDefault(t => t.Id == work.TeamId)?.Name, items)
-                    { DutyType = work.DutyType, QualificationReview = review.Contains(r.Id) };
+                    {
+                        DutyType = work.DutyType,
+                        QualificationReview = review.Contains(r.Id),
+                        AvailabilityReview = status.Review.Contains(r.Id)
+                    };
                 }).ToArray();
             return new ResourcePage(window,
                 scope.Roster.Branches.Select(b => new CalendarLabel(b.Id, b.Name)).ToArray(), teams,
@@ -84,7 +90,7 @@ public sealed partial class AppointmentCalendar
                 QualificationTypes = scope.CanSelectQualification ? await Choices(scope, ct) : null,
                 // A branch roster cannot establish company-wide coverage, even on an empty day.
                 DutyGaps = scope.CentralDispatch && jobs.Length == active.Count(r => r.Booking is not null)
-                    ? ResourceRules.Uncovered(start, end, jobs) : null
+                    ? ResourceRules.Uncovered(start, end, jobs) with { Uncertain = status.UncertainDuties } : null
             };
         }, ct);
 

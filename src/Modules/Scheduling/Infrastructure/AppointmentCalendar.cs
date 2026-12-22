@@ -11,7 +11,7 @@ using static CraftOS.Context.ModuleException;
 namespace CraftOS.Scheduling;
 
 public sealed partial class AppointmentCalendar(SchedulingDbContext db, ITenantGate gate, IPlanningRoster roster,
-    IPlanningQualifications qualifications, ICustomers customers) : IAppointmentCalendar, IResourcePlanning
+    IPlanningQualifications qualifications, IPlanningAvailability availability, ICustomers customers) : IAppointmentCalendar, IResourcePlanning
 {
     private static bool MayOpen(ModuleActor a) => a.Can("scheduling.company.read") ||
         a.Can("scheduling.personal.read") || a.Can("scheduling.dispatch.read");
@@ -109,23 +109,25 @@ public sealed partial class AppointmentCalendar(SchedulingDbContext db, ITenantG
             .ToDictionaryAsync(s => (s.AppointmentId, s.Revision), ct);
         var allocations = db.Set<Allocation>().AsNoTracking()
             .Where(a => a.TenantId == scope.Tenant && a.CompanyId == scope.Company && ids.Contains(a.AppointmentId));
-        if (!scope.CanSelectQualification)
+        if (!scope.Access.Dispatch)
         {
             var allocated = await allocations.Select(a => a.AppointmentId).Distinct().ToHashSetAsync(ct);
             return visible.Select(r => scope.View(r, sent.GetValueOrDefault((r.Id, r.Revision)), allocated.Contains(r.Id)))
                 .ToArray();
         }
-        // The selector only needs the allocation of the current, visible revision.
+        // Both reviews use the crew of the current, visible revision.
         var assigned = await (from a in allocations
                               join r in Current(scope) on new { Id = a.AppointmentId, a.Revision } equals new { r.Id, r.Revision }
                               select a).ToDictionaryAsync(a => a.AppointmentId, ct);
         var items = visible.Select(r => new Occupied(r, assigned.GetValueOrDefault(r.Id))).ToArray();
         var review = await Review(scope, items, ct);
+        var status = await Availability(scope, items, ct);
         return items.Select(x =>
         {
             var r = x.Row;
             var entry = scope.View(r, sent.GetValueOrDefault((r.Id, r.Revision)), x.Booking is not null);
             if (review.Contains(r.Id)) entry = entry with { QualificationReview = true };
+            if (status.Review.Contains(r.Id)) entry = entry with { AvailabilityReview = true };
             if (choices is null || x.Booking is null || !entry.CanEdit) return entry;
             var required = Details(x.Booking).Requirements.RequiredQualificationId;
             var current = choices.FirstOrDefault(k => k.Id == required);

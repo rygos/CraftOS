@@ -105,6 +105,7 @@ def verify_recovery(source, app, sql, require, sites):
                                       'inventory.tracking_rule', 'inventory.entry_price', 'inventory.material_order', 'inventory.material_return', 'inventory.material_hold', 'inventory.stock_count',
                                       'personnel.employee', 'personnel.employee_revision', 'personnel.employee_qualification',
                                       'personnel.qualification_kind', 'personnel.qualification_assignment',
+                                      'personnel.absence_period', 'personnel.absence_detail',
                                       'time_tracking.timesheet', 'time_tracking.time_entry',
                                       'scheduling.appointment', 'scheduling.test_envelope',
                                       'scheduling.resource_pool', 'scheduling.allocation', 'scheduling.resource_use', 'scheduling.weather_report',
@@ -186,6 +187,7 @@ def verify_recovery(source, app, sql, require, sites):
             assert all(row[field] == tenant for row in json.loads(table.read_bytes()))
         require(result['result'] == 'staged' and (staged / key).read_bytes() == attachment
                 and not list(staged.glob('time_tracking.*.json'))
+                and not list(staged.glob('personnel.absence_*.json'))
                 and not (staged / 'identity.access_grant.json').exists()
                 and not (staged / 'identity.account.json').exists() and not (staged / 'keys').exists(),
                 'Staging restores only scoped business rows and files, excluding credentials and platform accounts')

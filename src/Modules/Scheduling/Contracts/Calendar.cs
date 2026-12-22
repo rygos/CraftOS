@@ -35,6 +35,8 @@ public sealed record CalendarEntry(Guid? Id, long? Revision, DateTime StartUtc, 
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool QualificationReview { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AvailabilityReview { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public QualificationChoice? Qualification { get; init; }
 }
