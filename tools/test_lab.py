@@ -232,13 +232,45 @@ def seed_project_times(shop):
                               'stage': stage, 'amount': amount, 'source': f'{source} {number}-{position}'})
 
 
-def seed_corrections(lab):
+def owner_membership(lab):
     # Use the same two ephemeral accounts, with independent memberships in this tenant.
     accounts = lab.call('a', lab.staff)['workplace']['accounts']
     members = {row['membershipId'] for row in accounts}
-    if len(accounts) != 2 or len(members) != 2 or lab.member not in members:
-        raise LabError('Die Testkonten in Zeitwerk sind nicht eindeutig.')
+    if len(accounts) != 2 or len(members) != 2 or not all(members) or lab.member not in members:
+        raise LabError('Die Testkonten für die Zeitprüfung sind nicht eindeutig.')
     owner, = members - {lab.member}
+    return owner
+
+
+def seed_period(lab, now):
+    owner = owner_membership(lab)
+    lab.add('MW-01', 'Sam Beispiel', 'Montage', membershipId=owner, changeAccount=True)
+    lab.add('MW-02', 'Lou Beispiel', 'Monatsprüfung', membershipId=lab.member, changeAccount=True)
+    lab.allow('timetracking.self.read', 'timetracking.periods.read', 'timetracking.periods.decide')
+
+    berlin = ZoneInfo('Europe/Berlin')
+    last_day = now.astimezone(berlin).date().replace(day=1) - timedelta(days=1)
+    day = last_day.replace(day=15)
+
+    def at(hour, minute=0):
+        return datetime.combine(day, clock(hour, minute), berlin).isoformat()
+
+    scope = f'{lab.root}/time-tracking/companies/{lab.company}'
+    intervals = [{'kind': 'Work', 'start': at(8), 'end': at(10)},
+                 {'kind': 'Break', 'start': at(10), 'end': at(10, 15)},
+                 {'kind': 'Travel', 'start': at(10, 20), 'end': at(10, 50)}]
+    lab.post(scope + '/me/timesheets', {'requestId': str(uuid4()), 'start': at(8), 'end': at(10, 50),
+                                       'intervals': intervals}, 201)
+    period = lab.call('a', scope + '/me/periods/' + day.strftime('%Y-%m'))
+    queue = lab.call('b', scope + '/periods')
+    if (period['month'] != day.strftime('%Y-%m') or period['items'] or not period['preview']
+            or period['blocked'] or queue['items'] or not queue['canDecide']):
+        raise LabError('Die Monatsfreigabe ist nicht bereit.')
+    return period['month']
+
+
+def seed_corrections(lab):
+    owner = owner_membership(lab)
     lab.add('ZW-01', 'Robin Beispiel', 'Montage', membershipId=owner, changeAccount=True)
     lab.add('ZW-02', 'Kim Beispiel', 'Zeitprüfung', membershipId=lab.member, changeAccount=True)
     lab.allow('timetracking.self.read', 'timetracking.corrections.read', 'timetracking.corrections.decide')
@@ -277,7 +309,9 @@ def seed(base, accounts):
             or not lab.capacity(lab.today, '09:00')['reservations']):
         raise LabError('Die Beispieldaten sind unvollständig.')
     seed_corrections(Staffing(base, accounts, 'Zeitwerk · Vier Augen', company_name='Zeitwerk Montage'))
-    return review_day
+    month = seed_period(Staffing(base, accounts, 'Monatswerk · Monatsfreigabe', company_name='Monatswerk Montage'),
+                        datetime.now(ZoneInfo('Europe/Berlin')))
+    return review_day, month
 
 
 def main():
@@ -313,11 +347,12 @@ def main():
                 'import { preview } from "vite"; await preview({configLoader:"runner", preview:{host:"0.0.0.0"}})']
     print('Backend starten')
     with server(backend, ROOT, runtime, 5180) as api:
-        review_day = seed(BASE, accounts)
+        review_day, month = seed(BASE, accounts)
         print('Weboberfläche starten')
         with server(frontend, ROOT / 'apps/web', env | {'CRAFTOS_DEV_API_TARGET': BASE}, 4173) as web:
             # Publish the stored date together with readiness, before access can be renewed.
             (STATE / 'review-day').write_text(review_day)
+            (STATE / 'period-month').write_text(month)
             (STATE / 'ready').touch()
             while api.poll() is None and web.poll() is None:
                 time.sleep(1)
