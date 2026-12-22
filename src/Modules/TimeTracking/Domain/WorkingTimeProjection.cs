@@ -1,0 +1,88 @@
+namespace CraftOS.TimeTracking;
+
+// Target covers the entire validity period. All choices are supplied by the caller.
+public sealed record WorkingTimeProfile(
+    DateTimeOffset ValidFrom, DateTimeOffset ValidUntil, TimeSpan Target,
+    bool CreditWork, bool CreditTravel, bool CreditBreak,
+    TimeSpan MaximumPerShift, TimeSpan MinimumRest)
+{
+    internal TimeSpan Credit(TimeTotals totals) =>
+        (CreditWork ? totals.Work : TimeSpan.Zero) +
+        (CreditTravel ? totals.Travel : TimeSpan.Zero) +
+        (CreditBreak ? totals.Break : TimeSpan.Zero);
+}
+
+public readonly record struct TimeShift(
+    DateTimeOffset Start, DateTimeOffset End, IReadOnlyList<TimeInterval> Intervals);
+
+public enum TimeWarningKind { MaximumPerShift = 1, MinimumRest }
+
+public readonly record struct TimeWarning(
+    TimeWarningKind Kind, DateTimeOffset StartUtc, DateTimeOffset EndUtc, TimeSpan Actual, TimeSpan Limit);
+
+public sealed record WorkingTimeBalance(
+    TimeTotals Recorded, TimeSpan Gaps, TimeSpan Credited, TimeSpan Target, IReadOnlyList<TimeWarning> Warnings)
+{
+    public TimeSpan Difference => Credited - Target;
+    public TimeSpan Overtime => Difference > TimeSpan.Zero ? Difference : TimeSpan.Zero;
+}
+
+public static class WorkingTimeProjection
+{
+    // One person's complete set of shifts for one profile period. No local calendar or clock.
+    public static WorkingTimeBalance Evaluate(WorkingTimeProfile profile, IEnumerable<TimeShift> shifts)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(shifts);
+        if (profile.ValidUntil <= profile.ValidFrom)
+            throw new ArgumentException("Der Gültigkeitszeitraum muss positiv sein.", nameof(profile));
+        if (profile.Target < TimeSpan.Zero || profile.Target > profile.ValidUntil - profile.ValidFrom)
+            throw new ArgumentException("Das Soll muss im Gültigkeitszeitraum erreichbar sein.", nameof(profile));
+        if (!profile.CreditWork && !profile.CreditTravel && !profile.CreditBreak)
+            throw new ArgumentException("Mindestens eine Zeitart muss anrechenbar sein.", nameof(profile));
+        if (profile.MaximumPerShift <= TimeSpan.Zero)
+            throw new ArgumentException("Die Höchstzeit je Schicht muss positiv sein.", nameof(profile));
+        if (profile.MinimumRest <= TimeSpan.Zero)
+            throw new ArgumentException("Die Mindestruhezeit muss positiv sein.", nameof(profile));
+
+        var warnings = new List<TimeWarning>();
+        var recorded = new TimeTotals();
+        var gaps = TimeSpan.Zero;
+        DateTimeOffset? previousEnd = null;
+        foreach (var shift in shifts.OrderBy(s => s.Start))
+        {
+            if (shift.Start < profile.ValidFrom || shift.End > profile.ValidUntil)
+                throw new ArgumentException("Das Profil muss die gesamte Schicht abdecken.", nameof(shifts));
+            if (shift.Intervals is null || shift.Intervals.Count == 0)
+                throw new ArgumentException("Jede Schicht braucht mindestens einen Abschnitt.", nameof(shifts));
+
+            var totals = ShiftIntervals.Summarize(shift.Start, shift.End, shift.Intervals);
+            if (totals.Order != TimeSpan.Zero)
+                throw new ArgumentException("Auftragszeiten sind keine eigenen Zeitabschnitte.", nameof(shifts));
+
+            if (previousEnd is { } end)
+            {
+                var rest = shift.Start - end;
+                if (rest < TimeSpan.Zero)
+                    throw new ArgumentException("Schichten dürfen sich nicht überschneiden.", nameof(shifts));
+                if (rest < profile.MinimumRest)
+                    warnings.Add(new(TimeWarningKind.MinimumRest, end.ToUniversalTime(),
+                        shift.Start.ToUniversalTime(), rest, profile.MinimumRest));
+            }
+
+            var credited = profile.Credit(totals);
+            if (credited > profile.MaximumPerShift)
+                warnings.Add(new(TimeWarningKind.MaximumPerShift, shift.Start.ToUniversalTime(),
+                    shift.End.ToUniversalTime(), credited, profile.MaximumPerShift));
+
+            recorded = new(recorded.Work + totals.Work, recorded.Travel + totals.Travel,
+                recorded.Break + totals.Break, TimeSpan.Zero);
+            gaps += shift.End - shift.Start - totals.Work - totals.Travel - totals.Break;
+            previousEnd = shift.End;
+        }
+
+        if (previousEnd is null)
+            throw new ArgumentException("Mindestens eine Schicht ist erforderlich.", nameof(shifts));
+        return new(recorded, gaps, profile.Credit(recorded), profile.Target, warnings.AsReadOnly());
+    }
+}
