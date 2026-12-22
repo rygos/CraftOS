@@ -13,15 +13,18 @@ Der [Workflow-Prüfer](../../tools/check_workflow.py) verlangt unter `jobs` die 
 
 ## Laufzeitreserve für das Backend
 
-Für `backend` gilt ein Zeitlimit von 45 Minuten. Beim [Abbruch auf `main`](https://github.com/rygos/CraftOS/actions/runs/51132413542/job/157906647519) bestätigte GitHub das Erreichen des früheren 30-Minuten-Limits. Der APT-Download für PostgreSQL und die Compose-Werkzeuge beanspruchte allein 14:55 Minuten für 55,5 MB. Der Hosttest begann erst um 18:32:30 UTC und wurde um 18:41:14 UTC abgebrochen. Die nachfolgenden Prüfungen und Uploads blieben aus.
+Für `backend` gilt ein Zeitlimit von 60 Minuten. Beim Abbruch auf `main` nach #244 bestätigte GitHub das Erreichen des früheren 30-Minuten-Limits. Der APT-Download für PostgreSQL und die Compose-Werkzeuge beanspruchte allein 14:55 Minuten für 55,5 MB. In PR #247 benötigte APT 15:18 für 55,0 MB und zusätzlich 07:14 für 22,0 MB Browserpakete. Beide Jobs wurden während des Hosttests abgebrochen. Die nachfolgenden Prüfungen und Uploads blieben aus.
 
-| Backend-Job | Installation inkl. APT | Bis Hosttest | Hosttest | Danach | Gesamt |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| [`main` vor #244](https://github.com/rygos/CraftOS/actions/runs/51120740827/job/157865746415) | 00:46 | 05:45 | 20:44 | 01:22 | 27:51 |
-| [PR #244](https://github.com/rygos/CraftOS/actions/runs/51127480220/job/157889311663) | 00:29 | 04:10 | 14:54 | 01:05 | 20:09 |
-| [`main` nach #244](https://github.com/rygos/CraftOS/actions/runs/51132413542/job/157906647519) | 15:35 | 21:28 | 08:44 bis Abbruch | – | 30:16 inkl. Abschluss |
+| Backend-Job | PostgreSQL und Compose | Browser-Setup | Bis Hosttest | Hosttest | Danach | Gesamt |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [`main` vor #244](https://github.com/rygos/CraftOS/actions/runs/51120740827/job/157865746415) | 00:46 | 00:19 | 05:45 | 20:44 | 01:22 | 27:51 |
+| [PR #244](https://github.com/rygos/CraftOS/actions/runs/51127480220/job/157889311663) | 00:29 | 00:11 | 04:10 | 14:54 | 01:05 | 20:09 |
+| [`main` nach #244](https://github.com/rygos/CraftOS/actions/runs/51132413542/job/157906647519) | 15:35 | 00:15 | 21:28 | 08:44 bis Abbruch | – | 30:16 |
+| [PR #247](https://github.com/rygos/CraftOS/actions/runs/51134713546/job/157914781316) | 15:47 | 07:29 | 28:43 | 01:30 bis Abbruch | – | 30:15 |
 
-Die Zeiten in Minuten und Sekunden stammen aus den Job- und Schrittzeiten. Die Installation ist im Vorlauf enthalten. Mit 21:28 Vorlauf und den 20:44 für den Hosttest plus 01:22 für die restlichen Schritte des vorherigen `main`-Laufs ergeben sich rechnerisch 43:34 Minuten. 45 Minuten lassen in diesem Szenario 01:26 Reserve. Die tatsächliche Restlaufzeit des abgebrochenen Jobs ist unbekannt.
+Alle Werte in Minuten und Sekunden beruhen auf den Start- und Endzeiten von GitHub Actions. Der Vorlauf bis zum Hosttest enthält beide Installationsschritte. Die Gesamtzeit umfasst auch den Jobabschluss.
+
+In PR #247 begann der Job um 18:21:38 UTC und der Hosttest um 18:50:21 UTC. Kombiniert man diese 28:43 Vorlauf mit den 20:44 für den Hosttest und 01:22 für die restlichen Schritte des erfolgreichen `main`-Laufs vor #244, ergeben sich rechnerisch 50:49 Minuten. 45 Minuten reichen für dieses Szenario nicht aus. 60 Minuten lassen 09:11 Reserve. Die tatsächliche Restlaufzeit der abgebrochenen Jobs ist unbekannt.
 
 ## Sicherheits- und Lizenznachweise
 
