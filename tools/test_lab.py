@@ -19,6 +19,7 @@ import dev_accounts
 from goods_fixture import GoodsWorkshop
 from movement_fixture import command
 from resource_fixture import ResourceLab
+from staffing_fixture import Staffing
 
 STATE = Path('/tmp/lab')
 BASE = 'http://127.0.0.1:5180'
@@ -48,7 +49,8 @@ def local_access(action, run):
         elif pending.exists():
             raise LabError('Erneuerung unvollständig. Bitte den Befehl mit --renew-access wiederholen.')
         # Only the explicitly invoked, local exec command returns a value.
-        print((accounts / 'a').read_text().strip(), flush=True)
+        account = 'b' if action == '--show-review-access' else 'a'
+        print((accounts / account).read_text().strip(), flush=True)
 
 
 @contextlib.contextmanager
@@ -230,6 +232,30 @@ def seed_project_times(shop):
                               'stage': stage, 'amount': amount, 'source': f'{source} {number}-{position}'})
 
 
+def seed_corrections(lab):
+    # Use the same two ephemeral accounts, with independent memberships in this tenant.
+    accounts = lab.call('a', lab.staff)['workplace']['accounts']
+    members = {row['membershipId'] for row in accounts}
+    if len(accounts) != 2 or len(members) != 2 or lab.member not in members:
+        raise LabError('Die Testkonten in Zeitwerk sind nicht eindeutig.')
+    owner, = members - {lab.member}
+    lab.add('ZW-01', 'Robin Beispiel', 'Montage', membershipId=owner, changeAccount=True)
+    lab.add('ZW-02', 'Kim Beispiel', 'Zeitprüfung', membershipId=lab.member, changeAccount=True)
+    lab.allow('timetracking.self.read', 'timetracking.corrections.read', 'timetracking.corrections.decide')
+
+    scope = f'{lab.root}/time-tracking/companies/{lab.company}'
+    times = scope + '/me/timesheets'
+    work = {'start': '2027-05-04T08:00:00+02:00', 'end': '2027-05-04T10:00:00+02:00'}
+    sheet = lab.post(times, {'requestId': str(uuid4()), **work, 'intervals': [{'kind': 'Work', **work}]}, 201)
+    request = lab.post(f"{times}/{sheet['id']}/corrections", {
+        'requestId': str(uuid4()), 'baseVersion': 0, 'end': '2027-05-04T09:30:00+02:00',
+        'reason': 'Montage früher beendet'}, 201)
+    queue = lab.call('b', scope + '/corrections')
+    if (not queue['canDecide'] or [item['id'] for item in queue['items']] != [request['id']]
+            or lab.call('a', scope + '/corrections')['items']):
+        raise LabError('Die getrennte Zeitprüfung in Zeitwerk ist nicht bereit.')
+
+
 def seed(base, accounts):
     print('Beispieldaten über die lokale API anlegen')
     shop = GoodsWorkshop(base, accounts, 'Elbwerk · Einkauf und Lager')
@@ -250,6 +276,7 @@ def seed(base, accounts):
     if (shop.balance(cable)['onHand'] != '25' or len(shop.call('a', shop.buy + '/deliveries')['items']) != 2
             or not lab.capacity(lab.today, '09:00')['reservations']):
         raise LabError('Die Beispieldaten sind unvollständig.')
+    seed_corrections(Staffing(base, accounts, 'Zeitwerk · Vier Augen', company_name='Zeitwerk Montage'))
     return review_day
 
 
@@ -301,7 +328,7 @@ if __name__ == '__main__':
     try:
         if len(sys.argv) == 1:
             main()
-        elif len(sys.argv) == 3 and sys.argv[1] in ('--show-access', '--renew-access'):
+        elif len(sys.argv) == 3 and sys.argv[1] in ('--show-access', '--show-review-access', '--renew-access'):
             local_access(sys.argv[1], sys.argv[2])
         else:
             raise LabError('Unbekannter Laborbefehl.')

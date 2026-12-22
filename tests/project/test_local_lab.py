@@ -103,7 +103,9 @@ class LocalLabTests(unittest.TestCase):
         self.assertIn('http://127.0.0.1:51002/mandanten', output)
         self.assertIn('Prüfeinsatz Nordhafen · 31.10.2027 · 11:00–12:00 Uhr in Berlin', output)
         self.assertIn('Eigene Zeiten am 15.01.2026', output)
+        self.assertIn('Zeitwerk · Vier Augen', output)
         self.assertIn('--show-access', output)
+        self.assertIn('--show-review-access', output)
         self.assertIn('--renew-access', output)
         self.assertNotIn('synthetic', output)
         build, startup = lab_timing(output)
@@ -136,10 +138,12 @@ class LocalLabTests(unittest.TestCase):
         commands = [shlex.split(line) for line in output.splitlines() if line.strip().startswith('env -i ')]
         prefix = ['env', '-i', *profile, 'podman', '--remote=false', 'exec', f'{name}-app',
                   'python3', '-IB', '/lab/tools/test_lab.py']
-        self.assertEqual(commands, [[*prefix, '--show-access', name], [*prefix, '--renew-access', name]])
+        self.assertEqual(commands, [[*prefix, action, name] for action in
+                                    ('--show-access', '--show-review-access', '--renew-access')])
         calls = (self.path / 'calls').read_text()
         self.assertIn(f'-e CRAFTOS_LAB_RUN={name}', calls)
-        self.assertNotIn('--renew-access', calls)
+        for action in ('--show-access', '--show-review-access', '--renew-access'):
+            self.assertNotIn(action, calls)
 
     def test_missing_image_is_pulled_once_before_start(self):
         (self.path / 'missing-image').touch()

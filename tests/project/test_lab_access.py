@@ -32,16 +32,21 @@ class LabAccessTests(unittest.TestCase):
         with redirect_stdout(StringIO()) as output:
             lab.local_access(action, run or self.run_name)
         value = output.getvalue()
-        self.assertTrue(value == (self.accounts / 'a').read_text())
+        account = 'b' if action == '--show-review-access' else 'a'
+        self.assertTrue(value == (self.accounts / account).read_text())
         return value
 
     def test_only_explicit_renewal_replaces_both_values_for_one_hour(self):
         before = json.loads(self.manifest.read_text())
         previous = self.invoke('--show-access')
+        peer = self.invoke('--show-review-access')
+        self.assertTrue(peer != previous and peer == self.invoke('--show-review-access'))
+        self.assertEqual(json.loads(self.manifest.read_text()), before)
         self.assertTrue(self.invoke('--show-access') == previous)
         start = datetime.now(timezone.utc)
         current = self.invoke('--renew-access')
         self.assertTrue(current != previous and current == self.invoke('--show-access'))
+        self.assertEqual(len({previous, current, peer, self.invoke('--show-review-access')}), 4)
         after = json.loads(self.manifest.read_text())
         for old, new in zip(before, after, strict=True):
             self.assertEqual(old['id'], new['id'])
@@ -53,6 +58,8 @@ class LabAccessTests(unittest.TestCase):
     def test_requires_own_ready_run_and_existing_accounts(self):
         with self.assertRaises(lab.LabError):
             self.invoke('--renew-access', 'another-lab')
+        with self.assertRaises(lab.LabError):
+            self.invoke('--show-review-access', 'another-lab')
         self.ready.unlink()
         with self.assertRaises(lab.LabError):
             self.invoke('--renew-access')
@@ -65,11 +72,13 @@ class LabAccessTests(unittest.TestCase):
     def test_busy_or_interrupted_renewal_never_displays_partial_state(self):
         with self.ready.open('rb') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            for action in ('--show-access', '--renew-access'):
+            for action in ('--show-access', '--show-review-access', '--renew-access'):
                 with self.assertRaises(lab.LabError):
                     self.invoke(action)
         with patch.object(lab.dev_accounts, 'issue', side_effect=OSError), self.assertRaises(OSError):
             self.invoke('--renew-access')
         with self.assertRaises(lab.LabError):
             self.invoke('--show-access')
+        with self.assertRaises(lab.LabError):
+            self.invoke('--show-review-access')
         self.invoke('--renew-access')

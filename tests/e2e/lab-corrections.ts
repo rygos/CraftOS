@@ -1,0 +1,86 @@
+// Standalone Chromium pass against the real ./test.sh proxy. No traces, reports or account files.
+import { readFileSync } from 'node:fs';
+import { chromium, expect, type Page } from '@playwright/test';
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const totals = (page: Page) => page.locator('.own-time-totals').first().locator('dd');
+const history = (page: Page) => page.locator('.time-corrections li');
+
+async function connect(page: Page, address: string, access: string) {
+  await page.goto(address);
+  await page.getByLabel('Lokaler Zugang').fill(access);
+  await button(page, 'Verbinden').click();
+  await expect(page.locator('#my-tenants')).toBeVisible();
+  await button(page, 'Zeitwerk · Vier Augen').click();
+  await expect(page.getByRole('combobox', { name: 'Aktiver Mandant' })).toBeVisible();
+  const menu = button(page, 'Menü öffnen');
+  if (await menu.isVisible()) await menu.click();
+  await button(page, 'Eigene Zeiten').click();
+}
+
+async function openRecord(page: Page, duration: string) {
+  await page.getByRole('button', { name: /Aufzeichnung ab 04\.05\.2027 · 08:00 UTC\+02:00 öffnen/ }).click();
+  await expect(totals(page)).toHaveText([duration, '0 Min.', '0 Min.']);
+  await button(page, 'Zeitkorrekturen').click();
+  await expect(totals(page)).toHaveText(['2 Std.', duration]);
+}
+
+async function decide(page: Page, reason: string, choice: 'Genehmigen' | 'Ablehnen') {
+  await expect(history(page)).toHaveCount(1);
+  await expect(history(page)).toContainText(reason);
+  await page.getByRole('combobox', { name: /Entscheidung für Antrag/ }).selectOption({ label: choice });
+  await button(page, 'Entscheidung speichern').click();
+  await expect(page.getByText('Keine offenen Anträge in Ihrer Niederlassung.')).toBeVisible();
+}
+
+let stage = 1;
+async function verify() {
+  const { address, owner, reviewer } = JSON.parse(readFileSync(0, 'utf8'));
+  if (!/^http:\/\/127\.0\.0\.1:\d{4,5}\/mandanten$/.test(address) || owner === reviewer) throw new Error();
+  const browser = await chromium.launch();
+  try {
+    // browser.newPage creates a separate non-persistent context for each login.
+    stage = 2;
+    const first = await browser.newPage();
+    await connect(first, address, owner);
+    await button(first, 'Zeitkorrekturen prüfen').click();
+    await expect(first.getByText('Keine offenen Anträge in Ihrer Niederlassung.')).toBeVisible();
+    await expect(button(first, 'Entscheidung speichern')).toHaveCount(0);
+    await button(first, 'Zur Übersicht').click();
+    await openRecord(first, '2 Std.');
+    await expect(history(first)).toContainText('Offen');
+
+    stage = 3;
+    const second = await browser.newPage();
+    await connect(second, address, reviewer);
+    await button(second, 'Zeitkorrekturen prüfen').click();
+    await expect(history(second)).toContainText('09:30 UTC+02:00');
+    await decide(second, 'Montage früher beendet', 'Genehmigen');
+    await button(first, 'Verlauf neu laden').click();
+    await expect(totals(first)).toHaveText(['2 Std.', '1 Std. 30 Min.']);
+    await first.close();
+
+    stage = 4;
+    const reopened = await browser.newPage();
+    await connect(reopened, address, owner);
+    await openRecord(reopened, '1 Std. 30 Min.');
+    await expect(history(reopened)).toContainText('Genehmigt');
+    stage = 5;
+    await reopened.getByLabel('Neues Ende · Uhrzeit').fill('09:45');
+    await reopened.getByLabel('Begründung', { exact: true }).fill('Ende erneut prüfen');
+    await button(reopened, 'Korrektur beantragen').click();
+    await expect(history(reopened).first()).toContainText('Offen');
+    await button(second, 'Liste neu laden').click();
+    await decide(second, 'Ende erneut prüfen', 'Ablehnen');
+    await button(reopened, 'Verlauf neu laden').click();
+    await expect(history(reopened)).toHaveCount(2);
+    await expect(history(reopened).first()).toContainText('Abgelehnt');
+    await expect(history(reopened).last()).toContainText('Genehmigt');
+    await expect(totals(reopened)).toHaveText(['2 Std.', '1 Std. 30 Min.']);
+  } finally {
+    await browser.close();
+  }
+}
+
+// Never pass Playwright call logs (including field values) to the CI reporter.
+verify().catch(() => { process.exitCode = stage; });
