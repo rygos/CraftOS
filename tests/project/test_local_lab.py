@@ -24,7 +24,13 @@ case "$1" in
     build)
         tar -tf - > inputs
         echo fixture > "$3" ;;
-    image) ;;
+    image) [[ $2 == inspect && ! -e missing-image ]] ;;
+    pull)
+        if [[ -e pull-fails ]]; then
+            echo synthetic-stdout
+            echo synthetic-stderr >&2
+            exit 1
+        fi ;;
     network)
         case "$2" in
             create) echo "$5" > owner ;;
@@ -76,7 +82,7 @@ class LocalLabTests(unittest.TestCase):
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 env={'PATH': str(self.path), 'HOME': str(self.path)})
 
-    def test_interactive_start_and_interrupt_without_host_developer_tools(self):
+    def start_and_interrupt(self):
         with self.launch() as process:
             try:
                 for _ in range(100):
@@ -107,6 +113,35 @@ class LocalLabTests(unittest.TestCase):
         self.assertIn(f'rm -fv {name}-app\n', calls)
         self.assertIn(f'rm -fv {name}-pg\n', calls)
         self.assertIn(f'network rm {name}\n', calls)
+        return calls.splitlines()
+
+    def test_interactive_start_and_interrupt_without_host_developer_tools(self):
+        calls = self.start_and_interrupt()
+        self.assertTrue(any(c.startswith('image inspect docker.io/library/postgres@sha256:') for c in calls))
+        self.assertFalse(any(c.startswith('pull ') for c in calls))
+
+    def test_missing_image_is_pulled_once_before_start(self):
+        (self.path / 'missing-image').touch()
+        calls = self.start_and_interrupt()
+        image = next(c.removeprefix('image inspect ') for c in calls if c.startswith('image inspect '))
+        self.assertEqual([c for c in calls if c.startswith('pull ')], ['pull ' + image])
+        network = next(i for i, c in enumerate(calls) if c.startswith('network create '))
+        self.assertLess(calls.index('pull ' + image), network)
+
+    def test_failed_pull_stops_before_creating_resources(self):
+        (self.path / 'missing-image').touch()
+        (self.path / 'pull-fails').touch()
+        with self.launch() as process:
+            output, _ = process.communicate(timeout=10)
+        self.assertNotEqual(process.returncode, 0)
+        self.assertIn('PostgreSQL-Image konnte nicht geladen werden.', output)
+        self.assertIn('Netzwerk, Zugriff auf Docker Hub und freien Speicherplatz prüfen.', output)
+        self.assertNotIn('synthetic-', output)
+        self.assertNotIn('Testlabor bereit', output)
+        self.assertNotIn('Start bis Bereitschaft', output)
+        calls = (self.path / 'calls').read_text().splitlines()
+        self.assertEqual(sum(c.startswith('pull ') for c in calls), 1)
+        self.assertFalse(any(c.startswith(('network ', 'run ')) for c in calls))
 
     def test_start_failure_removes_only_matching_resources(self):
         (self.path / 'fail').touch()
