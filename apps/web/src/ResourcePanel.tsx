@@ -144,6 +144,7 @@ export function ResourcePanel({ access, first, ...controls }: Props) {
         <ul className="audit-events">{page.reservations.map(row => <li key={row.id} className="tenant-row">
           <div className="org-unit"><strong>{row.title} · {row.dutyType ? dutyInterval(row) : timeLabel(row) + ' Uhr'}</strong>
             {row.qualificationReview && <Tag tone="warning">Qualifikation erneut prüfen</Tag>}
+            {row.availabilityReview && <Tag tone="warning">Verfügbarkeit erneut prüfen</Tag>}
             {row.dutyType && <span>{dutyLabels[row.dutyType]}</span>}
             <span>{row.lead}{row.team && ' · ' + row.team}</span></div>
           {row.items.length > 0 && <span>{row.items.join(' · ')}</span>}

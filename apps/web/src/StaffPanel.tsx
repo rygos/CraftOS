@@ -5,12 +5,14 @@ import { ActionButton, EmptyState, Panel, Tag } from './design';
 import { RecordTable } from './RecordTable';
 import { accountChange, allStaff, eligibleTeams, mergeStaff, staffPath, type Employee,
   type StaffAccess, type StaffFilter, type StaffPage, type Workplace } from './staff';
+import { AbsencePanel, type Absence } from './AbsencePanel';
 import { QualificationPanel } from './QualificationPanel';
 import { qualificationPath, type QualificationFile, type QualificationType } from './qualifications';
 import './staff.css';
 
 type Props = StockControls & { access: StaffAccess; first?: StaffPage };
 type View = { kind: 'list' } | { kind: 'edit'; original?: Employee } | { kind: 'saved'; record: Employee }
+  | { kind: 'absences'; employee: Employee; history: Absence[]; version: number }
   | { kind: 'qualifications'; employee?: Employee; file: QualificationFile; version: number };
 
 export function StaffPanel({ access, first, api, busy, run, clear }: Props) {
@@ -63,6 +65,24 @@ export function StaffPanel({ access, first, api, busy, run, clear }: Props) {
   </Panel>;
 
   const { workplace, employees, next } = page;
+  function absences(employee: Employee, change?: { suffix: string; body: object; notice: string }) {
+    const path = staffPath(company) + '/' + employee.id + '/absences';
+    void run(async () => {
+      if (change) await api(path + change.suffix, 'POST', change.body);
+      const history = await api<Absence[]>(path);
+      setView({ kind: 'absences', employee, history, version: view.kind === 'absences' ? view.version + 1 : 1 });
+    }, change?.notice ?? 'Abwesenheiten geladen.', 'Prüfen Sie die Art und die Zeitgrenzen in Berlin.', {
+      activity: change ? 'Änderung wird gespeichert …' : 'Abwesenheiten werden geladen …',
+      conflict: 'Doppelter Eintrag oder geänderter Stand. Bitte neu laden und prüfen.',
+      interrupted: 'Stand unbestätigt. Bitte vor einer Wiederholung neu laden.'
+    });
+  }
+
+  if (view.kind === 'absences') return <AbsencePanel key={view.version} company={name} employee={view.employee}
+    history={view.history} editable={!!access.canEditAbsences} busy={busy} reload={() => absences(view.employee)}
+    back={() => { clear(); setView({ kind: 'list' }); }}
+    save={(suffix, body, notice) => absences(view.employee, { suffix, body, notice })} />;
+
   function qualifications(employee?: Employee, change?: { suffix: string; body: object; notice: string }) {
     const path = qualificationPath(company, employee?.id);
     void run(async () => {
@@ -148,6 +168,9 @@ export function StaffPanel({ access, first, api, busy, run, clear }: Props) {
               aria-label={e.name + ' bearbeiten'} onClick={busy ? undefined : () => edit(e)}>
               <span>{e.name}</span><Pencil size={14} aria-hidden="true" /></button> : e.name}
             <small>{e.number}</small>
+            {access.canReadAbsences && <button type="button" className="record-link" aria-disabled={busy}
+              aria-label={'Abwesenheiten von ' + e.name + ' · ' + e.number}
+              onClick={busy ? undefined : () => absences(e)}>Abwesenheiten</button>}
             {access.canReadQualifications && <button type="button" className="record-link" aria-disabled={busy}
               aria-label={'Qualifikationen von ' + e.name + ' · ' + e.number}
               onClick={busy ? undefined : () => qualifications(e)}>Qualifikationen</button>}</div> },

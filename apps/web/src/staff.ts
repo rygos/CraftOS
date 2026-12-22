@@ -1,5 +1,6 @@
 export type Company = { id: string; name: string };
 export type StaffAccess = { companies: Company[]; canEdit: boolean; canLink: boolean;
+  canReadAbsences?: boolean; canEditAbsences?: boolean;
   canReadQualifications?: boolean; canEditQualifications?: boolean; canManageQualifications?: boolean;
 };
 type Team = { id: string; name: string; branchId: string | null };

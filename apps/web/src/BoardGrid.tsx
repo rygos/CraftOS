@@ -18,6 +18,7 @@ function SlotText({ slot }: { slot: BoardSlot }) {
     {entry.plan && <span>{origin} → {destination}</span>}
     {status && <span>{status}</span>}
     {entry.qualificationReview && <strong>Qualifikation erneut prüfen</strong>}
+    {entry.availabilityReview && <strong>Verfügbarkeit erneut prüfen</strong>}
   </>;
 }
 

@@ -20,6 +20,7 @@ export function MoveEditor({ access, page, company, slot, initial, busy, apply, 
       <strong>{slot.title} · {slot.person}</strong>
       <span>{dateLabel(slot.start)} · {timeLabel(entry)} Uhr · Berlin</span>
       {entry.qualificationReview && <Tag tone="warning">Qualifikation erneut prüfen</Tag>}
+      {entry.availabilityReview && <Tag tone="warning">Verfügbarkeit erneut prüfen</Tag>}
       <span>{slot.origin} → {slot.destination}</span>
     </div>
     {entry.count && entry.count > 1 ? <p>Nur diesen Termin der Serie verschieben.</p> : null}

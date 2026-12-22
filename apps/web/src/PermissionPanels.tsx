@@ -58,6 +58,8 @@ export const actions = [
   { id: 'personnel.staff.read', title: 'Mitarbeiter und Einsatzbereiche lesen' },
   { id: 'personnel.staff.edit', title: 'Mitarbeiter anlegen, bearbeiten und deaktivieren' },
   { id: 'personnel.accounts.assign', title: 'Benutzerkonten mit Mitarbeitenden verknüpfen' },
+  { id: 'personnel.absences.read', title: 'Abwesenheiten mit Art und Historie lesen' },
+  { id: 'personnel.absences.edit', title: 'Abwesenheiten erfassen, korrigieren und widerrufen' },
   { id: 'personnel.qualifications.read', title: 'Qualifikationsarten und persönliche Zuordnungen lesen' },
   { id: 'personnel.qualifications.edit', title: 'Qualifikationen zuordnen, korrigieren und widerrufen' },
   { id: 'personnel.qualifications.manage', title: 'Qualifikationsarten für alle Gesellschaften verwalten' },

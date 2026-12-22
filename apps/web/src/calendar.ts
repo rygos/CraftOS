@@ -23,7 +23,7 @@ export type CalendarEntry = {
   plan: Appointment | null; seriesId: string | null; position: number | null; count: number | null;
   everyWeeks: number | null; originalDay: string | null; canEdit: boolean; customerEvent: boolean;
   receipt: Receipt | null;
-  qualificationReview?: boolean; qualification?: { required: boolean; currentId: string | null };
+  qualificationReview?: boolean; availabilityReview?: boolean; qualification?: { required: boolean; currentId: string | null };
 };
 export type CalendarPage = {
   from: string; days: number; branches: CalendarLabel[]; people: CalendarPerson[]; entries: CalendarEntry[];
