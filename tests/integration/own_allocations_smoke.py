@@ -362,6 +362,43 @@ def verify_own_allocations(base, accounts, sql, require, hold_writes):
             call('b', times + '/' + source_sheet['id']) == source_sheet,
             'The new snapshot includes the hidden and visible allocations without changing project actuals')
     change(site={'propertyId': hall, 'readers': []})
+
+    # Reuse the two tasks for a complete 120-minute month. Only the assigned
+    # subset changes after submission, never the recording or its version.
+    march = times.removesuffix('/timesheets') + '/periods/2025-03'
+    start, middle, last, extra_end, end = [
+        '2025-03-04T' + at + ':00+01:00' for at in ('08:00', '08:45', '09:15', '09:30', '10:00')]
+    shift = record(start, end)
+    url = times + '/' + shift['id'] + '/allocations'
+    first_id = save(entry(mount, start, middle), url=url)['id']
+    second_id = save(entry(review, middle, last, False), url=url)['id']
+    before = call('b', url)
+    submitted = submit_month(march)
+    frozen = sources(submitted)
+    require(before['workTicks'] == '72000000000' and before['totalsTicks'] == totals and
+            [a['Id'] for a in frozen['Allocations']] == [first_id, second_id],
+            'The submitted 120 minutes contain 75 assigned and 45 billable minutes')
+    third_id = save(entry(mount, last, extra_end), url=url)['id']
+    after = call('b', url)
+    stale, = call('a', periods)['items']
+    require(stale['id'] == submitted['id'] and stale['stale'] and
+            stale['report']['totalsTicks']['work'] == before['workTicks'] == after['workTicks'] and
+            after['totalsTicks'] == {'assigned': '54000000000', 'billable': '36000000000', 'nonBillable': '18000000000'}
+            and 'billable' not in json.dumps(stale) and project not in json.dumps(stale),
+            'The 09:15–09:30 entry raises assigned/billable minutes to 90/60 and marks the prior snapshot stale')
+    monthly_decision(submitted, status=409)
+    require(sources(submitted) == frozen and call('b', march)['items'][0]['decision'] is None,
+            'Approval cannot substitute the new allocation set or confirm the old one')
+    monthly_decision(submitted, False)
+    replacement = submit_month(march)
+    monthly_decision(replacement)
+    accepted = sources(replacement)
+    require(replacement['id'] != submitted['id'] and replacement['version'] == 2 and
+            accepted['Version'] == frozen['Version'] == 0 and accepted['Sheet'] == frozen['Sheet'] == shift['id'] and
+            [a['Id'] for a in accepted['Allocations']] == [first_id, second_id, third_id] and
+            sources(submitted) == frozen and call('b', times + '/' + shift['id']) == shift and
+            call('b', march)['blocked'] == 'Unchanged' and call('a', file) == state,
+            'Only the new submission confirms the 90/60 references without a correction or project posting')
     shop.allow(*RIGHTS)
 
     # A distinct sheet remains empty for the signed-in browser in this same project and tenant.
