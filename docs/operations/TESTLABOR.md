@@ -28,3 +28,12 @@ Die Beispieldaten entstehen über die lokale API. Die Anwendung enthält die im 
 ## Integrationsprüfung
 
 Der [Host-Test mit `--browser`](../../tests/integration/host_smoke.py) prüft zusätzlich zwei echte Laborstarts mit rootlosem Podman. Die [Einzelprüfung](../../tests/integration/local_lab_smoke.py) lässt sich im Testumfeld mit `python3 -B tests/integration/local_lab_smoke.py --engine podman` oder mit `--engine docker` aufrufen. Sie prüft die ausgegebene Loopback-Adresse, den Testzugang und beide Kunden über den Web-Proxy. Der dritte, nur im ersten Lauf angelegte Mandant muss beim Neustart fehlen. Nach jedem Abbruch prüft der Test, ob die beiden Container und ihr Netzwerk entfernt wurden. Für die interaktive Nutzung genügt weiterhin `./test.sh`.
+
+## Laufzeiten
+
+Für jeden erfolgreichen Start zeigt `./test.sh` zwei Zeitspannen in ganzen Sekunden an. Der Integrationstest meldet sie nach der Bereinigung getrennt für Erststart und Neustart.
+
+- `build_s` umfasst das Verpacken der Quellen und den Container-Build der Anwendung.
+- `startup_s` beginnt danach mit der Bereitstellung des PostgreSQL-Images und endet am Bereitschaftssignal. Darin enthalten sind die frische Datenbank, Migrationen, Beispieldaten und der Start der Weboberfläche.
+
+Die anschließenden HTTP-Prüfungen und die Bereinigung liegen außerhalb beider Messwerte. Kurze Phasen können mit null Sekunden erscheinen. Aus den Werten allein lässt sich kein Cache-Treffer ableiten.

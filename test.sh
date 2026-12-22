@@ -95,9 +95,11 @@ done
 
 echo 'Web und Backend im Container bauen. Der erste Start kann mehrere Minuten dauern.'
 echo "Build-Fortschritt in einem zweiten Terminal: tail -f $scratch/build.log"
+build_started=$SECONDS
 sources | tar -cf - --null -T - | cli "${build[@]}" - > "$scratch/build.log" 2>&1 ||
     { tail -15 "$scratch/build.log" >&2; fail 'Container-Build fehlgeschlagen. Paketquellen und Speicherplatz prüfen.'; }
 image=$(<"$scratch/image")
+startup_started=$SECONDS
 postgres=$(awk '/^  postgres:$/ {getline; print $2}' infrastructure/docker/compose.dev.yaml)
 [[ $postgres =~ ^docker.io/library/postgres@sha256:[0-9a-f]{64}$ ]] || fail 'PostgreSQL-Image prüfen.'
 cli image inspect "$postgres" >/dev/null 2>&1 || cli pull "$postgres" >/dev/null
@@ -136,6 +138,8 @@ cli exec "$app" cat /tmp/lab/roles.sql | cli exec -i --user postgres "$pg" psql 
 echo 'Migrationen und Beispieldaten einspielen …'
 cli exec "$app" touch /tmp/lab/start
 wait_for "$app" 360 test -f /tmp/lab/ready
+printf 'Testlabor · Build %d s · Start bis Bereitschaft %d s\n' \
+    "$((startup_started - build_started))" "$((SECONDS - startup_started))"
 cat <<INFO
 
 CraftOS-Testlabor bereit    http://$address/mandanten

@@ -11,13 +11,22 @@ from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
 from uuid import uuid4
 
-from tenancy_smoke import client
-
 ROOT = Path(__file__).resolve().parents[2]
 CUSTOMERS = {'Elbwerk · Einkauf und Lager': 'Hafenkontor', 'Nordhafen · Einsatzplanung': 'Elbbogen Wohnen'}
 
 
+def lab_timing(output):
+    matches = re.findall(r'^Testlabor · Build ([0-9]{1,6}) s · Start bis Bereitschaft ([0-9]{1,6}) s$',
+                         output, re.MULTILINE)
+    if len(matches) != 1:
+        raise RuntimeError('Expected one lab timing summary')
+    build, startup = matches[0]
+    return int(build), int(startup)
+
+
 def inspect_lab(output, engine, first):
+    from tenancy_smoke import client
+
     address = re.search(r'http://127\.0\.0\.1:([0-9]+)/mandanten', output)
     account = re.search(r' exec (craftos-lab-[a-z0-9]+-app) cat /tmp/lab/accounts/a$', output, re.MULTILINE)
     if not address or not account or not 1024 <= int(address[1]) <= 65535:
@@ -59,7 +68,6 @@ def verify_lab(engine_name='podman'):
                 while time.monotonic() < deadline:
                     output = os.pread(log.fileno(), 65536, 0).decode(errors='replace')
                     if process.poll() is not None:
-                        print(output, flush=True)
                         raise RuntimeError('Lab stopped before readiness')
                     if 'Zugang privat halten' in output:
                         break
@@ -67,6 +75,7 @@ def verify_lab(engine_name='podman'):
                 else:
                     raise RuntimeError('Lab startup timed out')
                 name = inspect_lab(output, engine, first)
+                build, startup = lab_timing(output)
             finally:
                 process.send_signal(signal.SIGINT)
                 process.wait(timeout=60)
@@ -80,7 +89,8 @@ def verify_lab(engine_name='podman'):
             if names.intersection(remaining.splitlines()):
                 raise RuntimeError('Lab resources remained after SIGINT')
         print(f'ok - {engine_name} lab, localhost UI, test account, two customers, '
-              f'{"temporary third tenant" if first else "clean restart"}, cleanup', flush=True)
+              f'{"temporary third tenant" if first else "clean restart"}, cleanup, '
+              f'build_s={build} startup_s={startup}', flush=True)
 
 
 if __name__ == '__main__':
