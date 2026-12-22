@@ -75,8 +75,9 @@ internal static class TimeTrackingChecks
 
         await using var reader = new TimeTrackingDbContext(options);
         Assert.Null(await reader.ReadAsync(aborted, cancellation));
-        Assert.Equal(5, await reader.Set<Timesheet>().CountAsync(cancellation));
-        Assert.Equal(8, await reader.Set<TimeEntry>().CountAsync(cancellation));
+        // Include the one historical record from the upgrade check.
+        Assert.Equal(6, await reader.Set<Timesheet>().CountAsync(cancellation));
+        Assert.Equal(9, await reader.Set<TimeEntry>().CountAsync(cancellation));
         var night = await reader.ReadAsync(overnight.Key, cancellation);
         Assert.NotNull(night);
         Assert.Equal(overnight.Intervals, night.Intervals);

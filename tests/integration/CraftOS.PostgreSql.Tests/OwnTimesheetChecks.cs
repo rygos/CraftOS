@@ -21,8 +21,33 @@ internal static class OwnTimesheetChecks
             GRANT USAGE ON SCHEMA time_tracking TO craftos_host_runtime;
             SET ROLE craftos_time_tracking_owner;
             """, ct);
+        await db.Database.MigrateAsync("20261221212611_InitialTimeTracking", ct);
+        // The original isolated store had no runtime grants or request IDs. Seed one such row
+        // in the disposable fixture before upgrading, then read it through the runtime service.
+        var tenant = Guid.NewGuid();
+        var company = Guid.NewGuid();
+        var employee = Guid.NewGuid();
+        var id = Guid.NewGuid();
+        var start = new DateTime(2027, 1, 4, 23, 59, 59, DateTimeKind.Utc).AddTicks(9999999);
+        await db.Database.ExecuteSqlRawAsync("RESET ROLE", ct);
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO time_tracking.timesheet (tenant_id, company_id, employee_id, id, start_utc_ticks, end_utc_ticks)
+                VALUES ({tenant}, {company}, {employee}, {id}, {start.Ticks}, {start.Ticks + 1});
+            INSERT INTO time_tracking.time_entry
+                (tenant_id, company_id, employee_id, timesheet_id, position, kind, start_utc_ticks, end_utc_ticks)
+                VALUES ({tenant}, {company}, {employee}, {id}, 0, 'Travel', {start.Ticks}, {start.Ticks + 1});
+            """, ct);
+        await db.Database.ExecuteSqlRawAsync("SET ROLE craftos_time_tracking_owner", ct);
         await db.Database.MigrateAsync(ct);
         await db.Database.MigrateAsync(ct);
+        await db.Database.ExecuteSqlRawAsync("SET ROLE craftos_host_runtime", ct);
+        var reader = new Access(new(tenant, Guid.NewGuid(), Guid.NewGuid(), false,
+            new HashSet<string> { "timetracking.self.read" }, [new(company, "Testbetrieb")]), employee);
+        var legacy = await new OwnTimesheets(db, reader, reader).Read(tenant, company, id, ct);
+        Assert.Equal(start, legacy.Start);
+        Assert.Equal(start.AddTicks(1), legacy.End);
+        Assert.Equal("1", legacy.TotalsTicks.Travel);
+        await db.Database.ExecuteSqlRawAsync("RESET ROLE", ct);
     }
 
     private sealed record Access(ModuleActor Actor, Guid? Employee) : ITenantGate, IOwnTimeEmployee
