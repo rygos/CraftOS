@@ -47,6 +47,7 @@ case "$1" in
         if [[ $* == *'psql '* ]]; then cat >/dev/null; fi
         if [[ $* == *'roles.sql'* ]]; then echo synthetic; fi
         if [[ $* == *'cat /tmp/lab/review-day' ]]; then echo 31.10.2027; fi
+        if [[ $* == *'cat /tmp/lab/period-month' ]]; then echo 2027-09; fi
         if [[ $* == *'/ready'* && -e fail ]]; then exit 1; fi ;;
     inspect)
         if [[ $* == *'State.Running'* ]]; then
@@ -104,6 +105,8 @@ class LocalLabTests(unittest.TestCase):
         self.assertIn('Prüfeinsatz Nordhafen · 31.10.2027 · 11:00–12:00 Uhr in Berlin', output)
         self.assertIn('Eigene Zeiten am 15.01.2026', output)
         self.assertIn('Zeitwerk · Vier Augen', output)
+        self.assertIn('Monatswerk · Monatsfreigabe', output)
+        self.assertIn('Eigene Monatszeiten → 2027-09', output)
         self.assertIn('--show-access', output)
         self.assertIn('--show-review-access', output)
         self.assertIn('--renew-access', output)
