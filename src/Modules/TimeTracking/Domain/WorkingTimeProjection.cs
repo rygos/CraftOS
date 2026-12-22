@@ -6,10 +6,27 @@ public sealed record WorkingTimeProfile(
     bool CreditWork, bool CreditTravel, bool CreditBreak,
     TimeSpan MaximumPerShift, TimeSpan MinimumRest)
 {
+    internal WorkingTimeRules Rules => new(CreditWork, CreditTravel, CreditBreak, MaximumPerShift, MinimumRest);
+}
+
+// Both projections use this same choice of credited kinds for balances and whole-shift warnings.
+public readonly record struct WorkingTimeRules(bool CreditWork, bool CreditTravel, bool CreditBreak,
+    TimeSpan MaximumPerShift, TimeSpan MinimumRest)
+{
     internal TimeSpan Credit(TimeTotals totals) =>
         (CreditWork ? totals.Work : TimeSpan.Zero) +
         (CreditTravel ? totals.Travel : TimeSpan.Zero) +
         (CreditBreak ? totals.Break : TimeSpan.Zero);
+
+    internal void Validate()
+    {
+        if (!CreditWork && !CreditTravel && !CreditBreak)
+            throw new ArgumentException("Mindestens eine Zeitart muss anrechenbar sein.", "profile");
+        if (MaximumPerShift <= TimeSpan.Zero)
+            throw new ArgumentException("Die Höchstzeit je Schicht muss positiv sein.", "profile");
+        if (MinimumRest <= TimeSpan.Zero)
+            throw new ArgumentException("Die Mindestruhezeit muss positiv sein.", "profile");
+    }
 }
 
 public readonly record struct TimeShift(
@@ -29,6 +46,36 @@ public sealed record WorkingTimeBalance(
 
 public static class WorkingTimeProjection
 {
+    internal static TimeTotals Measure(TimeShift shift)
+    {
+        if (shift.Intervals is null || shift.Intervals.Count == 0)
+            throw new ArgumentException("Jede Schicht braucht mindestens einen Abschnitt.", "shifts");
+
+        var totals = ShiftIntervals.Summarize(shift.Start, shift.End, shift.Intervals);
+        if (totals.Order != TimeSpan.Zero)
+            throw new ArgumentException("Auftragszeiten sind keine eigenen Zeitabschnitte.", "shifts");
+        return totals;
+    }
+
+    internal static void Check(WorkingTimeRules profile, TimeShift shift, TimeTotals totals,
+        DateTimeOffset? priorEnd, List<TimeWarning> warnings)
+    {
+        if (priorEnd is { } end)
+        {
+            var rest = shift.Start - end;
+            if (rest < TimeSpan.Zero)
+                throw new ArgumentException("Schichten dürfen sich nicht überschneiden.", "shifts");
+            if (rest < profile.MinimumRest)
+                warnings.Add(new(TimeWarningKind.MinimumRest, end.ToUniversalTime(),
+                    shift.Start.ToUniversalTime(), rest, profile.MinimumRest));
+        }
+
+        var credited = profile.Credit(totals);
+        if (credited > profile.MaximumPerShift)
+            warnings.Add(new(TimeWarningKind.MaximumPerShift, shift.Start.ToUniversalTime(),
+                shift.End.ToUniversalTime(), credited, profile.MaximumPerShift));
+    }
+
     // One person's complete set of shifts for one profile period. No local calendar or clock.
     public static WorkingTimeBalance Evaluate(WorkingTimeProfile profile, IEnumerable<TimeShift> shifts) =>
         Evaluate(profile, shifts, null);
@@ -43,12 +90,7 @@ public static class WorkingTimeProjection
             throw new ArgumentException("Der Gültigkeitszeitraum muss positiv sein.", nameof(profile));
         if (profile.Target < TimeSpan.Zero || profile.Target > profile.ValidUntil - profile.ValidFrom)
             throw new ArgumentException("Das Soll muss im Gültigkeitszeitraum erreichbar sein.", nameof(profile));
-        if (!profile.CreditWork && !profile.CreditTravel && !profile.CreditBreak)
-            throw new ArgumentException("Mindestens eine Zeitart muss anrechenbar sein.", nameof(profile));
-        if (profile.MaximumPerShift <= TimeSpan.Zero)
-            throw new ArgumentException("Die Höchstzeit je Schicht muss positiv sein.", nameof(profile));
-        if (profile.MinimumRest <= TimeSpan.Zero)
-            throw new ArgumentException("Die Mindestruhezeit muss positiv sein.", nameof(profile));
+        profile.Rules.Validate();
         if (priorShiftEnd == DateTimeOffset.MinValue || priorShiftEnd > profile.ValidFrom)
             throw new ArgumentException("Die vorherige Schicht muss ein gültiges Ende spätestens zum Profilbeginn haben.",
                 nameof(priorShiftEnd));
@@ -61,27 +103,8 @@ public static class WorkingTimeProjection
         {
             if (shift.Start < profile.ValidFrom || shift.End > profile.ValidUntil)
                 throw new ArgumentException("Das Profil muss die gesamte Schicht abdecken.", nameof(shifts));
-            if (shift.Intervals is null || shift.Intervals.Count == 0)
-                throw new ArgumentException("Jede Schicht braucht mindestens einen Abschnitt.", nameof(shifts));
-
-            var totals = ShiftIntervals.Summarize(shift.Start, shift.End, shift.Intervals);
-            if (totals.Order != TimeSpan.Zero)
-                throw new ArgumentException("Auftragszeiten sind keine eigenen Zeitabschnitte.", nameof(shifts));
-
-            if ((lastEndInPeriod ?? priorShiftEnd) is { } end)
-            {
-                var rest = shift.Start - end;
-                if (rest < TimeSpan.Zero)
-                    throw new ArgumentException("Schichten dürfen sich nicht überschneiden.", nameof(shifts));
-                if (rest < profile.MinimumRest)
-                    warnings.Add(new(TimeWarningKind.MinimumRest, end.ToUniversalTime(),
-                        shift.Start.ToUniversalTime(), rest, profile.MinimumRest));
-            }
-
-            var credited = profile.Credit(totals);
-            if (credited > profile.MaximumPerShift)
-                warnings.Add(new(TimeWarningKind.MaximumPerShift, shift.Start.ToUniversalTime(),
-                    shift.End.ToUniversalTime(), credited, profile.MaximumPerShift));
+            var totals = Measure(shift);
+            Check(profile.Rules, shift, totals, lastEndInPeriod ?? priorShiftEnd, warnings);
 
             recorded = new(recorded.Work + totals.Work, recorded.Travel + totals.Travel,
                 recorded.Break + totals.Break, TimeSpan.Zero);
@@ -91,6 +114,6 @@ public static class WorkingTimeProjection
 
         if (lastEndInPeriod is null)
             throw new ArgumentException("Mindestens eine Schicht ist erforderlich.", nameof(shifts));
-        return new(recorded, gaps, profile.Credit(recorded), profile.Target, warnings.AsReadOnly());
+        return new(recorded, gaps, profile.Rules.Credit(recorded), profile.Target, warnings.AsReadOnly());
     }
 }
