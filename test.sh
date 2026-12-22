@@ -161,6 +161,7 @@ Prüfeinsatz Nordhafen · $review_day · 11:00–12:00 Uhr in Berlin (Ressourcen
                                   Projektzeiten in PR-52 unter „Soll und Ist“ nach Teilauftrag filtern
    Nordhafen · Einsatzplanung    – Team, Plantafel und Ressourcen für heute
                                   Eigene Zeiten am 15.01.2026 öffnen, ab 12:00 Uhr selbst erfassen
+                                  Am 16.01.2026 unter „Eigene Zeiten“ die „Auftragszeiten“ für PR-240 öffnen
 
 Optional können Sie beide Testzugänge für eine Stunde erneuern und den neuen Wert anzeigen.
 Die bisherigen Werte verfallen. Mit dem neuen Wert erneut verbinden. Die Daten bleiben erhalten.

@@ -19,7 +19,7 @@ Bei einem Netzwerk mit eigenem HTTPS-Proxy kann `CRAFTOS_LAB_CA` auf eine öffen
 | Betrieb | Zum Ausprobieren |
 | --- | --- |
 | Elbwerk · Einkauf und Lager | Kunde Hafenkontor, Projekt PR-52 mit den Teilaufträgen AU-207 und AU-208, Lieferant Förde Kabeltechnik, zwei offene Lieferpositionen und 25 m Mantelleitung im Werkstattlager |
-| Nordhafen · Einsatzplanung | Elbbogen Wohnen mit Kontakten, vier Beschäftigte, Team Montage Nord, heute um 09:00 Uhr ein Einsatz mit Fahrzeug und Werkzeug, um 14:00 Uhr Wartung in Kiel (Europe/Berlin), eigene Zeiten vom 15.01.2026 und [Prüfeinsatz](#nordhafen--prüfeinsatz) in einer Woche |
+| Nordhafen · Einsatzplanung | Elbbogen Wohnen mit Kontakten, vier Beschäftigte, Team Montage Nord, heute um 09:00 Uhr ein Einsatz mit Fahrzeug und Werkzeug, um 14:00 Uhr Wartung in Kiel (Europe/Berlin), eigene Zeiten vom 15.01.2026, [Auftragszeiten](#nordhafen--auftragszeiten) vom 16.01.2026 und [Prüfeinsatz](#nordhafen--prüfeinsatz) in einer Woche |
 
 Die Beispieldaten entstehen über die lokale API. Die Anwendung enthält die im Checkout verfügbaren Oberflächen. Es gibt keine zusätzlichen Funktionen für noch offene Arbeitspakete. Externe Anbindungen, Dokumentenspeicher und Scanner werden nicht eingerichtet.
 
@@ -30,6 +30,14 @@ Die Beispieldaten entstehen über die lokale API. Die Anwendung enthält die im 
 Das Testkonto ist bereits mit **Alex Beispiel (NH-217)** verknüpft. Alex gehört keinem Einsatzteam an. Öffnen Sie **Personal & Planung → Eigene Zeiten** und wählen Sie den Eintrag vom **15.01.2026, 07:30 bis 12:00 Uhr**. Die vier Abschnitte ergeben 3 Std. 30 Min. Arbeit, 30 Min. Fahrt und 15 Min. Pause.
 
 Über **Zur Übersicht → Zeit erfassen** können Sie am selben Tag ab **12:00 Uhr** direkt anschließen. Die [Schrittfolge für eine weitere halbe Stunde Arbeit](../user/EIGENE-ZEITEN.md#im-testlabor-ausprobieren) verwendet Berliner Ortszeit. Das Datum des Beispiels bleibt bei jedem Neustart gleich.
+
+## Nordhafen · Auftragszeiten
+
+1. **Nordhafen · Einsatzplanung → Personal & Planung → Eigene Zeiten** öffnen. Die Aufzeichnung vom **16.01.2026, 08:00–10:00 Uhr** wählen und auf **Auftragszeiten** klicken.
+2. Für **PR-240 · Hofbeleuchtung** und den Teilauftrag **AU-240** sind von 2 Std. Arbeit **1 Std. 15 Min. zugeordnet**. Die Montage von 08:00 bis 08:45 Uhr ist abrechenbar (45 Min.), die Prüfung von 08:45 bis 09:15 Uhr nicht (30 Min.).
+3. Zum Ausprobieren **Arbeit zuordnen** wählen, nach **PR-240** suchen, das Projekt und **Prüfung** auswählen. Für 09:15–10:00 Uhr **Nicht abrechenbar** wählen und **Zuordnung speichern**. Jetzt sind alle 2 Std. zugeordnet. Die Arbeit bleibt bei 2 Std. und die abrechenbare Zeit bei 45 Min.
+
+Die Zuordnungen sind **ungeprüft**. Es entstehen keine Projekt-Ist-Werte, Rechnungen oder Lohnbuchungen. Nach **Strg+C** und erneutem `./test.sh` sind wieder nur 75 Min. zugeordnet.
 
 ## Nordhafen · Prüfeinsatz
 
@@ -85,7 +93,11 @@ Wählen Sie als **Planungstag** den **17.04.2031** und lassen Sie **Anzahl Stopp
 
 ## Integrationsprüfung
 
-Der [Host-Test mit `--browser`](../../tests/integration/host_smoke.py) prüft zusätzlich zwei echte Laborstarts mit rootlosem Podman. Die [Einzelprüfung](../../tests/integration/local_lab_smoke.py) lässt sich im Testumfeld mit `python3 -B tests/integration/local_lab_smoke.py --engine podman` oder mit `--engine docker` aufrufen. Sie prüft die ausgegebene Loopback-Adresse, den Testzugang und beide Kunden über den Web-Proxy. Nach jedem Start prüft sie die Projektzeiten mit ihren sechs Quellen sowie die aktive Verknüpfung außerhalb des Teams und genau eine eigene Aufzeichnung mit allen vier Abschnitten und den drei Summen. Im ersten Lauf muss nach dem Erneuern dasselbe Konto alle drei Mandanten sehen. Beim Neustart muss der zusätzlich angelegte Mandant fehlen. Nach jedem Abbruch prüft der Test, ob die beiden Container und ihr Netzwerk entfernt wurden. Für die interaktive Nutzung genügt weiterhin `./test.sh`.
+Der [Host-Test mit `--browser`](../../tests/integration/host_smoke.py) prüft zusätzlich zwei echte Laborstarts mit rootlosem Podman. Die [Einzelprüfung](../../tests/integration/local_lab_smoke.py) lässt sich im Testumfeld mit `python3 -B tests/integration/local_lab_smoke.py --engine podman` oder mit `--engine docker` aufrufen. Für die interaktive Nutzung genügt weiterhin `./test.sh`.
+
+Der Test prüft über den Web-Proxy beide Kunden, die sechs Quellen in Elbwerk und beide Aufzeichnungen von Alex in Nordhafen. Das angezeigte Eigentümerkonto besitzt die nötigen Rechte bereits. Das zweite synthetische Konto erhält nur in Nordhafen die acht [Einzelrechte für Auftragszeiten](../api/AUFTRAGSZEITEN-V1.md#zugriff) ohne Rollenzuweisung. Seine eigene Zeitliste ist leer.
+
+Im ersten Lauf ergänzt der Test eine Zuordnung und einen Mandanten. Nach der Zugangserneuerung sieht dasselbe Konto alle drei Mandanten. Beim Neustart fehlen beide Ergänzungen. Nach jedem Abbruch prüft der Test, ob die beiden Container und ihr Netzwerk entfernt wurden.
 
 ## Laufzeiten
 
