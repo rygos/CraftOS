@@ -1,8 +1,10 @@
 """Allocate saved work to visible project tasks in one synthetic tenant on the migrated host."""
 from concurrent.futures import ThreadPoolExecutor
-from uuid import uuid4
+import json
+from uuid import UUID, uuid4
 
 from staffing_fixture import Staffing
+from time_periods_smoke import queued
 
 
 READ = ('timetracking.self.read', 'timetracking.self.allocate', 'crm.customers.read',
@@ -15,7 +17,7 @@ def uid():
     return str(uuid4())
 
 
-def verify_own_allocations(base, accounts, sql, require):
+def verify_own_allocations(base, accounts, sql, require, hold_writes):
     shop = Staffing(base, accounts, 'Auftragszeiten · Werkprojekt')
     shop.crew()
     call, post = shop.call, shop.post
@@ -290,6 +292,76 @@ def verify_own_allocations(base, accounts, sql, require):
     if decision.result() == 409:
         decide(pending, False)
     require(call('a', file) == state, 'Time corrections do not change project approvals or actuals')
+    shop.allow(*RIGHTS)
+
+    # One allocation on the boundary is still a subset of work. Keep its reference
+    # in both snapshots after the employee loses project and site visibility.
+    periods = times.removesuffix('/me/timesheets') + '/periods'
+    jan = times.removesuffix('/timesheets') + '/periods/2025-01'
+    feb = times.removesuffix('/timesheets') + '/periods/2025-02'
+    left, right = '2025-01-31T23:30:00+01:00', '2025-02-01T00:15:00+01:00'
+    source_sheet = record(left, right)
+    allocations = times + '/' + source_sheet['id'] + '/allocations'
+    linked = save(entry(mount, '2025-01-31T23:45:00+01:00', '2025-02-01T00:00:00.0000001+01:00'),
+                  url=allocations)
+    change(site={'propertyId': hall, 'readers': [owner]})
+    require(not call('b', allocations)['items'], 'The crossing assignment is hidden by the current site')
+    shop.allow('timetracking.self.read', 'timetracking.self.submit')
+    call('b', allocations, expected=403)
+
+    def submit_month(url):
+        return post(url, {'requestId': uid(), 'preview': call('b', url)['preview']}, 201, 'b')
+
+    def monthly_decision(item, approved=True, status=201):
+        return post(periods + '/' + item['id'] + '/decision', {'requestId': uid(), 'approved': approved}, status)
+
+    def sources(item):
+        # Fixture verification only. The application has no read grant on period_source.
+        rows = sql("SELECT sources FROM time_tracking.period_source WHERE period_id = "
+                   f"'{UUID(item['id'])}'").stdout
+        source, = json.loads(rows)
+        return source
+
+    earlier, later = submit_month(jan), submit_month(feb)
+    first_part, second_part = sources(earlier), sources(later)
+    before_midnight, = first_part['Allocations']
+    after_midnight, = second_part['Allocations']
+    require(first_part['Sheet'] == second_part['Sheet'] == source_sheet['id'] and
+            before_midnight['Id'] == after_midnight['Id'] == linked['id'] and
+            before_midnight['End'] == first_part['End'] == second_part['Start'] == after_midnight['Start'] and
+            before_midnight['End'] - before_midnight['Start'] == 9000000000 and
+            after_midnight['End'] - after_midnight['Start'] == 1,
+            'Both clipped parts reference the same hidden source with no boundary tick counted twice')
+    reports = call('a', periods)['items']
+    require(sorted(i['report']['totalsTicks']['work'] for i in reports) == ['18000000000', '9000000000'] and
+            all(value not in json.dumps([reports, call('b', jan), call('b', feb)]) for value in
+                (linked['id'], project, mount['id'], hall, 'Werkhalle', 'billable', 'Allocations')),
+            'The complete snapshot contributes no additional work or project details to either view')
+    shop.allow(*RIGHTS, 'timetracking.self.submit')
+    additional = entry(review, left, '2025-01-31T23:31:00+01:00', False)
+    _, status = queued(shop, shop.lead, sql, hold_writes,
+                       lambda: save(additional, url=allocations),
+                       lambda: monthly_decision(earlier, status=None))
+    require(status == 409 and call('b', jan)['items'][0]['submission']['stale'] and
+            not call('b', feb)['items'][0]['submission']['stale'],
+            'An allocation queued before a decision invalidates only the affected submitted month')
+    monthly_decision(earlier, False)
+    monthly_decision(later)
+    revised = submit_month(jan)
+    save(additional, 200, allocations)
+    monthly_decision(revised)
+    prior = call('b', jan)
+    save(entry(review, '2025-01-31T23:31:00+01:00', '2025-01-31T23:32:00+01:00'), url=allocations)
+    current = call('b', jan)
+    require(prior['blocked'] == 'Unchanged' and current['preview'] and current['current'] == prior['current'] and
+            current['items'] == prior['items'], 'An allocation alone changes the source without changing work totals')
+    successor = submit_month(jan)
+    monthly_decision(successor)
+    require(len(sources(revised)['Allocations']) == 2 and len(sources(successor)['Allocations']) == 3 and
+            sources(earlier) == first_part and call('a', file) == state and
+            call('b', times + '/' + source_sheet['id']) == source_sheet,
+            'The new snapshot includes the hidden and visible allocations without changing project actuals')
+    change(site={'propertyId': hall, 'readers': []})
     shop.allow(*RIGHTS)
 
     # A distinct sheet remains empty for the signed-in browser in this same project and tenant.

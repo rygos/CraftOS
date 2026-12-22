@@ -245,6 +245,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require({'get', 'post'} <= spec['paths'][times + '/{id}/corrections'].keys() and
                         'get' in spec['paths'][corrections] and 'post' in spec['paths'][corrections + '/{id}/decision'],
                         'OpenAPI separates own correction history and requests from the review queue and decision')
+                periods = times.removesuffix('/me/timesheets') + '/periods'
+                require({'get', 'post'} <= spec['paths'][times.removesuffix('/timesheets') + '/periods/{month}'].keys()
+                        and 'get' in spec['paths'][periods] and 'post' in spec['paths'][periods + '/{id}/decision'],
+                        'OpenAPI covers personal Berlin months and separate period review')
                 personnel = '/api/v1/tenants/{tenantId}/personnel'
                 require(all(personnel + path in spec['paths'] for path in (
                     '/access', '/companies/{companyId}/employees', '/companies/{companyId}/employees/{id}',
@@ -561,9 +565,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                     # Queue the actual HTTP writer, then the reader, in a known order.
                     query = "SELECT count(*) FROM (SELECT id FROM tenancy.tenant FOR UPDATE) rows;"
                     if staff is not None:
-                        if not re.fullmatch('[a-f0-9]{32}/[a-f0-9]{32}', staff):
-                            raise ValueError('Expected a tenant/company key')
-                        query = f"SELECT 1 FROM pg_advisory_xact_lock(hashtext('craftos.personnel'), hashtext('{staff}'));"
+                        if not re.fullmatch('[a-f0-9]{32}(/[a-f0-9]{32}){1,2}', staff):
+                            raise ValueError('Expected a tenant/company or tenant/company/employee key')
+                        locking = 'craftos.time_tracking' if staff.count('/') == 2 else 'craftos.personnel'
+                        query = f"SELECT 1 FROM pg_advisory_xact_lock(hashtext('{locking}'), hashtext('{staff}'));"
                     with subprocess.Popen(lock_client, env={'PGPASSWORD': bootstrap_password, 'PGCONNECT_TIMEOUT': '5'},
                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as holder:
                         assert holder.stdin is not None and holder.stdout is not None
@@ -654,9 +659,11 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 from own_times_smoke import verify_own_times
                 verify_own_times(base, accounts, sql, require, hold_writes)
                 from own_allocations_smoke import verify_own_allocations
-                verify_own_allocations(base, accounts, sql, require)
+                verify_own_allocations(base, accounts, sql, require, hold_writes)
                 from time_corrections_smoke import verify_corrections
                 verify_corrections(base, accounts, sql, require, hold_writes)
+                from time_periods_smoke import verify_periods
+                verify_periods(base, accounts, sql, require, hold_writes)
                 from calendar_smoke import verify_calendar
                 verify_calendar(base, accounts, sql, require)
                 from board_smoke import verify_board
