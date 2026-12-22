@@ -97,14 +97,16 @@ public class WorkModelTests
     [Fact]
     public void AdjacentAndRevokedWindowsAreFreeButAnOpenEndedAssignmentExcludesLaterOnes()
     {
+        var saved = new WorkAssignmentVersion(Saved.Id, Saved.Revision, Saved.Details(), false,
+            Saved.ActorMembershipId, Saved.OccurredAt);
         var before = Assignment with { From = Start.AddDays(-1), UntilExclusive = Start };
-        Assert.Equal(before, WorkModelRules.Validate(before, [Saved]));
+        Assert.Equal(before, WorkModelRules.Validate(before, [saved]));
         var next = Assignment with { From = Start.AddDays(1), ModelRevision = 2 };
-        Assert.Equal(next, WorkModelRules.Validate(next, [Saved with { UntilExclusive = next.From }]));
-        Assert.Equal(next, WorkModelRules.Validate(next, [Saved with { Revoked = true }]));
+        Assert.Equal(next, WorkModelRules.Validate(next, [saved with { Details = Assignment with { UntilExclusive = next.From } }]));
+        Assert.Equal(next, WorkModelRules.Validate(next, [saved with { Revoked = true }]));
         foreach (var overlapping in new[] { next, before with { UntilExclusive = Start.AddDays(1) }, Assignment })
             Assert.Equal(Failure.Conflict, Assert.Throws<ModuleException>(() =>
-                WorkModelRules.Validate(overlapping, [Saved])).Failure);
+                WorkModelRules.Validate(overlapping, [saved])).Failure);
     }
 
     [Fact]

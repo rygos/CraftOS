@@ -373,6 +373,164 @@ namespace CraftOS.HumanResources.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.HumanResources.WorkAssignment", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<Guid>("ActorMembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_membership_id");
+
+                    b.Property<DateOnly>("From")
+                        .HasColumnType("date")
+                        .HasColumnName("from_day");
+
+                    b.Property<Guid>("ModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("model_id");
+
+                    b.Property<long>("ModelRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("model_revision");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<bool>("Revoked")
+                        .HasColumnType("boolean")
+                        .HasColumnName("revoked");
+
+                    b.Property<DateOnly?>("UntilExclusive")
+                        .HasColumnType("date")
+                        .HasColumnName("until_exclusive");
+
+                    b.HasKey("TenantId", "CompanyId", "EmployeeId", "Id", "Revision")
+                        .HasName("pk_work_assignment");
+
+                    b.HasIndex("TenantId", "CompanyId", "ModelId", "ModelRevision");
+
+                    b.ToTable("work_assignment", "personnel", t =>
+                        {
+                            t.HasCheckConstraint("ck_work_assignment", "revision > 0 AND (revision > 1 OR NOT revoked)\nAND from_day >= DATE '2000-01-01' AND from_day < DATE '2200-01-01'\nAND (until_exclusive IS NULL OR (from_day < until_exclusive AND until_exclusive <= DATE '2200-01-01'))");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.HumanResources.WorkModel", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<Guid>("ActorMembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_membership_id");
+
+                    b.Property<bool>("CreditBreak")
+                        .HasColumnType("boolean")
+                        .HasColumnName("credit_break");
+
+                    b.Property<bool>("CreditTravel")
+                        .HasColumnType("boolean")
+                        .HasColumnName("credit_travel");
+
+                    b.Property<bool>("CreditWork")
+                        .HasColumnType("boolean")
+                        .HasColumnName("credit_work");
+
+                    b.Property<int>("Friday")
+                        .HasColumnType("integer")
+                        .HasColumnName("friday");
+
+                    b.Property<int>("MaximumShiftMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("maximum_shift_minutes");
+
+                    b.Property<int>("MinimumRestMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("minimum_rest_minutes");
+
+                    b.Property<int>("Monday")
+                        .HasColumnType("integer")
+                        .HasColumnName("monday");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(90)
+                        .HasColumnType("character varying(90)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<int>("Saturday")
+                        .HasColumnType("integer")
+                        .HasColumnName("saturday");
+
+                    b.Property<int>("Sunday")
+                        .HasColumnType("integer")
+                        .HasColumnName("sunday");
+
+                    b.Property<int>("Thursday")
+                        .HasColumnType("integer")
+                        .HasColumnName("thursday");
+
+                    b.Property<int>("Tuesday")
+                        .HasColumnType("integer")
+                        .HasColumnName("tuesday");
+
+                    b.Property<int>("Wednesday")
+                        .HasColumnType("integer")
+                        .HasColumnName("wednesday");
+
+                    b.HasKey("TenantId", "CompanyId", "Id", "Revision")
+                        .HasName("pk_work_model");
+
+                    b.ToTable("work_model", "personnel", t =>
+                        {
+                            t.HasCheckConstraint("ck_work_model", "revision > 0 AND length(trim(name)) > 0\nAND monday BETWEEN 0 AND 1440 AND tuesday BETWEEN 0 AND 1440\nAND wednesday BETWEEN 0 AND 1440 AND thursday BETWEEN 0 AND 1440\nAND friday BETWEEN 0 AND 1440 AND saturday BETWEEN 0 AND 1440 AND sunday BETWEEN 0 AND 1440\nAND (credit_work OR credit_travel OR credit_break)\nAND maximum_shift_minutes > 0 AND minimum_rest_minutes > 0");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.HumanResources.AbsenceDetail", b =>
                 {
                     b.HasOne("CraftOS.HumanResources.AbsencePeriod", null)
@@ -432,6 +590,24 @@ namespace CraftOS.HumanResources.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_assignment_kind");
+                });
+
+            modelBuilder.Entity("CraftOS.HumanResources.WorkAssignment", b =>
+                {
+                    b.HasOne("CraftOS.HumanResources.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "EmployeeId")
+                        .HasPrincipalKey("TenantId", "CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_work_assignment_employee");
+
+                    b.HasOne("CraftOS.HumanResources.WorkModel", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "ModelId", "ModelRevision")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_work_assignment_model");
                 });
 #pragma warning restore 612, 618
         }

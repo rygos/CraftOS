@@ -104,6 +104,8 @@ builder.Services.AddDbContext<HumanResourcesDbContext>(options => HumanResources
 builder.Services.AddScoped<IEmployeeDirectory, EmployeeDirectory>();
 builder.Services.AddScoped<IQualificationDirectory, EmployeeDirectory>();
 builder.Services.AddScoped<IAbsenceDirectory, EmployeeDirectory>();
+builder.Services.AddScoped<IWorkModelDirectory, EmployeeDirectory>();
+builder.Services.AddScoped<IOwnWorkModels, EmployeeDirectory>();
 builder.Services.AddScoped<IPlanningAvailability, EmployeeDirectory>();
 builder.Services.AddScoped<IWorkplaceDirectory, WorkplaceDirectory>();
 builder.Services.AddDbContext<SchedulingDbContext>(options => SchedulingDbContext.Configure(options, sourceConnection));
@@ -122,6 +124,7 @@ builder.Services.AddScoped<IOwnTimesheets>(s => s.GetRequiredService<OwnTimeshee
 builder.Services.AddScoped<IOwnAllocations, OwnAllocations>();
 builder.Services.AddScoped<ITimeCorrections, TimeCorrections>();
 builder.Services.AddScoped<ITimePeriods, TimePeriods>();
+builder.Services.AddScoped<IOwnWorkDay, OwnWorkDay>();
 builder.Services.AddScoped<ITimeProjects, TimeProjects>();
 builder.Services.AddDbContext<CatalogDbContext>(options => CatalogDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IProductCatalog, CatalogService>();
@@ -359,6 +362,7 @@ app.MapQuotes();
 app.MapGaeb();
 app.MapBilling();
 app.MapEmployees();
+app.MapWorkModels();
 app.MapScheduling();
 app.MapOwnTimesheets();
 app.MapInventory();
@@ -429,6 +433,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND personnel.qualification_grants_ok()
                     AND personnel.qualification_directory_grants_ok()
                     AND personnel.absence_grants_ok()
+                    AND personnel.work_model_grants_ok()
                     AND scheduling.calendar_grants_ok()
                     AND scheduling.resources_grants_ok()
                     AND time_tracking.own_grants_ok()
