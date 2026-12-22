@@ -2357,7 +2357,7 @@
       ]
     },
     "REQ-M10-L596": {
-      "status": "IN_PROGRESS",
+      "status": "TECHNICALLY_COMPLETE",
       "implementations": [
         "src/Modules/HumanResources/Infrastructure/AbsenceDirectory.cs",
         "src/Modules/HumanResources/Infrastructure/PlanningAvailability.cs",
@@ -2387,6 +2387,11 @@
         },
         {
           "path": "docs/testing/P05-08-ACCEPTANCE.md",
+          "result": "Konflikte und Wiedervorlage",
+          "limits": "Korrektur und Widerruf mit synthetischen HR-Meldungen. Keine automatische Änderung der Einsätze."
+        },
+        {
+          "path": "docs/testing/P05-08-ACCEPTANCE.md",
           "result": "Unabhängige Ursachen",
           "limits": "Die Hinweise werden beim Lesen berechnet. Es gibt keine automatische Umbuchung."
         },
@@ -2394,6 +2399,11 @@
           "path": "docs/testing/P05-08-ACCEPTANCE.md",
           "result": "Bedienung im Browser",
           "limits": "Desktop und schmale Ansicht in Chromium, keine Geräte- oder Produktivfreigabe."
+        },
+        {
+          "path": "docs/testing/P05-08-ACCEPTANCE.md",
+          "result": "Wiederanlauf",
+          "limits": "Isolierte Migration und Wiederherstellung mit synthetischen Daten. Keine Aussage zu produktiven Wiederanlaufzeiten."
         }
       ]
     },
