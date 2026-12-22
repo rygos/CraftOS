@@ -220,5 +220,77 @@ def verify_own_allocations(base, accounts, sql, require):
     change(site={'propertyId': annex, 'readers': [owner]})
     require(call('b', choices)['items'] == options['items'], 'The browser starts with the original two visible tasks')
 
+    # The same synthetic project supplies the time-correction coverage checks.
+    shop.allow(*RIGHTS, 'timetracking.self.correct')
+    queue = times.removesuffix('/me/timesheets') + '/corrections'
+
+    def request_end(url, version, finish, status=201):
+        return post(url + '/corrections', {'requestId': uid(), 'baseVersion': version,
+                                           'end': finish, 'reason': 'Arbeitsende berichtigt'}, status, 'b')
+
+    def decide(receipt, approved=True, status=201):
+        return post(queue + '/' + receipt['id'] + '/decision',
+                    {'requestId': uid(), 'approved': approved}, status)
+
+    before = '2027-03-01T08:00:00+01:00'
+    tail = '2027-03-01T11:30:00+01:00'
+    noon = '2027-03-01T12:00:00+01:00'
+    later = '2027-03-01T12:10:00+01:00'
+    original = record(before, noon)
+    work = times + '/' + original['id']
+    assignments = work + '/allocations'
+    history = work + '/corrections'
+    linked = entry(mount, tail, noon)
+    saved = save(linked, url=assignments)
+    allocation = call('b', assignments)
+    unchanged = call('b', history)
+    change(site={'propertyId': hall, 'readers': [owner]})
+    require(not call('b', assignments)['items'], 'The allocation is outside the new site visibility')
+    shop.allow('timetracking.self.read', 'timetracking.self.write', 'timetracking.self.correct')
+    call('b', assignments, expected=403)
+    require(request_end(work, 0, '2027-03-01T11:59:59.9999999+01:00', 409) is None and
+            call('b', history) == unchanged and unchanged['version'] == 0 and
+            unchanged['original'] == unchanged['effective'] == call('b', work) == original,
+            'A hidden 11:30–12:00 allocation blocks even one tick of lost coverage without disclosing project details')
+    decide(request_end(work, 0, later))
+    shop.allow(*RIGHTS, 'timetracking.self.correct')
+    require(call('b', assignments)['workTicks'] == '150000000000', 'The approved extension changes work only')
+    decide(request_end(work, 1, noon))
+    change(site={'propertyId': hall, 'readers': []})
+    require(call('b', history)['version'] == 2 and call('b', work) == original and
+            call('b', assignments) == allocation and save(linked, 200, assignments) == saved,
+            'A real correction back to the exact hidden end preserves the original allocation and receipt')
+    save(entry(review, noon, '2027-03-01T12:00:00.0000001+01:00'), 409, assignments)
+    pending = request_end(work, 2, later)
+    subsequent = entry(review, before, '2027-03-01T08:30:00+01:00')
+    save(subsequent, url=assignments)
+    require(decide(pending, status=409) is None and call('b', work) == original and
+            call('b', history)['version'] == 2 and len(call('b', assignments)['items']) == 2,
+            'Even an otherwise covered new allocation makes the pending proposal stale')
+    decide(pending, False)
+    replacement = request_end(work, 2, later)
+    save(subsequent, 200, assignments)
+    decide(replacement)
+    require(call('b', history)['version'] == 3 and call('b', assignments)['workTicks'] == '150000000000',
+            'A fresh proposal works and an allocation retry makes no new entry')
+    save(entry(review, noon, later), url=assignments)
+
+    # Either the shorter work or the overlapping allocation commits, never both.
+    race = record('2027-03-02T08:00:00Z', '2027-03-02T10:00:00Z')
+    race_path = times + '/' + race['id']
+    pending = request_end(race_path, 0, '2027-03-02T09:30:00Z')
+    last_tick = entry(mount, '2027-03-02T09:30:00Z', '2027-03-02T09:30:00.0000001Z')
+    with ThreadPoolExecutor(2) as pool:
+        decision = pool.submit(decide, pending, True, None)
+        placement = pool.submit(save, last_tick, None, race_path + '/allocations')
+    require(sorted([decision.result(), placement.result()]) == [201, 409] and
+            bool(call('b', race_path + '/allocations')['items']) == (placement.result() == 201) and
+            (call('b', race_path)['end'] == '2027-03-02T09:30:00Z') == (decision.result() == 201),
+            'A one-tick allocation and a conflicting approval have exactly one winner')
+    if decision.result() == 409:
+        decide(pending, False)
+    require(call('a', file) == state, 'Time corrections do not change project approvals or actuals')
+    shop.allow(*RIGHTS)
+
     # A distinct sheet remains empty for the signed-in browser in this same project and tenant.
     record('2028-02-01T08:00:00+01:00', '2028-02-01T10:00:00+01:00')
