@@ -3,10 +3,11 @@ import { CalendarCheck, CalendarPlus, CheckCircle2, CloudSun, PackagePlus, Refre
 import { ActionButton, EmptyState, Panel, Tag } from './design';
 import type { StockControls } from './stock';
 import { dateLabel, dayInBerlin, timeLabel, type CalendarEntry } from './calendar';
-import { capacityPath, kinds, shownResources, type ResourceAccess, type ResourcePage, type WorkWindow } from './resources';
+import { capacityPath, dutyLabels, kinds, shownResources, type ResourceAccess, type ResourcePage, type WorkWindow } from './resources';
 import { WindowFields } from './WindowFields';
 import { ResourceSettings, type ManageMode } from './ResourceSettings';
 import { PlanWork } from './PlanWork';
+import { DutyCoverage, dutyInterval } from './DutyCoverage';
 import './resources.css';
 
 type Props = StockControls & { access: ResourceAccess; first?: ResourcePage };
@@ -134,10 +135,15 @@ export function ResourcePanel({ access, first, ...controls }: Props) {
         </div>}
       </Panel>
     </div>
+    <Panel titleId="resource-duty" title="Dienstabdeckung" icon={CalendarCheck}
+      caption={company.name + ' · ' + dateLabel(window.day) + ' · ' + window.at + ' Uhr · ' + window.minutes + ' Min.'}>
+      <DutyCoverage gaps={page.dutyGaps} />
+    </Panel>
     <Panel titleId="resource-jobs" title="Einsätze im Zeitfenster" icon={CalendarCheck}>
       {!page.reservations.length ? <EmptyState>Keine sichtbaren Ressourcenbuchungen in diesem Zeitraum.</EmptyState> :
         <ul className="audit-events">{page.reservations.map(row => <li key={row.id} className="tenant-row">
-          <div className="org-unit"><strong>{row.title} · {timeLabel(row)} Uhr</strong>
+          <div className="org-unit"><strong>{row.title} · {row.dutyType ? dutyInterval(row) : timeLabel(row) + ' Uhr'}</strong>
+            {row.dutyType && <span>{dutyLabels[row.dutyType]}</span>}
             <span>{row.lead}{row.team && ' · ' + row.team}</span></div>
           {row.items.length > 0 && <span>{row.items.join(' · ')}</span>}
         </li>)}</ul>}
