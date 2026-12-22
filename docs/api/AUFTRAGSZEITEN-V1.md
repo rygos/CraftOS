@@ -79,4 +79,4 @@ Alle Antworten verwenden `Cache-Control: no-store`. Abgelehnte Anlagen ändern w
 | `409` | Geänderter Inhalt zur selben Anfragekennung, veralteter Projektstand, abgeschlossene Aufgabe, abgeschlossenes Paket oder Projekt, fehlende Arbeitsdeckung oder Überschneidung. |
 | `413` | Die Anfrage überschreitet 65 536 Bytes. |
 
-Korrektur, Freigabe und die einmalige Übergabe an eine geprüfte Quelle bleiben P05-09 vorbehalten. Für Rundung und Vermeidung doppelter Quellenübernahmen ist eine gesonderte Festlegung erforderlich.
+Die Arbeitsdeckung und `workTicks` berücksichtigen das [wirksame Arbeitsende](ZEITKORREKTUREN-V1.md). Ändert sich der Stand während des Lesens, die Übersicht nach `409` neu laden. Neue Zuordnungen machen einen offenen Korrekturantrag auf dieser Aufzeichnung prüfbedürftig und sperren seine Genehmigung. Die Korrektur einer Zuordnung, ihre Freigabe und die einmalige Übergabe an eine geprüfte Quelle bleiben gesondert. Für Rundung und Vermeidung doppelter Quellenübernahmen ist eine gesonderte Festlegung erforderlich.
