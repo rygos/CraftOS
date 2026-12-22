@@ -14,7 +14,7 @@ internal sealed record Timesheet(Guid TenantId, Guid CompanyId, Guid EmployeeId,
 internal sealed record TimeEntry(Guid TenantId, Guid CompanyId, Guid EmployeeId, Guid TimesheetId,
     int Position, TimeKind Kind, long StartUtcTicks, long EndUtcTicks);
 
-public sealed class TimeTrackingDbContext(DbContextOptions<TimeTrackingDbContext> options) : DbContext(options)
+public sealed partial class TimeTrackingDbContext(DbContextOptions<TimeTrackingDbContext> options) : DbContext(options)
 {
     private const string Schema = "time_tracking";
     private const string Bounds = "0 <= start_utc_ticks AND start_utc_ticks < end_utc_ticks AND end_utc_ticks <= 3155378975999999999";
@@ -69,6 +69,7 @@ public sealed class TimeTrackingDbContext(DbContextOptions<TimeTrackingDbContext
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.HasDefaultSchema(Schema);
+        ConfigureAllocations(builder);
         builder.Entity<Timesheet>(row =>
         {
             row.ToTable("timesheet", t =>

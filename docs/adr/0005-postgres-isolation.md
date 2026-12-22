@@ -61,6 +61,10 @@ Im Schema `time_tracking` erzwingen `timesheet` und `time_entry` RLS. Die Laufze
 
 [TimeTracking](../api/EIGENERFASSUNG-V1.md) hält vor der HR-Abfrage die gemeinsame Transaktionssperre auf `craftos.personnel` für Mandant und Gesellschaft bis zum Commit. Änderungen der Personalzuordnung verwenden dort die exklusive Sperre. Für eine Anlage folgt eine exklusive Sperre in `craftos.time_tracking` für Mandant, Gesellschaft und Person. Unter Read Committed prüfen die folgenden Abfragen Wiederholung und Überschneidung gegen den vorherigen bestätigten Stand.
 
+Für eine neue [Auftragszeit](../api/AUFTRAGSZEITEN-V1.md) sperrt CRM zuerst den aktiven Kunden zum Lesen und hält `craftos.active_sites` gemeinsam pro Mandant und Kunde. Archivierung und Wiederherstellung von Baustellen verwenden dafür die exklusive Sperre. Projects hält anschließend `craftos.project_plan` gemeinsam pro Mandant und Projekt, Änderungen der Projektakte exklusiv. Die Abfrage des Projektstands folgt unter Read Committed nach der Sperre. Erst danach folgen die beschriebenen Personal- und Zeitsperren. Die äußeren Lesevorgänge halten ihre Sperren bis nach dem einzigen schreibenden Commit in TimeTracking.
+
+`time_tracking.allocation` ergänzt den eigenen Bereich mit erzwungener RLS. `time_tracking.allocations` liest nur die geöffnete Aufzeichnung. `time_tracking.allocate` prüft Anfragekennung und Überschneidungen im gesamten eigenen Personenbereich, darf aber nur an die geöffnete Aufzeichnung mit passendem Akteur und passender Mitgliedschaft anfügen. Ein zusammengesetzter Fremdschlüssel bindet den Bezug zur Aufzeichnung. Die Laufzeit hat nur Spaltenrechte für Lesen und Einfügen. Akteur, Mitgliedschaft und Erfassungszeit sind ausschließlich beim Einfügen zugänglich. `time_tracking.allocation_grants_ok()` prüft die Berechtigungen und die RLS-Struktur.
+
 [1] PostgreSQL 18: [Row Security Policies](https://www.postgresql.org/docs/18/ddl-rowsecurity.html).
 
 [2] PostgreSQL 18: [SET](https://www.postgresql.org/docs/18/sql-set.html), Transaktionsgrenzen.

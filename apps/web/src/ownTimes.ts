@@ -1,3 +1,4 @@
+import { dayInBerlin } from './calendar';
 import type { Page } from './catalog';
 
 export const timeKinds = { Work: 'Arbeit', Travel: 'Fahrt', Break: 'Pause' };
@@ -8,7 +9,7 @@ type Interval = { kind: TimeKind; start: string; end: string };
 type Draft = { start: string; end: string; intervals: Interval[] };
 export type Recording = Draft & { requestId: string };
 export type Sheet = Draft & { id: string; totalsTicks: { work: string; travel: string; break: string } };
-export type TimePage = Page<Pick<Sheet, 'id' | 'start' | 'end'>> & { canRecord: boolean };
+export type TimePage = Page<Pick<Sheet, 'id' | 'start' | 'end'>> & { canRecord: boolean; canViewAllocations?: boolean };
 export const ownTimesPath = (company: string) => '/time-tracking/companies/' + company + '/me/timesheets';
 
 const timeZone = 'Europe/Berlin';
@@ -75,12 +76,17 @@ export function recording(draft: Draft, previous?: Recording): Recording {
   return { ...draft, requestId: crypto.randomUUID() };
 }
 
-export function berlinLabel(utc: string) {
+export function berlinPoint(utc: string): LocalPoint {
   const fraction = utc.match(/\.(\d+)Z$/)?.[1];
   const ms = Date.parse(utc.replace(/\.\d+Z$/, 'Z'));
   const at = clockFormat.format(ms);
-  const time = fraction ? at + ',' + fraction : at.replace(/:00$/, '');
-  return dateFormat.format(ms) + ' · ' + time + ' UTC' + offsetAt(ms);
+  const clock = fraction ? at + ',' + fraction : at.replace(/:00$/, '');
+  return { day: dayInBerlin(new Date(ms)), clock, offset: offsetAt(ms) };
+}
+
+export function berlinLabel(utc: string) {
+  const { clock, offset } = berlinPoint(utc);
+  return dateFormat.format(Date.parse(utc.slice(0, 19) + 'Z')) + ' · ' + clock + ' UTC' + offset;
 }
 
 export function durationLabel(ticks: string) {

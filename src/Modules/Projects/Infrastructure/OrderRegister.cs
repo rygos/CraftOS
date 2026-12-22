@@ -104,14 +104,14 @@ public sealed partial class OrderRegister(ProjectsDbContext db, ICustomerLink cu
         }, ct);
 
     private async Task<T> Transaction<T>(CustomerScope scope, string mode, Func<Task<T>> action,
-        CancellationToken ct, Guid? allocation = null, string? projectChange = null)
+        CancellationToken ct, Guid? allocation = null, string? projectChange = null, bool currentPlan = false)
     {
         var tenantId = scope.TenantId;
         var companies = scope.Companies.Select(c => c.Id).ToArray();
         var projectAction = mode is "configure" or "confirm" ? "edit" : mode;
         if (allocation is Guid target && !companies.Contains(target))
             throw new CustomerException(CustomerError.Forbidden);
-        var isolation = allocation.HasValue ? IsolationLevel.ReadCommitted : IsolationLevel.RepeatableRead;
+        var isolation = allocation.HasValue || currentPlan ? IsolationLevel.ReadCommitted : IsolationLevel.RepeatableRead;
         await using var tx = await db.Database.BeginTransactionAsync(isolation, ct);
         try
         {

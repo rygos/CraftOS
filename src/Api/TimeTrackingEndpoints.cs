@@ -16,6 +16,17 @@ public static class TimeTrackingEndpoints
             service.List(tenantId, companyId, before, ct));
         sheets.MapGet("/{id}", (Guid tenantId, Guid companyId, Guid id, IOwnTimesheets service, CancellationToken ct) =>
             service.Read(tenantId, companyId, id, ct));
+        sheets.MapGet("/{id}/activities", (Guid tenantId, Guid companyId, Guid id, Guid customerId, Guid projectId,
+            IOwnAllocations service, CancellationToken ct) =>
+            service.Choices(tenantId, companyId, id, customerId, projectId, ct));
+        sheets.MapGet("/{id}/allocations", (Guid tenantId, Guid companyId, Guid id, IOwnAllocations service,
+            CancellationToken ct) => service.Allocations(tenantId, companyId, id, ct));
+        sheets.MapPost("/{id}/allocations", async (Guid tenantId, Guid companyId, Guid id, AllocateTime input,
+            IOwnAllocations service, CancellationToken ct) =>
+        {
+            var result = await service.Allocate(tenantId, companyId, id, input, ct);
+            return Results.Json(result.Receipt, statusCode: result.Created ? 201 : 200);
+        });
         sheets.MapPost("", async (Guid tenantId, Guid companyId, RecordOwnTime input,
             IOwnTimesheets service, CancellationToken ct) =>
         {

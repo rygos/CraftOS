@@ -34,8 +34,24 @@ Die Summe für Arbeit beträgt 3 Std. 30 Min. Die Lücke von 10:15 bis 10:30 zä
 - Am 31.10.2027 kommt 02:30 in Berlin zweimal vor. Wählen Sie bei **Beginn** das erste Vorkommen mit UTC+02:00 und bei **Ende** das zweite mit UTC+01:00, um genau eine Stunde zu erfassen.
 - Am 28.03.2027 gibt es 02:30 in Berlin nicht. Prüfen Sie die richtige Uhrzeit. Von 01:30 bis 03:30 vergeht an diesem Tag eine Stunde. Die Zeitzone des Geräts ändert diese Angaben nicht.
 
+## Arbeit einer Tätigkeit zuordnen
+
+Für diesen Ablauf müssen Ihre eigene Zeitaufzeichnung und das Projekt im selben Betrieb und in derselben Gesellschaft liegen. Verwenden Sie eine offene Aufgabe mit Teilauftrag und sichtbarer Baustelle. Die Schritte beziehen sich auf das [gemeinsame synthetische Projektbeispiel](../testing/P05-07-AUFTRAGSZEITEN.md). Die getrennten Beispielmandanten im Labor bleiben getrennt.
+
+1. Öffnen Sie eine gespeicherte Aufzeichnung mit zwei Stunden **Arbeit** von 08:00 bis 10:00. Wählen Sie **Auftragszeiten → Arbeit zuordnen**.
+2. Suchen Sie nach Projektnummer oder Name. Wählen Sie das Projekt und unter **Tätigkeit** die Montage. Prüfen Sie Teilauftrag, Paket und Baustelle. Erledigte Aufgaben, Checklisten und Meilensteine stehen hier nicht zur Wahl.
+3. Wählen Sie **Abrechenbar**. Übernehmen Sie den Beginn 08:00 und setzen Sie das Ende auf 08:45. Prüfen Sie die Angaben vor **Zuordnung speichern**. Nachträgliche Änderungen sind hier nicht möglich.
+4. Wählen Sie erneut **Arbeit zuordnen**. Wählen Sie die Prüfung des zweiten Teilauftrags und **Nicht abrechenbar**. Speichern Sie 08:45 bis 09:15.
+5. Öffnen Sie dieselbe Aufzeichnung erneut. Die Arbeit bleibt bei **2 Std.** Davon sind **1 Std. 15 Min.** zugeordnet, **45 Min.** abrechenbar und **30 Min.** nicht abrechenbar. Darunter sehen Sie die Einträge und die Summen je Projekt, Teilauftrag und Tätigkeit.
+
+Die Vorschläge berücksichtigen sichtbare Zuordnungen. Bei mehreren Zeiträumen können Sie einen anderen Vorschlag übernehmen. Fahrt, Pause und Lücken sind ausgeschlossen. Zwei Zuordnungen dürfen direkt aneinander anschließen. Überlappungen lehnt CraftOS auch dann ab, wenn die frühere Zuordnung nach einer Rechteänderung ausgeblendet ist. In diesem Fall enthalten die angezeigten Summen nur den weiterhin sichtbaren Teil.
+
+Alle Zuordnungen sind **ungeprüft**. Die Auswahl der Abrechenbarkeit löst weder eine Rechnung noch eine Freigabe für Projekt-Ist oder Lohn aus.
+
 ## Wenn etwas fehlt
 
 Fehlt der Menüpunkt oder **Zeit erfassen**, lassen Sie die [Rechte](RECHTE.md#eigene-zeiten) prüfen. Auch der Eigentümer benötigt Gesellschaftszugriff und genau eine aktive Verknüpfung zwischen Mitgliedschaft und Person in dieser Gesellschaft.
 
-Fehlt nach dem Speichern die Antwort, senden Sie die Angaben im selben Formular unverändert erneut. Nach einem Seitenwechsel prüfen Sie zuerst die Übersicht. Die Einträge zeigen die erfassten Zeiten ohne Lohnberechnung, Genehmigung oder Zuordnung zu einem Auftrag.
+Fehlt nach dem Speichern die Antwort, senden Sie die Angaben im selben Formular unverändert erneut. Nach einem Seitenwechsel prüfen Sie zuerst die Übersicht. Bei einer Zuordnung öffnen Sie zusätzlich **Auftragszeiten**, bevor Sie die Angaben erneut erfassen.
+
+Fehlt **Auftragszeiten**, prüfen Sie die [zusätzlichen Rechte](RECHTE.md#eigene-zeiten). Für **Arbeit zuordnen** müssen auch Arbeitszeit übrig und die Schreibrechte vorhanden sein. Bei geändertem Projektstand wählen Sie das Projekt erneut und prüfen die Aufgabe. Bei einem Zeitkonflikt vergleichen Sie den Zeitraum mit der Aufzeichnung und den bisherigen Zuordnungen.

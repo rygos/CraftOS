@@ -9,7 +9,7 @@ Basis `/api/v1/tenants/{tenantId}/time-tracking/companies/{companyId}/me/timeshe
 | Anfrage | Ergebnis |
 | --- | --- |
 | `POST` an die Basis | Vollständige Aufzeichnung anlegen. Beim ersten Speichern `201` mit Aufzeichnung und ihrer Adresse in `Location`. Bei inhaltsgleicher Wiederholung `200` mit derselben Aufzeichnung. |
-| `GET` an die Basis | `200` mit `items` (jeweils `id`, `start`, `end`), `next` und `canRecord`. Bis zu 20 Aufzeichnungen, jüngster Beginn zuerst. Falls `next` eine ID enthält, die Folgeseite mit `?before={next}` anfordern. Am Ende ist `next` gleich `null`. |
+| `GET` an die Basis | `200` mit `items` (jeweils `id`, `start`, `end`), `next` und `canRecord`. Bei Zugriff auf die [Auftragszeiten](AUFTRAGSZEITEN-V1.md) zusätzlich `canViewAllocations: true`. Bis zu 20 Aufzeichnungen, jüngster Beginn zuerst. Falls `next` eine ID enthält, die Folgeseite mit `?before={next}` anfordern. Am Ende ist `next` gleich `null`. |
 | `GET /{id}` relativ zur Basis | `200` mit genau einer eigenen Aufzeichnung einschließlich Abschnitten und Summen. |
 
 Alle Antworten verwenden `Cache-Control: no-store`. Alle IDs sind UUIDs ungleich der Null-UUID. Die Aufzeichnungs-ID `id` und die Dauern bestimmt der Server. Für eine beabsichtigte Anlage vergibt der Client eine stabile `requestId`. Bei ausbleibender Bestätigung dieselbe Anfrage unverändert wiederholen.
@@ -71,4 +71,4 @@ Dieselbe Darstellung erhält der Client beim Anlegen und beim späteren `GET /01
 | `409` | Dieselbe Anfragekennung hat einen anderen gültigen Inhalt oder der Zeitraum überschneidet sich mit einer bestehenden Aufzeichnung. Die gespeicherten Daten bleiben unverändert. |
 | `413` | Die Anfrage überschreitet die Grenze von 65 536 Bytes. |
 
-Fremderfassung, Auftragsbezug, Änderungen, Löschungen, Genehmigung, Bewertung für die Lohnabrechnung, Standort und NFC liegen außerhalb dieses Vertrags. Alle Beispieldaten sind synthetisch.
+Für die getrennte Zuordnung gespeicherter Arbeit gilt der [Vertrag für Auftragszeiten](AUFTRAGSZEITEN-V1.md). Fremderfassung, Änderungen, Löschungen, Genehmigung, Bewertung für die Lohnabrechnung, Standort und NFC liegen außerhalb dieses Vertrags. Alle Beispieldaten sind synthetisch.

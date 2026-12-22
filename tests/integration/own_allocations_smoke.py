@@ -1,0 +1,224 @@
+"""Allocate saved work to visible project tasks in one synthetic tenant on the migrated host."""
+from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
+
+from staffing_fixture import Staffing
+
+
+READ = ('timetracking.self.read', 'timetracking.self.allocate', 'crm.customers.read',
+        'crm.properties.read', 'projects.directory.read', 'projects.orders.read')
+WRITE = ('timetracking.self.write', 'timetracking.billability.set')
+RIGHTS = READ + WRITE
+
+
+def uid():
+    return str(uuid4())
+
+
+def verify_own_allocations(base, accounts, sql, require):
+    shop = Staffing(base, accounts, 'Auftragszeiten · Werkprojekt')
+    shop.crew()
+    call, post = shop.call, shop.post
+    owner = call('a')['userId']
+    shop.allow(*RIGHTS)
+    root = shop.root
+    times = root + '/time-tracking/companies/' + shop.company + '/me/timesheets'
+    customers = root + '/crm/customers'
+    customer = post(customers, {'requestId': uid(), 'customer': {
+        'number': 'K-28', 'kind': 'business', 'name': 'Werkprojekt GmbH'}}, 201)['customer']['id']
+    prefix = root + '/projects/customers/' + customer
+    projects = prefix + '/projects'
+    project = post(projects, {'companyId': shop.company, 'number': 'P-28', 'name': 'Werkumbau'})['id']
+    file = projects + '/' + project + '/file'
+    state = call('a', file)
+
+    def change(**action):
+        nonlocal state
+        state = post(file, {'revision': state['revision']} | action)
+
+    change(leaderId=owner)
+    change(phase={'title': 'Ausbau'})
+    phase = state['schedule']['phases'][0]['id']
+
+    def add_task(spec):
+        before = {row['task']['id'] for row in state['schedule']['items']}
+        change(task=spec)
+        key = next(row['task']['id'] for row in state['schedule']['items'] if row['task']['id'] not in before)
+        return spec | {'id': key}
+
+    def plan(number, title, location, restricted=False):
+        site = post(customers + '/' + customer + '/properties', {'number': number, 'name': location})['property']['id']
+        order = post(prefix + '/orders', {'companyId': shop.company, 'number': 'A-' + number, 'title': location})
+        change(order={'orderId': order['id'], 'responsibleId': owner})
+        change(site={'propertyId': site, 'readers': [owner] if restricted else []})
+        change(package={'title': 'Paket ' + number, 'trade': 'Elektro', 'orderId': order['id'], 'siteId': site,
+                        'responsibleId': owner, 'start': '2027-01-01', 'end': '2027-04-30', 'done': False})
+        package = next(row['id'] for row in state['packages'] if row['siteId'] == site)
+        activity = add_task({'kind': 'task', 'title': title, 'phaseId': phase, 'packageId': package,
+                             'responsibleId': shop.peer, 'earliest': '2027-02-01', 'days': 1,
+                             'predecessors': [], 'steps': [], 'done': False})
+        return activity, site, order['id']
+
+    mount, hall, first = plan('101', 'Montage', 'Werkhalle')
+    review, office, second = plan('102', 'Prüfung', 'Büro')
+    private, annex, _ = plan('103', 'Sonderauftrag', 'Nebenwerk', True)
+    extra = {key: value for key, value in mount.items() if key != 'id'}
+    milestone = add_task(extra | {'title': 'Übergabe', 'kind': 'milestone'})
+    done = add_task(extra | {'title': 'Abgeschlossen'})
+    change(task=done | {'done': True})
+
+    def record(start, end, intervals=None, account='b'):
+        return post(times, {'requestId': uid(), 'start': start, 'end': end,
+                            'intervals': intervals or [{'kind': 'Work', 'start': start, 'end': end}]}, 201, account)
+
+    start, middle, end = '2027-02-01T08:00:00Z', '2027-02-01T08:45:00Z', '2027-02-01T10:00:00Z'
+    sheet = record(start, end)
+    detail = times + '/' + sheet['id']
+    path = detail + '/allocations'
+    choices = detail + '/activities?customerId=' + customer + '&projectId=' + project
+
+    def entry(task=mount, begin=start, finish=middle, billable=True):
+        return {'requestId': uid(), 'customerId': customer, 'projectId': project, 'projectRevision': state['revision'],
+                'taskId': task['id'], 'start': begin, 'end': finish, 'billable': billable}
+
+    def save(body, status=201, url=path):
+        return post(url, body, status, 'b')
+
+    call('a', path, expected=403)
+    post(path, entry(), 403)
+    require(call('b', times)['canViewAllocations'], 'Only a qualified personal list offers allocations')
+    options = call('b', choices)
+    require(options['projectRevision'] == state['revision'] and
+            [(row['taskId'], row['packageId'], row['orderId'], row['siteId']) for row in options['items']] ==
+            [(mount['id'], mount['packageId'], first, hall), (review['id'], review['packageId'], second, office)],
+            'Only open visible tasks have a server-derived package, suborder and site')
+    save(entry(private), 404)  # Named as responsible but outside the site readers.
+    save({k: v for k, v in entry().items() if k != 'billable'}, 400)
+    save(entry(milestone), 404)
+    save(entry(done), 409)
+    other = post(projects, {'companyId': shop.company, 'number': 'P-29', 'name': 'Anbau'})['id']
+    save(entry() | {'projectId': other}, 404)
+    elsewhere = post(customers, {'requestId': uid(), 'customer': {
+        'number': 'K-29', 'kind': 'business', 'name': 'Zweites Werk'}}, 201)['customer']['id']
+    save(entry() | {'customerId': elsewhere}, 404)
+    stale = entry()
+    change(phase={'title': 'Übergabe'})
+    save(stale, 409)
+    require(not call('b', path)['items'], 'Invalid or outdated bindings leave no allocations')
+
+    request = entry()
+    with ThreadPoolExecutor(4) as pool:
+        statuses = list(pool.map(lambda _: save(request, None), range(4)))
+    require(sorted(statuses) == [200, 200, 200, 201], 'Four concurrent attempts append exactly one allocation')
+    receipt = save(request | {'start': '2027-02-01T09:00:00+01:00'}, 200)
+    for field in ({'taskId': review['id']}, {'projectRevision': state['revision'] - 1},
+                  {'billable': False}, {'end': '2027-02-01T08:45:00.0000001Z'}):
+        save(request | field, 409)
+    save(entry(review, '2027-02-01T08:44:59.9999999Z', end), 409)
+    last = '2027-02-01T09:15:00Z'
+    save(entry(review, middle, last, False))
+    result = call('b', path)
+    totals = {'assigned': '45000000000', 'billable': '27000000000', 'nonBillable': '18000000000'}
+    require(result['workTicks'] == '72000000000' and result['totalsTicks'] == totals and result['canAllocate']
+            and result['projects'] == [{'id': project, 'label': 'P-28 · Werkumbau', 'totalsTicks': totals}]
+            and [row['id'] for row in result['orders']] == [first, second]
+            and [row['id'] for row in result['tasks']] == [mount['id'], review['id']]
+            and [row['totalsTicks']['assigned'] for row in result['orders']] == ['27000000000', '18000000000']
+            and [row['totalsTicks']['billable'] for row in result['tasks']] == ['27000000000', '0']
+            and result['items'][0]['id'] == receipt['id'] and result['items'][1]['activity']['siteId'] == office
+            and call('b', detail) == sheet and call('a', file) == state,
+            '120 minutes remain work, with 75 assigned and 45 billable. Neither the sheet nor project actuals change')
+
+    for missing in RIGHTS:
+        shop.allow(*(right for right in RIGHTS if right != missing))
+        save(request, 403)
+        call('b', choices, expected=403)
+        if missing in WRITE:
+            require(call('b', path) == result | {'canAllocate': False}, 'Read-only totals survive lost write rights')
+        else:
+            call('b', path, expected=403)
+    shop.allow(*RIGHTS)
+    change(site={'propertyId': hall, 'readers': [owner]})
+    partial = call('b', path)
+    require([item['id'] for item in partial['orders']] == [second]
+            and partial['totalsTicks'] == {'assigned': '18000000000', 'billable': '0', 'nonBillable': '18000000000'},
+            'Current site restrictions also filter stored allocations and every total')
+    save(request, 404)
+    save(entry(review, start, middle), 409)
+    change(site={'propertyId': hall, 'readers': []})
+    require(call('b', path) == result and save(request, 200) == receipt,
+            'Restoring site access reveals the original entries and the same receipt at a newer plan revision')
+
+    def archive(url, revision, archived):
+        call('a', url + '/archive', method='PUT', body={'revision': revision, 'archived': archived})
+
+    location = root + '/crm/properties/' + office
+    archive(location, 1, True)
+    require([row['id'] for row in call('b', path)['orders']] == [first], 'Archived sites leave no selectable link')
+    save(entry(review, last, end), 404)
+    archive(location, 2, False)
+    archive(customers + '/' + customer, 1, True)
+    require(not call('b', path)['items'], 'An archived customer is outside current allocation scope')
+    save(request, 404)
+    archive(customers + '/' + customer, 2, False)
+
+    other_company = post(root + '/organization/companies', {
+        'revision': 8, 'name': 'Zweites Werk', 'legalForm': 'KG', 'seat': 'Ulm'})['selected']['id']
+    foreign = post('', {'name': 'Separater Testbetrieb', 'requestId': uid()}, 201)['id']
+    for outside in (path.replace(shop.company, other_company), path.replace(root, '/' + foreign)):
+        call('b', outside, expected=404)
+        save(request, 404, outside)
+    membership = next(a['membershipId'] for a in call('a', shop.staff)['workplace']['accounts']
+                      if a['membershipId'] != shop.member)
+    shop.add('WP-28', 'Robin West', 'Montage', membershipId=membership, changeAccount=True)
+    call('a', path, expected=404)
+    post(path, request, 404)
+    personal = record(start, end, account='a')
+    personal_path = times + '/' + personal['id'] + '/allocations'
+    outside_project = post(projects, {'companyId': other_company, 'number': 'P-30', 'name': 'Werk Süd'})['id']
+    post(personal_path, entry() | {'projectId': outside_project}, 404)
+    post(personal_path, entry(), 201)
+    require(call('b', path) == result, 'Even the owner has a distinct personal scope')
+
+    a, b = '2027-10-30T23:50:00+02:00', '2027-10-31T02:30:00+02:00'
+    c, d = '2027-10-31T02:30:00+01:00', '2027-10-31T02:30:00.0000001+01:00'
+    e, f, g = '2027-10-31T02:45:00+01:00', '2027-10-31T02:50:00+01:00', '2027-10-31T03:00:00+01:00'
+    h = '2027-10-31T03:30:00+01:00'
+    night = record(a, h, [{'kind': kind, 'start': left, 'end': right} for kind, left, right in (
+        ('Work', a, b), ('Work', b, c), ('Travel', c, d), ('Work', d, e), ('Break', e, f), ('Work', g, h))])
+    at_night = times + '/' + night['id'] + '/allocations'
+    for left, right in ((a, d), (c, d), (d, f), (f, h), (g, '2027-10-31T03:30:00.0000001+01:00')):
+        save(entry(review, left, right), 409, at_night)
+    save(entry(review, a, c), 201, at_night)
+    save(entry(review, d, '2027-10-31T02:30:00.0000002+01:00', False), 201, at_night)
+    require(call('b', at_night)['totalsTicks'] ==
+            {'assigned': '132000000001', 'billable': '132000000000', 'nonBillable': '1'},
+            'Across local midnight and the repeated Berlin hour, only exact work ticks are counted')
+    contenders = [entry(mount, g, '2027-10-31T03:15:00.0000001+01:00'), entry(review, '2027-10-31T03:15:00+01:00', h)]
+    with ThreadPoolExecutor(2) as pool:
+        statuses = list(pool.map(lambda item: save(item, None, at_night), contenders))
+    require(sorted(statuses) == [201, 409] and len(call('b', at_night)['items']) == 3,
+            'One tick of concurrent overlap on distinct orders has exactly one winner')
+    require(sql('SELECT time_tracking.allocation_grants_ok(), (SELECT count(id) FROM time_tracking.allocation)',
+                'craftos_host_runtime').stdout.strip() == 't|0', 'The unscoped runtime sees no allocations')
+
+    # A separate approved source uses the existing project workflow. No own allocation is handed over.
+    require(not state['values'], 'Own allocations did not append a project source')
+    change(site={'propertyId': annex, 'readers': [owner, shop.peer]})
+    change(entry={'packageId': mount['packageId'], 'stage': 'actual', 'metric': 'time', 'amount': '0.25',
+                  'unit': 'H', 'source': 'Getrennter Prüffall'})
+    source = state['values'][0]
+    require(source['approvedBy'] is None and not call('b', file)['values'],
+            'Own allocation rights do not grant access to project actuals')
+    shop.allow(*RIGHTS, 'projects.time.read', 'projects.values.approve')
+    post(file, {'revision': state['revision'], 'approve': source['id']}, 200, 'b')
+    state = call('a', file)
+    require(len(state['values']) == 1 and state['values'][0]['approvedBy'] == shop.peer
+            and state['values'][0]['amount'] == '0.25' and call('b', path) == result,
+            'Independent project approval leaves the own allocation totals unchanged')
+    shop.allow(*RIGHTS)
+    change(site={'propertyId': annex, 'readers': [owner]})
+    require(call('b', choices)['items'] == options['items'], 'The browser starts with the original two visible tasks')
+
+    # A distinct sheet remains empty for the signed-in browser in this same project and tenant.
+    record('2028-02-01T08:00:00+01:00', '2028-02-01T10:00:00+01:00')

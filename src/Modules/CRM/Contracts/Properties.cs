@@ -16,6 +16,8 @@ public sealed record PropertyReference(Guid TenantId, Guid CustomerId, Guid Prop
 
 public interface IPropertyReferenceReader
 {
+    Task<T> WithActiveSites<T>(Guid tenantId, Guid customerId, Func<CustomerScope,
+        Func<Guid[], Task<Guid[]>>, Task<T>> action, CancellationToken ct);
     Task<PropertyReference> Resolve(Guid tenantId, Guid customerId, Guid propertyId, CancellationToken ct);
 }
 

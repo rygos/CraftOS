@@ -9,7 +9,7 @@ import { berlinChoices, ownTimesPath, recording, timeDraft, timeKinds, type Loca
 
 type Props = Omit<StockControls, 'file'> & { company: TemplateCompany; saved: (sheet: Sheet) => void; back: () => void };
 
-function Point({ label, value, change }: {
+export function Point({ label, value, change }: {
   label: string; value: LocalPoint; change: (next: LocalPoint) => void;
 }) {
   const choices = berlinChoices(value);

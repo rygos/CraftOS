@@ -23,6 +23,104 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("CraftOS.TimeTracking.Allocation", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<bool>("Billable")
+                        .HasColumnType("boolean")
+                        .HasColumnName("billable");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<long>("EndUtcTicks")
+                        .HasColumnType("bigint")
+                        .HasColumnName("end_utc_ticks");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<Guid>("PackageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("package_id");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<long>("ProjectRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("project_revision");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<Guid>("SiteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("site_id");
+
+                    b.Property<long>("StartUtcTicks")
+                        .HasColumnType("bigint")
+                        .HasColumnName("start_utc_ticks");
+
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_id");
+
+                    b.Property<Guid>("TimesheetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("timesheet_id");
+
+                    b.HasKey("TenantId", "CompanyId", "EmployeeId", "Id")
+                        .HasName("pk_allocation");
+
+                    b.HasIndex("TenantId", "CompanyId", "EmployeeId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_allocation_request");
+
+                    b.HasIndex("TenantId", "CompanyId", "EmployeeId", "TimesheetId", "StartUtcTicks")
+                        .HasDatabaseName("ix_allocation_start");
+
+                    b.ToTable("allocation", "time_tracking", t =>
+                        {
+                            t.HasCheckConstraint("ck_allocation_bounds", "0 <= start_utc_ticks AND start_utc_ticks < end_utc_ticks AND end_utc_ticks <= 3155378975999999999");
+
+                            t.HasCheckConstraint("ck_allocation_ids", "'00000000-0000-0000-0000-000000000000'::uuid NOT IN (id, request_id, customer_id, project_id, order_id, site_id, package_id, task_id, actor_id, membership_id)");
+
+                            t.HasCheckConstraint("ck_allocation_revision", "project_revision > 0");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.TimeTracking.TimeEntry", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -120,6 +218,16 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
 
                             t.HasCheckConstraint("ck_timesheet_request", "request_id <> '00000000-0000-0000-0000-000000000000'");
                         });
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.Allocation", b =>
+                {
+                    b.HasOne("CraftOS.TimeTracking.Timesheet", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "EmployeeId", "TimesheetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_allocation_timesheet");
                 });
 
             modelBuilder.Entity("CraftOS.TimeTracking.TimeEntry", b =>
