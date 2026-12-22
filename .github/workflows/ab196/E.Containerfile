@@ -19,7 +19,7 @@ RUN --mount=type=secret,id=lab_ca \
     if [ -f /run/secrets/lab_ca ]; then export SSL_CERT_FILE=/run/secrets/lab_ca; fi && \
     dotnet publish src/Host/Migrator -c Release -p:RestoreLockedMode=true -o /publish/migrator && \
     dotnet publish src/Host/Web -c Release -p:RestoreLockedMode=true -o /publish/host && \
-    cd / && rm -r "$work"
+    chmod -R a+rX /publish && cd / && rm -r "$work"
 
 FROM docker.io/library/python@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS python
 FROM mcr.microsoft.com/dotnet/aspnet@sha256:48d998547a4ababd526e52f9d11420393ca8671648025978813ec7f46feae8b4

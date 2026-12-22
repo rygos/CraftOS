@@ -19,7 +19,7 @@ MARKERS = {
     'web': ('apps/web/index.html', '<title>CraftOS</title>', '<title>CraftOS Laborprobe</title>'),
     'backend': ('src/Api/SystemEndpoints.cs', 'new SystemInfo("CraftOS",', 'new SystemInfo("CraftOS Laborprobe",'),
 }
-D_HEADERS = {
+E_HEADERS = {
     b'[1/4] STEP 4/6: RUN': 'web.dependencies',
     b'[1/4] STEP 6/6: RUN': 'web.build',
     b'[2/4] STEP 4/5: COPY': 'code.source',
@@ -45,9 +45,9 @@ def setup(work, variant):
         subprocess.run(['tar', '-xf', '-', '-C', root], stdin=pipe.stdout, check=True)
         need(pipe.wait() == 0, 'Archive failed')
     recipe = root / 'infrastructure/docker/Lab.Containerfile'
-    if variant == 'D':
+    if variant == 'E':
         old = recipe.read_text()
-        new = (HERE / 'D.Containerfile').read_text()
+        new = (HERE / 'E.Containerfile').read_text()
         for pattern in [r'^FROM .*@sha256:[a-f0-9]{64}', r'--mount=type=secret,id=lab_ca', r'^USER .*', r'^ENTRYPOINT .*']:
             need(re.findall(pattern, old, re.M) == re.findall(pattern, new, re.M), 'Build invariant changed')
         recipe.write_text(new)
@@ -81,7 +81,12 @@ def profile(work, engine):
     need(not Path(f'/run/user/{os.geteuid()}/docker.sock').is_socket()
          and Path('/var/run/docker.sock').is_socket(), 'Expected hosted local Docker')
     cli = ['docker']
+    security = out(*cli, 'info', '--format', '{{json .SecurityOptions}}')
+    need(not out(*cli, 'ps', '-aq'), 'Expected a fresh hosted daemon')
+    cache = out(*cli, 'system', 'df', '--format', '{{if eq .Type "Build Cache"}}{{.TotalCount}}{{end}}')
+    need(cache == '0', 'Expected an empty Docker build cache')
     print('engine', out(*cli, 'version', '--format', '{{.Server.Version}}'),
+          'rootless', 'rootless' in security, 'empty_cache', True,
           'storage', out(*cli, 'info', '--format', '{{.Driver}}'), flush=True)
     return cli, None
 
@@ -93,7 +98,8 @@ def storage(cli, store):
         return f'graph_KiB={used} images={count}'
     # No daemon reconfiguration or pruning. Report the size of the local Docker build cache.
     sizes = out(*cli, 'system', 'df', '--format', '{{.Type}}={{.Size}}').splitlines()
-    return ' '.join(s.replace(' ', '_') for s in sizes if s.startswith(('Images=', 'Build Cache=')))
+    return ' '.join(s.replace(' ', '_') for s in sizes
+                    if re.fullmatch(r'(Images|Build Cache)=[0-9.]+ *[kKMGT]?i?B', s))
 
 
 def markers(output, cli, expected):
@@ -211,14 +217,14 @@ def run(root, cli, store, label, expected, previous):
 
 
 def main(engine, variant, plan):
-    need(engine in ('docker', 'podman') and variant in ('A', 'D') and plan in ('all', 'pair'), 'Invalid parameters')
+    need(engine in ('docker', 'podman') and variant in ('A', 'E') and plan in ('all', 'pair'), 'Invalid parameters')
     # A short private prefix also fits AF_UNIX paths inside rootless storage.
     work = Path(tempfile.mkdtemp(dir=Path.home(), prefix='q'))
     root = setup(work, variant)
     sys.path.insert(0, str(root / 'tests/integration'))
     import lab_build
-    if variant == 'D':
-        lab_build.STEPS = D_HEADERS
+    if variant == 'E':
+        lab_build.STEPS = E_HEADERS
     cli, store = profile(work, engine)
     cleanup_check(cli)
     initial = shutil.disk_usage(root).free
