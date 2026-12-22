@@ -34,7 +34,7 @@ def need(ok, label):
 
 
 def out(*args):
-    return subprocess.check_output(args, timeout=90, text=True).strip()
+    return subprocess.check_output(args, timeout=90, text=True, stderr=subprocess.DEVNULL).strip()
 
 
 def setup(work, variant):
@@ -116,6 +116,31 @@ def cleanup_check(cli):
         need(not out(*cli, *args, '--filter', 'label=org.craftos.lab'), 'Lab resource retained')
 
 
+def failure(output):
+    # Emit only literal categories. Starter output can include parts of the private build log.
+    reasons = {
+        "Container-Build fehlgeschlagen": "build-failed",
+        "Rootless Podman": "engine-unavailable",
+        "PostgreSQL-Image konnte": "database-pull",
+        "Frische Testdatenbank starten": "starting-db",
+        "Datenbankeinrichtung fehlgeschlagen": "database-setup",
+        "Migrationen und Beispieldaten": "seeding",
+        "fehlgeschlagen.": "starter",
+        "too long": "path-length", "socket": "socket", "bind:": "bind",
+        "no space left": "disk-space", "insufficient": "insufficient", "permission denied": "permission",
+        "operation not permitted": "operation", "cannot clone": "userns", "not found": "missing",
+        "no such file": "file", "authorization": "registry", "pulling image": "pull", "manifest": "manifest",
+        "429": "429", "toomanyrequests": "rate-limit", "timeout": "timeout", "x509": "tls",
+        "lookup": "dns", "connection": "connection", "HTTP status": "http", "unexpected EOF": "eof",
+        "npm error": "npm", "dotnet publish": "dotnet", "error NU": "nuget",
+        "STEP": "build-step", "Trying to pull": "base-image", "Copying blob": "base-blob",
+        "error building at step": "instruction", "mount": "mount", "namespace": "namespace",
+        "exit status": "exit", "chown": "chown", "tar: ": "archive", "overlay": "driver",
+        "find:": "find", "node_modules": "web", "Error:": "engine",
+    }
+    return ','.join(key for match, key in reasons.items() if match.lower() in output.lower()) or 'other'
+
+
 def run(root, cli, store, label, expected, previous):
     import lab_build
     from local_lab_smoke import inspect_lab, lab_timing
@@ -137,7 +162,7 @@ def run(root, cli, store, label, expected, previous):
                 if proc.poll() is not None:
                     if observer:
                         observer.report(label == 'cold')
-                    raise RuntimeError('Starter exited, ' + ('build' if 'Migrationen und Beispieldaten' not in data else 'start'))
+                    raise RuntimeError('Starter exited, ' + failure(data))
                 if 'Zugang privat halten' in data:
                     break
                 need(time.monotonic() - start < 1000, 'Readiness timeout')
@@ -166,7 +191,8 @@ def run(root, cli, store, label, expected, previous):
 
 def main(engine, variant, plan):
     need(engine in ('docker', 'podman') and variant in ('A', 'D') and plan in ('all', 'pair'), 'Invalid parameters')
-    work = Path(tempfile.mkdtemp(dir=os.environ['RUNNER_TEMP'], prefix='lab196-'))
+    # A short private prefix also fits AF_UNIX paths inside rootless storage.
+    work = Path(tempfile.mkdtemp(dir='/tmp', prefix='q'))
     root = setup(work, variant)
     sys.path.insert(0, str(root / 'tests/integration'))
     import lab_build
