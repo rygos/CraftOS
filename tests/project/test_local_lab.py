@@ -100,7 +100,8 @@ class LocalLabTests(unittest.TestCase):
                     process.kill()
         self.assertEqual(process.returncode, 0, output)
         self.assertIn('http://127.0.0.1:51002/mandanten', output)
-        self.assertIn('cat /tmp/lab/accounts/a', output)
+        self.assertIn('--show-access', output)
+        self.assertIn('--renew-access', output)
         self.assertNotIn('synthetic', output)
         build, startup = lab_timing(output)
         self.assertGreaterEqual(build, 0)
@@ -129,11 +130,13 @@ class LocalLabTests(unittest.TestCase):
                                              XDG_RUNTIME_DIR=str(self.path / 'runtime dir'))
         profile = (self.path / 'profile').read_text().splitlines()
         name = (self.path / 'owner').read_text().strip()
-        lines = [line for line in output.splitlines() if line.endswith(' cat /tmp/lab/accounts/a')]
-        self.assertEqual(len(lines), 1)
-        self.assertEqual(shlex.split(lines[0]), [
-            'env', '-i', *profile, 'podman', '--remote=false', 'exec', f'{name}-app', 'cat', '/tmp/lab/accounts/a'
-        ])
+        commands = [shlex.split(line) for line in output.splitlines() if line.strip().startswith('env -i ')]
+        prefix = ['env', '-i', *profile, 'podman', '--remote=false', 'exec', f'{name}-app',
+                  'python3', '-IB', '/lab/tools/test_lab.py']
+        self.assertEqual(commands, [[*prefix, '--show-access', name], [*prefix, '--renew-access', name]])
+        calls = (self.path / 'calls').read_text()
+        self.assertIn(f'-e CRAFTOS_LAB_RUN={name}', calls)
+        self.assertNotIn('--renew-access', calls)
 
     def test_missing_image_is_pulled_once_before_start(self):
         (self.path / 'missing-image').touch()

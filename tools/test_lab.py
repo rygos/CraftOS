@@ -2,6 +2,7 @@
 
 import contextlib
 from datetime import datetime, time as clock, timedelta
+import fcntl
 import http.client
 import os
 from pathlib import Path
@@ -24,6 +25,29 @@ BASE = 'http://127.0.0.1:5180'
 
 class LabError(Exception):
     pass
+
+
+def local_access(action, run):
+    if not run or run != os.environ.get('CRAFTOS_LAB_RUN') or not (STATE / 'ready').is_file():
+        raise LabError('Dieser Laborlauf ist nicht bereit.')
+    accounts = STATE / 'accounts'
+    # The ready file is stable while issue() replaces both values and finally the manifest.
+    with (STATE / 'ready').open('rb') as ready:
+        try:
+            fcntl.flock(ready, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise LabError('Testzugang wird gerade bearbeitet. Bitte anschließend anzeigen.') from None
+        if not all((accounts / name).is_file() for name in ('a', 'b', 'accounts.json')):
+            raise LabError('Testkonten dieses Laborlaufs fehlen.')
+        pending = STATE / 'renewing'
+        if action == '--renew-access':
+            pending.touch(mode=0o600)
+            dev_accounts.issue(accounts)
+            pending.unlink()
+        elif pending.exists():
+            raise LabError('Erneuerung unvollständig. Bitte den Befehl mit --renew-access wiederholen.')
+        # Only the explicitly invoked, local exec command returns a value.
+        print((accounts / 'a').read_text().strip(), flush=True)
 
 
 @contextlib.contextmanager
@@ -171,7 +195,12 @@ def main():
 
 if __name__ == '__main__':
     try:
-        main()
+        if len(sys.argv) == 1:
+            main()
+        elif len(sys.argv) == 3 and sys.argv[1] in ('--show-access', '--renew-access'):
+            local_access(sys.argv[1], sys.argv[2])
+        else:
+            raise LabError('Unbekannter Laborbefehl.')
     except LabError as error:
         sys.exit(str(error))
     except Exception as error:

@@ -132,7 +132,7 @@ wait_for() {
     done
 }
 wait_for "$pg" 90 pg_isready -q -h 127.0.0.1 -U postgres -d craftos
-cli run "${options[@]}" --name "$app" --network "container:$pg" --read-only \
+cli run "${options[@]}" --name "$app" --network "container:$pg" --read-only -e "CRAFTOS_LAB_RUN=$run" \
     --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 "$image" >/dev/null
 wait_for "$app" 60 test -f /tmp/lab/prepared
 cli exec "$app" cat /tmp/lab/roles.sql | cli exec -i --user postgres "$pg" psql -X -q -w \
@@ -141,7 +141,9 @@ cli exec "$app" cat /tmp/lab/roles.sql | cli exec -i --user postgres "$pg" psql 
 echo 'Migrationen und Beispieldaten einspielen …'
 cli exec "$app" touch /tmp/lab/start
 wait_for "$app" 360 test -f /tmp/lab/ready
-printf -v access_command '%q ' "${engine[@]}" exec "$app" cat /tmp/lab/accounts/a
+access=("${engine[@]}" exec "$app" python3 -IB /lab/tools/test_lab.py)
+printf -v access_command '%q ' "${access[@]}" --show-access "$run"
+printf -v renew_command '%q ' "${access[@]}" --renew-access "$run"
 printf 'Testlabor · Build %d s · Start bis Bereitschaft %d s\n' \
     "$((startup_started - build_started))" "$((SECONDS - startup_started))"
 cat <<INFO
@@ -155,6 +157,10 @@ CraftOS-Testlabor bereit    http://$address/mandanten
    Elbwerk · Einkauf und Lager   – Hafenkontor, AU-207, 25 m Mantelleitung, offene Lieferungen
                                   Projektzeiten in PR-52 unter „Soll und Ist“ nach Teilauftrag filtern
    Nordhafen · Einsatzplanung    – Team, Plantafel und Ressourcen für heute
+
+Optional können Sie beide Testzugänge für eine Stunde erneuern und den neuen Wert anzeigen.
+Die bisherigen Werte verfallen. Mit dem neuen Wert erneut verbinden. Die Daten bleiben erhalten.
+   ${renew_command% }
 
 Zugang privat halten. Strg+C beendet das Labor und verwirft alle Testdaten.
 INFO
