@@ -1,5 +1,7 @@
 export type Company = { id: string; name: string };
-export type StaffAccess = { companies: Company[]; canEdit: boolean; canLink: boolean };
+export type StaffAccess = { companies: Company[]; canEdit: boolean; canLink: boolean;
+  canReadQualifications?: boolean; canEditQualifications?: boolean; canManageQualifications?: boolean;
+};
 type Team = { id: string; name: string; branchId: string | null };
 export type Workplace = {
   branches: { id: string; code: string; name: string }[];

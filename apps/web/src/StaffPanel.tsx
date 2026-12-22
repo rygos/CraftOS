@@ -5,10 +5,13 @@ import { ActionButton, EmptyState, Panel, Tag } from './design';
 import { RecordTable } from './RecordTable';
 import { accountChange, allStaff, eligibleTeams, mergeStaff, staffPath, type Employee,
   type StaffAccess, type StaffFilter, type StaffPage, type Workplace } from './staff';
+import { QualificationPanel } from './QualificationPanel';
+import { qualificationPath, type QualificationFile, type QualificationType } from './qualifications';
 import './staff.css';
 
 type Props = StockControls & { access: StaffAccess; first?: StaffPage };
-type View = { kind: 'list' } | { kind: 'edit'; original?: Employee } | { kind: 'saved'; record: Employee };
+type View = { kind: 'list' } | { kind: 'edit'; original?: Employee } | { kind: 'saved'; record: Employee }
+  | { kind: 'qualifications'; employee?: Employee; file: QualificationFile; version: number };
 
 export function StaffPanel({ access, first, api, busy, run, clear }: Props) {
   const [company, setCompany] = useState(first ? access.companies[0].id : '');
@@ -60,6 +63,24 @@ export function StaffPanel({ access, first, api, busy, run, clear }: Props) {
   </Panel>;
 
   const { workplace, employees, next } = page;
+  function qualifications(employee?: Employee, change?: { suffix: string; body: object; notice: string }) {
+    const path = qualificationPath(company, employee?.id);
+    void run(async () => {
+      if (change) await api(path + change.suffix, 'POST', change.body);
+      const file = employee ? await api<QualificationFile>(path) : { types: await api<QualificationType[]>(path), history: [] };
+      setView({ kind: 'qualifications', employee, file, version: view.kind === 'qualifications' ? view.version + 1 : 1 });
+    }, change?.notice ?? 'Qualifikationen geladen.', 'Prüfen Sie die Bezeichnung, Auswahl und den Zeitraum.', {
+      activity: change ? 'Änderung wird gespeichert …' : 'Qualifikationen werden geladen …',
+      conflict: 'Eintrag bereits vorhanden oder Stand geändert. Bitte Eingabe prüfen und neu laden.',
+      interrupted: 'Stand unbestätigt. Bitte vor einer Wiederholung neu laden.'
+    });
+  }
+
+  if (view.kind === 'qualifications') return <QualificationPanel key={view.version} access={access} company={name}
+    employee={view.employee} file={view.file} busy={busy} back={() => { clear(); setView({ kind: 'list' }); }}
+    reload={() => qualifications(view.employee)}
+    save={(suffix, body, notice) => qualifications(view.employee, { suffix, body, notice })} />;
+
   if (view.kind === 'saved') return <Panel titleId="staff-confirmed" title="Person gespeichert" caption={name}
     icon={ContactRound} focusOnOpen>
     <div className="org-unit"><strong>{view.record.name} · {view.record.number}</strong>
@@ -93,6 +114,8 @@ export function StaffPanel({ access, first, api, busy, run, clear }: Props) {
       caption={name + (access.canEdit ? '' : ' · Lesezugriff')}
       actions={<><ActionButton disabled={busy} onClick={() => load(company, filter, 'keep')}>
         <RefreshCw size={16} aria-hidden="true" />Aktualisieren</ActionButton>
+        {access.canReadQualifications && <ActionButton disabled={busy} onClick={() => qualifications()}>
+          Qualifikationsarten</ActionButton>}
         {access.canEdit && <button className="craft-action primary" aria-disabled={busy}
           onClick={busy ? undefined : () => edit()}><CirclePlus size={17} aria-hidden="true" />Person anlegen</button>}</>}>
       <form className="staff-filters" onSubmit={event => {
@@ -124,7 +147,10 @@ export function StaffPanel({ access, first, api, busy, run, clear }: Props) {
             {access.canEdit ? <button className="record-link" type="button" aria-disabled={busy}
               aria-label={e.name + ' bearbeiten'} onClick={busy ? undefined : () => edit(e)}>
               <span>{e.name}</span><Pencil size={14} aria-hidden="true" /></button> : e.name}
-            <small>{e.number}</small></div> },
+            <small>{e.number}</small>
+            {access.canReadQualifications && <button type="button" className="record-link" aria-disabled={busy}
+              aria-label={'Qualifikationen von ' + e.name + ' · ' + e.number}
+              onClick={busy ? undefined : () => qualifications(e)}>Qualifikationen</button>}</div> },
           { label: 'Tätigkeit', render: e => e.job },
           { label: 'Niederlassung', render: e => workplace.branches.find(b => b.id === e.branchId)?.name ?? 'Übergreifend' },
           { label: 'Team', render: e => workplace.teams.find(t => t.id === e.teamId)?.name ?? 'Ohne Team' },

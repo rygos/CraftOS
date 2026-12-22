@@ -9,11 +9,14 @@ import { boardUrl, inRange, neighboring, scales, slots, type BoardAccess, type B
 import { BoardGrid } from './BoardGrid';
 import { MoveEditor } from './MoveEditor';
 import { RoutePreviewPanel } from './RoutePreviewPanel';
+import { capacityPath, type ResourcePage } from './resources';
+import { PlanWork } from './PlanWork';
 import './board.css';
 
 type Props = StockControls & { access: BoardAccess; first?: BoardPage };
 type View = { kind: 'overview' } | { kind: 'route' } | { kind: 'move'; slot: BoardSlot; target: Target }
-  | { kind: 'saved' | 'conflict'; entry: CalendarEntry };
+  | { kind: 'plan'; capacity: ResourcePage }
+  | { kind: 'booked' | 'saved' | 'conflict'; entry: CalendarEntry };
 const today = () => dayInBerlin(new Date());
 const readHints = { activity: 'Plantafel wird geladen …', conflict: 'Bitte laden Sie den Stand erneut.',
   interrupted: 'Verbindung unterbrochen. Versuchen Sie es erneut.' };
@@ -44,6 +47,13 @@ export function BoardPanel({ access, first, api, busy, run, clear }: Props) {
     }, 'Plantafel geladen.', undefined, readHints);
   }
 
+  function plan() {
+    void run(async () => {
+      const capacity = await api<ResourcePage>(capacityPath(company, { day, at: '09:00', minutes: 60 }));
+      setView({ kind: 'plan', capacity });
+    }, 'Ressourcen geladen.', undefined, { ...readHints, activity: 'Ressourcen werden geladen …' });
+  }
+
   function apply(slot: BoardSlot, target: Target) {
     const path = calendarPath(company) + '/' + slot.entry.id;
     void run(async () => {
@@ -59,7 +69,7 @@ export function BoardPanel({ access, first, api, busy, run, clear }: Props) {
       }
     }, 'Verschiebung gespeichert.', 'Prüfen Sie Datum und Uhrzeit. Doppelte und fehlende Ortszeiten sind gesperrt.', {
       activity: 'Verschiebung wird geprüft …',
-      conflict: 'Der Stand hat sich geändert oder die Zeit ist belegt. Die Verschiebung wurde nicht übernommen.',
+      conflict: 'Die Verschiebung wurde nicht übernommen. Prüfen Sie den Stand, die Belegung und die Einsatzbedingungen.',
       interrupted: 'Antwort fehlt. Bitte laden Sie vor einer weiteren Änderung den Stand neu.'
     });
   }
@@ -76,6 +86,10 @@ export function BoardPanel({ access, first, api, busy, run, clear }: Props) {
     {picker ?? <EmptyState>Für die Plantafel benötigen Sie eine Gesellschaft.</EmptyState>}
   </Panel>;
 
+  if (view.kind === 'plan') return <PlanWork company={{ id: company, name }} page={view.capacity}
+    api={api} busy={busy} run={run} clear={clear} back={() => { clear(); setView({ kind: 'overview' }); }}
+    booked={entry => setView({ kind: 'booked', entry })} reload={() => load(day)} />;
+
   if (view.kind === 'route') return <RoutePreviewPanel company={company} name={name} day={day}
     api={api} busy={busy} run={run} clear={clear} back={() => { clear(); setView({ kind: 'overview' }); }} />;
 
@@ -88,13 +102,15 @@ export function BoardPanel({ access, first, api, busy, run, clear }: Props) {
     const validDay = dayInBerlin(row.startUtc);
     const person = page.people.find(p => p.id === row.employeeId);
     const site = page.branches.find(b => b.id === row.plan?.branchId);
-    return <Panel titleId="board-result" title={view.kind === 'saved' ? 'Termin verschoben' : 'Aktueller Termin'}
-      icon={view.kind === 'saved' ? CheckCircle2 : CalendarRange} caption={name} focusOnOpen>
+    const result = view.kind === 'saved' ? 'Termin verschoben' : view.kind === 'booked' ? 'Einsatz gebucht' : 'Aktueller Termin';
+    return <Panel titleId="board-result" title={result}
+      icon={view.kind === 'conflict' ? CalendarRange : CheckCircle2} caption={name} focusOnOpen>
       <div className="org-unit">
         <strong>{row.plan?.title} · {person?.name ?? (row.employeeId ? 'Personal' : 'Betrieb')}</strong>
         <span>{dateLabel(validDay)} · {timeLabel(row)} Uhr · Berlin</span>
         <span>{site?.name ?? (row.plan?.branchId ? 'Zugewiesener Standort' : 'Alle Standorte')}</span>
         {row.plan && <Tag tone={tones[row.plan.status]}>{statuses[row.plan.status]}</Tag>}
+        {row.qualificationReview && <Tag tone="warning">Qualifikation erneut prüfen</Tag>}
         {row.receipt && <span>{deliveries[row.receipt.status]}</span>}
         {row.plan?.status === 'cancelled' && <p>Der Termin ist abgesagt und belegt keine Zeit mehr.</p>}
       </div>
@@ -124,6 +140,7 @@ export function BoardPanel({ access, first, api, busy, run, clear }: Props) {
         <ActionButton disabled={busy || !inRange(next)} onClick={() => load(next)}>
           Weiter<ChevronRight size={16} aria-hidden="true" /></ActionButton>
       </div>
+      {page.qualificationTypes && <ActionButton disabled={busy} onClick={plan}>Einsatz planen</ActionButton>}
       {access.dispatch && <ActionButton disabled={busy} onClick={() => {
         clear(); setView({ kind: 'route' });
       }}>Routenfolge prüfen</ActionButton>}
