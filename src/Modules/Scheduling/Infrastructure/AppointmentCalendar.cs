@@ -34,6 +34,8 @@ public sealed partial class AppointmentCalendar(SchedulingDbContext db, ITenantG
         public Guid Member => actor.MembershipId;
         public CalendarAccess Access { get; } = Rights(actor);
         public ResourceAccess? Resources { get; } = ResourcePermissions(actor);
+        public bool CanSelectQualification => Resources is not null && actor.Can("scheduling.qualifications.select");
+        public CalendarLabel[]? Choices { get; set; }
         public bool CentralDispatch => actor.Can("scheduling.dispatch.central");
         public PlanningRoster Roster => workforce;
         public Dictionary<Guid, PlanningPerson> People { get; } = workforce.People.ToDictionary(p => p.Id);
@@ -97,17 +99,38 @@ public sealed partial class AppointmentCalendar(SchedulingDbContext db, ITenantG
 
     private static AppointmentPlan Plan(Appointment row) => JsonSerializer.Deserialize<AppointmentPlan>(row.Content)!;
 
-    private async Task<CalendarEntry[]> Entries(CalendarScope scope, Appointment[] rows, CancellationToken ct)
+    private async Task<CalendarEntry[]> Entries(CalendarScope scope, Appointment[] rows, CancellationToken ct,
+        CalendarLabel[]? choices = null)
     {
-        var ids = rows.Select(r => r.Id).ToArray();
+        var visible = rows.Where(r => scope.CanRead(r) && !(r.Cancelled && scope.Hidden(r))).ToArray();
+        var ids = visible.Where(r => !scope.Hidden(r)).Select(r => r.Id).ToArray();
         var sent = await db.Set<TestEnvelope>().AsNoTracking()
             .Where(s => s.TenantId == scope.Tenant && s.CompanyId == scope.Company && ids.Contains(s.AppointmentId))
             .ToDictionaryAsync(s => (s.AppointmentId, s.Revision), ct);
-        var assigned = (await db.Set<Allocation>().AsNoTracking()
-            .Where(a => a.TenantId == scope.Tenant && a.CompanyId == scope.Company && ids.Contains(a.AppointmentId))
-            .Select(a => a.AppointmentId).Distinct().ToArrayAsync(ct)).ToHashSet();
-        return rows.Where(r => scope.CanRead(r) && !(r.Cancelled && scope.Hidden(r)))
-            .Select(r => scope.View(r, sent.GetValueOrDefault((r.Id, r.Revision)), assigned.Contains(r.Id))).ToArray();
+        var allocations = db.Set<Allocation>().AsNoTracking()
+            .Where(a => a.TenantId == scope.Tenant && a.CompanyId == scope.Company && ids.Contains(a.AppointmentId));
+        if (!scope.CanSelectQualification)
+        {
+            var allocated = await allocations.Select(a => a.AppointmentId).Distinct().ToHashSetAsync(ct);
+            return visible.Select(r => scope.View(r, sent.GetValueOrDefault((r.Id, r.Revision)), allocated.Contains(r.Id)))
+                .ToArray();
+        }
+        // The selector only needs the allocation of the current, visible revision.
+        var assigned = await (from a in allocations
+                              join r in Current(scope) on new { Id = a.AppointmentId, a.Revision } equals new { r.Id, r.Revision }
+                              select a).ToDictionaryAsync(a => a.AppointmentId, ct);
+        var items = visible.Select(r => new Occupied(r, assigned.GetValueOrDefault(r.Id))).ToArray();
+        var review = await Review(scope, items, ct);
+        return items.Select(x =>
+        {
+            var r = x.Row;
+            var entry = scope.View(r, sent.GetValueOrDefault((r.Id, r.Revision)), x.Booking is not null);
+            if (review.Contains(r.Id)) entry = entry with { QualificationReview = true };
+            if (choices is null || x.Booking is null || !entry.CanEdit) return entry;
+            var required = Details(x.Booking).Requirements.RequiredQualificationId;
+            var current = choices.FirstOrDefault(k => k.Id == required);
+            return entry with { Qualification = new(required.HasValue, current?.Id) };
+        }).ToArray();
     }
 
     public Task<CalendarEntry> Read(Guid tenant, Guid company, Guid id, CancellationToken ct) =>
@@ -131,11 +154,14 @@ public sealed partial class AppointmentCalendar(SchedulingDbContext db, ITenantG
             var rows = await Current(scope).Where(r => r.StartUtc < end && r.EndUtc > start &&
                     (r.EmployeeId == null ? companyCalendar : visible.Contains(r.EmployeeId.Value)))
                 .OrderBy(r => r.StartUtc).ThenBy(r => r.Id).ToArrayAsync(ct);
-            var listed = await Entries(scope, rows, ct);
+            var choices = scope.CanSelectQualification && scope.Resources?.CanBook == true
+                ? await Choices(scope, ct) : null;
+            var listed = await Entries(scope, rows, ct, choices);
             var teamBlocks = await TeamBlocks(scope, start, end, ct);
             return new CalendarPage(day, length,
                 scope.Roster.Branches.Select(b => new CalendarLabel(b.Id, b.Name)).ToArray(),
                 scope.Roster.People.Select(p => new CalendarPerson(p.Id, p.Name, p.Number, p.BranchId, p.Active, p.Self,
-                    scope.CanEdit(p.Id))).ToArray(), listed.Concat(teamBlocks).OrderBy(e => e.StartUtc).ToArray());
+                    scope.CanEdit(p.Id))).ToArray(), listed.Concat(teamBlocks).OrderBy(e => e.StartUtc).ToArray())
+                { QualificationTypes = choices };
         }, ct);
 }

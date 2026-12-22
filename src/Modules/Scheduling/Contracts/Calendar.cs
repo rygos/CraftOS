@@ -15,17 +15,35 @@ public sealed record AppointmentPlan(string? Title, DateOnly Day, string? At, st
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record NewAppointments(Guid RequestId, AppointmentPlan? Plan, int Count, int EveryWeeks);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record EditAppointment(long Revision, AppointmentPlan? Plan);
+public sealed record EditAppointment(long Revision, AppointmentPlan? Plan)
+{
+    public Guid? RequiredQualificationId { get; init; }
+}
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record MoveAppointment(long Revision, DateOnly Day, string? At, Guid? BranchId, Guid? EmployeeId);
+public sealed record MoveAppointment(long Revision, DateOnly Day, string? At, Guid? BranchId, Guid? EmployeeId)
+{
+    public Guid? RequiredQualificationId { get; init; }
+}
+
+public sealed record QualificationChoice(bool Required, Guid? CurrentId);
 
 public sealed record CalendarReceipt(string Kind, string Status, string? Destination, string? Message);
 public sealed record CalendarEntry(Guid? Id, long? Revision, DateTime StartUtc, DateTime EndUtc, Guid? EmployeeId,
     AppointmentPlan? Plan, Guid? SeriesId, int? Position, int? Count, int? EveryWeeks, DateOnly? OriginalDay,
-    bool CanEdit, bool CustomerEvent, CalendarReceipt? Receipt);
+    bool CanEdit, bool CustomerEvent, CalendarReceipt? Receipt)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool QualificationReview { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public QualificationChoice? Qualification { get; init; }
+}
 public sealed record CalendarPage(DateOnly From, int Days, CalendarLabel[] Branches, CalendarPerson[] People,
-    CalendarEntry[] Entries);
+    CalendarEntry[] Entries)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CalendarLabel[]? QualificationTypes { get; init; }
+}
 
 public interface IAppointmentCalendar
 {

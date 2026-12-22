@@ -46,13 +46,14 @@ public sealed partial class AppointmentCalendar
         }, ct);
 
     public Task<CalendarEntry> Change(Guid tenant, Guid company, Guid id, EditAppointment input, CancellationToken ct) =>
-        Revise(tenant, company, id, input.Revision, _ => input.Plan, ct);
+        Revise(tenant, company, id, input.Revision, _ => input.Plan, input.RequiredQualificationId, ct);
 
     public Task<CalendarEntry> Move(Guid tenant, Guid company, Guid id, MoveAppointment input, CancellationToken ct) =>
-        Revise(tenant, company, id, input.Revision, before => CalendarRules.Move(before, input), ct);
+        Revise(tenant, company, id, input.Revision, before => CalendarRules.Move(before, input),
+            input.RequiredQualificationId, ct);
 
     private Task<CalendarEntry> Revise(Guid tenant, Guid company, Guid id, long revision,
-        Func<AppointmentPlan, AppointmentPlan?> update, CancellationToken ct) =>
+        Func<AppointmentPlan, AppointmentPlan?> update, Guid? selectedQualification, CancellationToken ct) =>
         Scope(tenant, company, true, async scope =>
         {
             var current = await Current(scope).SingleOrDefaultAsync(r => r.Id == id, ct) ?? throw Missing();
@@ -65,10 +66,18 @@ public sealed partial class AppointmentCalendar
             if (plan.Private != before.Private || (before.Private && plan.EmployeeId != before.EmployeeId) ||
                 plan.Channel != before.Channel || (before.Status == "confirmed" && plan.Status == "planned") ||
                 (plan.Status == "cancelled" && plan != (before with { Status = "cancelled" }))) throw Invalid();
-            if (before == plan) return (await Entries(scope, [current], ct)).Single();
+            WorkResources? replacement = null;
+            if (selectedQualification is Guid required)
+            {
+                if (!scope.CanSelectQualification || scope.Resources?.CanBook != true) throw Forbidden();
+                if (required == Guid.Empty || plan.Status == "cancelled") throw Invalid();
+                var booking = await AllocationFor(scope, id, revision, ct) ?? throw Invalid();
+                replacement = Details(booking).Requirements with { RequiredQualificationId = required };
+            }
+            if (before == plan && replacement is null) return (await Entries(scope, [current], ct)).Single();
             var destination = await Recipient(scope, plan.Channel, ct);
             var row = Build(scope, plan, current.SeriesId, current.Position, current.Count, current.EveryWeeks, current);
-            var result = await Append(scope, row, plan, before, destination, ct);
+            var result = await Append(scope, row, plan, before, destination, ct, replacement);
             await db.SaveChangesAsync(ct);
             return result;
         }, ct);

@@ -237,7 +237,11 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                     'OpenAPI includes capacity, shared resources and confirmed assignments')
                 personnel = '/api/v1/tenants/{tenantId}/personnel'
                 require(all(personnel + path in spec['paths'] for path in (
-                    '/access', '/companies/{companyId}/employees', '/companies/{companyId}/employees/{id}')),
+                    '/access', '/companies/{companyId}/employees', '/companies/{companyId}/employees/{id}',
+                    '/companies/{companyId}/qualification-types', '/companies/{companyId}/qualification-types/{id}',
+                    '/companies/{companyId}/employees/{employeeId}/qualifications',
+                    '/companies/{companyId}/employees/{employeeId}/qualifications/{id}',
+                    '/companies/{companyId}/employees/{employeeId}/qualifications/{id}/revoke')),
                     'OpenAPI includes personnel directory, permissions and revisions')
                 purchasing = '/api/v1/tenants/{tenantId}/purchasing'
                 require(all(purchasing + path in spec['paths'] for path in (
@@ -639,6 +643,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_resources(base, accounts, sql, require)
                 from qualification_smoke import verify_qualifications
                 verify_qualifications(base, accounts, sql, require)
+                from qualification_directory_smoke import verify_qualification_directory
+                verify_qualification_directory(base, accounts, sql, require)
                 from matching_smoke import verify_matching
                 verify_matching(base, accounts, sql, require, template)
                 from refill_smoke import verify_refills
