@@ -13,7 +13,7 @@ Der erste Build lädt öffentliche Images sowie die in den Lockdateien festgeleg
 Bei einem Netzwerk mit eigenem HTTPS-Proxy kann `CRAFTOS_LAB_CA` auf eine öffentliche PEM-Zertifikatskette für den Build zeigen. Nur Proxy-Adressen ohne Zugangsdaten werden für Paketabrufe übernommen.
 
 1. Die ausgegebene Adresse `http://127.0.0.1:…/mandanten` auf demselben Rechner öffnen. Der Web-Port wird bei jedem Lauf neu vergeben.
-2. Den vollständigen Befehl ab `env -i` in einem zweiten Terminal mit Bash ausführen. So nutzt der Befehl dieselbe lokale Engine und dasselbe temporäre Profil wie der Starter, auch bei abweichender Docker-API-Version im zweiten Terminal. Den Wert nur unter **Testkonto verbinden → Lokaler Zugang** einfügen und **Verbinden** wählen. Der Zugang gilt eine Stunde. Den Wert privat halten und die Instanz nicht weiterleiten.
+2. Den ersten vollständigen Befehl ab `env -i` mit `--show-access` in einem zweiten Terminal mit Bash ausführen. So nutzen Sie dieselbe lokale Engine und dasselbe temporäre Profil wie der Starter. Den angezeigten Wert nur unter **Testkonto verbinden → Lokaler Zugang** einfügen und **Verbinden** wählen. Der Zugang gilt eine Stunde ab Ausstellung. Den Wert privat halten und die Instanz nicht weiterleiten.
 3. Einen der beiden Betriebe wählen. Über **Aktiver Mandant** oben im Fenster können Sie später den Betrieb wechseln.
 
 | Betrieb | Zum Ausprobieren |
@@ -24,6 +24,12 @@ Bei einem Netzwerk mit eigenem HTTPS-Proxy kann `CRAFTOS_LAB_CA` auf eine öffen
 Die Beispieldaten entstehen über die lokale API. Die Anwendung enthält die im Checkout verfügbaren Oberflächen. Es gibt keine zusätzlichen Funktionen für noch offene Arbeitspakete. Externe Anbindungen, Dokumentenspeicher und Scanner werden nicht eingerichtet.
 
 **Strg+C** im ersten Terminal beendet beide Testcontainer und entfernt ihr eigenes Netzwerk. PostgreSQL speichert die Labordaten im flüchtigen Speicher. Beim nächsten Start sind die synthetischen Beispiele wieder im Ausgangszustand. Für eine dauerhafte Entwicklungsumgebung siehe [Installation](INSTALLATION.md).
+
+## Zugang ohne Neustart erneuern
+
+Lassen Sie das Labor laufen. Speichern Sie offene Eingaben und wählen Sie **Abmelden**, falls Sie noch verbunden sind. Führen Sie im zweiten Terminal einmal den vollständigen **optionalen** Befehl mit `--renew-access` aus der Ausgabe dieses Laborstarts aus. Verbinden Sie sich mit dem neuen Wert wieder über **Testkonto verbinden → Lokaler Zugang**.
+
+Beide lokalen Testkonten erhalten neue Zugänge für eine Stunde. Die bisherigen Werte verfallen. Konten, Rechte, Mandanten und gespeicherte Änderungen bleiben erhalten. Es gibt keine automatische Erneuerung. Wenn Sie den aktuellen Wert nur noch einmal brauchen, verwenden Sie `--show-access`. Das Anzeigen verlängert die Gültigkeit nicht.
 
 ## Drei Beispiele
 
@@ -62,7 +68,7 @@ Wählen Sie als **Planungstag** den **17.04.2031** und lassen Sie **Anzahl Stopp
 
 ## Integrationsprüfung
 
-Der [Host-Test mit `--browser`](../../tests/integration/host_smoke.py) prüft zusätzlich zwei echte Laborstarts mit rootlosem Podman. Die [Einzelprüfung](../../tests/integration/local_lab_smoke.py) lässt sich im Testumfeld mit `python3 -B tests/integration/local_lab_smoke.py --engine podman` oder mit `--engine docker` aufrufen. Sie prüft die ausgegebene Loopback-Adresse, den Testzugang und beide Kunden über den Web-Proxy. Sie prüft auch die Projektzeiten und die Zuordnung der sechs Quellen nach jedem Start. Der dritte, nur im ersten Lauf angelegte Mandant muss beim Neustart fehlen. Nach jedem Abbruch prüft der Test, ob die beiden Container und ihr Netzwerk entfernt wurden. Für die interaktive Nutzung genügt weiterhin `./test.sh`.
+Der [Host-Test mit `--browser`](../../tests/integration/host_smoke.py) prüft zusätzlich zwei echte Laborstarts mit rootlosem Podman. Die [Einzelprüfung](../../tests/integration/local_lab_smoke.py) lässt sich im Testumfeld mit `python3 -B tests/integration/local_lab_smoke.py --engine podman` oder mit `--engine docker` aufrufen. Sie prüft die ausgegebene Loopback-Adresse, den Testzugang und beide Kunden über den Web-Proxy. Sie prüft auch die Projektzeiten und die Zuordnung der sechs Quellen nach jedem Start. Im ersten Lauf muss nach dem Erneuern dasselbe Konto alle drei Mandanten sehen. Beim Neustart muss der zusätzlich angelegte Mandant fehlen. Nach jedem Abbruch prüft der Test, ob die beiden Container und ihr Netzwerk entfernt wurden. Für die interaktive Nutzung genügt weiterhin `./test.sh`.
 
 ## Laufzeiten
 
