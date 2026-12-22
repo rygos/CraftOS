@@ -88,6 +88,7 @@ Das [Repository](https://github.com/rygos/CraftOS) ist heute öffentlich. Bei de
 | P05-04 | TECHNICALLY_COMPLETE | [Team- und Ressourcenplanung](../testing/P05-04-ACCEPTANCE.md) · [Issue #156](https://github.com/rygos/CraftOS/issues/156). |
 | P05-05 | TECHNICALLY_COMPLETE | [Qualifikationsbasierte Disposition](../testing/P05-05-ACCEPTANCE.md) · [Issue #158](https://github.com/rygos/CraftOS/issues/158) · Integriert bis [#218](https://github.com/rygos/CraftOS/pull/218) (`d9dad6a`). Fach- und Produktivfreigabe stehen aus. |
 | P05-08 | TECHNICALLY_COMPLETE | [Abwesenheiten in der Disposition](../testing/P05-08-ACCEPTANCE.md) · [Abnahme #227](https://github.com/rygos/CraftOS/issues/227) · Integriert mit [#224](https://github.com/rygos/CraftOS/pull/224) (`64a4fb7a`). Fach- und Produktivfreigabe stehen aus. |
+| P05-10 | TECHNICALLY_COMPLETE | [Bereitschaft und Notdienst](../testing/P05-10-ACCEPTANCE.md) · [Abnahme #237](https://github.com/rygos/CraftOS/issues/237) · Teamwechsel integriert mit [#233](https://github.com/rygos/CraftOS/pull/233), [Kontrolllauf auf `37420023`](https://github.com/rygos/CraftOS/actions/runs/51091728298). Fach- und Produktivfreigabe stehen aus. |
 | Übrige Pakete P05–P19 | PLANNED | Jeweilige Vorgänger und Freigaben gemäß [Backlog](BACKLOG.md). |
 
 ## Lokal ausprobieren
