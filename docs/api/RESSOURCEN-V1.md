@@ -13,9 +13,17 @@ Unter `/companies/{companyId}/resources` gelten diese Routen.
 | POST `/preview` | `work`, `first`, `count` (1 bis 24), `intervalMinutes` (5 bis 1440). Rein lesend. `suggestions` enthält nur passende Fenster. `excluded` enthält Gründe und Wetterstatus. |
 | POST `/book` | Eindeutige `requestId`, `title`, `work` und ausgewähltes `window`. Antwort ist ein Kalendereintrag. Identische Wiederholung liefert dieselbe Buchung in der aktuellen Fassung. |
 
-Ein Fenster enthält `day` (ISO-Datum), `at` (HH:mm in Berlin) und `minutes` (5 bis 1440). `work` enthält `employeeId`, optional `branchId` sowie `requirements`. Darin stehen optional `teamId`, `requiredJob`, `weather` mit `dry`, `maxWind` und `minTemperature`, sowie stets `items` mit bis zu 32 eindeutigen Paaren aus `resourceId` und `quantity`. Beispiele im [Integrationstest](../../tests/integration/resources_smoke.py).
+Ein Fenster enthält `day` (ISO-Datum), `at` (HH:mm in Berlin) und `minutes` (5 bis 1440). `work` enthält `employeeId`, optional `branchId` sowie `requirements`. Darin stehen optional `teamId`, `requiredJob`, `requiredQualificationId`, `weather` mit `dry`, `maxWind` und `minTemperature`, sowie stets `items` mit bis zu 32 eindeutigen Paaren aus `resourceId` und `quantity`. Beispiele im [Integrationstest](../../tests/integration/resources_smoke.py).
 
 Die zeitlich höchste gleichzeitige Belegung wird von der Kapazität abgezogen. Das Ende eines Intervalls ist frei. Der Server übernimmt nur bekannte und aktuell freigegebene Referenzen und prüft während der Buchung unter der gemeinsamen Mandantensperre erneut. Die aktuellen Revisionen von Kalender, Team und Einheiten bilden zusammen eine Reservierung. Fehler 400 betrifft ungültige Daten, 403 fehlende Rechte, 404 unsichtbare Referenzen und 409 konkurrierende oder ungeeignete Belegungen.
+
+## Pflichtqualifikation
+
+Für `POST /preview` und `POST /book` bezeichnet `work.requirements.requiredQualificationId` eine vorgegebene UUID. Fehlend oder `null` lässt den bisherigen Ablauf unverändert. Die leere UUID ergibt HTTP 400. Die Prüfung ergänzt eine eventuell geforderte Tätigkeit. Sie betrifft ausschließlich die durch `work.employeeId` verantwortliche Person im zulässigen Standort-, Gesellschafts- und Mandantenkontext.
+
+HR prüft den Zeitraum vom Beginn einschließlich bis zum Ende ausschließlich. Angrenzende und überlappende Gültigkeitsfenster derselben Qualifikation zählen zusammen. Bei fehlender Abdeckung nennt die Vorschau `conflict: "qualification"`. Gültigkeitsfenster, andere Qualifikationen und Nachweise bleiben außerhalb der Antworten. Die Vorschau reserviert nichts.
+
+Die Anforderung bleibt in der Reservierung gespeichert. Buchung, Verschiebung und Änderungen wie Dauer oder verantwortliche Person prüfen die Abdeckung erneut. Ein Konflikt ergibt HTTP 409 ohne Teiländerung. Dieselbe `requestId` mit geänderter oder entfernter Pflicht ergibt ebenfalls HTTP 409. Eine Absage bleibt möglich. [Prüffälle](../testing/P05-05-QUALIFIKATION.md)
 
 ## Bereitschaft und Notdienst
 

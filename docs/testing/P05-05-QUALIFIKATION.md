@@ -1,9 +1,25 @@
-# P05-05 · Teilprüfung der Qualifikationsgültigkeit
+# P05-05 · Pflichtqualifikation während des gesamten Einsatzes
 
-[#181](https://github.com/rygos/CraftOS/issues/181) · [Backlog](../project/BACKLOG.md#p05-05) · [REQ-M10-L598](../project/feature-backlog/M10.json) · [Unit-Tests](../../tests/unit/CraftOS.Host.Tests/QualificationValidityTests.cs)
+[#185](https://github.com/rygos/CraftOS/issues/185) · [Backlog](../project/BACKLOG.md#p05-05) · [REQ-M10-L598](../project/feature-backlog/M10.json) · [HTTP-Vertrag](../api/RESSOURCEN-V1.md#pflichtqualifikation) · [Betrieb](../operations/LOCAL-BACKEND.md#p05-05)
 
-Die [interne HR-Prüfung](../../src/Modules/HumanResources/Infrastructure/QualificationValidity.cs) erwartet die bereits ausgewählten Zeitfenster einer Person im jeweiligen Mandanten und in der jeweiligen Gesellschaft. Ohne Pflichtqualifikation entfällt diese Einschränkung. Andernfalls muss ein einzelner Eintrag sowohl die geforderte Kennung haben als auch den angegebenen Einsatzzeitpunkt enthalten.
+Die [Zeitpunktprüfung aus #181](https://github.com/rygos/CraftOS/pull/182) bleibt erhalten. Für die Disposition gilt die Entscheidung vom 22.12.2026. Die verantwortliche Person muss die geforderte Qualifikation im gewählten Mandanten und in der Gesellschaft während des gesamten Einsatzes besitzen. Für andere Teammitglieder bleibt die Kapazitätsprüfung maßgeblich.
 
-Wie bei den [Abwesenheitsfenstern](../../src/Modules/HumanResources/Infrastructure/UnavailabilityProjection.cs) zählt der absolute Zeitpunkt. Der Beginn gehört zum Fenster, das Ende ist ausgeschlossen. Die synthetischen Tests unterscheiden unter anderem 02:30 Uhr mit UTC+02:00 von 02:30 Uhr mit UTC+01:00.
+## Synthetischer Prüffall
 
-**[P05-05 bleibt offen](https://github.com/rygos/CraftOS/issues/158).** Die Umrechnung eines kalendertäglichen Ablaufdatums in eine Zeitgrenze und die Auswahl des Prüfzeitpunkts für längere Einsätze bleiben offen. Tätigkeitsvergleich, Vorschläge, Buchungen und Verschiebungen bleiben unverändert. Die Prüfung liest weder Personaldaten noch Nachweise.
+Am 15. Januar 2031 gelten in Berlin drei Fenster derselben Qualifikation für die verantwortliche Person. Sie reichen von 09:00 bis 09:30 Uhr, 09:30 bis 10:00 Uhr und 11:00 bis 12:00 Uhr. Das zweite Teammitglied hat keine Zuordnung. Der Einsatz dauert 60 Minuten und belegt einen Montagewagen.
+
+| Aktion | Erwartung |
+| --- | --- |
+| Ab 09:00 Uhr in Stundenschritten vorschlagen | 09:00 und 11:00 Uhr passen. 10:00 Uhr entfällt mit `qualification`. |
+| 09:00 Uhr buchen und identisch wiederholen | Eine Reservierung für beide Personen und den Wagen. Die beiden angrenzenden Fenster reichen bis genau zum Einsatzende. |
+| Zuordnung fehlt, ist falsch, vergangen, zukünftig, zu kurz oder für eine Mikrosekunde unterbrochen | Kein passender Vorschlag für das betroffene Fenster. Die Buchung scheitert mit HTTP 409 ohne Belegung. |
+| Auf 10:00 Uhr verschieben, auf 61 Minuten verlängern oder die Verantwortung dem zweiten Mitglied übertragen | HTTP 409. Revision, Zeit, Besetzung und Mengen bleiben unverändert. |
+| Auf 11:00 Uhr verschieben, dann auf der Plantafel 10:00 und 09:00 Uhr versuchen | Zuerst Erfolg. Nach dem Konflikt bleibt 11:00 Uhr sichtbar. Die Rückkehr auf 09:00 Uhr gelingt. |
+
+## Nachweise
+
+- [HR-Tests](../../tests/unit/CraftOS.Host.Tests/QualificationValidityTests.cs) prüfen überlappende, angrenzende und unterbrochene Fenster auf der absoluten Zeitachse, einschließlich der doppelten Herbststunde. [Vertragstests](../../tests/unit/CraftOS.Host.Tests/RequiredQualificationTests.cs) prüfen die bisherige JSON-Form, die neue Kennung und die Ablehnung der leeren UUID.
+- Der [Hosttest](../../tests/integration/qualification_smoke.py) legt die Zuordnungen ausschließlich in der isolierten Testdatenbank an. Er prüft den eingeschränkten Laufzeitzugang, getrennte Mandanten und Gesellschaften, Standortfilter und die API mit einem Dispositionskonto ohne Personalzugriff. Antworten enthalten keine Gültigkeitsfenster oder Nachweise.
+- Der [Browsertest](../../tests/e2e/qualification.spec.ts) nutzt denselben migrierten Datenbestand und die bestehende Plantafel. Beide laufen im regulären [Host-Smoke](../../tests/integration/host_smoke.py) mit `--browser`. Der [Wiederherstellungstest](../../tests/integration/recovery_smoke.py) prüft zusätzlich die befüllte Tabelle im Gesamtsatz.
+
+**[P05-05 bleibt offen](https://github.com/rygos/CraftOS/issues/158).** Pflege und Auswahl der Qualifikation in der Oberfläche, die Umrechnung kalendertäglicher Ablaufdaten und die fachliche Gesamtabnahme stehen aus. Nachweise und deren gesonderte Rechte gehören zu P12-04.

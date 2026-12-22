@@ -197,3 +197,9 @@ Nach Wiederanlauf einen verschobenen Termin über die aktuelle Fassung nachschla
 [Team- und Ressourcenplanung](../api/RESSOURCEN-V1.md)
 
 Nach Wiederanlauf die aktuelle Terminrevision, die festgehaltene Besetzung und die Mengen je Einheit abgleichen. Auch im Bestand der verleihenden Gesellschaft die freie Kapazität kontrollieren. Private Einzeltermine bleiben vom Mandantentransfer ausgeschlossen.
+
+## P05-05
+
+[Pflichtqualifikation](../testing/P05-05-QUALIFIKATION.md)
+
+Im Gesamtsatz gehören die Zuordnungen aus `personnel.employee_qualification` zum selben Stand wie Personalidentitäten und Reservierungen. Nach Wiederherstellung die Rechteprüfung und je einen abgedeckten und nicht abgedeckten Vorschlag im isolierten Testbestand prüfen. Die separate Mandantenübergabe enthält keine HR-Qualifikationszuordnungen. Eine gespeicherte Anforderung allein belegt keine Gültigkeit.

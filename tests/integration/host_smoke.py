@@ -457,7 +457,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
-                                         ('personnel', ['EmployeeDirectory']),
+                                         ('personnel', ['EmployeeDirectory', 'EmployeeQualifications']),
                                          ('scheduling', ['AppointmentCalendar', 'ResourcePlanning']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
                                          ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts',
@@ -634,6 +634,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_board(base, accounts, sql, require)
                 from resources_smoke import verify_resources
                 verify_resources(base, accounts, sql, require)
+                from qualification_smoke import verify_qualifications
+                verify_qualifications(base, accounts, sql, require)
                 from matching_smoke import verify_matching
                 verify_matching(base, accounts, sql, require, template)
                 from refill_smoke import verify_refills

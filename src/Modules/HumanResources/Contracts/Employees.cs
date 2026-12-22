@@ -36,3 +36,9 @@ public interface IPlanningRoster
 {
     Task<PlanningRoster> Read(Guid tenant, Guid company, CancellationToken ct);
 }
+
+public interface IPlanningQualifications
+{
+    Task<bool> Covers(Guid tenant, Guid company, Guid employeeId, Guid qualificationId,
+        DateTimeOffset start, DateTimeOffset endExclusive, CancellationToken ct);
+}

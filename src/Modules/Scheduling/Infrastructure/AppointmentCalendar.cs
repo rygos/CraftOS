@@ -11,7 +11,7 @@ using static CraftOS.Context.ModuleException;
 namespace CraftOS.Scheduling;
 
 public sealed partial class AppointmentCalendar(SchedulingDbContext db, ITenantGate gate, IPlanningRoster roster,
-    ICustomers customers) : IAppointmentCalendar, IResourcePlanning
+    IPlanningQualifications qualifications, ICustomers customers) : IAppointmentCalendar, IResourcePlanning
 {
     private static bool MayOpen(ModuleActor a) => a.Can("scheduling.company.read") ||
         a.Can("scheduling.personal.read") || a.Can("scheduling.dispatch.read");

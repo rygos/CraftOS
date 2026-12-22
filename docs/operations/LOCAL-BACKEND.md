@@ -263,3 +263,11 @@ Die Plantafel verwendet das Kalenderjournal ohne eigene Kopie. Nach der Aktualis
 [Team- und Ressourcenplanung](../api/RESSOURCEN-V1.md)
 
 Nach der Migration ResourcePlanning die Bereitschaft und die Rechte für Disposition, Ressourcen und Gesellschaften prüfen. Für einen Testbetrieb Wetterwerte am Einsatzort manuell anlegen. Zu alte Berichte ergeben unbekanntes Wetter. Bei konkurrierenden Buchungen zuerst Auslastung und Kalenderrevision laden. Keine direkte Änderung an den Journaltabellen vornehmen.
+
+## P05-05
+
+[Pflichtqualifikation](../api/RESSOURCEN-V1.md#pflichtqualifikation)
+
+Vor dem Wechsel sichern, bisherige Hosts anhalten, den versionierten Bootstrap und anschließend den Migrator ausführen. `20261222063312_EmployeeQualifications` ergänzt die leere Tabelle `personnel.employee_qualification`. Bestehende Reservierungen brauchen keine Nachpflege. Erst nach Umstellung aller Hosts und erfolgreichem `/health/ready` Anforderungen mit der neuen Kennung senden. Ältere Hosts kennen das erweiterte Reservierungsformat nicht.
+
+Bootstrap und Bereitschaft prüfen die Rechte über `personnel.qualification_grants_ok()`. Die Laufzeit liest im eingeschränkten HR-Kontext nur die sechs Spalten der Zuordnung. Keine Standardrolle erhält weitere Rechte. Es gibt keinen produktiven Erfassungsweg. Die [Testfälle](../testing/P05-05-QUALIFIKATION.md) verwenden ausschließlich vorgegebene synthetische Zeitfenster in isoliertem PostgreSQL.

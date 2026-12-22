@@ -105,6 +105,7 @@ builder.Services.AddDbContext<SchedulingDbContext>(options => SchedulingDbContex
 builder.Services.AddScoped<IAppointmentCalendar, AppointmentCalendar>();
 builder.Services.AddScoped<IResourcePlanning, AppointmentCalendar>();
 builder.Services.AddScoped<IPlanningRoster, EmployeeDirectory>();
+builder.Services.AddScoped<IPlanningQualifications, EmployeeDirectory>();
 builder.Services.AddDbContext<CatalogDbContext>(options => CatalogDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IProductCatalog, CatalogService>();
 builder.Services.AddScoped<ICatalogPricing, CatalogService>();
@@ -405,6 +406,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND projects.order_contract_grants_ok()
                     AND billing.account_grants_ok()
                     AND personnel.directory_grants_ok()
+                    AND personnel.qualification_grants_ok()
                     AND scheduling.calendar_grants_ok()
                     AND scheduling.resources_grants_ok()
                     AND inventory.stock_grants_ok()

@@ -14,6 +14,12 @@ Mit **Ressource anlegen** erfassen Sie je Fahrzeug eine Einheit, für Werkzeug o
 4. Über **Auswählen** die Zusammenfassung prüfen. Erst **Einsatz buchen** schreibt den Einsatz. Alle Bedingungen werden erneut geprüft. Bei fehlender Antwort dieselbe Anfrage wiederholen oder den gespeicherten Stand laden.
 5. Über **Auslastung öffnen** die Belegung kontrollieren. Auf der [Plantafel](PLANTAFEL.md) lässt sich die verantwortliche Belegung verschieben. Im [Kalender](KALENDER.md) kann sie abgesagt werden. Die übrigen Teammitglieder erscheinen als belegt. Eine neue Einzelbuchung kann die Teambelegung nicht umgehen.
 
+## Einsätze mit Pflichtqualifikation verschieben
+
+Für einen über die Schnittstelle gebuchten Einsatz kann eine Pflichtqualifikation hinterlegt sein. Sie muss bei der verantwortlichen Person von Beginn bis Ende ohne Lücke gelten. Ein Ablauf genau zum Einsatzende genügt. Die anderen Teammitglieder müssen für den Zeitraum frei sein.
+
+Lehnt die Plantafel eine Verschiebung ab, zeigt **Aktueller Termin** die weiterhin gültige Buchung. Prüfen Sie die Zeit und wählen Sie bei Bedarf ein anderes Fenster. Die allgemeine Konfliktmeldung nennt keine persönlichen Gründe. In dieser Ansicht können Sie keine Qualifikationen einsehen oder ändern.
+
 ## Bereitschaft und Notdienst
 
 Unter **Einsatz planen → Diensttyp** wählen Sie **Bereitschaft** oder **Notdienst**. Voreingestellt ist **Regulärer Einsatz**. Wählen Sie eine verantwortliche Person und bei Bedarf ein Team. Prüfen und buchen Sie das Zeitfenster wie oben beschrieben. Die üblichen Belegungsregeln gelten auch für Dienste.
