@@ -102,7 +102,10 @@ image=$(<"$scratch/image")
 startup_started=$SECONDS
 postgres=$(awk '/^  postgres:$/ {getline; print $2}' infrastructure/docker/compose.dev.yaml)
 [[ $postgres =~ ^docker.io/library/postgres@sha256:[0-9a-f]{64}$ ]] || fail 'PostgreSQL-Image prüfen.'
-cli image inspect "$postgres" >/dev/null 2>&1 || cli pull "$postgres" >/dev/null
+if ! cli image inspect "$postgres" >/dev/null 2>&1; then
+    cli pull "$postgres" >/dev/null 2>&1 ||
+        fail 'Das PostgreSQL-Image konnte nicht geladen werden. Bitte Netzwerk, Zugriff auf Docker Hub und freien Speicherplatz prüfen.'
+fi
 echo 'Frische Testdatenbank starten …'
 started=1
 cli network create --label "$label" "$run" >/dev/null
