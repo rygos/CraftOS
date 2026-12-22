@@ -20,6 +20,13 @@ public sealed partial class OrderRegister : IProjectWork
             if (!scope.Rights.Activity.ReadProjects) throw Denied();
             return Transaction(scope, operation == null ? "directory" : "register", async () =>
             {
+                if (operation != null)
+                {
+                    // A time allocation checks the project under the matching shared lock.
+                    var key = $"{tenant:N}/{project:N}";
+                    await db.Database.ExecuteSqlAsync(
+                        $"SELECT pg_advisory_xact_lock(hashtext('craftos.project_plan'), hashtext({key}))", ct);
+                }
                 var record = await Projects(scope, customer).SingleOrDefaultAsync(p => p.Id == project, ct)
                     ?? throw Unknown();
                 return await action(scope, Entry(record));

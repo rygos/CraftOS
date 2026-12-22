@@ -33,6 +33,26 @@ public sealed partial class CustomerService : IProperties, IPropertyReferenceRea
                 customer.Revision, estate.Revision);
         }, ct);
 
+    // The consumer supplies only sites already visible in its project. Keep customer and site
+    // availability stable until its action (including the time entry commit) finishes.
+    public Task<T> WithActiveSites<T>(Guid tenantId, Guid customerId, Func<CustomerScope,
+        Func<Guid[], Task<Guid[]>>, Task<T>> action, CancellationToken ct) =>
+        InScope(tenantId, async scope =>
+        {
+            if (!scope.Rights.Properties.Read) throw Forbidden();
+            var key = $"{tenantId:N}/{customerId:N}";
+            await db.Database.ExecuteSqlAsync($"""
+                SELECT set_config('craftos.crm_link', {customerId.ToString()}, true),
+                       set_config('craftos.crm_properties', 'read', true)
+                """, ct);
+            await ActiveParty(tenantId, customerId, ct);
+            await db.Database.ExecuteSqlAsync(
+                $"SELECT pg_advisory_xact_lock_shared(hashtext('craftos.active_sites'), hashtext({key}))", ct);
+            return await action(scope, ids => Estates(tenantId).AsNoTracking()
+                .Where(p => p.CustomerId == customerId && !p.Archived && ids.Contains(p.Id))
+                .Select(p => p.Id).ToArrayAsync(ct));
+        }, ct, System.Data.IsolationLevel.ReadCommitted);
+
     public Task<PropertyView> AddProperty(Guid tenantId, Guid customerId, string? number, string? name, CancellationToken ct)
     {
         var id = Guid.CreateVersion7();
@@ -151,6 +171,12 @@ public sealed partial class CustomerService : IProperties, IPropertyReferenceRea
             var row = await GetEstate(tenantId, id, ct);
             if (row.Revision != revision || (row.Archived && !restore)) throw Conflict();
             await ActiveParty(tenantId, row.CustomerId, ct);
+            if (action is "property.archived" or "property.restored")
+            {
+                var key = $"{tenantId:N}/{row.CustomerId:N}";
+                await db.Database.ExecuteSqlAsync(
+                    $"SELECT pg_advisory_xact_lock(hashtext('craftos.active_sites'), hashtext({key}))", ct);
+            }
             await edit(row);
             db.Entry(row).Property(p => p.Revision).CurrentValue = revision + 1;
             Audit(scope, id, revision + 1, action);
