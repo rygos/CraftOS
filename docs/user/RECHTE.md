@@ -33,6 +33,16 @@ Weisen Sie unter **Zeiterfassung** zusätzlich zu **Eigene Zeiten lesen** nur di
 
 Die [Rechtetabelle](../api/ZEITKORREKTUREN-V1.md#zugriff) nennt die Kennungen. Für eine Entscheidung benötigen beide Personen je eine eindeutige aktive Verknüpfung in derselben Gesellschaft und Niederlassung. Die Eigentümerkonvention bleibt bestehen. Eigene Anträge sind für die Entscheidung immer gesperrt. Kein Standardprofil erhält zusätzliche Rechte.
 
+## Monatszeiten
+
+Für die [Monatsfreigabe](MONATSZEITEN.md) ist **Eigene Zeiten lesen** die Grundlage. Unter **Zeiterfassung** sind drei zusätzliche Einzelrechte verfügbar.
+
+- **Eigene Monatszeiten einreichen und Verlauf lesen** umfasst den eigenen Monatsstand, seine Versionen und die Rücknahme selbst eingereichter offener Anträge.
+- **Monatsanträge der eigenen Niederlassung lesen** öffnet die Prüfliste.
+- **Über fremde Monatszeiten entscheiden (Leserecht erforderlich)** erlaubt zusammen mit dem Leserecht für Monatsanträge die Entscheidung.
+
+Es gelten die [Voraussetzungen](../api/MONATSZEITEN-V1.md#zugriff) für Gesellschaft, Niederlassung und getrennte Personen auch für Eigentümer. Standardrollen bleiben unverändert.
+
 ## Abwesenheiten
 
 Unter **Rollen und Rechte** nach „Abwesenheiten“ filtern. Nur fachlich zuständigen Mitgliedern der Personalverwaltung zuweisen. Das Leserecht umfasst die vertrauliche Art einschließlich Krankheit und die Historie.

@@ -67,6 +67,16 @@ Für eine neue [Auftragszeit](../api/AUFTRAGSZEITEN-V1.md) sperrt CRM zuerst den
 
 Für die [Rücknahme eines Korrekturantrags](../api/ZEITKORREKTUREN-V1.md) gilt dieselbe exklusive Personensperre wie für die Entscheidung. `time_tracking.correction_withdrawal` erzwingt RLS. Der zusammengesetzte Fremdschlüssel und die restriktive Richtlinie binden jeden Eintrag an den bereits sichtbaren Antrag in Mandant und Gesellschaft. Nur die ursprüngliche aktive Zuordnung darf eine Zeile anfügen. Im Vorgang `time_tracking.record` müssen Konto, Mitgliedschaft, Person, Aufzeichnung, Antrag und Rücknahmekennung passen. Die Niederlassung gehört nur zur Prüfung. Die beiden Einfügerichtlinien schließen den jeweils anderen Abschluss aus. Die Laufzeit darf fünf Spalten lesen und sechs einfügen. `actor_id` darf sie nur schreiben. `time_tracking.correction_withdrawal_grants_ok()` prüft die Rechte und die RLS-Struktur.
 
+## Monatszeiten
+
+Die [Monatsfreigabe](../api/MONATSZEITEN-V1.md) verbleibt in TimeTracking. Unter derselben Personensperre wie bei Erfassung, Korrektur und Zuordnung legt die Einreichung in einer Transaktion zwei Zeilen an. `period_submission` trägt Monatsgrenzen, Version, Vorgänger, interne Vergleichswerte und die auf tatsächliche Zeiten beschränkte Ansicht. `period_source` hält die vollständigen, zeitlich geschnittenen Quellen. Für diese Tabelle hat die Laufzeit ausschließlich Spaltenrechte zum Einfügen.
+
+Anträge, Quellen, Entscheidungen und Konfliktvermerke werden nur angefügt. Die [Migration](../../src/Modules/TimeTracking/Infrastructure/Migrations/20261222190159_MonthlyPeriods.cs) erzwingt RLS auf allen vier Tabellen. Der Prüfvorgang bindet fremde Anträge an die aktuelle Niederlassung und trennt Konto, Mitgliedschaft und Person. Der Host prüft die aktuelle beidseitige Zuordnung zur Gesellschaft und Niederlassung. Die Entscheidung sperrt die antragstellende Person und ist auf die gewählte Einreichung begrenzt.
+
+Die [Rücknahme](../../src/Modules/TimeTracking/Infrastructure/Migrations/20261222195005_PeriodWithdrawal.cs) ergänzt `period_withdrawal` mit erzwungener RLS und Spaltenrechten. Nur das ursprüngliche Konto mit gleicher Mitgliedschaft und aktiver Person derselben Gesellschaft darf eine Zeile zu seinem offenen Antrag anfügen. Die aktuelle Niederlassung muss eindeutig sein und darf sich geändert haben. Der getrennte Abschluss bewahrt die historische Zuordnung und lässt die Entscheidung leer. Unter derselben Personensperre schließen sich Rücknahme und Entscheidung gegenseitig aus. Die Prüfliste enthält nur offene Versionen.
+
+Spätere Erfassungen, Zuordnungen und Korrekturanträge vermerken im selben Commit unter derselben Sperre jeden betroffenen offenen Stand in `period_conflict`. Die Entscheidung liest den Vermerk nach Wartezeiten erneut. Damit kann der Prüfvorgang eine veraltete Genehmigung ablehnen, ohne fremde Zeitquellen oder Projektakten lesen zu dürfen. Der App-Zugang erhält keine Änderungs- oder Löschrechte.
+
 [1] PostgreSQL 18: [Row Security Policies](https://www.postgresql.org/docs/18/ddl-rowsecurity.html).
 
 [2] PostgreSQL 18: [SET](https://www.postgresql.org/docs/18/sql-set.html), Transaktionsgrenzen.

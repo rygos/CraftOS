@@ -10,8 +10,9 @@ public sealed partial class EmployeeDirectory : IOwnTimeEmployee, ICorrectionEmp
         CancellationToken ct) =>
         db.RunScoped<Guid?>(gate, tenant, "personnel.read",
             actor => actor.Can("timetracking.self.read") && actor.Companies.Any(c => c.Id == company) &&
-                (actor.Can("timetracking.corrections.read") ||
-                    actor.MembershipId == membership && actor.Can("timetracking.self.correct")),
+                (actor.Can("timetracking.corrections.read") || actor.Can("timetracking.periods.read") ||
+                    actor.MembershipId == membership &&
+                    (actor.Can("timetracking.self.correct") || actor.Can("timetracking.self.submit"))),
             async _ =>
             {
                 await db.Database.ExecuteSqlAsync(

@@ -11,6 +11,7 @@ export type Recording = Draft & { requestId: string };
 export type Sheet = Draft & { id: string; totalsTicks: { work: string; travel: string; break: string } };
 export type TimePage = Page<Pick<Sheet, 'id' | 'start' | 'end'>> & {
   canRecord: boolean; canViewAllocations?: boolean; canViewCorrections?: boolean; canReviewCorrections?: boolean;
+  canSubmitPeriods?: boolean; canReviewPeriods?: boolean;
 };
 export const ownTimesPath = (company: string) => '/time-tracking/companies/' + company + '/me/timesheets';
 
