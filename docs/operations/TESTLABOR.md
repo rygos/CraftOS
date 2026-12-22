@@ -13,7 +13,7 @@ Der erste Build lädt öffentliche Images sowie die in den Lockdateien festgeleg
 Bei einem Netzwerk mit eigenem HTTPS-Proxy kann `CRAFTOS_LAB_CA` auf eine öffentliche PEM-Zertifikatskette für den Build zeigen. Nur Proxy-Adressen ohne Zugangsdaten werden für Paketabrufe übernommen.
 
 1. Die ausgegebene Adresse `http://127.0.0.1:…/mandanten` auf demselben Rechner öffnen. Der Web-Port wird bei jedem Lauf neu vergeben.
-2. Den angezeigten Befehl in einem zweiten Terminal ausführen. Den Wert nur unter **Testkonto verbinden → Lokaler Zugang** einfügen und **Verbinden** wählen. Der Zugang gilt eine Stunde. Den Wert privat halten und die Instanz nicht weiterleiten.
+2. Den vollständigen Befehl ab `env -i` in einem zweiten Terminal mit Bash ausführen. So nutzt der Befehl dieselbe lokale Engine und dasselbe temporäre Profil wie der Starter, auch bei abweichender Docker-API-Version im zweiten Terminal. Den Wert nur unter **Testkonto verbinden → Lokaler Zugang** einfügen und **Verbinden** wählen. Der Zugang gilt eine Stunde. Den Wert privat halten und die Instanz nicht weiterleiten.
 3. Einen der beiden Betriebe wählen.
 
 | Betrieb | Zum Ausprobieren |
