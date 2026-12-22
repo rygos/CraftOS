@@ -53,6 +53,30 @@ def inspect_project_times(call, access, tenant):
         raise RuntimeError('Expected exactly three packages with two time sources each')
 
 
+def inspect_own_times(call, access, tenant):
+    company, = call(None, f'/{tenant}/organization/search', method='POST',
+                    body={'query': ''}, access=access)['items']
+    staff = f"/{tenant}/personnel/companies/{company['id']}/employees"
+    person, = call(None, staff + '?term=NH-217', access=access)['employees']
+    if (person['name'] != 'Alex Beispiel' or not person['active']
+            or not person['membershipId'] or person['teamId'] is not None):
+        raise RuntimeError('Expected an active personal example outside the installation team')
+    path = f"/{tenant}/time-tracking/companies/{company['id']}/me/timesheets"
+    page = call(None, path, access=access)
+    if not page['canRecord'] or page['next'] or len(page['items']) != 1:
+        raise RuntimeError('Expected a fresh personal recording and permission to add another')
+    sheet = call(None, path + '/' + page['items'][0]['id'], access=access)
+    intervals = [(row['kind'], row['start'], row['end']) for row in sheet['intervals']]
+    if (intervals != [
+            ('Travel', '2026-01-15T06:30:00Z', '2026-01-15T07:00:00Z'),
+            ('Work', '2026-01-15T07:00:00Z', '2026-01-15T09:00:00Z'),
+            ('Break', '2026-01-15T09:00:00Z', '2026-01-15T09:15:00Z'),
+            ('Work', '2026-01-15T09:30:00Z', '2026-01-15T11:00:00Z')]
+            or sheet['start'] != intervals[0][1] or sheet['end'] != intervals[-1][2]
+            or sheet['totalsTicks'] != {'work': '126000000000', 'travel': '18000000000', 'break': '9000000000'}):
+        raise RuntimeError('Unexpected personal time intervals or durations')
+
+
 def lab_access_commands(output, engine):
     # Derive the run independently from the build log, never from the command to execute.
     runs = re.findall(r' tail -f /tmp/craftos-lab\.([a-zA-Z0-9]{10})/build\.log$', output, re.MULTILINE)
@@ -108,6 +132,8 @@ def inspect_lab(output, engine, first):
             raise RuntimeError('Missing sample customer')
         if row['name'] == 'Elbwerk · Einkauf und Lager':
             inspect_project_times(call, access, row['id'])
+        elif row['name'] == 'Nordhafen · Einsatzplanung':
+            inspect_own_times(call, access, row['id'])
     if first:
         call(None, access=access, method='POST', expected=201,
              body={'name': 'Nur im ersten Lauf', 'requestId': str(uuid4())})
@@ -156,7 +182,7 @@ def verify_lab(engine_name='podman'):
                                                 text=True, timeout=30)
             if names.intersection(remaining.splitlines()):
                 raise RuntimeError('Lab resources remained after SIGINT')
-        print(f'ok - {engine_name} lab, localhost UI, test account, two customers, '
+        print(f'ok - {engine_name} lab, localhost UI, test account, two customers, personal timesheet, '
               f'{"renewed access, same user and three tenants" if first else "clean restart"}, cleanup, '
               f'build_s={build} startup_s={startup}', flush=True)
 
