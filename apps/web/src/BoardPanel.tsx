@@ -111,6 +111,7 @@ export function BoardPanel({ access, first, api, busy, run, clear }: Props) {
         <span>{site?.name ?? (row.plan?.branchId ? 'Zugewiesener Standort' : 'Alle Standorte')}</span>
         {row.plan && <Tag tone={tones[row.plan.status]}>{statuses[row.plan.status]}</Tag>}
         {row.qualificationReview && <Tag tone="warning">Qualifikation erneut prüfen</Tag>}
+        {row.availabilityReview && <Tag tone="warning">Verfügbarkeit erneut prüfen</Tag>}
         {row.receipt && <span>{deliveries[row.receipt.status]}</span>}
         {row.plan?.status === 'cancelled' && <p>Der Termin ist abgesagt und belegt keine Zeit mehr.</p>}
       </div>

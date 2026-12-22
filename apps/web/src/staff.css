@@ -23,7 +23,7 @@
 .staff-editor small { font-size: .8125rem; color: var(--craft-muted); font-weight: normal; }
 .staff-area [id^="staff-row-"]:focus { outline: 2px solid var(--craft-focus); outline-offset: 2px; }
 
-.qualification-row, .qualification-history { min-inline-size: 0; overflow-wrap: anywhere; }
-.qualification-history summary { cursor: pointer; font-weight: 600; }
-.qualification-history .org-unit { margin-block-start: var(--craft-space-3); }
-.qualification-history small { color: var(--craft-muted); }
+.absence-row, .absence-history, .qualification-row, .qualification-history { min-inline-size: 0; overflow-wrap: anywhere; }
+.absence-history summary, .qualification-history summary { cursor: pointer; font-weight: 600; }
+.absence-history .org-unit, .qualification-history .org-unit { margin-block-start: var(--craft-space-3); }
+.absence-history small, .qualification-history small { color: var(--craft-muted); }

@@ -52,7 +52,7 @@ public sealed partial class AppointmentCalendar
                 ((selecting && !(await Choices(scope, ct)).Any(k => k.Id == required)) ||
                  !await qualifications.Covers(scope.Tenant, scope.Company, lead.Id, required, start, end, ct))
                 ? "qualification" :
-            crew.Any(busy.Contains) ? "person" :
+            crew.Any(busy.Contains) || await Unavailable(scope, crew, start, end, ct) ? "person" :
             needs.Items.Any(item => peak.GetValueOrDefault(item.ResourceId) + item.Quantity >
                 resources[item.ResourceId].Capacity) ? "capacity" :
             weather is "unknown" or "unsuitable" ? "weather" : null;
@@ -116,7 +116,8 @@ public sealed partial class AppointmentCalendar
         if (previous is null && requirements is null)
         {
             if (!row.Cancelled && row.EmployeeId is Guid person &&
-                BusyPeople(await Occupancy(scope, row.StartUtc, row.EndUtc, row.Id, ct)).Contains(person)) throw Conflict();
+                (BusyPeople(await Occupancy(scope, row.StartUtc, row.EndUtc, row.Id, ct)).Contains(person) ||
+                 !plan.Private && await Unavailable(scope, [person], row.StartUtc, row.EndUtc, ct))) throw Conflict();
             return false;
         }
         if (scope.Resources?.CanBook != true) throw Forbidden();

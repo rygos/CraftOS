@@ -204,6 +204,12 @@ Nach Wiederanlauf die aktuelle Terminrevision, die festgehaltene Besetzung und d
 
 Im Gesamtsatz gehören `personnel.employee_qualification` und alle Fassungen aus `personnel.qualification_kind` und `personnel.qualification_assignment` zum selben Stand wie Personalidentitäten und Reservierungen. Die jüngste Fassung einschließlich eines Widerrufs bestimmt die Deckung. Den daraus berechneten Prüfhinweis nach Wiederherstellung im Kalender kontrollieren. Nach Wiederherstellung die Rechteprüfung und je einen abgedeckten und nicht abgedeckten Vorschlag im isolierten Testbestand prüfen. Die separate Mandantenübergabe enthält keine HR-Qualifikationszuordnungen. Eine gespeicherte Anforderung allein belegt keine Gültigkeit.
 
+## P05-08 · Abwesenheiten
+
+Zum gleichen Sicherungsstand gehören die Personalidentitäten, sämtliche Fassungen von `personnel.absence_period` und `personnel.absence_detail`, Kalender, Besetzungen und Berechtigungen. Beide Tabellen sind vertraulich und bleiben vom separaten Mandantentransfer ausgeschlossen. Die Zeitfenster und Prüfhinweise werden beim Lesen neu berechnet.
+
+Beim isolierten Wiederanlauf Rolleninitialisierung, Bereitschaft, Versionsfolge und Buchungsrevision prüfen. Mit getrennter HR- und Dispositionssicht kontrollieren, dass wirksame Sperren weiter gelten und widerrufene Fassungen keinen Hinweis auslösen. Für den Rückbau einen konsistenten Gesamtstand verwenden.
+
 ## P05-06 · Eigene Zeiten
 
 Der Gesamtsatz enthält `time_tracking.timesheet`, die zugehörigen Zeilen in `time_tracking.time_entry` und das Migrationsjournal. Mandanten, Gesellschaftsfreigaben, Mitgliedschaften, Rechte und Personalstände müssen demselben Sicherungszeitpunkt entstammen. Der einzelne Mandantentransfer enthält keine persönlichen Zeitaufzeichnungen.

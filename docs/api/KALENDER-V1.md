@@ -12,6 +12,8 @@ POST auf `/{id}` erwartet `revision` und den vollständigen neuen Plan. Nur die 
 
 Bei Ressourcenbuchungen kann `POST /{id}` mit zusätzlichem Auswahlrecht neben dem Plan eine [Pflichtqualifikation](PLANTAFEL-V1.md#pflichtqualifikation) setzen oder ersetzen. Die bestehende Pflicht bleibt ohne ausdrückliche Wahl erhalten. `qualificationReview: true` kennzeichnet betroffene künftige Buchungen. Die Absage mit unverändertem übrigen Plan und ohne Auswahl bleibt auch dann möglich.
 
+Betriebliche Termine mit Personalzuordnung unterliegen auch ohne Ressourcenbuchung der [Verfügbarkeitsprüfung](RESSOURCEN-V1.md#verfügbarkeit). Bei einer Überschneidung scheitert auch die gesamte Neuanlage einer Serie. Private Termine und reine Betriebskalendereinträge bleiben eigenständig. Beim Einzel- und Listenabruf sieht die Disposition `availabilityReview: true` bei betroffenen, nicht abgesagten Terminen. Für die gespeicherte Besetzung eines Ressourceneinsatzes gilt zusätzlich das Ressourcenleserecht. Die HR-Pflege löst keine Terminänderung oder Nachricht aus.
+
 400 kennzeichnet ungültige Daten einschließlich mehrdeutiger Ortszeiten. 403 sperrt fehlende Rechte oder eine fremde Gesellschaft, 404 verbirgt nicht zugängliche Termine. 409 bedeutet Zeitüberschneidung, geänderten Stand oder eine anders verwendete Anfragekennung. Intervalle schließen den Beginn ein und das Ende aus.
 
 [Anleitung](../user/KALENDER.md) · [Wiederherstellung](../operations/RECOVERY.md) · [Prüfprotokoll](../testing/P05-02-ACCEPTANCE.md)

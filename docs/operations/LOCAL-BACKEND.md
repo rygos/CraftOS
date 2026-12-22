@@ -274,6 +274,12 @@ Bootstrap und Bereitschaft prüfen weiterhin die Leserechte an den bisherigen Ze
 
 Nach der Migration mit getrennten synthetischen [Fachrollen](../user/RECHTE.md#qualifikationen) eine Art und Zuordnung anlegen. Die [Prüffälle](../testing/P05-05-QUALIFIKATION.md) einschließlich Widerruf und erneuter Deckung im isolierten Testbestand ausführen. Es gibt keine automatische Rollenerweiterung oder Zuweisung. Bei einem widersprüchlichen Stand die Umstellung anhalten und den [Gesamtsatz prüfen](RECOVERY.md#p05-05).
 
+## P05-08 · Abwesenheiten
+
+Vor dem Wechsel den [Gesamtstand sichern](RECOVERY.md#p05-08--abwesenheiten) und die alten Hosts anhalten. Den versionierten Rollenbootstrap und anschließend den CraftOS-Migrator ausführen. `20261222120353_AbsenceDirectory` legt im vorhandenen Schema `personnel` die zwei leeren Tabellen `absence_period` und `absence_detail` an. Der bisherige Kalender bleibt erhalten. Alle Hosts gemeinsam umstellen, da ältere Versionen neue Sperren nicht prüfen.
+
+`/health/ready` und der erneute Bootstrap prüfen die Spaltenrechte und Zeilenisolation über `personnel.absence_grants_ok()`. Erst nach erfolgreicher Prüfung die [HR-Rechte](../user/RECHTE.md#abwesenheiten) gezielt vergeben. Den [Funktionsnachweis](../testing/P05-08-ACCEPTANCE.md) mit isolierten synthetischen Konten durchführen. Bei einem abweichenden Stand die Umstellung anhalten und den vollständigen Sicherungsstand prüfen.
+
 ## P05-06 · Eigene Zeiten
 
 Vor dem Wechsel den Gesamtstand [sichern](RECOVERY.md#p05-06--eigene-zeiten) und die bisherigen Hosts anhalten. Mit `python3 tools/bootstrap_host_db.py` zuerst die Rollen und Schemata aktualisieren. Der neue Eigentümer `craftos_time_tracking_owner` hat keinen Login. Nur der Migrator übernimmt diese Rolle für sein Fachschema.

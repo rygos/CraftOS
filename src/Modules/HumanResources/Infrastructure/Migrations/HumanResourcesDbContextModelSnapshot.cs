@@ -23,6 +23,102 @@ namespace CraftOS.HumanResources.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("CraftOS.HumanResources.AbsenceDetail", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<Guid>("ActorMembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_membership_id");
+
+                    b.Property<bool>("AllDay")
+                        .HasColumnType("boolean")
+                        .HasColumnName("all_day");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.HasKey("TenantId", "CompanyId", "EmployeeId", "Id", "Revision")
+                        .HasName("pk_absence_detail");
+
+                    b.ToTable("absence_detail", "personnel", t =>
+                        {
+                            t.HasCheckConstraint("ck_absence_kind", "kind IN ('vacation', 'illness', 'school')");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.HumanResources.AbsencePeriod", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<DateTimeOffset>("EndUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("end_utc");
+
+                    b.Property<bool>("Revoked")
+                        .HasColumnType("boolean")
+                        .HasColumnName("revoked");
+
+                    b.Property<DateTimeOffset>("StartUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("start_utc");
+
+                    b.HasKey("TenantId", "CompanyId", "EmployeeId", "Id", "Revision")
+                        .HasName("pk_absence_period");
+
+                    b.ToTable("absence_period", "personnel", t =>
+                        {
+                            t.HasCheckConstraint("ck_absence_period", "revision > 0 AND start_utc < end_utc AND (revision > 1 OR NOT revoked)");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.HumanResources.Employee", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -275,6 +371,27 @@ namespace CraftOS.HumanResources.Migrations
                         {
                             t.HasCheckConstraint("ck_qualification_kind", "revision > 0 AND length(btrim(name)) > 0");
                         });
+                });
+
+            modelBuilder.Entity("CraftOS.HumanResources.AbsenceDetail", b =>
+                {
+                    b.HasOne("CraftOS.HumanResources.AbsencePeriod", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.HumanResources.AbsenceDetail", "TenantId", "CompanyId", "EmployeeId", "Id", "Revision")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_absence_period");
+                });
+
+            modelBuilder.Entity("CraftOS.HumanResources.AbsencePeriod", b =>
+                {
+                    b.HasOne("CraftOS.HumanResources.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "EmployeeId")
+                        .HasPrincipalKey("TenantId", "CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_absence_employee");
                 });
 
             modelBuilder.Entity("CraftOS.HumanResources.EmployeeQualification", b =>

@@ -20,6 +20,7 @@ function EntryInfo({ row, page }: { row: CalendarEntry; page: CalendarPage }) {
     <strong>{plan?.title ?? 'Belegt'}</strong>
     <span>{person ? person.name + ' · ' + person.number : 'Betrieb'}{branch && ' · ' + branch.name}</span>
     {row.qualificationReview && <Tag tone="warning">Qualifikation erneut prüfen</Tag>}
+    {row.availabilityReview && <Tag tone="warning">Verfügbarkeit erneut prüfen</Tag>}
     {plan?.private && <span><LockKeyhole size={15} aria-hidden="true" />Privat</span>}
     {plan && plan.zone !== 'Europe/Berlin' && <span>{dateLabel(plan.day)} · {plan.at} Uhr · {plan.zone}</span>}
     {row.count && row.count > 1 ? <span><Repeat2 size={16} aria-hidden="true" />{row.position} von {row.count}

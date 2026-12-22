@@ -16,13 +16,13 @@ export type Worker = CalendarLabel & {
 };
 export type Reservation = {
   id: string; title: string; startUtc: string; endUtc: string; lead: string; team: string | null; items: string[];
-  dutyType?: DutyType; qualificationReview?: boolean;
+  dutyType?: DutyType; qualificationReview?: boolean; availabilityReview?: boolean;
 };
 export type ResourcePage = {
   window: WorkWindow; branches: CalendarLabel[]; teams: CalendarLabel[];
   people: Worker[]; resources: Resource[]; reservations: Reservation[];
   qualificationTypes?: CalendarLabel[];
-  dutyGaps?: Record<DutyType, DutyGap[]> | null;
+  dutyGaps?: (Record<DutyType, DutyGap[]> & { uncertain?: DutyType[] }) | null;
 };
 export type ResourceContext = { access: ResourceAccess; page: ResourcePage; company: CalendarLabel };
 export type Requirements = {

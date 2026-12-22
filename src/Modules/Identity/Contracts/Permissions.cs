@@ -5,6 +5,8 @@ public static class PermissionNames
     public const string ReadStaff = "personnel.staff.read";
     public const string EditStaff = "personnel.staff.edit";
     public const string LinkStaffAccounts = "personnel.accounts.assign";
+    public const string ReadAbsences = "personnel.absences.read";
+    public const string EditAbsences = "personnel.absences.edit";
     public const string ReadQualifications = "personnel.qualifications.read";
     public const string EditQualifications = "personnel.qualifications.edit";
     public const string ManageQualifications = "personnel.qualifications.manage";
@@ -177,7 +179,7 @@ public static class PermissionNames
     public const string EditAssets = "assets.components.edit";
 
     public static bool Known(string? value) => value is RenameTenant or EditGroups
-        or ReadStaff or EditStaff or LinkStaffAccounts
+        or ReadStaff or EditStaff or LinkStaffAccounts or ReadAbsences or EditAbsences
         or ReadQualifications or EditQualifications or ManageQualifications or SelectQualification
         or ReadOwnTimes or RecordOwnTimes
         or ReadCompanyCalendar or EditCompanyCalendar or ReadPersonalCalendar or EditPersonalCalendar or ReadDispatch or EditDispatch or NotifyAppointments

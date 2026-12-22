@@ -20,6 +20,16 @@ Falls ein Konto oder eine Personalnummer bereits belegt ist, die Zuordnung prüf
 
 Erfassen Sie hier ausschließlich Angaben für die Einsatzplanung. Lohn-, Gesundheits- und Vertragsdaten gehören nicht in diese Felder.
 
+## Abwesenheiten pflegen
+
+1. Unter **Mitarbeitende** die Gesellschaft und bei der gewünschten Personalnummer **Abwesenheiten** öffnen. Dafür sind die [Fachrechte](RECHTE.md#abwesenheiten) erforderlich.
+2. **Abwesenheit erfassen** wählen. Nur eine bereits wirksame Abwesenheit eintragen. **Urlaub**, **Krankheit** und **Berufsschule** sind fest vorgegeben. Die Art bleibt in der Personalverwaltung. Für medizinische Angaben oder Dokumente ist diese Funktion nicht vorgesehen.
+3. Unter **Von** und **Bis** die Tage eintragen. Bei **Ganztägig** zählt der letzte Tag einschließlich. Für einen Teilzeitraum das Häkchen entfernen und beide Uhrzeiten in Berlin angeben. Bei einem Ende um 10 Uhr darf der nächste Einsatz um 10 Uhr beginnen. Doppelte oder ausfallende Ortszeiten bei der Zeitumstellung sind gesperrt.
+4. Mit **Speichern** wird die Sperre sofort berücksichtigt. Über **Korrigieren** können Sie Art und Zeit ändern. **Widerrufen → Widerruf bestätigen** beendet diesen Eintrag endgültig. Frühere Fassungen mit Zeitpunkt und bearbeitender Mitgliedschaft bleiben unter **Historie** sichtbar.
+5. Bei einem geänderten Stand **Neu laden** und die aktuelle Fassung prüfen. Jede weitere überlappende Sperre gilt unabhängig. Kontrollieren Sie die [betroffenen Einsätze](RESSOURCEN.md#verfügbarkeit-erneut-prüfen) mit der zuständigen Disposition.
+
+Die Erfassung löst weder eine Antragstellung noch eine Änderung an Urlaubs- oder Arbeitszeitkonten aus.
+
 ## Qualifikationen pflegen
 
 1. In **Mitarbeitende** die Stammgesellschaft öffnen. Unter **Qualifikationsarten → Art anlegen** einen neutralen Namen wie „Schaltberechtigung“ speichern. Der Katalog gilt im ganzen Mandanten. Namen von Personen, Nachweise und medizinische Angaben gehören hier nicht hinein.

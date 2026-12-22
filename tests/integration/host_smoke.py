@@ -242,6 +242,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require(all(personnel + path in spec['paths'] for path in (
                     '/access', '/companies/{companyId}/employees', '/companies/{companyId}/employees/{id}',
                     '/companies/{companyId}/qualification-types', '/companies/{companyId}/qualification-types/{id}',
+                    '/companies/{companyId}/employees/{employeeId}/absences',
+                    '/companies/{companyId}/employees/{employeeId}/absences/{id}',
+                    '/companies/{companyId}/employees/{employeeId}/absences/{id}/revoke',
                     '/companies/{companyId}/employees/{employeeId}/qualifications',
                     '/companies/{companyId}/employees/{employeeId}/qualifications/{id}',
                     '/companies/{companyId}/employees/{employeeId}/qualifications/{id}/revoke')),
@@ -465,7 +468,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
-                                         ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory']),
+                                         ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory', 'AbsenceDirectory']),
                                          ('scheduling', ['AppointmentCalendar', 'ResourcePlanning']),
                                          ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
@@ -655,6 +658,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_qualifications(base, accounts, sql, require)
                 from qualification_directory_smoke import verify_qualification_directory
                 verify_qualification_directory(base, accounts, sql, require)
+                from absence_smoke import verify_absences
+                verify_absences(base, accounts, sql, require)
                 from matching_smoke import verify_matching
                 verify_matching(base, accounts, sql, require, template)
                 from refill_smoke import verify_refills

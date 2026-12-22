@@ -24,7 +24,11 @@ export function DutyCoverage({ gaps }: { gaps: ResourcePage['dutyGaps'] }) {
         <strong>{dutyLabels[type]}</strong>
         {gaps[type].map(gap => <span key={gap.startUtc}>{dutyInterval(gap)}</span>)}
       </div>
-      {gaps[type].length ? <Tag tone="warning">Unbesetzt</Tag> : <Tag tone="success">Lückenlos</Tag>}
+      <div className="org-actions">
+        {gaps.uncertain?.includes(type) && <Tag tone="warning">Besetzung ungeklärt</Tag>}
+        {gaps[type].length ? <Tag tone="warning">Unbesetzt</Tag> :
+          !gaps.uncertain?.includes(type) && <Tag tone="success">Lückenlos</Tag>}
+      </div>
     </li>)}
   </ul>;
 }

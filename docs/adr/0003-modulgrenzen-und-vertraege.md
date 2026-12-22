@@ -29,7 +29,9 @@ Für [eigene Zeitaufzeichnungen](../api/EIGENERFASSUNG-V1.md) liefert HumanResou
 
 Für [Einsätze mit Pflichtqualifikation](../api/RESSOURCEN-V1.md#pflichtqualifikation) fragt Scheduling über `IPlanningQualifications.Covers` die Gültigkeit für die bereits ausgewählte verantwortliche Person, die geforderte Kennung und das gesamte Einsatzfenster ab. HumanResources prüft die Planungsrechte und Sichtbarkeit der aktiven Person erneut und gibt ausschließlich einen Wahrheitswert zurück. Die Zuordnungen bleiben im HR-Modul.
 
-`IQualificationDirectory` gehört zur [Personalverwaltung](../api/MITARBEITENDE-V1.md#qualifikationen). Die Disposition verwendet ausschließlich `IPlanningQualifications`. `Choices` liefert mit Auswahlrecht aktive Arten als ID und Name, unabhängig von einer Person. `Check` liefert für bereits sichtbare Einsatzfenster je eine Entscheidung in Eingabereihenfolge. Aus ihr leitet Scheduling beim Lesen den Prüfhinweis ab. Es gibt keine Kopie der Zuordnungen im Kalender und keine automatische Umbuchung.
+`IQualificationDirectory` gehört zur [Personalverwaltung](../api/MITARBEITENDE-V1.md#qualifikationen). Für Qualifikationen verwendet die Disposition ausschließlich `IPlanningQualifications`. `Choices` liefert mit Auswahlrecht aktive Arten als ID und Name, unabhängig von einer Person. `Check` liefert für bereits sichtbare Einsatzfenster je eine Entscheidung in Eingabereihenfolge. Aus ihr leitet Scheduling beim Lesen den Prüfhinweis ab. Es gibt keine Kopie der Zuordnungen im Kalender und keine automatische Umbuchung.
+
+[Abwesenheiten](../api/MITARBEITENDE-V1.md#abwesenheiten) werden nur über `IAbsenceDirectory` in HumanResources gepflegt. Scheduling bezieht über `IPlanningAvailability.Unavailable` ausschließlich die Personenkennung und zusammengefasste, auf das benötigte Fenster begrenzte UTC-Intervalle. HumanResources prüft Gesellschaft und sichtbare Personenauswahl wie in `IPlanningRoster`. Die Schnittstelle ist intern. Es gibt weder eine Kopie im Kalender noch eine Übernahme in TimeTracking. Private Kalenderbelegungen bleiben eine separate Quelle.
 
 ## Alternativen und Folgen
 
