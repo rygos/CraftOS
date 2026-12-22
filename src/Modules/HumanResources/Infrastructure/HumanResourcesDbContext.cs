@@ -22,6 +22,7 @@ public sealed partial class HumanResourcesDbContext(DbContextOptions<HumanResour
     {
         builder.HasDefaultSchema("personnel");
         ConfigureQualifications(builder);
+        ConfigureAbsences(builder);
         builder.Entity<Employee>(row =>
         {
             row.ToTable("employee", t => t.HasCheckConstraint("ck_employee_number", "number ~ '^[A-Z0-9][A-Z0-9._/-]*$'"));

@@ -23,6 +23,18 @@ public static class EmployeeEndpoints
         types.MapPost("/{id:guid}", (Guid tenantId, Guid companyId, Guid id, ReviseQualificationType input,
             IQualificationDirectory directory, CancellationToken ct) => directory.ReviseType(tenantId, companyId, id, input, ct));
         var employees = company.MapGroup("/employees");
+        var absences = employees.MapGroup("/{employeeId:guid}/absences");
+        absences.MapGet("", (Guid tenantId, Guid companyId, Guid employeeId, IAbsenceDirectory directory,
+            CancellationToken ct) => directory.Absences(tenantId, companyId, employeeId, ct));
+        absences.MapPost("", (Guid tenantId, Guid companyId, Guid employeeId, AbsenceInput input,
+            IAbsenceDirectory directory, CancellationToken ct) =>
+            directory.Record(tenantId, companyId, employeeId, input, ct));
+        absences.MapPost("/{id:guid}", (Guid tenantId, Guid companyId, Guid employeeId, Guid id, CorrectAbsence input,
+            IAbsenceDirectory directory, CancellationToken ct) =>
+            directory.Correct(tenantId, companyId, employeeId, id, input, ct));
+        absences.MapPost("/{id:guid}/revoke", (Guid tenantId, Guid companyId, Guid employeeId, Guid id,
+            RevokeAbsence input, IAbsenceDirectory directory, CancellationToken ct) =>
+            directory.Revoke(tenantId, companyId, employeeId, id, input, ct));
         var records = employees.MapGroup("/{employeeId:guid}/qualifications");
         records.MapGet("", (Guid tenantId, Guid companyId, Guid employeeId,
             IQualificationDirectory directory, CancellationToken ct) => directory.History(tenantId, companyId, employeeId, ct));

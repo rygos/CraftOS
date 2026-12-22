@@ -3,6 +3,8 @@ namespace CraftOS.HumanResources.Contracts.V1;
 public sealed record StaffCompany(Guid Id, string Name);
 public sealed record StaffAccess(StaffCompany[] Companies, bool CanEdit, bool CanLink)
 {
+    public bool CanReadAbsences { get; init; }
+    public bool CanEditAbsences { get; init; }
     public bool CanReadQualifications { get; init; }
     public bool CanEditQualifications { get; init; }
     public bool CanManageQualifications { get; init; }

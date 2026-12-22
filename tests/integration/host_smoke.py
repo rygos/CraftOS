@@ -242,6 +242,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require(all(personnel + path in spec['paths'] for path in (
                     '/access', '/companies/{companyId}/employees', '/companies/{companyId}/employees/{id}',
                     '/companies/{companyId}/qualification-types', '/companies/{companyId}/qualification-types/{id}',
+                    '/companies/{companyId}/employees/{employeeId}/absences',
+                    '/companies/{companyId}/employees/{employeeId}/absences/{id}',
+                    '/companies/{companyId}/employees/{employeeId}/absences/{id}/revoke',
                     '/companies/{companyId}/employees/{employeeId}/qualifications',
                     '/companies/{companyId}/employees/{employeeId}/qualifications/{id}',
                     '/companies/{companyId}/employees/{employeeId}/qualifications/{id}/revoke')),
@@ -465,7 +468,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
-                                         ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory']),
+                                         ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory', 'AbsenceDirectory']),
                                          ('scheduling', ['AppointmentCalendar', 'ResourcePlanning']),
                                          ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),

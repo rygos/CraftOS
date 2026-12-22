@@ -411,6 +411,11 @@ BEGIN
             RAISE EXCEPTION 'Existing qualification grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('personnel.absence_grants_ok()') IS NOT NULL THEN
+        IF personnel.absence_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing absence grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('scheduling.resources_grants_ok()') IS NOT NULL THEN
         IF scheduling.resources_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing scheduling resources grants differ from the module contract';
