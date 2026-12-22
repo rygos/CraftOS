@@ -28,6 +28,14 @@ Wählen Sie für die Übergabe unter **Auslastung** das gemeinsame Zeitfenster u
 
 Beispiel für Samstag von 04:00 bis 08:00 Uhr in Berlin. Übernimmt die zweite Bereitschaft um 06:00 Uhr direkt vom ersten Team, ist das Fenster lückenlos. Verschieben Sie die Ablösung auf 07:00 Uhr, bleibt 06:00–07:00 Uhr unbesetzt. Auch ein paralleler Notdienst schließt diese Bereitschaftslücke nicht. Nach einer Absage im Kalender prüfen Sie die Abdeckung mit **Aktualisieren** erneut. Die Planung löst keine Benachrichtigung oder Eskalation aus.
 
+## Verfügbarkeit erneut prüfen
+
+**Personal belegt** kann eine Kalenderbelegung oder eine Nichtverfügbarkeit aus der Personalverwaltung bedeuten. Für ein Team müssen alle eingeteilten Personen frei sein. Das gilt ebenso für Bereitschaft und Notdienst.
+
+Erscheint nach **Aktualisieren** der Hinweis **Verfügbarkeit erneut prüfen**, bleibt der Einsatz gebucht. Prüfen Sie die Besetzung auf der Plantafel. Wählen Sie ein freies Zeitfenster oder sagen Sie den Termin bei Bedarf im Kalender ab. Eine abgelehnte Änderung lässt die bisherige Buchung bestehen. Auch bei normalen betrieblichen Mitarbeiterterminen gilt die Sperre.
+
+**Besetzung ungeklärt** zeigt einen Dienst mit Prüfbedarf im gewählten Zeitraum. **Unbesetzt** bezeichnet eine tatsächliche Lücke. Beides kann gleichzeitig vorkommen. Prüfen Sie bei der Übergabe beide Diensttypen und aktualisieren Sie nach einer Korrektur erneut. Ein privater Termin bleibt auch nach dem Widerruf einer HR-Sperre wirksam.
+
 ## Wetter am Einsatzort
 
 **Testwetter eintragen** speichert Niederschlag, Wind in km/h und Temperatur in °C für einen Standort und Zeitraum. Es gibt keine Liveabfrage. Für passende Vorschläge muss ein Bericht das gesamte Fenster abdecken und darf höchstens sechs Stunden alt sein. Maßgeblich ist die jüngste Ausgabe. Ohne aktuellen Bericht lautet der Status **Wetter unbekannt**. Bei Außeneinsätzen wählen Sie den Standort und die Grenzen für Regen, Wind und Temperatur. Wetterunabhängige Einsätze brauchen keinen Bericht.

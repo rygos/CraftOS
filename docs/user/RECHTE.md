@@ -21,6 +21,15 @@ Suchen Sie unter **Rollen und Rechte** nach „Zeiterfassung“. **Eigene Zeiten
 
 Das Mitglied braucht Zugriff auf die Gesellschaft. Eine dazu berechtigte Person verknüpft im [Personalverzeichnis](MITARBEITENDE.md) genau einen aktiven Eintrag der Gesellschaft mit dem Konto. Das gilt auch für Eigentümer. Die Rechte zur Zeiterfassung geben keinen Zugriff auf die Personalverwaltung oder Zeiten anderer Personen.
 
+## Abwesenheiten
+
+Unter **Rollen und Rechte** nach „Abwesenheiten“ filtern. Nur fachlich zuständigen Mitgliedern der Personalverwaltung zuweisen. Das Leserecht umfasst die vertrauliche Art einschließlich Krankheit und die Historie.
+
+- **Abwesenheiten mit Art und Historie lesen** erfordert auch **Mitarbeiter und Einsatzbereiche lesen**.
+- **Abwesenheiten erfassen, korrigieren und widerrufen** erfordert beide Leserechte und **Mitarbeiter anlegen, bearbeiten und deaktivieren**.
+
+Der Mandanteneigentümer behält den bisherigen Zugriff. Die Standardrollen und ihre Zuweisungen bleiben unverändert. Für die [Planung](RESSOURCEN.md#verfügbarkeit-erneut-prüfen) sind diese beiden Fachrechte nicht erforderlich.
+
 ## Qualifikationen
 
 Nach „Qualifikation“ filtern und die Aufgaben je Rolle gezielt auswählen. Bestehende Rollen erhalten keine neuen Häkchen. Der bisherige Eigentümerzugriff bleibt bestehen.

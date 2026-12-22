@@ -2356,6 +2356,47 @@
         }
       ]
     },
+    "REQ-M10-L596": {
+      "status": "IN_PROGRESS",
+      "implementations": [
+        "src/Modules/HumanResources/Infrastructure/AbsenceDirectory.cs",
+        "src/Modules/HumanResources/Infrastructure/PlanningAvailability.cs",
+        "src/Modules/HumanResources/Infrastructure/UnavailabilityProjection.cs",
+        "src/Api/EmployeeEndpoints.cs",
+        "src/Modules/Scheduling/Infrastructure/AvailabilityReview.cs",
+        "src/Modules/Scheduling/Infrastructure/Capacity.cs",
+        "src/Modules/Scheduling/Infrastructure/Reservation.cs",
+        "apps/web/src/AbsencePanel.tsx",
+        "apps/web/src/DutyCoverage.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-08-ACCEPTANCE.md",
+          "result": "Arten und Zeitgrenzen",
+          "limits": "Drei feste Arten, Berliner Kalendertage und minutengenaue Teilzeiträume."
+        },
+        {
+          "path": "docs/testing/P05-08-ACCEPTANCE.md",
+          "result": "Getrennte Sicht",
+          "limits": "Synthetische HR- und Dispositionskonten, zwei Gesellschaften, Mandanten und Standorte."
+        },
+        {
+          "path": "docs/testing/P05-08-ACCEPTANCE.md",
+          "result": "Vorschläge und Buchungen",
+          "limits": "Geprüft gegen den migrierten Host ohne Produktivdaten oder externe Nachrichten."
+        },
+        {
+          "path": "docs/testing/P05-08-ACCEPTANCE.md",
+          "result": "Unabhängige Ursachen",
+          "limits": "Die Hinweise werden beim Lesen berechnet. Es gibt keine automatische Umbuchung."
+        },
+        {
+          "path": "docs/testing/P05-08-ACCEPTANCE.md",
+          "result": "Bedienung im Browser",
+          "limits": "Desktop und schmale Ansicht in Chromium, keine Geräte- oder Produktivfreigabe."
+        }
+      ]
+    },
     "REQ-M10-L597": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [

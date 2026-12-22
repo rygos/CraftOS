@@ -47,6 +47,14 @@ Der Kontext enthält Mandant, Gesellschaft, Akteur und Mitgliedschaft. Die Opera
 
 HR-Schreibvorgänge sperren wie die Buchung zuerst den Mandanten in `craftos.schedule`, dann die Gesellschaft in `craftos.personnel`. Unter Read Committed wird die Revision nach dem Sperren geprüft. Ein vor der Buchung abgeschlossener Widerruf geht in die Buchungsprüfung ein. Bei umgekehrter Reihenfolge erscheint eine entstandene Lücke beim nächsten Lesen.
 
+## Abwesenheiten
+
+`personnel.absence_period` bindet Intervall, Widerruf und Revision an die Personalidentität der Gesellschaft. Die zugehörige Fassung in `personnel.absence_detail` enthält ausschließlich für HR die feste Art, Ganztagskennzeichnung und Bearbeitungsdaten. Beide Tabellen verwenden erzwungene RLS mit Mandant, Gesellschaft, Akteur und Mitgliedschaft. Die Laufzeit darf nur die benötigten Spalten lesen und neue Zeilen anfügen. Die Konto-ID ist für sie nicht lesbar.
+
+`personnel.absence.read` und `personnel.absence.edit` sind auf die gewählte Person beschränkt. Nur die zweite Operation schreibt beide Zeilen in derselben Transaktion. Sie nimmt die Sperren für `craftos.schedule` und `craftos.personnel` in der Reihenfolge der Buchung. Eine spätere Meldung verändert die Buchung nicht.
+
+Die Operation `personnel.availability` darf ausschließlich Zeitfassungen für die serverseitig ermittelte Schnittmenge aus angefragten und sichtbaren Personen lesen. Sie hat keinen Zugriff auf die Detailtabelle. Vor dem Filtern nach Widerruf und Überlappung bestimmt HR die höchste Revision je Eintrag. Nur die neutralen, zusammengefassten Zeitfenster verlassen das Modul. Der belegte Zeitraum im privaten Kalender bleibt davon unabhängig.
+
 ## Eigene Zeitaufzeichnungen
 
 Im Schema `time_tracking` erzwingen `timesheet` und `time_entry` RLS. Die Laufzeit darf die notwendigen Spalten lesen und einfügen. Beide Tabellen binden die Zeilen an Mandant, Gesellschaft und die von HR ermittelte Person und verlangen Akteur und Mitgliedschaft im Transaktionskontext. `time_tracking.read` und `time_tracking.record` erlauben den Lesezugriff, nur die zweite Operation darf neue Zeilen ergänzen. Neue Aufzeichnungen benötigen eine Anfragekennung.
