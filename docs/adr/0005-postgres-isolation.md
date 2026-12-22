@@ -65,6 +65,8 @@ Für eine neue [Auftragszeit](../api/AUFTRAGSZEITEN-V1.md) sperrt CRM zuerst den
 
 `time_tracking.allocation` ergänzt den eigenen Bereich mit erzwungener RLS. `time_tracking.allocations` liest nur die geöffnete Aufzeichnung. `time_tracking.allocate` prüft Anfragekennung und Überschneidungen im gesamten eigenen Personenbereich, darf aber nur an die geöffnete Aufzeichnung mit passendem Akteur und passender Mitgliedschaft anfügen. Ein zusammengesetzter Fremdschlüssel bindet den Bezug zur Aufzeichnung. Die Laufzeit hat nur Spaltenrechte für Lesen und Einfügen. Akteur, Mitgliedschaft und Erfassungszeit sind ausschließlich beim Einfügen zugänglich. `time_tracking.allocation_grants_ok()` prüft die Berechtigungen und die RLS-Struktur.
 
+Für die [Rücknahme eines Korrekturantrags](../api/ZEITKORREKTUREN-V1.md) gilt dieselbe exklusive Personensperre wie für die Entscheidung. `time_tracking.correction_withdrawal` erzwingt RLS. Der zusammengesetzte Fremdschlüssel und die restriktive Richtlinie binden jeden Eintrag an den bereits sichtbaren Antrag in Mandant und Gesellschaft. Nur die ursprüngliche aktive Zuordnung darf eine Zeile anfügen. Im Vorgang `time_tracking.record` müssen Konto, Mitgliedschaft, Person, Aufzeichnung, Antrag und Rücknahmekennung passen. Die Niederlassung gehört nur zur Prüfung. Die beiden Einfügerichtlinien schließen den jeweils anderen Abschluss aus. Die Laufzeit darf fünf Spalten lesen und sechs einfügen. `actor_id` darf sie nur schreiben. `time_tracking.correction_withdrawal_grants_ok()` prüft die Rechte und die RLS-Struktur.
+
 [1] PostgreSQL 18: [Row Security Policies](https://www.postgresql.org/docs/18/ddl-rowsecurity.html).
 
 [2] PostgreSQL 18: [SET](https://www.postgresql.org/docs/18/sql-set.html), Transaktionsgrenzen.
