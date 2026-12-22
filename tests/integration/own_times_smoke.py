@@ -1,7 +1,8 @@
 """Own time recordings through the migrated host with synthetic memberships."""
 
 from concurrent.futures import ThreadPoolExecutor
-from uuid import uuid4
+import time
+from uuid import UUID, uuid4
 
 from staffing_fixture import Staffing
 
@@ -10,7 +11,7 @@ READ = 'timetracking.self.read'
 WRITE = 'timetracking.self.write'
 
 
-def verify_own_times(base, accounts, require):
+def verify_own_times(base, accounts, sql, require, hold_writes):
     shop = Staffing(base, accounts, 'Zeiterfassung · Testwerk')
     call = shop.call
     path = shop.root + '/time-tracking/companies/' + shop.company + '/me/timesheets'
@@ -38,6 +39,9 @@ def verify_own_times(base, accounts, require):
     shop.allow(READ, WRITE)
     call('b', path, expected=403)
     shop.crew()
+    shop.post(shop.staff, {'number': 'NH-046', 'details': {
+        'name': 'Avery West', 'job': 'Montage', 'active': True,
+        'membershipId': shop.member, 'changeAccount': True}}, 409)
     shop.allow(WRITE)
     record(body, 403)
     shop.allow(READ)
@@ -83,6 +87,13 @@ def verify_own_times(base, accounts, require):
     record(body, 403)
     require(call('b', detail) == sheet, 'Read access still works after removal of the write grant')
     shop.allow(READ, WRITE)
+    company_grant = shop.organization + '/members/' + shop.peer
+    revision = call('a', shop.organization)['revision']
+    withdrawn = call('a', company_grant, method='DELETE', body={'revision': revision})
+    call('b', detail, expected=404)
+    record(body, 404)
+    call('a', company_grant, method='PUT', body={'revision': withdrawn['revision']})
+    require(record(body, 200) == sheet, 'An identical retry still requires a current company grant')
     owner = next(a['membershipId'] for a in call('a', shop.staff)['workplace']['accounts']
                  if a['membershipId'] != shop.member)
     shop.add('NH-045', 'Robin Wester', 'Montage', membershipId=owner, changeAccount=True)
@@ -95,11 +106,39 @@ def verify_own_times(base, accounts, require):
         return shop.post(shop.staff + '/' + person['id'],
                          {'revision': person['revision'], 'details': details | changes})
 
-    inactive = revise(shop.lead, active=False)
+    staff = UUID(shop.root[1:]).hex + '/' + UUID(shop.company).hex
+
+    def wait_for_queue(count):
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            waiting = sql("SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND NOT granted "
+                          f"AND classid=hashtext('craftos.personnel')::oid AND objid=hashtext('{staff}')::oid")
+            if waiting.stdout.strip() == str(count):
+                return
+            time.sleep(.05)
+        raise RuntimeError('Staff assignment and recording did not queue in the expected order')
+
+    # Hold only this test company's lock. Let a real HR revision commit first, then
+    # verify the waiting HTTP request checks the latest assignment before writing.
+    pending = work('2027-01-06T08:00:00Z', '2027-01-06T09:00:00Z')
+    with ThreadPoolExecutor(2) as pool:
+        with hold_writes(staff):
+            change = pool.submit(revise, shop.lead, active=False)
+            wait_for_queue(1)
+            queued = pool.submit(record, pending, None)
+            wait_for_queue(2)
+        inactive = change.result()
+        require(queued.result() == 403, 'Recording waits for HR and declines the deactivated assignment')
     call('b', detail, expected=403)
     record(body, 403)
+    active = revise(inactive, active=True)
+    require(len(call('b', path)['items']) == 3, 'No stale recording appears after reactivation')
+    inactive = revise(active, active=False)
     revise(inactive, membershipId=None, changeAccount=True)
     revise(shop.second, membershipId=shop.member, changeAccount=True)
     call('b', detail, expected=404)
     require(not call('b', path)['items'] and call('b', shop.root + '/workspace')['ownTimes'],
             'Reassignment changes the accessible employee and leaves an empty list for the browser')
+    require(sql('SELECT time_tracking.own_grants_ok(), (SELECT count(*) FROM time_tracking.timesheet), '
+                '(SELECT count(*) FROM time_tracking.time_entry)', 'craftos_host_runtime').stdout.strip() == 't|0|0',
+            'The runtime sees no personal records outside a scoped transaction')

@@ -235,6 +235,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                     '/companies/{companyId}/resources/{id}/share', '/companies/{companyId}/resources/weather',
                     '/companies/{companyId}/resources/preview', '/companies/{companyId}/resources/book')),
                     'OpenAPI includes capacity, shared resources and confirmed assignments')
+                times = '/api/v1/tenants/{tenantId}/time-tracking/companies/{companyId}/me/timesheets'
+                require({'get', 'post'} <= spec['paths'][times].keys() and 'get' in spec['paths'][times + '/{id}'],
+                        'OpenAPI includes personal time recording, list and detail')
                 personnel = '/api/v1/tenants/{tenantId}/personnel'
                 require(all(personnel + path in spec['paths'] for path in (
                     '/access', '/companies/{companyId}/employees', '/companies/{companyId}/employees/{id}',
@@ -464,6 +467,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
                                          ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory']),
                                          ('scheduling', ['AppointmentCalendar', 'ResourcePlanning']),
+                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
                                          ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts',
                                                          'SupplierReturns', 'TradeReplySupplier', 'InvoiceMatching']),
@@ -543,22 +547,26 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require(get(base + '/health/ready')[0] == 200, 'Company isolation recovers without restarting')
 
                 @contextlib.contextmanager
-                def hold_tenant_writes():
+                def hold_writes(staff=None):
                     # Queue the actual HTTP writer, then the reader, in a known order.
+                    query = "SELECT count(*) FROM (SELECT id FROM tenancy.tenant FOR UPDATE) rows;"
+                    if staff is not None:
+                        if not re.fullmatch('[a-f0-9]{32}/[a-f0-9]{32}', staff):
+                            raise ValueError('Expected a tenant/company key')
+                        query = f"SELECT 1 FROM pg_advisory_xact_lock(hashtext('craftos.personnel'), hashtext('{staff}'));"
                     with subprocess.Popen(lock_client, env={'PGPASSWORD': bootstrap_password, 'PGCONNECT_TIMEOUT': '5'},
                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as holder:
                         assert holder.stdin is not None and holder.stdout is not None
                         try:
-                            holder.stdin.write("BEGIN; SET LOCAL lock_timeout = '3s'; "
-                                               "SELECT count(*) FROM (SELECT id FROM tenancy.tenant FOR UPDATE) rows;\n")
+                            holder.stdin.write("BEGIN; SET LOCAL lock_timeout = '3s'; " + query + "\n")
                             holder.stdin.flush()
-                            if holder.stdout.readline().strip() != '2':
-                                raise RuntimeError('Could not hold tenant lock')
+                            if holder.stdout.readline().strip() != ('2' if staff is None else '1'):
+                                raise RuntimeError('Could not hold test lock')
                             yield
                         finally:
                             holder.stdin.close()
 
-                login_values = verify_tenancy(base, accounts, sql, require, hold_tenant_writes)
+                login_values = verify_tenancy(base, accounts, sql, require, hold_writes)
                 from settings_smoke import verify_settings
                 verify_settings(base, accounts, sql, require, host, web_env, checkout, get, browser_process, free_ports)
                 from setup_smoke import verify_setup
@@ -633,6 +641,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_claims(base, accounts, sql, require)
                 from employees_smoke import verify_employees
                 verify_employees(base, accounts, sql, require)
+                from own_times_smoke import verify_own_times
+                verify_own_times(base, accounts, sql, require, hold_writes)
                 from calendar_smoke import verify_calendar
                 verify_calendar(base, accounts, sql, require)
                 from board_smoke import verify_board

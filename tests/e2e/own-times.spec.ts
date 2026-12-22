@@ -81,3 +81,33 @@ test('records and reopens personal work, travel and break intervals after migrat
   await expect(totals).toHaveText(['1 Std.', '0 Min.', '0 Min.']);
   expect(submissions).toBe(1);
 });
+
+test('keeps a one-tick midnight recording unchanged on overlap after migration', async ({ page }) => {
+  const button = await openPlanning(page, 'Zeiterfassung · Testwerk', 'Eigene Zeiten', 'b');
+  async function midnight() {
+    await button('Zeit erfassen').click();
+    await page.getByRole('combobox', { name: 'Zeitart', exact: true }).selectOption('Travel');
+    await page.getByLabel('Beginn · Datum').fill('2027-01-04');
+    await page.getByLabel('Beginn · Uhrzeit').fill('23:59:59,9999999');
+    await page.getByLabel('Ende · Datum').fill('2027-01-05');
+    await page.getByLabel('Ende · Uhrzeit').fill('00:00');
+    const response = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/me/timesheets'));
+    await button('Zeit speichern').click();
+    return response;
+  }
+
+  const original = await midnight();
+  expect(original.status()).toBe(201);
+  expect(await original.json()).toMatchObject({
+    start: '2027-01-04T22:59:59.9999999Z', end: '2027-01-04T23:00:00Z', totalsTicks: { travel: '1' }
+  });
+  await expect(page.locator('#own-time-detail')).toBeVisible();
+  await button('Zur Übersicht').click();
+  await expect(page.locator('#own-time-list')).toBeFocused();
+  expect((await midnight()).status()).toBe(409);
+  await expect(page.getByRole('alert')).toContainText('überschneidet sich');
+  await button('Abbrechen').click();
+  await page.getByRole('button', { name: /Aufzeichnung ab .*23:59:59,9999999 UTC\+01:00 öffnen/ }).click();
+  await expect(page.locator('.own-time-totals dd')).toHaveText(['0 Min.', '0,0000001 Sek.', '0 Min.']);
+  await expect(page.getByRole('table', { name: 'Erfasste Abschnitte' })).toContainText('05.01.2027 · 00:00 UTC+01:00');
+});
