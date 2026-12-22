@@ -33,6 +33,12 @@ export function OwnAllocationPanel({ company, sheet, first, back, ...controls }:
     company={company} back={() => { clear(); setProjects(undefined); }}
     saved={page => { setData(page); setProjects(undefined); }} />;
 
+  if (sheet.totalsTicks.work !== data.workTicks) return <Panel titleId="own-time-changed" title="Arbeitszeit geändert"
+    icon={Clock3} focusOnOpen>
+    <p>Bitte die aktuelle Aufzeichnung öffnen und die Zuordnungen erneut prüfen.</p>
+    <ActionButton disabled={busy} onClick={back}>Zur Aufzeichnung</ActionButton>
+  </Panel>;
+
   const totals = data.totalsTicks;
   return <Panel titleId="own-allocations" title="Auftragszeiten" icon={Clock3} focusOnOpen
     caption={company.name + ' · Ortszeit Berlin'}

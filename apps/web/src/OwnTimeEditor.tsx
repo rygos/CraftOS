@@ -92,7 +92,7 @@ export function OwnTimeEditor({ company, api, busy, clear, run, saved, back }: P
         </ActionButton>
       </div>
       <p>Vom ersten Beginn bis zum letzten Ende entsteht eine gemeinsame Aufzeichnung. Lücken zählen
-        zu keiner Zeitart. Prüfen Sie alle Angaben vor dem Speichern. Nachträgliche Änderungen sind hier nicht möglich.</p>
+        zu keiner Zeitart. Prüfen Sie alle Angaben vor dem Speichern. Die ursprüngliche Aufzeichnung bleibt erhalten.</p>
       {problem && <p role="alert" className="own-time-problem">{problem}</p>}
       <div className="org-actions">
         <button className="craft-action primary" type="submit" aria-disabled={busy}>Zeit speichern</button>
