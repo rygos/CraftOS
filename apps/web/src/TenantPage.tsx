@@ -207,8 +207,8 @@ export function TenantPage() {
         return;
       } else if ((opening ?? place.id) === 'ownTimes') {
         if (reason === 403 || reason === 404) clearSelection();
-        setError(reason === 403 ? 'Prüfen Sie die Rechte für eigene Zeiten und die Zuordnung Ihres Kontos zu genau einer aktiven Person in dieser Gesellschaft.'
-          : reason === 404 ? 'Die Gesellschaft oder die eigene Aufzeichnung ist nicht mehr verfügbar.'
+        setError(reason === 403 ? 'Prüfen Sie die Rechte für eigene Zeiten, bei Auftragszeiten auch die Projekt- und Leserechte. Ihr Konto muss genau einer aktiven Person in dieser Gesellschaft zugeordnet sein.'
+          : reason === 404 ? 'Die Gesellschaft, die eigene Aufzeichnung oder der Projektbezug ist nicht mehr verfügbar.'
           : reason === 400 ? invalid ?? 'Bitte prüfen Sie die Zeitangaben.'
           : reason === 409 ? failure?.conflict ?? 'Prüfen Sie den Zeitraum und laden Sie Ihre Aufzeichnungen neu.'
           : reason === 413 ? 'Die Aufzeichnung ist zu groß. Erfassen Sie weniger Abschnitte auf einmal.'

@@ -4,6 +4,8 @@ import { CompanyPicker } from './CompanyPicker';
 import { ActionButton, EmptyState, Panel } from './design';
 import { RecordTable } from './RecordTable';
 import { OwnTimeEditor } from './OwnTimeEditor';
+import { OwnAllocationPanel } from './OwnAllocationPanel';
+import type { AllocationPage } from './ownAllocations';
 import { berlinLabel, durationLabel, ownTimesPath, timeKinds, type Sheet, type TimePage } from './ownTimes';
 import type { StockControls } from './stock';
 import type { CompanyMatches, TemplateCompany } from './templates';
@@ -12,8 +14,9 @@ import './ownTimes.css';
 type Props = Omit<StockControls, 'file'> & { companies: CompanyMatches; first?: TimePage };
 type View = { kind: 'companies' }
   | { kind: 'list'; company: TemplateCompany; page: TimePage }
-  | { kind: 'new'; company: TemplateCompany }
-  | { kind: 'detail'; company: TemplateCompany; sheet: Sheet };
+  | { kind: 'new'; company: TemplateCompany; canView?: boolean }
+  | { kind: 'detail'; company: TemplateCompany; sheet: Sheet; canView?: boolean }
+  | { kind: 'allocations'; company: TemplateCompany; sheet: Sheet; data: AllocationPage };
 
 export function OwnTimePanel({ companies, first, ...controls }: Props) {
   const { api, run, busy, clear } = controls;
@@ -33,7 +36,10 @@ export function OwnTimePanel({ companies, first, ...controls }: Props) {
   const { company } = view;
   const back = () => load(company);
   if (view.kind === 'new') return <OwnTimeEditor {...controls} company={company} back={back}
-    saved={sheet => setView({ kind: 'detail', company, sheet })} />;
+    saved={sheet => setView({ kind: 'detail', company, sheet, canView: view.canView })} />;
+
+  if (view.kind === 'allocations') return <OwnAllocationPanel {...controls} sheet={view.sheet} company={company}
+    first={view.data} back={() => { clear(); setView({ kind: 'detail', company, sheet: view.sheet, canView: true }); }} />;
 
   if (view.kind === 'detail') {
     const { sheet } = view;
@@ -46,6 +52,10 @@ export function OwnTimePanel({ companies, first, ...controls }: Props) {
         <div><dt>Fahrt</dt><dd>{durationLabel(sheet.totalsTicks.travel)}</dd></div>
         <div><dt>Pause</dt><dd>{durationLabel(sheet.totalsTicks.break)}</dd></div>
       </dl>
+      {view.canView && <ActionButton disabled={busy} onClick={() => void run(async () => {
+        const data = await api<AllocationPage>(ownTimesPath(company.id) + '/' + sheet.id + '/allocations');
+        setView({ kind: 'allocations', company, sheet, data });
+      }, 'Auftragszeiten geladen.')}>Auftragszeiten</ActionButton>}
       <RecordTable caption="Erfasste Abschnitte" entries={sheet.intervals} rowKey={row => row.start}
         columns={[
           { label: 'Zeitart', render: row => timeKinds[row.kind] },
@@ -59,13 +69,13 @@ export function OwnTimePanel({ companies, first, ...controls }: Props) {
   function open(id: string) {
     void run(async () => {
       const sheet = await api<Sheet>(ownTimesPath(company.id) + '/' + id);
-      setView({ kind: 'detail', company, sheet });
+      setView({ kind: 'detail', company, sheet, canView: page.canViewAllocations });
     }, 'Zeitaufzeichnung geladen.');
   }
   return <Panel titleId="own-time-list" title="Eigene Zeiten" icon={Clock3} focusOnOpen
     caption={company.name + ' · Ortszeit Berlin'}
     actions={page.canRecord && <button type="button" className="craft-action primary" aria-disabled={busy}
-      onClick={() => { if (!busy) { clear(); setView({ kind: 'new', company }); } }}>
+      onClick={() => { if (!busy) { clear(); setView({ kind: 'new', company, canView: page.canViewAllocations }); } }}>
       <Plus size={17} aria-hidden="true" />Zeit erfassen</button>}>
     <div className="org-actions">
       <ActionButton disabled={busy} onClick={back}><RefreshCw aria-hidden="true" size={16} />Neueste laden</ActionButton>

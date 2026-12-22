@@ -55,6 +55,8 @@ export const actions = [
   { id: 'projects.external.edit', title: 'Fremdleistungen beauftragen und bearbeiten' },
   { id: 'timetracking.self.read', title: 'Eigene Zeiten lesen' },
   { id: 'timetracking.self.write', title: 'Eigene Zeiten erfassen (Leserecht erforderlich)' },
+  { id: 'timetracking.self.allocate', title: 'Eigene Auftragszeiten einsehen und Arbeit zuordnen' },
+  { id: 'timetracking.billability.set', title: 'Abrechenbarkeit bei eigener Zuordnung festlegen' },
   { id: 'personnel.staff.read', title: 'Mitarbeiter und Einsatzbereiche lesen' },
   { id: 'personnel.staff.edit', title: 'Mitarbeiter anlegen, bearbeiten und deaktivieren' },
   { id: 'personnel.accounts.assign', title: 'Benutzerkonten mit Mitarbeitenden verknüpfen' },
