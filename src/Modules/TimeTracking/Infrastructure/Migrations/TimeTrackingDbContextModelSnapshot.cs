@@ -121,6 +121,198 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.TimeTracking.Correction", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<long>("BaseVersion")
+                        .HasColumnType("bigint")
+                        .HasColumnName("base_version");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_id");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.Property<long>("PreviousEndUtcTicks")
+                        .HasColumnType("bigint")
+                        .HasColumnName("previous_end_utc_ticks");
+
+                    b.Property<long>("ProposedEndUtcTicks")
+                        .HasColumnType("bigint")
+                        .HasColumnName("proposed_end_utc_ticks");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sequence");
+
+                    b.Property<long>("ShiftEndUtcTicks")
+                        .HasColumnType("bigint")
+                        .HasColumnName("shift_end_utc_ticks");
+
+                    b.Property<Guid>("TimesheetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("timesheet_id");
+
+                    b.Property<long>("WorkStartUtcTicks")
+                        .HasColumnType("bigint")
+                        .HasColumnName("work_start_utc_ticks");
+
+                    b.HasKey("TenantId", "CompanyId", "Id")
+                        .HasName("pk_correction");
+
+                    b.HasIndex("TenantId", "CompanyId", "BranchId", "Id")
+                        .HasDatabaseName("ix_correction_branch");
+
+                    b.HasIndex("TenantId", "CompanyId", "EmployeeId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_correction_request");
+
+                    b.HasIndex("TenantId", "CompanyId", "EmployeeId", "TimesheetId", "Sequence")
+                        .IsUnique()
+                        .HasDatabaseName("ux_correction_sequence");
+
+                    b.ToTable("correction", "time_tracking", t =>
+                        {
+                            t.HasCheckConstraint("ck_correction_bounds", "0 <= work_start_utc_ticks AND work_start_utc_ticks < previous_end_utc_ticks AND previous_end_utc_ticks <= 3155378975999999999 AND previous_end_utc_ticks <> proposed_end_utc_ticks AND work_start_utc_ticks < proposed_end_utc_ticks AND proposed_end_utc_ticks <= shift_end_utc_ticks AND shift_end_utc_ticks <= 3155378975999999999");
+
+                            t.HasCheckConstraint("ck_correction_ids", "'00000000-0000-0000-0000-000000000000'::uuid NOT IN (id, branch_id, actor_id, membership_id, request_id)");
+
+                            t.HasCheckConstraint("ck_correction_reason", "length(btrim(reason)) > 0 AND reason !~ '[[:cntrl:]]'");
+
+                            t.HasCheckConstraint("ck_correction_version", "sequence > base_version AND base_version >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.CorrectionConflict", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("CorrectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correction_id");
+
+                    b.HasKey("TenantId", "CompanyId", "CorrectionId")
+                        .HasName("pk_correction_conflict");
+
+                    b.ToTable("correction_conflict", "time_tracking");
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.CorrectionDecision", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("CorrectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correction_id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<bool>("Approved")
+                        .HasColumnType("boolean")
+                        .HasColumnName("approved");
+
+                    b.Property<long>("BaseVersion")
+                        .HasColumnType("bigint")
+                        .HasColumnName("base_version");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
+                    b.Property<DateTime>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_id");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<Guid>("ReviewerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewer_id");
+
+                    b.Property<Guid>("TimesheetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("timesheet_id");
+
+                    b.HasKey("TenantId", "CompanyId", "CorrectionId")
+                        .HasName("pk_correction_decision");
+
+                    b.HasIndex("TenantId", "CompanyId", "ActorId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_decision_request");
+
+                    b.HasIndex("TenantId", "CompanyId", "EmployeeId", "TimesheetId", "BaseVersion")
+                        .IsUnique()
+                        .HasDatabaseName("ux_decision_approved_version")
+                        .HasFilter("approved");
+
+                    b.ToTable("correction_decision", "time_tracking", t =>
+                        {
+                            t.HasCheckConstraint("ck_decision_ids", "'00000000-0000-0000-0000-000000000000'::uuid NOT IN (reviewer_id, actor_id, membership_id, request_id)");
+
+                            t.HasCheckConstraint("ck_decision_reviewer", "reviewer_id <> employee_id AND base_version >= 0");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.TimeTracking.TimeEntry", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -228,6 +420,36 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_allocation_timesheet");
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.Correction", b =>
+                {
+                    b.HasOne("CraftOS.TimeTracking.Timesheet", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "EmployeeId", "TimesheetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_correction_timesheet");
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.CorrectionConflict", b =>
+                {
+                    b.HasOne("CraftOS.TimeTracking.Correction", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.TimeTracking.CorrectionConflict", "TenantId", "CompanyId", "CorrectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_conflict_correction");
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.CorrectionDecision", b =>
+                {
+                    b.HasOne("CraftOS.TimeTracking.Correction", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.TimeTracking.CorrectionDecision", "TenantId", "CompanyId", "CorrectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_decision_correction");
                 });
 
             modelBuilder.Entity("CraftOS.TimeTracking.TimeEntry", b =>

@@ -4,6 +4,8 @@ import { CompanyPicker } from './CompanyPicker';
 import { ActionButton, EmptyState, Panel } from './design';
 import { RecordTable } from './RecordTable';
 import { OwnTimeEditor } from './OwnTimeEditor';
+import { CorrectionPanel, ReviewPanel } from './TimeCorrectionPanels';
+import { reviewPath, type CorrectionHistory, type ReviewQueue } from './timeCorrections';
 import { OwnAllocationPanel } from './OwnAllocationPanel';
 import type { AllocationPage } from './ownAllocations';
 import { berlinLabel, durationLabel, ownTimesPath, timeKinds, type Sheet, type TimePage } from './ownTimes';
@@ -14,9 +16,12 @@ import './ownTimes.css';
 type Props = Omit<StockControls, 'file'> & { companies: CompanyMatches; first?: TimePage };
 type View = { kind: 'companies' }
   | { kind: 'list'; company: TemplateCompany; page: TimePage }
-  | { kind: 'new'; company: TemplateCompany; canView?: boolean }
-  | { kind: 'detail'; company: TemplateCompany; sheet: Sheet; canView?: boolean }
-  | { kind: 'allocations'; company: TemplateCompany; sheet: Sheet; data: AllocationPage };
+  | { kind: 'new'; company: TemplateCompany; access: Access }
+  | { kind: 'detail'; company: TemplateCompany; sheet: Sheet; access: Access }
+  | { kind: 'corrections'; company: TemplateCompany; history: CorrectionHistory; access: Access }
+  | { kind: 'review'; company: TemplateCompany; queue: ReviewQueue }
+  | { kind: 'allocations'; company: TemplateCompany; sheet: Sheet; data: AllocationPage; access: Access };
+type Access = Pick<TimePage, 'canViewAllocations' | 'canViewCorrections'>;
 
 export function OwnTimePanel({ companies, first, ...controls }: Props) {
   const { api, run, busy, clear } = controls;
@@ -35,11 +40,19 @@ export function OwnTimePanel({ companies, first, ...controls }: Props) {
 
   const { company } = view;
   const back = () => load(company);
+  function open(id: string, access: Access) {
+    void run(async () => {
+      const sheet = await api<Sheet>(ownTimesPath(company.id) + '/' + id);
+      setView({ kind: 'detail', company, sheet, access });
+    }, 'Zeitaufzeichnung geladen.');
+  }
   if (view.kind === 'new') return <OwnTimeEditor {...controls} company={company} back={back}
-    saved={sheet => setView({ kind: 'detail', company, sheet, canView: view.canView })} />;
-
+    saved={sheet => setView({ kind: 'detail', company, sheet, access: view.access })} />;
+  if (view.kind === 'review') return <ReviewPanel {...controls} company={company} first={view.queue} back={back} />;
+  if (view.kind === 'corrections') return <CorrectionPanel {...controls} company={company} first={view.history}
+    back={() => open(view.history.original.id, view.access)} />;
   if (view.kind === 'allocations') return <OwnAllocationPanel {...controls} sheet={view.sheet} company={company}
-    first={view.data} back={() => { clear(); setView({ kind: 'detail', company, sheet: view.sheet, canView: true }); }} />;
+    first={view.data} back={() => open(view.sheet.id, view.access)} />;
 
   if (view.kind === 'detail') {
     const { sheet } = view;
@@ -52,10 +65,18 @@ export function OwnTimePanel({ companies, first, ...controls }: Props) {
         <div><dt>Fahrt</dt><dd>{durationLabel(sheet.totalsTicks.travel)}</dd></div>
         <div><dt>Pause</dt><dd>{durationLabel(sheet.totalsTicks.break)}</dd></div>
       </dl>
-      {view.canView && <ActionButton disabled={busy} onClick={() => void run(async () => {
-        const data = await api<AllocationPage>(ownTimesPath(company.id) + '/' + sheet.id + '/allocations');
-        setView({ kind: 'allocations', company, sheet, data });
-      }, 'Auftragszeiten geladen.')}>Auftragszeiten</ActionButton>}
+      <div className="org-actions">
+        {view.access.canViewAllocations && <ActionButton disabled={busy} onClick={() => void run(async () => {
+          const path = ownTimesPath(company.id) + '/' + sheet.id;
+          const data = await api<AllocationPage>(path + '/allocations');
+          const current = data.workTicks === sheet.totalsTicks.work ? sheet : await api<Sheet>(path);
+          setView({ kind: 'allocations', company, sheet: current, data, access: view.access });
+        }, 'Auftragszeiten geladen.')}>Auftragszeiten</ActionButton>}
+        {view.access.canViewCorrections && <ActionButton disabled={busy} onClick={() => void run(async () => {
+          const history = await api<CorrectionHistory>(ownTimesPath(company.id) + '/' + sheet.id + '/corrections');
+          setView({ kind: 'corrections', company, history, access: view.access });
+        }, 'Zeitkorrekturen geladen.')}>Zeitkorrekturen</ActionButton>}
+      </div>
       <RecordTable caption="Erfasste Abschnitte" entries={sheet.intervals} rowKey={row => row.start}
         columns={[
           { label: 'Zeitart', render: row => timeKinds[row.kind] },
@@ -66,19 +87,18 @@ export function OwnTimePanel({ companies, first, ...controls }: Props) {
   }
 
   const { page } = view;
-  function open(id: string) {
-    void run(async () => {
-      const sheet = await api<Sheet>(ownTimesPath(company.id) + '/' + id);
-      setView({ kind: 'detail', company, sheet, canView: page.canViewAllocations });
-    }, 'Zeitaufzeichnung geladen.');
-  }
+  const access = { canViewAllocations: page.canViewAllocations, canViewCorrections: page.canViewCorrections };
   return <Panel titleId="own-time-list" title="Eigene Zeiten" icon={Clock3} focusOnOpen
     caption={company.name + ' · Ortszeit Berlin'}
     actions={page.canRecord && <button type="button" className="craft-action primary" aria-disabled={busy}
-      onClick={() => { if (!busy) { clear(); setView({ kind: 'new', company, canView: page.canViewAllocations }); } }}>
+      onClick={() => { if (!busy) { clear(); setView({ kind: 'new', company, access }); } }}>
       <Plus size={17} aria-hidden="true" />Zeit erfassen</button>}>
     <div className="org-actions">
       <ActionButton disabled={busy} onClick={back}><RefreshCw aria-hidden="true" size={16} />Neueste laden</ActionButton>
+      {page.canReviewCorrections && <ActionButton disabled={busy} onClick={() => void run(async () => {
+        const queue = await api<ReviewQueue>(reviewPath(company.id));
+        setView({ kind: 'review', company, queue });
+      }, 'Anträge geladen.')}>Zeitkorrekturen prüfen</ActionButton>}
       {(companies.items.length > 1 || companies.next) && <ActionButton disabled={busy}
         onClick={() => { clear(); setView({ kind: 'companies' }); }}>Gesellschaft wechseln</ActionButton>}
     </div>
@@ -87,7 +107,7 @@ export function OwnTimePanel({ companies, first, ...controls }: Props) {
         { label: 'Beginn', render: row => berlinLabel(row.start) },
         { label: 'Ende', render: row => berlinLabel(row.end) },
         { label: 'Details', render: row => <ActionButton aria-label={'Aufzeichnung ab ' + berlinLabel(row.start) + ' öffnen'}
-          disabled={busy} onClick={() => open(row.id)}>Öffnen</ActionButton> }
+          disabled={busy} onClick={() => open(row.id, access)}>Öffnen</ActionButton> }
       ]} /> : <EmptyState icon={Clock3}>Noch keine eigenen Zeiten erfasst.</EmptyState>}
     {page.next && <ActionButton disabled={busy} onClick={() => load(company, page.next!)}>
       Ältere Aufzeichnungen</ActionButton>}

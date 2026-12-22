@@ -17,9 +17,9 @@ public sealed class OwnAllocations(TimeTrackingDbContext db, OwnTimesheets sheet
         db.Set<Allocation>().AsNoTracking().Where(a => a.TenantId == key.TenantId &&
             a.CompanyId == key.CompanyId && a.EmployeeId == key.EmployeeId);
 
-    private async Task<RecordedShift> Open(TimesheetKey key, bool write, CancellationToken ct)
+    private async Task<VersionedShift> Open(TimesheetKey key, bool write, CancellationToken ct)
     {
-        var shift = await db.ReadAsync(key, ct) ?? throw Missing();
+        var shift = await db.CurrentShift(key, ct);
         var operation = write ? "time_tracking.allocate" : "time_tracking.allocations";
         await db.Database.ExecuteSqlAsync($"""
             SELECT set_config('craftos.timesheet_id', {key.Id.ToString()}, true),
@@ -53,7 +53,7 @@ public sealed class OwnAllocations(TimeTrackingDbContext db, OwnTimesheets sheet
                 sheets.Scope(tenant, company, true, async (employee, current) =>
                 {
                     var key = new TimesheetKey(tenant, company, employee, sheet);
-                    var shift = await Open(key, true, ct);
+                    var shift = (await Open(key, true, ct)).Effective;
                     var activity = plan.Activities.SingleOrDefault(a => a.Choice.TaskId == input.TaskId) ?? throw Missing();
                     var choice = activity.Choice;
                     var own = Own(key);
@@ -78,6 +78,7 @@ public sealed class OwnAllocations(TimeTrackingDbContext db, OwnTimesheets sheet
                         input.Billable, plan.CustomerId, plan.Id, plan.Revision, choice.OrderId, choice.SiteId,
                         choice.PackageId, choice.TaskId, current.UserId, current.MembershipId, DateTime.UtcNow));
                     await db.SaveChangesAsync(ct);
+                    await db.Invalidate(key, null, ct);
                     return new AllocationResult(new(id, sheet), true);
                 }, ct, allocation: true), ct);
         }, ct);
@@ -87,10 +88,15 @@ public sealed class OwnAllocations(TimeTrackingDbContext db, OwnTimesheets sheet
         {
             CheckIds(sheet);
             var key = new TimesheetKey(tenant, company, employee, sheet);
-            var shift = await Open(key, false, ct);
+            var state = await Open(key, false, ct);
             var stored = await Own(key).Where(a => a.TimesheetId == sheet)
                 .Select(a => new { a.Id, a.CustomerId, a.ProjectId, a.ProjectRevision, a.TaskId, a.OrderId,
                     a.PackageId, a.SiteId, a.StartUtcTicks, a.EndUtcTicks, a.Billable }).ToArrayAsync(ct);
+            // No person lock across a project read: writers lock the project first.
+            // Detect any intervening approval across the two read-committed queries.
+            await db.Database.ExecuteSqlRawAsync("SELECT set_config('craftos.operation', 'time_tracking.read', true)", ct);
+            if (await db.Set<CorrectionDecision>().LongCountAsync(d => d.TenantId == tenant && d.CompanyId == company &&
+                d.EmployeeId == employee && d.TimesheetId == sheet && d.Approved, ct) != state.Version) throw Conflict();
             var visible = new List<AllocatedTime>();
             foreach (var group in stored.GroupBy(a => (a.CustomerId, a.ProjectId)))
             {
@@ -114,6 +120,6 @@ public sealed class OwnAllocations(TimeTrackingDbContext db, OwnTimesheets sheet
                     // An inaccessible project contributes neither identifiers nor durations.
                 }
             }
-            return AllocationRules.Page(AllocationRules.Allowed(actor, true), shift, visible);
+            return AllocationRules.Page(AllocationRules.Allowed(actor, true), state.Effective, visible);
         }, ct, allocation: true);
 }

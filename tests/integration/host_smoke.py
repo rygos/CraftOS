@@ -241,6 +241,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 require('get' in spec['paths'][times + '/{id}/activities'] and
                         {'get', 'post'} <= spec['paths'][times + '/{id}/allocations'].keys(),
                         'OpenAPI includes task choices and own work allocations')
+                corrections = times.removesuffix('/me/timesheets') + '/corrections'
+                require({'get', 'post'} <= spec['paths'][times + '/{id}/corrections'].keys() and
+                        'get' in spec['paths'][corrections] and 'post' in spec['paths'][corrections + '/{id}/decision'],
+                        'OpenAPI separates own correction history and requests from the review queue and decision')
                 personnel = '/api/v1/tenants/{tenantId}/personnel'
                 require(all(personnel + path in spec['paths'] for path in (
                     '/access', '/companies/{companyId}/employees', '/companies/{companyId}/employees/{id}',
@@ -473,7 +477,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
                                          ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory', 'AbsenceDirectory']),
                                          ('scheduling', ['AppointmentCalendar', 'ResourcePlanning']),
-                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations']),
+                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
                                          ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts',
                                                          'SupplierReturns', 'TradeReplySupplier', 'InvoiceMatching']),
@@ -651,6 +655,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_own_times(base, accounts, sql, require, hold_writes)
                 from own_allocations_smoke import verify_own_allocations
                 verify_own_allocations(base, accounts, sql, require)
+                from time_corrections_smoke import verify_corrections
+                verify_corrections(base, accounts, sql, require, hold_writes)
                 from calendar_smoke import verify_calendar
                 verify_calendar(base, accounts, sql, require)
                 from board_smoke import verify_board

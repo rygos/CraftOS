@@ -18,6 +18,10 @@ public sealed record OwnTimesheetPage(TimesheetSummary[] Items, Guid? Next, bool
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool CanViewAllocations { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CanViewCorrections { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CanReviewCorrections { get; init; }
 }
 
 public interface IOwnTimesheets

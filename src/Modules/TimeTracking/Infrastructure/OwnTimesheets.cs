@@ -30,14 +30,8 @@ public sealed class OwnTimesheets(TimeTrackingDbContext db, ITenantGate gate, IO
                     SELECT pg_catalog.set_config('craftos.company_id', {company.ToString()}, true),
                            pg_catalog.set_config('craftos.employee_id', {employee.ToString()}, true)
                     """, ct);
-                if (write)
-                {
-                    // Serialize only this person's recordings. Read Committed sees the previous
-                    // writer's request and intervals in the first query following the lock.
-                    var key = $"{staff}/{employee:N}";
-                    await db.Database.ExecuteSqlAsync(
-                        $"SELECT pg_advisory_xact_lock(hashtext('craftos.time_tracking'), hashtext({key}))", ct);
-                }
+                // All changes to one person's effective times serialize on the same lock.
+                if (write) await db.LockPerson(tenant, company, employee, ct);
                 return await action(employee, actor);
             }, ct, IsolationLevel.ReadCommitted);
     }
@@ -61,9 +55,10 @@ public sealed class OwnTimesheets(TimeTrackingDbContext db, ITenantGate gate, IO
             }
 
             // Compare the whole half-open shift, including any gaps between its entries.
-            if (await own.AnyAsync(s => s.StartUtcTicks < shift.End.UtcTicks &&
+            if (await db.Windows(tenant, company, employee).AnyAsync(s => s.StartUtcTicks < shift.End.UtcTicks &&
                 shift.Start.UtcTicks < s.EndUtcTicks, ct)) throw Conflict();
             await db.AppendAsync(shift, ct, input.RequestId);
+            await db.Invalidate(key, shift, ct);
             return new RecordingResult(OwnTimeRules.View(shift), true);
         }, ct);
 
@@ -71,8 +66,8 @@ public sealed class OwnTimesheets(TimeTrackingDbContext db, ITenantGate gate, IO
         Scope(tenant, company, false, async (employee, _) =>
         {
             if (id == Guid.Empty) throw Invalid();
-            var saved = await db.ReadAsync(new(tenant, company, employee, id), ct) ?? throw Missing();
-            return OwnTimeRules.View(saved);
+            var shift = await db.CurrentShift(new(tenant, company, employee, id), ct);
+            return OwnTimeRules.View(shift.Effective);
         }, ct);
 
     public Task<OwnTimesheetPage> List(Guid tenant, Guid company, Guid? before, CancellationToken ct) =>
@@ -80,7 +75,7 @@ public sealed class OwnTimesheets(TimeTrackingDbContext db, ITenantGate gate, IO
         {
             const int pageSize = 20;
             if (before == Guid.Empty) throw Invalid();
-            var own = Own(tenant, company, employee);
+            var own = db.Windows(tenant, company, employee);
             if (before is Guid cursor)
             {
                 var start = await own.Where(s => s.Id == cursor)
@@ -93,6 +88,10 @@ public sealed class OwnTimesheets(TimeTrackingDbContext db, ITenantGate gate, IO
             var items = rows.Take(pageSize).Select(s => new TimesheetSummary(s.Id,
                 new DateTime(s.StartUtcTicks, DateTimeKind.Utc), new DateTime(s.EndUtcTicks, DateTimeKind.Utc))).ToArray();
             return new OwnTimesheetPage(items, rows.Length > pageSize ? items[^1].Id : null, OwnTimeRules.CanRecord(actor))
-                { CanViewAllocations = AllocationRules.Allowed(actor, false) };
+            {
+                CanViewAllocations = AllocationRules.Allowed(actor, false),
+                CanViewCorrections = CorrectionRules.Own(actor, false),
+                CanReviewCorrections = CorrectionRules.Review(actor, false)
+            };
         }, ct);
 }

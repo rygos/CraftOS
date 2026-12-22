@@ -9,7 +9,9 @@ type Interval = { kind: TimeKind; start: string; end: string };
 type Draft = { start: string; end: string; intervals: Interval[] };
 export type Recording = Draft & { requestId: string };
 export type Sheet = Draft & { id: string; totalsTicks: { work: string; travel: string; break: string } };
-export type TimePage = Page<Pick<Sheet, 'id' | 'start' | 'end'>> & { canRecord: boolean; canViewAllocations?: boolean };
+export type TimePage = Page<Pick<Sheet, 'id' | 'start' | 'end'>> & {
+  canRecord: boolean; canViewAllocations?: boolean; canViewCorrections?: boolean; canReviewCorrections?: boolean;
+};
 export const ownTimesPath = (company: string) => '/time-tracking/companies/' + company + '/me/timesheets';
 
 const timeZone = 'Europe/Berlin';
@@ -38,7 +40,7 @@ export function berlinChoices({ day, clock }: LocalPoint) {
   });
 }
 
-function resolve(point: LocalPoint) {
+export function resolvePoint(point: LocalPoint) {
   const choices = berlinChoices(point);
   if (!choices) return 'Datum und Uhrzeit im Format HH:MM prüfen.';
   if (!choices.length) return 'Diese Ortszeit gibt es in Berlin nicht.';
@@ -49,8 +51,8 @@ function resolve(point: LocalPoint) {
 export function timeDraft(rows: LocalInterval[]): Draft | string {
   const entries = [];
   for (const [index, row] of rows.entries()) {
-    const start = resolve(row.start);
-    const end = resolve(row.end);
+    const start = resolvePoint(row.start);
+    const end = resolvePoint(row.end);
     const label = 'Abschnitt ' + (index + 1);
     if (typeof start === 'string') return label + ', Beginn · ' + start;
     if (typeof end === 'string') return label + ', Ende · ' + end;
