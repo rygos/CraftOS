@@ -4,9 +4,9 @@ CraftOS ist ein modulares ERP-System für Handwerksbetriebe.
 
 ## Lokales Testlabor
 
-Im Projektverzeichnis `./test.sh` starten. Das Skript baut den aktuellen Stand, richtet eine frische Testdatenbank ein und zeigt die lokale Webadresse sowie den Befehl für den einstündigen Testzugang. Unter Linux genügt rootless Podman oder Docker ab 28 mit BuildKit. **Strg+C verwirft alle Labordaten.** [Beispielbetriebe und Hinweise](docs/operations/TESTLABOR.md)
+Unter Linux mit rootlosem Podman oder Docker ab 28 mit BuildKit im Projektverzeichnis `./test.sh` starten. Das Skript baut den lokalen Checkout und startet mit einer frischen Testdatenbank. **Strg+C** verwirft die Labordaten.
 
-**Dienstplan ausprobieren.** In **Nordhafen · Einsatzplanung → Personal & Planung → Ressourcen** das heutige Datum und die Dauer von 60 Minuten beibehalten, **Beginn in Berlin** auf **10:00** setzen und **Anzeigen** wählen. Von 10:00 bis 11:00 Uhr ist die Bereitschaft lückenlos. Um 10:30 Uhr übernimmt Joris Brandt von Mira Thiel. Beim Notdienst in Kiel ist **10:20–10:40 Uhr unbesetzt**. Das Beispiel liegt am Berliner Starttag und am Folgetag vor.
+[Anmelden](docs/operations/TESTLABOR.md) und [Dienstplan, Projektzeiten und Routenvorschau ausprobieren](docs/operations/TESTLABOR.md#drei-beispiele).
 
 ## Projektstart
 
