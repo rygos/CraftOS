@@ -149,6 +149,7 @@ CraftOS-Testlabor bereit    http://$address/mandanten
 2. Bei „Testkonto verbinden“ in „Lokaler Zugang“ einfügen und „Verbinden“ wählen.
 3. Betrieb wählen:
    Elbwerk · Einkauf und Lager   – Hafenkontor, AU-207, 25 m Mantelleitung, offene Lieferungen
+                                  Projektzeiten in PR-52 unter „Soll und Ist“ nach Teilauftrag filtern
    Nordhafen · Einsatzplanung    – Team, Plantafel und Ressourcen für heute
 
 Zugang privat halten. Strg+C beendet das Labor und verwirft alle Testdaten.

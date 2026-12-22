@@ -18,16 +18,28 @@ Bei einem Netzwerk mit eigenem HTTPS-Proxy kann `CRAFTOS_LAB_CA` auf eine öffen
 
 | Betrieb | Zum Ausprobieren |
 | --- | --- |
-| Elbwerk · Einkauf und Lager | Kunde Hafenkontor, Auftrag AU-207, Projekt PR-52, Lieferant Förde Kabeltechnik, zwei offene Lieferpositionen und 25 m Mantelleitung im Werkstattlager |
+| Elbwerk · Einkauf und Lager | Kunde Hafenkontor, Projekt PR-52 mit den Teilaufträgen AU-207 und AU-208, Lieferant Förde Kabeltechnik, zwei offene Lieferpositionen und 25 m Mantelleitung im Werkstattlager |
 | Nordhafen · Einsatzplanung | Elbbogen Wohnen mit Kontakten, drei Beschäftigte, Team Montage Nord, heute um 09:00 Uhr ein Einsatz mit Fahrzeug und Werkzeug, um 14:00 Uhr Wartung in Kiel (Europe/Berlin) |
 
 Die Beispieldaten entstehen über die lokale API. Die Anwendung enthält die im Checkout verfügbaren Oberflächen. Es gibt keine zusätzlichen Funktionen für noch offene Arbeitspakete. Externe Anbindungen, Dokumentenspeicher und Scanner werden nicht eingerichtet.
 
 **Strg+C** im ersten Terminal beendet beide Testcontainer und entfernt ihr eigenes Netzwerk. PostgreSQL speichert die Labordaten im flüchtigen Speicher. Beim nächsten Start sind die synthetischen Beispiele wieder im Ausgangszustand. Für eine dauerhafte Entwicklungsumgebung siehe [Installation](INSTALLATION.md).
 
+## Projektzeiten in Elbwerk vergleichen
+
+Öffnen Sie **Betrieb → Projekte & Aufträge → PR-52 · Speicher am Kai → Soll und Ist**. Wählen Sie unter **Vergleich für → Zeiten nach Teilauftrag** zuerst **AU-207** und dann **AU-208**.
+
+| Teilauftrag | Arbeitspaket | Soll | Ist in Prüfung | Zeitquellen |
+| --- | --- | ---: | ---: | --- |
+| AU-207 · Beleuchtung am Kai | Außenleuchten montieren | 4 Std. | 4,5 Std. | Plan 207-1 und Rapport 207-1 |
+| AU-207 · Beleuchtung am Kai | Lichtsteuerung prüfen | 2 Std. | 1,5 Std. | Plan 207-2 und Rapport 207-2 |
+| AU-208 · Werkstattumbau | Unterverteilung erneuern | 6 Std. | 5,5 Std. | Plan 208-1 und Rapport 208-1 |
+
+Die Ansicht zeigt die Zeitquellen und **Offen · 1 ungeprüft** je Paket. Um die erfassten Stunden zu sehen, wählen Sie unter **Vergleich für** das einzelne Arbeitspaket. Unter **Quellen und Freigaben** stehen die Rapporte mit dem Status **In Prüfung**. Dem zweiten Laborkonto fehlt das Recht zur Freigabe von Projektzeiten. Deshalb bleiben freigegebenes Ist und Differenz offen.
+
 ## Integrationsprüfung
 
-Der [Host-Test mit `--browser`](../../tests/integration/host_smoke.py) prüft zusätzlich zwei echte Laborstarts mit rootlosem Podman. Die [Einzelprüfung](../../tests/integration/local_lab_smoke.py) lässt sich im Testumfeld mit `python3 -B tests/integration/local_lab_smoke.py --engine podman` oder mit `--engine docker` aufrufen. Sie prüft die ausgegebene Loopback-Adresse, den Testzugang und beide Kunden über den Web-Proxy. Der dritte, nur im ersten Lauf angelegte Mandant muss beim Neustart fehlen. Nach jedem Abbruch prüft der Test, ob die beiden Container und ihr Netzwerk entfernt wurden. Für die interaktive Nutzung genügt weiterhin `./test.sh`.
+Der [Host-Test mit `--browser`](../../tests/integration/host_smoke.py) prüft zusätzlich zwei echte Laborstarts mit rootlosem Podman. Die [Einzelprüfung](../../tests/integration/local_lab_smoke.py) lässt sich im Testumfeld mit `python3 -B tests/integration/local_lab_smoke.py --engine podman` oder mit `--engine docker` aufrufen. Sie prüft die ausgegebene Loopback-Adresse, den Testzugang und beide Kunden über den Web-Proxy. Sie prüft auch die Projektzeiten und die Zuordnung der sechs Quellen nach jedem Start. Der dritte, nur im ersten Lauf angelegte Mandant muss beim Neustart fehlen. Nach jedem Abbruch prüft der Test, ob die beiden Container und ihr Netzwerk entfernt wurden. Für die interaktive Nutzung genügt weiterhin `./test.sh`.
 
 ## Laufzeiten
 

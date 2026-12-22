@@ -76,12 +76,45 @@ def seed_duties(lab):
             raise LabError('Die Notdienstlücke in Nordhafen stimmt nicht.')
 
 
+def seed_project_times(shop):
+    actor = shop.call('a')['userId']
+    path = f"{shop.root}/projects/customers/{shop.customer}/projects/{shop.project['projectId']}/file"
+    record = shop.call('a', path)
+
+    def change(**fields):
+        nonlocal record
+        record = shop.post(path, {'revision': record['revision'], **fields})
+
+    change(leaderId=actor)
+    for order, number, site, packages in (
+        (shop.order, '207', 'Kaifassade', (
+            ('Außenleuchten montieren', '4', '4.5'),
+            ('Lichtsteuerung prüfen', '2', '1.5'))),
+        (shop.other, '208', 'Werkstatt', (
+            ('Unterverteilung erneuern', '6', '5.5'),)),
+    ):
+        location = shop.post(f'{shop.root}/crm/customers/{shop.customer}/properties',
+                             {'number': number, 'name': site})['property']
+        change(order={'orderId': order['orderId'], 'responsibleId': actor})
+        change(site={'propertyId': location['id'], 'readers': []})
+        for position, (title, planned, actual) in enumerate(packages, 1):
+            change(package={'orderId': order['orderId'], 'siteId': location['id'], 'title': title,
+                            'trade': 'Elektro', 'responsibleId': actor, 'done': False,
+                            'start': shop.today.isoformat(), 'end': (shop.today + timedelta(days=1)).isoformat()})
+            package = next(row for row in record['packages'] if row['title'] == title)
+            # A second authorized reviewer is not part of this lab.
+            for stage, amount, source in (('plan', planned, 'Plan'), ('actual', actual, 'Rapport')):
+                change(entry={'packageId': package['id'], 'metric': 'time', 'unit': 'H',
+                              'stage': stage, 'amount': amount, 'source': f'{source} {number}-{position}'})
+
+
 def seed(base, accounts):
     print('Beispieldaten über die lokale API anlegen')
     shop = GoodsWorkshop(base, accounts, 'Elbwerk · Einkauf und Lager')
     cable, _ = shop.article('K-15', 'Mantelleitung', 'M')
     shop.book(cable, command(0, shop.first, 'in', 25))
     shop.price(cable, 1, '2.50')
+    seed_project_times(shop)
 
     lab = ResourceLab(base, accounts, 'Nordhafen · Einsatzplanung')
     lab.contact()
