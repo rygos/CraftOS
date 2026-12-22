@@ -67,10 +67,11 @@ export function timeDraft(rows: LocalInterval[]): Draft | string {
 }
 
 export function recording(draft: Draft, previous?: Recording): Recording {
-  if (previous && previous.intervals.length === draft.intervals.length && draft.intervals.every((row, i) => {
-    const other = previous.intervals[i];
-    return row.kind === other.kind && row.start === other.start && row.end === other.end;
-  })) return previous;
+  if (previous && previous.start === draft.start && previous.end === draft.end &&
+      previous.intervals.length === draft.intervals.length && draft.intervals.every((row, i) => {
+        const other = previous.intervals[i];
+        return row.kind === other.kind && row.start === other.start && row.end === other.end;
+      })) return previous;
   return { ...draft, requestId: crypto.randomUUID() };
 }
 

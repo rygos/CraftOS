@@ -17,6 +17,7 @@ test('the company-scoped request includes all activities in entered order and ke
   const input = recording(draft);
   expect(Object.keys(input).sort()).toEqual(['end', 'intervals', 'requestId', 'start']);
   expect(recording(structuredClone(draft), input).requestId).toBe(input.requestId);
+  expect(recording({ ...draft, end: '2027-04-01T09:15:00+02:00' }, input).requestId).not.toBe(input.requestId);
   expect(recording({ ...draft, intervals: draft.intervals.toReversed() }, input).requestId).not.toBe(input.requestId);
 });
 

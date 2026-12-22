@@ -16,7 +16,7 @@ function Point({ label, value, change }: {
   return <div className="own-time-point">
     <label>{label} · Datum<input type="date" required value={value.day}
       onChange={event => change({ day: event.currentTarget.value, clock: value.clock })} /></label>
-    <label>{label} · Uhrzeit<input type="text" required placeholder="HH:MM" maxLength={16}
+    <label>{label} · Uhrzeit<input type="text" required placeholder="HH:MM"
       value={value.clock} onChange={event => change({ day: value.day, clock: event.currentTarget.value })} /></label>
     {choices && choices.length > 1 && <label>{label} · UTC-Versatz
       <select required value={value.offset ?? ''} onChange={event => change({ ...value, offset: event.currentTarget.value })}>
