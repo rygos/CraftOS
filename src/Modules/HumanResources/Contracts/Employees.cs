@@ -1,7 +1,12 @@
 namespace CraftOS.HumanResources.Contracts.V1;
 
 public sealed record StaffCompany(Guid Id, string Name);
-public sealed record StaffAccess(StaffCompany[] Companies, bool CanEdit, bool CanLink);
+public sealed record StaffAccess(StaffCompany[] Companies, bool CanEdit, bool CanLink)
+{
+    public bool CanReadQualifications { get; init; }
+    public bool CanEditQualifications { get; init; }
+    public bool CanManageQualifications { get; init; }
+}
 public sealed record StaffBranch(Guid Id, string Code, string Name);
 public sealed record StaffTeam(Guid Id, string Name, Guid? BranchId);
 public sealed record StaffAccount(Guid MembershipId, string Name);
@@ -37,8 +42,13 @@ public interface IPlanningRoster
     Task<PlanningRoster> Read(Guid tenant, Guid company, CancellationToken ct);
 }
 
+public sealed record QualificationCheck(Guid EmployeeId, Guid QualificationId, DateTimeOffset Start,
+    DateTimeOffset EndExclusive);
+
 public interface IPlanningQualifications
 {
+    Task<QualificationLabel[]> Choices(Guid tenant, Guid company, CancellationToken ct);
+    Task<bool[]> Check(Guid tenant, Guid company, QualificationCheck[] checks, CancellationToken ct);
     Task<bool> Covers(Guid tenant, Guid company, Guid employeeId, Guid qualificationId,
         DateTimeOffset start, DateTimeOffset endExclusive, CancellationToken ct);
 }

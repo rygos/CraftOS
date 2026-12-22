@@ -100,6 +100,7 @@ builder.Services.AddDbContext<IdentityDbContext>(options => IdentityDbContext.Co
 builder.Services.AddDbContext<CrmDbContext>(options => CrmDbContext.Configure(options, crmConnection));
 builder.Services.AddDbContext<HumanResourcesDbContext>(options => HumanResourcesDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IEmployeeDirectory, EmployeeDirectory>();
+builder.Services.AddScoped<IQualificationDirectory, EmployeeDirectory>();
 builder.Services.AddScoped<IWorkplaceDirectory, WorkplaceDirectory>();
 builder.Services.AddDbContext<SchedulingDbContext>(options => SchedulingDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IAppointmentCalendar, AppointmentCalendar>();
