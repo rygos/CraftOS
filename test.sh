@@ -141,14 +141,15 @@ cli exec "$app" cat /tmp/lab/roles.sql | cli exec -i --user postgres "$pg" psql 
 echo 'Migrationen und Beispieldaten einspielen …'
 cli exec "$app" touch /tmp/lab/start
 wait_for "$app" 360 test -f /tmp/lab/ready
+printf -v access_command '%q ' "${engine[@]}" exec "$app" cat /tmp/lab/accounts/a
 printf 'Testlabor · Build %d s · Start bis Bereitschaft %d s\n' \
     "$((startup_started - build_started))" "$((SECONDS - startup_started))"
 cat <<INFO
 
 CraftOS-Testlabor bereit    http://$address/mandanten
 
-1. In einem zweiten Terminal den Zugang für eine Stunde lokal anzeigen:
-   ${engine[*]:${#profile[@]}} exec $app cat /tmp/lab/accounts/a
+1. In einem zweiten Terminal mit Bash den Zugang für eine Stunde lokal anzeigen:
+   ${access_command% }
 2. Bei „Testkonto verbinden“ in „Lokaler Zugang“ einfügen und „Verbinden“ wählen.
 3. Betrieb wählen:
    Elbwerk · Einkauf und Lager   – Hafenkontor, AU-207, 25 m Mantelleitung, offene Lieferungen

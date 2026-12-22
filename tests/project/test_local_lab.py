@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import shlex
 import signal
 import subprocess
 import tempfile
@@ -20,7 +21,10 @@ cd "$(dirname "$0")"
 shift
 echo "$*" >> calls
 case "$1" in
-    info) echo true ;;
+    info)
+        printf '%s\n' "PATH=$PATH" "HOME=$HOME" "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" \
+            "DOCKER_CONFIG=$DOCKER_CONFIG" "REGISTRY_AUTH_FILE=$REGISTRY_AUTH_FILE" > profile
+        echo true ;;
     build)
         tar -tf - > inputs
         echo fixture > "$3" ;;
@@ -68,7 +72,7 @@ class LabTimingTests(unittest.TestCase):
 
 class LocalLabTests(unittest.TestCase):
     def setUp(self):
-        scratch = tempfile.TemporaryDirectory()
+        scratch = tempfile.TemporaryDirectory(prefix='craftos lab ')
         self.addCleanup(scratch.cleanup)
         self.path = Path(scratch.name)
         for name in ('bash', 'env', 'dirname', 'find', 'tar', 'mktemp', 'mkdir', 'awk', 'sleep', 'rm', 'cat'):
@@ -77,13 +81,13 @@ class LocalLabTests(unittest.TestCase):
         engine.write_text(ENGINE)
         engine.chmod(0o700)
 
-    def launch(self):
+    def launch(self, **settings):
         return subprocess.Popen([ROOT / 'test.sh'], cwd=self.path, text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                env={'PATH': str(self.path), 'HOME': str(self.path)})
+                                env={'PATH': str(self.path), 'HOME': str(self.path), **settings})
 
-    def start_and_interrupt(self):
-        with self.launch() as process:
+    def start_and_interrupt(self, **settings):
+        with self.launch(**settings) as process:
             try:
                 for _ in range(100):
                     if (self.path / 'ready').exists() or process.poll() is not None:
@@ -113,16 +117,27 @@ class LocalLabTests(unittest.TestCase):
         self.assertIn(f'rm -fv {name}-app\n', calls)
         self.assertIn(f'rm -fv {name}-pg\n', calls)
         self.assertIn(f'network rm {name}\n', calls)
-        return calls.splitlines()
+        return calls.splitlines(), output
 
     def test_interactive_start_and_interrupt_without_host_developer_tools(self):
-        calls = self.start_and_interrupt()
+        calls, _ = self.start_and_interrupt()
         self.assertTrue(any(c.startswith('image inspect docker.io/library/postgres@sha256:') for c in calls))
         self.assertFalse(any(c.startswith('pull ') for c in calls))
 
+    def test_access_command_keeps_local_profile_and_paths_with_spaces(self):
+        _, output = self.start_and_interrupt(DOCKER_API_VERSION='1.39', DOCKER_CONFIG='synthetic-config',
+                                             XDG_RUNTIME_DIR=str(self.path / 'runtime dir'))
+        profile = (self.path / 'profile').read_text().splitlines()
+        name = (self.path / 'owner').read_text().strip()
+        lines = [line for line in output.splitlines() if line.endswith(' cat /tmp/lab/accounts/a')]
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(shlex.split(lines[0]), [
+            'env', '-i', *profile, 'podman', '--remote=false', 'exec', f'{name}-app', 'cat', '/tmp/lab/accounts/a'
+        ])
+
     def test_missing_image_is_pulled_once_before_start(self):
         (self.path / 'missing-image').touch()
-        calls = self.start_and_interrupt()
+        calls, _ = self.start_and_interrupt()
         image = next(c.removeprefix('image inspect ') for c in calls if c.startswith('image inspect '))
         self.assertEqual([c for c in calls if c.startswith('pull ')], ['pull ' + image])
         network = next(i for i, c in enumerate(calls) if c.startswith('network create '))

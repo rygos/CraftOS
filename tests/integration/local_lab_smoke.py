@@ -3,6 +3,7 @@
 import argparse
 import os
 import re
+import shlex
 import signal
 import subprocess
 import tempfile
@@ -52,20 +53,42 @@ def inspect_project_times(call, access, tenant):
         raise RuntimeError('Expected exactly three packages with two time sources each')
 
 
+def lab_access_command(output, engine):
+    # Derive the run independently from the build log, never from the command to execute.
+    runs = re.findall(r' tail -f /tmp/craftos-lab\.([a-zA-Z0-9]{10})/build\.log$', output, re.MULTILINE)
+    lines = [line for line in output.splitlines() if line.strip().startswith('env -i ')]
+    if len(runs) != 1 or len(lines) != 1:
+        raise RuntimeError('Expected one local lab profile and access command')
+    scratch = Path('/tmp/craftos-lab.' + runs[0])
+    if scratch.is_symlink() or not scratch.is_dir() or scratch.stat().st_uid != os.geteuid():
+        raise RuntimeError('Expected a local lab directory owned by the current user')
+    name = 'craftos-lab-' + runs[0].lower()
+    runtime = os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.geteuid()}'
+    profile = ['env', '-i', 'PATH=' + os.environ['PATH'], 'HOME=' + os.environ['HOME'],
+               'XDG_RUNTIME_DIR=' + runtime, f'DOCKER_CONFIG={scratch}/docker', f'REGISTRY_AUTH_FILE={scratch}/auth.json']
+    engines = [engine]
+    if engine == ['docker']:
+        sockets = [Path(f'/run/user/{os.geteuid()}/docker.sock'), Path('/var/run/docker.sock')]
+        engines = [['docker', '--host', f'unix://{path}'] for path in sockets if path.is_socket()]
+    command = shlex.split(lines[0])
+    if not any(command == [*profile, *cli, 'exec', name + '-app', 'cat', '/tmp/lab/accounts/a'] for cli in engines):
+        raise RuntimeError('Unexpected local lab access command')
+    return name, command
+
+
 def inspect_lab(output, engine, first):
     from tenancy_smoke import client
 
     address = re.search(r'http://127\.0\.0\.1:([0-9]+)/mandanten', output)
-    account = re.search(r' exec (craftos-lab-[a-z0-9]+-app) cat /tmp/lab/accounts/a$', output, re.MULTILINE)
-    if not address or not account or not 1024 <= int(address[1]) <= 65535:
-        raise RuntimeError('Missing loopback URL or local test account')
-    app = account[1]
+    if not address or not 1024 <= int(address[1]) <= 65535:
+        raise RuntimeError('Missing loopback URL')
+    name, command = lab_access_command(output, engine)
     with build_opener(ProxyHandler({})).open(address[0], timeout=10) as response:
         if response.status != 200 or b'CraftOS' not in response.read():
             raise RuntimeError('No CraftOS web client')
-    access = subprocess.check_output([*engine, 'exec', app, 'cat', '/tmp/lab/accounts/a'],
-                                     text=True, timeout=15).strip()
-    if not re.fullmatch('[a-f0-9]{64}', access) or access in output:
+    result = subprocess.run(command, capture_output=True, text=True, timeout=15)
+    access = result.stdout.strip()
+    if result.returncode or not re.fullmatch('[a-f0-9]{64}', access) or access in output:
         raise RuntimeError('Expected a private development account')
     call = client(address[0].removesuffix('/mandanten'), None)
     rows = call(None, '/choices', access=access)['items']
@@ -83,7 +106,7 @@ def inspect_lab(output, engine, first):
              body={'name': 'Nur im ersten Lauf', 'requestId': str(uuid4())})
         if len(call(None, '/choices', access=access)['items']) != 3:
             raise RuntimeError('Test change did not persist during the first session')
-    return app.removesuffix('-app')
+    return name
 
 
 def verify_lab(engine_name='podman'):
