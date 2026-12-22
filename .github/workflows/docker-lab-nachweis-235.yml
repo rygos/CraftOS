@@ -17,12 +17,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: c518d4126b9aaed80b29627436eaf29faed3c778
+          ref: b1b2fee362f33ce13ac18016acb737c5d014bee2
           persist-credentials: false
       - name: Produktstand und Docker-Umgebung
         run: |
           set -eu
-          test "$(git rev-parse HEAD)" = c518d4126b9aaed80b29627436eaf29faed3c778
+          test "$(git rev-parse HEAD)" = b1b2fee362f33ce13ac18016acb737c5d014bee2
           test -z "$(git status --porcelain)"
           echo "product_sha=$(git rev-parse HEAD)"
           test -S /var/run/docker.sock
