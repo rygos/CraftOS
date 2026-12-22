@@ -14,6 +14,8 @@ Basis `/api/v1/tenants/{tenantId}/time-tracking/companies/{companyId}/me/timeshe
 
 Alle Antworten verwenden `Cache-Control: no-store`. Alle IDs sind UUIDs ungleich der Null-UUID. Die Aufzeichnungs-ID `id` und die Dauern bestimmt der Server. Für eine beabsichtigte Anlage vergibt der Client eine stabile `requestId`. Bei ausbleibender Bestätigung dieselbe Anfrage unverändert wiederholen.
 
+Bei passenden Rechten enthält die Liste zusätzlich `canViewCorrections: true` für den eigenen Verlauf bzw. `canReviewCorrections: true` für die Prüfliste. Übersicht und Details zeigen den wirksamen Stand einschließlich [genehmigter Arbeitsenden](ZEITKORREKTUREN-V1.md). Die Wiederholung der ursprünglichen Anlage bestätigt weiter das Original.
+
 ## Eigener Bereich
 
 1. Für jede Anfrage einschließlich Wiederholungen sind eine gültige [Anmeldung](ACCESS-V1.md), aktuelle Mitgliedschaft im Mandanten und Zugriff auf die Gesellschaft erforderlich. Zum Lesen dient `timetracking.self.read`, zum Anlegen zusätzlich `timetracking.self.write`. [Rollen und persönliche Rechte](PERMISSIONS-V1.md) werden ausdrücklich zugewiesen. Personalverwaltung und Disposition verleihen diese Rechte nicht.

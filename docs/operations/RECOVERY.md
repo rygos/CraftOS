@@ -219,3 +219,9 @@ Bei der Wiederanlaufprobe die Tabellenprüfsummen, die Bereitschaft des Hosts un
 ## P05-07 · Auftragszeiten
 
 Zum [Gesamtsatz](#p05-06--eigene-zeiten) gehören auch `time_tracking.allocation` und die zugehörigen CRM- und Projektstände einschließlich Projektjournal. Der einzelne Mandantentransfer lässt die persönlichen Auftragszeiten wie die Aufzeichnungen aus. Bei der Wiederanlaufprobe Zeilenprüfsummen und Hostbereitschaft prüfen. Mit dem passenden synthetischen Konto die [Auftragszeiten](../api/AUFTRAGSZEITEN-V1.md) erneut lesen. Aufzeichnungs- und Zuordnungs-IDs, Projektstände, absolute Grenzen, Abrechenbarkeit und getrennte Summen müssen zum Sicherungsstand passen. Die Wiederholung einer bestätigten Anfrage muss dieselbe Zuordnung liefern. Keine einzelnen Journal- oder Zeitzeilen zurücksetzen.
+
+## P05-09 · Zeitkorrekturen
+
+Den [Gesamtsatz für Auftragszeiten](#p05-07--auftragszeiten) mit `time_tracking.correction`, `time_tracking.correction_decision` und `time_tracking.correction_conflict` gemeinsam wiederherstellen. Der einzelne Mandantentransfer enthält diese persönlichen Daten nicht. Begründungen sind Teil des geschützten Verlaufs. Die Migration legt keine neue Löschfrist fest.
+
+Nach der Wiederherstellung in eine leere isolierte Datenbank die Prüfsummen, den Rollenbootstrap und die Bereitschaft kontrollieren. Mit synthetischen Konten [Original, wirksame Version, Verlauf](../api/ZEITKORREKTUREN-V1.md), Zuordnungen und Konfliktvermerke abgleichen. Der Rückbau erfolgt über einen konsistenten, abgeglichenen Gesamtstand. Nach dem Sicherungszeitpunkt eingegangene Anträge und Entscheidungen vor einer Wiederöffnung berücksichtigen. Einzelne Zeitzeilen dürfen nicht zurückgesetzt werden.

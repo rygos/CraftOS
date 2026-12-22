@@ -19,9 +19,19 @@ Die Suche verändert Ihre Auswahl nicht. Auch ausgeblendete Häkchen, persönlic
 
 Suchen Sie unter **Rollen und Rechte** nach „Zeiterfassung“. **Eigene Zeiten lesen** öffnet die Übersicht und die eigenen Details. **Eigene Zeiten erfassen (Leserecht erforderlich)** ermöglicht zusätzlich das Speichern. Wählen Sie beide Rechte gezielt, wenn ein Mitglied [eigene Zeiten erfassen](EIGENE-ZEITEN.md) soll. Bestehende Rollen bleiben unverändert.
 
-Das Mitglied braucht Zugriff auf die Gesellschaft. Eine dazu berechtigte Person verknüpft im [Personalverzeichnis](MITARBEITENDE.md) genau einen aktiven Eintrag der Gesellschaft mit dem Konto. Das gilt auch für Eigentümer. Die Rechte zur Zeiterfassung geben keinen Zugriff auf die Personalverwaltung oder Zeiten anderer Personen.
+Das Mitglied braucht Zugriff auf die Gesellschaft. Eine dazu berechtigte Person verknüpft im [Personalverzeichnis](MITARBEITENDE.md) genau einen aktiven Eintrag der Gesellschaft mit dem Konto. Das gilt auch für Eigentümer. Diese beiden persönlichen Rechte geben keinen Zugriff auf die Personalverwaltung oder Zeiten anderer Personen.
 
 Für [Auftragszeiten](EIGENE-ZEITEN.md#arbeit-einer-tätigkeit-zuordnen) weisen Sie zusätzlich zu **Eigene Zeiten lesen** gezielt **Eigene Auftragszeiten einsehen und Arbeit zuordnen** zu. Das Mitglied braucht außerdem Lesezugriff auf Kunden, Objekte, Projekte und Aufträge sowie die jeweilige Baustelle. Für neue Zuordnungen sind auch **Eigene Zeiten erfassen (Leserecht erforderlich)** und **Abrechenbarkeit bei eigener Zuordnung festlegen** nötig. Die beiden neuen Rechte erweitern keine Standardrolle. Die [Rechtetabelle](../api/AUFTRAGSZEITEN-V1.md#zugriff) nennt die einzelnen Kennungen.
+
+## Zeitkorrekturen
+
+Weisen Sie unter **Zeiterfassung** zusätzlich zu **Eigene Zeiten lesen** nur die Rechte für den jeweiligen [Arbeitsschritt](ZEITKORREKTUREN.md) zu.
+
+- **Eigene Zeitkorrekturen einsehen und mit Schreibrecht beantragen** öffnet den eigenen Verlauf. Für den Antrag ist auch **Eigene Zeiten erfassen (Leserecht erforderlich)** nötig.
+- **Korrekturanträge der eigenen Niederlassung lesen** öffnet die Liste fremder Anträge.
+- **Über fremde Zeitkorrekturen entscheiden (Leserecht erforderlich)** erlaubt die Entscheidung zusammen mit dem Leserecht für Korrekturanträge.
+
+Die [Rechtetabelle](../api/ZEITKORREKTUREN-V1.md#zugriff) nennt die Kennungen. Beide Personen benötigen je eine eindeutige aktive Verknüpfung in derselben Gesellschaft und Niederlassung. Die Eigentümerkonvention bleibt bestehen. Eigene Anträge sind für die Entscheidung immer gesperrt. Kein Standardprofil erhält zusätzliche Rechte.
 
 ## Abwesenheiten
 

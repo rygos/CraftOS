@@ -16,7 +16,7 @@ Für den **16.01.2026** sind bereits zwei [Auftragszeiten im Testlabor](../opera
 
 1. Wählen Sie **Zeit erfassen** und die **Zeitart**. Tragen Sie Beginn und Ende in Berliner Ortszeit ein. Das Datum am Ende darf ein anderer Tag sein.
 2. Mit **Abschnitt hinzufügen** übernehmen Sie das letzte Ende als neuen Beginn. Wählen Sie die passende Zeitart für den neuen Abschnitt.
-3. Prüfen Sie die Angaben vor **Zeit speichern**. Die Bestätigung zeigt die einzelnen Abschnitte und je eine Summe für Arbeit, Fahrt und Pause. Eine nachträgliche Änderung oder Löschung ist hier nicht möglich.
+3. Prüfen Sie die Angaben vor **Zeit speichern**. Die Bestätigung zeigt die einzelnen Abschnitte und je eine Summe für Arbeit, Fahrt und Pause. Das Original bleibt erhalten. Bei einem falschen letzten Arbeitsende können Sie mit dem passenden Recht eine [Zeitkorrektur beantragen](ZEITKORREKTUREN.md).
 4. **Zur Übersicht** zeigt die neuesten Aufzeichnungen zuerst. Öffnen Sie einen Eintrag, um die Details auch nach einer neuen Anmeldung wiederzusehen. Mit **Ältere Aufzeichnungen** blättern Sie weiter, mit **Neueste laden** kehren Sie zur ersten Seite zurück.
 
 Beispiel für einen Arbeitstag

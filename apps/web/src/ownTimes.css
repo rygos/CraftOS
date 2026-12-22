@@ -5,6 +5,15 @@
 }
 .tenancy .own-time-form { grid-template-columns: minmax(0, 1fr); }
 .own-time-form p, .own-time-totals dd { margin: 0; }
+.time-corrections { display: grid; gap: var(--craft-space-3); padding: 0; list-style: none; }
+.time-corrections li {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  padding: var(--craft-space-3);
+  border: 1px solid var(--craft-border);
+  border-radius: var(--craft-radius);
+}
+.time-corrections h3 { margin-block-start: 0; }
 .own-time-form fieldset, .own-time-totals div {
   border: 1px solid var(--craft-border);
   border-radius: var(--craft-radius);

@@ -3,8 +3,19 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CraftOS.Tenancy;
 
-public sealed partial class TenantService : IPersonalMembership
+public sealed partial class TenantService : IPersonalMembership, ICompanyBinding
 {
+    async Task<bool> ICompanyBinding.Matches(Guid tenant, Guid company, Guid user, Guid membership, CancellationToken ct)
+    {
+        // Only within WithOwnMembership's shared tenant lock. Check a single existing link.
+        if (actor.TokenMembershipId != null || db.Database.CurrentTransaction == null)
+            throw new TenantException(Reason.Forbidden);
+        await OpenCompany(tenant, company, ct);
+        return await db.Set<Membership>().AnyAsync(m => m.TenantId == tenant && m.Id == membership &&
+            m.UserId == user && db.Set<CompanyAccess>().Any(g => g.TenantId == tenant &&
+                g.CompanyId == company && g.UserId == user), ct);
+    }
+
     public Task<CompanyMember[]> MembersForAssignment(Guid tenantId, CancellationToken ct) =>
         InTransaction(async () =>
         {
