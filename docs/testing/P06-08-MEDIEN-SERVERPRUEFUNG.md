@@ -249,3 +249,68 @@ API-Freigabe. Danach erst spezifischer Authority-/Transport-/Objektadapter,
 aktuelle persönliche Geräte-/Auftragsberechtigung bis Commit/Replay,
 Scan/Readback und echte End-to-End-/Race-/Wiederaufnahme-/Widerrufsabnahme.
 Die hier simulierten Admin-Inserts sind keine vorgesehene Produktoperation.
+
+
+## Drittes Teilstück: privates Readback unmittelbar vor Link oder Wiederholung
+
+`MediaLinkReadback` ergänzt den zuvor getrennten Quarantäne-/Scanner-
+Arbeitsschritt. Es wird **kein** neues Objekt geschrieben, kein Scanner
+aufgerufen, keine öffentliche Datei geöffnet, kein Link festgeschrieben
+und kein neuer Empfangsbeleg erstellt. Der kleine interne Arbeitsschritt
+ist noch nicht in Host, Migration, Runtime-Policies oder Recovery
+registriert; die inerte Ledger-Version bleibt unverändert.
+
+Vor jeder Objektlesung sind die exakt reservierten IDs und das
+bereits freigegebene Original, der konkrete aktuelle persönliche
+Link-/Replay-Zugriff, exklusiver UTC-Ablauf, das exakte freigegebene
+DMS-Dokument samt Version, Index und geleerter Quarantäne erforderlich.
+Die getrennte reine Metadatenprüfung selbst gibt keinen Ready-Status
+zurück. Replay verlangt vor jeder I/O den **tatsächlich unabhängig
+gelesenen** unveränderlichen Linkbeleg mit derselben Reservation,
+Dateiversion, SHA-256, kanonischem Objektpfad und UTC-Commitzeit.
+Link-Vorbereitung verlangt dagegen einen noch nicht vorhandenen
+Linkbeleg. Keine aus einem Scan oder einer Ready-Datei konstruierte
+Wiederholungsquittung.
+
+Der Arbeitsschritt ruft ausschließlich `IDocumentObjects.Get` am
+kanonischen typisierten Schlüssel `library/{tenant}/{document}/{version}`
+mit der reservierten exakten Größe (maximal 4 MiB) auf. Ein fehlendes,
+abgeschnittenes, überschüssiges, manipuliertes oder inhaltlich nicht
+passendes PNG wird abgewiesen; erst nach Längenprüfung wird eine
+private defensive Kopie erstellt und mit tatsächlicher SHA-256 und
+Formatprüfung verglichen. Abbruch vor, während oder nach dem Lesen
+ergibt keinen erfolgreichen Nachweis. Die Bytes verlassen den internen
+Arbeitsschritt nie; es gibt keine beliebige URL, keinen Pfadparameter
+und kein eigenes Dateileserecht.
+
+Nach der I/O muss der zukünftige vertrauenswürdige Adapter erneut
+dieselbe exakte persönliche Berechtigung unter den tatsächlichen
+Zuordnungs-/Geräte-/DMS-Sperren und den aktuell unveränderten
+privaten Ledger-/Metadaten-/Belegstand feststellen. Bekannter Verlust,
+anderer Grant-Stand, Ablauf, Uhr-Rücklauf oder Änderung verweigert
+jedes Ergebnis. Auch wenn der neue Stand für sich gültig wäre, ist
+hier eine neue tatsächlich gelesene Arbeit erforderlich. Der
+verifizierte private Arbeitsschritt kann innerhalb des Prozesses nur
+einmal abgeschlossen werden (auch bei verweigertem oder abgebrochenem
+Abschluss); bei erneuter Antwortanforderung wird das Original nochmals
+tatsächlich gelesen. Nur der reine `MediaLinkProposal` oder die exakte
+Wiedergabe eines vorhandenen `MediaCommittedLink` ist möglich, kein
+Erzeugen eines dauerhaften Links. Eine gespeicherte Freigabe/Receipt
+muss später unter den realen Sperren atomar mit der aktuellen
+gezielten Berechtigung festgestellt werden.
+
+Die neue Testquelle `MediaLinkReadbackTests` benutzt ein wirklich
+beschriebenes privates temporäres **synthetisches** PNG über den
+bestehenden schmalen Objekt-Port, aber keine produktive S3-Instanz,
+keine Medienaufnahme und keinen externen Scanner. Geprüft werden
+exakter Schlüssel und Größe, tatsächliches Wiederlesen beim Replay,
+fehlendes Objekt, verkürzte/überschüssige/beschädigte Bytes, passender
+Digest aber falsches PNG-Format, Provider-Mutation, fehlender/fremder/
+widersprüchlicher Beleg und vorherige oder zwischenzeitliche Entziehung,
+metadatenveränderter Stand, exakte Uhrgrenzen und Abbruch. Die Testquelle
+behauptet **keine ausgeführte neue Testprüfung**. Die oben dokumentierten
+20 fokussierten Tests und 162 echten vorherigen PostgreSQL-Prüfungen
+bleiben eigenständige historische Nachweise. Für eine spätere produktive
+Zusammenführung sind weiterhin tatsächliche Tests, Host-/Backup-/
+Restore- und private Exportgrenzen, aktueller zweckgebundener
+Geräte-/Auftragsnachweis und echtes erneutes S3-Readback erforderlich.

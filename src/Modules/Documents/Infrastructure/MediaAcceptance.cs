@@ -174,7 +174,53 @@ internal sealed class MediaAcceptance
             throw Conflict();
     }
 
+    // Before any object I/O, check only the exact persisted ready metadata
+    // and (for replay) the actual immutable committed receipt. This method
+    // deliberately returns no state/receipt and cannot establish readiness.
+    internal static void CheckReadyReadback(MediaReservation reservation, MediaAcceptanceAuthority authority,
+        DateTimeOffset now, MediaDmsEvidence evidence, MediaCommittedLink? committed)
+    {
+        if (authority is not { Action: MediaAcceptanceAction.Link or MediaAcceptanceAction.Replay } ||
+            now == default || now.Offset != TimeSpan.Zero || authority.ExpiresAt.Offset != TimeSpan.Zero)
+            throw Forbidden();
+        Check(reservation, authority, authority.Action, now);
+        var reader = new MediaAcceptance(reservation, MediaAcceptanceStage.Received);
+        if (evidence is not { Version.State: "ready" } ||
+            reader.DmsMetadataState(evidence, now, historical: authority.Action == MediaAcceptanceAction.Replay) !=
+            MediaAcceptanceStage.ReadyForLink) throw Conflict();
+        if (authority.Action == MediaAcceptanceAction.Replay)
+        {
+            if (committed is null) throw Conflict();
+            CheckCommitted(new(reservation, reader.Version(evidence.Version)), committed, evidence.Index!.ReleasedAt, now);
+        }
+        else if (committed is not null) throw Conflict();
+    }
+
+    // A verified readback of an existing ready row can prepare a proposal,
+    // never a persisted link or receipt. The same full exact bytes/state
+    // validator used by ProposeLink is still mandatory.
+    internal static MediaLinkProposal ProposeReadyReadback(MediaReservation reservation, MediaAcceptanceAuthority authority,
+        DateTimeOffset now, MediaDmsEvidence evidence, MediaStoredObject stored)
+    {
+        CheckReadyReadback(reservation, authority, now, evidence, null);
+        return new MediaAcceptance(reservation, MediaAcceptanceStage.ReadyForLink).ProposeLink(authority, now, evidence, stored);
+    }
+
     private MediaAcceptanceStage DmsState(MediaDmsEvidence evidence, MediaStoredObject? stored, DateTimeOffset now, bool historical)
+    {
+        var stage = DmsMetadataState(evidence, now, historical);
+        if (stage == MediaAcceptanceStage.ReadyForLink)
+        {
+            if (stored is null || stored.Address != Reservation.Address ||
+                !ExactBytes(Reservation.Capture.Original, stored.Content)) throw Conflict();
+        }
+        else if (stored is not null) throw Conflict();
+        return stage;
+    }
+
+    // Private metadata predicate, never used to return a publicly readable
+    // state. Object content must be independently read and checked afterwards.
+    private MediaAcceptanceStage DmsMetadataState(MediaDmsEvidence evidence, DateTimeOffset now, bool historical)
     {
         if (evidence is not { Record: not null, Version: not null, Quarantine: not null }) throw Conflict();
         var original = Reservation.Capture.Original;
@@ -201,29 +247,27 @@ internal sealed class MediaAcceptance
         {
             case "pending":
             case "unavailable":
-                if (historical || version.CheckedAt is not null || index is not null || stored is not null ||
+                if (historical || version.CheckedAt is not null || index is not null ||
                     quarantine.Content is not byte[] pending || !ExactBytes(original, pending)) throw Conflict();
                 return MediaAcceptanceStage.AwaitingReview;
             case "rejected":
                 if (historical || version.CheckedAt is not DateTime rejectedAt || rejectedAt.Kind != DateTimeKind.Utc ||
                     rejectedAt < version.CreatedAt || rejectedAt > now.UtcDateTime ||
-                    index is not null || stored is not null || quarantine.Content is not null) throw Conflict();
+                    index is not null || quarantine.Content is not null) throw Conflict();
                 return MediaAcceptanceStage.Rejected;
             case "ready":
                 // The ready row is meaningful only with its exact released
                 // index, cleared quarantine, and actual verified object bytes.
                 if (version.CheckedAt is not DateTime checkedAt || checkedAt.Kind != DateTimeKind.Utc || checkedAt < version.CreatedAt ||
                     index is null || index.TenantId != order.TenantId || index.VersionId != version.Id ||
-                    index.ReleasedAt.Kind != DateTimeKind.Utc || index.ReleasedAt < checkedAt || index.ReleasedAt > now.UtcDateTime || quarantine.Content is not null || stored is null ||
-                    stored.Address != Reservation.Address ||
-                    !ExactBytes(original, stored.Content)) throw Conflict();
+                    index.ReleasedAt.Kind != DateTimeKind.Utc || index.ReleasedAt < checkedAt || index.ReleasedAt > now.UtcDateTime || quarantine.Content is not null) throw Conflict();
                 return MediaAcceptanceStage.ReadyForLink;
             default:
                 throw Conflict();
         }
     }
 
-    private static bool ExactBytes(MediaOriginal original, ReadOnlyMemory<byte> source)
+    internal static bool ExactBytes(MediaOriginal original, ReadOnlyMemory<byte> source)
     {
         if (source.Length != original.Size || source.Length > MediaTransfer.MaximumSize) return false;
         var bytes = source.ToArray();
