@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:sqlite3/sqlite3.dart';
 
+part 'offline_queue.dart';
+
 typedef OfflineProfile = ({
   String tenant,
   String company,
@@ -72,35 +74,62 @@ final class ProfileStore {
     required Uint8List key,
     required OfflineClock now,
   }) {
+    return _authorized(
+      profile,
+      key,
+      () => now,
+      (db) => db.select('SELECT value FROM sample').single['value'] as String,
+    );
+  }
+
+  T _authorized<T>(
+    OfflineProfile profile,
+    Uint8List key,
+    OfflineClock Function() clock,
+    T Function(Database) operation,
+  ) {
     return _access(profile, key, create: false, (db) {
       db.execute('BEGIN IMMEDIATE');
-      final row = db
-          .select(
-            '''
-        SELECT boot, last_utc, last_uptime, remaining FROM grant_state
-        WHERE id = 1 AND tenant = ? AND company = ? AND account = ? AND device = ?
-      ''',
-            [profile.tenant, profile.company, profile.user, profile.device],
-          )
-          .single;
-      final remaining = _remaining(row, now);
-      if (remaining <= 0) {
-        db.execute('UPDATE grant_state SET remaining = 0 WHERE id = 1');
-        db.execute('COMMIT');
-        throw const OfflineUnavailable();
-      }
-      db.execute(
-        '''
-        UPDATE grant_state SET last_utc = ?, last_uptime = ?, remaining = ?
-        WHERE id = 1
-      ''',
-        [now.utc.microsecondsSinceEpoch, now.uptime.inMicroseconds, remaining],
-      );
-      final sample =
-          db.select('SELECT value FROM sample').single['value'] as String;
+      // Sample after acquiring the writer lock. A second sample protects the
+      // commit if access expired while the operation was in progress.
+      _advance(db, profile, clock());
+      db.execute('SAVEPOINT pending_change');
+      final result = operation(db);
+      _advance(db, profile, clock(), undoChange: true);
       db.execute('COMMIT');
-      return sample;
+      return result;
     });
+  }
+
+  static void _advance(
+    Database db,
+    OfflineProfile profile,
+    OfflineClock now, {
+    bool undoChange = false,
+  }) {
+    final row = db
+        .select(
+          '''
+      SELECT boot, last_utc, last_uptime, remaining FROM grant_state
+      WHERE id = 1 AND tenant = ? AND company = ? AND account = ? AND device = ?
+    ''',
+          [profile.tenant, profile.company, profile.user, profile.device],
+        )
+        .single;
+    final remaining = _remaining(row, now);
+    if (remaining <= 0) {
+      if (undoChange) db.execute('ROLLBACK TO pending_change');
+      db.execute('UPDATE grant_state SET remaining = 0 WHERE id = 1');
+      db.execute('COMMIT');
+      throw const OfflineUnavailable();
+    }
+    db.execute(
+      '''
+      UPDATE grant_state SET last_utc = ?, last_uptime = ?, remaining = ?
+      WHERE id = 1
+    ''',
+      [now.utc.microsecondsSinceEpoch, now.uptime.inMicroseconds, remaining],
+    );
   }
 
   static bool _valid(OfflineClock clock) =>
@@ -163,6 +192,7 @@ final class ProfileStore {
         // forwarding. The caller owns the key and its disposal.
         final hex = key.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
         db.execute('PRAGMA key = "x\'$hex\'"');
+        db.execute('PRAGMA busy_timeout = 5000');
         db.select('SELECT count(*) FROM sqlite_master');
         if (db.select('PRAGMA cipher_status').single['cipher_status'] != '1') {
           throw const OfflineUnavailable();
