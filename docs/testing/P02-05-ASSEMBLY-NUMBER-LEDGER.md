@@ -9,7 +9,7 @@ Markierung nicht. Die fachliche Konfigurationsberechtigung folgt dem bestehenden
 Mandantenerstellung: nur der aktuelle Creator/Eigentümer. Dessen bestehenden
 effektiven Katalogrechte sind inhärent, ihm können über die normale
 Mitglieder-/Rechteverwaltung ausdrücklich keine getrennten Mitgliedsrechte
-zugeteilt werden. Keine zusätzliche Rolle, API-Route oder geänderte
+zugeteilt werden. Keine zusätzliche Rolle, registrierte API-Route oder geänderte
 Standardrechte, keine Tests ausgeführt.
 
 ## Unveränderliche Geschäftsobjekte und technische Quittierung
@@ -166,8 +166,8 @@ Quellstufe bereits ausgeführt.
 ## Creator-Konfiguration und unverbindliche Vorschau
 
 Die separate Modul-Schnittstelle für den späteren zentralen Nummernkreis
-`IAssemblyNumberSeries` besitzt in dieser Quellstufe noch keine Host-
-Registrierung. Nummernkreis-Read zeigt regulären bisherigen Baugruppen-
+`IAssemblyNumberSeries` und der isolierte `AssemblyNumberEndpoints`-Mapper
+besitzen in dieser Quellstufe noch keine Host-Registrierung. Nummernkreis-Read zeigt regulären bisherigen Baugruppen-
 Lesern nur Modus, Revision und fehlendes Konfigurationsrecht; Muster,
 Padding, tatsächlicher Floor und Beispiel sind nur für den Creator nötig.
 Unkonfiguriert bleibt manuell, die gezeigten Muster-Defaults sind keine
@@ -202,6 +202,10 @@ wird nicht aktiviert, alter Floor wird bei Wechsel nie zurückgesetzt.
 gegen Mitglied mit beiden alten Rechten, fremden Mandanten, minimale
 Statusdaten, unverbindliche Vorschau, Tokenbindung und stale Fence,
 abweichende Einstellungen, Pflicht-Begründung, echten Create nach
-Moduswechsel und monotone Historie. Tatsächliche Host-Routen (geplant
-`/catalog/number-series/assembly` und `/preview`) sowie die vollständige
+Moduswechsel und monotone Historie. Die isolierte Routendefinition (`/catalog/number-series/assembly` und
+`/preview`) nutzt die bestehende AccountAccess-Middleware, strikte UTF-8-
+JSON-Felder und eine tatsächliche 16-KiB-Lesegrenze auch bei chunked Bodies.
+Die neuen Roh-HTTP-Prüffälle erwarten 401 ohne Sitzung, 415 bei falschem
+Medientyp/Charset, 400 bei doppelten/fremden/fehlenden Feldern und 413 bei
+zu großem deklarierter/chunked Body. Host-Registrierung sowie die vollständige
 Host-/Recovery- und Browserabnahme sind noch separat zu integrieren.

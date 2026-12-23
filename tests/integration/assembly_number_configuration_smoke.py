@@ -3,6 +3,9 @@
 The eventual Host adapter must expose only the existing creator authority.
 Use synthetic accounts and the same ordinary catalog Create path.
 """
+import json
+from http.client import HTTPConnection
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from tenancy_smoke import client
@@ -50,6 +53,41 @@ def verify_assembly_number_configuration(base, accounts, sql, require):
             and all(member_view.get(field) is None for field in ('pattern', 'digits', 'next', 'example')),
             'Ordinary editor with both subtype rights sees only creation mode and revision')
     proposal = {'revision': 0, 'mode': 'automatic', 'pattern': 'bg/{nr}', 'digits': 1, 'first': 1}
+
+    def raw_preview(body, content_type='application/json', *, auth=True, chunked=False):
+        origin = urlsplit(base)
+        if origin.scheme != 'http' or origin.hostname != '127.0.0.1' or not origin.port or origin.path or origin.query or origin.fragment:
+            raise RuntimeError('Expected isolated local synthetic Host')
+        connection = HTTPConnection(origin.hostname, origin.port, timeout=10)
+        try:
+            headers = {'Content-Type': content_type}
+            if auth:
+                headers['Authorization'] = 'Bearer ' + (accounts / 'a').read_text().strip()
+            connection.request('POST', '/api/v1/tenants' + series + '/preview',
+                               body=body, headers=headers, encode_chunked=chunked)
+            response = connection.getresponse()
+            status = response.status
+            response.read(1024)
+            return status
+        finally:
+            connection.close()
+
+    payload = json.dumps(proposal).encode()
+    require(raw_preview(payload, auth=False) == 401, 'Raw unauthenticated preview is denied before parsing')
+    require(raw_preview(payload, 'text/plain') == 415
+            and raw_preview(payload, 'application/problem+json') == 415
+            and raw_preview(payload, 'application/json; charset=iso-8859-1') == 415,
+            'Config route accepts only exact UTF-8 application/json')
+    require(raw_preview(json.dumps(proposal | {'tenantId': tenant}).encode()) == 400
+            and raw_preview(payload.replace(b'"mode"', b'"Mode"')) == 400
+            and raw_preview(b'{"revision":0,' + payload[1:]) == 400
+            and raw_preview(json.dumps({k:v for k,v in proposal.items() if k != 'first'}).encode()) == 400,
+            'Strict config body rejects unknown, ambiguous, missing and incorrectly cased fields')
+    require(raw_preview(payload + b' ' * 16384) == 413
+            and raw_preview(iter([payload, b' ' * 9000, b' ' * 9000]), chunked=True) == 413,
+            'Declared and chunked config bodies are actually bounded')
+    require(raw_preview(payload, 'application/json; charset=utf-8') == 200 and not state() and edition_count() == '0',
+            'Valid UTF-8 preview does not reserve anything')
     preview(proposal, 403, 'b')
     commit(proposal, 'F'*64, expected=403, actor='b')
     require(not state() and edition_count() == '0', 'Denied member configuration did not create any ledger state')
