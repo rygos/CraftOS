@@ -1,0 +1,27 @@
+# Ubuntu 26.04 LTS. Only the package fetch has a network, prior to any map input.
+FROM mcr.microsoft.com/dotnet/runtime-deps@sha256:1228dfaa3b33fdf50312af13033c90ed3fc8fe26751d90528791a306d67911b5 AS runtime
+FROM mcr.microsoft.com/dotnet/runtime-deps@sha256:2b1fed5a2d335585554b335d47631beb36b5348c798f2b96c68a7d9035322385 AS build
+WORKDIR /src
+COPY infrastructure/routing/sources.lock infrastructure/routing/prepare.sh ./
+RUN --mount=type=secret,id=lab_ca bash prepare.sh && mkdir /build /out && chown 1654 /src /build /out
+USER 1654:1654
+COPY infrastructure/routing/build.sh ./
+RUN --network=none bash build.sh
+COPY --from=runtime / /base/
+COPY infrastructure/routing/package.sh ./
+RUN --network=none bash package.sh
+
+FROM build AS graph
+WORKDIR /build
+COPY --chown=1654:1654 infrastructure/routing/monaco.osm.pbf ./
+RUN --network=none echo '337f78a5e5192f58e87bdf2b80aa506e4e874ffe8455cb8bceff05aeadc41895  monaco.osm.pbf' | sha256sum --check --strict - && \
+    /build/osrm-extract -t 2 -p /src/osrm-backend-26.5.0/profiles/car.lua monaco.osm.pbf && \
+    /build/osrm-partition -t 2 monaco.osrm && /build/osrm-customize -t 2 monaco.osrm
+
+FROM runtime
+COPY --from=build /out/ /
+COPY --from=graph --chown=65532:65532 /build/monaco.osrm.* /routing/
+COPY infrastructure/routing/OSRM-LICENSE.txt infrastructure/routing/NOTICE.txt /usr/share/doc/osrm/
+USER 65532:65532
+RUN --network=none ["/usr/local/bin/osrm-routed","--ip","127.0.0.1","--algorithm","mld","--trial=1","/routing/monaco.osrm"]
+ENTRYPOINT ["/usr/local/bin/osrm-routed","--ip","127.0.0.1","--port","5318","--threads","1","--algorithm","mld","--max-table-size","6","--verbosity","NONE","/routing/monaco.osrm"]

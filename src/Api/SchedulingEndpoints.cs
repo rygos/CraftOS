@@ -34,6 +34,10 @@ public static class SchedulingEndpoints
             IResourcePlanning service, CancellationToken ct) => service.Reserve(tenantId, companyId, input, ct));
         companies.MapPost("/routes/preview", (Guid tenantId, Guid companyId, ManualRoute input,
             IRoutePreview service, CancellationToken ct) => service.Preview(tenantId, companyId, input, ct));
+        companies.MapGet("/routes/local", (Guid tenantId, Guid companyId, IRoutePreview service, CancellationToken ct) =>
+            service.Profile(tenantId, companyId, ct));
+        companies.MapPost("/routes/local", (Guid tenantId, Guid companyId, LocalRoute input,
+            IRoutePreview service, CancellationToken ct) => service.PreviewLocal(tenantId, companyId, input, ct));
         var mobile = companies.MapGroup("/mobile-orders");
         mobile.MapGet("/customers/{customerId:guid}/projects/{projectId:guid}", (Guid tenantId, Guid companyId,
             Guid customerId, Guid projectId, Guid? after, IMobileOrders service, CancellationToken ct) =>

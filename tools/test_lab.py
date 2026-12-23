@@ -376,6 +376,8 @@ def main():
     runtime = env | dict(DOTNET_ENVIRONMENT='Development', ASPNETCORE_ENVIRONMENT='Development',
                          CRAFTOS_DB_RUNTIME_FILE=str(STATE / 'host-runtime.conn'),
                          CRAFTOS_DEV_ACCOUNTS=str(accounts / 'accounts.json'))
+    if os.environ.get('Routing__Profile') == 'monaco-2026-01':
+        runtime['Routing__Profile'] = 'monaco-2026-01'
     # Load the project's Vite proxy without writing a bundled config into the read-only image.
     frontend = ['node', '--input-type=module', '-e',
                 'import { preview } from "vite"; await preview({configLoader:"runner", preview:{host:"0.0.0.0"}})']

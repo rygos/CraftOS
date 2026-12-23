@@ -5,8 +5,10 @@ umask 077
 cd -- "$(dirname -- "$0")"
 
 fail() { printf 'CraftOS: %s\n' "$*" >&2; exit 1; }
-usage() { echo 'Aufruf: ./test.sh [--engine podman|docker]'; }
+usage() { echo 'Aufruf: ./test.sh [--routing] [--engine podman|docker]'; }
 choice=auto
+routing=false
+if [[ ${1:-} == --routing ]]; then routing=true; shift; fi
 if [[ $# == 1 && ( $1 == -h || $1 == --help ) ]]; then
     usage
     exit 0
@@ -24,6 +26,7 @@ run="craftos-lab-${scratch##*.}"
 run=${run,,}
 pg="$run-pg"
 app="$run-app"
+router="$run-osrm"
 label="org.craftos.lab=$run"
 engine=()
 cli() { "${engine[@]}" "$@"; }
@@ -35,7 +38,7 @@ cleanup() {
     set +e
     if [[ -n ${started:-} ]]; then
         echo 'Testlabor aufräumen …'
-        for container in "$app" "$pg"; do
+        for container in "$app" "$router" "$pg"; do
             owner=$(cli inspect --format '{{index .Config.Labels "org.craftos.lab"}}' "$container" 2>/dev/null)
             if [[ $owner == "$run" ]]; then
                 cli rm -fv "$container" >/dev/null || status=1
@@ -78,12 +81,13 @@ sources() {
     printf '%s\0' global.json Directory.Build.props infrastructure/docker/{Lab.Containerfile,host-roles.sql} \
         tools/{test_lab,lab_warning_review,bootstrap_host_db,dev,dev_accounts}.py \
         tests/integration/{tenancy_smoke,goods_fixture,movement_fixture,staffing_fixture,schedule_fixture,resource_fixture}.py
+    printf '%s\0' src/Modules/Scheduling/Infrastructure/Routing/monaco.osm.gz
     find src apps/web \( -name bin -o -name obj -o -name node_modules -o -name dist -o -name '.*' \) -prune -o \
         -type f \( -name '*.cs' -o -name '*.csproj' -o -name packages.lock.json -o -name appsettings.json \
         -o -name '*.ts' -o -name '*.tsx' -o -name '*.css' -o -name '*.html' -o -name '*.svg' -o -name '*.txt' \
         -o -name '*.001' -o -name '*.xml' -o -name 'package*.json' -o -name tsconfig.json \) -print0
 }
-build=(build --iidfile "$scratch/image" -f infrastructure/docker/Lab.Containerfile)
+build=(build)
 # Optional public trust chain for package downloads behind an HTTPS proxy.
 if [[ -n ${CRAFTOS_LAB_CA:-} ]]; then
     [[ -f $CRAFTOS_LAB_CA ]] && ! grep -q 'PRIVATE KEY' "$CRAFTOS_LAB_CA" || fail 'Öffentliche CA-Datei prüfen.'
@@ -96,9 +100,21 @@ done
 echo 'Web und Backend im Container bauen. Der erste Start kann mehrere Minuten dauern.'
 echo "Build-Fortschritt in einem zweiten Terminal: tail -f $scratch/build.log"
 build_started=$SECONDS
-sources | tar -cf - --null -T - | cli "${build[@]}" - > "$scratch/build.log" 2>&1 ||
+sources | tar -cf - --null -T - | cli "${build[@]}" --iidfile "$scratch/image" -f infrastructure/docker/Lab.Containerfile - > "$scratch/build.log" 2>&1 ||
     { tail -15 "$scratch/build.log" >&2; fail 'Container-Build fehlgeschlagen. Paketquellen und Speicherplatz prüfen.'; }
 image=$(<"$scratch/image")
+if $routing; then
+    fixture=src/Modules/Scheduling/Infrastructure/Routing/monaco.osm.gz
+    printf '%s  %s\n' fd6ffdb9864af38dae1126246647f93716a7f013b1364186982b820600e12f62 "$fixture" \
+        | sha256sum --check --status - || fail 'Prüfsumme der lokalen Karte stimmt nicht.'
+    printf '%s  %s\n' 337f78a5e5192f58e87bdf2b80aa506e4e874ffe8455cb8bceff05aeadc41895 infrastructure/routing/monaco.osm.pbf \
+        | sha256sum --check --status - || fail 'Prüfsumme der OSRM-Karte stimmt nicht.'
+    echo 'OSRM aus Quellen bauen. Der erste Build kann länger dauern. Kartendaten © OpenStreetMap-Mitwirkende, ODbL 1.0.'
+    echo "OSRM-Fortschritt: tail -f $scratch/router.log"
+    tar -cf - infrastructure/routing/{Containerfile,sources.lock,prepare.sh,build.sh,package.sh,OSRM-LICENSE.txt,NOTICE.txt,monaco.osm.pbf} \
+        | cli "${build[@]}" --iidfile "$scratch/router" -f infrastructure/routing/Containerfile - \
+            > "$scratch/router.log" 2>&1 || { tail -15 "$scratch/router.log" >&2; fail 'OSRM-Build fehlgeschlagen.'; }
+fi
 startup_started=$SECONDS
 postgres=$(awk '/^  postgres:$/ {getline; print $2}' infrastructure/docker/compose.dev.yaml)
 [[ $postgres =~ ^docker.io/library/postgres@sha256:[0-9a-f]{64}$ ]] || fail 'PostgreSQL-Image prüfen.'
@@ -132,9 +148,19 @@ wait_for() {
     done
 }
 wait_for "$pg" 90 pg_isready -q -h 127.0.0.1 -U postgres -d craftos
-cli run "${options[@]}" --name "$app" --network "container:$pg" --read-only -e "CRAFTOS_LAB_RUN=$run" \
+profile_args=()
+if $routing; then
+    cli run "${options[@]}" --name "$router" --network "container:$pg" --read-only \
+        --pids-limit 64 "$(<"$scratch/router")" >/dev/null
+    profile_args=(-e Routing__Profile=monaco-2026-01)
+fi
+cli run "${options[@]}" "${profile_args[@]}" --name "$app" --network "container:$pg" --read-only -e "CRAFTOS_LAB_RUN=$run" \
     --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 "$image" >/dev/null
 wait_for "$app" 60 test -f /tmp/lab/prepared
+if $routing; then
+    wait_for "$app" 30 python3 -Ic 'import socket; socket.create_connection(("127.0.0.1",5318),1).close()'
+    echo 'Lokale Pkw-Fahrzeiten ohne Live-Verkehr unter Nordhafen → Plantafel → Routenfolge prüfen.'
+fi
 cli exec "$app" cat /tmp/lab/roles.sql | cli exec -i --user postgres "$pg" psql -X -q -w \
     --single-transaction -v ON_ERROR_STOP=1 -U postgres -d craftos -f - >/dev/null 2>&1 ||
     fail 'Datenbankeinrichtung fehlgeschlagen.'
