@@ -9,12 +9,16 @@ concurrency:
   cancel-in-progress: true
 jobs:
   emulator:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        engine: [docker, podman]
+        include:
+          - engine: docker
+            runner: ubuntu-24.04
+          - engine: podman
+            runner: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -28,6 +32,7 @@ jobs:
           test -c /dev/kvm
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends acl
+          stat -Lc '%d:%i:%t:%T:%F:%u:%g' /dev/kvm > "$RUNNER_TEMP/kvm-identity"
           getfacl -p /dev/kvm > "$RUNNER_TEMP/kvm-before"
           sudo setfacl -m "u:$(id -u):rw" /dev/kvm
           # Docker maps its own nonroot container group directly.
@@ -37,6 +42,7 @@ jobs:
         if: matrix.engine == 'podman'
         run: |
           sudo apt-get install -y --no-install-recommends podman crun uidmap slirp4netns passt fuse-overlayfs
+          podman --version | grep -Fx 'podman version 5.7.0'
           podman info --format '{{.Host.Security.Rootless}}' | grep -Fx true
       - name: Install the pinned browser tooling
         working-directory: tests/e2e
@@ -55,9 +61,43 @@ jobs:
         env:
           ENGINE: ${{ matrix.engine }}
         run: |
-          bash qa/mobile-331/run.sh "$ENGINE"
+          snapshot() {
+            printf 'KVM snapshot %s uid=%s groups=%s\n' "$1" "$(id -u)" "$(id -G)"
+            stat -Lc 'inode=%i type=%F major=%t minor=%T mode=%a owner=%u group=%g' /dev/kvm
+            getfacl -cn /dev/kvm
+            local access=no
+            [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]] && access=yes
+            printf 'KVM access=%s\n' "$access"
+            test "$(stat -Lc '%d:%i:%t:%T:%F:%u:%g' /dev/kvm)" = "$(cat "$RUNNER_TEMP/kvm-identity")"
+          }
+          snapshot before-first
+          test -r /dev/kvm && test -w /dev/kvm
+          getfacl -cn /dev/kvm > "$RUNNER_TEMP/kvm-first-acl"
+          first_status=0
+          bash qa/mobile-331/run.sh "$ENGINE" || first_status=$?
+          snapshot after-first
+          test "$first_status" = 0
           test ! -e "$RUNNER_TEMP/unexpected-credential-helper"
-          bash qa/mobile-331/run.sh "$ENGINE"
+          if ! [[ -r /dev/kvm && -w /dev/kvm ]]; then
+            # Reprepare ONLY the exact same disposable runner device if
+            # actual access was lost and the numerical ACL changed.
+            # No product/host-user fallback or broad permission changes.
+            getfacl -cn /dev/kvm > "$RUNNER_TEMP/kvm-second-acl"
+            if cmp -s "$RUNNER_TEMP/kvm-first-acl" "$RUNNER_TEMP/kvm-second-acl"; then
+              echo 'KVM access lost without observed ACL drift; refusing to reprepare'
+              exit 1
+            fi
+            getfacl -p /dev/kvm > "$RUNNER_TEMP/kvm-between"
+            echo 'Observed KVM ACL drift on same disposable device; applying existing QA-only user/group ACL'
+            sudo setfacl -m "u:$(id -u):rw" /dev/kvm
+            sudo setfacl -m "g:$(stat -c %g /dev/kvm):rw" /dev/kvm
+          fi
+          snapshot before-second
+          test -r /dev/kvm && test -w /dev/kvm
+          second_status=0
+          bash qa/mobile-331/run.sh "$ENGINE" || second_status=$?
+          snapshot after-second
+          test "$second_status" = 0
           test ! -e "$RUNNER_TEMP/unexpected-credential-helper"
       - name: Verify no credential helper was invoked
         if: always()
@@ -65,4 +105,10 @@ jobs:
       - name: Restore hosted runner KVM ACL
         if: always()
         run: |
-          if test -f "$RUNNER_TEMP/kvm-before"; then sudo setfacl --restore="$RUNNER_TEMP/kvm-before"; fi
+          if test -f "$RUNNER_TEMP/kvm-before"; then
+            test "$(stat -Lc '%d:%i:%t:%T:%F:%u:%g' /dev/kvm)" = "$(cat "$RUNNER_TEMP/kvm-identity")"
+            if test -f "$RUNNER_TEMP/kvm-between"; then
+              sudo setfacl --restore="$RUNNER_TEMP/kvm-between"
+            fi
+            sudo setfacl --restore="$RUNNER_TEMP/kvm-before"
+          fi

@@ -96,22 +96,48 @@ PYPROBE
 fi
 node qa/mobile-331/browser.mjs "$engine" "$emulator" 'http://127.0.0.1:6081/vnc.html?autoconnect=1&resize=scale' "$log"
 kill -TERM "$job"
-wait "$job" || [[ $? == 143 ]]
+launcher_status=0
+wait "$job" || launcher_status=$?
 job=
+printf 'Launcher TERM cleanup exit=%s (expected 143)\n' "$launcher_status"
+# The private launcher log contains the one-time password. Never print it,
+# or raw engine/container logs, even on failure. Only neutral markers.
+if grep -Fq 'resource ownership cannot be verified; cleanup refused' "$log"; then
+  echo 'Launcher reported uncertain resource ownership and refused removal'
+fi
+if grep -Fq 'resource state cannot be verified; cleanup refused' "$log"; then
+  echo 'Launcher reported uncertain resource state and refused removal'
+fi
+if grep -Fq 'unmounting network namespace' "$log" && grep -Fq 'device or resource busy' "$log"; then
+  echo 'Engine reported EBUSY while unmounting a network namespace'
+fi
+cleanup_ok=yes
+[[ $launcher_status == 143 ]] || cleanup_ok=no
 containers=$("$engine" ps -a --format '{{.Names}}')
 volumes=$("$engine" volume ls --format '{{.Name}}')
 networks=$("$engine" network ls --format '{{.Name}}')
-for names in "$containers" "$volumes" "$networks"; do
-  if grep -Eq '^craftos-mobile-[A-Za-z0-9]+-' <<< "$names"; then
-    echo 'Unexpected remaining named mobile-lab resource' >&2
-    exit 1
-  fi
+for kind in container volume network; do
+  case $kind in
+    container) names=$containers;;
+    volume) names=$volumes;;
+    network) names=$networks;;
+  esac
+  count=$(grep -Ec '^craftos-mobile-[A-Za-z0-9]+-' <<< "$names" || true)
+  printf 'Remaining own-pattern %s count=%s\n' "$kind" "$count"
+  [[ $count == 0 ]] || cleanup_ok=no
 done
 if [[ $engine == podman ]]; then
-  for i in {1..10}; do
-    [[ $(netns_snapshot) == "$netns_before" ]] && break
-    sleep 1
+  for i in {0..10}; do
+    netns_after=$(netns_snapshot)
+    [[ $netns_after != "$netns_before" ]] || break
+    [[ $i == 10 ]] || sleep 1
   done
-  [[ $(netns_snapshot) == "$netns_before" ]]
+  printf 'Podman per-container netns before-count=%s after-count=%s settle-seconds=%s\n' \
+    "$(grep -c . <<< "$netns_before" || true)" "$(grep -c . <<< "$netns_after" || true)" "$i"
+  if [[ $netns_after != "$netns_before" ]]; then
+    echo 'Unexpected per-container netns baseline difference'
+    cleanup_ok=no
+  fi
 fi
+[[ $cleanup_ok == yes ]] || { echo 'Scoped cleanup not fully proven' >&2; exit 1; }
 echo 'Scoped cleanup verified (containers, volumes, networks and Podman per-container netns baseline)'

@@ -26,10 +26,22 @@ if [[ -n ${DOCKER_HOST:-} ]]; then
   [[ $DOCKER_HOST == "unix:///run/user/$EUID/docker.sock" || $DOCKER_HOST == unix:///var/run/docker.sock ]] || die 'only known local Docker sockets are supported'
 fi
 [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]] || die 'local KVM device must be readable and writable; enable CPU virtualization and ask your administrator for normal KVM access'
+podman_supported() {
+  local version
+  version=$(env -i "PATH=$PATH" podman --version 2>/dev/null) || return 1
+  supported_podman_version "$version"
+}
 if [[ -z $engine ]]; then
-  if command -v podman >/dev/null; then engine=podman; elif command -v docker >/dev/null; then engine=docker; else die 'install Docker or Podman'; fi
+  if command -v podman >/dev/null && podman_supported; then engine=podman
+  elif command -v docker >/dev/null; then engine=docker
+  elif command -v podman >/dev/null; then engine=podman
+  else die 'install Docker or Podman'
+  fi
 fi
 command -v "$engine" >/dev/null || die 'container engine unavailable'
+if [[ $engine == podman ]] && ! podman_supported; then
+  die 'rootless Podman 5.7.0 or newer required for verified namespace cleanup; use supported Docker with --engine docker if available'
+fi
 if [[ $accept != yes ]]; then
   printf '%s\n' 'Android SDK terms: https://developer.android.com/studio/terms'
   [[ -t 0 ]] || die 'review the SDK terms, then use --accept-android-sdk-license'

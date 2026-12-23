@@ -122,10 +122,22 @@ Zertifikate, Mitgliedschaften oder Verteilungszugänge beschafft.
 Der neue, getrennte Starter baut die **aktuelle lokale Arbeitskopie** als
 Android-Debug-APK. Er setzt keinen installierten Android-SDK, Java, Flutter
 oder Android Studio auf dem Host voraus. Docker (lokaler Unix-Socket, Server
-mindestens 28) oder Podman und ein für den Benutzer zugängliches
+mindestens 28) oder Rootless-Podman **ab 5.7.0** und ein für den Benutzer zugängliches
 `/dev/kvm` sind Voraussetzung. Der Prozessor muss Hardwarevirtualisierung
 unterstützen. Die normale Web-/Datenbank-Testumgebung `./test.sh` bleibt
-unverändert.
+unverändert. Der Starter installiert oder aktualisiert keine Container-Engine.
+Bei automatischer Auswahl wird ein unterstütztes Podman bevorzugt; wenn
+dieses zu alt und Docker vorhanden ist, wird Docker ausgewählt. Eine
+ausdrücklich gewählte Engine wird nie automatisch gewechselt.
+
+Mit Podman 4.9.3 blieb im isolierten, minimalen GitHub-Test selbst bei
+erfolgreicher Entfernung aller eigenen Container, Volumes und Netze ein
+Netzwerk-Namespace wegen „device or resource busy“ zurück. Das gleiche
+Testverfahren mit dem offiziellen Ubuntu-26.04-Paket Podman 5.7.0 stellte
+bei zwei Neustarts die genaue Namespace-Ausgangslage wieder her. Deshalb
+ist 5.7.0 die niedrigste freigegebene Version für diesen Starter. Diese
+Probe verwendet keine Android-App; der vollständige Android-Nachweis
+wird separat durchgeführt.
 
 ```bash
 ./test-mobile.sh --engine podman

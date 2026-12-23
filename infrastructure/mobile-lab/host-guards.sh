@@ -142,3 +142,13 @@ verify_viewer_ports() {
   [[ $published == "127.0.0.1:$port" &&
      $all == "6080/tcp -> 127.0.0.1:$port" && -z $guest ]]
 }
+
+# Podman 4.9.3 was observed leaking a per-container network namespace after
+# successful scoped removal. This is the lowest verified engine release for
+# this lab; reject unknown/prerelease strings rather than guessing.
+supported_podman_version() {
+  local version=$1 major minor
+  [[ $version =~ ^podman[[:space:]]version[[:space:]](0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]] || return 1
+  major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]}
+  ((major > 5 || (major == 5 && minor >= 7)))
+}
