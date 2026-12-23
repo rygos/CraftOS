@@ -128,7 +128,7 @@ public sealed class TransferWorkplaceHead : Migration
                     =ARRAY['tenant_id','company_id','id'])
         """;
 
-    protected override void Up(MigrationBuilder migrationBuilder) => migrationBuilder.Sql($"""
+    protected override void Up(MigrationBuilder migrationBuilder) => migrationBuilder.Sql($$"""
         -- Compare the original known policies before taking a trusted snapshot.
         -- The empty reference table never survives this migration transaction.
         CREATE TABLE personnel.transfer_workplace_source_contract (
