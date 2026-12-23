@@ -17,14 +17,15 @@ env:
 jobs:
   ios:
     if: github.event.repository.private == false
-    runs-on: macos-26-intel
+    runs-on: macos-15-intel
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: 3791d5f9b636e1ce813694002465cc37704c2475
           persist-credentials: false
-      - name: Verify Intel SDK and Xcode
+      - name: Verify product and Xcode
+        timeout-minutes: 2
         run: |
           test "$(git rev-parse HEAD)" = "$PRODUCT"
           test "$(uname -m)" = x86_64
@@ -32,41 +33,54 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
           xcrun --sdk iphonesimulator --show-sdk-version
-          xcrun simctl list runtimes available | grep 'iOS ' || true
-          cd "$RUNNER_TEMP"
-          curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 420 -o flutter.zip https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_3.50.3-stable.zip
-          echo "f28ce50c8d1b6263bc9eba2f6e666e7d646a1d2d7e9260a8853e4c9618e38bde  flutter.zip" | shasum -a 256 -c -
-          unzip -q flutter.zip
-          unlink flutter.zip
-          test "$(git -C flutter rev-parse HEAD)" = "$SDK_REV"
+      - name: Fetch exact Flutter tag
+        timeout-minutes: 3
+        run: |
+          git clone --depth 1 --branch 3.50.3 --single-branch https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$SDK_REV"
+          test "$(cat "$RUNNER_TEMP/flutter/bin/internal/engine.version")" = 95122026668d749d712dbdb069255e7385e5029f
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Bootstrap pinned Flutter
+        timeout-minutes: 6
+        run: flutter --version
+      - name: Download iOS engine
+        timeout-minutes: 7
+        run: flutter precache --ios
+      - name: Resolve locked app packages
+        id: packages
+        timeout-minutes: 3
+        working-directory: apps/mobile
+        run: flutter pub get --enforce-lockfile
       - name: iOS device build without signing
+        timeout-minutes: 7
         working-directory: apps/mobile
         run: |
-          flutter --version
-          flutter pub get --enforce-lockfile
           flutter build ios --debug --no-codesign --no-pub
           test -s build/ios/iphoneos/Runner.app/Runner
           test ! -f build/ios/iphoneos/Runner.app/embedded.mobileprovision
       - name: iOS Simulator without signing
-        if: success() || failure()
+        if: "!cancelled() && steps.packages.outcome == 'success'"
+        timeout-minutes: 7
+        id: simbuild
         working-directory: apps/mobile
         run: |
           flutter build ios --simulator --debug --no-codesign --no-pub
           test -s build/ios/iphonesimulator/Runner.app/Runner
           git diff --exit-code --stat -- pubspec.lock pubspec.yaml lib ios
       - name: Hosted identity test on available iPhone simulator
-        if: success() || failure()
+        if: "!cancelled() && steps.simbuild.outcome == 'success'"
+        timeout-minutes: 9
         working-directory: apps/mobile
         run: |
           test -s build/ios/iphonesimulator/Runner.app/Runner
+          xcrun simctl list runtimes | grep 'iOS '
           sim=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,v in json.load(sys.stdin)["devices"].items() if "iOS-" in k for d in v if d["name"].startswith("iPhone")))')
           test -n "$sim"
           xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Debug -destination "platform=iOS Simulator,id=$sim" -parallel-testing-enabled NO -only-testing:RunnerTests -resultBundlePath "$RUNNER_TEMP/Identity.xcresult" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test -quiet
           xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/Identity.xcresult" | python3 -c '
           import json,sys
           def passed(node):
-              return ("appIdentity" in node.get("name","") and node.get("result").lower()=="passed") or any(passed(c) for c in node.get("children",[]))
+              return ("appIdentity" in node.get("name","") and (node.get("result") or "").lower()=="passed") or any(passed(c) for c in node.get("children",[]))
           assert any(passed(n) for n in json.load(sys.stdin)["testNodes"])
           print("appIdentity passed")'
 
