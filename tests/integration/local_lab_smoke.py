@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CUSTOMERS = {'Elbwerk · Einkauf und Lager': 'Hafenkontor', 'Nordhafen · Einsatzplanung': 'Elbbogen Wohnen'}
 CORRECTIONS = 'Zeitwerk · Vier Augen'
 PERIODS = 'Monatswerk · Monatsfreigabe'
+WEEK = 'Wochenwerk · Wochenmodell'
 
 
 def lab_timing(output):
@@ -163,6 +164,69 @@ def time_scope(call, tenant, owner):
     return f"/{tenant}/time-tracking/companies/{company['id']}"
 
 
+def inspect_week(call, tenant, editor, member, first, browser):
+    peer, = call(None, f'/{tenant}/permissions', access=editor)['members']
+    rights = {'timetracking.self.read', 'timetracking.self.evaluate'}
+    if peer['roleIds'] or set(peer['allow']) != rights or set(peer['effective']) != rights:
+        raise RuntimeError('Expected only personal reading and evaluation in Wochenwerk')
+    company, = call(None, f'/{tenant}/organization/search', access=editor, method='POST',
+                    body={'query': ''})['items']
+    staff = f"/{tenant}/personnel/companies/{company['id']}"
+    person, = call(None, staff + '/employees?term=WW-01', access=editor)['employees']
+    if not person['active'] or person['membershipId'] != peer['membershipId']:
+        raise RuntimeError('Expected the second account to own the recording')
+    models = staff + '/work-models'
+    links = f"{staff}/employees/{person['id']}/work-assignments"
+    own = f"/{tenant}/time-tracking/companies/{company['id']}/me"
+    day = own + '/work-days/2027-01-18'
+    call(None, day, access=editor, expected=403)
+    call(None, models, access=member, expected=403)
+    call(None, links, access=member, expected=403)
+    model, = call(None, models, access=editor)
+    link, = call(None, links, access=editor)
+    page = call(None, own + '/timesheets', access=member)
+    sheet, = page['items']
+    detail = f"{own}/timesheets/{sheet['id']}"
+    original = call(None, detail, access=member)
+    if (page['canRecord'] or not page.get('canEvaluateDay') or page['next']
+            or model['revision'] != 1 or link['revision'] != 1 or link['revoked']
+            or link['details'] != {'modelId': model['id'], 'modelRevision': 1,
+                                   'from': '2027-01-18', 'untilExclusive': '2027-01-19'}):
+        raise RuntimeError('Expected one fresh model and a read-only recording')
+
+    def check(version):
+        view = call(None, day, access=member)
+        applied = view['model']
+        shift, = view['shifts']
+        if (view['status'] != 'Available' or applied['modelId'] != model['id']
+                or applied['assignmentId'] != link['id'] or applied['modelRevision'] != version
+                or applied['assignmentRevision'] != version or applied['maximumShiftMinutes'] != 110
+                or not applied['creditWork'] or applied['creditTravel'] != (version == 1)
+                or applied['creditBreak'] != (version == 2)
+                or view['totalsTicks'] != {'work': '54000000000', 'travel': '18000000000', 'break': '9000000000'}
+                or view['gapsTicks'] != '27000000000' or view['targetTicks'] != '66000000000'
+                or view['creditedTicks'] != ('72000000000' if version == 1 else '63000000000')
+                or view['differenceTicks'] != ('6000000000' if version == 1 else '-3000000000')
+                or shift['sheetId'] != sheet['id'] or not shift['rulesClear']
+                or [w['kind'] for w in shift['warnings']] != (['MaximumPerShift'] if version == 1 else [])):
+            raise RuntimeError('Unexpected personal day totals, versions or warning')
+
+    check(1)
+    if first and not browser:
+        call(None, models + '/' + model['id'], access=editor, method='POST', body={
+            'revision': 1, 'details': model['details'] | {'creditTravel': False, 'creditBreak': True}})
+        check(1)  # A new model alone must not affect an existing assignment.
+        call(None, links + '/' + link['id'], access=editor, method='POST', body={
+            'revision': 1, 'details': link['details'] | {'modelRevision': 2}})
+
+    def after_review():
+        check(2)
+        if call(None, detail, access=member) != original:
+            raise RuntimeError('The new assignment changed the personal recording')
+
+    return after_review
+
+
 def fresh_period(call, tenant, month, owner, reviewer):
     peer, = call(None, f'/{tenant}/permissions', access=owner)['members']
     rights = {'timetracking.self.read', 'timetracking.periods.read', 'timetracking.periods.decide'}
@@ -222,7 +286,9 @@ def inspect_reviews(call, tenant, period_tenant, month, owner, reviewer, address
                                      if key in os.environ})
         if result.returncode:
             stages = {2: 'original request', 3: 'independent approval', 4: 'reopening', 5: 'declined follow-up',
-                      6: 'month submission', 7: 'month review', 8: 'approved month after reopening'}
+                      6: 'month submission', 7: 'month review', 8: 'approved month after reopening',
+                      9: 'weekly model read', 10: 'new weekly version', 11: 'weekly assignment',
+                      12: 'reopened day'}
             raise RuntimeError('Lab Chromium failed during ' + stages.get(result.returncode, 'browser setup'))
     else:
         approve_period(call, owner, reviewer, path, periods, view)
@@ -293,13 +359,14 @@ def inspect_lab(output, engine, first, browser):
     reviewer = read_access(review, output)
     call = client(address[0].removesuffix('/mandanten'), None)
     rows = call(None, '/choices', access=access)['items']
-    if len(rows) != 4 or {row['name'] for row in rows} != CUSTOMERS.keys() | {CORRECTIONS, PERIODS}:
-        raise RuntimeError('Expected exactly the four fresh demo tenants')
+    if len(rows) != 5 or {row['name'] for row in rows} != CUSTOMERS.keys() | {CORRECTIONS, PERIODS, WEEK}:
+        raise RuntimeError('Expected exactly the five fresh demo tenants')
     correction_tenant, = [row['id'] for row in rows if row['name'] == CORRECTIONS]
+    week_tenant, = [row['id'] for row in rows if row['name'] == WEEK]
     period_tenant, = [row['id'] for row in rows if row['name'] == PERIODS]
     month, = re.findall(r'Eigene Monatszeiten → ([0-9]{4}-(?:0[1-9]|1[0-2]))$', output, re.MULTILINE)
     for row in rows:
-        if row['name'] in (CORRECTIONS, PERIODS):
+        if row['name'] in (CORRECTIONS, PERIODS, WEEK):
             continue
         result = call(None, '/' + row['id'] + '/search', access=access, method='POST',
                       body={'query': CUSTOMERS[row['name']]})
@@ -319,7 +386,7 @@ def inspect_lab(output, engine, first, browser):
         call(None, access=access, method='POST', expected=201,
              body={'name': 'Nur im ersten Lauf', 'requestId': str(uuid4())})
         tenants = call(None, '/choices', access=access)['items']
-        if len(tenants) != 5:
+        if len(tenants) != 6:
             raise RuntimeError('Test change did not persist during the first session')
         renewed = read_access(renew, output)
         renewed_peer = read_access(review, output)
@@ -327,9 +394,12 @@ def inspect_lab(output, engine, first, browser):
             raise RuntimeError('Expected two distinct renewed values')
         if (call(None, access=renewed)['userId'] != identity or call(None, access=renewed_peer)['userId'] != peer
                 or call(None, '/choices', access=renewed)['items'] != tenants):
-            raise RuntimeError('Renewal must preserve both identities and all five owner tenants')
+            raise RuntimeError('Renewal must preserve both identities and all six owner tenants')
         access, reviewer = renewed, renewed_peer
+    verify_change = inspect_week(call, week_tenant, access, reviewer, first, browser)
     inspect_reviews(call, correction_tenant, period_tenant, month, access, reviewer, address[0], first, browser)
+    if first:
+        verify_change()
     return name
 
 
@@ -375,7 +445,7 @@ def verify_lab(engine_name='podman', *, browser=True):
             if names.intersection(remaining.splitlines()):
                 raise RuntimeError('Lab resources remained after SIGINT')
         print(f'ok - {engine_name} lab, localhost UI, test account, two customers, own times, allocations, planning review, '
-              f'{"renewed accounts, five tenants, correction and month approved" if first else "clean restart, pending correction, unsubmitted month"}, '
+              f'{"renewed accounts, six tenants, correction and month approved, weekly revision 2" if first else "clean restart, pending correction, unsubmitted month, weekly revision 1"}, '
               f'{"Chromium, " if browser and first else ""}cleanup, '
               f'build_s={build} startup_s={startup}', flush=True)
         if observation:
