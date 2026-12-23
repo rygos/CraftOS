@@ -421,6 +421,11 @@ BEGIN
             RAISE EXCEPTION 'Existing work model grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('personnel.warning_rules_ok()') IS NOT NULL THEN
+        IF personnel.warning_rules_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing warning rules differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('scheduling.resources_grants_ok()') IS NOT NULL THEN
         IF scheduling.resources_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing scheduling resources grants differ from the module contract';
@@ -439,6 +444,11 @@ BEGIN
     IF to_regprocedure('time_tracking.withdrawal_grants_ok()') IS NOT NULL THEN
         IF time_tracking.withdrawal_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing period withdrawal grants differ from the module contract';
+        END IF;
+    END IF;
+    IF to_regprocedure('time_tracking.warning_grants_ok()') IS NOT NULL THEN
+        IF time_tracking.warning_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing warning acknowledgement grants differ from the module contract';
         END IF;
     END IF;
     IF to_regprocedure('time_tracking.period_grants_ok()') IS NOT NULL THEN
