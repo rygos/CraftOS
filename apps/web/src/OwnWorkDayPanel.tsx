@@ -5,13 +5,11 @@ import { ActionButton, Panel } from './design';
 import { berlinLabel, durationLabel } from './ownTimes';
 import type { StockControls } from './stock';
 import type { TemplateCompany } from './templates';
+import { WarningSummary, type WorkWarning } from './WorkWarningPanel';
 
-type Warning = {
-  kind: 'MinimumRest' | 'MaximumPerShift'; start: string; end: string; actualTicks: string; limitTicks: string;
-};
 type Shift = {
   sheetId: string; version: number; start: string; end: string; rulesClear: boolean;
-  restTicks: string | null; warnings: Warning[];
+  restTicks: string | null; warnings: WorkWarning[];
 };
 type AppliedModel = {
   name: string; modelRevision: number; assignmentRevision: number; creditWork: boolean; creditTravel: boolean;
@@ -65,11 +63,7 @@ export function WorkDayResult({ result }: { result: WorkDay }) {
       <p>{s.restTicks == null ? 'Keine Vorgängerschicht bekannt. Ruhezeit ungeprüft.' :
         'Ruhe seit der vorherigen Schicht · ' + duration(s.restTicks)}</p>
       {!s.rulesClear && <p>Schichtprüfung offen. Die Regeln sind für die ganze Schicht nicht eindeutig.</p>}
-      {s.warnings.map(w => <p key={w.kind}>
-        <strong>{w.kind === 'MinimumRest' ? 'Mindestruhe unterschritten' : 'Höchstzeit überschritten'}</strong>
-        {' · '}{duration(w.actualTicks)} gemessen · Grenze {duration(w.limitTicks)}
-        <br />{berlinLabel(w.start)} bis {berlinLabel(w.end)}
-      </p>)}
+      {s.warnings.map(w => <WarningSummary key={w.kind} warning={w} />)}
       {s.rulesClear && s.warnings.length === 0 && <p>Keine Warnung für die geprüften Grenzen.</p>}
     </section>)}
   </>;

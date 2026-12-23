@@ -55,6 +55,8 @@ export const actions = [
   { id: 'projects.external.edit', title: 'Fremdleistungen beauftragen und bearbeiten' },
   { id: 'timetracking.self.read', title: 'Eigene Zeiten lesen' },
   { id: 'timetracking.self.evaluate', title: 'Eigene Tage mit dem Wochenmodell auswerten (Leserecht erforderlich)' },
+  { id: 'timetracking.warnings.read', title: 'Arbeitszeitwarnungen der eigenen Niederlassung lesen' },
+  { id: 'timetracking.warnings.acknowledge', title: 'Kenntnisnahme fremder Warnungen bestätigen (Leserecht erforderlich)' },
   { id: 'timetracking.self.write', title: 'Eigene Zeiten erfassen (Leserecht erforderlich)' },
   { id: 'timetracking.self.allocate', title: 'Eigene Auftragszeiten einsehen und Arbeit zuordnen' },
   { id: 'timetracking.billability.set', title: 'Abrechenbarkeit bei eigener Zuordnung festlegen' },
