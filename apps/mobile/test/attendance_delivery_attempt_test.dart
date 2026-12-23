@@ -36,7 +36,7 @@ final class _DeliveryFixture {
   DateTime time=DateTime.now().toUtc().subtract(const Duration(hours:1));
   Duration uptime=const Duration(hours:1);
   String boot='synthetic-boot';
-  int account=6,revision=0,signs=0,posts=0,clockCount=0,directoryReads=0;
+  int account=6,revision=0,signs=0,posts=0,clockCount=0,directoryReads=0,authorizationPosts=0;
   bool dropDirectoryReply=false;
   String? grantRequest;
   DateTime? grantIssued,grantExpires;
@@ -195,6 +195,7 @@ final class _DeliveryFixture {
           response.write(jsonEncode({'scope':identity,'hours':72,'serverTime':time.toIso8601String(),
             'devices':[if(revision>0) head],'next':null}));
         } else if(path=='$prefix/${id(5)}/authorizations' && request.method=='POST') {
+          authorizationPosts++;
           final body=jsonDecode(await utf8.decoder.bind(request).join()) as Map;
           expect(base64Decode(body['publicKey'] as String),publicKey);
           if(grantRequest!=body['requestId']) {
@@ -575,6 +576,42 @@ void main() {
     pending(f,original,marker);
     await expectLater(f.queue.entries(),denied);
   }));
+
+  for(final authorizationReplay in [false,true]) {
+    test('actual authoritative ${authorizationReplay?'authorization replay':'recheck'} loss seals exactly one epoch', ()=>scenario((f) async {
+      await f.prepare(historical:false);
+      final original=f.row(),marker=f.marker();
+      int epoch()=>f.inspect((db)=>db.select('SELECT lock_epoch FROM offline_binding').single['lock_epoch'] as int);
+      final oldEpoch=epoch(),oldPosts=f.authorizationPosts,oldReads=f.directoryReads;
+      f.state='revoked';
+      f.invalidateArrived=Completer<void>();
+      f.invalidateRelease=Completer<void>();
+      final waiting=expectLater(authorizationReplay
+        ? f.queue.authorize(f.owner,(session:f.owner.sessionId,request:id(20),revision:0))
+        : f.queue.recheck(f.owner),denied);
+      try {
+        await f.invalidateArrived!.future.timeout(const Duration(seconds:5));
+        final bound=Stopwatch()..start();
+        while(f.remaining()!=0 && bound.elapsed<const Duration(seconds:5)) {
+          await Future<void>.delayed(const Duration(milliseconds:10));
+        }
+        expect(f.remaining(),0);
+        expect(epoch(),oldEpoch+1);
+        pending(f,original,marker);
+      } finally {
+        f.invalidateRelease!.complete();
+        await waiting;
+      }
+      expect(f.remaining(),0);
+      expect(epoch(),oldEpoch+1);
+      expect(f.authorizationPosts,oldPosts+(authorizationReplay?1:0));
+      expect(f.directoryReads,oldReads+1);
+      expect(f.posts,0);
+      expect(f.witness,isNull);
+      pending(f,original,marker);
+      await expectLater(f.queue.entries(),denied);
+    }));
+  }
 
   test('held synthetic native signature canceled by navigation has no POST or local revocation', ()=>scenario((f) async {
     await f.prepare();

@@ -122,7 +122,7 @@ final class DeviceQueue {
       await _matchWitness(gate,recorded);
       return recorded;
     } catch (_) {
-      if (!gate.persisted) _lock(store,key);
+      _lockAndRemember(gate,store,key);
       rethrow;
     }
   }
@@ -240,11 +240,11 @@ final class DeviceQueue {
           } on OfflineOnlineFailure catch (failure) {
             if (failure.authoritative) {
               _startProfileLoss();
-              if (exists && !gate.persisted) _lock(store,key);
+              if (exists) _lockAndRemember(gate,store,key);
             }
             rethrow;
           } on OfflineUnavailable {
-            if (exists) _lock(store, key);
+            if (exists) _lockAndRemember(gate,store,key);
             rethrow;
           }
           await _matchWitness(gate,witness);
@@ -303,7 +303,7 @@ final class DeviceQueue {
     final witness = await _witness(rotate:true);
     _checkPending(gate);
     final before = await _withStore(gate, (store, key, _) async {
-      _lock(store, key);
+      _lockAndRemember(gate,store,key);
       return store._access(scope.profile, key, _binding, create: false);
     });
     _checkPending(gate);
@@ -490,11 +490,11 @@ final class DeviceQueue {
       } on OfflineOnlineFailure catch (failure) {
         if (failure.authoritative) {
           _startProfileLoss();
-          if (!gate.persisted) _lock(store,key);
+          _lockAndRemember(gate,store,key);
         }
         rethrow;
       } on OfflineUnavailable {
-        _lock(store, key);
+        _lockAndRemember(gate,store,key);
         rethrow;
       }
       _checkPending(gate);
@@ -572,6 +572,15 @@ final class DeviceQueue {
           ],
         )
         .single;
+  }
+
+  // Some existing paths explicitly seal while the active key is held.
+  // Remember a successful pending seal just as _persistPending does, so
+  // exceptional callback finalization does not advance the epoch again.
+  void _lockAndRemember(_ProfileGate gate, ProfileStore store, Uint8List key) {
+    if (gate.pending && gate.persisted) return;
+    _lock(store,key);
+    if (gate.pending) gate.persisted = true;
   }
 
   void _lock(ProfileStore store, Uint8List key) {
