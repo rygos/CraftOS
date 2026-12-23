@@ -24,6 +24,6 @@ jobs:
           printf '%s\n' '{"auths":{}}' > "$registry/config.json"
           export DOCKER_CONFIG="$registry" DOCKER_HOST=unix:///var/run/docker.sock
           docker version --format 'client={{.Client.Version}} server={{.Server.Version}}'
-          tar -cf - infrastructure/routing/{Containerfile,sources.lock,prepare.sh,build.sh} \
+          tar -cf - infrastructure/routing/{Containerfile,sources.lock,prepare.sh,build.sh,package.sh} \
             | docker build --progress=plain --iidfile "$RUNNER_TEMP/native.id" -f infrastructure/routing/Containerfile -
           cat "$RUNNER_TEMP/native.id"

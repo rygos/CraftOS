@@ -1,6 +1,16 @@
+# Ubuntu 26.04 LTS. Only the package fetch has a network, prior to any map input.
+FROM mcr.microsoft.com/dotnet/runtime-deps@sha256:1228dfaa3b33fdf50312af13033c90ed3fc8fe26751d90528791a306d67911b5 AS runtime
 FROM mcr.microsoft.com/dotnet/runtime-deps@sha256:2b1fed5a2d335585554b335d47631beb36b5348c798f2b96c68a7d9035322385 AS build
 WORKDIR /src
 COPY infrastructure/routing/sources.lock infrastructure/routing/prepare.sh ./
-RUN --mount=type=secret,id=lab_ca bash prepare.sh
+RUN --mount=type=secret,id=lab_ca bash prepare.sh && mkdir /build /out && chown 1654 /src /build /out
+USER 1654:1654
 COPY infrastructure/routing/build.sh ./
 RUN --network=none bash build.sh
+COPY --from=runtime / /base/
+COPY infrastructure/routing/package.sh ./
+RUN --network=none bash package.sh
+RUN --network=none cut -f1-3 /out/usr/share/doc/osrm/native-build/libraries.tsv && \
+    grep -hE '^LOAD .*\.a$' /out/usr/share/doc/osrm/native-build/*.link | sort -u && \
+    du -sh /out /out/usr/share/doc/osrm/native-build && \
+    sha256sum /out/usr/share/doc/osrm/native-build/libraries.tsv /out/usr/share/doc/osrm/native-build/inputs.sha256.gz

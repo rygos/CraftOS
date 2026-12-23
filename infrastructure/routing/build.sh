@@ -13,7 +13,7 @@ sed -i -e '/EXPAT/d' -e '/BZip2 REQUIRED/d' -e '/BZIP2_/d' \
     -e 's/find_package(Osmium REQUIRED COMPONENTS io)/find_package(Osmium REQUIRED COMPONENTS pbf)/' CMakeLists.txt
 cmake -S . -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DBUILD_SHARED_LIBS=OFF -DENABLE_LTO=OFF -DENABLE_CCACHE=OFF -DCMAKE_SKIP_RPATH=ON \
-    -DCMAKE_CXX_FLAGS_RELEASE='-O1 -g0 -DNDEBUG -ffunction-sections -fdata-sections -fstack-protector-strong -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -fno-omit-frame-pointer' \
+    -DCMAKE_CXX_FLAGS_RELEASE='-O2 -g0 -fno-inline -DNDEBUG -ffunction-sections -fdata-sections -fstack-protector-strong -fstack-clash-protection -Wformat -Werror=format-security -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -fno-omit-frame-pointer' \
     -DCMAKE_EXE_LINKER_FLAGS='-Wl,--gc-sections,-z,now,-z,relro,-z,noexecstack,-Map=%'
 cd /build
 programs=(osrm-extract osrm-partition osrm-customize osrm-routed)

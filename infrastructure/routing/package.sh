@@ -1,0 +1,76 @@
+#!/bin/bash
+# Keep the release, graph-only inputs and compiler inventory distinguishable.
+set -euo pipefail
+export LC_ALL=C
+cd /build
+out=/out
+meta=$out/usr/share/doc/osrm/native-build
+mkdir -p "$meta" "$out/usr/local/bin" "$out/var/lib/dpkg"
+cp /base/var/lib/dpkg/status "$out/var/lib/dpkg/"
+cp /installed.tsv /src/sources.lock "$meta/"
+cp -a /usr/share/common-licenses "$out/usr/share/"
+cp osrm-routed "$out/usr/local/bin/"
+
+notice() {
+    local package=${1%:*}
+    mkdir -p "$out/usr/share/doc/$package"
+    cp -L "/usr/share/doc/$package/copyright" "$out/usr/share/doc/$package/"
+}
+
+# Preserve all compiler inputs, including system headers, before discarding the toolchain.
+ninja -t deps | awk '/^    \// {print $1}' | sort -u > /headers
+test -s /headers
+if grep -E '/(expat(_external)?\.h|xml_input\.hpp)$' /headers; then exit 1; fi
+xargs -r sha256sum < /headers | gzip -n > "$meta/inputs.sha256.gz"
+for deb in /src/*.deb; do
+    name=$(dpkg-deb -f "$deb" Package)
+    dpkg-deb -f "$deb" > "$meta/$name.control"
+    mkdir -p "$out/usr/share/doc/$name"
+    cp -L "/src/headers/usr/share/doc/$name/copyright" "$out/usr/share/doc/$name/"
+done
+
+# Compiler depfiles identify included headers. Link maps identify archives even on stripped ELF files.
+for tool in osrm-routed osrm-extract osrm-partition osrm-customize; do
+    sha256sum "$tool" >> "$meta/tools.sha256"
+    grep '^LOAD ' "$tool.map" > "$meta/$tool.link"
+    gzip -n -c "$tool.map" > "$meta/$tool.map.gz"
+    readelf -dW "$tool" > "$meta/$tool.dynamic"
+    ldd "$tool" > "/tmp/$tool.ldd"
+    if grep -Eq 'not found|libexpat' "/tmp/$tool.ldd"; then exit 1; fi
+    # The loader does not have the 'name => path' form.
+    awk '$2 == "=>" {print $1, $3} $1 ~ /^\// {n=split($1,f,"/");print f[n],$1}' "/tmp/$tool.ldd" \
+      | sort -u | while read -r name path; do
+        file=$(readlink -f "$path")
+        owner=$(dpkg-query -S "$file" | sed 's/: \/.*//')
+        test -n "$owner"
+        hash=$(sha256sum "$file" | cut -d' ' -f1)
+        printf '%s\t%s\t%s\t%s\n' "$tool" "$name" "$owner" "$hash" >> "$meta/libraries.tsv"
+        if [[ $tool == osrm-routed ]]; then
+            target="$(dirname "$file")/$name"
+            if [[ -f /base$target ]]; then
+                cmp "/base$target" "$file"
+            else
+                install -D -m 0644 "$file" "$out$target"
+                printf '%s\n' "$owner" >> /runtime-extra
+            fi
+        fi
+    done
+done
+# Every extra ELF comes with its original Ubuntu package metadata and copyright.
+sort -u /runtime-extra | while read -r owner; do
+    printf '\n' >> "$out/var/lib/dpkg/status"
+    dpkg-query -s "$owner" >> "$out/var/lib/dpkg/status"
+done
+
+# Include the direct native libraries and C++ headers in the separate build-input scan.
+{
+    cut -f3 "$meta/libraries.tsv"
+    printf '%s\n' libboost1.90-dev libflatbuffers-dev libfmt-dev libprotozero-dev sol2-dev \
+        libtbb-dev libarchive-dev liblua5.4-dev zlib1g-dev libstdc++-15-dev libc6-dev libgcc-15-dev
+} | sort -u | while read -r owner; do
+    dpkg-query -s "$owner" >> "$meta/native.status"
+    printf '\n' >> "$meta/native.status"
+    notice "$owner"
+done
+cp /etc/os-release "$meta/os-release"
+cp /src/debian/copyright "$meta/osrm-packaging.txt"
