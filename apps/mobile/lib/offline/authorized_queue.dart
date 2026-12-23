@@ -43,12 +43,16 @@ final class DeviceQueue {
     }
   }
 
-  static void _checkPending(_ProfileGate gate) {
-    if (!gate.pending) return;
-    if (!gate.persisted && gate.seal != null) {
+  static void _persistPending(_ProfileGate gate) {
+    if (gate.pending && !gate.persisted && gate.seal != null) {
       gate.seal!();
       gate.persisted = true;
     }
+  }
+
+  static void _checkPending(_ProfileGate gate) {
+    if (!gate.pending) return;
+    _persistPending(gate);
     throw const OfflineUnavailable();
   }
 
@@ -82,7 +86,18 @@ final class DeviceQueue {
         _checkPending(gate);
         return await action(store, key, proof);
       } finally {
-        gate.seal = null;
+        // An observed 401 can cancel the active HTTPS request before the
+        // native invalidation completes. Commit its pending seal while this
+        // callback still owns the key, even when action throws. Do not await
+        // the native loss task here: it waits for _run to release the gate.
+        try {
+          _persistPending(gate);
+        } catch (_) {
+          // Keep the original operation failure and pending gate. _finishLock
+          // still handles native denial or an encrypted fallback after release.
+        } finally {
+          gate.seal = null;
+        }
       }
     },
     challenge: challenge,
