@@ -15,6 +15,7 @@ public static class SchedulingEndpoints
         scheduling.MapGet("/access", (Guid tenantId, IAppointmentCalendar calendar, CancellationToken ct) =>
             calendar.Access(tenantId, ct));
         var companies = scheduling.MapGroup("/companies/{companyId:guid}");
+        companies.MapTestCalendars();
         scheduling.MapGet("/resources/access", (Guid tenantId, IResourcePlanning service, CancellationToken ct) =>
             service.ResourceRights(tenantId, ct));
         var resources = companies.MapGroup("/resources");
@@ -41,6 +42,10 @@ public static class SchedulingEndpoints
         mobile.MapGet("/customers/{customerId:guid}/projects/{projectId:guid}", (Guid tenantId, Guid companyId,
             Guid customerId, Guid projectId, Guid? after, IMobileOrders service, CancellationToken ct) =>
             service.Read(tenantId, companyId, customerId, projectId, after, ct));
+        mobile.MapGet("", (Guid tenantId, Guid companyId, Guid? after, IMobileOrders service, CancellationToken ct) =>
+            service.List(tenantId, companyId, after, ct));
+        mobile.MapGet("/{assignmentId:guid}", (Guid tenantId, Guid companyId, Guid assignmentId,
+            IMobileOrders service, CancellationToken ct) => service.Detail(tenantId, companyId, assignmentId, ct));
         mobile.MapPost("/appointments/{appointmentId:guid}/employees/{employeeId:guid}", (Guid tenantId, Guid companyId,
             Guid appointmentId, Guid employeeId, ChangeMobileOrder input, IMobileOrders service, CancellationToken ct) =>
             service.Change(tenantId, companyId, appointmentId, employeeId, input, ct));

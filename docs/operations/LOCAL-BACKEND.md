@@ -50,6 +50,10 @@ Für [P01-08](../testing/P01-08-ACCEPTANCE.md) Bootstrap und Migration bis `Logi
 
 Die lokale [ASP.NET-Core-Schlüsselablage](https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/configuration/overview?view=aspnetcore-10.0) liegt im Verzeichnis `identity-keys` neben der Runtime-Datei. Der Entwicklungsprozess braucht darauf Schreibzugriff. Den privaten Elternordner mit Modus 0700 und die Schlüssel unabhängig vom Datenbankzugang schützen. Die XML-Schlüssel sind im lokalen Profil nicht zusätzlich verschlüsselt. Weder in Git aufnehmen noch weitergeben. Bei Verlust lassen sich bestehende App-Schlüssel nicht mehr lesen. Vor produktivem Betrieb braucht es einen geschützten gemeinsamen Schlüsselspeicher, getestete Sicherung und Wiederherstellung, synchronisierte Uhren und eine feste HTTPS-Adresse.
 
+## Offline-Freigabe
+
+Für die [persönliche Gerätefreigabe](../api/OFFLINE-ACCESS-V1.md) gilt ohne Konfiguration eine Dauer von 72 verstrichenen Stunden. `CRAFTOS_OFFLINE_HOURS` akzeptiert ganze Stunden von 1 bis 720. Dieser technische Rahmen folgt dem bestehenden Stundenbereich für Zugänge. Ein leerer oder ungültiger Wert verhindert den Hoststart. Eine Änderung gilt nur für neue Freigaben. Vor der Inbetriebnahme den [Wiederanlauf](RECOVERY.md#offline-geräte) und den Umgang mit verlorenen Geräten prüfen.
+
 ## Datenbankrollen und Konfiguration
 
 `bootstrap_host_db.py` ist ausschließlich für diesen lokalen Rootless-Podman-Checkout vorgesehen. Es ermittelt den PostgreSQL-Container anhand der projektspezifischen Compose-Labels und stellt die Rollen vom Container aus bereit. Die beiden zufälligen Passwörter werden in separaten, Git-ignorierten Dateien mit Modus `0600` gespeichert. Die Rollenprovisionierung sendet nur gesalzene SCRAM-Verifier an PostgreSQL, keine Klartextpasswörter. Verifier bleiben vertraulich und dürfen auch durch externe SQL- oder Audit-Logger nicht aufgezeichnet werden. `CRAFTOS_DB_RUNTIME_FILE` und `CRAFTOS_DB_MIGRATION_FILE` enthalten nur Dateipfade. Keine Dateiwerte in Logs, Tickets oder Shell-Argumente kopieren. Der Host bekommt nur den Pfad zur Runtime-Datei; derselbe lokale Unix-Benutzer kann technisch beide Dateien lesen. Für echte Betriebssystem-Isolation sind getrennte Dienstidentitäten oder getrennte Secret-Mounts nötig.
@@ -252,6 +256,34 @@ Die drei Rechte zum Lesen, Ändern und Verknüpfen getrennt zuweisen. Im Testsys
 
 Der Migrator führt die eigene Versionshistorie im Schema `scheduling`. Nach Änderung der Rollen und Migration muss `/health/ready` auch die Tabellen für Termine und Kanalnachweise bestätigen. Die Datenbank braucht keine Mail-Verbindung. Das lokale Postfach speichert nur den geprüften Testtext. Fehlerfälle über den Status am Termin prüfen. Keine echten Adressen für Tests hinterlegen.
 
+## P05-12 · Dedizierte Testkalender
+
+Voraussetzung ist ein isolierter Linux-Host im Entwicklungsmodus mit synthetischen Testdaten. Die Rollen und [Sicherung](RECOVERY.md#p05-12--kalenderverbindungen) vor der Migration prüfen. `20261223071500_DedicatedCalendars` folgt auf `MobileOrderAssignments`. Nach der Migration Rollenbootstrap, `scheduling.calendar_grants_ok()` und `/health/ready` erneut prüfen. Der Host benötigt keine weitere Dienstregistrierung. Ohne Einrichtung erfolgt kein Kalenderverkehr.
+
+Die [Integrationsprüfung](../testing/P05-12-KALENDERABGLEICH.md) erstellt mit Laufzeitwerten zwei kurzlebige TLS-Anbieter auf Loopback. Die privaten Dateien liegen ausschließlich im temporären Verzeichnis des Tests. Die normale Laborinstallation liefert keine echten Konten, Autorisierungsdaten oder App-Schlüssel aus.
+
+### Voraussetzungen für eine später gesondert freigegebene Anbieterprobe
+
+Vor einem externen Versuch sind je Anbieter Testkonto, Testkalender, App-Registrierung, Rechte, Rücksprungadresse und Entfernung der Freigabe separat zu bestätigen. Weder persönliche noch gemeinsam verwendete Kalender zulassen. Das delegierte Outlook-Recht kann technisch mehr Kalender bearbeiten. Das Konto darf deshalb ausschließlich synthetische Testinhalte besitzen. Ein Google-Kalender muss zuvor von derselben App erzeugt worden sein. Das Testprofil legt keine Kalender an und sucht nicht im Kontobestand.
+
+`DOTNET_ENVIRONMENT` und `ASPNETCORE_ENVIRONMENT` müssen beide `Development` sein. `CRAFTOS_DEDICATED_CALENDARS_FILE` benennt eine absolute reguläre JSON-Datei außerhalb von Repository, Webroot, Protokoll- und Exportverzeichnissen, ohne symbolischen Link. Das private Verzeichnis gehört dem Dienstkonto (0700), die Datei hat Modus 0400 oder 0600. Bei Änderungen eine vollständig vorbereitete Datei atomar ersetzen. Keine Zugangsdaten über Shellargumente, Telemetrie, Bildschirmaufnahmen oder Fehlerberichte weitergeben.
+
+Die Datei enthält ein Array mit höchstens einem Eintrag je Anbieter. Je Eintrag gelten diese Felder.
+
+| Feld | Inhalt |
+| --- | --- |
+| `tenant`, `company`, `owner` | UUIDs des Mandanten, der Gesellschaft und des ausdrücklich autorisierten Inhaberkontos |
+| `connection`, `provider` | Bleibende zufällige UUID je Verbindung und `google` oder `outlook` |
+| `calendarId` | Feste sekundäre Google-ID mit Endung `@group.calendar.google.com` und Kalenderzeitzone UTC oder die ID eines bearbeitbaren, nicht als Standard verwendeten Outlook-Kalenders. Name in beiden Fällen genau `CraftOS Test`. |
+| `clientId`, `clientSecret` | Kennung und vertraulicher Wert der eigenen Web-App. Google-ID endet auf `.apps.googleusercontent.com`, Outlook-ID ist eine UUID. Getrennte App-Geheimnisse. |
+| `directory` | Nur Outlook, feste UUID des Microsoft-Verzeichnisses |
+| `origin` | Eigener HTTPS-Ursprung ohne Pfad und abschließenden Schrägstrich. Rückgabe genau `/calendar-google.html` bzw. `/calendar-outlook.html` am Ursprung registrieren. |
+| `key`, optional `previousKey` | Jeweils 32 zufällige Bytes in Base64, für jede Verbindung unabhängig aus geschützter Ablage bereitgestellt. Separat von Datenbank und Backups verwalten. |
+
+Das zusätzliche Feld `syntheticPort` wird ausschließlich vom lokalen HTTPS-Test verwendet. Die lokalen Entwicklungszugänge sind nur für diesen synthetischen Modus zulässig. Eine externe Anbieterprobe erfordert eine regulär angemeldete persönliche Sitzung, deren Gültigkeit vor jedem Anbieteraufruf und dem lokalen Ergebnis erneut geprüft wird. Es lässt nur einen nicht privilegierten Port an 127.0.0.1 und eine separate Loopback-Weboberfläche zu. Für eine externe Testeinrichtung muss es fehlen. Keine Weiterleitung an private Proxys oder alternative Endpunkte. Ausgehende Ziele sind je nach Freigabe ausschließlich `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com` oder `login.microsoftonline.com`, `graph.microsoft.com`, jeweils über HTTPS. Bei der Rückgabe Abfrageparameter aus Zugriffsprotokollen ausschließen, Antworten nicht zwischenspeichern und keine Analyse-Skripte einfügen. Die Rückgabeseiten entfernen die URL-Parameter und übergeben einen kurzlebigen Code an das ursprüngliche Fenster.
+
+Zur Schlüsselrotation den bisherigen Schlüssel in `previousKey` übernehmen, einen neuen `key` setzen, jede Verbindung erfolgreich prüfen und danach den alten Schlüssel entfernen. Die Anwendung versiegelt die Zugangsdaten bei Erfolg erneut. Bei Entzug zuerst lokal trennen und die App-Einwilligung im jeweiligen Testkonto aufheben. Das Entfernen der Datei sperrt weitere Vorgänge, löscht aber keinen bestehenden verschlüsselten Datensatz. Bei vermutetem Abfluss auch das App-Geheimnis beim Anbieter ersetzen. [Betriebsgrenzen und Wiederanlauf](../testing/P05-12-KALENDERABGLEICH.md) beachten.
+
 ## P05-03
 
 [Plantafel](../api/PLANTAFEL-V1.md)
@@ -323,3 +355,11 @@ Vor der [Migration für Monatsstände](../../src/Modules/TimeTracking/Infrastruc
 Auf einem Bestand mit `CorrectionWithdrawal` ergänzt der Migrator die beiden fehlenden Monatsmigrationen in der Reihenfolge `MonthlyPeriods`, `PeriodWithdrawal`. Die vorhandenen Kennungen bleiben erhalten. Auf einer leeren Datenbank folgt `CorrectionWithdrawal` in Kennungsreihenfolge als letzte Migration. Prüfen Sie in beiden Fällen alle sieben TimeTracking-Einträge im Journal und alle drei Rücknahme- und Monatsprüfungen.
 
 Wie [oben](#p05-06--eigene-zeiten) Rollenbootstrap, Migrator, zweiten Migrationslauf und erneuten Bootstrap ausführen. `time_tracking.period_grants_ok()`, `time_tracking.withdrawal_grants_ok()` und `/health/ready` prüfen. Die Rollenprüfung erfasst Eigentümer, erzwungene Zeilenisolation, Richtlinien und Spaltenrechte. Die Laufzeit darf den vollständigen Quellenstand nur einfügen. Erst den zusammengehörigen Host- und Webstand mit [synthetischen Daten](../testing/P05-09-MONATSZEITEN.md) prüfen und dann die [Einzelrechte](../user/RECHTE.md#monatszeiten) gezielt zuweisen.
+
+## P05-09 · Interne Monatsübergabe
+
+Vor dem Wechsel den [Gesamtstand sichern](RECOVERY.md#p05-09--interne-monatsübergabe) und die bisherigen Hosts anhalten. Der Rollenbootstrap richtet den anmeldelosen Eigentümer `craftos_payroll_owner`, das Schema `payroll` und die Mitgliedschaft für den Migrator ein. Nur der Migrator wechselt in die neue Rolle. Host-Geheimnisse oder Standardrollen ändern sich nicht.
+
+Der Migrator führt `ProjectsPeriodReceipts` und nach `WarningAcknowledgements` die TimeTracking-Migration `PeriodHandoffs` aus. Der Schemaeigentümer bereitet ältere offene und bestätigte Monate ausschließlich während des [Upgrades](../testing/P05-09-MONATSUEBERGABE.md#stichtag-und-betrieb) auf. Ein unplausibler Stand stoppt die Verarbeitung. Solange `time_tracking.period_upgrade` existiert, bleibt die Bereitschaft gesperrt. Die Markierung nie manuell entfernen. Ursache anhand des gesicherten Bestands klären und den Migrator erneut ausführen. Anschließend folgt `PayrollPeriodReceipts` im Schema `payroll`.
+
+Zweiten Migrationslauf, erneuten Bootstrap und `/health/ready` prüfen. `time_tracking.period_handoff_grants_ok()`, `projects.period_receipt_grants_ok()` und `payroll.period_receipt_grants_ok()` kontrollieren die drei Bereiche. Eine Leseberechtigung der Laufzeit auf auch nur eine Spalte von `time_tracking.period_source` sperrt die Bereitschaft. Das Zurücksetzen einzelner Migrationen würde Belege gefährden. Bei einer erforderlichen Rückkehr den vollständigen kompatiblen Stand wiederherstellen.

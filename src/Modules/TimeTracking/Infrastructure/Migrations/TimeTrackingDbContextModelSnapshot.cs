@@ -352,6 +352,113 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.TimeTracking.PeriodAcknowledgement", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("PeriodId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("period_id");
+
+                    b.Property<string>("Recipient")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("recipient");
+
+                    b.Property<DateTime>("AcknowledgedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("acknowledged_at");
+
+                    b.Property<Guid>("ClaimId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("claim_id");
+
+                    b.Property<Guid>("ReceiptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("receipt_id");
+
+                    b.Property<DateTime>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.HasKey("TenantId", "CompanyId", "PeriodId", "Recipient")
+                        .HasName("pk_period_ack");
+
+                    b.HasIndex("TenantId", "CompanyId", "Recipient", "ReceiptId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_ack_receipt");
+
+                    b.HasIndex("TenantId", "CompanyId", "PeriodId", "Recipient", "ClaimId")
+                        .IsUnique();
+
+                    b.ToTable("period_ack", "time_tracking", t =>
+                        {
+                            t.HasCheckConstraint("ck_ack_id", "receipt_id <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("ck_ack_time", "acknowledged_at >= received_at");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.PeriodAttempt", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("PeriodId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("period_id");
+
+                    b.Property<string>("Recipient")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("recipient");
+
+                    b.Property<Guid>("ClaimId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("claim_id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<DateTime>("ClaimedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("claimed_at");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.HasKey("TenantId", "CompanyId", "PeriodId", "Recipient", "ClaimId")
+                        .HasName("pk_period_attempt");
+
+                    b.HasIndex("TenantId", "CompanyId", "PeriodId", "Recipient", "ClaimedAt")
+                        .IsUnique()
+                        .HasDatabaseName("ux_attempt_start");
+
+                    b.ToTable("period_attempt", "time_tracking", t =>
+                        {
+                            t.HasCheckConstraint("ck_attempt_ids", "'00000000-0000-0000-0000-000000000000'::uuid NOT IN (claim_id, actor_id, membership_id)");
+
+                            t.HasCheckConstraint("ck_attempt_lease", "expires_at = claimed_at + interval '30 seconds'");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.TimeTracking.PeriodConflict", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -420,6 +527,135 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                     b.ToTable("period_decision", "time_tracking", t =>
                         {
                             t.HasCheckConstraint("ck_period_decision_ids", "'00000000-0000-0000-0000-000000000000'::uuid NOT IN (reviewer_id, actor_id, membership_id, request_id)");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.PeriodDelivery", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("PeriodId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("period_id");
+
+                    b.Property<string>("Recipient")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("recipient");
+
+                    b.Property<Guid>("ApplicantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("applicant_id");
+
+                    b.Property<Guid>("ApplicantMembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("applicant_membership_id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_id");
+
+                    b.Property<string>("Month")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("month");
+
+                    b.Property<Guid?>("PreviousId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("previous_id");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("source_key");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("TenantId", "CompanyId", "PeriodId", "Recipient")
+                        .HasName("pk_period_delivery");
+
+                    b.HasIndex("TenantId", "CompanyId", "BranchId", "Recipient", "PeriodId")
+                        .HasDatabaseName("ix_delivery_branch");
+
+                    b.HasIndex("TenantId", "CompanyId", "EmployeeId", "Month", "Version", "Recipient")
+                        .IsUnique()
+                        .HasDatabaseName("ux_delivery_version");
+
+                    b.ToTable("period_delivery", "time_tracking");
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.PeriodProjection", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("PeriodId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("period_id");
+
+                    b.Property<string>("Recipient")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("recipient");
+
+                    b.Property<int>("ContractVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("contract_version");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payload");
+
+                    b.Property<string>("PayloadKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("payload_key");
+
+                    b.Property<Guid>("SeriesId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("series_id");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("source_key");
+
+                    b.HasKey("TenantId", "CompanyId", "PeriodId", "Recipient")
+                        .HasName("pk_period_projection");
+
+                    b.ToTable("period_projection", "time_tracking", t =>
+                        {
+                            t.HasCheckConstraint("ck_projection_content", "(recipient = 'Payroll' AND jsonb_typeof(payload) = 'object') OR (recipient = 'Projects' AND jsonb_typeof(payload) = 'array')");
+
+                            t.HasCheckConstraint("ck_projection_contract", "contract_version = 1 AND payload_key ~ '^[0-9A-F]{64}$'");
+
+                            t.HasCheckConstraint("ck_projection_recipient", "recipient IN ('Payroll', 'Projects')");
+
+                            t.HasCheckConstraint("ck_projection_series", "series_id <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("ck_projection_source", "source_key ~ '^[0-9A-F]{64}$'");
                         });
                 });
 
@@ -824,6 +1060,26 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                         .HasConstraintName("fk_withdrawal_correction");
                 });
 
+            modelBuilder.Entity("CraftOS.TimeTracking.PeriodAcknowledgement", b =>
+                {
+                    b.HasOne("CraftOS.TimeTracking.PeriodAttempt", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.TimeTracking.PeriodAcknowledgement", "TenantId", "CompanyId", "PeriodId", "Recipient", "ClaimId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_ack_attempt");
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.PeriodAttempt", b =>
+                {
+                    b.HasOne("CraftOS.TimeTracking.PeriodDelivery", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "PeriodId", "Recipient")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_attempt_delivery");
+                });
+
             modelBuilder.Entity("CraftOS.TimeTracking.PeriodConflict", b =>
                 {
                     b.HasOne("CraftOS.TimeTracking.PeriodSubmission", null)
@@ -842,6 +1098,33 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_period_decision");
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.PeriodDelivery", b =>
+                {
+                    b.HasOne("CraftOS.TimeTracking.PeriodDecision", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "PeriodId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_delivery_decision");
+
+                    b.HasOne("CraftOS.TimeTracking.PeriodProjection", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.TimeTracking.PeriodDelivery", "TenantId", "CompanyId", "PeriodId", "Recipient")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_delivery_projection");
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.PeriodProjection", b =>
+                {
+                    b.HasOne("CraftOS.TimeTracking.PeriodSubmission", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "PeriodId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_projection_submission");
                 });
 
             modelBuilder.Entity("CraftOS.TimeTracking.PeriodSource", b =>

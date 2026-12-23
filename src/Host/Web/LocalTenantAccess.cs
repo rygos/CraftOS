@@ -39,6 +39,16 @@ internal sealed class RequestActor(IAccountRegistry registry, ISignIn login, IPe
         return new(grants.Contains(PermissionNames.RenameTenant), grants.Contains(PermissionNames.EditGroups));
     }
 
+    // Only the already verified loopback Development manifest can use this path.
+    // A missing principal, expired manifest entry or suspended account is not a session.
+    public async Task CheckDevelopmentAccount(CancellationToken ct)
+    {
+        var entry = accounts.SingleOrDefault(a => a.Id == UserId && a.Id != Guid.Empty);
+        if (Kind != AccessKind.Development || entry is null ||
+            !await registry.IsEnabled(UserId, UserId, ct) || entry.Expires <= DateTimeOffset.UtcNow)
+            throw new AccountException(AccountError.Unauthorized);
+    }
+
     public Task<bool> IsKnownAccount(Guid id, CancellationToken ct)
     {
         if (accounts.Any(a => a.Id == id && a.Expires <= DateTimeOffset.UtcNow))

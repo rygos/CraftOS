@@ -16,6 +16,8 @@ public sealed record WorkspaceAccess(bool Customers, bool Pipeline, bool Catalog
     bool Staff, bool Calendar, bool Board, bool Resources, bool Purchases, bool Stock)
 {
     public bool OwnTimes { get; init; }
+    public bool PayrollPeriods { get; init; }
+    public bool ProjectPeriods { get; init; }
 }
 
 public interface IWorkspaceNavigation

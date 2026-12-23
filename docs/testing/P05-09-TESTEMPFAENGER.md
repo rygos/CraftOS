@@ -67,3 +67,5 @@ Die zulässige Projektion aus der geschützten Quelle bedarf einer eigenen Freig
 Für die spätere [Outbox](../adr/0004-transaktionale-outbox.md) bleiben atomare
 Zustellaufträge je Empfänger, dauerhaft wiederholsichere Verarbeitung, Wiederherstellung
 und echte Gegenproben beider Systeme offen. Keine Lohn-, Projekt-Ist- oder Rechnungsbuchung.
+
+Der [Persistenztest mit getrennten Gegenstellen](P05-09-MONATSUEBERGABE.md) ergänzt diesen früheren Referenzstand.

@@ -109,6 +109,7 @@ builder.Services.AddScoped<IOwnWorkModels, EmployeeDirectory>();
 builder.Services.AddScoped<IPlanningAvailability, EmployeeDirectory>();
 builder.Services.AddScoped<IWorkplaceDirectory, WorkplaceDirectory>();
 builder.Services.AddDbContext<SchedulingDbContext>(options => SchedulingDbContext.Configure(options, sourceConnection));
+builder.Services.AddScoped<IDedicatedCalendarSession, DedicatedCalendarSession>();
 builder.Services.AddScoped<IAppointmentCalendar, AppointmentCalendar>();
 builder.Services.AddScoped<IRoutePreview, RoutePreview>();
 builder.Services.AddScoped<IResourcePlanning, AppointmentCalendar>();
@@ -124,6 +125,7 @@ builder.Services.AddScoped<IOwnTimesheets>(s => s.GetRequiredService<OwnTimeshee
 builder.Services.AddScoped<IOwnAllocations, OwnAllocations>();
 builder.Services.AddScoped<ITimeCorrections, TimeCorrections>();
 builder.Services.AddScoped<ITimePeriods, TimePeriods>();
+builder.Services.AddPeriodDeliveries(sourceConnection);
 builder.Services.AddScoped<IOwnWorkDay, OwnWorkDay>();
 builder.Services.AddScoped<IWorkWarningStaff, EmployeeDirectory>();
 builder.Services.AddScoped<IWarningAccounts, WarningAccounts>();
@@ -301,6 +303,17 @@ builder.Services.AddHttpClient("oidc", client =>
 builder.Services.AddScoped<IExternalSignIn, ExternalSignIn>();
 builder.Services.AddScoped<ISignIn, SignInService>();
 builder.Services.AddScoped<ISessions, SessionService>();
+try
+{
+    builder.Services.AddSingleton(new OfflinePolicy(builder.Configuration["CRAFTOS_OFFLINE_HOURS"]));
+}
+catch (FormatException)
+{
+    Console.Error.WriteLine("CraftOS Host: CRAFTOS_OFFLINE_HOURS must be an integer between 1 and 720.");
+    return 1;
+}
+builder.Services.AddScoped<IOfflineDirectory, OfflineDirectory>();
+builder.Services.AddScoped<IOfflineAccess, OfflineAccess>();
 builder.Services.AddScoped<IPermissionReader, PermissionReader>();
 builder.Services.AddScoped<IRoleAdministration, RoleAdministration>();
 builder.Services.AddScoped<IPermissions, PermissionService>();
@@ -358,6 +371,7 @@ app.MapSystemEndpoints();
 app.MapTenantEndpoints();
 app.MapUserEndpoints();
 app.MapSessionEndpoints();
+app.MapOfflineEndpoints();
 app.MapFactorEndpoints();
 app.MapExternalEndpoints();
 app.MapPermissionEndpoints();
@@ -376,6 +390,7 @@ app.MapEmployees();
 app.MapWorkModels();
 app.MapScheduling();
 app.MapOwnTimesheets();
+app.MapPeriodDeliveries();
 app.MapInventory();
 app.MapPurchasing();
 app.MapIds();
@@ -419,6 +434,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'personnel', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'scheduling', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'time_tracking', 'CREATE')
+                    AND NOT pg_catalog.has_schema_privilege(current_user, 'payroll', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'purchasing', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'communication', 'CREATE')
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'portal', 'CREATE')
@@ -454,6 +470,10 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND time_tracking.correction_grants_ok()
                     AND time_tracking.correction_withdrawal_grants_ok()
                     AND time_tracking.period_grants_ok()
+                    AND pg_catalog.to_regclass('time_tracking.period_upgrade') IS NULL
+                    AND time_tracking.period_handoff_grants_ok()
+                    AND payroll.period_receipt_grants_ok()
+                    AND projects.period_receipt_grants_ok()
                     AND time_tracking.stamp_grants_ok()
                     AND time_tracking.withdrawal_grants_ok()
                     AND time_tracking.warning_grants_ok()
@@ -482,6 +502,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND identity.factor_grants_ok()
                     AND identity.audit_grants_ok()
                     AND identity.privacy_grants_ok()
+                    AND identity.offline_grants_ok()
                     AND tenancy.audit_grants_ok()
                     AND tenancy.settings_grants_ok()
                     AND tenancy.setup_grants_ok()
@@ -501,6 +522,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND NOT pg_catalog.has_table_privilege(current_user, 'personnel.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'scheduling.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'time_tracking.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                    AND NOT pg_catalog.has_table_privilege(current_user, 'payroll.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'purchasing.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'communication.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                     AND NOT pg_catalog.has_table_privilege(current_user, 'portal.__ef_migrations_history', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
@@ -517,6 +539,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'personnel.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'scheduling.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'time_tracking.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
+                    AND NOT pg_catalog.has_any_column_privilege(current_user, 'payroll.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'purchasing.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'communication.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
                     AND NOT pg_catalog.has_any_column_privilege(current_user, 'portal.__ef_migrations_history', 'SELECT,INSERT,UPDATE,REFERENCES')
