@@ -11,7 +11,7 @@ out=$(cd -- "$1" && pwd)
 sdk="$ANDROID_HOME/platforms/android-36/android.jar"
 tools="$ANDROID_HOME/build-tools/36.0.0"
 [[ -f "$sdk" && -x "$tools/d8" && -x "$tools/aapt2" && -x "$tools/apksigner" ]]
-javac -source 8 -target 8 -classpath "$sdk" -d "$out/classes" "$src/HintProbe.java"
+javac -encoding UTF-8 -source 8 -target 8 -classpath "$sdk" -d "$out/classes" "$src/HintProbe.java"
 "$tools/d8" --lib "$sdk" --min-api 28 --output "$out/dex" "$out/classes/de/craftos/qa/hintprobe/HintProbe.class"
 "$tools/aapt2" link -I "$sdk" --manifest "$src/AndroidManifest.xml" -o "$out/probe-unsigned.apk"
 python3 -B - "$out" <<'PY'
