@@ -130,9 +130,40 @@ Der Marker allein beweist damit keine positive OSRM-Fahrzeit und keine
 Produktregression. Die strukturierte Prüfung ersetzt diesen fehlerhaften
 Prüfausdruck und belegt zusätzlich die ausgewählten Waypoints.
 
+## Tatsächlicher Container-Nachweis
+
+Die unabhängige gezielte [QA 51319968971](https://github.com/rygos/CraftOS/actions/runs/51319968971)
+vom 23.12.2026 prüfte den Produktstand
+`83c15af8b7a6272ee63012dfd947c5204774c5bc` (Tree
+`82cce42578ab165f77964159430c6109084eff81`). Podman 4.9.3
+([Job 158540396158](https://github.com/rygos/CraftOS/actions/runs/51319968971/job/158540396158))
+und Docker 28.0.4
+([Job 158540396618](https://github.com/rygos/CraftOS/actions/runs/51319968971/job/158540396618))
+bauten unabhängig das vollständige Routing-Image und prüften die
+tatsächlich darin enthaltene Routerdatei mit dem gepinnten SHA-256 sowie
+den Proof V2 mit beiden bestätigten Waypoint-Arrays, fehlendem Snap,
+beidseitig nicht erreichbarer Insel und gestopptem Router.
+
+| Graph | A → B | B → A |
+| --- | ---: | ---: |
+| vollständig (covered) | 193,1 s | 720,3 s |
+| innen abgeschnitten (clipped) | 716,1 s | 716,1 s |
+
+In beiden Engines sind die Werte gleich. Die Außenverbindung spart in
+der erlaubten Fahrtrichtung 523,0 Sekunden; die Gegenrichtung weicht
+nur um 4,2 Sekunden ab. Beide Endpunkte bleiben in beiden Karten auf den
+jeweils beabsichtigten Straßen auflösbar. Das abgefragte Inselstück wurde
+auf seiner eigenen Straße bestätigt, dennoch waren beide gerichteten
+Verbindungen zu A nicht erreichbar. Die außerhalb liegende getaggte Adresse
+wird weiterhin nicht in den Suchindex übernommen.
+
+Die QA baute die Images und prüfte den darin erzeugten Graphennachweis;
+sie ersetzte nicht den regulären vollständigen Labor-/CI-Durchlauf oder
+die tatsächliche regionale Aktivierung.
+
 ## Grenzen
 
-Die realen Sekundenwerte kommen erst aus dem tatsächlich erfolgreichen
+Die obigen Werte stammen aus dem tatsächlich erfolgreichen gezielten
 Containerbuild; die synthetischen Zahlen in den Python-Negativtests sind
 keine gemessenen OSRM-Zeiten. Dieses Dokument verändert nicht den
 Regionspaket-Validator aus #321 und aktiviert keine weitere Region. Es zeigt,
