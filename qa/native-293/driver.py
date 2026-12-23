@@ -51,10 +51,46 @@ def authorize(pin):
     private("input keyevent " + keys + " KEYCODE_ENTER")
 
 
-def credential_window():
-    focus = output(*ADB, "shell", "dumpsys", "window", "displays")
-    return any(b"ConfirmLockPassword" in line and b"com.android.settings" in line
-               for line in focus.splitlines() if b"mCurrentFocus" in line)
+def focused():
+    windows = output(*ADB, "shell", "dumpsys", "window", "displays")
+    return [line for line in windows.splitlines() if b"mCurrentFocus" in line]
+
+
+def prompt_type(focus, ui):
+    # API 34 Settings may delegate to the system credential-only BiometricPrompt.
+    # The caller requests our synthetic credential only for these two trusted UIs.
+    if any(b"BiometricPrompt" in line for line in focus):
+        if b"com.android.systemui:id/lockPassword" in ui and b"CraftOS" in ui:
+            return "SystemUI"
+    if any(b"ConfirmLockPassword" in line and b"com.android.settings" in line for line in focus):
+        if b"com.android.settings:id/password_entry" in ui or b"com.android.settings:id/lockPassword" in ui:
+            return "Settings"
+    return None
+
+
+def confirm_ui(root, phase):
+    evidence = set()
+
+    def credential_window():
+        if output(*APP, "/system/bin/cat", root + "/result-" + phase, check=False):
+            raise SystemExit("Refusal before displaying confirmation")
+        focus = focused()
+        ui = output(*ADB, "exec-out", "uiautomator", "dump", "/dev/tty", check=False)
+        for name, seen in {
+            "BiometricPrompt": any(b"BiometricPrompt" in x for x in focus),
+            "Settings": any(b"com.android.settings" in x for x in focus),
+            "app": any(ANDROID.encode() in x for x in focus),
+            "SystemUI": b"com.android.systemui" in ui,
+            "dialog title": b"CraftOS" in ui,
+            "credential input": b"lockPassword" in ui or b"password_entry" in ui,
+            "lock screen": b"pinEntry" in ui or b"keyguard_pin_view" in ui,
+            "no focus": not focus,
+        }.items():
+            if seen and name not in evidence:
+                print("Observed system UI category:", name, flush=True)
+                evidence.add(name)
+        return prompt_type(focus, ui)
+    return wait(credential_window)
 
 
 def fixture():
@@ -106,9 +142,12 @@ def run(number, pin=None):
         command = f"umask 077; echo {phase} > {root}/next && mv {root}/next {root}/phase"
         output(*APP, "/system/bin/sh", "-c", shlex.quote(command))
         if pin:
-            wait(credential_window)
+            print("Verified system credential dialog", confirm_ui(root, phase), flush=True)
             if phase == "8":
                 output(*ADB, "shell", "input", "keyevent", "KEYCODE_BACK")
+                # The first Back may only have dismissed the keyboard.
+                if any(b"BiometricPrompt" in x or b"ConfirmLockPassword" in x for x in focused()):
+                    output(*ADB, "shell", "input", "keyevent", "KEYCODE_BACK")
                 print("Canceled the system prompt", flush=True)
             else:
                 authorize(pin)
@@ -169,6 +208,9 @@ def wake(pin):
     if wait(keyguard_or_desktop) == "confirm":
         authorize(pin)
     wait(unlocked)
+    def desktop():
+        return any(b"launcher" in line.lower() for line in focused())
+    wait(desktop)
 
 
 def check():
@@ -182,7 +224,8 @@ def check():
     print("Native SQLCipher, scoped P-256 proof and no-backup placement confirmed")
     output(*ADB, "shell", "input", "keyevent", "KEYCODE_SLEEP")
     def display_asleep():
-        return b"mWakefulness=Asleep" in output(*ADB, "shell", "dumpsys", "power")
+        power = output(*ADB, "shell", "dumpsys", "power")
+        return b"mWakefulness=Asleep" in power or b"mWakefulness=Dozing" in power
     wait(display_asleep)
     time.sleep(3)
     wake(pin)
