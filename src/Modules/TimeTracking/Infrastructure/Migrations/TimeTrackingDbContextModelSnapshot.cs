@@ -489,6 +489,9 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                     b.HasKey("TenantId", "CompanyId", "PeriodId", "Recipient")
                         .HasName("pk_period_ack");
 
+                    b.HasAlternateKey("TenantId", "CompanyId", "PeriodId", "Recipient", "ReceiptId")
+                        .HasName("ak_period_ack_transfer_receipt");
+
                     b.HasIndex("TenantId", "CompanyId", "Recipient", "ReceiptId")
                         .IsUnique()
                         .HasDatabaseName("ux_ack_receipt");
@@ -619,6 +622,9 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                     b.HasKey("TenantId", "CompanyId", "PeriodId")
                         .HasName("pk_period_decision");
 
+                    b.HasAlternateKey("TenantId", "CompanyId", "PeriodId", "RequestId")
+                        .HasName("ak_period_decision_transfer_approval");
+
                     b.HasIndex("TenantId", "CompanyId", "ActorId", "RequestId")
                         .IsUnique()
                         .HasDatabaseName("ux_period_decision_request");
@@ -743,6 +749,9 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
 
                     b.HasKey("TenantId", "CompanyId", "PeriodId", "Recipient")
                         .HasName("pk_period_projection");
+
+                    b.HasAlternateKey("TenantId", "CompanyId", "PeriodId", "Recipient", "SeriesId", "SourceKey", "ContractVersion", "PayloadKey")
+                        .HasName("ak_period_projection_transfer_seal");
 
                     b.ToTable("period_projection", "time_tracking", t =>
                         {
@@ -885,6 +894,166 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                             t.HasCheckConstraint("ck_period_month", "month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'");
 
                             t.HasCheckConstraint("ck_period_version", "version > 0 AND (previous_id IS NULL OR previous_id <> id)");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.PeriodTransferApprovalPin", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("PeriodId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("period_id");
+
+                    b.Property<string>("Recipient")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("recipient");
+
+                    b.Property<Guid>("ApplicantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("applicant_id");
+
+                    b.Property<Guid>("ApplicantMembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("applicant_membership_id");
+
+                    b.Property<Guid>("ApprovalRequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("approval_request_id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_id");
+
+                    b.Property<string>("Month")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("month");
+
+                    b.Property<Guid?>("PreviousId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("previous_id");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("source_key");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("TenantId", "CompanyId", "PeriodId", "Recipient")
+                        .HasName("pk_period_transfer_approval_pin");
+
+                    b.HasIndex("TenantId", "CompanyId", "PeriodId", "ApprovalRequestId");
+
+                    b.ToTable("period_transfer_approval_pin", "time_tracking", t =>
+                        {
+                            t.HasCheckConstraint("ck_transfer_approval_ids", "'00000000-0000-0000-0000-000000000000'::uuid <> branch_id AND '00000000-0000-0000-0000-000000000000'::uuid <> employee_id AND '00000000-0000-0000-0000-000000000000'::uuid <> applicant_id AND '00000000-0000-0000-0000-000000000000'::uuid <> applicant_membership_id AND '00000000-0000-0000-0000-000000000000'::uuid <> approval_request_id");
+
+                            t.HasCheckConstraint("ck_transfer_approval_period", "month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$' AND version > 0 AND (previous_id IS NULL OR previous_id <> period_id) AND source_key ~ '^[0-9A-F]{64}$'");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.PeriodTransferReceiptPin", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("PeriodId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("period_id");
+
+                    b.Property<string>("Recipient")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("recipient");
+
+                    b.Property<Guid>("ReceiptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("receipt_id");
+
+                    b.HasKey("TenantId", "CompanyId", "PeriodId", "Recipient")
+                        .HasName("pk_period_transfer_receipt_pin");
+
+                    b.HasIndex("TenantId", "CompanyId", "PeriodId", "Recipient", "ReceiptId")
+                        .IsUnique();
+
+                    b.ToTable("period_transfer_receipt_pin", "time_tracking", t =>
+                        {
+                            t.HasCheckConstraint("ck_transfer_receipt_id", "receipt_id <> '00000000-0000-0000-0000-000000000000'");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.PeriodTransferSealPin", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("PeriodId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("period_id");
+
+                    b.Property<string>("Recipient")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("recipient");
+
+                    b.Property<int>("ContractVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("contract_version");
+
+                    b.Property<string>("PayloadKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("payload_key");
+
+                    b.Property<Guid>("SeriesId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("series_id");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("source_key");
+
+                    b.HasKey("TenantId", "CompanyId", "PeriodId", "Recipient")
+                        .HasName("pk_period_transfer_seal_pin");
+
+                    b.HasIndex("TenantId", "CompanyId", "PeriodId", "Recipient", "SeriesId", "SourceKey", "ContractVersion", "PayloadKey")
+                        .IsUnique();
+
+                    b.ToTable("period_transfer_seal_pin", "time_tracking", t =>
+                        {
+                            t.HasCheckConstraint("ck_transfer_seal_digest", "source_key ~ '^[0-9A-F]{64}$' AND payload_key ~ '^[0-9A-F]{64}$' AND contract_version = 1");
+
+                            t.HasCheckConstraint("ck_transfer_seal_recipient", "recipient::text = ANY (ARRAY['Payroll'::text, 'Projects'::text])");
                         });
                 });
 
@@ -1262,6 +1431,60 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                         .HasForeignKey("TenantId", "CompanyId", "PreviousId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_period_previous");
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.PeriodTransferApprovalPin", b =>
+                {
+                    b.HasOne("CraftOS.TimeTracking.PeriodDecision", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "PeriodId", "ApprovalRequestId")
+                        .HasPrincipalKey("TenantId", "CompanyId", "PeriodId", "RequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_transfer_approval_decision");
+
+                    b.HasOne("CraftOS.TimeTracking.PeriodDelivery", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.TimeTracking.PeriodTransferApprovalPin", "TenantId", "CompanyId", "PeriodId", "Recipient")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_transfer_approval_delivery");
+
+                    b.HasOne("CraftOS.TimeTracking.PeriodTransferSealPin", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.TimeTracking.PeriodTransferApprovalPin", "TenantId", "CompanyId", "PeriodId", "Recipient")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_transfer_approval_seal");
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.PeriodTransferReceiptPin", b =>
+                {
+                    b.HasOne("CraftOS.TimeTracking.PeriodTransferApprovalPin", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.TimeTracking.PeriodTransferReceiptPin", "TenantId", "CompanyId", "PeriodId", "Recipient")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_transfer_receipt_approval");
+
+                    b.HasOne("CraftOS.TimeTracking.PeriodAcknowledgement", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.TimeTracking.PeriodTransferReceiptPin", "TenantId", "CompanyId", "PeriodId", "Recipient", "ReceiptId")
+                        .HasPrincipalKey("CraftOS.TimeTracking.PeriodAcknowledgement", "TenantId", "CompanyId", "PeriodId", "Recipient", "ReceiptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_transfer_receipt_ack");
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.PeriodTransferSealPin", b =>
+                {
+                    b.HasOne("CraftOS.TimeTracking.PeriodProjection", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.TimeTracking.PeriodTransferSealPin", "TenantId", "CompanyId", "PeriodId", "Recipient", "SeriesId", "SourceKey", "ContractVersion", "PayloadKey")
+                        .HasPrincipalKey("CraftOS.TimeTracking.PeriodProjection", "TenantId", "CompanyId", "PeriodId", "Recipient", "SeriesId", "SourceKey", "ContractVersion", "PayloadKey")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_transfer_seal_projection");
                 });
 
             modelBuilder.Entity("CraftOS.TimeTracking.PeriodWithdrawal", b =>

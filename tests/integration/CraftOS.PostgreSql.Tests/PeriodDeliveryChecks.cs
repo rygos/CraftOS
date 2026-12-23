@@ -40,6 +40,25 @@ internal static class PeriodDeliveryChecks
         await fixture.Exercise(db, payroll, ct);
     }
 
+    internal static async Task VerifyBackfillAsync(string connectionString, CancellationToken ct)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(ct);
+        var options = new DbContextOptionsBuilder<TimeTrackingDbContext>();
+        TimeTrackingDbContext.Configure(options, connection);
+        await using var db = new TimeTrackingDbContext(options.Options);
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE ROLE craftos_host_runtime NOLOGIN;
+            CREATE ROLE craftos_time_tracking_owner NOLOGIN;
+            CREATE SCHEMA time_tracking AUTHORIZATION craftos_time_tracking_owner;
+            GRANT USAGE ON SCHEMA time_tracking TO craftos_host_runtime;
+            SET ROLE craftos_time_tracking_owner;
+            """, ct);
+        await db.Database.MigrateAsync("20261223123740_MobileAttendanceReceipts", ct);
+        await db.Database.ExecuteSqlRawAsync("RESET ROLE", ct);
+        await new Fixture(connectionString).Backfill(db, ct);
+    }
+
     private sealed class Fixture(string connectionString)
         : ITenantGate, IPeriodDeliveryScope, IPayrollPeriodScope, IPeriodRecipients
     {
@@ -161,6 +180,7 @@ internal static class PeriodDeliveryChecks
             db.Database.SqlQueryRaw<bool>("""
                 SELECT to_regclass('time_tracking.period_upgrade') IS NULL
                     AND time_tracking.period_handoff_grants_ok() AND time_tracking.period_grants_ok()
+                    AND time_tracking.period_transfer_metadata_grants_ok()
                     AND time_tracking.allocation_grants_ok() AND time_tracking.withdrawal_grants_ok() AS "Value"
                 """).SingleAsync(ct);
 
@@ -197,6 +217,8 @@ internal static class PeriodDeliveryChecks
             await db.Database.ExecuteSqlRawAsync("RESET ROLE", ct);
             Assert.Empty(await db.Set<PeriodDelivery>().ToListAsync(ct));
             Assert.Empty(await db.Set<PeriodProjection>().ToListAsync(ct));
+            Assert.Empty(await db.Set<PeriodTransferSealPin>().ToListAsync(ct));
+            Assert.Empty(await db.Set<PeriodTransferApprovalPin>().ToListAsync(ct));
             Assert.True(await db.Database.SqlQueryRaw<bool>("SELECT time_tracking.period_grants_ok() AS \"Value\"")
                 .SingleAsync(ct));
             await db.Database.ExecuteSqlAsync($"""
@@ -209,10 +231,94 @@ internal static class PeriodDeliveryChecks
             await db.Database.ExecuteSqlRawAsync("RESET ROLE", ct);
             Assert.Equal(4, await db.Set<PeriodProjection>().CountAsync(ct));
             Assert.Equal(2, await db.Set<PeriodDelivery>().CountAsync(ct));
+            Assert.Equal(4, await db.Set<PeriodTransferSealPin>().CountAsync(ct));
+            Assert.Equal(2, await db.Set<PeriodTransferApprovalPin>().CountAsync(ct));
+            Assert.Empty(await db.Set<PeriodTransferReceiptPin>().ToListAsync(ct));
+            await CheckMetadataBoundary(db, ct);
             Assert.All(await db.Set<PeriodDelivery>().ToListAsync(ct), d => Assert.Equal(first.Id, d.PeriodId));
             await CheckScope(db, first, pending, ct);
             await ExerciseDelivery(db, payroll, first, pending, ct);
             await CheckPages(db, first.Id, ct);
+        }
+
+        internal async Task Backfill(TimeTrackingDbContext db, CancellationToken ct)
+        {
+            // Old already-deployed schema: both projections and deliveries,
+            // only Payroll has acknowledged. Do not use any new pin writer.
+            var range = PeriodRange.Closed("2025-01", submitted);
+            var start = new DateTimeOffset(range.Start, TimeSpan.Zero);
+            var end = start.AddTicks(1);
+            var shift = new RecordedShift(new(tenant, company, employee, Guid.NewGuid()), start, end,
+                [new(TimeKind.Work, start, end)]);
+            await db.AppendAsync(shift, ct);
+            var (p, source) = Snapshot(range.Month, 1, null,
+                PeriodRules.Clip(range, new(shift, shift, 0), []));
+            var decision = Decision(p.Id, true);
+            db.AddRange(p, source, decision);
+            var projections = await PeriodProjectionWriter.Freeze(db, p, source, p.Id, ct);
+            db.AddRange(projections);
+            var addresses = projections.Select(a => new PeriodDelivery(tenant, company, p.Id, a.Recipient,
+                branch, employee, user, applicant, p.Month, p.Version, p.PreviousId, p.SourceKey)).ToArray();
+            db.AddRange(addresses);
+            var claim = Guid.NewGuid();
+            var receipt = Guid.NewGuid();
+            db.Add(new PeriodAttempt(tenant, company, p.Id, PeriodRecipient.Payroll, claim, actor, member,
+                submitted.AddSeconds(2), submitted.AddSeconds(32)));
+            db.Add(new PeriodAcknowledgement(tenant, company, p.Id, PeriodRecipient.Payroll, claim, receipt,
+                submitted.AddSeconds(3), submitted.AddSeconds(4)));
+            await db.SaveChangesAsync(ct);
+            db.ChangeTracker.Clear();
+            await db.Database.ExecuteSqlRawAsync("SET ROLE craftos_time_tracking_owner", ct);
+            await db.Database.MigrateAsync(ct);
+            Assert.True(await Ready(db, ct));
+            await db.Database.ExecuteSqlRawAsync("RESET ROLE", ct);
+            Assert.Equal(projections.Select(PeriodTransferMetadataModel.Seal).OrderBy(a => a.Recipient),
+                await db.Set<PeriodTransferSealPin>().OrderBy(a => a.Recipient).ToArrayAsync(ct));
+            Assert.Equal(addresses.Select(a => PeriodTransferMetadataModel.Approval(a, decision)).OrderBy(a => a.Recipient),
+                await db.Set<PeriodTransferApprovalPin>().OrderBy(a => a.Recipient).ToArrayAsync(ct));
+            var pin = Assert.Single(await db.Set<PeriodTransferReceiptPin>().ToArrayAsync(ct));
+            Assert.Equal((p.Id, PeriodRecipient.Payroll, receipt), (pin.PeriodId, pin.Recipient, pin.ReceiptId));
+            await CheckMetadataBoundary(db, ct);
+            await db.Database.ExecuteSqlRawAsync("SET ROLE craftos_time_tracking_owner", ct);
+            await Assert.ThrowsAsync<NotSupportedException>(() =>
+                db.Database.MigrateAsync("20261223123740_MobileAttendanceReceipts", ct));
+            Assert.True(await Ready(db, ct));
+        }
+
+        private static async Task CheckMetadataBoundary(TimeTrackingDbContext db, CancellationToken ct)
+        {
+            // No read, update or owner bypass, even in a synthetically selected
+            // operation. A catalog drift is visible to the actual readiness function.
+            await db.Database.ExecuteSqlRawAsync("SET ROLE craftos_host_runtime", ct);
+            foreach (var query in new[] { "SELECT * FROM time_tracking.period_transfer_seal_pin",
+                "SELECT * FROM time_tracking.period_transfer_approval_pin", "SELECT * FROM time_tracking.period_transfer_receipt_pin" })
+            {
+                var denied = await Assert.ThrowsAsync<PostgresException>(() =>
+                    db.Database.ExecuteSqlRawAsync(query, ct));
+                Assert.Equal("42501", denied.SqlState);
+            }
+            await db.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_time_tracking_owner", ct);
+            Assert.Empty(await db.Set<PeriodTransferSealPin>().AsNoTracking().ToListAsync(ct));
+            Assert.Empty(await db.Set<PeriodTransferApprovalPin>().AsNoTracking().ToListAsync(ct));
+            await db.Database.ExecuteSqlRawAsync("RESET ROLE", ct);
+            await db.Database.ExecuteSqlRawAsync("""
+                GRANT SELECT (payload_key) ON time_tracking.period_transfer_seal_pin TO craftos_host_runtime
+                """, ct);
+            try { Assert.False(await Ready(db, ct)); }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync("""
+                    REVOKE SELECT (payload_key) ON time_tracking.period_transfer_seal_pin FROM craftos_host_runtime
+                    """, ct);
+            }
+            Assert.True(await Ready(db, ct));
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE POLICY unexpected_transfer_read ON time_tracking.period_transfer_seal_pin
+                    FOR SELECT TO craftos_host_runtime USING (true)
+                """, ct);
+            try { Assert.False(await Ready(db, ct)); }
+            finally { await db.Database.ExecuteSqlRawAsync("DROP POLICY unexpected_transfer_read ON time_tracking.period_transfer_seal_pin", ct); }
+            Assert.True(await Ready(db, ct));
         }
 
         private async Task CheckPages(TimeTrackingDbContext db, Guid damaged, CancellationToken ct)
@@ -232,7 +338,9 @@ internal static class PeriodDeliveryChecks
                     PeriodRules.Clip(range, new(shift, shift, 0), []));
                 var decision = Decision(submission.Id, true);
                 db.AddRange(submission, source, decision);
-                db.AddRange(await PeriodProjectionWriter.Freeze(db, submission, source, submission.Id, ct));
+                var projections = await PeriodProjectionWriter.Freeze(db, submission, source, submission.Id, ct);
+                db.AddRange(projections);
+                db.AddRange(projections.Select(PeriodTransferMetadataModel.Seal));
                 PeriodProjectionWriter.Enqueue(db, submission, decision);
                 await db.SaveChangesAsync(ct);
                 db.ChangeTracker.Clear();
@@ -376,6 +484,8 @@ internal static class PeriodDeliveryChecks
             Assert.Equal(receipt.ReceivedAt, delivered.ReceivedAt);
             Assert.Equal(2, await db.Set<PeriodAttempt>().CountAsync(a => a.Recipient == PeriodRecipient.Payroll, ct));
             Assert.Single(await db.Set<PeriodAcknowledgement>().ToListAsync(ct));
+            var metadataReceipt = Assert.Single(await db.Set<PeriodTransferReceiptPin>().ToListAsync(ct));
+            Assert.Equal(delivered.ReceiptId, metadataReceipt.ReceiptId);
             Assert.Single(await payroll.Set<ReceivedPeriod>().ToListAsync(ct));
             await db.Database.ExecuteSqlRawAsync("SET ROLE craftos_host_runtime", ct);
             rights.Remove("payroll.periods.receive");
@@ -426,9 +536,17 @@ internal static class PeriodDeliveryChecks
             Assert.Equal(0, await payroll.Set<ReceivedPeriod>().Where(p => p.PeriodId == pending.Id)
                 .Select(p => p.Work).SingleAsync(ct));
 
-            // Only the synthetic fixture owner emulates damaged storage, never the runtime.
+            // The new exact metadata FK additionally protects the sealed hash
+            // against even this privileged synthetic corruption. Preserve the
+            // previous damaged-contract test by corrupting the body instead.
+            var changedSeal = await Assert.ThrowsAsync<PostgresException>(() =>
+                db.Database.ExecuteSqlAsync($"""
+                    UPDATE time_tracking.period_projection SET payload_key = repeat('0', 64)
+                     WHERE period_id = {first.Id} AND recipient = 'Projects'
+                    """, ct));
+            Assert.Equal("23503", changedSeal.SqlState);
             await db.Database.ExecuteSqlAsync($"""
-                UPDATE time_tracking.period_projection SET payload_key = repeat('0', 64)
+                UPDATE time_tracking.period_projection SET payload = '[]'::jsonb
                  WHERE period_id = {first.Id} AND recipient = 'Projects'
                 """, ct);
             await db.Database.ExecuteSqlRawAsync("SET ROLE craftos_host_runtime", ct);

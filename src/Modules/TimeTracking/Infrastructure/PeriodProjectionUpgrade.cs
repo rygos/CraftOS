@@ -85,7 +85,9 @@ public static class PeriodProjectionUpgrade
                     s.TenantId == tenant && s.CompanyId == company && s.PeriodId == id, ct);
                 await db.Database.ExecuteSqlAsync(
                     $"SELECT set_config('craftos.employee_id', {p.EmployeeId.ToString()}, true)", ct);
-                db.AddRange(await PeriodProjectionWriter.Freeze(db, p, source, root, ct));
+                var projections = await PeriodProjectionWriter.Freeze(db, p, source, root, ct);
+                db.AddRange(projections);
+                db.AddRange(projections.Select(PeriodTransferMetadataModel.Seal));
                 if (decision is not null)
                 {
                     PeriodProjectionWriter.Enqueue(db, p, decision);
@@ -131,6 +133,14 @@ public static class PeriodProjectionUpgrade
             WITH CHECK (tenant_id = nullif(current_setting('craftos.tenant_id', true), '')::uuid
                AND company_id = nullif(current_setting('craftos.company_id', true), '')::uuid
                AND period_id = nullif(current_setting('craftos.period_id', true), '')::uuid);
+        CREATE POLICY upgrade_handoff ON time_tracking.period_transfer_seal_pin FOR INSERT TO craftos_time_tracking_owner
+            WITH CHECK (tenant_id = nullif(current_setting('craftos.tenant_id', true), '')::uuid
+               AND company_id = nullif(current_setting('craftos.company_id', true), '')::uuid
+               AND period_id = nullif(current_setting('craftos.period_id', true), '')::uuid);
+        CREATE POLICY upgrade_handoff ON time_tracking.period_transfer_approval_pin FOR INSERT TO craftos_time_tracking_owner
+            WITH CHECK (tenant_id = nullif(current_setting('craftos.tenant_id', true), '')::uuid
+               AND company_id = nullif(current_setting('craftos.company_id', true), '')::uuid
+               AND period_id = nullif(current_setting('craftos.period_id', true), '')::uuid);
         """;
 
     private const string Close = """
@@ -142,6 +152,8 @@ public static class PeriodProjectionUpgrade
         DROP POLICY upgrade_handoff ON time_tracking.allocation;
         DROP POLICY upgrade_handoff ON time_tracking.period_projection;
         DROP POLICY upgrade_handoff ON time_tracking.period_delivery;
+        DROP POLICY upgrade_handoff ON time_tracking.period_transfer_seal_pin;
+        DROP POLICY upgrade_handoff ON time_tracking.period_transfer_approval_pin;
         DROP TABLE time_tracking.period_upgrade;
         """;
 }
