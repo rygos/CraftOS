@@ -112,6 +112,7 @@ def verify_recovery(source, app, sql, require, sites):
                                       'time_tracking.correction_conflict', 'time_tracking.correction_withdrawal', 'time_tracking.period_submission',
                                       'time_tracking.period_source', 'time_tracking.period_conflict',
                                       'time_tracking.period_decision', 'time_tracking.period_withdrawal',
+                                      'time_tracking.warning_acknowledgement',
                                       'scheduling.appointment', 'scheduling.test_envelope',
                                       'scheduling.resource_pool', 'scheduling.allocation', 'scheduling.resource_use', 'scheduling.weather_report',
                                       'scheduling.mobile_order_assignment',

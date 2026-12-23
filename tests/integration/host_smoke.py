@@ -253,6 +253,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                         'OpenAPI separates own correction history and requests from the review queue and decision')
                 require('get' in spec['paths'][times.removesuffix('/timesheets') + '/work-days/{day}'],
                         'OpenAPI includes own daily evaluation')
+                warnings = times.removesuffix('/me/timesheets') + '/work-warnings/{day}'
+                require('get' in spec['paths'][warnings] and 'post' in spec['paths'][warnings + '/acknowledgements'],
+                        'OpenAPI separates branch warning review and acknowledgement from personal evaluation')
                 periods = times.removesuffix('/me/timesheets') + '/periods'
                 require({'get', 'post'} <= spec['paths'][times.removesuffix('/timesheets') + '/periods/{month}'].keys()
                         and 'post' in spec['paths'][times.removesuffix('/timesheets') + '/periods/{id}/withdraw']
@@ -494,9 +497,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
-                                         ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory', 'AbsenceDirectory', 'WorkModels']),
+                                         ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory', 'AbsenceDirectory', 'WorkModels', 'WarningRules']),
                                          ('scheduling', ['AppointmentCalendar', 'ResourcePlanning', 'MobileOrderAssignments']),
-                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods', 'PeriodWithdrawal', 'CorrectionWithdrawal']),
+                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods', 'PeriodWithdrawal', 'CorrectionWithdrawal', 'WarningAcknowledgements']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
                                          ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts',
                                                          'SupplierReturns', 'TradeReplySupplier', 'InvoiceMatching']),
@@ -683,6 +686,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 verify_periods(base, accounts, sql, require, hold_writes)
                 from work_models_smoke import verify_work_models
                 verify_work_models(base, accounts, sql, require)
+                from work_warnings_smoke import verify_work_warnings
+                verify_work_warnings(base, accounts, sql, require, hold_writes)
                 from calendar_smoke import verify_calendar
                 verify_calendar(base, accounts, sql, require)
                 from board_smoke import verify_board

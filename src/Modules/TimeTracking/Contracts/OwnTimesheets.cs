@@ -25,6 +25,8 @@ public sealed record OwnTimesheetPage(TimesheetSummary[] Items, Guid? Next, bool
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool CanEvaluateDay { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CanReviewWarnings { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool CanSubmitPeriods { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool CanReviewPeriods { get; init; }
