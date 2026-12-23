@@ -1,0 +1,21 @@
+FROM docker.io/library/ubuntu@sha256:2cdbdced2e493da98397988c0b9d4da21e8d4e4294a9bda51ee17d2df95e246a AS base
+ENV DEBIAN_FRONTEND=noninteractive
+RUN groupadd -g 1654 mobile && useradd -u 1654 -g 1654 -m mobile && apt-get update && apt-get install -y --no-install-recommends python3 openssl && rm -rf /var/lib/apt/lists/*
+COPY qa/338/relay.py /opt/relay.py
+USER 1654:1654
+
+FROM base AS guest
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip openjdk-17-jdk-headless libpulse0 libgl1 libegl1 libglx-mesa0 libx11-6 libx11-xcb1 libxcb1 libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shm0 libxcb-sync1 libxcb-xkb1 libxkbcommon-x11-0 libxrandr2 libxrender1 libxext6 libxi6 libnss3 libdbus-1-3 libfontconfig1 libfreetype6 fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+ENV ANDROID_HOME=/opt/android ANDROID_SDK_ROOT=/opt/android JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 HOME=/home/mobile QT_X11_NO_MITSHM=1 LIBGL_ALWAYS_SOFTWARE=1
+ENV PATH=/opt/android/emulator:/opt/android/platform-tools:/opt/android/cmdline-tools/24.0/bin:$PATH
+COPY infrastructure/mobile-lab/sdk.lock /tmp/sdk.lock
+COPY infrastructure/mobile-lab/sdk-metadata.json /tmp/sdk-metadata.json
+COPY infrastructure/mobile-lab/sdk_metadata.py /tmp/sdk_metadata.py
+COPY infrastructure/mobile-lab/install-sdk.sh /tmp/install-sdk.sh
+ARG ACCEPT_ANDROID_SDK_LICENSE
+RUN bash /tmp/install-sdk.sh
+COPY qa/338/Probe.java qa/338/run-guest.sh /opt/topology/
+RUN mkdir -p /tmp/probe && javac -encoding UTF-8 -source 8 -target 8 -bootclasspath /opt/android/platforms/android-36/android.jar -d /tmp/probe /opt/topology/Probe.java && /opt/android/build-tools/36.0.0/d8 --lib /opt/android/platforms/android-36/android.jar --min-api 28 --output /opt/topology/probe.jar /tmp/probe/Probe.class && rm -rf /tmp/probe
+USER 1654:1654
+RUN --network=none bash -o pipefail -ec 'printf "no\n" | avdmanager create avd -n topology-check -k "system-images;android-34;default;x86_64" -d pixel; avdmanager delete avd -n topology-check'

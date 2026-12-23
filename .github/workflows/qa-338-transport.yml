@@ -1,0 +1,37 @@
+name: qa-338-transport
+on:
+  push:
+    branches: [test/p06-joint-transport-proof]
+permissions:
+  contents: read
+jobs:
+  exact-docker-guest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify QA-only source
+        run: |
+          test "$(git rev-parse HEAD^)" = 21da5bb674e6f2b4ba70c255220b579f3bc90824
+          test "$(git rev-parse HEAD^^{tree})" = 01735c068fe9c8c3a695d56f3119a72afa2867e6
+          test "$(git diff --name-only HEAD^ HEAD | sort)" = $'.github/workflows/qa-338-transport.yml\nqa/338/Containerfile\nqa/338/Probe.java\nqa/338/relay.py\nqa/338/run-engine.py\nqa/338/run-guest.sh'
+      - name: Standard runner KVM access
+        run: |
+          test -c /dev/kvm
+          # Disposable standard rootful runner only, without Docker userns remapping.
+          docker info --format '{{json .SecurityOptions}}' | python3 -c 'import json,sys; v=json.load(sys.stdin); assert isinstance(v,list) and not any("rootless" in x or "userns" in x for x in v)'
+          stat -Lc '%d:%i:%t:%T:%F:%u:%g' /dev/kvm > "$RUNNER_TEMP/qa338-kvm-identity"
+          getfacl -p /dev/kvm > "$RUNNER_TEMP/qa338-kvm-before"
+          sudo setfacl -m u:1654:rw /dev/kvm
+      - name: Actual synthetic TLS topology, no app build
+        run: python3 -B qa/338/run-engine.py
+      - name: Restore exact runner KVM permissions
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/qa338-kvm-before"; then
+            test "$(stat -Lc '%d:%i:%t:%T:%F:%u:%g' /dev/kvm)" = "$(cat "$RUNNER_TEMP/qa338-kvm-identity")"
+            sudo setfacl --restore="$RUNNER_TEMP/qa338-kvm-before"
+          fi
