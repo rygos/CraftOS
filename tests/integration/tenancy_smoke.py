@@ -52,8 +52,7 @@ def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
     a, b = create('a'), create('b')
     pa, pb = '/' + a['id'], '/' + b['id']
     owner = call('a', '/me', collection='users')['account']
-    profile = call('b', '/me', collection='users')
-    second = profile['account']
+    second = call('b', '/me', collection='users')['account']
 
     def label(account):
         return {key: account[key] for key in ('id', 'displayName', 'handle')}
@@ -87,9 +86,8 @@ def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
     added = call('a', path + '?revision=2', method='PUT')
     require({row['id']: row for row in added['memberIdentities']} == {owner['id']: label(owner), member: label(second)},
             'Owner receives only active exact members with minimal label fields')
-    duplicate = call('b', '/me', collection='users', method='PUT', body={
-        'revision': second['revision'], 'displayName': owner['displayName'],
-        'theme': profile['theme'], 'density': profile['density']})['account']
+    duplicate = call('a', '/' + member, collection='users', method='PUT', body={
+        'revision': second['revision'], 'displayName': owner['displayName'], 'enabled': True})
     current = call('a', pa)
     require(current['revision'] == added['revision'] and
             {row['id']: row for row in current['memberIdentities']} == {owner['id']: label(owner), member: label(duplicate)},

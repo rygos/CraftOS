@@ -20,7 +20,13 @@ public sealed class UserService(IdentityDbContext db, IUserActor actor) : IUsers
             if (theme is not ("light" or "dark" or "system") || density is not ("standard" or "compact"))
                 throw new AccountException(AccountError.Invalid);
             var current = await Load(actor.UserId, ct);
-            var updated = current with { DisplayName = Name(displayName), Theme = theme, Density = density };
+            if (revision != current.Revision) throw new AccountException(AccountError.Conflict);
+            // Old clients may still send the current display name. Changes
+            // belong exclusively to the audited platform administration path,
+            // even when the caller can administer their own account.
+            if (displayName is not null && Name(displayName) != current.DisplayName)
+                throw new AccountException(AccountError.Forbidden);
+            var updated = current with { Theme = theme, Density = density };
             var saved = await Save(current, updated, revision, "account.profile", ct);
             return new MyProfile(saved, theme, density, actor.CanManageUsers);
         }, ct);
