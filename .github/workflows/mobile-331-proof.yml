@@ -1,0 +1,50 @@
+name: mobile-331-proof
+on:
+  push:
+    branches: ['test/android-emulator-testlab']
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [docker, podman]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - name: Enable KVM access on this disposable hosted runner
+        run: |
+          test -c /dev/kvm
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends acl
+          getfacl -p /dev/kvm > "$RUNNER_TEMP/kvm-before"
+          sudo setfacl -m "u:$(id -u):rw" /dev/kvm
+          # Docker maps its own nonroot container group directly.
+          sudo setfacl -m "g:$(stat -c %g /dev/kvm):rw" /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Install rootless Podman on the hosted runner
+        if: matrix.engine == 'podman'
+        run: |
+          sudo apt-get install -y --no-install-recommends podman crun uidmap slirp4netns passt fuse-overlayfs
+          podman info --format '{{.Host.Security.Rootless}}' | grep -Fx true
+      - name: Install the pinned browser tooling
+        working-directory: tests/e2e
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - name: Prove actual lab browser interaction and scoped cleanup
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: bash qa/mobile-331/run.sh "$ENGINE"
+      - name: Restore hosted runner KVM ACL
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/kvm-before"; then sudo setfacl --restore="$RUNNER_TEMP/kvm-before"; fi
