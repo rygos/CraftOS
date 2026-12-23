@@ -3,6 +3,7 @@ import { Hash } from 'lucide-react';
 import { Panel, Tag } from './design';
 import type { CompanySetup } from './CompanySettingsPanel';
 import { OrderSettings, settingsPath, type NumberSettings } from './OrderSettings';
+import { CrmSeriesSettings, crmSeriesPath, crmSeriesTitle, type CrmNumberKind, type CrmSeriesView } from './CrmSeriesSettings';
 import type { CrmControls } from './customers';
 import type { Company } from './sales';
 import type { Access } from './workspace';
@@ -16,8 +17,8 @@ const manual = 'Manuell · noch nicht konfigurierbar';
 const fixed = 'Automatisch · fest';
 const noSeries = 'Kein eigener Nummernkreis';
 export const numberTypes: readonly Entry[] = [
-  { title: 'Kunden / Interessenten', scope: tenant, status: manual, note: 'Ein gemeinsamer Kundenstamm.', right: 'customers' },
-  { title: 'Objekte / Immobilien', scope: tenant, status: manual, note: 'Eigene Objektidentität.', right: 'customers' },
+  { title: 'Kunden / Interessenten', scope: tenant, status: 'Manuell / automatisch konfigurierbar', note: 'Ein gemeinsamer Kundenstamm.', right: 'customers' },
+  { title: 'Objekte / Immobilien', scope: tenant, status: 'Manuell / automatisch konfigurierbar', note: 'Eigene Objektidentität.', right: 'customers' },
   { title: 'Kundengruppen / Tarifcodes', scope: 'Mandant / Tarifkontext', status: manual, note: 'Fachliche Codes, keine laufende Belegnummer.', right: 'customers' },
   { title: 'Artikel', scope: tenant, status: manual, note: 'Interne Artikelnummer; externe Artikelnummern bleiben getrennt.', right: 'catalog' },
   { title: 'Hersteller / Artikelgruppen / Baugruppen', scope: 'Mandant je Typ', status: manual, note: 'Separate interne Ordnungskennzeichen.', right: 'catalog' },
@@ -47,6 +48,15 @@ export function NumberSeriesOverview({ view, company, access, api, busy, run }: 
   const [loaded, setOrders] = useState<{ snapshot: CompanySetup; value: NumberSettings }>();
   const orders = loaded?.snapshot === view ? loaded.value : undefined;
   const openButton = useRef<HTMLButtonElement>(null);
+  const [crmLoaded, setCrm] = useState<{ snapshot: CompanySetup; value: CrmSeriesView }>();
+  const crm = crmLoaded?.snapshot === view ? crmLoaded.value : undefined;
+  const customerButton = useRef<HTMLButtonElement>(null);
+  const propertyButton = useRef<HTMLButtonElement>(null);
+  function openCrm(kind: CrmNumberKind) {
+    setOrders(undefined); setCrm(undefined);
+    void run(async () => setCrm({ snapshot: view, value: await api<CrmSeriesView>(crmSeriesPath(kind)) }),
+      crmSeriesTitle(kind) + ' geladen.');
+  }
   const m36 = view.modules.some(m => m.code === 'M36' && m.licensed && m.enabled);
   return <>
     <Panel icon={Hash} titleId="number-series-overview" title="Nummernkreise im Überblick" caption={company.name}>
@@ -69,12 +79,20 @@ export function NumberSeriesOverview({ view, company, access, api, busy, run }: 
           <p>Gesellschaft · Automatisch; eigenes Format bei aktivem M36 und Fachrecht.</p>
           <p>Manuelle Vergabe nur nach bestehender fachlicher Regel; kein Modusschalter vorhanden.</p>
           {access?.orders ? <button ref={openButton} className="craft-action" type="button" disabled={busy}
-            onClick={() => { setOrders(undefined); void run(async () => setOrders({ snapshot: view,
+            onClick={() => { setCrm(undefined); setOrders(undefined); void run(async () => setOrders({ snapshot: view,
               value: await api<NumberSettings>(settingsPath(company.id)) }),
               'Auftragsnummernkreis geladen.'); }}>Auftragsnummernkreis öffnen</button>
             : <p>Kein Zugriff über diese Übersicht.</p>}
         </section>
       </div>
+      <section aria-labelledby="crm-series-title">
+        <h3 id="crm-series-title">Kunden und Objekte</h3>
+        <p>Mandantenweit. Änderungen gelten für alle Gesellschaften des Mandanten, nicht nur für {company.name}.</p>
+        {access?.customers ? <div className="org-actions">
+          <button ref={customerButton} className="craft-action" type="button" disabled={busy} onClick={() => openCrm('customer')}>Kundennummernkreis öffnen</button>
+          <button ref={propertyButton} className="craft-action" type="button" disabled={busy} onClick={() => openCrm('property')}>Objektnummernkreis öffnen</button>
+        </div> : <p>Kein Zugriff über diese Übersicht.</p>}
+      </section>
       <h3>Weitere fachliche Nummern und Kennzeichen</h3>
       <ul className="crm-stack">{numberTypes.map(entry => <li key={entry.title}>
         <strong>{entry.title}</strong> · {entry.scope}<br/>
@@ -85,5 +103,7 @@ export function NumberSeriesOverview({ view, company, access, api, busy, run }: 
     </Panel>
     {orders && access?.orders && <OrderSettings api={api} run={run} busy={busy} company={company} first={orders}
       back={() => { setOrders(undefined); openButton.current?.focus(); }} backLabel="Zur Nummernkreisübersicht" />}
+    {crm && access?.customers && <CrmSeriesSettings key={crm.kind} api={api} run={run} busy={busy} first={crm}
+      back={() => { setCrm(undefined); (crm.kind === 'customer' ? customerButton : propertyButton).current?.focus(); }} />}
   </>;
 }

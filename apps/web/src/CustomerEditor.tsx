@@ -1,3 +1,4 @@
+import type { CrmSeriesView } from './CrmSeriesSettings';
 import { useState, type FormEvent } from 'react';
 import { ContactRound, Mail, Phone, Plus } from 'lucide-react';
 import { Panel } from './design';
@@ -56,10 +57,12 @@ export function ContactEditor({ api, busy, run, person, detail, cancel, saved }:
   </Panel>;
 }
 
-export function CustomerEditor({ api, busy, run, detail, rights, cancel, saved }: Editor & {
-  readonly detail?: CustomerDetail; readonly rights: CustomerRights;
+export function CustomerEditor({ api, busy, run, detail, rights, cancel, saved, numberSeries }: Editor & {
+  readonly detail?: CustomerDetail; readonly rights: CustomerRights; readonly numberSeries: CrmSeriesView;
 }) {
   const customer = detail?.customer;
+  const automaticNew = !customer && numberSeries.mode === 'automatic';
+  const readonlyNumber = !!customer && (detail?.numberImmutable || numberSeries.mode === 'automatic');
   const [requestId] = useState(() => crypto.randomUUID());
   const [people, setPeople] = useState<Draft[]>(() => detail?.contacts?.map(linked => ({ key: linked.id, linked })) ?? []);
   const [term, setTerm] = useState('');
@@ -79,7 +82,7 @@ export function CustomerEditor({ api, busy, run, detail, rights, cancel, saved }
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const input = {
-      name: data.get('name'), number: data.get('number'), kind: data.get('kind'),
+      name: data.get('name'), number: automaticNew ? null : data.get('number'), kind: data.get('kind'),
       contacts: rights.editContacts
         ? people.map(({ key, linked }) => linked ? { id: linked.id } : fields(data, key)) : undefined
     };
@@ -98,12 +101,12 @@ export function CustomerEditor({ api, busy, run, detail, rights, cancel, saved }
           <label>Kundenart<select name="kind" defaultValue={customer?.kind ?? 'private'}>
             {Object.entries(customerKinds).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
           </select></label>
-          <label>Kundennummer<input name="number" defaultValue={customer?.number} required maxLength={32}
-            pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,31}" aria-describedby="number-help" /></label>
+          {automaticNew ? <div><strong>Kundennummer</strong><p>Automatische Vergabe beim Speichern. {numberSeries.example ? 'Unverbindliches Beispiel: ' + numberSeries.example : 'Nummernkreis erschöpft.'}</p></div> :
+            <label>Kundennummer<input name="number" defaultValue={customer?.number} readOnly={readonlyNumber} required maxLength={32}
+              pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,31}" aria-describedby="number-help" /></label>}
           <label>Kundenname<input name="name" defaultValue={customer?.name} required maxLength={160} /></label>
         </div>
-        <p id="number-help" className="crm-muted">Die Nummer beginnt mit einem Buchstaben oder einer Ziffer.
-          Erlaubt sind A–Z, 0–9, Punkt, Bindestrich und Unterstrich.</p>
+        {!automaticNew && <p id="number-help" className="crm-muted">{readonlyNumber ? 'Diese Nummer kann nicht geändert werden.' : 'Die Nummer beginnt mit einem Buchstaben oder einer Ziffer. Erlaubt sind A–Z, 0–9, Punkt, Bindestrich und Unterstrich.'}</p>}
         {rights.editContacts && <>
           <div className="tenant-row"><h3>Ansprechpartner</h3>
             <span className="crm-muted">{people.length} von 32</span></div>
@@ -141,7 +144,7 @@ export function CustomerEditor({ api, busy, run, detail, rights, cancel, saved }
             Er bleibt im Mandanten verfügbar.</p>
         </>}
         <div className="org-actions">
-          <button className="craft-action primary">Kunde speichern</button>
+          <button className="craft-action primary" disabled={automaticNew && !numberSeries.example}>Kunde speichern</button>
           <button type="button" className="craft-action" onClick={cancel}>Abbrechen</button>
         </div>
       </fieldset>

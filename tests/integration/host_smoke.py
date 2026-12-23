@@ -501,7 +501,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                         'Tenancy tables have a separate owner and forced row security')
                 require(get(base + '/health/ready') == (200, b'Healthy'), 'Readiness verifies migration and runtime login without restarting')
                 crm_history = sql('SELECT "MigrationId" FROM crm.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in crm_history] == ['CustomerDirectory', 'CustomerAddresses', 'PropertyDirectory', 'CustomerActivity', 'CustomerConsolidation'],
+                require([entry.split('_', 1)[1] for entry in crm_history] == ['CustomerDirectory', 'CustomerAddresses', 'PropertyDirectory', 'CustomerActivity', 'CustomerConsolidation', 'CrmNumberSeries'],
                         'CRM records its own migration history')
                 catalog_history = sql('SELECT "MigrationId" FROM catalog.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
@@ -667,6 +667,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 verify_search(base, accounts, sql, require)
                 from transfers_smoke import verify_transfers
                 verify_transfers(base, accounts, sql, require)
+                from crm_number_series_smoke import verify_crm_number_series
+                crm_number_scope = verify_crm_number_series(base, accounts, sql, require)
                 from datanorm_smoke import verify_datanorm
                 verify_datanorm(base, accounts, require)
                 from calculations_smoke import verify_calculations
@@ -768,7 +770,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                     verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports, browser_process)
                 if recovery:
                     from recovery_smoke import verify_recovery
-                    verify_recovery(checkout, artifacts / 'Web', sql, require, sites, period_scope)
+                    verify_recovery(checkout, artifacts / 'Web', sql, require, sites, period_scope, crm_number_scope)
                 require(get(base + '/api/v1/auth/providers') == (200, b'[]'),
                         'External identities are unavailable without an explicit provider configuration')
                 if browser:
@@ -1023,7 +1025,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                                          ('opportunity', 'UPDATE (customer_id)'), ('customer_rate', 'DELETE'),
                                          ('customer_timeline', 'UPDATE (action)'), ('credit_permission', 'UPDATE (id)'),
                                          ('customer_merge', 'UPDATE (target_id)'), ('import_link', 'DELETE'),
-                                         ('customer_contact', 'UPDATE (contact_id)'), ('change_log', 'SELECT (subject_id)')):
+                                         ('customer_contact', 'UPDATE (contact_id)'), ('change_log', 'SELECT (subject_id)'),
+                                         ('customer_number_claim', 'UPDATE'), ('property_number_claim', 'DELETE'),
+                                         ('number_series_edition', 'UPDATE'), ('number_series_floor', 'UPDATE (kind)'),
+                                         ('property_create_receipt', 'DELETE')):
                     sql(f'GRANT {privilege} ON crm.{table} TO craftos_host_runtime')
                     try:
                         require(get(base + '/health/ready')[0] == 503, f'Readiness rejects excess rights on crm.{table}')
@@ -1032,6 +1037,15 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                         require(rejected.returncode == 1, f'Bootstrap rejects excess rights on crm.{table}')
                     finally:
                         sql(f'REVOKE {privilege} ON crm.{table} FROM craftos_host_runtime')
+                sql('ALTER POLICY claim_read ON crm.customer_number_claim USING (false)')
+                try:
+                    require(get(base + '/health/ready')[0] == 503, 'Readiness rejects semantic drift of existing CRM number claim policy')
+                    rejected = run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env,
+                                   capture_output=True, check=False)
+                    require(rejected.returncode == 1, 'Bootstrap rejects semantic drift of CRM number claim policy')
+                finally:
+                    sql('ALTER POLICY claim_read ON crm.customer_number_claim USING (true)')
+                require(get(base + '/health/ready') == (200, b'Healthy'), 'CRM number claim policy restored to exact protected definition')
                 for table in ('inventory.stock_account', 'inventory.stock_policy', 'inventory.stock_entry',
                               'inventory.warehouse', 'inventory.storage_location', 'inventory.storage_bin', 'inventory.warehouse_grant', 'inventory.bin_permit', 'inventory.material_safety',
                               'inventory.tracking_rule', 'inventory.entry_price', 'inventory.material_order', 'inventory.material_return', 'inventory.material_hold', 'inventory.stock_count',

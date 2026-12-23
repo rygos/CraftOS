@@ -59,6 +59,7 @@ def tables(db):
            'crm.customer', 'crm.contact', 'crm.customer_contact', 'crm.customer_merge', 'crm.import_link', 'crm.change_log',
            'crm.address', 'crm.selected_address', 'crm.customer_party',
            'crm.property', 'crm.structure_node', 'crm.property_assignment',
+           'crm.number_series_edition', 'crm.number_series_floor', 'crm.customer_number_claim', 'crm.property_number_claim', 'crm.property_create_receipt',
            'crm.conversation_note', 'crm.price_group', 'crm.group_selection', 'crm.customer_rate',
            'crm.opportunity', 'crm.customer_rating', 'crm.credit_permission', 'inventory.stock_account', 'inventory.stock_policy', 'inventory.stock_entry',
            'inventory.warehouse', 'inventory.storage_location', 'inventory.storage_bin', 'inventory.warehouse_grant', 'inventory.bin_permit', 'inventory.material_safety',

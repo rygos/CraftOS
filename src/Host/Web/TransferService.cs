@@ -68,15 +68,20 @@ internal sealed partial class TransferService(ITenantGate gate, ICustomerTransfe
             if (ticket is not null) throw Conflict();
             return new(new(0, 0, 0), [new(e.Row, "format")], null, false);
         }
-        bool Approve(TransferCounts counts)
+        // Preserve the established catalog and unconfigured CRM ticket payload; a configured CRM
+        // import must also bind the exact current edition and previously approved next floor.
+        static string Proof(TransferCounts counts, ClientNumberContinuation? continuation) => continuation is null
+            ? JsonSerializer.Serialize(counts) : JsonSerializer.Serialize(new { Counts = counts, NumberContinuation = continuation });
+        bool Approve(TransferCounts counts, ClientNumberContinuation? continuation = null)
         {
             if (expected is null) return false;
-            if (JsonSerializer.Serialize(counts) != expected) throw Conflict();
+            if (Proof(counts, continuation) != expected) throw Conflict();
             return true;
         }
 
         TransferCounts totals;
         TransferIssue[] issues;
+        ClientNumberContinuation? numberContinuation = null;
         if (file.Profile == "catalog")
         {
             var articles = rows.Select((v, i) => new ArticleRecord(i + 2, v[0], v[1], v[2], v[3], v[4], v[5], v[6])).ToArray();
@@ -92,14 +97,15 @@ internal sealed partial class TransferService(ITenantGate gate, ICustomerTransfe
             TransferCounts Count(ClientImport c) => new(rows.Length, c.Created, c.Matched, c.NewPeople,
                 c.KnownPeople, c.Links, c.ExistingLinks);
             var result = await clients.ImportClients(tenantId, file.Profile == "tooltime" ? "tooltime" : "craftos",
-                records, c => Approve(Count(c)), ct);
+                records, c => Approve(Count(c), c.NumberContinuation), ct);
             totals = Count(result);
+            numberContinuation = result.NumberContinuation;
             issues = result.Issues.Select(i => new TransferIssue(i.Line, i.Code)).ToArray();
         }
         if (issues.Length > 0 && ticket is not null) throw Conflict();
         var proof = ticket is null && issues.Length == 0
-            ? protector.Protect(JsonSerializer.Serialize(totals), TimeSpan.FromMinutes(10)) : null;
-        return new(totals, issues, proof, ticket is not null);
+            ? protector.Protect(Proof(totals, numberContinuation), TimeSpan.FromMinutes(10)) : null;
+        return new(totals, issues, proof, ticket is not null, numberContinuation);
     }
 
     public async Task<ExportedFile> Export(Guid tenantId, RequestExport input, CancellationToken ct)

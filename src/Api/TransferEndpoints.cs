@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using CraftOS.Catalog.Contracts.V1;
+using CraftOS.CRM.Contracts.V1;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -34,7 +35,8 @@ public sealed record DatanormReport(int Version, DateOnly? Issued, string? Curre
 public sealed record TransferIssue(int Line, string Code);
 public sealed record TransferCounts(int Rows, int Created, int Matched, int NewContacts = 0, int KnownContacts = 0,
     int NewLinks = 0, int KnownLinks = 0, int Manufacturers = 0, int Groups = 0);
-public sealed record TransferReport(TransferCounts Counts, TransferIssue[] Issues, string? Ticket, bool Committed);
+public sealed record TransferReport(TransferCounts Counts, TransferIssue[] Issues, string? Ticket, bool Committed,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClientNumberContinuation? NumberContinuation = null);
 public sealed record ExportedFile(byte[] Content, string ContentType, string Name, Guid? Next);
 
 public interface ITransfers

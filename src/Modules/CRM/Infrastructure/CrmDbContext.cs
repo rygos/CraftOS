@@ -25,6 +25,7 @@ public sealed class CrmDbContext(DbContextOptions<CrmDbContext> options) : DbCon
         PropertyModel.Configure(builder);
         ActivityModel.Configure(builder);
         ConsolidationModel.Configure(builder);
+        CrmNumberSeriesModel.Configure(builder);
         builder.Entity<Customer>(table =>
         {
             table.ToTable("customer", t =>

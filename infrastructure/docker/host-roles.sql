@@ -646,6 +646,11 @@ BEGIN
             RAISE EXCEPTION 'Existing consolidation grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('crm.number_series_grants_ok()') IS NOT NULL THEN
+        IF crm.number_series_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing CRM number series grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('crm.history_grants_ok()') IS NOT NULL THEN
         IF crm.history_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing CRM history grants differ from the module contract';

@@ -41,6 +41,7 @@ public sealed partial class CustomerService(CrmDbContext db, ICustomerAccess acc
         {
             Authorize(scope, input);
             if (requestId == Guid.Empty) throw Invalid();
+            await NumberLock(tenantId, CustomerSeries, ct);
             var digest = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input)));
             var prior = await Customers(tenantId).SingleOrDefaultAsync(c => c.CreatorId == scope.ActorId
                 && c.RequestId == requestId, ct);
@@ -49,27 +50,46 @@ public sealed partial class CustomerService(CrmDbContext db, ICustomerAccess acc
                 if (prior.RequestDigest != digest) throw Conflict();
                 return await Detail(scope, prior, ct);
             }
-            var row = new Customer(tenantId, Guid.CreateVersion7(), Number(input.Number), Kind(input.Kind),
+            var choice = await ChooseNumber(scope, CustomerSeries, input.Number, await CurrentNumberSeries(tenantId, CustomerSeries, ct), ct);
+            var row = new Customer(tenantId, Guid.CreateVersion7(), choice.Number, Kind(input.Kind),
                 Name(input.Name), 1, false, scope.ActorId, requestId, digest);
             db.Add(row);
+            ClaimCustomer(scope, row.Id, choice);
             if (input.Contacts is not null) await Link(scope, row.Id, input.Contacts, ct);
             return await Save(scope, row, "customer.created", ct);
-        }, ct);
+        }, ct, IsolationLevel.ReadCommitted);
 
     public Task<CustomerDetail> Update(Guid tenantId, Guid id, long revision, CustomerInput input, CancellationToken ct) =>
         InScope(tenantId, async scope =>
         {
             Authorize(scope, input);
+            await NumberLock(tenantId, CustomerSeries, ct);
             var row = await Get(tenantId, id, ct);
             if (row.Archived || row.Revision != revision) throw Conflict();
+            var number = Number(input.Number);
+            NumberChoice? amendment = null;
+            if (number != row.Number)
+            {
+                var state = await CurrentNumberSeries(tenantId, CustomerSeries, ct);
+                if (state?.Edition.Mode == Automatic || await IsAutomaticCustomer(tenantId, id, ct)) throw Conflict();
+                amendment = await ChooseNumber(scope, CustomerSeries, number, state, ct);
+            }
             var next = row with
             {
-                Number = Number(input.Number), Kind = Kind(input.Kind), Name = Name(input.Name), Revision = revision + 1
+                Number = number, Kind = Kind(input.Kind), Name = Name(input.Name), Revision = revision + 1
             };
             db.Entry(row).CurrentValues.SetValues(next);
             if (input.Contacts is not null) await Link(scope, id, input.Contacts, ct);
+            if (amendment is not null)
+            {
+                // The DB rejects every previously claimed target, including this customer's own aliases.
+                // The reverse root-to-claim FK is deferred, so save the changed root before adding
+                // its new claim. Both saves are in this same transaction; an error rolls both back.
+                await db.SaveChangesAsync(ct);
+                ClaimCustomer(scope, id, amendment);
+            }
             return await Save(scope, next, "customer.updated", ct);
-        }, ct);
+        }, ct, IsolationLevel.ReadCommitted);
 
     public Task<CustomerDetail> SetArchived(Guid tenantId, Guid id, long revision, bool archived, CancellationToken ct) =>
         InScope(tenantId, async scope =>
@@ -157,7 +177,8 @@ public sealed partial class CustomerService(CrmDbContext db, ICustomerAccess acc
         var target = row.Archived ? await Successor(scope.TenantId, row.Id, ct) : null;
         return new(new(row.Id, row.Number, row.Kind, row.Name, row.Revision, row.Archived), scope.Rights, people,
             target is null ? null : new(target.Id, target.Number, target.Kind, target.Name, target.Revision, target.Archived),
-            scope.Creator && scope.Rights.EditCustomers && scope.Rights.EditContacts);
+            scope.Creator && scope.Rights.EditCustomers && scope.Rights.EditContacts,
+            await IsAutomaticCustomer(scope.TenantId, row.Id, ct));
     }
 
     private void Audit(CustomerScope scope, Guid id, long revision, string action) =>
@@ -193,7 +214,7 @@ public sealed partial class CustomerService(CrmDbContext db, ICustomerAccess acc
                 return result;
             }
             catch (Exception e) when (e is DbUpdateConcurrencyException ||
-                e.GetBaseException() is PostgresException { SqlState: "23505" or "40001" or "40P01" })
+                e.GetBaseException() is PostgresException { SqlState: "23505" or "40001" or "40P01" or "55P03" })
             {
                 throw Conflict();
             }

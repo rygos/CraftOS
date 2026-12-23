@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Routing;
 namespace CraftOS.Api;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record CreateProperty(string? Number, string? Name);
+public sealed record CreateProperty(string? Number, string? Name, Guid? RequestId = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record NameProperty(long Revision, string? Name);
@@ -42,7 +42,7 @@ public static class PropertyEndpoints
         byCustomer.MapGet("", (Guid tenantId, Guid customerId, bool? archived, Guid? after, IProperties service, CancellationToken ct) =>
             service.Properties(tenantId, customerId, archived == true, after, ct));
         byCustomer.MapPost("", (Guid tenantId, Guid customerId, CreateProperty body, IProperties service, CancellationToken ct) =>
-            service.AddProperty(tenantId, customerId, body.Number, body.Name, ct));
+            service.AddProperty(tenantId, customerId, body.Number, body.Name, body.RequestId, ct));
         properties.MapGet("", (Guid tenantId, Guid propertyId, IProperties service, CancellationToken ct) =>
             service.Property(tenantId, propertyId, ct));
         properties.MapPut("", (Guid tenantId, Guid propertyId, NameProperty body, IProperties service, CancellationToken ct) =>

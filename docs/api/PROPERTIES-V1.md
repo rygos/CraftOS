@@ -32,3 +32,5 @@ Eine ID ist keine Freigabe. Die Verbraucher führen keine zweite Stammdatenhaltu
 ## Betrieb
 
 Nach einer bestätigten Sicherung [Rollen-Bootstrap und Migrator](../operations/LOCAL-BACKEND.md) ausführen. `PropertyDirectory` ergänzt `crm.property`, `crm.structure_node` und `crm.property_assignment`. [Wiederherstellung und Mandantenexport](../operations/RECOVERY.md) nehmen alle drei Tabellen auf. Die Laufzeitrolle hat bei Beziehungen nur Änderungsrecht am Enddatum einer offenen Zuordnung. Für einen Rückfall den vorherigen Host und dessen geprüften Satz getrennt wiederherstellen. Eine Rückwärtsmigration würde die neuen Daten entfernen.
+
+Die Objektanlage unterstützt additiv `requestId` (UUID). In einem automatischen [CRM-Objektnummernkreis](CRM-V1.md#mandantenweite-kunden--und-objektnummernkreise) sind `requestId` und `number=null` verpflichtend; eine exakt wiederholte Eingabe im selben Konten-/Mitgliedschafts-/Kundenkontext liefert dasselbe Objekt. Manuelle Altclients dürfen die bisherige explizite Nummer ohne Request-ID angeben. Andere Eingabe mit derselben ID wird als Konflikt abgewiesen.
