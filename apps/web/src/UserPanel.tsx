@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { RecordTable } from './RecordTable';
 import { EmptyState, Feedback, Panel, Tag } from './design';
 import { SecretField } from './AccessPanels';
+import { AccountMembershipAction, AccountPreparationSteps, type MembershipTarget } from './AccountPreparation';
 
 type User = {
   readonly id: string;
@@ -27,6 +28,10 @@ type Props = {
   readonly lock: (busy: boolean) => void;
   readonly expired: () => void;
   readonly disabled: boolean;
+  readonly initialCreate?: boolean;
+  readonly tenant?: MembershipTarget;
+  readonly openTenant: () => void;
+  readonly addMember?: (id: string) => Promise<void>;
 };
 const pageSize = 25;
 const errors: Record<number, string> = {
@@ -36,11 +41,11 @@ const errors: Record<number, string> = {
   409: 'Das Konto ist bereits aktiviert, der Name ist belegt oder der Stand hat sich geändert. Prüfen Sie die Eingaben oder laden Sie die Daten neu.'
 };
 
-export function UserPanel({ profile, setProfile, api, lock, expired, disabled }: Props) {
+export function UserPanel({ profile, setProfile, api, lock, expired, disabled, initialCreate, tenant, openTenant, addMember }: Props) {
   const { account, canManageUsers } = profile;
   const [directory, setDirectory] = useState<Directory>();
   const [filter, setFilter] = useState({ term: '', offset: 0 });
-  const [editing, setEditing] = useState<User | 'new'>();
+  const [editing, setEditing] = useState<User | 'new' | undefined>(initialCreate && canManageUsers ? 'new' : undefined);
   const [invitation, setInvitation] = useState<{ code: string; user: string }>();
   const [working, setWorking] = useState(false);
   const [formKey, setFormKey] = useState(0);
@@ -54,7 +59,7 @@ export function UserPanel({ profile, setProfile, api, lock, expired, disabled }:
     setEditing(value);
   }
 
-  async function run(action: () => Promise<void>, message: string) {
+  async function run(action: () => Promise<void>, message: string, actionErrors?: Record<number, string>) {
     if (busy) return;
     setError('');
     setNotice('');
@@ -66,7 +71,7 @@ export function UserPanel({ profile, setProfile, api, lock, expired, disabled }:
     } catch (reason) {
       if (reason === 401) { expired(); return; }
       if (reason === 403) { setDirectory(undefined); setEditing(undefined); }
-      setError((typeof reason === 'number' && errors[reason]) || 'Anfrage fehlgeschlagen. Prüfen Sie den gespeicherten Stand.');
+      setError((typeof reason === 'number' && (actionErrors?.[reason] ?? errors[reason])) || 'Anfrage fehlgeschlagen. Prüfen Sie den gespeicherten Stand.');
     } finally { setWorking(false); lock(false); }
   }
 
@@ -114,10 +119,10 @@ export function UserPanel({ profile, setProfile, api, lock, expired, disabled }:
   return <div className="workspace-stack users">
       <header className="area-heading">
         <div>
-          <h1>{directory ? 'Benutzerverwaltung' : 'Mein Profil'}</h1>
-          <p>{directory ? 'Plattformkonten · Mandantenrechte vergeben Sie getrennt.' : account.handle}</p>
+          <h1>{directory || editing ? 'Benutzerverwaltung' : 'Mein Profil'}</h1>
+          <p>{directory || editing ? 'Plattformkonten · Mandantenrechte vergeben Sie getrennt.' : account.handle}</p>
         </div>
-        {directory ? <button type="button" className="craft-link" disabled={busy} onClick={() => {
+        {directory || editing ? <button type="button" className="craft-link" disabled={busy} onClick={() => {
           edit(); setDirectory(undefined); setInvitation(undefined);
         }}>Zurück zum Profil</button> : canManageUsers &&
           <button type="button" className="craft-action" disabled={busy} onClick={() => browse()}>
@@ -129,7 +134,9 @@ export function UserPanel({ profile, setProfile, api, lock, expired, disabled }:
         <p>15 Minuten gültig. Über einen vertraulichen Kanal an die richtige Person übergeben.</p>
         <SecretField title="Einmalcode" secret={invitation.code} close={() => setInvitation(undefined)} />
       </Panel>}
-      {invitation ? null : !directory ? <Panel icon={Settings2} titleId="my-settings" title="Persönliche Einstellungen">
+      {!invitation && canManageUsers && (directory || editing) &&
+        <AccountPreparationSteps tenant={tenant} busy={busy} openTenant={openTenant} />}
+      {invitation ? null : !directory && !editing ? <Panel icon={Settings2} titleId="my-settings" title="Persönliche Einstellungen">
         <form key={formKey} onSubmit={saveProfile}>
           <fieldset className="org-fields" disabled={busy}>
             <label>Mein Anzeigename<input name="displayName" required maxLength={120} defaultValue={account.displayName} /></label>
@@ -169,7 +176,7 @@ export function UserPanel({ profile, setProfile, api, lock, expired, disabled }:
         </form>
         <p>{editing === 'new' ? 'Die Anlage erzeugt weder Anmeldedaten noch eine Mitgliedschaft.'
           : 'Eine Sperre gilt für alle Mandanten ab dem nächsten Zugriff. Die Mitgliedschaften bleiben erhalten.'}</p>
-      </Panel> : <Panel icon={UsersRound} titleId="accounts" title="Benutzerkonten"
+      </Panel> : directory ? <Panel icon={UsersRound} titleId="accounts" title="Benutzerkonten"
         actions={<button type="button" className="craft-action primary" disabled={busy} onClick={() => edit('new')}>
           <Plus size={17} aria-hidden="true" />Neuer Benutzer
         </button>}>
@@ -196,6 +203,13 @@ export function UserPanel({ profile, setProfile, api, lock, expired, disabled }:
                     const value = await api<{ code: string }>('/' + user.id + '/activation', 'POST');
                     setInvitation({ code: value.code, user: user.handle });
                   }, 'Einmalcode ausgestellt. Frühere Codes sind ungültig.')}>Aktivierungscode</button>}
+              {canManageUsers && <AccountMembershipAction tenant={tenant} user={user} busy={busy}
+                add={addMember && (id => void run(() => addMember(id), 'Mitglied im aktuellen Mandanten aufgenommen.', {
+                  400: 'Das Konto kann nicht aufgenommen werden. Prüfen Sie den Kontostatus.',
+                  403: 'Ihnen fehlt die Verwaltung des ausgewählten Mandanten.',
+                  404: 'Der ausgewählte Mandant ist nicht verfügbar. Öffnen Sie die Mandantenverwaltung erneut.',
+                  409: 'Stand oder Mitgliedschaft haben sich geändert. Öffnen Sie die Mandantenverwaltung erneut und prüfen Sie die aktuelle Liste.'
+                }))} />}
               {user.id === account.id ? <span>Mein Konto</span> :
                 <button type="button" className="craft-link" disabled={busy} aria-label={user.handle + ' bearbeiten'}
                   onClick={() => edit(user)}>Bearbeiten</button>}
@@ -207,6 +221,6 @@ export function UserPanel({ profile, setProfile, api, lock, expired, disabled }:
           {directory.hasMore && <button type="button" className="craft-action" disabled={busy}
             onClick={() => browse(filter.term, filter.offset + pageSize)}>Weiter</button>}
         </div>}
-      </Panel>}
+      </Panel> : null}
     </div>;
 }

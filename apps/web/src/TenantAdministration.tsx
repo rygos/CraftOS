@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { ArrowUpRight, Building2, Plus, RefreshCw, UserRound, Warehouse } from 'lucide-react';
+import { AccountPreparation } from './AccountPreparation';
 import { ApiTokens } from './AccessPanels';
 import { AuditPanel } from './AuditPanel';
 import { Panel } from './design';
@@ -11,6 +12,7 @@ type Controls = {
   run: (action: () => Promise<void>, success: string) => Promise<void>;
   api: ProtectedApi; send: ProtectedApi; busy: boolean; account: Account; tenant?: Tenant;
   choices: Choices; revision: number; displayName: string;
+  platformUsers: boolean; prepareUser: () => void;
   select: (id: string) => void; refresh: () => void; more: () => void;
   update: (view: Tenant) => void; created: (view: Tenant) => Promise<void>;
 };
@@ -38,6 +40,7 @@ export function TenantAdministration(props: Controls) {
         <RefreshCw size={17} aria-hidden="true" />Aktualisieren
       </button>
     </header>
+    <AccountPreparation platform={props.platformUsers} busy={busy} start={props.prepareUser} />
     {!tenant && <Panel icon={Warehouse} titleId="my-tenants" title="Meine Mandanten">
       {choices.items.length ? <ul className="choice-list">{choices.items.map(item => <li key={item.id}>
         <button type="button" disabled={busy} onClick={() => select(item.id)}>

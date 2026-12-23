@@ -99,4 +99,6 @@ def verify_access(call, sql, require):
     require(sql(f"SELECT count(*) FROM identity.access_audit WHERE user_id='{uid}' "
                 "AND action IN ('login.activated','session.renewed','session.revoked','token.rotated','token.revoked','access.suspended')").stdout.strip() == '6',
             'Activation, renewal, rotation, revocations and suspension produce scoped audit events')
-    return (phrase, code, a, b, access, old, rotated['secret'], valid)
+    from account_preparation_smoke import verify_account_preparation
+    preparation = verify_account_preparation(call, sql, require)
+    return (phrase, code, a, b, access, old, rotated['secret'], valid) + preparation
