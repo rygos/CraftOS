@@ -45,3 +45,5 @@ Bei Antwortverlust dieselbe Anfrage mit derselben Sitzung, Gerätekennung, Ausga
 - `409` bei veraltetem Stand, widersprüchlicher Wiederholung oder erneuter Verwendung einer stillgelegten Identität.
 
 Im Fehlerfall den lokalen Bestand verschlüsselt erhalten. Zugangsentzug und fachliche Konflikte ergeben keine erfolgreiche Synchronisationsquittung.
+
+Die [mobile Anwesenheitszustellung](MOBILE-ATTENDANCE-V1.md) nutzt diese serverseitige Gerätehistorie zusätzlich zu den aktuellen eigenen Zeitrechten. Ein getrennt domänengebundener Zustellnachweis ist erforderlich; die Freigabequittung selbst ist keine übertragbare Schreibberechtigung.

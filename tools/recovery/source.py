@@ -66,6 +66,7 @@ def tables(db):
            'personnel.employee', 'personnel.employee_revision',
            'time_tracking.timesheet', 'time_tracking.time_entry', 'time_tracking.stamp_case',
            'time_tracking.stamp_event', 'time_tracking.stamp_resolution',
+           'time_tracking.mobile_attendance_conflict_claim', 'time_tracking.mobile_attendance_receipt',
            'time_tracking.period_submission', 'time_tracking.period_source', 'time_tracking.period_decision',
            'time_tracking.period_projection', 'time_tracking.period_delivery', 'time_tracking.period_attempt',
            'time_tracking.period_ack', 'payroll.inbox_position', 'payroll.period_receipt',

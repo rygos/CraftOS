@@ -122,6 +122,9 @@ builder.Services.AddScoped<ICorrectionScope, TimeCorrectionScope>();
 builder.Services.AddDbContext<TimeTrackingDbContext>(options => TimeTrackingDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<OwnTimesheets>();
 builder.Services.AddScoped<IOwnTimesheets>(s => s.GetRequiredService<OwnTimesheets>());
+builder.Services.AddScoped<IOwnAttendanceReceipts, OwnAttendanceReceipts>();
+builder.Services.AddScoped<IOwnAttendanceGuard, OfflineAttendanceGuard>();
+builder.Services.AddScoped<IOwnAttendanceWorkplace, EmployeeDirectory>();
 builder.Services.AddScoped<IOwnAllocations, OwnAllocations>();
 builder.Services.AddScoped<ITimeCorrections, TimeCorrections>();
 builder.Services.AddScoped<ITimePeriods, TimePeriods>();
@@ -314,6 +317,8 @@ catch (FormatException)
 }
 builder.Services.AddScoped<IOfflineDirectory, OfflineDirectory>();
 builder.Services.AddScoped<IOfflineAccess, OfflineAccess>();
+builder.Services.AddScoped<IOfflineAttendanceDirectory, OfflineAttendanceDirectory>();
+builder.Services.AddScoped<IOfflineAttendanceAccess, OfflineAttendanceAccess>();
 builder.Services.AddScoped<IPermissionReader, PermissionReader>();
 builder.Services.AddScoped<IRoleAdministration, RoleAdministration>();
 builder.Services.AddScoped<IPermissions, PermissionService>();
@@ -390,6 +395,7 @@ app.MapEmployees();
 app.MapWorkModels();
 app.MapScheduling();
 app.MapOwnTimesheets();
+app.MapMobileAttendance();
 app.MapPeriodDeliveries();
 app.MapInventory();
 app.MapPurchasing();
@@ -475,6 +481,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND payroll.period_receipt_grants_ok()
                     AND projects.period_receipt_grants_ok()
                     AND time_tracking.stamp_grants_ok()
+                    AND time_tracking.mobile_attendance_grants_ok()
                     AND time_tracking.withdrawal_grants_ok()
                     AND time_tracking.warning_grants_ok()
                     AND inventory.stock_grants_ok()
