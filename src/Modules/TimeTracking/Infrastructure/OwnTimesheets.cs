@@ -45,6 +45,9 @@ public sealed class OwnTimesheets(TimeTrackingDbContext db, ITenantGate gate, IO
         {
             var key = new TimesheetKey(tenant, company, employee, Guid.CreateVersion7());
             var shift = OwnTimeRules.Validate(key, input);
+            // A terminal mobile conflict reserves the request ID even if the
+            // original overlap later disappears. No mobile receipt is read.
+            if (await db.MobileConflictReserved(tenant, company, employee, input.RequestId, ct)) throw Conflict();
             var own = Own(tenant, company, employee);
             var previous = await own.Where(s => s.RequestId == input.RequestId)
                 .Select(s => (Guid?)s.Id).SingleOrDefaultAsync(ct);

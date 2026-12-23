@@ -51,7 +51,8 @@ public sealed class OwnAttendanceReceipts(TimeTrackingDbContext db, ITenantGate 
                 await db.Database.ExecuteSqlAsync($"""
                     SELECT pg_catalog.set_config('craftos.company_id', {scope.CompanyId.ToString()}, true),
                            pg_catalog.set_config('craftos.employee_id', {employee.ToString()}, true),
-                           pg_catalog.set_config('craftos.mobile_device', {scope.DeviceId.ToString()}, true)
+                           pg_catalog.set_config('craftos.mobile_device', {scope.DeviceId.ToString()}, true),
+                           pg_catalog.set_config('craftos.mobile_operation', {operation.OperationId.ToString()}, true)
                     """, ct);
                 await db.LockPerson(scope.TenantId, scope.CompanyId, employee, ct);
                 await authority.Recheck(ct);
@@ -62,19 +63,38 @@ public sealed class OwnAttendanceReceipts(TimeTrackingDbContext db, ITenantGate 
                 if (saved is not null)
                 {
                     if (saved.CaptureRevision != operation.CaptureGrantRevision || saved.Digest != digest) throw Conflict();
+                    await SelectRecord(ct);
+                    // Defense in depth: a damaged binding must never produce
+                    // a false acknowledgement, even if a database guard drifts.
+                    if (saved.TimesheetId is Guid applied)
+                    {
+                        if (await db.MobileConflictReserved(scope.TenantId, scope.CompanyId, employee, operation.OperationId, ct) ||
+                            !await db.Set<Timesheet>().AnyAsync(s => s.TenantId == scope.TenantId && s.CompanyId == scope.CompanyId &&
+                                s.EmployeeId == employee && s.Id == applied && s.RequestId == operation.OperationId, ct)) throw Conflict();
+                    }
+                    else if (!await db.MobileConflictReserved(scope.TenantId, scope.CompanyId, employee, operation.OperationId, ct))
+                        throw Conflict();
                     await authority.Recheck(ct);
                     return new OwnAttendanceDeliveryResult(View(saved), false);
                 }
 
-                await db.Database.ExecuteSqlRawAsync("SELECT pg_catalog.set_config('craftos.operation', 'time_tracking.record', true)", ct);
+                await SelectRecord(ct);
                 // Existing web request IDs are not mobile receipts, even if
                 // their attendance content matches. No adoption or overwrite.
-                if (await db.Set<Timesheet>().AnyAsync(s => s.TenantId == scope.TenantId && s.CompanyId == scope.CompanyId &&
-                    s.EmployeeId == employee && s.RequestId == operation.OperationId, ct)) throw Conflict();
+                if (await db.MobileConflictReserved(scope.TenantId, scope.CompanyId, employee, operation.OperationId, ct) ||
+                    await db.Set<Timesheet>().AnyAsync(s => s.TenantId == scope.TenantId && s.CompanyId == scope.CompanyId &&
+                        s.EmployeeId == employee && s.RequestId == operation.OperationId, ct)) throw Conflict();
                 var key = new TimesheetKey(scope.TenantId, scope.CompanyId, employee, Guid.CreateVersion7());
                 var shift = new RecordedShift(key, operation.Start, operation.End, operation.Intervals);
                 Guid? timesheet = await db.TryAppendOwnShift(shift, operation.OperationId, ct) ? key.Id : null;
                 await db.Database.ExecuteSqlRawAsync("SELECT pg_catalog.set_config('craftos.operation', 'time_tracking.mobile_receipt', true)", ct);
+                if (timesheet is null)
+                {
+                    // The claim is committed only together with the actual
+                    // conflict receipt; the reverse FK is deferred to commit.
+                    db.Add(new MobileAttendanceConflictClaim(scope.TenantId, scope.CompanyId, employee, operation.OperationId));
+                    await db.SaveChangesAsync(ct);
+                }
                 var receipt = new MobileAttendanceReceipt(scope.TenantId, scope.CompanyId, employee, operation.OperationId,
                     scope.UserId, scope.MembershipId, scope.DeviceId, operation.CaptureGrantRevision, digest, timesheet);
                 db.Add(receipt);
@@ -85,6 +105,9 @@ public sealed class OwnAttendanceReceipts(TimeTrackingDbContext db, ITenantGate 
                 return new OwnAttendanceDeliveryResult(View(receipt), true);
             }, ct, IsolationLevel.ReadCommitted);
     }
+
+    private Task SelectRecord(CancellationToken ct) => db.Database.ExecuteSqlRawAsync(
+        "SELECT pg_catalog.set_config('craftos.operation', 'time_tracking.record', true)", ct);
 
     private static OwnAttendanceReceipt View(MobileAttendanceReceipt row) => new(row.TenantId, row.CompanyId,
         row.UserId, row.MembershipId, row.DeviceId, row.OperationId, row.CaptureRevision, row.Digest,
