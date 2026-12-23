@@ -1,0 +1,121 @@
+name: QA 329 isolated graph reproduction
+on:
+  push:
+    branches: [qa/p05-11-329-graph]
+permissions:
+  contents: read
+
+jobs:
+  graph:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [podman, docker]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Confirm exact product and single QA workflow change
+        run: |
+          set -euo pipefail
+          [[ $(git rev-parse HEAD^) == e0cbdbe7e7cfc8a032f96d7b369daa58d0f6e7b0 ]]
+          [[ $(git rev-parse 'HEAD^^{tree}') == a2d58a476668833f4f9edf67192912308608bb13 ]]
+          [[ $(git diff --name-only HEAD^ HEAD) == .github/workflows/qa-329-regional-proof.yml ]]
+          printf 'product_sha=%s product_tree=%s\n' "$(git rev-parse HEAD^)" "$(git rev-parse 'HEAD^^{tree}')"
+      - name: Build exact routing image with bounded diagnostic
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          set -euo pipefail
+          scope=$(mktemp -d "$RUNNER_TEMP/craftos-qa329.XXXXXXXX")
+          umask 077
+          mkdir "$scope/docker"
+          printf '{}\n' > "$scope/auth.json"
+          export DOCKER_CONFIG="$scope/docker" REGISTRY_AUTH_FILE="$scope/auth.json"
+          case "$ENGINE" in
+            podman)
+              cli=(podman --remote=false)
+              [[ $("${cli[@]}" info --format '{{.Host.Security.Rootless}}') == true ]]
+              ;;
+            docker) cli=(docker --host unix:///var/run/docker.sock); export DOCKER_BUILDKIT=1 ;;
+            *) exit 2 ;;
+          esac
+          "${cli[@]}" --version
+          cleanup() {
+            if [[ -s "$scope/container" ]]; then
+              id=$(<"$scope/container")
+              if [[ $id =~ ^[0-9a-f]{64}$ ]]; then "${cli[@]}" rm -f "$id" >/dev/null || true; fi
+            fi
+            rm -rf -- "$scope"
+          }
+          trap cleanup EXIT
+          if ! tar -cf - infrastructure/routing/{Containerfile,sources.lock,prepare.sh,build.sh,package.sh,OSRM-LICENSE.txt,NOTICE.txt,monaco.osm.pbf} \
+              infrastructure/routing/region-proof/{SHA256SUMS,prove.sh,covered.osm.pbf,clipped.osm.pbf,covered.addresses.json,clipped.addresses.json} \
+              | "${cli[@]}" build --iidfile "$scope/image" -f infrastructure/routing/Containerfile - > "$scope/build.log" 2>&1; then
+            python3 - "$scope/build.log" <<'PY'
+          from pathlib import Path
+          import re, sys
+          path = Path(sys.argv[1])
+          with path.open('rb') as stream:
+              stream.seek(max(0, path.stat().st_size - 524288))
+              lines = stream.read(524288).decode('utf-8', 'replace').splitlines()
+          stage = [i for i,line in enumerate(lines) if 'RUN --network=none timeout --kill-after=5 180 bash /build/region-proof/prove.sh' in line]
+          print('regional_graph_stage_reached=' + str(bool(stage)).lower())
+          if not stage:
+              steps = [re.search(r'\bSTEP [0-9]+/[0-9]+: (FROM|RUN|COPY|USER|WORKDIR)', line) for line in lines]
+              found = [m.group(0) for m in steps if m]
+              print('last_build_stage=' + (found[-1] if found else 'unavailable'))
+          else:
+              # Only fixed synthetic stage messages, never package/registry logs,
+              # environment, URLs, credentials, or raw console lines.
+              tail = lines[stage[0]:]
+              reasons = (
+                  'router exited unexpectedly', 'router answered after planned stop',
+                  'router did not start', 'invalid directed table response', 'router not ready',
+                  'missing snap request failed', 'missing snap yielded usable table',
+                  'island request failed', 'island used guessed durations',
+                  'disconnected road yielded fabricated reachability',
+                  'unexpected disconnected-road result',
+              )
+              for reason in reasons:
+                  if any('Regional proof: ' + reason in line for line in tail):
+                      print('regional_failure=' + reason)
+              pattern = re.compile(r'Regional proof: expected one-way coverage impact, covered=([0-9. ]{1,32}) clipped=([0-9. ]{1,32})')
+              for line in tail:
+                  if m := pattern.search(line):
+                      print('regional_failure=directional comparison covered=' + m[1] + ' clipped=' + m[2])
+              for stage_name in ('osrm-extract', 'osrm-partition', 'osrm-customize'):
+                  if any(stage_name in line and ('Error' in line or 'error' in line or 'Abort' in line) for line in tail):
+                      print('regional_tool_failure=' + stage_name)
+              # OSRM errors within synthetic proof stage carry no project or test
+              # account payload. Emit at most three sanitized public diagnostics,
+              # rejecting any unknown character, credential-like word or URL.
+              errors = []
+              for line in tail:
+                  m = re.search(r'\[(?:error|fatal)\]\s+([A-Za-z0-9 .,_()!:-]{1,140})$', line, re.I)
+                  if m and not re.search(r'credential|secret|password|token|key|auth|https?', m[1], re.I):
+                      errors.append(m[1])
+              for message in errors[-3:]:
+                  print('synthetic_osrm_error=' + message)
+          PY
+            exit 1
+          fi
+          image=$(<"$scope/image")
+          [[ $image =~ ^(sha256:)?[0-9a-f]{64}$ ]]
+          "${cli[@]}" create --network none --read-only --cap-drop ALL --security-opt=no-new-privileges "$image" > "$scope/container"
+          id=$(<"$scope/container")
+          [[ $id =~ ^[0-9a-f]{64}$ ]]
+          "${cli[@]}" cp "$id:/usr/share/doc/osrm/region-proof.txt" "$scope/proof.txt"
+          "${cli[@]}" cp "$id:/usr/local/bin/osrm-routed" "$scope/osrm-routed"
+          printf '%s  %s\n' '2c8f3cf3a6f48f6b07cf9b39d3a93e76a6c5721e0e5d61048b2a46eb149e6d6c' "$scope/osrm-routed" | sha256sum --strict -c -
+          python3 - "$scope/proof.txt" <<'PY'
+          from pathlib import Path
+          import sys
+          from tests.integration.regional_graph_proof import verify_proof
+          covered, clipped=verify_proof(Path(sys.argv[1]).read_bytes())
+          print(f'actual regional matrix covered={covered} clipped={clipped}')
+          PY
+          printf 'actual_probe_image=%s\n' "$image"
