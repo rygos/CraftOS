@@ -42,8 +42,10 @@ BEGIN SELECT RAISE(ABORT, 'immutable attendance capture'); END''';
       sql.replaceAll(RegExp(r'\s+'), ' ').trim();
 
   static bool _schema(
-    Database db, {required bool create, bool verifyRelations = false},
-  ) {
+    Database db, {
+    required bool create,
+    bool verifyRelations = false,
+  }) {
     final rows = db.select('''
       SELECT name,type,tbl_name,sql FROM sqlite_master
       WHERE name COLLATE NOCASE IN ('attendance_capture','attendance_capture_no_update',
