@@ -1,0 +1,15 @@
+# QA only: appended to the exact merged mobile-lab Containerfile. Reuse SDK and
+# baseline app build; compile the single exact measurement source overlay.
+FROM app AS native_hint_corrected
+RUN test "$(git hash-object lib/measurement/measurement_page.dart)" = 2f8c68c8c87168aba44aeb8f2a87e1cbcabaa147 && sha256sum build/app/outputs/flutter-apk/app-debug.apk | cut -d' ' -f1 > /workspace/baseline.sha256
+COPY --chown=1654:1654 qa/355/measurement_page.dart /workspace/apps/mobile/lib/measurement/measurement_page.dart
+RUN test "$(git hash-object lib/measurement/measurement_page.dart)" = bd03e7ec18cb9344e2f8230dd36104ac901ffdcc && flutter --suppress-analytics build apk --debug --no-pub --dart-define=CRAFTOS_API_BASE=https://127.0.0.1:5180 && cmp android/gradle/wrapper/gradle-wrapper.jar /opt/flutter/flutter/bin/cache/artifacts/gradle_wrapper/gradle/wrapper/gradle-wrapper.jar && python3 -B ../../tests/integration/mobile_sqlcipher_bundle.py android && cp build/app/outputs/flutter-apk/app-debug.apk /workspace/corrected.apk && test "$(sha256sum /workspace/corrected.apk | cut -d' ' -f1)" != "$(cat /workspace/baseline.sha256)"
+COPY --chown=1654:1654 qa/355/HintProbe.java qa/355/AndroidManifest.xml qa/355/build-probe.sh /workspace/native-probe/
+RUN --network=none bash /workspace/native-probe/build-probe.sh /workspace/native-probe-out
+
+FROM emulator AS native_hint_probe
+COPY --from=native_hint_corrected /workspace/baseline.sha256 /opt/baseline.sha256
+COPY --from=native_hint_corrected /workspace/corrected.apk /opt/corrected.apk
+COPY --from=native_hint_corrected /workspace/native-probe-out/probe.apk /opt/probe.apk
+COPY qa/355/run-native.sh /opt/run-native.sh
+ENTRYPOINT ["bash","/opt/run-native.sh"]
