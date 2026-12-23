@@ -58,7 +58,7 @@ def password(state, filename):
 def client_env(**values):
     # Client subprocesses never inherit the fixture's database configuration.
     return {key: value for key, value in os.environ.items()
-            if key not in ('CRAFTOS_DB_RUNTIME_FILE', 'CRAFTOS_DB_MIGRATION_FILE')} | values
+            if key not in ('CRAFTOS_DB_RUNTIME_FILE', 'CRAFTOS_DB_MIGRATION_FILE', 'CRAFTOS_DEDICATED_CALENDARS_FILE')} | values
 
 
 @contextlib.contextmanager
@@ -170,6 +170,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
     web_env = env.copy()
     del web_env['CRAFTOS_DB_MIGRATION_FILE']
     web_env.pop('CRAFTOS_EXTERNAL_PROVIDERS_FILE', None)
+    web_env.pop('CRAFTOS_DEDICATED_CALENDARS_FILE', None)
     web_env.pop('CRAFTOS_COMPANY_ENTITLEMENTS', None)
     web_env['ASPNETCORE_ENVIRONMENT'] = 'Development'
     from tenancy_smoke import verify_tenancy
@@ -509,6 +510,14 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                                          ('documents', ['VariantMedia', 'DocumentStorage', 'DocumentVersions', 'DocumentTemplates', 'DocumentSearch', 'TemplateLogo']),
                                          ('assets', ['EquipmentComponents'])):
                     names = sql(f'SELECT "MigrationId" FROM {module}.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
+                    if module == 'scheduling':
+                        # This SQL-only migration must leave both provider tables empty on first installation.
+                        calendar_id = '20261223071500_DedicatedCalendars'
+                        require(names[-1:] == [calendar_id] and sql(
+                            'SELECT NOT EXISTS(SELECT FROM scheduling.calendar_link) '
+                            'AND NOT EXISTS(SELECT FROM scheduling.calendar_outbox)').stdout.strip() == 't',
+                            'Calendar storage follows mobile assignments without granting access or queuing appointments')
+                        expected = [*expected, calendar_id.split('_', 1)[1]]
                     require([m.split('_', 1)[1] for m in names] == expected, module + ' tracks its own schema')
                 sql('ALTER TABLE crm.contact NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness rejects missing CRM contact isolation')
@@ -718,6 +727,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                                 web_env['CRAFTOS_CLAMD_SOCKET'])
                 from mobile_orders_smoke import verify_mobile_orders
                 login_values += verify_mobile_orders(base, accounts, sql, require, hold_writes)
+                if providers:
+                    from dedicated_calendar_smoke import verify_dedicated_calendars
+                    verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports, browser_process)
                 if recovery:
                     from recovery_smoke import verify_recovery
                     verify_recovery(checkout, artifacts / 'Web', sql, require, sites)
@@ -973,7 +985,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                               'personnel.employee', 'personnel.employee_revision',
                               'scheduling.appointment', 'scheduling.test_envelope',
                               'scheduling.resource_pool', 'scheduling.allocation', 'scheduling.resource_use', 'scheduling.weather_report',
-                              'scheduling.mobile_order_assignment',
+                              'scheduling.mobile_order_assignment', 'scheduling.calendar_link', 'scheduling.calendar_outbox',
                               'purchasing.supplier', 'purchasing.supplier_revision', 'purchasing.supplier_review', 'purchasing.supplier_contract', 'purchasing.authority_level', 'purchasing.purchase_demand', 'purchasing.purchase_order', 'purchasing.purchase_origin', 'purchasing.purchase_step', 'purchasing.purchase_envelope', 'purchasing.delivery_promise', 'purchasing.goods_receipt', 'purchasing.goods_decision', 'purchasing.supplier_claim', 'purchasing.claim_step', 'purchasing.invoice_match', 'billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'billing.payment_entry', 'billing.electronic_copy', 'billing.incoming_invoice', 'billing.purchase_handoff', 'billing.payment_activity', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'sales.gaeb_draft', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
                               'portal.case_grant', 'portal.case_rating', 'portal.order_confirmation',
                               'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',

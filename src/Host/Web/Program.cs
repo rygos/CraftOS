@@ -109,6 +109,7 @@ builder.Services.AddScoped<IOwnWorkModels, EmployeeDirectory>();
 builder.Services.AddScoped<IPlanningAvailability, EmployeeDirectory>();
 builder.Services.AddScoped<IWorkplaceDirectory, WorkplaceDirectory>();
 builder.Services.AddDbContext<SchedulingDbContext>(options => SchedulingDbContext.Configure(options, sourceConnection));
+builder.Services.AddScoped<IDedicatedCalendarSession, DedicatedCalendarSession>();
 builder.Services.AddScoped<IAppointmentCalendar, AppointmentCalendar>();
 builder.Services.AddScoped<IRoutePreview, RoutePreview>();
 builder.Services.AddScoped<IResourcePlanning, AppointmentCalendar>();
