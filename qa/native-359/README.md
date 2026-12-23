@@ -41,10 +41,18 @@ process, and restores temporary runner KVM ACL. No physical device claim.
 
 iOS: prior public standard macos-15-intel hosted runner, exact Flutter and
 source; actual simulator build with no signing and fresh owned iPhone
-simulator. RunnerTests result bundle must record exactly the required
-named positive parser/codec/clock tests and negative unavailable-key tests
-as passed. The simulator is deleted afterward. No positive SecureEnclave
-signature or physical device/boot/72h claim.
+simulator. RunnerTests result bundle must record the ten specifically
+selected new parser/codec/unavailable-key and unchanged pure baseline
+cases as passed. The separate positive `continuityWitness` is unchanged
+in product and is **not part of this targeted run or accepted**:
+[prior actual Intel hosted failure](https://github.com/rygos/CraftOS/actions/runs/51314658498/job/158522398261)
+returned `DeviceError.unavailable` (precise cause not established there);
+[separate actual ARM64 diagnostic](https://github.com/rygos/CraftOS/actions/runs/51326474560)
+observed missing entitlement and negative platform capability, no positive
+witness proof. This targeted run does not repeat that known unsupported
+positive capability or change normal CI; physical signed-device continuity
+and positive SecureEnclave proof remain open. The simulator is deleted
+afterward. No physical device/boot/72h claim.
 
 Separate from the real SQLCipher/TLS protected Dart flow tested in ordinary
 CI. Test-only MethodChannel calls here exercise the native boundary;
