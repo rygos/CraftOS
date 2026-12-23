@@ -79,13 +79,21 @@ Für die [Rücknahme eines Korrekturantrags](../api/ZEITKORREKTUREN-V1.md) gilt 
 
 ## Monatszeiten
 
-Die [Monatsfreigabe](../api/MONATSZEITEN-V1.md) verbleibt in TimeTracking. Unter derselben Personensperre wie bei Erfassung, Korrektur und Zuordnung legt die Einreichung in einer Transaktion zwei Zeilen an. `period_submission` trägt Monatsgrenzen, Version, Vorgänger, interne Vergleichswerte und die auf tatsächliche Zeiten beschränkte Ansicht. `period_source` hält die vollständigen, zeitlich geschnittenen Quellen. Für diese Tabelle hat die Laufzeit ausschließlich Spaltenrechte zum Einfügen.
+Die [Monatsfreigabe](../api/MONATSZEITEN-V1.md) verbleibt in TimeTracking. Unter derselben Personensperre wie bei Erfassung, Korrektur und Zuordnung legt die Einreichung in einer Transaktion Antrag, Quelle und zwei getrennte Projektionen an. `period_submission` trägt Monatsgrenzen, Version, Vorgänger, interne Vergleichswerte und die auf tatsächliche Zeiten beschränkte Ansicht. `period_source` hält die vollständigen, zeitlich geschnittenen Quellen. Für diese Tabelle hat die Laufzeit ausschließlich Spaltenrechte zum Einfügen.
 
 Anträge, Quellen, Entscheidungen und Konfliktvermerke werden nur angefügt. Die [Migration](../../src/Modules/TimeTracking/Infrastructure/Migrations/20261222190159_MonthlyPeriods.cs) erzwingt RLS auf allen vier Tabellen. Der Prüfvorgang bindet fremde Anträge an die aktuelle Niederlassung und trennt Konto, Mitgliedschaft und Person. Der Host prüft die aktuelle beidseitige Zuordnung zur Gesellschaft und Niederlassung. Die Entscheidung sperrt die antragstellende Person und ist auf die gewählte Einreichung begrenzt.
 
 Die [Rücknahme](../../src/Modules/TimeTracking/Infrastructure/Migrations/20261222195005_PeriodWithdrawal.cs) ergänzt `period_withdrawal` mit erzwungener RLS und Spaltenrechten. Nur das ursprüngliche Konto mit gleicher Mitgliedschaft und aktiver Person derselben Gesellschaft darf eine Zeile zu seinem offenen Antrag anfügen. Die aktuelle Niederlassung muss eindeutig sein und darf sich geändert haben. Der getrennte Abschluss bewahrt die historische Zuordnung und lässt die Entscheidung leer. Unter derselben Personensperre schließen sich Rücknahme und Entscheidung gegenseitig aus. Die Prüfliste enthält nur offene Versionen.
 
 Spätere Erfassungen, Zuordnungen und Korrekturanträge vermerken im selben Commit unter derselben Sperre jeden betroffenen offenen Stand in `period_conflict`. Die Entscheidung liest den Vermerk nach Wartezeiten erneut. Damit kann der Prüfvorgang eine veraltete Genehmigung ablehnen, ohne fremde Zeitquellen oder Projektakten lesen zu dürfen. Der App-Zugang erhält keine Änderungs- oder Löschrechte.
+
+## Interne Monatsübergabe
+
+Die [Übergabe](../api/MONATSUEBERGABE-V1.md) verwendet dieselben geprüften Quellen im Arbeitsspeicher. Unter der Personensperre liest der Dienst je Aufzeichnung nur die zur Zuordnung erforderlichen unveränderlichen Spalten. Die Laufzeit behält ausschließlich ihre bisherigen Einfügeprivilegien auf `period_source`. Das [Upgrade](../../src/Modules/TimeTracking/Infrastructure/PeriodProjectionUpgrade.cs) öffnet, prüft und schließt jeweils einen historischen Antrag im Scope des Schemaeigentümers. Seine temporären Richtlinien werden in derselben Transaktion wieder entfernt.
+
+Nur die positive Entscheidung erzeugt die beiden unveränderlichen `period_delivery`-Zeilen. Eine `period_projection` ist für die Laufzeit erst mit passender Freigabe und passendem Ziel, Mandanten, Betrieb, Niederlassung und Antrag lesbar. Jeder Versuch und jede Empfangsbestätigung sind daran gebunden. Der Dienst prüft die aktive Zuordnung beider Personen unter gemeinsamer Mandanten- und Personalsperre vor der Übernahme und vor jeder Wiederholung.
+
+Die Empfänger speichern `inbox_position` und `period_receipt` in jeweils einer eigenen Transaktion. Der technische Index bindet eine Folge von Nachrichten an ihre erste Bestätigung. Er führt keine Personendaten im Klartext und enthält keine Zeitwerte. Die Belege erfordern zusätzlich eine genaue Niederlassung und Nachricht. Der projektbezogene Empfang sperrt aktive Kunden und Einsatzorte in stabiler Reihenfolge, anschließend die Projektakten. Nach jeder Wartezeit prüft er den aktuellen Projektstand. Alle acht Tabellen erzwingen RLS. Die Laufzeit erhält nur erforderliche Spaltenrechte für Lesen und Einfügen.
 
 [1] PostgreSQL 18: [Row Security Policies](https://www.postgresql.org/docs/18/ddl-rowsecurity.html).
 

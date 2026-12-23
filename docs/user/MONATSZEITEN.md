@@ -28,3 +28,5 @@ Wenn Sie nach der Einreichung dauerhaft die Niederlassung wechseln, können wede
 3. Wenn sich der Stand inzwischen geändert hat, wählen Sie **Liste neu laden**. Bei einem überholten Antrag bleibt Ihnen nur **Ablehnen**. Die einreichende Person kann den offenen Antrag auch selbst zurücknehmen und den aktuellen Stand erneut prüfen und einreichen.
 
 Bei unklarer Bestätigung laden Sie die Liste oder den eigenen Verlauf erneut. Eine Wiederholung mit unveränderten Angaben im selben Formular bestätigt denselben Vorgang. Die Freigabe bewertet keine Sollzeiten und löst keine Lohn-, Rechnungs- oder Projektbuchung aus.
+
+Die [getrennte Übernahme für Lohn und Projekt](MONATSUEBERGABE.md) ist ein eigener Schritt mit eigenen Rechten und Belegen.
