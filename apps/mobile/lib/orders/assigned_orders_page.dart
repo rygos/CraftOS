@@ -17,6 +17,7 @@ class AssignedOrdersPage extends StatefulWidget {
 class _AssignedOrdersPageState extends State<AssignedOrdersPage>
     with WidgetsBindingObserver {
   bool _foreground = true;
+  StreamSubscription<void>? _sessionSubscription;
   OrderRequest? _request;
   AssignedOrderPage? _page;
   AssignedOrderDetail? _detail;
@@ -30,6 +31,7 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
     binding.addObserver(this);
     final state = binding.lifecycleState;
     _foreground = state == null || state == AppLifecycleState.resumed;
+    _observeSession(widget.session);
     _loadList();
   }
 
@@ -38,8 +40,23 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.session, widget.session)) {
       _discard();
+      _observeSession(widget.session);
       _loadList();
     }
+  }
+
+  void _observeSession(AssignedOrderSession? session) {
+    final prior = _sessionSubscription;
+    _sessionSubscription = null;
+    if (prior != null) unawaited(prior.cancel());
+    if (session == null || !session.isValid) return;
+    _sessionSubscription = session.invalidations.listen((_) {
+      if (mounted && identical(widget.session, session)) {
+        // Includes external invalidation and late 401 from any request of
+        // this exact personal session, even while the view is backgrounded.
+        setState(_discard);
+      }
+    });
   }
 
   @override
@@ -56,6 +73,7 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _observeSession(null);
     _discard();
     super.dispose();
   }
@@ -90,9 +108,22 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
       _request = request;
     });
     try {
-      final reply = await session.transport
+      // Observe authentication failures on the captured session BEFORE
+      // applying UI-generation or timeout guards. Future.timeout consumes
+      // late source success/errors, but this preceding observer still runs.
+      final response = session.transport
           .get(path(session), request)
-          .timeout(const Duration(seconds: 15));
+          .then(
+            (reply) {
+              if (reply.status == 401) session.invalidate();
+              return reply;
+            },
+            onError: (Object error, StackTrace stack) {
+              _invalidateIfUnauthorized(session, error);
+              Error.throwWithStackTrace(error, stack);
+            },
+          );
+      final reply = await response.timeout(const Duration(seconds: 15));
       if (!_current(session, request)) return;
       final data = parse(reply);
       if (!_current(session, request)) return;
@@ -101,15 +132,22 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
         accept(data);
       });
     } catch (error) {
+      _invalidateIfUnauthorized(session, error);
       if (!_current(session, request)) return;
       final failure = error is OrderReadException
           ? error.failure
           : OrderFailure.unavailable;
       setState(() {
         _discard();
-        if (failure == OrderFailure.unauthorized) session.invalidate();
         _failure = failure;
       });
+    }
+  }
+
+  void _invalidateIfUnauthorized(AssignedOrderSession captured, Object error) {
+    if (error is OrderReadException &&
+        error.failure == OrderFailure.unauthorized) {
+      captured.invalidate();
     }
   }
 

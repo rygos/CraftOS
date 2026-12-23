@@ -263,10 +263,14 @@ void main() {
       transport: NeverTransport(),
     );
     expect(active.isValid, isTrue);
+    var notifications = 0;
+    final subscription = active.invalidations.listen((_) => notifications++);
     active.invalidate();
     active.invalidate();
     await active.invalidated;
     expect(active.isValid, isFalse);
+    expect(notifications, 1);
+    await subscription.cancel();
     expect(() => active.list(), failsWith(OrderFailure.unauthorized));
     expect(() => active.detail(id(3)), failsWith(OrderFailure.unauthorized));
   });

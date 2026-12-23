@@ -51,14 +51,23 @@ final class AssignedOrderSession {
   final String companyId;
   final AssignedOrderTransport transport;
   final Completer<void> _invalidated = Completer<void>();
+  final StreamController<void> _invalidationEvents =
+      StreamController<void>.broadcast(sync: true);
 
   /// The login owner can observe this signal and require fresh personal login.
   /// This instance can never become valid again after a 401.
   Future<void> get invalidated => _invalidated.future;
   bool get isValid => !_invalidated.isCompleted;
 
+  /// Scoped widgets subscribe and dispose their subscription independently.
+  /// Check [isValid] when first attaching; this stream only emits once.
+  Stream<void> get invalidations => _invalidationEvents.stream;
+
   void invalidate() {
-    if (isValid) _invalidated.complete();
+    if (!isValid) return;
+    _invalidated.complete();
+    _invalidationEvents.add(null);
+    unawaited(_invalidationEvents.close());
   }
 
   Uri list({String? after}) => _uri(after: after);

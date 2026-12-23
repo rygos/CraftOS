@@ -33,8 +33,13 @@ persönliche Sitzungstransport angebunden und getestet sein.
   nicht dargestellt oder protokolliert. Eine 401-Antwort macht die
   Sitzungsinstanz unwiderruflich ungültig und signalisiert dies dem
   Anmeldeeigentümer; weder Retry, Wiederaufnahme noch erneutes Einhängen
-  derselben Instanz lösen weitere Anfragen aus. Erst eine neue echte
-  persönliche Anmeldung erlaubt eine neue Instanz. Bei den übrigen
+  derselben Instanz lösen weitere Anfragen aus. Die 401-Zuordnung bleibt
+  an die konkrete, beim Abruf erfasste Sitzung gebunden, auch wenn der
+  HTTP-Aufruf erst nach Abbruch, Hintergrundwechsel oder Frist antwortet.
+  Sie sperrt niemals eine andere, neu bereitgestellte Sitzungsinstanz.
+  Externer Sitzungsentzug wird unmittelbar an die aktive Ansicht signalisiert,
+  löscht angezeigte Listen/Details und bricht aktuelle Abrufe ab. Erst eine
+  neue echte persönliche Anmeldung erlaubt eine neue Instanz. Bei den übrigen
   Fehlerzuständen startet eine erneute Abfrage die Liste ab Seite eins.
   Zurück zur Liste bedeutet ebenfalls einen neuen Abruf.
 - Jeder neue Abruf verwirft den zuvor dargestellten Inhalt. Beim Hintergrund-
@@ -52,7 +57,11 @@ persönliche Sitzungstransport angebunden und getestet sein.
 Das umgebende Programm injiziert eine `AssignedOrderSession` aus seinem
 aktuellen persönlichen Authentifizierungszustand. Beim Wechsel von Konto,
 Mitgliedschaft, Niederlassung, Gesellschaft, Mandant oder Transport muss die
-Session-Instanz ersetzt werden, bei Abmeldung auf `null` gesetzt. Der Transport
+Session-Instanz ersetzt werden, bei Abmeldung auf `null` gesetzt. Zum
+sofortigen Entzug kann der Anmeldeeigentümer die vorhandene Instanz
+dauerhaft invalidieren; die Ansicht beobachtet diese Instanz nur während
+ihrer eigenen Nutzungsdauer und beendet die Beobachtung beim Wechsel oder
+Entfernen. Der Transport
 darf nicht stillschweigend zwischen Konten wechseln. Er ist verantwortlich für
 die sichere Übertragung der persönlichen Sitzung an den vertrauenswürdigen
 konfigurierten Server, nur relative feste Pfade, keine Weiterleitungen, kein

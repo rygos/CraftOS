@@ -300,6 +300,7 @@ void main() {
         obsolete,
         const OrderHttpReply(401, 'application/json', ''),
       );
+      expect(oldSession.isValid, isFalse);
       expect(newSession.isValid, isTrue);
       await answer(
         tester,
@@ -308,6 +309,151 @@ void main() {
       );
       expect(find.text('Auftrag NEW'), findsOneWidget);
       expect(find.textContaining('neu anmelden'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'late 401 after background/resume seals same session and clears newer visible rows',
+    (tester) async {
+      final transport = Transport();
+      final active = session(transport);
+      await tester.pumpWidget(view(active));
+      final prior = transport.calls.single;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(prior.request.isCancelled, isTrue);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(transport.calls, hasLength(2));
+      await answer(
+        tester,
+        transport.calls.last,
+        page([summary(8, number: 'CURRENT')]),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Auftrag CURRENT'), findsOneWidget);
+      await answer(
+        tester,
+        prior,
+        const OrderHttpReply(401, 'application/json', ''),
+      );
+      expect(active.isValid, isFalse);
+      // The late response schedules a new layout frame while settling the
+      // Future chain. The session itself is already irrevocably invalid.
+      await tester.pumpAndSettle();
+      expect(find.text('Auftrag CURRENT'), findsNothing);
+      expect(find.text('Liste neu laden'), findsNothing);
+      expect(
+        find.text('Sitzung nicht mehr gültig. Bitte persönlich neu anmelden.'),
+        findsOneWidget,
+      );
+      expect(transport.calls, hasLength(2));
+    },
+  );
+
+  testWidgets(
+    'late 401 after deadline invalidates captured session and cancels retry',
+    (tester) async {
+      final transport = Transport();
+      final active = session(transport);
+      await tester.pumpWidget(view(active));
+      final timedOut = transport.calls.single;
+      await tester.pump(const Duration(seconds: 16));
+      expect(timedOut.request.isCancelled, isTrue);
+      expect(find.text('Online-Abruf fehlgeschlagen.'), findsOneWidget);
+      await tester.tap(find.text('Liste neu laden'));
+      await tester.pump();
+      final retry = transport.calls.last;
+      expect(transport.calls, hasLength(2));
+      await answer(
+        tester,
+        timedOut,
+        const OrderHttpReply(401, 'application/json', ''),
+      );
+      expect(active.isValid, isFalse);
+      expect(retry.request.isCancelled, isTrue);
+      expect(find.text('Liste neu laden'), findsNothing);
+      await answer(tester, retry, page([summary(8, number: 'LATE')]));
+      expect(find.text('Auftrag LATE'), findsNothing);
+      expect(
+        find.text('Sitzung nicht mehr gültig. Bitte persönlich neu anmelden.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'late transport error after timeout is consumed and typed unauthorized seals old session',
+    (tester) async {
+      final transport = Transport();
+      final active = session(transport);
+      await tester.pumpWidget(view(active));
+      final first = transport.calls.single;
+      await tester.pump(const Duration(seconds: 16));
+      first.reply.completeError(StateError('late network error'));
+      await tester.pump();
+      expect(active.isValid, isTrue);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Liste neu laden'));
+      await tester.pump();
+      final second = transport.calls.last;
+      await tester.pump(const Duration(seconds: 16));
+      second.reply.completeError(
+        const OrderReadException(OrderFailure.unauthorized),
+      );
+      await tester.pump();
+      expect(active.isValid, isFalse);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Sitzung nicht mehr gültig. Bitte persönlich neu anmelden.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'external invalidation immediately clears current list and detail',
+    (tester) async {
+      final listTransport = Transport();
+      final listSession = session(listTransport);
+      await tester.pumpWidget(view(listSession));
+      await answer(
+        tester,
+        listTransport.calls.single,
+        page([summary(8, number: 'LIST')]),
+      );
+      expect(find.text('Auftrag LIST'), findsOneWidget);
+      listSession.invalidate();
+      await tester.pump();
+      expect(find.text('Auftrag LIST'), findsNothing);
+      expect(find.text('Liste neu laden'), findsNothing);
+      expect(listTransport.calls, hasLength(1));
+
+      final detailTransport = Transport();
+      final detailSession = session(detailTransport);
+      await tester.pumpWidget(view(detailSession));
+      await answer(
+        tester,
+        detailTransport.calls.single,
+        page([summary(9, number: 'DETAIL')]),
+      );
+      await tester.tap(find.text('Auftrag DETAIL'));
+      await tester.pump();
+      await answer(
+        tester,
+        detailTransport.calls.last,
+        detail(9, number: 'DETAIL'),
+      );
+      expect(find.text('Projektstand: 7'), findsOneWidget);
+      detailSession.invalidate();
+      await tester.pump();
+      expect(find.text('Auftrag DETAIL'), findsNothing);
+      expect(find.text('Projektstand: 7'), findsNothing);
+      expect(find.text('Zur Auftragsliste'), findsNothing);
+      expect(find.text('Liste neu laden'), findsNothing);
+      expect(detailTransport.calls, hasLength(2));
     },
   );
 
