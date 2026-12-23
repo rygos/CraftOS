@@ -146,7 +146,7 @@ export function AssemblyEditor(props: Props) {
   }
 
   if (attempt) return <Panel icon={Boxes} titleId="assembly-create-pending" title="Anlage noch nicht bestätigt">
-    <p role="status">Die Nummer ist erst nach bestätigter Serverantwort vergeben. Die Anlage könnte bereits gespeichert sein.</p>
+    <p role="status">Die vergebene Nummer wird hier erst nach bestätigter Serverantwort angezeigt. Die Anlage könnte bereits gespeichert sein.</p>
     <p>Erneut senden verwendet exakt dieselbe Anfrage. Beim Verlassen prüfen Sie zunächst den Bestand, bevor Sie eine neue Anlage beginnen.</p>
     <div className="org-actions">
       <button type="button" className="craft-action primary" disabled={busy} onClick={() => send(attempt)}>Denselben Versuch erneut senden</button>
