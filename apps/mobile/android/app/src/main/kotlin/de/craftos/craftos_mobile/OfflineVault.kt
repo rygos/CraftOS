@@ -142,3 +142,104 @@ internal class OfflineVault(context: Context, private val request: OfflineReques
         return result
     }
 }
+
+// A deliberately separate continuity witness, not the SQLCipher or signing
+// key. No user-authentication flag: known denial must be recorded before any
+// device-credential prompt, even when the data key is temporarily inaccessible.
+// Both a KeyStore entry and a device-protected no-backup nonce must exist.
+// Invalidating either is sufficient; a partial replacement fails closed.
+internal class OfflineContinuity(private val context: Context, private val request: OfflineRequest) {
+    companion object { private val serial = Any() }
+    private val alias = "craftos.offline.continuity." + request.name
+    private fun keys() = KeyStore.getInstance(STORE).apply { load(null) }
+
+    private fun root(): File {
+        check(Build.VERSION.SDK_INT >= 24)
+        val protected = context.createDeviceProtectedStorageContext()
+        check(protected.isDeviceProtectedStorage)
+        val base = protected.noBackupFilesDir
+        val sandbox = protected.dataDir.canonicalFile
+        val expected = File(sandbox, base.name)
+        check(base.isDirectory && base.canonicalFile == expected)
+        val root = File(expected, "offline-continuity")
+        if (!root.exists()) check(root.mkdir())
+        check(root.isDirectory && root.canonicalFile == root)
+        return root
+    }
+
+    private fun nonce(root: File) = File(root, request.name)
+    private fun syncDirectory(root: File) {
+        // O_DIRECTORY is not a public Android SDK constant. Validate the
+        // canonical private path without following a final symlink, then
+        // verify the actual open descriptor refers to that same directory.
+        check(root.canonicalFile == root)
+        val before = android.system.Os.lstat(root.path)
+        check(android.system.OsConstants.S_ISDIR(before.st_mode))
+        val fd = android.system.Os.open(root.path, android.system.OsConstants.O_RDONLY, 0)
+        try {
+            val actual = android.system.Os.fstat(fd)
+            val after = android.system.Os.lstat(root.path)
+            check(android.system.OsConstants.S_ISDIR(actual.st_mode) &&
+                android.system.OsConstants.S_ISDIR(after.st_mode) &&
+                before.st_dev == actual.st_dev && before.st_ino == actual.st_ino &&
+                after.st_dev == actual.st_dev && after.st_ino == actual.st_ino &&
+                root.canonicalFile == root)
+            android.system.Os.fsync(fd)
+        } finally {
+            android.system.Os.close(fd)
+        }
+    }
+
+    private fun invalidateKey(): Boolean = try {
+        val keys = keys()
+        if (keys.containsAlias(alias)) keys.deleteEntry(alias)
+        !keys.containsAlias(alias)
+    } catch (_: Exception) { false }
+
+    private fun invalidateNonce(): Boolean = try {
+        val root = root()
+        val file = nonce(root)
+        check(file.canonicalFile == file)
+        if (file.exists()) check(file.delete())
+        syncDirectory(root)
+        !file.exists()
+    } catch (_: Exception) { false }
+
+    fun invalidate(): Boolean = synchronized(serial) {
+        val key = invalidateKey()
+        val nonce = invalidateNonce()
+        key || nonce
+    }
+
+    private fun readLocked(): ByteArray {
+        val file = nonce(root())
+        check(file.isFile && file.canonicalFile == file && file.length() == 32L)
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+        mac.init(keys().getKey(alias, null) as SecretKey)
+        mac.update("CraftOS continuity v1".toByteArray())
+        mac.update(request.binding)
+        return mac.doFinal(file.readBytes())
+    }
+
+    fun read(): ByteArray = synchronized(serial) { readLocked() }
+
+    fun rotate(): ByteArray = synchronized(serial) {
+        // Never create a new witness until both previous components are
+        // invalidated. An interruption leaves at least one missing component.
+        val key = invalidateKey()
+        val oldNonce = invalidateNonce()
+        check(key && oldNonce)
+        val root = root()
+        val file = nonce(root)
+        val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        check(file.createNewFile())
+        FileOutputStream(file).use { it.write(bytes); it.fd.sync() }
+        syncDirectory(root)
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, STORE)
+        generator.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
+            .setDigests(KeyProperties.DIGEST_SHA256)
+            .setUserAuthenticationRequired(false).build())
+        generator.generateKey()
+        readLocked()
+    }
+}

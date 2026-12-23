@@ -508,7 +508,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                                          ('payroll', ['PayrollPeriodReceipts']),
                                          ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory', 'AbsenceDirectory', 'WorkModels', 'WarningRules']),
                                          ('scheduling', ['AppointmentCalendar', 'ResourcePlanning', 'MobileOrderAssignments']),
-                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods', 'PeriodWithdrawal', 'CorrectionWithdrawal', 'WarningAcknowledgements', 'PeriodHandoffs']),
+                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods', 'PeriodWithdrawal', 'CorrectionWithdrawal', 'WarningAcknowledgements', 'PeriodHandoffs', 'StampJournal']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
                                          ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts',
                                                          'SupplierReturns', 'TradeReplySupplier', 'InvoiceMatching']),

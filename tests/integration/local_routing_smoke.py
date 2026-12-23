@@ -95,6 +95,11 @@ def inspect_routing(call, owner, member, tenant, enabled, browser, address, *, l
         found = subprocess.check_output([*cli, 'inspect', '--format', label, router], text=True, timeout=10)
         if found.strip() != name:
             raise RuntimeError('Unexpected routing container owner')
+        if __package__:
+            from .regional_graph_proof import inspect_regional_proof
+        else:
+            from regional_graph_proof import inspect_regional_proof
+        inspect_regional_proof(cli, router)
         record_image(cli, router)
         subprocess.run([*cli, 'stop', '--time', '5', router], check=True, timeout=15, stdout=subprocess.DEVNULL)
         if check([a, b, c]) != {'source': profile['version'], 'state': 'unavailable', 'plan': None}:

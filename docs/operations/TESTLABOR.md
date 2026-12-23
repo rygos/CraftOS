@@ -200,14 +200,21 @@ Der [Beobachter](../../tests/integration/lab_build.py) gibt nur feste Kennungen 
 
 Für [#324](https://github.com/rygos/CraftOS/issues/324) beobachtet der erste erfolgreiche, mit Routing gestartete Podman-Labor-Smoke auch das private Routing-Build-Protokoll. Die zweite Probe bleibt ein normaler frischer Laborstart ohne Routing. Die Beobachtung liest weder Docker-Protokolle noch ändert sie Containerfile, Rezepte, Image-Pins, Build-Optionen, Kartendaten oder native Prüfwerte.
 
-`routing_build` gibt fünf feste Bezeichnungen und beobachtete Zeiten aus:
+`routing_build` gibt sechs feste Bezeichnungen und beobachtete Zeiten aus:
 
 | Schritt | Beobachteter Abschnitt |
 | --- | --- |
 | `prepare` | Gepinnte Pakete und Quelldateien vorbereiten |
 | `compile` | OSRM aus Quellen bauen |
 | `package` | Native Programme und Nachweisdaten paketieren |
-| `graph` | Geprüfte Kartendatei verarbeiten und Graph erzeugen |
+| `graph` | Geprüfte Monaco-Kartendatei verarbeiten und Graph erzeugen |
+| `graph.proof` | Separate netzlose [synthetische Graphabdeckungsprobe](../testing/P05-11-REGION-GRAPHGRENZEN.md) mit tatsächlichen Tabellen und Snap-Nachweisen |
 | `assemble.trial` | Letzter Testlauf des Routing-Daemons im Laufzeitabbild (nicht alle Kopier- und Abschlussarbeiten) |
 
 Der [Beobachter](../../tests/integration/routing_build.py) verwendet dieselben ungefähren monotonen Abfragezeiten wie die App-Diagnose und ausschließlich feste Buildah-Schrittpositionen mit beobachtetem Layerabschluss. Ein Cache-Hit erfordert die passende ausdrückliche Layeranzeige; `unmarked` bedeutet keinen belegten Cache-Treffer oder -Verlust. Fehlen Grenzen oder werden sie in derselben Abfrage beobachtet, lautet die Zeit `unknown`. Jede Schrittüberschrift, auch bei nicht gemessenen Kopier- oder Konfigurationsschritten, wird in aufsteigender Rezeptreihenfolge bis zu ihrem Layerabschluss verfolgt. Nur `FROM` als dokumentierter Stufenbeginn kann ohne Layeranzeige unmittelbar zum nächsten Rezept-Schritt übergehen. Bei widersprüchlichen, doppelten, überlappenden, nicht zuordenbaren oder unsicheren Markern bleibt die Diagnose neutral. Es werden keine Rohbefehle, Pfade, Schlüssel oder Logzeilen veröffentlicht. Die Summe misst nicht den vollständigen Build: Image-Downloads, Kopiervorgänge und endgültige Image-Erstellung sind teilweise nicht erfasst. Der reguläre Routing-Smoke, der normale Neustart, alle nativen Prüfungen und die Sicherheits-Inventur bleiben verpflichtend. Ein unbekanntes Logformat ist kein Testfehler und kein Nachweis einer Optimierung.
+
+Bricht der Integrationstest vor der Bereitschaft ab, meldet er ausschließlich den
+bekannten Prozess-Exitcode und eine feste Startphase (zum Beispiel
+`routing-build` oder `database-start`); nicht eindeutig erkennbare Ausgaben
+bleiben `unknown`. Das private Laborprotokoll, Zugangsdaten, Pfade,
+Containernamen oder fremde Logzeilen werden nicht publiziert.
