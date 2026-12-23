@@ -38,7 +38,9 @@ mit `Cache-Control: no-store` geschützt.
 | `POST /{target}/{id}` | Mit genau `{"version":2}` die angegebene Version empfangen. Bei Erfolg liefert `200` immer dieselben Felder `id`, `version`, `receiptId`, `receivedAt`. |
 
 Jeder Eintrag enthält `id`, `month` im Format `YYYY-MM`, `version` und optional
-`previousId`. `receiptId` und `receivedAt` bezeichnen den Empfang. Bei offener
+`previousId`. Die Kennung des Vorgängers ist nur sichtbar, wenn das Konto
+auch auf diese frühere Freigabe aktuell zugreifen darf. Die interne Versionsfolge
+bleibt davon unberührt. `receiptId` und `receivedAt` bezeichnen den Empfang. Bei offener
 Versuchsfrist gibt `retryAfter` deren Ende in UTC an. Ein bereits abgebrochener
 Versuch bleibt bis zum Fristende reserviert. Alle
 drei Felder sind sonst `null`. Die UUID des bestätigten Antrags dient beiden

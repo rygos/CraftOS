@@ -147,10 +147,12 @@ public sealed class PeriodDeliveries(TimeTrackingDbContext db, ITenantGate gate,
                 var batch = await query.Where(r => r.PeriodId.CompareTo(last) <= 0)
                     .OrderBy(r => r.PeriodId).Take(size).ToArrayAsync(ct);
                 var now = await Now(ct);
+                var visible = new Dictionary<Guid, bool>();
                 foreach (var d in batch)
                 {
                     after = d.PeriodId;
-                    if (!await Open(d, Check.List, ct)) continue;
+                    visible[d.PeriodId] = await Open(d, Check.List, ct);
+                    if (!visible[d.PeriodId]) continue;
                     if (items.Count == size)
                     {
                         next = items[^1].Id;
@@ -158,7 +160,19 @@ public sealed class PeriodDeliveries(TimeTrackingDbContext db, ITenantGate gate,
                     }
                     var ack = await Receipt(d, ct);
                     var expires = ack is null ? await Attempts(d).Select(a => (DateTime?)a.ExpiresAt).FirstOrDefaultAsync(ct) : null;
-                    items.Add(new(d.PeriodId, d.Month, d.Version, d.PreviousId, ack?.ReceiptId, ack?.ReceivedAt,
+                    // Opening another ID changes the transaction's read scope. Finish
+                    // the current receipt first and expose only a separately visible link.
+                    Guid? previous = null;
+                    if (d.PreviousId is Guid prior)
+                    {
+                        if (!visible.TryGetValue(prior, out var allowed))
+                        {
+                            var earlier = await rows.SingleOrDefaultAsync(p => p.PeriodId == prior, ct);
+                            allowed = earlier is not null && await Open(earlier, Check.List, ct);
+                        }
+                        if (allowed) previous = prior;
+                    }
+                    items.Add(new(d.PeriodId, d.Month, d.Version, previous, ack?.ReceiptId, ack?.ReceivedAt,
                         expires > now ? expires : null));
                 }
                 return batch.Length < size || after == last;

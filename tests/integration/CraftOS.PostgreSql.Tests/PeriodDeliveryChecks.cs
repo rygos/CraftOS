@@ -106,7 +106,8 @@ internal static class PeriodDeliveryChecks
         {
             var range = PeriodRange.Closed(month, submitted);
             var frozen = PeriodRules.Snapshot(shifts);
-            var id = Guid.CreateVersion7();
+            // The pagination fixture must be ordered even on a sub-millisecond machine.
+            var id = Guid.CreateVersion7(new DateTimeOffset(submitted).AddMilliseconds(version));
             return (new(tenant, company, employee, id, branch, user, applicant, Guid.NewGuid(), submitted,
                 month, range.Start, range.End, version, previous, "preview", frozen.SourceKey,
                 JsonSerializer.Serialize(frozen.Report)), new(tenant, company, id, frozen.Sources));
@@ -380,9 +381,12 @@ internal static class PeriodDeliveryChecks
             await db.Database.ExecuteSqlRawAsync("SET ROLE craftos_host_runtime", ct);
             var valid = Assert.Single((await service.Projects(tenant, company, null, ct)).Items);
             Assert.Equal(pending.Id, valid.Id);
-            Assert.Equal(1, invalidProjections);
-            await Refused(Failure.NotFound, () => service.ReceiveProjects(tenant, company, first.Id, new(1), ct));
+            Assert.Null(valid.PreviousId);
+            var continued = Assert.Single((await service.Projects(tenant, company, first.Id, ct)).Items);
+            Assert.Equal(valid, continued);
             Assert.Equal(2, invalidProjections);
+            await Refused(Failure.NotFound, () => service.ReceiveProjects(tenant, company, first.Id, new(1), ct));
+            Assert.Equal(3, invalidProjections);
             Assert.Equal(delivered, await Send());
             Assert.Equal(2, (await service.Payroll(tenant, company, null, ct)).Items.Length);
             await db.Database.ExecuteSqlRawAsync("RESET ROLE", ct);
