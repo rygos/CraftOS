@@ -2,6 +2,7 @@ using System.Data;
 using System.Diagnostics;
 using CraftOS.CRM.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using static CraftOS.CRM.CustomerRules;
 
 namespace CraftOS.CRM;
@@ -19,11 +20,24 @@ public sealed partial class CustomerService : ICrmNumberSeries
     private static bool CanConfigure(CustomerScope scope, string kind) => scope.Creator &&
         (kind == CustomerSeries ? scope.Rights.EditCustomers : scope.Rights.Properties.Edit);
 
-    private Task NumberLock(Guid tenant, string kind, CancellationToken ct) => db.Database.ExecuteSqlAsync($"""
-        SELECT pg_catalog.set_config('lock_timeout', '5s', true);
-        SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('craftos.crm.number-series'),
-                                               pg_catalog.hashtext({tenant.ToString("N") + "/" + kind}))
-        """, ct);
+    private async Task NumberLock(Guid tenant, string kind, CancellationToken ct)
+    {
+        try
+        {
+            await db.Database.ExecuteSqlAsync($"""
+                SELECT pg_catalog.set_config('lock_timeout', '5s', true);
+                SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('craftos.crm.number-series'),
+                                                       pg_catalog.hashtext({tenant.ToString("N") + "/" + kind}))
+                """, ct);
+        }
+        // Only this bounded number-lock wait is a CRM allocation conflict. Other
+        // callbacks use InScope too: their SQLSTATE must reach the owning module
+        // (e.g. the project period retry renews its authorization after 55P03).
+        catch (Exception e) when (e.GetBaseException() is PostgresException { SqlState: "55P03" })
+        {
+            throw Conflict();
+        }
+    }
 
     private Task<SeriesState?> CurrentNumberSeries(Guid tenant, string kind, CancellationToken ct) =>
         (from floor in db.Set<CrmSeriesFloor>()

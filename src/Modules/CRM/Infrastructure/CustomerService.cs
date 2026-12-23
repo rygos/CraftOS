@@ -214,7 +214,7 @@ public sealed partial class CustomerService(CrmDbContext db, ICustomerAccess acc
                 return result;
             }
             catch (Exception e) when (e is DbUpdateConcurrencyException ||
-                e.GetBaseException() is PostgresException { SqlState: "23505" or "40001" or "40P01" or "55P03" })
+                e.GetBaseException() is PostgresException { SqlState: "23505" or "40001" or "40P01" })
             {
                 throw Conflict();
             }

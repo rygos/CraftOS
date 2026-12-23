@@ -1,12 +1,12 @@
 """Synthetic PostgreSQL-backed public CRM configuration/number allocation acceptance."""
 from base64 import b64encode
 from concurrent.futures import ThreadPoolExecutor
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from tenancy_smoke import client
 
 
-def verify_crm_number_series(base, accounts, sql, require):
+def verify_crm_number_series(base, accounts, sql, require, hold_writes):
     call = client(base, accounts)
     uid = lambda: str(uuid4())
     root = '/' + call('a', method='POST', expected=201, body={'requestId': uid(), 'name': 'Nummernkreis Prüfmandant'})['id']
@@ -79,6 +79,18 @@ def verify_crm_number_series(base, accounts, sql, require):
     set_series('customer',config(0,'automatic','KD-{NR}',4,30),expected=409)
     enabled=set_series('customer',config(0,'automatic','KD-{NR}',4,31))
     require(enabled['revision']==1 and enabled['example']=='KD-0031','Owner explicitly enables actual CRM allocator')
+    # The owned test connection holds the exact number-type lock until the
+    # actual five-second application lock timeout returns a CRM conflict.
+    # No generic callback/other module SQLSTATE is translated by this check.
+    before = call('a', series+'customer')
+    key = UUID(root[1:]).hex + '/customer'
+    request = uid()
+    with hold_writes(key, crm_number_series=True):
+        call('a', crm, method='POST', expected=409, timeout=10,
+             body={'requestId': request, 'customer': data(None)})
+    require(call('a', series+'customer') == before and not sql(
+        f"SELECT id FROM crm.customer WHERE tenant_id='{root[1:]}' AND request_id='{request}'").stdout.strip(),
+        'Actual CRM number lock timeout returns conflict without reserving or creating a customer')
     forged_auto=sql(owner_sql+f"UPDATE crm.customer SET number='KD-0031',revision=1 WHERE id='{legacy_id}'; UPDATE crm.number_series_floor SET next=32 WHERE tenant_id='{root[1:]}' AND kind='customer'; INSERT INTO crm.customer_number_claim(tenant_id,number,customer_id,origin,actor_id,occurred_at,kind,sequence,edition) VALUES ('{root[1:]}','KD-0031','{legacy_id}','automatic','{owner}',now(),'customer',31,1); COMMIT;",role='craftos_host_runtime',allow_error=True)
     require(forged_auto.returncode!=0 and 'automatic customer claim not bound to exact edition and floor' in forged_auto.stderr,
             'Direct SQL cannot recast an existing manual customer as a new automatic root even with matching counter and reset revision')
@@ -86,7 +98,8 @@ def verify_crm_number_series(base, accounts, sql, require):
     set_series('customer',config(0,'automatic','KD-{NR}',4,100),expected=409)
     make('a','KD-0031',expected=400)
     make('a',None,expected=400,contacts=[{'name':'Invalid','email':'not-an-email'}])
-    req=uid(); first=make('a',None,request=req)
+    # The exact timed-out request can allocate once the owned lock is released.
+    req=request; first=make('a',None,request=req)
     require(first['customer']['number']=='KD-0031' and first['numberImmutable'] and make('a',None,request=req)==first,
             'Automatic create is exact, immutable, and lost-response replay consumes one number')
     make('a',None,'Changed',request=req,expected=409)

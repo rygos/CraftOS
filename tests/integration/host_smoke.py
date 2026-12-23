@@ -614,17 +614,21 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 require(get(base + '/health/ready')[0] == 200, 'Company isolation recovers without restarting')
 
                 @contextlib.contextmanager
-                def hold_writes(staff=None, *, payroll_series=False, project_plan=False, project=False):
+                def hold_writes(staff=None, *, payroll_series=False, project_plan=False, project=False, crm_number_series=False):
                     # Queue the actual HTTP writer, then the reader, in a known order.
                     query = "SELECT count(*) FROM (SELECT id FROM tenancy.tenant FOR UPDATE) rows;"
                     if staff is not None:
-                        if not re.fullmatch('[a-f0-9]{32}(/[a-f0-9]{32}){1,2}', staff):
+                        if crm_number_series:
+                            if payroll_series or project_plan or project or not re.fullmatch('[a-f0-9]{32}/(customer|property)', staff):
+                                raise ValueError('Expected one CRM tenant/number type key')
+                        elif not re.fullmatch('[a-f0-9]{32}(/[a-f0-9]{32}){1,2}', staff):
                             raise ValueError('Expected a tenant/company or tenant/company/employee key')
                         if (project_plan or project) and staff.count('/') != 1:
                             raise ValueError('Expected a tenant/project key')
                         if payroll_series and (project_plan or project):
                             raise ValueError('Expected one lock namespace')
-                        locking = ('payroll.period_receive' if payroll_series else
+                        locking = ('craftos.crm.number-series' if crm_number_series else
+                                   'payroll.period_receive' if payroll_series else
                                    'craftos.project_plan' if project_plan or project else
                                    'craftos.time_tracking' if staff.count('/') == 2 else 'craftos.personnel')
                         query = f"SELECT 1 FROM pg_advisory_xact_lock(hashtext('{locking}'), hashtext('{staff}'));"
@@ -668,7 +672,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 from transfers_smoke import verify_transfers
                 verify_transfers(base, accounts, sql, require)
                 from crm_number_series_smoke import verify_crm_number_series
-                crm_number_scope = verify_crm_number_series(base, accounts, sql, require)
+                crm_number_scope = verify_crm_number_series(base, accounts, sql, require, hold_writes)
                 from datanorm_smoke import verify_datanorm
                 verify_datanorm(base, accounts, require)
                 from calculations_smoke import verify_calculations
