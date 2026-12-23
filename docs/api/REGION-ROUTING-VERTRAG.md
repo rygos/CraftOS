@@ -96,3 +96,64 @@ unvertrauenswürdige Netzschnittstelle, ein versionierter DTO-/Parser-/Fehler-
 Vertrag, sichere Konfigurations-/Reload-Lebensdauer, gezielte Berechtigungs-
 Prüfung und das passende UI. Keine produktive Betriebsfreigabe, bevor dieser
 Entwurf und die tatsächliche Weiterentwicklung unabhängig geprüft wurden.
+
+## Privater Wire-V1-Zwischenschritt (noch ohne Listener und Host-Anbindung)
+
+Der interne Baustein `tools/routing_ipc.py` und sein .NET-Gegenstück
+`RegionalIpc` behandeln ausschließlich einen bereits verbundenen lokalen
+AF_UNIX-Stream. Sie öffnen/binden selbst keinerlei produktiven Socket oder
+Adresse. Die Operator-Peer-Prüfung ist eine noch ausstehende Vorbedingung,
+kein durch den Generationsbezug ersetzter Zugriffsschutz.
+
+Ein Verbindungsversuch umfasst genau eine Nachricht je Richtung:
+vier Bytes unsigned Big-Endian Länge (1–16384), genau so viele Bytes
+UTF-8-JSON, anschließend EOF der Senderichtung. Keine Folgeframes,
+unbekannten Felder, alternativen Operationen, Fallbacks oder Pfad-/URL-Felder.
+Nur folgende Anfragen (jeweils zusätzlich `v:1`):
+
+- `op:"status"`
+- `op:"lookup"`, `generation` und genau eine `address`
+- `op:"matrix"`, `generation` und `addresses` (2–6 exakte Schlüssel)
+
+Generationen und Adressen verwenden die oben angegebenen Feldnamen und
+unveränderten Feldgrenzen. Jede Antwort enthält `v:1`, dieselbe `op` und
+`state`. Status `complete` enthält `generation` und `source`
+(`name`, ISO-Datum `version`, `license`). Lookup und Matrix enthalten bei
+`complete`, `missing`, `ambiguous` ausschließlich den exakt angefragten
+Generationsbezug; eine vollständige Matrix enthält zusätzlich `deciseconds`
+als gerichtetes quadratisches Array mit ggf. null für nicht erreichbare
+Richtung, ganzzahligen Werten 0–864000 und Nullzeit auf der Diagonale.
+Gleiche exakte Adresse muss Nullzeit aufweisen; verschiedene Schlüssel
+können nach validierter Auflösung denselben Punkt haben. Keine Koordinaten
+oder abgeleiteten Alternativtreffer. `invalid`, `stale`, `unavailable`
+enthalten keinerlei Generation/Details. Status kennt nur `complete`
+oder `unavailable`. Fehlerhafte Frames werden geschlossen, nicht
+protokolliert; der Client liefert keine erfolgreiche Antwort daraus.
+
+Ein durchgehendes monotones 3s-Transportbudget umfasst Schreiben, Lesen
+und EOF; keine Verlängerung durch einzelne empfangene Bytes. Abbruch wird
+beachtet und Socket-Eigentum endet nach der einzelnen Anfrage. Python
+liefert nach Ablauf/Abbruch auch dann kein neues Ergebnis aus, wenn eine
+synchron aufgerufene Runtime später zurückkehrt. Das ist keine neue
+Interruptionsgarantie für den bereits vorhandenen Aktivierungs-Lock:
+ein zukünftiger Listener muss seine parallelen Annahmen und
+Aktivierungs-/Shutdown-Lebensdauer gesondert begrenzen. Keine abgelösten
+Worker des Adapters. Dieselbe Runtime prüft den Generationstand vor
+und nach Auflösung; der Adapter prüft ihn erneut vor der Antwort.
+Eine spätere Host-Integration muss vor Freigabe den aktuellen
+Generations- **und** Berechtigungsstand erneut prüfen; eine Übertragung
+kann nicht zukünftige Entzüge vorwegnehmen.
+
+Synthetische gemeinsame Wire-Vektoren in
+`tests/project/routing_ipc_vectors.json` und verbundene lokale
+Teststreams in Python/.NET prüfen exakte Richtungen, Generationen,
+Ausfall, Format/EOL und Abbruch. Dies ist keine produktive
+Socket-/Container-, Netzwerk-, Berechtigungs- oder Regionsfreigabe.
+Die Testdateien enthalten nur künstliche Adressschlüssel.
+
+Vor tatsächlicher Kopplung sind der fest konfigurierte Socket in einem
+betreibereigenen nicht durch den Host beschreibbaren Verzeichnis,
+Datei-/Verzeichnisrechte, identische tatsächlich gemappte Peer-IDs
+in Docker und rootless Podman (beide Richtungen), keine symbolischen
+Umleitungen und eine sichere Listener-Lebensdauer unabhängig nachzuweisen.
+Der bestehende Monaco-V1-Pfad bleibt unverändert. Kein neuer API-Endpunkt.

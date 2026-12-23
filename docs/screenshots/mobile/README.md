@@ -24,6 +24,6 @@ Tatsächlich berechnet: **14 m Umfang**, **12 m² Fläche**, **30 m³ Volumen**.
 
 ## Selbst ausprobieren
 
-Im Projektverzeichnis `./test-mobile.sh --engine docker` ausführen (alternativ geprüftes Rootless-Podman-Profil gemäß [Anleitung](../../operations/LOCAL-MOBILE.md)). Im Emulator **Manuelles Aufmaß** öffnen, Einheit Meter wählen, Länge 4, Breite 3, Höhe 2,5 eingeben, Kontur schließen und zum Ergebnis scrollen.
+Im Projektverzeichnis `./test-mobile.sh --engine docker` oder `./test-mobile.sh --engine podman` ausführen (Voraussetzungen, KVM und Browser-Zugang gemäß [Anleitung](../../operations/LOCAL-MOBILE.md#container-android-testlabor-linux-x86_64)). Kein Android-SDK, Java oder Flutter auf dem Host erforderlich. Den ausgegebenen Localhost-Link im Browser öffnen. Im Emulator **Manuelles Aufmaß** öffnen, Einheit Meter wählen, Länge 4, Breite 3, Höhe 2,5 eingeben, Kontur schließen und zum Ergebnis scrollen.
 
 [Zur Screenshot-Galerie](../README.md)

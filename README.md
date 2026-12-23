@@ -8,6 +8,8 @@ Unter Linux mit rootlosem Podman oder Docker ab 28 mit BuildKit im Projektverzei
 
 [Anmelden](docs/operations/TESTLABOR.md) · [Wochenmodell und Tagesauswertung vergleichen](docs/operations/TESTLABOR.md#wochenwerk--wochenmodell) · [Monatszeiten mit zwei Testkonten einreichen und genehmigen](docs/operations/TESTLABOR.md#monatswerk--monatsfreigabe) · [Dienstplan, Projektzeiten und Routenvorschau ausprobieren](docs/operations/TESTLABOR.md#drei-beispiele)
 
+[Echte Web- und Android-Bildschirmaufnahmen](docs/screenshots/README.md) zeigen Beispiele aus dem Testlabor. Für die Android-App im Browser im Projektverzeichnis `./test-mobile.sh --engine docker` oder `./test-mobile.sh --engine podman` ausführen. Kein Android-SDK, Java oder Flutter auf dem Host nötig; Linux x86_64, KVM und die unterstützte Container-Engine gemäß [Android-Testlabor-Anleitung](docs/operations/LOCAL-MOBILE.md#container-android-testlabor-linux-x86_64) sind Voraussetzung.
+
 ## Projektstart
 
 - [Dashboard und Dark Mode ausprobieren](docs/user/DASHBOARD.md) · [Web-App starten](docs/operations/LOCAL-WEB.md) · [API für Navigation und Übersicht](docs/api/DASHBOARD-V1.md) · [Gestaltungsregeln für neue Bereiche](DESIGN.md)

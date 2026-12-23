@@ -4,6 +4,7 @@ import { RecordTable } from './RecordTable';
 import { EmptyState, Panel } from './design';
 import type { CrmControls, Customer, CustomerPage, PropertyRights } from './customers';
 import type { ProtectedApi } from './SignInPanel';
+import type { CrmSeriesView } from './CrmSeriesSettings';
 
 type Estate = {
   id: string; customerId: string; number: string; name: string; revision: number; archived: boolean;
@@ -16,7 +17,7 @@ type Relation = {
 };
 type PropertyView = { property: Estate; customerName: string; nodes: Entry[]; rights: PropertyRights; relations?: Relation[] };
 export type PropertyPage = { items: Estate[]; next: string | null; rights: PropertyRights };
-type Editor = { mode: 'create' | 'rename' | 'archive' | 'relations' } |
+type Editor = { mode: 'create'; series: CrmSeriesView; requestId: string } | { mode: 'rename' | 'archive' | 'relations' } |
   { mode: 'add'; kind: NodeKind; parent?: Entry } | { mode: 'edit' | 'remove'; node: Entry };
 type Props = CrmControls & {
   readonly customer: Customer;
@@ -155,7 +156,8 @@ export function PropertyPanel({ customer, first, api, preview, busy, run, leave,
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.currentTarget));
-    if (editor?.mode === 'create') request(collection, 'POST', data, 'Immobilie angelegt.');
+    if (editor?.mode === 'create') request(collection, 'POST', { ...data, number: editor.series.mode === 'automatic' ? null : data.number,
+      requestId: editor.requestId }, 'Immobilie angelegt.');
     if (editor?.mode === 'rename') request(base, 'PUT', data, 'Immobilie gespeichert.');
     if (editor?.mode === 'edit') request(base + '/nodes/' + editor.node.id, 'PUT', data, 'Eintrag gespeichert.');
     if (editor?.mode === 'add') request(base + '/nodes', 'POST',
@@ -189,11 +191,11 @@ export function PropertyPanel({ customer, first, api, preview, busy, run, leave,
     return <Panel icon={Building2} titleId="estate-editor" title={title}>
       <p>{row?.name ?? customer.name}{editor.mode === 'add' && editor.parent ? ' · ' + editor.parent.name : ''}</p>
       <form onSubmit={submit}>
-        {editor.mode === 'create' && <label>Objektnummer<input name="number" maxLength={32} required disabled={busy}
-          pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,31}" /></label>}
+        {editor.mode === 'create' && (editor.series.mode === 'automatic' ? <div><strong>Objektnummer</strong><p>Automatische Vergabe beim Speichern. {editor.series.example ? 'Unverbindliches Beispiel: ' + editor.series.example : 'Nummernkreis erschöpft.'}</p></div> : <label>Objektnummer<input name="number" maxLength={32} required disabled={busy}
+          pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,31}" /></label>)}
         <label>{node ? 'Bezeichnung' : 'Objektname'}<input name="name" disabled={busy} required maxLength={160}
           defaultValue={editor.mode === 'edit' ? editor.node.name : editor.mode === 'rename' ? row?.name : ''} /></label>
-        <button className="craft-action primary" disabled={busy}>{node ? 'Eintrag speichern' : 'Immobilie speichern'}</button>
+        <button className="craft-action primary" disabled={busy || editor.mode === 'create' && editor.series.mode === 'automatic' && !editor.series.example}>{node ? 'Eintrag speichern' : 'Immobilie speichern'}</button>
         <button type="button" className="craft-action" disabled={busy} onClick={() => edit()}>Abbrechen</button>
       </form>
     </Panel>;
@@ -209,7 +211,8 @@ export function PropertyPanel({ customer, first, api, preview, busy, run, leave,
       <div className="tenant-row">
         <strong>{customer.name}</strong>
         {page.rights.edit && !customer.archived && !archived && <button className="craft-action primary" disabled={busy}
-          onClick={() => edit({ mode: 'create' })}>Immobilie anlegen</button>}
+          onClick={() => void run(async () => edit({ mode: 'create', series: await api<CrmSeriesView>('/number-series/property'), requestId: crypto.randomUUID() }),
+            'Objektnummernmodus geladen.')}>Immobilie anlegen</button>}
       </div>
       {!page.items.length ? <EmptyState icon={Warehouse}>Keine Immobilien in dieser Auswahl.</EmptyState> :
         <RecordTable entries={page.items} rowKey={item => item.id} caption="Immobilien des Kunden" columns={[

@@ -201,6 +201,7 @@ builder.Services.AddScoped<IPortalPrincipal, PortalPrincipal>();
 builder.Services.AddScoped<ICustomers, CustomerService>();
 builder.Services.AddScoped<ICustomerConsolidation, CustomerService>();
 builder.Services.AddScoped<IProperties, CustomerService>();
+builder.Services.AddScoped<ICrmNumberSeries, CustomerService>();
 builder.Services.AddScoped<IPropertyReferenceReader, CustomerService>();
 builder.Services.AddScoped<CraftOS.Sales.QuotationSubject>();
 builder.Services.AddDbContext<BillingDbContext>(options => BillingDbContext.Configure(options, sourceConnection));
@@ -506,6 +507,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND crm.activity_grants_ok()
                     AND crm.history_grants_ok()
                     AND crm.consolidation_grants_ok()
+                    AND crm.number_series_grants_ok()
                     AND identity.access_grants_ok()
                     AND identity.permission_grants_ok()
                     AND identity.factor_grants_ok()
