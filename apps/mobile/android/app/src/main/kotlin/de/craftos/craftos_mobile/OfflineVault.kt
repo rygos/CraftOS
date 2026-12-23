@@ -119,6 +119,23 @@ internal class OfflineVault(context: Context, private val request: OfflineReques
         }
     }
 
+    // Typed attendance signs only the existing profile proof key. No AES
+    // unwrap, key export, provisioning, or generic message enters this path.
+    fun signAttendance(attendance: OfflineAttendanceRequest): Map<String, Any> {
+        check(!request.create && request.proof == null)
+        check(request.binding.contentEquals(attendance.profile.joinToString("/").toByteArray()))
+        check(directory.isDirectory && directory.canonicalFile == directory)
+        check(wrapped.isFile && wrapped.canonicalFile == wrapped && wrapped.length() == 60L)
+        val privateKey = keys.getKey(signing, null) as PrivateKey
+        val signer = Signature.getInstance("SHA256withECDSA")
+        signer.initSign(privateKey)
+        signer.update(attendance.canonicalBytes())
+        val signature = signer.sign()
+        val publicKey = keys.getCertificate(signing).publicKey.encoded
+        check(publicKey.size == 91 && signature.size in 8..72)
+        return mapOf("publicKey" to publicKey, "signature" to signature)
+    }
+
     fun open(): Map<String, Any> {
         if (request.create) provision()
         // Never replace a missing key or a partially written profile.

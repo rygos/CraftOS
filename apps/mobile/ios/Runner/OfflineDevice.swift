@@ -33,6 +33,45 @@ final class OfflineDevice {
       LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
   }
 
+  // Use typed signed-64 arrays, not NSNumber, whose original numeric
+  // encoding Foundation need not preserve. Flutter's StandardMessageCodec
+  // typed arrays use native endianness; copy the exact eight bytes into an
+  // aligned Int64 value. No scalar, bool, float, or different typed array.
+  static func attendanceInput(_ raw: Any?) throws -> OfflineAttendanceRequest {
+    let byteType = FlutterStandardTypedData(bytes: Data()).type
+    let signedType = FlutterStandardTypedData(int64: Data()).type
+    guard var args = raw as? [String: Any],
+          let witness = args["witness"] as? FlutterStandardTypedData,
+          witness.type == byteType, witness.elementSize == 1, witness.elementCount == 32
+    else { throw DeviceError.unavailable }
+    args["witness"] = Data(Array(witness.data))
+    for field in ["revision", "observedUtc", "observedUptime", "remaining"] {
+      guard let typed = args[field] as? FlutterStandardTypedData,
+            typed.type == signedType, typed.elementSize == 8,
+            typed.elementCount == 1, typed.data.count == 8
+      else { throw DeviceError.unavailable }
+      var integer: Int64 = 0
+      _ = withUnsafeMutableBytes(of: &integer) { typed.data.copyBytes(to: $0) }
+      args[field] = integer
+    }
+    return try OfflineAttendanceRequest(args)
+  }
+
+  private static func attendanceClock(_ request: OfflineAttendanceRequest) throws {
+    let current = try sample()
+    guard let boot = current["boot"] as? String,
+          let utc = current["utc"] as? Int64,
+          let uptime = current["uptime"] as? Int64,
+          request.validAt(boot: boot, utc: utc, uptime: uptime)
+    else { throw DeviceError.unavailable }
+  }
+
+  private static func attendanceWitness(_ request: OfflineAttendanceRequest, profile: OfflineRequest) throws {
+    let witness = try continuityQueue.sync { try OfflineContinuity(profile).read() }
+    guard request.witnessMatches(witness) else { throw DeviceError.unavailable }
+    try attendanceClock(request)
+  }
+
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     let unavailable = FlutterError(code: "unavailable", message: nil, details: nil)
     switch call.method {
@@ -56,6 +95,32 @@ final class OfflineDevice {
           }
         } catch { response = unavailable }
         DispatchQueue.main.async { result(response) }
+      }
+    case "signAttendanceDelivery":
+      guard !busy, ready,
+            let request = try? Self.attendanceInput(call.arguments),
+            (try? Self.attendanceClock(request)) != nil,
+            let profile = try? OfflineRequest(["profile": request.profile, "create": false])
+      else { return result(unavailable) }
+      busy = true
+      DispatchQueue.global(qos: .userInitiated).async {
+        let proof: [String: Data]?
+        do {
+          try Self.attendanceWitness(request, profile: profile)
+          // Fresh SecureEnclave context: the existing passcode-gated
+          // signing operation may prompt. Never hold the continuity queue
+          // across this OS prompt; current revocation can invalidate it.
+          let signed = try OfflineVault(profile).signAttendance(request)
+          try Self.attendanceWitness(request, profile: profile)
+          proof = signed
+        } catch { proof = nil }
+        DispatchQueue.main.async {
+          self.busy = false
+          guard let proof = proof, self.ready,
+                (try? Self.attendanceClock(request)) != nil
+          else { return result(unavailable) }
+          result(proof.mapValues { FlutterStandardTypedData(bytes: $0) })
+        }
       }
     case "access":
       guard !busy, ready, (try? Self.sample()) != nil,
