@@ -750,6 +750,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                                 peer.wait(timeout=5)
 
                 verify_rr_stale(sql, open_assembly_runtime)
+                from assembly_number_rollback_smoke import verify_assembly_rollback
+                verify_assembly_rollback(sql, run, ROOT, state, db_port, bootstrap_password,
+                                         password(state, runtime_file.name), configuration, env, require)
                 from assembly_number_writer_smoke import verify_assembly_number_writer
                 from assembly_number_configuration_smoke import verify_assembly_number_configuration
                 assembly_number_scope = verify_assembly_number_writer(base, accounts, sql, require)
