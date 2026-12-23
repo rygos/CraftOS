@@ -97,6 +97,7 @@ def verify_recovery(source, app, sql, require, sites, period_scope):
         require(files['objects/' + key] == attachment and files['config/extra/site.json'] == encode({'edition': 'local'})
                 and len(manifest['tenants']) >= 2 and 'identity.privacy_receipt' in manifest['rows']
                 and int(manifest['rows']['identity.offline_revision'].split('|')[0]) >= 3
+                and all('time_tracking.' + table in manifest['rows'] for table in ('stamp_case', 'stamp_event', 'stamp_resolution'))
                 and all(int(manifest['rows']['crm.' + table].split('|')[0]) > 0
                         for table in ('customer', 'contact', 'customer_contact', 'customer_merge', 'import_link', 'change_log',
                                       'address', 'selected_address', 'customer_party',
