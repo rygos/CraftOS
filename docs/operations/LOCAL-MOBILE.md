@@ -200,14 +200,20 @@ das echte Tool konnte mit der Schema-05-Beschreibung das Gerät lokal
 anlegen und löschen. Ein eigentlicher KVM-/Browser-Lauf ist davon getrennt.
 
 Der Browser-Viewer läuft ebenfalls ohne Linux-Capabilities. Docker benötigt
-für die Localhost-Portfreigabe ein eigenes, nicht-internes Bridge-Netz
+für die Localhost-Portfreigabe ein eigenes IPv4-Bridge-Netz im NAT-Modus
 ausschließlich für den Viewer (kein IP-Masquerading, keine Kommunikation
-zwischen Containern); Podman behält sein internes Viewer-Netz. Die App
+zwischen Containern, kein IPv6); Podman behält sein internes Viewer-Netz. Die App
 selbst bleibt in beiden Fällen in einem Netzwerk-Namespace ohne Netzwerk.
 Vor jeder Viewer-Eingabe erzeugt ein unprivilegierter Prozess genau einen
 IPv4-Listener und installiert einen nicht rücknehmbaren Seccomp-Filter,
 der neue Netzwerk-Sockets, einschließlich TCP/UDP/Raw/Netlink/VSOCK,
-verbietet. Der Proxy akzeptiert ausschließlich auf dem vorhandenen
+verbietet. Landlock sperrt zusätzlich **alle aktiven TCP-Verbindungen
+und neuen TCP-Bindings**, auch wenn ein bereits vorhandener TCP-
+Dateideskriptor zuvor getrennt wurde. Der Seccomp-Filter sperrt zudem
+TCP Fast Open über sendto/send. Dafür sind Linux-Kernel ab 6.7 und
+aktiviertes Landlock ABI mindestens 4 erforderlich; der Starter prüft
+dies im Viewer-Container vor dem großen SDK-Build. Es gibt keinen
+ungeschützten Fallback. Der Proxy akzeptiert ausschließlich auf dem vorhandenen
 Listener und verbindet sich mit dem festen privaten Unix-VNC-Socket.
 Es werden keine zusätzlichen Capabilities oder Hostberechtigungen
 verwendet. Der Schutz gilt für den Viewer-Prozess und seine Nachkommen,
@@ -216,3 +222,8 @@ gestartete Exec-Prozesse. Bei fehlender Filterunterstützung, unerwarteten
 Capabilities oder falscher Portfreigabe bricht das Labor ab. Erst nach
 nachgewiesenem lokalem HTTP-Abruf und exaktem Loopback-Port wird das
 einmalige Passwort ausgegeben.
+
+Docker-Konfigurationen mit explizit aktiviertem direktem Routing zu
+Container-IP-Adressen, abweichenden Firewallregeln oder vertrauenswürdigen
+externen Bridge-Interfaces werden nicht unterstützt. Der Starter ändert
+keine Daemon-, Kernel- oder Host-Firewall-Einstellungen.

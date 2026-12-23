@@ -87,6 +87,7 @@ if [[ $engine == docker ]]; then
   # Docker does not publish ports on internal networks. Only the cap-free
   # viewer joins this dedicated bridge; the guest remains network none.
   network_args=(--driver bridge --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1
+                --opt com.docker.network.bridge.gateway_mode_ipv4=nat --ipv6=false
                 --opt com.docker.network.bridge.enable_icc=false
                 --opt com.docker.network.bridge.enable_ip_masquerade=false)
   device_args+=(--group-add "$(stat -c %g /dev/kvm)")
@@ -117,10 +118,12 @@ while IFS= read -r -d '' path; do
   validate_source "$path" || die 'source path is missing, nonregular, or contains a symlink'
 done < "$scratch/source-list"
 tar --no-recursion --null -T "$scratch/source-list" -cf "$scratch/context.tar"
-for target in viewer emulator; do
-  "${cli[@]}" "${build[@]}" --target "$target" --build-arg ACCEPT_ANDROID_SDK_LICENSE=yes --iidfile "$scratch/$target" -f infrastructure/mobile-lab/Containerfile - < "$scratch/context.tar"
-done
+"${cli[@]}" "${build[@]}" --target viewer --build-arg ACCEPT_ANDROID_SDK_LICENSE=yes --iidfile "$scratch/viewer" -f infrastructure/mobile-lab/Containerfile - < "$scratch/context.tar"
 viewer_image=$(cat "$scratch/viewer")
+# Check the actual engine/kernel before downloading or building the large SDK.
+"${cli[@]}" run --rm --network none "${safe[@]}" "${user_args[@]}" --user 1654:1654 "$viewer_image" --preflight ||
+  die 'viewer isolation requires Linux 6.7+ with Landlock ABI >=4 enabled and allowed by the engine; no fallback'
+"${cli[@]}" "${build[@]}" --target emulator --build-arg ACCEPT_ANDROID_SDK_LICENSE=yes --iidfile "$scratch/emulator" -f infrastructure/mobile-lab/Containerfile - < "$scratch/context.tar"
 emulator_image=$(cat "$scratch/emulator")
 for resource in "$emulator" "$viewer"; do
   unused container "$resource" || die 'container name collision'
