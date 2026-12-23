@@ -54,7 +54,8 @@ L679 ist für die beiden tatsächlich gespeicherten, internen
 Empfängerstände technisch nachgewiesen. Die Lohnstunden und
 Projektzeitzuordnungen sind die jeweilige freigegebene Empfangsbasis,
 keine bestätigten Projekt-Istbuchungen oder berechneten Entgelte.
-Bisherige Projektwerte bleiben unverändert. [Berechtigte
-Zuständigkeitsübertragung nach einem Niederlassungswechsel](https://github.com/rygos/CraftOS/issues/348),
-nachgelagerte Fachanwendung, Fach- und Produktivfreigabe sowie die
-Gesamtpakete P05-09, P12-10 und P15-04 bleiben offen.
+Bisherige Projektwerte bleiben unverändert. Die fachliche Regel für die [berechtigte Zuständigkeitsübertragung nach
+einem Niederlassungswechsel](https://github.com/rygos/CraftOS/issues/348)
+ist freigegeben; Umsetzung und Abnahme bleiben offen. Nachgelagerte
+Fachanwendung, Fach- und Produktivfreigabe sowie die Gesamtpakete
+P05-09, P12-10 und P15-04 bleiben offen.

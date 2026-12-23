@@ -62,8 +62,10 @@ Nach einer Wiederherstellung sind die Rechteprüfungen, die Bereitschaft und die
 Belege beider Empfänger zu prüfen. Bei einem Empfänger-Commit ohne Rückmeldung
 erneut dieselbe Nachricht zustellen. Es dürfen weder neue Werte noch ein zweiter
 Beleg für dieselbe Freigabe entstehen. Ein fehlender Vorgänger oder eine
-geänderte Zuständigkeit erfordert eine berechtigte fachliche Klärung
-([#348](https://github.com/rygos/CraftOS/issues/348)).
+geänderte Zuständigkeit erfordert eine berechtigte fachliche Klärung.
+Die Regel der beidseitigen Freigabe innerhalb derselben Gesellschaft ist
+in [#348](https://github.com/rygos/CraftOS/issues/348) freigegeben;
+Umsetzung und Abnahme bleiben offen.
 
 Auf der zweiten wiederhergestellten Datenbank prüft der
 [Wechselversuch](../../tests/integration/period_recovery_smoke.py) zwei

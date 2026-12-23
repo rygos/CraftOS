@@ -70,8 +70,10 @@ denselben Empfang wiederholen.
 Bei einem Niederlassungswechsel kann dem Ziel der Eingang einer nun
 unsichtbaren früheren Freigabe fehlen. Der neue Empfang bleibt dann bei `409`,
 auch wenn `previousId` in der Antwort fehlt. Der [sichere Wiederanlauf](../operations/RECOVERY.md#ausstehender-vorgänger-nach-einem-niederlassungswechsel)
-setzt eine zulässige Belegfolge voraus. Eine Übertragung der Zuständigkeit
-bleibt eine [offene Fachentscheidung #348](https://github.com/rygos/CraftOS/issues/348).
+setzt eine zulässige Belegfolge voraus. Die fachliche Regel für die
+beidseitige Freigabe innerhalb derselben Gesellschaft ist in
+[#348](https://github.com/rygos/CraftOS/issues/348) freigegeben;
+Umsetzung und Abnahme bleiben offen.
 
 Pro Host sind vier gleichzeitige Abrufe über beide Ziele möglich. Weitere
 Anfragen erhalten `429` und können später wiederholt werden. Die Liste prüft
