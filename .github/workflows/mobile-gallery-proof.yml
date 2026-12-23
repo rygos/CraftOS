@@ -1,0 +1,42 @@
+name: mobile-screenshot-gallery-proof
+on:
+  push:
+    branches: ['test/mobile-screenshot-gallery']
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify source and prepare disposable KVM
+        run: |
+          test "$(git rev-parse HEAD^)" = 5ce5cb2ff586e75357b412c5e4cdea5e35e03f12
+          test -z "$(git diff --name-only HEAD^ HEAD -- apps/mobile test-mobile.sh tools/mobile)"
+          test -c /dev/kvm
+          command -v setfacl || { sudo apt-get -o Acquire::Retries=2 update -qq && sudo apt-get -o Acquire::Retries=2 install --no-install-recommends -y acl; }
+          stat -Lc '%d:%i:%t:%T:%F:%u:%g' /dev/kvm > "$RUNNER_TEMP/kvm-identity"
+          getfacl -p /dev/kvm > "$RUNNER_TEMP/kvm-before"
+          sudo setfacl -m "u:$(id -u):rw" /dev/kvm
+          sudo setfacl -m "g:$(stat -c %g /dev/kvm):rw" /dev/kvm
+      - name: Capture actual screens
+        run: bash qa/mobile-gallery/capture.sh
+      - name: Upload screenshot PNGs and manifest
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: craftos-mobile-gallery
+          path: ${{ runner.temp }}/craftos-mobile-gallery
+          if-no-files-found: error
+          retention-days: 7
+      - name: Restore disposable KVM ACL
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/kvm-before"; then
+            test "$(stat -Lc '%d:%i:%t:%T:%F:%u:%g' /dev/kvm)" = "$(cat "$RUNNER_TEMP/kvm-identity")"
+            sudo setfacl --restore="$RUNNER_TEMP/kvm-before"
+          fi
