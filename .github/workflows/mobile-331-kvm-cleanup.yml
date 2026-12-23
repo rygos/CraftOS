@@ -1,0 +1,42 @@
+name: mobile-331-kvm-cleanup
+on:
+  push:
+    branches: ['test/android-emulator-kvm-cleanup']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [docker, podman]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare disposable runner KVM ACL
+        run: |
+          test -c /dev/kvm
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends acl
+          getfacl -p /dev/kvm > "$RUNNER_TEMP/kvm-before"
+          sudo setfacl -m "u:$(id -u):rw" /dev/kvm
+          sudo setfacl -m "g:$(stat -c %g /dev/kvm):rw" /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Install rootless Podman
+        if: matrix.engine == 'podman'
+        run: |
+          sudo apt-get install -y --no-install-recommends podman crun uidmap slirp4netns passt fuse-overlayfs
+          podman info --format '{{.Host.Security.Rootless}}' | grep -Fx true
+      - name: Two minimal scoped disposable lifecycle probes
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          bash qa/mobile-331/kvm-cleanup-probe.sh "$ENGINE"
+          bash qa/mobile-331/kvm-cleanup-probe.sh "$ENGINE"
+      - name: Restore exact hosted runner KVM ACL
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/kvm-before"; then sudo setfacl --restore="$RUNNER_TEMP/kvm-before"; fi
