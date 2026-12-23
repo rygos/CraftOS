@@ -252,6 +252,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 warnings = times.removesuffix('/me/timesheets') + '/work-warnings/{day}'
                 require('get' in spec['paths'][warnings] and 'post' in spec['paths'][warnings + '/acknowledgements'],
                         'OpenAPI separates branch warning review and acknowledgement from personal evaluation')
+                handoffs = times.removesuffix('/me/timesheets') + '/handoffs/'
+                require(all('get' in spec['paths'][handoffs + target] and
+                            'post' in spec['paths'][handoffs + target + '/{id}'] for target in ('payroll', 'projects')),
+                        'Each recipient has an explicit queue and receive operation')
                 periods = times.removesuffix('/me/timesheets') + '/periods'
                 require({'get', 'post'} <= spec['paths'][times.removesuffix('/timesheets') + '/periods/{month}'].keys()
                         and 'post' in spec['paths'][times.removesuffix('/timesheets') + '/periods/{id}/withdraw']
@@ -492,10 +496,11 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 catalog_history = sql('SELECT "MigrationId" FROM catalog.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
-                for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
+                for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections', 'ProjectsPeriodReceipts']),
+                                         ('payroll', ['PayrollPeriodReceipts']),
                                          ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory', 'AbsenceDirectory', 'WorkModels', 'WarningRules']),
                                          ('scheduling', ['AppointmentCalendar', 'ResourcePlanning']),
-                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods', 'PeriodWithdrawal', 'CorrectionWithdrawal', 'WarningAcknowledgements']),
+                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods', 'PeriodWithdrawal', 'CorrectionWithdrawal', 'WarningAcknowledgements', 'PeriodHandoffs']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
                                          ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts',
                                                          'SupplierReturns', 'TradeReplySupplier', 'InvoiceMatching']),
@@ -575,13 +580,15 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 require(get(base + '/health/ready')[0] == 200, 'Company isolation recovers without restarting')
 
                 @contextlib.contextmanager
-                def hold_writes(staff=None):
+                def hold_writes(staff=None, *, payroll_series=False):
                     # Queue the actual HTTP writer, then the reader, in a known order.
                     query = "SELECT count(*) FROM (SELECT id FROM tenancy.tenant FOR UPDATE) rows;"
                     if staff is not None:
                         if not re.fullmatch('[a-f0-9]{32}(/[a-f0-9]{32}){1,2}', staff):
                             raise ValueError('Expected a tenant/company or tenant/company/employee key')
                         locking = 'craftos.time_tracking' if staff.count('/') == 2 else 'craftos.personnel'
+                        if payroll_series:
+                            locking = 'payroll.period_receive'
                         query = f"SELECT 1 FROM pg_advisory_xact_lock(hashtext('{locking}'), hashtext('{staff}'));"
                     with subprocess.Popen(lock_client, env={'PGPASSWORD': bootstrap_password, 'PGCONNECT_TIMEOUT': '5'},
                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as holder:
@@ -680,6 +687,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 verify_corrections(base, accounts, sql, require, hold_writes)
                 from time_periods_smoke import verify_periods
                 verify_periods(base, accounts, sql, require, hold_writes)
+                from period_handoffs_smoke import verify_handoffs
+                period_scope = verify_handoffs(base, accounts, sql, require, hold_writes)
                 from work_models_smoke import verify_work_models
                 verify_work_models(base, accounts, sql, require)
                 from work_warnings_smoke import verify_work_warnings
@@ -711,7 +720,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                                 web_env['CRAFTOS_CLAMD_SOCKET'])
                 if recovery:
                     from recovery_smoke import verify_recovery
-                    verify_recovery(checkout, artifacts / 'Web', sql, require, sites)
+                    verify_recovery(checkout, artifacts / 'Web', sql, require, sites, period_scope)
                 require(get(base + '/api/v1/auth/providers') == (200, b'[]'),
                         'External identities are unavailable without an explicit provider configuration')
                 if browser:
@@ -726,6 +735,17 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                     verify_flutter(env)
                 role = 'craftos_host_runtime'
                 for statement in ('CREATE TABLE craftos_host.forbidden(id int)',
+                                  'SET ROLE craftos_payroll_owner',
+                                  'SELECT * FROM payroll.__ef_migrations_history',
+                                  'SELECT * FROM time_tracking.period_source',
+                                  'UPDATE time_tracking.period_delivery SET version = version',
+                                  'DELETE FROM time_tracking.period_projection',
+                                  'UPDATE time_tracking.period_attempt SET expires_at = expires_at',
+                                  'DELETE FROM time_tracking.period_ack',
+                                  'DELETE FROM payroll.inbox_position',
+                                  'UPDATE payroll.period_receipt SET work = work',
+                                  'DELETE FROM projects.inbox_position',
+                                  'DELETE FROM projects.period_receipt',
                                   'SET ROLE craftos_personnel_owner',
                                   'SELECT * FROM personnel.__ef_migrations_history',
                                   'UPDATE personnel.employee SET actor_id = actor_id',
@@ -962,6 +982,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                               'inventory.warehouse', 'inventory.storage_location', 'inventory.storage_bin', 'inventory.warehouse_grant', 'inventory.bin_permit', 'inventory.material_safety',
                               'inventory.tracking_rule', 'inventory.entry_price', 'inventory.material_order', 'inventory.material_return', 'inventory.material_hold', 'inventory.stock_count',
                               'personnel.employee', 'personnel.employee_revision',
+                              'time_tracking.period_projection', 'time_tracking.period_delivery',
+                              'time_tracking.period_attempt', 'time_tracking.period_ack',
+                              'payroll.inbox_position', 'payroll.period_receipt',
+                              'projects.inbox_position', 'projects.period_receipt',
                               'scheduling.appointment', 'scheduling.test_envelope',
                               'scheduling.resource_pool', 'scheduling.allocation', 'scheduling.resource_use', 'scheduling.weather_report',
                               'purchasing.supplier', 'purchasing.supplier_revision', 'purchasing.supplier_review', 'purchasing.supplier_contract', 'purchasing.authority_level', 'purchasing.purchase_demand', 'purchasing.purchase_order', 'purchasing.purchase_origin', 'purchasing.purchase_step', 'purchasing.purchase_envelope', 'purchasing.delivery_promise', 'purchasing.goods_receipt', 'purchasing.goods_decision', 'purchasing.supplier_claim', 'purchasing.claim_step', 'purchasing.invoice_match', 'billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'billing.payment_entry', 'billing.electronic_copy', 'billing.incoming_invoice', 'billing.purchase_handoff', 'billing.payment_activity', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'sales.gaeb_draft', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
