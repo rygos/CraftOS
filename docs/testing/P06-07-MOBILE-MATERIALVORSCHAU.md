@@ -52,12 +52,17 @@ mit ursprünglicher Test-Anfrage-ID, Eingabe, Menge, Grund und Pin ein. Der
 gleiche transiente Versuch gibt denselben Kandidaten nur bei genau seiner
 ursprünglichen Snapshot-Identität zurück; keine neue ID oder anderer
 Vorgang unter derselben Vorbereitung. Die Widget-Lebensdauer verwirft
-vorbereitete Daten und verweigert erneut bereits bestätigte Test-IDs (max.
-128; danach neue Widget-Lebensdauer nötig). Keine dauerhafte Idempotenz
+vorbereitete Daten und verweigert erneut bereits bestätigte Test-IDs sowie
+bereits durch Wechsel/Entzug/Hintergrund verworfene Snapshot-Identitäten
+(je max. 128, ohne Speicherung der alten Snapshot-Inhalte; danach neue
+Widget-Lebensdauer nötig). Ein bewusstes lokales Zurücksetzen ohne bestätigten
+Kandidaten darf dieselbe weiterhin aktuelle Vorlage verwenden. Keine dauerhafte Idempotenz
 oder tatsächliche Zustellgarantie. Geänderte Kennzeichnung, fehlende oder
 abgeänderte Testfreigabe, Wechsel von Zuordnung oder Revision, Verlassen
 der App und alte Feldcallbacks dürfen keinen alten Kandidaten anzeigen
-oder an neue Kontexte übertragen. Rückkehr erfordert eine frisch
+oder an neue Kontexte übertragen. Getrennte Eingabe-/Kennzeichnungs-/Formular-
+Generationen verhindern alte Actions, einen alten Barcode-Callback nach
+Barcode–QR–Barcode und die Bestätigung eines inzwischen geänderten Entwurfs. Rückkehr erfordert eine frisch
 bereitgestellte Vorlage. Eingaben werden nicht still abgeschnitten.
 
 ## Geplante tatsächliche Prüfung
@@ -72,8 +77,8 @@ Gepinnter Flutter-SDK gemäß [LOCAL-MOBILE](../operations/LOCAL-MOBILE.md):
 Fokussierte Domain-/Widget-Fälle: exakte Mengen und Invalidität, fremde
 Niederlassung/revidierter Auftrag/mehrdeutiger oder entzogener Treffer,
 getrennte Rechte, Serien-/Chargen- und Einheitenprüfung, unveränderlicher
-lokaler Kandidat, Zurücksetzen/Freigabewechsel, Hintergrund und alte
-Feldcallbacks, 390 px/150%-Textgröße, Semantik und Tastaturbedienung.
+lokaler Kandidat, Zurücksetzen/Freigabewechsel, Hintergrund mit Zwischenwechsel auf null/andere oder frühere Vorlage, alte
+Feld-/Aktions-/Bestätigungs-Callbacks, 390 px/150%-Textgröße, Semantik und Tastaturbedienung.
 **Neuer Quellenstand, noch nicht ausgeführt.** Keine erfolgreiche
 Ausführung dieser neuen Tests behauptet. Reale Scanner-/Lageradapter,
 tatsächliche Autorität und separate Fehlmengen-/Lagerrechte, Konflikte,

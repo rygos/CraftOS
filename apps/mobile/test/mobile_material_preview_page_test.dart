@@ -153,4 +153,77 @@ void main() {
     expect(find.byType(TextField), findsNothing);
     expect(text('Freie Testmenge'), findsNothing);
   });
+  testWidgets('retired snapshot identities never reopen through null or another fixture; local reset is allowed', (t) async {
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final a = sample.assignment();
+    final first = sample.fixture(a);
+    await show(t, a, first);
+    await fill(t, '1');
+    await tap(t, find.text('Eingaben zurücksetzen'));
+    expect(text('Offen: Angaben'), findsOneWidget);
+    await fill(t, '1');
+    expect(text('Lokal prüfbereit'), findsOneWidget);
+    await show(t, a, null);
+    expect(text('Gesperrt'), findsOneWidget);
+    await show(t, a, first);
+    expect(text('Gesperrt'), findsOneWidget);
+    final second = sample.fixture(a, request: 91);
+    await show(t, a, second);
+    await fill(t, '1');
+    expect(text('Lokal prüfbereit'), findsOneWidget);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await t.pumpAndSettle();
+    await show(t, a, null);
+    // Even an unused object delivered while inactive cannot be considered fresh.
+    final third = sample.fixture(a, request: 92);
+    await show(t, a, third);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    expect(text('Gesperrt'), findsOneWidget);
+    await show(t, a, null);
+    await show(t, a, second);
+    expect(text('Gesperrt'), findsOneWidget);
+    await show(t, a, third);
+    expect(text('Gesperrt'), findsOneWidget);
+    await show(t, a, sample.fixture(a, request: 93));
+    expect(text('Offen: Angaben'), findsOneWidget);
+    expect(text('Freie Testmenge'), findsNothing);
+  });
+
+  testWidgets('old code, action and enabled confirm callbacks cannot act on newer input epochs', (t) async {
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final a = sample.assignment();
+    await show(t, a, sample.fixture(a));
+    final oldCode = t.widget<TextField>(field('code')).onChanged!;
+    await tap(t, find.text('QR-Code'));
+    await tap(t, find.text('Barcode'));
+    oldCode(sample.barcode.code);
+    await t.pumpAndSettle();
+    expect(text('Freie Testmenge'), findsNothing);
+    expect(text('Offen: Angaben'), findsOneWidget);
+    await enter(t, 'code', sample.barcode.code);
+    final oldAction = t.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, 'Verbrauch prüfen')).onPressed!;
+    await enter(t, 'code', sample.barcode.code + 'X');
+    await enter(t, 'code', sample.barcode.code);
+    oldAction();
+    await t.pumpAndSettle();
+    await enter(t, 'quantity', '1');
+    await enter(t, 'unit', 'STK');
+    await enter(t, 'reason', 'Test');
+    expect(text('Offen: Angaben'), findsOneWidget);
+    await tap(t, find.text('Verbrauch prüfen'));
+    expect(text('Lokal prüfbereit'), findsOneWidget);
+    final confirm = find.widgetWithText(OutlinedButton, 'Absicht lokal bestätigen');
+    final oldConfirm = t.widget<OutlinedButton>(confirm).onPressed!;
+    await enter(t, 'quantity', '2');
+    expect(text('Lokal prüfbereit'), findsOneWidget);
+    oldConfirm();
+    await t.pumpAndSettle();
+    expect(text('Lokal prüfbereit'), findsOneWidget);
+    expect(text('Offene Verbrauchsabsicht'), findsNothing);
+    await tap(t, confirm);
+    expect(text('Offene Verbrauchsabsicht: 2 STK'), findsOneWidget);
+  });
+
 }

@@ -26,6 +26,12 @@ class _MobileMaterialPreviewPageState extends State<MobileMaterialPreviewPage>
   bool _requiresRefresh = false;
   int _epoch = 0;
   int _formEpoch = 0;
+  int _codeEpoch = 0;
+  int _editEpoch = 0;
+  // Weak identity markers avoid retaining old fixture contents. The bounded
+  // count never resets within this widget; exhaustion is conservatively denied.
+  final Expando<bool> _retiredFixtures = Expando<bool>();
+  int _retiredCount = 0;
   final Set<String> _usedRequests = {};
 
   @override
@@ -36,12 +42,21 @@ class _MobileMaterialPreviewPageState extends State<MobileMaterialPreviewPage>
     _foreground = binding.lifecycleState == null ||
         binding.lifecycleState == AppLifecycleState.resumed;
     _requiresRefresh = !_foreground;
+    if (!_foreground) _retire(widget.fixture);
     _newSession();
+  }
+
+  void _retire(MaterialFixture? fixture) {
+    if (fixture == null || _retiredFixtures[fixture] == true ||
+        _retiredCount >= 128) return;
+    _retiredFixtures[fixture] = true;
+    _retiredCount++;
   }
 
   void _newSession() {
     final fixture = widget.fixture;
     if (_foreground && !_requiresRefresh && fixture != null &&
+        _retiredCount < 128 && _retiredFixtures[fixture] != true &&
         _usedRequests.length < 128 && !_usedRequests.contains(fixture.requestId) &&
         fixture.allows(widget.assignment)) {
       _session = MaterialPreviewSession(widget.assignment, fixture);
@@ -53,6 +68,8 @@ class _MobileMaterialPreviewPageState extends State<MobileMaterialPreviewPage>
     _session = null;
     _epoch++;
     _formEpoch++;
+    _codeEpoch++;
+    _editEpoch++;
   }
 
   @override
@@ -60,6 +77,8 @@ class _MobileMaterialPreviewPageState extends State<MobileMaterialPreviewPage>
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.fixture, widget.fixture) ||
         oldWidget.assignment != widget.assignment) {
+      _retire(oldWidget.fixture);
+      if (!_foreground) _retire(widget.fixture);
       _discard();
       // A context change with the old fixture is never fresh authorization.
       // Only a new explicitly supplied object while foreground can reopen.
@@ -77,6 +96,7 @@ class _MobileMaterialPreviewPageState extends State<MobileMaterialPreviewPage>
       _foreground = foreground;
       if (!foreground) {
         _requiresRefresh = true;
+        _retire(widget.fixture);
         _discard();
       }
     });
@@ -97,16 +117,19 @@ class _MobileMaterialPreviewPageState extends State<MobileMaterialPreviewPage>
   }
 
   void _change(int epoch, void Function(MaterialPreviewSession) change,
-      {int? formEpoch}) {
+      {int? formEpoch, int? codeEpoch, int? editEpoch}) {
     final session = _current;
     if (!mounted || epoch != _epoch ||
         (formEpoch != null && formEpoch != _formEpoch) ||
+        (codeEpoch != null && codeEpoch != _codeEpoch) ||
+        (editEpoch != null && editEpoch != _editEpoch) ||
         session == null || !session.editable) return;
-    setState(() => change(session));
+    setState(() { _editEpoch++; change(session); });
   }
 
-  void _reset(int epoch) {
-    if (!mounted || epoch != _epoch || _current == null) return;
+  void _reset(int epoch, int editEpoch) {
+    if (!mounted || epoch != _epoch || editEpoch != _editEpoch ||
+        _current == null) return;
     FocusScope.of(context).unfocus();
     setState(() {
       _discard();
@@ -115,14 +138,15 @@ class _MobileMaterialPreviewPageState extends State<MobileMaterialPreviewPage>
     });
   }
 
-  void _confirm(int epoch) {
+  void _confirm(int epoch, int editEpoch) {
     final session = _current;
-    if (!mounted || epoch != _epoch || session == null ||
-        !session.editable) return;
+    if (!mounted || epoch != _epoch || editEpoch != _editEpoch ||
+        session == null || !session.editable) return;
     setState(() {
       final result = session.confirm(widget.fixture);
       if (result != null) {
         _usedRequests.add(result.requestId);
+        _editEpoch++;
         FocusScope.of(context).unfocus();
       }
     });
@@ -133,7 +157,8 @@ class _MobileMaterialPreviewPageState extends State<MobileMaterialPreviewPage>
     final session = _current;
     final evaluation = session?.evaluate(widget.fixture);
     final state = evaluation?.state ?? MaterialPreviewState.blocked;
-    final epoch = _epoch;
+    final epoch = _epoch, formEpoch = _formEpoch,
+        codeEpoch = _codeEpoch, editEpoch = _editEpoch;
     final match = session?.previewMatch(widget.fixture);
     final pin = match?.pin;
     final missing = evaluation?.missing;
@@ -165,9 +190,12 @@ class _MobileMaterialPreviewPageState extends State<MobileMaterialPreviewPage>
                         ])
                           _choice(label, session.kind == kind, session.editable
                               ? () => _change(epoch, (s) {
-                                  if (s.kind != kind) _formEpoch++;
+                                  if (s.kind != kind) {
+                                    _formEpoch++;
+                                    _codeEpoch++;
+                                  }
                                   s.chooseCode(kind);
-                                })
+                                }, codeEpoch: codeEpoch, editEpoch: editEpoch)
                               : null),
                       ],
                     ),
@@ -189,11 +217,13 @@ class _MobileMaterialPreviewPageState extends State<MobileMaterialPreviewPage>
                             _choice('Verbrauch prüfen',
                                 session.action == MaterialAction.consume,
                                 match?.mayConsume == true ? () => _change(epoch,
-                                    (s) => s.chooseAction(MaterialAction.consume)) : null),
+                                    (s) => s.chooseAction(MaterialAction.consume),
+                                    formEpoch: formEpoch, editEpoch: editEpoch) : null),
                             _choice('Fehlmenge melden',
                                 session.action == MaterialAction.reportShortage,
                                 match?.mayReportShortage == true ? () => _change(epoch,
-                                    (s) => s.chooseAction(MaterialAction.reportShortage)) : null),
+                                    (s) => s.chooseAction(MaterialAction.reportShortage),
+                                    formEpoch: formEpoch, editEpoch: editEpoch) : null),
                           ],
                         ),
                         _field('quantity', 'Benötigte Menge (Dezimalpunkt)', 16, session),
@@ -215,11 +245,11 @@ class _MobileMaterialPreviewPageState extends State<MobileMaterialPreviewPage>
                         style: OutlinedButton.styleFrom(backgroundColor: CraftDesign.accent,
                             foregroundColor: CraftDesign.onAccent),
                         onPressed: state == MaterialPreviewState.ready
-                            ? () => _confirm(epoch) : null,
+                            ? () => _confirm(epoch, editEpoch) : null,
                         child: const Text('Absicht lokal bestätigen'),
                       ),
                     OutlinedButton(
-                      onPressed: () => _reset(epoch),
+                      onPressed: () => _reset(epoch, editEpoch),
                       child: Text(pending
                           ? 'Versuch verwerfen (neue Testvorlage nötig)'
                           : 'Eingaben zurücksetzen'),
@@ -264,7 +294,7 @@ class _MobileMaterialPreviewPageState extends State<MobileMaterialPreviewPage>
       );
 
   Widget _field(String field, String label, int limit, MaterialPreviewSession session) {
-    final epoch = _epoch, formEpoch = _formEpoch;
+    final epoch = _epoch, formEpoch = _formEpoch, codeEpoch = _codeEpoch;
     // A changed code clears the rest of the form. Old callbacks from the
     // unmounted subordinate fields must not populate a different scan.
     final kind = session.kind;
@@ -272,12 +302,12 @@ class _MobileMaterialPreviewPageState extends State<MobileMaterialPreviewPage>
       if (s.kind != kind) return;
       if (field == 'code' && s.scan.code != value) _formEpoch++;
       s.edit(field, value);
-    }, formEpoch: field == 'code' ? null : formEpoch);
+    }, formEpoch: field == 'code' ? null : formEpoch, codeEpoch: codeEpoch);
     return Padding(
       padding: const EdgeInsets.only(top: CraftDesign.space4),
       child: KeyedSubtree(
         key: ValueKey(field == 'code'
-            ? '$epoch:${session.kind.name}:code' : '$epoch:$formEpoch:$field'),
+            ? '$epoch:$codeEpoch:code' : '$epoch:$formEpoch:$field'),
         child: TextField(
           key: ValueKey(field),
           autocorrect: false,
