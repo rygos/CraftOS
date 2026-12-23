@@ -56,7 +56,13 @@ test('rechecks a private calendar block before booking team duty after migration
     await button('Stand neu laden').click();
     await expect(member).toContainText('Belegt');
     await expect(people).toContainText('2 von 3 frei');
-    await expect(coverage.getByText('Unbesetzt')).toHaveCount(2);
+    // Count actual visible duty status tags, not the explanatory context-help text.
+    const gaps = coverage.getByRole('listitem').getByText('Unbesetzt', { exact: true });
+    await expect(gaps).toHaveCount(2);
+    for (const duty of ['Bereitschaft', 'Notdienst']) {
+      await expect(coverage.getByRole('listitem').filter({ hasText: duty })
+        .getByText('Unbesetzt', { exact: true })).toBeVisible();
+    }
     await expect(page.getByRole('main')).not.toContainText(title);
     await preview();
     await expect(pick('09')).toHaveCount(0);

@@ -7,6 +7,7 @@ import { dutyLabels, reasons, resourcePath, selectedItems, weather, type DutyTyp
   type Suggestions, type WorkRequest, type WorkWindow } from './resources';
 import { WindowFields } from './WindowFields';
 import { QualificationSelect } from './QualificationSelect';
+import { ContextHelp } from './ContextHelp';
 import './resources.css';
 
 type Props = Omit<ResourceContext, 'access'> & Omit<StockControls, 'file'> & {
@@ -151,10 +152,12 @@ export function PlanWork({ company, page, back, booked, run, api, clear, busy, r
           {page.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
         </select></label>
       </div>
+      <ContextHelp topic="Besetzung einer Buchung" text="Ein Team ist optional. Wählen Sie auch bei einem Team eine verantwortliche Person. Bei einer Teambuchung werden alle aktiven Mitglieder reserviert. Ändert sich die Teamliste, muss die Besetzung erneut geprüft werden." />
       {team && (possible.length ? <p>Vorgesehen für {possible.map(p => p.name).join(', ')}.</p> :
         <EmptyState>Dieses Team hat keine aktiven Mitglieder.</EmptyState>)}
       <div className="resource-options">
         <h3>Zeiten vergleichen</h3>
+        <ContextHelp topic="Abstände zwischen Vorschlägen" text="Die Dauer gilt jeweils für einen Einsatz. Zahl und Abstand bestimmen nur die geprüften Startzeiten: Bei drei Fenstern ab 08:00 und 60 Minuten Abstand werden 08:00, 09:00 und 10:00 geprüft. Erst Einsatz buchen reserviert einen ausgewählten Termin." />
         <div className="resource-fields">
           <WindowFields value={first} change={setFirst} busy={busy} />
           <label>Zeitfenster<input type="number" min={1} max={24} value={count} required readOnly={busy}
@@ -165,6 +168,7 @@ export function PlanWork({ company, page, back, booked, run, api, clear, busy, r
       </div>
       {page.resources.length > 0 && <div className="resource-options">
         <h3>Benötigte Mengen</h3>
+        <ContextHelp topic="Ressourcenbedarf pro Einsatz" text="Tragen Sie die benötigte Anzahl pro Ressource für genau diesen Einsatz ein. 0 bedeutet kein Bedarf. Die angegebene Menge muss für die vollständige Dauer frei sein; mehrere Vorschläge sind noch keine zusätzlichen Reservierungen." />
         <div className="resource-fields">
           {page.resources.map(r => <label key={r.id}>
             {r.name} · {r.owner.name} · max. {r.capacity}
@@ -175,6 +179,7 @@ export function PlanWork({ company, page, back, booked, run, api, clear, busy, r
       </div>}
       <div className="resource-options">
         <h3>Einsatzbedingungen</h3>
+        <ContextHelp topic="Optionale Prüfkriterien" text="Tätigkeit und die Auswahl einer angebotenen Pflichtqualifikation sind optionale Kriterien. Eine verlangte Qualifikation muss bei der verantwortlichen Person für die gesamte Dauer gelten. Wetterunabhängig braucht keinen Testbericht; wetterabhängig wird ein Einsatzort mit passenden lokalen Testdaten benötigt." />
         <div className="resource-fields">
           <label>Erforderliche Tätigkeit<select value={job} disabled={busy}
             onChange={event => setJob(event.currentTarget.value)}>

@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { checkPlanning, openPlanning } from './planning';
 
+test.use({ hasTouch: true });
+
 test('previews a manual route without changing the board after migration', async ({ page }) => {
   const button = await openPlanning(page, 'Plantafel · Routenprüfung', 'Plantafel', 'b');
   const writes: string[] = [];
@@ -17,6 +19,19 @@ test('previews a manual route without changing the board after migration', async
   const day = page.getByLabel('Planungstag');
   await expect(day).toBeFocused();
   await day.fill('2031-04-17');
+  const stopHelp = button('Hilfe: Zeitplanung je Stopp');
+  const stopDetail = stopHelp.locator('..').locator('.context-help-content');
+  await expect(stopDetail).toBeHidden();
+  await stopHelp.focus();
+  await stopHelp.press('Enter');
+  await expect(stopHelp).toHaveAttribute('aria-expanded', 'true');
+  await expect(stopDetail).toContainText('nicht die Fahrt dorthin');
+  await checkPlanning(page);
+  await stopHelp.press('Escape');
+  await expect(stopHelp).toBeFocused();
+  await expect(stopDetail).toBeHidden();
+  await expect(day).toHaveValue('2031-04-17');
+  expect(writes).toHaveLength(0);
   const group = (key: string) => page.getByRole('group', { name: 'Stopp ' + key, exact: true });
   const leg = (from: string, to: string) => page.getByLabel(from + ' nach ' + to + ' in Minuten');
   for (const key of ['A', 'B', 'C']) {
@@ -39,6 +54,18 @@ test('previews a manual route without changing the board after migration', async
   await checkPlanning(page);
 
   await page.setViewportSize({ width: 390, height: 844 });
+  const directionHelp = button('Hilfe: Richtung und unbekannte Fahrzeiten');
+  const directionDetail = directionHelp.locator('..').locator('.context-help-content');
+  await expect(directionDetail).toBeHidden();
+  await directionHelp.tap();
+  await expect(directionHelp).toHaveAttribute('aria-expanded', 'true');
+  await expect(directionDetail).toContainText('nicht dasselbe wie 0 Minuten');
+  await expect(result).toHaveText('A → C → B');
+  await checkPlanning(page);
+  await directionHelp.tap();
+  await expect(directionDetail).toBeHidden();
+  await expect(result).toHaveText('A → C → B');
+  expect(writes).toHaveLength(1);
   await leg('A', 'C').fill('');
   await expect(result).toHaveCount(0);
   await calculate.click();
