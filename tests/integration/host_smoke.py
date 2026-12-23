@@ -510,7 +510,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                                          ('payroll', ['PayrollPeriodReceipts']),
                                          ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory', 'AbsenceDirectory', 'WorkModels', 'WarningRules']),
                                          ('scheduling', ['AppointmentCalendar', 'ResourcePlanning', 'MobileOrderAssignments']),
-                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods', 'PeriodWithdrawal', 'CorrectionWithdrawal', 'WarningAcknowledgements', 'PeriodHandoffs', 'StampJournal']),
+                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods', 'PeriodWithdrawal', 'CorrectionWithdrawal', 'WarningAcknowledgements', 'PeriodHandoffs', 'StampJournal', 'MobileAttendanceReceipts']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
                                          ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts',
                                                          'SupplierReturns', 'TradeReplySupplier', 'InvoiceMatching']),
@@ -740,6 +740,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 verify_documents(base, accounts, sql, require, web_env['CRAFTOS_CLAMD_SOCKET'])
                 from offline_access_smoke import verify_offline_access
                 login_values += verify_offline_access(base, accounts, sql, require, hold_writes)
+                from mobile_attendance_claim_smoke import verify_mobile_attendance
+                login_values += verify_mobile_attendance(base, accounts, sql, require)
                 from versions_smoke import verify_versions
                 verify_versions(base, accounts, sql, require, web_env['CRAFTOS_DOCUMENT_PROCESSOR_SOCKET'],
                                 web_env['CRAFTOS_CLAMD_SOCKET'])

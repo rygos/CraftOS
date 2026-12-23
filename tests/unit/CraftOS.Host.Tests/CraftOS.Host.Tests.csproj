@@ -10,6 +10,8 @@
     <ProjectReference Include="../../../src/Modules/HumanResources/Contracts/CraftOS.HumanResources.Contracts.csproj" />
     <ProjectReference Include="../../../src/Modules/HumanResources/Infrastructure/CraftOS.HumanResources.csproj" />
     <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
     <ProjectReference Include="../../../src/Modules/Billing/Application/CraftOS.Billing.csproj" />
     <ProjectReference Include="../../../src/Modules/Inventory/Application/CraftOS.Inventory.csproj" />
     <ProjectReference Include="../../../src/Modules/Purchasing/Application/CraftOS.Purchasing.csproj" />
@@ -27,6 +29,7 @@
     <ProjectReference Include="../../../src/Modules/Licensing/Domain/CraftOS.Licensing.csproj" />
     <ProjectReference Include="../../../src/Modules/TimeTracking/Domain/CraftOS.TimeTracking.csproj" />
     <ProjectReference Include="../../../src/Modules/TimeTracking/Infrastructure/CraftOS.TimeTracking.Infrastructure.csproj" />
+    <ProjectReference Include="../../../src/Modules/Identity/Infrastructure/CraftOS.Identity.csproj" />
     <ProjectReference Include="../../../src/Modules/Tenancy/Infrastructure/CraftOS.Tenancy.csproj" />
     <ProjectReference Include="../../../src/Modules/CRM/Infrastructure/CraftOS.CRM.csproj" />
     <ProjectReference Include="../../../src/Modules/Catalog/Infrastructure/CraftOS.Catalog.csproj" />

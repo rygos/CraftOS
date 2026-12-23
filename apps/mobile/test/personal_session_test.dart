@@ -1,0 +1,686 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:craftos_mobile/auth/personal_online_page.dart';
+import 'package:craftos_mobile/auth/personal_session.dart';
+import 'package:craftos_mobile/orders/assigned_orders.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+String id(int value) =>
+    '00000000-0000-0000-0000-0000000000${value.toString().padLeft(2, '0')}';
+
+class _DirectHttp extends HttpOverrides {}
+
+class Fixture {
+  Fixture._(this.directory, this.server, this.trust);
+  final Directory directory;
+  final HttpServer server;
+  final SecurityContext trust;
+  final String access =
+      'ss_${List.generate(64, (_) => Random.secure().nextInt(16).toRadixString(16)).join()}';
+  final List<String> paths = [];
+  Map<String, dynamic>? loginBody;
+  bool redirect = false,
+      wrongToken = false,
+      duplicate = false,
+      unauthorized = false,
+      oversize = false;
+  bool sparse = false, rejectLogin = false;
+  List<String>? rawTypes;
+  String? orderNumber;
+  Duration lifetime = const Duration(minutes: 30);
+  Completer<void>? arrived, release;
+  Uri get origin => Uri.parse('https://127.0.0.1:${server.port}');
+  static Future<Fixture> create() async {
+    final directory = Directory.systemTemp.createTempSync(
+      'craftos-online-test-',
+    );
+    final cert = File('${directory.path}/cert.pem'),
+        key = File('${directory.path}/tls.pem');
+    final result = await Process.run('openssl', [
+      'req',
+      '-x509',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-days',
+      '1',
+      '-subj',
+      '/CN=localhost',
+      '-addext',
+      'subjectAltName=IP:127.0.0.1',
+      '-out',
+      cert.path,
+      '-keyout',
+      key.path,
+    ]);
+    expect(result.exitCode, 0);
+    final tls = SecurityContext()
+      ..useCertificateChain(cert.path)
+      ..usePrivateKey(key.path);
+    final trust = SecurityContext(withTrustedRoots: false)
+      ..setTrustedCertificates(cert.path);
+    final server = await HttpServer.bindSecure(
+      InternetAddress.loopbackIPv4,
+      0,
+      tls,
+    );
+    final fixture = Fixture._(directory, server, trust);
+    server.listen(fixture._handle);
+    return fixture;
+  }
+
+  Future<T> trusted<T>(Future<T> Function() action) => HttpOverrides.runZoned(
+    action,
+    createHttpClient: (_) => _DirectHttp().createHttpClient(trust),
+  );
+  Future<void> close() async {
+    final pending = release;
+    if (pending != null && !pending.isCompleted) pending.complete();
+    await server.close(force: true);
+    directory.deleteSync(recursive: true);
+  }
+
+  Future<PersonalOnlineSession> login({
+    OrderRequest? request,
+    String? code = '123456',
+  }) => PersonalOnlineSession.signIn(
+    origin,
+    handle: 'synthetic',
+    password: 'synthetic-password',
+    code: code,
+    cancellation: request ?? OrderRequest(),
+  );
+
+  Future<void> _handle(HttpRequest request) async {
+    final path = request.uri.path;
+    paths.add(path);
+    final response = request.response;
+    response.headers.contentType = ContentType.json;
+    if (rawTypes case final types?) {
+      response.headers.removeAll(HttpHeaders.contentTypeHeader);
+      for (final value in types) {
+        response.headers.add(HttpHeaders.contentTypeHeader, value);
+      }
+    }
+    if (path == '/redirected') {
+      response.statusCode = 404;
+      await response.close();
+      return;
+    }
+    if (path == '/api/v1/auth/login') {
+      expect(request.headers.value(HttpHeaders.authorizationHeader), isNull);
+      loginBody = jsonDecode(
+        await utf8.decoder.bind(request).join(),
+      ) as Map<String, dynamic>;
+      if (redirect) {
+        response.statusCode = 302;
+        response.headers.set(HttpHeaders.locationHeader, '/redirected');
+      } else if (rejectLogin) {
+        response.statusCode = 401;
+        response.write('synthetic internal details never shown');
+      } else {
+        final now = DateTime.now().toUtc();
+        final result = {
+          'access': wrongToken ? access.replaceFirst('ss_', 'at_') : access,
+          'sessionId': id(8),
+          'expiresAt': now.add(lifetime).toIso8601String(),
+          'absoluteEnd': now.add(const Duration(hours: 12)).toIso8601String(),
+        };
+        final json = jsonEncode(result);
+        if (rawTypes case final types? when types.length > 1) {
+          final socket = await response.detachSocket(writeHeaders: false);
+          final bytes = utf8.encode(json);
+          socket.write('HTTP/1.1 200 OK\r\n');
+          for (final type in types) {
+            socket.write('Content-Type: $type\r\n');
+          }
+          socket.write(
+            'Content-Length: ${bytes.length}\r\nConnection: close\r\n\r\n',
+          );
+          socket.add(bytes);
+          await socket.flush();
+          await socket.close();
+          return;
+        }
+        response.write(
+          duplicate
+              ? json.replaceFirst('"access":', '"access":"bad","access":')
+              : json,
+        );
+      }
+    } else {
+      expect(
+        request.headers.value(HttpHeaders.authorizationHeader),
+        'Bearer $access',
+      );
+      if (path == '/api/v1/sessions/${id(8)}' && request.method == 'DELETE') {
+        response.statusCode = 204;
+      } else if (unauthorized) {
+        response.statusCode = 401;
+      } else if (path == '/api/v1/tenants/choices') {
+        response.write(
+          jsonEncode({
+            'items': sparse
+                ? [
+                    {'id': id(4), 'name': 'Nord'},
+                  ]
+                : [
+                    {'id': id(4), 'name': 'Nord'},
+                    {'id': id(2), 'name': 'Süd'},
+                  ],
+            'next': sparse ? id(3) : null,
+          }),
+        );
+      } else if (path == '/api/v1/tenants/${id(4)}/organization') {
+        response.write(
+          jsonEncode({
+            'revision': 1,
+            'groups': [],
+            'companies': [
+              {'id': id(6), 'name': 'Werkstatt', 'groupId': null},
+              {'id': id(7), 'name': 'Service', 'groupId': null},
+            ],
+            'selected': null,
+          }),
+        );
+      } else if (path.contains('/mobile-orders')) {
+        arrived?.complete();
+        await release?.future;
+        if (oversize) {
+          response.write('a' * (assignedOrderBodyLimit + 1));
+        } else {
+          response.write(
+            jsonEncode({
+              'items': [
+                if (orderNumber case final value?)
+                  {
+                    'assignmentId': id(9),
+                    'assignmentRevision': 1,
+                    'orderNumber': value,
+                  },
+              ],
+              'next': null,
+            }),
+          );
+        }
+      } else {
+        response.statusCode = 404;
+      }
+    }
+    try {
+      await response.close();
+    } catch (_) {
+      /* canceled test request */
+    }
+  }
+}
+
+void main() {
+  test('HTTPS personal login TOTP, server scopes, own-order transport and logout', () async {
+    final fixture = await Fixture.create();
+    try {
+      await fixture.trusted(() async {
+        final session = await fixture.login();
+        expect(fixture.loginBody, {
+          'handle': 'synthetic',
+          'password': 'synthetic-password',
+          'device': 'CraftOS Mobil',
+          'code': '123456',
+        });
+        await expectLater(
+          session.companies(id(9)),
+          throwsA(isA<PersonalSessionException>()),
+        );
+        final page = await session.tenants();
+        expect(page.choices.map((x) => x.id), [id(4), id(2)]);
+        final companies = await session.companies(id(4));
+        expect(companies.map((x) => x.name), ['Werkstatt', 'Service']);
+        expect(
+          () => session.selectCompany(id(9)),
+          throwsA(isA<PersonalSessionException>()),
+        );
+        final orders = session.selectCompany(id(6));
+        expect(
+          AssignedOrderPage.fromReply(
+            await orders.transport.get(orders.list(), OrderRequest()),
+          ).items,
+          isEmpty,
+        );
+        final second = session.selectCompany(id(7));
+        expect(orders.isValid, isFalse);
+        await expectLater(
+          orders.transport.get(
+            Uri(
+              path:
+                  '/api/v1/tenants/${id(4)}/scheduling/companies/${id(6)}/mobile-orders',
+            ),
+            OrderRequest(),
+          ),
+          throwsA(isA<PersonalSessionException>()),
+        );
+        expect(second.isValid, isTrue);
+        expect(await session.logout(), isTrue);
+        expect(session.isValid, isFalse);
+        expect(second.isValid, isFalse);
+        expect(fixture.paths.last, '/api/v1/sessions/${id(8)}');
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test('reject HTTP, redirects, API token, duplicate response and failed login without fallback', () async {
+    final fixture = await Fixture.create();
+    try {
+      await fixture.trusted(() async {
+        final denied = throwsA(isA<PersonalSessionException>());
+        await expectLater(
+          PersonalOnlineSession.signIn(
+            fixture.origin.replace(scheme: 'http'),
+            handle: 'x',
+            password: 'x',
+            cancellation: OrderRequest(),
+          ),
+          denied,
+        );
+        expect(fixture.paths, isEmpty);
+        fixture.redirect = true;
+        await expectLater(fixture.login(), denied);
+        expect(fixture.paths, ['/api/v1/auth/login']);
+        fixture.redirect = false;
+        fixture.wrongToken = true;
+        await expectLater(fixture.login(), denied);
+        fixture.wrongToken = false;
+        fixture.duplicate = true;
+        await expectLater(fixture.login(), denied);
+        fixture.duplicate = false;
+        fixture.rejectLogin = true;
+        await expectLater(fixture.login(), denied);
+        expect(fixture.paths.every((p) => p == '/api/v1/auth/login'), isTrue);
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test('sparse authorized tenant pages retain exclusive cursor, no arbitrary company selection', () async {
+    final fixture = await Fixture.create();
+    try {
+      await fixture.trusted(() async {
+        final session = await fixture.login(code: null);
+        try {
+          expect(fixture.loginBody!.containsKey('code'), isFalse);
+          fixture.sparse = true;
+          final page = await session.tenants();
+          expect(page.next, id(3));
+          expect(page.choices.single.id, id(4));
+          await expectLater(
+            session.companies(id(3)),
+            throwsA(isA<PersonalSessionException>()),
+          );
+          expect(
+            fixture.paths.contains('/api/v1/tenants/${id(3)}/organization'),
+            isFalse,
+          );
+        } finally {
+          await session.logout();
+        }
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test(
+    '401 clears captured personal and order scope, no subsequent requests',
+    () async {
+      final fixture = await Fixture.create();
+      try {
+        await fixture.trusted(() async {
+          final session = await fixture.login();
+          await session.tenants();
+          await session.companies(id(4));
+          final orders = session.selectCompany(id(6));
+          final path = orders.list();
+          fixture.unauthorized = true;
+          await expectLater(
+            orders.transport.get(path, OrderRequest()),
+            throwsA(isA<PersonalSessionException>()),
+          );
+          expect(session.isValid, isFalse);
+          expect(orders.isValid, isFalse);
+          final count = fixture.paths.length;
+          await expectLater(
+            session.tenants(),
+            throwsA(isA<PersonalSessionException>()),
+          );
+          expect(fixture.paths.length, count);
+        });
+      } finally {
+        await fixture.close();
+      }
+    },
+  );
+
+  test('canceled request and context transition do not return late data, same session can continue', () async {
+    final fixture = await Fixture.create();
+    try {
+      await fixture.trusted(() async {
+        final session = await fixture.login();
+        try {
+          await session.tenants();
+          await session.companies(id(4));
+          final orders = session.selectCompany(id(6));
+          fixture.arrived = Completer<void>();
+          fixture.release = Completer<void>();
+          final request = OrderRequest();
+          final waiting = expectLater(
+            orders.transport.get(orders.list(), request),
+            throwsA(isA<PersonalSessionException>()),
+          );
+          await fixture.arrived!.future;
+          request.cancel();
+          await waiting;
+          fixture.release!.complete();
+          fixture.release = null;
+          fixture.arrived = null;
+          expect(session.isValid, isTrue);
+          final next = session.selectCompany(id(7));
+          expect(orders.isValid, isFalse);
+          expect(
+            AssignedOrderPage.fromReply(
+              await next.transport.get(next.list(), OrderRequest()),
+            ).items,
+            isEmpty,
+          );
+        } finally {
+          await session.logout();
+        }
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test('short server expiry invalidates order scope; oversized response cannot become visible', () async {
+    final fixture = await Fixture.create();
+    try {
+      await fixture.trusted(() async {
+        var session = await fixture.login();
+        await session.tenants();
+        await session.companies(id(4));
+        final orders = session.selectCompany(id(6));
+        fixture.oversize = true;
+        await expectLater(
+          orders.transport.get(orders.list(), OrderRequest()),
+          throwsA(isA<PersonalSessionException>()),
+        );
+        expect(session.isValid, isTrue);
+        await session.logout();
+        fixture.oversize = false;
+        fixture.lifetime = const Duration(seconds: 1);
+        session = await fixture.login();
+        await session.invalidations.first;
+        expect(session.isValid, isFalse);
+        final count = fixture.paths.length;
+        await expectLater(
+          session.tenants(),
+          throwsA(isA<PersonalSessionException>()),
+        );
+        expect(fixture.paths.length, count);
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  testWidgets('personal login screen refuses cleartext origin', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PersonalOnlinePage(origin: Uri.parse('http://127.0.0.1:5180')),
+      ),
+    );
+    expect(
+      find.textContaining('HTTPS-Serveradresse erforderlich'),
+      findsOneWidget,
+    );
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Persönlich anmelden'), findsNothing);
+  });
+  testWidgets(
+    'personal page performs real TLS login, scoped choice and local logout',
+    (tester) async {
+      final fixture = (await tester.runAsync(Fixture.create))!;
+      Future<void> waitPath(String path) async {
+        final deadline = DateTime.now().add(const Duration(seconds: 5));
+        while (!fixture.paths.contains(path)) {
+          if (DateTime.now().isAfter(deadline)) {
+            throw StateError('Expected test request');
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+      }
+
+      try {
+        await fixture.trusted(() async {
+          await tester.pumpWidget(
+            MaterialApp(home: PersonalOnlinePage(origin: fixture.origin)),
+          );
+          await tester.enterText(find.byType(TextField).at(0), 'synthetic');
+          await tester.enterText(
+            find.byType(TextField).at(1),
+            'synthetic-password',
+          );
+          await tester.enterText(find.byType(TextField).at(2), '123456');
+          await tester.runAsync(() async {
+            await tester.tap(find.text('Persönlich anmelden'));
+            await waitPath('/api/v1/tenants/choices');
+          });
+          await tester.pumpAndSettle();
+          expect(find.text('Mandant wählen'), findsOneWidget);
+          expect(find.text('Nord'), findsOneWidget);
+          expect(find.text('synthetic-password'), findsNothing);
+          await tester.runAsync(() async {
+            await tester.tap(find.text('Nord'));
+            await waitPath('/api/v1/tenants/${id(4)}/organization');
+          });
+          await tester.pumpAndSettle();
+          expect(find.text('Gesellschaft wählen'), findsOneWidget);
+          fixture.orderNumber = 'STALE';
+          await tester.runAsync(() async {
+            fixture.arrived = Completer<void>();
+            fixture.release = Completer<void>();
+            await tester.tap(find.text('Werkstatt'));
+            await tester.pump();
+            await waitPath(
+              '/api/v1/tenants/${id(4)}/scheduling/companies/${id(6)}/mobile-orders',
+            );
+            expect(fixture.arrived!.isCompleted, isTrue);
+          });
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          await tester.pump();
+          expect(
+            find.text('Online-Ansicht im Hintergrund gesperrt.'),
+            findsOneWidget,
+          );
+          expect(find.text('Auftrag STALE'), findsNothing);
+          fixture.release!.complete();
+          fixture.release = null;
+          fixture.arrived = null;
+          final priorChoices = fixture.paths
+              .where((p) => p == '/api/v1/tenants/choices')
+              .length;
+          await tester.runAsync(() async {
+            tester.binding.handleAppLifecycleStateChanged(
+              AppLifecycleState.resumed,
+            );
+            final deadline = DateTime.now().add(const Duration(seconds: 5));
+            while (fixture.paths
+                    .where((p) => p == '/api/v1/tenants/choices')
+                    .length <=
+                priorChoices) {
+              if (DateTime.now().isAfter(deadline)) {
+                throw StateError('Expected renewed context query');
+              }
+              await Future<void>.delayed(const Duration(milliseconds: 20));
+            }
+            await Future<void>.delayed(const Duration(milliseconds: 80));
+          });
+          await tester.pumpAndSettle();
+          expect(find.text('Mandant wählen'), findsOneWidget);
+          expect(find.text('Auftrag STALE'), findsNothing);
+          fixture.orderNumber = null;
+          await tester.runAsync(() async {
+            await tester.tap(find.text('Nord'));
+            await Future<void>.delayed(const Duration(milliseconds: 150));
+          });
+          await tester.pumpAndSettle();
+          expect(find.text('Gesellschaft wählen'), findsOneWidget);
+          await tester.runAsync(() async {
+            await tester.tap(find.text('Werkstatt'));
+            await tester.pump();
+            await Future<void>.delayed(const Duration(milliseconds: 150));
+          });
+          await tester.pumpAndSettle();
+          expect(find.text('Keine zugewiesenen Aufträge.'), findsOneWidget);
+          await tester.runAsync(() async {
+            await tester.tap(find.text('Abmelden'));
+            await waitPath('/api/v1/sessions/${id(8)}');
+          });
+          await tester.pumpAndSettle();
+          expect(find.text('Keine zugewiesenen Aufträge.'), findsNothing);
+          expect(find.text('Lokal abgemeldet.'), findsOneWidget);
+          expect(find.text('synthetic-password'), findsNothing);
+          await tester.pumpWidget(const SizedBox.shrink());
+        });
+      } finally {
+        await tester.runAsync(fixture.close);
+      }
+    },
+  );
+  test('logout cancels a held order request before server revoke; foreign URI never sent', () async {
+    final fixture = await Fixture.create();
+    try {
+      await fixture.trusted(() async {
+        final session = await fixture.login();
+        await session.tenants();
+        await session.companies(id(4));
+        final orders = session.selectCompany(id(6));
+        final denied = throwsA(isA<PersonalSessionException>());
+        final count = fixture.paths.length;
+        await expectLater(
+          orders.transport.get(
+            Uri.parse('https://example.invalid${orders.list().path}'),
+            OrderRequest(),
+          ),
+          denied,
+        );
+        expect(fixture.paths.length, count);
+        fixture.arrived = Completer<void>();
+        fixture.release = Completer<void>();
+        final waiting = expectLater(
+          orders.transport.get(orders.list(), OrderRequest()),
+          denied,
+        );
+        await fixture.arrived!.future;
+        final logout = session.logout();
+        expect(session.isValid, isFalse);
+        expect(orders.isValid, isFalse);
+        expect(await logout, isTrue);
+        await waiting;
+        fixture.release!.complete();
+        fixture.release = null;
+        fixture.arrived = null;
+        expect(fixture.paths.last, '/api/v1/sessions/${id(8)}');
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test('401 during authorized tenant selection invalidates only its personal session', () async {
+    final fixture = await Fixture.create();
+    try {
+      await fixture.trusted(() async {
+        final old = await fixture.login();
+        fixture.unauthorized = true;
+        await expectLater(
+          old.tenants(),
+          throwsA(isA<PersonalSessionException>()),
+        );
+        expect(old.isValid, isFalse);
+        fixture.unauthorized = false;
+        final current = await fixture.login();
+        try {
+          expect((await current.tenants()).choices, isNotEmpty);
+          expect(old.isValid, isFalse);
+          expect(current.isValid, isTrue);
+        } finally {
+          await current.logout();
+        }
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+  test('actual TLS duplicate MIME parameters, final non-JSON header and non-JSON order rejected', () async {
+    final fixture = await Fixture.create();
+    try {
+      await fixture.trusted(() async {
+        final denied = throwsA(isA<PersonalSessionException>());
+        fixture.rawTypes = ['application/json; charset=utf-8; charset=utf-8'];
+        await expectLater(fixture.login(), denied);
+        fixture.rawTypes = ['application/json', 'text/plain'];
+        await expectLater(fixture.login(), denied);
+        fixture.rawTypes = null;
+        final session = await fixture.login();
+        try {
+          await session.tenants();
+          await session.companies(id(4));
+          final orders = session.selectCompany(id(6));
+          fixture.rawTypes = ['text/plain'];
+          await expectLater(
+            orders.transport.get(orders.list(), OrderRequest()),
+            denied,
+          );
+          fixture.rawTypes = ['application/json; charset=utf-8; charset=utf-8'];
+          await expectLater(
+            orders.transport.get(orders.list(), OrderRequest()),
+            denied,
+          );
+          expect(session.isValid, isTrue);
+        } finally {
+          fixture.rawTypes = null;
+          await session.logout();
+        }
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test(
+    'untrusted actual self-signed TLS is refused before HTTP login',
+    () async {
+      final fixture = await Fixture.create();
+      try {
+        await HttpOverrides.runZoned(() async {
+          await expectLater(
+            fixture.login(),
+            throwsA(isA<PersonalSessionException>()),
+          );
+          expect(fixture.paths, isEmpty);
+        }, createHttpClient: (_) => _DirectHttp().createHttpClient(null));
+      } finally {
+        await fixture.close();
+      }
+    },
+  );
+}

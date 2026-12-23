@@ -45,6 +45,9 @@ public sealed class OwnTimesheets(TimeTrackingDbContext db, ITenantGate gate, IO
         {
             var key = new TimesheetKey(tenant, company, employee, Guid.CreateVersion7());
             var shift = OwnTimeRules.Validate(key, input);
+            // A terminal mobile conflict reserves the request ID even if the
+            // original overlap later disappears. No mobile receipt is read.
+            if (await db.MobileConflictReserved(tenant, company, employee, input.RequestId, ct)) throw Conflict();
             var own = Own(tenant, company, employee);
             var previous = await own.Where(s => s.RequestId == input.RequestId)
                 .Select(s => (Guid?)s.Id).SingleOrDefaultAsync(ct);
@@ -54,12 +57,7 @@ public sealed class OwnTimesheets(TimeTrackingDbContext db, ITenantGate gate, IO
                 return OwnTimeRules.Repeat(saved, shift);
             }
 
-            // Compare the whole half-open shift, including any gaps between its entries.
-            if (await db.Windows(tenant, company, employee).AnyAsync(s => s.StartUtcTicks < shift.End.UtcTicks &&
-                shift.Start.UtcTicks < s.EndUtcTicks, ct)) throw Conflict();
-            await db.AppendAsync(shift, ct, input.RequestId);
-            await db.Invalidate(key, shift, ct);
-            await db.InvalidatePeriods(key, shift.Start.UtcTicks, shift.End.UtcTicks, ct);
+            if (!await db.TryAppendOwnShift(shift, input.RequestId, ct)) throw Conflict();
             return new RecordingResult(OwnTimeRules.View(shift), true);
         }, ct);
 
