@@ -158,3 +158,51 @@ struct OfflineVault {
     return (dir, data)
   }
 }
+
+// Separate, non-synchronizable local continuity witness. The data/signing
+// keys remain passcode-protected. This opaque witness is accessible after
+// first unlock, even when the passcode prompt or complete-protection files
+// are unavailable, and cannot migrate in a backup.
+struct OfflineContinuity {
+  private let request: OfflineRequest
+  init(_ request: OfflineRequest) { self.request = request }
+
+  private var query: [CFString: Any] {
+    [kSecClass: kSecClassGenericPassword,
+     kSecAttrService: "de.craftos.craftosMobile.offline.continuity",
+     kSecAttrAccount: request.name, kSecAttrSynchronizable: false]
+  }
+
+  func invalidate() throws {
+    let status = SecItemDelete(query as CFDictionary)
+    guard status == errSecSuccess || status == errSecItemNotFound
+    else { throw DeviceError.unavailable }
+  }
+
+  func read() throws -> Data {
+    var entry = query
+    entry[kSecReturnData] = true
+    var value: CFTypeRef?
+    guard SecItemCopyMatching(entry as CFDictionary, &value) == errSecSuccess,
+          let data = value as? Data, data.count == 32
+    else { throw DeviceError.unavailable }
+    return data
+  }
+
+  func rotate() throws -> Data {
+    // Deletion precedes generation; an interrupted rotation cannot leave a
+    // previous valid witness. No SQLCipher or device signing key is changed.
+    try invalidate()
+    var bytes = Data(count: 32)
+    let status = bytes.withUnsafeMutableBytes {
+      SecRandomCopyBytes(kSecRandomDefault, $0.count, $0.baseAddress!)
+    }
+    guard status == errSecSuccess else { throw DeviceError.unavailable }
+    var entry = query
+    entry[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+    entry[kSecValueData] = bytes
+    guard SecItemAdd(entry as CFDictionary, nil) == errSecSuccess
+    else { throw DeviceError.unavailable }
+    return try read()
+  }
+}

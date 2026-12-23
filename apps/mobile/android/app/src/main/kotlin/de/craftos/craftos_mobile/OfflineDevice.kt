@@ -13,6 +13,7 @@ import java.util.concurrent.Executors
 internal class OfflineDevice(private val activity: Activity) : MethodChannel.MethodCallHandler {
     private val lock get() = checkNotNull(activity.getSystemService(KeyguardManager::class.java))
     private val worker = Executors.newSingleThreadExecutor()
+    private val continuityWorker = Executors.newSingleThreadExecutor()
     private val confirmation = 0x43A0
     private var pending: Pair<OfflineRequest, MethodChannel.Result>? = null
     private var busy = false
@@ -33,6 +34,25 @@ internal class OfflineDevice(private val activity: Activity) : MethodChannel.Met
 
     @Suppress("DEPRECATION")
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method in setOf("continuity", "rotateContinuity", "invalidateContinuity")) {
+            continuityWorker.execute {
+                val value = try {
+                    val request = OfflineRequest(call.arguments as Map<*, *>)
+                    check(!request.create && request.proof == null)
+                    val witness = OfflineContinuity(activity.applicationContext, request)
+                    when (call.method) {
+                        "continuity" -> witness.read()
+                        "rotateContinuity" -> witness.rotate()
+                        else -> check(witness.invalidate()).let { true }
+                    }
+                } catch (_: Exception) { null }
+                activity.runOnUiThread {
+                    if (value == null) result.error("unavailable", null, null)
+                    else result.success(value)
+                }
+            }
+            return
+        }
         if (call.method != "access" && call.method != "clock") return result.notImplemented()
         try {
             check(available())
@@ -81,5 +101,6 @@ internal class OfflineDevice(private val activity: Activity) : MethodChannel.Met
     fun close() {
         pending = null
         worker.shutdown()
+        continuityWorker.shutdown()
     }
 }
