@@ -94,6 +94,7 @@ public sealed class OwnTimesheets(TimeTrackingDbContext db, ITenantGate gate, IO
                 CanViewCorrections = CorrectionRules.Own(actor, false),
                 CanReviewCorrections = CorrectionRules.Review(actor, false),
                 CanEvaluateDay = OwnWorkDay.Allowed(actor),
+                CanReviewWarnings = WorkWarnings.Allowed(actor, false),
                 CanSubmitPeriods = PeriodRules.Own(actor),
                 CanReviewPeriods = PeriodRules.Review(actor, false)
             };

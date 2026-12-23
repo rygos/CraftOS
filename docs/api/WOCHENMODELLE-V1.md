@@ -11,6 +11,8 @@ Alle relativen Pfade beginnen mit `/api/v1/tenants/{tenantId}`. Die Gesellschaft
 | HR-Profile und Zuordnungen lesen | `personnel.staff.read` und `personnel.workmodels.read` |
 | HR-Profile und Zuordnungen ändern | Beide Leserechte sowie `personnel.staff.edit` und `personnel.workmodels.edit` |
 | Eigenen Tag auswerten | `timetracking.self.read` und `timetracking.self.evaluate` |
+| Warnungen anderer Personen prüfen | `timetracking.self.read` und `timetracking.warnings.read` |
+| Kenntnisnahme bestätigen | Beide Prüfrechte und `timetracking.warnings.acknowledge` |
 
 Auch ein Mandanteneigentümer benötigt für die eigene Auswertung genau eine aktive eigene Personenbindung in der Gesellschaft. Es gibt keinen Parameter für eine fremde Person. Die Auswertung gibt weder HR-Historien noch Mitgliedschaften noch Korrekturbegründungen aus.
 
@@ -59,4 +61,15 @@ GET `/time-tracking/companies/{companyId}/me/work-days/{yyyy-MM-dd}` liest den w
 - `Available` enthält alle Vergleichswerte. Bei `MissingModel` und `AmbiguousModel` fehlen Modell, Soll und Saldo. Bei `NoActivity` oder `UnreachableTarget` bleibt das konfigurierte Soll sichtbar. Es entsteht kein fiktiver Saldo. Eine vorhandene, nicht angerechnete Pause kann ein belegtes Ist von null ergeben.
 - `shifts` nennt vollständige Schichtgrenzen und Versionen. `rulesClear: false` lässt die Prüfung der ganzen Schicht offen, etwa bei einem Wechsel der Anrechnungsregeln innerhalb der Schicht. Ohne bekannten Vorgänger fehlt `restTicks`. Die Warnungen `MaximumPerShift` und `MinimumRest` enthalten jeweils Messwert, Grenze und UTC-Zeitraum.
 
-Der Bericht löst keine Freigabe, keine Änderung bestätigter tatsächlicher Monatswerte und keine Übergabe an Lohn, Projekt, Abrechnung oder Zeitkonto aus. Er unterstellt keine gesetzlichen Grenzwerte. Die Bearbeitung von Warnungen und die fachliche Abnahme bleiben gesondert.
+Jede ausgelöste Warnung hat eine `reference` für die [konkrete Berechnungsgrundlage](../testing/P05-06-WOCHENMODELL.md#interne-versionsgrundlage-einer-warnung). `acknowledged` gilt nur für diese Grundlage. Für eine Nachtschicht ist der Status an beiden Berichtstagen gleich. Ein unbestätigter Hinweis bleibt sichtbar. Die Kenntnisnahme löst weder eine Freigabe noch eine Änderung von Arbeitszeiten, Monatsständen, Lohn, Projekten, Abrechnung oder Zeitkonto aus. Die Grenzwerte stammen aus dem zugeordneten Modell.
+
+## Warnungen prüfen
+
+Unter `/time-tracking/companies/{companyId}/work-warnings/{yyyy-MM-dd}` prüft eine zweite, gezielt berechtigte HR-Person einen Berliner Kalendertag (2000–2199). Beide Konten müssen aktiv sein, Gesellschaftszugriff haben und über ihre jeweilige Mitgliedschaft eindeutig mit einer aktiven Person derselben Niederlassung verknüpft sein. Ein gemeinsames Team genügt nicht. Die impliziten Eigentümerrechte ersetzen den gezielten Prüfauftrag nicht. Das eigene Konto und die eigene Person sind ausgeschlossen.
+
+- GET liefert `items`, `next` und `canAcknowledge`. Pro Seite werden bis zu 20 Personen geprüft. Eine Seite kann ohne Treffer bleiben. Solange `next` gesetzt ist, wird mit `?after={next}` weitergelesen. Bei geänderter Auswahl neu beginnen.
+- Jeder Treffer enthält nur `subject` und `warning`. Die Warnung enthält `kind`, `start`, `end`, `actualTicks`, `limitTicks`, `reference` und `acknowledged`. Die Auswahl `subject` gilt nur für diesen Tag, diese prüfende Person und die aktuellen Bindungen. Beide Referenzen sind undurchsichtige Werte mit 64 hexadezimalen Großzeichen. Sie gewähren keinen Zugriff. Es gibt keine Namen, Personalakten, Zeitbuchungen, Modellhistorien oder Freitexte in dieser Liste.
+- POST auf `/acknowledgements` am selben Tagespfad erwartet genau `requestId` (neue UUID), `subject` und `reference` (beide vollständig aus dem Treffer). Erfolg liefert 201 mit `reference` und `acknowledged: true`. Für eine identische Wiederholung dieselbe UUID und dieselben Werte verwenden. Der Server prüft den Zugriff und die wirksame Grundlage auch bei der Wiederholung und liefert dann 200.
+- Fehlerhafte Eingaben ergeben 400. Fehlende Rechte oder eine fehlende eigene Zuordnung ergeben 403. Eine nicht mehr verfügbare Auswahl oder Gesellschaft ergibt 404. Eine überholte Grundlage, eine andere Anfrage für dieselbe Bestätigung oder der abweichende Gebrauch einer Anfrage-ID durch dasselbe Konto in der Gesellschaft ergeben 409. Vor einer weiteren Bestätigung neu laden und prüfen.
+
+Die [gespeicherte Kenntnisnahme](../adr/0005-postgres-isolation.md#wochenmodelle) bleibt unverändert. Ändert sich durch eine wirksame Korrektur oder eine neue Zuordnung die Grundlage, erhält eine weiterhin ausgelöste Warnung eine neue offene Referenz. Ein offener Korrekturantrag und eine noch nicht zugeordnete Modellrevision ändern den Status nicht.

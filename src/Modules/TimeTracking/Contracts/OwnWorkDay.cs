@@ -4,7 +4,11 @@ public sealed record AppliedWorkModel(Guid ModelId, long ModelRevision, string N
     long AssignmentRevision, DateOnly From, DateOnly? UntilExclusive,
     bool CreditWork, bool CreditTravel, bool CreditBreak, int MaximumShiftMinutes, int MinimumRestMinutes);
 
-public sealed record WorkWarning(string Kind, DateTime Start, DateTime End, string ActualTicks, string LimitTicks);
+public sealed record WorkWarning(string Kind, DateTime Start, DateTime End, string ActualTicks, string LimitTicks)
+{
+    public string Reference { get; init; } = "";
+    public bool Acknowledged { get; init; }
+}
 public sealed record WorkShiftCheck(Guid SheetId, long Version, DateTime Start, DateTime End, bool RulesClear,
     string? RestTicks, WorkWarning[] Warnings);
 

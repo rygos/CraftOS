@@ -39,6 +39,8 @@ internal static class OwnTimesheetChecks
                 VALUES ({tenant}, {company}, {employee}, {id}, 0, 'Travel', {start.Ticks}, {start.Ticks + 1});
             """, ct);
         await db.Database.ExecuteSqlRawAsync("SET ROLE craftos_time_tracking_owner", ct);
+        await db.Database.MigrateAsync("20261222210223_CorrectionWithdrawal", ct);
+        Assert.Equal(7, (await db.Database.GetAppliedMigrationsAsync(ct)).Count());
         await db.Database.MigrateAsync(ct);
         await db.Database.MigrateAsync(ct);
         await db.Database.ExecuteSqlRawAsync("SET ROLE craftos_host_runtime", ct);
@@ -123,6 +125,8 @@ internal static class OwnTimesheetChecks
         Assert.True(await runtime.Database.SqlQueryRaw<bool>(
             "SELECT time_tracking.own_grants_ok() AND time_tracking.allocation_grants_ok() AND time_tracking.correction_grants_ok() AND time_tracking.correction_withdrawal_grants_ok() AND time_tracking.period_grants_ok() AND time_tracking.withdrawal_grants_ok() AS \"Value\"").SingleAsync(ct));
         var confirmed = await service.Read(tenant, company, id, ct);
+        Assert.True(await runtime.Database.SqlQueryRaw<bool>(
+            "SELECT time_tracking.warning_grants_ok() AS \"Value\"").SingleAsync(ct));
         Assert.Equal(start, confirmed.Start);
         Assert.Equal(end, confirmed.End);
         Assert.Equal(4, (await service.List(tenant, company, null, ct)).Items.Length);
