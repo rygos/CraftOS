@@ -88,6 +88,8 @@ export const actions = [
   { id: 'scheduling.resources.book', title: 'Teams und Ressourcen buchen' },
   { id: 'scheduling.qualifications.select', title: 'Pflichtqualifikation für Einsätze auswählen' },
   { id: 'scheduling.resources.manage', title: 'Ressourcen, Freigaben und Testwetter verwalten' },
+  { id: 'scheduling.mobile.read', title: 'Eigene mobile Aufträge lesen' },
+  { id: 'scheduling.mobile.assign', title: 'Mobile Aufträge zuweisen und entziehen' },
   { id: 'inventory.stock.read', title: 'Bestände und Nachschub je Gesellschaft lesen' },
   { id: 'inventory.levels.edit', title: 'Mindest-, Melde- und Zielbestände pflegen' },
   { id: 'inventory.stock.post', title: 'Lagerzugänge und -ausgänge buchen' },

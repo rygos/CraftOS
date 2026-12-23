@@ -264,6 +264,12 @@ Die Plantafel verwendet das Kalenderjournal ohne eigene Kopie. Nach der Aktualis
 
 Nach der Migration ResourcePlanning die Bereitschaft und die Rechte für Disposition, Ressourcen und Gesellschaften prüfen. Für einen Testbetrieb Wetterwerte am Einsatzort manuell anlegen. Zu alte Berichte ergeben unbekanntes Wetter. Bei konkurrierenden Buchungen zuerst Auslastung und Kalenderrevision laden. Keine direkte Änderung an den Journaltabellen vornehmen.
 
+## P06-02 · Mobile Aufträge
+
+Vor dem Wechsel den [Gesamtstand sichern](RECOVERY.md#p06-02--mobile-aufträge) und die Rollen wie oben einrichten. Der Migrator ergänzt `20261223062602_MobileOrderAssignments` nach `ResourcePlanning` im Journal `scheduling.__ef_migrations_history`. Der bestehende Kalender und die Besetzungen bleiben unverändert. Es gibt keine automatische Zuordnung für Altbestände.
+
+Migration wiederholen, Rollenbootstrap nochmals ausführen und `scheduling.mobile_orders_grants_ok()` sowie `/health/ready` prüfen. Erst anschließend die [Einzelrechte](../user/RECHTE.md#mobile-aufträge) gezielt vergeben und mit synthetischen Konten [prüfen](../testing/P06-02-MOBILE-AUFTRAEGE.md). Ein früherer Host kennt die neuen Routen nicht. Für die Rückkehr zum vorigen Host das Journal erhalten. Eine datenlöschende Rückmigration ist ausgeschlossen.
+
 ## P05-05
 
 [Pflichtqualifikation](../api/RESSOURCEN-V1.md#pflichtqualifikation)
