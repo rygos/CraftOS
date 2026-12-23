@@ -751,24 +751,25 @@ final class DeviceQueue {
     required OrderRequest cancellation,
   }) => _run((gate) async {
     if (!validOfflineId(operationId)) throw const OfflineUnavailable();
-    _requireDeliveryOwner(this, gate, login, cancellation);
+    final generation = login.offlineSelectionGeneration(this);
+    if (generation == null) throw const OfflineUnavailable();
+    _requireDeliveryOwner(this, gate, login, cancellation,generation);
     return _withStore(gate, (store,key,_) async {
       final original = await _shortTransaction(gate,store,key,(db,sampled) =>
-          _observeAttendance(this,gate,login,cancellation,db,sampled,operationId),
-          beforeCommit:()=>_requireDeliveryOwner(this,gate,login,cancellation));
-      _requireDeliveryOwner(this,gate,login,cancellation);
+          _observeAttendance(this,gate,login,cancellation,generation,db,sampled,operationId),
+          beforeCommit:()=>_requireDeliveryOwner(this,gate,login,cancellation,generation));
+      _requireDeliveryOwner(this,gate,login,cancellation,generation);
       // A retained, exactly verified terminal result needs no new POST or
       // signature. It still requires the current protected local grant.
       if (original.stored.item.status != QueueStatus.pending) {
         return original.stored.item;
       }
       final attempt = AttendanceDeliveryAttempt._(
-        this,gate,store,key,login,cancellation,original,
+        this,gate,store,key,login,cancellation,generation,original,
       );
       try {
         await attempt._confirmServerGrant();
-        final receipt = await login.deliverOwnAttendance(attempt);
-        return await attempt._commit(receipt);
+        return await login.deliverOwnAttendance(attempt);
       } finally {
         attempt._active = false;
       }

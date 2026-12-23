@@ -35,7 +35,8 @@ final class _DeliveryFixture {
   DateTime time=DateTime.now().toUtc().subtract(const Duration(hours:1));
   Duration uptime=const Duration(hours:1);
   String boot='synthetic-boot';
-  int account=6,revision=0,signs=0,posts=0,clockCount=0;
+  int account=6,revision=0,signs=0,posts=0,clockCount=0,directoryReads=0;
+  bool dropDirectoryReply=false;
   String? grantRequest;
   DateTime? grantIssued,grantExpires;
   Duration? nextLoginLifetime;
@@ -167,6 +168,12 @@ final class _DeliveryFixture {
         } else if(path=='/api/v1/tenants/${id(1)}/organization') {
           response.write(jsonEncode({'revision':1,'groups':[],'companies':[{'id':id(2),'name':'Synthetic','groupId':null}],'selected':null}));
         } else if(path==prefix && request.method=='GET') {
+          directoryReads++;
+          if(dropDirectoryReply) {
+            dropDirectoryReply=false;
+            final socket=await response.detachSocket(writeHeaders:false);
+            socket.destroy();return;
+          }
           response.write(jsonEncode({'scope':identity,'hours':72,'serverTime':time.toIso8601String(),
             'devices':[if(revision>0) head],'next':null}));
         } else if(path=='$prefix/${id(5)}/authorizations' && request.method=='POST') {
@@ -440,7 +447,9 @@ void main() {
     await f.prepare();
     final original=f.row(),marker=f.marker();
     f.status=403;
+    final directoryBefore=f.directoryReads;
     await expectLater(f.deliver(),denied);
+    expect(f.directoryReads,directoryBefore+2);
     pending(f,original,marker);
     expect(f.owner.isValid,isTrue);
     expect(f.remaining(),greaterThan(0));
@@ -454,6 +463,36 @@ void main() {
     expect(f.witness,isNull);
     await expectLater(f.queue.entries(),denied);
   }));
+
+  for(final revoke in [true,false]) {
+    test('held actual HTTP403: ${revoke?'fresh current revoke seals':'indeterminate directory preserves current grant'}',()=>scenario((f) async {
+      await f.prepare();
+      final original=f.row(),marker=f.marker();
+      final directoryBefore=f.directoryReads;
+      f.status=403;
+      f.responseArrived=Completer<void>();f.responseRelease=Completer<void>();
+      final waiting=expectLater(f.deliver(),denied);
+      await f.responseArrived!.future.timeout(const Duration(seconds:5));
+      expect(f.posts,1);
+      expect(f.directoryReads,directoryBefore+1);
+      if(revoke) {
+        f.state='revoked';
+      } else {
+        f.dropDirectoryReply=true;
+      }
+      f.responseRelease!.complete();
+      await waiting;
+      expect(f.directoryReads,directoryBefore+2);
+      expect(f.posts,1);
+      pending(f,original,marker);
+      expect(f.owner.isValid,isTrue);
+      if(revoke) {
+        expect(f.remaining(),0);expect(f.witness,isNull);
+      } else {
+        expect(f.remaining(),greaterThan(0));expect(f.witness,isNotNull);
+      }
+    }));
+  }
 
   for(final failure in ['revision','boot']) {
     test('actual current $failure mismatch refuses before native signature',()=>scenario((f) async {
@@ -619,8 +658,8 @@ void main() {
     expect(f.remote,hasLength(1));expect(f.posts,2);
   }));
 
-  for(final logout in [false,true]) {
-    test('held final local ACK sample: ${logout?'known logout loss':'cancellation'} rolls status and receipt back together',()=>scenario((f) async {
+  for(final transition in ['logout','cancel','reselect']) {
+    test('held final local ACK sample: $transition rolls status and receipt back together',()=>scenario((f) async {
       await f.prepare();
       final original=f.row(),marker=f.marker();
       f.holdAck=true;
@@ -630,17 +669,25 @@ void main() {
       await f.clockArrived!.future.timeout(const Duration(seconds:5));
       expect(f.posts,1);expect(f.remote,hasLength(1));
       Future<bool>? loggedOut;
-      if(logout) {
+      if(transition=='logout') {
         loggedOut=f.owner.logout();
-      } else {
+      } else if(transition=='cancel') {
         cancel.cancel();
+      } else {
+        final before=f.owner.offlineSelectionGeneration(f.queue);
+        f.owner.clearSelection();
+        await f.owner.tenants();
+        await f.owner.companies(scope.profile.tenant);
+        f.owner.selectCompany(scope.profile.company);
+        expect(f.owner.offlineSelectionGeneration(f.queue),isNot(before));
+        expect(cancel.isCancelled,isTrue);
       }
       f.clockRelease!.complete();
       await waiting;
       if(loggedOut!=null) expect(await loggedOut,isTrue);
       f.holdAck=false;f.holdClockAt=null;
       pending(f,original,marker);
-      if(logout) {
+      if(transition=='logout') {
         expect(f.remaining(),0);expect(f.witness,isNull);
       } else {
         expect(f.remaining(),greaterThan(0));expect(f.witness,isNotNull);

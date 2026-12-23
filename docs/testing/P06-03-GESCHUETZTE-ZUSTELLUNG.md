@@ -55,7 +55,12 @@ Restbudget; kein Schlüssel, Rohtext oder frei wählbare Domain.
 Aktueller nativer Signaturverlust oder abgebrochener Dialog ist kein
 Erfolg. Der bestehende reale 401-/Logout-Pfad sperrt den aktuellen
 Eigentümer; ein spezifisches 403/404 für eine historische Erfassung
-ist allein kein Beweis eines aktuellen Geräte-Grant-Widerrufs.
+ist allein kein Beweis eines aktuellen Geräte-Grant-Widerrufs. Bei
+weiterhin exakt aktuellem Eigentümer erfolgt genau eine frische
+authentifizierte Directory-Beobachtung desselben Geräts. Nur ein
+autoritativ festgestellter aktueller Verlust sperrt die noch exakt
+installierte Bindung; unbestimmter Transportfehler oder bestätigter
+aktueller Grant belassen die Operation pending. Kein Zustell-Retry.
 409, unpassende Quittung, Antwortverlust, Abbruch, abgelaufene oder
 ersetzte Authority behalten die unveränderte Operation pending.
 Kein automatischer manueller Konfliktentscheid.
@@ -70,8 +75,11 @@ bleiben unverändert; `status`, `server_version` und der exakte
 kanonische `server_payload` werden gemeinsam in derselben kurzen
 SQLCipher-Transaktion gesetzt. Die zweite aktuelle native
 Clock-/Witness-/Sperrprüfung und eine abschließende synchrone
-Abbruch-/Eigentümerprüfung liegen vor dem Commit; Verlust dann rollt
-Status und Beleg zusammen zurück. Tatsächlicher Remote-Commit vor
+Abbruch-/Eigentümerprüfung liegen vor dem Commit. Die konkrete
+ursprüngliche Auswahlgeneration ist durchgängig festgehalten und ihr
+Abbruch bleibt im persönlichen Eigentümer bis zum Ende des lokalen
+Commit registriert; auch Rückkehr zur selben Gesellschaft ersetzt
+diesen Versuch nicht. Ein Verlust rollt Status und Beleg zusammen zurück. Tatsächlicher Remote-Commit vor
 Antwortverlust kann so lokal pending bleiben; nach legitimer
 erneuter Autorisierung wird dieselbe ursprüngliche UUID/Digest unter
 der aktuellen Session exakt wiederholt. Ein bereits lokal erhaltener
@@ -101,7 +109,10 @@ unverändert. Zuordnung:
   Revokation, nativer Boot-Verlust, generisches Lookalike und
   fehlender/malformed/zusätzlicher Signatur-Reply ohne POST; realer
   historischer 403 bei weiterhin belegtem aktuellen Grant separat
-  von aktueller Directory-/401-Sperre; gehaltene tatsächliche HTTPS-
+  von aktueller Directory-/401-Sperre; gehaltene tatsächliche HTTP403
+  mit währenddessen widerrufenem aktuellem Gerät oder verlorenem
+  Directory-Reply (je genau ein neuer Directory-Read, kein POST-Retry);
+  gehaltene tatsächliche HTTPS-
   Antwort bei Abbruch mit exaktem späteren Retry.
 - Früher: gehaltener Signer mit gültig anderem oder abgelaufenem
   aktuellem Grant, kein POST, spätere gültige Wiederholung → jetzt
@@ -119,8 +130,8 @@ unverändert. Zuordnung:
   persönlicher Online-Ablauf; Original ganz unverändert pending,
   legitime frische Erneuerung/reale erneute TLS-Zustellung mit
   exaktem 200-Beleg. Zusätzlich gehaltene zweite native Probe des
-  **finalen lokalen ACK**: bewusster Logout bzw. reine Cancellation
-  rollen Status und Beleg gemeinsam zurück, Sperre nur bei
+  **finalen lokalen ACK**: bewusster Logout, reine Cancellation bzw. Kontextwechsel mit erneuter
+  Auswahl derselben Gesellschaft rollen Status und Beleg gemeinsam zurück, Sperre nur bei
   tatsächlichem Logout; späterer legitimer Retry bleibt möglich.
 
 Test-Mock ausschließlich über den vorgesehenen nativen MethodChannel,

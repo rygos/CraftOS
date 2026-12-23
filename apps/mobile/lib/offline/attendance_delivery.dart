@@ -20,11 +20,11 @@ typedef _DeliveryObservation = ({
 
 void _requireDeliveryOwner(
   DeviceQueue queue, _ProfileGate gate, PersonalOnlineSession login,
-  OrderRequest cancellation,
+  OrderRequest cancellation, int generation,
 ) {
   DeviceQueue._checkPending(gate);
   if (!identical(gate.onlineOwner, login) ||
-      !login.hasSelectedOfflineQueue(queue) ||
+      login.offlineSelectionGeneration(queue) != generation ||
       cancellation.isCancelled) {
     throw const OfflineUnavailable();
   }
@@ -32,9 +32,9 @@ void _requireDeliveryOwner(
 
 _DeliveryObservation _observeAttendance(
   DeviceQueue queue, _ProfileGate gate, PersonalOnlineSession login,
-  OrderRequest cancellation, Database db, OfflineClock sampled, String id,
+  OrderRequest cancellation, int generation, Database db, OfflineClock sampled, String id,
 ) {
-  _requireDeliveryOwner(queue,gate,login,cancellation);
+  _requireDeliveryOwner(queue,gate,login,cancellation,generation);
   final stored = _AttendanceCaptureStore.read(db,queue.scope,queue.origin,id);
   final row = queue._binding(db);
   final session = row['grant_session'];
@@ -97,13 +97,14 @@ final class AttendanceNativeSignInput {
 final class AttendanceDeliveryAttempt {
   AttendanceDeliveryAttempt._(
     this._queue,this._gate,this._store,this._key,this._owner,this.cancellation,
-    this._initial,
+    this._generation,this._initial,
   ) : _lifetime = _gate.active;
   final DeviceQueue _queue;
   final _ProfileGate _gate;
   final ProfileStore _store;
   final Uint8List _key;
   final PersonalOnlineSession _owner;
+  final int _generation;
   final _DeliveryObservation _initial;
   final Future<void>? _lifetime;
   final OrderRequest cancellation;
@@ -117,12 +118,12 @@ final class AttendanceDeliveryAttempt {
 
   void _requireActive() {
     if (!belongsTo(_owner)) throw const OfflineUnavailable();
-    _requireDeliveryOwner(_queue,_gate,_owner,cancellation);
+    _requireDeliveryOwner(_queue,_gate,_owner,cancellation,_generation);
   }
 
   _DeliveryObservation _checked(Database db, OfflineClock sampled) {
     _requireActive();
-    final now = _observeAttendance(_queue,_gate,_owner,cancellation,
+    final now = _observeAttendance(_queue,_gate,_owner,cancellation,_generation,
         db,sampled,capture.operation.operationId);
     if (now.authority != _initial.authority ||
         !_sameMarker(now.stored.marker,_initial.stored.marker) ||
@@ -169,31 +170,58 @@ final class AttendanceDeliveryAttempt {
     }
   }
 
-  Future<void> _confirmServerGrant() async {
+  Future<void> _observeServerGrant(OrderRequest request, OfflineClock before) async {
     _requireActive();
+    // Fresh authenticated current personal directory scope/head, not an
+    // earlier capture scope or a caller-provided context. No DB transaction
+    // spans HTTPS.
+    final authority = await _queue._bind(_gate,_owner,cancellation:request);
+    final receipt = await recheckOnlineReceipt(authority,_queue.scope,
+        _queue._device,before,cancellation:request);
+    await _queue._shortTransaction(_gate,_store,_key,(db,sampled) {
+      final current = _checked(db,sampled);
+      final actual = current.authority;
+      if (receipt.revision != actual.revision ||
+          receipt.issued.microsecondsSinceEpoch != actual.issued ||
+          receipt.expires.microsecondsSinceEpoch != actual.expires) {
+        // Local snapshot is still exact, but the authenticated current
+        // device head has changed. This IS current authority loss.
+        throw const OfflineOnlineFailure(authoritative:true);
+      }
+      db.execute('UPDATE grant_state SET remaining=MIN(remaining, ?) WHERE id=1',
+          [receipt.remaining.inMicroseconds]);
+    }, beforeCommit:_requireActive);
+  }
+
+  Future<void> _confirmServerGrant() async {
     try {
-      // Real current personal directory scope/head, not an earlier capture
-      // scope or a caller-provided context. No DB transaction spans HTTPS.
-      final authority = await _queue._bind(_gate,_owner,cancellation:cancellation);
-      final receipt = await recheckOnlineReceipt(authority,_queue.scope,
-          _queue._device,_initial.sampled,cancellation:cancellation);
-      await _queue._shortTransaction(_gate,_store,_key,(db,sampled) {
-        final current = _checked(db,sampled);
-        final actual = current.authority;
-        if (receipt.revision != actual.revision ||
-            receipt.issued.microsecondsSinceEpoch != actual.issued ||
-            receipt.expires.microsecondsSinceEpoch != actual.expires) {
-          // Local snapshot is still exact, but the authenticated current
-          // device head has changed. This IS current authority loss.
-          throw const OfflineOnlineFailure(authoritative:true);
-        }
-        db.execute('UPDATE grant_state SET remaining=MIN(remaining, ?) WHERE id=1',
-            [receipt.remaining.inMicroseconds]);
-      }, beforeCommit:_requireActive);
+      await _observeServerGrant(cancellation,_initial.sampled);
       _confirmed = true;
     } on OfflineOnlineFailure catch (failure) {
       if (failure.authoritative) await _sealObservedCurrentLoss();
       rethrow;
+    }
+  }
+
+  /// A delivery-specific rejection can mean a revoked historical capture
+  /// while the current grant is valid. Observe just the same current device
+  /// once, using a fresh authenticated directory read. No delivery retry.
+  Future<void> recheckAfterDenied() async {
+    final current = await _fresh();
+    _requireActive();
+    // The attendance parent's cancellation is still registered by its TLS
+    // sender. The directory uses its own single-request cancellation linked
+    // to that parent, so no concurrent request shares the same handle.
+    final child = OrderRequest();
+    unawaited(cancellation.cancelled.then((_) => child.cancel()));
+    try {
+      await _observeServerGrant(child,current.sampled);
+    } on OfflineOnlineFailure catch (failure) {
+      if (failure.authoritative) await _sealObservedCurrentLoss();
+      // An indeterminate transport check is not a confirmed current loss.
+      // The original forbidden delivery remains pending in either case.
+    } finally {
+      child.cancel();
     }
   }
 
@@ -242,7 +270,9 @@ final class AttendanceDeliveryAttempt {
     return proof;
   }
 
-  Future<QueueItem> _commit(AttendanceReceipt receipt) async {
+  /// Called only by the owning fixed TLS sender on this privately minted
+  /// capability. Its cancellation remains registered through this commit.
+  Future<QueueItem> commitVerifiedReceipt(AttendanceReceipt receipt) async {
     _requireActive();
     if (!_confirmed) throw const OfflineUnavailable();
     return _queue._shortTransaction(_gate,_store,_key,(db,sampled) {

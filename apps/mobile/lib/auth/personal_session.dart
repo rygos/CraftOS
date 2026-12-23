@@ -471,7 +471,7 @@ final class PersonalOnlineSession {
   /// Only the concrete, active DeviceQueue attempt can use the typed
   /// attendance transport. Its constructor and native-sign input are private
   /// to the protected profile library. No caller-supplied grant or signer.
-  Future<AttendanceReceipt> deliverOwnAttendance(
+  Future<QueueItem> deliverOwnAttendance(
     AttendanceDeliveryAttempt attempt,
   ) async {
     _requireActive();
@@ -548,6 +548,7 @@ final class PersonalOnlineSession {
       // A 403/404 can be specific to the original historical capture.
       // It is not by itself proof that the current offline grant is revoked.
       if (reply.status == 403 || reply.status == 404) {
+        await attempt.recheckAfterDenied();
         throw const PersonalSessionException(PersonalFailure.forbidden);
       }
       if (reply.status != 200 && reply.status != 201) _unavailable();
@@ -558,7 +559,11 @@ final class PersonalOnlineSession {
         _invalid();
       }
       await check(grant);
-      return receipt;
+      // Keep this exact selection's cancellation registered through the
+      // guarded local commit, not merely through HTTP receipt parsing.
+      final result = await attempt.commitVerifiedReceipt(receipt);
+      selected();
+      return result;
     } finally {
       _requests.remove(cancellation);
     }
@@ -577,6 +582,11 @@ final class PersonalOnlineSession {
         queue.origin.origin == origin.origin &&
         [p.tenant,p.company,p.user,scope.membership,p.device].every(validOfflineId);
   }
+
+  // An exact selection generation is a cancellation boundary, not a
+  // server-issued authority or a bearer.
+  int? offlineSelectionGeneration(DeviceQueue queue) =>
+      hasSelectedOfflineQueue(queue) ? _generation : null;
 
   /// Only the selected, authenticated personal scope may issue device grants.
   /// This fixed typed transport never exposes a token or arbitrary URL/body.
