@@ -44,11 +44,35 @@ class MobileLabGuards(unittest.TestCase):
                 export CONTAINERS_CONF=synthetic
                 make_profile
                 [[ $(cat "$scratch/auth.json") == '{"auths":{}}' ]]
-                [[ $(cat "$scratch/docker/config.json") == '{"auths":{}}' ]]
+                [[ $(cat "$scratch/docker/config.json") == '{"auths":{"https://index.docker.io/v1/":{}}}' ]]
+                [[ $("${profile[@]}" printenv HOME) == "$scratch/home" ]]
                 ! "${profile[@]}" env | grep -Eq '(^|_)PROXY=|(^|_)proxy=|DOCKER_AUTH_CONFIG=|CONTAINERS_CONF='
                 [[ $("${profile[@]}" printenv REGISTRY_AUTH_FILE) == "$scratch/auth.json" ]]
                 [[ $("${profile[@]}" printenv XDG_CONFIG_HOME) == "$scratch/config" ]]
                 """, Path(tmp))
+
+    def test_system_registry_policy_preserved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "safe.conf").write_text('credential-helpers = ["containers-auth.json"]\n')
+            (root / "unsafe.conf").write_text('credential-helpers = ["secretservice"]\n')
+            (root / "quoted.conf").write_text('"credential-helpers" = ["pass"]\n')
+            self.shell("registry_helpers_safe safe.conf; ! registry_helpers_safe unsafe.conf; "
+                       "! registry_helpers_safe quoted.conf", root)
+
+    def test_automatic_host_injection_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "empty-mounts").write_text("# comment\n\n")
+            (root / "implicit-mounts").write_text("/synthetic:/run/secrets\n")
+            (root / "safe.conf").write_text("[containers]\nvolumes=[]\nenv_host=false\ndevices=[]\n")
+            (root / "unsafe.conf").write_text('[containers]\nenv=["SYNTHETIC=sample"]\n')
+            (root / "unsafe-device.conf").write_text('[containers]\n"devices"=["/dev/synthetic"]\n')
+            (root / "unsafe-volume.conf").write_text("[containers]\nvolumes = [\n")
+            self.shell("mount_defaults_safe empty-mounts; ! mount_defaults_safe implicit-mounts; "
+                       "container_defaults_safe safe.conf; ! container_defaults_safe unsafe.conf; "
+                       "! container_defaults_safe unsafe-device.conf; "
+                       "! container_defaults_safe unsafe-volume.conf", root)
 
     def test_source_ancestor_and_final_symlinks(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -67,6 +91,35 @@ class MobileLabGuards(unittest.TestCase):
                 root,
             )
 
+    def test_container_identity_and_refused_cleanup(self):
+        self.shell("""
+            run=expected
+            cli=(fake)
+            id=$(printf '%064d' 1)
+            fake() {
+              case "$1 $2" in
+                'container inspect') [[ $5 == "$id" ]] && { echo "$owner"; return "$inspect_rc"; } ;;
+                'rm -f') [[ $3 == "$id" ]] && calls=$((calls+1)) ;;
+                *) return 1 ;;
+              esac
+            }
+            calls=0 owner=wrong inspect_rc=0
+            ! owned_container "$id"
+            ! owned_container 'mutable-name'
+            ! remove_owned container "$id" yes
+            [[ $calls == 0 ]]
+            owner=expected
+            inspect_rc=1
+            ! owned_container "$id"
+            ! remove_owned container "$id" yes
+            inspect_rc=0
+            owned_container "$id"
+            remove_owned container "$id" no
+            [[ $calls == 0 ]]
+            remove_owned container "$id" yes
+            [[ $calls == 1 ]]
+            """)
+
     def test_volume_network_collision_and_removal_refusal(self):
         self.shell("""
             run=expected
@@ -84,8 +137,8 @@ class MobileLabGuards(unittest.TestCase):
             ! unused network existing
             ! owned volume existing
             ! owned network existing
-            remove_owned volume existing yes
-            remove_owned network existing yes
+            ! remove_owned volume existing yes
+            ! remove_owned network existing yes
             [[ $calls == 0 ]]
             owner=expected
             remove_owned volume existing no

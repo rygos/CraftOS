@@ -139,7 +139,11 @@ unter https://developer.android.com/studio/terms prüfen und
 `--accept-android-sdk-license` verwenden. Flutter, Gradle und Android-SDK-
 Archive sind festgelegt; die exakten Archivgrößen und vom Android-Hersteller
 veröffentlichten SHA-1-Prüfsummen stehen in
-`infrastructure/mobile-lab/sdk.lock` (HTTPS, nicht SHA-256). Ubuntu-
+`infrastructure/mobile-lab/sdk.lock` (HTTPS, nicht SHA-256). Das Herstellermetadatum für das API-34-Systemimage nennt Revision 4;
+das exakt per Hersteller-Prüfsumme verifizierte Archiv r04 meldet in
+source.properties Revision 2 (Diagnoselauf 51323530709). Die Sperrdatei
+vermerkt die eingebettete Revision; API, ABI und Tag werden zusätzlich geprüft.
+Ubuntu-
 Basisimage per Digest; Betriebssystempakete aus dessen signierten Paketquellen.
 
 Nach dem Start den ausgegebenen Localhost-Link im Browser öffnen und das
@@ -165,3 +169,13 @@ Anmeldungen und Proxy-Einstellungen des Hosts werden nicht übernommen.
 Bei neuen Asset-Typen muss die Quellliste im Starter bewusst erweitert
 und überprüft werden. Maßgeschneiderte Remote-Contexts/Builder sind nicht
 unterstützt.
+
+Die Quellprüfung setzt eine vertrauenswürdige lokale Arbeitskopie voraus:
+gleichzeitige absichtliche Dateiersetzung durch denselben Hostbenutzer
+während des Packens wird nicht atomar abgewehrt. Systemweite Registry-
+Sicherheitsregeln bleiben aktiv; fremde Credential-Helper werden nicht
+verwendet, sondern führen zum Abbruch. Rootless Docker/KVM ist erst nach
+einem tatsächlichen Lauf in dieser Betriebsart als unterstützt anzusehen.
+Podman-Systemkonfigurationen mit automatischen zusätzlichen Host-Mounts,
+Geräten, Umgebungswerten oder OCI-Hooks werden konservativ abgelehnt,
+statt administrative Sicherheitsvorgaben zu überschreiben.

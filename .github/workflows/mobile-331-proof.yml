@@ -4,6 +4,9 @@ on:
     branches: ['test/android-emulator-testlab']
 permissions:
   contents: read
+concurrency:
+  group: mobile-331-proof-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   emulator:
     runs-on: ubuntu-24.04
@@ -40,10 +43,25 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npx playwright install --with-deps chromium
+      - name: Install synthetic credential-helper tripwires
+        run: |
+          mkdir -p "$RUNNER_TEMP/credential-tripwires"
+          for name in pass docker-credential-pass docker-credential-secretservice; do
+            printf '#!/usr/bin/env bash\ntouch %q\nexit 97\n' "$RUNNER_TEMP/unexpected-credential-helper" > "$RUNNER_TEMP/credential-tripwires/$name"
+            chmod +x "$RUNNER_TEMP/credential-tripwires/$name"
+          done
+          echo "$RUNNER_TEMP/credential-tripwires" >> "$GITHUB_PATH"
       - name: Prove actual lab browser interaction and scoped cleanup
         env:
           ENGINE: ${{ matrix.engine }}
-        run: bash qa/mobile-331/run.sh "$ENGINE"
+        run: |
+          bash qa/mobile-331/run.sh "$ENGINE"
+          test ! -e "$RUNNER_TEMP/unexpected-credential-helper"
+          bash qa/mobile-331/run.sh "$ENGINE"
+          test ! -e "$RUNNER_TEMP/unexpected-credential-helper"
+      - name: Verify no credential helper was invoked
+        if: always()
+        run: test ! -e "$RUNNER_TEMP/unexpected-credential-helper"
       - name: Restore hosted runner KVM ACL
         if: always()
         run: |
