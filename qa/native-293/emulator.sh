@@ -37,7 +37,9 @@ fi
 test "$1" = run
 # Restrict any temporary device access to this hosted runner user.
 acl="$RUNNER_TEMP/kvm.acl"
+installed=false
 cleanup() {
+  if [[ "$installed" = true ]]; then adb -s emulator-5554 uninstall de.craftos.craftos_mobile >/dev/null 2>&1 || true; fi
   adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
   if [[ -s "$acl" ]]; then sudo -n setfacl --restore="$acl"; fi
 }
@@ -68,4 +70,10 @@ test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 34
 test "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" = x86_64
 echo "Android API 34 x86_64 booted with KVM"
+adb install -t build/app/outputs/flutter-apk/app-debug.apk
+installed=true
+cd "$GITHUB_WORKSPACE/product"
 "$PY" -B "$PROOF/qa/native-293/driver.py"
+adb uninstall de.craftos.craftos_mobile >/dev/null
+installed=false
+echo 'Disposable Android probe uninstalled'

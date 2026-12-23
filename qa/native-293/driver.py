@@ -271,10 +271,28 @@ def wake(pin, *, after_boot=False):
 
 def check():
     verify_avd()
-    require(unlocked(), "Expected an unlocked fresh AVD")
+    require(not fixture() and unlocked(), "Expected a fresh unlocked emulator installation")
+    run(1)
+    print("Unsecured enrollment refused")
     pin = credential()
     require(b"pin set" in private("locksettings set-pin " + pin).lower(), "Initial synthetic enrollment failed")
-    print("Registered ephemeral credential on fresh Android instance", flush=True)
+    _, sealed, issued = run(2, pin)
+    print("Native SQLCipher, scoped P-256 proof and no-backup placement confirmed")
+    output(*ADB, "shell", "input", "keyevent", "KEYCODE_SLEEP")
+    def display_asleep():
+        power = output(*ADB, "shell", "dumpsys", "power")
+        return b"mWakefulness=Asleep" in power or b"mWakefulness=Dozing" in power
+    wait(display_asleep)
+    time.sleep(3)
+    wake(pin)
+    saved, kept, proof = run(3, pin)
+    require(sealed == kept and proof == issued, "Expected identical key binding")
+    print("App process restarted. Same device key proved a new request. Pending report retained.")
+    for phase in [4, 5, 8]:
+        current, stored, _ = run(phase, pin)
+        require(saved == current and stored == sealed, "Refusal must preserve original files")
+    print("Another membership and duplicate creation refused. Encrypted file unchanged.")
+
     verify_avd()
     count = output(*ADB, "shell", "settings", "get", "global", "boot_count").strip()
     require(count.isdigit(), "No boot evidence")
@@ -291,7 +309,18 @@ def check():
     require(changed.isdigit() and int(changed) > int(count) and not unlocked(), "Expected a real locked Android boot")
     wake(pin, after_boot=True)
     wait(unlocked)
-    print("OS reboot, SystemUI PIN confirmation and launch surface verified", flush=True)
+    rebooted, still, _ = run(6, pin)
+    require(sealed == still, "Reboot replaced sealed key")
+    print("OS reboot confirmed. Reauthorization required. Encrypted profile retained.")
+
+    # Normal removal of our own temporary screen lock invalidates its bound keys.
+    verify_avd()
+    require(b"cleared" in private("locksettings clear --old " + pin).lower(), "Credential removal failed")
+    replacement = credential()
+    require(b"pin set" in private("locksettings set-pin " + replacement).lower(), "New test credential unavailable")
+    after, original, _ = run(7, replacement)
+    require(rebooted == after and original == sealed, "Key loss must preserve encrypted files")
+    print("Original key unavailable. No re-creation, deletion or plaintext fallback.")
 
 
 if __name__ == "__main__":
