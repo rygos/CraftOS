@@ -1,0 +1,551 @@
+{
+  "source": "5ce5cb2ff586e75357b412c5e4cdea5e35e03f12",
+  "files": [
+    {
+      "path": "tests/e2e/dashboard.spec.ts",
+      "blob": "41250a7b3d93de98078e0ff8c9833fd8efa9884d",
+      "captures": [
+        {
+          "slug": "01-dashboard",
+          "line": 41,
+          "anchor": "  await expect(page.getByRole('heading', { name: 'Gesellschaft für Angebote' })).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/onboarding.spec.ts",
+      "blob": "dd101b40f4edfe1c00f5f26ac83f37b9be007dfc",
+      "captures": [
+        {
+          "slug": "02-einrichtungsassistent",
+          "line": 57,
+          "anchor": "  await expect(step('Einstellungen und Nummernkreise')).toContainText('Modul nicht aktiv');",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/tenancy.spec.ts",
+      "blob": "70748a09bfc4005d2ebd66a87577a3e9b55aca42",
+      "captures": [
+        {
+          "slug": "03-mandanten-mitglieder",
+          "line": 51,
+          "anchor": "    await expect(row.getByText('Benutzername: ' + identity.handle)).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/users.spec.ts",
+      "blob": "f416a2d27254d12c48b64159ce0ae31f6e31e358",
+      "captures": [
+        {
+          "slug": "04-benutzer",
+          "line": 63,
+          "anchor": "  await expect(entry.getByText('Aktiv', { exact: true })).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/permissions.spec.ts",
+      "blob": "dc2e8fa2301a5753ed787abada4d5989f7108fb5",
+      "captures": [
+        {
+          "slug": "05-rollen-rechte",
+          "line": 59,
+          "anchor": "    await expect(page.getByText('Aktuell wirksam · Mandant umbenennen')).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/settings.spec.ts",
+      "blob": "bfe7aef38a8e4a918ed9de174107ba8709716e12",
+      "captures": [
+        {
+          "slug": "06-nummernkreise",
+          "line": 34,
+          "anchor": "  await expect(overview).toContainText('WE-000120');",
+          "page": "page"
+        },
+        {
+          "slug": "07-briefkopf",
+          "line": 86,
+          "anchor": "  await expect(page.getByText('Briefkopf hinzugefügt.')).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/customers.spec.ts",
+      "blob": "503d8123f5c6ea9adc98807464a582d81ef7e153",
+      "captures": [
+        {
+          "slug": "08-kunden-kontakte",
+          "line": 38,
+          "anchor": "  await expect(page.getByText('040 12345', { exact: true })).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/properties.spec.ts",
+      "blob": "7ec24c423f446b1a5616b9b73114f6004d4dc61c",
+      "captures": [
+        {
+          "slug": "09-objekte-gebaeude",
+          "line": 58,
+          "anchor": "  await expect(page.getByText('O-10 · Hof Süd · Kunde N-3', { exact: true })).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/addresses.spec.ts",
+      "blob": "09804199268802c69cf3fc5ffa5502acfa2fe457",
+      "captures": [
+        {
+          "slug": "10-adressen-vertragspartner",
+          "line": 56,
+          "anchor": "  for (const name of ['Hofbau KG', 'Eigentum West', 'Hausdienst']) await expect(parties).toContainText(name);",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/catalog.spec.ts",
+      "blob": "c9f0d034ca45209627a04f6c5b3f722de93d06f5",
+      "captures": [
+        {
+          "slug": "11-artikel-varianten",
+          "line": 72,
+          "anchor": "  await expect(button(page, 'XL · Lang')).toBeVisible();",
+          "page": "page"
+        },
+        {
+          "slug": "12-artikel-verkaufspreis",
+          "line": 221,
+          "anchor": "  await expect(page.getByText('Verkauf · 3,005 EUR je STK')).toBeVisible();",
+          "page": "page"
+        },
+        {
+          "slug": "13-stuecklisten",
+          "line": 269,
+          "anchor": "  await expect(page.getByText('Gesamt · 48 Personenminuten')).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/activities.spec.ts",
+      "blob": "b3905086a5ba2d504fab0ee59bb49d14391375d4",
+      "captures": [
+        {
+          "slug": "14-kundenaktivitaeten",
+          "line": 104,
+          "anchor": "  await expect(lead.getByText('Qualifiziert', { exact: true })).toBeVisible();",
+          "page": "page"
+        },
+        {
+          "slug": "15-dokumente",
+          "line": 296,
+          "anchor": "  await expect(page.getByText('Aktuell · Version 2')).toBeVisible();",
+          "page": "page"
+        },
+        {
+          "slug": "16-suche",
+          "line": 332,
+          "anchor": "  await expect(page.getByText('2 Treffer · Kunden 1 · Dokumente 1')).toBeVisible();",
+          "page": "page"
+        },
+        {
+          "slug": "17-import-dubletten",
+          "line": 394,
+          "anchor": "  await expect(records.getByRole('columnheader')).toHaveText(['Kunde', 'Kundennummer', 'Kundenart', 'Bestand']);",
+          "page": "page"
+        },
+        {
+          "slug": "18-kalkulation",
+          "line": 445,
+          "anchor": "  await expect(page.getByText('Mindestmarge erreicht')).toBeVisible();",
+          "page": "page"
+        },
+        {
+          "slug": "19-gaeb",
+          "line": 553,
+          "anchor": "  await expect(page.getByText('31,625 m²', { exact: true })).toBeVisible();",
+          "page": "page"
+        },
+        {
+          "slug": "20-angebot-varianten",
+          "line": 753,
+          "anchor": "  await expect(page.getByText('Vorschau netto 286,00 EUR')).toBeVisible();",
+          "page": "page"
+        },
+        {
+          "slug": "21-angebotsversionen",
+          "line": 803,
+          "anchor": "  await expect(page.getByText('Netto +55,00 EUR', { exact: true })).toBeVisible();",
+          "page": "page"
+        },
+        {
+          "slug": "22-auftrag",
+          "line": 740,
+          "anchor": "  await expect(page.locator('#order-source')).toHaveText('Angebot · Stand 1');",
+          "page": "page"
+        },
+        {
+          "slug": "23-abnahme-maengel",
+          "line": 952,
+          "anchor": "  await expect(page.getByRole('img', { name: /Fotobeleg/ })).toHaveJSProperty('naturalHeight', 600);",
+          "page": "page"
+        },
+        {
+          "slug": "24-projektplanung",
+          "line": 1017,
+          "anchor": "  await expect(page.getByText('2 Tage später', { exact: true })).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/billing.spec.ts",
+      "blob": "55885c5fca9ccf680a8605b581d65b0a4fcd2290",
+      "captures": [
+        {
+          "slug": "25-rechnung",
+          "line": 128,
+          "anchor": "  await expect(page.locator('.bill-total')).toContainText('119,60 EUR');",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/purchasing.spec.ts",
+      "blob": "c64a30de05c595260be29f6d7700f0abaaef0447",
+      "captures": [
+        {
+          "slug": "26-lieferanten",
+          "line": 55,
+          "anchor": "  await expect(discount).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/purchase-orders.spec.ts",
+      "blob": "3969fdcf1cd8bf24216430b119382ba7177501d4",
+      "captures": [
+        {
+          "slug": "27-einkauf-bestellungen",
+          "line": 90,
+          "anchor": "  await expect(main.getByText('75,00 EUR', { exact: true })).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/goods.spec.ts",
+      "blob": "4167ddc686a1ce6dcd4ee5b1e292b01beeaf97cf",
+      "captures": [
+        {
+          "slug": "28-wareneingang",
+          "line": 63,
+          "anchor": "  await expect(totals).toContainText('Noch offen5 STKZu prüfen3 STK');",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/warehouses.spec.ts",
+      "blob": "8820b7fba6557b6038ea5e980888cdcb15457f54",
+      "captures": [
+        {
+          "slug": "29-lagerplaetze",
+          "line": 60,
+          "anchor": "  await expect(main.getByText('Gefahrstoffe freigegeben', { exact: true })).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/inventory.spec.ts",
+      "blob": "c9bbd6db1798ef7df1a164c6193f43af9595fbb1",
+      "captures": [
+        {
+          "slug": "30-bestandsbedarf",
+          "line": 46,
+          "anchor": "  await expect(main.getByText('Unter Mindestbestand', { exact: true })).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/movements.spec.ts",
+      "blob": "b3c5576f53b89c18e85b996a2c26cad00873f613",
+      "captures": [
+        {
+          "slug": "31-lagerbewegungen",
+          "line": 76,
+          "anchor": "  await expect(main.getByText('Lieferschein 118', { exact: true })).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/reservations.spec.ts",
+      "blob": "71ea6df8bc347919484e8e2aebdc7f527ad02125",
+      "captures": [
+        {
+          "slug": "32-materialreservierung",
+          "line": 39,
+          "anchor": "  await expect(main.getByText('7 STK davon bereit')).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/board.spec.ts",
+      "blob": "e4727274eaf98a997c9cb1111746c7ac8ab696a7",
+      "captures": [
+        {
+          "slug": "33-plantafel",
+          "line": 31,
+          "anchor": "  await expect(page.locator('[data-placement=\"2031-02-13-10\"]')).toContainText('Mischer einstellen');",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/resources.spec.ts",
+      "blob": "c4228e5c26dfeeda6b4a9e4bc11488dd9520175d",
+      "captures": [
+        {
+          "slug": "34-ressourcen",
+          "line": 53,
+          "anchor": "  await expect(page.getByRole('main')).toContainText('Beleuchtung wechseln');",
+          "page": "page"
+        },
+        {
+          "slug": "35-bereitschaft",
+          "line": 150,
+          "anchor": "  await expect(jobs.filter({ hasText: '06:00–08:00' })).toContainText('Kim Beispiel · Montage Süd');",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/staff.spec.ts",
+      "blob": "113dffbef1dc88d9ae0205d108be33066373bb57",
+      "captures": [
+        {
+          "slug": "36-mitarbeiter",
+          "line": 13,
+          "anchor": "  await expect(button('Joris Brandt bearbeiten')).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/qualification-directory.spec.ts",
+      "blob": "4f89374aee63490e40f9fca0ba20e94739a9ece8",
+      "captures": [
+        {
+          "slug": "37-qualifikationen",
+          "line": 49,
+          "anchor": "  await expect(hr(type + ' bearbeiten')).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/absences.spec.ts",
+      "blob": "e412a6856da066f55176f75732445a6650b5a714",
+      "captures": [
+        {
+          "slug": "38-abwesenheiten-disposition",
+          "line": 81,
+          "anchor": "    await expect(dispatcher.getByRole('main')).not.toContainText(/Krankheit|Historie|Mitglied/);",
+          "page": "dispatcher"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/own-times.spec.ts",
+      "blob": "17f0366666409a4cc0edab8fead77596f0e56e87",
+      "captures": [
+        {
+          "slug": "39-eigene-zeiten",
+          "line": 43,
+          "anchor": "  await expect(sections).toContainText('02:30 UTC+01:00');",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/own-allocations.spec.ts",
+      "blob": "22fd5d8b978c7174ed1333753fd8b42a75c94f6b",
+      "captures": [
+        {
+          "slug": "40-auftragszeiten",
+          "line": 69,
+          "anchor": "  await expect(table('Summen je Projekt')).toContainText('P-28 · Werkumbau');",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/work-models.spec.ts",
+      "blob": "db6a32fd31e8376ff01300f476052df1f455dd05",
+      "captures": [
+        {
+          "slug": "41-wochenmodell",
+          "line": 34,
+          "anchor": "  await expect(edit).toBeVisible();",
+          "page": "page"
+        },
+        {
+          "slug": "42-tagesauswertung",
+          "line": 54,
+          "anchor": "    await expect(member.getByText('Höchstzeit überschritten', { exact: true })).toBeVisible();",
+          "page": "member"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/work-warnings.spec.ts",
+      "blob": "14e041aa6e2495e2dcdadab1281b02ed45ce1c24",
+      "captures": [
+        {
+          "slug": "43-arbeitszeitwarnung",
+          "line": 15,
+          "anchor": "  await expect(page.getByText('Kenntnisnahme offen', { exact: true })).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/time-periods.spec.ts",
+      "blob": "1a82cb579d3efc565bc393640f0271d18701e0e7",
+      "captures": [
+        {
+          "slug": "44-monatszeiten",
+          "line": 72,
+          "anchor": "  await expect(history).toContainText('Version 1 · Genehmigt');",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/period-handoffs.spec.ts",
+      "blob": "66ec985308b5a29b3441838746bfe0c2d1806c3a",
+      "captures": [
+        {
+          "slug": "45-monatsuebergabe",
+          "line": 14,
+          "anchor": "  await expect(item).not.toContainText(/Alex Werk|Rohzeit|Pause|Monatsabschnitte/);",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/project-times.spec.ts",
+      "blob": "de427150538489c5bdbeb38dea204fc95c6ce95b",
+      "captures": [
+        {
+          "slug": "46-projektzeiten",
+          "line": 24,
+          "anchor": "  await expect(north.getByRole('row').filter({ hasText: 'Leitungen' })).toContainText('Zeit-3');",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/route-preview.spec.ts",
+      "blob": "6db26c2495331dcbefb08776e4e59fa56b640ea4",
+      "captures": [
+        {
+          "slug": "47-routenvorschau",
+          "line": 38,
+          "anchor": "  await expect(summary.locator('li').last()).toContainText(/B · 08:55.*09:10/);",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/calendar.spec.ts",
+      "blob": "75e3da10bdbb4b0720b988a717c0f6da6de78a16",
+      "captures": [
+        {
+          "slug": "48-kalender",
+          "line": 32,
+          "anchor": "  await expect(page.getByText('altmann@example.test', { exact: true })).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/mobile-orders.spec.ts",
+      "blob": "41b8d5f5662e20bef3d89172915f7d382989362a",
+      "captures": [
+        {
+          "slug": "49-mobile-rechte",
+          "line": 28,
+          "anchor": "  await expect(page.getByText('Aktuell wirksam · ' + assign, { exact: true })).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    },
+    {
+      "path": "tests/e2e/context-help.spec.ts",
+      "blob": "c59c2c85ac59088e047b073c15b7fb279d2aa9d6",
+      "captures": [
+        {
+          "slug": "50-kontexthilfe-gruppen",
+          "line": 26,
+          "anchor": "  await expect(groupText).toBeVisible();",
+          "page": "page"
+        }
+      ]
+    }
+  ],
+  "labCaptures": [
+    {
+      "slug": "51-labor-projektzeiten-au207",
+      "test": "qa/392/lab-gallery.ts",
+      "line": 0
+    },
+    {
+      "slug": "52-labor-projektzeiten-au208",
+      "test": "qa/392/lab-gallery.ts",
+      "line": 0
+    },
+    {
+      "slug": "53-labor-dienstabdeckung",
+      "test": "qa/392/lab-gallery.ts",
+      "line": 0
+    },
+    {
+      "slug": "54-labor-monatsfreigabe",
+      "test": "tests/e2e/lab-corrections.ts",
+      "line": 80
+    },
+    {
+      "slug": "55-labor-lager",
+      "test": "qa/392/lab-gallery.ts",
+      "line": 0
+    },
+    {
+      "slug": "56-labor-lieferungen",
+      "test": "qa/392/lab-gallery.ts",
+      "line": 0
+    }
+  ],
+  "labSource": {
+    "local": "c615b0260c2501e714e6a4c00a4470eef69cc255",
+    "corrections": "cf23032d14b5c273b7e08f5441c18f39192c3d84"
+  }
+}

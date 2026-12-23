@@ -1,0 +1,110 @@
+name: qa-392-web-gallery
+on:
+  push:
+    branches: [test/p00-p06-web-gallery]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  synthetic-web-screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact integrated product and QA-only additions
+        run: |
+          test "$(git rev-parse HEAD^)" = 5ce5cb2ff586e75357b412c5e4cdea5e35e03f12
+          test "$(git rev-parse HEAD^^{tree})" = 38f90e80bdf96175a3f3c904d9f71e5751267038
+          test "$(git diff --name-only HEAD^ HEAD | sort)" = $'.github/workflows/qa-392-web-gallery.yml\nqa/392/gallery_capture.ts\nqa/392/lab-gallery.ts\nqa/392/web-gallery.py\nqa/392/web-plan.json'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Install PostgreSQL and rootless Compose tools
+        run: |
+          sudo apt-get update
+          printf '%s\n' 'slapd slapd/no_configuration boolean true' | sudo debconf-set-selections
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            podman postgresql-client uidmap slirp4netns passt fuse-overlayfs acl slapd python3-lxml python3-cryptography gcc libc6-dev bubblewrap clamav-daemon apparmor \
+            tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng poppler-utils qpdf zbar-tools ghostscript fonts-urw-base35 fonts-dejavu-core
+          # Permit the disposable scanner sandbox to create its own user and network namespaces.
+          sudo install -D -m 0755 /usr/bin/bwrap /usr/local/lib/craftos-ci/bin/bwrap
+          printf '%s\n' 'abi <abi/4.0>,' \
+            'include <tunables/global>' \
+            'profile craftos-ci-bwrap /usr/local/lib/craftos-ci/bin/bwrap flags=(unconfined) {' \
+            '  userns,' \
+            '}' \
+            | sudo apparmor_parser --replace
+          printf '%s\n' /usr/local/lib/craftos-ci/bin >> "$GITHUB_PATH"
+          /usr/local/lib/craftos-ci/bin/bwrap --unshare-all --die-with-parent --new-session --cap-drop ALL \
+            --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc \
+            /usr/bin/grep -Eq '^CapEff:[[:space:]]+0+$' /proc/self/status
+          # Ubuntu's slapd profile permits private databases and lock files under /var/lib/ldap.
+          sudo setfacl -m "u:$(id -u):--x" /var/lib/ldap
+          sudo install -d -m 0700 -o "$(id -u)" -g "$(id -g)" /var/lib/ldap/craftos-tests
+          podman info --format '{{.Host.Security.Rootless}}' | grep -Fx true
+          python3.12 -m venv "$RUNNER_TEMP/compose-venv"
+          "$RUNNER_TEMP/compose-venv/bin/python" -m pip --isolated --disable-pip-version-check install \
+            --index-url https://pypi.org/simple --require-hashes --only-binary=:all: \
+            -r tests/integration/requirements-podman-compose.txt
+          "$RUNNER_TEMP/compose-venv/bin/podman-compose" --version
+          printf '%s\n' "$RUNNER_TEMP/compose-venv/bin" >> "$GITHUB_PATH"
+      - name: Build exact Host and Migrator
+        run: |
+          for project in src/Host/Web/CraftOS.Host.csproj src/Host/Migrator/CraftOS.Host.Migrator.csproj; do
+            dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+            dotnet build "$project" --configuration Release --no-restore
+          done
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - name: Build the web client for browser integration
+        working-directory: apps/web
+        env:
+          VITE_API_BASE: ''
+        run: |
+          npm ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org
+          npm run build
+      - name: Install and verify the browser test toolchain
+        working-directory: tests/e2e
+        run: |
+          npm ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org
+          npm audit --registry=https://registry.npmjs.org --audit-level=moderate
+          npm run typecheck
+          npm exec --no -- playwright install --with-deps --only-shell chromium
+      - name: Prepare explicit screenshot-only test landmarks
+        run: |
+          python3 -B qa/392/web-gallery.py prepare
+          (cd tests/e2e && npm run typecheck)
+          install -d -m 0700 "$RUNNER_TEMP/craftos-web-capture"
+      - name: Use anonymous registry access for public images
+        run: |
+          registry=$(mktemp -d "$RUNNER_TEMP/craftos-registry.XXXXXXXX")
+          printf '%s\n' '{"auths":{}}' > "$registry/config.json"
+          printf 'REGISTRY_AUTH_FILE=%s/config.json\nDOCKER_CONFIG=%s\n' "$registry" "$registry" >> "$GITHUB_ENV"
+      - name: Actual synthetic PostgreSQL, Host and Chromium integration captures
+        id: gallery-runtime
+        run: /usr/bin/python3 tests/integration/host_smoke.py --browser
+        env:
+          CRAFTOS_TEST_PROVIDER_DIR: /var/lib/ldap/craftos-tests
+          CRAFTOS_ROUTING_IMAGE_RECORD: ${{ runner.temp }}/craftos-routing.json
+          CRAFTOS_GALLERY_DIR: ${{ runner.temp }}/craftos-web-capture
+          CRAFTOS_GALLERY_SOURCE: 5ce5cb2ff586e75357b412c5e4cdea5e35e03f12
+      - name: Validate only captured PNGs and write synthetic source manifest
+        id: gallery-finalize
+        if: ${{ !cancelled() }}
+        run: python3 -B qa/392/web-gallery.py finalize "$RUNNER_TEMP/craftos-web-capture" "$RUNNER_TEMP/craftos-web-gallery"
+        env:
+          CRAFTOS_GALLERY_HOST_OUTCOME: ${{ steps.gallery-runtime.outcome }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() && steps.gallery-finalize.outcome == 'success' }}
+        with:
+          name: craftos-web-gallery-5ce5cb2
+          path: ${{ runner.temp }}/craftos-web-gallery/
+          if-no-files-found: error
+          retention-days: 7
