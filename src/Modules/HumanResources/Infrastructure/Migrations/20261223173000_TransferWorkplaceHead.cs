@@ -251,7 +251,7 @@ public sealed class TransferWorkplaceHead : Migration
             EXECUTE format($readiness$
                 CREATE FUNCTION personnel.transfer_workplace_head_grants_ok() RETURNS boolean
                 LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog
-                RETURN personnel.employee_revisions_ok() AND (
+                RETURN personnel.directory_grants_ok() AND ({{SourceAcl}}) AND (
                     SELECT count(*)=8 AND coalesce(bool_and(
                         c.relkind='r' AND c.relowner=to_regrole('craftos_personnel_owner')
                         AND c.relrowsecurity AND c.relforcerowsecurity
