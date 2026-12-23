@@ -94,7 +94,11 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
         for calendar_table in ('scheduling.calendar_link', 'scheduling.calendar_outbox',
                                'time_tracking.mobile_attendance_conflict_claim', 'time_tracking.mobile_attendance_receipt',
                                'crm.number_series_edition', 'crm.number_series_floor', 'crm.customer_number_claim',
-                               'crm.property_number_claim', 'crm.property_create_receipt'):
+                               'crm.property_number_claim', 'crm.property_create_receipt',
+                               'identity.personal_session_generation', 'identity.period_transfer_vote_proof',
+                               'personnel.transfer_workplace_head', 'time_tracking.period_transfer_id',
+                               'time_tracking.period_transfer_request', 'time_tracking.period_transfer_vote',
+                               'time_tracking.period_transfer_recheck_intent'):
             count = int(sql(f'SELECT count(*) FROM {calendar_table}').stdout.strip())
             require(int(manifest['rows'][calendar_table].split('|')[0]) == count, 'Recovery includes the exact row count for ' + calendar_table)
         require(files['objects/' + key] == attachment and files['config/extra/site.json'] == encode({'edition': 'local'})
@@ -221,6 +225,10 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
                 and not list(staged.glob('personnel.work_*.json'))
                 and not (staged / 'identity.access_grant.json').exists()
                 and not (staged / 'identity.offline_revision.json').exists()
+                and not (staged / 'identity.personal_session_generation.json').exists()
+                and not (staged / 'identity.period_transfer_vote_proof.json').exists()
+                and not (staged / 'personnel.transfer_workplace_head.json').exists()
+                and not (staged / 'personnel.transfer_workplace_source_contract.json').exists()
                 and not (staged / 'identity.account.json').exists() and not (staged / 'keys').exists()
                 and all((staged / ('crm.' + name + '.json')).exists() for name in ('number_series_edition', 'number_series_floor', 'customer_number_claim', 'property_number_claim'))
                 and not (staged / 'crm.property_create_receipt.json').exists(),

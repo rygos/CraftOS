@@ -231,4 +231,25 @@ internal static class TransferWorkplaceHeadChecks
         await Compare();
         Assert.True(await Scalar<bool>(owner, "SELECT personnel.transfer_workplace_head_grants_ok()", ct));
     }
+
+    // Actual private logical restore comparison; metadata, source and mirror are
+    // captured only as exact count/hash. No personnel field is returned.
+    internal static async Task<string[]> SnapshotAsync(string connectionString, CancellationToken ct)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(ct);
+        Assert.True(await Scalar<bool>(connection, "SELECT personnel.transfer_workplace_head_grants_ok()", ct));
+        Assert.True(await Scalar<bool>(connection,
+            "SELECT to_regclass('personnel.transfer_workplace_source_contract') IS NULL", ct));
+        var snapshots = new List<string>();
+        foreach (var table in new[] { "employee", "employee_revision", "transfer_workplace_head" })
+            snapshots.Add(await Scalar<string>(connection, $"""
+                SELECT count(*)::text || '|' || coalesce(encode(sha256(convert_to(
+                    string_agg(to_jsonb(r)::text, '' ORDER BY to_jsonb(r)::text COLLATE "C"),'UTF8')),'hex'),'')
+                FROM personnel.{table} r
+                """, ct));
+        Assert.All(snapshots, value => Assert.True(int.Parse(value.Split('|')[0],
+            System.Globalization.CultureInfo.InvariantCulture) > 0));
+        return snapshots.ToArray();
+    }
 }

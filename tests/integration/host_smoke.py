@@ -541,7 +541,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                         and all(entry in first.stdout for entry in journal),
                         'Tenancy migration has its own idempotent journal')
                 users = sql('SELECT "MigrationId" FROM identity.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies', 'LoginFactors', 'IdentityAuditView', 'PersonalPrivacy', 'OfflineDevices', 'AdministrativeDisplayNames']
+                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies', 'LoginFactors', 'IdentityAuditView', 'PersonalPrivacy', 'OfflineDevices', 'AdministrativeDisplayNames', 'PersonalSessionGenerations', 'PeriodTransferVoteProof']
                         and all(entry in first.stdout for entry in users), 'Identity has its own idempotent journal')
                 require(sql("""SELECT count(*) FROM pg_class WHERE relnamespace = 'identity'::regnamespace
                             AND relname IN ('account','account_audit') AND relrowsecurity
@@ -560,9 +560,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections', 'ProjectsPeriodReceipts']),
                                          ('payroll', ['PayrollPeriodReceipts']),
-                                         ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory', 'AbsenceDirectory', 'WorkModels', 'WarningRules']),
+                                         ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory', 'AbsenceDirectory', 'WorkModels', 'WarningRules', 'TransferWorkplaceHead']),
                                          ('scheduling', ['AppointmentCalendar', 'ResourcePlanning', 'MobileOrderAssignments']),
-                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods', 'PeriodWithdrawal', 'CorrectionWithdrawal', 'WarningAcknowledgements', 'PeriodHandoffs', 'StampJournal', 'MobileAttendanceReceipts', 'PeriodTransferMetadataPins']),
+                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods', 'PeriodWithdrawal', 'CorrectionWithdrawal', 'WarningAcknowledgements', 'PeriodHandoffs', 'StampJournal', 'MobileAttendanceReceipts', 'PeriodTransferMetadataPins', 'PeriodTransferVoteJournal', 'PeriodTransferProofReferences']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
                                          ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts',
                                                          'SupplierReturns', 'TradeReplySupplier', 'InvoiceMatching']),
@@ -581,6 +581,14 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                             'Calendar storage follows mobile assignments without granting access or queuing appointments')
                         expected = [*expected, calendar_id.split('_', 1)[1]]
                     require([m.split('_', 1)[1] for m in names] == expected, module + ' tracks its own schema')
+                require(sql("SET ROLE craftos_time_tracking_owner; SELECT time_tracking.period_transfer_vote_journal_grants_ok()").stdout.strip().splitlines()[-1] == 't',
+                        'Migrator applied exact inert TimeTracking journal and column references as its own owner')
+                require(sql("SET ROLE craftos_identity_owner; SELECT identity.period_transfer_vote_proof_grants_ok()").stdout.strip().splitlines()[-1] == 't',
+                        'Post-TimeTracking Identity migration binds exactly the two approved composite foreign keys')
+                require(sql("SELECT to_regclass('personnel.transfer_workplace_source_contract') IS NULL").stdout.strip() == 't',
+                        'Workplace source contract comparison is not retained as a business table')
+                require(sql("SELECT count(*) FROM identity.period_transfer_vote_proof").stdout.strip() == '0',
+                        'New proof table is inert and admits no runtime operation')
                 sql('ALTER TABLE crm.contact NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness rejects missing CRM contact isolation')
                 sql('ALTER TABLE crm.contact FORCE ROW LEVEL SECURITY')
@@ -855,6 +863,16 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                                   'UPDATE time_tracking.period_transfer_seal_pin SET payload_key=payload_key',
                                   'DELETE FROM time_tracking.period_transfer_approval_pin',
                                   'DELETE FROM time_tracking.period_transfer_receipt_pin',
+                                  'SELECT * FROM time_tracking.period_transfer_id',
+                                  'SELECT * FROM time_tracking.period_transfer_request',
+                                  'SELECT * FROM time_tracking.period_transfer_vote',
+                                  'SELECT * FROM time_tracking.period_transfer_recheck_intent',
+                                  'SELECT * FROM identity.period_transfer_vote_proof',
+                                  'SELECT membership_id FROM personnel.transfer_workplace_head',
+                                  'DELETE FROM identity.personal_session_generation',
+                                  'SELECT time_tracking.period_transfer_vote_journal_grants_ok()',
+                                  'SELECT time_tracking.period_transfer_vote_journal_structure_ok()',
+                                  'SELECT identity.period_transfer_vote_proof_grants_ok()',
                                   'DELETE FROM payroll.inbox_position',
                                   'UPDATE payroll.period_receipt SET work = work',
                                   'DELETE FROM projects.inbox_position',
@@ -1036,6 +1054,35 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                                   'SET ROLE craftos_host_owner'):
                     result = sql(statement, role, allow_error=True)
                     require(result.returncode != 0 and 'permission denied' in result.stderr, f'Runtime denies {statement.split()[0:2]}')
+                require(sql('SELECT count(*) FROM identity.personal_session_generation', role).stdout.strip() == '0',
+                        'Unscoped runtime cannot list personal session generations')
+                # The two existing callable prerequisite guards are part of
+                # normal Host readiness; the later inert bridge guards remain
+                # owner-only pending the explicitly scoped runtime decision.
+                for table, privilege in (('identity.personal_session_generation', 'DELETE'),
+                                         ('personnel.transfer_workplace_head', 'SELECT (membership_id)')):
+                    sql(f'GRANT {privilege} ON {table} TO craftos_host_runtime')
+                    try:
+                        require(get(base + '/health/ready')[0] == 503, f'Readiness rejects excess rights on {table}')
+                        rejected = run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env,
+                                       capture_output=True, check=False)
+                        require(rejected.returncode == 1, f'Bootstrap rejects excess rights on {table}')
+                    finally:
+                        sql(f'REVOKE {privilege} ON {table} FROM craftos_host_runtime')
+                # Existing bootstrap administrator assumes exactly the
+                # respective module owner for these owner-only guard checks.
+                for table, target, privilege in (
+                        ('time_tracking.period_transfer_vote', 'craftos_identity_owner', 'SELECT (vote_id)'),
+                        ('time_tracking.period_transfer_recheck_intent', 'craftos_identity_owner', 'REFERENCES (actor_workplace_key)'),
+                        ('identity.period_transfer_vote_proof', 'craftos_host_runtime', 'SELECT (vote_id)')):
+                    sql(f'GRANT {privilege} ON {table} TO {target}')
+                    try:
+                        rejected = run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env,
+                                       capture_output=True, check=False)
+                        require(rejected.returncode == 1, 'Bootstrap rejects unexpected inert transfer privilege')
+                    finally:
+                        sql(f'REVOKE {privilege} ON {table} FROM {target}')
+                run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env)
                 require(sql("SELECT tableowner FROM pg_tables WHERE schemaname='craftos_host' AND tablename='capability'").stdout.strip() == 'craftos_host_owner',
                         'Migrated objects belong to NOLOGIN owner')
                 sql('GRANT CREATE ON SCHEMA craftos_host TO craftos_host_runtime')

@@ -4,6 +4,7 @@ using Docker.DotNet;
 using Docker.DotNet.Models;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
+using Microsoft.EntityFrameworkCore;
 using Testcontainers.PostgreSql;
 using Xunit;
 
@@ -55,6 +56,100 @@ public sealed class ReferenceMigrationTests
             """);
         RequireSuccess(catalog);
         Assert.Equal("t|t", catalog.Stdout.Trim());
+    }
+
+    [Fact]
+    public async Task PersonalSessionGenerationsFollowActualIdentityWritersAndSurviveRestore()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var database = CreateContainer();
+        await StartAsync(database, ct);
+        var connection = new Npgsql.NpgsqlConnectionStringBuilder(database.GetConnectionString())
+        {
+            Host = Loopback,
+            Pooling = false
+        };
+        await IdentityGenerationChecks.VerifyAsync(connection.ConnectionString, ct);
+        var before = await IdentityGenerationChecks.SnapshotAsync(connection.ConnectionString, ct);
+        // Both database and archive belong only to this disposable container.
+        const string archive = "/tmp/craftos-identity-generation.dump";
+        const string restored = "identity_generation_restore";
+        RequireSuccess(await database.ExecAsync(["pg_dump", "-w", "-Fc", "-h", SocketDirectory,
+            "-U", "postgres", "-d", connection.Database!, "-f", archive], ct));
+        RequireSuccess(await SqlAsync(database, ct, "--command", "CREATE DATABASE identity_generation_restore"));
+        RequireSuccess(await database.ExecAsync(["pg_restore", "-w", "--exit-on-error", "-h", SocketDirectory,
+            "-U", "postgres", "-d", restored, archive], ct));
+        connection.Database = restored;
+        Assert.Equal(before, await IdentityGenerationChecks.SnapshotAsync(connection.ConnectionString, ct));
+    }
+
+    [Fact]
+    public async Task NeutralWorkplaceHeadFollowsActualDirectoryAndSurvivesRestore()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var database = CreateContainer();
+        await StartAsync(database, ct);
+        var connection = new Npgsql.NpgsqlConnectionStringBuilder(database.GetConnectionString())
+        {
+            Host = Loopback,
+            Pooling = false
+        };
+        await TransferWorkplaceHeadChecks.VerifyAsync(connection.ConnectionString, ct);
+        var before = await TransferWorkplaceHeadChecks.SnapshotAsync(connection.ConnectionString, ct);
+        const string archive = "/tmp/craftos-workplace-head.dump";
+        const string restored = "workplace_head_restore";
+        RequireSuccess(await database.ExecAsync(["pg_dump", "-w", "-Fc", "-h", SocketDirectory,
+            "-U", "postgres", "-d", connection.Database!, "-f", archive], ct));
+        RequireSuccess(await SqlAsync(database, ct, "--command", "CREATE DATABASE workplace_head_restore"));
+        RequireSuccess(await database.ExecAsync(["pg_restore", "-w", "--exit-on-error", "-h", SocketDirectory,
+            "-U", "postgres", "-d", restored, archive], ct));
+        connection.Database = restored;
+        Assert.Equal(before, await TransferWorkplaceHeadChecks.SnapshotAsync(connection.ConnectionString, ct));
+    }
+
+    [Fact]
+    public async Task InertTransferJournalAndProofReferencesBindExactHistoricalRowsAndSurviveRestore()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var database = CreateContainer();
+        await StartAsync(database, ct);
+        var connection = new Npgsql.NpgsqlConnectionStringBuilder(database.GetConnectionString())
+        {
+            Host = Loopback,
+            Pooling = false
+        };
+        // Reuse the actual synthetic monthly delivery/approval pin fixture
+        // in this same isolated database, then create real personal generations.
+        await PeriodDeliveryChecks.VerifyAsync(connection.ConnectionString, ct);
+        var (prior, actor) = await IdentityGenerationChecks.PrepareBridgeAsync(connection.ConnectionString, ct);
+        await using (var sql = new Npgsql.NpgsqlConnection(connection.ConnectionString))
+        {
+            await sql.OpenAsync(ct);
+            var options = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<CraftOS.TimeTracking.TimeTrackingDbContext>();
+            CraftOS.TimeTracking.TimeTrackingDbContext.Configure(options, sql);
+            await using var time = new CraftOS.TimeTracking.TimeTrackingDbContext(options.Options);
+            await time.Database.ExecuteSqlRawAsync("SET ROLE craftos_time_tracking_owner", ct);
+            await time.Database.MigrateAsync("20261223191000_PeriodTransferVoteJournal", ct);
+            await time.Database.ExecuteSqlRawAsync("RESET ROLE", ct);
+        }
+        await PeriodTransferProofBridgeChecks.VerifyAfterPrerequisitesAsync(connection.ConnectionString, prior, actor, ct);
+        var before = await PeriodTransferProofBridgeChecks.SnapshotAsync(connection.ConnectionString, ct);
+        var journal = await PeriodTransferVoteJournalChecks.SnapshotAsync(connection.ConnectionString, ct);
+        var generations = await IdentityGenerationChecks.SnapshotAsync(connection.ConnectionString, ct);
+        Assert.True(before.StartsWith("2|", StringComparison.Ordinal));
+        Assert.All(journal, value => Assert.True(int.Parse(value.Split('|')[0],
+            System.Globalization.CultureInfo.InvariantCulture) > 0));
+        const string archive = "/tmp/craftos-transfer-bridge.dump";
+        const string restored = "transfer_bridge_restore";
+        RequireSuccess(await database.ExecAsync(["pg_dump", "-w", "-Fc", "-h", SocketDirectory,
+            "-U", "postgres", "-d", connection.Database!, "-f", archive], ct));
+        RequireSuccess(await SqlAsync(database, ct, "--command", "CREATE DATABASE transfer_bridge_restore"));
+        RequireSuccess(await database.ExecAsync(["pg_restore", "-w", "--exit-on-error", "-h", SocketDirectory,
+            "-U", "postgres", "-d", restored, archive], ct));
+        connection.Database = restored;
+        Assert.Equal(before, await PeriodTransferProofBridgeChecks.SnapshotAsync(connection.ConnectionString, ct));
+        Assert.Equal(journal, await PeriodTransferVoteJournalChecks.SnapshotAsync(connection.ConnectionString, ct));
+        Assert.Equal(generations, await IdentityGenerationChecks.SnapshotAsync(connection.ConnectionString, ct));
     }
 
     [Fact]

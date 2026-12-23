@@ -55,7 +55,7 @@ def tables(db):
         WHERE n.nspname IN ({schemas}) AND c.relkind='r' ORDER BY 1;
     """).splitlines()
     check({'tenancy.tenant', 'tenancy.company_document', 'identity.account', 'identity.privacy_receipt',
-           'identity.offline_revision',
+           'identity.offline_revision', 'identity.personal_session_generation', 'identity.period_transfer_vote_proof',
            'crm.customer', 'crm.contact', 'crm.customer_contact', 'crm.customer_merge', 'crm.import_link', 'crm.change_log',
            'crm.address', 'crm.selected_address', 'crm.customer_party',
            'crm.property', 'crm.structure_node', 'crm.property_assignment',
@@ -64,14 +64,17 @@ def tables(db):
            'crm.opportunity', 'crm.customer_rating', 'crm.credit_permission', 'inventory.stock_account', 'inventory.stock_policy', 'inventory.stock_entry',
            'inventory.warehouse', 'inventory.storage_location', 'inventory.storage_bin', 'inventory.warehouse_grant', 'inventory.bin_permit', 'inventory.material_safety',
            'inventory.tracking_rule', 'inventory.entry_price', 'inventory.material_order', 'inventory.material_return', 'inventory.material_hold', 'inventory.stock_count',
-           'personnel.employee', 'personnel.employee_revision',
+           'personnel.employee', 'personnel.employee_revision', 'personnel.transfer_workplace_head',
            'time_tracking.timesheet', 'time_tracking.time_entry', 'time_tracking.stamp_case',
            'time_tracking.stamp_event', 'time_tracking.stamp_resolution',
            'time_tracking.mobile_attendance_conflict_claim', 'time_tracking.mobile_attendance_receipt',
            'time_tracking.period_submission', 'time_tracking.period_source', 'time_tracking.period_decision',
            'time_tracking.period_projection', 'time_tracking.period_delivery', 'time_tracking.period_attempt',
            'time_tracking.period_ack', 'time_tracking.period_transfer_seal_pin',
-           'time_tracking.period_transfer_approval_pin', 'time_tracking.period_transfer_receipt_pin', 'payroll.inbox_position', 'payroll.period_receipt',
+           'time_tracking.period_transfer_approval_pin', 'time_tracking.period_transfer_receipt_pin',
+           'time_tracking.period_transfer_id', 'time_tracking.period_transfer_request',
+           'time_tracking.period_transfer_vote', 'time_tracking.period_transfer_recheck_intent',
+           'payroll.inbox_position', 'payroll.period_receipt',
            'projects.inbox_position', 'projects.period_receipt',
            'scheduling.appointment', 'scheduling.test_envelope',
            'scheduling.resource_pool', 'scheduling.allocation', 'scheduling.resource_use', 'scheduling.weather_report',
@@ -90,6 +93,22 @@ def tables(db):
           and all(name.partition('.')[0] in SCHEMAS and re.fullmatch(r'[a-z_][a-z0-9_]*', name.partition('.')[2])
                   for name in result),
           'Unerwartetes oder unvollständiges Datenbankschema.')
+    # The complete encrypted backup and drill are privileged, but each
+    # owner-only metadata guard is still evaluated as its actual module owner.
+    # No proof rows or cross-module read privilege is exposed to runtime.
+    readiness = sql(db, """
+        SET ROLE craftos_identity_owner;
+        SELECT identity.personal_session_generation_grants_ok() AND identity.period_transfer_vote_proof_grants_ok();
+        RESET ROLE;
+        SET ROLE craftos_personnel_owner;
+        SELECT personnel.transfer_workplace_head_grants_ok()
+            AND to_regclass('personnel.transfer_workplace_source_contract') IS NULL;
+        RESET ROLE;
+        SET ROLE craftos_time_tracking_owner;
+        SELECT time_tracking.period_transfer_vote_journal_grants_ok();
+        RESET ROLE;
+    """).splitlines()
+    check(readiness == ['t', 't', 't'], 'Geschützter Nachweisvertrag der Sicherung weicht ab.')
     return result
 
 

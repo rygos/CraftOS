@@ -41,8 +41,11 @@ internal static class OwnTimesheetChecks
         await db.Database.ExecuteSqlRawAsync("SET ROLE craftos_time_tracking_owner", ct);
         await db.Database.MigrateAsync("20261222210223_CorrectionWithdrawal", ct);
         Assert.Equal(7, (await db.Database.GetAppliedMigrationsAsync(ct)).Count());
-        await db.Database.MigrateAsync(ct);
-        await db.Database.MigrateAsync(ct);
+        // This older lifecycle probe deliberately stops at the metadata
+        // foundation; the dedicated bridge test exercises the later paired
+        // owner migrations and their distinct prerequisites.
+        await db.Database.MigrateAsync("20261223150156_PeriodTransferMetadataPins", ct);
+        await db.Database.MigrateAsync("20261223150156_PeriodTransferMetadataPins", ct);
         await db.Database.ExecuteSqlRawAsync("SET ROLE craftos_host_runtime", ct);
         var reader = new Access(new(tenant, Guid.NewGuid(), Guid.NewGuid(), false,
             new HashSet<string> { "timetracking.self.read" }, [new(company, "Testbetrieb")]), employee);

@@ -117,3 +117,34 @@ exakten technischen Referenzrechte zurücknehmen, wenn kein externer
 Fremdschlüssel mehr besteht. Kein CASCADE und keine Entfernung
 gespeicherter Historie; alte Journal- und Generationsguard-Regeln
 bleiben erhalten.
+
+## Vorbereitete gemeinsame Integrationsprüfung (Quellstand, nicht ausgeführt)
+
+Der bestehende Migrator behält seine sitzungsgebundene Sperre und die getrennten
+Modul-Rollen bei. Identity führt zunächst ausschließlich bis zu
+`PersonalSessionGenerations` aus, danach HR und TimeTracking einschließlich
+vorheriger Projektionsnachholung, Stimmenjournal und gezieltem REFERENCES.
+Erst anschließend setzt der Migrator unter Identity-Owner den exakten
+Proof-Fremdschlüsselstand fort; eine erneute Migration darf diesen nicht
+zurückstufen. Bootstrap und vollständige Sicherung prüfen die inerten
+Owner-only-Guards ausschließlich unter dem jeweiligen vorhandenen Owner.
+Die Runtime-Readiness dieser späteren inerten Guards ist bewusst nicht
+registriert; dafür fehlt die gesondert eng begrenzte EXECUTE-Freigabe.
+Kein Runtime-SELECT, neuer Benutzerzugriff oder aktivierter Übernahmepfad.
+
+Die bestehenden isolierten PG-Lebenszyklusprüfungen behalten ihre exakten
+historischen Zielstände; der neue gemeinsame private Test verwendet die
+tatsächliche period_delivery-Fixture im gleichen Testcontainer, zwei tatsächlich
+aktivierte synthetische persönliche Konten und die exakten Journal-/Bridge-
+Prüfquellen. Ein privates separates pg_dump/restore vergleicht die sieben
+dauerhaften Nachweistabellen (HR separat mit realen Originalrevisionen):
+`identity.personal_session_generation`, `identity.period_transfer_vote_proof`,
+`personnel.transfer_workplace_head` und die vier
+`time_tracking.period_transfer_{id,request,vote,recheck_intent}`.
+Die temporäre HR-Quellenvergleichstabelle wird nicht gesichert, da sie im
+Migrationsschritt wieder entfernt wird. Der Mandantenexport bleibt unverändert
+eng und enthält keine dieser privaten Tabellen. Die normale Host-Recovery
+prüft tatsächliche Generationen und HR-Köpfe sowie die noch leeren
+Journal-/Proof-Tabellen; der private PG-Test soll befüllte synthetische
+Bindungen wiederherstellen, nicht tatsächliche Autorisierung vortäuschen.
+Keine dieser neuen gemeinsamen Prüfungen ist bislang tatsächlich ausgeführt.

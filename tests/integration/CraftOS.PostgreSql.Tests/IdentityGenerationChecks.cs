@@ -43,7 +43,7 @@ internal static class IdentityGenerationChecks
             await q.ExecuteNonQueryAsync(ct);
         }
         await Role("CREATE ROLE craftos_identity_owner NOLOGIN; CREATE ROLE craftos_host_runtime NOLOGIN; CREATE SCHEMA identity AUTHORIZATION craftos_identity_owner; GRANT USAGE ON SCHEMA identity TO craftos_host_runtime; SET ROLE craftos_identity_owner;");
-        await db.Database.MigrateAsync("20261223071013_OfflineDevices", ct);
+        await db.Database.MigrateAsync("20261223145500_AdministrativeDisplayNames", ct);
         await Role("RESET ROLE; SET ROLE craftos_host_runtime");
         var admin = Guid.NewGuid();
         var peer = Guid.NewGuid();
@@ -63,15 +63,17 @@ internal static class IdentityGenerationChecks
         var oldActor = Actor.Personal(legacy.Id, old);
         Require((await signin.Authenticate(old.Access, ct))?.AccessId == old.SessionId, "actual legacy activation and personal auth before schema");
         await Role("RESET ROLE; SET ROLE craftos_identity_owner");
-        await db.Database.MigrateAsync(ct);
+        await db.Database.MigrateAsync("20261223161000_PersonalSessionGenerations", ct);
+        Assert.Equal(new[] { "20261223211000_PeriodTransferVoteProof" },
+            (await db.Database.GetPendingMigrationsAsync(ct)).ToArray());
         Require(!db.Database.HasPendingModelChanges(), "SQL-only generation migration leaves EF model consistent");
         Require(await Bool("SELECT identity.personal_session_generation_grants_ok()"), "actual generation readiness contract");
         await Role("RESET ROLE");
         Require(await Count("SELECT count(*) FROM identity.personal_session_generation") == 0, "no legacy generation backfill");
         await Role("SET ROLE craftos_identity_owner");
-        await db.Database.MigrateAsync("20261223071013_OfflineDevices", ct);
+        await db.Database.MigrateAsync("20261223145500_AdministrativeDisplayNames", ct);
         Require(await Bool("SELECT to_regclass('identity.personal_session_generation') IS NULL"), "conditional Down succeeds only on empty history");
-        await db.Database.MigrateAsync(ct);
+        await db.Database.MigrateAsync("20261223161000_PersonalSessionGenerations", ct);
         Require(await Bool("SELECT identity.personal_session_generation_grants_ok()"), "fresh remigration exact readiness");
         await Role("RESET ROLE; SET ROLE craftos_host_runtime");
         Require((await signin.Authenticate(old.Access, ct))?.AccessId == old.SessionId, "legacy personal auth lifetime unchanged after migration");
@@ -314,10 +316,60 @@ internal static class IdentityGenerationChecks
         await Role("RESET ROLE");
         Require(await Bool($"SELECT end_kind='Revoked' FROM identity.personal_session_generation WHERE generation_id='{current!.GenerationId}'"), "actual admin bulk suspension marks exact current generation terminal");
         await Role("SET ROLE craftos_identity_owner");
-        try { await db.Database.MigrateAsync("20261223071013_OfflineDevices", ct); throw new InvalidOperationException("historical Down unexpectedly accepted"); } catch (PostgresException e) { Require(e.SqlState == "0A000", "conditional Down refuses historical generation removal"); }
+        try { await db.Database.MigrateAsync("20261223145500_AdministrativeDisplayNames", ct); throw new InvalidOperationException("historical Down unexpectedly accepted"); } catch (PostgresException e) { Require(e.SqlState == "0A000", "conditional Down refuses historical generation removal"); }
         Require(await Bool("SELECT identity.personal_session_generation_grants_ok()"), "history refusal rolls back transient owner policy");
         await Role("RESET ROLE");
         Require(await Count("SELECT count(*) FROM identity.personal_session_generation") >= 3, "history retained after refused Down");
+    }
+
+    // The combined private bridge fixture has already run the actual period
+    // delivery writer in this disposable database (including the runtime role).
+    // Provision two distinct actual personal generations through existing
+    // Identity services, not by inserting synthetic generation rows.
+    internal static async Task<(PeriodTransferProofBridgeChecks.Generation Prior,
+        PeriodTransferProofBridgeChecks.Generation Actor)> PrepareBridgeAsync(string connectionString,
+        CancellationToken ct)
+    {
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync(ct);
+        var options = new DbContextOptionsBuilder<IdentityDbContext>();
+        IdentityDbContext.Configure(options, conn);
+        await using var db = new IdentityDbContext(options.Options);
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE ROLE craftos_identity_owner NOLOGIN NOINHERIT;
+            CREATE ROLE craftos_host_migrator NOLOGIN NOINHERIT;
+            GRANT craftos_identity_owner TO craftos_host_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
+            CREATE SCHEMA identity AUTHORIZATION craftos_identity_owner;
+            ALTER DEFAULT PRIVILEGES FOR ROLE craftos_identity_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+            GRANT USAGE ON SCHEMA identity TO craftos_host_runtime;
+            SET ROLE craftos_identity_owner;
+            """, ct);
+        await db.Database.MigrateAsync("20261223161000_PersonalSessionGenerations", ct);
+        await db.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_host_runtime", ct);
+        var admin = Guid.NewGuid();
+        Assert.True(await new AccountRegistry(db).AcceptDevelopmentAccount(admin, [admin], ct));
+        var adminActor = new Actor(admin, true, AccessKind.Development, Guid.Empty, null);
+        var users = new UserService(db, adminActor);
+        var sessions = new SessionService(db, adminActor);
+        var hasher = new PasswordHasher<string>();
+        var signin = new SignInService(db, hasher, new FactorProof(db, new EphemeralDataProtectionProvider(), hasher));
+
+        async Task<PeriodTransferProofBridgeChecks.Generation> Personal(string handle)
+        {
+            var account = await users.Create(handle, "Synthetic bridge fixture", ct);
+            var phrase = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+            var activation = await sessions.IssueActivation(account.Id, ct);
+            var login = await signin.Activate(activation.Code, phrase, "Synthetic", ct);
+            var actual = await OwnTransferSessionGeneration.Read(db, Actor.Personal(account.Id, login), ct);
+            Assert.NotNull(actual);
+            Assert.Equal((account.Id, login.SessionId), (actual.AccountId, actual.SessionId));
+            return new(account.Id, login.SessionId, actual.GenerationId);
+        }
+
+        var prior = await Personal("bridge.prior");
+        var actor = await Personal("bridge.actor");
+        await db.Database.ExecuteSqlRawAsync("RESET ROLE", ct);
+        return (prior, actor);
     }
 
     // Also called against a fresh restored DB using the same actual roles.

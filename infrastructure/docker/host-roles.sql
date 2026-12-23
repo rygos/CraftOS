@@ -321,6 +321,18 @@ END $$;
 SET LOCAL ROLE craftos_host_runtime;
 DO $$
 BEGIN
+    IF to_regclass('identity.personal_session_generation') IS NOT NULL
+       OR to_regprocedure('identity.personal_session_generation_grants_ok()') IS NOT NULL THEN
+        IF identity.personal_session_generation_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing personal session generation grants differ from the module contract';
+        END IF;
+    END IF;
+    IF to_regclass('personnel.transfer_workplace_head') IS NOT NULL
+       OR to_regprocedure('personnel.transfer_workplace_head_grants_ok()') IS NOT NULL THEN
+        IF personnel.transfer_workplace_head_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing transfer workplace head grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('identity.offline_grants_ok()') IS NOT NULL THEN
         IF identity.offline_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing offline grants differ from the module contract';
@@ -714,6 +726,32 @@ BEGIN
     IF to_regprocedure('tenancy.organization_grants_ok()') IS NOT NULL THEN
         IF tenancy.organization_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing organization runtime grants differ from the module contract';
+        END IF;
+    END IF;
+END $$;
+RESET ROLE;
+
+-- These inert guards intentionally remain owner-only. Execute the exact
+-- module contract as its existing NOLOGIN owner, never as the bootstrap
+-- administrator or as runtime; the Host runtime does not acquire these rights.
+SET LOCAL ROLE craftos_time_tracking_owner;
+DO $$
+BEGIN
+    IF to_regclass('time_tracking.period_transfer_vote') IS NOT NULL
+       OR to_regprocedure('time_tracking.period_transfer_vote_journal_grants_ok()') IS NOT NULL THEN
+        IF time_tracking.period_transfer_vote_journal_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing inert transfer journal differs from the module contract';
+        END IF;
+    END IF;
+END $$;
+RESET ROLE;
+SET LOCAL ROLE craftos_identity_owner;
+DO $$
+BEGIN
+    IF to_regclass('identity.period_transfer_vote_proof') IS NOT NULL
+       OR to_regprocedure('identity.period_transfer_vote_proof_grants_ok()') IS NOT NULL THEN
+        IF identity.period_transfer_vote_proof_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing inert transfer proof differs from the module contract';
         END IF;
     END IF;
 END $$;

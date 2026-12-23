@@ -72,6 +72,35 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
         return tuple(query(name, f"SELECT count(*), coalesce(encode(sha256(convert_to(string_agg(to_jsonb(r)::text, '' ORDER BY "
                                  f"r.tenant_id,r.company_id,r.period_id,r.recipient),'UTF8')),'hex'),'') FROM {table} r")
                      for table in transfer_tables)
+    # The proof/intent journals are deliberately empty in the actual Host
+    # fixture (there is no runtime writer). The private PG fixture separately
+    # restores populated synthetic structural rows. Compare all seven tables
+    # here, including exact actual generation and workplace contents.
+    private_tables = ('identity.personal_session_generation', 'identity.period_transfer_vote_proof',
+                      'personnel.transfer_workplace_head', 'time_tracking.period_transfer_id',
+                      'time_tracking.period_transfer_request', 'time_tracking.period_transfer_vote',
+                      'time_tracking.period_transfer_recheck_intent')
+
+    def private_content(name):
+        return tuple(query(name, f"""SELECT count(*), coalesce(encode(sha256(convert_to(
+            string_agg(to_jsonb(r)::text, '' ORDER BY to_jsonb(r)::text COLLATE "C"),'UTF8')),'hex'),'')
+            FROM {table} r""") for table in private_tables)
+
+    def verify_private(name):
+        require(private_content(name) == private_source, 'Full restore preserves exact seven private transfer foundation tables')
+        for role, guard in (('craftos_identity_owner', 'identity.period_transfer_vote_proof_grants_ok()'),
+                            ('craftos_personnel_owner', 'personnel.transfer_workplace_head_grants_ok()'),
+                            ('craftos_time_tracking_owner', 'time_tracking.period_transfer_vote_journal_grants_ok()')):
+            require(query(name, f'SET ROLE {role}; SELECT {guard}').splitlines()[-1] == 't',
+                    'Restored exact owner-scoped transfer metadata contract remains intact')
+        require(query(name, "SELECT to_regclass('personnel.transfer_workplace_source_contract') IS NULL") == 't',
+                'Restored source excludes temporary workplace contract table')
+
+    private_source = private_content('craftos')
+    require(int(private_source[0].split('|')[0]) > 0 and int(private_source[2].split('|')[0]) > 0
+            and all(int(private_source[index].split('|')[0]) == 0 for index in (1, 3, 4, 5, 6)),
+            'Actual personal generation and workplace mirror are populated; proof journal remains inert')
+
     transfer_source = transfer_content('craftos')
     require(all(int(value.split('|')[0]) > 0 for value in transfer_source), 'All three transfer metadata sets have actual fixtures')
     mobile_source = mobile_content('craftos')
@@ -98,6 +127,7 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
     with restored(archive) as (name, host, call, _):
         require(mobile_content(name) == mobile_source, 'Restored exact mobile receipts and claims match original source')
         require(transfer_content(name) == transfer_source, 'Restored exact transfer seal, approval and receipt metadata match original source')
+        verify_private(name)
         require(query(name, 'SELECT time_tracking.period_transfer_metadata_grants_ok()') == 't',
                 'Restored metadata catalog contract retains exact policies, constraints, indexes and grants')
         if crm_number_scope is not None:
@@ -145,6 +175,7 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
 
     with restored(interrupted) as (name, _, call, base):
         require(mobile_content(name) == mobile_source, 'Second restore preserves the original mobile receipt and terminal claim bindings')
+        verify_private(name)
         require(check_existing(call) == previous, 'The four earlier authenticated receipts survive both restores')
         deadline = time.monotonic() + 35
         for recipient, expected in (('payroll', original), ('projects', counterpart)):
