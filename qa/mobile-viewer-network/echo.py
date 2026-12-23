@@ -1,5 +1,9 @@
 import os
 import socket
+import signal
+import sys
+
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 
 with socket.socket(socket.AF_UNIX) as server:
     server.bind("/view/probe.sock")

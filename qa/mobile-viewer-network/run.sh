@@ -64,7 +64,7 @@ done
 "$engine" exec "$emulator_id" test -S /view/probe.sock
 # Temporary synthetic peer only for this QA test: the viewer process
 # attempts new connections after seccomp, which must be denied at socket().
-target_id=$("$engine" run -d --name "$target" --label "$label" --network "$net" "${safe[@]}" "${user[@]}" --user 1654:1654 "$run" python3 -m http.server 6092 --bind 0.0.0.0)
+target_id=$("$engine" run -d --name "$target" --label "$label" --network "$net" "${safe[@]}" "${user[@]}" --user 1654:1654 "$run" python3 -c 'import signal,sys,http.server; signal.signal(signal.SIGTERM,lambda *_:sys.exit(0)); http.server.HTTPServer(("0.0.0.0",6092),http.server.SimpleHTTPRequestHandler).serve_forever()')
 owned_container "$target_id"; created_t=yes
 target_ip=$("$engine" inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$target_id")
 gateway=$("$engine" inspect --format '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' "$target_id")
@@ -90,19 +90,33 @@ fi
   grep -Eq "^CapBnd:[[:space:]]+0+$" /proc/1/status
   grep -Eq "^NoNewPrivs:[[:space:]]+1$" /proc/1/status
 '
+owned_container "$viewer_id"
+"$engine" logs "$viewer_id" 2>&1 | grep -F 'Cap-free seccomp proof: AF_INET/INET6 TCP+UDP, NETLINK/PACKET/VSOCK and new TCP blocked; AF_UNIX allowed; io_uring and pidfd_getfd denied'
+echo 'Filter marker confirmed before client interaction'
 node --input-type=module <<'JS'
 const ws=new WebSocket('ws://127.0.0.1:6081/websockify','binary');
 ws.binaryType='arraybuffer';
+let verified=false;
 const timer=setTimeout(()=>{ws.close();process.exit(1)},10000);
 ws.onopen=()=>ws.send(new Uint8Array([19,22,44,55]));
-ws.onmessage=e=>{if(Buffer.compare(Buffer.from(e.data),Buffer.from([19,22,44,55]))!==0)process.exit(1);clearTimeout(timer);ws.close();console.log('Loopback WebSocket to private Unix echo verified')};
-ws.onerror=()=>process.exit(1);
+ws.onmessage=e=>{
+  if(Buffer.compare(Buffer.from(e.data),Buffer.from([19,22,44,55]))!==0)process.exit(1);
+  verified=true; clearTimeout(timer);
+  console.log('Loopback WebSocket to private Unix echo verified');
+  ws.close();
+  setTimeout(()=>process.exit(0),1000);
+};
+ws.onerror=()=>{if(!verified)process.exit(1)};
+ws.onclose=()=>process.exit(verified?0:1);
 JS
-owned_container "$viewer_id"
-"$engine" logs "$viewer_id" 2>&1 | grep -F 'Cap-free seccomp proof: AF_INET/INET6 TCP+UDP, NETLINK/PACKET/VSOCK and new TCP blocked; AF_UNIX allowed; io_uring and pidfd_getfd denied'
+echo 'WebSocket client acknowledged exact echoed bytes and completed'
 host_ip=$(hostname -I | awk '{print $1}')
 [[ $host_ip =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ && $host_ip != 127.* ]]
-! curl --noproxy '*' -fsS --connect-timeout 2 --max-time 3 "http://$host_ip:6081/vnc.html" >/dev/null 2>&1
+if curl --noproxy '*' -fsS --connect-timeout 2 --max-time 3 "http://$host_ip:6081/vnc.html" >/dev/null 2>&1; then
+  echo 'Unexpected nonloopback HTTP access' >&2
+  exit 1
+fi
+echo 'Nonloopback HTTP denied'
 echo 'Loopback binding, nonroot PID1, zero capabilities and irreversible socket filter verified'
 remove_owned container "$target_id" yes; created_t=no
 remove_owned container "$viewer_id" yes; created_v=no
