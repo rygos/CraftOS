@@ -13,7 +13,7 @@ Die Bilder zeigen unterschiedliche synthetische Mandanten, Prozesszustände und 
 - [Dashboard eines neuen synthetischen Mandanten](01-dashboard.png)
 - [Fortsetzbarer Assistent: Gesellschaft angelegt, Gruppen optional](02-einrichtungsassistent.png)
 - [Mandantenmitglieder mit Anzeigename und Benutzername statt nur ID](03-mandanten-mitglieder.png)
-- [Bestehende Plattform-Benutzerverwaltung: angelegtes Konto, kein Aktivierungscode sichtbar (neue geführte Anlage #395 noch nicht abgebildet)](04-benutzer.png)
+- [Bestehende Plattform-Benutzerverwaltung: angelegtes Konto, kein Aktivierungscode sichtbar (neue geführte Anlage #395 noch nicht abgebildet)](04-benutzer.png) · [Aktuelle Anleitung zur geführten Benutzeranlage](../../user/BENUTZER.md)
 - [Gezielte persönliche Rechte, Übernahme aus Rollen](05-rollen-rechte.png)
 - [Bestehender konfigurierbarer Rechenbeleg-Nummernkreis (WE, nächste 120)](06-nummernkreise.png)
 - [Module, Briefkopf und Ausschnitt der zentralen Nummernkreisübersicht; nicht alle Kreise konfigurierbar](07-briefkopf.png)
