@@ -10,9 +10,11 @@ import sys
 import xml.etree.ElementTree as ET
 
 COMMON = "http://schemas.android.com/repository/android/common/01"
+COMMON2 = "http://schemas.android.com/repository/android/common/02"
 XSI = "http://www.w3.org/2001/XMLSchema-instance"
 ET.register_namespace("common", COMMON)
 ET.register_namespace("xsi", XSI)
+ET.register_namespace("common2", COMMON2)
 
 
 def materialize(sdk: Path, lock: Path, snapshot: Path):
@@ -47,10 +49,14 @@ def materialize(sdk: Path, lock: Path, snapshot: Path):
             normalize = lambda values: values + (0,) * (3 - len(values))
             assert normalize(actual) in (normalize(expected), normalize(embedded))
             continue
-        root = ET.Element(f"{{{COMMON}}}repository", {
+        is_current_image = package.get("local_schema") == "sys-img2/05"
+        if package.get("local_schema") is not None:
+            assert is_current_image and package["path"] == "system-images;android-34;default;x86_64"
+        root_namespace = COMMON2 if is_current_image else COMMON
+        root = ET.Element(f"{{{root_namespace}}}repository", {
             "xmlns:generic": "http://schemas.android.com/repository/android/generic/01",
             "xmlns:sdk": "http://schemas.android.com/sdk/android/repo/repository2/01",
-            "xmlns:sys-img": "http://schemas.android.com/sdk/android/repo/sys-img2/01",
+            "xmlns:sys-img": "http://schemas.android.com/sdk/android/repo/sys-img2/" + ("05" if is_current_image else "01"),
         })
         ET.SubElement(root, "license", {
             "id": package["license"], "type": licence["type"]

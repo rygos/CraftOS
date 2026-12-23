@@ -2,7 +2,7 @@
   "provenance": "Exact selected stable Linux archive entries from the Android SDK vendor repository manifests. Copyright (C) 2009 The Android Open Source Project; source XML licensed under Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). SDK license text is preserved verbatim from the vendor manifest, not an acceptance record.",
   "source_manifests_sha256": {
     "https://dl.google.com/android/repository/repository2-1.xml": "2bc88b47f725b3c9085e88b7e7e43ec2a9164a51bbea40130d33f1b6bea4806e",
-    "https://dl.google.com/android/repository/sys-img/android/sys-img2-1.xml": "ebf2d810d9e0c0b511ae49ee6e8c671a8fa67d210d06f5e3e068f83244ece435"
+    "https://dl.google.com/android/repository/sys-img/android/sys-img2-5.xml": "590c491b5bd9650409710485255089428c66ac3e9b5a7114c7145f6f2310a6f0"
   },
   "licenses": {
     "android-sdk-license": {
@@ -116,8 +116,9 @@
       },
       "display_name": "Intel x86_64 Atom System Image",
       "license": "android-sdk-license",
-      "type_details": "<type-details xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:type=\"sys-img:sysImgDetailsType\">\n      <api-level>34</api-level>\n      <tag>\n        <id>default</id>\n        <display>Default Android System Image</display>\n      </tag>\n      <abi>x86_64</abi>\n    </type-details>",
-      "dependencies": "<dependencies>\n      <dependency path=\"emulator\">\n        <min-revision>\n          <major>29</major>\n          <minor>1</minor>\n          <micro>11</micro>\n        </min-revision>\n      </dependency>\n    </dependencies>"
+      "type_details": "<type-details xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:type=\"sys-img:sysImgDetailsType\">\n      <api-level>34</api-level>\n      <base-extension>true</base-extension>\n      <tag>\n        <id>default</id>\n        <display>Default Android System Image</display>\n      </tag>\n      <abi>x86_64</abi>\n      <abis>x86_64</abis>\n    </type-details>",
+      "dependencies": "<dependencies>\n      <dependency path=\"emulator\">\n        <min-revision>\n          <major>29</major>\n          <minor>1</minor>\n          <micro>11</micro>\n        </min-revision>\n      </dependency>\n    </dependencies>",
+      "local_schema": "sys-img2/05"
     }
   ]
 }

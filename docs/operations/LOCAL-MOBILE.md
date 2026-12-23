@@ -190,3 +190,11 @@ werden unverändert übernommen, nicht als Lizenzannahme gespeichert.
 Ein AVD-Erstellungstest im Image-Build ohne Netzwerk überprüft die
 Paketbeschreibungen; das eigentliche Lab-Gerät wird erst beim Start frisch
 angelegt. Keine ungesperrten SDK-Pakete werden nachinstalliert.
+
+Für das unveränderte API-34-Systemimage r04 wird der exakte Hersteller-
+Metadatensatz `sys-img/android/sys-img2-5.xml` verwendet. Er enthält für
+dieselbe Archiv-Prüfsumme und Größe die neuere Schema-05-Typbeschreibung
+(einschließlich ABI-Liste). Der ältere Schema-01-Datensatz führte mit
+SDK-CLI 24.0 bei der AVD-Erstellung nachweislich zu einem Null-Tag-Fehler;
+das echte Tool konnte mit der Schema-05-Beschreibung das Gerät lokal
+anlegen und löschen. Ein eigentlicher KVM-/Browser-Lauf ist davon getrennt.
