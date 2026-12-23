@@ -130,74 +130,6 @@ def verify_proof(root, phase):
     return public
 
 
-def diagnostic(root):
-    # Synthetic diagnosis only on a private throwaway build copy. No access
-    # branches, inputs or outputs change. Every log line is a fixed code.
-    kt = root / "android/app/src/main/kotlin/de/craftos/craftos_mobile"
-    for file, markers in [
-        ("OfflineDevice.kt", [
-            ('        if (outcome != Activity.RESULT_OK || !available()) {', 'confirmation-cancelled', True),
-            ('        busy = true', 'confirmed', False),
-            ('            activity.runOnUiThread {', 'vault-return', False),
-            ('                    else result.success(material)', 'finish', True)
-        ]),
-        ("OfflineVault.kt", [
-            ('        check(!keys.containsAlias(name)', 'before-create', False),
-            ('        val aes = KeyGenerator', 'before-keygen', False),
-            ('        cipher.init(Cipher.ENCRYPT_MODE', 'before-wrap', False),
-            ('        cipher.updateAAD(request.binding)', 'before-aad', False),
-            ('        val ciphertext = try {', 'before-seal', False),
-            ('        check(cipher.iv.size', 'before-seal-size', False),
-            ('        val signer = KeyPairGenerator', 'before-proof-key', False),
-            ('        signer.generateKeyPair()', 'before-pair', False),
-            ('        check(wrapped.createNewFile())', 'before-write', False),
-            ('        check(keys.containsAlias(signing)', 'before-profile-check', False),
-            ('        val result = mutableMapOf', 'signature-start', False),
-            ('            signer.initSign', 'before-sign', False),
-            ('            result["signature"] = signer.sign()', 'before-der', False),
-            ('        val envelope = wrapped.readBytes()', 'before-read', False),
-            ('        cipher.init(Cipher.DECRYPT_MODE', 'before-unwrap', False),
-            ('        result["key"] = cipher.doFinal', 'before-open', False),
-            ('        return result', 'returned', False)
-        ])
-    ]:
-        path = kt/file
-        old = path.read_text()
-        temp = []
-        for line in old.splitlines(keepends=True):
-            def mark(after):
-                for prefix, label, following in markers:
-                    if line.startswith(prefix) and following == after:
-                        temp.append('            android.util.Log.i("QaStep", "'+label+'")\n')
-            mark(False)
-            temp.append(line)
-            mark(True)
-        body = ''.join(temp)
-        assert all(('"'+label+'"') in body for _,label,_ in markers)
-        assert ''.join(x for x in temp if 'android.util.Log.i("QaStep"' not in x) == old
-        path.write_text(body)
-
-
-def evidence(root, phase, pid):
-    rows = output(*ADB, "logcat", "-d", "-v", "raw", "--pid=" + pid.decode(), "QaStep:I", "*:S")
-    allowed = {b"confirmation-cancelled", b"confirmed", b"vault-return", b"finish",
-               b"before-create", b"before-keygen", b"before-wrap", b"before-aad", b"before-seal",
-               b"before-seal-size", b"before-proof-key", b"before-pair", b"before-write",
-               b"before-profile-check", b"signature-start", b"before-sign", b"before-der", b"before-read",
-               b"before-unwrap", b"before-open", b"returned"}
-    print("Completed stages", [s.decode() for s in rows.splitlines() if s.strip() in allowed], flush=True)
-    entries = output(*APP, "/system/bin/ls", "-1", root, check=False).decode().splitlines()
-    print("Probe received proof", ("proof-"+phase) in entries, "clock", "first-sample" in entries, flush=True)
-    if any(re.fullmatch(rb"craftos\.offline\.[0-9a-f]{64}", x) for x in
-           output(*APP,"/system/bin/ls","-1","no_backup",check=False).splitlines()):
-        path = folder()
-        names = output(*APP,"/system/bin/ls","-1",path,check=False).splitlines()
-        print("Private file status: wrapped", b"sealed" in names, "database", b"offline.db" in names, flush=True)
-        original = output(*APP, "/system/bin/pwd").strip()
-        resolved = output(*APP, "/system/bin/realpath", path, check=False).strip()
-        print("App-relative parent is already canonical", resolved == original+b"/"+path.encode(), flush=True)
-
-
 def run(number, pin=None):
     phase = str(number)
     print("Starting probe", phase, flush=True)
@@ -223,9 +155,20 @@ def run(number, pin=None):
 
         def result():
             return output(*APP, "/system/bin/cat", root + "/result-" + phase, check=False)
-        state = wait(result)
-        evidence(root, phase, pid)
-        require(state == b"passed", "Native device probe refused an expected state")
+        outcome = wait(result)
+        if number == 2:
+            # Verify the platform alias on this single-user throwaway AVD.
+            # Never print the app path, profile identifier or file contents.
+            alias = "/data/user/0/" + ANDROID + "/no_backup"
+            resolved = output(*APP, "/system/bin/realpath", alias, check=False).strip()
+            private = output(*APP, "/system/bin/realpath", "no_backup", check=False).strip()
+            require(resolved and private == resolved, "Ambiguous private app root")
+            print("Android app data alias canonicalized", resolved != alias.encode(), flush=True)
+        if outcome != b"passed":
+            states = output(*APP, "/system/bin/ls", "-1", root, check=False).decode().splitlines()
+            print("Public proof produced", "proof-" + phase in states, "Clock sampled",
+                  "first-sample" in states, flush=True)
+            raise SystemExit("Native device probe refused an expected state")
         require(not SECRET.search(output(*ADB, "logcat", "-d", "--pid=" + pid.decode())),
                 "Unexpected app output, diagnostics suppressed")
         if number == 1:
@@ -313,8 +256,10 @@ def check():
     print("Restarting only the disposable virtual Android instance", flush=True)
     output(*ADB, "reboot")
     def booted():
-        return output(*ADB, "shell", "getprop", "sys.boot_completed", check=False).strip() == b"1" \
-            and output(*ADB, "shell", "settings", "get", "global", "boot_count", check=False).strip() != count
+        if output(*ADB, "shell", "getprop", "sys.boot_completed", check=False).strip() != b"1":
+            return False
+        after = output(*ADB, "shell", "settings", "get", "global", "boot_count", check=False).strip()
+        return after.isdigit() and int(after) > int(count)
     wait(booted, seconds=220)
     verify_avd()
     changed = output(*ADB, "shell", "settings", "get", "global", "boot_count").strip()
@@ -337,9 +282,6 @@ def check():
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:] == ["instrument"]:
-            diagnostic(Path.cwd())
-        else:
-            check()
+        check()
     except (OSError, ValueError, IndexError, subprocess.SubprocessError):
         raise SystemExit("Native QA command failed. Private diagnostics withheld.") from None
