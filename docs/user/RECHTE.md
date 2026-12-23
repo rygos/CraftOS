@@ -25,11 +25,12 @@ Für [Auftragszeiten](EIGENE-ZEITEN.md#arbeit-einer-tätigkeit-zuordnen) weisen 
 
 ## Wochenmodelle
 
-Die drei Rechte für [Wochenmodelle und Tagesauswertung](WOCHENMODELLE.md) werden gezielt zugewiesen. Standardrollen bleiben unverändert.
+Die Rechte für [Wochenmodelle, Tagesauswertung und Warnungen](WOCHENMODELLE.md) werden gezielt zugewiesen. Standardrollen bleiben unverändert.
 
 - Zum Lesen im Personalverzeichnis **Mitarbeiter und Einsatzbereiche lesen** und **Wochenmodelle und Zuordnungshistorie lesen** auswählen.
 - Für Änderungen zusätzlich **Mitarbeiter anlegen, bearbeiten und deaktivieren** und **Wochenmodelle und Zuordnungen pflegen (Lese- und Stammdatenrechte erforderlich)** auswählen.
 - Für eigene Tage genügen **Eigene Zeiten lesen** und **Eigene Tage mit dem Wochenmodell auswerten (Leserecht erforderlich)**. Die [aktive Kontoverknüpfung](#eigene-zeiten) ist auch für Eigentümer erforderlich. Die Tagesansicht gibt keinen Zugriff auf die HR-Pflege oder fremde Zeiten.
+- Für die [Prüfung von Warnungen](WOCHENMODELLE.md#arbeitszeitwarnungen-prüfen) unter **Zeiterfassung** einer zweiten HR-Person **Eigene Zeiten lesen** und **Arbeitszeitwarnungen der eigenen Niederlassung lesen** zuweisen. Nur für die Bestätigung zusätzlich **Kenntnisnahme fremder Warnungen bestätigen (Leserecht erforderlich)** auswählen. Eine Zuordnung zum selben Team oder die Eigentümerstellung reicht nicht aus.
 
 ## Zeitkorrekturen
 
