@@ -8,31 +8,33 @@ RUN --mount=type=secret,id=lab_ca \
 COPY apps/web/ ./
 RUN npm run build
 
-FROM scratch AS code
-COPY global.json Directory.Build.props /
-COPY src/ /src/
-
 FROM mcr.microsoft.com/dotnet/sdk@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e AS backend
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_PROCESSOR_COUNT=4 DOTNET_GENERATE_ASPNET_CERTIFICATE=false
-RUN --mount=type=bind,from=code,target=/source,rw --mount=type=secret,id=lab_ca \
-    cd /source && \
+# COPY makes the source digest part of the parent of the publish step.
+COPY global.json Directory.Build.props /source/
+COPY src/ /source/src/
+RUN --mount=type=secret,id=lab_ca \
+    work=$(mktemp -d) && cp -R /source/. "$work/" && cd "$work" && \
+    export NUGET_PACKAGES="$work/.packages" && \
     if [ -f /run/secrets/lab_ca ]; then export SSL_CERT_FILE=/run/secrets/lab_ca; fi && \
-    dotnet publish src/Host/Migrator -c Release -p:RestoreLockedMode=true -o /migrator && \
-    dotnet publish src/Host/Web -c Release -p:RestoreLockedMode=true -o /host
+    dotnet publish src/Host/Migrator -c Release -p:RestoreLockedMode=true -o /publish/migrator && \
+    dotnet publish src/Host/Web -c Release -p:RestoreLockedMode=true -o /publish/host && \
+    chmod -R a+rX /publish && cd / && rm -r "$work"
 
 FROM docker.io/library/python@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS python
 FROM mcr.microsoft.com/dotnet/aspnet@sha256:48d998547a4ababd526e52f9d11420393ca8671648025978813ec7f46feae8b4
 WORKDIR /lab
-# Copy only from build stages. Keep the SDK, package caches and build-time CA out of the runtime.
-RUN --mount=type=bind,target=/input --mount=type=bind,from=python,source=/usr/local,target=/python \
-    --mount=type=bind,from=web,target=/frontend \
-    --mount=type=bind,from=backend,target=/backend \
-    mkdir -p apps infrastructure/docker tests /usr/local/bin && \
-    cp -r /python/lib /usr/local/ && cp /python/bin/python3.12 /usr/local/bin/python3 && \
-    cp /frontend/usr/local/bin/node /usr/local/bin/node && cp -r /frontend/web apps/web && \
-    cp -r /backend/host /backend/migrator . && \
-    cp /input/infrastructure/docker/host-roles.sql infrastructure/docker/ && \
-    cp -r /input/tools . && cp -r /input/tests/integration tests/ && chmod -R a+rX /lab
+# Only runtime files belong in this stage. COPY tracks each input, including seed-only changes.
+COPY --from=python /usr/local/lib/ /usr/local/lib/
+COPY --from=python /usr/local/bin/python3.12 /usr/local/bin/python3
+COPY --from=web /usr/local/bin/node /usr/local/bin/node
+COPY --from=web /web/ apps/web/
+COPY --from=backend /publish/ ./
+COPY infrastructure/docker/host-roles.sql infrastructure/docker/
+COPY tools/ tools/
+COPY tests/integration/ tests/integration/
+# Match chmod a+rX without copying unchanged files into another layer.
+RUN find /lab \( ! -perm -444 -o \( -type d -o -perm /111 \) ! -perm -111 \) -exec chmod a+rX {} +
 ENV LD_LIBRARY_PATH=/usr/local/lib
 USER 1654:1654
 ENTRYPOINT ["python3", "-IBu", "tools/test_lab.py"]

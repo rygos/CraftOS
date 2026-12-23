@@ -135,6 +135,19 @@ Für jeden erfolgreichen Start zeigt `./test.sh` zwei Zeitspannen in ganzen Seku
 
 Die anschließenden HTTP-Prüfungen und die Bereinigung liegen außerhalb beider Messwerte. Kurze Phasen können mit null Sekunden erscheinen. Aus den Werten allein lässt sich kein Cache-Treffer ableiten.
 
+### Wiederholte Starts
+
+Der [Laborbuild](../../infrastructure/docker/Lab.Containerfile) kopiert die Backend-Quellen direkt in die SDK-Stufe. So kann Podman die Veröffentlichung bei unveränderten Quellen wiederverwenden. Das temporäre Arbeitsverzeichnis mit NuGet-Paketen wird im selben Schritt entfernt. Weboberfläche, veröffentlichte Programme, SQL und Beispieldaten gelangen über getrennte `COPY`-Schritte ins Laufzeitabbild. Auch eine alleinige Änderung an `tools/test_lab.py` wird beim nächsten Start berücksichtigt.
+
+Für [#196](https://github.com/rygos/CraftOS/issues/196) starteten der [Ausgangsstand](https://github.com/rygos/CraftOS/commit/01ad0c9c9e6a15e62d1c40409ebbc9fc079d2548) (A) und das neue Containerfile (E) je auf eigenen Ubuntu-Runnern mit leerem Build-Cache und identischen Quellen und Image-Pins. Die Tabelle gibt `build_s` in ganzen Sekunden für den ersten und den unmittelbar folgenden unveränderten Start an. Kaltzeiten schwanken je nach Runner und Downloads.
+
+| Messung | Podman 4.9.3 A → E (kalt / warm) | Docker 28.0.4 A → E (kalt / warm) |
+| --- | --- | --- |
+| [Vergleich](https://github.com/rygos/CraftOS/actions/runs/51198885627) | 67 / 46 → 66 / 4 | 86 / 0 → 68 / 1 |
+| [Wiederholung](https://github.com/rygos/CraftOS/actions/runs/51200032976) | 87 / 58 → 70 / 5 | 83 / 0 → 59 / 0 |
+
+Bei beiden Podman-Warmläufen meldete Buildah 1.33.7 für E einen Treffer bei `backend.publish`. Nach je zwei Starts belegte der lokale Podman-Speicher rund 2.962 statt 4.309 MiB. Im [Änderungstest](https://github.com/rygos/CraftOS/blob/d70b173636cf4f3dda031fcdb12d30afd3285b38/.github/workflows/ab196/measure.py) waren nacheinander geänderte Beispieldaten, Web-Titel und Backend-Antwort sowie die Rückkehr zum Ausgangsstand auf beiden Engines sichtbar. Jeder Start erhielt eine frische Datenbank. Nach dem Stoppen blieben keine Laborcontainer oder Labornetzwerke zurück.
+
 ### Cache-Diagnose im Podman-Integrationstest
 
 Nur der [Labor-Smoke](../../tests/integration/local_lab_smoke.py) beobachtet bei Podman das private Build-Protokoll. Nach jedem erfolgreichen Durchlauf kennzeichnet `lab_build` fünf Schritte mit `run=1` oder `run=2`. Der erste Lauf kann bereits einen gefüllten Cache vorfinden. Der Starter, der Docker-Pfad und die Build-Optionen bleiben unverändert.
@@ -145,7 +158,7 @@ Nur der [Labor-Smoke](../../tests/integration/local_lab_smoke.py) beobachtet bei
 | `web.build` | Web-Build |
 | `code.source` | Kopie des Backend-Quellbaums |
 | `backend.publish` | Veröffentlichung von Migrator und Host zusammen |
-| `runtime.assemble` | Zusammenbau des Laufzeitabbilds |
+| `runtime.assemble` | Abschließende Prüfung der Dateirechte im Laufzeitabbild nach den Kopierschritten |
 
 Der [Beobachter](../../tests/integration/lab_build.py) gibt nur feste Kennungen und Messwerte aus. `cache=hit` erfordert eine ausdrückliche Buildah-Cachemeldung mit passendem Layer. `ran` bedeutet, dass eine bekannte Programmausgabe auf Ausführung hinweist. `unmarked` steht für einen abgeschlossenen Schritt ohne eindeutigen Beleg. `unknown` kennzeichnet fehlende oder widersprüchliche Beobachtungen. Fehlende Trefferanzeigen belegen keinen Cache-Verlust.
 

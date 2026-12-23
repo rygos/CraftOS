@@ -8,10 +8,10 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from tests.integration.lab_build import BuildObservation
+from tests.integration.lab_build import BuildObservation, STEPS
 from tests.integration import local_lab_smoke as smoke
 
-HEADER = b'[3/5] STEP 3/3: RUN private arguments\n'
+HEADER = b'[2/4] STEP 5/5: RUN private arguments\n'
 LAYER = b'--> abcdef012345\n'
 HIT = b'--> Using cache ' + b'abcdef012345' + b'0' * 52 + b'\n'
 
@@ -32,6 +32,27 @@ class LabBuildTests(unittest.TestCase):
         self.addCleanup(self.folder.rmdir)
         self.addCleanup((self.folder / 'build.log').unlink, missing_ok=True)
 
+    def test_observed_steps_match_current_lab_recipe(self):
+        # Buildah numbers FROM as step 1 and counts a continued command only once.
+        recipe = Path(__file__).resolve().parents[2] / 'infrastructure/docker/Lab.Containerfile'
+        stages = []
+        for line in recipe.read_text().replace('\\\n', ' ').splitlines():
+            if line.startswith('FROM '):
+                stages.append([])
+            if line.strip() and not line.lstrip().startswith('#'):
+                stages[-1].append(line)
+        observed = {}
+        for stage, instructions in enumerate(stages, 1):
+            for index, command in enumerate(instructions, 1):
+                header = f'[{stage}/{len(stages)}] STEP {index}/{len(instructions)}: {command.split()[0]}'
+                if name := STEPS.get(header.encode()):
+                    observed[name] = command
+        self.assertIn('npm ci ', observed['web.dependencies'])
+        self.assertIn('npm run build', observed['web.build'])
+        self.assertIn('COPY src/', observed['code.source'])
+        self.assertIn('dotnet publish src/Host/Web', observed['backend.publish'])
+        self.assertIn('find /lab', observed['runtime.assemble'])
+
     def test_observations_are_incremental_and_report_only_fixed_fields(self):
         self.make_directory()
         log = self.folder / 'build.log'
@@ -40,7 +61,7 @@ class LabBuildTests(unittest.TestCase):
         sample.poll(announcement)
         log.touch(mode=0o600)
         with patch('time.monotonic', side_effect=[1, 3, 4.5]):
-            log.write_bytes(b'[1/5] STEP 4/6: RUN private\n' + HIT[:29])
+            log.write_bytes(b'[1/4] STEP 4/6: RUN private\n' + HIT[:29])
             sample.poll(announcement)
             with log.open('ab') as writer:
                 writer.write(HIT[29:] + LAYER + HEADER + b'  Determining projects to restore...\n')
@@ -58,9 +79,9 @@ class LabBuildTests(unittest.TestCase):
 
     def test_single_poll_no_cache_marker_is_not_a_proven_miss(self):
         sample = BuildObservation()
-        for line in (b'[1/5] STEP 6/6: RUN private\n> craftos-web@0.1.0 build\n' + LAYER +
-                     b'[2/5] STEP 3/3: COPY private\n' + LAYER +
-                     b'[5/5] STEP 3/6: RUN private\n' + HIT + LAYER).splitlines():
+        for line in (b'[1/4] STEP 6/6: RUN private\n> craftos-web@0.1.0 build\n' + LAYER +
+                     b'[2/4] STEP 4/5: COPY private\n' + LAYER +
+                     b'[4/4] STEP 11/14: RUN private\n' + HIT + LAYER).splitlines():
             sample.observe(line, 3)
         rows = report(sample)
         self.assertEqual(rows[1], 'lab_build run=1 step=web.build cache=ran observed_s=unknown')
@@ -73,7 +94,7 @@ class LabBuildTests(unittest.TestCase):
         for chunk in (b'\xffsecret /tmp/hidden\n[7/9] STEP 3/3: RUN private\n' + HIT + LAYER,
                       HEADER + b'Bearer ' + b'9' * 64 + b'\n' + HIT,
                       HEADER + HIT + b'--> 111111111111\n',
-                      HEADER + b'[1/5] STEP 6/6: RUN simultaneous\n' + HIT + LAYER,
+                      HEADER + b'[1/4] STEP 6/6: RUN simultaneous\n' + HIT + LAYER,
                       HEADER + HIT + LAYER + HEADER + LAYER):
             sample = BuildObservation()
             for line in chunk.splitlines():

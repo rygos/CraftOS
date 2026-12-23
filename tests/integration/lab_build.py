@@ -8,11 +8,11 @@ import time
 # Only these Lab.Containerfile instructions can contribute to the report.
 # Stage, step, step count, instruction. Never retain an argument or print a log line.
 STEPS = {
-    b'[1/5] STEP 4/6: RUN': 'web.dependencies',
-    b'[1/5] STEP 6/6: RUN': 'web.build',
-    b'[2/5] STEP 3/3: COPY': 'code.source',
-    b'[3/5] STEP 3/3: RUN': 'backend.publish',
-    b'[5/5] STEP 3/6: RUN': 'runtime.assemble',
+    b'[1/4] STEP 4/6: RUN': 'web.dependencies',
+    b'[1/4] STEP 6/6: RUN': 'web.build',
+    b'[2/4] STEP 4/5: COPY': 'code.source',
+    b'[2/4] STEP 5/5: RUN': 'backend.publish',
+    b'[4/4] STEP 11/14: RUN': 'runtime.assemble',
 }
 EXECUTION = {
     'web.dependencies': rb'added [0-9]+ packages in [0-9]+(?:ms|s|m)',
