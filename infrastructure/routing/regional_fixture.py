@@ -35,11 +35,11 @@ ADDRESSES = {
     7: ("00000", "Synthetikort", "Aussenweg", "1"),
 }
 INSIDE = (
-    (101, (9, 1, 2), {"highway": "residential", "maxspeed": "30"}),
-    (102, (3, 4, 10), {"highway": "residential", "maxspeed": "30"}),
+    (101, (9, 1, 2), {"highway": "residential", "maxspeed": "30", "name": "QA approach A"}),
+    (102, (3, 4, 10), {"highway": "residential", "maxspeed": "30", "name": "QA approach B"}),
     (103, (2, 5, 6, 3), {"highway": "residential", "maxspeed": "20"}),
     # An isolated mapped road to verify that two snaps alone do not prove reachability.
-    (104, (11, 12, 13), {"highway": "residential", "maxspeed": "20"}),
+    (104, (11, 12, 13), {"highway": "residential", "maxspeed": "20", "name": "QA island"}),
 )
 OUTSIDE = (105, (2, 7, 8, 3), {"highway": "primary", "maxspeed": "90", "oneway": "yes"})
 

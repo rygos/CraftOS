@@ -19,23 +19,15 @@ request_table() {
     # A network=none build namespace still has its own loopback.
     timeout 3 bash -ec '
         exec 3<>/dev/tcp/127.0.0.1/"$1"
-        printf "GET /table/v1/driving/%s?annotations=duration&radiuses=60;60&skip_waypoints=true&generate_hints=false HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" "$2" >&3
+        printf "GET /table/v1/driving/%s?annotations=duration&radiuses=60;60&skip_waypoints=false&generate_hints=false HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" "$2" >&3
         head -c 4096 <&3
     ' -- "$port" "$1"
 }
 
-# Accept only actual finite directed table costs; no fallback, stale or partial response.
-matrix() {
-    local response=$1 body regexp
-    [[ $response == HTTP/1.[01]' 200 OK'$'\r\n'* ]] || return 1
-    [[ $response == *$'\r\n\r\n'* ]] || return 1
-    body=${response#*$'\r\n\r\n'}
-    [[ $body == *'"code":"Ok"'* && $body != *'"fallback_speed_cells"'* ]] || return 1
-    regexp='"durations":\[\[0(\.0+)?[,]([0-9]+(\.[0-9]+)?)\],[\[]([0-9]+(\.[0-9]+)?)[,]0(\.0+)?\]\]'
-    [[ $body =~ $regexp ]] || return 1
-    local forward=${BASH_REMATCH[2]} reverse=${BASH_REMATCH[4]}
-    awk -v a="$forward" -v b="$reverse" 'BEGIN {exit !(a > 0 && b > 0 && a < 86400 && b < 86400)}' || return 1
-    printf '%s %s\n' "$forward" "$reverse"
+# Decode each bounded actual response with the native test-only structured
+# verifier. No regex-based JSON acceptance, no response body output.
+check_table() {
+    printf '%s' "$2" | ./verify_table "$1"
 }
 
 cleanup() {
@@ -67,7 +59,7 @@ start_router() {
             fail 'router did not start'
         fi
         if result=$(request_table "$pair" 2>/dev/null); then
-            if ! matrix "$result"; then fail 'invalid directed table response'; fi
+            if ! check_table connected "$result"; then fail 'invalid directed table response'; fi
             return
         fi
         sleep 0.1
@@ -82,6 +74,10 @@ main() {
     trap 'exit 143' TERM HUP
     trap 'exit 130' INT
     sha256sum --strict -c SHA256SUMS
+    # Test-only executable built after native runtime packaging, using the
+    # already-pinned RapidJSON headers, never copied into the runtime image.
+    g++ -std=c++17 -O2 -Wall -Wextra verify_table.cpp -o verify_table
+    ./verify_table self-test
     # Compare against the same independently tested pinned native router binary.
     printf '%s  %s\n' '2c8f3cf3a6f48f6b07cf9b39d3a93e76a6c5721e0e5d61048b2a46eb149e6d6c' "$router" \
         | sha256sum --strict -c -
@@ -93,25 +89,14 @@ main() {
 
     # Do NOT start the router in a command substitution: keep PID ownership
     # and lifecycle in this exact shell for deterministic teardown.
-    local covered clipped response body
+    local covered clipped response disconnected
     start_router covered > covered.table
     covered=$(<covered.table)
     response=$(request_table "$missing") || fail 'missing snap request failed'
-    [[ $response == HTTP/1.[01]' 400 '* && $response == *'"code":"NoSegment"'* &&
-        $response != *'"durations"'* ]] || fail 'missing snap yielded usable table'
+    check_table missing "$response" >/dev/null || fail 'missing snap yielded usable table'
     response=$(request_table "$island") || fail 'island request failed'
-    body=${response#*$'\r\n\r\n'}
-    [[ $body != *'"fallback_speed_cells"'* ]] || fail 'island used guessed durations'
-    local disconnected
-    if [[ $response == HTTP/1.[01]' 200 OK'$'\r\n'* ]]; then
-        disconnected=null
-        [[ $body == *'"code":"Ok"'* && $body =~ '"durations":\[\[0(\.0+)?,null\],\[null,0(\.0+)?\]\]' ]] \
-            || fail 'disconnected road yielded fabricated reachability'
-    else
-        disconnected=NoTable
-        [[ $response == HTTP/1.[01]' 400 '* && $body == *'"code":"NoTable"'* &&
-            $body != *'"durations"'* ]] || fail 'unexpected disconnected-road result'
-    fi
+    disconnected=$(check_table disconnected "$response") ||
+        fail 'disconnected road or exact waypoint proof invalid'
     stop_router
     start_router clipped > clipped.table
     clipped=$(<clipped.table)
@@ -130,7 +115,7 @@ main() {
     # Only small synthetic test evidence goes to the runtime image, never the
     # graphs/scripts. The running lab verifies this against its exact fixtures.
     {
-        printf 'schema=1\nrouter_sha256=%s\ncovered=%s\nclipped=%s\nmissing=NoSegment\ndisconnected=%s\nstopped=unavailable\n' \
+        printf 'schema=2\nrouter_sha256=%s\ncovered=%s\nclipped=%s\nsnap_verified=both-arrays-at-1m\nmissing=NoSegment\ndisconnected=%s\nstopped=unavailable\n' \
             '2c8f3cf3a6f48f6b07cf9b39d3a93e76a6c5721e0e5d61048b2a46eb149e6d6c' "$covered" "$clipped" "$disconnected"
         cat SHA256SUMS
     } > proof.txt

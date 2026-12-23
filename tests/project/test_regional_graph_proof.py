@@ -100,8 +100,9 @@ def read_pbf(data):
 
 
 def proof(covered="100 450", clipped="450 450", negative="null"):
-    lines = ["schema=1", f"router_sha256={ROUTER}", f"covered={covered}", f"clipped={clipped}",
-             "missing=NoSegment", f"disconnected={negative}", "stopped=unavailable"]
+    lines = ["schema=2", f"router_sha256={ROUTER}", f"covered={covered}", f"clipped={clipped}",
+             "snap_verified=both-arrays-at-1m", "missing=NoSegment",
+             f"disconnected={negative}", "stopped=unavailable"]
     return ("\n".join(lines) + "\n" + (FIXTURE / "SHA256SUMS").read_text()).encode("ascii")
 
 
@@ -117,6 +118,8 @@ class RegionalGraphProofTests(unittest.TestCase):
         self.assertEqual(control_ways[105][0], (2, 7, 8, 3))
         self.assertEqual(control_ways[105][1]["oneway"], "yes")
         self.assertEqual(control_ways[105][1]["maxspeed"], "90")
+        for identifier, name in ((101, "QA approach A"), (102, "QA approach B"), (104, "QA island")):
+            self.assertEqual(control_ways[identifier][1]["name"], name)
         for identifier, value in clipped_ways.items():
             self.assertEqual(control_ways[identifier], value)
         for identifier, value in clipped_nodes.items():
@@ -144,7 +147,7 @@ class RegionalGraphProofTests(unittest.TestCase):
 
     def test_runtime_evidence_verification_is_bounded_and_directional(self):
         self.assertEqual(verify_proof(proof()), ((100, 450), (450, 450)))
-        self.assertEqual(verify_proof(proof(negative="NoTable")), ((100, 450), (450, 450)))
+
         for data in (
             proof(covered="500 450"),
             proof(covered="100 100"),
@@ -152,6 +155,9 @@ class RegionalGraphProofTests(unittest.TestCase):
             proof(covered="0 450"),
             proof(covered="NaN 450"),
             proof(negative="estimated"),
+            proof(negative="NoTable"),  # no returned waypoints to certify disconnected snap
+            proof().replace(b"schema=2", b"schema=1"),
+            proof().replace(b"snap_verified=both-arrays-at-1m", b"snap_verified=unchecked"),
             proof().replace(b"missing=NoSegment", b"missing=Ok"),
             proof().replace(b"stopped=unavailable", b"stopped=complete"),
             proof().replace(ROUTER.encode(), b"0" * 64),
@@ -162,22 +168,22 @@ class RegionalGraphProofTests(unittest.TestCase):
             with self.subTest(data=data[:100]), self.assertRaises((ValueError, UnicodeError)):
                 verify_proof(data)
 
-    def test_shell_matrix_parser_rejects_non_table_and_fallback(self):
+    def test_netless_probe_requires_structured_waypoint_parser_and_self_tests(self):
         shell = FIXTURE / "prove.sh"
         subprocess.run(["bash", "-n", str(shell)], check=True)
-        for body, success in (
-            ('{"code":"Ok","durations":[[0,12.3],[45.6,0.0]]}', True),
-            ('{"code":"Ok","durations":[[0,0],[45.6,0]]}', False),
-            ('{"code":"Ok","durations":[[0,null],[null,0]]}', False),
-            ('{"code":"Ok","durations":[[0,1],[2,0]],"fallback_speed_cells":[[0,1]]}', False),
-            ('{"code":"NoTable"}', False),
-        ):
-            response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" + body
-            result = subprocess.run(["bash", "-ec", 'source "$1"; matrix "$2"', "--", str(shell), response],
-                                    capture_output=True, text=True, timeout=5)
-            self.assertEqual(result.returncode == 0, success, result.stdout)
-            if success:
-                self.assertEqual(result.stdout.strip(), "12.3 45.6")
+        script = shell.read_text()
+        # The structured parser's executable self-tests run in the actual
+        # graph stage with pinned RapidJSON. No shell regex can stand in for
+        # returned waypoints, and no response body may leave the proof stage.
+        self.assertIn("g++ -std=c++17 -O2 -Wall -Wextra verify_table.cpp -o verify_table", script)
+        self.assertIn("./verify_table self-test", script)
+        self.assertIn('radiuses=60;60&skip_waypoints=false&generate_hints=false', script)
+        self.assertIn('check_table connected "$result"', script)
+        self.assertIn('check_table disconnected "$response"', script)
+        self.assertIn('check_table missing "$response"', script)
+        self.assertIn("snap_verified=both-arrays-at-1m", script)
+        self.assertNotIn("fallback_speed=", script)
+        self.assertNotIn('skip_waypoints=true', script)
 
 
 if __name__ == "__main__":

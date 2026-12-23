@@ -24,16 +24,19 @@ public sealed partial class MobileOrders
                 }, ct), ct);
         }, ct);
 
-    private async Task<MobileOrderPage> Page(ModuleActor actor, Guid company, MobileWorker person,
-        Guid customer, Guid project, long revision, Dictionary<Guid, ReleasedTask> tasks, Guid? after,
-        CancellationToken ct)
-    {
-        await db.Database.ExecuteSqlAsync($"""
+    private Task SetPersonalScope(MobileWorker person, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"""
             SELECT set_config('craftos.mobile_branch', {person.BranchId.ToString()}, true),
                    set_config('craftos.mobile_employee', {person.EmployeeId.ToString()}, true),
                    set_config('craftos.mobile_staff_version', {person.Revision.ToString()}, true),
                    set_config('craftos.mobile_action', 'self', true)
             """, ct);
+
+    private async Task<MobileOrderPage> Page(ModuleActor actor, Guid company, MobileWorker person,
+        Guid customer, Guid project, long revision, Dictionary<Guid, ReleasedTask> tasks, Guid? after,
+        CancellationToken ct)
+    {
+        await SetPersonalScope(person, ct);
         var all = Stream(actor.TenantId, company, person.BranchId, person.EmployeeId);
         var now = clock.GetUtcNow().UtcDateTime;
         // Select the head BEFORE filtering by project, revision, withdrawal or booking.

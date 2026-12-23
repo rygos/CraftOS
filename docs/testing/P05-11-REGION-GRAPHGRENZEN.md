@@ -49,8 +49,9 @@ python3 -B -m unittest discover -s tests/project -p test_regional_graph_proof.py
 
 Der zweite Befehl überprüft bytegenaue Reproduzierbarkeit, dekodiert die
 PBF-Knoten, Pfade, Tags, Einbahnrichtung und Koordinaten unabhängig vom
-Encoder und prüft die Adressgrenze und das negative Nachweisformat. Er führt
-noch keine OSRM-Routenberechnung aus.
+Encoder und prüft die Adressgrenze, das negative Nachweisformat und die
+Einbindung des strukturellen Tabellenprüfers. Er führt noch keine
+OSRM-Routenberechnung aus.
 
 ## Reale OSRM-Tabelle im optionalen Laborbuild
 
@@ -66,19 +67,35 @@ Loopback-Namensraums, unter dem bereits unprivilegierten Buildnutzer:
    MLD-Partition und Customize für beide Graphen ausführen.
 3. Nacheinander einen lokalen OSRM-Prozess auf 127.0.0.1:5318 ohne
    Portveröffentlichung starten. Von beiden Graphen die tatsächlichen
-   gerichteten A/B-Tabellen mit 60-Meter-Snapgrenze abfragen.
+   gerichteten A/B-Tabellen mit 60-Meter-Snapgrenze abfragen. Die
+   Probe fordert ausdrücklich serialisierte Waypoints an; **beide**
+   Source-/Destination-Listen müssen exakt die beabsichtigte Straße
+   (synthetische Namen `QA approach A`, `QA approach B`, `QA island`),
+   erwartete Koordinaten (Toleranz 0,000001°) und einen Abstand von
+   höchstens 1 Meter bestätigen. Keine externen oder alternativen
+   Snap-Positionen.
 4. Beide Ergebnisse müssen vollständig und positiv sein, ohne geschätzte
    Fallback-Zellen. A → B im vollständigen Graphen muss mindestens 20 %
    schneller als im abgeschnittenen Graphen und als die Gegenrichtung sein.
    B → A muss in beiden Graphen im Toleranzbereich von 10 Sekunden gleich
    bleiben; die Einbahnstraße darf nicht rückwärts benutzt werden.
 5. Ein Ziel ohne nahe Straße muss `NoSegment` liefern, zwei nicht verbunden
-   auflösbare Straßen müssen als nicht erreichbar (`null` beziehungsweise
-   `NoTable`) erkennbar sein. Nach kontrolliertem Stopp darf localhost keine
+   auflösbare Straßen müssen beidseitig `null` liefern, **mit** den
+   oben geprüften Waypoints. Ein bloßes `NoTable` reicht hier nicht,
+   weil ohne Waypoints die tatsächlich gewählten Komponenten nicht
+   nachgewiesen wären. Nach kontrolliertem Stopp darf localhost keine
    neue Matrix liefern. Beide Prozesse werden innerhalb derselben Build-Shell
    beendet; keine zusätzlichen Container, Netzwerke oder Portbindungen.
-6. Nur der kleine rein synthetische textuelle Nachweis mit den tatsächlichen
-   Sekundenwerten und Fixture-Digests gelangt ins Runtime-Image. Weder die
+6. Ein kleiner nativer [Prüfer](../../infrastructure/routing/region-proof/verify_table.cpp)
+   nutzt die bereits gepinnten RapidJSON-Header zur strukturellen,
+   größen-/tiefenbegrenzten Auswertung der HTTP-/JSON-Antworten. Seine
+   obligatorischen Selbsttests verwerfen insbesondere falsche Waypoints,
+   verfälschte oder doppelte Felder, Schätzwerte und scheinbare
+   Erreichbarkeit. Kein Response-Body wird ausgegeben. Der Prüfer
+   wird erst nach dem nativen Runtime-Packaging gebaut und nicht in
+   das Runtime-Image kopiert. Nur der kleine rein synthetische
+   textuelle Nachweis mit den tatsächlichen Sekundenwerten,
+   geprüften Waypoints und Fixture-Digests gelangt ins Runtime-Image. Weder die
    beiden künstlichen Graphen noch das Prüfskript werden in das
    Monaco-Runtime-Image kopiert. Der bestehende Runtime-Graph und
    Sicherheits-/Lizenzscan bleiben maßgebend.
@@ -89,6 +106,29 @@ und prüft Sekundenrelationen und Fixture-Digests erneut. Der normale
 Routerausfall-/Adress-/Buchungstest sowie das frische Standardlabor ohne OSRM
 bleiben bestehen. Der reguläre Laborstart ohne `--routing` führt diese
 Graphprobe nicht aus und benötigt weiterhin nur Docker oder Podman.
+
+## Warum die Waypoint-Prüfung wichtig ist
+
+Die [OSRM-26.5.0-HTTP-Dokumentation](https://github.com/Project-OSRM/osrm-backend/blob/v26.5.0/docs/http.md)
+unterscheidet Snap-Radius, Startpunkt-Eignung und die Ausgabe der
+Waypoints. Der gepinnte
+[Plugin-Quelltext](https://github.com/Project-OSRM/osrm-backend/blob/v26.5.0/include/engine/plugins/plugin_base.hpp)
+zeigt zusätzlich die Möglichkeit, geeignete alternative Kandidaten einer
+größeren Komponente zu wählen; die
+[Table-Implementierung](https://github.com/Project-OSRM/osrm-backend/blob/v26.5.0/src/engine/plugins/table.cpp)
+verwendet diese Auswahl vor der Matrixberechnung. `snapping=any` würde
+diese Komponentenauswahl nicht abschalten. Die Probe belässt das
+Default-Snapping, fordert aber die tatsächlich verwendeten Source- und
+Destination-Waypoints an und prüft diese, bevor Matrixwerte angenommen werden.
+Eine Neuverortung auf eine verbundene Hauptstraße kann so keinen
+positiven Erreichbarkeitsnachweis erzeugen.
+
+Die ursprüngliche QA-Probe #329 schlug mit dem Marker für die getrennte
+Straße fehl. Der damals verwendete vollständig gequotete Bash-Regular-
+Expression-Ausdruck wies auch ein korrektes `[[0,null],[null,0]]` zurück.
+Der Marker allein beweist damit keine positive OSRM-Fahrzeit und keine
+Produktregression. Die strukturierte Prüfung ersetzt diesen fehlerhaften
+Prüfausdruck und belegt zusätzlich die ausgewählten Waypoints.
 
 ## Grenzen
 

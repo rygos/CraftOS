@@ -19,16 +19,16 @@ def verify_proof(data):
     if len(data) > 1024:
         raise ValueError("regional proof too large")
     lines = data.decode("ascii").splitlines()
-    if len(lines) != 7 + len(FILES):
+    if len(lines) != 8 + len(FILES):
         raise ValueError("unexpected regional proof fields")
-    if lines[:2] != ["schema=1", f"router_sha256={ROUTER}"]:
+    if lines[:2] != ["schema=2", f"router_sha256={ROUTER}"]:
         raise ValueError("wrong regional router")
-    if lines[4] != "missing=NoSegment" or lines[5] not in ("disconnected=null", "disconnected=NoTable") \
-            or lines[6] != "stopped=unavailable":
+    if lines[4:8] != ["snap_verified=both-arrays-at-1m", "missing=NoSegment",
+                       "disconnected=null", "stopped=unavailable"]:
         raise ValueError("missing negative regional proof")
     expected = [f"{hashlib.sha256((FIXTURE / name).read_bytes()).hexdigest()}  {name}"
                 for name in FILES]
-    if lines[7:] != expected:
+    if lines[8:] != expected:
         raise ValueError("regional fixture digest mismatch")
 
     def matrix(line, name):
@@ -60,4 +60,4 @@ def inspect_regional_proof(cli, router):
             raise RuntimeError("regional graph proof not available")
         covered, clipped = verify_proof(target.read_bytes())
     print(f"ok - actual regional graph coverage A->B/B->A seconds: covered={covered} clipped={clipped}; "
-          "missing snap, disconnected, stopped router", flush=True)
+          "exact source/destination snaps, missing snap, disconnected, stopped router", flush=True)

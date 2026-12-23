@@ -30,6 +30,45 @@ def lab_timing(output):
     return int(build), int(startup)
 
 
+# Fixed test.sh-generated failure messages only. The temporary subprocess
+# output can otherwise contain personal test access or application log data.
+# Never reproduce an output line, file path, container name or command.
+LAB_START_FAILURES = {
+    'CraftOS: Bitte als normaler Linux-Benutzer starten.': 'environment',
+    'CraftOS: find fehlt.': 'environment',
+    'CraftOS: tar fehlt.': 'environment',
+    'CraftOS: mktemp fehlt.': 'environment',
+    'CraftOS: awk fehlt.': 'environment',
+    'CraftOS: Rootless Podman oder lokales Docker ab Version 28 mit BuildKit erforderlich.': 'engine',
+    'CraftOS: Öffentliche CA-Datei prüfen.': 'build-trust',
+    'CraftOS: Container-Build fehlgeschlagen. Paketquellen und Speicherplatz prüfen.': 'application-build',
+    'CraftOS: Prüfsumme der lokalen Karte stimmt nicht.': 'routing-integrity',
+    'CraftOS: Prüfsumme der OSRM-Karte stimmt nicht.': 'routing-integrity',
+    'CraftOS: OSRM-Build fehlgeschlagen.': 'routing-build',
+    'CraftOS: PostgreSQL-Image prüfen.': 'database-image',
+    'CraftOS: Das PostgreSQL-Image konnte nicht geladen werden. Bitte Netzwerk, Zugriff auf Docker Hub und freien Speicherplatz prüfen.': 'database-image',
+    'CraftOS: Kein eindeutiger lokaler Web-Port.': 'local-port',
+    'CraftOS: Datenbankeinrichtung fehlgeschlagen.': 'database-setup',
+    'CraftOS: Datum des Prüfeinsatzes fehlt.': 'test-seed',
+    'CraftOS: Monat der Zeitprüfung fehlt.': 'test-seed',
+    'CraftOS: Ein Testdienst wurde unerwartet beendet.': 'test-service',
+}
+
+
+def lab_start_failure(output, returncode):
+    stages = set()
+    for line in output[-65536:].splitlines():
+        if line in LAB_START_FAILURES:
+            stages.add(LAB_START_FAILURES[line])
+            continue
+        service = re.fullmatch(r'CraftOS: Start von craftos-lab-[a-z0-9]{10}-(pg|app|osrm) fehlgeschlagen\.', line)
+        if service:
+            stages.add({'pg': 'database-start', 'app': 'application-start', 'osrm': 'routing-start'}[service[1]])
+    stage = next(iter(stages)) if len(stages) == 1 else 'unknown'
+    code = returncode if type(returncode) is int and -255 <= returncode <= 255 else 'unknown'
+    return f'Lab stopped before readiness (exit={code}, stage={stage})'
+
+
 def inspect_project_times(call, access, tenant):
     projects = f'/{tenant}/projects'
     project, = call(None, projects + '/overview?term=PR-52', access=access)['items']
@@ -434,8 +473,13 @@ def verify_lab(engine_name='podman', *, browser=True):
                 deadline = time.monotonic() + 1200
                 while time.monotonic() < deadline:
                     output = os.pread(log.fileno(), 65536, 0).decode(errors='replace')
-                    if process.poll() is not None:
-                        raise RuntimeError('Lab stopped before readiness')
+                    code = process.poll()
+                    if code is not None:
+                        # Re-read a bounded tail after exit; the fixed fatal
+                        # marker may have arrived after the preceding poll.
+                        size = os.fstat(log.fileno()).st_size
+                        tail = os.pread(log.fileno(), min(size, 65536), max(0, size - 65536))
+                        raise RuntimeError(lab_start_failure(tail.decode(errors='replace'), code))
                     if observation:
                         observation.poll(output)
                     if 'Zugang privat halten' in output:

@@ -9,7 +9,7 @@ import tempfile
 import time
 import unittest
 
-from tests.integration.local_lab_smoke import lab_timing
+from tests.integration.local_lab_smoke import lab_start_failure, lab_timing
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -70,6 +70,39 @@ class LabTimingTests(unittest.TestCase):
         for output in ('', line + '\n' + line, line.replace('12', '-1'), line + ' extra'):
             with self.subTest(output=output), self.assertRaisesRegex(RuntimeError, '^Expected one lab timing summary$'):
                 lab_timing('local details\n' + output)
+
+
+class LabStartFailureTests(unittest.TestCase):
+    def test_fixed_failures_report_only_neutral_stage_and_visible_exit_code(self):
+        for line, stage in (
+            ('CraftOS: OSRM-Build fehlgeschlagen.', 'routing-build'),
+            ('CraftOS: Container-Build fehlgeschlagen. Paketquellen und Speicherplatz prüfen.', 'application-build'),
+            ('CraftOS: Start von craftos-lab-abcde12345-osrm fehlgeschlagen.', 'routing-start'),
+            ('CraftOS: Start von craftos-lab-abcde12345-pg fehlgeschlagen.', 'database-start'),
+        ):
+            with self.subTest(stage=stage):
+                output = f'private test access and arbitrary stderr\n{line}\nprivate tail'
+                self.assertEqual(lab_start_failure(output, 1),
+                                 f'Lab stopped before readiness (exit=1, stage={stage})')
+
+    def test_unrecognized_malformed_or_conflicting_markers_stay_neutral(self):
+        fixed = 'CraftOS: OSRM-Build fehlgeschlagen.'
+        for output in ('', 'an arbitrary private log', fixed + ' secret',
+                       '\x1b[31m' + fixed, 'prefix ' + fixed,
+                       'CraftOS: Start von private-name-osrm fehlgeschlagen.',
+                       fixed + '\nCraftOS: Datenbankeinrichtung fehlgeschlagen.'):
+            with self.subTest(output=output):
+                self.assertEqual(lab_start_failure(output, -15),
+                                 'Lab stopped before readiness (exit=-15, stage=unknown)')
+        self.assertEqual(lab_start_failure(fixed, 'private'),
+                         'Lab stopped before readiness (exit=unknown, stage=routing-build)')
+        self.assertEqual(lab_start_failure(fixed, None),
+                         'Lab stopped before readiness (exit=unknown, stage=routing-build)')
+
+    def test_only_bounded_tail_is_classified(self):
+        fixed = 'CraftOS: OSRM-Build fehlgeschlagen.'
+        self.assertEqual(lab_start_failure(fixed + '\n' + 'x' * 65536, 1),
+                         'Lab stopped before readiness (exit=1, stage=unknown)')
 
 
 class LocalLabTests(unittest.TestCase):
