@@ -11,7 +11,7 @@ from tests.integration.routing_build import RoutingObservation, STAGE_LENGTHS, S
 from tests.integration import local_lab_smoke as smoke
 from tests.integration.lab_build import BuildObservation
 
-PREPARE, COMPILE, PACKAGE, GRAPH, TRIAL = [key + b' private args\n' for key in STEPS]
+PREPARE, COMPILE, PACKAGE, GRAPH, PROOF, TRIAL = [key + b' private args\n' for key in STEPS]
 LAYER = b'--> abcdef012345\n'
 HIT = b'--> Using cache ' + b'abcdef012345' + b'0' * 52 + b'\n'
 
@@ -53,6 +53,7 @@ class RoutingBuildTests(unittest.TestCase):
                     observed[name] = command
         for phase, marker in [('prepare', 'bash prepare.sh'), ('compile', 'bash build.sh'),
                               ('package', 'bash package.sh'), ('graph', 'osrm-extract'),
+                              ('graph.proof', 'bash /build/region-proof/prove.sh'),
                               ('assemble.trial', '--trial=1')]:
             self.assertIn(marker, observed[phase])
 
@@ -62,11 +63,11 @@ class RoutingBuildTests(unittest.TestCase):
         observer.poll(self.start)
         observer.poll(self.start + self.route)  # log not created yet
         self.log.touch(mode=0o600)
-        with patch('time.monotonic', side_effect=[1, 3, 5, 6, 8, 11]):
+        with patch('time.monotonic', side_effect=[1, 3, 5, 6, 8, 11, 13]):
             self.log.write_bytes(PREPARE + b'Bearer secret /tmp/never-emit\n' + HIT[:23])
             observer.poll(self.start + self.route)
             for part in (HIT[23:] + LAYER + COMPILE, LAYER + PACKAGE,
-                         LAYER + GRAPH, LAYER + TRIAL, LAYER):
+                         LAYER + GRAPH, LAYER + PROOF, LAYER + TRIAL, LAYER):
                 with self.log.open('ab') as writer:
                     writer.write(part)
                 observer.poll(self.start + self.route)
@@ -75,7 +76,8 @@ class RoutingBuildTests(unittest.TestCase):
             'routing_build step=compile cache=unmarked observed_s=2.0',
             'routing_build step=package cache=unmarked observed_s=1.0',
             'routing_build step=graph cache=unmarked observed_s=2.0',
-            'routing_build step=assemble.trial cache=unmarked observed_s=3.0',
+            'routing_build step=graph.proof cache=unmarked observed_s=3.0',
+            'routing_build step=assemble.trial cache=unmarked observed_s=2.0',
         ])
 
     def test_missing_malformed_duplicate_and_overlap_are_neutral(self):
@@ -85,6 +87,8 @@ class RoutingBuildTests(unittest.TestCase):
                       PREPARE + COMPILE + LAYER,
                       PREPARE + LAYER + PREPARE + LAYER,
                       PREPARE.rstrip() + b'\n' + LAYER + b'[2/4] STEP 7/10: RUN\n',
+                      PREPARE + LAYER + b'[3/4] STEP 4/4: RUN outdated graph\n' + LAYER,
+                      PREPARE + LAYER + b'[4/4] STEP 6/7: RUN outdated trial\n' + LAYER,
                       b'\xff /tmp/private\n[8/9] STEP 7/10: RUN unknown\n' + LAYER):
             observer = RoutingObservation()
             for index, line in enumerate(chunk.splitlines()):
@@ -175,6 +179,6 @@ class RoutingBuildTests(unittest.TestCase):
                 commands.check_output.return_value = ''
                 smoke.verify_lab(engine)
             self.assertEqual(poll.call_count, expected)
-            self.assertEqual(stream.getvalue().count('routing_build step='), 5 * expected)
+            self.assertEqual(stream.getvalue().count('routing_build step='), 6 * expected)
             self.assertEqual(stream.getvalue().count('build_s=1 startup_s=2'), 2)
             self.assertEqual(process.send_signal.call_count, 2)

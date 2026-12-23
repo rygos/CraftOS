@@ -16,11 +16,12 @@ STEPS = {
     b'[2/4] STEP 4/10: RUN': 'prepare',
     b'[2/4] STEP 7/10: RUN': 'compile',
     b'[2/4] STEP 10/10: RUN': 'package',
-    b'[3/4] STEP 4/4: RUN': 'graph',
-    b'[4/4] STEP 6/7: RUN': 'assemble.trial',
+    b'[3/4] STEP 4/6: RUN': 'graph',
+    b'[3/4] STEP 6/6: RUN': 'graph.proof',
+    b'[4/4] STEP 7/8: RUN': 'assemble.trial',
 }
 HEADER = re.compile(rb'\[([1-4])/4\] STEP ([1-9][0-9]?)/([1-9][0-9]?): ([A-Z]+) .+')
-STAGE_LENGTHS = (1, 10, 4, 7)
+STAGE_LENGTHS = (1, 10, 6, 8)
 LAYER = re.compile(rb'--> [0-9a-f]{12}')
 CACHE = re.compile(rb'--> Using cache [0-9a-f]{64}')
 
