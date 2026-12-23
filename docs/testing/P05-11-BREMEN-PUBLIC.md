@@ -95,8 +95,24 @@ Geprüft werden eine reale 3×3-Fahrzeitmatrix (alle sechs gerichteten Werte
 positiv; mindestens ein Richtungsunterschied), echte Mehrdeutigkeit,
 fehlende/außerhalb liegende Adresse, Aktivierungswechsel vom synthetischen
 Stand zu Bremen und zurück, alte Instanzbezüge, Routerausfall und Cleanup.
-Der echte Docker-/Podman-Nachweis wird erst nach erfolgreichem Lauf eingetragen.
-Kein produktiver Routingbetrieb oder Nachweis ganzer Bundesländergrenzen.
+## Tatsächlich ausgeführter Docker-/Podman-Nachweis
+
+[QA-Lauf 51362595414](https://github.com/rygos/CraftOS/actions/runs/51362595414) prüfte exakt den Produktcommit `99061ddca31191ad940fafa01a49ee821b772b54` und Produktbaum `6b01bcf4891317346f2bac24e60f68c6b169b0ab`. Der erste Docker-Job brach *vor* der Quellbeschaffung mit fehlgeschlagener Verbindung zum Geofabrik-Server (curl exit 7) ab; der Podman-Job war erfolgreich. Der gezielte Wiederanlauf der fehlgeschlagenen Jobs bestätigte auch Docker, ohne die Pins, Prüfungen oder Produktbytes zu ändern. Beide tatsächlichen Logs melden dieselben drei Eingabe-SHA-256 (Archiv, gefiltertes PBF, Index) wie oben.
+
+| Engine und tatsächlicher Job | OSRM-Quellimage (SHA-256) | QA-Image (SHA-256) |
+| --- | --- | --- |
+| [Docker 28.0.4](https://github.com/rygos/CraftOS/actions/runs/51362595414/job/158711524130) | `032384cea3bcf05925f187dd28a15f9e7a79e12cdf1666c84aa3418814475a7b` | `482709ac2ef3813603836c3c21ecced659379e1c7020b9082c41ac73c0ee98e7` |
+| [Podman 4.9.3](https://github.com/rygos/CraftOS/actions/runs/51362595414/job/158686521577) | `cfbf23ecc04b2ca8e492269b9188b89406671ec7989838d07c20e044df054a72` | `885adffd1f579f07c58fd818a9d3cb2c7de7c60c0d7a29dc503b8a57940025b2` |
+
+Die Graphen wurden pro Engine neu gebaut und mit je **26** Dateien an ihr eigenes Manifest gebunden. Docker meldete Manifest `ae017e1a8eefa3e35aadf27700f85b7d572d323ef6997891fba9136e15dfeac1` und Graphinventar `c7294b7d98f0a3e17504b52b74f232fd2b4d02e3ee2285fc879a9223065117da`; Podman Manifest `526c2f06c44e3380054f1b53922ccca87c26a052d1790f4eb319787cde4d73c7` und Inventar `91adeef61eab235ea03eb44e165166a6a27abeab89dc60346e45a33848dde1ed`. Die engine-spezifischen Graphbytes sind nicht als byteidentisch behauptet. Beide tatsächlichen lokalen OSRM-Prozesse lieferten jedoch exakt dieselbe gerichtete Matrix in Sekunden (A = Hafenmuseum, B = VHS, C = Rundfunkmuseum):
+
+| Von / Nach | A | B | C |
+| --- | ---: | ---: | ---: |
+| A | 0 | 358,3 | 421,7 |
+| B | 301,8 | 0 | 158,2 |
+| C | 402,3 | 202,3 | 0 |
+
+Beide Läufe meldeten `three_unique_ambiguity_outside_stale_swap_outage_cleanup_verified`: drei freigegebene eindeutige Referenzen, Mehrdeutigkeit Am Wall, nicht freigegebene/außerhalb liegende Adresse, alte Instanzreferenzen abgewiesen, Wechsel synthetisch → Bremen → synthetisch, Ausfall ohne erfundene Fahrzeit und Cleanup. Das ist ein QA-Nachweis der expliziten Referenzdaten, nicht produktiver Routingbetrieb, allgemeiner Bremen-Geocoder, Nachweis kompletter Bundesländergrenzen oder live verkehrsabhängige Vorhersage. #320/#298 bleiben für die autorisierte öffentliche Schnittstelle und deren produktive Abnahme offen.
 
 Die vorgeschlagene additive, autorisierte Schnittstelle ist in
 [REGION-ROUTING-VERTRAG](../api/REGION-ROUTING-VERTRAG.md) getrennt entworfen;
