@@ -103,3 +103,83 @@ Queue-INSERT vor Commit mit Erhalt des alten Eintrags. Verwendet wurden
 flüchtige synthetische Identitäten, echte TLS-/SQLCipher-Verbindungen
 und simuliertes Plattforminterface, kein produktiver Server und keine
 physische Geräteabnahme.
+
+## Review-Nachtrag: nativer dauerhafter Versiegelungszeuge
+
+Der bekannte Verlust der Zugriffsberechtigung arbeitet **vor dem
+Gerätecode-Dialog** über einen getrennten gerätegebundenen Zeugen.
+Android verlangt gleichzeitig einen nicht exportierbaren HMAC-Zeugen
+im Android-KeyStore ohne Benutzerauthentifizierung und einen zufälligen
+Nonce im device-protected `noBackupFilesDir`; die Ableitung ist an den
+vollständigen gehashten Profilumfang gebunden. Der Zeugen-Key ist weder
+SQLCipher- noch Gerätesignaturschlüssel. Die Versiegelung versucht beide
+unabhängigen Komponenten zu invalidieren; fehlt auch nur eine, kann
+kein bisheriger Zeuge gelesen werden. Rotation invalidiert beide
+Komponenten vor der Neuerzeugung. Teilweise Rotation, fehlender,
+beschädigter oder fremder Zeuge kann keinen Zugriff gewähren. Die
+Backup-/Transferregeln schließen auch device-protected Bereiche aus.
+iOS verwendet stattdessen einen separaten nicht synchronisierbaren
+`AfterFirstUnlockThisDeviceOnly`-Keychain-Wert ohne Gerätecodeabfrage;
+der passcodegebundene Keychain-/Secure-Enclave-Datenschlüssel bleibt
+unverändert. Die konservative iOS-Prozesszeitkontinuität bleibt bestehen.
+
+Keine Zeugen-Neuerzeugung öffnet einen bisherigen Grant. Erst nach
+nachweislich neuer expliziter Online-Anmeldung und überprüftem,
+signiertem Ausstellungsbeleg wird die Zeugen-Ableitung zusammen mit der
+neuen Grant-Revision in SQLCipher übernommen. Der vorhandene Wert wird
+vor Datenzugriff und erneut vor Commit abgeglichen; fehlender Zugang
+oder eine Abweichung versiegelt den verschlüsselten Bestand. Vorherige
+Draft-Datenbanken ohne Zeugen-Spalten werden unter unverändertem
+Datenschlüssel atomar ergänzt und neu versiegelt. Ein gleicher
+Server-Kopfstand muss genau dieselben Ausgabe-/Ablaufzeiten aufweisen;
+ein höherer Stand muss strikt später ausgegeben worden sein. Die neue
+Ausgabe muss später als beide Vergleichsstände liegen. Ein
+divergierender/wiederhergestellter Kopfstand bewirkt keinen POST.
+Wenn die erste Antwort verlorengeht oder die Sperre vor erster lokaler
+Einrichtung erfolgt, ist kein alter R1-Beleg nachträglich als
+Erstregistrierung zulässig. Keine lokal ungesendeten Daten existieren
+in diesem Fall; die native Identität muss regulär stillgelegt und
+explizit als neue Identität eingerichtet werden.
+
+Erfolgreiche native Invalidation oder SQLCipher-Siegelung ist ein
+dauerhafter Nachweis. Wenn **alle** unabhängigen nativen Speicher und
+der Datenschlüssel eine Invalidation verweigern, meldet der Client
+keinen Erfolg und blockiert im laufenden App-Isolat. Es gibt keinen
+Software-Ersatz, keine Wiederherstellung aus Backup und keine
+Berechtigung, eine fehlgeschlagene persistente Schreiboperation als
+erfolgreich zu erklären. Vollständiger Neustart mit unsicherer
+Zeitbasis erfordert weiterhin neue Online-Anmeldung. Kein Schutz
+gegen ein kompromittiertes/rooted Betriebssystem oder vollständige
+Wiederherstellung sämtlicher nativer und verschlüsselter Zustände
+gegen deren Plattformschutz wird behauptet.
+
+**Erneute Cloud-Rekonstruktion:** Der vorherige lokale Arbeitsstand
+ging beim erneuten Verlust des Cloud-Speichers verloren. Dort wurden
+17 fokussierte TLS-/SQLCipher-Fälle und 82 Tests in der gesamten
+Flutter-Suite tatsächlich bestanden (2 opt-in übersprungen). Die
+zusätzlichen drei wirklichen Flutter-Testprozesse bestanden separat:
+erster verschlüsselter Eintrag; zweiter Prozess derselben
+Boot-Zeitbasis liest ihn; danach verweigert das synthetische Native-
+Interface den Datenschlüssel und invalidiert den persistenten Witness
+ohne Key-Prompt (SQLCipher-Restfrist noch positiv); dritter Prozess hat
+wieder Zugriff auf den synthetischen Datenschlüssel, aber kein Netzwerk
+und keinen Witness, verweigert Zugriff und bewahrt den pending-Eintrag.
+Nur flüchtige synthetische Key-/Witness-Fixtures. Das Plattforminterface
+wurde simuliert, die Prozessgrenzen, TLS, SQLCipher und Datenbankzustände
+tatsächlich ausgeführt. Diese historischen Ergebnisse sind kein
+Nachweis für den erneut rekonstruierten Git-Tree. Reguläre CI und
+erneuter Drei-Prozess-Test sowie Native-QA müssen diesen exakten
+rekonstruierten Tree prüfen; keine Zusammenführung vorher.
+
+Zusätzliche Native-QA-Phasen 9–12: tatsächliche Native-Witness-
+Erzeugung und getrennte App-Prozesse auf Android KVM API34;
+unveränderte Fremdprofil-Ableitung; Phase 11 reale abgebrochene
+Gerätecode-Bestätigung, anschließend Witness-Invaliderung ohne
+weitere Bestätigung; Phase 12 neue App-Prozessinstanz mit wieder
+bestätigtem Datenschlüssel, alter Witness fehlt weiterhin und
+synthetischer SQLCipher-Bestand ist erhalten. Diese Phasen verwenden
+die bereits vorhandene synthetische Legacy-Queue; das verwaltete
+Grant-Gate wurde separat im lokalen Drei-Prozess-Test geprüft.
+iOS-Simulator-Test für getrennte Keychain-Witness-Scopes,
+fehlenden Wert, Rotation, Invaliderung; keine positive physische
+iOS-Geräteschlüsselabnahme.

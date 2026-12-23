@@ -34,7 +34,10 @@ void main() {
   late Duration uptime;
   late String boot, state, access;
   late int account, redirects;
-  late bool malformed, wrongScope, reject, apiToken, clockMissing, loseReply;
+  late bool malformed, wrongScope, reject, apiToken, clockMissing, loseReply, keyDenied, interruptedRotate;
+  late Map<String,Uint8List> witnesses;
+  late int accesses;
+  DateTime? forcedIssued;
   Completer<void>? getArrived, getRelease, postArrived, postRelease;
   late int postCount, clockCount;
   int? holdClockAt;
@@ -86,6 +89,7 @@ void main() {
         false;
     getArrived = getRelease = postArrived = postRelease = null;
     postCount = clockCount = 0;
+    witnesses={}; accesses=0; keyDenied=interruptedRotate=false; forcedIssued=null;
     holdClockAt = null;
     clockArrived = clockRelease = null;
     grant = null;
@@ -104,7 +108,23 @@ void main() {
           'boot': boot,
         };
       }
+      final arguments=call.arguments as Map;
+      final profile=(arguments['profile'] as List).join('/');
+      if (call.method == 'continuity') {
+        return witnesses[profile] ?? (throw PlatformException(code:'missing'));
+      }
+      if (call.method == 'invalidateContinuity') {
+        witnesses.remove(profile);
+        return true;
+      }
+      if (call.method == 'rotateContinuity') {
+        witnesses.remove(profile);
+        if (interruptedRotate) throw PlatformException(code:'interrupted');
+        return witnesses[profile]=Uint8List.fromList(List.generate(32,(_)=>Random.secure().nextInt(256)));
+      }
       if (call.method != 'access') throw PlatformException(code: 'unexpected');
+      accesses++;
+      if (keyDenied) { throw PlatformException(code:'device-confirmation-denied'); }
       return {
         'directory': directory.path,
         'key': key,
@@ -175,8 +195,8 @@ void main() {
             grant = {
               'deviceId': scope.profile.device,
               'revision': (data['revision'] as int) + 1,
-              'recordedAt': time.toIso8601String(),
-              'expiresAt': time
+              'recordedAt': (forcedIssued ?? time).toIso8601String(),
+              'expiresAt': (forcedIssued ?? time)
                   .add(const Duration(hours: 72))
                   .toIso8601String(),
             };
@@ -507,6 +527,8 @@ void main() {
           'intent_session',
           'intent_expected',
           'intent_epoch',
+          'continuity',
+          'intent_witness',
         ]) {
           db.execute('ALTER TABLE offline_binding DROP COLUMN $column');
         }
@@ -560,4 +582,91 @@ void main() {
       expect(queued.single.status, QueueStatus.pending);
     }),
   );
+  test('native denial persists without data-key prompt; missing witness prevents restored key access', () => trusted(() async {
+    final queue=DeviceQueue(scope,origin);
+    await queue.authorize(await login(),challenge(7,0),create:true);
+    await queue.enqueue(operation);
+    final calls=accesses;
+    keyDenied=true;
+    await queue.lockForReauthorization();
+    expect(accesses,calls);
+    expect(witnesses,isEmpty);
+    keyDenied=false;
+    await expectLater(DeviceQueue(scope,origin).entries(),denied);
+    account=8; advance(const Duration(seconds:1));
+    await renew(queue,9);
+    expect((await queue.entries()).single.operation.payload,operation.payload);
+  }));
+
+  test('interrupted rotation, missing or foreign witness never restores old grant', () => trusted(() async {
+    final queue=DeviceQueue(scope,origin);
+    await queue.authorize(await login(),challenge(7,0),create:true);
+    await queue.enqueue(operation);
+    final token=witnesses.values.single;
+    final foreign=(profile:scope.profile,membership:id(14));
+    await OfflineDevice().continuity(foreign,rotate:true);
+    await expectLater(DeviceQueue(foreign,origin).entries(),denied);
+    expect(witnesses.values.any((w)=>identical(w,token)),isTrue);
+    account=8; advance(const Duration(seconds:1)); interruptedRotate=true;
+    await expectLater(renew(queue,9),denied);
+    interruptedRotate=false;
+    await expectLater(queue.entries(),denied);
+    expect(postCount,1);
+    account=10; advance(const Duration(seconds:1));
+    await renew(queue,11);
+    expect((await queue.entries()).single.operation.payload,operation.payload);
+  }));
+
+  test('equal revision divergent dates and higher revision not later are denied before POST', () => trusted(() async {
+    final queue=DeviceQueue(scope,origin);
+    final first=await login();
+    await queue.authorize(first,challenge(7,0),create:true);
+    await queue.enqueue(operation);
+    final original=Map<String,Object?>.of(grant!);
+    account=8; advance(const Duration(seconds:1));
+    grant!['expiresAt']=time.add(const Duration(hours:71)).toIso8601String();
+    await expectLater(renew(queue,9),denied);
+    expect(postCount,1);
+    grant=Map.of(original);
+    grant!['recordedAt']=time.toIso8601String();
+    await expectLater(renew(queue,9),denied);
+    expect(postCount,1);
+    grant=Map.of(original);
+    grant!['revision']=2;
+    await expectLater(renew(queue,9),denied);
+    expect(postCount,1);
+    await expectLater(queue.entries(),denied);
+    grant=Map.of(original);
+    account=10; advance(const Duration(seconds:1));
+    await renew(queue,11);
+    expect((await queue.entries()).single.operation.payload,operation.payload);
+  }));
+
+  test('new receipt issued no later than local/head dates cannot commit', () => trusted(() async {
+    final queue=DeviceQueue(scope,origin);
+    await queue.authorize(await login(),challenge(7,0),create:true);
+    await queue.enqueue(operation);
+    forcedIssued=time;
+    account=8; advance(const Duration(seconds:1));
+    await expectLater(renew(queue,9),denied);
+    expect(postCount,2);
+    await expectLater(queue.entries(),denied);
+  }));
+
+  test('known deny during first POST leaves absent local DB; old initial replay never enrolls', () => trusted(() async {
+    final queue=DeviceQueue(scope,origin);
+    final first=await login();
+    postArrived=Completer<void>(); postRelease=Completer<void>();
+    final waiting=expectLater(queue.authorize(first,challenge(7,0),create:true),denied);
+    await postArrived!.future;
+    final lock=queue.lockForReauthorization();
+    postRelease!.complete();
+    await waiting;
+    await lock;
+    postArrived=postRelease=null;
+    expect(File('${directory.path}/offline.db').existsSync(),isFalse);
+    await expectLater(queue.authorize(first,challenge(7,0)),denied);
+    expect(postCount,1);
+  }));
+
 }

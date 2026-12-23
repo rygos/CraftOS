@@ -76,6 +76,29 @@ final class DeviceQueue {
     create: create,
   );
 
+  Future<String> _witness({bool rotate=false}) async =>
+      (await _device.continuity(scope,rotate:rotate))
+        .map((byte)=>byte.toRadixString(16).padLeft(2,'0')).join();
+
+  Future<void> _matchWitness(_ProfileGate gate,String expected) async {
+    final actual = await _witness();
+    _checkPending(gate);
+    if (actual != expected) throw const OfflineUnavailable();
+  }
+
+  Future<String> _existingWitness(_ProfileGate gate,ProfileStore store,Uint8List key) async {
+    try {
+      final binding = store._access(scope.profile,key,_binding,create:false);
+      final recorded = binding['continuity'];
+      if (recorded is! String || recorded.length != 64) { throw const OfflineUnavailable(); }
+      await _matchWitness(gate,recorded);
+      return recorded;
+    } catch (_) {
+      if (!gate.persisted) _lock(store,key);
+      rethrow;
+    }
+  }
+
   /// New enrollment only, or an exact replay of an already-installed active
   /// receipt. Existing profiles cannot acquire a new revision through this API.
   Future<void> authorize(
@@ -87,6 +110,8 @@ final class DeviceQueue {
         login.session != challenge.session) {
       throw const OfflineUnavailable();
     }
+    final enrollmentWitness = create ? await _witness(rotate:true) : null;
+    _checkPending(gate);
     await _withStore(
       gate,
       (store, key, proof) async {
@@ -94,7 +119,9 @@ final class DeviceQueue {
         final exists = store._file.existsSync();
         if (create && exists) throw const OfflineUnavailable();
         Row? before;
+        final String witness;
         if (exists) {
+          witness = await _existingWitness(gate,store,key);
           final binding = store._access(
             scope.profile,
             key,
@@ -107,8 +134,13 @@ final class DeviceQueue {
               challenge.request != binding['request']) {
             throw const OfflineUnavailable();
           }
-        } else if (challenge.revision != 0) {
-          throw const OfflineUnavailable();
+        } else {
+          // A lost initial response cannot silently re-enroll an existing
+          // native device with no committed local binding.
+          if (!create || enrollmentWitness == null || challenge.revision != 0) {
+            throw const OfflineUnavailable();
+          }
+          witness = enrollmentWitness;
         }
         final OnlineReceipt receipt;
         try {
@@ -126,16 +158,17 @@ final class DeviceQueue {
           if (exists) _lock(store, key);
           rethrow;
         }
-        _checkPending(gate);
+        await _matchWitness(gate,witness);
         store._access(scope.profile, key, (db) {
           db.execute('BEGIN IMMEDIATE');
           if (!exists) {
-            _create(db, receipt);
+            _create(db, receipt,witness);
           } else {
             final binding = _binding(db);
             if (before == null ||
                 before['revision'] != binding['revision'] ||
                 before['lock_epoch'] != binding['lock_epoch'] ||
+                binding['continuity'] != witness ||
                 binding['revision'] != receipt.revision ||
                 binding['request'] != receipt.request ||
                 binding['issued'] != receipt.issued.microsecondsSinceEpoch ||
@@ -170,6 +203,8 @@ final class DeviceQueue {
     String? code,
   }) => _run((gate) async {
     if (!validOfflineId(request)) throw const OfflineUnavailable();
+    final witness = await _witness(rotate:true);
+    _checkPending(gate);
     final before = await _withStore(gate, (store, key, _) async {
       _lock(store, key);
       return store._access(scope.profile, key, _binding, create: false);
@@ -185,9 +220,16 @@ final class DeviceQueue {
     _checkPending(gate);
     final head = await readDeviceHead(login, scope);
     _checkPending(gate);
-    if (head.state == 'revoked' ||
+    final localRevision = before['revision'] as int;
+    final localIssued = before['issued'] as int;
+    final localExpires = before['expires'] as int;
+    final headIssued = head.issued.microsecondsSinceEpoch;
+    if (head.state == 'revoked' || head.expires == null ||
         head.server.isBefore(head.issued) ||
-        head.revision < (before['revision'] as int) ||
+        head.revision < localRevision ||
+        (head.revision == localRevision &&
+            (headIssued != localIssued || head.expires!.microsecondsSinceEpoch != localExpires)) ||
+        (head.revision > localRevision && headIssued <= localIssued) ||
         head.revision >= 9223372036854775807) {
       throw const OfflineUnavailable();
     }
@@ -198,6 +240,7 @@ final class DeviceQueue {
     );
     await _withStore(gate, (store, key, proof) async {
       if (proof == null) throw const OfflineUnavailable();
+      await _matchWitness(gate,witness);
       store._access(scope.profile, key, (db) {
         db.execute('BEGIN IMMEDIATE');
         final old = _binding(db);
@@ -209,10 +252,10 @@ final class DeviceQueue {
         db.execute(
           '''
                 UPDATE offline_binding
-                SET intent_request=?, intent_session=?, intent_expected=?, intent_epoch=?
+                SET intent_request=?, intent_session=?, intent_expected=?, intent_epoch=?, intent_witness=?
                 WHERE id=1
               ''',
-          [request, login.session, challenge.revision, old['lock_epoch']],
+          [request, login.session, challenge.revision, old['lock_epoch'],witness],
         );
         db.execute('COMMIT');
       }, create: false);
@@ -224,7 +267,7 @@ final class DeviceQueue {
         challenge,
         proof,
       );
-      _checkPending(gate);
+      await _matchWitness(gate,witness);
       store._access(scope.profile, key, (db) {
         db.execute('BEGIN IMMEDIATE');
         final old = _binding(db);
@@ -235,14 +278,16 @@ final class DeviceQueue {
             old['intent_session'] != login.session ||
             old['intent_expected'] != challenge.revision ||
             old['intent_epoch'] != old['lock_epoch'] ||
+            old['intent_witness'] != witness ||
             receipt.revision != challenge.revision + 1 ||
+            receipt.issued.microsecondsSinceEpoch <= localIssued ||
             !receipt.issued.isAfter(head.issued)) {
           throw const OfflineUnavailable();
         }
         db.execute(
           '''
-              UPDATE offline_binding SET revision=?, request=?, issued=?, expires=?,
-                intent_request=NULL, intent_session=NULL, intent_expected=NULL, intent_epoch=NULL
+              UPDATE offline_binding SET revision=?, request=?, issued=?, expires=?, continuity=?,
+                intent_request=NULL, intent_session=NULL, intent_expected=NULL, intent_epoch=NULL, intent_witness=NULL
               WHERE id=1
             ''',
           [
@@ -250,6 +295,7 @@ final class DeviceQueue {
             receipt.request,
             receipt.issued.microsecondsSinceEpoch,
             receipt.expires.microsecondsSinceEpoch,
+            witness,
           ],
         );
         db.execute(
@@ -271,12 +317,13 @@ final class DeviceQueue {
     if (login.origin.origin != origin.origin) throw const OfflineUnavailable();
     await _withStore(gate, (store, key, _) async {
       try {
+        final witness = await _existingWitness(gate,store,key);
         final receipt = await recheckOnlineReceipt(login, scope, _device);
-        _checkPending(gate);
+        await _matchWitness(gate,witness);
         store._access(scope.profile, key, (db) {
           db.execute('BEGIN IMMEDIATE');
           final old = _binding(db);
-          if (old['revision'] != receipt.revision ||
+          if (old['continuity'] != witness || old['revision'] != receipt.revision ||
               old['issued'] != receipt.issued.microsecondsSinceEpoch ||
               old['expires'] != receipt.expires.microsecondsSinceEpoch) {
             _seal(db);
@@ -301,7 +348,7 @@ final class DeviceQueue {
     });
   });
 
-  void _create(Database db, OnlineReceipt receipt) {
+  void _create(Database db, OnlineReceipt receipt,String witness) {
     db.execute('''
       CREATE TABLE grant_state (
         id INTEGER PRIMARY KEY CHECK(id = 1),
@@ -330,13 +377,14 @@ final class DeviceQueue {
         issued INTEGER NOT NULL, expires INTEGER NOT NULL,
         lock_epoch INTEGER NOT NULL DEFAULT 0,
         intent_request TEXT, intent_session TEXT,
-        intent_expected INTEGER, intent_epoch INTEGER
+        intent_expected INTEGER, intent_epoch INTEGER,
+        continuity TEXT NOT NULL, intent_witness TEXT
       ) STRICT
     ''');
     db.execute(
       '''
-      INSERT INTO offline_binding(id,membership,origin,revision,request,issued,expires)
-      VALUES (1, ?, ?, ?, ?, ?, ?)
+      INSERT INTO offline_binding(id,membership,origin,revision,request,issued,expires,continuity)
+      VALUES (1, ?, ?, ?, ?, ?, ?, ?)
     ''',
       [
         scope.membership,
@@ -345,6 +393,7 @@ final class DeviceQueue {
         receipt.request,
         receipt.issued.microsecondsSinceEpoch,
         receipt.expires.microsecondsSinceEpoch,
+        witness,
       ],
     );
   }
@@ -383,23 +432,19 @@ final class DeviceQueue {
   // The earlier, unpublished draft had no durable issuance-intent columns.
   // Upgrade atomically under the same key and force fresh authorization.
   static bool _upgradeIntentColumns(Database db) {
-    final names = db
-        .select('PRAGMA table_info(offline_binding)')
-        .map((row) => row['name'])
-        .toSet();
-    const columns = {
-      'intent_request': 'TEXT',
-      'intent_session': 'TEXT',
-      'intent_expected': 'INTEGER',
-      'intent_epoch': 'INTEGER',
-    };
-    final present = columns.keys.where(names.contains).length;
-    if (present == columns.length) return false;
-    if (present != 0) throw const OfflineUnavailable();
-    for (final column in columns.entries) {
-      db.execute(
-        'ALTER TABLE offline_binding ADD COLUMN ${column.key} ${column.value}',
-      );
+    final names = db.select('PRAGMA table_info(offline_binding)')
+        .map((row)=>row['name']).toSet();
+    const old = {'intent_request':'TEXT','intent_session':'TEXT',
+      'intent_expected':'INTEGER','intent_epoch':'INTEGER'};
+    const witness = {'continuity':'TEXT','intent_witness':'TEXT'};
+    final prior = old.keys.where(names.contains).length;
+    final current = witness.keys.where(names.contains).length;
+    if (prior == old.length && current == witness.length) return false;
+    if ((prior != 0 && prior != old.length) || current != 0) { throw const OfflineUnavailable(); }
+    for (final column in {...old,...witness}.entries) {
+      if (!names.contains(column.key)) {
+        db.execute('ALTER TABLE offline_binding ADD COLUMN ${column.key} ${column.value}');
+      }
     }
     return true;
   }
@@ -408,7 +453,7 @@ final class DeviceQueue {
     db.execute('UPDATE grant_state SET remaining=0 WHERE id=1');
     db.execute('''
       UPDATE offline_binding SET lock_epoch=lock_epoch+1,
-        intent_request=NULL, intent_session=NULL, intent_expected=NULL, intent_epoch=NULL
+        intent_request=NULL, intent_session=NULL, intent_expected=NULL, intent_epoch=NULL, intent_witness=NULL
       WHERE id=1
     ''');
   }
@@ -431,16 +476,22 @@ final class DeviceQueue {
   }
 
   Future<void> _finishLock(_ProfileGate gate) async {
-    if (gate.seal != null) {
+    var nativeDenied = false;
+    try {
+      await _device.invalidateContinuity(scope);
+      nativeDenied = true;
+    } on OfflineUnavailable {
+      // If the independent stores could not confirm invalidation, the
+      // already-held encrypted database remains a second durable boundary.
+    }
+    if (!gate.persisted && gate.seal != null) {
       try {
         gate.seal!();
         gate.persisted = true;
-      } catch (_) {
-        // Keep the intent pending and retry after the active operation ends.
-      }
+      } catch (_) {}
     }
     await gate.active;
-    if (!gate.persisted) {
+    if (!nativeDenied && !gate.persisted) {
       await _device.withKey(scope, (directory, key, _) async {
         _lock(ProfileStore(directory), key);
         gate.persisted = true;
@@ -457,7 +508,7 @@ final class DeviceQueue {
       try {
         db.execute('PRAGMA busy_timeout = 0');
         db.execute('BEGIN IMMEDIATE');
-        _binding(db);
+        final binding = _binding(db);
         gate.seal = () {
           if (savepoint) db.execute('ROLLBACK TO pending_change');
           _seal(db);
@@ -466,7 +517,11 @@ final class DeviceQueue {
         Future<OfflineClock> clock() async {
           final OfflineClock now;
           try {
+            final recorded = binding['continuity'];
+            if (recorded is! String || recorded.length != 64) { throw const OfflineUnavailable(); }
+            await _matchWitness(gate,recorded);
             now = await _device.clock();
+            await _matchWitness(gate,recorded);
           } catch (_) {
             if (!gate.persisted) {
               gate.seal!();

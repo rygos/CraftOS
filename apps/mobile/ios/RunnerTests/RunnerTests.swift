@@ -56,6 +56,27 @@ struct RunnerTests {
     }
   }
 
+  @Test func continuityWitness() throws {
+    let ids = (0..<6).map { _ in UUID().uuidString.lowercased() }
+    let first = try OfflineRequest(["profile": Array(ids.prefix(5)), "create": false])
+    let other = try OfflineRequest(["profile": Array(ids.dropFirst()), "create": false])
+    let own = OfflineContinuity(first)
+    let foreign = OfflineContinuity(other)
+    defer { try? own.invalidate(); try? foreign.invalidate() }
+    try own.invalidate()
+    try foreign.invalidate()
+    #expect(throws: DeviceError.self) { _ = try own.read() }
+    let before = try own.rotate()
+    let second = try foreign.rotate()
+    #expect(before.count == 32)
+    #expect(before != second)
+    #expect(try own.read() == before)
+    try own.invalidate()
+    #expect(throws: DeviceError.self) { _ = try own.read() }
+    #expect(try foreign.read() == second)
+    #expect(try own.rotate() != before)
+  }
+
   #if targetEnvironment(simulator)
   @Test func unsecuredDevice() {
     // Fresh simulator without a passcode-backed enclave. Never substitute

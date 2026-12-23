@@ -10,6 +10,12 @@ typedef DeviceProof = ({Uint8List publicKey, Uint8List signature});
 /// Existing independent CLI store/queue workers must not link Flutter.
 /// This is strictly unavailable, never a software key/clock fallback.
 final class OfflineDevice {
+  Future<Uint8List> continuity(DeviceProfile scope,{bool rotate=false}) async =>
+      throw const OfflineUnavailable();
+
+  Future<void> invalidateContinuity(DeviceProfile scope) async =>
+      throw const OfflineUnavailable();
+
   Future<OfflineClock> clock() async => throw const OfflineUnavailable();
 
   Future<T> withKey<T>(
