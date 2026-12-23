@@ -47,6 +47,7 @@ network="$run-network"
 label="io.craftos.mobile-lab.run=$run"
 cli=()
 created_volume=no created_network=no created_emulator=no created_viewer=no
+emulator_id= viewer_id=
 user_args=()
 device_args=(--device /dev/kvm:/dev/kvm:rw)
 safe=(--cap-drop ALL --security-opt no-new-privileges)
@@ -56,8 +57,8 @@ cleanup() {
   trap '' INT TERM HUP
   set +e
   if ((${#cli[@]})); then
-    remove_owned container "$viewer" "$created_viewer" || rc=1
-    remove_owned container "$emulator" "$created_emulator" || rc=1
+    remove_owned container "$viewer_id" "$created_viewer" || rc=1
+    remove_owned container "$emulator_id" "$created_emulator" || rc=1
     remove_owned network "$network" "$created_network" || rc=1
     remove_owned volume "$volume" "$created_volume" || rc=1
   fi
@@ -84,9 +85,10 @@ if [[ $engine == docker ]]; then
   build=(buildx build --builder default --load)
   device_args+=(--group-add "$(stat -c %g /dev/kvm)")
 else
+  registry_helpers_safe /etc/containers/registries.conf /etc/containers/registries.conf.d/*.conf || die 'external or unsupported system registry credential helper; lab refuses to continue'
   cli=("${profile[@]}" podman --remote=false)
-  build+=(--http-proxy=false)
-  safe+=(--http-proxy=false)
+  build+=(--http-proxy=false --authfile "$scratch/auth.json")
+  safe+=(--http-proxy=false --authfile "$scratch/auth.json")
   [[ $( "${cli[@]}" info --format '{{.Host.Security.Rootless}}') == true ]] || die 'rootless Podman required'
   user_args+=(--userns=keep-id:uid=1654,gid=1654)
   device_args+=(--group-add keep-groups)
@@ -129,21 +131,23 @@ if [[ $engine == podman && ${#user_args[@]} -gt 0 ]]; then
 else
   "${cli[@]}" run --rm --network none --cap-drop ALL --cap-add CHOWN --security-opt no-new-privileges --user 0:0 -v "$volume_rw" --entrypoint bash "$viewer_image" -ec 'chown 0:0 /view; chmod 0700 /view; chown 1654:1654 /view'
 fi
-"${cli[@]}" run -d --name "$emulator" --label "$label" --network none "${safe[@]}" "${user_args[@]}" "${device_args[@]}" --user 1654:1654 -v "$volume_rw" "$emulator_image" >/dev/null
+emulator_id=$("${cli[@]}" run -d --name "$emulator" --label "$label" --network none "${safe[@]}" "${user_args[@]}" "${device_args[@]}" --user 1654:1654 -v "$volume_rw" "$emulator_image")
+owned_container "$emulator_id" || die 'emulator ownership verification failed'
 created_emulator=yes
-owned container "$emulator" && owned volume "$volume" && owned network "$network" || die 'resource ownership changed'
-"${cli[@]}" run -d --name "$viewer" --label "$label" --network "$network" "${safe[@]}" "${user_args[@]}" --user 1654:1654 -v "$volume:/view:ro" -p "127.0.0.1:$port:6080" "$viewer_image" >/dev/null
+owned_container "$emulator_id" && owned volume "$volume" && owned network "$network" || die 'resource ownership changed'
+viewer_id=$("${cli[@]}" run -d --name "$viewer" --label "$label" --network "$network" "${safe[@]}" "${user_args[@]}" --user 1654:1654 -v "$volume:/view:ro" -p "127.0.0.1:$port:6080" "$viewer_image")
+owned_container "$viewer_id" || die 'viewer ownership verification failed'
 created_viewer=yes
-owned container "$viewer" || die 'viewer ownership verification failed'
-running() { owned container "$1" && [[ $( "${cli[@]}" container inspect --format '{{.State.Running}}' "$1" 2>/dev/null) == true ]]; }
+running() { owned_container "$1" && [[ $( "${cli[@]}" container inspect --format '{{.State.Running}}' "$1" 2>/dev/null) == true ]]; }
 for i in {1..360}; do
-  running "$emulator" && running "$viewer" || { "${cli[@]}" logs --tail 50 "$emulator" >&2; die 'emulator or viewer stopped'; }
-  if "${cli[@]}" exec "$emulator" test -f /home/mobile/app-ready; then break; fi
+  running "$emulator_id" && running "$viewer_id" || die 'emulator or viewer stopped, or ownership changed'
+  if "${cli[@]}" exec "$emulator_id" test -f /home/mobile/app-ready; then break; fi
   sleep 2
 done
-"${cli[@]}" exec "$emulator" test -f /home/mobile/app-ready || die 'emulator boot timeout'
+owned_container "$emulator_id" && "${cli[@]}" exec "$emulator_id" test -f /home/mobile/app-ready || die 'emulator boot timeout'
 printf '\nBrowser: http://127.0.0.1:%s/vnc.html?autoconnect=1&resize=scale\nOne-time local VNC password: ' "$port"
-"${cli[@]}" exec "$emulator" cat /home/mobile/view-password
+owned_container "$emulator_id" || die 'emulator ownership changed'
+"${cli[@]}" exec "$emulator_id" cat /home/mobile/view-password
 printf 'Ctrl+C stops and removes this lab. The app is intentionally offline.\n'
-while running "$emulator" && running "$viewer"; do sleep 2; done
+while running "$emulator_id" && running "$viewer_id"; do sleep 2; done
 die 'mobile lab ended unexpectedly'

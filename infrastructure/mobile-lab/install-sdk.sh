@@ -16,6 +16,14 @@ while read -r sha size dest archive revision; do
   mv "${roots[0]}" "$ANDROID_HOME/$dest"
   actual=$(sed -n 's/^Pkg.Revision[[:space:]]*=[[:space:]]*//p' "$ANDROID_HOME/$dest/source.properties" | tr -d '\r')
   [[ "$actual" == "$revision" ]] || { echo "SDK revision mismatch: $dest ($actual)" >&2; exit 1; }
+  if [[ $dest == system-images/android-34/default/x86_64 ]]; then
+    # Vendor repository metadata labels r04 as revision 4, while the verified
+    # exact archive's embedded source.properties reports revision 2.
+    properties="$ANDROID_HOME/$dest/source.properties"
+    grep -Eq '^AndroidVersion.ApiLevel[[:space:]]*=[[:space:]]*34[[:space:]]*$' "$properties"
+    grep -Eq '^SystemImage.Abi[[:space:]]*=[[:space:]]*x86_64[[:space:]]*$' "$properties"
+    grep -Eq '^SystemImage.TagId[[:space:]]*=[[:space:]]*default[[:space:]]*$' "$properties"
+  fi
   rm "$scratch/archive.zip"; rmdir "$scratch/unpacked"
 done < /tmp/sdk.lock
 set +o pipefail
