@@ -47,6 +47,8 @@ final class Fixture {
     String? request,
     String boot = 'synthetic-boot',
     String? witnessHash,
+    int? issuedMicros,
+    int? expiresMicros,
   }) => (
     session: session ?? id(51),
     request: request ?? id(52),
@@ -54,8 +56,8 @@ final class Fixture {
     lockEpoch: lockEpoch,
     boot: boot,
     witnessHash: witnessHash ?? sha256.convert(ascii.encode(witness)).toString(),
-    issuedMicros: issued.microsecondsSinceEpoch,
-    expiresMicros: grantExpiration.microsecondsSinceEpoch,
+    issuedMicros: issuedMicros ?? issued.microsecondsSinceEpoch,
+    expiresMicros: expiresMicros ?? grantExpiration.microsecondsSinceEpoch,
     remainingMicros: const Duration(hours: 2).inMicroseconds,
   );
 
@@ -137,58 +139,62 @@ final class Fixture {
   void initialize() {
     final db = open(create: true);
     try {
-      db.execute('BEGIN IMMEDIATE');
-      db.execute('''
-        CREATE TABLE grant_state (
-          id INTEGER PRIMARY KEY CHECK(id=1),
-          tenant TEXT NOT NULL, company TEXT NOT NULL,
-          account TEXT NOT NULL, device TEXT NOT NULL,
-          boot TEXT NOT NULL, last_utc INTEGER NOT NULL,
-          last_uptime INTEGER NOT NULL, remaining INTEGER NOT NULL
-        ) STRICT
-      ''');
-      final p = scope();
-      db.execute('INSERT INTO grant_state VALUES(1,?,?,?,?,?,?,?,?)', [
-        p.tenant, p.company, p.user, p.device, binding.boot,
-        now.microsecondsSinceEpoch, const Duration(hours: 1).inMicroseconds,
-        binding.remainingMicros,
-      ]);
-      db.execute('''
-        CREATE TABLE offline_binding (
-          id INTEGER PRIMARY KEY CHECK(id=1),
-          membership TEXT NOT NULL, origin TEXT NOT NULL,
-          revision INTEGER NOT NULL, request TEXT NOT NULL,
-          issued INTEGER NOT NULL, expires INTEGER NOT NULL,
-          grant_session TEXT NOT NULL, lock_epoch INTEGER NOT NULL DEFAULT 0,
-          intent_request TEXT, intent_session TEXT,
-          intent_expected INTEGER, intent_epoch INTEGER,
-          continuity TEXT NOT NULL, intent_witness TEXT
-        ) STRICT
-      ''');
-      db.execute('''
-        INSERT INTO offline_binding(id,membership,origin,revision,request,issued,
-          expires,grant_session,lock_epoch,continuity)
-        VALUES(1,?,?,?,?,?,?,?,?,?)
-      ''', [
-        p.membership, p.origin, binding.revision, binding.request,
-        binding.issuedMicros, binding.expiresMicros, binding.session,
-        binding.lockEpoch, witness,
-      ]);
-      // An unrelated synthetic pending record is never part of cache quota,
-      // package completion or rollback.
-      db.execute('''
-        CREATE TABLE offline_queue (
-          operation_id TEXT PRIMARY KEY NOT NULL, status TEXT NOT NULL,
-          payload TEXT NOT NULL
-        ) STRICT
-      ''');
-      db.execute('INSERT INTO offline_queue VALUES(?,?,?)', [
-        id(99), 'pending', 'synthetic-unsent-operation',
-      ]);
-      db.execute('COMMIT');
+      initializeBinding(db);
     } finally {
       db.close();
     }
+  }
+
+  void initializeBinding(Database db) {
+    db.execute('BEGIN IMMEDIATE');
+    db.execute('''
+      CREATE TABLE grant_state (
+        id INTEGER PRIMARY KEY CHECK(id=1),
+        tenant TEXT NOT NULL, company TEXT NOT NULL,
+        account TEXT NOT NULL, device TEXT NOT NULL,
+        boot TEXT NOT NULL, last_utc INTEGER NOT NULL,
+        last_uptime INTEGER NOT NULL, remaining INTEGER NOT NULL
+      ) STRICT
+    ''');
+    final p = scope();
+    db.execute('INSERT INTO grant_state VALUES(1,?,?,?,?,?,?,?,?)', [
+      p.tenant, p.company, p.user, p.device, binding.boot,
+      now.microsecondsSinceEpoch, const Duration(hours: 1).inMicroseconds,
+      binding.remainingMicros,
+    ]);
+    db.execute('''
+      CREATE TABLE offline_binding (
+        id INTEGER PRIMARY KEY CHECK(id=1),
+        membership TEXT NOT NULL, origin TEXT NOT NULL,
+        revision INTEGER NOT NULL, request TEXT NOT NULL,
+        issued INTEGER NOT NULL, expires INTEGER NOT NULL,
+        grant_session TEXT NOT NULL, lock_epoch INTEGER NOT NULL DEFAULT 0,
+        intent_request TEXT, intent_session TEXT,
+        intent_expected INTEGER, intent_epoch INTEGER,
+        continuity TEXT NOT NULL, intent_witness TEXT
+      ) STRICT
+    ''');
+    db.execute('''
+      INSERT INTO offline_binding(id,membership,origin,revision,request,issued,
+        expires,grant_session,lock_epoch,continuity)
+      VALUES(1,?,?,?,?,?,?,?,?,?)
+    ''', [
+      p.membership, p.origin, binding.revision, binding.request,
+      binding.issuedMicros, binding.expiresMicros, binding.session,
+      binding.lockEpoch, witness,
+    ]);
+    // An unrelated synthetic pending record is never part of cache quota,
+    // package completion or rollback.
+    db.execute('''
+      CREATE TABLE offline_queue (
+        operation_id TEXT PRIMARY KEY NOT NULL, status TEXT NOT NULL,
+        payload TEXT NOT NULL
+      ) STRICT
+    ''');
+    db.execute('INSERT INTO offline_queue VALUES(?,?,?)', [
+      id(99), 'pending', 'synthetic-unsent-operation',
+    ]);
+    db.execute('COMMIT');
   }
 
   /// Each transaction opens its own actual SQLCipher connection.
@@ -362,6 +368,28 @@ with sqlite3.connect(sys.argv[1] + "?mode=ro&immutable=1", uri=True) as db:
     } finally {
       plain.close();
     }
+    final memory = sqlite3.openInMemory();
+    try {
+      final hex = f.key.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      // An in-memory pager may not support SQLCipher key activation. Even
+      // if the pragma succeeds, it is not persistent storage evidence.
+      try {
+        memory.execute('PRAGMA key = "x\'$hex\'"');
+      } on SqliteException {
+        // The negative fixture remains a nonpersistent connection.
+      }
+      memory.execute('PRAGMA foreign_keys=ON');
+      memory.execute('PRAGMA temp_store=MEMORY');
+      f.initializeBinding(memory);
+      memory.execute('BEGIN IMMEDIATE');
+      expect(memory.select('PRAGMA database_list').first['file'], isEmpty);
+      expect(() => f.stage(memory, m), denied);
+      notReady(f.inspect(memory, m), OfflinePackageState.unavailable);
+      expect(f.tables(memory), 0);
+      memory.execute('ROLLBACK');
+    } finally {
+      memory.close();
+    }
     f.transaction((db) {
       db.execute('CREATE TEMP TABLE offline_package_manifest (generation TEXT)');
       expect(() => f.stage(db, m), denied);
@@ -491,6 +519,35 @@ with sqlite3.connect(sys.argv[1] + "?mode=ro&immutable=1", uri=True) as db:
     });
   });
 
+  test('actual matching database binding with future issuance or excessive validity is not admitted', () {
+    final m = f.manifest();
+    final future = f.evidence(
+      issuedMicros: now.add(const Duration(microseconds: 1)).microsecondsSinceEpoch,
+    );
+    final excessive = f.evidence(
+      expiresMicros: issued.add(const Duration(hours: 720, microseconds: 1)).microsecondsSinceEpoch,
+    );
+    // The span also cannot wrap signed-64 arithmetic and become negative.
+    final overflowSpan = f.evidence(
+      issuedMicros: -9000000000000000000,
+      expiresMicros: 9000000000000000000,
+    );
+    for (final invalid in [future, excessive, overflowSpan]) {
+      // Only this disposable fixture changes the existing grant evidence.
+      f.transaction((db) => db.execute(
+        'UPDATE offline_binding SET issued=?,expires=?',
+        [invalid.issuedMicros, invalid.expiresMicros],
+      ));
+      f.binding = invalid;
+      f.transaction((db) {
+        expect(() => f.stage(db, m), denied);
+        notReady(f.inspect(db, m), OfflinePackageState.unavailable);
+        expect(f.tables(db), 0);
+        f.unchangedPending(db);
+      });
+    }
+  });
+
   test('changed authority after staging rolls back new marker and objects; post-read expiry denies', () {
     final old = f.manifest();
     final next = f.manifest(generation: 25);
@@ -540,6 +597,17 @@ with sqlite3.connect(sys.argv[1] + "?mode=ro&immutable=1", uri=True) as db:
         'INSERT INTO offline_package_object VALUES(?,?,?,?)',
         [m.generation, m.digest, 'foreign', bytes('extra')],
       ), throwsA(isA<SqliteException>()));
+      // SQLite REPLACE's implicit deletion is not guaranteed to run DELETE
+      // triggers (recursive_triggers is explicitly disabled in this fixture).
+      db.execute('PRAGMA recursive_triggers=OFF');
+      expect(db.select('PRAGMA recursive_triggers').single['recursive_triggers'], 0);
+      for (final statement in [
+        'INSERT OR REPLACE INTO offline_package_manifest SELECT * FROM offline_package_manifest',
+        'INSERT OR REPLACE INTO offline_package_object SELECT * FROM offline_package_object',
+        'INSERT OR REPLACE INTO offline_package_commit SELECT * FROM offline_package_commit',
+      ]) {
+        expect(() => db.execute(statement), throwsA(isA<SqliteException>()));
+      }
       ready(f.inspect(db, m), m);
       // Hostile disposable database mutation after explicitly bypassing its
       // own trigger. Reinstall the actual original definition. Readback must

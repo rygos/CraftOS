@@ -55,6 +55,9 @@ _StorageSample? _storageSample(
         binding.boot.length > 128 ||
         !_digest(binding.witnessHash) ||
         binding.issuedMicros >= binding.expiresMicros ||
+        binding.issuedMicros > access.now.microsecondsSinceEpoch ||
+        BigInt.from(binding.expiresMicros) - BigInt.from(binding.issuedMicros) >
+            BigInt.from(_maxGrantMicros) ||
         binding.remainingMicros <= 0 ||
         binding.remainingMicros > _maxGrantMicros ||
         access.authority.expiresAt.microsecondsSinceEpoch >
@@ -74,8 +77,11 @@ _StorageSample? _storageSample(
     }
     // The existing ProfileStore opens one main database, with no attached
     // schemas or shadow TEMP tables. Reject such a connection here too.
-    if (db.select('PRAGMA database_list').any((row) =>
-            row['name'] != 'main' && row['name'] != 'temp') ||
+    final schemas = db.select('PRAGMA database_list');
+    final mainFile = schemas.where((row) => row['name'] == 'main').single['file'];
+    if (mainFile is! String ||
+        mainFile.isEmpty ||
+        schemas.any((row) => row['name'] != 'main' && row['name'] != 'temp') ||
         db.select('SELECT 1 FROM temp.sqlite_master').isNotEmpty) {
       return null;
     }
@@ -174,6 +180,18 @@ String _immutableTrigger(String table, String action) =>
     'BEFORE $action ON $table '
     "BEGIN SELECT RAISE(ABORT, 'immutable package'); END";
 
+String _noReplaceTrigger(String table) {
+  // REPLACE can bypass a DELETE trigger when recursive_triggers is off.
+  // Reject the duplicate insertion before conflict handling instead.
+  final key = table == 'offline_package_object'
+      ? 'generation=NEW.generation AND object_key=NEW.object_key'
+      : 'generation=NEW.generation';
+  return "CREATE TRIGGER ${table}_no_replace "
+      'BEFORE INSERT ON $table WHEN EXISTS('
+      'SELECT 1 FROM $table WHERE $key) '
+      "BEGIN SELECT RAISE(ABORT, 'immutable package'); END";
+}
+
 Map<String, (String, String, String)> get _packageDefinitions => {
   for (final table in _packageTables.entries)
     table.key: ('table', table.key, table.value),
@@ -184,6 +202,8 @@ Map<String, (String, String, String)> get _packageDefinitions => {
         table,
         _immutableTrigger(table, action),
       ),
+  for (final table in _packageTables.keys)
+    '${table}_no_replace': ('trigger', table, _noReplaceTrigger(table)),
   'offline_package_object_no_late_insert': (
     'trigger',
     'offline_package_object',
@@ -206,7 +226,8 @@ bool _packageSchema(Database db, {required bool create}) {
       'offline_package_manifest_no_update','offline_package_manifest_no_delete',
       'offline_package_object_no_update','offline_package_object_no_delete',
       'offline_package_commit_no_update','offline_package_commit_no_delete',
-      'offline_package_object_no_late_insert')
+      'offline_package_manifest_no_replace','offline_package_object_no_replace',
+      'offline_package_commit_no_replace','offline_package_object_no_late_insert')
     OR (tbl_name COLLATE NOCASE IN (
       'offline_package_manifest','offline_package_object','offline_package_commit')
       AND (type='trigger' OR (type='index' AND sql IS NOT NULL)))
