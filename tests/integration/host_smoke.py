@@ -724,6 +724,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                                 web_env['CRAFTOS_CLAMD_SOCKET'])
                 from mobile_orders_smoke import verify_mobile_orders
                 login_values += verify_mobile_orders(base, accounts, sql, require, hold_writes)
+                if providers:
+                    from dedicated_calendar_smoke import verify_dedicated_calendars
+                    verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports, browser_process)
                 if recovery:
                     from recovery_smoke import verify_recovery
                     verify_recovery(checkout, artifacts / 'Web', sql, require, sites)
