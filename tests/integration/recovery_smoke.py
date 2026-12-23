@@ -120,6 +120,8 @@ def verify_recovery(source, app, sql, require, sites, period_scope):
                                       'time_tracking.period_decision', 'time_tracking.period_withdrawal',
                                       'time_tracking.period_projection', 'time_tracking.period_delivery',
                                       'time_tracking.period_attempt', 'time_tracking.period_ack',
+                                      'time_tracking.period_transfer_seal_pin', 'time_tracking.period_transfer_approval_pin',
+                                      'time_tracking.period_transfer_receipt_pin',
                                       'time_tracking.mobile_attendance_conflict_claim', 'time_tracking.mobile_attendance_receipt',
                                       'payroll.inbox_position', 'payroll.period_receipt',
                                       'projects.inbox_position', 'projects.period_receipt',
