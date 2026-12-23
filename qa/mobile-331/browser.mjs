@@ -123,9 +123,28 @@ try {
     x:box.x+(map.left+x*map.width/map.referenceWidth)*box.width/map.canvasWidth,
     y:box.y+(map.top+y*map.width/map.referenceWidth)*box.height/map.canvasHeight,
   });
+  const uiNodes = async () => page.evaluate(xml=>{
+    return Array.from(new DOMParser().parseFromString(xml,'application/xml').querySelectorAll('node'))
+      .map(n=>{
+        const match=n.getAttribute('bounds')?.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
+        if(!match)return null;
+        const [l,t,r,b]=match.slice(1).map(Number);
+        if(r<=l||b<=t)return null;
+        return {l,t,r,b,x:(l+r)/2,y:(t+b)/2,kind:n.getAttribute('class'),
+          text:(n.getAttribute('text')||'').trim().replace(',','.'),desc:n.getAttribute('content-desc')||'',
+          focused:n.getAttribute('focused')==='true',enabled:n.getAttribute('enabled')==='true'};
+      }).filter(Boolean);
+  },dump());
+  const edits = nodes => nodes.filter(n=>n.kind==='android.widget.EditText'&&n.enabled).sort((a,b)=>a.t-b.t);
+  const scrollBounds = nodes => nodes.find(n=>n.kind==='android.widget.ScrollView');
   const drag = async (direction) => {
-    const p=point(map.referenceWidth*.48, map.referenceHeight*(direction==='down'?.62:.28));
-    const q=point(map.referenceWidth*.48, map.referenceHeight*(direction==='down'?.28:.62));
+    const scroll=scrollBounds(await uiNodes());
+    // Use the actually visible ScrollView, not the soft keyboard region.
+    const top=scroll?.t??map.referenceHeight*.2, bottom=scroll?.b??map.referenceHeight*.8;
+    const left=scroll?.l??0;
+    const x=left+Math.min(48,(scroll?.r??map.referenceWidth)-left-2);
+    const low=top+(bottom-top)*.80, high=top+(bottom-top)*.22;
+    const p=point(x,direction==='down'?low:high), q=point(x,direction==='down'?high:low);
     await page.mouse.move(p.x,p.y);await page.mouse.down();
     await page.mouse.move(q.x,q.y,{steps:18});await page.mouse.up();
     await page.waitForTimeout(500);
@@ -202,9 +221,61 @@ try {
   assert.match(dump(), /Rechteck ausmessen/);
   await clickLabel('Meter');
   assert.match(dump(), /0,001 bis 999,999 m/);
-  await clickLabel('Länge',true,'field'); await page.keyboard.type('4');
-  await clickLabel('Breite',true,'field'); await page.keyboard.type('3');
-  await clickLabel('Höhe',true,'field'); await page.keyboard.type('2.5'); await page.keyboard.press('Enter');
+  const verifyTyped = async expected => {
+    for(let i=0;i<5;i++){
+      const fields=edits(await uiNodes());
+      if(fields.some(n=>n.text===expected)){
+        console.log('Browser input observed in actual native EditText:',expected);
+        return;
+      }
+      await page.waitForTimeout(300);
+    }
+    throw new Error('Browser typed value not visible in native EditText: '+expected);
+  };
+  const focusNext = async (previous,label) => {
+    const before=edits(await uiNodes());
+    assert(before.some(n=>n.text===previous),'Previous field value not visible');
+    await page.keyboard.press('Tab');
+    await page.waitForTimeout(400);
+    let fields=edits(await uiNodes());
+    const nextFocused = nodes => {
+      const current=nodes.find(n=>n.focused);
+      const prior=nodes.find(n=>n.text===previous);
+      return current && current.text==='' && (!prior || current.y>prior.y);
+    };
+    if(nextFocused(fields))return;
+    if(fields.some(n=>n.focused&&n.text===previous)){
+      // Flutter declares TextInputAction.next for length and width.
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(400);
+      fields=edits(await uiNodes());
+      if(nextFocused(fields))return;
+    }
+    // If native focus is not announced, dismiss/scroll the actual visible
+    // form and click the next observed ordered field using browser input.
+    // This also handles a soft IME that clips the next field to a few pixels.
+    await drag('down');
+    await clickLabel(label,true,'field');
+  };
+  await clickLabel('Länge',true,'field');
+  await page.keyboard.type('4'); await verifyTyped('4');
+  await focusNext('4','Breite');
+  await page.keyboard.type('3'); await verifyTyped('3');
+  await focusNext('3','Höhe');
+  await page.keyboard.type('2.5'); await verifyTyped('2.5');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(500);
+  const viewport=scrollBounds(await uiNodes());
+  if(viewport&&viewport.b<map.referenceHeight*.75){
+    // Emulator browser keyboard Escape is Android Back; only send it when
+    // the real accessibility viewport proves the soft IME is still open.
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+    const afterEscape=await uiNodes();
+    assert(afterEscape.some(n=>n.desc==='Aufmaß'),'Measurement worksheet lost after keyboard dismissal');
+    const remaining=scrollBounds(afterEscape);
+    if(remaining&&remaining.b<map.referenceHeight*.75)await drag('down');
+  }
   const fieldValues = async () => {
     const xml=dump();
     return page.evaluate(xml=>{
