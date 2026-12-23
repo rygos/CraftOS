@@ -8,6 +8,7 @@ final class OfflineDevice {
   // on all supported iOS versions. Its different marker forces online reauth.
   private static let process = UUID().uuidString
   private var busy = false
+  private static let continuityQueue = DispatchQueue(label: "de.craftos.offline.continuity")
 
   static func uptime(ticks: UInt64, numerator: UInt32, denominator: UInt32) throws -> Int64 {
     guard numerator > 0, denominator > 0 else { throw DeviceError.unavailable }
@@ -38,6 +39,24 @@ final class OfflineDevice {
     case "clock":
       guard ready, let sample = try? Self.sample() else { return result(unavailable) }
       result(sample)
+    case "continuity", "rotateContinuity", "invalidateContinuity":
+      guard let parameters = call.arguments as? [String: Any],
+            let request = try? OfflineRequest(parameters),
+            !request.create, request.proof == nil else { return result(unavailable) }
+      Self.continuityQueue.async {
+        let response: Any
+        do {
+          let witness = OfflineContinuity(request)
+          if call.method == "invalidateContinuity" {
+            try witness.invalidate()
+            response = true
+          } else {
+            let bytes = try (call.method == "continuity" ? witness.read() : witness.rotate())
+            response = FlutterStandardTypedData(bytes: bytes)
+          }
+        } catch { response = unavailable }
+        DispatchQueue.main.async { result(response) }
+      }
     case "access":
       guard !busy, ready, (try? Self.sample()) != nil,
             let parameters = call.arguments as? [String: Any],

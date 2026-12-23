@@ -25,6 +25,12 @@ Für [eigene Zeitaufzeichnungen](../api/EIGENERFASSUNG-V1.md) liefert HumanResou
 
 Für [Auftragszeiten](../api/AUFTRAGSZEITEN-V1.md) verbindet der [Host-Adapter](../../src/Host/Web/TimeProjects.cs) den TimeTracking-Port `ITimeProjects` mit `IProjectActivities.WithPlan`. Projects prüft die Kette aus Aufgabe, Paket, Teilauftrag und Baustelle in der aktuellen Kunden- und Gesellschaftsakte. CRM bestätigt über `WithActiveSites` ausschließlich aktive IDs aus den bereits sichtbaren Baustellen. Der Adapter gibt Projektstand und Tätigkeitsbezüge ohne Werte, Personen oder Leserlisten weiter. Nur TimeTracking speichert die Zuordnung. Der bestehende Projekt-Freigabeweg erhält daraus keine Quelle.
 
+## Interne Monatsübergabe
+
+[TimeTracking](../api/MONATSUEBERGABE-V1.md) bleibt für Einreichung, Entscheidung und getrennte Zustellaufträge zuständig. Der [Host](../../src/Host/Web/PeriodRecipients.cs) übersetzt die beiden versionierten Verträge in unabhängige Empfangsbefehle. Jeder Empfänger prüft seine eigenen Rechte und speichert ausschließlich seinen Beleg und die zugehörige Versionsfolge.
+
+Unter der gemeinsamen Personalsperre prüft der [Zugangsadapter](../../src/Host/Web/PeriodDeliveryScope.cs) die antragstellende Person und das Empfängerkonto. Payroll kann die Zugehörigkeit einer einzelnen Person zur Niederlassung zusätzlich bestätigen lassen. Projects erhält je Prüfung oder Empfang eine einmalig nutzbare Berechtigung für Konto, Mandant, Gesellschaft, Niederlassung und Freigabe. Damit benötigt Projects keinen eigenen Lesezugriff auf HumanResources. Projects prüft seine Versionen und die aktuellen Einsatzortrechte selbst und verwendet für die aktiven Kunden und Objekte den [CRM-Vertrag](../../src/Modules/CRM/Contracts/ActiveProjectSites.cs).
+
 ## Kalender und Kontakte
 
 [Scheduling](../api/KALENDER-V1.md) liest Personal und Einsatzorte über `IPlanningRoster`. Das Modul erhält den Eigenbezug, aber keine Kontenliste. Kundenkontakte stammen aus `ICustomers`. Der gemeinsame Zugang über `ITenantGate` hält die geprüfte Mandantenzugehörigkeit für den gesamten Vorgang stabil, auch beim Lesen im CRM. Der lokale Testkanal schreibt nur einen Nachweis pro Terminfassung. Er hat keinen externen Versandweg.
@@ -36,6 +42,10 @@ Für [Einsätze mit Pflichtqualifikation](../api/RESSOURCEN-V1.md#pflichtqualifi
 `IQualificationDirectory` gehört zur [Personalverwaltung](../api/MITARBEITENDE-V1.md#qualifikationen). Für Qualifikationen verwendet die Disposition ausschließlich `IPlanningQualifications`. `Choices` liefert mit Auswahlrecht aktive Arten als ID und Name, unabhängig von einer Person. `Check` liefert für bereits sichtbare Einsatzfenster je eine Entscheidung in Eingabereihenfolge. Aus ihr leitet Scheduling beim Lesen den Prüfhinweis ab. Es gibt keine Kopie der Zuordnungen im Kalender und keine automatische Umbuchung.
 
 [Abwesenheiten](../api/MITARBEITENDE-V1.md#abwesenheiten) werden nur über `IAbsenceDirectory` in HumanResources gepflegt. Scheduling bezieht über `IPlanningAvailability.Unavailable` ausschließlich die Personenkennung und zusammengefasste, auf das benötigte Fenster begrenzte UTC-Intervalle. HumanResources prüft Gesellschaft und sichtbare Personenauswahl wie in `IPlanningRoster`. Die Schnittstelle ist intern. Es gibt weder eine Kopie im Kalender noch eine Übernahme in TimeTracking. Private Kalenderbelegungen bleiben eine separate Quelle.
+
+## Eigener Offline-Zugang
+
+Für [Gerätefreigaben](../api/OFFLINE-ACCESS-V1.md) ist Identity für Anmeldebezug, Gerätebindung, Ablauf und Widerruf zuständig. Der Host prüft mit den vorhandenen Mandanten- und Arbeitsplatzverträgen den aktuellen mobilen Zugriff. An Identity geht nur die Mitgliedschaft im angefragten Kontext. Die Auftragsprüfung verbleibt beim Abruf und bei jeder späteren fachlichen Aktion. Eine Gerätefreigabe ist kein neuer Anmeldeweg.
 
 ## Alternativen und Folgen
 

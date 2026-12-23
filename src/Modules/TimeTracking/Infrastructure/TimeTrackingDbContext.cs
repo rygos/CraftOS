@@ -72,6 +72,7 @@ public sealed partial class TimeTrackingDbContext(DbContextOptions<TimeTrackingD
         ConfigureAllocations(builder);
         ConfigureCorrections(builder);
         ConfigurePeriods(builder);
+        PeriodDeliveryModel.Configure(builder);
         ConfigureWarnings(builder);
         builder.Entity<Timesheet>(row =>
         {
@@ -96,6 +97,7 @@ public sealed partial class TimeTrackingDbContext(DbContextOptions<TimeTrackingD
             row.Property(s => s.StartUtcTicks).HasColumnName("start_utc_ticks");
             row.Property(s => s.EndUtcTicks).HasColumnName("end_utc_ticks");
         });
+        MobileAttendanceModel.Configure(builder);
         builder.Entity<TimeEntry>(row =>
         {
             row.ToTable("time_entry", t =>

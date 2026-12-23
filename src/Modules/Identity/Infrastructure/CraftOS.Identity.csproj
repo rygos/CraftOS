@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <InternalsVisibleTo Include="CraftOS.Host.Tests" />
     <ProjectReference Include="../Contracts/CraftOS.Identity.Contracts.csproj" />
     <PackageReference Include="Fido2" Version="4.3.3" />
     <PackageReference Include="ITfoxtec.Identity.Saml2" Version="4.21.0" />

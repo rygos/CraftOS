@@ -18,6 +18,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     {
         builder.HasDefaultSchema("identity");
         AccessModel.Configure(builder);
+        OfflineModel.Configure(builder);
         PermissionModel.Configure(builder);
         FactorModel.Configure(builder);
         PrivacyModel.Configure(builder);

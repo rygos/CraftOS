@@ -11,10 +11,10 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def verify_recovery(source, app, sql, require, sites):
+def verify_recovery(source, app, sql, require, sites, period_scope):
     sys.path.insert(0, str(ROOT / 'tools'))
     try:
-        from recovery.source import Objects
+        from recovery.source import Objects, command, database
         from recovery.vault import Vault, encode, pack, write_file
     finally:
         sys.path.pop(0)
@@ -91,8 +91,14 @@ def verify_recovery(source, app, sql, require, sites):
                 'Encrypted set is pending until an isolated restore has actually passed')
         vault = Vault(vault_path, key_path, settings)
         manifest, files, _ = vault.load(identifier)
+        for calendar_table in ('scheduling.calendar_link', 'scheduling.calendar_outbox',
+                               'time_tracking.mobile_attendance_conflict_claim', 'time_tracking.mobile_attendance_receipt'):
+            count = int(sql(f'SELECT count(*) FROM {calendar_table}').stdout.strip())
+            require(int(manifest['rows'][calendar_table].split('|')[0]) == count, 'Recovery includes the exact row count for ' + calendar_table)
         require(files['objects/' + key] == attachment and files['config/extra/site.json'] == encode({'edition': 'local'})
                 and len(manifest['tenants']) >= 2 and 'identity.privacy_receipt' in manifest['rows']
+                and int(manifest['rows']['identity.offline_revision'].split('|')[0]) >= 3
+                and all('time_tracking.' + table in manifest['rows'] for table in ('stamp_case', 'stamp_event', 'stamp_resolution'))
                 and all(int(manifest['rows']['crm.' + table].split('|')[0]) > 0
                         for table in ('customer', 'contact', 'customer_contact', 'customer_merge', 'import_link', 'change_log',
                                       'address', 'selected_address', 'customer_party',
@@ -112,6 +118,11 @@ def verify_recovery(source, app, sql, require, sites):
                                       'time_tracking.correction_conflict', 'time_tracking.correction_withdrawal', 'time_tracking.period_submission',
                                       'time_tracking.period_source', 'time_tracking.period_conflict',
                                       'time_tracking.period_decision', 'time_tracking.period_withdrawal',
+                                      'time_tracking.period_projection', 'time_tracking.period_delivery',
+                                      'time_tracking.period_attempt', 'time_tracking.period_ack',
+                                      'time_tracking.mobile_attendance_conflict_claim', 'time_tracking.mobile_attendance_receipt',
+                                      'payroll.inbox_position', 'payroll.period_receipt',
+                                      'projects.inbox_position', 'projects.period_receipt',
                                       'time_tracking.warning_acknowledgement',
                                       'scheduling.appointment', 'scheduling.test_envelope',
                                       'scheduling.resource_pool', 'scheduling.allocation', 'scheduling.resource_use', 'scheduling.weather_report',
@@ -127,6 +138,10 @@ def verify_recovery(source, app, sql, require, sites):
                                       'documents.form_edition', 'documents.form_field', 'documents.search_segment',
                                       'assets.equipment', 'assets.spare_position', 'assets.component_change')),
                 'Set contains object, necessary configuration, multiple tenants and populated CRM, catalog, media and asset tables')
+        from period_recovery_smoke import verify_period_restore
+        verify_period_restore(command, database(source), files['database.dump'], work, app,
+                              source / '.craftos-dev/host-runtime.conn', source / '.craftos-dev/accounts',
+                              period_scope, require)
         write_file(path, raw[:-1] + bytes([raw[-1] ^ 1]), replace=True)
         operation('drill', success=False)
         write_file(path, raw, replace=True)
@@ -194,9 +209,13 @@ def verify_recovery(source, app, sql, require, sites):
             assert all(row[field] == tenant for row in json.loads(table.read_bytes()))
         require(result['result'] == 'staged' and (staged / key).read_bytes() == attachment
                 and not list(staged.glob('time_tracking.*.json'))
+                and not list(staged.glob('payroll.*.json'))
+                and not (staged / 'projects.period_receipt.json').exists()
+                and not (staged / 'projects.inbox_position.json').exists()
                 and not list(staged.glob('personnel.absence_*.json'))
                 and not list(staged.glob('personnel.work_*.json'))
                 and not (staged / 'identity.access_grant.json').exists()
+                and not (staged / 'identity.offline_revision.json').exists()
                 and not (staged / 'identity.account.json').exists() and not (staged / 'keys').exists(),
                 'Staging restores only scoped business rows and files, excluding credentials and platform accounts')
         present = {path.relative_to(staged).as_posix(): path.read_bytes()

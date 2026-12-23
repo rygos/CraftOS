@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:craftos_mobile/offline/device_access.dart';
 import 'package:craftos_mobile/offline/profile_store.dart';
 import 'package:flutter/widgets.dart';
+import 'package:crypto/crypto.dart';
 
 String _id(int n) => '00000000-0000-0000-0000-00000000000$n';
 DeviceProfile _scope({int member = 4}) => (
@@ -18,7 +19,59 @@ void _expect(bool condition) {
   if (!condition) throw const OfflineUnavailable();
 }
 
+// Only a one-way digest of a disposable witness is retained between phases.
+Future<void> _continuity(int phase, Directory dir) async {
+  final device=OfflineDevice();
+  final scope=_scope();
+  final foreign=_scope(member:8);
+  final own=File.fromUri(dir.uri.resolve('continuity-own-digest'));
+  final other=File.fromUri(dir.uri.resolve('continuity-foreign-digest'));
+  Future<String> digest(DeviceProfile p,{bool rotate=false}) async =>
+      sha256.convert(await device.continuity(p,rotate:rotate)).toString();
+  Future<void> absent(DeviceProfile p) async {
+    try { await device.continuity(p); }
+    on OfflineUnavailable { return; }
+    throw const OfflineUnavailable();
+  }
+  switch (phase) {
+    case 9:
+      await device.invalidateContinuity(scope);
+      await device.invalidateContinuity(foreign);
+      await absent(scope);
+      own.writeAsStringSync(await digest(scope,rotate:true),flush:true);
+      other.writeAsStringSync(await digest(foreign,rotate:true),flush:true);
+      _expect(own.readAsStringSync()!=other.readAsStringSync());
+    case 10:
+      _expect(await digest(scope)==own.readAsStringSync());
+      _expect(await digest(foreign)==other.readAsStringSync());
+    case 11:
+      // Driver cancels the real device-credential prompt first.
+      var opened=false;
+      try { await device.withKey(scope,(_,_,_) async { opened=true; }); }
+      on OfflineUnavailable { /* Expected explicitly cancelled prompt. */ }
+      _expect(!opened);
+      await device.invalidateContinuity(scope);
+      await absent(scope);
+      _expect(await digest(foreign)==other.readAsStringSync());
+    case 12:
+      await absent(scope);
+      _expect(await digest(foreign)==other.readAsStringSync());
+      await device.withKey(scope,(storage,key,_) async {
+        final store=ProfileStore(storage);
+        final now=await device.clock();
+        final row=store.entries(scope.profile,key,()=>now).single;
+        _expect(row.operation.payload==_item.payload && row.status==QueueStatus.pending);
+        await absent(scope);
+      });
+      _expect(await digest(scope,rotate:true)!=own.readAsStringSync());
+      await device.invalidateContinuity(scope);
+      await device.invalidateContinuity(foreign);
+  }
+}
+
 Future<void> _run(int phase, Directory dir) async {
+  if (phase >= 9) return _continuity(phase,dir);
+
   final device = OfflineDevice();
   final scope = _scope(member: phase == 4 ? 8 : 4);
   final enroll = phase == 1 || phase == 2 || phase == 5;
@@ -111,7 +164,7 @@ Future<void> main() async {
   if (!command.existsSync()) return;
   final phase = int.tryParse(command.readAsStringSync().trim());
   command.deleteSync();
-  if (phase == null || phase < 1 || phase > 8) return;
+  if (phase == null || phase < 1 || phase > 12) return;
   var result = 'failed';
   try {
     await _run(phase, dir);

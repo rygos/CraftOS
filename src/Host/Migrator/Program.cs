@@ -5,6 +5,7 @@ using CraftOS.CRM;
 using CraftOS.HumanResources;
 using CraftOS.Scheduling;
 using CraftOS.TimeTracking;
+using CraftOS.Payroll;
 using CraftOS.Catalog;
 using CraftOS.Documents;
 using CraftOS.AssetManagement;
@@ -41,6 +42,7 @@ try
             AND pg_catalog.pg_has_role(current_user, 'craftos_personnel_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_scheduling_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_time_tracking_owner', 'SET')
+            AND pg_catalog.pg_has_role(current_user, 'craftos_payroll_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_purchasing_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_sales_owner', 'SET')
             AND pg_catalog.pg_has_role(current_user, 'craftos_communication_owner', 'SET')
@@ -159,11 +161,18 @@ try
     await using var timeTracking = new TimeTrackingDbContext(timeTrackingOptions.Options);
     var timeTrackingPending = await timeTracking.Database.GetPendingMigrationsAsync();
     await timeTracking.Database.MigrateAsync();
+    await PeriodProjectionUpgrade.Complete(timeTracking);
+    await database.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_payroll_owner;");
+    var payrollOptions = new DbContextOptionsBuilder<PayrollDbContext>();
+    PayrollDbContext.Configure(payrollOptions, database.Database.GetDbConnection());
+    await using var payroll = new PayrollDbContext(payrollOptions.Options);
+    var payrollPending = await payroll.Database.GetPendingMigrationsAsync();
+    await payroll.Database.MigrateAsync();
     var applied = pending.Concat(modulePending).Concat(identityPending).Concat(crmPending)
         .Concat(catalogPending).Concat(documentsPending).Concat(assetsPending)
         .Concat(projectsPending).Concat(salesPending).Concat(communicationPending).Concat(portalPending).Concat(billingPending)
         .Concat(inventoryPending).Concat(purchasingPending).Concat(humanResourcesPending).Concat(schedulingPending)
-        .Concat(timeTrackingPending).ToArray();
+        .Concat(timeTrackingPending).Concat(payrollPending).ToArray();
     Console.WriteLine(applied.Length == 0 ? "CraftOS Migrator: schema current." : $"CraftOS Migrator: applied {string.Join(", ", applied)}.");
     return 0;
 }

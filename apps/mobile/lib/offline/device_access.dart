@@ -21,6 +21,36 @@ final class OfflineDevice {
       _id.hasMatch(value) &&
       value != '00000000-0000-0000-0000-000000000000';
 
+  static List<String> _scope(DeviceProfile scope) {
+    final p = scope.profile;
+    final ids = [p.tenant,p.company,p.user,scope.membership,p.device];
+    if (!ids.every(_valid)) throw const OfflineUnavailable();
+    return ids;
+  }
+
+  /// Opaque device-only witness: never a data key or authorization by itself.
+  /// A missing/invalid value has no local fallback.
+  Future<Uint8List> continuity(DeviceProfile scope, {bool rotate = false}) async {
+    try {
+      final result = await _channel.invokeMethod<Object>(
+        rotate ? 'rotateContinuity' : 'continuity',
+        {'profile':_scope(scope),'create':false},
+      );
+      if (result is Uint8List && result.length == 32) return result;
+    } catch (_) {}
+    throw const OfflineUnavailable();
+  }
+
+  /// No key prompt. Failure is never reported as a successful durable deny.
+  Future<void> invalidateContinuity(DeviceProfile scope) async {
+    try {
+      final result = await _channel.invokeMethod<Object>('invalidateContinuity',
+        {'profile':_scope(scope),'create':false});
+      if (result == true) return;
+    } catch (_) {}
+    throw const OfflineUnavailable();
+  }
+
   /// Wall time is a local observation, never the authority for issuance.
   Future<OfflineClock> clock() async {
     try {
