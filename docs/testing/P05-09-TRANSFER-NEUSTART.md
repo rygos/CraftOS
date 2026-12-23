@@ -25,7 +25,12 @@ verwendet. Eine neue Antragsregel ist ein eigener Folgeschritt.
   nachgewiesen aktuell, nachgewiesen veraltet oder unbestimmt zu bewerten.
   Fehlende, nicht verifizierbare, widersprüchliche oder ausgefallene Nachweise
   sind unbestimmt und verhindern stets den Neustart, auch bei nachgewiesen
-  geändertem Arbeitsplatzstempel. Ein clientseitiges `stale` gilt nicht als Nachweis. Tatsächlich abgelaufene/abgemeldete oder
+  geändertem Arbeitsplatzstempel. Ein niedrigerer aktueller Berechtigungsstand
+  als der gespeicherte Stand ist widersprüchlich, nicht veraltet. Fehlt bei
+  nachgewiesen beendeter Sitzung der aktuelle Signer, muss der Adapter das
+  exakte frühere Mitglied, die Niederlassung und den Berechtigungsstand
+  unabhängig nachweisen; aus dem fehlenden Signer folgt kein Nachweis.
+  Ein clientseitiges `stale` gilt nicht als Nachweis. Tatsächlich abgelaufene/abgemeldete oder
   rotierte Sitzung, entfallenes gezieltes Recht, geänderter Arbeitsplatz-
   oder Berechtigungsstand der bisherigen Stimme bzw. geänderter aktueller
   Arbeitsplatzstempel der betroffenen Person beim selben Paar können den

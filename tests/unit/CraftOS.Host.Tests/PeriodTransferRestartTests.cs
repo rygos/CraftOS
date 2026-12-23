@@ -164,6 +164,8 @@ public sealed class PeriodTransferRestartTests
             current with { Session = (TransferVoteEvidence)0 },
             current with { Authority = (TransferVoteEvidence)99 },
             current with { CurrentSigner = null },
+            current with { CurrentSigner = f.Old with { PermissionRevision = f.Old.PermissionRevision - 1 } },
+            current with { Session = TransferVoteEvidence.Stale, CurrentSigner = f.Old with { PermissionRevision = f.Old.PermissionRevision - 1 } },
             current with { CurrentSigner = f.Old with { SessionId = Id() } },
             current with { CurrentSigner = f.Old with { Workplace = f.Old.Workplace with { BranchId = Id() } } } })
         {
@@ -183,6 +185,8 @@ public sealed class PeriodTransferRestartTests
         var initial = f.Restart();
         var after = f.Apply(f.State, initial.NewTransition!);
         NoChange(f.Restart(after with { Votes = [current with { Session = TransferVoteEvidence.Indeterminate }] }),
+            TransferRestartStatus.Invalid);
+        NoChange(f.Restart(after with { Votes = [current with { CurrentSigner = f.Old with { PermissionRevision = f.Old.PermissionRevision - 1 } }] }),
             TransferRestartStatus.Invalid);
     }
 

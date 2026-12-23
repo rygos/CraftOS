@@ -83,6 +83,7 @@ internal static class PeriodTransferRestart
             return witness.Session == TransferVoteEvidence.Stale;
         var prior = witness.Vote.Signer;
         return current.Valid && SamePerson(current.Workplace, prior.Workplace) &&
+            current.PermissionRevision >= prior.PermissionRevision &&
             (witness.Session != TransferVoteEvidence.Current || current.SessionId == prior.SessionId) &&
             (witness.Authority != TransferVoteEvidence.Current || current.Workplace.BranchId == prior.Workplace.BranchId);
     }
