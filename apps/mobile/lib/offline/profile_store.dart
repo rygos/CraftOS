@@ -7,6 +7,8 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:sqlite3/sqlite3.dart';
 
 import 'unavailable_device.dart' if (dart.library.ui) 'device_access.dart';
+import '../auth/personal_session.dart';
+import '../orders/assigned_orders.dart';
 import 'offline_identity.dart';
 import 'online_receipt.dart';
 
