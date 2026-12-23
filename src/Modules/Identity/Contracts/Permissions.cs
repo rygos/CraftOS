@@ -26,6 +26,8 @@ public static class PermissionNames
     public const string SubmitOwnPeriod = "timetracking.self.submit";
     public const string ReadPeriods = "timetracking.periods.read";
     public const string DecidePeriods = "timetracking.periods.decide";
+    public const string ReceivePayrollPeriods = "payroll.periods.receive";
+    public const string ReceiveProjectPeriods = "projects.periods.receive";
     public const string ReadCompanyCalendar = "scheduling.company.read";
     public const string EditCompanyCalendar = "scheduling.company.edit";
     public const string ReadPersonalCalendar = "scheduling.personal.read";
@@ -198,7 +200,7 @@ public static class PermissionNames
         or ReadQualifications or EditQualifications or ManageQualifications or SelectQualification
         or ReadOwnTimes or RecordOwnTimes or AllocateOwnTimes or SetBillability
         or CorrectOwnTimes or ReadTimeCorrections or DecideTimeCorrections
-        or SubmitOwnPeriod or ReadPeriods or DecidePeriods
+        or SubmitOwnPeriod or ReadPeriods or DecidePeriods or ReceivePayrollPeriods or ReceiveProjectPeriods
         or ReadCompanyCalendar or EditCompanyCalendar or ReadPersonalCalendar or EditPersonalCalendar or ReadDispatch or EditDispatch or NotifyAppointments
         or DispatchAllBranches
         or ReadResourcePlan or BookResources or ManageResources

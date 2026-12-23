@@ -57,6 +57,10 @@ public sealed class UserService(IdentityDbContext db, IUserActor actor) : IUsers
         {
             if (enabled is null) throw new AccountException(AccountError.Invalid);
             if (userId == actor.UserId && !enabled.Value) throw new AccountException(AccountError.Conflict);
+            // The handoff reader holds shared status locks until the independent
+            // recipient commit. Acquire this before loading the account revision.
+            await db.Database.ExecuteSqlAsync(
+                $"SELECT pg_advisory_xact_lock(hashtext('craftos.account_status'), hashtext({userId.ToString("N")}))", ct);
             var current = await Load(userId, ct);
             var updated = current with { DisplayName = Name(displayName), Enabled = enabled.Value };
             var action = current.Enabled == updated.Enabled ? "account.renamed"
