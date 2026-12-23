@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:sqlite3/sqlite3.dart';
 
+part 'media_spool.dart';
 part 'offline_queue.dart';
 
 typedef OfflineProfile = ({

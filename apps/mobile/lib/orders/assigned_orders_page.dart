@@ -72,6 +72,7 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
   bool _current(AssignedOrderSession session, OrderRequest request) =>
       mounted &&
       _foreground &&
+      session.isValid &&
       identical(widget.session, session) &&
       identical(_request, request) &&
       !request.isCancelled;
@@ -82,7 +83,7 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
     void Function(T) accept,
   ) async {
     final session = widget.session;
-    if (!_foreground || session == null) return;
+    if (!_foreground || session == null || !session.isValid) return;
     final request = OrderRequest();
     setState(() {
       _discard();
@@ -106,6 +107,7 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
           : OrderFailure.unavailable;
       setState(() {
         _discard();
+        if (failure == OrderFailure.unauthorized) session.invalidate();
         _failure = failure;
       });
     }
@@ -150,11 +152,14 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
         widgets.add(Semantics(liveRegion: true, child: Text(text)));
     if (!_foreground || widget.session == null) {
       message('Persönliche Online-Sitzung erforderlich.');
+    } else if (!widget.session!.isValid) {
+      message('Sitzung nicht mehr gültig. Bitte persönlich neu anmelden.');
     } else if (_request != null) {
       message('Aufträge werden geladen.');
     } else if (_failure case final failure?) {
       message(switch (failure) {
-        OrderFailure.unauthorized => 'Sitzung nicht mehr gültig.',
+        OrderFailure.unauthorized =>
+          'Sitzung nicht mehr gültig. Bitte persönlich neu anmelden.',
         OrderFailure.forbidden => 'Kein Zugriff auf diese Auswahl.',
         OrderFailure.notFound => 'Zuordnung oder Seite nicht mehr verfügbar.',
         OrderFailure.unavailable => 'Online-Abruf fehlgeschlagen.',

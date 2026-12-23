@@ -17,7 +17,10 @@ persönliche Sitzungstransport angebunden und getestet sein.
   Auf der ersten Seite werden höchstens 25 zugewiesene Einträge mit
   Zuordnungs-ID, Zuordnungsrevision und Auftragsnummer verarbeitet. Mit dem
   vom Server gelieferten Cursor wird die nächste Seite **neu** geladen.
-  Gleiche Auftragsnummern mit verschiedenen Zuordnungen bleiben getrennt.
+  UUIDs sind kanonische Kleinbuchstaben-Hexwerte; die Folge muss streng
+  aufsteigend sein, auch gegenüber dem vorhergehenden Cursor. Gleiche
+  Auftragsnummern mit verschiedenen Zuordnungen bleiben getrennt.
+  Auftragsnummern entsprechen exakt dem ASCII-Vertrag von Projects.
 - Das Detail verwendet ausschließlich die ID aus der geladenen Liste. Es
   akzeptiert die Antwort nur, wenn ID, Revision und Auftragsnummer mit der
   ausgewählten Zeile übereinstimmen. Das DTO enthält Projekt- und
@@ -27,8 +30,13 @@ persönliche Sitzungstransport angebunden und getestet sein.
 - Leere Liste, ungültige Sitzung (401), kein Zugriff (403), unbekannte oder
   entzogene Zuordnung beziehungsweise Cursor (404), ungültige Antwort und
   Transportfehler sind getrennte, neutrale Zustände. Fehlerantwortkörper werden
-  nicht dargestellt oder protokolliert. Eine erneute Abfrage startet die Liste
-  ab Seite eins. Zurück zur Liste bedeutet ebenfalls einen neuen Abruf.
+  nicht dargestellt oder protokolliert. Eine 401-Antwort macht die
+  Sitzungsinstanz unwiderruflich ungültig und signalisiert dies dem
+  Anmeldeeigentümer; weder Retry, Wiederaufnahme noch erneutes Einhängen
+  derselben Instanz lösen weitere Anfragen aus. Erst eine neue echte
+  persönliche Anmeldung erlaubt eine neue Instanz. Bei den übrigen
+  Fehlerzuständen startet eine erneute Abfrage die Liste ab Seite eins.
+  Zurück zur Liste bedeutet ebenfalls einen neuen Abruf.
 - Jeder neue Abruf verwirft den zuvor dargestellten Inhalt. Beim Hintergrund-
   oder Sitzungswechsel, bei Abmeldung oder Entfernen der Ansicht werden
   laufende Anfragen abgebrochen, der temporäre Inhalt verworfen und verspätete
@@ -51,7 +59,10 @@ konfigurierten Server, nur relative feste Pfade, keine Weiterleitungen, kein
 Caching, keine Tokenprotokolle, maximale Antwortgröße 64 KiB vor dem Einlesen
 und Abbruch des tatsächlichen HTTP-Vorgangs bei Signal. Die Ansicht schützt
 zusätzlich die Ergebnisfreigabe gegen verspätete Antworten und setzt eine
-15-Sekunden-Frist. Die Authentifizierungs-/Gerätefreigabe #293 wird nicht
+15-Sekunden-Frist. Der größen- und tiefenbegrenzte strukturelle JSON-Leser
+verwirft doppelte Eigenschaftsnamen auch bei unterschiedlichen Escapeformen;
+MIME akzeptiert JSON mit optionalem UTF-8-Parameter. Die exakten DTO-Felder
+werden anschließend geprüft. Die Authentifizierungs-/Gerätefreigabe #293 wird nicht
 durch dieses Modul implementiert oder ersetzt.
 
 Die Anwendung muss die Ansicht beim Verlassen ihres autorisierten Geltungsbereichs

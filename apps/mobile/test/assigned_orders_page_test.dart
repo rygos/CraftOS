@@ -182,6 +182,7 @@ void main() {
       transport.calls.last,
       page([summary(4, number: 'FRESH')]),
     );
+    await tester.pumpAndSettle();
     expect(find.text('Auftrag FRESH'), findsOneWidget);
     await tester.tap(find.text('Auftrag FRESH'));
     await tester.pump();
@@ -193,15 +194,11 @@ void main() {
   });
 
   testWidgets(
-    '401, 403, malformed reply, transport failure and timeout allow fresh retry',
+    '403, malformed reply, transport failure and timeout allow fresh retry',
     (tester) async {
       final transport = Transport();
       await tester.pumpWidget(view(session(transport)));
       for (final (reply, message) in [
-        (
-          const OrderHttpReply(401, 'text/plain', 'secret'),
-          'Sitzung nicht mehr gültig.',
-        ),
         (
           const OrderHttpReply(403, 'text/plain', 'secret'),
           'Kein Zugriff auf diese Auswahl.',
@@ -235,6 +232,86 @@ void main() {
   );
 
   testWidgets(
+    '401 clears details and seals session across retries and resume until new login',
+    (tester) async {
+      final transport = Transport();
+      final active = session(transport);
+      await tester.pumpWidget(view(active));
+      await answer(
+        tester,
+        transport.calls.single,
+        page([summary(3, number: 'OLD')]),
+      );
+      await tester.tap(find.text('Auftrag OLD'));
+      await tester.pump();
+      await answer(
+        tester,
+        transport.calls.last,
+        const OrderHttpReply(401, 'text/plain', 'secret'),
+      );
+      expect(active.isValid, isFalse);
+      expect(
+        find.text('Sitzung nicht mehr gültig. Bitte persönlich neu anmelden.'),
+        findsOneWidget,
+      );
+      expect(find.text('Auftrag OLD'), findsNothing);
+      expect(find.text('Liste neu laden'), findsNothing);
+      expect(find.text('secret'), findsNothing);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(transport.calls, hasLength(2));
+      expect(
+        find.text('Sitzung nicht mehr gültig. Bitte persönlich neu anmelden.'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(view(null));
+      await tester.pumpWidget(view(active));
+      expect(transport.calls, hasLength(2));
+      expect(
+        find.text('Sitzung nicht mehr gültig. Bitte persönlich neu anmelden.'),
+        findsOneWidget,
+      );
+      // Only the auth owner can supply a replacement after a fresh personal login.
+      final freshTransport = Transport();
+      await tester.pumpWidget(view(session(freshTransport)));
+      await answer(
+        tester,
+        freshTransport.calls.single,
+        page([summary(4, number: 'NEW')]),
+      );
+      expect(find.text('Auftrag NEW'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a late 401 from an obsolete request cannot invalidate a new session',
+    (tester) async {
+      final oldTransport = Transport(), newTransport = Transport();
+      final oldSession = session(oldTransport);
+      final newSession = session(newTransport);
+      await tester.pumpWidget(view(oldSession));
+      final obsolete = oldTransport.calls.single;
+      await tester.pumpWidget(view(newSession));
+      expect(obsolete.request.isCancelled, isTrue);
+      await answer(
+        tester,
+        obsolete,
+        const OrderHttpReply(401, 'application/json', ''),
+      );
+      expect(newSession.isValid, isTrue);
+      await answer(
+        tester,
+        newTransport.calls.single,
+        page([summary(8, number: 'NEW')]),
+      );
+      expect(find.text('Auftrag NEW'), findsOneWidget);
+      expect(find.textContaining('neu anmelden'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'small viewport at large text supports touch-target and semantic guidelines',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -244,14 +321,17 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final semantics = tester.ensureSemantics();
-      addTearDown(semantics.dispose);
-      final transport = Transport();
-      await tester.pumpWidget(view(session(transport)));
-      await answer(tester, transport.calls.single, page([summary(3)]));
-      expect(find.text('Auftrag A-01'), findsOneWidget);
-      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-      expect(tester.takeException(), isNull);
+      try {
+        final transport = Transport();
+        await tester.pumpWidget(view(session(transport)));
+        await answer(tester, transport.calls.single, page([summary(3)]));
+        expect(find.text('Auftrag A-01'), findsOneWidget);
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
     },
   );
 }

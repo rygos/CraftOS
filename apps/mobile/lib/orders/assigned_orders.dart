@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 const assignedOrderPageSize = 25;
 const assignedOrderBodyLimit = 64 * 1024;
@@ -49,11 +50,22 @@ final class AssignedOrderSession {
   final String tenantId;
   final String companyId;
   final AssignedOrderTransport transport;
+  final Completer<void> _invalidated = Completer<void>();
+
+  /// The login owner can observe this signal and require fresh personal login.
+  /// This instance can never become valid again after a 401.
+  Future<void> get invalidated => _invalidated.future;
+  bool get isValid => !_invalidated.isCompleted;
+
+  void invalidate() {
+    if (isValid) _invalidated.complete();
+  }
 
   Uri list({String? after}) => _uri(after: after);
   Uri detail(String assignmentId) => _uri(assignmentId: assignmentId);
 
   Uri _uri({String? after, String? assignmentId}) {
+    if (!isValid) throw const OrderReadException(OrderFailure.unauthorized);
     final path =
         '/api/v1/tenants/$tenantId/scheduling/companies/'
         '$companyId/mobile-orders';
@@ -95,8 +107,13 @@ final class AssignedOrderPage {
     final rows = map['items'];
     if (rows is! List || rows.length > assignedOrderPageSize) _invalid();
     final items = rows.map(AssignedOrder.fromJson).toList();
-    final ids = items.map((item) => item.assignmentId).toSet();
-    if (ids.length != items.length || ids.contains(after)) _invalid();
+    // PostgreSQL uuid ordering is unsigned byte order. Canonical lowercase
+    // fixed-width hex strings have exactly that lexicographic order.
+    String? prior = after == null ? null : _uuid(after);
+    for (final item in items) {
+      if (prior != null && item.assignmentId.compareTo(prior) <= 0) _invalid();
+      prior = item.assignmentId;
+    }
     final next = map['next'] == null ? null : _uuid(map['next']);
     if (next != null &&
         (items.length != assignedOrderPageSize ||
@@ -181,12 +198,21 @@ Object? _body(OrderHttpReply reply) {
     default:
       throw const OrderReadException(OrderFailure.unavailable);
   }
-  if (reply.mime != 'application/json' ||
-      reply.body.length > assignedOrderBodyLimit)
+  if (reply.mime.length > 128 ||
+      reply.mime.indexOf(';') != reply.mime.lastIndexOf(';') ||
+      reply.body.length > assignedOrderBodyLimit) {
     _invalid();
+  }
   try {
+    final type = ContentType.parse(reply.mime);
+    if (type.mimeType.toLowerCase() != 'application/json' ||
+        (reply.mime.contains(';') && type.parameters.length != 1) ||
+        type.parameters.keys.any((key) => key.toLowerCase() != 'charset') ||
+        (type.charset != null && type.charset!.toLowerCase() != 'utf-8')) {
+      _invalid();
+    }
     if (utf8.encode(reply.body).length > assignedOrderBodyLimit) _invalid();
-    return jsonDecode(reply.body);
+    return _StrictJson(reply.body).read();
   } on FormatException {
     _invalid();
   }
@@ -225,8 +251,10 @@ AssignedOrder _summary(Map<String, dynamic> item) {
   if (number is! String ||
       number.isEmpty ||
       number.length > 32 ||
-      number.trim() != number ||
-      number.runes.any((r) => r < 32 || (r >= 127 && r <= 159))) {
+      !_asciiAlnum(number.codeUnitAt(0)) ||
+      number.codeUnits.any(
+        (r) => !_asciiAlnum(r) && r != 46 && r != 45 && r != 95,
+      )) {
     _invalid();
   }
   return AssignedOrder._(
@@ -234,4 +262,125 @@ AssignedOrder _summary(Map<String, dynamic> item) {
     _revision(item['assignmentRevision']),
     number,
   );
+}
+
+// Mirrors Projects OrderNumbers.ValidNumber; no Unicode confusables or
+// invisible separators are valid order numbers in this v1 contract.
+bool _asciiAlnum(int value) =>
+    (value >= 48 && value <= 57) ||
+    (value >= 65 && value <= 90) ||
+    (value >= 97 && value <= 122);
+
+/// Bounded structural JSON reader: Dart's default decoder collapses duplicate
+/// object names. Decode individual string/primitive tokens with the standard
+/// JSON codec, while parsing structure here to reject decoded duplicate names
+/// (even different escape spellings) before any DTO validation.
+final class _StrictJson {
+  _StrictJson(this.source);
+  final String source;
+  int _position = 0;
+  static const _maxDepth = 5;
+
+  Object? read() {
+    final result = _value(0);
+    _space();
+    if (_position != source.length) _invalid();
+    return result;
+  }
+
+  int get _peek =>
+      _position < source.length ? source.codeUnitAt(_position) : -1;
+  bool _take(int token) {
+    if (_peek != token) return false;
+    _position++;
+    return true;
+  }
+
+  void _expect(int token) {
+    if (!_take(token)) _invalid();
+  }
+
+  void _space() {
+    while (_peek == 32 || _peek == 9 || _peek == 10 || _peek == 13) {
+      _position++;
+    }
+  }
+
+  Object? _value(int depth) {
+    if (depth > _maxDepth) _invalid();
+    _space();
+    if (_take(123)) {
+      // {
+      final result = <String, dynamic>{};
+      _space();
+      if (_take(125)) return result;
+      while (true) {
+        _space();
+        final name = _string();
+        if (result.containsKey(name)) _invalid();
+        _space();
+        _expect(58);
+        result[name] = _value(depth + 1);
+        _space();
+        if (_take(125)) return result;
+        _expect(44);
+      }
+    }
+    if (_take(91)) {
+      // [
+      final result = <Object?>[];
+      _space();
+      if (_take(93)) return result;
+      while (true) {
+        result.add(_value(depth + 1));
+        _space();
+        if (_take(93)) return result;
+        _expect(44);
+      }
+    }
+    if (_peek == 34) return _string();
+
+    final start = _position;
+    while (_peek >= 0 &&
+        _peek != 32 &&
+        _peek != 9 &&
+        _peek != 10 &&
+        _peek != 13 &&
+        _peek != 44 &&
+        _peek != 125 &&
+        _peek != 93) {
+      // Only JSON primitive literals may enter this token parser; this also
+      // forbids recursing through a malformed unbounded opening delimiter.
+      final unit = _peek;
+      if (!(unit >= 48 && unit <= 57 ||
+          unit >= 97 && unit <= 122 ||
+          unit == 45 ||
+          unit == 43 ||
+          unit == 46 ||
+          unit == 69)) {
+        _invalid();
+      }
+      _position++;
+      if (_position - start > 64) _invalid();
+    }
+    if (_position == start) _invalid();
+    return jsonDecode(source.substring(start, _position));
+  }
+
+  String _string() {
+    final start = _position;
+    _expect(34);
+    while (_peek >= 0) {
+      if (_take(34)) {
+        return jsonDecode(source.substring(start, _position)) as String;
+      }
+      if (_take(92)) {
+        if (_peek < 0) _invalid();
+        _position++;
+      } else {
+        _position++;
+      }
+    }
+    _invalid();
+  }
 }

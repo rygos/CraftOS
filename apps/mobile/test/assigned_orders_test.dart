@@ -133,6 +133,145 @@ void main() {
   });
 
   test(
+    'UUID ordering is strictly increasing across page boundary and within page',
+    () {
+      for (final (rows, after) in [
+        ([summary(8), summary(7)], null),
+        ([summary(7), summary(8)], id(9)),
+        ([summary(10), summary(8)], id(9)),
+        ([summary(7)], '../invalid'),
+      ]) {
+        expect(
+          () => AssignedOrderPage.fromReply(page(rows), after: after),
+          failsWith(OrderFailure.invalid),
+        );
+      }
+      final high = {
+        ...summary(1),
+        'assignmentId': 'a0000000-0000-4000-8000-000000000001',
+      };
+      final low = {
+        ...summary(2),
+        'assignmentId': '9fffffff-0000-4000-8000-000000000001',
+      };
+      expect(
+        AssignedOrderPage.fromReply(page([low, high])).items,
+        hasLength(2),
+      );
+      expect(
+        () => AssignedOrderPage.fromReply(page([high, low])),
+        failsWith(OrderFailure.invalid),
+      );
+    },
+  );
+
+  test('orderNumber matches the ASCII Projects contract', () {
+    for (final value in ['-A', '_A', '.A', 'A B', 'Ä-1', 'A/1', 'A\u200b1']) {
+      expect(
+        () => AssignedOrderPage.fromReply(page([summary(1, number: value)])),
+        failsWith(OrderFailure.invalid),
+      );
+    }
+    for (final value in ['A', '9', 'a-01._Z', 'A' * 32]) {
+      expect(
+        AssignedOrderPage.fromReply(page([summary(1, number: value)]))
+            .items
+            .single
+            .orderNumber,
+        value,
+      );
+    }
+  });
+
+  test('bounded structural reader rejects duplicate decoded keys and malformed depth', () {
+    final rawRow = jsonEncode(summary(3));
+    final nestedDuplicate = rawRow.replaceFirst(
+      '"orderNumber"',
+      '"orderNumber":"NEW","orderNumber"',
+    );
+    final escapedDuplicate = rawRow.replaceFirst(
+      '"orderNumber"',
+      r'"orderNumber":"NEW","order\u004eumber"',
+    );
+    for (final raw in [
+      '{"items":[],"items":[],"next":null}',
+      r'{"items":[],"it\u0065ms":[],"next":null}',
+      '{"items":[$nestedDuplicate],"next":null}',
+      '{"items":[$escapedDuplicate],"next":null}',
+      '{"items":[[[[[[[[]]]]]]]],"next":null}',
+      '{"items":[],"next":null,}',
+      '{"items":[],"next":null}{"items":[],"next":null}',
+      '{"items":[{"assignmentId":"${id(3)}","assignmentRevision":1.0,"orderNumber":"A"}],"next":null}',
+    ]) {
+      expect(
+        () => AssignedOrderPage.fromReply(
+          OrderHttpReply(200, 'application/json', raw),
+        ),
+        failsWith(OrderFailure.invalid),
+      );
+    }
+    final validEscaped = rawRow.replaceFirst(
+      '"orderNumber"',
+      r'"order\u004eumber"',
+    );
+    expect(
+      AssignedOrderPage.fromReply(
+        OrderHttpReply(
+          200,
+          'application/json',
+          '{"items":[$validEscaped],"next":null}',
+        ),
+      ).items.single.orderNumber,
+      'A-01',
+    );
+  });
+
+  test('normalizes JSON MIME with optional UTF-8 charset only', () {
+    for (final mime in [
+      'application/json',
+      'application/json;charset=utf-8',
+      'Application/JSON; Charset="UTF-8"',
+    ]) {
+      expect(
+        AssignedOrderPage.fromReply(
+          OrderHttpReply(200, mime, '{"items":[],"next":null}'),
+        ).items,
+        isEmpty,
+      );
+    }
+    for (final mime in [
+      'text/html',
+      'application/json;charset=iso-8859-1',
+      'application/json;other=bad',
+      'application/json;charset=iso-8859-1;charset=utf-8',
+      'application/json;',
+      'not mime',
+    ]) {
+      expect(
+        () => AssignedOrderPage.fromReply(
+          OrderHttpReply(200, mime, '{"items":[],"next":null}'),
+        ),
+        failsWith(OrderFailure.invalid),
+      );
+    }
+  });
+
+  test('401 invalidation permanently seals personal session and signals login owner', () async {
+    final active = AssignedOrderSession(
+      tenantId: id(1),
+      companyId: id(2),
+      transport: NeverTransport(),
+    );
+    expect(active.isValid, isTrue);
+    active.invalidate();
+    active.invalidate();
+    await active.invalidated;
+    expect(active.isValid, isFalse);
+    expect(() => active.list(), failsWith(OrderFailure.unauthorized));
+    expect(() => active.detail(id(3)), failsWith(OrderFailure.unauthorized));
+  });
+
+  test(
     'detail is bound to the exact listed assignment, revision and number',
     () {
       final selection = AssignedOrderPage.fromReply(page([summary(3)]))
