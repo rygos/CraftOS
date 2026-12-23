@@ -65,14 +65,20 @@ class MobileLabGuards(unittest.TestCase):
             root = Path(tmp)
             (root / "empty-mounts").write_text("# comment\n\n")
             (root / "implicit-mounts").write_text("/synthetic:/run/secrets\n")
-            (root / "safe.conf").write_text("[containers]\nvolumes=[]\nenv_host=false\ndevices=[]\n")
+            (root / "safe.conf").write_text("[containers]\nvolumes=[]\nenv_host=false\ndevices=[]\nprivileged=false\npidns=\"private\"\n")
             (root / "unsafe.conf").write_text('[containers]\nenv=["SYNTHETIC=sample"]\n')
             (root / "unsafe-device.conf").write_text('[containers]\n"devices"=["/dev/synthetic"]\n')
             (root / "unsafe-volume.conf").write_text("[containers]\nvolumes = [\n")
-            self.shell("mount_defaults_safe empty-mounts; ! mount_defaults_safe implicit-mounts; "
+            (root / "hook.json").write_text("{}")
+            (root / "unsafe-priv.conf").write_text("[containers]\nprivileged=true\n")
+            (root / "unsafe-ns.conf").write_text('[containers]\npidns="host"\n')
+            self.shell("hook_defaults_safe missing.json; ! hook_defaults_safe hook.json; "
+                       "mount_defaults_safe empty-mounts; ! mount_defaults_safe implicit-mounts; "
                        "container_defaults_safe safe.conf; ! container_defaults_safe unsafe.conf; "
                        "! container_defaults_safe unsafe-device.conf; "
-                       "! container_defaults_safe unsafe-volume.conf", root)
+                       "! container_defaults_safe unsafe-volume.conf; "
+                       "! container_defaults_safe unsafe-priv.conf; "
+                       "! container_defaults_safe unsafe-ns.conf", root)
 
     def test_source_ancestor_and_final_symlinks(self):
         with tempfile.TemporaryDirectory() as tmp:
