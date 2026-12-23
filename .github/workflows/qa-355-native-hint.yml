@@ -15,16 +15,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Verify exact baseline and candidate overlay
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 158ae3a557f1fc91ee3b2af744e564c08ca371b7
-          test "$(git rev-parse 'HEAD^^{tree}')" = 24503e00f6c7d11953a1c222939226984b6e42e2
+          baseline=158ae3a557f1fc91ee3b2af744e564c08ca371b7
+          test "$(git merge-base "$baseline" HEAD)" = "$baseline"
+          test "$(git rev-parse "$baseline^{tree}")" = 24503e00f6c7d11953a1c222939226984b6e42e2
           test "$(git hash-object apps/mobile/lib/measurement/measurement_page.dart)" = 2f8c68c8c87168aba44aeb8f2a87e1cbcabaa147
           test "$(git hash-object qa/355/measurement_page.dart)" = bd03e7ec18cb9344e2f8230dd36104ac901ffdcc
           test "$(git hash-object infrastructure/mobile-lab/Containerfile)" = f37b000eb12568eb6c0491bdda69a92a3414d70f
-          changed=$(git diff --name-only HEAD^ HEAD)
+          changed=$(git diff --name-only "$baseline" HEAD)
           test "$(printf '%s\n' "$changed" | wc -l)" = 7
           if grep -Ev '^(qa/355/[^/]+|\.github/workflows/qa-355-native-hint\.yml)$' <<< "$changed"; then exit 1; fi
           echo 'Baseline exact main158ae3a5/tree24503e00; overlay exact ebc3c012 measurement blob bd03e7ec; QA additions only.'
@@ -71,7 +72,28 @@ jobs:
           (( BASH_REMATCH[1] >= 28 ))
           echo "Docker server $version"
           if docker image inspect "$image" >/dev/null 2>&1; then exit 1; fi
-          git archive --format=tar HEAD | tar -xf - -C "$scope/context"
+          # Parent scope stays 0700, but extracting under umask 077 without
+          # same-permissions stripped the Git archive's read/execute bits in
+          # the first QA attempt. Docker COPY must keep the original modes.
+          git archive --format=tar HEAD > "$scope/context.tar"
+          tar --same-permissions --no-same-owner -xf "$scope/context.tar" -C "$scope/context"
+          python3 -B - "$scope/context.tar" "$scope/context" <<'PY'
+          import pathlib, stat, sys, tarfile
+          archive, context = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+          regular = 0
+          with tarfile.open(archive, "r:") as entries:
+              for item in entries:
+                  if not item.isfile():
+                      continue
+                  mode = stat.S_IMODE((context / item.name).lstat().st_mode)
+                  if mode != item.mode & 0o777 or not mode & 0o004 or mode & 0o7000:
+                      raise SystemExit("Git archive regular-file mode mismatch")
+                  regular += 1
+          assert regular > 0
+          assert stat.S_IMODE((context / "tools/ci_install.sh").stat().st_mode) & 0o004
+          assert stat.S_IMODE((context / "test-mobile.sh").stat().st_mode) & 0o111 == 0o111
+          print("Actual original Git archive regular-file modes verified:", regular)
+          PY
           cat "$scope/context/infrastructure/mobile-lab/Containerfile" "$scope/context/qa/355/Containerfile.tail" > "$scope/Containerfile"
           docker build --target native_hint_probe --build-arg ACCEPT_ANDROID_SDK_LICENSE=yes --iidfile "$scope/image-id" -t "$image" -f "$scope/Containerfile" "$scope/context"
           id=$(cat "$scope/image-id")
