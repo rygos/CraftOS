@@ -45,7 +45,8 @@ grep -q 'scopedRequest' "$out"
 grep -q 'appIdentity' "$out"
 grep -q 'backupExclusion' "$out"
 grep -q 'unsecuredDevice' "$out"
-echo 'Runner tests included clock, backup flag and refusal without a protected key'
+grep -q 'continuityWitness' "$out"
+echo 'Runner tests included clock, backup flag, continuity witness and refusal without a protected key'
 xcrun simctl uninstall "$device" de.craftos.craftosMobile
 installed=false
 echo 'Disposable iOS app uninstalled'

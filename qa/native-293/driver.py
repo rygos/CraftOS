@@ -143,7 +143,7 @@ def run(number, pin=None):
         output(*APP, "/system/bin/sh", "-c", shlex.quote(command))
         if pin:
             print("Verified system credential dialog", confirm_ui(root, phase), flush=True)
-            if phase == "8":
+            if phase in ("8", "11"):
                 output(*ADB, "shell", "input", "keyevent", "KEYCODE_BACK")
                 # The first Back may only have dismissed the keyboard.
                 if any(b"BiometricPrompt" in x or b"ConfirmLockPassword" in x for x in focused()):
@@ -190,7 +190,7 @@ def run(number, pin=None):
 def verify_avd():
     require(os.getenv("HOSTED") == "github-hosted" and os.getenv("GITHUB_ACTIONS") == "true"
             and os.getenv("GITHUB_REPOSITORY") == "rygos/CraftOS"
-            and os.getenv("GITHUB_REF") == "refs/heads/test/p06-04-native-geraet"
+            and os.getenv("GITHUB_REF") == "refs/heads/test/p06-01-native-witness"
             and os.getenv("ANDROID_SERIAL") == "emulator-5554", "Expected disposable runner")
     require(output(*ADB, "emu", "avd", "name").splitlines()[0] == b"craftos293", "Expected test AVD")
     require(any(output(*ADB, "shell", "getprop", x).strip() == b"1"
@@ -288,6 +288,12 @@ def check():
     saved, kept, proof = run(3, pin)
     require(sealed == kept and proof == issued, "Expected identical key binding")
     print("App process restarted. Same device key proved a new request. Pending report retained.")
+    for phase in [9, 10, 11]:
+        current, stored, _ = run(phase, pin if phase == 11 else None)
+        require(saved == current and stored == sealed, "Witness operations must preserve encrypted profile")
+    saved, stored, _ = run(12, pin)
+    require(stored == sealed, "Restored data key must be the same device key")
+    print("Native witness persisted across app processes, cancellation then invalidation survived process restart; foreign witness and pending synthetic legacy row preserved.")
     for phase in [4, 5, 8]:
         current, stored, _ = run(phase, pin)
         require(saved == current and stored == sealed, "Refusal must preserve original files")
