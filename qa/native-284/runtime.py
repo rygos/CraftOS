@@ -16,7 +16,10 @@ SIM = ["xcrun", "simctl"]
 def output(*cmd, check=True):
     result = subprocess.run(cmd, capture_output=True, timeout=60)
     if check and result.returncode:
-        raise SystemExit("QA device command failed: " + cmd[0])
+        action = next((s for s in ("getprop", "/system/bin/pwd", "/system/bin/cat",
+                                    "/system/bin/stat", "/system/bin/ls", "pidof",
+                                    "logcat", "am", "get_app_container") if s in cmd), cmd[0])
+        raise SystemExit("QA device command failed: " + action)
     return result.stdout
 
 
@@ -53,30 +56,56 @@ def verify(stage, image, diagnostics):
 
 
 def android():
-    # Only read our fresh debuggable test application's disposable directory.
-    private = [*ADB, "exec-out", "run-as", ANDROID]
+    # The Flutter Android engine selects code_cache, falling back to cache.
+    # Shell protocol v2 (-T, no PTY) keeps diagnostics out of file bytes.
+    is_emulator = any(output(*ADB, "shell", "getprop", prop).strip() == b"1"
+                      for prop in ("ro.kernel.qemu", "ro.boot.qemu"))
+    if not is_emulator:
+        raise SystemExit("Expected an Android emulator")
+    private = [*ADB, "shell", "-T", "run-as", ANDROID]
+    output(*private, "/system/bin/pwd")
+
+    def fixtures():
+        found = []
+        for parent in ("code_cache", "cache"):
+            entries = output(*private, "/system/bin/ls", "-1", parent, check=False)
+            for name in entries.splitlines():
+                if re.fullmatch(rb"craftos-284-[a-zA-Z0-9_-]+", name):
+                    found.append(parent + "/" + name.decode())
+        return found
+
+    if fixtures():
+        raise SystemExit("Expected a fresh emulator sandbox")
     output(*ADB, "shell", "am", "start", "-n", ANDROID + "/.MainActivity")
     for _ in range(90):
         time.sleep(1)
-        matches = output(*private, "find", ".", "-name", "stage").splitlines()
+        matches = fixtures()
         if not matches:
             continue
-        if len(matches) != 1 or not re.fullmatch(rb"\./[\w./-]*craftos-284-[A-Za-z0-9]+/stage", matches[0]):
-            raise SystemExit("Unexpected QA directory")
-        stage = matches[0].decode()
+        if len(matches) != 1:
+            raise SystemExit("Multiple QA directories")
+        path = matches[0]
+        entries = output(*private, "/system/bin/ls", "-1", path).splitlines()
+        if b"stage" not in entries:
+            continue
         pid = output(*ADB, "shell", "pidof", "-s", ANDROID).strip().decode()
         if not pid.isdigit():
             raise SystemExit("No active QA process")
-        verify(output(*private, "cat", stage),
-               output(*private, "cat", stage.removesuffix("stage") + "offline.db"),
-               output(*ADB, "logcat", "-d", "--pid=" + pid))
+        stage = output(*private, "/system/bin/cat", path + "/stage")
+        if stage != b"passed":
+            verify(stage, b"", b"")
+        db = path + "/offline.db"
+        image = output(*private, "/system/bin/cat", db)
+        if str(len(image)).encode() != output(*private, "/system/bin/stat", "-c", "%s", db).strip():
+            raise SystemExit("Incomplete QA file transfer")
+        verify(stage, image, output(*ADB, "logcat", "-d", "--pid=" + pid))
         return
     raise SystemExit("No Android result before timeout")
 
 
 def ios(device):
     root = Path(output(*SIM, "get_app_container", device, IOS, "data").strip().decode())
-    if not root.is_dir() or list(root.rglob("craftos-284-*/stage")):
+    if not root.is_absolute() or not root.is_dir() or list(root.rglob("craftos-284-*/stage")):
         raise SystemExit("Expected a fresh simulator sandbox")
     with tempfile.TemporaryFile() as console:
         app = subprocess.Popen([*SIM, "launch", "--console", device, IOS],
