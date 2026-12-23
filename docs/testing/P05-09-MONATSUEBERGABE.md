@@ -52,3 +52,11 @@ Belege beider Empfänger zu prüfen. Bei einem Empfänger-Commit ohne Rückmeldu
 erneut dieselbe Nachricht zustellen. Es dürfen weder neue Werte noch ein zweiter
 Beleg für dieselbe Freigabe entstehen. Ein fehlender Vorgänger oder eine
 geänderte Zuständigkeit erfordert eine berechtigte fachliche Klärung.
+
+Auf der zweiten wiederhergestellten Datenbank prüft der
+[Wechselversuch](../../tests/integration/period_recovery_smoke.py) zwei
+bestätigte Fassungen. Lohn hat die erste erhalten, Projekt noch nicht. Nach
+dem Wechsel beider Personen bleibt die alte Freigabe über beide Eingänge
+unsichtbar. Lohn kann die zweite Version genau einmal übernehmen. Projekt
+erhält `409` und keinen Beleg. Der [Wiederanlauf](../operations/RECOVERY.md#ausstehender-vorgänger-nach-einem-niederlassungswechsel)
+bleibt dort bis zur berechtigten fachlichen Klärung offen.

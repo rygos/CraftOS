@@ -21,6 +21,12 @@ Eine PostgreSQL-Datenbank für den regulären Einzelbetrieb. Jedes Fachmodul bes
 
 `scheduling` speichert Termin und Kanalnachweis in einer Transaktion. Nach der Sperre für den Mandanten wird der Personalstand der Gesellschaft gegen gleichzeitige Änderungen gesichert. Neueste Fassungen sind für die Konfliktprüfung maßgeblich. Eine private Fassung bleibt an die ursprüngliche Mitgliedschaft und die aktive Personalzuordnung gebunden.
 
+## Mobile Aufträge
+
+Bei der [mobilen Zuordnung](../api/MOBILE-AUFTRAEGE-V1.md) hält der Host den Mandantenkontext und bei Freigabe oder Abruf die bestehenden CRM- und Projektlesesperren. Scheduling sperrt anschließend `craftos.schedule` je Mandant zum Lesen gemeinsam und zum Ändern exklusiv, danach `craftos.personnel` gemeinsam je Gesellschaft. Nach Wartezeiten werden Sitzung, Personalstand und Buchung erneut geprüft. Die Lesesperren der äußeren Module bestehen bis zum einzigen schreibenden Commit in Scheduling. Der Entzug setzt keine aktive Projektakte voraus.
+
+Die [Migration](../../src/Modules/Scheduling/Infrastructure/Migrations/20261223062602_MobileOrderAssignments.cs) bindet jeden Stand von `scheduling.mobile_order_assignment` an die konkrete Besetzung und Folgestände an die Vorgängerrevision. Der bestehende Kontext `scheduling.read` braucht zusätzlich eine eigene transaktionslokale Aktion, Niederlassung und Person. Die Eigenansicht verlangt Konto, Mitgliedschaft und Personalrevision. Die Disposition prüft genau einen Termin. RLS prüft beim Einfügen Zielbindung und Besetzung oder beim Entzug die unveränderten Bezüge des Vorgängers. Die Laufzeit darf diese Zeilen weder ändern noch löschen oder die Aussteller- und Zeitfelder lesen. `scheduling.mobile_orders_grants_ok()` prüft die Rollen, Spaltenrechte und Richtlinienstruktur.
+
 ## Folgen und Nachweis
 
 Die [Referenzprobe](../../tools/probes/p00-05/README.md) übt Schema- und Rollenregeln sowie RLS an synthetischen Organisationen auf PostgreSQL aus. Die Probe belegt weder die Autorisierung des ERP noch tatsächliches Npgsql-Pooling. P00-07/P00-11 integrieren und testen diesen Pfad; P01 prüft API, Worker, Pooling, Datensatz-/Feldrechte und Mandantenwechsel mit echten Anwendungskontexten. Weitere Betriebsregeln siehe [Migrationsverfahren](../operations/DATABASE-MIGRATIONS.md).

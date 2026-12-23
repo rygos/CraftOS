@@ -170,6 +170,11 @@ builder.Services.AddScoped<IProjectActivities, OrderRegister>();
 builder.Services.AddScoped<IAssignedOrders, OrderRegister>();
 builder.Services.AddScoped<IOwnWorkplace, EmployeeDirectory>();
 builder.Services.AddScoped<AssignedOrderReader>();
+builder.Services.AddScoped<IActiveSession, ActiveSession>();
+builder.Services.AddScoped<IDispatchTasks, OrderRegister>();
+builder.Services.AddScoped<IMobileWorkforce, EmployeeDirectory>();
+builder.Services.AddScoped<IMobileOrderSource, MobileOrderSource>();
+builder.Services.AddScoped<IMobileOrders, MobileOrders>();
 builder.Services.AddScoped<IProjectInspections, OrderRegister>();
 builder.Services.AddScoped<IInspectionPhotos, InspectionPhotos>();
 builder.Services.AddSingleton<IInspectionSeal, InspectionSeal>();
@@ -446,6 +451,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND personnel.warning_rules_ok()
                     AND scheduling.calendar_grants_ok()
                     AND scheduling.resources_grants_ok()
+                    AND scheduling.mobile_orders_grants_ok()
                     AND time_tracking.own_grants_ok()
                     AND time_tracking.allocation_grants_ok()
                     AND time_tracking.correction_grants_ok()

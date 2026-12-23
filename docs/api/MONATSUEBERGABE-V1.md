@@ -59,6 +59,12 @@ Eine andere Version, ein laufender Versuch oder ein fehlender bestätigter
 Vorgänger ergibt `409`. Bei unklarer Antwort den Beleg nachladen und gegebenenfalls
 denselben Empfang wiederholen.
 
+Bei einem Niederlassungswechsel kann dem Ziel der Eingang einer nun
+unsichtbaren früheren Freigabe fehlen. Der neue Empfang bleibt dann bei `409`,
+auch wenn `previousId` in der Antwort fehlt. Der [sichere Wiederanlauf](../operations/RECOVERY.md#ausstehender-vorgänger-nach-einem-niederlassungswechsel)
+setzt eine zulässige Belegfolge voraus. Eine Übertragung der Zuständigkeit
+bleibt eine offene Fachentscheidung.
+
 Pro Host sind vier gleichzeitige Abrufe über beide Ziele möglich. Weitere
 Anfragen erhalten `429` und können später wiederholt werden. Die Liste prüft
 höchstens 20 Kandidaten je Sperrabschnitt und erneuert anschließend die

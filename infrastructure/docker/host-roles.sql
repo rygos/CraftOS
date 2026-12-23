@@ -441,6 +441,11 @@ BEGIN
             RAISE EXCEPTION 'Existing warning rules differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('scheduling.mobile_orders_grants_ok()') IS NOT NULL THEN
+        IF scheduling.mobile_orders_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing mobile order grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('scheduling.resources_grants_ok()') IS NOT NULL THEN
         IF scheduling.resources_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing scheduling resources grants differ from the module contract';

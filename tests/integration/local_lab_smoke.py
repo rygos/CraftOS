@@ -18,6 +18,7 @@ CUSTOMERS = {'Elbwerk · Einkauf und Lager': 'Hafenkontor', 'Nordhafen · Einsat
 CORRECTIONS = 'Zeitwerk · Vier Augen'
 PERIODS = 'Monatswerk · Monatsfreigabe'
 WEEK = 'Wochenwerk · Wochenmodell'
+WARNINGS = 'Warnwerk · Arbeitszeitwarnungen'
 
 
 def lab_timing(output):
@@ -347,6 +348,10 @@ def read_access(command, output):
 
 def inspect_lab(output, engine, first, browser):
     from tenancy_smoke import client
+    if __package__:
+        from .lab_warning_checks import inspect_warnings
+    else:
+        from lab_warning_checks import inspect_warnings
 
     address = re.search(r'http://127\.0\.0\.1:([0-9]+)/mandanten', output)
     if not address or not 1024 <= int(address[1]) <= 65535:
@@ -359,14 +364,16 @@ def inspect_lab(output, engine, first, browser):
     reviewer = read_access(review, output)
     call = client(address[0].removesuffix('/mandanten'), None)
     rows = call(None, '/choices', access=access)['items']
-    if len(rows) != 5 or {row['name'] for row in rows} != CUSTOMERS.keys() | {CORRECTIONS, PERIODS, WEEK}:
-        raise RuntimeError('Expected exactly the five fresh demo tenants')
+    expected = CUSTOMERS.keys() | {CORRECTIONS, PERIODS, WEEK, WARNINGS}
+    if len(rows) != len(expected) or {row['name'] for row in rows} != expected:
+        raise RuntimeError('Expected exactly the fresh demo tenants')
+    warning_tenant, = [row['id'] for row in rows if row['name'] == WARNINGS]
     correction_tenant, = [row['id'] for row in rows if row['name'] == CORRECTIONS]
     week_tenant, = [row['id'] for row in rows if row['name'] == WEEK]
     period_tenant, = [row['id'] for row in rows if row['name'] == PERIODS]
     month, = re.findall(r'Eigene Monatszeiten → ([0-9]{4}-(?:0[1-9]|1[0-2]))$', output, re.MULTILINE)
     for row in rows:
-        if row['name'] in (CORRECTIONS, PERIODS, WEEK):
+        if row['name'] in (CORRECTIONS, PERIODS, WEEK, WARNINGS):
             continue
         result = call(None, '/' + row['id'] + '/search', access=access, method='POST',
                       body={'query': CUSTOMERS[row['name']]})
@@ -386,7 +393,7 @@ def inspect_lab(output, engine, first, browser):
         call(None, access=access, method='POST', expected=201,
              body={'name': 'Nur im ersten Lauf', 'requestId': str(uuid4())})
         tenants = call(None, '/choices', access=access)['items']
-        if len(tenants) != 6:
+        if len(tenants) != len(expected) + 1:
             raise RuntimeError('Test change did not persist during the first session')
         renewed = read_access(renew, output)
         renewed_peer = read_access(review, output)
@@ -394,12 +401,13 @@ def inspect_lab(output, engine, first, browser):
             raise RuntimeError('Expected two distinct renewed values')
         if (call(None, access=renewed)['userId'] != identity or call(None, access=renewed_peer)['userId'] != peer
                 or call(None, '/choices', access=renewed)['items'] != tenants):
-            raise RuntimeError('Renewal must preserve both identities and all six owner tenants')
+            raise RuntimeError('Renewal must preserve both identities and all current tenants')
         access, reviewer = renewed, renewed_peer
     verify_change = inspect_week(call, week_tenant, access, reviewer, first, browser)
     inspect_reviews(call, correction_tenant, period_tenant, month, access, reviewer, address[0], first, browser)
     if first:
         verify_change()
+    inspect_warnings(call, warning_tenant, access, reviewer, address[0], first, browser)
     return name
 
 
@@ -445,7 +453,8 @@ def verify_lab(engine_name='podman', *, browser=True):
             if names.intersection(remaining.splitlines()):
                 raise RuntimeError('Lab resources remained after SIGINT')
         print(f'ok - {engine_name} lab, localhost UI, test account, two customers, own times, allocations, planning review, '
-              f'{"renewed accounts, six tenants, correction and month approved, weekly revision 2" if first else "clean restart, pending correction, unsubmitted month, weekly revision 1"}, '
+              f'{"renewed accounts, extra tenant, correction and month approved, weekly revision 2" if first else "clean restart, pending correction, unsubmitted month, weekly revision 1"}, '
+              f'{"warning confirmed and new revision open" if first else "fresh open warning"}, '
               f'{"Chromium, " if browser and first else ""}cleanup, '
               f'build_s={build} startup_s={startup}', flush=True)
         if observation:

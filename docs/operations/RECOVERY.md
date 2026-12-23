@@ -198,6 +198,10 @@ Nach Wiederanlauf einen verschobenen Termin über die aktuelle Fassung nachschla
 
 Nach Wiederanlauf die aktuelle Terminrevision, die festgehaltene Besetzung und die Mengen je Einheit abgleichen. Auch im Bestand der verleihenden Gesellschaft die freie Kapazität kontrollieren. Private Einzeltermine bleiben vom Mandantentransfer ausgeschlossen.
 
+## P06-02 · Mobile Aufträge
+
+Der Gesamtsatz umfasst `scheduling.mobile_order_assignment` mit sämtlichen Freigaben und Entzügen, die Besetzungs- und Terminfassungen, Personal- und Abwesenheitsstände, Konten, Mitgliedschaften, Rechte, CRM und Projektjournal. Die separate Mandantenübergabe überträgt diese persönlichen Freigaben nicht. Nach einem [isolierten Restore](../testing/P06-02-MOBILE-AUFTRAEGE.md) Prüfsummen, Bereitschaft und die persönliche Auswahl gegen den Sicherungsstand prüfen. Keine einzelne Freigabe zurückspielen. Vor erneuter Öffnung insbesondere nach der Sicherung erfasste Entzüge, Wechsel und Umbuchungen abgleichen. Bei ungeklärten Abweichungen den mobilen Zugriff gesperrt halten.
+
 ## P05-05
 
 [Pflichtqualifikation](../testing/P05-05-QUALIFIKATION.md)
@@ -245,3 +249,24 @@ Prüfsummen aller fünf Tabellen, Bootstrap, `time_tracking.period_grants_ok()`,
 Der [Gesamtstand für Monatszeiten](#p05-09--monatszeiten) umfasst zusätzlich `time_tracking.period_projection`, `period_delivery`, `period_attempt`, `period_ack` und in `payroll` und `projects` jeweils `inbox_position`, `period_receipt` sowie das Migrationsjournal. Absender und beide Eingänge müssen gemeinsam mit Personen-, Konto-, CRM- und Projektständen denselben Sicherungszeitpunkt abbilden. Für die isolierte Bereitstellung eines einzelnen Mandanten bleiben die Übergabedaten ausgeschlossen.
 
 Nach dem Wiederanlauf die [Rechteprüfungen](LOCAL-BACKEND.md#p05-09--interne-monatsübergabe), alle gesicherten Prüfsummen und die Bereitschaft prüfen. Mit den berechtigten Testkonten beide Belege vergleichen. Fehlte bei der Sicherung nur die Rückmeldung, dieselbe Nachricht nach Ablauf der Frist erneut übernehmen. Der Empfänger gibt denselben Beleg mit unveränderter Zeit zurück. Die jüngste bestätigte und empfangene Version muss weiterhin genau einmal maßgeblich sein. Einen fehlenden Vorgänger fachlich klären und keine Ersatzbuchung einspielen.
+
+### Ausstehender Vorgänger nach einem Niederlassungswechsel
+
+Fehlt beim jeweiligen Empfänger der Eingang des Vorgängers, bleibt die neue
+Version mit `409` gesperrt. Die alte Freigabe kann durch den Wechsel außerhalb
+des aktuellen Zugriffs liegen. Das Fehlen von `previousId` im sichtbaren
+Eintrag beweist daher keinen Erststand.
+
+1. Je Ziel den zuletzt bestätigten Stand, den Beleg und eine noch laufende
+   Zustellfrist im berechtigten Umfang prüfen. Rechte und Personalzuordnung
+   mit dem tatsächlichen Organisationsstand abgleichen.
+2. Ist der ursprüngliche Eingang zulässig, diesen mit derselben Referenz
+   übernehmen, den Beleg prüfen und anschließend die Folgeversion zustellen.
+3. Fehlt die Berechtigung weiterhin, den Vorgang offen sichern und an die
+   zuständige Fachstelle geben. Ein Übergang der Zuständigkeit ist noch nicht
+   geregelt. Keine Rolle ausweiten, keine Zuordnung zurückdatieren und keine
+   Belege oder Quittungen manuell ergänzen. Auch ein erneuter Restore kann
+   die erforderliche fachliche Freigabe nicht ersetzen.
+
+Vorhandene Belege des anderen Ziels bleiben erhalten. Die Sperre führt weder
+zu einer Abrechnung noch zu einer Projekt-Istbuchung.

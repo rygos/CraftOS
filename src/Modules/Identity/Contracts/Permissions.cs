@@ -38,6 +38,8 @@ public static class PermissionNames
     public const string DispatchAllBranches = "scheduling.dispatch.central";
     public const string ReadResourcePlan = "scheduling.resources.read";
     public const string BookResources = "scheduling.resources.book";
+    public const string ReadMobileOrders = "scheduling.mobile.read";
+    public const string AssignMobileOrders = "scheduling.mobile.assign";
     public const string ManageResources = "scheduling.resources.manage";
     public const string RenameTenant = "tenant.rename";
     public const string EditGroups = "groups.edit";
@@ -203,7 +205,7 @@ public static class PermissionNames
         or SubmitOwnPeriod or ReadPeriods or DecidePeriods or ReceivePayrollPeriods or ReceiveProjectPeriods
         or ReadCompanyCalendar or EditCompanyCalendar or ReadPersonalCalendar or EditPersonalCalendar or ReadDispatch or EditDispatch or NotifyAppointments
         or DispatchAllBranches
-        or ReadResourcePlan or BookResources or ManageResources
+        or ReadResourcePlan or BookResources or ManageResources or ReadMobileOrders or AssignMobileOrders
         or ReadCustomers or EditCustomers or ReadContacts or EditContacts or ReadAddresses or EditAddresses
         or ReadProperties or EditProperties or ReadRelations or EditRelations
         or ReadHistory or ReadOrders or EditOrders or ReadMessages or EditMessages

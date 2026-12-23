@@ -51,7 +51,7 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
                     time.sleep(.15)
                 else:
                     raise RuntimeError('Restored receipt host did not become ready')
-                yield name, host, client(base, accounts)
+                yield name, host, client(base, accounts), base
         finally:
             query('postgres', 'DROP DATABASE ' + name)
 
@@ -73,7 +73,7 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
         assert len(prior) == 4
         return prior
 
-    with restored(archive) as (name, host, call):
+    with restored(archive) as (name, host, call, _):
         previous = check_existing(call)
         item, = (r for r in call('b', prefix + 'payroll')['items'] if r['month'] == '2025-02')
         assert item['receiptId'] is None
@@ -114,7 +114,7 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
                 lock.stdin.close()
         interrupted = command([*db, 'pg_dump', '-Fc', '-w', '-U', 'postgres', '-d', name])
 
-    with restored(interrupted) as (name, _, call):
+    with restored(interrupted) as (name, _, call, base):
         require(check_existing(call) == previous, 'The four earlier authenticated receipts survive both restores')
         deadline = time.monotonic() + 35
         for recipient, expected in (('payroll', original), ('projects', counterpart)):
@@ -134,3 +134,51 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
             (SELECT count(*) FROM time_tracking.period_ack WHERE period_id='{key}')""")
         require(count == original + '|' + counterpart + '|36000000000|4|2',
                 'The restored attempts retain one payroll hour, both original receipts and two independent ACKs')
+        verify_moved_branch(base, accounts, require)
+
+
+def verify_moved_branch(base, accounts, require):
+    # Exercise a separate synthetic tenant on the disposable restore. One destination
+    # already holds the previous receipt. The other cannot skip its missing predecessor.
+    from period_handoffs_smoke import PAY, PROJECT, uid
+    from staffing_fixture import Staffing
+    from time_periods_smoke import DECIDE, READ, REVIEW
+
+    shop = Staffing(base, accounts, 'Monatsübergabe · Niederlassungswechsel')
+    shop.crew()
+    owner = next(a['membershipId'] for a in shop.call('a', shop.staff)['workplace']['accounts']
+                 if a['membershipId'] != shop.member)
+    person = shop.add('U-02', 'Test Werk', 'Montage', membershipId=owner, changeAccount=True)
+    shop.allow(READ, REVIEW, DECIDE, PAY, *PROJECT)
+    scope = shop.root + '/time-tracking/companies/' + shop.company
+    period = scope + '/me/periods/2025-03'
+    inbox = scope + '/handoffs/'
+
+    def confirm(day):
+        start, end = f'2025-03-{day}T08:00:00Z', f'2025-03-{day}T09:00:00Z'
+        shop.post(scope + '/me/timesheets', {'requestId': uid(), 'start': start, 'end': end,
+                  'intervals': [{'kind': 'Work', 'start': start, 'end': end}]}, 201)
+        approved = shop.post(period, {'requestId': uid(), 'preview': shop.call('a', period)['preview']}, 201)
+        shop.post(scope + '/periods/' + approved['id'] + '/decision',
+                  {'requestId': uid(), 'approved': True}, 201, 'b')
+        return approved
+
+    def send(target, item, expected=200):
+        return shop.post(inbox + target + '/' + item['id'], {'version': item['version']}, expected, 'b')
+
+    first = confirm('04')
+    earlier = send('payroll', first)
+    for entry in (person, shop.lead):
+        details = {k: entry[k] for k in ('name', 'job', 'active')}
+        shop.post(shop.staff + '/' + entry['id'], {'revision': entry['revision'],
+                  'details': details | {'branchId': shop.other, 'teamId': None}})
+    next_period = confirm('05')
+    for target in ('payroll', 'projects'):
+        send(target, first, 404)
+        item, = shop.call('b', inbox + target)['items']
+        assert item['id'] == next_period['id'] and item['version'] == 2 and item['previousId'] is None
+    send('projects', next_period, 409)
+    current = send('payroll', next_period)
+    require(current['receiptId'] != earlier['receiptId'] and send('payroll', next_period) == current and
+            shop.call('b', inbox + 'projects')['items'][0]['receiptId'] is None,
+            'A branch transfer conceals the old reference and blocks only the missing predecessor')
