@@ -214,6 +214,12 @@ internal static class PeriodResponsibilityTransfer
         journal.Decisions.All(d => d.DecidedAt <= serverNow) &&
         (journal.Authorization is null || journal.Authorization.AuthorizedAt <= serverNow);
 
+    // Reuse the same immutable-journal checks for controlled restart. No
+    // confirmation right is conferred by validating historical evidence.
+    internal static bool ValidHistoricalJournal(PeriodTransferRequest request, PeriodTransferJournal? journal,
+        DateTime serverNow) => serverNow.Kind == DateTimeKind.Utc && serverNow >= request.RequestedAt &&
+        ValidJournal(request, journal) && JournalAt(journal!, serverNow);
+
     // The adapter stores a new vote once under a unique request+side lock.
     // This computation never overwrites a decision, approves implicitly or
     // returns evidence to an unauthorized actor.
