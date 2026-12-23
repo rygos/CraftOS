@@ -85,6 +85,7 @@ def verify_offline_access(base, accounts, sql, require, hold_writes):
     grant = call(None, shop.root + '/tokens', access=first['access'], body={'name': 'Probe', 'hours': 1}, method='POST')
     secret.append(grant['secret'])
     visit({'access': grant['secret']}, status=403)
+    first = signin()
     info = visit(first)
     scope = info['scope']
     require(scope == {'tenantId': tenant, 'companyId': shop.company, 'membershipId': shop.member,
@@ -165,19 +166,29 @@ def verify_offline_access(base, accounts, sql, require, hold_writes):
                        lambda: visit(second, issue, confirm, 403))
     person = revise(person, active=True)
     require(visit(second)['devices'][0]['revision'] == 1, 'Rights and active workplace are current after the personnel lock')
+    visit(second, issue, confirm, 403)
+    second = signin()
+    current = visit(second)['scope']
+    confirm = authorize(key, current, device, 1)
     receipt = visit(second, issue, confirm)
     require(receipt['grant']['revision'] == 2 and receipt['grant']['state'] == 'active'
             and receipt['grant']['recordedAt'] > old['recordedAt'] and visit(second, issue, confirm)['grant'] == receipt['grant'],
             'Fresh sign-in and the same device proof renew only the current revision')
 
+    spare = signin()
+    spare_scope = visit(spare)['scope']
     person = revise(person, branchId=shop.other)
     changed = receipt['grant'] | {'state': 'reauthorization-required'}
     require(visit(second)['devices'] == [changed], 'A branch transfer requires renewed authorization')
     visit(second, issue, confirm, 409)
     visit(second, issue, authorize(key, current, device, 2), 403)
+    visit(spare, issue, authorize(key, spare_scope, device, 2), 403)
+    bypass = uid()
+    visit(spare, "/" + bypass + "/authorizations", authorize(ec.generate_private_key(ec.SECP256R1()), spare_scope, bypass), 403)
     person = revise(person, branchId=shop.branch)
     require(visit(second)['devices'] == [changed], 'Transfer back does not reactivate an earlier device receipt')
     visit(second, issue, confirm, 409)
+    visit(spare, issue, authorize(key, spare_scope, device, 2), 403)
 
     third = signin()
     current = visit(third)['scope']
@@ -186,6 +197,8 @@ def verify_offline_access(base, accounts, sql, require, hold_writes):
     require(receipt['grant']['revision'] == 3 and receipt['grant']['state'] == 'active'
             and visit(third, issue, reconfirm)['grant'] == receipt['grant'],
             'A fresh login and same device proof renew after transfer without resetting the history')
+    spare_person = signin()
+    spare_person_scope = visit(spare_person)['scope']
     person = revise(person, membershipId=None, changeAccount=True)
     visit(third, status=403)
     shop.add('M-293B', 'Test Montage Ersatz', 'Montage', membershipId=shop.member,
@@ -193,6 +206,7 @@ def verify_offline_access(base, accounts, sql, require, hold_writes):
     require(visit(third)['devices'] == [receipt['grant'] | {'state': 'reauthorization-required'}],
             'Changing the person behind the same membership and branch invalidates the previous grant')
     visit(third, issue, reconfirm, 409)
+    visit(spare_person, issue, authorize(key, spare_person_scope, device, 3), 403)
     retired = {'requestId': uid(), 'revision': 3}
     visit(third, revoke, retired | {'revision': 2}, 409)
     with ThreadPoolExecutor(2) as pool:

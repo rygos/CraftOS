@@ -6,7 +6,7 @@ namespace CraftOS.Host;
 
 internal sealed class OfflineDirectory(ILoginActor actor, ITenantGate gate, IOwnWorkplace staff) : IOfflineDirectory
 {
-    public Task<T> WithCurrent<T>(Guid tenant, Guid company, Func<Guid, string, Task<T>> use, CancellationToken ct)
+    public Task<T> WithCurrent<T>(Guid tenant, Guid company, Func<Guid, string, DateTime, Task<T>> use, CancellationToken ct)
     {
         if (actor.Kind != AccessKind.Session) throw new AccountException(AccountError.Forbidden);
         return gate.WithActor(tenant, current =>
@@ -17,7 +17,7 @@ internal sealed class OfflineDirectory(ILoginActor actor, ITenantGate gate, IOwn
                 throw ModuleException.Forbidden();
             // The personal workplace contract also checks calendar access and
             // company membership. The identity module receives no personnel data.
-            return staff.WithOwnWorkplaceStamp(tenant, company, stamp => use(current.MembershipId, stamp), ct);
+            return staff.WithOwnWorkplaceStamp(tenant, company, (stamp, changedAt) => use(current.MembershipId, stamp, changedAt), ct);
         }, ct);
     }
 }

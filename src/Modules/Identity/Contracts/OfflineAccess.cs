@@ -14,8 +14,8 @@ public interface IOfflineAccess
     Task<OfflineReceipt> Revoke(Guid tenant, Guid company, Guid device, Guid requestId, long revision, CancellationToken ct);
 }
 
-// The host supplies only the current membership under tenancy and personnel locks.
+// The host supplies the membership and opaque workplace revision stamp and time under tenancy and personnel locks.
 public interface IOfflineDirectory
 {
-    Task<T> WithCurrent<T>(Guid tenant, Guid company, Func<Guid, string, Task<T>> use, CancellationToken ct);
+    Task<T> WithCurrent<T>(Guid tenant, Guid company, Func<Guid, string, DateTime, Task<T>> use, CancellationToken ct);
 }

@@ -9,7 +9,7 @@ public sealed class OfflineAccess(IdentityDbContext db, ILoginActor actor, IOffl
     private const int PageSize = 25;
 
     public Task<OfflineDirectoryView> Read(Guid tenant, Guid company, Guid? after, CancellationToken ct) =>
-        WithScope(tenant, company, async (scope, workplace, history) =>
+        WithScope(tenant, company, async (scope, workplace, changedAt, history) =>
         {
             if (after == Guid.Empty) throw new AccountException(AccountError.Invalid);
             var latest = history.Where(r => !history.Any(other => other.DeviceId == r.DeviceId && other.Revision > r.Revision));
@@ -34,7 +34,7 @@ public sealed class OfflineAccess(IdentityDbContext db, ILoginActor actor, IOffl
         Append(tenant, company, device, requestId, revision, null, ct);
 
     private Task<OfflineReceipt> Append(Guid tenant, Guid company, Guid device, Guid request, long expected,
-        DeviceAuthorization? proof, CancellationToken ct) => WithScope(tenant, company, async (scope, workplace, history) =>
+        DeviceAuthorization? proof, CancellationToken ct) => WithScope(tenant, company, async (scope, workplace, changedAt, history) =>
     {
         if (device == Guid.Empty || request == Guid.Empty || expected is < 0 or long.MaxValue)
             throw new AccountException(AccountError.Invalid);
@@ -69,7 +69,11 @@ public sealed class OfflineAccess(IdentityDbContext db, ILoginActor actor, IOffl
             // Renewal rotates the session credential, never its original login time.
             // Each new issuance needs a fresh login in this scope, including
             // the first registration of a replacement after loss or revocation.
+            // Every new grant requires a login strictly after its current persisted
+            // personnel revision; equality at database microsecond precision
+            // is not evidence that the login followed the change.
             if (now < issued || now >= issued.AddMinutes(30) ||
+                issued <= changedAt ||
                 await history.AnyAsync(r => r.SessionId == scope.SessionId || r.RecordedAt >= issued, ct))
                 throw new AccountException(AccountError.Forbidden);
         }
@@ -83,13 +87,13 @@ public sealed class OfflineAccess(IdentityDbContext db, ILoginActor actor, IOffl
         return new OfflineReceipt(scope, request, server, View(entry, server, true));
     }, ct);
 
-    private Task<T> WithScope<T>(Guid tenant, Guid company, Func<OfflineScope, string, IQueryable<OfflineRevision>, Task<T>> action,
+    private Task<T> WithScope<T>(Guid tenant, Guid company, Func<OfflineScope, string, DateTime, IQueryable<OfflineRevision>, Task<T>> action,
         CancellationToken ct)
     {
         if (tenant == Guid.Empty || company == Guid.Empty) throw new AccountException(AccountError.Invalid);
         // Shared tenant and personnel locks precede the account lock. WithSession
         // checks the current login again after waiting for any of these locks.
-        return directory.WithCurrent(tenant, company, (membership, workplace) => db.WithSession(actor, async account =>
+        return directory.WithCurrent(tenant, company, (membership, workplace, changedAt) => db.WithSession(actor, async account =>
         {
             if (membership == Guid.Empty || workplace.Length != 64) throw new AccountException(AccountError.Forbidden);
             var scope = new OfflineScope(tenant, company, account.Id, membership, actor.AccessId);
@@ -102,7 +106,7 @@ public sealed class OfflineAccess(IdentityDbContext db, ILoginActor actor, IOffl
                 """, ct);
             var history = db.Set<OfflineRevision>().AsNoTracking().Where(r => r.UserId == scope.UserId
                 && r.TenantId == tenant && r.MembershipId == membership && r.CompanyId == company);
-            return await action(scope, workplace, history);
+            return await action(scope, workplace, changedAt, history);
         }, ct), ct);
     }
 
