@@ -75,7 +75,7 @@ mount_defaults_safe() {
   done
 }
 container_defaults_safe() {
-  local file line guarded='^[[:space:]]*[^[:alnum:]_]*(devices|volumes|env|env_host|http_proxy|hooks_dir|default_mounts_file|base_hosts_file|mounts|privileged|pidns|ipcns|utsns|cgroupns|userns|netns)[^[:alnum:]_]*='
+  local file line guarded='(^|[^[:alnum:]_])(devices|volumes|env|env_host|http_proxy|hooks_dir|default_mounts_file|base_hosts_file|mounts|privileged|pidns|ipcns|utsns|cgroupns|userns|netns)([^[:alnum:]_]|$)'
   local harmless='^[[:space:]]*(devices|volumes|env|hooks_dir|mounts)[[:space:]]*=[[:space:]]*\[[[:space:]]*\][[:space:]]*(#.*)?$'
   local disabled='^[[:space:]]*(env_host|http_proxy|privileged)[[:space:]]*=[[:space:]]*false[[:space:]]*(#.*)?$'
   local private_ns='^[[:space:]]*(pidns|ipcns|utsns|cgroupns|netns)[[:space:]]*=[[:space:]]*"private"[[:space:]]*(#.*)?$'
@@ -84,8 +84,9 @@ container_defaults_safe() {
     [[ -f $file && -r $file ]] || return 1
     while IFS= read -r line || [[ -n $line ]]; do
       [[ $line =~ ^[[:space:]]*# ]] && continue
-      # Refuse quoted/escaped keys with injection-related names, and any
-      # nonempty or multiline assignments for them, without printing values.
+      # Detect guarded names anywhere in active TOML, including dotted and
+      # inline-table keys. Only the exact simple harmless assignments are
+      # accepted; refuse unfamiliar syntax without printing values.
       if [[ $line =~ $guarded || $line == *\\* ]]; then
         [[ $line =~ $harmless || $line =~ $disabled || $line =~ $private_ns ]] || return 1
       fi
@@ -98,4 +99,18 @@ hook_defaults_safe() {
   for file in "$@"; do
     [[ ! -e $file && ! -L $file ]] || return 1
   done
+}
+
+# Runtime logs are from the disposable, offline, credential-free lab only.
+# Never inspect or read logs from a mutable name or unverified resource.
+report_owned_failure() {
+  local id=$1 role=$2
+  if ! owned_container "$id"; then
+    printf 'Mobile Testlabor: %s ownership could not be verified\n' "$role" >&2
+    return 0
+  fi
+  printf 'Mobile Testlabor: %s diagnostics (own disposable container)\n' "$role" >&2
+  "${cli[@]}" container inspect --format 'state={{.State.Status}} exit={{.State.ExitCode}}' "$id" >&2 || true
+  owned_container "$id" || return 0
+  "${cli[@]}" logs --tail 60 "$id" >&2 || true
 }

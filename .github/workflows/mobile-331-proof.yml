@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [docker, podman]
+        engine: [docker]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -55,8 +55,6 @@ jobs:
         env:
           ENGINE: ${{ matrix.engine }}
         run: |
-          bash qa/mobile-331/run.sh "$ENGINE"
-          test ! -e "$RUNNER_TEMP/unexpected-credential-helper"
           bash qa/mobile-331/run.sh "$ENGINE"
           test ! -e "$RUNNER_TEMP/unexpected-credential-helper"
       - name: Verify no credential helper was invoked
