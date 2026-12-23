@@ -94,7 +94,8 @@ PYPROBE
   docker network rm "$peer_network" >/dev/null
   peer_created=no
 fi
-node qa/mobile-331/browser.mjs "$engine" "$emulator" 'http://127.0.0.1:6081/vnc.html?autoconnect=1&resize=scale' "$log"
+browser_status=0
+node qa/mobile-331/browser.mjs "$engine" "$emulator" 'http://127.0.0.1:6081/vnc.html?autoconnect=1&resize=scale' "$log" || browser_status=$?
 kill -TERM "$job"
 launcher_status=0
 wait "$job" || launcher_status=$?
@@ -141,3 +142,5 @@ if [[ $engine == podman ]]; then
 fi
 [[ $cleanup_ok == yes ]] || { echo 'Scoped cleanup not fully proven' >&2; exit 1; }
 echo 'Scoped cleanup verified (containers, volumes, networks and Podman per-container netns baseline)'
+printf 'Browser interaction exit=%s\n' "$browser_status"
+[[ $browser_status == 0 ]]

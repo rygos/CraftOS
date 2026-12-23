@@ -221,16 +221,49 @@ try {
   assert.match(dump(), /Rechteck ausmessen/);
   await clickLabel('Meter');
   assert.match(dump(), /0,001 bis 999,999 m/);
-  const verifyTyped = async expected => {
+  const reportFields = async label => {
+    const nodes=await uiNodes();
+    console.log('Synthetic field focus evidence:',JSON.stringify({label,
+      viewport:scrollBounds(nodes)||null,
+      fields:edits(nodes).map(n=>({text:n.text,desc:n.desc,focused:n.focused,
+        bounds:[n.l,n.t,n.r,n.b]}))}));
+  };
+  const waitFocusedEmpty = async (label,previous=null) => {
     for(let i=0;i<5;i++){
       const fields=edits(await uiNodes());
-      if(fields.some(n=>n.text===expected)){
-        console.log('Browser input observed in actual native EditText:',expected);
+      const current=fields.find(n=>n.focused);
+      const prior=previous===null?null:fields.find(n=>n.text===previous);
+      // First field must be the first observed native EditText. Subsequent
+      // fields must be empty and after the preceding field when still visible.
+      if(current && current.text==='' &&
+         (previous===null ? fields[0]===current : !prior||current.y>prior.y)){
+        console.log('Native EditText focus verified before browser input:',label);
+        await page.waitForTimeout(500);
+        return true;
+      }
+      await page.waitForTimeout(350);
+    }
+    return false;
+  };
+  const focusForInput = async (label,previous=null) => {
+    if(await waitFocusedEmpty(label,previous))return;
+    // One bounded retry using the actual visible field position, never ADB.
+    await clickLabel(label,true,'field');
+    if(await waitFocusedEmpty(label,previous))return;
+    await reportFields(label);
+    throw new Error('Native empty EditText focus unavailable before browser input: '+label);
+  };
+  const verifyTyped = async expected => {
+    for(let i=0;i<8;i++){
+      const fields=edits(await uiNodes());
+      if(fields.some(n=>n.focused&&n.text===expected)){
+        console.log('Browser input observed in actual focused native EditText:',expected);
         return;
       }
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(350);
     }
-    throw new Error('Browser typed value not visible in native EditText: '+expected);
+    await reportFields(expected);
+    throw new Error('Browser typed value not visible in focused native EditText: '+expected);
   };
   const focusNext = async (previous,label) => {
     const before=edits(await uiNodes());
@@ -258,11 +291,14 @@ try {
     await clickLabel(label,true,'field');
   };
   await clickLabel('Länge',true,'field');
-  await page.keyboard.type('4'); await verifyTyped('4');
+  await focusForInput('Länge');
+  await page.keyboard.type('4',{delay:100}); await verifyTyped('4');
   await focusNext('4','Breite');
-  await page.keyboard.type('3'); await verifyTyped('3');
+  await focusForInput('Breite','4');
+  await page.keyboard.type('3',{delay:100}); await verifyTyped('3');
   await focusNext('3','Höhe');
-  await page.keyboard.type('2.5'); await verifyTyped('2.5');
+  await focusForInput('Höhe','3');
+  await page.keyboard.type('2.5',{delay:100}); await verifyTyped('2.5');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(500);
   const viewport=scrollBounds(await uiNodes());

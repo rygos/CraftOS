@@ -15,8 +15,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - engine: docker
-            runner: ubuntu-24.04
           - engine: podman
             runner: ubuntu-26.04
     steps:
