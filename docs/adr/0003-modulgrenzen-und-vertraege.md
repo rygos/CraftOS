@@ -37,6 +37,10 @@ Für [Einsätze mit Pflichtqualifikation](../api/RESSOURCEN-V1.md#pflichtqualifi
 
 [Abwesenheiten](../api/MITARBEITENDE-V1.md#abwesenheiten) werden nur über `IAbsenceDirectory` in HumanResources gepflegt. Scheduling bezieht über `IPlanningAvailability.Unavailable` ausschließlich die Personenkennung und zusammengefasste, auf das benötigte Fenster begrenzte UTC-Intervalle. HumanResources prüft Gesellschaft und sichtbare Personenauswahl wie in `IPlanningRoster`. Die Schnittstelle ist intern. Es gibt weder eine Kopie im Kalender noch eine Übernahme in TimeTracking. Private Kalenderbelegungen bleiben eine separate Quelle.
 
+## Eigener Offline-Zugang
+
+Für [Gerätefreigaben](../api/OFFLINE-ACCESS-V1.md) ist Identity für Anmeldebezug, Gerätebindung, Ablauf und Widerruf zuständig. Der Host prüft mit den vorhandenen Mandanten- und Arbeitsplatzverträgen den aktuellen mobilen Zugriff. An Identity geht nur die Mitgliedschaft im angefragten Kontext. Die Auftragsprüfung verbleibt beim Abruf und bei jeder späteren fachlichen Aktion. Eine Gerätefreigabe ist kein neuer Anmeldeweg.
+
 ## Alternativen und Folgen
 
 Ein unstrukturierter Monolith würde kurzfristig direkte Joins erleichtern, aber Querveränderungen, Mandantentrennung und spätere Extraktion erschweren. Sofortige Microservices zwingten auch den Einzelbetrieb zu verteiltem Betrieb, Deployments und Fehlerbehandlung. Eine spätere Extraktion eines Moduls bleibt möglich, wenn sein Vertrags-, Daten- und Betriebsverhalten unabhängig nachgewiesen ist. P00-11 ergänzt echte Referenztests; die P00-04-Prüfungen prüfen nur die vereinbarte Architektur und referenzierte Verzeichnisse.

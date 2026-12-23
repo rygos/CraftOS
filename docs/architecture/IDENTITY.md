@@ -22,6 +22,10 @@ Die [Anmeldung](../api/ACCESS-V1.md) trennt Aktivierung, Sitzungen und API-Zugä
 
 Die Datenbank speichert für zufällige Zugangswerte mit 256 Bit nur SHA-256-Prüfwerte. Der erste RLS-Kontext begrenzt die Suche auf den Prüfwert oder den Anmeldenamen. Erst danach wird der Kontokontext gesetzt. `LoginContext` übergibt die geprüften IDs und die Zugangsart an den Host. Persönliche Sitzungen und API-Zugänge verleihen kein Plattformrecht. Die Web-App hält die Sitzung nur im Arbeitsspeicher. Bei Erneuerung wechselt der Zugangswert, die absolute Zeitgrenze bleibt bestehen. Eine Kontosperre widerruft auch offene Aktivierungen und alle Freigaben. Das Zugangsprotokoll erfasst Aktion, Zeit und beteiligte IDs in derselben Transaktion.
 
+## Geräte für Offline-Arbeit
+
+Die [persönliche Gerätefreigabe](../api/OFFLINE-ACCESS-V1.md) setzt eine frische Anmeldung und den gebundenen Gerätenachweis voraus. Das Konto darf ausschließlich eigene Profile im aktuell berechtigten Kontext auflisten und stilllegen. Die Revisionen enthalten Sitzungsbezug, Prüfwert des öffentlichen Schlüssels und Gültigkeitszeitraum. Weder der private Geräteschlüssel noch ein Anmeldegeheimnis für längeren Offline-Betrieb werden vom Server ausgegeben. Ein getrenntes Gerät kann den [Widerruf](../user/OFFLINE-ZUGANG.md) erst bei neuem Kontakt feststellen.
+
 ## Zweiter Faktor und Passkeys
 
 In [P01-08](../testing/P01-08-ACCEPTANCE.md) bindet Identity die Einrichtung der App und die Passkey-Registrierung an die eigene Sitzung. Der Dienst sperrt das Konto und prüft die Sitzung einschließlich ihres aktuellen Prüfwerts erneut. Änderungen, Wiederherstellung und Passkey-Anmeldungen schreiben ein Ereignis in `access_audit`. Die Plattformverwaltung darf die Faktoren anderer Personen nicht verwalten.

@@ -55,6 +55,7 @@ def tables(db):
         WHERE n.nspname IN ({schemas}) AND c.relkind='r' ORDER BY 1;
     """).splitlines()
     check({'tenancy.tenant', 'tenancy.company_document', 'identity.account', 'identity.privacy_receipt',
+           'identity.offline_revision',
            'crm.customer', 'crm.contact', 'crm.customer_contact', 'crm.customer_merge', 'crm.import_link', 'crm.change_log',
            'crm.address', 'crm.selected_address', 'crm.customer_party',
            'crm.property', 'crm.structure_node', 'crm.property_assignment',

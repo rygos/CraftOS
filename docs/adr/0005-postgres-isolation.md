@@ -98,3 +98,7 @@ Spätere Erfassungen, Zuordnungen und Korrekturanträge vermerken im selben Comm
 [2] PostgreSQL 18: [SET](https://www.postgresql.org/docs/18/sql-set.html), Transaktionsgrenzen.
 
 [3] PostgreSQL 18: [Server Administration Functions](https://www.postgresql.org/docs/18/functions-admin.html), Konfiguration über `set_config` und `current_setting`.
+
+## Persönliche Gerätefreigaben
+
+`identity.offline_revision` erlaubt der Hostrolle nur spaltengebundenes Lesen und Anfügen. Erzwungene RLS bindet jede Zeile an Konto, Mandant, Mitgliedschaft und Gesellschaft. Das Anfügen verlangt zusätzlich die aktuelle gültige persönliche Sitzung. `identity.offline_grants_ok()` prüft die Rechte bei der Rollenwiederholung und vor der Hostbereitschaft. Der Host prüft den aktuellen [Zugang](../api/OFFLINE-ACCESS-V1.md) unter Mandanten- und Personalsperre vor der Kontosperre. Stilllegung fügt eine unveränderliche Schlussrevision hinzu.

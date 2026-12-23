@@ -294,6 +294,78 @@ namespace CraftOS.Identity.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Identity.OfflineRevision", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("KeyDigest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("key_digest");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.HasKey("UserId", "TenantId", "MembershipId", "CompanyId", "DeviceId", "Revision")
+                        .HasName("pk_offline_revision");
+
+                    b.HasIndex("SessionId");
+
+                    b.HasIndex("UserId", "TenantId", "MembershipId", "CompanyId", "KeyDigest")
+                        .IsUnique()
+                        .HasDatabaseName("uq_offline_key")
+                        .HasFilter("revision = 1");
+
+                    b.HasIndex("UserId", "TenantId", "MembershipId", "CompanyId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_offline_request");
+
+                    b.ToTable("offline_revision", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_offline_key", "key_digest ~ '^[0-9A-F]{64}$'");
+
+                            t.HasCheckConstraint("ck_offline_time", "expires_at IS NULL OR (expires_at > recorded_at AND expires_at <= recorded_at + interval '720 hours')");
+
+                            t.HasCheckConstraint("ck_offline_version", "revision > 0 AND (revision > 1 OR expires_at IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Identity.Passkey", b =>
                 {
                     b.Property<Guid>("Id")
@@ -701,6 +773,23 @@ namespace CraftOS.Identity.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_policy_user");
+                });
+
+            modelBuilder.Entity("CraftOS.Identity.OfflineRevision", b =>
+                {
+                    b.HasOne("CraftOS.Identity.AccessGrant", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_offline_session");
+
+                    b.HasOne("CraftOS.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_offline_user");
                 });
 
             modelBuilder.Entity("CraftOS.Identity.Passkey", b =>

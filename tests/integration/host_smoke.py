@@ -401,6 +401,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                     ('/tenants/{tenantId}/tokens', {'get', 'post'}), ('/tenants/{tenantId}/tokens/{tokenId}', {'delete'}),
                     ('/tenants/{tenantId}/tokens/{tokenId}/rotate', {'post'})
                 )), 'OpenAPI includes account activation, sign-in, session management and API grants')
+                offline = '/api/v1/tenants/{tenantId}/identity/companies/{companyId}/offline-access'
+                require('get' in spec['paths'][offline] and all('post' in spec['paths'][offline + '/{deviceId}/' + action]
+                        for action in ('authorizations', 'revocations')), 'OpenAPI includes personal device grants')
                 require('get' in spec['paths']['/api/v1/factors'] and
                         all('post' in spec['paths']['/api/v1' + path] for path in (
                             '/auth/recover', '/auth/passkeys/start', '/auth/passkeys/finish',
@@ -479,7 +482,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                         and all(entry in first.stdout for entry in journal),
                         'Tenancy migration has its own idempotent journal')
                 users = sql('SELECT "MigrationId" FROM identity.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies', 'LoginFactors', 'IdentityAuditView', 'PersonalPrivacy']
+                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies', 'LoginFactors', 'IdentityAuditView', 'PersonalPrivacy', 'OfflineDevices']
                         and all(entry in first.stdout for entry in users), 'Identity has its own idempotent journal')
                 require(sql("""SELECT count(*) FROM pg_class WHERE relnamespace = 'identity'::regnamespace
                             AND relname IN ('account','account_audit') AND relrowsecurity
@@ -710,6 +713,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 verify_templates(base, accounts, sql, require)
                 from documents_smoke import verify_documents
                 verify_documents(base, accounts, sql, require, web_env['CRAFTOS_CLAMD_SOCKET'])
+                from offline_access_smoke import verify_offline_access
+                login_values += verify_offline_access(base, accounts, sql, require, hold_writes)
                 from versions_smoke import verify_versions
                 verify_versions(base, accounts, sql, require, web_env['CRAFTOS_DOCUMENT_PROCESSOR_SOCKET'],
                                 web_env['CRAFTOS_CLAMD_SOCKET'])
