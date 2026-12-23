@@ -6,11 +6,11 @@ Die Disposition verbindet eine **konkrete gebuchte Person** mit einer offenen Pr
 
 ## Geltungsbereich
 
-Basispfad `/api/v1/tenants/{tenantId}/scheduling/companies/{companyId}/mobile-orders`. Beide Routen verlangen eine aktuelle persönliche Sitzung und Zugang zu dieser Gesellschaft. Für alle Antworten gilt `Cache-Control: no-store`. Ein API-Token oder der lokale Entwicklungszugang genügt nicht.
+Basispfad `/api/v1/tenants/{tenantId}/scheduling/companies/{companyId}/mobile-orders`. Alle Routen verlangen eine aktuelle persönliche Sitzung und Zugang zu dieser Gesellschaft. Für alle Antworten gilt `Cache-Control: no-store`. Ein API-Token oder der lokale Entwicklungszugang genügt nicht.
 
 | Vorgang | Erforderliche Rechte des Aufrufers |
 | --- | --- |
-| Beide | `crm.customers.read`, `crm.properties.read`, `projects.directory.read`, `projects.orders.read` |
+| Alle | `crm.customers.read`, `crm.properties.read`, `projects.directory.read`, `projects.orders.read` |
 | Eigene Auswahl | Zusätzlich `scheduling.mobile.read` und `scheduling.personal.read` |
 | Zuordnen und entziehen | Zusätzlich `scheduling.mobile.assign`, `projects.directory.edit`, `scheduling.dispatch.read`, `scheduling.dispatch.edit`, `scheduling.resources.read` und `scheduling.resources.book` |
 
@@ -60,7 +60,26 @@ Zum Entzug genügt unter demselben Pfad ein neuer Befehl mit dem letzten Stand u
 
 Eine Wiederholung mit derselben `requestId` ist nur für den identischen aktuell letzten Befehl desselben Kontos und derselben Mitgliedschaft möglich. Jede Wiederholung durchläuft die jeweils gültigen Prüfungen erneut. Die Anfragekennung ist innerhalb der Gesellschaft eines Mandanten eindeutig. Ein früherer Befehl kann einen späteren Entzug nicht aufheben.
 
-## Eigene Zuordnungen lesen
+## Projektübergreifende Liste und Detail
+
+`GET` auf dem Basispfad liefert die aktuell sichtbaren eigenen Zuordnungen über alle Projekte der gewählten Gesellschaft. Die Niederlassung und die Person ergeben sich aus der Sitzung und der aktiven Personalbindung. Kunden- und Projektkennungen sind für diese Auswahl nicht erforderlich.
+
+```json
+{
+  "items": [{
+    "assignmentId": "2dd2db58-6015-41a8-98fb-3280d766ce3f",
+    "assignmentRevision": 1,
+    "orderNumber": "A-01"
+  }],
+  "next": null
+}
+```
+
+Die Seitengröße ist 25. Bei weiteren Treffern mit `?after={next}` fortfahren. Der Zeiger bezeichnet die letzte sichtbare Zuordnungsfassung. Bei 404 die Auswahl verwerfen und neu laden. Leere Antwort ist `{"items":[],"next":null}`. Mehrere Einsätze zum selben Auftrag bleiben getrennt.
+
+`GET /{assignmentId}` liefert `projectRevision` und unter `assignment` genau einen Eintrag mit den unten dokumentierten Feldern. Maßgebend ist die Kennung aus der Liste. Bei jedem Abruf gelten alle [aktuellen Freigabeprüfungen](../testing/P06-02-AUFTRAGSINDEX.md). Eine zurückgezogene oder inzwischen ersetzte Fassung ergibt 404, auch wenn eine spätere Zuordnung denselben Auftrag betrifft.
+
+## Eigene Zuordnungen für ein Projekt lesen
 
 `GET /customers/{customerId}/projects/{projectId}?after={assignmentId}` benötigt bereits bekannte Kunden- und Projektkennungen. Beim ersten Aufruf entfällt `after`. Der Server ermittelt die Person und die Niederlassung aus der aktiven Mitgliedschaft. Er berücksichtigt je Termin nur die jüngste Zuordnung. Aktuelle Termin-, Besetzungs-, Personal- und Projektstände müssen weiterhin passen. Ein Umzug zurück in die bisherige Niederlassung stellt eine alte Personalrevision nicht wieder her.
 

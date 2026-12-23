@@ -186,6 +186,17 @@ Zuerst Tenant, Gesellschaft, Niederlassungen, Teams und Mitgliedschaften desselb
 
 Im Gesamtsatz sind sämtliche Terminfassungen, persönliche Belegungen und lokale Testnachweise enthalten. Die verschlüsselte Mandantenübergabe schließt private Einträge aus. Beim Wiederanlauf keine Zustellnachweise erneut ausführen. Für die Funktionsprüfung Kalender einer Gesellschaft öffnen und Einzeltermin, Serie, Ausnahme und Kanalstatus vergleichen.
 
+## P05-12 · Kalenderverbindungen
+
+Eine isolierte Rückmigration ist nicht zulässig, weil verlorene Zustellschlüssel externe Doppelanlagen ermöglichen. Nur den vollständigen kompatiblen, abgeglichenen Gesamtstand wiederherstellen.
+
+Die [Testeinrichtung](LOCAL-BACKEND.md#p05-12--dedizierte-testkalender) hat im Gesamtsatz zwei zusammengehörige Tabellen. `scheduling.calendar_link` hält die Bindung an das Testziel, den verschlüsselten Zugang, den letzten Abruf und die aktuelle Arbeitssperre. `scheduling.calendar_outbox` hält den freigegebenen Terminstand, Zustellschlüssel, Beleg und gegebenenfalls eine abweichende externe Beobachtung. Die separate Mandantenübergabe enthält keine dieser Tabellen. Die private Kalenderkonfiguration einschließlich der Schlüssel bleibt außerhalb des Sicherungssatzes.
+
+1. Hosts stoppen. Die Wiederherstellung ohne private Kalenderdatei und ohne Zugang zu externen Diensten beginnen. Den vollständigen Stand einschließlich Terminjournal, Mitgliedschaften, Verbindungen und Zustellungen wiederherstellen.
+2. Zeilenzahlen im Manifest, Rollenzuordnung, `scheduling.calendar_grants_ok()` und Bereitschaft prüfen. Die getrennte Schlüsselablage und den letzten nachweislich gültigen Freigabestand abgleichen. Eine zurückgespielte Einwilligung kann inzwischen widerrufen oder ein Erneuerungstoken ersetzt worden sein.
+3. Vor einer erneuten Einrichtung **alle seit der Sicherung möglichen Zustellungen** mit dem freigegebenen Testziel abgleichen. Eine ältere Sicherung kann einen bereits übertragenen Termin als offen oder gar nicht enthalten. Bei einer Lücke die Verbindung deaktiviert lassen und die Zuordnung einzeln klären. Keine leere Ersatzverbindung anlegen, keine Aufträge erneut einspielen.
+4. Nur nach Freigabe mit identischer Bindung und gegebenenfalls erneuter Einwilligung fortfahren. Einen ungeklärten Versand über **Zuordnung nachprüfen** untersuchen. Ohne eindeutigen Beleg bleibt dieser Status bestehen. Ein Start des Hosts allein sendet nichts. Externe Änderungen erfordern eine [manuelle Prüfung](../user/KALENDER.md#dedizierte-testkalender).
+
 ## P05-03
 
 [Plantafel](../api/PLANTAFEL-V1.md)
@@ -197,6 +208,12 @@ Nach Wiederanlauf einen verschobenen Termin über die aktuelle Fassung nachschla
 [Team- und Ressourcenplanung](../api/RESSOURCEN-V1.md)
 
 Nach Wiederanlauf die aktuelle Terminrevision, die festgehaltene Besetzung und die Mengen je Einheit abgleichen. Auch im Bestand der verleihenden Gesellschaft die freie Kapazität kontrollieren. Private Einzeltermine bleiben vom Mandantentransfer ausgeschlossen.
+
+## Offline-Geräte
+
+Bei der [Gerätefreigabe](../api/OFFLINE-ACCESS-V1.md) gehört `identity.offline_revision` mit den persönlichen Sitzungen in die vollständige Datenbanksicherung. Der selektive Mandantenexport überträgt keine dieser Freigaben. Nach einem Restore vor dem Wiederanlauf mit regulärer Anmeldung Revisionen, Ablauf und Stilllegungen gegen den letzten bestätigten Stand abgleichen. Bei einem älteren Sicherungspunkt können zwischenzeitliche Widerrufe fehlen. Die betroffenen Zugänge bis zur Klärung gesperrt halten und fehlende Widerrufe nachvollziehen. Keine neue Laufzeit aus dem Wiederherstellungszeitpunkt ableiten.
+
+Lokale Geräteschlüssel und noch nicht übertragene Entwürfe sind in dieser Sicherung nicht enthalten. Siehe [Verlustfall](../user/OFFLINE-ZUGANG.md).
 
 ## P06-02 · Mobile Aufträge
 
