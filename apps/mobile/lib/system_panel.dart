@@ -1,4 +1,5 @@
 import 'package:craftos_mobile/craft_bar.dart';
+import 'package:craftos_mobile/auth/personal_online_page.dart';
 import 'package:craftos_mobile/design_system.dart';
 import 'package:craftos_mobile/measurement/measurement_page.dart';
 import 'package:craftos_mobile/system_connection.dart';
@@ -9,12 +10,14 @@ class SystemPanel extends StatelessWidget {
     required this.status,
     this.onRetry,
     this.onModeChange,
+    this.personalOrigin,
     super.key,
   });
 
   final SystemConnection? status;
   final VoidCallback? onRetry;
   final VoidCallback? onModeChange;
+  final Uri? personalOrigin;
 
   @override
   Widget build(BuildContext context) {
@@ -96,6 +99,21 @@ class SystemPanel extends StatelessWidget {
             ),
           ),
         ),
+        if (personalOrigin case final origin?) ...[
+          const SizedBox(height: CraftDesign.space4),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.person_outline, size: 22),
+            label: const Text('Persönlich anmelden'),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => PersonalOnlinePage(
+                  origin: origin,
+                  onModeChange: onModeChange,
+                ),
+              ),
+            ),
+          ),
+        ],
       ],
     );
     return Scaffold(
