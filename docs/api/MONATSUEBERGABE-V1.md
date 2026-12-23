@@ -8,7 +8,9 @@ Die [Endpunkte](../../src/Api/PeriodDeliveryEndpoints.cs) erfordern eine persön
 Anmeldung. Der Host prüft Mandant, Gesellschaft und aktive Zuordnung zu einer
 Niederlassung. Die einreichende Person muss weiterhin mit demselben Konto und
 derselben Mitgliedschaft in dieser Gesellschaft und Niederlassung aktiv sein.
-Die Prüfung gilt bei jeder Wiederholung. Gemeinsame Sperren für beide Konten
+Die Prüfung gilt bei jeder Wiederholung. Die persönliche Sitzung muss auch nach
+dem Warten auf Sperren und bis zum Abschluss der Zustellung gültig sein.
+Gemeinsame Sperren für beide Konten
 wirken bis zum Abschluss der Transaktion. Eine parallele Kontosperre kommt
 entweder vor der Zugriffsprüfung oder erst nach dem Empfang zum Zug.
 Die Rechte für eigene Zeiten und für die

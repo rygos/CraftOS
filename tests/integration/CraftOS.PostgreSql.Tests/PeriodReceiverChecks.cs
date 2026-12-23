@@ -59,6 +59,8 @@ internal static class PeriodReceiverChecks
         private bool siteActive = true;
         private bool sameBranch = true;
 
+        public Task CheckSession(CancellationToken ct) => Task.CompletedTask;
+
         public Task<T> WithActor<T>(Guid tenantId, Func<ModuleActor, Task<T>> action, CancellationToken ct) =>
             action(new(tenant, actor, member, false, rights, [new(company, "Prüfbetrieb")]));
 

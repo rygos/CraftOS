@@ -23,6 +23,7 @@ public sealed class PayrollPeriods(PayrollDbContext db, ITenantGate gate, IPayro
                 var position = new InboxPosition(tenant, company, period.SeriesId, period.Id, period.Version,
                     period.PreviousId, InboxPosition.Bind(period.SeriesId, $"{period.EmployeeId:N}/{period.Month}"));
                 var (replay, current) = await position.Accept(db, branch, ct);
+                await access.CheckSession(ct);
                 if (replay)
                 {
                     var existing = await db.Set<ReceivedPeriod>().AsNoTracking().Where(p =>
@@ -32,6 +33,7 @@ public sealed class PayrollPeriods(PayrollDbContext db, ITenantGate gate, IPayro
                     if (existing.Month != period.Month || existing.EmployeeId != period.EmployeeId ||
                         existing.Work != period.Work || existing.Travel != period.Travel ||
                         existing.Break != period.Break || existing.Gaps != period.Gaps) throw Conflict();
+                    await access.CheckSession(ct);
                     return new PayrollReceipt(existing.ReceiptId, period.Id, existing.ReceivedAt, current);
                 }
 
@@ -40,6 +42,7 @@ public sealed class PayrollPeriods(PayrollDbContext db, ITenantGate gate, IPayro
                 db.Add(new ReceivedPeriod(tenant, company, branch, period.Id, id, received, actor.UserId,
                     actor.MembershipId, period.Month, period.EmployeeId, period.Work, period.Travel, period.Break, period.Gaps));
                 await db.SaveChangesAsync(ct);
+                await access.CheckSession(ct);
                 return new PayrollReceipt(id, period.Id, received, true);
             }, ct, IsolationLevel.ReadCommitted);
 

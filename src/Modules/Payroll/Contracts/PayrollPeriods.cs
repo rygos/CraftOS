@@ -12,5 +12,7 @@ public interface IPayrollPeriods
 
 public interface IPayrollPeriodScope
 {
+    Task CheckSession(CancellationToken ct);
+
     Task<bool> CanReceive(Guid tenant, Guid company, Guid branch, Guid employee, CancellationToken ct);
 }

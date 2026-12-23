@@ -30,6 +30,13 @@ python3 tests/integration/host_smoke.py --browser --providers --recovery
 | [Wiederherstellung](../../tests/integration/recovery_smoke.py) | Vollständigen Stand mit Projektionen, Aufträgen, Versuchen, Quittungen und beiden Empfangsschemas vergleichen. Personenbezogene Zeiten und Empfangsbelege bleiben aus der Einzelmandanten-Bereitstellung ausgeschlossen. |
 | [Prozessabbruch und erneute Zustellung](../../tests/integration/period_recovery_smoke.py) | In einer separaten Kopie wird der Host nach beiden Eingängen und direkt vor den beiden Quittungen gestoppt. `pg_dump` und `pg_restore` übertragen die unbestätigten Versuche in eine zweite Testdatenbank. Nach persönlicher Anmeldung müssen vier bisherige Belege identisch bleiben. Eine neue Zustellung nach Fristablauf bestätigt beide ursprünglichen Belege und zählt eine Stunde einmal. |
 
+Mit einer zusätzlich aktivierten synthetischen persönlichen Sitzung werden
+Anmeldungswechsel während echter Datenbanksperren geprüft. Der alte
+Anmeldekontext darf keinen sichtbaren Abschluss melden. Die Konten bleiben
+aktiv. Eine frische Sitzung kann denselben Auftrag nach Ablauf einer
+Versuchsfrist wieder übernehmen. Empfangsposition, Beleg und Quittung
+werden dabei jeweils nur einmal gespeichert.
+
 ## Stichtag und Betrieb
 
 Maßgeblich ist der abgeschlossene Monat in der Zeitzone Europe/Berlin.

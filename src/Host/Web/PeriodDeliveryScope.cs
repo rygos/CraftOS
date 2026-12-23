@@ -8,8 +8,15 @@ using CraftOS.TimeTracking.Contracts.V1;
 namespace CraftOS.Host;
 
 internal sealed class PeriodDeliveryScope(IPeriodWorkplace workplace, ICompanyBinding binding, IAccountRegistry accounts,
-    RequestActor actor) : IPeriodDeliveryScope, IPayrollPeriodScope, IProjectPeriodScope
+    RequestActor actor, IActiveSession session) : IPeriodDeliveryScope, IPayrollPeriodScope, IProjectPeriodScope
 {
+    public Task CheckSession(CancellationToken ct) => actor.Kind switch
+    {
+        AccessKind.Session => session.Check(ct),
+        AccessKind.Development => actor.CheckDevelopmentAccount(ct),
+        _ => throw new AccountException(AccountError.Forbidden)
+    };
+
     public async Task<Guid?> Branch(Guid tenant, Guid company, CancellationToken ct) =>
         await accounts.IsEnabled(actor.UserId, actor.UserId, ct) ? await workplace.RecipientBranch(tenant, company, ct) : null;
 

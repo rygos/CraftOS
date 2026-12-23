@@ -15,6 +15,8 @@ public interface IProjectPeriods
 
 public interface IProjectPeriodScope
 {
+    Task CheckSession(CancellationToken ct);
+
     // Consume a single host-verified branch authorization. The project module
     // has no employee directory lookup and receives no applicant identifiers.
     bool Take(Guid tenant, Guid company, Guid branch, Guid actor, Guid period);

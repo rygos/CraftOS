@@ -1,6 +1,7 @@
 """Two deliberately separate period recipients on the migrated host, with local test accounts."""
 from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID, uuid4
+import secrets
 import time
 
 from staffing_fixture import Staffing
@@ -160,6 +161,94 @@ def verify_handoffs(base, accounts, sql, require, hold_writes):
     call('b', payroll.replace(shop.company, uid()), expected=403)
     post(payroll + '/' + first['id'], {'version': 2, 'employeeId': person['id']}, 400, 'b')
     post(payroll + '/' + first['id'], {'version': 1}, 409, 'b')
+
+    # A real, separately entitled recipient: the account is never disabled.
+    # Only the request's original session is rotated or explicitly revoked.
+    handle = 'period.' + uuid4().hex[:12]
+    real = call('a', collection='users', method='POST', expected=201,
+                body={'handle': handle, 'displayName': 'Empfangstest'})
+    user = real['id']
+    code = call('a', '/' + user + '/activation', collection='users', method='POST')['code']
+    phrase = secrets.token_urlsafe(28)
+    signed = call(None, '/activate', collection='auth', method='POST',
+                  body={'code': code, 'password': phrase, 'device': 'Testgerät'})
+    sensitive = [code, phrase, signed['access']]
+    call('a', shop.root + '/members/' + user + '?revision=' + str(call('a', shop.root)['revision']), method='PUT')
+    call('a', shop.organization + '/members/' + user, method='PUT',
+         body={'revision': call('a', shop.organization)['revision']})
+    real_member = next(m['membershipId'] for m in call('a', shop.permissions)['members'] if m['userId'] == user)
+    call('a', shop.permissions + '/members/' + user, method='PUT', body={
+        'membershipId': real_member, 'revision': call('a', shop.permissions)['revision'],
+        'roleIds': [], 'allow': [PAY, *PROJECT], 'deny': []})
+    shop.add('U-02', 'Test Empfang', 'Lohn', membershipId=real_member, changeAccount=True)
+
+    def rotate(current):
+        renewed = call(None, '/renew', collection='sessions', access=current['access'], method='POST')
+        sensitive.append(renewed['access'])
+        return renewed
+
+    def real_read(path, token, expected=200):
+        return call(None, path, access=token, expected=expected)
+
+    with ThreadPoolExecutor(1) as pool:
+        with hold_writes(staff):
+            pending = pool.submit(real_read, payroll, signed['access'], None)
+            wait_for_lock('craftos.personnel', staff)
+            signed = rotate(signed)
+        require(pending.result() == 401 and real_read(payroll, signed['access']) == listing,
+                'Rotation while the request waits does not disclose the list using the old session')
+
+    plan_key = UUID(shop.root[1:]).hex + '/' + UUID(left_job['projectId']).hex
+    with ThreadPoolExecutor(1) as pool:
+        with hold_writes(plan_key, project_plan=True):
+            pending = pool.submit(real_read, projects, signed['access'], None)
+            wait_for_lock('craftos.project_plan', plan_key)
+            call(None, '/' + signed['sessionId'], collection='sessions', access=signed['access'],
+                 method='DELETE', expected=204)
+            # Keep the actual plan lock through the local timeout. The single
+            # retry must fail for this revoked session before waiting again.
+            require(pending.result() == 401,
+                    'A revoked session is not reused by the bounded project retry')
+    require(sql(f"SELECT enabled FROM identity.account WHERE id='{UUID(user)}'").stdout.strip() == 't',
+            'Session refusal is not an account suspension')
+    signed = call(None, '/login', collection='auth', method='POST',
+                  body={'handle': handle, 'password': phrase, 'device': 'Testgerät'})
+    sensitive.append(signed['access'])
+    require(real_read(projects, signed['access']) == listing, 'Fresh login can see the same released project reference')
+
+    first_key = str(UUID(first['id']))
+    series = staff + '/' + UUID(first['id']).hex
+
+    def real_receive(token, expected=None):
+        return call(None, payroll + '/' + first_key, access=token, method='POST',
+                    body={'version': first['version']}, expected=expected)
+
+    with ThreadPoolExecutor(1) as pool:
+        with hold_writes(series, payroll_series=True):
+            pending = pool.submit(real_receive, signed['access'])
+            wait_for_lock('payroll.period_receive', series)
+            signed = rotate(signed)
+        require(pending.result() == 401, 'Rotation during the real independent receiver wait refuses the write')
+
+    def stored():
+        return sql(f"""SELECT
+            (SELECT count(*) FROM payroll.inbox_position WHERE message_id='{first_key}'),
+            (SELECT count(*) FROM payroll.period_receipt WHERE period_id='{first_key}'),
+            (SELECT count(*) FROM time_tracking.period_ack WHERE period_id='{first_key}'),
+            (SELECT count(*) FROM time_tracking.period_attempt WHERE period_id='{first_key}')""").stdout.strip()
+
+    require(stored() == '0|0|0|1', 'A refused session leaves only the bounded attempt, no receiver position or receipt')
+    receive(payroll, first, 409)
+    deadline = time.monotonic() + 35
+    while real_read(payroll, signed['access'])['items'][0]['retryAfter']:
+        if time.monotonic() > deadline:
+            raise RuntimeError('Refused attempt did not expire')
+        time.sleep(.5)
+    recovered = real_receive(signed['access'], 200)
+    require(real_receive(signed['access'], 200) == recovered and stored() == '1|1|1|2',
+            'Fresh session recovers once with a single receipt and acknowledgement after the lease')
+    call(None, '/' + signed['sessionId'], collection='sessions', access=signed['access'],
+         method='DELETE', expected=204)
     with ThreadPoolExecutor(4) as pool:
         statuses = list(pool.map(lambda _: receive(payroll, first, None), range(4)))
     require(200 in statuses and set(statuses) <= {200, 409}, 'Concurrent claims return one stable payroll receipt')
@@ -236,4 +325,4 @@ def verify_handoffs(base, accounts, sql, require, hold_writes):
     rights = call('b', shop.root + '/workspace')
     require(rights['payrollPeriods'] and rights['projectPeriods'] and not rights['ownTimes'],
             'The signed-in browser can receive both destinations without personal time rights')
-    return scope
+    return scope, sensitive

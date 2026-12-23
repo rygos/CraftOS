@@ -23,6 +23,7 @@ public sealed class ProjectPeriods(ProjectsDbContext db, ITenantGate gate, IProj
             var position = new InboxPosition(tenant, company, period.SeriesId, period.Id, period.Version,
                 period.PreviousId, InboxPosition.Bind(period.SeriesId, period.Month));
             var (replay, current) = await position.Accept(db, branch, ct);
+            await access.CheckSession(ct);
             if (replay)
             {
                 var existing = await db.Set<ReceivedProjectPeriod>().AsNoTracking().Where(p =>
@@ -56,7 +57,10 @@ public sealed class ProjectPeriods(ProjectsDbContext db, ITenantGate gate, IProj
                     throw Forbidden();
                 var lines = Validate(period);
                 await VerifyProjects(tenant, company, lines, scope, requireActive, ct);
-                return await action(actor, lines);
+                await access.CheckSession(ct);
+                var result = await action(actor, lines);
+                await access.CheckSession(ct);
+                return result;
             }, ct, IsolationLevel.ReadCommitted), ct);
 
     internal static ProjectPeriodLine[] Validate(ProjectPeriod period)

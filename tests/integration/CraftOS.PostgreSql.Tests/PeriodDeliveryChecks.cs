@@ -52,12 +52,19 @@ internal static class PeriodDeliveryChecks
             "crm.properties.read"];
         private readonly DateTime submitted = new(2025, 6, 1, 8, 0, 0, DateTimeKind.Utc);
         private bool access = true, loseReply = true;
+        private bool denyAfterReceipt, sessionValid = true;
         private int invalidProjections;
         private Guid? busy;
         private int waits, projectWrites;
         private bool revokeOnWait;
         private readonly HashSet<Guid> hidden = [];
         public void ReportInvalidProjection() => invalidProjections++;
+
+        public Task CheckSession(CancellationToken ct)
+        {
+            if (!sessionValid) throw ModuleException.Forbidden();
+            return Task.CompletedTask;
+        }
 
         public Task<T> WithActor<T>(Guid tenantId, Func<ModuleActor, Task<T>> action, CancellationToken ct) =>
             action(new(tenant, actor, member, false, rights, [new(company, "Prüfbetrieb")]));
@@ -89,6 +96,7 @@ internal static class PeriodDeliveryChecks
                 loseReply = false;
                 throw new IOException("Synthetic interruption after receiver commit");
             }
+            if (denyAfterReceipt) sessionValid = false;
             return new(receipt.Id, receipt.PeriodId, receipt.ReceivedAt);
         }
 
@@ -392,7 +400,25 @@ internal static class PeriodDeliveryChecks
             Assert.Equal(1, waits);
             rights.Add("projects.periods.receive");
             busy = null;
+            // A completed independent receipt cannot be falsely acknowledged
+            // by a request whose final authorization has been withdrawn.
+            denyAfterReceipt = true;
+            await Refused(Failure.Forbidden, () => service.ReceivePayroll(tenant, company, pending.Id, new(4), ct));
+            denyAfterReceipt = false;
+            sessionValid = true;
+            await db.Database.ExecuteSqlRawAsync("RESET ROLE", ct);
+            var unconfirmed = await payroll.Set<ReceivedPeriod>().AsNoTracking()
+                .SingleAsync(p => p.PeriodId == pending.Id, ct);
+            Assert.False(await db.Set<PeriodAcknowledgement>().AnyAsync(a => a.PeriodId == pending.Id, ct));
+            await db.Database.ExecuteSqlAsync($"""
+                UPDATE time_tracking.period_attempt
+                   SET claimed_at = claimed_at - interval '1 minute', expires_at = expires_at - interval '1 minute'
+                 WHERE recipient = 'Payroll' AND period_id = {pending.Id}
+                """, ct);
+            await db.Database.ExecuteSqlRawAsync("SET ROLE craftos_host_runtime", ct);
             var latest = await service.ReceivePayroll(tenant, company, pending.Id, new(4), ct);
+            Assert.Equal(unconfirmed.ReceiptId, latest.ReceiptId);
+            Assert.Equal(unconfirmed.ReceivedAt, latest.ReceivedAt);
             Assert.NotEqual(delivered.ReceiptId, latest.ReceiptId);
             Assert.Equal(delivered, await Send());
             await db.Database.ExecuteSqlRawAsync("RESET ROLE", ct);

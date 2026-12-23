@@ -584,7 +584,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 require(get(base + '/health/ready')[0] == 200, 'Company isolation recovers without restarting')
 
                 @contextlib.contextmanager
-                def hold_writes(staff=None, *, payroll_series=False):
+                def hold_writes(staff=None, *, payroll_series=False, project_plan=False):
                     # Queue the actual HTTP writer, then the reader, in a known order.
                     query = "SELECT count(*) FROM (SELECT id FROM tenancy.tenant FOR UPDATE) rows;"
                     if staff is not None:
@@ -593,6 +593,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                         locking = 'craftos.time_tracking' if staff.count('/') == 2 else 'craftos.personnel'
                         if payroll_series:
                             locking = 'payroll.period_receive'
+                        if project_plan:
+                            locking = 'craftos.project_plan'
                         query = f"SELECT 1 FROM pg_advisory_xact_lock(hashtext('{locking}'), hashtext('{staff}'));"
                     with subprocess.Popen(lock_client, env={'PGPASSWORD': bootstrap_password, 'PGCONNECT_TIMEOUT': '5'},
                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as holder:
@@ -692,7 +694,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 from time_periods_smoke import verify_periods
                 verify_periods(base, accounts, sql, require, hold_writes)
                 from period_handoffs_smoke import verify_handoffs
-                period_scope = verify_handoffs(base, accounts, sql, require, hold_writes)
+                period_scope, handoff_values = verify_handoffs(base, accounts, sql, require, hold_writes)
+                login_values += handoff_values
                 from work_models_smoke import verify_work_models
                 verify_work_models(base, accounts, sql, require)
                 from work_warnings_smoke import verify_work_warnings

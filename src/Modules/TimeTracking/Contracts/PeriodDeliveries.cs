@@ -35,6 +35,8 @@ public interface IPeriodRecipients
 
 public interface IPeriodDeliveryScope
 {
+    Task CheckSession(CancellationToken ct);
+
     Task<Guid?> Branch(Guid tenant, Guid company, CancellationToken ct);
     Task<bool> Matches(Guid tenant, Guid company, Guid branch, Guid employee, Guid user, Guid membership,
         Guid? projectPeriod, CancellationToken ct);

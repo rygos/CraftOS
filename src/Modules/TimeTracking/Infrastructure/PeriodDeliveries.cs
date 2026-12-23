@@ -64,6 +64,7 @@ public sealed class PeriodDeliveries(TimeTrackingDbContext db, ITenantGate gate,
             await db.Database.ExecuteSqlAsync(
                 $"SELECT pg_advisory_xact_lock_shared(hashtext('craftos.personnel'), hashtext({staff}))", ct);
             await LockStatus(actor.UserId, ct);
+            await access.CheckSession(ct);
             var branch = await access.Branch(tenant, company, ct) ?? throw Forbidden();
             if (branch == Guid.Empty) throw Forbidden();
             await db.Database.ExecuteSqlAsync($"""
@@ -72,7 +73,10 @@ public sealed class PeriodDeliveries(TimeTrackingDbContext db, ITenantGate gate,
                 """, ct);
             var rows = db.Set<PeriodDelivery>().AsNoTracking().Where(d =>
                 d.TenantId == tenant && d.CompanyId == company && d.BranchId == branch && d.Recipient == recipient);
-            return await action(actor, branch, rows);
+            var result = await action(actor, branch, rows);
+            // The final read or saved ACK may have waited on a database lock.
+            await access.CheckSession(ct);
+            return result;
         }, ct, IsolationLevel.ReadCommitted);
     }
 
