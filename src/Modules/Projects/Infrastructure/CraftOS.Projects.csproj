@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <InternalsVisibleTo Include="CraftOS.Host.Tests" />
+    <InternalsVisibleTo Include="CraftOS.PostgreSql.Tests" />
+    <ProjectReference Include="../../../BuildingBlocks/Contracts/CraftOS.Context.csproj" />
+    <ProjectReference Include="../../../BuildingBlocks/Persistence/CraftOS.Postgres.csproj" />
     <ProjectReference Include="../Contracts/CraftOS.Projects.Contracts.csproj" />
     <ProjectReference Include="../../Sales/Contracts/CraftOS.Sales.Contracts.csproj" />
     <ProjectReference Include="../../CRM/Contracts/CraftOS.CRM.Contracts.csproj" />

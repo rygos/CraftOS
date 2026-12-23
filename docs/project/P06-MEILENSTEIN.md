@@ -14,10 +14,10 @@ Geräteverfügbarkeit vorbereiten. Die folgenden Nachweise bleiben für P05 erfo
 
 | Paket | Nächste nachprüfbare Arbeit |
 | --- | --- |
-| P05-06 | [Tagesauswertung](../testing/P05-06-ACCEPTANCE.md) durch protokollierte Warnungsbearbeitung ergänzen. [#245](https://github.com/rygos/CraftOS/issues/245) und [Laborbeispiel #265](https://github.com/rygos/CraftOS/issues/265) getrennt prüfen. Mit P06-03 den gemeinsamen Erfassungsvorgang festlegen. Mobile Stempelung und stationäres Ende mit registrierter NFC-Karte müssen dieselbe Schicht ergeben. Sperre und Wiederholung testen. Standort standardmäßig aus, nur freigegebener Einzelnachweis, keine Erfassung bei Ablehnung oder im Leerlauf. |
+| P05-06 | [Tagesauswertung und protokollierte Warnungsbearbeitung](../testing/P05-06-ACCEPTANCE.md) sind technisch belegt (L670/671, L677/678; [#245](https://github.com/rygos/CraftOS/issues/245)). Mit P06-03 den gemeinsamen Erfassungsvorgang in [#297](https://github.com/rygos/CraftOS/issues/297) umsetzen. Mobile Stempelung und stationäres Ende mit registrierter NFC-Karte müssen dieselbe Schicht ergeben. Sperre und Wiederholung testen. Standort standardmäßig aus, nur freigegebener Einzelnachweis, keine Erfassung bei Ablehnung oder im Leerlauf. |
 | P05-09 | Nach [Korrektur](../testing/P05-09-ACCEPTANCE.md) und [Monatsfreigabe](../testing/P05-09-MONATSZEITEN.md) denselben unveränderlichen Stand für Lohn und Projekt getrennt und minimiert übergeben. Version, Rundungsgrenze, Summen, Korrektur und doppelte Zustellung mit beiden Empfängern prüfen. |
 | P05-11 | [Manuelle Vorschau](../testing/P05-11-ROUTENVORSCHAU.md) um eine freigegebene reale Quelle ergänzen. Drei bekannte Einsätze prüfen. Bei nicht auflösbarer Adresse oder Ausfall weder verlässliche Fahrzeit noch Buchung ausgeben. |
-| P05-12 | [Lokaler Test #264](https://github.com/rygos/CraftOS/issues/264) deckt nur synthetische Adapter ab. Richtung, Felder, Konflikte und Zugänge entscheiden. Outlook und Google getrennt gegen freigegebene Testkalender prüfen, einschließlich Widerruf, Wiederverbindung und sichtbarem Status. |
+| P05-12 | [Testkalender #296](../testing/P05-12-KALENDERABGLEICH.md) mit expliziter Einzelfreigabe, Status und Konfliktprüfung. Outlook und Google getrennt gegen später freigegebene Testkonten prüfen, einschließlich Widerruf, Wiederverbindung und Wiederanlauf. |
 
 Maßgeblich bleiben [M10](feature-backlog/M10.json) und [M12](feature-backlog/M12.json). Mitwirkung
 späterer Pakete wie P06-03, P12-10 und P15-04 ist keine erledigte Integration. Gemeinsame

@@ -53,6 +53,7 @@ type Place =
   | { id: 'customers'; first: CustomerPage; selected?: CustomerDetail; kind?: CustomerKind }
   | { id: 'catalog'; first: Products; selected?: ProductView }
   | { id: 'warehouses'; Panel: typeof import('./WarehousePanel').WarehousePanel; access: StockAccess; first?: WarehouseStart }
+  | { id: 'periodInbox'; Panel: typeof import('./PeriodInbox').PeriodInbox; companies: CompanyMatches }
   | { id: 'ownTimes'; Panel: typeof import('./OwnTimePanel').OwnTimePanel; companies: CompanyMatches; first?: TimePage }
   | { id: 'staff'; Panel: typeof import('./StaffPanel').StaffPanel; access: StaffAccess; first?: StaffPage }
   | { id: 'calendar'; Panel: typeof import('./CalendarPanel').CalendarPanel; access: CalendarAccess; first?: CalendarPage }
@@ -204,6 +205,14 @@ export function TenantPage() {
           ? 'Diese Freigabe ist nicht verfügbar. Bitte laden Sie die Liste erneut.'
           : reason === 409 ? 'Der Stand hat sich geändert. Prüfen Sie die Freigabe erneut.'
           : 'Die Antwort fehlt. Prüfen Sie vor einer erneuten Abgabe den aktuellen Stand.');
+        return;
+      } else if ((opening ?? place.id) === 'periodInbox') {
+        if (reason === 403 || reason === 404) clearSelection();
+        setError(reason === 403 ? 'Bitte die Empfangsrechte und Ihre aktive Niederlassung prüfen.'
+          : reason === 404 ? 'Diese Freigabe ist nicht mehr verfügbar. Bitte laden Sie die Liste neu.'
+          : reason === 409 ? failure?.conflict ?? 'Bitte die Monatsstände aktualisieren.'
+          : reason === 400 ? invalid ?? 'Bitte die Freigabe prüfen.'
+          : failure?.interrupted ?? 'Die Liste konnte nicht geladen werden. Bitte versuchen Sie es erneut.');
         return;
       } else if ((opening ?? place.id) === 'ownTimes') {
         if (reason === 403 || reason === 404) clearSelection();
@@ -513,6 +522,12 @@ export function TenantPage() {
           setPlace({ id, Panel: WarehousePanel, access, first });
         }, 'Lager geladen.');
         break;
+      case 'periodInbox':
+        void perform(async () => {
+          const [{ PeriodInbox }, companies] = await Promise.all([import('./PeriodInbox'), companyList()]);
+          setPlace({ id, Panel: PeriodInbox, companies });
+        }, 'Zeiteingang geöffnet.', undefined, undefined, id);
+        return;
       case 'ownTimes':
         void perform(async () => {
           const [{ OwnTimePanel }, { ownTimesPath }, companies] = await Promise.all([
@@ -616,7 +631,7 @@ export function TenantPage() {
   const controls = { api: scoped, file, run: perform, busy, clear };
   const id = place.id;
   const showTitle = id !== 'tenants' && id !== 'dashboard' && id !== 'profile';
-  const inlineFeedback = id === 'ownTimes' || id === 'resources' || id === 'board' || id === 'calendar' || id === 'staff' || id === 'invoices' || id === 'suppliers' || id === 'purchases' || id === 'stock' || id === 'warehouses';
+  const inlineFeedback = id === 'periodInbox' || id === 'ownTimes' || id === 'resources' || id === 'board' || id === 'calendar' || id === 'staff' || id === 'invoices' || id === 'suppliers' || id === 'purchases' || id === 'stock' || id === 'warehouses';
   const refreshable = id === 'organization' || id === 'wizard';
   const subtitle = setup && organization?.selected ? organization.selected.name + ' · Stand ' + setup.revision :
     organization && tenant ? 'Stand ' + organization.revision + ' · ' + (tenant.canManage ? 'Verwaltung' :
@@ -680,6 +695,8 @@ export function TenantPage() {
       {place.id === 'projects' && <place.Panel {...controls} first={place.first} actor={account.userId}
         documents={!!rights?.documents} calculations={!!rights?.costSources} />}
       {place.id === 'warehouses' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
+      {place.id === 'periodInbox' && <place.Panel key={tenant.id} {...controls} companies={place.companies}
+        payroll={!!rights?.payrollPeriods} projects={!!rights?.projectPeriods} />}
       {place.id === 'ownTimes' && <place.Panel key={tenant.id} {...controls} companies={place.companies} first={place.first} />}
       {place.id === 'staff' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
       {place.id === 'calendar' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
