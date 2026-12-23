@@ -54,7 +54,8 @@ internal static class PeriodDeliveryChecks
         private bool access = true, loseReply = true;
         private int invalidProjections;
         private Guid? busy;
-        private int waits;
+        private int waits, projectWrites;
+        private bool revokeOnWait;
         private readonly HashSet<Guid> hidden = [];
         public void ReportInvalidProjection() => invalidProjections++;
 
@@ -95,7 +96,10 @@ internal static class PeriodDeliveryChecks
             CancellationToken ct)
         {
             if (busy == input.Reference.Id && waits++ == 0)
+            {
+                if (revokeOnWait) rights.Remove("projects.periods.receive");
                 throw new PostgresException("Synthetic wait", "ERROR", "ERROR", PostgresErrorCodes.LockNotAvailable);
+            }
             return Task.FromResult(!hidden.Contains(input.Reference.Id));
         }
 
@@ -105,6 +109,9 @@ internal static class PeriodDeliveryChecks
             var line = Assert.Single(input.Lines);
             Assert.Equal((project, 4L, order, task, true, 1L), (line.ProjectId, line.ProjectRevision,
                 line.OrderId, line.TaskId, line.Billable, line.Ticks));
+            if (++projectWrites == 1)
+                throw new DbUpdateException("Synthetic write wait", new PostgresException(
+                    "Synthetic wait", "ERROR", "ERROR", PostgresErrorCodes.LockNotAvailable));
             throw new IOException("Synthetic project outage");
         }
 
@@ -325,6 +332,7 @@ internal static class PeriodDeliveryChecks
             await Refused(Failure.Forbidden, () => service.Payroll(tenant, Guid.NewGuid(), null, ct));
             await Refused(Failure.Forbidden, () => service.Payroll(Guid.NewGuid(), company, null, ct));
             await Assert.ThrowsAsync<IOException>(() => service.ReceiveProjects(tenant, company, first.Id, new(1), ct));
+            Assert.Equal(2, projectWrites);
             await Assert.ThrowsAsync<IOException>(Send);
             await Refused(Failure.Conflict, Send);
             var item = Assert.Single((await service.Payroll(tenant, company, null, ct)).Items);
@@ -378,6 +386,11 @@ internal static class PeriodDeliveryChecks
             var page = await service.Projects(tenant, company, null, ct);
             Assert.Equal(2, waits);
             Assert.Equal([first.Id, pending.Id], page.Items.Select(i => i.Id));
+            waits = 0;
+            revokeOnWait = true;
+            await Refused(Failure.Forbidden, () => service.Projects(tenant, company, null, ct));
+            Assert.Equal(1, waits);
+            rights.Add("projects.periods.receive");
             busy = null;
             var latest = await service.ReceivePayroll(tenant, company, pending.Id, new(4), ct);
             Assert.NotEqual(delivered.ReceiptId, latest.ReceiptId);

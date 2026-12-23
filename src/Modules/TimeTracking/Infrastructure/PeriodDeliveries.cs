@@ -26,8 +26,9 @@ public sealed class PeriodDeliveries(TimeTrackingDbContext db, ITenantGate gate,
     private static async Task<T> WithProjectRetry<T>(PeriodRecipient recipient, Func<Task<T>> run, CancellationToken ct)
     {
         try { return await run(); }
-        catch (PostgresException e) when (recipient == PeriodRecipient.Projects &&
-            e.SqlState == PostgresErrorCodes.LockNotAvailable)
+        catch (Exception e) when (recipient == PeriodRecipient.Projects &&
+            e is PostgresException or DbUpdateException &&
+            e.GetBaseException() is PostgresException { SqlState: PostgresErrorCodes.LockNotAvailable })
         {
             ct.ThrowIfCancellationRequested();
             return await run();
