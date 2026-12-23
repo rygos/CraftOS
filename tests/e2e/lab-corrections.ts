@@ -6,7 +6,8 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const totals = (page: Page) => page.locator('.own-time-totals').first().locator('dd');
 const history = (page: Page) => page.locator('.time-corrections li');
 
-async function connect(page: Page, address: string, access: string, tenant = 'Zeitwerk · Vier Augen') {
+async function connect(page: Page, address: string, access: string, tenant = 'Zeitwerk · Vier Augen',
+  destination = 'Eigene Zeiten') {
   await page.goto(address);
   await page.getByLabel('Lokaler Zugang').fill(access);
   await button(page, 'Verbinden').click();
@@ -15,7 +16,7 @@ async function connect(page: Page, address: string, access: string, tenant = 'Ze
   await expect(page.getByRole('combobox', { name: 'Aktiver Mandant' })).toBeVisible();
   const menu = button(page, 'Menü öffnen');
   if (await menu.isVisible()) await menu.click();
-  await button(page, 'Eigene Zeiten').click();
+  await button(page, destination).click();
 }
 
 async function openRecord(page: Page, duration: string) {
@@ -80,6 +81,52 @@ async function verifyPeriod(applicant: Page, checker: Page, address: string, own
   await expect(button(applicant, 'Monat einreichen')).toHaveCount(0);
 }
 
+async function verifyWeek(hr: Page, self: Page, address: string, owner: string, reviewer: string) {
+  const tenant = 'Wochenwerk · Wochenmodell';
+  const warning = self.getByText('Höchstzeit überschritten', { exact: true });
+  async function openDay() {
+    await connect(self, address, reviewer, tenant);
+    await button(self, 'Tagesauswertung').click();
+    await self.getByLabel('Kalendertag in Berlin').fill('2027-01-18');
+  }
+  async function evaluate(version: 1 | 2) {
+    const response = self.waitForResponse(r => r.url().endsWith('/me/work-days/2027-01-18'));
+    await button(self, 'Tag auswerten').click();
+    expect((await response).status()).toBe(200);
+    await expect(self.getByText(`Montagsmodell · Profilversion ${version} · Zuordnungsversion ${version}`)).toBeVisible();
+    await expect(totals(self)).toHaveText(['1 Std. 30 Min.', '30 Min.', '15 Min.', '45 Min.', '1 Std. 50 Min.',
+      ...(version === 1 ? ['2 Std.', '+10 Min.', '10 Min.'] : ['1 Std. 45 Min.', '−5 Min.', '0 Min.'])]);
+    if (version === 1) await expect(warning).toBeVisible();
+    else await expect(warning).toHaveCount(0);
+  }
+
+  stage = 9;
+  await openDay();
+  await evaluate(1);
+  stage = 10;
+  await connect(hr, address, owner, tenant, 'Mitarbeitende');
+  await button(hr, 'Wochenmodelle').click();
+  await button(hr, 'Neue Version · Montagsmodell').click();
+  await hr.getByLabel('Fahrt anrechnen').selectOption('no');
+  await hr.getByLabel('Pause anrechnen').selectOption('yes');
+  await button(hr, 'Speichern').click();
+  await expect(hr.getByText('Montagsmodell · Version 2', { exact: true }).first()).toBeVisible();
+  await evaluate(1);
+
+  stage = 11;
+  await button(hr, 'Zum Verzeichnis').click();
+  await button(hr, 'Wochenmodell von Kim Beispiel · WW-01').click();
+  await hr.getByRole('button', { name: /^Korrigieren · Montagsmodell · Version 1/ }).click();
+  await hr.getByLabel('Modellversion').selectOption({ label: 'Montagsmodell · Version 2' });
+  await button(hr, 'Speichern').click();
+  await expect(hr.getByRole('button', { name: /^Korrigieren · Montagsmodell · Version 2/ })).toBeVisible();
+  await evaluate(2);
+
+  stage = 12;
+  await openDay();
+  await evaluate(2);
+}
+
 async function verify() {
   const { address, owner, reviewer, month } = JSON.parse(readFileSync(0, 'utf8'));
   if (!/^http:\/\/127\.0\.0\.1:\d{4,5}\/mandanten$/.test(address) || owner === reviewer) throw new Error();
@@ -127,6 +174,8 @@ async function verify() {
     await second.close();
     await verifyPeriod(await browser.newPage({ timezoneId: 'America/New_York' }),
       await browser.newPage(), address, owner, reviewer, month);
+    await verifyWeek(await browser.newPage(), await browser.newPage({ timezoneId: 'America/New_York' }),
+      address, owner, reviewer);
   } finally {
     await browser.close();
   }
