@@ -19,7 +19,8 @@ STEPS = {
     b'[3/4] STEP 4/4: RUN': 'graph',
     b'[4/4] STEP 6/7: RUN': 'assemble.trial',
 }
-HEADER = re.compile(rb'\[[1-9][0-9]*/[1-9][0-9]*\] STEP [1-9][0-9]*/[1-9][0-9]*: [A-Z]+ .+')
+HEADER = re.compile(rb'\[([1-4])/4\] STEP ([1-9][0-9]?)/([1-9][0-9]?): ([A-Z]+) .+')
+STAGE_LENGTHS = (1, 10, 4, 7)
 LAYER = re.compile(rb'--> [0-9a-f]{12}')
 CACHE = re.compile(rb'--> Using cache [0-9a-f]{64}')
 
@@ -29,6 +30,7 @@ class RoutingObservation:
         self.offset = 0
         self.identity = None
         self.active = None
+        self.last = (0, 0)
         self.results = {}
         self.stopped = False
 
@@ -75,29 +77,47 @@ class RoutingObservation:
         if self.stopped:
             return
         if line.startswith(b'[') and b'] STEP ' in line:
-            if not HEADER.fullmatch(line) or self.active:
+            header = HEADER.fullmatch(line)
+            if not header:
                 self.stop()
                 return
-            step = next((name for header, name in STEPS.items() if line.startswith(header + b' ')), None)
-            if step in self.results:
+            stage, index, length = map(int, header.groups()[:3])
+            opcode = header.group(4)
+            position = (stage, index)
+            if (length != STAGE_LENGTHS[stage - 1] or index > length
+                    or position <= self.last or (opcode == b'FROM') != (index == 1)):
                 self.stop()
-            elif step:
-                self.active = (step, now, None)
-        elif self.active:
-            step, start, cache_prefix = self.active
+                return
+            if self.active:
+                previous, previous_index, previous_opcode, previous_length, _, _, cache_prefix = self.active
+                # Buildah's FROM opens the stage, but may have no layer line
+                # (including the first, FROM-only pinned base stage).
+                # No other instruction may overlap a following header.
+                next_after_from = ((stage == previous and index == 2) or
+                                   (previous_length == 1 and stage == previous + 1 and index == 1))
+                if previous_opcode != b'FROM' or previous_index != 1 or cache_prefix is not None or not next_after_from:
+                    self.stop()
+                    return
+            step = next((name for marker, name in STEPS.items() if line.startswith(marker + b' ')), None)
+            self.last = position
+            # Keep even non-target instructions open until their own layer.
+            self.active = (stage, index, opcode, length, step, now, None)
+        elif line.startswith(b'--> '):
+            if not self.active:
+                self.stop()
+                return
+            stage, index, opcode, length, step, start, cache_prefix = self.active
             if LAYER.fullmatch(line):
                 if cache_prefix is not None and line[-12:] != cache_prefix:
                     self.stop()
                     return
-                self.results[step] = ('hit' if cache_prefix is not None else 'unmarked',
-                                      f'{now - start:.1f}' if now > start else 'unknown')
+                if step:
+                    self.results[step] = ('hit' if cache_prefix is not None else 'unmarked',
+                                          f'{now - start:.1f}' if now > start else 'unknown')
                 self.active = None
-            elif line.startswith(b'--> Using cache'):
-                if cache_prefix is not None or not CACHE.fullmatch(line):
-                    self.stop()
-                    return
-                self.active = (step, start, line[-64:-52])
-            elif line.startswith(b'--> '):
+            elif CACHE.fullmatch(line) and cache_prefix is None:
+                self.active = (stage, index, opcode, length, step, start, line[-64:-52])
+            else:
                 self.stop()
 
     def report(self):

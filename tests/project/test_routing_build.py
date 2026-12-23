@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from tests.integration.routing_build import RoutingObservation, STEPS
+from tests.integration.routing_build import RoutingObservation, STAGE_LENGTHS, STEPS
 from tests.integration import local_lab_smoke as smoke
 from tests.integration.lab_build import BuildObservation
 
@@ -44,6 +44,7 @@ class RoutingBuildTests(unittest.TestCase):
                 stages.append([])
             if line.strip() and not line.lstrip().startswith('#'):
                 stages[-1].append(line)
+        self.assertEqual(tuple(map(len, stages)), STAGE_LENGTHS)
         observed = {}
         for stage, instructions in enumerate(stages, 1):
             for index, command in enumerate(instructions, 1):
@@ -93,6 +94,35 @@ class RoutingBuildTests(unittest.TestCase):
         for line in (PREPARE + LAYER).splitlines():
             observer.observe(line, 1)
         self.assertEqual(report(observer)[0], 'routing_build step=prepare cache=unmarked observed_s=unknown')
+
+    def test_serial_order_and_unmeasured_layers(self):
+        copy = b'[2/4] STEP 3/10: COPY synthetic\n'
+        unknown = b'[2/4] STEP 5/10: USER synthetic\n'
+        for chunk in (copy + PREPARE + LAYER + b'--> 123456789abc\n',
+                      PREPARE + unknown + LAYER + b'--> 123456789abc\n',
+                      copy + LAYER + copy + LAYER + PREPARE + LAYER,
+                      copy + LAYER + LAYER + PREPARE + LAYER,
+                      COMPILE + LAYER + PREPARE + LAYER,
+                      copy):
+            sample = RoutingObservation()
+            for index, line in enumerate(chunk.splitlines()):
+                sample.observe(line, index)
+            self.assertEqual(report(sample), self.unknown)
+        # FROM can be followed by the next step without a layer announcement.
+        # Ordinary COPY must complete first; its duration is never reported.
+        sample = RoutingObservation()
+        serial = (b'[1/4] STEP 1/1: FROM base\n'
+                  b'[2/4] STEP 1/10: FROM builder\n'
+                  b'[2/4] STEP 2/10: WORKDIR synthetic\n' + LAYER +
+                  copy + LAYER + PREPARE + LAYER + unknown + HIT + LAYER +
+                  COMPILE + LAYER)
+        for index, line in enumerate(serial.splitlines()):
+            sample.observe(line, index)
+        self.assertEqual(report(sample)[:2], [
+            'routing_build step=prepare cache=unmarked observed_s=1.0',
+            'routing_build step=compile cache=unmarked observed_s=1.0',
+        ])
+        self.assertFalse(sample.stopped)
 
     def test_only_same_private_run_and_safe_file(self):
         self.make_directory()
