@@ -134,22 +134,53 @@ try {
     const xml=dump();
     return page.evaluate(({xml,label,exact,kind}) => {
       const nodes=Array.from(new DOMParser().parseFromString(xml,'application/xml').querySelectorAll('node'));
-      for(const node of nodes){
-        if(kind && node.getAttribute('class')!==kind)continue;
-        const strings=[node.getAttribute('content-desc')||'',node.getAttribute('text')||'',node.getAttribute('hint')||''];
-        if(!strings.some(s=>exact?s===label:s.includes(label)))continue;
+      const norm=s=>s.trim().replace(/[,:·]/g,' ').replace(/\s+/g,' ');
+      const describe=node=>{
         const bounds=node.getAttribute('bounds')?.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
-        if(!bounds)continue;
+        if(!bounds)return null;
         const [l,t,r,b]=bounds.slice(1).map(Number);
-        if(r>l&&b>t)return {x:(l+r)/2,y:(t+b)/2,enabled:node.getAttribute('enabled')};
+        if(r<=l||b<=t)return null;
+        return {l,t,r,b,x:(l+r)/2,y:(t+b)/2,enabled:node.getAttribute('enabled'),
+          kind:node.getAttribute('class'), strings:['content-desc','text','hint'].map(k=>node.getAttribute(k)||'')};
+      };
+      const visible=nodes.map(describe).filter(Boolean);
+      if(kind === 'field'){
+        const semantic=visible.filter(n=>n.strings.some(s=>{
+          const value=norm(s);
+          return value===label||value===label+' Meter'||value.startsWith(label+' Meter ');
+        }));
+        const edits=visible.filter(n=>n.kind==='android.widget.EditText');
+        // Flutter may expose the floating label separately from the editable
+        // node. Choose the exact semantic label, then its overlapping/nearest
+        // edit bounds; never match the explanatory paragraph ("Längen").
+        for(const hint of semantic){
+          if(hint.kind==='android.widget.EditText')return hint;
+          const nearby=edits.filter(e=>e.l<=hint.x&&e.r>=hint.x&&
+             Math.abs(e.y-hint.y)<Math.max(100,e.b-e.t)).
+             sort((a,b)=>Math.abs(a.y-hint.y)-Math.abs(b.y-hint.y));
+          return nearby[0]||hint;
+        }
+        return null;
       }
-      return null;
+      return visible.find(n=>(!kind||n.kind===kind)&&
+        n.strings.some(s=>exact?s===label:s.includes(label)))||null;
     },{xml,label,exact,kind});
   };
   const clickLabel = async (label, exact=true, kind=null) => {
     let hit=await lookup(label,exact,kind);
-    for(let i=0;!hit&&i<5;i++){await drag('down');hit=await lookup(label,exact,kind);}
-    assert(hit && hit.enabled !== 'false', 'Visible enabled label unavailable: '+label);
+    for(let i=0;!hit&&i<4;i++){await drag('down');hit=await lookup(label,exact,kind);}
+    for(let i=0;!hit&&i<6;i++){await drag('up');hit=await lookup(label,exact,kind);}
+    if(!hit||hit.enabled==='false'){
+      // Synthetic app only. Bounded semantic metadata helps diagnose label
+      // changes without logging any viewer password or raw screenshots.
+      const xml=dump();
+      const labels=await page.evaluate(xml=>Array.from(
+        new DOMParser().parseFromString(xml,'application/xml').querySelectorAll('node')
+      ).map(n=>['class','text','content-desc','hint','bounds','enabled'].map(k=>n.getAttribute(k)||'').join(' | '))
+       .filter(s=>s.trim()).slice(0,40),xml);
+      console.log('Synthetic visible node descriptors:',labels.join('\n'));
+      throw new Error('Visible enabled label unavailable: '+label);
+    }
     const p=point(hit.x,hit.y); await page.mouse.click(p.x,p.y); await page.waitForTimeout(500);
   };
   const baseline = await canvas.screenshot();
@@ -157,15 +188,18 @@ try {
   assert.match(dump(), /Rechteck ausmessen/);
   await clickLabel('Meter');
   assert.match(dump(), /0,001 bis 999,999 m/);
-  await clickLabel('Länge',false,'android.widget.EditText'); await page.keyboard.type('4'); await page.keyboard.press('Tab');
-  await clickLabel('Breite',false,'android.widget.EditText'); await page.keyboard.type('3'); await page.keyboard.press('Tab');
-  await clickLabel('Höhe',false,'android.widget.EditText'); await page.keyboard.type('2.5'); await page.keyboard.press('Enter');
-  await clickLabel('Kontur schließen');
+  await clickLabel('Länge',true,'field'); await page.keyboard.type('4');
+  await clickLabel('Breite',true,'field'); await page.keyboard.type('3');
+  await clickLabel('Höhe',true,'field'); await page.keyboard.type('2.5'); await page.keyboard.press('Enter');
+  await clickLabel('Kontur schließen',false);
   let preview=dump();
-  for(let i=0;i<5&&!(/14 m/.test(preview)&&/12 m²/.test(preview)&&/30 m³/.test(preview));i++){
+  const values=[/14 m(?!²|³)/,/12 m²/,/30 m³/];
+  const seen=values.map(v=>v.test(preview));
+  for(let i=0;i<6&&!seen.every(Boolean);i++){
     await drag('down');preview=dump();
+    values.forEach((v,j)=>{if(v.test(preview))seen[j]=true;});
   }
-  assert.match(preview,/14 m/);assert.match(preview,/12 m²/);assert.match(preview,/30 m³/);
+  assert(seen.every(Boolean),'All three exact visible measurement values were not observed');
   const changed=await canvas.screenshot();
   assert.notDeepEqual(baseline, changed);
   console.log('Wrong VNC password rejected; browser mouse+keyboard entered 4 × 3 × 2.5 m, closed contour, visible totals 14 m / 12 m² / 30 m³.');

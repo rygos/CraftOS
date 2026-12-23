@@ -70,6 +70,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 make_profile
 build=(build)
+network_args=(--driver bridge --internal)
 if [[ $engine == docker ]]; then
   endpoint=
   for socket in "/run/user/$EUID/docker.sock" /var/run/docker.sock; do
@@ -83,6 +84,12 @@ if [[ $engine == docker ]]; then
   [[ ${version%%.*} =~ ^[0-9]+$ && ${version%%.*} -ge 28 ]] || die 'Docker server 28+ required for localhost publishing'
   [[ $("${cli[@]}" buildx inspect default | awk '$1 == "Driver:" {print $2}') == docker ]] || die 'local Docker buildx driver required'
   build=(buildx build --builder default --load)
+  # Docker does not publish ports on internal networks. Only the cap-free
+  # viewer joins this dedicated bridge; the guest remains network none.
+  network_args=(--driver bridge --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1
+                --opt com.docker.network.bridge.gateway_mode_ipv4=nat --ipv6=false
+                --opt com.docker.network.bridge.enable_icc=false
+                --opt com.docker.network.bridge.enable_ip_masquerade=false)
   device_args+=(--group-add "$(stat -c %g /dev/kvm)")
 else
   hook_defaults_safe /usr/share/containers/oci/hooks.d/*.json /etc/containers/oci/hooks.d/*.json || die 'configured default OCI hooks are unsupported'
@@ -101,7 +108,7 @@ base=docker.io/library/ubuntu@sha256:2cdbdced2e493da98397988c0b9d4da21e8d4e4294a
 # Strict source allowlist; never send host configuration, local.properties, keys or other project files.
 context() {
   {
-    printf '%s\0' infrastructure/mobile-lab/{Containerfile,sdk.lock,sdk-metadata.json,sdk_metadata.py,install-sdk.sh,run-emulator.sh} tools/ci_install.sh tests/integration/mobile_sqlcipher_bundle.py apps/mobile/{.metadata,pubspec.yaml,pubspec.lock,NOTICES,analysis_options.yaml} apps/mobile/android/{build.gradle.kts,settings.gradle.kts,gradle.properties,gradle/wrapper/gradle-wrapper.properties,app/build.gradle.kts}
+    printf '%s\0' infrastructure/mobile-lab/{Containerfile,sdk.lock,sdk-metadata.json,sdk_metadata.py,install-sdk.sh,run-emulator.sh,viewer.py} tools/ci_install.sh tests/integration/mobile_sqlcipher_bundle.py apps/mobile/{.metadata,pubspec.yaml,pubspec.lock,NOTICES,analysis_options.yaml} apps/mobile/android/{build.gradle.kts,settings.gradle.kts,gradle.properties,gradle/wrapper/gradle-wrapper.properties,app/build.gradle.kts}
     find apps/mobile/lib -type f -name '*.dart' -print0
     find apps/mobile/android/app/src -type f \( -name '*.kt' -o -name '*.xml' -o -name '*.png' -o -name '*.webp' \) -print0
   }
@@ -111,10 +118,12 @@ while IFS= read -r -d '' path; do
   validate_source "$path" || die 'source path is missing, nonregular, or contains a symlink'
 done < "$scratch/source-list"
 tar --no-recursion --null -T "$scratch/source-list" -cf "$scratch/context.tar"
-for target in viewer emulator; do
-  "${cli[@]}" "${build[@]}" --target "$target" --build-arg ACCEPT_ANDROID_SDK_LICENSE=yes --iidfile "$scratch/$target" -f infrastructure/mobile-lab/Containerfile - < "$scratch/context.tar"
-done
+"${cli[@]}" "${build[@]}" --target viewer --build-arg ACCEPT_ANDROID_SDK_LICENSE=yes --iidfile "$scratch/viewer" -f infrastructure/mobile-lab/Containerfile - < "$scratch/context.tar"
 viewer_image=$(cat "$scratch/viewer")
+# Check the actual engine/kernel before downloading or building the large SDK.
+"${cli[@]}" run --rm --network none "${safe[@]}" "${user_args[@]}" --user 1654:1654 "$viewer_image" --preflight ||
+  die 'viewer isolation requires Linux 6.7+ with Landlock ABI >=4 enabled and allowed by the engine; no fallback'
+"${cli[@]}" "${build[@]}" --target emulator --build-arg ACCEPT_ANDROID_SDK_LICENSE=yes --iidfile "$scratch/emulator" -f infrastructure/mobile-lab/Containerfile - < "$scratch/context.tar"
 emulator_image=$(cat "$scratch/emulator")
 for resource in "$emulator" "$viewer"; do
   unused container "$resource" || die 'container name collision'
@@ -124,7 +133,7 @@ unused network "$network" || die 'network name collision'
 "${cli[@]}" volume create --label "$label" "$volume" >/dev/null
 owned volume "$volume" || die 'volume ownership verification failed'
 created_volume=yes
-"${cli[@]}" network create --internal --label "$label" "$network" >/dev/null
+"${cli[@]}" network create "${network_args[@]}" --label "$label" "$network" >/dev/null
 owned network "$network" || die 'network ownership verification failed'
 created_network=yes
 owned volume "$volume" && owned network "$network" || die 'resource ownership changed'
@@ -157,6 +166,21 @@ if ! owned_container "$emulator_id" || ! "${cli[@]}" exec "$emulator_id" test -f
   report_owned_failure "$emulator_id" emulator
   die 'emulator boot timeout'
 fi
+host_viewer_ready() {
+  timeout 5 bash -ec '
+    exec 3<>"/dev/tcp/127.0.0.1/$1"
+    printf "GET /vnc.html HTTP/1.0\r\nHost: localhost\r\n\r\n" >&3
+    IFS= read -r status <&3
+    [[ $status == HTTP/*" 200 "* ]]
+  ' bash "$port"
+}
+for i in {1..15}; do
+  if ! running "$viewer_id"; then report_owned_failure "$viewer_id" viewer; die 'viewer stopped, or ownership changed'; fi
+  if owned_container "$viewer_id" && "${cli[@]}" exec "$viewer_id" test -f /home/mobile/viewer-ready && verify_viewer_ports "$viewer_id" "$emulator_id" "$port" && host_viewer_ready; then break; fi
+  sleep 1
+done
+owned_container "$viewer_id" && "${cli[@]}" exec "$viewer_id" test -f /home/mobile/viewer-ready &&
+  verify_viewer_ports "$viewer_id" "$emulator_id" "$port" && host_viewer_ready || die 'viewer filter or exact loopback HTTP publication could not be verified'
 printf '\nBrowser: http://127.0.0.1:%s/vnc.html?autoconnect=1&resize=scale\nOne-time local VNC password: ' "$port"
 owned_container "$emulator_id" || die 'emulator ownership changed'
 "${cli[@]}" exec "$emulator_id" cat /home/mobile/view-password

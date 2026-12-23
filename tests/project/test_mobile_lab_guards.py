@@ -10,9 +10,12 @@ HELPER = ROOT / "infrastructure/mobile-lab/host-guards.sh"
 
 
 class MobileLabGuards(unittest.TestCase):
+    def test_negative_assertion_really_fails(self):
+        with self.assertRaises(AssertionError):
+            self.shell("expect_failure true; echo unreachable")
     def shell(self, script, cwd=ROOT):
         proc = subprocess.run(
-            ["bash", "-ec", 'source "$1"; ' + script, "bash", str(HELPER)],
+            ["bash", "-ec", 'set -o pipefail; source "$1"; expect_failure() { if "$@"; then echo "expected failure" >&2; return 1; fi; }; ' + script, "bash", str(HELPER)],
             cwd=cwd, capture_output=True, text=True,
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -24,7 +27,10 @@ class MobileLabGuards(unittest.TestCase):
             "BUILDKIT_HOST": "tcp://example.invalid:1234",
         }.items():
             with self.subTest(key=key):
-                env = {**os.environ, key: value}
+                env = {k: v for k, v in os.environ.items()
+                       if k not in ("DOCKER_CONTEXT", "DOCKER_HOST", "BUILDX_BUILDER",
+                                    "BUILDX_CONFIG", "BUILDKIT_HOST")}
+                env[key] = value
                 proc = subprocess.run(
                     [str(ROOT / "test-mobile.sh"), "--engine", "docker",
                      "--accept-android-sdk-license"],
@@ -46,7 +52,7 @@ class MobileLabGuards(unittest.TestCase):
                 [[ $(cat "$scratch/auth.json") == '{"auths":{}}' ]]
                 [[ $(cat "$scratch/docker/config.json") == '{"auths":{"https://index.docker.io/v1/":{}}}' ]]
                 [[ $("${profile[@]}" printenv HOME) == "$scratch/home" ]]
-                ! "${profile[@]}" env | grep -Eq '(^|_)PROXY=|(^|_)proxy=|DOCKER_AUTH_CONFIG=|CONTAINERS_CONF='
+                if "${profile[@]}" env | grep -Eq '(^|_)PROXY=|(^|_)proxy=|DOCKER_AUTH_CONFIG=|CONTAINERS_CONF='; then exit 1; fi
                 [[ $("${profile[@]}" printenv REGISTRY_AUTH_FILE) == "$scratch/auth.json" ]]
                 [[ $("${profile[@]}" printenv XDG_CONFIG_HOME) == "$scratch/config" ]]
                 """, Path(tmp))
@@ -57,8 +63,8 @@ class MobileLabGuards(unittest.TestCase):
             (root / "safe.conf").write_text('credential-helpers = ["containers-auth.json"]\n')
             (root / "unsafe.conf").write_text('credential-helpers = ["secretservice"]\n')
             (root / "quoted.conf").write_text('"credential-helpers" = ["pass"]\n')
-            self.shell("registry_helpers_safe safe.conf; ! registry_helpers_safe unsafe.conf; "
-                       "! registry_helpers_safe quoted.conf", root)
+            self.shell("registry_helpers_safe safe.conf; expect_failure registry_helpers_safe unsafe.conf; "
+                       "expect_failure registry_helpers_safe quoted.conf", root)
 
     def test_automatic_host_injection_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -76,17 +82,17 @@ class MobileLabGuards(unittest.TestCase):
             (root / "inline-env.conf").write_text('containers={env=["SYN=sample"]}\n')
             (root / "unsafe-priv.conf").write_text("[containers]\nprivileged=true\n")
             (root / "unsafe-ns.conf").write_text('[containers]\npidns="host"\n')
-            self.shell("hook_defaults_safe missing.json; ! hook_defaults_safe hook.json; "
-                       "mount_defaults_safe empty-mounts; ! mount_defaults_safe implicit-mounts; "
-                       "container_defaults_safe safe.conf; ! container_defaults_safe unsafe.conf; "
-                       "! container_defaults_safe unsafe-device.conf; "
-                       "! container_defaults_safe unsafe-volume.conf; "
-                       "! container_defaults_safe dotted.conf; "
-                       "! container_defaults_safe dotted-engine.conf; "
-                       "! container_defaults_safe inline.conf; "
-                       "! container_defaults_safe inline-env.conf; "
-                       "! container_defaults_safe unsafe-priv.conf; "
-                       "! container_defaults_safe unsafe-ns.conf", root)
+            self.shell("hook_defaults_safe missing.json; expect_failure hook_defaults_safe hook.json; "
+                       "mount_defaults_safe empty-mounts; expect_failure mount_defaults_safe implicit-mounts; "
+                       "container_defaults_safe safe.conf; expect_failure container_defaults_safe unsafe.conf; "
+                       "expect_failure container_defaults_safe unsafe-device.conf; "
+                       "expect_failure container_defaults_safe unsafe-volume.conf; "
+                       "expect_failure container_defaults_safe dotted.conf; "
+                       "expect_failure container_defaults_safe dotted-engine.conf; "
+                       "expect_failure container_defaults_safe inline.conf; "
+                       "expect_failure container_defaults_safe inline-env.conf; "
+                       "expect_failure container_defaults_safe unsafe-priv.conf; "
+                       "expect_failure container_defaults_safe unsafe-ns.conf", root)
 
     def test_source_ancestor_and_final_symlinks(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -97,11 +103,11 @@ class MobileLabGuards(unittest.TestCase):
             (root / "inside/link").symlink_to(root / "inside/regular")
             self.shell(
                 "validate_source inside/regular; "
-                "! validate_source outside/regular; "
-                "! validate_source inside/link; "
-                "! validate_source inside/../inside/regular; "
-                "! validate_source /etc/passwd; "
-                "! validate_source inside/missing",
+                "expect_failure validate_source outside/regular; "
+                "expect_failure validate_source inside/link; "
+                "expect_failure validate_source inside/../inside/regular; "
+                "expect_failure validate_source /etc/passwd; "
+                "expect_failure validate_source inside/missing",
                 root,
             )
 
@@ -122,14 +128,14 @@ class MobileLabGuards(unittest.TestCase):
               esac
             }
             calls=0 stops=0 running=false owner=wrong inspect_rc=0
-            ! owned_container "$id"
-            ! owned_container 'mutable-name'
-            ! remove_owned container "$id" yes
+            expect_failure owned_container "$id"
+            expect_failure owned_container 'mutable-name'
+            expect_failure remove_owned container "$id" yes
             [[ $calls == 0 ]]
             owner=expected
             inspect_rc=1
-            ! owned_container "$id"
-            ! remove_owned container "$id" yes
+            expect_failure owned_container "$id"
+            expect_failure remove_owned container "$id" yes
             inspect_rc=0
             owned_container "$id"
             remove_owned container "$id" no
@@ -165,6 +171,38 @@ class MobileLabGuards(unittest.TestCase):
             [[ $calls == 1 ]]
             """)
 
+    def test_exact_viewer_port_and_no_guest_publication(self):
+        self.shell("""
+            run=expected
+            cli=(fake)
+            viewer=$(printf '%064d' 1)
+            emulator=$(printf '%064d' 2)
+            fake() {
+              case "$1 $2" in
+                'container inspect') echo "$owner"; return "$inspect_rc" ;;
+                'port '*)
+                  if [[ $2 == "$emulator" ]]; then printf '%s' "$fake_guest";
+                  elif [[ ${3:-} == 6080/tcp ]]; then printf '%s' "$fake_published";
+                  else printf '%s' "$fake_all"; fi ;;
+                *) return 1 ;;
+              esac
+            }
+            owner=expected inspect_rc=0
+            fake_published=127.0.0.1:6081 fake_all="6080/tcp -> 127.0.0.1:6081" fake_guest=
+            verify_viewer_ports "$viewer" "$emulator" 6081
+            fake_published=0.0.0.0:6081
+            expect_failure verify_viewer_ports "$viewer" "$emulator" 6081
+            fake_published=127.0.0.1:6081
+            fake_all=$'6080/tcp -> 127.0.0.1:6081\n5555/tcp -> 127.0.0.1:5555'
+            expect_failure verify_viewer_ports "$viewer" "$emulator" 6081
+            fake_all="6080/tcp -> 127.0.0.1:6081" fake_guest="5555/tcp -> 127.0.0.1:5555"
+            expect_failure verify_viewer_ports "$viewer" "$emulator" 6081
+            fake_guest= owner=wrong
+            expect_failure verify_viewer_ports "$viewer" "$emulator" 6081
+            owner=expected inspect_rc=1
+            expect_failure verify_viewer_ports "$viewer" "$emulator" 6081
+            """)
+
     def test_volume_network_collision_and_removal_refusal(self):
         self.shell("""
             run=expected
@@ -178,12 +216,12 @@ class MobileLabGuards(unittest.TestCase):
               esac
             }
             calls=0 owner=other
-            ! unused volume existing
-            ! unused network existing
-            ! owned volume existing
-            ! owned network existing
-            ! remove_owned volume existing yes
-            ! remove_owned network existing yes
+            expect_failure unused volume existing
+            expect_failure unused network existing
+            expect_failure owned volume existing
+            expect_failure owned network existing
+            expect_failure remove_owned volume existing yes
+            expect_failure remove_owned network existing yes
             [[ $calls == 0 ]]
             owner=expected
             remove_owned volume existing no
