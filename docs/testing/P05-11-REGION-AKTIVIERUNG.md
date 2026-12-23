@@ -44,7 +44,12 @@ liegen; diese Prüfung ist kein Beweis richtiger Straßenverbindungen für
 beliebige Karten. Nicht erreichbare Verbindungen bleiben `null`.
 
 Ein Wechsel sperrt den bisherigen Instanzbezug, auch wenn gerade eine
-Matrix gelesen wird; das begrenzte Ergebnis wird verworfen, der alte eigene
+Matrix gelesen wird. Der lokale HTTP-Client setzt neben seinem
+Verbindungs-/Inaktivitätstimeout eine absolute Zwei-Sekunden-Frist:
+ein einzelner Watchdog beendet ausschließlich den verbundenen Socket,
+auch während Header-/Body-Lesen. Er wird bei jeder Rückgabe abgebrochen
+und gejoint; keine dauerhaften Threads. Das begrenzte Ergebnis wird
+verworfen, der alte eigene
 Prozess beendet und erst dann der neue Stand geprüft. Fehler bei der
 Aktivierung lassen **keinen** Ersatzstand aktiv. Nach Deaktivierung, Wechsel
 oder erneuter Aktivierung desselben Manifests bleiben frühere Instanzbezüge
@@ -93,6 +98,21 @@ Außenadresse und deaktivierten Router, jeweils ohne Ersatzstand. Eigene
 lokale Prozesse wurden beendet. Dieser Nachweis ergänzt die vorhandene
 Graphgrenzenprobe; er ist keine Produktivfreigabe. Lokal außerdem 36
 Routing-Unittests, 44 Architekturtests und Projektbaseline bestanden.
+
+**Review-Nachtrag:** Der tatsächliche Containerlauf oben verwendete noch
+den früheren HTTP-Client. Die unabhängige Reproduktion einer langsam
+fragmentierten Header-Antwort zeigte 3,288 s statt der vorgesehenen
+Zwei-Sekunden-Frist. Die anschließende gezielte Transportkorrektur
+ändert weder Graphdaten noch Router-/Indexbindung, Aktivierungslogik oder
+Paketformat. Zwei tatsächliche private Loopback-Server senden bewusst
+Headerfragmente alle 0,65 s bzw. Bodyfragmente alle 0,075 s: beide
+Antworten wurden lokal als `unavailable` verworfen (2,014 s / 2,046 s;
+Testgrenze <2,8 s zur Berücksichtigung der Systemplanung). Ein normaler
+JSON-Response blieb tatsächlich nutzbar; eine vollständige JSON-Nutzlast
+mit unvollständiger deklarierter Content-Length wurde abgewiesen. Die
+synthetischen HTTP-Testwerte sind keine neuen gemessenen OSRM-Fahrzeiten.
+38 Routingtests nach der Korrektur erfolgreich. Die genaue reguläre CI
+bleibt erforderlich.
 
 Offen: der bestehende öffentliche Monaco-Adressvertrag enthält weder Ort
 noch Regionsdigest und bietet eine kleine Auswahlliste. Eine größere Region

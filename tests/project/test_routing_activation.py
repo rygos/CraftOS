@@ -6,10 +6,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 import threading
+import socket
 import time
 from unittest.mock import patch, Mock
 
-from tools.routing_activation import RegionalRuntime, Matrix, _matrix, _copy_package, _check_router
+from tools.routing_activation import RegionalRuntime, Matrix, _matrix, _copy_package, _check_router, _request
 from tools.routing_region import Address, Point, RegionError, open_region
 from tests.project import test_routing_region as fixtures
 
@@ -118,6 +119,93 @@ class ActivationTests(unittest.TestCase):
                     switch.join(2)
             self.assertFalse(query.is_alive() or switch.is_alive())
             self.assertEqual(results, [Matrix('unavailable')])
+
+    def test_actual_slow_fragmented_header_and_body_cannot_hold_absolute_deadline(self):
+        points = [Point(Decimal('0.001'), Decimal('0.002')), Point(Decimal('0.019'), Decimal('0.002'))]
+        header = b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100\r\nConnection: close\r\n\r\n'
+        for slow_header in (True, False):
+            with self.subTest(slow_header=slow_header), socket.socket() as listener:
+                listener.bind(('127.0.0.1', 0))
+                listener.listen(1)
+                listener.settimeout(3)
+                stop = threading.Event()
+                started = threading.Event()
+                errors = []
+                def serve():
+                    try:
+                        conn, _ = listener.accept()
+                        with conn:
+                            conn.settimeout(2)
+                            request = bytearray()
+                            while b'\r\n\r\n' not in request and len(request) < 4096:
+                                data = conn.recv(1024)
+                                if not data:
+                                    return
+                                request.extend(data)
+                            started.set()
+                            if not slow_header:
+                                conn.sendall(header)
+                            # Keep sending bytes frequently enough that the
+                            # ordinary one-second inactivity timeout cannot fire.
+                            for byte in header if slow_header else b' ' * 100:
+                                if stop.wait(.65 if slow_header else .075):
+                                    return
+                                conn.sendall(bytes([byte]))
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass
+                    except OSError as error:
+                        errors.append(error)
+                server = threading.Thread(target=serve)
+                server.start()
+                try:
+                    with patch('tools.routing_activation.PORT', listener.getsockname()[1]):
+                        before = time.monotonic()
+                        result = _request(points)
+                        elapsed = time.monotonic() - before
+                    self.assertTrue(started.is_set())
+                    self.assertEqual(result.state, 'unavailable')
+                    self.assertLess(elapsed, 2.8)
+                    self.assertGreater(elapsed, 1.2)
+                    print(f'activation_deadline {"header" if slow_header else "body"} elapsed_s={elapsed:.3f}')
+                finally:
+                    stop.set()
+                    server.join(3)
+                self.assertFalse(server.is_alive())
+                self.assertEqual(errors, [])
+
+    def test_actual_normal_http_response_stays_usable_after_deadline_guard(self):
+        points = [Point(Decimal('0.001'), Decimal('0.002')), Point(Decimal('0.019'), Decimal('0.002'))]
+        ways = [{'location':[0.001,0.002],'distance':0}, {'location':[0.019,0.002],'distance':0}]
+        body = json.dumps({'code':'Ok','sources':ways,'destinations':ways,
+                           'durations':[[0,193.1],[720.3,0]]}).encode()
+        for truncated in (False, True):
+            with self.subTest(truncated=truncated), socket.socket() as listener:
+                listener.bind(('127.0.0.1',0))
+                listener.listen(1)
+                listener.settimeout(3)
+                def serve():
+                    conn, _ = listener.accept()
+                    with conn:
+                        conn.settimeout(2)
+                        request = bytearray()
+                        while b'\r\n\r\n' not in request:
+                            data = conn.recv(1024)
+                            if not data:
+                                return
+                            request.extend(data)
+                        declared = len(body) + int(truncated)
+                        conn.sendall(f'HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {declared}\r\nConnection: close\r\n\r\n'.encode() + body)
+                server = threading.Thread(target=serve)
+                server.start()
+                try:
+                    with patch('tools.routing_activation.PORT', listener.getsockname()[1]):
+                        result = _request(points)
+                    self.assertEqual(result.state, 'invalid' if truncated else 'complete')
+                    if not truncated:
+                        self.assertEqual(result.durations[0][1], Decimal('193.1'))
+                finally:
+                    server.join(3)
+                self.assertFalse(server.is_alive())
 
     def test_matrix_requires_real_snap_metadata_directed_values_no_fallback(self):
         points = [Point(Decimal('0.001'), Decimal('0.002')), Point(Decimal('0.019'), Decimal('0.002'))]

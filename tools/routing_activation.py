@@ -171,28 +171,60 @@ def _request(points):
     # http.client is direct (no proxy, redirect, cookies, or arbitrary URL).
     connection = HTTPConnection(HOST, PORT, timeout=1)
     deadline = time.monotonic() + 2
+    watchdog = None
     try:
-        connection.request('GET', path, headers={'Connection': 'close'})
-        response = connection.getresponse()
-        media = response.headers.get_all('Content-Type') or []
-        if (response.status != 200 or len(media) != 1 or not re.fullmatch(
-                r'application/json(?:[ \t]*;[ \t]*charset=(?:utf-8|"utf-8"))?', media[0], re.IGNORECASE | re.ASCII)):
+        # Connect explicitly (literal loopback and bounded connect). The
+        # standard HTTP parser has per-recv timeouts, not an absolute header
+        # deadline. Keep the *exact* connected socket to interrupt a stalled
+        # header or body even after HTTPConnection detaches it on close.
+        connection.connect()
+        sock = connection.sock
+        remaining = deadline - time.monotonic()
+        if sock is None or remaining <= 0:
             return Matrix('unavailable')
-        # Enforce elapsed bound and size even for incremental/chunked responses.
-        data = bytearray()
-        while len(data) <= MAX_RESPONSE:
+
+        def expire():
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass  # The exact socket may already have closed normally.
+
+        watchdog = threading.Timer(remaining, expire)
+        watchdog.daemon = True
+        try:
+            watchdog.start()
+        except RuntimeError:
+            watchdog = None
+            return Matrix('unavailable')
+        connection.request('GET', path, headers={'Connection': 'close'})
+        with connection.getresponse() as response:
             if time.monotonic() >= deadline:
                 return Matrix('unavailable')
-            chunk = response.read1(min(4096, MAX_RESPONSE + 1 - len(data)))
-            if not chunk:
-                break
-            data.extend(chunk)
-        if len(data) > MAX_RESPONSE or time.monotonic() >= deadline:
-            return Matrix('invalid')
-        return _matrix(bytes(data), points)
+            media = response.headers.get_all('Content-Type') or []
+            if (response.status != 200 or len(media) != 1 or not re.fullmatch(
+                    r'application/json(?:[ \t]*;[ \t]*charset=(?:utf-8|"utf-8"))?', media[0], re.IGNORECASE | re.ASCII)):
+                return Matrix('unavailable')
+            data = bytearray()
+            while len(data) <= MAX_RESPONSE:
+                if time.monotonic() >= deadline:
+                    return Matrix('unavailable')
+                chunk = response.read1(min(4096, MAX_RESPONSE + 1 - len(data)))
+                if not chunk:
+                    break
+                data.extend(chunk)
+            if time.monotonic() >= deadline:
+                return Matrix('unavailable')
+            if len(data) > MAX_RESPONSE or response.length not in (0, None):
+                return Matrix('invalid')
+            return _matrix(bytes(data), points)
     except (OSError, HTTPException):
         return Matrix('unavailable')
     finally:
+        # At most one watchdog per active read. Always cancel and join it;
+        # never signal an unrelated or later generation's connection.
+        if watchdog is not None:
+            watchdog.cancel()
+            watchdog.join()
         connection.close()
 
 
