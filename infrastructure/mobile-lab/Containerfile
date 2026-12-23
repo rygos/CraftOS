@@ -3,9 +3,10 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN groupadd -g 1654 mobile && useradd -u 1654 -g 1654 -m mobile && install -d -o mobile -g mobile -m 0700 /view
 
 FROM base AS viewer
-RUN apt-get update && apt-get install -y --no-install-recommends novnc websockify && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends python3-seccomp novnc=1:1.3.0-2 websockify=0.10.0+dfsg1-5build2 && rm -rf /var/lib/apt/lists/*
+COPY infrastructure/mobile-lab/viewer.py /opt/viewer.py
 USER mobile
-ENTRYPOINT ["websockify","--web","/usr/share/novnc","--unix-target=/view/vnc.sock","0.0.0.0:6080"]
+ENTRYPOINT ["python3","/opt/viewer.py"]
 
 FROM base AS sdk
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip xz-utils git python3 openjdk-17-jdk-headless clang cmake ninja-build pkg-config libstdc++6 && rm -rf /var/lib/apt/lists/*

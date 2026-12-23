@@ -131,3 +131,14 @@ report_owned_failure() {
   owned_container "$id" || return 0
   "${cli[@]}" logs --tail 60 "$id" >&2 || true
 }
+
+# Require the one exact loopback publication and no guest port publication.
+verify_viewer_ports() {
+  local viewer=$1 emulator=$2 port=$3 published all guest
+  owned_container "$viewer" && owned_container "$emulator" || return 1
+  published=$("${cli[@]}" port "$viewer" 6080/tcp 2>/dev/null) || return 1
+  all=$("${cli[@]}" port "$viewer" 2>/dev/null) || return 1
+  guest=$("${cli[@]}" port "$emulator" 2>/dev/null) || return 1
+  [[ $published == "127.0.0.1:$port" &&
+     $all == "6080/tcp -> 127.0.0.1:$port" && -z $guest ]]
+}

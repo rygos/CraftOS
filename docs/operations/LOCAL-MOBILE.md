@@ -198,3 +198,21 @@ dieselbe Archiv-Prüfsumme und Größe die neuere Schema-05-Typbeschreibung
 SDK-CLI 24.0 bei der AVD-Erstellung nachweislich zu einem Null-Tag-Fehler;
 das echte Tool konnte mit der Schema-05-Beschreibung das Gerät lokal
 anlegen und löschen. Ein eigentlicher KVM-/Browser-Lauf ist davon getrennt.
+
+Der Browser-Viewer läuft ebenfalls ohne Linux-Capabilities. Docker benötigt
+für die Localhost-Portfreigabe ein eigenes, nicht-internes Bridge-Netz
+ausschließlich für den Viewer (kein IP-Masquerading, keine Kommunikation
+zwischen Containern); Podman behält sein internes Viewer-Netz. Die App
+selbst bleibt in beiden Fällen in einem Netzwerk-Namespace ohne Netzwerk.
+Vor jeder Viewer-Eingabe erzeugt ein unprivilegierter Prozess genau einen
+IPv4-Listener und installiert einen nicht rücknehmbaren Seccomp-Filter,
+der neue Netzwerk-Sockets, einschließlich TCP/UDP/Raw/Netlink/VSOCK,
+verbietet. Der Proxy akzeptiert ausschließlich auf dem vorhandenen
+Listener und verbindet sich mit dem festen privaten Unix-VNC-Socket.
+Es werden keine zusätzlichen Capabilities oder Hostberechtigungen
+verwendet. Der Schutz gilt für den Viewer-Prozess und seine Nachkommen,
+nicht für beliebige durch den lokalen, vertrauenswürdigen Engine-Betreiber
+gestartete Exec-Prozesse. Bei fehlender Filterunterstützung, unerwarteten
+Capabilities oder falscher Portfreigabe bricht das Labor ab. Erst nach
+nachgewiesenem lokalem HTTP-Abruf und exaktem Loopback-Port wird das
+einmalige Passwort ausgegeben.
