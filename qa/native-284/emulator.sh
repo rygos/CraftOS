@@ -6,9 +6,35 @@ test "$HOSTED" = github-hosted
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$PATH"
 test -c /dev/kvm || { echo 'KVM not available'; exit 1; }
 df -h "$RUNNER_TEMP"
-# Even the headless emulator binary links libpulse. Runner VM only.
-sudo -n apt-get -o Acquire::Retries=2 update -qq
-sudo -n apt-get -o Acquire::Retries=2 install --no-install-recommends -y libpulse0 acl
+export ANDROID_USER_HOME="$RUNNER_TEMP/qa-android/.android"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+if [[ "$1" = prepare ]]; then
+  mkdir -p "$ANDROID_AVD_HOME"
+  # Even the headless emulator binary links libpulse. Runner VM only.
+  sudo -n apt-get -o Acquire::Retries=2 update -qq
+  sudo -n apt-get -o Acquire::Retries=2 install --no-install-recommends -y libpulse0 acl
+  image='system-images;android-34;default;x86_64'
+  sdkmanager --install 'emulator' "$image" </dev/null > "$RUNNER_TEMP/sdk-install.txt"
+  test -f "$ANDROID_HOME/system-images/android-34/default/x86_64/system.img"
+  grep -E '^(Pkg.Revision|AndroidVersion.ApiLevel|SystemImage.Abi) *=' "$ANDROID_HOME/system-images/android-34/default/x86_64/source.properties"
+  path="$ANDROID_AVD_HOME/craftos284.avd"
+  avdmanager create avd -n craftos284 -k "$image" -d pixel -p "$path" </dev/null
+  test -s "$path/config.ini" || { echo 'No virtual device configuration'; exit 1; }
+  if [[ ! -s "$ANDROID_AVD_HOME/craftos284.ini" ]]; then
+    # Some SDK managers register the device in the default directory instead.
+    for base in "$HOME/.android/avd" "$HOME/.config/.android/avd"; do
+      if [[ -f "$base/craftos284.ini" ]] && grep -qFx "path=$path" "$base/craftos284.ini"; then
+        cp "$base/craftos284.ini" "$ANDROID_AVD_HOME/"
+        break
+      fi
+    done
+  fi
+  test -s "$ANDROID_AVD_HOME/craftos284.ini" || { echo 'No matching AVD registration'; exit 1; }
+  emulator -list-avds | grep -x craftos284
+  exit 0
+fi
+test "$1" = run
 # Restrict any temporary device access to this hosted runner user.
 acl="$RUNNER_TEMP/kvm.acl"
 cleanup() {
@@ -22,11 +48,6 @@ if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
 fi
 test -r /dev/kvm
 test -w /dev/kvm
-image='system-images;android-34;default;x86_64'
-sdkmanager --install 'emulator' "$image" </dev/null > "$RUNNER_TEMP/sdk-install.txt"
-test -f "$ANDROID_HOME/system-images/android-34/default/x86_64/system.img"
-grep -E '^(Pkg.Revision|AndroidVersion.ApiLevel|SystemImage.Abi) *=' "$ANDROID_HOME/system-images/android-34/default/x86_64/source.properties"
-printf 'no\n' | avdmanager create avd -n craftos284 -k "$image" >/dev/null
 emulator -version | sed -n '1,2p'
 "$ANDROID_HOME/emulator/emulator" -accel-check
 adb start-server

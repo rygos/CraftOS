@@ -45,6 +45,11 @@ jobs:
             fi
           done
           exit 1
+      - name: Prepare and locate isolated Android device
+        timeout-minutes: 6
+        env:
+          HOSTED: ${{ runner.environment }}
+        run: bash "$PROOF/emulator.sh" prepare
       - name: Verify Android and Flutter
         timeout-minutes: 8
         working-directory: product
@@ -85,4 +90,4 @@ jobs:
         working-directory: product/apps/mobile
         env:
           HOSTED: ${{ runner.environment }}
-        run: bash "$PROOF/emulator.sh"
+        run: bash "$PROOF/emulator.sh" run
