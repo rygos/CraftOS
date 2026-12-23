@@ -112,12 +112,16 @@ class MobileLabGuards(unittest.TestCase):
             id=$(printf '%064d' 1)
             fake() {
               case "$1 $2" in
-                'container inspect') [[ $5 == "$id" ]] && { echo "$owner"; return "$inspect_rc"; } ;;
+                'container inspect')
+                  [[ $5 == "$id" ]] || return 1
+                  if [[ $4 == *Config.Labels* ]]; then echo "$owner"; return "$inspect_rc"; fi
+                  echo "$running" ;;
+                'stop --time') [[ $4 == "$id" ]] && stops=$((stops+1)) ;;
                 'rm -f') [[ $3 == "$id" ]] && calls=$((calls+1)) ;;
                 *) return 1 ;;
               esac
             }
-            calls=0 owner=wrong inspect_rc=0
+            calls=0 stops=0 running=false owner=wrong inspect_rc=0
             ! owned_container "$id"
             ! owned_container 'mutable-name'
             ! remove_owned container "$id" yes
@@ -130,8 +134,9 @@ class MobileLabGuards(unittest.TestCase):
             owned_container "$id"
             remove_owned container "$id" no
             [[ $calls == 0 ]]
+            running=true
             remove_owned container "$id" yes
-            [[ $calls == 1 ]]
+            [[ $calls == 1 && $stops == 1 ]]
             """)
 
     def test_diagnostics_refuse_unowned_or_mutable_containers(self):

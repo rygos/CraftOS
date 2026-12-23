@@ -12,6 +12,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 ENV ANDROID_HOME=/opt/android ANDROID_SDK_ROOT=/opt/android JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 CI=true FLUTTER_SUPPRESS_ANALYTICS=true
 ENV PATH=/opt/flutter/flutter/bin:/opt/android/cmdline-tools/24.0/bin:/opt/android/platform-tools:$PATH
 COPY infrastructure/mobile-lab/sdk.lock /tmp/sdk.lock
+COPY infrastructure/mobile-lab/sdk-metadata.json /tmp/sdk-metadata.json
+COPY infrastructure/mobile-lab/sdk_metadata.py /tmp/sdk_metadata.py
 COPY infrastructure/mobile-lab/install-sdk.sh /tmp/install-sdk.sh
 ARG ACCEPT_ANDROID_SDK_LICENSE
 RUN bash /tmp/install-sdk.sh && install -d -o mobile -g mobile /opt/flutter /workspace && chown -R mobile:mobile /opt/android
@@ -36,5 +38,8 @@ COPY --from=sdk /opt/android/system-images /opt/android/system-images
 COPY --from=sdk /opt/android/platforms /opt/android/platforms
 COPY --from=app /workspace/apps/mobile/build/app/outputs/flutter-apk/app-debug.apk /opt/app.apk
 COPY infrastructure/mobile-lab/run-emulator.sh /opt/run-emulator.sh
+RUN install -d -m 1777 /tmp/.X11-unix
 USER mobile
+# Prove the pinned SDK descriptors are sufficient with an immutable SDK and no network.
+RUN --network=none bash -o pipefail -ec 'printf "no\n" | avdmanager create avd -n craftos-metadata-check -k "system-images;android-34;default;x86_64" -d pixel; avdmanager delete avd -n craftos-metadata-check; test ! -e "$HOME/.android/avd/craftos-metadata-check.avd" && test ! -e "$HOME/.android/avd/craftos-metadata-check.ini"'
 ENTRYPOINT ["bash","/opt/run-emulator.sh"]

@@ -37,20 +37,138 @@ try {
     return c && c.width === 1024 && c.height === 1440;
   });
   assert.match(dump(), /Systemstatus/);
-  const baseline = await canvas.screenshot();
-  // Exercise actual browser input rather than using adb to tap. Flutter accepts
-  // hardware keyboard focus traversal; the status/measurement screen is offline.
-  await canvas.click({ position: { x: 500, y: 700 } });
-  for (let i=0; i<8; i++) {
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Enter');
+  const screenshot = () => execFileSync(engine, ['exec', name, 'adb', '-s',
+      'emulator-5554', 'exec-out', 'screencap', '-p'], { maxBuffer: 8 * 1024 * 1024 }).toString('base64');
+  // Locate the actual Android framebuffer inside the VNC desktop by comparing
+  // a read-only Android screenshot with sparse stable-color framebuffer points.
+  // This avoids assuming host DPI, Qt window position or emulator zoom.
+  const map = await page.evaluate(async reference => {
+    const target = document.querySelector('#noVNC_container canvas');
+    const tw = target.width, th = target.height;
+    const pixels = target.getContext('2d').getImageData(0, 0, tw, th).data;
+    const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + reference)).blob());
+    const ref = document.createElement('canvas');
+    ref.width = bitmap.width; ref.height = bitmap.height;
+    const rw = ref.width, rh = ref.height;
+    const ctx = ref.getContext('2d');
+    ctx.drawImage(bitmap, 0, 0);
+    const data = ctx.getImageData(0, 0, rw, rh).data;
+    const color = (x, y) => Array.from(data.slice((y * rw + x) * 4, (y * rw + x) * 4 + 3));
+    const dist = (a,b) => Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1])+Math.abs(a[2]-b[2]);
+    const background = color(Math.floor(rw*.1), Math.floor(rh*.5));
+    const samples = [];
+    // Choose distinctive stable regions in distributed screen cells.
+    for (let gy=0; gy<12; gy++) for (let gx=0; gx<8; gx++) {
+      let best = null;
+      for (let y=Math.max(12, Math.floor(gy*rh/12)+5); y<Math.min(rh-12,(gy+1)*rh/12); y+=5) {
+        for (let x=Math.max(10, Math.floor(gx*rw/8)+5); x<Math.min(rw-10,(gx+1)*rw/8); x+=5) {
+          const c=color(x,y);
+          const stable=dist(c,color(x-3,y))+dist(c,color(x+3,y))+dist(c,color(x,y-3))+dist(c,color(x,y+3));
+          if (stable>60) continue;
+          const weight=dist(c,background);
+          if (!best || weight>best.weight) best={x,y,c,weight};
+        }
+      }
+      if (best) samples.push(best);
+    }
+    const selected=samples.sort((a,b)=>b.weight-a.weight).slice(0,42);
+    // Keep uniform/background points as geometric constraints as well.
+    for (let gy=1; gy<10; gy+=2) for (let gx=1; gx<7; gx+=2) {
+      const x=Math.floor(gx*rw/8), y=Math.floor(gy*rh/11);
+      selected.push({x,y,c:color(x,y),weight:0});
+    }
+    const score=(left,top,width,limit=Infinity)=>{
+      const scale=width/rw, height=rh*scale;
+      if(left<0||top<0||left+width>tw||top+height>th)return Infinity;
+      let error=0;
+      for(const p of selected){
+        const x=left+Math.round(p.x*scale),y=top+Math.round(p.y*scale);
+        const i=(y*tw+x)*4;
+        error+=Math.abs(p.c[0]-pixels[i])+Math.abs(p.c[1]-pixels[i+1])+Math.abs(p.c[2]-pixels[i+2]);
+        if(error>limit)return error;
+      }
+      return error;
+    };
+    const candidates=[];
+    const minWidth=Math.floor(rw*.38),maxWidth=Math.min(tw,Math.floor(th*rw/rh),Math.floor(rw*1.25));
+    for(let w=minWidth;w<=maxWidth;w+=8){
+      let best={error:Infinity};
+      const h=rh*w/rw;
+      for(let y=0;y+h<=th;y+=8)for(let x=0;x+w<=tw;x+=8){
+        const error=score(x,y,w,best.error);
+        if(error<best.error)best={left:x,top:y,width:w,error};
+      }
+      candidates.push(best);
+    }
+    candidates.sort((a,b)=>a.error-b.error);
+    let best=candidates[0];
+    for(const c of candidates.slice(0,12)){
+      for(let w=c.width-8;w<=c.width+8;w+=2)for(let y=c.top-9;y<=c.top+9;y+=2)for(let x=c.left-9;x<=c.left+9;x+=2){
+        const error=score(x,y,w,best.error);
+        if(error<best.error)best={left:x,top:y,width:w,error};
+      }
+    }
+    const coarse=best;
+    for(let w=coarse.width-2;w<=coarse.width+2;w++)for(let y=coarse.top-2;y<=coarse.top+2;y++)for(let x=coarse.left-2;x<=coarse.left+2;x++){
+      const error=score(x,y,w,best.error);
+      if(error<best.error)best={left:x,top:y,width:w,error};
+    }
+    return {...best, referenceWidth:rw, referenceHeight:rh, canvasWidth:tw, canvasHeight:th,
+      meanError:best.error/(selected.length*3)};
+  }, screenshot());
+  assert(map.meanError < 45 && map.width > 0, 'Could not verify Android framebuffer location');
+  const box = await canvas.boundingBox();
+  assert(box);
+  const point = (x,y) => ({
+    x:box.x+(map.left+x*map.width/map.referenceWidth)*box.width/map.canvasWidth,
+    y:box.y+(map.top+y*map.width/map.referenceWidth)*box.height/map.canvasHeight,
+  });
+  const drag = async (direction) => {
+    const p=point(map.referenceWidth*.48, map.referenceHeight*(direction==='down'?.79:.30));
+    const q=point(map.referenceWidth*.48, map.referenceHeight*(direction==='down'?.30:.79));
+    await page.mouse.move(p.x,p.y);await page.mouse.down();
+    await page.mouse.move(q.x,q.y,{steps:18});await page.mouse.up();
     await page.waitForTimeout(500);
-    if (dump().includes('Rechteck ausmessen')) break;
-  }
+  };
+  const lookup = async (label, exact=true, kind=null) => {
+    const xml=dump();
+    return page.evaluate(({xml,label,exact,kind}) => {
+      const nodes=Array.from(new DOMParser().parseFromString(xml,'application/xml').querySelectorAll('node'));
+      for(const node of nodes){
+        if(kind && node.getAttribute('class')!==kind)continue;
+        const strings=[node.getAttribute('content-desc')||'',node.getAttribute('text')||'',node.getAttribute('hint')||''];
+        if(!strings.some(s=>exact?s===label:s.includes(label)))continue;
+        const bounds=node.getAttribute('bounds')?.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
+        if(!bounds)continue;
+        const [l,t,r,b]=bounds.slice(1).map(Number);
+        if(r>l&&b>t)return {x:(l+r)/2,y:(t+b)/2,enabled:node.getAttribute('enabled')};
+      }
+      return null;
+    },{xml,label,exact,kind});
+  };
+  const clickLabel = async (label, exact=true, kind=null) => {
+    let hit=await lookup(label,exact,kind);
+    for(let i=0;!hit&&i<5;i++){await drag('down');hit=await lookup(label,exact,kind);}
+    assert(hit && hit.enabled !== 'false', 'Visible enabled label unavailable: '+label);
+    const p=point(hit.x,hit.y); await page.mouse.click(p.x,p.y); await page.waitForTimeout(500);
+  };
+  const baseline = await canvas.screenshot();
+  await clickLabel('Manuelles Aufmaß');
   assert.match(dump(), /Rechteck ausmessen/);
-  const changed = await canvas.screenshot();
+  await clickLabel('Meter');
+  assert.match(dump(), /0,001 bis 999,999 m/);
+  await clickLabel('Länge',false,'android.widget.EditText'); await page.keyboard.type('4'); await page.keyboard.press('Tab');
+  await clickLabel('Breite',false,'android.widget.EditText'); await page.keyboard.type('3'); await page.keyboard.press('Tab');
+  await clickLabel('Höhe',false,'android.widget.EditText'); await page.keyboard.type('2.5'); await page.keyboard.press('Enter');
+  await clickLabel('Kontur schließen');
+  let preview=dump();
+  for(let i=0;i<5&&!(/14 m/.test(preview)&&/12 m²/.test(preview)&&/30 m³/.test(preview));i++){
+    await drag('down');preview=dump();
+  }
+  assert.match(preview,/14 m/);assert.match(preview,/12 m²/);assert.match(preview,/30 m³/);
+  const changed=await canvas.screenshot();
   assert.notDeepEqual(baseline, changed);
-  console.log('Wrong VNC password rejected; authenticated browser VNC session and actual input reached manual measurement screen.');
+  console.log('Wrong VNC password rejected; browser mouse+keyboard entered 4 × 3 × 2.5 m, closed contour, visible totals 14 m / 12 m² / 30 m³.');
 } finally {
   await browser.close();
 }

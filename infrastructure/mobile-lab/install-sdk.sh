@@ -26,6 +26,7 @@ while read -r sha size dest archive revision; do
   fi
   rm "$scratch/archive.zip"; rmdir "$scratch/unpacked"
 done < /tmp/sdk.lock
+python3 -B /tmp/sdk_metadata.py "$ANDROID_HOME" /tmp/sdk.lock /tmp/sdk-metadata.json
 set +o pipefail
 yes | "$ANDROID_HOME/cmdline-tools/24.0/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses
 set -o pipefail

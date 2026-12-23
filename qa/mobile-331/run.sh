@@ -4,6 +4,12 @@ engine=$1
 log=$(mktemp)
 chmod 600 "$log"
 job=
+netns_snapshot() {
+  local dir="/run/user/$EUID/netns"
+  if [[ -d $dir ]]; then find "$dir" -maxdepth 1 -name 'netns-*' -printf '%f\n' | sort; fi
+}
+netns_before=
+[[ $engine != podman ]] || netns_before=$(netns_snapshot)
 cleanup() {
   rc=$?
   trap - EXIT
@@ -44,4 +50,11 @@ job=
 ! "$engine" ps -a --format '{{.Names}}' | grep -Eq '^craftos-mobile-[A-Za-z0-9]+-'
 ! "$engine" volume ls --format '{{.Name}}' | grep -Eq '^craftos-mobile-[A-Za-z0-9]+-'
 ! "$engine" network ls --format '{{.Name}}' | grep -Eq '^craftos-mobile-[A-Za-z0-9]+-'
-echo 'Scoped cleanup verified'
+if [[ $engine == podman ]]; then
+  for i in {1..10}; do
+    [[ $(netns_snapshot) == "$netns_before" ]] && break
+    sleep 1
+  done
+  [[ $(netns_snapshot) == "$netns_before" ]]
+fi
+echo 'Scoped cleanup verified (containers, volumes, networks and Podman per-container netns baseline)'
