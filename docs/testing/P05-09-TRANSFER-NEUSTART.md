@@ -21,8 +21,11 @@ verwendet. Eine neue Antragsregel ist ein eigener Folgeschritt.
   davon ausgeschlossen. Eine alte Freigabe ist keine aktuelle Berechtigung.
 - Das bestehende unveränderliche Journal muss gültig sein. Der Server
   belegt für jede bisherige Stimme exakt deren aktuelle Sitzungs-/Personen-
-  und Berechtigungsbasis. Ein fehlgeschlagener Abruf oder ein clientseitiges
-  `stale` gilt nicht als Nachweis. Tatsächlich abgelaufene/abgemeldete oder
+  und Berechtigungsbasis. Für jede bisherige Stimme sind Sitzung und gezielte Berechtigung als
+  nachgewiesen aktuell, nachgewiesen veraltet oder unbestimmt zu bewerten.
+  Fehlende, nicht verifizierbare, widersprüchliche oder ausgefallene Nachweise
+  sind unbestimmt und verhindern stets den Neustart, auch bei nachgewiesen
+  geändertem Arbeitsplatzstempel. Ein clientseitiges `stale` gilt nicht als Nachweis. Tatsächlich abgelaufene/abgemeldete oder
   rotierte Sitzung, entfallenes gezieltes Recht, geänderter Arbeitsplatz-
   oder Berechtigungsstand der bisherigen Stimme bzw. geänderter aktueller
   Arbeitsplatzstempel der betroffenen Person beim selben Paar können den

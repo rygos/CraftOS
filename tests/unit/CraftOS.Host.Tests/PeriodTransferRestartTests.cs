@@ -46,7 +46,7 @@ public sealed class PeriodTransferRestartTests
             Vote = Assert.IsType<PeriodTransferDecision>(vote.NewlyRecorded);
             State = new(new(Basis, true, true, true, true, true, true, true, true, true),
                 empty with { Decisions = [Vote], KnownIds = empty.KnownIds.Add(Vote.Id) },
-                new(Intent.PriorReservationId, Prior, false), [new(Vote, false, true, null)], null);
+                new(Intent.PriorReservationId, Prior, false), [new(Vote, TransferVoteEvidence.Stale, TransferVoteEvidence.Current, null)], null);
         }
 
         internal TransferRestartAccess Access(TransferRestartIntent? intent = null, TransferRestartState? state = null,
@@ -133,7 +133,7 @@ public sealed class PeriodTransferRestartTests
     [Fact]
     public void StalenessMustBeDerivedFromCurrentExactVoteWitnessOrApplicantRevision()
     {
-        var f = new Fixture(); var active = new TransferVoteCurrent(f.Vote, true, true, f.Old);
+        var f = new Fixture(); var active = new TransferVoteCurrent(f.Vote, TransferVoteEvidence.Current, TransferVoteEvidence.Current, f.Old);
         var valid = f.State with { Votes = [active] };
         NoChange(f.Restart(valid), TransferRestartStatus.NotStale);
         NoChange(f.Restart(f.State with { Votes = [] }), TransferRestartStatus.Invalid);
@@ -144,10 +144,46 @@ public sealed class PeriodTransferRestartTests
             CurrentApplicant = f.Basis.CurrentApplicant with { WorkplaceStamp = Digest('A') } } } };
         var result = f.Restart(changed); Assert.Equal(TransferRestartStatus.Restarted, result.Status);
         Assert.True(result.Record!.ApplicantRevisionChanged); Assert.Empty(result.Record.StaleVoteIds);
-        var revoked = valid with { Votes = [active with { MayConfirm = false }] };
+        var revoked = valid with { Votes = [active with { Authority = TransferVoteEvidence.Stale }] };
         Assert.Equal(TransferRestartStatus.Restarted, f.Restart(revoked).Status);
-        var rotated = valid with { Votes = [active with { CurrentSigner = f.Old with { SessionId = Id() } }] };
+        var rotated = valid with { Votes = [active with { Session = TransferVoteEvidence.Stale, CurrentSigner = f.Old with { SessionId = Id() } }] };
         Assert.Equal(TransferRestartStatus.Restarted, f.Restart(rotated).Status);
+    }
+
+    [Fact]
+    public void UnknownOrContradictoryEvidenceNeverRestartsEvenWithProvenApplicantRevisionChange()
+    {
+        var f = new Fixture();
+        var current = new TransferVoteCurrent(f.Vote, TransferVoteEvidence.Current, TransferVoteEvidence.Current, f.Old);
+        var changed = f.State with { Current = f.State.Current with { Basis = f.Basis with {
+            CurrentApplicant = f.Basis.CurrentApplicant with { WorkplaceStamp = Digest('A') } } } };
+        foreach (var unknown in new[] {
+            current with { Session = TransferVoteEvidence.Indeterminate, CurrentSigner = null },
+            current with { Authority = TransferVoteEvidence.Indeterminate },
+            current with { Session = TransferVoteEvidence.Stale, Authority = TransferVoteEvidence.Indeterminate, CurrentSigner = null },
+            current with { Session = (TransferVoteEvidence)0 },
+            current with { Authority = (TransferVoteEvidence)99 },
+            current with { CurrentSigner = null },
+            current with { CurrentSigner = f.Old with { SessionId = Id() } },
+            current with { CurrentSigner = f.Old with { Workplace = f.Old.Workplace with { BranchId = Id() } } } })
+        {
+            NoChange(f.Restart(f.State with { Votes = [unknown] }), TransferRestartStatus.Invalid);
+            NoChange(f.Restart(changed with { Votes = [unknown] }), TransferRestartStatus.Invalid);
+        }
+        NoChange(f.Restart(changed with { Votes = [] }), TransferRestartStatus.Invalid);
+
+        // The actual bearer generation and direct right are both proven
+        // current, but the pinned exact authorization epoch changed.
+        var epochChanged = current with { CurrentSigner = f.Old with { PermissionRevision = f.Old.PermissionRevision + 1 } };
+        var restarted = f.Restart(f.State with { Votes = [epochChanged] });
+        Assert.Equal(TransferRestartStatus.Restarted, restarted.Status);
+        Assert.Equal(new[] { f.Vote.Id }, restarted.Record!.StaleVoteIds);
+
+        // Lost reply is not permission to accept missing current witnesses.
+        var initial = f.Restart();
+        var after = f.Apply(f.State, initial.NewTransition!);
+        NoChange(f.Restart(after with { Votes = [current with { Session = TransferVoteEvidence.Indeterminate }] }),
+            TransferRestartStatus.Invalid);
     }
 
     [Fact]
@@ -188,7 +224,7 @@ public sealed class PeriodTransferRestartTests
         NoChange(f.Restart(f.State with { PriorJournal = f.State.PriorJournal with { CompetingAuthorization = true } }), TransferRestartStatus.Terminal);
         var refusal = f.Vote with { Vote = TransferVote.Reject };
         NoChange(f.Restart(f.State with { PriorJournal = f.State.PriorJournal with { Decisions = [refusal] },
-            Votes = [new(refusal, false, true, null)] }), TransferRestartStatus.Terminal);
+            Votes = [new(refusal, TransferVoteEvidence.Stale, TransferVoteEvidence.Current, null)] }), TransferRestartStatus.Terminal);
     }
 
     [Fact]
@@ -203,8 +239,8 @@ public sealed class PeriodTransferRestartTests
         var authorization = Assert.IsType<PeriodTransferAuthorization>(PeriodResponsibilityTransfer.Authorize(f.Prior,
             f.State.Current, both, Id(), old, next, afterVote).NewlyAuthorized);
         var authorized = both with { Authorization = authorization, KnownIds = both.KnownIds.Add(authorization.Id) };
-        NoChange(f.Restart(f.State with { PriorJournal = authorized, Votes = [new(f.Vote, false, true, null),
-            new(nextVote, true, true, f.New)] }), TransferRestartStatus.Terminal);
+        NoChange(f.Restart(f.State with { PriorJournal = authorized, Votes = [new(f.Vote, TransferVoteEvidence.Stale, TransferVoteEvidence.Current, null),
+            new(nextVote, TransferVoteEvidence.Current, TransferVoteEvidence.Current, f.New)] }), TransferRestartStatus.Terminal);
     }
 
     [Fact]
@@ -213,7 +249,7 @@ public sealed class PeriodTransferRestartTests
         var f = new Fixture();
         var noVotes = f.State with { PriorJournal = f.State.PriorJournal with { Decisions = [] }, Votes = [] };
         NoChange(f.Restart(noVotes, now: Now.AddDays(1)), TransferRestartStatus.NotStale);
-        NoChange(f.Restart(f.State with { Votes = [new(f.Vote, true, true, f.Old)] }, now: Now.AddDays(1)),
+        NoChange(f.Restart(f.State with { Votes = [new(f.Vote, TransferVoteEvidence.Current, TransferVoteEvidence.Current, f.Old)] }, now: Now.AddDays(1)),
             TransferRestartStatus.NotStale);
         NoChange(f.Restart(f.State with { Current = f.State.Current with { OriginalUnreceived = false } }),
             TransferRestartStatus.Terminal);

@@ -14,11 +14,13 @@ internal sealed record TransferReservation(Guid Id, PeriodTransferRequest Reques
 internal sealed record TransferRestartAccess(TransferRestartIntent For, PeriodTransferBasis CurrentBasis, TransferSide Side, TransferSigner Signer,
     bool IsCaller, bool PersonalSessionActive, bool MayRestart);
 
-// The current signer, if any, is the same historical person/account/member;
-// old session rotation/logout or a revoked targeted authority is observable
-// without impersonating the prior voter. Null is not a generic stale flag.
-internal sealed record TransferVoteCurrent(PeriodTransferDecision Vote, bool PersonalSessionActive,
-    bool MayConfirm, TransferSigner? CurrentSigner);
+// Only proven terminal/elapsed credential or proven revoked/changed targeted
+// authority is Stale; missing, malformed, incomplete or failed reads are
+// Indeterminate, never a generic false/stale flag. A current signer is the
+// exact historical account/person/member (no prior-voter impersonation).
+internal enum TransferVoteEvidence { Current = 1, Stale, Indeterminate }
+internal sealed record TransferVoteCurrent(PeriodTransferDecision Vote, TransferVoteEvidence Session,
+    TransferVoteEvidence Authority, TransferSigner? CurrentSigner);
 
 internal sealed record TransferRestartRecord(TransferRestartIntent Intent, PeriodTransferRequest Replacement,
     TransferSide Side, TransferSigner Signer, DateTime RecordedAt, bool ApplicantRevisionChanged,
@@ -71,11 +73,23 @@ internal static class PeriodTransferRestart
         return ids.Distinct().Count() == ids.Length && ids.All(id => !Reserved(intent.Prior, id));
     }
 
+    private static bool Determinate(TransferVoteEvidence value) =>
+        value is TransferVoteEvidence.Current or TransferVoteEvidence.Stale;
+
+    private static bool ValidWitness(TransferVoteCurrent witness)
+    {
+        if (!Determinate(witness.Session) || !Determinate(witness.Authority)) return false;
+        if (witness.CurrentSigner is not { } current)
+            return witness.Session == TransferVoteEvidence.Stale;
+        var prior = witness.Vote.Signer;
+        return current.Valid && SamePerson(current.Workplace, prior.Workplace) &&
+            (witness.Session != TransferVoteEvidence.Current || current.SessionId == prior.SessionId) &&
+            (witness.Authority != TransferVoteEvidence.Current || current.Workplace.BranchId == prior.Workplace.BranchId);
+    }
+
     private static bool ValidWitnesses(TransferRestartState state) =>
         !state.Votes.IsDefault && state.Votes.Length == state.PriorJournal.Decisions.Length &&
-        state.Votes.All(w => w is not null && state.PriorJournal.Decisions.Contains(w.Vote) &&
-            (w.CurrentSigner is { } current ? current.Valid && SamePerson(current.Workplace, w.Vote.Signer.Workplace) :
-                !w.PersonalSessionActive)) &&
+        state.Votes.All(w => w is not null && state.PriorJournal.Decisions.Contains(w.Vote) && ValidWitness(w)) &&
         state.Votes.DistinctBy(w => w.Vote.Id).Count() == state.Votes.Length;
 
     internal static TransferRestartResult Restart(TransferRestartIntent intent, TransferRestartState? state,
@@ -132,7 +146,8 @@ internal static class PeriodTransferRestart
         // actual previously recorded approval whose identity/session/right
         // is no longer current. An old request alone is not stale proof.
         var applicantChanged = prior.Basis.CurrentApplicant.WorkplaceStamp != state.Current.Basis.CurrentApplicant.WorkplaceStamp;
-        var staleVotes = state.Votes.Where(w => !w.PersonalSessionActive || !w.MayConfirm || w.CurrentSigner != w.Vote.Signer)
+        var staleVotes = state.Votes.Where(w => w.Session == TransferVoteEvidence.Stale ||
+            w.Authority == TransferVoteEvidence.Stale || w.CurrentSigner is { } signer && signer != w.Vote.Signer)
             .Select(w => w.Vote.Id).Order().ToImmutableArray();
         if (!applicantChanged && staleVotes.IsEmpty) return new(TransferRestartStatus.NotStale);
 
