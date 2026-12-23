@@ -54,7 +54,7 @@ def verify_permissions(base, call, sql, require):
             and other not in str(own) and bindings[other] not in str(own),
             'Disclosure contains only the current membership and effective individual rights')
     renamed = call('b', path, method='PUT', body={'revision': 3, 'name': 'Montage'})
-    require(renamed['canRename'] and not renamed['canManage'] and not renamed['members'],
+    require(renamed['canRename'] and not renamed['canManage'] and not renamed['members'] and not renamed['memberIdentities'],
             'Delegated renaming does not reveal the member list')
     call(None, path, access=access, method='PUT', body={'revision': 4, 'name': 'Unzulässig'}, expected=403)
     call('b', members + uid + '?revision=4', method='DELETE', expected=403)

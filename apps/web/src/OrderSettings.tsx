@@ -10,8 +10,8 @@ export type NumberSettings = {
 };
 export const settingsPath = (company: string) => '/projects/companies/' + company + '/order-series';
 
-export function OrderSettings({ api, busy, run, company, first, back }: CrmControls & {
-  company: Company; first: NumberSettings; back: () => void;
+export function OrderSettings({ api, busy, run, company, first, back, backLabel = 'Zu den Aufträgen' }: CrmControls & {
+  company: Company; first: NumberSettings; back: () => void; backLabel?: string;
 }) {
   const [settings, setSettings] = useState(first);
   const [format, edit] = useState(first.pattern);
@@ -23,7 +23,7 @@ export function OrderSettings({ api, busy, run, company, first, back }: CrmContr
     .replace('{MM}', String(now.getUTCMonth() + 1).padStart(2, '0'))
     .replace('{NR}', start.padStart(Math.max(0, Math.min(Number(digits), 12)), '0'));
   return <div className="crm-stack">
-    <div><button className="craft-link" disabled={busy} onClick={back}>Zu den Aufträgen</button></div>
+    <div><button className="craft-link" disabled={busy} onClick={back}>{backLabel}</button></div>
     <div className="work-pair">
       <Panel icon={Hash} titleId="order-number-settings" title="Auftragsnummern" caption={company.name} focusOnOpen
         actions={<Tag>{settings.revision ? 'Stand ' + settings.revision : 'Standard'}</Tag>}>

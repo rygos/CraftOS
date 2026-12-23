@@ -1,0 +1,8 @@
+.context-help { min-width: 0; align-self: start; }
+.context-help-trigger { inline-size: 2.75rem; min-block-size: 2.75rem; padding: .5rem; justify-content: center; }
+.context-help-content { margin-block-start: .375rem; padding: .75rem; max-inline-size: 44ch; overflow-wrap: anywhere; border: 1px solid var(--craft-control); border-radius: .5rem; background: var(--craft-canvas); color: var(--craft-ink); }
+.context-help-content[hidden] { display: none; }
+.context-help-content a { display: inline-block; margin-block-start: .5rem; }
+.context-help-field-heading { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .375rem .75rem; min-width: 0; }
+.context-help-field-heading > label { flex: 1 1 10rem; }
+.context-help-field-heading > .context-help { flex: 0 1 auto; max-width: 100%; }

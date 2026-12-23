@@ -186,3 +186,17 @@ Server-Deduplizierung wurde separat im oben beschriebenen Lauf geprüft.
 Alle sechs fokussierten Tests bestanden tatsächlich. Kein Geräte-/native
 Signer, keine SQLCipher-Quittung und keine vollständige Offline-Zustellung
 werden damit behauptet.
+
+Beim Zusammenführen mit `158ae3a5` scheiterte der erste vollständige
+Flutter-Lauf (150 bestanden, vier optionale Tests übersprungen) an der
+bereits bestehenden persönlichen Login-Widgetprüfung: nach erneutem
+Gesellschaftswechsel fehlte die erwartete leere Auftragsliste nach einer
+festen 150-ms-Wartezeit. Die Prüfung wartet jetzt auf den tatsächlich
+abgeschlossenen TLS-Response und das unverändert erwartete sichtbare
+Ergebnis innerhalb der bereits im Fixture verwendeten Fünf-Sekunden-Grenze;
+ein ausdrücklich zurückgehaltener Response darf die leere Ansicht zuvor
+nicht anzeigen. Der gezielte Test und anschließend die vollständige Suite
+mit 151 bestandenen und vier optional übersprungenen Tests liefen tatsächlich
+grün, der Analyzer meldete keine Probleme. Alle 183 Projektprüfungen liefen
+im kombinierten Stand erfolgreich. Keine Änderung der Produkt-Loginseite
+oder des bestehenden Auftragsabrufs für diese Testkorrektur.
