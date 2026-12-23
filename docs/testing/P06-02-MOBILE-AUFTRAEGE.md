@@ -2,7 +2,7 @@
 
 [Issue #294](https://github.com/rygos/CraftOS/issues/294) · [Vorarbeit #285 und #286](P06-02-EINZELAUFTRAEGE.md) · [M13, Zeilen 689–691, 708 und 717](../project/feature-backlog/M13.json) · [HTTP-Vertrag](../api/MOBILE-AUFTRAEGE-V1.md) · [Gesamtabnahme #267](https://github.com/rygos/CraftOS/issues/267)
 
-**Serverseitiger Teilnachweis.** Die Freigabe vom 23.12.2026 verlangt die explizite Verbindung mit einem gebuchten Einsatz derselben Gesellschaft und Niederlassung. Der Abruf setzt einen bekannten Kunden und ein bekanntes Projekt voraus. Die Niederlassung stammt aus der belegten Buchungsrevision und der geprüften Zuordnung. Bestehende Projektakten, CRM-Daten und Kalender bleiben unverändert.
+**Serverseitiger Teilnachweis.** Die Freigabe vom 23.12.2026 verlangt die explizite Verbindung mit einem gebuchten Einsatz derselben Gesellschaft und Niederlassung. Der projektbezogene Abruf setzt einen bekannten Kunden und ein bekanntes Projekt voraus. Die [persönliche Liste mit Detail](P06-02-AUFTRAGSINDEX.md) ist auch ohne diese Kennungen verfügbar. Die Niederlassung stammt aus der belegten Buchungsrevision und der geprüften Zuordnung. Bestehende Projektakten, CRM-Daten und Kalender bleiben unverändert.
 
 ## Reproduzierbare Prüfung
 
@@ -35,4 +35,4 @@ Ein vollständiger `pg_dump` mit drei Freigaben und einem Entzug wurde mit `pg_r
 
 ## Offene Abnahme
 
-Für [#293](https://github.com/rygos/CraftOS/issues/293) und P06-17 auf einem echten Gerät vor der ersten Synchronisation die Zuordnung entziehen und mit derselben Anfrage erneut synchronisieren. Beide Versuche müssen die [aktuelle Zuordnung prüfen](../api/MOBILE-AUFTRAEGE-V1.md#fehler-und-spätere-synchronisation). Es darf kein veralteter Schreibvorgang oder falscher Synchronisationsstatus entstehen. Die lokale Arbeit muss geschützt und als Konflikt erkennbar bleiben. Diese Geräteprüfung, der mobile Client, die projektübergreifende Liste, freigegebene Details, Verlauf, Navigation und Offline-Nutzung stehen noch aus. P06 bleibt offen.
+Für [#293](https://github.com/rygos/CraftOS/issues/293) und P06-17 auf einem echten Gerät vor der ersten Synchronisation die Zuordnung entziehen und mit derselben Anfrage erneut synchronisieren. Beide Versuche müssen die [aktuelle Zuordnung prüfen](../api/MOBILE-AUFTRAEGE-V1.md#fehler-und-spätere-synchronisation). Es darf kein veralteter Schreibvorgang oder falscher Synchronisationsstatus entstehen. Die lokale Arbeit muss geschützt und als Konflikt erkennbar bleiben. Diese Geräteprüfung, der mobile Client, weitergehende Auftragsdaten, Verlauf, Navigation und Offline-Nutzung stehen noch aus. P06 bleibt offen.

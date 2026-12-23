@@ -14,8 +14,12 @@ public sealed record PropertyView(PropertyRow Property, string CustomerName, Pro
 public sealed record PropertyReference(Guid TenantId, Guid CustomerId, Guid PropertyId, string CustomerNumber,
     string CustomerName, string PropertyNumber, string PropertyName, long CustomerRevision, long PropertyRevision);
 
+public delegate Task<Guid[]> ActiveSiteSet(Guid[] siteIds);
+
 public interface IPropertyReferenceReader
 {
+    Task<T> WithActiveSiteSets<T>(Guid tenantId, Guid[] customers,
+        Func<CustomerScope, IReadOnlyDictionary<Guid, ActiveSiteSet>, Task<T>> read, CancellationToken ct);
     Task<T> WithActiveSites<T>(Guid tenantId, Guid customerId, Func<CustomerScope,
         Func<Guid[], Task<Guid[]>>, Task<T>> action, CancellationToken ct);
     Task<PropertyReference> Resolve(Guid tenantId, Guid customerId, Guid propertyId, CancellationToken ct);
