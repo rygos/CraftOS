@@ -42,8 +42,9 @@ public sealed partial class TimePeriods(TimeTrackingDbContext db, OwnTimesheets 
         var open = await db.OpenPeriods(tenant, company)
             .AnyAsync(p => p.EmployeeId == employee && p.Month == range.Month, ct);
 
+        var stamp = await db.HasPendingStamp(tenant, company, employee, range, ct);
         var (snapshot, pending) = await db.MonthSources(tenant, company, employee, range, ct);
-        var blocked = open ? "Pending" : pending ? "Correction" :
+        var blocked = stamp ? "Stamp" : open ? "Pending" : pending ? "Correction" :
             approved?.SourceKey == snapshot.SourceKey ? "Unchanged" :
             approved is null && snapshot.Report.Intervals.Length == 0 ? "Empty" : null;
         return new(snapshot, latest, approved, blocked, blocked is null ?
