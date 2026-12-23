@@ -63,7 +63,7 @@ class RoutingIpcTests(unittest.TestCase):
         cancel = cancel or threading.Event()
         client, server = socket.socketpair()
         with client:
-            client.settimeout(4)
+            client.settimeout(6)
             worker = threading.Thread(target=serve_connected, args=(server, runtime, cancel))
             worker.start()
             try:
@@ -78,7 +78,7 @@ class RoutingIpcTests(unittest.TestCase):
                 except ConnectionResetError:
                     response = b""
             finally:
-                worker.join(4)
+                worker.join(6)
                 self.assertFalse(worker.is_alive())
                 self.assertEqual(-1, server.fileno())
             return response, runtime.calls
@@ -134,6 +134,47 @@ class RoutingIpcTests(unittest.TestCase):
         response, calls = self.exchange(frame(raw(VECTORS[4]["request"])), Wrong())
         self.assertEqual(b"", response)
         self.assertEqual(1, len(calls))
+
+    def test_runtime_late_return_never_releases_result(self):
+        class Slow(SyntheticRuntime):
+            def lookup(self, handle, address):
+                time.sleep(3.2)
+                return super().lookup(handle, address)
+        response, calls = self.exchange(frame(raw(VECTORS[1]["request"])), Slow())
+        self.assertEqual(b"", response)
+        self.assertEqual(1, len(calls))
+
+    def test_runtime_cancellation_does_not_release_result(self):
+        entered = threading.Event()
+        release = threading.Event()
+        cancelled = threading.Event()
+
+        class Held(SyntheticRuntime):
+            def lookup(self, handle, address):
+                entered.set()
+                if not release.wait(5):
+                    raise AssertionError("synthetic runtime not released")
+                return super().lookup(handle, address)
+
+        runtime = Held()
+        client, server = socket.socketpair()
+        worker = threading.Thread(target=serve_connected, args=(server, runtime, cancelled))
+        worker.start()
+        with client:
+            client.settimeout(5)
+            try:
+                client.sendall(frame(raw(VECTORS[1]["request"])))
+                client.shutdown(socket.SHUT_WR)
+                self.assertTrue(entered.wait(2))
+                cancelled.set()
+                release.set()
+                self.assertEqual(b"", drain(client))
+            finally:
+                release.set()
+                worker.join(5)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(-1, server.fileno())
+        self.assertEqual(1, len(runtime.calls))
 
     def test_slow_drip_cannot_renew_deadline(self):
         client, server = socket.socketpair()

@@ -53,7 +53,7 @@ public sealed class RegionalIpcTests
     }
 
     private static async Task<RegionalReply> Exchange(JsonElement request, byte[] response, CancellationToken ct,
-        bool append = false, bool hold = false)
+        bool append = false, bool hold = false, byte[]? frameOverride = null, bool slow = false)
     {
         // Per-test isolated synthetic sockets only; no runtime listener or real paths.
         string directory = Directory.CreateTempSubdirectory("craftos-ipc-").FullName;
@@ -75,13 +75,33 @@ public sealed class RegionalIpcTests
                 Assert.Equal(received.Length - 4, BinaryPrimitives.ReadInt32BigEndian(received));
                 Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Encoding.UTF8.GetString(received.AsSpan(4))),
                     JsonNode.Parse(request.GetRawText())));
-                await Send(server, append ? [.. Frame(response), 1] : Frame(response), ct);
+                var outgoing = frameOverride ?? (append ? [.. Frame(response), 1] : Frame(response));
+                if (slow)
+                {
+                    // A continuous partial response must not extend the single deadline.
+                    try
+                    {
+                        foreach (byte value in outgoing)
+                        {
+                            await Send(server, [value], ct);
+                            await Task.Delay(TimeSpan.FromMilliseconds(75), ct);
+                        }
+                    }
+                    catch (SocketException) { return; }
+                    catch (IOException) { return; }
+                    throw new InvalidOperationException("Synthetic slow stream unexpectedly completed.");
+                }
+                await Send(server, outgoing, ct);
                 if (hold)
                 {
                     // Client must time out instead of accepting a response without EOF.
                     Assert.Empty(await Receive(server, ct));
                 }
-                else server.Shutdown(SocketShutdown.Send);
+                else
+                {
+                    try { server.Shutdown(SocketShutdown.Send); }
+                    catch (SocketException) when (frameOverride is not null) { }
+                }
             }
             var task = Reply();
             string op = request.GetProperty("op").GetString()!;
@@ -182,6 +202,28 @@ public sealed class RegionalIpcTests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
         }
         finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
+    public async Task MalformedTransportFramesAndSlowDripFailClosed()
+    {
+        using var vectors = JsonDocument.Parse(Vectors());
+        var vector = vectors.RootElement[0];
+        var request = vector.GetProperty("request");
+        var bytes = Encoding.UTF8.GetBytes(vector.GetProperty("response").GetRawText());
+        var ct = TestContext.Current.CancellationToken;
+        foreach (byte[] malformed in new byte[][]
+        {
+            [0, 0, 0], [0, 0, 0, 0], [0, 0, 64, 1], [255, 255, 255, 255], Frame(bytes)[..^1]
+        })
+        {
+            var result = await Exchange(request, bytes, ct, frameOverride: malformed);
+            Assert.Equal("invalid", result.State);
+            Assert.Null(result.Generation);
+        }
+        var slow = await Exchange(request, bytes, ct, slow: true);
+        Assert.Equal("unavailable", slow.State);
+        Assert.Null(slow.Generation);
     }
 
     [Fact]
