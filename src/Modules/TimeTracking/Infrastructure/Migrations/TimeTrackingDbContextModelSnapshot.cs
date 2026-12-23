@@ -352,6 +352,105 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.TimeTracking.MobileAttendanceConflictClaim", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_id");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operation_id");
+
+                    b.HasKey("TenantId", "CompanyId", "EmployeeId", "OperationId")
+                        .HasName("pk_mobile_attendance_conflict_claim");
+
+                    b.ToTable("mobile_attendance_conflict_claim", "time_tracking", t =>
+                        {
+                            t.HasCheckConstraint("ck_mobile_attendance_claim_key", "tenant_id <> '00000000-0000-0000-0000-000000000000' AND company_id <> '00000000-0000-0000-0000-000000000000' AND employee_id <> '00000000-0000-0000-0000-000000000000' AND operation_id <> '00000000-0000-0000-0000-000000000000'");
+                        });
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.MobileAttendanceReceipt", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_id");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operation_id");
+
+                    b.Property<long>("CaptureRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("capture_revision");
+
+                    b.Property<Guid?>("ConflictOperationId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("uuid")
+                        .HasColumnName("conflict_operation_id")
+                        .HasComputedColumnSql("CASE WHEN timesheet_id IS NULL THEN operation_id ELSE NULL END", true);
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<string>("Digest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("digest");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.Property<Guid?>("TimesheetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("timesheet_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("TenantId", "CompanyId", "EmployeeId", "OperationId")
+                        .HasName("pk_mobile_attendance_receipt");
+
+                    b.HasIndex("TenantId", "CompanyId", "EmployeeId", "ConflictOperationId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_mobile_attendance_conflict_operation");
+
+                    b.HasIndex("TenantId", "CompanyId", "EmployeeId", "TimesheetId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_mobile_attendance_timesheet")
+                        .HasFilter("timesheet_id IS NOT NULL");
+
+                    b.ToTable("mobile_attendance_receipt", "time_tracking", t =>
+                        {
+                            t.HasCheckConstraint("ck_mobile_attendance_capture", "capture_revision > 0");
+
+                            t.HasCheckConstraint("ck_mobile_attendance_digest", "digest ~ '^[0-9A-F]{64}$'");
+
+                            t.HasCheckConstraint("ck_mobile_attendance_key", "tenant_id <> '00000000-0000-0000-0000-000000000000' AND company_id <> '00000000-0000-0000-0000-000000000000' AND employee_id <> '00000000-0000-0000-0000-000000000000' AND operation_id <> '00000000-0000-0000-0000-000000000000' AND user_id <> '00000000-0000-0000-0000-000000000000' AND membership_id <> '00000000-0000-0000-0000-000000000000' AND device_id <> '00000000-0000-0000-0000-000000000000'");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.TimeTracking.PeriodAcknowledgement", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -914,6 +1013,10 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                         .HasDatabaseName("ux_timesheet_request")
                         .HasFilter("request_id IS NOT NULL");
 
+                    b.HasIndex("TenantId", "CompanyId", "EmployeeId", "Id", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_mobile_attendance_timesheet_request");
+
                     b.HasIndex("TenantId", "CompanyId", "EmployeeId", "StartUtcTicks", "Id")
                         .HasDatabaseName("ix_timesheet_start");
 
@@ -1058,6 +1161,21 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_withdrawal_correction");
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.MobileAttendanceReceipt", b =>
+                {
+                    b.HasOne("CraftOS.TimeTracking.MobileAttendanceConflictClaim", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "EmployeeId", "ConflictOperationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_mobile_attendance_receipt_claim");
+
+                    b.HasOne("CraftOS.TimeTracking.Timesheet", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "EmployeeId", "TimesheetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_mobile_attendance_timesheet");
                 });
 
             modelBuilder.Entity("CraftOS.TimeTracking.PeriodAcknowledgement", b =>

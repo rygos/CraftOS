@@ -8,17 +8,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CraftOS.HumanResources;
 
-public sealed partial class EmployeeDirectory : IOwnWorkplace
+public sealed partial class EmployeeDirectory : IOwnWorkplace, IOwnAttendanceWorkplace
 {
     Task<T> IOwnWorkplace.WithOwnWorkplace<T>(Guid tenant, Guid company, Func<Task<T>> read, CancellationToken ct) =>
-        WithWorkplace(tenant, company, (_, _) => read(), ct);
+        WithWorkplace(tenant, company, (_, _, _) => read(), ct);
 
     Task<T> IOwnWorkplace.WithOwnWorkplaceStamp<T>(Guid tenant, Guid company, Func<string, DateTime, Task<T>> read, CancellationToken ct) =>
-        WithWorkplace(tenant, company, read, ct);
+        WithWorkplace(tenant, company, (_, stamp, changedAt) => read(stamp, changedAt), ct);
 
-    private Task<T> WithWorkplace<T>(Guid tenant, Guid company, Func<string, DateTime, Task<T>> read, CancellationToken ct) =>
+    Task<T> IOwnAttendanceWorkplace.WithOwnAttendanceWorkplace<T>(Guid tenant, Guid company, Func<Guid, string, Task<T>> read, CancellationToken ct) =>
+        WithWorkplace(tenant, company, (employee, stamp, _) => read(employee, stamp), ct, requireOwnTime: true);
+
+    private Task<T> WithWorkplace<T>(Guid tenant, Guid company, Func<Guid, string, DateTime, Task<T>> read, CancellationToken ct, bool requireOwnTime = false) =>
         db.RunScoped(gate, tenant, "personnel.read",
-            actor => actor.Can("scheduling.personal.read") && actor.Companies.Any(c => c.Id == company),
+            actor => actor.Can("scheduling.personal.read") && actor.Companies.Any(c => c.Id == company) &&
+                (!requireOwnTime || actor.Can("timetracking.self.read") && actor.Can("timetracking.self.write")),
             async actor =>
             {
                 var key = $"{tenant:N}/{company:N}";
@@ -33,7 +37,7 @@ public sealed partial class EmployeeDirectory : IOwnWorkplace
                     throw ModuleException.Forbidden();
                 var person = matches[0];
                 var material = FormattableString.Invariant($"CraftOS workplace v1/{tenant:D}/{company:D}/{actor.MembershipId:D}/{person.EmployeeId:D}/{person.BranchId:D}/{person.Revision}");
-                return await read(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(material))), person.OccurredAt);
+                return await read(person.EmployeeId, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(material))), person.OccurredAt);
             }, ct, IsolationLevel.ReadCommitted);
 
     internal sealed record PersonalWorkplace(Guid? BranchId, Guid? TeamId);

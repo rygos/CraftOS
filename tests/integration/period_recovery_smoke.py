@@ -55,6 +55,17 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
         finally:
             query('postgres', 'DROP DATABASE ' + name)
 
+    # Full backup must retain exact internal device receipts and terminal claim
+    # bindings without granting them to business exports. Reuse these existing
+    # isolated restore databases; no additional restore or credential access.
+    mobile_tables = ('time_tracking.mobile_attendance_receipt', 'time_tracking.mobile_attendance_conflict_claim')
+    def mobile_content(name):
+        return tuple(query(name, f"SELECT count(*), coalesce(encode(sha256(convert_to(string_agg(to_jsonb(r)::text, '' ORDER BY "
+                                 f"r.tenant_id,r.company_id,r.employee_id,r.operation_id),'UTF8')),'hex'),'') FROM {table} r")
+                     for table in mobile_tables)
+    mobile_source = mobile_content('craftos')
+    require(all(int(item.split('|')[0]) > 0 for item in mobile_source), 'Original backup contains applied and conflict mobile evidence')
+
     prefix = scope + '/handoffs/'
 
     def send(call, recipient, item):
@@ -74,6 +85,7 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
         return prior
 
     with restored(archive) as (name, host, call, _):
+        require(mobile_content(name) == mobile_source, 'Restored exact mobile receipts and claims match original source')
         previous = check_existing(call)
         item, = (r for r in call('b', prefix + 'payroll')['items'] if r['month'] == '2025-02')
         assert item['receiptId'] is None
@@ -115,6 +127,7 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
         interrupted = command([*db, 'pg_dump', '-Fc', '-w', '-U', 'postgres', '-d', name])
 
     with restored(interrupted) as (name, _, call, base):
+        require(mobile_content(name) == mobile_source, 'Second restore preserves the original mobile receipt and terminal claim bindings')
         require(check_existing(call) == previous, 'The four earlier authenticated receipts survive both restores')
         deadline = time.monotonic() + 35
         for recipient, expected in (('payroll', original), ('projects', counterpart)):

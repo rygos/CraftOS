@@ -26,7 +26,7 @@ internal static partial class OwnTimeRules
         DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var instant)
             ? instant : throw Invalid();
 
-    private static TimeInterval Interval(OwnInterval? item)
+    internal static TimeInterval Interval(OwnInterval? item)
     {
         if (item is null) throw Invalid();
         var kind = item.Kind switch

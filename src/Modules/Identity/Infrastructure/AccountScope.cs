@@ -7,11 +7,15 @@ namespace CraftOS.Identity;
 internal static class AccountScope
 {
     internal static Task<T> WithSession<T>(this IdentityDbContext db, ILoginActor actor,
-        Func<UserAccount, Task<T>> action, CancellationToken ct)
+        Func<UserAccount, Task<T>> action, CancellationToken ct, bool holdAccountStatus = false)
     {
         if (actor.Kind != AccessKind.Session) throw new AccountException(AccountError.Forbidden);
         return db.Run(actor.UserId, false, async () =>
         {
+            // Match the status-before-row order of period handoff and account administration.
+            if (holdAccountStatus)
+                await db.Database.ExecuteSqlAsync(
+                    $"SELECT pg_advisory_xact_lock_shared(hashtext('craftos.account_status'), hashtext({actor.UserId.ToString("N")}))", ct);
             var account = await db.LockAccount(actor.UserId, ct);
             var now = DateTime.UtcNow;
             if (!await db.Set<AccessGrant>().AnyAsync(g => g.Id == actor.AccessId && g.UserId == account.Id
