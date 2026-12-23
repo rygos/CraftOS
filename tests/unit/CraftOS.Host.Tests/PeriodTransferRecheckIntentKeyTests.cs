@@ -112,6 +112,7 @@ public sealed class PeriodTransferRecheckIntentKeyTests
         {
             f.Access with { IsCaller=false }, f.Access with { PersonalSessionActive=false },
             f.Access with { MayRecheck=false }, f.Access with { AuthoritativeUnique=false },
+            f.Access with { Signer=f.Access.Signer with { SessionId=f.Prior.Signer.SessionId } },
             f.Access with { Side=f.Prior.Side }, f.Access with { Head=null },
             f.Access with { For=f.Request with { Id=Id() } },
             f.Access with { Head=f.Access.Head! with { Revision=f.Access.Head!.Revision-1 } },

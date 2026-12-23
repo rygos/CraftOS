@@ -83,6 +83,7 @@ internal static class PeriodTransferRecheckIntentKey
         if ((caller.TenantId, caller.CompanyId, caller.BranchId) !=
             (side.TenantId, side.CompanyId, side.BranchId) ||
             !caller.DifferentPerson(old) || !caller.DifferentPerson(basis.CurrentApplicant) ||
+            access.Signer.SessionId == prior.Signer.SessionId ||
             (head.TenantId, head.CompanyId, head.EmployeeId, head.MembershipId, head.BranchId) !=
             (caller.TenantId, caller.CompanyId, caller.EmployeeId, (Guid?)caller.MembershipId, (Guid?)caller.BranchId) ||
             head.Stamp() != caller.WorkplaceStamp)
