@@ -29,6 +29,25 @@ public interface IMobileOrders
         CancellationToken ct);
 }
 
+// Internal server-side snapshot, not an access token, device grant or business
+// authorization. Never serialize it as the public List/Detail DTO. The optional
+// team describes the actual booked link (not every team the person belongs to).
+public sealed record OwnMobileOrderCapture(Guid TenantId, Guid CompanyId, Guid UserId, Guid MembershipId,
+    Guid BranchId, Guid EmployeeId, long EmployeeRevision, Guid AppointmentId, long AllocationRevision,
+    Guid? TeamId, Guid AssignmentId, long AssignmentRevision, Guid CustomerId, Guid ProjectId,
+    long ProjectRevision, Guid TaskId, Guid PackageId, Guid OrderId, string OrderNumber, Guid SiteId,
+    DateTime BookingStartUtc, DateTime BookingEndUtc, DateTime ObservedAtUtc);
+
+// Internal bounded read composition only, under the existing source locks.
+// A callback must not perform writes, publish results, re-enter source modules
+// or use retained snapshots as authority. Only the returned result, after the
+// final session/time check, may leave this operation. No public route/DI yet.
+public interface IMobileOrderCapture
+{
+    Task<T> WithExactOwnAssignment<T>(Guid tenant, Guid company, Guid assignmentId,
+        Func<OwnMobileOrderCapture, CancellationToken, Task<T>> read, CancellationToken ct);
+}
+
 // Internal provider contracts only. Selection never transfers a project file or a list of site readers.
 public sealed record ReleasedTask(Guid TaskId, Guid PackageId, Guid OrderId, string OrderNumber, Guid SiteId, bool Direct);
 public delegate ReleasedTask[] MobileTasks(Guid user, Guid membership);
