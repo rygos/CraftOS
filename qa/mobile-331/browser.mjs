@@ -124,8 +124,8 @@ try {
     y:box.y+(map.top+y*map.width/map.referenceWidth)*box.height/map.canvasHeight,
   });
   const drag = async (direction) => {
-    const p=point(map.referenceWidth*.48, map.referenceHeight*(direction==='down'?.79:.30));
-    const q=point(map.referenceWidth*.48, map.referenceHeight*(direction==='down'?.30:.79));
+    const p=point(map.referenceWidth*.48, map.referenceHeight*(direction==='down'?.62:.28));
+    const q=point(map.referenceWidth*.48, map.referenceHeight*(direction==='down'?.28:.62));
     await page.mouse.move(p.x,p.y);await page.mouse.down();
     await page.mouse.move(q.x,q.y,{steps:18});await page.mouse.up();
     await page.waitForTimeout(500);
@@ -160,6 +160,20 @@ try {
              sort((a,b)=>Math.abs(a.y-hint.y)-Math.abs(b.y-hint.y));
           return nearby[0]||hint;
         }
+        // Actual API34 UIAutomator diagnosis at run 51344156157 showed
+        // three enabled EditText nodes with no native label/hint. Source
+        // MeasurementPage._form declares length, width, height in this
+        // order. Use the actual visible ordered bounds only if the meter
+        // worksheet and all three vertically distinct fields are present.
+        const order=['Länge','Breite','Höhe'];
+        const ordered=edits.filter(e=>e.enabled==='true').sort((a,b)=>a.t-b.t);
+        const meter=visible.some(n=>n.strings.some(s=>s.includes('0,001 bis 999,999 m')));
+        const worksheet=visible.some(n=>n.strings.some(s=>s==='Aufmaß'));
+        if(meter&&worksheet&&order.includes(label)&&ordered.length===3&&
+           ordered[0].b<=ordered[1].t&&ordered[1].b<=ordered[2].t&&
+           ordered.every(e=>Math.abs(e.l-ordered[0].l)<20&&Math.abs(e.r-ordered[0].r)<20)){
+          return ordered[order.indexOf(label)];
+        }
         return null;
       }
       return visible.find(n=>(!kind||n.kind===kind)&&
@@ -191,6 +205,25 @@ try {
   await clickLabel('Länge',true,'field'); await page.keyboard.type('4');
   await clickLabel('Breite',true,'field'); await page.keyboard.type('3');
   await clickLabel('Höhe',true,'field'); await page.keyboard.type('2.5'); await page.keyboard.press('Enter');
+  const fieldValues = async () => {
+    const xml=dump();
+    return page.evaluate(xml=>{
+      const fields=Array.from(new DOMParser().parseFromString(xml,'application/xml').querySelectorAll('node'))
+       .filter(n=>n.getAttribute('class')==='android.widget.EditText'&&n.getAttribute('enabled')==='true')
+       .map(n=>{
+         const b=n.getAttribute('bounds')?.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
+         return b?{top:Number(b[2]),bottom:Number(b[4]),text:(n.getAttribute('text')||'').trim().replace(',','.')}:null;
+       }).filter(n=>n&&n.bottom>n.top).sort((a,b)=>a.top-b.top);
+      return fields.length===3?fields.map(n=>n.text):[];
+    },xml);
+  };
+  let entered=await fieldValues();
+  const expected=['4','3','2.5'];
+  const exactValues=()=>entered.length===3&&entered.every((v,i)=>v===expected[i]);
+  for(let i=0;i<4&&!exactValues();i++){await drag('down');entered=await fieldValues();}
+  for(let i=0;i<6&&!exactValues();i++){await drag('up');entered=await fieldValues();}
+  assert.deepEqual(entered,expected,'Actual three visible Android EditText values');
+  console.log('Browser input verified in actual Android UI: 4, 3, 2.5 m');
   await clickLabel('Kontur schließen',false);
   let preview=dump();
   const values=[/14 m(?!²|³)/,/12 m²/,/30 m³/];
