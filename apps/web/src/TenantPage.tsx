@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState, type FormEvent } from 'react';
+import { Fragment, lazy, Suspense, useRef, useState, type FormEvent } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Feedback } from './design';
 import { AccessPage } from './AccessPage';
@@ -700,16 +700,16 @@ export function TenantPage() {
         user={profile.account.displayName} open={open} read={readScoped} unavailable={unavailable} />}
       {session && id === 'privacy' && <PrivacyPanel run={perform} busy={busy}
         api={(path, method, data) => scoped('/privacy' + path, method, data)} />}
-      {place.id === 'wizard' && <><SetupWizard key={place.load} view={place.view}
+      {place.id === 'wizard' && <Fragment key={'wizard:' + place.load}><SetupWizard view={place.view}
         setView={view => setPlace({ ...place, view })} run={perform} busy={busy} leave={() => open('dashboard')}
         api={(path, method, data) => scoped('/setup' + path, method, data)}
         open={company => structure({ path: company ? '/companies/' + company : '', method: 'GET',
           notice: 'Unternehmensstruktur geladen.' })} />
         {(place.view.step === 'completed' || place.view.step === 'existing') && tenant.canManage &&
-          <SetupChecklist key={place.load} tenant={tenant} view={place.view} busy={busy}
+          <SetupChecklist tenant={tenant} view={place.view} busy={busy}
             platformUsers={profile.canManageUsers} read={readScoped} unavailable={unavailable} updateAccess={setRights}
             openArea={open} openCompany={openWizardCompany} leave={() => open('dashboard')} />}
-      </>}
+      </Fragment>}
       {place.id === 'organization' && (place.setup && companyId
         ? <CompanySettingsPanel view={place.setup} setView={view => setPlace({ ...place, setup: view })} run={perform}
             busy={busy} api={(path, method, data) => scoped('/organization/companies/' + companyId + '/configuration' + path, method, data)} />

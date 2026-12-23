@@ -59,9 +59,14 @@ test('new tenant invitation, saved draft, real checklist, resume and restricted 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.addScriptTag({ content: axeCore.source });
   expect(await page.evaluate(async () => (await axe.run({runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']})).violations.map(v => v.id))).toEqual([]);
+  const refreshed = page.waitForResponse(response => response.request().method() === 'GET' &&
+    new URL(response.url()).pathname.endsWith('/setup'));
   await button(page, 'Aktualisieren').click();
+  expect((await refreshed).status()).toBe(200);
   await expect(checklist.getByRole('listitem')).toHaveCount(8);
   await expect(button(page, 'Einrichtung abschließen')).toHaveCount(0);
+  await expect(button(page, 'Gesellschaft öffnen')).toHaveCount(1);
+  await expect(button(page, 'Gesellschaft öffnen')).toBeEnabled();
   await button(page, 'Gesellschaft öffnen').click();
   await expect(page.locator('#company-profile')).toHaveText('Assistent Beispiel GmbH');
   await expect(page.getByRole('listitem').filter({ hasText: 'ONB-01' })).toHaveCount(1);
