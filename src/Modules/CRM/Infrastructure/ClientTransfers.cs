@@ -96,6 +96,8 @@ public sealed partial class CustomerService : ICustomerTransfers
         InScope<ClientImport>(tenantId, async scope =>
         {
             await AllowConsolidation(scope, ct);
+            await NumberLock(tenantId, CustomerSeries, ct);
+            var state = await CurrentNumberSeries(tenantId, CustomerSeries, ct);
             if (origin is not ("craftos" or "tooltime") || rows.Length is 0 or > TransferLimit) throw Invalid();
             var batch = new ClientBatch();
             foreach (var row in rows)
@@ -158,6 +160,11 @@ public sealed partial class CustomerService : ICustomerTransfers
                     continue;
                 }
                 if (map is not null) throw Conflict();
+                if (await Claims(tenantId, CustomerSeries).AnyAsync(x => x == number, ct))
+                {
+                    batch.Issues.Add(new(rows.First(r => r.Reference == key).Line, "customer-conflict"));
+                    continue;
+                }
                 var digest = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input)));
                 var customer = new Customer(tenantId, Guid.CreateVersion7(), number, input.Kind, input.Name,
                     1, false, scope.ActorId, Guid.CreateVersion7(), digest);
@@ -166,15 +173,28 @@ public sealed partial class CustomerService : ICustomerTransfers
                 links.AddRange(expected.Select(p => new ContactLink(tenantId, customer.Id, p)));
             }
             if (batch.Issues.Count != 0) return new(0, 0, 0, 0, 0, 0, batch.Issues.ToArray());
+            ClientNumberContinuation? continuation = null;
+            if (state is not null)
+            {
+                var pattern = Pattern(state);
+                var proposed = newClients.Aggregate(state.Floor.Next, (next, client) => pattern.Observe(next, client.Number));
+                continuation = new(state.Edition.Revision, state.Edition.Mode, state.Edition.Pattern, state.Edition.Digits,
+                    state.Floor.Next, proposed);
+            }
             var result = new ClientImport(newClients.Count, batch.Clients.Count - newClients.Count, newPeople.Count,
-                people.Count - newPeople.Count, links.Count, known, []);
+                people.Count - newPeople.Count, links.Count, known, [], continuation);
             if (approve(result))
             {
                 db.AddRange(newClients);
                 db.AddRange(newPeople);
                 db.AddRange(links);
                 db.AddRange(newKeys);
-                foreach (var client in newClients) Audit(scope, client.Id, 1, "customer.created");
+                foreach (var client in newClients)
+                {
+                    Audit(scope, client.Id, 1, "customer.created");
+                    ClaimCustomer(scope, client.Id, new(client.Number, "import"));
+                }
+                if (continuation is not null) Advance(state, continuation.ProposedNext);
                 foreach (var person in newPeople) Audit(scope, person.Id, 1, "contact.created");
                 await db.SaveChangesAsync(ct);
             }

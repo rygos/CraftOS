@@ -13,7 +13,7 @@ from host_smoke import browser_process, free_ports, get
 from tenancy_smoke import client
 
 
-def verify_period_restore(command, db, archive, work, app, runtime, accounts, scope, require):
+def verify_period_restore(command, db, archive, work, app, runtime, accounts, scope, require, crm_number_scope=None):
     # Reuse the disposable cluster's roles. Never write to the source database.
     def psql(name):
         return [*db, 'psql', '-X', '-qAt', '-w', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', name]
@@ -86,6 +86,9 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
 
     with restored(archive) as (name, host, call, _):
         require(mobile_content(name) == mobile_source, 'Restored exact mobile receipts and claims match original source')
+        if crm_number_scope is not None:
+            from crm_number_series_recovery import verify_crm_number_restore
+            verify_crm_number_restore(call, query, name, crm_number_scope, require)
         previous = check_existing(call)
         item, = (r for r in call('b', prefix + 'payroll')['items'] if r['month'] == '2025-02')
         assert item['receiptId'] is None

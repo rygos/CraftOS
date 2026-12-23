@@ -22,7 +22,7 @@ public sealed record ContactView(Guid Id, string Name, string? Email, string? Ph
 public sealed record CustomerDetail(CustomerSummary Customer, CustomerRights Rights,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ContactView[]? Contacts,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CustomerSummary? MergedInto,
-    bool CanConsolidate);
+    bool CanConsolidate, bool NumberImmutable = false);
 public sealed record CustomerPage(CustomerSummary[] Items, Guid? Next, CustomerRights Rights);
 public sealed record CustomerCount(string Kind, int Count);
 public sealed record ContactPage(ContactView[] Items, Guid? Next);

@@ -30,6 +30,7 @@ public interface IProperties
     Task<PropertyPage> Properties(Guid tenantId, Guid customerId, bool archived, Guid? after, CancellationToken ct);
     Task<PropertyView> Property(Guid tenantId, Guid propertyId, CancellationToken ct);
     Task<PropertyView> AddProperty(Guid tenantId, Guid customerId, string? number, string? name, CancellationToken ct);
+    Task<PropertyView> AddProperty(Guid tenantId, Guid customerId, string? number, string? name, Guid? requestId, CancellationToken ct);
     Task<PropertyView> RenameProperty(Guid tenantId, Guid propertyId, long revision, string? name, CancellationToken ct);
     Task<PropertyView> ArchiveProperty(Guid tenantId, Guid propertyId, long revision, bool archived, CancellationToken ct);
     Task<PropertyView> AddNode(Guid tenantId, Guid propertyId, long revision, Guid? parentId, string? kind,

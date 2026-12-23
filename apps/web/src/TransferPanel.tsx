@@ -1,3 +1,4 @@
+import type { CrmSeriesContinuation } from './CrmSeriesSettings';
 import { ClipboardCheck, FileUp, Sheet } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Panel } from './design';
@@ -38,6 +39,7 @@ type Report = {
   issues: { line: number; code: string }[];
   ticket: string | null;
   committed: boolean;
+  numberContinuation?: CrmSeriesContinuation;
 };
 type Controls = ImportControls & { download: (body: object) => Promise<Response> };
 
@@ -166,10 +168,14 @@ export function TransferPanel(props: Controls) {
             <div><dt>Zuordnungen</dt><dd>{counts.newLinks} neu · {counts.knownLinks} vorhanden</dd></div>
           </>}
         </dl>
+        {report.numberContinuation && <p>Mandantenweiter Kundennummernkreis · Stand {report.numberContinuation.revision}:
+          nächster sicherer Zähler {report.numberContinuation.currentNext > 999999999999 ? 'Erschöpft' : report.numberContinuation.currentNext} →
+          <strong>{report.numberContinuation.proposedNext > 999999999999 ? 'Erschöpft' : report.numberContinuation.proposedNext}</strong>.
+          Originalnummern bleiben erhalten.{!report.committed && ' Vorschau reserviert keine Nummer.'}</p>}
         {report.ticket && !report.committed && <>
           <p>Die Vorschau gilt zehn Minuten. Bereits vorhandene Daten bleiben unverändert.</p>
           <label className="permission-check"><input type="checkbox" checked={confirmed} disabled={busy}
-            onChange={event => setConfirmed(event.target.checked)} />Ich habe die Mengen und die Zuordnung geprüft.</label>
+            onChange={event => setConfirmed(event.target.checked)} />Ich habe die Mengen und die Zuordnung{report.numberContinuation ? ' sowie die Nummernkreisfortsetzung' : ''} geprüft.</label>
         </>}
       </>}
       <div className="org-actions">

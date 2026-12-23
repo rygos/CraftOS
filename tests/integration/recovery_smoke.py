@@ -11,7 +11,7 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def verify_recovery(source, app, sql, require, sites, period_scope):
+def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_scope):
     sys.path.insert(0, str(ROOT / 'tools'))
     try:
         from recovery.source import Objects, command, database
@@ -92,7 +92,9 @@ def verify_recovery(source, app, sql, require, sites, period_scope):
         vault = Vault(vault_path, key_path, settings)
         manifest, files, _ = vault.load(identifier)
         for calendar_table in ('scheduling.calendar_link', 'scheduling.calendar_outbox',
-                               'time_tracking.mobile_attendance_conflict_claim', 'time_tracking.mobile_attendance_receipt'):
+                               'time_tracking.mobile_attendance_conflict_claim', 'time_tracking.mobile_attendance_receipt',
+                               'crm.number_series_edition', 'crm.number_series_floor', 'crm.customer_number_claim',
+                               'crm.property_number_claim', 'crm.property_create_receipt'):
             count = int(sql(f'SELECT count(*) FROM {calendar_table}').stdout.strip())
             require(int(manifest['rows'][calendar_table].split('|')[0]) == count, 'Recovery includes the exact row count for ' + calendar_table)
         require(files['objects/' + key] == attachment and files['config/extra/site.json'] == encode({'edition': 'local'})
@@ -104,7 +106,8 @@ def verify_recovery(source, app, sql, require, sites, period_scope):
                                       'address', 'selected_address', 'customer_party',
                                       'property', 'structure_node', 'property_assignment', 'conversation_note',
                                       'price_group', 'group_selection', 'customer_rate', 'opportunity',
-                                      'customer_rating', 'credit_permission'))
+                                      'customer_rating', 'credit_permission', 'number_series_edition', 'number_series_floor', 'customer_number_claim',
+                                      'property_number_claim', 'property_create_receipt'))
                 and all(int(manifest['rows'][table].split('|')[0]) > 0
                         for table in ('inventory.stock_account', 'inventory.stock_policy', 'inventory.stock_entry',
                                       'inventory.warehouse', 'inventory.storage_location', 'inventory.storage_bin', 'inventory.warehouse_grant', 'inventory.bin_permit', 'inventory.material_safety',
@@ -141,7 +144,7 @@ def verify_recovery(source, app, sql, require, sites, period_scope):
         from period_recovery_smoke import verify_period_restore
         verify_period_restore(command, database(source), files['database.dump'], work, app,
                               source / '.craftos-dev/host-runtime.conn', source / '.craftos-dev/accounts',
-                              period_scope, require)
+                              period_scope, require, crm_number_scope=crm_number_scope)
         write_file(path, raw[:-1] + bytes([raw[-1] ^ 1]), replace=True)
         operation('drill', success=False)
         write_file(path, raw, replace=True)
@@ -216,7 +219,9 @@ def verify_recovery(source, app, sql, require, sites, period_scope):
                 and not list(staged.glob('personnel.work_*.json'))
                 and not (staged / 'identity.access_grant.json').exists()
                 and not (staged / 'identity.offline_revision.json').exists()
-                and not (staged / 'identity.account.json').exists() and not (staged / 'keys').exists(),
+                and not (staged / 'identity.account.json').exists() and not (staged / 'keys').exists()
+                and all((staged / ('crm.' + name + '.json')).exists() for name in ('number_series_edition', 'number_series_floor', 'customer_number_claim', 'property_number_claim'))
+                and not (staged / 'crm.property_create_receipt.json').exists(),
                 'Staging restores only scoped business rows and files, excluding credentials and platform accounts')
         present = {path.relative_to(staged).as_posix(): path.read_bytes()
                    for path in (staged / 'documents').rglob('*') if path.is_file()}
