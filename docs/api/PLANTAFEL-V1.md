@@ -29,3 +29,11 @@ Die Antwort enthält `source: "manual"` und `plan`. Eine vollständige Reihenfol
 Bei vollständiger Eingabe ohne zulässige Reihenfolge gilt HTTP 200 mit `plan: null`. Fehlende, widersprüchliche oder doppelte Verbindungen ergeben HTTP 400, fehlende Dispositions- oder Gesellschaftsrechte HTTP 403. Keine Adressen, Termin- oder Personenkennungen, keine Verfügbarkeitsprüfung und keine automatische Buchung. [Beispiele und Tests](../testing/P05-11-ROUTENVORSCHAU.md)
 
 [Anleitung](../user/PLANTAFEL.md) · [Wiederherstellung](../operations/RECOVERY.md) · [Prüfprotokoll](../testing/P05-03-ACCEPTANCE.md)
+
+## Lokale Routenvorschau
+
+`GET /api/v1/tenants/{tenantId}/scheduling/companies/{companyId}/routes/local` liefert bei aktiver [Testkonfiguration](../testing/P05-11-OSRM.md) die Version `monaco-2026-01` und die eindeutigen öffentlichen Adressen unter `addresses`. Ohne Profil gilt `version: null` mit leerer Liste. Beide Aufrufe erfordern `scheduling.dispatch.read` in der gewählten Gesellschaft. Keine zusätzlichen Rollen.
+
+`POST` auf dieselbe URL erwartet `day` und zwei bis sechs `stops`. Jeder Eintrag enthält `window` mit den Feldern eines manuellen Stopps sowie `address` mit `postcode`, `street` und `houseNumber`. Die [Verträge](../../src/Modules/Scheduling/Contracts/LocalRoute.cs) erlauben keine weiteren Felder. Bei abgeschaltetem Profil gilt HTTP 503. Ungültige Eingaben ergeben 400, fehlende Rechte 403. Die lokale Vorschau ändert keine Belegungen.
+
+Eine erfolgreiche Abfrage liefert `source` mit der Profilversion und `state`. Bei `complete` enthält `plan` die Besuche mit lokalen Stoppkennungen und UTC-Zeiten wie bei der manuellen Vorschau. Die Dauern heißen hier `travelSeconds` und `waitSeconds` und enthalten Zehntelsekunden. Ohne zulässige Folge bleibt `plan` leer. Für `missing` (kein Ort), `invalid` (mehrdeutig oder unplausible Matrix) und `unavailable` (Ausfall, Zeitüberschreitung oder Schätzung) gilt immer `plan: null`. Einen früheren Vorschlag vor der nächsten Abfrage ausblenden.

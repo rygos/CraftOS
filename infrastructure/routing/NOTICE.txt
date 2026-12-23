@@ -1,0 +1,15 @@
+OSRM 26.5.0 © Project OSRM contributors. See OSRM-LICENSE.txt.
+https://github.com/Project-OSRM/osrm-backend/releases/tag/v26.5.0
+
+Built from Ubuntu source package osrm-backend 26.5.0+dfsg1-3 with the Debian
+patch series and the PBF-only input change described in build.sh.
+Native package notices are included in /usr/share/doc and common license
+texts in /usr/share/common-licenses. See native-build for build provenance.
+
+Map data © OpenStreetMap contributors, ODbL 1.0.
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+Adapted from the Geofabrik Monaco extract dated 2026-01-01.
+https://download.geofabrik.de/europe/monaco.html
+The accompanying CraftOS sources contain the filtered extract and the filter.
+See docs/testing/P05-11-OSRM.md for provenance, hashes and reproduction.

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { routeRequest, stopKeys } from './routePreview';
+import { localRequest, routeRequest, stopKeys } from './routePreview';
 
 test('manual input distinguishes an empty field from zero and an explicitly unreachable direction', () => {
   const fields = new FormData();
@@ -27,4 +27,21 @@ test('each distinct directed pair occurs exactly once and only the selected stop
   const two = routeRequest(stopKeys(2), fields);
   expect(two.stops).toHaveLength(2);
   expect(two.legs.some(l => l.to === 'F' || l.from === 'F')).toBe(false);
+});
+
+test('local preview only sends selected address fields and service windows', () => {
+  const fields = new FormData();
+  fields.set('Aaddress', '1');
+  fields.set('Baddress', '0');
+  fields.set('AB', '25');
+  const choices = [
+    { postcode: '98000', street: 'Avenue du Port', houseNumber: '11', other: 'ignored' },
+    { postcode: '98000', street: 'Place du Campanin', houseNumber: '3', other: 'ignored' }
+  ];
+  const request = localRequest(['A', 'B'], fields, choices);
+  expect(request).not.toHaveProperty('legs');
+  expect(request.stops[0].address).toEqual({ postcode: '98000', street: 'Place du Campanin', houseNumber: '3' });
+  expect(request.stops[1].address.street).toBe('Avenue du Port');
+  fields.set('Aaddress', '');
+  expect(() => localRequest(['A', 'B'], fields, choices)).toThrow('Ort fehlt');
 });

@@ -382,6 +382,11 @@ def inspect_lab(output, engine, first, browser):
         if row['name'] == 'Elbwerk · Einkauf und Lager':
             inspect_project_times(call, access, row['id'])
         elif row['name'] == 'Nordhafen · Einsatzplanung':
+            if __package__:
+                from .local_routing_smoke import inspect_routing
+            else:
+                from local_routing_smoke import inspect_routing
+            inspect_routing(call, access, reviewer, row['id'], first, browser, address[0], lab=(name, show))
             day = inspect_north(call, access, row['id'], first)
             if f'Prüfeinsatz Nordhafen · {day} · 11:00–12:00 Uhr in Berlin' not in output:
                 raise RuntimeError('Launcher date does not match the stored booking')
@@ -423,7 +428,7 @@ def verify_lab(engine_name='podman', *, browser=True):
     for first in (True, False):
         observation = BuildObservation() if engine_name == 'podman' else None
         with tempfile.TemporaryFile() as log, subprocess.Popen(
-                ['./test.sh', '--engine', engine_name], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
+                ['./test.sh', *(['--routing'] if first else []), '--engine', engine_name], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
                 start_new_session=True) as process:
             try:
                 deadline = time.monotonic() + 1200
@@ -446,7 +451,7 @@ def verify_lab(engine_name='podman', *, browser=True):
         if process.returncode:
             raise RuntimeError('Unexpected lab exit')
         for command, field, names in [
-                (['ps', '-a'], 'Names', {name + '-pg', name + '-app'}),
+                (['ps', '-a'], 'Names', {name + '-pg', name + '-app', name + '-osrm'}),
                 (['network', 'ls'], 'Name', {name})]:
             remaining = subprocess.check_output([*engine, *command, '--format', '{{.' + field + '}}'],
                                                 text=True, timeout=30)
