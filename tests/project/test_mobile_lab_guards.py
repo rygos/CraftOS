@@ -70,6 +70,10 @@ class MobileLabGuards(unittest.TestCase):
             (root / "unsafe-device.conf").write_text('[containers]\n"devices"=["/dev/synthetic"]\n')
             (root / "unsafe-volume.conf").write_text("[containers]\nvolumes = [\n")
             (root / "hook.json").write_text("{}")
+            (root / "dotted.conf").write_text('containers.volumes=["/synthetic:/run/secrets"]\n')
+            (root / "dotted-engine.conf").write_text('engine.hooks_dir=["/synthetic"]\n')
+            (root / "inline.conf").write_text('containers={devices=["/dev/synthetic"]}\n')
+            (root / "inline-env.conf").write_text('containers={env=["SYN=sample"]}\n')
             (root / "unsafe-priv.conf").write_text("[containers]\nprivileged=true\n")
             (root / "unsafe-ns.conf").write_text('[containers]\npidns="host"\n')
             self.shell("hook_defaults_safe missing.json; ! hook_defaults_safe hook.json; "
@@ -77,6 +81,10 @@ class MobileLabGuards(unittest.TestCase):
                        "container_defaults_safe safe.conf; ! container_defaults_safe unsafe.conf; "
                        "! container_defaults_safe unsafe-device.conf; "
                        "! container_defaults_safe unsafe-volume.conf; "
+                       "! container_defaults_safe dotted.conf; "
+                       "! container_defaults_safe dotted-engine.conf; "
+                       "! container_defaults_safe inline.conf; "
+                       "! container_defaults_safe inline-env.conf; "
                        "! container_defaults_safe unsafe-priv.conf; "
                        "! container_defaults_safe unsafe-ns.conf", root)
 
