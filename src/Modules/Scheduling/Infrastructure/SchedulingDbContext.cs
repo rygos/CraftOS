@@ -35,6 +35,7 @@ public sealed partial class SchedulingDbContext(DbContextOptions<SchedulingDbCon
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.HasDefaultSchema("scheduling");
+        ConfigureMobileOrders(builder);
         builder.Entity<ResourcePool>(row =>
         {
             row.ToTable("resource_pool", t => t.HasCheckConstraint("ck_resource_pool", "revision > 0 AND capacity BETWEEN 1 AND 999 AND kind IN ('vehicle','tool','other') AND (kind <> 'vehicle' OR capacity = 1) AND NOT company_id = ANY(shared_with)"));

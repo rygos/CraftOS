@@ -1,0 +1,34 @@
+import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { openPlanning } from './planning';
+import { navigate } from './navigation';
+
+test('delegates mobile reading and assignment separately after migration', async ({ page }) => {
+  await page.goto('/mandanten');
+  await page.getByLabel('Lokaler Zugang').fill(readFileSync(join(process.env.CRAFTOS_E2E_ACCOUNTS!, 'b'), 'utf8').trim());
+  await page.getByRole('button', { name: 'Verbinden', exact: true }).click();
+  const member = await page.getByTestId('account-id').innerText();
+  await navigate(page, 'Abmelden');
+  const button = await openPlanning(page, 'Montage · Gebuchte Aufträge', 'Mandanten');
+  await button('Rollen und Rechte').click();
+  await page.getByLabel('Mitglied auswählen').selectOption(member);
+  await expect(page.locator('#selected-member code')).toHaveText(member);
+  const read = 'Eigene mobile Aufträge lesen';
+  const assign = 'Mobile Aufträge zuweisen und entziehen';
+  const field = (name: string) => page.getByRole('combobox', { name, exact: true });
+  await expect(field(read)).toHaveValue('inherit');
+  await expect(field(assign)).toHaveValue('inherit');
+  await field(read).selectOption('allow');
+  await button('Rechte speichern').click();
+  await expect(page.getByText('Aktuell wirksam · ' + read, { exact: true })).toBeVisible();
+  await field(read).selectOption('deny');
+  await field(assign).selectOption('allow');
+  await button('Rechte speichern').click();
+  await expect(page.getByText('Aktuell wirksam · ' + assign, { exact: true })).toBeVisible();
+  await expect(field(read)).toHaveValue('deny');
+  await field(read).selectOption('inherit');
+  await field(assign).selectOption('inherit');
+  await button('Rechte speichern').click();
+  await expect(page.getByText('Aktuell wirksam · Keine zusätzlichen Rechte')).toBeVisible();
+});

@@ -236,6 +236,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                     '/companies/{companyId}/resources/{id}/share', '/companies/{companyId}/resources/weather',
                     '/companies/{companyId}/resources/preview', '/companies/{companyId}/resources/book')),
                     'OpenAPI includes capacity, shared resources and confirmed assignments')
+                mobile = scheduling + '/companies/{companyId}/mobile-orders'
+                require('get' in spec['paths'][mobile + '/customers/{customerId}/projects/{projectId}'] and
+                        'post' in spec['paths'][mobile + '/appointments/{appointmentId}/employees/{employeeId}'],
+                        'OpenAPI separates personal mobile reads and explicit assignment changes')
                 times = '/api/v1/tenants/{tenantId}/time-tracking/companies/{companyId}/me/timesheets'
                 require({'get', 'post'} <= spec['paths'][times].keys() and 'get' in spec['paths'][times + '/{id}'],
                         'OpenAPI includes personal time recording, list and detail')
@@ -494,7 +498,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections']),
                                          ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory', 'AbsenceDirectory', 'WorkModels', 'WarningRules']),
-                                         ('scheduling', ['AppointmentCalendar', 'ResourcePlanning']),
+                                         ('scheduling', ['AppointmentCalendar', 'ResourcePlanning', 'MobileOrderAssignments']),
                                          ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods', 'PeriodWithdrawal', 'CorrectionWithdrawal', 'WarningAcknowledgements']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
                                          ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts',
@@ -709,6 +713,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 from versions_smoke import verify_versions
                 verify_versions(base, accounts, sql, require, web_env['CRAFTOS_DOCUMENT_PROCESSOR_SOCKET'],
                                 web_env['CRAFTOS_CLAMD_SOCKET'])
+                from mobile_orders_smoke import verify_mobile_orders
+                login_values += verify_mobile_orders(base, accounts, sql, require, hold_writes)
                 if recovery:
                     from recovery_smoke import verify_recovery
                     verify_recovery(checkout, artifacts / 'Web', sql, require, sites)
@@ -964,6 +970,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                               'personnel.employee', 'personnel.employee_revision',
                               'scheduling.appointment', 'scheduling.test_envelope',
                               'scheduling.resource_pool', 'scheduling.allocation', 'scheduling.resource_use', 'scheduling.weather_report',
+                              'scheduling.mobile_order_assignment',
                               'purchasing.supplier', 'purchasing.supplier_revision', 'purchasing.supplier_review', 'purchasing.supplier_contract', 'purchasing.authority_level', 'purchasing.purchase_demand', 'purchasing.purchase_order', 'purchasing.purchase_origin', 'purchasing.purchase_step', 'purchasing.purchase_envelope', 'purchasing.delivery_promise', 'purchasing.goods_receipt', 'purchasing.goods_decision', 'purchasing.supplier_claim', 'purchasing.claim_step', 'purchasing.invoice_match', 'billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'billing.payment_entry', 'billing.electronic_copy', 'billing.incoming_invoice', 'billing.purchase_handoff', 'billing.payment_activity', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'sales.gaeb_draft', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed', 'communication.customer_message', 'communication.internal_task', 'communication.task_completion',
                               'portal.case_grant', 'portal.case_rating', 'portal.order_confirmation',
                               'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
