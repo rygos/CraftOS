@@ -1,12 +1,15 @@
 # P02-05 · Geschütztes Baugruppen-Nummernjournal (isolierte Quellstufe)
 
 [Auftrag #368](https://github.com/rygos/CraftOS/issues/368), aufbauend auf der Fachprobe #393.
-**Nicht zur Anwendung freigegeben.** Diese isolierte SQL-Quellstufe muss
-gemeinsam mit dem geänderten Create-Pfad, Postgres-/Host-Integration,
-Wiederanlauf und unabhängiger Prüfung integriert werden. Der bisherige
-Create-Pfad setzt noch keine neue Kopf-Markierung und wäre nach vorzeitiger
-Ausführung absichtlich nicht mehr schreibfähig. Keine Tests ausgeführt; keine
-neue Laufzeitfunktion, API, Benutzerrolle oder geänderte Standardrechte.
+**Nicht zur Anwendung freigegeben.** Die gepaarte modul-lokale Quellstufe enthält den geschützten Create-Pfad,
+aber ist noch nicht mit Host-/Recovery-Inventar, tatsächlicher Migration oder
+Testumgebung integriert. Die Migration darf nicht allein auf einen älteren
+Host angewendet werden: dessen Create-Pfad setzt die notwendige Kopf-
+Markierung nicht. Die konkrete neue Konfigurations-Schreibberechtigung bleibt
+separat offen: das bestehende Modul-`Can` enthält den effektiven Owner-
+Fallback; daraus lassen sich für einen neuen Konfigurationsweg keine getrennt
+explizit zugeteilten Rechte behaupten. Keine zusätzliche Rolle, API-Route
+oder geänderte Standardrechte, keine Tests ausgeführt.
 
 ## Unveränderliche Geschäftsobjekte und technische Quittierung
 
@@ -109,3 +112,49 @@ bei leerem und belegtem Zustand, tatsächliche Migration alt→neu→idempotent
 und frische Installation, echte logische Sicherung/Wiederherstellung
 inklusive Fingerprint und unveränderlicher Daten. Erst danach
 Writer-/HTTP-/Browser-Integration und vollständige reguläre CI.
+
+
+## Gepaarter Create-Quellpfad und Quittierungsregeln
+
+Der vorhandene Create-Weg verwendet nach der unveränderten exakten
+Subtypberechtigung die Mandanten-/Nummernkreissperre sowie ein kanonisches,
+begrenztes Eingabemodell. `Number` bleibt ohne Konfiguration manuell
+erforderlich; optionale `RequestId` und `NumberSeriesRevision` sind
+abwärtskompatibel. Automatisch nur bei explizit fehlender Nummer,
+nichtleerer Request-ID und aktueller Einstellungsrevision. Der neue
+Kopf-Marker bleibt außerhalb des alten EF-Snapshots; der exakt markierte
+Kopf wird vor der vorhandenen Erstversions-/Graphveröffentlichung
+eingefügt. Keine Änderung des Revise-Pfades (außer intern optionalem
+Datumsparameter, nur für ersten Create benutzt). Kopf und Erstversion
+verwenden dieselbe vom Datenbankserver bestimmte Zeit. Nur der
+verschachtelte Ledger-Trigger schreibt den Floor.
+
+Der interne SHA-256-Beleg codiert in einer benannten Version die tatsächlich
+normalisierten Eingabewerte (explizite Optional-Felder, geordnete Teile/
+Ansätze, exakte IDs) inklusive Mandant, Akteur, Mitgliedschaft, Request-ID
+und erwarteter Einstellungsrevision. Er ist kein Berechtigungsnachweis.
+Der Vergleich findet nach erneuter aktueller Subtypberechtigung, vor
+Einstellungs-/Nummernvergabe statt. Zusätzlich wird die nachweislich
+gebundene Erstversion samt unveränderlichen Positions-/Mengen-/Inhalts-
+feldern geprüft. Aktuelle Präsentationsnamen und Retired-Flags sind nicht
+Teil eines unveränderlichen Request-Pins; eine inzwischen zurückgezogene
+Materialvariante macht die historische Ausgabe nicht zu einer neuen
+Veröffentlichung. Ein abweichender Scope oder Inhalt erhält keinen
+historischen Beleg und erzeugt keine zweite Vergabe. Die Originalversion
+kann nach Einstellungswechsel und späterer Revision weiterhin zurückgegeben
+werden, wenn die ursprüngliche Identität und aktuelle Subtypberechtigung
+bestehen. Kein Erfolg ohne vollständig committete Transaktion.
+
+Neue isolierte Quellenprüfungen: `AssemblyCreationIntentTests` für
+kanonische Scope-/Version-/Request-/Positionsidentität und Originalinhalt;
+`assembly_number_writer_smoke.py` für tatsächliche bestehende HTTP-
+Create-/Revise-Routen einschließlich manueller Altclient, Originalbeleg,
+falscher Inhalt, synthetisch direkt eingerichteter Auto-Modus, Subtyp-
+Berechtigungen, fehlgeschlagener Graph, konkurrierende und frische
+Wiederholungen. Die synthetische direkte SQL-Konfiguration ist keine
+Produktfreigabe. Die erweiterte Ledger-Fixture verlangt zwei wirklich
+getrennte Runtime-PostgreSQL-Verbindungen mit altem RepeatableRead-Snapshot,
+konkurrierendem neuen Einstellungsübergang und exakt erwarteter Rücknahme
+(erste Floor-Zeile und vorhandener Floor), sowie Readback einer **wirklich**
+neu wiederhergestellten Testdatenbank. Keine dieser Prüfungen ist in dieser
+Quellstufe bereits ausgeführt.

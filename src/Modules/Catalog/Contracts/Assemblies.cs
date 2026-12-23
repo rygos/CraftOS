@@ -5,7 +5,8 @@ namespace CraftOS.Catalog.Contracts.V1;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AssemblyInput(string? Name, string? Reason, PartInput[]? Parts, SampleInput[]? Samples);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record NewAssembly(string? Number, string? Kind, string? Unit, Guid? VariantId, AssemblyInput? Contents);
+public sealed record NewAssembly(string? Number, string? Kind, string? Unit, Guid? VariantId, AssemblyInput? Contents,
+    Guid? RequestId = null, long? NumberSeriesRevision = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ReviseAssembly(long Revision, AssemblyInput? Contents);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

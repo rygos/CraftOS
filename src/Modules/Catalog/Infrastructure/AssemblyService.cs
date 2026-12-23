@@ -85,10 +85,7 @@ public sealed partial class CatalogService : IAssemblies
         {
             var kind = input.Kind ?? throw Invalid();
             await AuthorizeAssembly(actor, kind, ct);
-            var head = new AssemblyHead(tenantId, Guid.CreateVersion7(), CatalogRules.Number(input.Number),
-                PricingRules.Code(input.Unit), kind, input.VariantId, actor.UserId, DateTime.UtcNow);
-            db.Add(head);
-            return await WriteVersion(head, 1, input.Contents, actor, ct);
+            return await CreateNumberedAssembly(tenantId, input, actor, ct);
         }, ct);
 
     public Task<AssemblyView> Revise(Guid tenantId, Guid id, ReviseAssembly input, CancellationToken ct) =>
@@ -102,7 +99,7 @@ public sealed partial class CatalogService : IAssemblies
         }, ct);
 
     private async Task<AssemblyView> WriteVersion(AssemblyHead head, long revision, AssemblyInput? input,
-        ModuleActor actor, CancellationToken ct)
+        ModuleActor actor, CancellationToken ct, DateTime? occurredAt = null)
     {
         if (input is null) throw Invalid();
         var tenantId = actor.TenantId;
@@ -114,7 +111,7 @@ public sealed partial class CatalogService : IAssemblies
         }
         var version = new AssemblyVersion(tenantId, Guid.CreateVersion7(), head.Id, revision,
             CatalogRules.Text(input.Name, 160), CatalogRules.Text(input.Reason, 160), AssemblyRules.Rule,
-            actor.UserId, DateTime.UtcNow);
+            actor.UserId, occurredAt ?? DateTime.UtcNow);
         db.Add(version);
         var parts = input.Parts ?? [];
         var samples = input.Samples ?? [];

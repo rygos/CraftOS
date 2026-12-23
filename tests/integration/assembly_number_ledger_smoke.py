@@ -4,6 +4,7 @@ Run against a fresh disposable catalog DB, with the same restricted runtime
 role used by host_smoke. seed_legacy() must run before migration 4;
 verify_ledger() after it. This is not a product endpoint or writer test.
 """
+from select import select
 from uuid import UUID
 
 ROLE = 'craftos_host_runtime'
@@ -223,3 +224,59 @@ def verify_ledger(sql):
     if result.returncode or 't' not in result.stdout.splitlines():
         raise RuntimeError('Same-name policy drift not detected')
     check(sql, LEGACY_TENANT, 'catalog.assembly_number_ledger_ok()', 'Semantic readiness restored after drift rollback')
+
+
+def verify_rr_stale(sql, open_runtime):
+    """Exact two-transaction stale snapshots, supplied isolated psql process.
+
+    open_runtime() is a context manager for a new restricted runtime
+    psql -X -qAt -v ON_ERROR_STOP=1 with text stdin/stdout/stderr pipes.
+    Its caller owns cleanup/timeouts; no credentials obtained here.
+    """
+    tenant = UUID(int=0x368013)
+
+    def stale_snapshot(winner, contender, expected):
+        with open_runtime() as held:
+            assert held.stdin is not None and held.stdout is not None
+            initial = scoped(tenant, "SELECT 'rr-ready:'||count(*) FROM catalog.assembly_number_floor;")
+            # Leave the old RepeatableRead snapshot open before the new transaction enters.
+            held.stdin.write(initial.replace('COMMIT;', '') + '\n')
+            held.stdin.flush()
+            if not select([held.stdout], [], [], 5)[0] or held.stdout.readline().strip() not in ('rr-ready:0', 'rr-ready:1'):
+                raise RuntimeError('No actual old floor snapshot')
+            valid(sql, tenant, winner, 'Independent transaction commits protected settings transition',
+                  mode='config', scope='read')
+            _, stderr = held.communicate(contender + '\nCOMMIT;\n', timeout=10)
+            if held.returncode == 0 or expected not in stderr:
+                raise RuntimeError('Stale transaction did not roll back for the expected reason')
+        print('Actual older RepeatableRead transaction rejected after committed competing settings', flush=True)
+
+    # Two distinct source tables share the fence; this deliberately avoids an
+    # earlier duplicate claim-fence index violation hiding the floor race.
+    stale_snapshot(edition(tenant,1,None,'manual',1,None,0,1,1),
+        create(tenant,70,'OTHER/A','manual',None,None,None,0,1,1), 'assembly_number_floor_pk')
+    floor_is(sql, tenant, 1, 1, 1, 'First floor creation race retains only actual winner')
+    check(sql, tenant, f"NOT EXISTS(SELECT 1 FROM catalog.assembly_head WHERE id={uuid(ident(70))})",
+        'First-floor losing head/first edition fully rolled back')
+    stale_snapshot(edition(tenant,2,1,'manual',None,None,1,1,1),
+        create(tenant,80,'OTHER/B','manual',1,None,None,1,1,1), 'could not serialize access')
+    floor_is(sql, tenant, 2, 2, 1, 'Existing floor stale snapshot retains only actual winner')
+    check(sql, tenant, f"NOT EXISTS(SELECT 1 FROM catalog.assembly_head WHERE id={uuid(ident(80))})",
+        'Stale floor losing head/first edition fully rolled back')
+    valid(sql, tenant, create(tenant,80,'OTHER/B','manual',2,None,None,2,1,1),
+        'Fresh scoped attempt succeeds against exact current settings')
+    floor_is(sql, tenant, 2, 3, 1, 'Nonmatching manual still supplies required write fence')
+
+
+def verify_restored_ledger(sql):
+    """Call only against a genuine restored NEW disposable database."""
+    check(sql, LEGACY_TENANT, 'catalog.assembly_number_ledger_ok()', 'Restored exact semantic ledger readiness')
+    check(sql, LEGACY_TENANT, f"""EXISTS(SELECT 1 FROM catalog.assembly_head
+        WHERE id={uuid(LEGACY_HEAD)} AND number='BG/12' AND number_claim_id IS NULL)""",
+        'Restored legacy root remains unchanged')
+    floor_is(sql, LEGACY_TENANT, 2, 4, 14, 'Restored protected high-water mark and fence exact')
+    check(sql, LEGACY_TENANT, f"""EXISTS(SELECT 1 FROM catalog.assembly_create_receipt
+        WHERE request_id={uuid(ident(33))} AND first_version_id={uuid(ident(31))}
+            AND digest=decode(repeat('ab',32),'hex'))""", 'Restored original edition receipt exact')
+    check(sql, LEGACY_TENANT, 'NOT EXISTS(SELECT 1 FROM catalog.assembly_create_receipt)',
+        'Restored generic assembly scope cannot read private receipt', mode='read', scope='read')
