@@ -125,3 +125,4 @@ def verify_assembly_number_writer(base, accounts, sql, require):
     final = [post(request)['item']['number'] for request in distinct]
     require(set(final) == {'BG/12', 'BG/13'} and floor() == '1|10|14' and counts() == '9|9|8',
             'Fresh authorized distinct retries recover both exact unique allocations without floor gaps')
+    return endpoint, retry, replay

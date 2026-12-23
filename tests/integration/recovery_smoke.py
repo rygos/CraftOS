@@ -11,7 +11,7 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_scope):
+def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_scope, assembly_number_scope):
     sys.path.insert(0, str(ROOT / 'tools'))
     try:
         from recovery.source import Objects, command, database
@@ -139,6 +139,7 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
                                       'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
                                       'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
                                       'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
+                                      'catalog.assembly_number_edition', 'catalog.assembly_number_floor', 'catalog.assembly_number_claim', 'catalog.assembly_create_receipt',
                                       'projects.project', 'projects.project_revision', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice', 'documents.recognized_text',
                                       'documents.form_edition', 'documents.form_field', 'documents.search_segment',
                                       'assets.equipment', 'assets.spare_position', 'assets.component_change')),
@@ -146,7 +147,7 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
         from period_recovery_smoke import verify_period_restore
         verify_period_restore(command, database(source), files['database.dump'], work, app,
                               source / '.craftos-dev/host-runtime.conn', source / '.craftos-dev/accounts',
-                              period_scope, require, crm_number_scope=crm_number_scope)
+                              period_scope, require, crm_number_scope=crm_number_scope, assembly_number_scope=assembly_number_scope)
         write_file(path, raw[:-1] + bytes([raw[-1] ^ 1]), replace=True)
         operation('drill', success=False)
         write_file(path, raw, replace=True)

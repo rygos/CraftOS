@@ -1,6 +1,7 @@
 import { Boxes, Plus } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
+import type { AssemblySeriesView } from './AssemblySeriesSettings';
 import { identify, values, variantName, variantPath, type CatalogControls, type ProductView, type Target } from './catalog';
 import { decimal, display, type PriceSetup } from './prices';
 import { assemblyPath, kinds, materialName, partName, title, type Assembly, type AssemblyKind, type AssemblyPage,
@@ -88,11 +89,16 @@ function PartEditor(props: CatalogControls & { add: (part: Part) => void; cancel
 }
 
 type Props = CatalogControls & {
-  kind: AssemblyKind; view?: Details; close: () => void; saved: (next: Details) => void;
+  kind: AssemblyKind; view?: Details; numberSeries?: AssemblySeriesView; close: () => void; saved: (next: Details) => void;
 };
 
 export function AssemblyEditor(props: Props) {
-  const { busy, view, run, api, kind, close, saved, clear } = props;
+  const { busy, view, run, api, kind, close, saved, clear, numberSeries } = props;
+  const [attempt, setAttempt] = useState<Record<string, unknown>>();
+  const request = useRef<Record<string, unknown> | undefined>(undefined);
+  const sending = useRef(false);
+  const auto = !view && numberSeries?.mode === 'automatic';
+  const exhausted = auto && numberSeries?.next === 1000000000000;
   const [parts, setParts] = useState(view?.parts ?? []);
   const [samples, setSamples] = useState<Sample[]>(view?.samples ?? [{ quantity: '1', minutes: '' }]);
   const [adding, setAdding] = useState(false);
@@ -114,14 +120,39 @@ export function AssemblyEditor(props: Props) {
       parts: parts.map(p => ({ quantity: decimal(p.quantity), variantId: p.material?.id,
         pack: p.pack, childEditionId: p.child?.editionId }))
     };
-    void run(async () => {
-      const next = view
-        ? await api<Details>(assemblyPath + '/' + view.item.id + '/versions', 'POST', { revision: view.item.revision, contents })
-        : await api<Details>(assemblyPath, 'POST', { number: get('number'), kind,
-          unit: unit ?? get('unit'), variantId: linked?.variant.id, contents });
-      saved(next);
-    }, 'Fassung gespeichert.', 'Prüfen Sie Nummer, Mengen, Einheiten und Zeitwerte. Die Mengen müssen mit sechs Nachkommastellen darstellbar sein.');
+    if (view) {
+      void run(async () => saved(await api<Details>(assemblyPath + '/' + view.item.id + '/versions', 'POST',
+        { revision: view.item.revision, contents })), 'Fassung gespeichert.',
+      'Prüfen Sie Mengen, Einheiten und Zeitwerte. Die Mengen müssen mit sechs Nachkommastellen darstellbar sein.');
+      return;
+    }
+    if (busy || request.current || !numberSeries || exhausted) return;
+    const payload = { number: auto ? null : get('number'), kind, unit: unit ?? get('unit'),
+      variantId: linked?.variant.id, contents, requestId: crypto.randomUUID(),
+      numberSeriesRevision: numberSeries.revision };
+    request.current = payload;
+    setAttempt(payload);
+    send(payload);
   }
+
+  function send(payload: Record<string, unknown>) {
+    if (busy || sending.current || request.current !== payload) return;
+    sending.current = true;
+    // The identical typed payload and ID survive an uncertain response.
+    // No implicit new ID, edited payload, or number-mode retry.
+    void run(async () => { saved(await api<Details>(assemblyPath, 'POST', payload)); },
+      'Fassung gespeichert.', 'Anlage nicht bestätigt. Nur denselben Versuch erneut senden oder bewusst verlassen.')
+      .finally(() => { sending.current = false; });
+  }
+
+  if (attempt) return <Panel icon={Boxes} titleId="assembly-create-pending" title="Anlage noch nicht bestätigt">
+    <p role="status">Die Nummer ist erst nach bestätigter Serverantwort vergeben. Die Anlage könnte bereits gespeichert sein.</p>
+    <p>Erneut senden verwendet exakt dieselbe Anfrage. Beim Verlassen prüfen Sie zunächst den Bestand, bevor Sie eine neue Anlage beginnen.</p>
+    <div className="org-actions">
+      <button type="button" className="craft-action primary" disabled={busy} onClick={() => send(attempt)}>Denselben Versuch erneut senden</button>
+      <button type="button" className="craft-link" disabled={busy} onClick={close}>Unbestätigten Versuch verlassen</button>
+    </div>
+  </Panel>;
 
   return <>{adding && <PartEditor {...props} add={part => {
     setParts([...parts, part]); setAdding(false); clear();
@@ -136,7 +167,10 @@ export function AssemblyEditor(props: Props) {
     {linking && <ArticleChoice {...props} output select={data => { setLinked(data); setLinking(false); }} />}
     <form className="crm-stack" onSubmit={submit}>
       <div className="crm-fields">
-        {!view && <label>Stammnummer<input name="number" maxLength={48} required /></label>}
+        {!view && (auto ? <p>Automatische Nummernvergabe beim Speichern.
+          {numberSeries?.example && <> Unverbindliches Beispiel: {numberSeries.example}</>}
+          {exhausted && <> Nummernkreis erschöpft.</>}</p> :
+          <label>Stammnummer<input name="number" maxLength={48} required /></label>)}
         <label>Bezeichnung<input name="name" required maxLength={160} defaultValue={view?.item.name} /></label>
         {unit ? <p>Einheit · {unit}</p> : <label>Ausgabeeinheit<input name="unit" maxLength={16} required /></label>}
         <label>Änderungsgrund<input name="reason" maxLength={160} required /></label>
@@ -169,7 +203,7 @@ export function AssemblyEditor(props: Props) {
           onClick={() => { clear(); setAdding(true); }}>Position hinzufügen</button>}
       </>}
       <div className="org-actions">
-        <button className="craft-action primary" disabled={busy || linking || (!service && !parts.length)}>Fassung speichern</button>
+        <button className="craft-action primary" disabled={busy || linking || (!view && (!numberSeries || exhausted)) || (!service && !parts.length)}>Fassung speichern</button>
         <button className="craft-link" type="button" disabled={busy} onClick={close}>Abbrechen</button>
       </div>
     </form>

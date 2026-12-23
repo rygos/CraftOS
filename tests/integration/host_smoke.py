@@ -414,6 +414,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                         '/api/v1/tenants/{tenantId}/catalog/variants/{variantId}/pricing/compare' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/catalog/pricing/imports' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/catalog/assemblies/{id}/resolve' in spec['paths'] and
+                        {'get','put'} <= spec['paths']['/api/v1/tenants/{tenantId}/catalog/number-series/assembly'].keys() and
+                        'post' in spec['paths']['/api/v1/tenants/{tenantId}/catalog/number-series/assembly/preview'] and
                         '/api/v1/tenants/{tenantId}/documents/{id}/content' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/documents/reminders' in spec['paths'] and
                         '/api/v1/tenants/{tenantId}/search' in spec['paths'] and
@@ -531,6 +533,17 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 require(sql('SELECT "MigrationId" FROM craftos_host.__ef_migrations_history').stdout.strip().endswith('InitialHostFoundation')
                         and get(base + '/health/ready')[0] == 503, 'Host alone migrated is not ready')
                 sql('DROP TABLE tenancy.outbox')
+                # A disposable DDL collision stops only the new catalog migration, leaving
+                # the actual old three EF migrations committed for an upgrade fixture.
+                sql("CREATE FUNCTION catalog.assembly_number_pattern_ok(text, integer) RETURNS boolean LANGUAGE sql AS 'SELECT false'")
+                blocked = migrate(1)
+                require('42723' in blocked.stderr and sql("SELECT count(*) FROM catalog.__ef_migrations_history").stdout.strip() == '3',
+                        'Assembly ledger upgrade rolls back on real duplicate-function DDL and preserves old migrations')
+                tenancy_before = sql('SELECT "MigrationId" FROM tenancy.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
+                identity_before = sql('SELECT "MigrationId" FROM identity.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
+                sql('DROP FUNCTION catalog.assembly_number_pattern_ok(text, integer)')
+                from assembly_number_ledger_smoke import seed_legacy, verify_ledger, verify_rr_stale
+                seed_legacy(sql)
                 first = migrate()
                 require('InitialHostFoundation' not in first.stdout, 'Recovery skips the applied host migration')
                 second = migrate()
@@ -538,11 +551,11 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 require(sql('SELECT count(*) FROM craftos_host.__ef_migrations_history').stdout.strip() == '1', 'Host schema history contains one recorded migration')
                 journal = sql('SELECT "MigrationId" FROM tenancy.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                 require([entry.split('_', 1)[1] for entry in journal] == ['InitialTenancy', 'Organization', 'OrganizationUnits', 'MembershipBinding', 'CompanyFields', 'TenantAuditView', 'CompanySettings', 'SetupWizard', 'PublicationRead']
-                        and all(entry in first.stdout for entry in journal),
+                        and journal == tenancy_before and all(entry not in first.stdout for entry in journal),
                         'Tenancy migration has its own idempotent journal')
                 users = sql('SELECT "MigrationId" FROM identity.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                 require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies', 'LoginFactors', 'IdentityAuditView', 'PersonalPrivacy', 'OfflineDevices', 'AdministrativeDisplayNames']
-                        and all(entry in first.stdout for entry in users), 'Identity has its own idempotent journal')
+                        and users == identity_before and all(entry not in first.stdout for entry in users), 'Identity has its own idempotent journal')
                 require(sql("""SELECT count(*) FROM pg_class WHERE relnamespace = 'identity'::regnamespace
                             AND relname IN ('account','account_audit') AND relrowsecurity
                             AND relforcerowsecurity AND relowner = 'craftos_identity_owner'::regrole""").stdout.strip() == '2',
@@ -556,7 +569,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 require([entry.split('_', 1)[1] for entry in crm_history] == ['CustomerDirectory', 'CustomerAddresses', 'PropertyDirectory', 'CustomerActivity', 'CustomerConsolidation', 'CrmNumberSeries'],
                         'CRM records its own migration history')
                 catalog_history = sql('SELECT "MigrationId" FROM catalog.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
+                require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions', 'AssemblyNumberLedger'],
                         'Catalog migration history preserves the initial directory, pricing and assemblies')
                 for module, expected in (('sales', ['CalculationLedger', 'QuoteDrafts', 'QuoteHistory', 'QuoteApprovals', 'GaebDrafts']), ('projects', ['CustomerOrders', 'ProjectDirectory', 'AcceptedOrders', 'OrderDocuments', 'ProjectWork', 'Schedules', 'OrderContracts', 'ProjectInspections', 'ProjectsPeriodReceipts']),
                                          ('payroll', ['PayrollPeriodReceipts']),
@@ -720,6 +733,27 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 verify_pricing(base, accounts, sql, require)
                 from assemblies_smoke import verify_assemblies
                 verify_assemblies(base, accounts, sql, require)
+                verify_ledger(sql)
+
+                @contextlib.contextmanager
+                def open_assembly_runtime():
+                    args = ['psql', '-X', '-w', '-qAt', '-h', '127.0.0.1', '-p', db_port, '-d', 'craftos',
+                            '-U', 'craftos_host_runtime', '-v', 'ON_ERROR_STOP=1']
+                    with subprocess.Popen(args, env={'PGPASSWORD': password(state, runtime_file.name),
+                            'PGCONNECT_TIMEOUT': '5', 'LC_ALL': 'C'}, stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as peer:
+                        try:
+                            yield peer
+                        finally:
+                            if peer.poll() is None:
+                                peer.terminate()
+                                peer.wait(timeout=5)
+
+                verify_rr_stale(sql, open_assembly_runtime)
+                from assembly_number_writer_smoke import verify_assembly_number_writer
+                from assembly_number_configuration_smoke import verify_assembly_number_configuration
+                assembly_number_scope = verify_assembly_number_writer(base, accounts, sql, require)
+                verify_assembly_number_configuration(base, accounts, sql, require)
                 from search_smoke import verify_search
                 verify_search(base, accounts, sql, require)
                 from transfers_smoke import verify_transfers
@@ -827,7 +861,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                     verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports, browser_process)
                 if recovery:
                     from recovery_smoke import verify_recovery
-                    verify_recovery(checkout, artifacts / 'Web', sql, require, sites, period_scope, crm_number_scope)
+                    verify_recovery(checkout, artifacts / 'Web', sql, require, sites, period_scope, crm_number_scope, assembly_number_scope)
                 require(get(base + '/api/v1/auth/providers') == (200, b'[]'),
                         'External identities are unavailable without an explicit provider configuration')
                 if browser:
@@ -1103,6 +1137,15 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 finally:
                     sql('ALTER POLICY claim_read ON crm.customer_number_claim USING (true)')
                 require(get(base + '/health/ready') == (200, b'Healthy'), 'CRM number claim policy restored to exact protected definition')
+                sql('ALTER POLICY assembly_number_read ON catalog.assembly_number_claim USING (false)')
+                try:
+                    require(get(base + '/health/ready')[0] == 503, 'Readiness rejects assembly number policy semantic drift')
+                    rejected = run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env,
+                                   capture_output=True, check=False)
+                    require(rejected.returncode == 1, 'Bootstrap rejects assembly number policy semantic drift')
+                finally:
+                    sql('ALTER POLICY assembly_number_read ON catalog.assembly_number_claim USING (true)')
+                require(get(base + '/health/ready') == (200, b'Healthy'), 'Exact assembly number policy restored')
                 for table in ('inventory.stock_account', 'inventory.stock_policy', 'inventory.stock_entry',
                               'inventory.warehouse', 'inventory.storage_location', 'inventory.storage_bin', 'inventory.warehouse_grant', 'inventory.bin_permit', 'inventory.material_safety',
                               'inventory.tracking_rule', 'inventory.entry_price', 'inventory.material_order', 'inventory.material_return', 'inventory.material_hold', 'inventory.stock_count',
@@ -1122,6 +1165,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                               'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
                               'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
                               'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
+                              'catalog.assembly_number_edition', 'catalog.assembly_number_floor', 'catalog.assembly_number_claim', 'catalog.assembly_create_receipt',
                               'projects.project', 'projects.project_revision', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice', 'documents.recognized_text',
                               'documents.form_edition', 'documents.form_field', 'documents.search_segment',
                               'assets.equipment', 'assets.spare_position', 'assets.component_change'):
