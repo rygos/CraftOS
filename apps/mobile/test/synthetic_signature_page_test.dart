@@ -171,6 +171,43 @@ void main() {
     await t.pumpAndSettle();
     expect(status('Ungültiger oder abgebrochener Strich'), findsOneWidget);
     await tap(t, 'Zeichnung erneut versuchen');
+    await t.ensureVisible(canvas());
+    final origin = t.getCenter(canvas());
+    final mouse = await t.startGesture(
+      origin,
+      pointer: 991,
+      kind: PointerDeviceKind.mouse,
+      buttons: kPrimaryButton,
+    );
+    await t.pump();
+    await t.sendEventToBinding(
+      PointerMoveEvent(
+        pointer: 991,
+        kind: PointerDeviceKind.mouse,
+        buttons: kPrimaryButton | kSecondaryMouseButton,
+        position: origin + const Offset(10, 0),
+        delta: const Offset(10, 0),
+      ),
+    );
+    await t.pump();
+    await mouse.up();
+    await t.pumpAndSettle();
+    expect(status('Ungültiger oder abgebrochener Strich'), findsOneWidget);
+    expect(status('Erfasste Teststriche: 0'), findsOneWidget);
+    await tap(t, 'Zeichnung erneut versuchen');
+    await t.ensureVisible(canvas());
+    final pen = await t.startGesture(
+      t.getCenter(canvas()),
+      kind: PointerDeviceKind.stylus,
+      buttons: kPrimaryButton,
+    );
+    await t.pump();
+    await pen.moveBy(const Offset(20, 10));
+    await t.pump();
+    await pen.up();
+    await t.pumpAndSettle();
+    expect(status('Erfasste Teststriche: 1'), findsOneWidget);
+    await tap(t, 'Zeichnung löschen');
     final oversized = await start(t);
     await t.pump();
     for (var i = 0; i < 129; i++) {

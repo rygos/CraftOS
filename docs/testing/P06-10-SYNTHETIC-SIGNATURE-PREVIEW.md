@@ -26,7 +26,8 @@ je maximal 128 Punkten; normalisierte Ganzzahlen 0–10.000 je Achse,
 kein Druck, keine Zeit-/Gerätetelemetrie, keine biometrische Auswertung.
 Nur ein einzelner primärer Zeiger im Zeichenfeld; ein Punkt ohne Bewegung,
 außerhalb liegende Koordinaten, Geometriewechsel oder zusätzlicher/sekundärer
-Zeiger sowie abgebrochene/überlange Striche sind ungültig. Eine ungültige
+Zeiger (auch zusätzlich gedrückte zweite Maustaste während einer
+Zeigerbewegung) sowie abgebrochene/überlange Striche sind ungültig. Eine ungültige
 Zeichnung wird nicht teilweise übernommen oder bestätigt; beim erneuten
 Versuch wird die Zeichnung vollständig verworfen. Löschen und Abbruch
 verwerfen den Kandidaten. Aktiver Strich und jeder Rollen-/Strichwechsel
@@ -61,7 +62,8 @@ Szenarien übersprungen (keine Tests abgeschaltet).
 Synthetische Domain- und Widgetfälle: exakte Bericht-/Scope-/Freigabebindung,
 leere und übergroße/ungültige Striche, explizite Rollenwahl und erneute
 Bestätigung, Löschen/Wiederholen/Abbruch, echte Flutter-Pointerereignisse
-inklusive Abbruch, mehrere/sekundäre Zeiger und Punktlimit, 390 px/150% Text, Semantik und
+inklusive Abbruch, mehrere/sekundäre Zeiger, zusätzlich gedrückte
+Maustaste während einer Zeigerbewegung, primäre Stifteingabe und Punktlimit, 390 px/150% Text, Semantik und
 fokussierte Tastaturaktion. Physische Gerätebedienung und alternative
 barrierefreie Signaturmöglichkeiten bleiben offen. Produktive Erfassung,
 rechtliche Signatur, geprüfte report-/mängel-/nachtragsbezogene Abnahme,

@@ -170,6 +170,10 @@ class _SyntheticSignaturePageState extends State<SyntheticSignaturePage>
   void _move(PointerMoveEvent event, Size size, int epoch) {
     if (!_valid(epoch) || event.pointer != _pointer) return;
     setState(() {
+      if (event.buttons != kPrimaryButton) {
+        _reject();
+        return;
+      }
       _append(event, size);
     });
   }
