@@ -1,0 +1,13 @@
+# Project OSRM v26.11.0-debian (BSD-2-Clause). Map © OpenStreetMap contributors (ODbL 1.0).
+FROM ghcr.io/project-osrm/osrm-backend@sha256:e1929ae2818226284d7ef007329098a30851c11528ab3712bc9c8d68da78278b
+USER 0
+RUN mkdir /routing && chown 65532:65532 /routing
+WORKDIR /routing
+COPY --chown=65532:65532 src/Modules/Scheduling/Infrastructure/Routing/monaco.osm.gz ./
+USER 65532:65532
+RUN echo 'fd6ffdb9864af38dae1126246647f93716a7f013b1364186982b820600e12f62  monaco.osm.gz' | sha256sum -c - && \
+    gzip -dc monaco.osm.gz > monaco.osm && \
+    osrm-extract -t 2 -p /opt/car.lua monaco.osm && \
+    osrm-partition -t 2 monaco.osrm && osrm-customize -t 2 monaco.osrm && \
+    osrm-routed --ip 127.0.0.1 --algorithm mld --trial=1 monaco.osrm
+ENTRYPOINT ["/usr/local/bin/osrm-routed","--ip","127.0.0.1","--port","5318","--threads","1","--algorithm","mld","--max-table-size","6","--verbosity","NONE","/routing/monaco.osrm"]

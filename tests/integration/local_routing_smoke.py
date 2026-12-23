@@ -1,0 +1,83 @@
+"""Exercise the actual optional OSRM service on the lab's private loopback network."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+
+
+def inspect_routing(call, owner, member, tenant, enabled, browser, address, *, lab=None):
+    company, = call(None, f'/{tenant}/organization/search', method='POST',
+                    body={'query': ''}, access=owner)['items']
+    root = f"/{tenant}/scheduling/companies/{company['id']}"
+    target = root + '/routes/local'
+    call(None, target, access=member, expected=403)
+    profile = call(None, target, access=owner)
+    if not enabled:
+        if profile != {'version': None, 'addresses': []}:
+            raise RuntimeError('Fresh default lab unexpectedly enabled routing')
+        call(None, target, method='POST', access=owner, body={'day': '2031-04-17', 'stops': []}, expected=503)
+        print('ok - OSRM disabled after fresh lab restart', flush=True)
+        return
+    if profile['version'] != 'monaco-2026-01' or len(profile['addresses']) != 3:
+        raise RuntimeError('Expected three distinct public OSM addresses')
+
+    def stop(label, street, number):
+        return {'window': {'stop': label, 'earliestStart': '08:00' if label == 'A' else '08:30',
+                           'latestEnd': '08:30' if label == 'A' else '09:45', 'serviceMinutes': 15},
+                'address': {'postcode': '98000', 'street': street, 'houseNumber': number}}
+
+    a = stop('A', 'Place du Campanin', '3')
+    b = stop('B', 'Avenue du Port', '11')
+    c = stop('C', 'Route de la Piscine', '54')
+    day = '2031-04-17'
+    book = root + '/appointments?from=' + day + '&days=1'
+    before = call(None, book, access=owner)
+
+    def check(stops, status=200, account=owner):
+        return call(None, target, method='POST', access=account, body={'day': day, 'stops': stops}, expected=status)
+
+    check([a, b, c], 403, member)
+    check([a, b | {'url': 'https://invalid.example'}], 400)
+    check([a, b | {'address': b['address'] | {'customer': 'unzulässig'}}], 400)
+    tight = b | {'window': b['window'] | {'latestEnd': '09:00'}}
+    for stops, order, travel, wait in [
+            ([a, b, c], 'ACB', [0, 119.7, 127], 780.3),
+            ([a, tight, c], 'ABC', [0, 204.6, 46.4], 695.4),
+            ([a, b | {'address': a['address']}], 'AB', [0, 0], 900)]:
+        result = check(stops)
+        plan = result['plan']
+        if (result['source'] != profile['version'] or result['state'] != 'complete' or not plan
+                or ''.join(v['stop'] for v in plan['visits']) != order
+                or [v['travelSeconds'] for v in plan['visits']] != travel
+                or plan['travelSeconds'] != sum(travel) or plan['waitSeconds'] != wait):
+            raise RuntimeError('Unexpected directed OSRM itinerary or time window')
+    for candidate, state in [(stop('B', "Avenue d'Ostende", '12'), 'invalid'),
+                             (stop('B', 'Place du Campanin', '9999'), 'missing')]:
+        if check([a, candidate]) != {'source': profile['version'], 'state': state, 'plan': None}:
+            raise RuntimeError('Missing or ambiguous address returned a proposal')
+    if browser:
+        run = subprocess.run(['node', 'lab-routing.ts'], cwd=Path(__file__).resolve().parents[1] / 'e2e',
+                             timeout=60, input=json.dumps({'address': address, 'owner': owner}), text=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             env={k: os.environ[k] for k in ('HOME', 'PATH', 'PLAYWRIGHT_BROWSERS_PATH')
+                                  if k in os.environ})
+        if run.returncode:
+            raise RuntimeError(f'Local routing Chromium check failed in stage {run.returncode}')
+    if lab:
+        # Use the already verified, isolated local CLI. Stop only this run's labelled sidecar.
+        name, show = lab
+        cli = show[:show.index('exec')]
+        router = name + '-osrm'
+        label = '{{index .Config.Labels "org.craftos.lab"}}'
+        found = subprocess.check_output([*cli, 'inspect', '--format', label, router], text=True, timeout=10)
+        if found.strip() != name:
+            raise RuntimeError('Unexpected routing container owner')
+        subprocess.run([*cli, 'stop', '--time', '5', router], check=True, timeout=15, stdout=subprocess.DEVNULL)
+        if check([a, b, c]) != {'source': profile['version'], 'state': 'unavailable', 'plan': None}:
+            raise RuntimeError('OSRM outage produced a stale or estimated proposal')
+        print('ok - actual OSRM outage returned no itinerary', flush=True)
+    if call(None, book, access=owner) != before:
+        raise RuntimeError('Local routing changed appointments')
+    print('ok - local OSM + OSRM 26.11.0, directed ACB 246.7s / ABC 251s, duplicate destination, '
+          'scope, ambiguity, no booking' + (', Chromium' if browser else ''), flush=True)
