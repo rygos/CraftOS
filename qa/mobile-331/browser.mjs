@@ -132,7 +132,7 @@ try {
         if(r<=l||b<=t)return null;
         return {l,t,r,b,x:(l+r)/2,y:(t+b)/2,kind:n.getAttribute('class'),
           text:(n.getAttribute('text')||'').trim().replace(',','.'),desc:n.getAttribute('content-desc')||'',
-          focused:n.getAttribute('focused')==='true',enabled:n.getAttribute('enabled')==='true'};
+          focused:n.getAttribute('focused')==='true',enabled:n.getAttribute('enabled')==='true',checked:n.getAttribute('checked')==='true'};
       }).filter(Boolean);
   },dump());
   const edits = nodes => nodes.filter(n=>n.kind==='android.widget.EditText'&&n.enabled).sort((a,b)=>a.t-b.t);
@@ -295,15 +295,43 @@ try {
   for(let i=0;i<6&&!exactValues();i++){await drag('up');entered=await fieldValues();}
   assert.deepEqual(entered,expected,'Actual three visible Android EditText values');
   console.log('Browser input verified in actual Android UI: 4, 3, 2.5 m');
-  await clickLabel('Kontur schließen',false);
-  let preview=dump();
-  const values=[/14 m(?!²|³)/,/12 m²/,/30 m³/];
-  const seen=values.map(v=>v.test(preview));
-  for(let i=0;i<6&&!seen.every(Boolean);i++){
-    await drag('down');preview=dump();
-    values.forEach((v,j)=>{if(v.test(preview))seen[j]=true;});
+  const closed = nodes => nodes.some(n=>n.kind==='android.widget.CheckBox'&&
+    n.desc.includes('Kontur schließen')&&n.checked);
+  await clickLabel('Kontur schließen',false,'android.widget.CheckBox');
+  let nodes=await uiNodes();
+  if(!closed(nodes)){
+    await clickLabel('Kontur schließen',false,'android.widget.CheckBox');
+    nodes=await uiNodes();
   }
-  assert(seen.every(Boolean),'All three exact visible measurement values were not observed');
+  assert(closed(nodes),'Native contour checkbox not checked after browser input');
+  console.log('Browser click verified native contour checked=true');
+  // SketchPreview._result intentionally exposes spoken units on Android
+  // (Meter/Quadratmeter/Kubikmeter) while the visible Text displays m/m²/m³.
+  // Require exact result lines, never a substring of the formula.
+  const aliases=[['14 m','14 Meter'],['12 m²','12 Quadratmeter'],['30 m³','30 Kubikmeter']];
+  const titles=['Umfang','Fläche','Volumen'];
+  const observed=aliases.map(()=>null);
+  const titleSeen=titles.map(()=>false);
+  const inspectPreview=current=>{
+    for(const n of current){
+      const lines=[n.text,n.desc].flatMap(s=>s.split('\n')).map(s=>s.trim());
+      for(let i=0;i<aliases.length;i++){
+        if(lines.includes(titles[i]))titleSeen[i]=true;
+        const match=lines.find(s=>aliases[i].includes(s));
+        if(match)observed[i]=match;
+      }
+    }
+  };
+  inspectPreview(nodes);
+  for(let i=0;i<8&&(!observed.every(Boolean)||!titleSeen.every(Boolean));i++){
+    await drag('down');nodes=await uiNodes();inspectPreview(nodes);
+  }
+  if(!observed.every(Boolean)||!titleSeen.every(Boolean)){
+    console.log('Synthetic preview evidence:',JSON.stringify({observed,titleSeen,
+      visible:nodes.filter(n=>n.text||n.desc).slice(0,40).map(n=>({text:n.text,desc:n.desc,checked:n.checked}))}));
+    throw new Error('All three exact visible measurement result labels were not observed');
+  }
+  console.log('Native visible result labels:',observed.join(' / '));
   const changed=await canvas.screenshot();
   assert.notDeepEqual(baseline, changed);
   console.log('Wrong VNC password rejected; browser mouse+keyboard entered 4 × 3 × 2.5 m, closed contour, visible totals 14 m / 12 m² / 30 m³.');
