@@ -14,8 +14,13 @@ cp osrm-routed "$out/usr/local/bin/"
 
 notice() {
     local package=${1%:*}
-    mkdir -p "$out/usr/share/doc/$package"
-    cp -L "/usr/share/doc/$package/copyright" "$out/usr/share/doc/$package/"
+    local path="usr/share/doc/$package/copyright"
+    if [[ -f /base/$path ]]; then
+        cmp "/base/$path" "/$path"
+    else
+        install -D -m 0644 "/$path" "$out/$path"
+    fi
+    printf '%s\n' "$package" >> /build/notices
 }
 
 # Preserve all compiler inputs, including system headers, before discarding the toolchain.
@@ -28,6 +33,7 @@ for deb in /src/*.deb; do
     dpkg-deb -f "$deb" > "$meta/$name.control"
     mkdir -p "$out/usr/share/doc/$name"
     cp -L "/src/headers/usr/share/doc/$name/copyright" "$out/usr/share/doc/$name/"
+    printf '%s\n' "$name" >> /build/notices
 done
 
 # Compiler depfiles identify included headers. Link maps identify archives even on stripped ELF files.
@@ -101,4 +107,11 @@ done
 cp /etc/os-release "$meta/os-release"
 head -n 1 /src/debian/changelog > "$meta/osrm-source.txt"
 cp /src/debian/copyright "$meta/osrm-packaging.txt"
-(cd "$out/usr/share/doc" && sha256sum */copyright) > "$meta/notices.sha256"
+sort -u /build/notices | while read -r owner; do
+    path="$owner/copyright"
+    if [[ -f "$out/usr/share/doc/$path" ]]; then
+        (cd "$out/usr/share/doc" && sha256sum "$path")
+    else
+        (cd /base/usr/share/doc && sha256sum "$path")
+    fi
+done | sort -k2 > "$meta/notices.sha256"

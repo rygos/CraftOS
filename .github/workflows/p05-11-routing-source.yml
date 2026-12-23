@@ -38,6 +38,8 @@ jobs:
           PY
           docs="$RUNNER_TEMP/craftos-routing.native/osrm/native-build"
           (cd "$docs" && sha256sum libraries.tsv inputs.sha256.gz headers.tsv tools.sha256 notices.sha256 && cut -f2 headers.tsv | sort -u)
+          grep -F linux-libc-dev "$docs/headers.tsv"
+          sha256sum "$docs"/*.link
           grep -hE '^LOAD .*\.a$' "$docs"/*.link | sort -u
           bash tools/ci_install.sh trivy "$RUNNER_TEMP/ci-bin"
           PATH="$RUNNER_TEMP/ci-bin:$PATH" bash tools/ci_scan.sh routing-images "$RUNNER_TEMP/native-reports" docker "$CRAFTOS_ROUTING_IMAGE_RECORD"

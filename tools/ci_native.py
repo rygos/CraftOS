@@ -23,6 +23,11 @@ PROGRAMS = {
     'osrm-customize': '559c085d6874f1cac33bf6bc2f980d6c5d1650833f0d8e4e3359454e82dac7e3',
 }
 REFERENCE = {
+    'notices.sha256': '436ebe42b29fbb3954a09b914a724a656ea3c7449be47aaa3cb741c015fb159a',
+    'osrm-routed.link': '133730c46e8cc0f133d44cc00344a56997d9ef81647285a6680a4df5decd40f9',
+    'osrm-customize.link': '4f683c690cb637fa16e1899d549f2c946c03e5f9ba638f55cd6a516e10c51f96',
+    'osrm-extract.link': 'a6c0315c03ee91917c4f4c6003c0ac3bf3c0c2a72e2407dbba110efefc167f76',
+    'osrm-partition.link': '3b1d6f5062481cd5dde8ef7975125135fac68d3f50c5d4767e0192ef5326e124',
     'libraries.tsv': '068865d184f2026ef0eb696ae8a6825265f3913c93928b4466d0898bd5aca644',
     'inputs.sha256.gz': 'ce1e0a566c3ac818133808877477356d46ea71de35834a7963aba8583bbe9568',
     'headers.tsv': '218095338516e6475f8585e3b050ba64623b5ebadd4df5a7da6ac89f69eaf64a',
