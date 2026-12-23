@@ -22,6 +22,7 @@ class Fixture {
   final String access =
       'ss_${List.generate(64, (_) => Random.secure().nextInt(16).toRadixString(16)).join()}';
   final List<String> paths = [];
+  final List<String> completedPaths = [];
   Map<String, dynamic>? loginBody;
   bool redirect = false,
       wrongToken = false,
@@ -213,6 +214,7 @@ class Fixture {
     }
     try {
       await response.close();
+      completedPaths.add(path);
     } catch (_) {
       /* canceled test request */
     }
@@ -466,6 +468,25 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 80));
       }
 
+      // Real HTTP I/O is not driven by WidgetTester's fake clock. Wait for
+      // the new response and its actual rendered result, not a fixed sleep.
+      Future<void> waitResult(String path, int before, Finder result) async {
+        final deadline = DateTime.now().add(const Duration(seconds: 5));
+        while (fixture.completedPaths.where((p) => p == path).length <=
+                before ||
+            result.evaluate().isEmpty) {
+          if (DateTime.now().isAfter(deadline)) {
+            throw StateError(
+              'Expected completed test response and rendered result: $path',
+            );
+          }
+          await tester.runAsync(() async {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          });
+          await tester.pump();
+        }
+      }
+
       try {
         await fixture.trusted(() async {
           await tester.pumpWidget(
@@ -537,17 +558,43 @@ void main() {
           expect(find.text('Mandant wählen'), findsOneWidget);
           expect(find.text('Auftrag STALE'), findsNothing);
           fixture.orderNumber = null;
+          final companyPath = '/api/v1/tenants/${id(4)}/organization';
+          final priorCompany = fixture.completedPaths
+              .where((p) => p == companyPath)
+              .length;
           await tester.runAsync(() async {
             await tester.tap(find.text('Nord'));
-            await Future<void>.delayed(const Duration(milliseconds: 150));
           });
+          await waitResult(
+            companyPath,
+            priorCompany,
+            find.text('Gesellschaft wählen'),
+          );
           await tester.pumpAndSettle();
           expect(find.text('Gesellschaft wählen'), findsOneWidget);
+          final orderPath =
+              '/api/v1/tenants/${id(4)}/scheduling/companies/${id(6)}/mobile-orders';
+          final priorOrder = fixture.completedPaths
+              .where((p) => p == orderPath)
+              .length;
           await tester.runAsync(() async {
+            fixture.arrived = Completer<void>();
+            fixture.release = Completer<void>();
             await tester.tap(find.text('Werkstatt'));
             await tester.pump();
-            await Future<void>.delayed(const Duration(milliseconds: 150));
+            await fixture.arrived!.future.timeout(const Duration(seconds: 5));
           });
+          // Real TLS response intentionally held: the old empty result must
+          // not be asserted before the server has actually answered.
+          expect(find.text('Keine zugewiesenen Aufträge.'), findsNothing);
+          fixture.release!.complete();
+          await waitResult(
+            orderPath,
+            priorOrder,
+            find.text('Keine zugewiesenen Aufträge.'),
+          );
+          fixture.release = null;
+          fixture.arrived = null;
           await tester.pumpAndSettle();
           expect(find.text('Keine zugewiesenen Aufträge.'), findsOneWidget);
           await tester.runAsync(() async {
