@@ -45,6 +45,8 @@ def verify_access(call, sql, require):
     member = path + '/members/' + uid + '?revision='
     call('a', member + '1', method='PUT')
     private = signed(access, 'tenants', method='POST', expected=201, body={'name': 'Eigenbetrieb', 'requestId': str(uuid4())})
+    require(private['memberIdentities'] == [{'id': uid, 'displayName': user['displayName'], 'handle': user['handle']}],
+            'A current ordinary personal session receives its own authorized tenant labels')
     api = path + '/tokens'
     data = {'name': 'Stammdaten', 'hours': 24}
     signed(access, 'tenants', api, 'POST', 400, data | {'hours': 0})
@@ -54,7 +56,7 @@ def verify_access(call, sql, require):
     token_id = issued['token']['id']
     token = api + '/' + token_id
     grant = signed(old, 'tenants', path)
-    require(grant['name'] == 'Projektbüro' and not grant['canManage'] and not grant['members'],
+    require(grant['name'] == 'Projektbüro' and not grant['canManage'] and not grant['members'] and not grant['memberIdentities'],
             'API access reveals only one tenant summary without the member directory')
     listing = signed(access, 'tenants', api)
     require(len(listing) == 1 and set(listing[0]) == {'id', 'tenantId', 'name', 'scope', 'expiresAt'}

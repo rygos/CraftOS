@@ -6,6 +6,7 @@ export type Account = { userId: string; tenantIds: string[] };
 export type Tenant = {
   id: string; name: string; revision: number; canManage: boolean; members: string[];
   canRename: boolean; canEditGroups: boolean;
+  memberIdentities?: { id: string; displayName: string; handle: string }[];
 };
 export type Access = {
   customers: boolean; pipeline: boolean; catalog: boolean; documents: boolean;

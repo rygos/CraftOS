@@ -97,10 +97,19 @@ function TenantSettings({ tenant, account, api, busy, run, update }: Controls & 
     </form>}
     {tenant.canManage && <>
       <h3>Mitglieder</h3>
-      <ul>{tenant.members.map(id => <li key={id} className="tenant-row"><code>{id}</code>
-        {id === account.userId ? <span>Verwaltung (Sie)</span> : <button type="button" className="craft-action" disabled={busy}
-          aria-label={'Entfernen: ' + id} onClick={() => membership(id, 'DELETE')}>Entfernen</button>}
-      </li>)}</ul>
+      <ul>{tenant.members.map(id => {
+        const identity = tenant.memberIdentities?.find(item => item.id === id);
+        return <li key={id} className="tenant-row">
+          <div className="tenant-member-identity">
+            <strong>{identity?.displayName ?? 'Konto nicht verfügbar'}</strong>
+            {identity && <span>Benutzername: {identity.handle}</span>}
+            <span>Konto-ID: <code>{id}</code></span>
+          </div>
+          {id === account.userId ? <span>Verwaltung (Sie)</span> : <button type="button" className="craft-action" disabled={busy}
+            aria-label={'Entfernen: ' + (identity ? identity.displayName + ' (' + identity.handle + '), ' : '') + id}
+            onClick={() => membership(id, 'DELETE')}>Entfernen</button>}
+        </li>;
+      })}</ul>
       <form onSubmit={event => { event.preventDefault(); membership(member, 'PUT'); }}>
         <label>Konto-ID des neuen Mitglieds<input required maxLength={36} pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}" disabled={busy}
           value={member} onChange={event => setMember(event.target.value)} /></label>
