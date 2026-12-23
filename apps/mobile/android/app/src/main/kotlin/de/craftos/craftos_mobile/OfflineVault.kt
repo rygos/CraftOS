@@ -61,7 +61,16 @@ internal class OfflineRequest(args: Map<*, *>) {
 internal class OfflineVault(context: Context, private val request: OfflineRequest) {
     private val name = "craftos.offline." + request.name
     private val signing = "$name.proof"
-    private val directory = File(context.noBackupFilesDir, name)
+    // The platform may address the same sandbox via a user-specific alias.
+    // Resolve only the trusted app root. Never follow an alias inside it.
+    private val storage = context.noBackupFilesDir.let { root ->
+        val sandbox = context.dataDir.canonicalFile
+        val expected = File(sandbox, root.name)
+        check(root.parentFile?.canonicalFile == sandbox && root.isDirectory)
+        check(expected == root.canonicalFile)
+        expected
+    }
+    private val directory = File(storage, name)
     private val wrapped = File(directory, "sealed")
     private val keys = KeyStore.getInstance(STORE).apply { load(null) }
 
@@ -113,8 +122,9 @@ internal class OfflineVault(context: Context, private val request: OfflineReques
     fun open(): Map<String, Any> {
         if (request.create) provision()
         // Never replace a missing key or a partially written profile.
-        check(keys.containsAlias(signing) && directory.isDirectory && directory.canonicalFile == directory &&
-            wrapped.isFile && wrapped.canonicalFile == wrapped && wrapped.length() == 60L)
+        check(keys.containsAlias(signing))
+        check(directory.isDirectory && directory.canonicalFile == directory)
+        check(wrapped.isFile && wrapped.canonicalFile == wrapped && wrapped.length() == 60L)
         val result = mutableMapOf<String, Any>("directory" to directory.path)
         request.proof?.let {
             val signer = Signature.getInstance("SHA256withECDSA")
