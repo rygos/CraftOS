@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -131,7 +132,7 @@ final class ProfileStore {
       db.execute('UPDATE grant_state SET remaining = 0 WHERE id = 1');
       if (_bound(db)) {
         db.execute(
-          'UPDATE offline_binding SET lock_epoch = lock_epoch + 1 WHERE id = 1',
+          'UPDATE offline_binding SET lock_epoch = lock_epoch + 1, intent_request = NULL, intent_session = NULL, intent_expected = NULL, intent_epoch = NULL WHERE id = 1',
         );
       }
       db.execute('COMMIT');

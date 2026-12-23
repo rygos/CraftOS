@@ -107,24 +107,19 @@ final class OnlineReceipt {
   }
 }
 
-/// Read current server state without issuing or renewing a grant. A bounded,
-/// ordered page scan never treats a missing device as authorized.
+/// Authenticated directory head. For renewal reconciliation only, an expired
+/// or reauthorization-required head is useful version evidence, not permission.
 Future<
   ({
     int revision,
     DateTime issued,
-    DateTime expires,
-    OfflineClock observed,
-    Duration remaining,
+    DateTime? expires,
+    String state,
+    DateTime server,
   })
 >
-recheckOnlineReceipt(
-  OfflineLogin login,
-  DeviceProfile scope,
-  OfflineDevice device,
-) async {
+readDeviceHead(OfflineLogin login, DeviceProfile scope) async {
   final p = scope.profile;
-  final before = await device.clock();
   String? after;
   for (var page = 0; page < 64; page++) {
     final body = await login.request(
@@ -158,33 +153,34 @@ recheckOnlineReceipt(
         if (id == p.device) found = item;
       }
       if (found != null) {
-        final observed = await device.clock();
         final revision = found['revision'];
+        final state = found['state'];
         final issued = offlineUtc(found['recordedAt']);
-        final expires = offlineUtc(found['expiresAt']);
         final server = offlineUtc(body['serverTime']);
-        final wall = observed.utc.difference(before.utc);
-        final elapsed = observed.uptime - before.uptime;
-        if (found['state'] != 'active' ||
-            revision is! int ||
+        final expires = found['expiresAt'] == null
+            ? null
+            : offlineUtc(found['expiresAt']);
+        if (revision is! int ||
             revision <= 0 ||
-            server.isBefore(issued) ||
-            !expires.isAfter(server) ||
-            expires.difference(issued) > const Duration(hours: 720) ||
-            observed.boot != before.boot ||
-            wall.isNegative ||
-            elapsed.isNegative) {
+            state is! String ||
+            ![
+              'active',
+              'expired',
+              'reauthorization-required',
+              'revoked',
+            ].contains(state) ||
+            (state == 'revoked' ? expires != null : expires == null) ||
+            (expires != null &&
+                (!expires.isAfter(issued) ||
+                    expires.difference(issued) > const Duration(hours: 720)))) {
           throw const OfflineUnavailable();
         }
-        final remaining =
-            expires.difference(server) - (wall > elapsed ? wall : elapsed);
-        if (remaining <= Duration.zero) throw const OfflineUnavailable();
         return (
           revision: revision,
           issued: issued,
           expires: expires,
-          observed: observed,
-          remaining: remaining,
+          state: state,
+          server: server,
         );
       }
       final next = body['next'];
@@ -197,4 +193,48 @@ recheckOnlineReceipt(
     }
   }
   throw const OfflineOnlineFailure(authoritative: true);
+}
+
+/// Current receipt observation never grants or extends local access.
+Future<
+  ({
+    int revision,
+    DateTime issued,
+    DateTime expires,
+    OfflineClock observed,
+    Duration remaining,
+  })
+>
+recheckOnlineReceipt(
+  OfflineLogin login,
+  DeviceProfile scope,
+  OfflineDevice device,
+) async {
+  final before = await device.clock();
+  final head = await readDeviceHead(login, scope);
+  final observed = await device.clock();
+  final wall = observed.utc.difference(before.utc);
+  final elapsed = observed.uptime - before.uptime;
+  final expires = head.expires;
+  if (head.state != 'active' ||
+      expires == null ||
+      head.server.isBefore(head.issued) ||
+      !expires.isAfter(head.server) ||
+      observed.boot != before.boot ||
+      wall.isNegative ||
+      elapsed.isNegative) {
+    throw const OfflineOnlineFailure(authoritative: true);
+  }
+  final remaining =
+      expires.difference(head.server) - (wall > elapsed ? wall : elapsed);
+  if (remaining <= Duration.zero) {
+    throw const OfflineOnlineFailure(authoritative: true);
+  }
+  return (
+    revision: head.revision,
+    issued: head.issued,
+    expires: expires,
+    observed: observed,
+    remaining: remaining,
+  );
 }

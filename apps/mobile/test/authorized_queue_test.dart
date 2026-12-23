@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -7,6 +8,7 @@ import 'package:craftos_mobile/offline/offline_identity.dart';
 import 'package:craftos_mobile/offline/profile_store.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 class _DirectHttp extends HttpOverrides {}
 
@@ -32,7 +34,11 @@ void main() {
   late Duration uptime;
   late String boot, state, access;
   late int account, redirects;
-  late bool malformed, wrongScope, reject, apiToken, clockMissing;
+  late bool malformed, wrongScope, reject, apiToken, clockMissing, loseReply;
+  Completer<void>? getArrived, getRelease, postArrived, postRelease;
+  late int postCount, clockCount;
+  int? holdClockAt;
+  Completer<void>? clockArrived, clockRelease;
   late Map<String, Object?>? grant;
   late String? grantRequest;
 
@@ -76,11 +82,21 @@ void main() {
     state = 'active';
     account = 6;
     redirects = 0;
-    malformed = wrongScope = reject = apiToken = clockMissing = false;
+    malformed = wrongScope = reject = apiToken = clockMissing = loseReply =
+        false;
+    getArrived = getRelease = postArrived = postRelease = null;
+    postCount = clockCount = 0;
+    holdClockAt = null;
+    clockArrived = clockRelease = null;
     grant = null;
     grantRequest = null;
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'clock') {
+        clockCount++;
+        if (clockCount == holdClockAt) {
+          clockArrived!.complete();
+          await clockRelease!.future;
+        }
         if (clockMissing) throw PlatformException(code: 'clock-unavailable');
         return {
           'utc': time.microsecondsSinceEpoch,
@@ -127,6 +143,8 @@ void main() {
           'Bearer $access',
         );
         if (request.method == 'GET') {
+          getArrived?.complete();
+          await getRelease?.future;
           response.write(
             jsonEncode({
               'scope': {
@@ -147,6 +165,7 @@ void main() {
           await response.close();
           return;
         }
+        postCount++;
         final data = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
         if (malformed) {
           response.write('{bad');
@@ -161,6 +180,14 @@ void main() {
                   .add(const Duration(hours: 72))
                   .toIso8601String(),
             };
+          }
+          postArrived?.complete();
+          await postRelease?.future;
+          if (loseReply) {
+            loseReply = false;
+            final socket = await response.detachSocket(writeHeaders: false);
+            socket.destroy();
+            return;
           }
           response.write(
             jsonEncode({
@@ -197,6 +224,12 @@ void main() {
     handle: 'synthetic',
     password: 'synthetic-example',
     device: 'test',
+  );
+  Future<void> renew(DeviceQueue queue, int request) => queue.renew(
+    handle: 'synthetic',
+    password: 'synthetic-example',
+    device: 'test',
+    request: id(request),
   );
   DeviceChallenge challenge(int request, int revision) =>
       (session: id(account), request: id(request), revision: revision);
@@ -238,7 +271,7 @@ void main() {
       advance(const Duration(microseconds: 1));
       await expectLater(queue.entries(), denied);
       account = 8;
-      await queue.authorize(await login(), challenge(9, 1));
+      await renew(queue, 9);
       expect((await queue.entries()).single.status, QueueStatus.pending);
       expect(
         (await queue.enqueue(operation)).operation.payload,
@@ -261,7 +294,7 @@ void main() {
       await expectLater(queue.authorize(first, initial), denied);
       await expectLater(queue.entries(), denied);
       account = 8;
-      await queue.authorize(await login(), challenge(9, 1));
+      await renew(queue, 9);
       expect(
         (await queue.entries()).single.operation.payload,
         operation.payload,
@@ -282,7 +315,7 @@ void main() {
       await expectLater(queue.entries(), denied);
       await expectLater(queue.authorize(first, initial), denied);
       account = 8;
-      await queue.authorize(await login(), challenge(9, 1));
+      await renew(queue, 9);
       expect(
         (await queue.entries()).single.operation.payload,
         operation.payload,
@@ -304,7 +337,7 @@ void main() {
       state = 'active';
       account = 8;
       advance(const Duration(seconds: 1));
-      await queue.authorize(await login(), challenge(9, 1));
+      await renew(queue, 9);
       expect((await queue.entries()).single.status, QueueStatus.pending);
       malformed = true;
       await expectLater(
@@ -363,11 +396,168 @@ void main() {
       await expectLater(queue.recheck(first), denied);
       account = 8;
       advance(const Duration(seconds: 1));
-      await queue.authorize(await login(), challenge(9, 1));
+      await renew(queue, 9);
       expect(
         (await queue.entries()).single.operation.payload,
         operation.payload,
       );
+    }),
+  );
+  test(
+    'known authorization loss while recheck busy is durably sealed before returning',
+    () => trusted(() async {
+      final queue = DeviceQueue(scope, origin);
+      final first = await login();
+      await queue.authorize(first, challenge(7, 0), create: true);
+      await queue.enqueue(operation);
+      getArrived = Completer<void>();
+      getRelease = Completer<void>();
+      final waiting = expectLater(queue.recheck(first), denied);
+      await getArrived!.future;
+      final lock = DeviceQueue(scope, origin).lockForReauthorization();
+      // The active HTTPS reply is still held; the seal cannot be discarded.
+      getRelease!.complete();
+      await waiting;
+      await lock;
+      getArrived = getRelease = null;
+      await expectLater(DeviceQueue(scope, origin).entries(), denied);
+      account = 8;
+      advance(const Duration(seconds: 1));
+      await renew(queue, 9);
+      expect(
+        (await queue.entries()).single.operation.payload,
+        operation.payload,
+      );
+    }),
+  );
+
+  test(
+    'lost new remote receipt then lock: old replay denied, fresh login reconciles next revision',
+    () => trusted(() async {
+      final queue = DeviceQueue(scope, origin);
+      await queue.authorize(await login(), challenge(7, 0), create: true);
+      await queue.enqueue(operation);
+      account = 8;
+      advance(const Duration(seconds: 1));
+      loseReply = true;
+      await expectLater(renew(queue, 9), denied);
+      expect(grant!['revision'], 2);
+      expect(postCount, 2);
+      await queue.lockForReauthorization();
+      // Same pre-lock request/session could replay remote R+1, but never opens local R.
+      await expectLater(
+        queue.authorize(await login(), challenge(9, 1)),
+        denied,
+      );
+      expect(postCount, 2);
+      await expectLater(queue.entries(), denied);
+      account = 10;
+      advance(const Duration(seconds: 1));
+      await renew(queue, 11);
+      expect(grant!['revision'], 3);
+      expect(postCount, 3);
+      final queued = (await queue.entries()).single;
+      expect(queued.operation.payload, operation.payload);
+      expect(queued.status, QueueStatus.pending);
+    }),
+  );
+  test(
+    'mandatory seal during new issuance invalidates durable intent and denies returned receipt',
+    () => trusted(() async {
+      final queue = DeviceQueue(scope, origin);
+      await queue.authorize(await login(), challenge(7, 0), create: true);
+      await queue.enqueue(operation);
+      account = 8;
+      advance(const Duration(seconds: 1));
+      postArrived = Completer<void>();
+      postRelease = Completer<void>();
+      final waiting = expectLater(renew(queue, 9), denied);
+      await postArrived!.future;
+      expect(grant!['revision'], 2);
+      final lock = DeviceQueue(scope, origin).lockForReauthorization();
+      postRelease!.complete();
+      await waiting;
+      await lock;
+      postArrived = postRelease = null;
+      await expectLater(DeviceQueue(scope, origin).entries(), denied);
+      account = 10;
+      advance(const Duration(seconds: 1));
+      await renew(queue, 11);
+      expect(grant!['revision'], 3);
+      expect(
+        (await queue.entries()).single.operation.payload,
+        operation.payload,
+      );
+    }),
+  );
+  test(
+    'previous draft binding upgrades under same key and old queue stays sealed',
+    () => trusted(() async {
+      final queue = DeviceQueue(scope, origin);
+      final first = await login();
+      await queue.authorize(first, challenge(7, 0), create: true);
+      await queue.enqueue(operation);
+      // Construct the exact pre-hardening draft schema, retaining the encrypted data.
+      final db = sqlite3.open('${directory.path}/offline.db');
+      try {
+        final hex = key.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+        db.execute('PRAGMA key = "x\'$hex\'"');
+        for (final column in [
+          'intent_request',
+          'intent_session',
+          'intent_expected',
+          'intent_epoch',
+        ]) {
+          db.execute('ALTER TABLE offline_binding DROP COLUMN $column');
+        }
+      } finally {
+        db.close();
+      }
+      await expectLater(queue.entries(), denied);
+      account = 8;
+      advance(const Duration(seconds: 1));
+      await renew(queue, 9);
+      expect(
+        (await queue.entries()).single.operation.payload,
+        operation.payload,
+      );
+    }),
+  );
+  test(
+    'seal during pending queue write rolls back only the uncommitted operation',
+    () => trusted(() async {
+      final queue = DeviceQueue(scope, origin);
+      await queue.authorize(await login(), challenge(7, 0), create: true);
+      await queue.enqueue(operation);
+      holdClockAt =
+          clockCount + 2; // second sample, after the new row is inserted
+      clockArrived = Completer<void>();
+      clockRelease = Completer<void>();
+      final waiting = expectLater(
+        queue.enqueue(
+          const OfflineOperation(
+            'operation-b',
+            1,
+            OperationKind.report,
+            'must-not-commit',
+          ),
+        ),
+        denied,
+      );
+      await clockArrived!.future;
+      final lock = DeviceQueue(scope, origin).lockForReauthorization();
+      clockRelease!.complete();
+      await waiting;
+      await lock;
+      holdClockAt = null;
+      await expectLater(queue.entries(), denied);
+      account = 8;
+      advance(const Duration(seconds: 1));
+      await renew(queue, 9);
+      final queued = await queue.entries();
+      expect(queued.length, 1);
+      expect(queued.single.operation.payload, operation.payload);
+      expect(queued.single.status, QueueStatus.pending);
     }),
   );
 }
