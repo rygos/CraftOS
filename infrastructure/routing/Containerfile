@@ -18,9 +18,15 @@ RUN --network=none echo '337f78a5e5192f58e87bdf2b80aa506e4e874ffe8455cb8bceff05a
     /build/osrm-extract -t 2 -p /src/osrm-backend-26.5.0/profiles/car.lua monaco.osm.pbf && \
     /build/osrm-partition -t 2 monaco.osrm && /build/osrm-customize -t 2 monaco.osrm
 
+# Synthetic coverage regression only. These graph files and the probe never
+# enter the runtime stage; only a small text evidence file is copied.
+COPY --chown=1654:1654 infrastructure/routing/region-proof/ /build/region-proof/
+RUN --network=none timeout --kill-after=5 180 bash /build/region-proof/prove.sh
+
 FROM runtime
 COPY --from=build /out/ /
 COPY --from=graph --chown=65532:65532 /build/monaco.osrm.* /routing/
+COPY --from=graph --chown=65532:65532 /build/region-proof/proof.txt /usr/share/doc/osrm/region-proof.txt
 COPY infrastructure/routing/OSRM-LICENSE.txt infrastructure/routing/NOTICE.txt /usr/share/doc/osrm/
 USER 65532:65532
 RUN --network=none ["/usr/local/bin/osrm-routed","--ip","127.0.0.1","--algorithm","mld","--trial=1","/routing/monaco.osrm"]

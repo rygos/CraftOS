@@ -52,6 +52,8 @@ Für die [Monatsfreigabe](MONATSZEITEN.md) ist **Eigene Zeiten lesen** die Grund
 
 Es gelten die [Voraussetzungen](../api/MONATSZEITEN-V1.md#zugriff) für Gesellschaft, Niederlassung und getrennte Personen auch für Eigentümer. Standardrollen bleiben unverändert.
 
+Für die [Monatsübergabe](MONATSUEBERGABE.md) vergeben Sie die beiden Empfangsrechte getrennt. Suchen Sie nach „Monatszeiten“ unter **Lohn** und nach „Auftragszeiten“ unter **Aufträge und Projekte**. Für den Projekteingang sind die [Leserechte](../api/MONATSUEBERGABE-V1.md#berechtigung-und-umfang) für Projektzeiten, Projekte, Aufträge, Kunden und Objekte erforderlich. Die Übernahme öffnet keine eigenen oder fremden Zeitaufzeichnungen.
+
 ## Abwesenheiten
 
 Unter **Rollen und Rechte** nach „Abwesenheiten“ filtern. Nur fachlich zuständigen Mitgliedern der Personalverwaltung zuweisen. Das Leserecht umfasst die vertrauliche Art einschließlich Krankheit und die Historie.

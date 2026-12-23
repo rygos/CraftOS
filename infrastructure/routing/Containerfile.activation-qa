@@ -1,0 +1,13 @@
+# QA only: start at the existing source-build stage, before copying any map input.
+ARG SOURCE_IMAGE
+FROM ${SOURCE_IMAGE}
+USER root
+RUN --mount=type=secret,id=lab_ca apt-get -o Dir::Etc::sourceparts=- install -y --no-install-recommends python3 && \
+    mkdir /activation && chown 1654 /activation
+USER 1654:1654
+WORKDIR /activation
+COPY --chown=1654:1654 tools/routing_region.py tools/routing_activation.py /activation/tools/
+COPY --chown=1654:1654 infrastructure/routing/activation_qa.py /activation/
+COPY --chown=1654:1654 infrastructure/routing/region-proof/covered.osm.pbf infrastructure/routing/region-proof/clipped.osm.pbf infrastructure/routing/region-proof/covered.addresses.json infrastructure/routing/region-proof/clipped.addresses.json /activation/fixture/
+# Never publish this toolchain image as a runtime image. The test namespace has only loopback.
+RUN --network=none timeout --kill-after=5 180 python3 -B activation_qa.py

@@ -8,9 +8,10 @@ void main() {
 }
 
 class MainApp extends StatefulWidget {
-  const MainApp({super.key, this.connection});
+  const MainApp({super.key, this.connection, this.apiOrigin});
 
   final Future<SystemConnection> Function()? connection;
+  final Uri? apiOrigin;
 
   @override
   State<MainApp> createState() => _MainAppState();
@@ -36,16 +37,25 @@ class _MainAppState extends State<MainApp> {
     try {
       final supplied = widget.connection;
       if (supplied != null) return await supplied();
-      return await readSystemConnection(
-        Uri.parse(
-          const String.fromEnvironment(
-            'CRAFTOS_API_BASE',
-            defaultValue: 'http://127.0.0.1:5180',
-          ),
-        ),
-      );
+      final origin = _origin();
+      if (origin == null) return const SystemConnection.unreachable();
+      return await readSystemConnection(origin);
     } catch (_) {
       return const SystemConnection.unreachable();
+    }
+  }
+
+  Uri? _origin() {
+    try {
+      return widget.apiOrigin ??
+          Uri.parse(
+            const String.fromEnvironment(
+              'CRAFTOS_API_BASE',
+              defaultValue: 'http://127.0.0.1:5180',
+            ),
+          );
+    } catch (_) {
+      return null;
     }
   }
 
@@ -59,6 +69,7 @@ class _MainAppState extends State<MainApp> {
       themeMode: _mode,
       home: SystemPanel(
         status: _status,
+        personalOrigin: _origin(),
         onRetry: _retry,
         onModeChange: () => setState(() {
           _mode = _mode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;

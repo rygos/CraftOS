@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -5,8 +6,13 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:sqlite3/sqlite3.dart';
 
+import 'unavailable_device.dart' if (dart.library.ui) 'device_access.dart';
+import 'offline_identity.dart';
+import 'online_receipt.dart';
+
 part 'media_spool.dart';
 part 'offline_queue.dart';
+part 'authorized_queue.dart';
 
 typedef OfflineProfile = ({
   String tenant,
@@ -93,6 +99,7 @@ final class ProfileStore {
   ) {
     return _access(profile, key, create: false, (db) {
       db.execute('BEGIN IMMEDIATE');
+      if (_bound(db)) throw const OfflineUnavailable();
       // Sample after acquiring the writer lock. A second sample protects the
       // commit if access expired while the operation was in progress.
       _advance(db, profile, clock());
@@ -123,6 +130,11 @@ final class ProfileStore {
     if (remaining <= 0) {
       if (undoChange) db.execute('ROLLBACK TO pending_change');
       db.execute('UPDATE grant_state SET remaining = 0 WHERE id = 1');
+      if (_bound(db)) {
+        db.execute(
+          'UPDATE offline_binding SET lock_epoch = lock_epoch + 1, intent_request = NULL, intent_session = NULL, intent_expected = NULL, intent_epoch = NULL, intent_witness = NULL WHERE id = 1',
+        );
+      }
       db.execute('COMMIT');
       throw const OfflineUnavailable();
     }
@@ -159,10 +171,15 @@ final class ProfileStore {
     }
   }
 
-  T _access<T>(
+  static bool _bound(Database db) => db
+      .select(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'offline_binding'",
+      )
+      .isNotEmpty;
+
+  Database _open(
     OfflineProfile profile,
-    Uint8List key,
-    T Function(Database) use, {
+    Uint8List key, {
     required bool create,
   }) {
     try {
@@ -205,13 +222,30 @@ final class ProfileStore {
             'delete') {
           throw const OfflineUnavailable();
         }
-        return use(db);
-      } finally {
+        return db;
+      } catch (_) {
         db.close();
+        rethrow;
       }
     } catch (_) {
       // Native exceptions can contain SQL text, bound values and file paths.
       throw const OfflineUnavailable();
+    }
+  }
+
+  T _access<T>(
+    OfflineProfile profile,
+    Uint8List key,
+    T Function(Database) use, {
+    required bool create,
+  }) {
+    final db = _open(profile, key, create: create);
+    try {
+      return use(db);
+    } catch (_) {
+      throw const OfflineUnavailable();
+    } finally {
+      db.close();
     }
   }
 }

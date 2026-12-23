@@ -4,7 +4,11 @@ namespace CraftOS.Scheduling.Contracts.V1;
 
 public sealed record CalendarLabel(Guid Id, string Name);
 public sealed record CalendarAccess(CalendarLabel[] Companies, bool Company, bool EditCompany, bool Personal,
-    bool EditPersonal, bool Dispatch, bool EditDispatch, bool Notify);
+    bool EditPersonal, bool Dispatch, bool EditDispatch, bool Notify)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TestCalendars { get; init; }
+}
 public sealed record CalendarPerson(Guid Id, string Name, string Number, Guid? BranchId, bool Active, bool Self, bool CanEdit);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -47,7 +51,7 @@ public sealed record CalendarPage(DateOnly From, int Days, CalendarLabel[] Branc
     public CalendarLabel[]? QualificationTypes { get; init; }
 }
 
-public interface IAppointmentCalendar
+public interface IAppointmentCalendar : IDedicatedCalendar
 {
     Task<CalendarAccess> Access(Guid tenant, CancellationToken ct);
     Task<CalendarPage> List(Guid tenant, Guid company, DateOnly? from, int? days, CancellationToken ct);

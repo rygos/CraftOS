@@ -55,7 +55,7 @@ Der [Beispieldienst](../../infrastructure/backup/craftos-backup.service) erwarte
 ## Was tatsächlich geprüft wird
 
 1. Im Archivverzeichnis schließt eine exklusive Sperre parallele Läufe aus. Ein verschlüsselter Zeiger markiert den begonnenen Versuch. Ein isoliertes `backup snapshot` endet stets mit `pending`.
-2. Der Betreiberprozess sperrt die vorhandenen Tabellen der Schemata `craftos_host`, `tenancy`, `identity`, `crm`, `projects`, `communication`, `portal`, `catalog`, `documents`, `assets`, `sales`, `billing` und `purchasing` mit [SHARE](https://www.postgresql.org/docs/18/explicit-locking.html). Er sichert Zeilenzahlen und geordnete SHA-256-Prüfsummen, einen [PostgreSQL-Dump](https://www.postgresql.org/docs/18/app-pgdump.html), den S3-Bestand, Host-Einstellungen, Schlüsselbund, Profil und deklarierte Dateien. Objektlisten, Bytes, Anwendungsversion und Konfiguration werden erneut verglichen. Sperrwartezeit fünf Sekunden. Lange Aufnahmen können Schreibzugriffe verzögern. Für große Datenmengen dieses Profil nicht verwenden.
+2. Der Betreiberprozess sperrt die vorhandenen Tabellen der Schemata `craftos_host`, `tenancy`, `identity`, `crm`, `projects`, `communication`, `portal`, `catalog`, `documents`, `assets`, `sales`, `billing`, `inventory`, `personnel`, `scheduling`, `time_tracking`, `payroll` und `purchasing` mit [SHARE](https://www.postgresql.org/docs/18/explicit-locking.html). Er sichert Zeilenzahlen und geordnete SHA-256-Prüfsummen, einen [PostgreSQL-Dump](https://www.postgresql.org/docs/18/app-pgdump.html), den S3-Bestand, Host-Einstellungen, Schlüsselbund, Profil und deklarierte Dateien. Objektlisten, Bytes, Anwendungsversion und Konfiguration werden erneut verglichen. Sperrwartezeit fünf Sekunden. Lange Aufnahmen können Schreibzugriffe verzögern. Für große Datenmengen dieses Profil nicht verwenden.
 
    Der gesonderte Mandantenexport enthält Auftrags- und Nachrichtenoriginale, Notizen, Preise, Verkaufschancen sowie direkte Rückmeldungen. Behandeln Sie die Datei wegen privater Inhalte vertraulich. Portalfreigaben, daran gebundene Portalbewertungen und das Testprofil der Bonitätsprüfung liegen nur im vollständigen Sicherungssatz.
 
@@ -186,6 +186,17 @@ Zuerst Tenant, Gesellschaft, Niederlassungen, Teams und Mitgliedschaften desselb
 
 Im Gesamtsatz sind sämtliche Terminfassungen, persönliche Belegungen und lokale Testnachweise enthalten. Die verschlüsselte Mandantenübergabe schließt private Einträge aus. Beim Wiederanlauf keine Zustellnachweise erneut ausführen. Für die Funktionsprüfung Kalender einer Gesellschaft öffnen und Einzeltermin, Serie, Ausnahme und Kanalstatus vergleichen.
 
+## P05-12 · Kalenderverbindungen
+
+Eine isolierte Rückmigration ist nicht zulässig, weil verlorene Zustellschlüssel externe Doppelanlagen ermöglichen. Nur den vollständigen kompatiblen, abgeglichenen Gesamtstand wiederherstellen.
+
+Die [Testeinrichtung](LOCAL-BACKEND.md#p05-12--dedizierte-testkalender) hat im Gesamtsatz zwei zusammengehörige Tabellen. `scheduling.calendar_link` hält die Bindung an das Testziel, den verschlüsselten Zugang, den letzten Abruf und die aktuelle Arbeitssperre. `scheduling.calendar_outbox` hält den freigegebenen Terminstand, Zustellschlüssel, Beleg und gegebenenfalls eine abweichende externe Beobachtung. Die separate Mandantenübergabe enthält keine dieser Tabellen. Die private Kalenderkonfiguration einschließlich der Schlüssel bleibt außerhalb des Sicherungssatzes.
+
+1. Hosts stoppen. Die Wiederherstellung ohne private Kalenderdatei und ohne Zugang zu externen Diensten beginnen. Den vollständigen Stand einschließlich Terminjournal, Mitgliedschaften, Verbindungen und Zustellungen wiederherstellen.
+2. Zeilenzahlen im Manifest, Rollenzuordnung, `scheduling.calendar_grants_ok()` und Bereitschaft prüfen. Die getrennte Schlüsselablage und den letzten nachweislich gültigen Freigabestand abgleichen. Eine zurückgespielte Einwilligung kann inzwischen widerrufen oder ein Erneuerungstoken ersetzt worden sein.
+3. Vor einer erneuten Einrichtung **alle seit der Sicherung möglichen Zustellungen** mit dem freigegebenen Testziel abgleichen. Eine ältere Sicherung kann einen bereits übertragenen Termin als offen oder gar nicht enthalten. Bei einer Lücke die Verbindung deaktiviert lassen und die Zuordnung einzeln klären. Keine leere Ersatzverbindung anlegen, keine Aufträge erneut einspielen.
+4. Nur nach Freigabe mit identischer Bindung und gegebenenfalls erneuter Einwilligung fortfahren. Einen ungeklärten Versand über **Zuordnung nachprüfen** untersuchen. Ohne eindeutigen Beleg bleibt dieser Status bestehen. Ein Start des Hosts allein sendet nichts. Externe Änderungen erfordern eine [manuelle Prüfung](../user/KALENDER.md#dedizierte-testkalender).
+
 ## P05-03
 
 [Plantafel](../api/PLANTAFEL-V1.md)
@@ -197,6 +208,14 @@ Nach Wiederanlauf einen verschobenen Termin über die aktuelle Fassung nachschla
 [Team- und Ressourcenplanung](../api/RESSOURCEN-V1.md)
 
 Nach Wiederanlauf die aktuelle Terminrevision, die festgehaltene Besetzung und die Mengen je Einheit abgleichen. Auch im Bestand der verleihenden Gesellschaft die freie Kapazität kontrollieren. Private Einzeltermine bleiben vom Mandantentransfer ausgeschlossen.
+
+## Offline-Geräte
+
+Bei der [Gerätefreigabe](../api/OFFLINE-ACCESS-V1.md) gehört `identity.offline_revision` mit den persönlichen Sitzungen in die vollständige Datenbanksicherung. Der selektive Mandantenexport überträgt keine dieser Freigaben. Nach einem Restore vor dem Wiederanlauf mit regulärer Anmeldung Revisionen, Ablauf und Stilllegungen gegen den letzten bestätigten Stand abgleichen. Bei einem älteren Sicherungspunkt können zwischenzeitliche Widerrufe fehlen. Die betroffenen Zugänge bis zur Klärung gesperrt halten und fehlende Widerrufe nachvollziehen. Keine neue Laufzeit aus dem Wiederherstellungszeitpunkt ableiten.
+
+Die [mobilen Anwesenheitsquittungen](../api/MOBILE-ATTENDANCE-V1.md) und ihre Konfliktreservierungen (`time_tracking.mobile_attendance_receipt`, `time_tracking.mobile_attendance_conflict_claim`) gehören zusammen mit den ursprünglichen Zeitbuchungen in das vollständige Backup. Beide internen Journale werden nicht im selektiven Mandantenexport übertragen. Restore muss ihre exakten Zeilen, scoped Constraints und erzwungenen Rechte erhalten; bei einem älteren Sicherungspunkt können bereits bestätigte mobile Vorgänge bzw. terminale Konflikte nach dem Sicherungszeitpunkt fehlen. Vor Freigabe des Wiederanlaufs ursprüngliche Serverquittungen und lokale geschützte Warteschlangen gegen den letzten bestätigten Stand abgleichen. Keine verlorene Quittung als neue automatische Buchung deuten, keine Konflikt-ID wieder freigeben, keine Gerätezulassung verlängern oder widerrufene Erfassung still wieder freischalten. Unklare Vorgänge bleiben zur ausdrücklichen Klärung gesperrt.
+
+Lokale Geräteschlüssel und noch nicht übertragene Entwürfe sind in dieser Sicherung nicht enthalten. Siehe [Verlustfall](../user/OFFLINE-ZUGANG.md).
 
 ## P06-02 · Mobile Aufträge
 
@@ -243,3 +262,30 @@ Nach der Wiederherstellung in eine leere isolierte Datenbank die Prüfsummen, de
 Den [Gesamtsatz mit Korrekturen](#p05-09--zeitkorrekturen) zusammen mit `time_tracking.period_submission`, `period_source`, `period_decision`, `period_conflict` und `period_withdrawal` aus demselben Sicherungszeitpunkt in eine leere isolierte Datenbank wiederherstellen. Alle fünf Tabellen gehören zum Schema `time_tracking`. Der Mandantentransfer enthält diese persönlichen Daten nicht.
 
 Prüfsummen aller fünf Tabellen, Bootstrap, `time_tracking.period_grants_ok()`, `time_tracking.withdrawal_grants_ok()`, `time_tracking.correction_withdrawal_grants_ok()` und Bereitschaft prüfen. Eine zurückgenommene Einzelkorrektur darf keinen Monat mehr sperren. Vorhandene Konfliktvermerke bei überholten Monatsständen müssen erhalten bleiben. Mit synthetischen Konten [Verlauf, Freigabereferenz und Wiederholung](../api/MONATSZEITEN-V1.md) vergleichen. Zurückgenommene Anträge müssen im Verlauf ohne Entscheidung erhalten und aus der Prüfliste ausgeschlossen bleiben. Beim Rückbau keine einzelnen Anträge, Quellen, Rücknahmen oder Entscheidungen entfernen. Den abgestimmten Gesamtstand samt passender Hostversion wiederherstellen und spätere Änderungen vor der Wiederöffnung abgleichen.
+
+## P05-09 · Interne Monatsübergabe
+
+Der [Gesamtstand für Monatszeiten](#p05-09--monatszeiten) umfasst zusätzlich `time_tracking.period_projection`, `period_delivery`, `period_attempt`, `period_ack` und in `payroll` und `projects` jeweils `inbox_position`, `period_receipt` sowie das Migrationsjournal. Absender und beide Eingänge müssen gemeinsam mit Personen-, Konto-, CRM- und Projektständen denselben Sicherungszeitpunkt abbilden. Für die isolierte Bereitstellung eines einzelnen Mandanten bleiben die Übergabedaten ausgeschlossen.
+
+Nach dem Wiederanlauf die [Rechteprüfungen](LOCAL-BACKEND.md#p05-09--interne-monatsübergabe), alle gesicherten Prüfsummen und die Bereitschaft prüfen. Mit den berechtigten Testkonten beide Belege vergleichen. Fehlte bei der Sicherung nur die Rückmeldung, dieselbe Nachricht nach Ablauf der Frist erneut übernehmen. Der Empfänger gibt denselben Beleg mit unveränderter Zeit zurück. Die jüngste bestätigte und empfangene Version muss weiterhin genau einmal maßgeblich sein. Einen fehlenden Vorgänger fachlich klären und keine Ersatzbuchung einspielen.
+
+### Ausstehender Vorgänger nach einem Niederlassungswechsel
+
+Fehlt beim jeweiligen Empfänger der Eingang des Vorgängers, bleibt die neue
+Version mit `409` gesperrt. Die alte Freigabe kann durch den Wechsel außerhalb
+des aktuellen Zugriffs liegen. Das Fehlen von `previousId` im sichtbaren
+Eintrag beweist daher keinen Erststand.
+
+1. Je Ziel den zuletzt bestätigten Stand, den Beleg und eine noch laufende
+   Zustellfrist im berechtigten Umfang prüfen. Rechte und Personalzuordnung
+   mit dem tatsächlichen Organisationsstand abgleichen.
+2. Ist der ursprüngliche Eingang zulässig, diesen mit derselben Referenz
+   übernehmen, den Beleg prüfen und anschließend die Folgeversion zustellen.
+3. Fehlt die Berechtigung weiterhin, den Vorgang offen sichern und an die
+   zuständige Fachstelle geben. Ein Übergang der Zuständigkeit ist noch nicht
+   geregelt. Keine Rolle ausweiten, keine Zuordnung zurückdatieren und keine
+   Belege oder Quittungen manuell ergänzen. Auch ein erneuter Restore kann
+   die erforderliche fachliche Freigabe nicht ersetzen.
+
+Vorhandene Belege des anderen Ziels bleiben erhalten. Die Sperre führt weder
+zu einer Abrechnung noch zu einer Projekt-Istbuchung.

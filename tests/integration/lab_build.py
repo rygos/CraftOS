@@ -21,8 +21,8 @@ EXECUTION = {
 }
 
 
-def private_chunk(run, offset, identity):
-    if not re.fullmatch(r'[a-zA-Z0-9]{10}', run):
+def private_chunk(run, offset, identity, filename="build.log"):
+    if filename not in ("build.log", "router.log") or not re.fullmatch(r'[a-zA-Z0-9]{10}', run):
         raise OSError
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     directory = os.open('/tmp/craftos-lab.' + run, flags | os.O_DIRECTORY)
@@ -30,10 +30,10 @@ def private_chunk(run, offset, identity):
         info = os.fstat(directory)
         if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o700:
             raise OSError
-        entry = os.stat('build.log', dir_fd=directory, follow_symlinks=False)
+        entry = os.stat(filename, dir_fd=directory, follow_symlinks=False)
         if not stat.S_ISREG(entry.st_mode):
             raise OSError
-        fd = os.open('build.log', flags | os.O_NOCTTY, dir_fd=directory)
+        fd = os.open(filename, flags | os.O_NOCTTY, dir_fd=directory)
     finally:
         os.close(directory)
     try:

@@ -1,0 +1,343 @@
+"""P06-05 scoped real HTTP proof, synthetic accounts and a local database.
+
+Uses the actual synthetic personal login/device and ordinary correction APIs.
+No database deletion, test authority bypass or simulated server receipt.
+"""
+
+from base64 import b64encode
+from concurrent.futures import ThreadPoolExecutor
+import contextlib
+import json
+import secrets
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+from http.client import HTTPConnection
+import time as clock
+from urllib.error import HTTPError
+from urllib.request import build_opener, ProxyHandler, Request
+from urllib.parse import urlsplit
+from uuid import uuid4
+
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from offline_access_smoke import READ as OFFLINE_RIGHTS, authorize
+from staffing_fixture import Staffing
+
+OWN_RIGHTS = ('timetracking.self.read', 'timetracking.self.write', 'timetracking.self.correct')
+
+
+_EPOCH = datetime(1, 1, 1, tzinfo=timezone.utc)
+
+
+def _ticks(value):
+    delta = datetime.fromisoformat(value).astimezone(timezone.utc) - _EPOCH
+    return delta.days * 864_000_000_000 + delta.seconds * 10_000_000 + delta.microseconds * 10
+
+
+def _work(operation, start, end):
+    return {'requestId': operation, 'start': start.isoformat(), 'end': end.isoformat(),
+            'intervals': [{'kind': 'Work', 'start': start.isoformat(), 'end': end.isoformat()}]}
+
+
+def _signed(scope, device, grant, key, time, capture, *, current_revision=None):
+    current_revision = grant['revision'] if current_revision is None else current_revision
+    captured = capture.isoformat()
+    profile = '/'.join(scope[name] for name in ('tenantId', 'companyId', 'userId', 'membershipId')) + '/' + device
+    intervals = time['intervals']
+    lines = ['CraftOS mobile own-attendance operation v1', profile,
+             f"{time['requestId']}/{grant['revision']}/0",
+             f"{_ticks(captured)}/{_ticks(time['start'])}/{_ticks(time['end'])}/{len(intervals)}"]
+    lines += [f"{item['kind']}/{_ticks(item['start'])}/{_ticks(item['end'])}" for item in intervals]
+    digest = sha256('\n'.join(lines).encode('ascii')).hexdigest().upper()
+    proof = f"CraftOS mobile own-attendance delivery v1\n{scope['sessionId']}/{current_revision}\n{digest}".encode('ascii')
+    return ({'userId': scope['userId'], 'membershipId': scope['membershipId'], 'deviceId': device,
+             'captureRevision': grant['revision'], 'currentRevision': current_revision, 'expectedVersion': 0,
+             'capturedAt': captured, 'time': time,
+             'publicKey': b64encode(key.public_key().public_bytes(serialization.Encoding.DER,
+                                                                 serialization.PublicFormat.SubjectPublicKeyInfo)).decode(),
+             'signature': b64encode(key.sign(proof, ec.ECDSA(hashes.SHA256()))).decode()}, digest)
+
+
+def verify_mobile_claims(shop, session, scope, device, grant, key, visit, deliver, raw, require, offline_rights, route, owner_member):
+    """deliver(body, http_status) must call the actual authenticated HTTP endpoint.
+
+    Return the original receipt, not a local fake. The intended endpoint returns
+    201 for a first terminal receipt and 200 for its exact replay; a generic
+    collision is 409 with no receipt. Call after the real device grant exists,
+    before this personal fixture changes any personnel revision.
+    """
+    own = shop.root + '/time-tracking/companies/' + shop.company + '/me/timesheets'
+    review = shop.root + '/time-tracking/companies/' + shop.company + '/corrections'
+    shop.add('MA-328', 'Test Review', 'Montage', membershipId=owner_member, changeAccount=True)
+    shop.allow(*offline_rights, 'timetracking.self.read', 'timetracking.self.write', 'timetracking.self.correct')
+
+    def web(body, status):
+        return visit(session, body=body, status=status, route=own)
+
+    # All times are inside the actual grant. Use a short real interval so this
+    # fixture does not sleep for hours or falsify a server/body clock.
+    instant = datetime.fromisoformat(grant['recordedAt'])
+    start = instant + timedelta(milliseconds=1)
+    mid = start + timedelta(milliseconds=10)
+    end = mid + timedelta(milliseconds=10)
+    capture = end + timedelta(milliseconds=1)
+    deadline = clock.monotonic() + 3
+    while datetime.fromisoformat(visit(session)['serverTime']) <= capture + timedelta(milliseconds=3):
+        if clock.monotonic() >= deadline:
+            raise RuntimeError('Real server clock did not pass the synthetic attendance interval')
+        clock.sleep(.02)
+    previous = web(_work(str(uuid4()), start, end), 201)
+    collision = _work(str(uuid4()), mid, end)
+    signed_x, digest_x = _signed(scope, device, grant, key, collision, capture)
+    for invalid in (signed_x | {'unknown': 1}, signed_x | {'expectedVersion': '0'},
+                    signed_x | {'expectedVersion': 1}, signed_x | {'capturedAt': '2026-01-01'},
+                    signed_x | {'time': collision | {'unknown': 1}},
+                    {k: v for k, v in signed_x.items() if k != 'expectedVersion'}):
+        deliver(invalid, 400)
+    encoded = json.dumps(signed_x, separators=(',', ':'))
+    require(raw(encoded[:-1] + ',"expectedVersion":0}', 'application/json') == 400
+            and raw(encoded.replace('"requestId":', '"requestId":"' + collision['requestId'] + '","requestId":', 1), 'application/json') == 400
+            and raw(encoded.replace('"expectedVersion":', '"ExpectedVersion":', 1), 'application/json') == 400
+            and raw(' ' * 65537, 'application/json') == 413 and raw(encoded, 'text/plain') == 415,
+            'Strict bounded JSON rejects duplicates, unknown case, excessive bodies and unsupported media')
+    for media in ('application/vnd.craftos+json', 'application/json; charset=iso-8859-1',
+                  'application/json; charset=utf-8; charset=utf-8', 'application/json; charset=utf-8; charset=iso-8859-1',
+                  'application/json; boundary=x', 'application/json; charset=utf-8;', 'application/json, application/json'):
+        require(raw(encoded, media) == 415, 'Exact JSON media type rejects alternate or ambiguous parameter/header values')
+    duplicate_header_status = raw(encoded, ('application/json', 'application/json; charset=utf-8'))
+    require(duplicate_header_status in (400, 415), f'Duplicate wire Content-Type rejected by actual Host (HTTP {duplicate_header_status})')
+    for invalid in (signed_x | {'userId': str(uuid4())}, signed_x | {'membershipId': str(uuid4())},
+                    signed_x | {'deviceId': str(uuid4())}, signed_x | {'currentRevision': grant['revision'] + 1},
+                    signed_x | {'signature': authorize(key, scope, device)['signature']},
+                    signed_x | {'time': collision | {'requestId': str(uuid4())}}):
+        deliver(invalid, 403)
+    shop.call(None, route, method='POST', body=signed_x, expected=401)
+    shop.post(route, signed_x, 403)
+    for missing in ('timetracking.self.read', 'timetracking.self.write'):
+        shop.allow(*offline_rights, *(r for r in OWN_RIGHTS if r != missing))
+        deliver(signed_x, 403)
+    shop.allow(*offline_rights, *OWN_RIGHTS)
+    with ThreadPoolExecutor(4) as pool:
+        statuses = list(pool.map(lambda _: deliver(signed_x, None), range(4)))
+    require(sorted(statuses) == [200, 200, 200, 201], 'One terminal conflict after concurrent lost responses')
+    first = deliver(signed_x, 200)
+    require(raw(encoded, 'Application/JSON; charset="UTF-8"') == 200,
+            'One valid quoted UTF-8 charset accepts exact JSON and returns the original receipt')
+    require(first['state'] == 'conflict' and first['version'] == 0 and first['timesheetId'] is None
+            and first['operationId'] == collision['requestId'] and first['digest'] == digest_x,
+            'Initial overlapping mobile operation yields a stable terminal conflict, not a timesheet')
+    altered_x, _ = _signed(scope, device, grant, key,
+                           _work(collision['requestId'], mid + timedelta(microseconds=1), end), capture)
+    deliver(altered_x, 409)  # valid proof, changed immutable operation
+    web(collision, 409)
+
+    # Ordinary approved time correction removes the initial overlap; the
+    # immutable original recording remains and no test deletes history.
+    correction_path = own + '/' + previous['id'] + '/corrections'
+    change = visit(session, route=correction_path, status=201,
+                   body={'requestId': str(uuid4()), 'baseVersion': 0, 'end': mid.isoformat(),
+                         'reason': 'Einsatz früher beendet'})
+    shop.post(review + '/' + change['id'] + '/decision', {'requestId': str(uuid4()), 'approved': True}, 201)
+    effective = visit(session, route=own + '/' + previous['id'])
+    require(datetime.fromisoformat(effective['end']) == mid, 'Real approved correction removes the overlap')
+
+    web(collision, 409)
+    require(deliver(signed_x, 200) == first, 'Terminal mobile X cannot become a web or mobile booking after correction')
+    # The same operation ID remains person-scoped, not a global reservation.
+    other = shop.post(own, collision, 201)
+    require(other['id'] != previous['id'], 'A different current person has no access to or effect from the original claim')
+
+    replacement = collision | {'requestId': str(uuid4())}
+    signed_y, digest_y = _signed(scope, device, grant, key, replacement, capture)
+    with ThreadPoolExecutor(4) as pool:
+        statuses = list(pool.map(lambda _: deliver(signed_y, None), range(4)))
+    require(sorted(statuses) == [200, 200, 200, 201], 'One applied timesheet after concurrent lost responses')
+    applied = deliver(signed_y, 200)
+    require(applied['state'] == 'applied' and applied['version'] == 1 and applied['timesheetId'] is not None
+            and applied['operationId'] == replacement['requestId'] and applied['digest'] == digest_y,
+            'Only explicit new operation Y applies exactly once')
+    require(deliver(signed_y, 200) == applied and web(replacement, 200)['id'] == applied['timesheetId'],
+            'Mobile replay and existing matched own web replay confirm the same original time without duplicate')
+    altered_y, _ = _signed(scope, device, grant, key,
+                           _work(replacement['requestId'], mid + timedelta(microseconds=1), end), capture)
+    deliver(altered_y, 409)
+    web(_work(replacement['requestId'], mid + timedelta(microseconds=1), end), 409)
+    direct = _work(str(uuid4()), end, end + timedelta(milliseconds=1))
+    web(direct, 201)
+    signed_direct, _ = _signed(scope, device, grant, key, direct, capture + timedelta(milliseconds=2))
+    denied = deliver(signed_direct, 409)
+    require(not isinstance(denied, dict) or not {'operationId', 'timesheetId', 'state'}.intersection(denied),
+            'A direct-web collision does not disclose or manufacture a mobile receipt')
+    require(len(visit(session, route=own)['items']) == 3,
+            'Exactly three own sheets: original corrected, applied new Y and direct web; no mobile conflict duplicates')
+    return (replacement, capture, applied), [item[field] for item in (signed_x, signed_y, signed_direct, altered_x, altered_y)
+                                             for field in ('publicKey', 'signature')]
+
+
+def verify_mobile_attendance(base, accounts, sql, require):
+    shop = Staffing(base, accounts, 'Montage · Offline-Anwesenheit')
+    call = shop.call
+    # Staffing starts with exactly the owner and dev peer. Capture the owner
+    # before adding a third real account; never choose an arbitrary other member.
+    owner_member = next(member['membershipId'] for member in call('a', shop.staff)['workplace']['accounts']
+                        if member['membershipId'] != shop.member)
+    handle = 'anwesenheit.' + uuid4().hex[:12]
+    shop.peer = call('a', collection='users', method='POST', expected=201,
+                     body={'handle': handle, 'displayName': 'Test Anwesenheit'})['id']
+    code = call('a', '/' + shop.peer + '/activation', collection='users', method='POST')['code']
+    phrase = secrets.token_urlsafe(28)
+    login = {'password': phrase, 'device': 'Lokale Anwesenheit'}
+    activation = call(None, '/activate', collection='auth', method='POST', body=login | {'code': code})
+    private_values = [phrase, code, activation['access']]
+    revision = call('a', shop.root)['revision']
+    call('a', shop.root + '/members/' + shop.peer + f'?revision={revision}', method='PUT')
+    shop.member = next(m['membershipId'] for m in call('a', shop.permissions)['members'] if m['userId'] == shop.peer)
+    call('a', shop.organization + '/members/' + shop.peer, method='PUT', body={'revision': call('a', shop.organization)['revision']})
+    shop.allow(*OFFLINE_RIGHTS, *OWN_RIGHTS)
+    person = shop.add('MA-01', 'Test Anwesenheit', 'Montage', changeAccount=True, membershipId=shop.member)
+    path = shop.root + '/identity/companies/' + shop.company + '/offline-access'
+    route = shop.root + '/time-tracking/companies/' + shop.company + '/me/mobile-attendance'
+
+    def signin():
+        session = call(None, '/login', collection='auth', method='POST', body=login | {'handle': handle})
+        private_values.append(session['access'])
+        return session
+
+    def visit(session, suffix='', body=None, status=200, route=path):
+        return call(None, route + suffix, access=session['access'], expected=status,
+                    method='POST' if body is not None else 'GET', body=body)
+
+    first = signin()
+    scope = visit(first)['scope']
+    device = str(uuid4())
+    key = ec.generate_private_key(ec.SECP256R1())
+    issue = '/' + device + '/authorizations'
+
+    def grant(session, grant_scope, expected):
+        command = authorize(key, grant_scope, device, expected)
+        private_values.extend([command['publicKey'], command['signature']])
+        return visit(session, issue, command)['grant']
+
+    def deliver(session, body, status):
+        return visit(session, route=route, body=body, status=status)
+
+    def raw(text, media):
+        if isinstance(media, tuple):
+            # http.client emits these as separate wire header fields; a normal
+            # dictionary would silently discard duplicates before the test.
+            url = urlsplit(base)
+            data = text.encode()
+            with contextlib.closing(HTTPConnection(url.hostname, url.port, timeout=5)) as connection:
+                connection.putrequest('POST', '/api/v1/tenants' + route, skip_accept_encoding=True)
+                connection.putheader('Authorization', 'Bearer ' + first['access'])
+                for value in media:
+                    connection.putheader('Content-Type', value)
+                connection.putheader('Content-Length', str(len(data)))
+                connection.endheaders(data)
+                response = connection.getresponse()
+                response.read()
+                return response.status
+        headers = {'Content-Type': media, 'Authorization': 'Bearer ' + first['access']}
+        request = Request(base + '/api/v1/tenants' + route, data=text.encode(), headers=headers, method='POST')
+        try:
+            response = build_opener(ProxyHandler({})).open(request, timeout=5)
+        except HTTPError as error:
+            response = error
+        with response:
+            return response.status
+
+    first_grant = grant(first, scope, 0)
+    token = call(None, shop.root + '/tokens', access=first['access'], body={'name': 'Probe', 'hours': 1}, method='POST')
+    private_values.append(token['secret'])
+    deliver({'access': token['secret']}, {}, 403)
+    (original, captured, original_receipt), proofs = verify_mobile_claims(shop, first, scope, device, first_grant, key, visit,
+        lambda body, status: deliver(first, body, status), raw, require, OFFLINE_RIGHTS, route, owner_member)
+    private_values.extend(proofs)
+
+    def next_time(session, current_grant):
+        # Real server-clock window; not a simulated device clock or expiry.
+        info = visit(session)
+        now = datetime.fromisoformat(info['serverTime'])
+        start = max(now, datetime.fromisoformat(current_grant['recordedAt'])) + timedelta(milliseconds=1)
+        end = start + timedelta(milliseconds=2)
+        captured_at = end + timedelta(milliseconds=1)
+        deadline = clock.monotonic() + 3
+        while datetime.fromisoformat(visit(session)['serverTime']) <= captured_at:
+            if clock.monotonic() >= deadline:
+                raise RuntimeError('Real server clock did not pass the synthetic attendance interval')
+            clock.sleep(.02)
+        return _work(str(uuid4()), start, end), captured_at
+
+    def signed(current_scope, capture_grant, current_grant, attendance, captured_at):
+        payload, digest = _signed(current_scope, device, capture_grant, key, attendance, captured_at,
+                                  current_revision=current_grant['revision'])
+        private_values.extend([payload['publicKey'], payload['signature']])
+        return payload, digest
+
+    pending, pending_at = next_time(first, first_grant)
+    # Isolated synthetic ordinary online expiry. No revoked_at change, no
+    # device-grant extension, no system clock change. The capture is original.
+    sql(f"UPDATE identity.access_grant SET expires_at=clock_timestamp() WHERE id='{first['sessionId']}' AND revoked_at IS NULL")
+    require(sql(f"SELECT count(*) FROM identity.access_grant WHERE id='{first['sessionId']}' AND expires_at <= clock_timestamp() AND revoked_at IS NULL").stdout.strip() == '1',
+            'Synthetic ordinary expiry is not a revocation')
+    deliver(first, {}, 401)
+    second = signin()
+    scope2 = visit(second)['scope']
+    second_grant = grant(second, scope2, 1)
+    restored, digest = signed(scope2, first_grant, second_grant, pending, pending_at)
+    actual = deliver(second, restored, 201)
+    require(actual['state'] == 'applied' and actual['digest'] == digest and actual['captureRevision'] == 1,
+            'Same-key fresh online grant delivers eligible original capture after ordinary login expiry')
+    replay, _ = signed(scope2, first_grant, second_grant, original, captured)
+    require(deliver(second, replay, 200) == original_receipt,
+            'Ordinary expiry does not change original applied receipt or operation digest')
+
+    pending2, pending2_at = next_time(second, second_grant)
+    applied2, applied2_at = next_time(second, second_grant)
+    payload2, _ = signed(scope2, second_grant, second_grant, applied2, applied2_at)
+    require(deliver(second, payload2, 201)['state'] == 'applied', 'Current second grant can create its own receipt')
+    third = signin()
+    call(None, '/' + second['sessionId'], collection='sessions', method='DELETE', access=third['access'], expected=204)
+    scope3 = visit(third)['scope']
+    third_grant = grant(third, scope3, 2)
+    denied, _ = signed(scope3, second_grant, third_grant, pending2, pending2_at)
+    denied_replay, _ = signed(scope3, second_grant, third_grant, applied2, applied2_at)
+    deliver(third, denied, 403)
+    deliver(third, denied_replay, 403)
+    require(sql(f"SELECT count(*) FROM time_tracking.mobile_attendance_receipt WHERE operation_id='{pending2['requestId']}'").stdout.strip() == '0',
+            'Explicit capture-session revoke blocks first delivery and receipt replay despite same-key new grant')
+
+    fresh, fresh_at = next_time(third, third_grant)
+    fresh_other = fresh | {'requestId': str(uuid4())}
+    candidates = [signed(scope3, third_grant, third_grant, time, fresh_at)[0] for time in (fresh, fresh_other)]
+    with ThreadPoolExecutor(2) as pool:
+        outcomes = list(pool.map(lambda body: deliver(third, body, 201), candidates))
+    require(sorted(value['state'] for value in outcomes) == ['applied', 'conflict'],
+            'Two distinct current operations serialize: one new time, one terminal conflict')
+    accepted = candidates[next(i for i, value in enumerate(outcomes) if value['state'] == 'applied')]
+    pending3, pending3_at = next_time(third, third_grant)
+    pending_retired, _ = signed(scope3, third_grant, third_grant, pending3, pending3_at)
+
+    def transfer(row, branch, team):
+        details = {name: row[name] for name in ('name', 'job', 'active')}
+        return shop.post(shop.staff + '/' + row['id'], {'revision': row['revision'],
+                         'details': details | {'branchId': branch, 'teamId': team}})
+    person = transfer(person, shop.other, None)
+    deliver(third, pending_retired, 403)
+    deliver(third, accepted, 403)
+    person = transfer(person, shop.branch, shop.team)
+    deliver(third, pending_retired, 403)
+    deliver(third, accepted, 403)
+    require(sql(f"SELECT count(*) FROM time_tracking.mobile_attendance_receipt WHERE operation_id='{pending3['requestId']}'").stdout.strip() == '0',
+            'Current workplace change and transfer back cannot revive old pending or applied receipt access')
+    visit(third, '/' + device + '/revocations', {'requestId': str(uuid4()), 'revision': 3})
+    deliver(third, pending_retired, 403)
+    deliver(third, accepted, 403)
+    require(sql(f"SELECT count(*) FROM time_tracking.mobile_attendance_receipt WHERE operation_id='{pending3['requestId']}'").stdout.strip() == '0',
+            'Retired device cannot first-deliver or recover an old receipt')
+    counts = sql(f"""SELECT count(*), count(timesheet_id), count(*) FILTER (WHERE timesheet_id IS NULL)
+        FROM time_tracking.mobile_attendance_receipt WHERE tenant_id='{scope['tenantId']}' AND company_id='{scope['companyId']}'""").stdout.strip()
+    require(counts == '6|4|2' and
+            sql(f"SELECT count(*) FROM time_tracking.mobile_attendance_conflict_claim WHERE tenant_id='{scope['tenantId']}' AND company_id='{scope['companyId']}'").stdout.strip() == '2',
+            'Exactly four original applied receipts and two terminal claims; denied operations never create receipts')
+    return tuple(private_values)
