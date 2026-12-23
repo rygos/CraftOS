@@ -19,7 +19,7 @@ public sealed class SelfHostedRoutingTests
     private static readonly LocalStop C = new(new("C", "08:30", "09:45", 15),
         new("98000", "Route de la Piscine", "54"));
     private static readonly LocalRoute Route = new(new(2031, 4, 17), [A, B, C]);
-    private const string Table = """{"code":"Ok","durations":[[0,204.6,119.7],[161.4,0,46.4],[233.1,127,0]]}""";
+    private const string Table = """{"code":"Ok","durations":[[0,195.1,116.6],[159.7,0,44.8],[229.9,121.2,0]]}""";
     private const string Pair = """{"code":"Ok","durations":[[0,5],[6,0]]}""";
 
     private sealed class Gate : ITenantGate
@@ -88,9 +88,9 @@ public sealed class SelfHostedRoutingTests
         Assert.Equal("complete", result.State);
         var plan = Assert.IsType<LocalItinerary>(result.Plan);
         Assert.Equal("ACB", string.Concat(plan.Visits.Select(v => v.Stop)));
-        Assert.Equal(246.7m, plan.TravelSeconds);
-        Assert.Equal(780.3m, plan.WaitSeconds);
-        Assert.Equal(new DateTimeOffset(2031, 4, 17, 6, 47, 7, TimeSpan.Zero), plan.Visits.Last().StartUtc);
+        Assert.Equal(237.8m, plan.TravelSeconds);
+        Assert.Equal(783.4m, plan.WaitSeconds);
+        Assert.Equal(new DateTimeOffset(2031, 4, 17, 6, 47, 1, 200, TimeSpan.Zero), plan.Visits.Last().StartUtc);
     }
 
     [Theory]
@@ -156,9 +156,9 @@ public sealed class SelfHostedRoutingTests
     {
         using var settings = new Settings();
         var preview = new RoutePreview(new Gate(), settings);
-        using var client = new HttpClient(new Network(_ => Json(Table.Replace("119.7", "null"))));
+        using var client = new HttpClient(new Network(_ => Json(Table.Replace("116.6", "null"))));
         var result = await preview.PreviewLocal(Tenant, Company, Route, Service(client), TestContext.Current.CancellationToken);
-        Assert.Equal(251m, result.Plan!.TravelSeconds);
+        Assert.Equal(239.9m, result.Plan!.TravelSeconds);
         Assert.Equal("ABC", string.Concat(result.Plan.Visits.Select(v => v.Stop)));
         using var blocked = new HttpClient(new Network(_ => Json(Pair.Replace(",5]", ",null]"))));
         var none = await preview.PreviewLocal(Tenant, Company, Route with { Stops = [A, B] }, Service(blocked),

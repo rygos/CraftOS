@@ -35,15 +35,15 @@ async function verify() {
     const result = page.locator('#route-result');
     await calculate.click();
     await expect(result).toHaveText('A → C → B');
-    await expect(page.locator('.route-result')).toContainText('246,7 s Fahrt · 780,3 s Wartezeit');
-    await expect(page.locator('.route-result li').last()).toContainText('08:47:07,0');
+    await expect(page.locator('.route-result')).toContainText('237,8 s Fahrt · 783,4 s Wartezeit');
+    await expect(page.locator('.route-result li').last()).toContainText('08:47:01,2');
     stage = 4;
     await page.setViewportSize({ width: 390, height: 844 });
     await group('B').getByLabel('Ende bis').fill('09:00');
     await expect(result).toHaveCount(0);
     await calculate.click();
     await expect(result).toHaveText('A → B → C');
-    await expect(page.locator('.route-result')).toContainText('251 s Fahrt');
+    await expect(page.locator('.route-result')).toContainText('239,9 s Fahrt · 704,9 s Wartezeit');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await toggle.uncheck();
     await expect(result).toHaveCount(0);

@@ -64,3 +64,12 @@ if __name__ == "__main__":
             filename="", fileobj=target, mode="wb", mtime=0) as out:
         out.write(xml)
     print("uncompressed SHA-256", hashlib.sha256(xml).hexdigest())
+    if len(sys.argv) == 4:
+        # Encode the very same filtered objects. No metadata or compression-library variability.
+        header = osmium.io.Header()
+        header.set("generator", "CraftOS")
+        destination = osmium.io.File(sys.argv[3], "pbf,add_metadata=false,pbf_compression=none")
+        with osmium.SimpleWriter(destination, header=header) as writer:
+            for item in osmium.FileProcessor(Path(sys.argv[2])):
+                writer.add(item)
+        print("PBF SHA-256", hashlib.sha256(Path(sys.argv[3]).read_bytes()).hexdigest())

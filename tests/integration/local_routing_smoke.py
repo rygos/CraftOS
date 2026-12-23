@@ -1,12 +1,10 @@
 """Exercise the actual optional OSRM service on the lab's private loopback network."""
 
-import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
-import tempfile
 
 
 def record_image(cli, router):
@@ -19,13 +17,14 @@ def record_image(cli, router):
     if not re.fullmatch(r'(?:sha256:)?[0-9a-f]{64}', image):
         raise RuntimeError('Missing immutable routing image ID')
     metadata, = json.loads(subprocess.check_output([*cli, 'image', 'inspect', image], timeout=15))
-    with tempfile.TemporaryDirectory() as scratch:
-        daemon = Path(scratch) / 'osrm-routed'
-        subprocess.run([*cli, 'cp', router + ':/usr/local/bin/osrm-routed', str(daemon)],
-                       check=True, timeout=15, stdout=subprocess.DEVNULL)
-        digest = hashlib.sha256(daemon.read_bytes()).hexdigest()
+    if __package__:
+        from .routing_binary import inspect_native
+    else:
+        from routing_binary import inspect_native
+    digest, closure = inspect_native(cli, router, Path(target).with_suffix('.native'))
     with Path(target).open('x', encoding='utf-8') as output:
-        json.dump({'image': image, 'layers': metadata['RootFS']['Layers'], 'osrm': digest}, output)
+        json.dump({'image': image, 'layers': metadata['RootFS']['Layers'],
+                   'osrm': digest, 'libraries': closure}, output)
     print(f'ok - routing image={image} osrm-routed sha256={digest}', flush=True)
 
 
@@ -64,16 +63,16 @@ def inspect_routing(call, owner, member, tenant, enabled, browser, address, *, l
     check([a, b | {'url': 'https://invalid.example'}], 400)
     check([a, b | {'address': b['address'] | {'customer': 'unzulässig'}}], 400)
     tight = b | {'window': b['window'] | {'latestEnd': '09:00'}}
-    for stops, order, travel, wait in [
-            ([a, b, c], 'ACB', [0, 119.7, 127], 780.3),
-            ([a, tight, c], 'ABC', [0, 204.6, 46.4], 695.4),
-            ([a, b | {'address': a['address']}], 'AB', [0, 0], 900)]:
+    for stops, order, travel, total, wait in [
+            ([a, b, c], 'ACB', [0, 116.6, 121.2], 237.8, 783.4),
+            ([a, tight, c], 'ABC', [0, 195.1, 44.8], 239.9, 704.9),
+            ([a, b | {'address': a['address']}], 'AB', [0, 0], 0, 900)]:
         result = check(stops)
         plan = result['plan']
         if (result['source'] != profile['version'] or result['state'] != 'complete' or not plan
                 or ''.join(v['stop'] for v in plan['visits']) != order
                 or [v['travelSeconds'] for v in plan['visits']] != travel
-                or plan['travelSeconds'] != sum(travel) or plan['waitSeconds'] != wait):
+                or plan['travelSeconds'] != total or plan['waitSeconds'] != wait):
             raise RuntimeError('Unexpected directed OSRM itinerary or time window')
     for candidate, state in [(stop('B', "Avenue d'Ostende", '12'), 'invalid'),
                              (stop('B', 'Place du Campanin', '9999'), 'missing')]:
@@ -103,5 +102,5 @@ def inspect_routing(call, owner, member, tenant, enabled, browser, address, *, l
         print('ok - actual OSRM outage returned no itinerary', flush=True)
     if call(None, book, access=owner) != before:
         raise RuntimeError('Local routing changed appointments')
-    print('ok - local OSM + OSRM 26.11.0, directed ACB 246.7s / ABC 251s, duplicate destination, '
+    print('ok - local OSM + OSRM 26.5.0, directed ACB 237.8s / ABC 239.9s, duplicate destination, '
           'scope, ambiguity, no booking' + (', Chromium' if browser else ''), flush=True)

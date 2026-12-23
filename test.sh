@@ -87,7 +87,7 @@ sources() {
         -o -name '*.ts' -o -name '*.tsx' -o -name '*.css' -o -name '*.html' -o -name '*.svg' -o -name '*.txt' \
         -o -name '*.001' -o -name '*.xml' -o -name 'package*.json' -o -name tsconfig.json \) -print0
 }
-build=(build --iidfile "$scratch/image" -f infrastructure/docker/Lab.Containerfile)
+build=(build)
 # Optional public trust chain for package downloads behind an HTTPS proxy.
 if [[ -n ${CRAFTOS_LAB_CA:-} ]]; then
     [[ -f $CRAFTOS_LAB_CA ]] && ! grep -q 'PRIVATE KEY' "$CRAFTOS_LAB_CA" || fail 'Öffentliche CA-Datei prüfen.'
@@ -100,16 +100,19 @@ done
 echo 'Web und Backend im Container bauen. Der erste Start kann mehrere Minuten dauern.'
 echo "Build-Fortschritt in einem zweiten Terminal: tail -f $scratch/build.log"
 build_started=$SECONDS
-sources | tar -cf - --null -T - | cli "${build[@]}" - > "$scratch/build.log" 2>&1 ||
+sources | tar -cf - --null -T - | cli "${build[@]}" --iidfile "$scratch/image" -f infrastructure/docker/Lab.Containerfile - > "$scratch/build.log" 2>&1 ||
     { tail -15 "$scratch/build.log" >&2; fail 'Container-Build fehlgeschlagen. Paketquellen und Speicherplatz prüfen.'; }
 image=$(<"$scratch/image")
 if $routing; then
     fixture=src/Modules/Scheduling/Infrastructure/Routing/monaco.osm.gz
     printf '%s  %s\n' fd6ffdb9864af38dae1126246647f93716a7f013b1364186982b820600e12f62 "$fixture" \
         | sha256sum --check --status - || fail 'Prüfsumme der lokalen Karte stimmt nicht.'
-    echo 'OSRM mit lokalem Testausschnitt bauen. Kartendaten © OpenStreetMap-Mitwirkende, ODbL 1.0.'
-    tar -cf - infrastructure/routing/{Containerfile,OSRM-LICENSE.txt,NOTICE.txt} "$fixture" \
-        | cli build --network=none --iidfile "$scratch/router" -f infrastructure/routing/Containerfile - \
+    printf '%s  %s\n' 337f78a5e5192f58e87bdf2b80aa506e4e874ffe8455cb8bceff05aeadc41895 infrastructure/routing/monaco.osm.pbf \
+        | sha256sum --check --status - || fail 'Prüfsumme der OSRM-Karte stimmt nicht.'
+    echo 'OSRM aus Quellen bauen. Der erste Build kann länger dauern. Kartendaten © OpenStreetMap-Mitwirkende, ODbL 1.0.'
+    echo "OSRM-Fortschritt: tail -f $scratch/router.log"
+    tar -cf - infrastructure/routing/{Containerfile,sources.lock,prepare.sh,build.sh,package.sh,OSRM-LICENSE.txt,NOTICE.txt,monaco.osm.pbf} \
+        | cli "${build[@]}" --iidfile "$scratch/router" -f infrastructure/routing/Containerfile - \
             > "$scratch/router.log" 2>&1 || { tail -15 "$scratch/router.log" >&2; fail 'OSRM-Build fehlgeschlagen.'; }
 fi
 startup_started=$SECONDS
