@@ -20,6 +20,18 @@ class MobileLabGuards(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
 
+    def test_podman_verified_version(self):
+        self.shell("""
+            supported_podman_version 'podman version 5.7.0'
+            supported_podman_version 'podman version 5.7.1'
+            supported_podman_version 'podman version 6.0.0'
+            expect_failure supported_podman_version 'podman version 4.9.3'
+            expect_failure supported_podman_version 'podman version 5.6.10'
+            expect_failure supported_podman_version 'podman version 5.7.0-rc1'
+            expect_failure supported_podman_version 'podman version 05.7.0'
+            expect_failure supported_podman_version '5.7.0'
+            expect_failure supported_podman_version ''
+            """)
     def test_remote_selection(self):
         for key, value in {
             "DOCKER_CONTEXT": "remote", "DOCKER_HOST": "ssh://example.invalid",
