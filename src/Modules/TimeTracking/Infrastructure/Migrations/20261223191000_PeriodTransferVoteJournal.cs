@@ -39,7 +39,7 @@ public sealed class PeriodTransferVoteJournal : Migration
                 AND request_id<>'00000000-0000-0000-0000-000000000000'::uuid),
             CONSTRAINT ck_transfer_id_recipient CHECK(recipient::text='Payroll' OR recipient::text='Projects'),
             CONSTRAINT ck_transfer_id_kind CHECK((kind='Request' AND request_id=id)
-                OR (kind='Vote' AND request_id<>id))
+                OR (kind='Vote' AND request_id<>id) OR (kind='Recheck' AND request_id<>id))
         );
 
         -- These are references to both exact existing immutable internal
@@ -172,13 +172,88 @@ public sealed class PeriodTransferVoteJournal : Migration
                 AND protected_witness_key=upper(encode(sha256(convert_to(protected_witness,'UTF8')),'hex')))
         );
 
+        -- The separately approved targeted recheck can refer only to one
+        -- exact prior vote. It is an immutable intent, not another vote,
+        -- an authorization, a reconciliation result or a recipient receipt.
+        CREATE TABLE time_tracking.period_transfer_recheck_intent (
+            tenant_id uuid NOT NULL,
+            company_id uuid NOT NULL,
+            request_id uuid NOT NULL,
+            recipient character varying(8) NOT NULL,
+            intent_id uuid NOT NULL,
+            id_kind text NOT NULL DEFAULT 'Recheck',
+            prior_vote_id uuid NOT NULL,
+            prior_side text NOT NULL,
+            prior_account_id uuid NOT NULL,
+            prior_membership_id uuid NOT NULL,
+            prior_employee_id uuid NOT NULL,
+            prior_branch_id uuid NOT NULL,
+            prior_purpose_key text NOT NULL,
+            prior_witness_key text NOT NULL,
+            basis_key text NOT NULL,
+            actor_side text NOT NULL,
+            actor_account_id uuid NOT NULL,
+            actor_membership_id uuid NOT NULL,
+            actor_employee_id uuid NOT NULL,
+            actor_branch_id uuid NOT NULL,
+            actor_team_id uuid,
+            actor_workplace_revision bigint NOT NULL,
+            actor_workplace_key text NOT NULL,
+            actor_permission_revision bigint NOT NULL,
+            requested_at_utc_ticks bigint NOT NULL,
+            purpose_key text NOT NULL,
+            actor_protected_witness text NOT NULL,
+            actor_protected_witness_key text NOT NULL,
+            CONSTRAINT pk_transfer_recheck_intent PRIMARY KEY(tenant_id,company_id,intent_id),
+            CONSTRAINT fk_transfer_recheck_intent_id FOREIGN KEY(tenant_id,company_id,intent_id,request_id,recipient,id_kind)
+                REFERENCES time_tracking.period_transfer_id(tenant_id,company_id,id,request_id,recipient,kind) ON DELETE RESTRICT,
+            CONSTRAINT fk_transfer_recheck_intent_request FOREIGN KEY(tenant_id,company_id,request_id,recipient,basis_key)
+                REFERENCES time_tracking.period_transfer_request(tenant_id,company_id,request_id,recipient,basis_key) ON DELETE RESTRICT,
+            CONSTRAINT fk_transfer_recheck_prior_vote FOREIGN KEY(tenant_id,company_id,request_id,recipient,prior_side,
+                prior_vote_id,prior_account_id,prior_membership_id,prior_employee_id,prior_branch_id,prior_purpose_key,prior_witness_key)
+                REFERENCES time_tracking.period_transfer_vote(tenant_id,company_id,request_id,recipient,side,vote_id,
+                    signer_account_id,signer_membership_id,signer_employee_id,signer_branch_id,purpose_key,protected_witness_key)
+                ON DELETE RESTRICT,
+            -- Candidate exact non-null receipt reference only. Additional
+            -- Identity owner REFERENCES needs separate explicit approval.
+            -- No cross-schema permission or FK is introduced here.
+            CONSTRAINT uq_transfer_recheck_intent_exact UNIQUE(tenant_id,company_id,request_id,recipient,intent_id,
+                prior_vote_id,prior_side,prior_purpose_key,prior_witness_key,actor_side,actor_account_id,
+                actor_membership_id,actor_employee_id,actor_branch_id,purpose_key,actor_protected_witness_key),
+            CONSTRAINT ck_transfer_recheck_kind CHECK(id_kind='Recheck' AND intent_id<>prior_vote_id
+                AND (prior_side='Original' OR prior_side='New') AND (actor_side='Original' OR actor_side='New')
+                AND actor_side<>prior_side),
+            CONSTRAINT ck_transfer_recheck_actor CHECK(
+                actor_account_id<>'00000000-0000-0000-0000-000000000000'::uuid
+                AND actor_membership_id<>'00000000-0000-0000-0000-000000000000'::uuid
+                AND actor_employee_id<>'00000000-0000-0000-0000-000000000000'::uuid
+                AND actor_branch_id<>'00000000-0000-0000-0000-000000000000'::uuid
+                AND (actor_team_id IS NULL OR actor_team_id<>'00000000-0000-0000-0000-000000000000'::uuid)
+                AND actor_account_id<>prior_account_id AND actor_membership_id<>prior_membership_id
+                AND actor_employee_id<>prior_employee_id AND actor_branch_id<>prior_branch_id
+                AND actor_workplace_revision>0 AND actor_permission_revision>0
+                AND requested_at_utc_ticks>=0 AND requested_at_utc_ticks<=3155378975999999999),
+            CONSTRAINT ck_transfer_recheck_keys CHECK(
+                length(actor_workplace_key)=64 AND (actor_workplace_key COLLATE "C") !~ '[^0-9A-F]'
+                AND length(purpose_key)=64 AND (purpose_key COLLATE "C") !~ '[^0-9A-F]'
+                AND length(actor_protected_witness)>=1
+                AND length(actor_protected_witness)<=16384
+                AND (actor_protected_witness COLLATE "C") !~ '[^A-Za-z0-9_-]'
+                AND length(actor_protected_witness_key)=64 AND (actor_protected_witness_key COLLATE "C") !~ '[^0-9A-F]'
+                AND actor_protected_witness_key<>prior_witness_key
+                AND actor_protected_witness_key=upper(encode(sha256(convert_to(actor_protected_witness,'UTF8')),'hex')))
+        );
+
         ALTER TABLE time_tracking.period_transfer_id ENABLE ROW LEVEL SECURITY;
         ALTER TABLE time_tracking.period_transfer_id FORCE ROW LEVEL SECURITY;
         ALTER TABLE time_tracking.period_transfer_request ENABLE ROW LEVEL SECURITY;
         ALTER TABLE time_tracking.period_transfer_request FORCE ROW LEVEL SECURITY;
         ALTER TABLE time_tracking.period_transfer_vote ENABLE ROW LEVEL SECURITY;
         ALTER TABLE time_tracking.period_transfer_vote FORCE ROW LEVEL SECURITY;
-        REVOKE ALL ON time_tracking.period_transfer_id,time_tracking.period_transfer_request,time_tracking.period_transfer_vote
+        ALTER TABLE time_tracking.period_transfer_recheck_intent ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE time_tracking.period_transfer_recheck_intent FORCE ROW LEVEL SECURITY;
+        REVOKE ALL ON time_tracking.period_transfer_id,time_tracking.period_transfer_request,time_tracking.period_transfer_vote,
+            time_tracking.period_transfer_recheck_intent
             FROM PUBLIC,craftos_host_runtime;
 
         -- Snapshot only these new inert tables at trusted migration time.
@@ -196,7 +271,7 @@ public sealed class PeriodTransferVoteJournal : Migration
                 FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid
                     LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
                 WHERE c.relnamespace='time_tracking'::regnamespace
-                    AND (c.relname='period_transfer_id' OR c.relname='period_transfer_request' OR c.relname='period_transfer_vote')
+                    AND (c.relname='period_transfer_id' OR c.relname='period_transfer_request' OR c.relname='period_transfer_vote' OR c.relname='period_transfer_recheck_intent')
                     AND a.attnum>0 AND NOT a.attisdropped
             $snapshot$;
             constraint_query text := $snapshot$
@@ -206,7 +281,7 @@ public sealed class PeriodTransferVoteJournal : Migration
                     ORDER BY r.relname COLLATE "C",c.conname COLLATE "C")
                 FROM pg_constraint c JOIN pg_class r ON r.oid=c.conrelid
                 WHERE r.relnamespace='time_tracking'::regnamespace
-                    AND (r.relname='period_transfer_id' OR r.relname='period_transfer_request' OR r.relname='period_transfer_vote')
+                    AND (r.relname='period_transfer_id' OR r.relname='period_transfer_request' OR r.relname='period_transfer_vote' OR r.relname='period_transfer_recheck_intent')
             $snapshot$;
             index_query text := $snapshot$
                 SELECT jsonb_agg(jsonb_build_object('table',r.relname,'name',c.relname,
@@ -215,7 +290,7 @@ public sealed class PeriodTransferVoteJournal : Migration
                     'nulls_not_distinct',i.indnullsnotdistinct) ORDER BY r.relname COLLATE "C",c.relname COLLATE "C")
                 FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_class r ON r.oid=i.indrelid
                 WHERE r.relnamespace='time_tracking'::regnamespace
-                    AND (r.relname='period_transfer_id' OR r.relname='period_transfer_request' OR r.relname='period_transfer_vote')
+                    AND (r.relname='period_transfer_id' OR r.relname='period_transfer_request' OR r.relname='period_transfer_vote' OR r.relname='period_transfer_recheck_intent')
             $snapshot$;
         BEGIN
             PERFORM set_config('search_path','pg_catalog',true);
@@ -226,7 +301,7 @@ public sealed class PeriodTransferVoteJournal : Migration
                 CREATE FUNCTION time_tracking.period_transfer_vote_journal_grants_ok() RETURNS boolean
                 LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog
                 RETURN time_tracking.period_transfer_metadata_grants_ok() AND (
-                    SELECT count(*)=3 AND coalesce(bool_and(c.relkind='r'
+                    SELECT count(*)=4 AND coalesce(bool_and(c.relkind='r'
                         AND c.relowner=to_regrole('craftos_time_tracking_owner') AND c.relrowsecurity AND c.relforcerowsecurity
                         AND NOT has_table_privilege('craftos_host_runtime',c.oid,
                             'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
@@ -239,7 +314,7 @@ public sealed class PeriodTransferVoteJournal : Migration
                         AND NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid=c.oid)
                         AND NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid=c.oid AND NOT t.tgisinternal)),false)
                     FROM pg_class c WHERE c.relnamespace='time_tracking'::regnamespace
-                        AND (c.relname='period_transfer_id' OR c.relname='period_transfer_request' OR c.relname='period_transfer_vote'))
+                        AND (c.relname='period_transfer_id' OR c.relname='period_transfer_request' OR c.relname='period_transfer_vote' OR c.relname='period_transfer_recheck_intent'))
                 AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
                 AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
                 AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
@@ -277,7 +352,8 @@ public sealed class PeriodTransferVoteJournal : Migration
                 RAISE EXCEPTION USING ERRCODE='42501', MESSAGE='Transfer journal downgrade requires its module owner.';
             END IF;
         END $journal_owner$;
-        LOCK TABLE time_tracking.period_transfer_id,time_tracking.period_transfer_request,time_tracking.period_transfer_vote
+        LOCK TABLE time_tracking.period_transfer_id,time_tracking.period_transfer_request,time_tracking.period_transfer_vote,
+            time_tracking.period_transfer_recheck_intent
             IN ACCESS EXCLUSIVE MODE;
         CREATE POLICY transfer_id_down_empty ON time_tracking.period_transfer_id
             FOR SELECT TO craftos_time_tracking_owner USING (current_user='craftos_time_tracking_owner');
@@ -285,18 +361,23 @@ public sealed class PeriodTransferVoteJournal : Migration
             FOR SELECT TO craftos_time_tracking_owner USING (current_user='craftos_time_tracking_owner');
         CREATE POLICY transfer_vote_down_empty ON time_tracking.period_transfer_vote
             FOR SELECT TO craftos_time_tracking_owner USING (current_user='craftos_time_tracking_owner');
+        CREATE POLICY transfer_recheck_down_empty ON time_tracking.period_transfer_recheck_intent
+            FOR SELECT TO craftos_time_tracking_owner USING (current_user='craftos_time_tracking_owner');
         DO $history$
         BEGIN
             IF EXISTS (SELECT 1 FROM time_tracking.period_transfer_id)
                 OR EXISTS (SELECT 1 FROM time_tracking.period_transfer_request)
                 OR EXISTS (SELECT 1 FROM time_tracking.period_transfer_vote)
+                OR EXISTS (SELECT 1 FROM time_tracking.period_transfer_recheck_intent)
             THEN RAISE EXCEPTION USING ERRCODE='0A000', MESSAGE='Existing transfer journal history cannot be removed.';
             END IF;
         END $history$;
+        DROP POLICY transfer_recheck_down_empty ON time_tracking.period_transfer_recheck_intent;
         DROP POLICY transfer_vote_down_empty ON time_tracking.period_transfer_vote;
         DROP POLICY transfer_request_down_empty ON time_tracking.period_transfer_request;
         DROP POLICY transfer_id_down_empty ON time_tracking.period_transfer_id;
         DROP FUNCTION time_tracking.period_transfer_vote_journal_grants_ok();
+        DROP TABLE time_tracking.period_transfer_recheck_intent;
         DROP TABLE time_tracking.period_transfer_vote;
         DROP TABLE time_tracking.period_transfer_request;
         DROP TABLE time_tracking.period_transfer_id;

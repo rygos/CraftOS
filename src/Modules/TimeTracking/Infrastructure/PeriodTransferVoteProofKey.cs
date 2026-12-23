@@ -66,10 +66,7 @@ internal static class PeriodTransferVoteProofKey
         TransferVoteWorkplaceHead? head, bool authoritativeUnique, DateTime serverNow)
     {
         if (!authoritativeUnique || decision is null || decision.Request is not { Valid: true } request ||
-            head is not { StructurallyValid: true, Active: true } ||
-            serverNow.Kind != DateTimeKind.Utc ||
-            !PeriodResponsibilityTransfer.ValidHistoricalJournal(request, new PeriodTransferJournal(request,
-                [decision], null, ImmutableHashSet.Create(request.Id, decision.Id), false), serverNow))
+            head is not { StructurallyValid: true, Active: true } || !Historical(decision, serverNow))
             return null;
         var signer = decision.Signer;
         var place = signer.Workplace;
@@ -83,19 +80,52 @@ internal static class PeriodTransferVoteProofKey
             head.Revision, place.WorkplaceStamp, signer.PermissionRevision, Basis(request));
     }
 
-    // The string is opaque to this module. This check is only bounded
-    // transport shape and exact byte binding, not a cryptographic validation.
-    // Identity must open and compare the actual protected purpose before any
-    // pending vote can become a verified historical proof.
-    internal static TransferVoteProofKey? Bind(PeriodTransferDecision? decision,
-        TransferVoteWorkplaceHead? head, bool authoritativeUnique, string? protectedWitness, DateTime serverNow)
+    private static bool Historical(PeriodTransferDecision? decision, DateTime serverNow) =>
+        decision is { Request: { Valid: true } request } && serverNow.Kind == DateTimeKind.Utc &&
+        PeriodResponsibilityTransfer.ValidHistoricalJournal(request, new PeriodTransferJournal(request,
+            [decision], null, ImmutableHashSet.Create(request.Id, decision.Id), false), serverNow);
+
+    // Check an already committed immutable historic key against its actual
+    // stored decision. This does not resolve or validate today's prior signer.
+    // The historical revision/team are the frozen neutral fields in the key.
+    internal static bool MatchesHistoricalDecision(TransferVoteProofPurpose? expected,
+        PeriodTransferDecision? decision, DateTime serverNow)
+    {
+        if (expected is not { Valid: true } || decision is null || !Historical(decision, serverNow))
+            return false;
+        var request = decision.Request;
+        var signer = decision.Signer;
+        var place = signer.Workplace;
+        var historicalHead = new TransferVoteWorkplaceHead(place.TenantId, place.CompanyId, place.EmployeeId,
+            place.MembershipId, place.BranchId, expected.TeamId, expected.WorkplaceRevision, true);
+        return (expected.TenantId, expected.CompanyId, expected.RequestId, expected.Recipient,
+                expected.Side, expected.VoteId, expected.Vote, expected.DecidedAtUtcTicks,
+                expected.AccountId, expected.MembershipId, expected.EmployeeId, expected.BranchId,
+                expected.PermissionRevision, expected.WorkplaceKey, expected.BasisKey) ==
+            (place.TenantId, place.CompanyId, request.Id, request.Basis.Original.Delivery.Recipient,
+                decision.Side, decision.Id, decision.Vote, decision.DecidedAt.Ticks,
+                place.AccountId, place.MembershipId, place.EmployeeId, place.BranchId,
+                signer.PermissionRevision, place.WorkplaceStamp, Basis(request))
+            && historicalHead.Stamp() == expected.WorkplaceKey;
+    }
+
+    // Only bounded ASCII transport shape and exact byte binding. Identity
+    // must independently open and verify the actual protected purpose.
+    internal static string? ProtectedKey(string? protectedWitness)
     {
         if (protectedWitness is not { Length: > 0 and <= MaxProtectedWitnessLength } ||
             protectedWitness.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not '-' and not '_'))
             return null;
+        return Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(protectedWitness)));
+    }
+
+    internal static TransferVoteProofKey? Bind(PeriodTransferDecision? decision,
+        TransferVoteWorkplaceHead? head, bool authoritativeUnique, string? protectedWitness, DateTime serverNow)
+    {
+        var key = ProtectedKey(protectedWitness);
+        if (key is null) return null;
         var purpose = Prepare(decision, head, authoritativeUnique, serverNow);
-        return purpose is null ? null : new(purpose,
-            Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(protectedWitness))));
+        return purpose is null ? null : new(purpose, key);
     }
 
     // Compare the entire authoritative current snapshot. A higher genuine

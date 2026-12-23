@@ -47,7 +47,7 @@ internal static class PeriodTransferVoteJournalChecks
         await connection.OpenAsync(ct);
         Assert.True(await Scalar<bool>(connection, Ready, ct));
         var snapshots = new List<string>();
-        foreach (var table in new[] { "period_transfer_id", "period_transfer_request", "period_transfer_vote" })
+        foreach (var table in new[] { "period_transfer_id", "period_transfer_request", "period_transfer_vote", "period_transfer_recheck_intent" })
             snapshots.Add(await Scalar<string>(connection, $"""
                 SELECT count(*)::text || '|' || coalesce(encode(sha256(convert_to(
                     string_agg(to_jsonb(r)::text, '' ORDER BY to_jsonb(r)::text),'UTF8')),'hex'),'')
@@ -75,6 +75,7 @@ internal static class PeriodTransferVoteJournalChecks
             SELECT to_regclass('time_tracking.period_transfer_id') IS NULL
                 AND to_regclass('time_tracking.period_transfer_request') IS NULL
                 AND to_regclass('time_tracking.period_transfer_vote') IS NULL
+                AND to_regclass('time_tracking.period_transfer_recheck_intent') IS NULL
             """, ct));
         Assert.True(await Scalar<bool>(connection, PinReady, ct));
         Assert.Equal(pins, await Scalar<long>(connection, "SELECT count(*) FROM time_tracking.period_transfer_approval_pin", ct));
@@ -139,6 +140,7 @@ internal static class PeriodTransferVoteJournalChecks
         // inserts constraint fixtures below.
         await Execute(connection, "SET ROLE craftos_host_runtime", ct);
         await Refused(connection, "42501", "SELECT vote_id FROM time_tracking.period_transfer_vote", ct);
+        await Refused(connection, "42501", "SELECT intent_id FROM time_tracking.period_transfer_recheck_intent", ct);
         await Refused(connection, "42501", Reserve(request, request, "Request", recipient), ct);
         Assert.False(await Scalar<bool>(connection, """
             SELECT has_function_privilege(current_user,'time_tracking.period_transfer_vote_journal_grants_ok()','EXECUTE')
@@ -146,6 +148,7 @@ internal static class PeriodTransferVoteJournalChecks
         await Execute(connection, "RESET ROLE; SET ROLE craftos_time_tracking_owner", ct);
         await Refused(connection, "42501", Reserve(request, request, "Request", recipient), ct);
         Assert.Equal(0L, await Scalar<long>(connection, "SELECT count(*) FROM time_tracking.period_transfer_vote", ct));
+        Assert.Equal(0L, await Scalar<long>(connection, "SELECT count(*) FROM time_tracking.period_transfer_recheck_intent", ct));
         await Execute(connection, "RESET ROLE", ct);
 
         await Execute(connection, Reserve(request, request, "Request", recipient), ct);
@@ -163,6 +166,48 @@ internal static class PeriodTransferVoteJournalChecks
         var voteA = Id();
         await Execute(connection, Reserve(voteA, request, "Vote", recipient), ct);
         await Execute(connection, Vote(voteA, "Original", accountA, memberA, employeeA, branchA), ct);
+
+        // A noncounting immutable intent references one exact prior vote
+        // and a different participant. This is only referential shape, no
+        // actual pending status, right, actor proof or Identity receipt.
+        var intent = Id();
+        string Recheck(Guid id, Guid priorId, string side = "New", Guid? actorAccount = null,
+            Guid? actorMember = null, Guid? actorEmployee = null, Guid? actorBranch = null,
+            string? oldPurpose = null, string? oldWitnessKey = null, string? target = null,
+            string actorWitness = "Synthetic-current_RecheckWitness", string? actorWitnessKey = null,
+            string priorSide = "Original") => $"""
+            INSERT INTO time_tracking.period_transfer_recheck_intent(tenant_id,company_id,request_id,recipient,
+                intent_id,prior_vote_id,prior_side,prior_account_id,prior_membership_id,prior_employee_id,
+                prior_branch_id,prior_purpose_key,prior_witness_key,basis_key,actor_side,actor_account_id,
+                actor_membership_id,actor_employee_id,actor_branch_id,actor_workplace_revision,
+                actor_workplace_key,actor_permission_revision,requested_at_utc_ticks,purpose_key,
+                actor_protected_witness,actor_protected_witness_key)
+            VALUES ('{tenant:D}','{company:D}','{request:D}','{target ?? recipient}','{id:D}','{priorId:D}','{priorSide}',
+                '{accountA:D}','{memberA:D}','{employeeA:D}','{branchA:D}','{oldPurpose ?? Digest('D')}',
+                '{oldWitnessKey ?? WitnessDigest("Synthetic-opaque_Witness")}','{basis}','{side}',
+                '{(actorAccount ?? accountB):D}','{(actorMember ?? memberB):D}','{(actorEmployee ?? employeeB):D}',
+                '{(actorBranch ?? branchB):D}',8,'{Digest('E')}',10,639020000000000008,'{Digest('F')}',
+                '{actorWitness}','{actorWitnessKey ?? WitnessDigest(actorWitness)}')
+            """;
+        await Execute(connection, Reserve(intent, request, "Recheck", recipient), ct);
+        await Refused(connection, "23503", Recheck(intent, Id()), ct);
+        await Refused(connection, "23503", Recheck(intent, voteA, side:"Original", priorSide:"New"), ct);
+        await Refused(connection, "23503", Recheck(intent, voteA, oldPurpose:Digest('F')), ct);
+        await Refused(connection, "23503", Recheck(intent, voteA, oldWitnessKey:Digest('F')), ct);
+        await Refused(connection, "23503", Recheck(intent, voteA,
+            target:recipient == "Payroll" ? "Projects" : "Payroll"), ct);
+        await Refused(connection, "23514", Recheck(intent, voteA, side:"Original"), ct);
+        await Refused(connection, "23514", Recheck(intent, voteA, actorAccount:accountA), ct);
+        await Refused(connection, "23514", Recheck(intent, voteA, actorMember:memberA), ct);
+        await Refused(connection, "23514", Recheck(intent, voteA, actorEmployee:employeeA), ct);
+        await Refused(connection, "23514", Recheck(intent, voteA, actorBranch:branchA), ct);
+        await Refused(connection, "23514", Recheck(intent, voteA, actorWitness:"Synthetic-opaque_Witness"), ct);
+        await Refused(connection, "23514", Recheck(intent, voteA, actorWitnessKey:Digest('A')), ct);
+        await Execute(connection, Recheck(intent, voteA), ct);
+        await Refused(connection, "23505", Recheck(intent, voteA), ct);
+        Assert.Equal(1L, await Scalar<long>(connection, "SELECT count(*) FROM time_tracking.period_transfer_recheck_intent", ct));
+        Assert.Equal(1L, await Scalar<long>(connection, "SELECT count(*) FROM time_tracking.period_transfer_vote", ct));
+
         var tryVote = Id();
         await Execute(connection, Reserve(tryVote, request, "Vote", recipient), ct);
         await Refused(connection, "23505", Vote(tryVote, "Original", accountB, memberB, employeeB, branchB), ct);
@@ -191,11 +236,15 @@ internal static class PeriodTransferVoteJournalChecks
         // cross-schema binding or runtime REFERENCES privilege exists yet.
         Assert.False(await Scalar<bool>(connection, """
             SELECT has_any_column_privilege('craftos_host_runtime','time_tracking.period_transfer_vote','REFERENCES')
+                    OR has_any_column_privilege('craftos_host_runtime','time_tracking.period_transfer_recheck_intent','REFERENCES')
             """, ct));
 
         await Execute(connection, "GRANT SELECT (vote_id) ON time_tracking.period_transfer_vote TO craftos_host_runtime", ct);
         try { Assert.False(await Scalar<bool>(connection, Ready, ct)); }
         finally { await Execute(connection, "REVOKE SELECT (vote_id) ON time_tracking.period_transfer_vote FROM craftos_host_runtime", ct); }
+        await Execute(connection, "GRANT SELECT (intent_id) ON time_tracking.period_transfer_recheck_intent TO craftos_host_runtime", ct);
+        try { Assert.False(await Scalar<bool>(connection, Ready, ct)); }
+        finally { await Execute(connection, "REVOKE SELECT (intent_id) ON time_tracking.period_transfer_recheck_intent FROM craftos_host_runtime", ct); }
         await Execute(connection, """
             CREATE POLICY inert_probe ON time_tracking.period_transfer_vote FOR SELECT TO craftos_host_runtime USING (false)
             """, ct);
@@ -213,6 +262,7 @@ internal static class PeriodTransferVoteJournalChecks
 
         await Execute(connection, "SET ROLE craftos_time_tracking_owner", ct);
         Assert.Equal(0L, await Scalar<long>(connection, "SELECT count(*) FROM time_tracking.period_transfer_vote", ct));
+        Assert.Equal(0L, await Scalar<long>(connection, "SELECT count(*) FROM time_tracking.period_transfer_recheck_intent", ct));
         await Execute(connection, "RESET ROLE", ct);
         var snapshot = await SnapshotAsync(connectionString, ct);
         await Execute(connection, "SET ROLE craftos_time_tracking_owner", ct);
