@@ -1,0 +1,84 @@
+"""Local starter guards; no privileged device, engine, or networking required."""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+HELPER = ROOT / "infrastructure/mobile-lab/host-guards.sh"
+
+
+class MobileLabGuards(unittest.TestCase):
+    def shell(self, script, cwd=ROOT):
+        proc = subprocess.run(
+            ["bash", "-ec", 'source "$1"; ' + script, "bash", str(HELPER)],
+            cwd=cwd, capture_output=True, text=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_remote_selection(self):
+        for key, value in {
+            "DOCKER_CONTEXT": "remote", "DOCKER_HOST": "ssh://example.invalid",
+            "BUILDX_BUILDER": "remote", "BUILDX_CONFIG": "/tmp/remote",
+            "BUILDKIT_HOST": "tcp://example.invalid:1234",
+        }.items():
+            with self.subTest(key=key):
+                env = {**os.environ, key: value}
+                proc = subprocess.run(
+                    [str(ROOT / "test-mobile.sh"), "--engine", "docker",
+                     "--accept-android-sdk-license"],
+                    env=env, cwd=ROOT, capture_output=True, text=True,
+                )
+                self.assertEqual(proc.returncode, 1)
+                self.assertRegex(proc.stderr, "custom Docker context/builder|known local Docker sockets")
+
+    def test_source_ancestor_and_final_symlinks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "inside").mkdir()
+            (root / "inside/regular").write_text("sample")
+            (root / "outside").symlink_to(root / "inside", target_is_directory=True)
+            (root / "inside/link").symlink_to(root / "inside/regular")
+            self.shell(
+                "validate_source inside/regular; "
+                "! validate_source outside/regular; "
+                "! validate_source inside/link; "
+                "! validate_source inside/../inside/regular; "
+                "! validate_source /etc/passwd; "
+                "! validate_source inside/missing",
+                root,
+            )
+
+    def test_volume_network_collision_and_removal_refusal(self):
+        self.shell("""
+            run=expected
+            cli=(fake)
+            fake() {
+              case "$1 $2" in
+                'volume inspect'|'network inspect')
+                  if [[ $3 == --format ]]; then echo "$owner"; fi ;;
+                'volume rm'|'network rm') calls=$((calls+1)) ;;
+                *) return 1 ;;
+              esac
+            }
+            calls=0 owner=other
+            ! unused volume existing
+            ! unused network existing
+            ! owned volume existing
+            ! owned network existing
+            remove_owned volume existing yes
+            remove_owned network existing yes
+            [[ $calls == 0 ]]
+            owner=expected
+            remove_owned volume existing no
+            remove_owned network existing no
+            [[ $calls == 0 ]]
+            remove_owned volume existing yes
+            remove_owned network existing yes
+            [[ $calls == 2 ]]
+            """)
+
+
+if __name__ == "__main__":
+    unittest.main()
