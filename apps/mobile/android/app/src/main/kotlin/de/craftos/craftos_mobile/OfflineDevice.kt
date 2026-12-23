@@ -16,10 +16,12 @@ internal class OfflineDevice(private val activity: Activity) : MethodChannel.Met
     private val continuityWorker = Executors.newSingleThreadExecutor()
     private val confirmation = 0x43A0
     private var pending: Pair<OfflineRequest, MethodChannel.Result>? = null
+    private var attendancePending: Pair<OfflineAttendanceRequest, MethodChannel.Result>? = null
     private var busy = false
+    private var closed = false
 
     private fun available() = try {
-        !activity.isFinishing && !activity.isDestroyed && lock.isDeviceSecure && !lock.isDeviceLocked
+        !closed && !activity.isFinishing && !activity.isDestroyed && lock.isDeviceSecure && !lock.isDeviceLocked
     } catch (_: Exception) {
         false
     }
@@ -30,6 +32,45 @@ internal class OfflineDevice(private val activity: Activity) : MethodChannel.Met
         check(count > 0 && elapsed >= 0)
         return mapOf("boot" to "android/$count", "uptime" to elapsed,
             "utc" to System.currentTimeMillis() * 1000)
+    }
+
+    private fun attendanceProfile(request: OfflineAttendanceRequest) =
+        OfflineRequest(mapOf("profile" to request.profile, "create" to false))
+
+    private fun attendanceClock(request: OfflineAttendanceRequest) {
+        val current = sample()
+        check(request.validAt(current["boot"] as String,
+            current["utc"] as Long, current["uptime"] as Long))
+    }
+
+    private fun attendanceWitness(request: OfflineAttendanceRequest) {
+        val actual = OfflineContinuity(activity.applicationContext, attendanceProfile(request)).read()
+        check(request.witnessMatches(actual))
+        attendanceClock(request)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun startAttendance(request: OfflineAttendanceRequest, result: MethodChannel.Result) {
+        check(available() && !busy && pending == null && attendancePending == null)
+        attendanceClock(request)
+        busy = true
+        worker.execute {
+            val verified = try { attendanceWitness(request); true } catch (_: Exception) { false }
+            activity.runOnUiThread {
+                busy = false
+                try {
+                    check(verified && available())
+                    attendanceClock(request)
+                    val intent = checkNotNull(lock.createConfirmDeviceCredentialIntent(
+                        "CraftOS", "Gerätecode für die Zeitzustellung bestätigen"))
+                    attendancePending = Pair(request, result)
+                    activity.startActivityForResult(intent, confirmation)
+                } catch (_: Exception) {
+                    attendancePending = null
+                    result.error("unavailable", null, null)
+                }
+            }
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -53,12 +94,18 @@ internal class OfflineDevice(private val activity: Activity) : MethodChannel.Met
             }
             return
         }
+        if (call.method == "signAttendanceDelivery") {
+            try {
+                startAttendance(OfflineAttendanceRequest.fromWire(call.arguments as Map<*, *>), result)
+            } catch (_: Exception) { result.error("unavailable", null, null) }
+            return
+        }
         if (call.method != "access" && call.method != "clock") return result.notImplemented()
         try {
             check(available())
             val current = sample()
             if (call.method == "clock") return result.success(current)
-            check(!busy && pending == null)
+            check(!busy && pending == null && attendancePending == null)
             val request = OfflineRequest(call.arguments as Map<*, *>)
             val intent = checkNotNull(lock.createConfirmDeviceCredentialIntent(
                 "CraftOS", "Gerätecode für das Offline-Profil bestätigen"))
@@ -72,6 +119,34 @@ internal class OfflineDevice(private val activity: Activity) : MethodChannel.Met
 
     fun confirmed(code: Int, outcome: Int): Boolean {
         if (code != confirmation) return false
+        val attendance = attendancePending
+        if (attendance != null) {
+            attendancePending = null
+            val (request, result) = attendance
+            if (outcome != Activity.RESULT_OK || !available()) {
+                result.error("unavailable", null, null)
+                return true
+            }
+            busy = true
+            worker.execute {
+                val proof = try {
+                    attendanceWitness(request)
+                    val material = OfflineVault(activity.applicationContext, attendanceProfile(request))
+                        .signAttendance(request)
+                    attendanceWitness(request)
+                    material
+                } catch (_: Exception) { null }
+                activity.runOnUiThread {
+                    busy = false
+                    try {
+                        check(proof != null && available())
+                        attendanceClock(request)
+                        result.success(proof)
+                    } catch (_: Exception) { result.error("unavailable", null, null) }
+                }
+            }
+            return true
+        }
         val (request, result) = pending ?: return true
         pending = null
         if (outcome != Activity.RESULT_OK || !available()) {
@@ -99,7 +174,9 @@ internal class OfflineDevice(private val activity: Activity) : MethodChannel.Met
     }
 
     fun close() {
+        closed = true
         pending = null
+        attendancePending = null
         worker.shutdown()
         continuityWorker.shutdown()
     }

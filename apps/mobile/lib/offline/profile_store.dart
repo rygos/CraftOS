@@ -17,6 +17,7 @@ part 'media_spool.dart';
 part 'offline_queue.dart';
 part 'authorized_queue.dart';
 part 'attendance_capture.dart';
+part 'attendance_delivery.dart';
 
 typedef OfflineProfile = ({
   String tenant,

@@ -43,12 +43,16 @@ final class DeviceQueue {
     }
   }
 
-  static void _checkPending(_ProfileGate gate) {
-    if (!gate.pending) return;
-    if (!gate.persisted && gate.seal != null) {
+  static void _persistPending(_ProfileGate gate) {
+    if (gate.pending && !gate.persisted && gate.seal != null) {
       gate.seal!();
       gate.persisted = true;
     }
+  }
+
+  static void _checkPending(_ProfileGate gate) {
+    if (!gate.pending) return;
+    _persistPending(gate);
     throw const OfflineUnavailable();
   }
 
@@ -82,7 +86,18 @@ final class DeviceQueue {
         _checkPending(gate);
         return await action(store, key, proof);
       } finally {
-        gate.seal = null;
+        // An observed 401 can cancel the active HTTPS request before the
+        // native invalidation completes. Commit its pending seal while this
+        // callback still owns the key, even when action throws. Do not await
+        // the native loss task here: it waits for _run to release the gate.
+        try {
+          _persistPending(gate);
+        } catch (_) {
+          // Keep the original operation failure and pending gate. _finishLock
+          // still handles native denial or an encrypted fallback after release.
+        } finally {
+          gate.seal = null;
+        }
       }
     },
     challenge: challenge,
@@ -107,16 +122,17 @@ final class DeviceQueue {
       await _matchWitness(gate,recorded);
       return recorded;
     } catch (_) {
-      if (!gate.persisted) _lock(store,key);
+      _lockAndRemember(gate,store,key);
       rethrow;
     }
   }
 
   Future<PersonalOfflineGrantAuthority> _bind(
-    _ProfileGate gate, PersonalOnlineSession login,
-  ) async {
+    _ProfileGate gate, PersonalOnlineSession login, {
+    OrderRequest? cancellation,
+  }) async {
     try {
-      final authority = await login.bindOfflineQueue(this, OrderRequest());
+      final authority = await login.bindOfflineQueue(this, cancellation ?? OrderRequest());
       _checkPending(gate);
       authority.requireCurrent();
       gate.onlineOwner = login;
@@ -224,11 +240,11 @@ final class DeviceQueue {
           } on OfflineOnlineFailure catch (failure) {
             if (failure.authoritative) {
               _startProfileLoss();
-              if (exists && !gate.persisted) _lock(store,key);
+              if (exists) _lockAndRemember(gate,store,key);
             }
             rethrow;
           } on OfflineUnavailable {
-            if (exists) _lock(store, key);
+            if (exists) _lockAndRemember(gate,store,key);
             rethrow;
           }
           await _matchWitness(gate,witness);
@@ -287,7 +303,7 @@ final class DeviceQueue {
     final witness = await _witness(rotate:true);
     _checkPending(gate);
     final before = await _withStore(gate, (store, key, _) async {
-      _lock(store, key);
+      _lockAndRemember(gate,store,key);
       return store._access(scope.profile, key, _binding, create: false);
     });
     _checkPending(gate);
@@ -474,11 +490,11 @@ final class DeviceQueue {
       } on OfflineOnlineFailure catch (failure) {
         if (failure.authoritative) {
           _startProfileLoss();
-          if (!gate.persisted) _lock(store,key);
+          _lockAndRemember(gate,store,key);
         }
         rethrow;
       } on OfflineUnavailable {
-        _lock(store, key);
+        _lockAndRemember(gate,store,key);
         rethrow;
       }
       _checkPending(gate);
@@ -556,6 +572,15 @@ final class DeviceQueue {
           ],
         )
         .single;
+  }
+
+  // Some existing paths explicitly seal while the active key is held.
+  // Remember a successful pending seal just as _persistPending does, so
+  // exceptional callback finalization does not advance the epoch again.
+  void _lockAndRemember(_ProfileGate gate, ProfileStore store, Uint8List key) {
+    if (gate.pending && gate.persisted) return;
+    _lock(store,key);
+    if (gate.pending) gate.persisted = true;
   }
 
   void _lock(ProfileStore store, Uint8List key) {
@@ -656,57 +681,70 @@ final class DeviceQueue {
   Future<T> _use<T>(T Function(Database) operation) =>
       _useWithSample((db, _) => operation(db));
 
-  Future<T> _useWithSample<T>(T Function(Database, OfflineClock) operation) => _run(
-    (gate) => _withStore(gate, (store, key, _) async {
-      final db = store._open(scope.profile, key, create: false);
-      var savepoint = false;
-      try {
-        db.execute('PRAGMA busy_timeout = 0');
-        db.execute('BEGIN IMMEDIATE');
-        final binding = _binding(db);
-        gate.seal = () {
-          if (savepoint) db.execute('ROLLBACK TO pending_change');
-          _seal(db);
-          db.execute('COMMIT');
-        };
-        Future<OfflineClock> clock() async {
-          final OfflineClock now;
-          try {
-            final recorded = binding['continuity'];
-            if (recorded is! String || recorded.length != 64) { throw const OfflineUnavailable(); }
-            await _matchWitness(gate,recorded);
-            now = await _device.clock();
-            await _matchWitness(gate,recorded);
-          } catch (_) {
-            if (!gate.persisted) {
-              gate.seal!();
-              gate.persisted = gate.pending;
-            }
-            throw const OfflineUnavailable();
-          }
-          _checkPending(gate);
-          return now;
-        }
+  Future<T> _useWithSample<T>(T Function(Database, OfflineClock) operation) =>
+      _run((gate) => _withStore(gate, (store, key, _) =>
+          _shortTransaction(gate, store, key, operation)));
 
-        final sampled = await clock();
-        ProfileStore._advance(db, scope.profile, sampled);
-        db.execute('SAVEPOINT pending_change');
-        savepoint = true;
-        final result = operation(db, sampled);
-        ProfileStore._advance(
-          db,
-          scope.profile,
-          await clock(),
-          undoChange: true,
-        );
+  // Each protected operation has its own short SQLCipher writer transaction.
+  // Never call a network endpoint or open a confirmation dialog in operation.
+  // Restore the enclosing key-memory seal after closing the connection, so
+  // a known loss during a separate prompt/HTTPS wait still seals the profile.
+  Future<T> _shortTransaction<T>(
+    _ProfileGate gate, ProfileStore store, Uint8List key,
+    T Function(Database, OfflineClock) operation, {
+    void Function()? beforeCommit,
+  }) async {
+    _checkPending(gate);
+    final outerSeal = gate.seal;
+    final db = store._open(scope.profile, key, create: false);
+    var savepoint = false;
+    try {
+      db.execute('PRAGMA busy_timeout = 0');
+      db.execute('BEGIN IMMEDIATE');
+      final binding = _binding(db);
+      gate.seal = () {
+        if (savepoint) db.execute('ROLLBACK TO pending_change');
+        _seal(db);
         db.execute('COMMIT');
-        return result;
-      } finally {
-        gate.seal = null;
-        db.close();
+      };
+      Future<OfflineClock> clock() async {
+        final OfflineClock now;
+        try {
+          final recorded = binding['continuity'];
+          if (recorded is! String || recorded.length != 64) { throw const OfflineUnavailable(); }
+          await _matchWitness(gate,recorded);
+          now = await _device.clock();
+          await _matchWitness(gate,recorded);
+        } catch (_) {
+          if (!gate.persisted) {
+            gate.seal!();
+            gate.persisted = gate.pending;
+          }
+          throw const OfflineUnavailable();
+        }
+        _checkPending(gate);
+        return now;
       }
-    }),
-  );
+
+      final sampled = await clock();
+      ProfileStore._advance(db, scope.profile, sampled);
+      db.execute('SAVEPOINT pending_change');
+      savepoint = true;
+      final result = operation(db, sampled);
+      ProfileStore._advance(
+        db,
+        scope.profile,
+        await clock(),
+        undoChange: true,
+      );
+      beforeCommit?.call();
+      db.execute('COMMIT');
+      return result;
+    } finally {
+      gate.seal = outerSeal;
+      db.close();
+    }
+  }
 
   /// Admit only a new own attendance recording from the actual installed
   /// offline grant. No caller-supplied scope, grant or capture timestamp,
@@ -728,13 +766,42 @@ final class DeviceQueue {
     ));
   }
 
-  Future<List<QueueItem>> entries() => _use((db) {
-    OfflineQueue._ensureQueue(db);
-    return db
-        .select('SELECT * FROM offline_queue ORDER BY sequence')
-        .map((row) => OfflineQueue._item(scope.profile, row))
-        .toList(growable: false);
+  /// Only a previously admitted immutable typed row, through its actual
+  /// owning personal session and existing profile gate. The staged native
+  /// sign channel has no platform dispatcher until paired security review.
+  Future<QueueItem> deliverOwnAttendance({
+    required String operationId,
+    required PersonalOnlineSession login,
+    required OrderRequest cancellation,
+  }) => _run((gate) async {
+    if (!validOfflineId(operationId)) throw const OfflineUnavailable();
+    final generation = login.offlineSelectionGeneration(this);
+    if (generation == null) throw const OfflineUnavailable();
+    _requireDeliveryOwner(this, gate, login, cancellation,generation);
+    return _withStore(gate, (store,key,_) async {
+      final original = await _shortTransaction(gate,store,key,(db,sampled) =>
+          _observeAttendance(this,gate,login,cancellation,generation,db,sampled,operationId),
+          beforeCommit:()=>_requireDeliveryOwner(this,gate,login,cancellation,generation));
+      _requireDeliveryOwner(this,gate,login,cancellation,generation);
+      // A retained, exactly verified terminal result needs no new POST or
+      // signature. It still requires the current protected local grant.
+      if (original.stored.item.status != QueueStatus.pending) {
+        return original.stored.item;
+      }
+      final attempt = AttendanceDeliveryAttempt._(
+        this,gate,store,key,login,cancellation,generation,original,
+      );
+      try {
+        await attempt._confirmServerGrant();
+        return await login.deliverOwnAttendance(attempt);
+      } finally {
+        attempt._active = false;
+      }
+    });
   });
+
+  Future<List<QueueItem>> entries() => _use((db) =>
+      _AttendanceCaptureStore.entries(db,scope,origin));
 
   Future<QueueItem> enqueue(OfflineOperation operation) => _use((db) {
     if (operation.id.trim().isEmpty ||

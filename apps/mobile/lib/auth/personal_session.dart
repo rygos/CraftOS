@@ -468,23 +468,20 @@ final class PersonalOnlineSession {
     return List.unmodifiable(choices);
   }
 
-  /// Narrow personal HTTPS delivery path. No access token or generic POST is
-  /// exposed. The supplied capture, current exact grant and signer must come
-  /// from the future protected DeviceQueue adapter: the native method for
-  /// this different proof domain is intentionally not implemented here.
-  /// A verified receipt is only a typed plan input; this method never closes
-  /// the encrypted local queue or reinterprets a generic old time row.
-  Future<AttendanceReceipt> deliverOwnAttendance({
-    required AttendanceCaptureBinding capture,
-    required AttendanceGrantContext? Function() currentGrant,
-    required AttendanceSigner signer,
-    required OrderRequest cancellation,
-  }) async {
+  /// Only the concrete, active DeviceQueue attempt can use the typed
+  /// attendance transport. Its constructor and native-sign input are private
+  /// to the protected profile library. No caller-supplied grant or signer.
+  Future<QueueItem> deliverOwnAttendance(
+    AttendanceDeliveryAttempt attempt,
+  ) async {
     _requireActive();
     final generation = _generation;
     final selection = _orders;
+    final cancellation = attempt.cancellation;
+    final capture = attempt.capture;
     final scope = capture.operation.scope.profile;
-    if (selection == null ||
+    if (!attempt.belongsTo(this) ||
+        selection == null ||
         !selection.isValid ||
         _tenant != scope.tenant ||
         selection.tenantId != scope.tenant ||
@@ -494,7 +491,7 @@ final class PersonalOnlineSession {
         _requests.contains(cancellation)) {
       _invalid();
     }
-    AttendanceGrantContext check([AttendanceGrantContext? expected]) {
+    void selected() {
       _requireActive();
       if (generation != _generation ||
           !identical(selection, _orders) ||
@@ -502,18 +499,19 @@ final class PersonalOnlineSession {
           cancellation.isCancelled) {
         _unavailable();
       }
-      final AttendanceGrantContext? actual;
+    }
+
+    Future<AttendanceGrantContext> check([AttendanceGrantContext? expected]) async {
+      selected();
+      final AttendanceGrantContext actual;
       try {
-        actual = currentGrant();
+        actual = await attempt.revalidate();
       } catch (_) {
         _unavailable();
       }
-      if (actual == null ||
-          !actual.matches(
-            capture,
-            origin.origin,
-            sessionId,
-            DateTime.now().toUtc(),
+      selected();
+      if (!actual.matches(
+            capture, origin.origin, sessionId, DateTime.now().toUtc(),
           ) ||
           (expected != null && !actual.same(expected))) {
         throw const PersonalSessionException(PersonalFailure.forbidden);
@@ -521,16 +519,16 @@ final class PersonalOnlineSession {
       return actual;
     }
 
-    final grant = check();
     _requests.add(cancellation);
     try {
+      final grant = await check();
       final AttendanceDelivery delivery;
       try {
-        delivery = await AttendanceDelivery.prepare(capture, grant, signer);
+        delivery = await AttendanceDelivery.prepare(capture, grant, attempt.sign);
       } catch (_) {
         _unavailable();
       }
-      check(grant);
+      await check(grant);
       final body = delivery.body;
       if (utf8.encode(jsonEncode(body)).length > 65536) _invalid();
       final reply = await _send(
@@ -546,8 +544,11 @@ final class PersonalOnlineSession {
           if (status == 401) unawaited(_knownLoss());
         },
       );
-      check(grant);
+      await check(grant);
+      // A 403/404 can be specific to the original historical capture.
+      // It is not by itself proof that the current offline grant is revoked.
       if (reply.status == 403 || reply.status == 404) {
+        await attempt.recheckAfterDenied();
         throw const PersonalSessionException(PersonalFailure.forbidden);
       }
       if (reply.status != 200 && reply.status != 201) _unavailable();
@@ -557,12 +558,35 @@ final class PersonalOnlineSession {
       } on FormatException {
         _invalid();
       }
-      check(grant);
-      return receipt;
+      await check(grant);
+      // Keep this exact selection's cancellation registered through the
+      // guarded local commit, not merely through HTTP receipt parsing.
+      final result = await attempt.commitVerifiedReceipt(receipt);
+      selected();
+      return result;
     } finally {
       _requests.remove(cancellation);
     }
   }
+
+  /// A local navigation predicate only, never server authorization.
+  bool hasSelectedOfflineQueue(DeviceQueue queue) {
+    final selected = _orders;
+    final scope = queue.scope;
+    final p = scope.profile;
+    return isValid &&
+        selected != null && selected.isValid &&
+        _tenant == p.tenant &&
+        selected.tenantId == p.tenant &&
+        selected.companyId == p.company &&
+        queue.origin.origin == origin.origin &&
+        [p.tenant,p.company,p.user,scope.membership,p.device].every(validOfflineId);
+  }
+
+  // An exact selection generation is a cancellation boundary, not a
+  // server-issued authority or a bearer.
+  int? offlineSelectionGeneration(DeviceQueue queue) =>
+      hasSelectedOfflineQueue(queue) ? _generation : null;
 
   /// Only the selected, authenticated personal scope may issue device grants.
   /// This fixed typed transport never exposes a token or arbitrary URL/body.
@@ -571,19 +595,9 @@ final class PersonalOnlineSession {
     OrderRequest cancellation,
   ) async {
     _requireActive();
-    final selected = _orders;
+    if (!hasSelectedOfflineQueue(queue)) throw const OfflineUnavailable();
     final scope = queue.scope;
-    final p = scope.profile;
-    if (selected == null ||
-        !selected.isValid ||
-        _tenant != p.tenant ||
-        selected.tenantId != p.tenant ||
-        selected.companyId != p.company ||
-        queue.origin.origin != origin.origin ||
-        ![p.tenant, p.company, p.user, scope.membership, p.device].every(validOfflineId)) {
-      throw const OfflineUnavailable();
-    }
-    final authority = PersonalOfflineGrantAuthority._(this, queue, selected, _generation);
+    final authority = PersonalOfflineGrantAuthority._(this, queue, _orders!, _generation);
     final first = await authority._read(null, cancellation);
     authority._check(cancellation);
     authority._first = first;
@@ -802,13 +816,13 @@ final class PersonalOfflineGrantAuthority {
     }
   }
 
-  Future<PersonalDevicePage> directory(String? after) async {
-    final cancellation = OrderRequest();
-    _check(cancellation);
+  Future<PersonalDevicePage> directory(String? after, {OrderRequest? cancellation}) async {
+    final request = cancellation ?? OrderRequest();
+    _check(request);
     final first = _first;
     _first = null;
     if (after == null && first != null) return first;
-    return _read(after, cancellation);
+    return _read(after, request);
   }
 
   Future<PersonalIssuedGrant> issue(DeviceChallenge challenge, DeviceProof proof) async {
