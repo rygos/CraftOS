@@ -5,6 +5,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/Modules/HumanResources/Infrastructure/CraftOS.HumanResources.csproj" />
+    <ProjectReference Include="../../../src/Modules/Payroll/Infrastructure/CraftOS.Payroll.csproj" />
+    <ProjectReference Include="../../../src/Modules/Projects/Infrastructure/CraftOS.Projects.csproj" />
     <ProjectReference Include="../../../src/Modules/TimeTracking/Infrastructure/CraftOS.TimeTracking.Infrastructure.csproj" />
     <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageReference Include="xunit.v3" Version="4.0.4" />

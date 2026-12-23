@@ -11,7 +11,8 @@ using static CraftOS.Context.ModuleException;
 namespace CraftOS.Scheduling;
 
 public sealed partial class AppointmentCalendar(SchedulingDbContext db, ITenantGate gate, IPlanningRoster roster,
-    IPlanningQualifications qualifications, IPlanningAvailability availability, ICustomers customers) : IAppointmentCalendar, IResourcePlanning
+    IPlanningQualifications qualifications, IPlanningAvailability availability, ICustomers customers,
+    IDedicatedCalendarSession calendarSession) : IAppointmentCalendar, IResourcePlanning
 {
     private static bool MayOpen(ModuleActor a) => a.Can("scheduling.company.read") ||
         a.Can("scheduling.personal.read") || a.Can("scheduling.dispatch.read");
@@ -24,7 +25,10 @@ public sealed partial class AppointmentCalendar(SchedulingDbContext db, ITenantG
         a.Can("scheduling.notify") && a.Can("crm.customers.read") && a.Can("crm.contacts.read"));
 
     public Task<CalendarAccess> Access(Guid tenant, CancellationToken ct) =>
-        gate.WithActor(tenant, a => Task.FromResult(MayOpen(a) ? Rights(a) : throw Forbidden()), ct);
+        gate.WithActor(tenant, a => Task.FromResult(MayOpen(a) ? Rights(a) with
+        {
+            TestCalendars = CalendarProfile.Available(a)
+        } : throw Forbidden()), ct);
 
     private sealed class CalendarScope(ModuleActor actor, Guid company, PlanningRoster workforce)
     {

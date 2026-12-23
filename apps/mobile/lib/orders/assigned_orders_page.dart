@@ -1,0 +1,289 @@
+import 'dart:async';
+
+import 'package:craftos_mobile/design_system.dart';
+import 'package:craftos_mobile/orders/assigned_orders.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Online-only isolated view. The containing app owns personal login and scope
+/// transitions; this widget is intentionally not wired into the start screen.
+class AssignedOrdersPage extends StatefulWidget {
+  const AssignedOrdersPage({required this.session, super.key});
+  final AssignedOrderSession? session;
+
+  @override
+  State<AssignedOrdersPage> createState() => _AssignedOrdersPageState();
+}
+
+class _AssignedOrdersPageState extends State<AssignedOrdersPage>
+    with WidgetsBindingObserver {
+  bool _foreground = true;
+  StreamSubscription<void>? _sessionSubscription;
+  OrderRequest? _request;
+  AssignedOrderPage? _page;
+  AssignedOrderDetail? _detail;
+  OrderFailure? _failure;
+  int _pageNumber = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    final binding = WidgetsBinding.instance;
+    binding.addObserver(this);
+    final state = binding.lifecycleState;
+    _foreground = state == null || state == AppLifecycleState.resumed;
+    _observeSession(widget.session);
+    _loadList();
+  }
+
+  @override
+  void didUpdateWidget(covariant AssignedOrdersPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.session, widget.session)) {
+      _discard();
+      _observeSession(widget.session);
+      _loadList();
+    }
+  }
+
+  void _observeSession(AssignedOrderSession? session) {
+    final prior = _sessionSubscription;
+    _sessionSubscription = null;
+    if (prior != null) unawaited(prior.cancel());
+    if (session == null || !session.isValid) return;
+    _sessionSubscription = session.invalidations.listen((_) {
+      if (mounted && identical(widget.session, session)) {
+        // Includes external invalidation and late 401 from any request of
+        // this exact personal session, even while the view is backgrounded.
+        setState(_discard);
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = state == AppLifecycleState.resumed;
+    if (active == _foreground) return;
+    setState(() {
+      _foreground = active;
+      _discard();
+    });
+    if (active) _loadList();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _observeSession(null);
+    _discard();
+    super.dispose();
+  }
+
+  void _discard() {
+    _request?.cancel();
+    _request = null;
+    _page = null;
+    _detail = null;
+    _failure = null;
+    _pageNumber = 1;
+  }
+
+  bool _current(AssignedOrderSession session, OrderRequest request) =>
+      mounted &&
+      _foreground &&
+      session.isValid &&
+      identical(widget.session, session) &&
+      identical(_request, request) &&
+      !request.isCancelled;
+
+  Future<void> _read<T>(
+    Uri Function(AssignedOrderSession) path,
+    T Function(OrderHttpReply) parse,
+    void Function(T) accept,
+  ) async {
+    final session = widget.session;
+    if (!_foreground || session == null || !session.isValid) return;
+    final request = OrderRequest();
+    setState(() {
+      _discard();
+      _request = request;
+    });
+    try {
+      // Observe authentication failures on the captured session BEFORE
+      // applying UI-generation or timeout guards. Future.timeout consumes
+      // late source success/errors, but this preceding observer still runs.
+      final response = session.transport
+          .get(path(session), request)
+          .then(
+            (reply) {
+              if (reply.status == 401) session.invalidate();
+              return reply;
+            },
+            onError: (Object error, StackTrace stack) {
+              _invalidateIfUnauthorized(session, error);
+              Error.throwWithStackTrace(error, stack);
+            },
+          );
+      final reply = await response.timeout(const Duration(seconds: 15));
+      if (!_current(session, request)) return;
+      final data = parse(reply);
+      if (!_current(session, request)) return;
+      setState(() {
+        _request = null;
+        accept(data);
+      });
+    } catch (error) {
+      _invalidateIfUnauthorized(session, error);
+      if (!_current(session, request)) return;
+      final failure = error is OrderReadException
+          ? error.failure
+          : OrderFailure.unavailable;
+      setState(() {
+        _discard();
+        _failure = failure;
+      });
+    }
+  }
+
+  void _invalidateIfUnauthorized(AssignedOrderSession captured, Object error) {
+    if (error is OrderReadException &&
+        error.failure == OrderFailure.unauthorized) {
+      captured.invalidate();
+    }
+  }
+
+  void _loadList({String? after, int pageNumber = 1}) {
+    unawaited(
+      _read(
+        (session) => session.list(after: after),
+        (reply) => AssignedOrderPage.fromReply(reply, after: after),
+        (page) {
+          _page = page;
+          _pageNumber = pageNumber;
+        },
+      ),
+    );
+  }
+
+  void _loadDetail(AssignedOrder selected) {
+    unawaited(
+      _read(
+        (session) => session.detail(selected.assignmentId),
+        (reply) => AssignedOrderDetail.fromReply(reply, selected),
+        (detail) => _detail = detail,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final widgets = <Widget>[
+      Semantics(
+        header: true,
+        child: Text(
+          'Meine Aufträge',
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+      ),
+      const SizedBox(height: CraftDesign.space4),
+    ];
+    void message(String text) =>
+        widgets.add(Semantics(liveRegion: true, child: Text(text)));
+    if (!_foreground || widget.session == null) {
+      message('Persönliche Online-Sitzung erforderlich.');
+    } else if (!widget.session!.isValid) {
+      message('Sitzung nicht mehr gültig. Bitte persönlich neu anmelden.');
+    } else if (_request != null) {
+      message('Aufträge werden geladen.');
+    } else if (_failure case final failure?) {
+      message(switch (failure) {
+        OrderFailure.unauthorized =>
+          'Sitzung nicht mehr gültig. Bitte persönlich neu anmelden.',
+        OrderFailure.forbidden => 'Kein Zugriff auf diese Auswahl.',
+        OrderFailure.notFound => 'Zuordnung oder Seite nicht mehr verfügbar.',
+        OrderFailure.unavailable => 'Online-Abruf fehlgeschlagen.',
+        OrderFailure.invalid => 'Antwort konnte nicht sicher gelesen werden.',
+      });
+      widgets.add(const SizedBox(height: CraftDesign.space4));
+      widgets.add(
+        OutlinedButton(
+          onPressed: _loadList,
+          child: const Text('Liste neu laden'),
+        ),
+      );
+    } else if (_detail case final detail?) {
+      widgets.add(
+        Semantics(
+          header: true,
+          child: Text(
+            'Auftrag ${detail.assignment.orderNumber}',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+        ),
+      );
+      widgets.addAll([
+        Text('Zuordnungsstand: ${detail.assignment.assignmentRevision}'),
+        Text('Projektstand: ${detail.projectRevision}'),
+        Text('Besetzungsstand: ${detail.allocationRevision}'),
+        const SizedBox(height: CraftDesign.space4),
+        OutlinedButton(
+          onPressed: _loadList,
+          child: const Text('Zur Auftragsliste'),
+        ),
+      ]);
+    } else if (_page case final page?) {
+      message('Seite $_pageNumber');
+      if (page.items.isEmpty) {
+        message('Keine zugewiesenen Aufträge.');
+      }
+      for (final (index, item) in page.items.indexed) {
+        widgets.add(const SizedBox(height: CraftDesign.space2));
+        widgets.add(
+          OutlinedButton(
+            onPressed: () => _loadDetail(item),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Auftrag ${item.orderNumber}'),
+                Text(
+                  'Zuordnung ${index + 1} · Stand ${item.assignmentRevision}',
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      widgets.add(const SizedBox(height: CraftDesign.space4));
+      if (page.next case final next?) {
+        widgets.add(
+          OutlinedButton(
+            onPressed: () =>
+                _loadList(after: next, pageNumber: _pageNumber + 1),
+            child: const Text('Nächste Seite'),
+          ),
+        );
+      }
+      widgets.add(
+        OutlinedButton(
+          onPressed: _loadList,
+          child: const Text('Liste neu laden'),
+        ),
+      );
+    } else {
+      widgets.add(
+        OutlinedButton(
+          onPressed: _loadList,
+          child: const Text('Liste neu laden'),
+        ),
+      );
+    }
+
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(CraftDesign.space4),
+          children: widgets,
+        ),
+      ),
+    );
+  }
+}

@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../src/Modules/Payroll/Infrastructure/CraftOS.Payroll.csproj" />
     <ProjectReference Include="../../../src/Modules/Scheduling/Contracts/CraftOS.Scheduling.Contracts.csproj" />
     <ProjectReference Include="../../../src/Modules/Scheduling/Infrastructure/CraftOS.Scheduling.csproj" />
     <ProjectReference Include="../../../src/Modules/HumanResources/Contracts/CraftOS.HumanResources.Contracts.csproj" />

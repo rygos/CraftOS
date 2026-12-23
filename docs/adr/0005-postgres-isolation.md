@@ -21,6 +21,10 @@ Eine PostgreSQL-Datenbank für den regulären Einzelbetrieb. Jedes Fachmodul bes
 
 `scheduling` speichert Termin und Kanalnachweis in einer Transaktion. Nach der Sperre für den Mandanten wird der Personalstand der Gesellschaft gegen gleichzeitige Änderungen gesichert. Neueste Fassungen sind für die Konfliktprüfung maßgeblich. Eine private Fassung bleibt an die ursprüngliche Mitgliedschaft und die aktive Personalzuordnung gebunden.
 
+Für die [dedizierten Testkalender](../api/KALENDER-V1.md#dedizierte-testkalender) bindet erzwungene Zeilensicherheit die Verbindung und jeden Zustellbeleg an Mandant, Gesellschaft, Konto, Mitgliedschaft und Verbindung. Zusätzlich verlangt sie einen eigenen Lese- oder Schreibkontext. Die Laufzeit darf nur den aktuellen verschlüsselten Zugang, den Verbindungsstand und den Zustellstand ändern. Sie kann weder das Ziel umhängen noch einen Beleg löschen. Ein eindeutiger Zielabdruck verhindert eine zweite Verbindung zum selben Kalender. Je Gesellschaft und Anbieter besteht höchstens eine Bindung.
+
+Schreibvorgänge verwenden die vorhandene Terminsperre je Mandant. Während HTTPS bleibt keine SQL-Transaktion offen. Eine befristete Arbeitssperre und die Generation der Einwilligung knüpfen jede Antwort an den aktuellen Stand. Vor einer externen Anlage speichert CraftOS die ungewisse Zustellung. Ein verlorener Beleg erlaubt danach nur die Suche nach der ersten Anlage. Die [Migration](../../src/Modules/Scheduling/Infrastructure/Migrations/20261223071500_DedicatedCalendars.cs) erweitert die bisherige Bereitschaftsprüfung um beide Tabellen.
+
 ## Mobile Aufträge
 
 Bei der [mobilen Zuordnung](../api/MOBILE-AUFTRAEGE-V1.md) hält der Host den Mandantenkontext und bei Freigabe oder Abruf die bestehenden CRM- und Projektlesesperren. Scheduling sperrt anschließend `craftos.schedule` je Mandant zum Lesen gemeinsam und zum Ändern exklusiv, danach `craftos.personnel` gemeinsam je Gesellschaft. Nach Wartezeiten werden Sitzung, Personalstand und Buchung erneut geprüft. Die Lesesperren der äußeren Module bestehen bis zum einzigen schreibenden Commit in Scheduling. Der Entzug setzt keine aktive Projektakte voraus.
@@ -85,7 +89,7 @@ Für die [Rücknahme eines Korrekturantrags](../api/ZEITKORREKTUREN-V1.md) gilt 
 
 ## Monatszeiten
 
-Die [Monatsfreigabe](../api/MONATSZEITEN-V1.md) verbleibt in TimeTracking. Unter derselben Personensperre wie bei Erfassung, Korrektur und Zuordnung legt die Einreichung in einer Transaktion zwei Zeilen an. `period_submission` trägt Monatsgrenzen, Version, Vorgänger, interne Vergleichswerte und die auf tatsächliche Zeiten beschränkte Ansicht. `period_source` hält die vollständigen, zeitlich geschnittenen Quellen. Für diese Tabelle hat die Laufzeit ausschließlich Spaltenrechte zum Einfügen.
+Die [Monatsfreigabe](../api/MONATSZEITEN-V1.md) verbleibt in TimeTracking. Unter derselben Personensperre wie bei Erfassung, Korrektur und Zuordnung legt die Einreichung in einer Transaktion Antrag, Quelle und zwei getrennte Projektionen an. `period_submission` trägt Monatsgrenzen, Version, Vorgänger, interne Vergleichswerte und die auf tatsächliche Zeiten beschränkte Ansicht. `period_source` hält die vollständigen, zeitlich geschnittenen Quellen. Für diese Tabelle hat die Laufzeit ausschließlich Spaltenrechte zum Einfügen.
 
 Anträge, Quellen, Entscheidungen und Konfliktvermerke werden nur angefügt. Die [Migration](../../src/Modules/TimeTracking/Infrastructure/Migrations/20261222190159_MonthlyPeriods.cs) erzwingt RLS auf allen vier Tabellen. Der Prüfvorgang bindet fremde Anträge an die aktuelle Niederlassung und trennt Konto, Mitgliedschaft und Person. Der Host prüft die aktuelle beidseitige Zuordnung zur Gesellschaft und Niederlassung. Die Entscheidung sperrt die antragstellende Person und ist auf die gewählte Einreichung begrenzt.
 
@@ -93,8 +97,20 @@ Die [Rücknahme](../../src/Modules/TimeTracking/Infrastructure/Migrations/202612
 
 Spätere Erfassungen, Zuordnungen und Korrekturanträge vermerken im selben Commit unter derselben Sperre jeden betroffenen offenen Stand in `period_conflict`. Die Entscheidung liest den Vermerk nach Wartezeiten erneut. Damit kann der Prüfvorgang eine veraltete Genehmigung ablehnen, ohne fremde Zeitquellen oder Projektakten lesen zu dürfen. Der App-Zugang erhält keine Änderungs- oder Löschrechte.
 
+## Interne Monatsübergabe
+
+Die [Übergabe](../api/MONATSUEBERGABE-V1.md) verwendet dieselben geprüften Quellen im Arbeitsspeicher. Unter der Personensperre liest der Dienst je Aufzeichnung nur die zur Zuordnung erforderlichen unveränderlichen Spalten. Die Laufzeit behält ausschließlich ihre bisherigen Einfügeprivilegien auf `period_source`. Das [Upgrade](../../src/Modules/TimeTracking/Infrastructure/PeriodProjectionUpgrade.cs) öffnet, prüft und schließt jeweils einen historischen Antrag im Scope des Schemaeigentümers. Seine temporären Richtlinien werden in derselben Transaktion wieder entfernt.
+
+Nur die positive Entscheidung erzeugt die beiden unveränderlichen `period_delivery`-Zeilen. Eine `period_projection` ist für die Laufzeit erst mit passender Freigabe und passendem Ziel, Mandanten, Betrieb, Niederlassung und Antrag lesbar. Jeder Versuch und jede Empfangsbestätigung sind daran gebunden. Der Dienst prüft die aktive Zuordnung beider Personen unter gemeinsamer Mandanten- und Personalsperre vor der Übernahme und vor jeder Wiederholung.
+
+Die Empfänger speichern `inbox_position` und `period_receipt` in jeweils einer eigenen Transaktion. Der technische Index bindet eine Folge von Nachrichten an ihre erste Bestätigung. Er führt keine Personendaten im Klartext und enthält keine Zeitwerte. Die Belege erfordern zusätzlich eine genaue Niederlassung und Nachricht. Der projektbezogene Empfang sperrt aktive Kunden und Einsatzorte in stabiler Reihenfolge, anschließend die Projektakten. Nach jeder Wartezeit prüft er den aktuellen Projektstand. Alle acht Tabellen erzwingen RLS. Die Laufzeit erhält nur erforderliche Spaltenrechte für Lesen und Einfügen.
+
 [1] PostgreSQL 18: [Row Security Policies](https://www.postgresql.org/docs/18/ddl-rowsecurity.html).
 
 [2] PostgreSQL 18: [SET](https://www.postgresql.org/docs/18/sql-set.html), Transaktionsgrenzen.
 
 [3] PostgreSQL 18: [Server Administration Functions](https://www.postgresql.org/docs/18/functions-admin.html), Konfiguration über `set_config` und `current_setting`.
+
+## Persönliche Gerätefreigaben
+
+`identity.offline_revision` erlaubt der Hostrolle nur spaltengebundenes Lesen und Anfügen. Erzwungene RLS bindet jede Zeile an Konto, Mandant, Mitgliedschaft und Gesellschaft. Das Anfügen verlangt zusätzlich die aktuelle gültige persönliche Sitzung und den zugehörigen opaken Personalprüfwert. Beide Richtlinien werden einschließlich Rollen, Kommandos und Ausdrücken auf Abweichungen geprüft. Ein Schema-Rückbau darf Freigaben und Widerrufe nicht löschen. `identity.offline_grants_ok()` prüft die Rechte bei der Rollenwiederholung und vor der Hostbereitschaft. Der Host prüft den aktuellen [Zugang](../api/OFFLINE-ACCESS-V1.md) unter Mandanten- und Personalsperre vor der Kontosperre. Stilllegung fügt eine unveränderliche Schlussrevision hinzu.

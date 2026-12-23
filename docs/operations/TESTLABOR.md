@@ -161,7 +161,7 @@ Im ersten Lauf ergänzt der Test eine Zuordnung und einen zusätzlichen Mandante
 
 Für jeden erfolgreichen Start zeigt `./test.sh` zwei Zeitspannen in ganzen Sekunden an. Der Integrationstest meldet sie nach der Bereinigung getrennt für Erststart und Neustart.
 
-- `build_s` umfasst das Verpacken der Quellen und den Container-Build der Anwendung.
+- `build_s` umfasst das Verpacken der Quellen und den Container-Build der Anwendung, bei `--routing` außerdem den OSRM-Container-Build.
 - `startup_s` beginnt danach mit der Bereitstellung des PostgreSQL-Images und endet am Bereitschaftssignal. Darin enthalten sind die frische Datenbank, Migrationen, Beispieldaten und der Start der Weboberfläche.
 
 Die anschließenden HTTP-Prüfungen und die Bereinigung liegen außerhalb beider Messwerte. Kurze Phasen können mit null Sekunden erscheinen. Aus den Werten allein lässt sich kein Cache-Treffer ableiten.
@@ -194,3 +194,20 @@ Nur der [Labor-Smoke](../../tests/integration/local_lab_smoke.py) beobachtet bei
 Der [Beobachter](../../tests/integration/lab_build.py) gibt nur feste Kennungen und Messwerte aus. `cache=hit` erfordert eine ausdrückliche Buildah-Cachemeldung mit passendem Layer. `ran` bedeutet, dass eine bekannte Programmausgabe auf Ausführung hinweist. `unmarked` steht für einen abgeschlossenen Schritt ohne eindeutigen Beleg. `unknown` kennzeichnet fehlende oder widersprüchliche Beobachtungen. Fehlende Trefferanzeigen belegen keinen Cache-Verlust.
 
 `observed_s` misst näherungsweise den Abstand zwischen beobachteter Schrittüberschrift und Layerabschluss mit monotoner Uhr. Der Test liest ungefähr einmal pro Sekunde. Liegen beide Zeilen in derselben Abfrage oder fehlen Grenzen, bleibt die Dauer unbekannt. Pufferung kann Arbeit zeitlich verschieben. Die Zuordnung setzt serielle Ausgabe voraus und bricht bei erkennbar überlappenden Schritten ab. Die fünf Werte decken weder alle Schritte noch Image-Downloads vollständig ab. Sie helfen bei der Eingrenzung. Für einen genauen Vergleich braucht es eine separate Messung. Ein unbekanntes Format lässt den regulären Test weiterlaufen.
+
+
+### Routing-Zeitdiagnose im Podman-Integrationstest
+
+Für [#324](https://github.com/rygos/CraftOS/issues/324) beobachtet der erste erfolgreiche, mit Routing gestartete Podman-Labor-Smoke auch das private Routing-Build-Protokoll. Die zweite Probe bleibt ein normaler frischer Laborstart ohne Routing. Die Beobachtung liest weder Docker-Protokolle noch ändert sie Containerfile, Rezepte, Image-Pins, Build-Optionen, Kartendaten oder native Prüfwerte.
+
+`routing_build` gibt fünf feste Bezeichnungen und beobachtete Zeiten aus:
+
+| Schritt | Beobachteter Abschnitt |
+| --- | --- |
+| `prepare` | Gepinnte Pakete und Quelldateien vorbereiten |
+| `compile` | OSRM aus Quellen bauen |
+| `package` | Native Programme und Nachweisdaten paketieren |
+| `graph` | Geprüfte Kartendatei verarbeiten und Graph erzeugen |
+| `assemble.trial` | Letzter Testlauf des Routing-Daemons im Laufzeitabbild (nicht alle Kopier- und Abschlussarbeiten) |
+
+Der [Beobachter](../../tests/integration/routing_build.py) verwendet dieselben ungefähren monotonen Abfragezeiten wie die App-Diagnose und ausschließlich feste Buildah-Schrittpositionen mit beobachtetem Layerabschluss. Ein Cache-Hit erfordert die passende ausdrückliche Layeranzeige; `unmarked` bedeutet keinen belegten Cache-Treffer oder -Verlust. Fehlen Grenzen oder werden sie in derselben Abfrage beobachtet, lautet die Zeit `unknown`. Jede Schrittüberschrift, auch bei nicht gemessenen Kopier- oder Konfigurationsschritten, wird in aufsteigender Rezeptreihenfolge bis zu ihrem Layerabschluss verfolgt. Nur `FROM` als dokumentierter Stufenbeginn kann ohne Layeranzeige unmittelbar zum nächsten Rezept-Schritt übergehen. Bei widersprüchlichen, doppelten, überlappenden, nicht zuordenbaren oder unsicheren Markern bleibt die Diagnose neutral. Es werden keine Rohbefehle, Pfade, Schlüssel oder Logzeilen veröffentlicht. Die Summe misst nicht den vollständigen Build: Image-Downloads, Kopiervorgänge und endgültige Image-Erstellung sind teilweise nicht erfasst. Der reguläre Routing-Smoke, der normale Neustart, alle nativen Prüfungen und die Sicherheits-Inventur bleiben verpflichtend. Ein unbekanntes Logformat ist kein Testfehler und kein Nachweis einer Optimierung.

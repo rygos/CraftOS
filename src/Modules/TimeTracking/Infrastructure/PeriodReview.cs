@@ -88,8 +88,14 @@ public sealed partial class TimePeriods
             if (await db.Withdrawals(tenant, company).AnyAsync(w => w.PeriodId == id, ct)) throw Conflict();
             if (input.Approved && await db.PeriodConflicts(tenant, company).AnyAsync(f => f.PeriodId == id, ct))
                 throw Conflict();
-            db.Add(new PeriodDecision(tenant, company, id, reviewer, actor.UserId, actor.MembershipId,
-                input.RequestId, clock.GetUtcNow().UtcDateTime, input.Approved));
+            var decision = new PeriodDecision(tenant, company, id, reviewer, actor.UserId, actor.MembershipId,
+                input.RequestId, clock.GetUtcNow().UtcDateTime, input.Approved);
+            db.Add(decision);
+            if (decision.Approved)
+            {
+                var submission = await db.Periods(tenant, company).SingleAsync(p => p.Id == id, ct);
+                PeriodProjectionWriter.Enqueue(db, submission, decision);
+            }
             await db.SaveChangesAsync(ct);
             return new DecisionResult(new(id, input.Approved), true);
         }, ct);

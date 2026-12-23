@@ -133,11 +133,13 @@ public sealed partial class TimePeriods(TimeTrackingDbContext db, OwnTimesheets 
                 SELECT set_config('craftos.period_id', {id.ToString()}, true),
                        set_config('craftos.operation', 'time_tracking.period_submit', true)
                 """, ct);
-            db.Add(new PeriodSubmission(tenant, company, employee, id, branch, actor.UserId, actor.MembershipId,
+            var submission = new PeriodSubmission(tenant, company, employee, id, branch, actor.UserId, actor.MembershipId,
                 input.RequestId, clock.GetUtcNow().UtcDateTime, month, range.Start, range.End, version,
                 current.Approved?.Id, input.Preview, current.Snapshot.SourceKey,
-                JsonSerializer.Serialize(current.Snapshot.Report)));
-            db.Add(new PeriodSource(tenant, company, id, current.Snapshot.Sources));
+                JsonSerializer.Serialize(current.Snapshot.Report));
+            var source = new PeriodSource(tenant, company, id, current.Snapshot.Sources);
+            db.AddRange(submission, source);
+            await PeriodProjectionWriter.Stage(db, submission, source, ct);
             await db.SaveChangesAsync(ct);
             return new PeriodResult(new(id, version), true);
         }, ct);

@@ -23,6 +23,60 @@ namespace CraftOS.Projects.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("CraftOS.Postgres.InboxPosition", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<string>("Binding")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("binding");
+
+                    b.Property<Guid?>("PreviousId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("previous_id");
+
+                    b.Property<Guid>("SeriesId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("series_id");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("TenantId", "CompanyId", "MessageId")
+                        .HasName("pk_inbox_position");
+
+                    b.HasAlternateKey("TenantId", "CompanyId", "SeriesId", "MessageId")
+                        .HasName("ak_inbox_series");
+
+                    b.HasIndex("TenantId", "CompanyId", "SeriesId", "PreviousId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_inbox_previous");
+
+                    b.HasIndex("TenantId", "CompanyId", "SeriesId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ux_inbox_version");
+
+                    b.ToTable("inbox_position", "projects", t =>
+                        {
+                            t.HasCheckConstraint("ck_inbox_ids", "'00000000-0000-0000-0000-000000000000'::uuid NOT IN (tenant_id, company_id, series_id, message_id)");
+
+                            t.HasCheckConstraint("ck_inbox_version", "version > 0 AND (previous_id IS NULL) = (series_id = message_id) AND (previous_id IS NULL OR (version > 1 AND previous_id <> message_id))");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Projects.ContractEntry", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -411,6 +465,68 @@ namespace CraftOS.Projects.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Projects.ReceivedProjectPeriod", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("PeriodId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("period_id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
+                    b.Property<string>("Lines")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("lines");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.Property<string>("Month")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("month");
+
+                    b.Property<Guid>("ReceiptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("receipt_id");
+
+                    b.Property<DateTime>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.HasKey("TenantId", "CompanyId", "PeriodId")
+                        .HasName("pk_period_receipt");
+
+                    b.HasIndex("TenantId", "CompanyId", "ReceiptId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_receipt_id");
+
+                    b.ToTable("period_receipt", "projects", t =>
+                        {
+                            t.HasCheckConstraint("ck_receipt_ids", "'00000000-0000-0000-0000-000000000000'::uuid NOT IN (branch_id, receipt_id, actor_id, membership_id)");
+
+                            t.HasCheckConstraint("ck_receipt_lines", "jsonb_typeof(lines) = 'array'");
+
+                            t.HasCheckConstraint("ck_receipt_month", "month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Projects.RegisteredOrder", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -576,6 +692,16 @@ namespace CraftOS.Projects.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Postgres.InboxPosition", b =>
+                {
+                    b.HasOne("CraftOS.Postgres.InboxPosition", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "SeriesId", "PreviousId")
+                        .HasPrincipalKey("TenantId", "CompanyId", "SeriesId", "MessageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_inbox_previous");
+                });
+
             modelBuilder.Entity("CraftOS.Projects.ContractEntry", b =>
                 {
                     b.HasOne("CraftOS.Projects.RegisteredOrder", null)
@@ -629,6 +755,16 @@ namespace CraftOS.Projects.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_revision_project");
+                });
+
+            modelBuilder.Entity("CraftOS.Projects.ReceivedProjectPeriod", b =>
+                {
+                    b.HasOne("CraftOS.Postgres.InboxPosition", null)
+                        .WithOne()
+                        .HasForeignKey("CraftOS.Projects.ReceivedProjectPeriod", "TenantId", "CompanyId", "PeriodId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_receipt_position");
                 });
 
             modelBuilder.Entity("CraftOS.Projects.SavedLetter", b =>

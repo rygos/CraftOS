@@ -127,8 +127,19 @@
           "Microsoft.Extensions.Logging.Abstractions": "10.0.0"
         }
       },
+      "craftos.context": {
+        "type": "Project"
+      },
       "craftos.crm.contracts": {
         "type": "Project"
+      },
+      "craftos.postgres": {
+        "type": "Project",
+        "dependencies": {
+          "CraftOS.Context": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.16, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
+        }
       },
       "craftos.projects.contracts": {
         "type": "Project"

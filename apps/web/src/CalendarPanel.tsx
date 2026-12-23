@@ -5,6 +5,7 @@ import type { StockControls } from './stock';
 import { ActionButton, EmptyState, Panel, Tag } from './design';
 import { byDay, calendarPath, dateLabel, dayInBerlin, defaultCalendar, deliveries, notices,
   shiftDay, statuses, timeLabel, tones, type Batch, type CalendarAccess, type CalendarEntry, type CalendarPage } from './calendar';
+import { TestCalendars } from './TestCalendars';
 import { AppointmentEditor } from './AppointmentEditor';
 import './calendar.css';
 
@@ -172,5 +173,7 @@ export function CalendarPanel(props: Props) {
         </li>)}</ul>
       </section>)}
     </Panel>
+    {access.testCalendars && <TestCalendars key={company + page.from} company={company} page={page}
+      api={api} busy={busy} run={run} />}
   </div>;
 }

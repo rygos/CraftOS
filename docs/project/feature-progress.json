@@ -2679,6 +2679,40 @@
         }
       ]
     },
+    "REQ-M12-L677": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/TimeTracking/Domain/WorkingTimeDay.cs",
+        "src/Modules/TimeTracking/Infrastructure/OwnWorkDay.cs",
+        "src/Modules/TimeTracking/Infrastructure/WarningBasis.cs",
+        "apps/web/src/OwnWorkDayPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-06-ACCEPTANCE.md",
+          "result": "Arbeits- und Ruhezeit",
+          "limits": "Serverseitige Prüfung mit synthetischen versionierten Regeln, einschließlich regelkonformem Kontrolltag. Keine gesetzlichen Standardwerte oder Fachfreigabe."
+        }
+      ]
+    },
+    "REQ-M12-L678": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/HumanResources/Infrastructure/WorkModelDirectory.cs",
+        "src/Modules/HumanResources/Infrastructure/WorkWarningStaff.cs",
+        "src/Modules/TimeTracking/Infrastructure/WarningEvidence.cs",
+        "src/Modules/TimeTracking/Infrastructure/WorkWarnings.cs",
+        "src/Modules/TimeTracking/Infrastructure/Migrations/20261223062837_WarningAcknowledgements.cs",
+        "apps/web/src/WorkWarningPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-06-ACCEPTANCE.md",
+          "result": "Berechtigung und Protokollierung",
+          "limits": "Zweite aktive berechtigte Person gleicher Gesellschaft und Niederlassung, wiederholbare Bestätigung und neue offene Warnung bei neuer Grundlage. Keine Zeitänderung, Monatsfreigabe oder fachliche Freigabe."
+        }
+      ]
+    },
     "REQ-M18-L932": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [

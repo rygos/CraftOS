@@ -3,7 +3,7 @@ import type { Tone } from './design';
 export type CalendarLabel = { id: string; name: string };
 export type CalendarAccess = {
   companies: CalendarLabel[]; company: boolean; editCompany: boolean; personal: boolean;
-  editPersonal: boolean; dispatch: boolean; editDispatch: boolean; notify: boolean;
+  editPersonal: boolean; dispatch: boolean; editDispatch: boolean; notify: boolean; testCalendars?: boolean;
 };
 export type CalendarPerson = CalendarLabel & {
   number: string; branchId: string | null; active: boolean; self: boolean; canEdit: boolean;
