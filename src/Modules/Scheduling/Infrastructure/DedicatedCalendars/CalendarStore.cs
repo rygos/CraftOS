@@ -14,7 +14,7 @@ internal sealed record LinkState(Guid Generation, string Status, Guid? Lease = n
     internal bool InUse => Lease.HasValue && Until > DateTime.UtcNow;
 }
 
-internal sealed class CalendarStore(SchedulingDbContext db, ITenantGate gate)
+internal sealed class CalendarStore(SchedulingDbContext db, ITenantGate gate, IDedicatedCalendarSession access)
 {
     internal Task<T> Execute<T>(Guid tenant, Guid company, string provider, bool write,
         Func<CalendarSession, Task<T>> action, CancellationToken ct) =>
@@ -33,9 +33,13 @@ internal sealed class CalendarStore(SchedulingDbContext db, ITenantGate gate)
                     SELECT set_config('craftos.company_id', {company.ToString()}, true),
                            set_config('craftos.calendar_connection', {profile.Connection.ToString()}, true)
                     """, ct);
+                // Recheck identity after any scheduler-lock wait. A membership lock is not a session lock.
+                await access.Check(profile.SyntheticPort.HasValue, ct);
                 var session = new CalendarSession(db, profile, actor.MembershipId);
                 await session.Load(ct);
                 var result = await action(session);
+                // A credential can be revoked while the action is reading or before its local commit.
+                await access.Check(profile.SyntheticPort.HasValue, ct);
                 if (write) await session.Commit(ct);
                 return result;
             }, ct, write ? IsolationLevel.ReadCommitted : IsolationLevel.RepeatableRead);

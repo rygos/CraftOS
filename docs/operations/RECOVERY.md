@@ -188,6 +188,8 @@ Im Gesamtsatz sind sämtliche Terminfassungen, persönliche Belegungen und lokal
 
 ## P05-12 · Kalenderverbindungen
 
+Eine isolierte Rückmigration ist nicht zulässig, weil verlorene Zustellschlüssel externe Doppelanlagen ermöglichen. Nur den vollständigen kompatiblen, abgeglichenen Gesamtstand wiederherstellen.
+
 Die [Testeinrichtung](LOCAL-BACKEND.md#p05-12--dedizierte-testkalender) hat im Gesamtsatz zwei zusammengehörige Tabellen. `scheduling.calendar_link` hält die Bindung an das Testziel, den verschlüsselten Zugang, den letzten Abruf und die aktuelle Arbeitssperre. `scheduling.calendar_outbox` hält den freigegebenen Terminstand, Zustellschlüssel, Beleg und gegebenenfalls eine abweichende externe Beobachtung. Die separate Mandantenübergabe enthält keine dieser Tabellen. Die private Kalenderkonfiguration einschließlich der Schlüssel bleibt außerhalb des Sicherungssatzes.
 
 1. Hosts stoppen. Die Wiederherstellung ohne private Kalenderdatei und ohne Zugang zu externen Diensten beginnen. Den vollständigen Stand einschließlich Terminjournal, Mitgliedschaften, Verbindungen und Zustellungen wiederherstellen.

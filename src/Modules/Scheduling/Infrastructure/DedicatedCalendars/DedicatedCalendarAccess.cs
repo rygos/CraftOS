@@ -7,7 +7,7 @@ namespace CraftOS.Scheduling;
 
 public sealed partial class AppointmentCalendar
 {
-    private CalendarStore CalendarLinks => new(db, gate);
+    private CalendarStore CalendarLinks => new(db, gate, calendarSession);
 
     public Task<CalendarConnection[]> Connections(Guid tenant, Guid company, CancellationToken ct) =>
         gate.WithActor(tenant, async actor =>

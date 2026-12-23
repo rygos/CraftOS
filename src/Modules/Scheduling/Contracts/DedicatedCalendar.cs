@@ -29,3 +29,9 @@ public interface IDedicatedCalendar
     Task<CalendarConnection> Poll(Guid tenant, Guid company, string provider, CalendarWindow window, CancellationToken ct);
     Task<CalendarConnection> Acknowledge(Guid tenant, Guid company, string provider, CalendarReview input, CancellationToken ct);
 }
+
+// Revalidate the actual request credential before provider work and publishing results.
+public interface IDedicatedCalendarSession
+{
+    Task Check(bool synthetic, CancellationToken ct);
+}

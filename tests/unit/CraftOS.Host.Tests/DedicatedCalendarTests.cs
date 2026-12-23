@@ -10,6 +10,13 @@ namespace CraftOS.Host.Tests;
 
 public class DedicatedCalendarTests
 {
+    [Fact]
+    public void RollbackCannotEraseTheCalendarDeliveryLedger()
+    {
+        var migration = new CraftOS.Scheduling.Migrations.DedicatedCalendars();
+        Assert.Throws<NotSupportedException>(() => _ = migration.DownOperations);
+    }
+
     private static Dictionary<string, object> Example(bool google = true)
     {
         var row = new Dictionary<string, object>

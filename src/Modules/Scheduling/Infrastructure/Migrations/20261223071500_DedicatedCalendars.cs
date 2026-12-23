@@ -92,9 +92,6 @@ public sealed class DedicatedCalendars : Migration
             """);
     }
 
-    protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
-        DROP FUNCTION scheduling.calendar_grants_ok();
-        ALTER FUNCTION scheduling.appointment_grants_ok() RENAME TO calendar_grants_ok;
-        DROP TABLE scheduling.calendar_outbox, scheduling.calendar_link;
-        """);
+    protected override void Down(MigrationBuilder migrationBuilder) =>
+        throw new NotSupportedException("Calendar delivery receipts and uncertain remote operations must be preserved.");
 }

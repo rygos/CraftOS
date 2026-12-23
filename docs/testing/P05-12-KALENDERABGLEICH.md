@@ -85,3 +85,5 @@ Diese ältere Probe nutzt keine Registrierung im Host, Datenbanktabellen oder
    Verlust der Antwort. Nur eine passende Bestätigung liefert `Synchronized` und eine
    externe Test-ID. Bei Zeitüberschreitung oder fehlender Antwort erscheint `Unavailable`,
    bei widersprüchlicher Bestätigung `InvalidReceipt`. Beide Ergebnisse enthalten keine ID.
+
+Die zusätzliche Sitzungsprüfung unterbricht einen realen persönlichen Zugang einmal durch Widerruf der Sitzung und einmal durch Kontosperre während einer vom TLS-Testanbieter bereits übernommenen Anlage. Der lokale Stand bleibt ungeklärt. Nur nach neuer gültiger Anmeldung darf dieselbe Referenz nachgesehen werden; es erfolgt kein weiterer POST. Die Rückmigration muss die Löschung des Journals verweigern.

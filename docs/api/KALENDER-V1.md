@@ -20,7 +20,7 @@ Betriebliche Termine mit Personalzuordnung unterliegen auch ohne Ressourcenbuchu
 
 ## Dedizierte Testkalender
 
-[Teilnachweis P05-12](../testing/P05-12-KALENDERABGLEICH.md) mit expliziter [Serverkonfiguration](../operations/LOCAL-BACKEND.md#p05-12--dedizierte-testkalender). Bei einer gültigen Einrichtung erhält nur der eingetragene Mandanteninhaber zusätzlich `testCalendars: true` in `GET /access`. Seine aktive Mitgliedschaft und der Gesellschaftszugang werden bei jeder Operation, vor jedem Anbieteraufruf und vor Herausgabe des Ergebnisses geprüft. Andere Kalenderrechte allein reichen nicht.
+[Teilnachweis P05-12](../testing/P05-12-KALENDERABGLEICH.md) mit expliziter [Serverkonfiguration](../operations/LOCAL-BACKEND.md#p05-12--dedizierte-testkalender). Bei einer gültigen Einrichtung erhält nur der eingetragene Mandanteninhaber zusätzlich `testCalendars: true` in `GET /access`. Seine aktive Mitgliedschaft und der Gesellschaftszugang werden bei jeder Operation, vor jedem Anbieteraufruf und vor Herausgabe des Ergebnisses geprüft. Die aktuelle Kontofreigabe und Sitzung werden nach Sperrwartezeit sowie vor Anbieteraufrufen und lokaler Bestätigung erneut geprüft. Bei Widerruf bleibt eine möglicherweise bereits abgesendete Anfrage ungeklärt; der Anbieter kann die Anlage bereits ausgeführt haben. Wiederholungen lesen nur nach und erfordern einen erneut gültigen persönlichen Zugang. Andere Kalenderrechte allein reichen nicht.
 
 Unter `/companies/{companyId}/test-calendars` liefert GET die passenden Verbindungen oder eine leere Liste. Aktionen sind POST unter `/{provider}` mit `google` oder `outlook`. Der Client wählt weder die Ziel-ID noch Host, Scope oder Empfänger.
 

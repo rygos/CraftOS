@@ -369,6 +369,91 @@ def verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports,
                 assert sql(f'SELECT count(*) FROM {links} WHERE vault IS NOT NULL').stdout.strip() == '0'
                 require(local() == edited and all(get(p)['status'] == 'disconnected' for p in providers),
                         'Disconnect erases local grants and prevents publication of busy intervals')
+        # Use a real owner account and independently revocable sessions. The
+        # ordinary Development fixtures above do not have a session credential.
+        with start(CRAFTOS_DEDICATED_CALENDARS_FILE=''):
+            admin = shop.call
+            handle = 'cal-owner-' + uuid4().hex[:12]
+            owner = admin('a', collection='users', method='POST', expected=201,
+                          body={'handle': handle, 'displayName': 'Kalenderprüfung'})
+            invitation = admin('a', '/' + owner['id'] + '/activation', collection='users', method='POST')['code']
+            password = secrets.token_urlsafe(27)
+            signed = admin(None, '/activate', collection='auth', method='POST',
+                           body={'code': invitation, 'password': password, 'device': 'Kalender'})
+            session_dir = private / 'sessions'
+            session_dir.mkdir(mode=0o700)
+            def use_session(current):
+                file = session_dir / 'a'
+                file.write_text(current['access'])
+                file.chmod(0o600)
+            use_session(signed)
+            (session_dir / 'b').write_text((accounts / 'b').read_text())
+            (session_dir / 'b').chmod(0o600)
+            new_shop = Schedule(base, session_dir, 'Testkalender · Sitzungsprüfung')
+            fresh = Provider(True, new_shop, web, port)
+            fresh.sensitive.extend([invitation, password, signed['access']])
+            target = new_shop.workshop + '/test-calendars/google/'
+            plan = new_shop.plan('Synthetischer Termin', DAY, status='confirmed')
+            separate = [new_shop.book(plan | {'at': f'{hour:02d}:00'})[0] for hour in (9, 10)]
+
+            def login():
+                result = admin(None, '/login', collection='auth', method='POST',
+                               body={'handle': handle, 'password': password, 'device': 'Zweitsitzung'})
+                fresh.sensitive.append(result['access'])
+                return result
+
+            second = login()
+        configure([fresh])
+        with serve(keys, port, [fresh]), start():
+            def submit(action, body=None, expected=200):
+                return new_shop.post(target + action, body, expected)
+            grant = submit('authorize')
+            assert submit('complete', fresh.authorize(grant['url'], keys.ca))['status'] == 'connected'
+
+            def interrupted(entry, invalidate, posts):
+                row = find(submit('release', {'appointment': entry['id'], 'revision': entry['revision']}), entry)
+                fresh.started.clear()
+                fresh.resume.clear()
+                fresh.mode = 'delay'
+                with ThreadPoolExecutor(1) as pool:
+                    waiting = pool.submit(submit, 'send/' + row['ticket'], None, 401)
+                    try:
+                        assert fresh.started.wait(timeout=5)
+                        invalidate()
+                    finally:
+                        fresh.resume.set()
+                    waiting.result(timeout=8)
+                assert fresh.posts == posts
+                assert sql(f"SELECT delivery->>'Status' FROM scheduling.calendar_outbox WHERE ticket='{row['ticket']}'").stdout.strip() == 'uncertain'
+                fresh.mode = ''
+                # Simulate lease expiry in this disposable database, not another production attempt.
+                sql(f"UPDATE scheduling.calendar_link SET state=jsonb_set(state,'{{Until}}','\"2000-01-01T00:00:00Z\"') WHERE connection_id='{fresh.profile['connection']}'")
+                return row
+
+            def revoke_session():
+                admin(None, '/' + signed['sessionId'], collection='sessions', access=second['access'],
+                      method='DELETE', expected=204)
+
+            row = interrupted(separate[0], revoke_session, 1)
+            submit('send/' + row['ticket'], expected=401)
+            use_session(second)
+            assert find(submit('send/' + row['ticket']), separate[0])['status'] == 'delivered'
+            assert fresh.posts == 1
+
+            def suspend(enabled, state):
+                return admin('a', '/' + owner['id'], collection='users', method='PUT',
+                             body={'revision': state['revision'], 'displayName': state['displayName'], 'enabled': enabled})
+
+            disabled = []
+            row = interrupted(separate[1], lambda: disabled.append(suspend(False, owner)), 2)
+            submit('send/' + row['ticket'], expected=401)
+            suspend(True, disabled[0])
+            use_session(login())
+            assert find(submit('send/' + row['ticket']), separate[1])['status'] == 'delivered'
+            assert fresh.posts == 2
+            submit('revoke')
+            require(True, 'Session revocation and account suspension after provider commit leave one uncertain ticket each; only a newly authenticated lookup can complete the receipt')
+        providers.append(fresh)
         snapshot = [json.loads(row) for row in shipments().splitlines()]
         require(any(row['Status'] == 'pending' for row in snapshot) and
                 any(row['Status'] == 'uncertain' and row['Ticket'] == item['ticket'] for row in snapshot) and
