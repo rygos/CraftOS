@@ -1,0 +1,35 @@
+using System.Data;
+using CraftOS.Context;
+using CraftOS.HumanResources.Contracts.V1;
+using CraftOS.Postgres;
+using Microsoft.EntityFrameworkCore;
+
+namespace CraftOS.HumanResources;
+
+public sealed partial class EmployeeDirectory : IOwnWorkplace
+{
+    Task<T> IOwnWorkplace.WithOwnWorkplace<T>(Guid tenant, Guid company, Func<Task<T>> read, CancellationToken ct) =>
+        db.RunScoped(gate, tenant, "personnel.read",
+            actor => actor.Can("scheduling.personal.read") && actor.Companies.Any(c => c.Id == company),
+            async actor =>
+            {
+                var key = $"{tenant:N}/{company:N}";
+                await db.Database.ExecuteSqlAsync($"""
+                    SELECT set_config('craftos.company_id', {company.ToString()}, true),
+                           pg_advisory_xact_lock_shared(hashtext('craftos.personnel'), hashtext({key}))
+                    """, ct);
+                // Resolve after acquiring the same lock used by employee changes. Never load a roster.
+                var matches = await Current(tenant, company).Where(r => r.Active && r.MembershipId == actor.MembershipId)
+                    .Select(r => new PersonalWorkplace(r.BranchId, r.TeamId)).Take(2).ToArrayAsync(ct);
+                if (!ValidWorkplace(matches, await units.Read(tenant, company, false, ct)))
+                    throw ModuleException.Forbidden();
+                return await read();
+            }, ct, IsolationLevel.ReadCommitted);
+
+    internal sealed record PersonalWorkplace(Guid? BranchId, Guid? TeamId);
+
+    internal static bool ValidWorkplace(PersonalWorkplace[] matches, Workplace workplace) =>
+        matches is [{ BranchId: Guid branch, TeamId: var team }] && branch != Guid.Empty &&
+        workplace.Branches.Any(b => b.Id == branch) && (team == null ||
+            workplace.Teams.Any(t => t.Id == team && (t.BranchId == null || t.BranchId == branch)));
+}
