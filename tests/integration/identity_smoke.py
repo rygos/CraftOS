@@ -24,7 +24,27 @@ def verify_users(call, sql, require):
     require(users('a', '/me') == me and users('b', '/me') == other,
             'Rejected changes cannot alter either account or remove the current administrator')
 
-    profile = {'revision': member['revision'], 'displayName': '  Alex Büro  ', 'theme': 'dark', 'density': 'compact'}
+    # Global account names are never free self-profile inputs, including for
+    # a platform administrator. Old clients may send the unchanged value.
+    initial_profile = {'revision': member['revision'], 'displayName': member['displayName'],
+                       'theme': 'dark', 'density': 'compact'}
+    users('b', '/me', method='PUT', body=initial_profile | {'displayName': 'Unzulässiger Eigenname'}, expected=403)
+    users('a', '/me', method='PUT', body={'revision': owner['revision'], 'displayName': 'Eigenname Admin',
+          'theme': me['theme'], 'density': me['density']}, expected=403)
+    require(users('a', '/me') == me and users('b', '/me') == other,
+            'No personal profile route can rename an account or advance its revision')
+    users('b', '/' + second, method='PUT', body={'revision': member['revision'], 'displayName': 'Eigenname',
+          'enabled': True}, expected=403)
+
+    renamed = users('a', '/' + second, method='PUT', body={'revision': member['revision'],
+                  'displayName': '  Alex Büro  ', 'enabled': True})
+    require(renamed['displayName'] == 'Alex Büro' and renamed['handle'] == member['handle']
+            and renamed['revision'] == member['revision'] + 1 and users('b', '/me')['account'] == renamed
+            and sql(f"SELECT count(*) FROM identity.account_audit WHERE user_id='{second}' AND actor_id='{first}' "
+                    f"AND revision={renamed['revision']} AND action='account.renamed'").stdout.strip() == '1',
+            'Only platform administration renames the account with exact audit and unchanged login handle')
+    users('b', '/me', method='PUT', body=initial_profile, expected=409)
+    profile = {'revision': renamed['revision'], 'displayName': renamed['displayName'], 'theme': 'dark', 'density': 'compact'}
     users('b', '/me', method='PUT', body=profile | {'theme': 'invalid'}, expected=400)
     users('b', '/me', method='PUT', body=profile | {'displayName': ' '}, expected=400)
     users('b', '/me', method='PUT', body=profile | {'density': 'hidden'}, expected=400)
@@ -33,7 +53,13 @@ def verify_users(call, sql, require):
     users('b', '/me', method='PUT', body=profile, expected=409)
     require(member['displayName'] == 'Alex Büro' and personal['theme'] == 'dark' and personal['density'] == 'compact'
             and users('a', '/me') == me and users('b', '/me')['account'] == member,
-            'Name and theme persist on the selected profile only')
+            'Unchanged legacy name is compatible; only personal display preferences change')
+    # A new client omits the optional name; no global rename is implicit.
+    preference = users('b', '/me', method='PUT', body={'revision': member['revision'], 'theme': 'light', 'density': 'standard'})
+    member = preference['account']
+    require(member['displayName'] == renamed['displayName'] and member['handle'] == renamed['handle']
+            and preference['theme'] == 'light' and preference['density'] == 'standard',
+            'Personal preference updates without a name remain supported')
     data = {'handle': 'Service.West', 'displayName': 'Service West'}
     users('a', method='POST', body=data | {'handle': 'dev-test'}, expected=400)
     users('a', method='POST', body=data | {'handle': 'x'}, expected=400)
@@ -103,6 +129,16 @@ def verify_users(call, sql, require):
     scope = f"BEGIN; SET LOCAL craftos.actor_id = '{second}'; "
     require(sql(scope + 'SELECT id FROM identity.account; ROLLBACK', role).stdout.splitlines() ==
             ['BEGIN', 'SET', second, 'ROLLBACK'], 'PostgreSQL limits a personal profile to the active user')
+    direct = scope + "SET LOCAL craftos.user_admin = 'no'; "
+    before_name = users('b', '/me')
+    for marker in ('', f"SET LOCAL craftos.profile_privacy_case = '{uuid4()}'; "):
+        for changed_name in ('Unzulässiger SQL-Name', 'Persönliches Konto'):
+            require(sql(direct + marker + f"UPDATE identity.account SET display_name='{changed_name}' WHERE id='{second}'; ROLLBACK",
+                        role, allow_error=True).returncode != 0,
+                    'Ordinary directly scoped SQL cannot rename, even with fabricated privacy marker')
+    require(users('b', '/me') == before_name,
+            'Rejected direct SQL preserves the account and revision')
+
     require(sql("SELECT count(*) FROM identity.account a WHERE revision <> "
                 "(SELECT count(*) FROM identity.account_audit h WHERE h.user_id=a.id)").stdout.strip() == '0',
             'Committed account revisions and platform audit entries match')

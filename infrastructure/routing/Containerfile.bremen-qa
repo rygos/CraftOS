@@ -1,0 +1,14 @@
+# QA only: start at existing pinned source-build image, before copying maps.
+ARG SOURCE_IMAGE
+FROM ${SOURCE_IMAGE}
+USER root
+RUN --mount=type=secret,id=lab_ca apt-get -o Dir::Etc::sourceparts=- install -y --no-install-recommends python3 && \
+    mkdir /activation && chown 1654 /activation
+USER 1654:1654
+WORKDIR /activation
+COPY --chown=1654:1654 tools/routing_region.py tools/routing_activation.py /activation/tools/
+COPY --chown=1654:1654 infrastructure/routing/bremen_qa.py infrastructure/routing/activation_qa.py /activation/
+COPY --chown=1654:1654 infrastructure/routing/region-proof/covered.osm.pbf infrastructure/routing/region-proof/covered.addresses.json /activation/fixture/
+# Derived/independently verified by the QA runner; never checked into the repository.
+COPY --chown=1654:1654 bremen-input/region.osm.pbf bremen-input/addresses.json /activation/bremen/
+RUN --network=none timeout --kill-after=5 360 python3 -B bremen_qa.py

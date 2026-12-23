@@ -86,7 +86,7 @@ export function UserPanel({ profile, setProfile, api, lock, expired, disabled }:
     const inputs = new FormData(event.currentTarget);
     void run(async () => {
       const current = await api<Profile>('/me', 'PUT', {
-        revision: account.revision, displayName: inputs.get('displayName'), theme: inputs.get('theme'),
+        revision: account.revision, theme: inputs.get('theme'),
         density: inputs.get('density')
       });
       setProfile(current);
@@ -103,8 +103,9 @@ export function UserPanel({ profile, setProfile, api, lock, expired, disabled }:
       const user = editing === 'new'
         ? await api<User>('', 'POST', { displayName, handle: inputs.get('handle') })
         : await api<User>('/' + editing.id, 'PUT', {
-            displayName, revision: editing.revision, enabled: inputs.get('enabled') === 'yes'
+            displayName, revision: editing.revision, enabled: editing.id === account.id ? editing.enabled : inputs.get('enabled') === 'yes'
           });
+      if (user.id === account.id) setProfile({ ...profile, account: user });
       setEditing(undefined);
       setDirectory({ accounts: [user], hasMore: false });
       setFilter({ term: user.handle, offset: 0 });
@@ -132,7 +133,12 @@ export function UserPanel({ profile, setProfile, api, lock, expired, disabled }:
       {invitation ? null : !directory ? <Panel icon={Settings2} titleId="my-settings" title="Persönliche Einstellungen">
         <form key={formKey} onSubmit={saveProfile}>
           <fieldset className="org-fields" disabled={busy}>
-            <label>Mein Anzeigename<input name="displayName" required maxLength={120} defaultValue={account.displayName} /></label>
+            <div className="org-field">
+              <label htmlFor="my-display-name">Mein Anzeigename</label>
+              <input id="my-display-name" readOnly value={account.displayName} aria-describedby="display-name-hint" />
+              <small id="display-name-hint">{canManageUsers ? 'Den Anzeigenamen ändern Sie in der Benutzerverwaltung.'
+                : 'Der Anzeigename kann nur durch die Plattform-Benutzerverwaltung geändert werden.'}</small>
+            </div>
             <label>Farbschema<select key={profile.theme} name="theme" defaultValue={profile.theme}>
               <option value="system">Systemeinstellung</option><option value="light">Hell</option><option value="dark">Dunkel</option>
             </select></label>
@@ -158,7 +164,7 @@ export function UserPanel({ profile, setProfile, api, lock, expired, disabled }:
             </div> : <div><p>Benutzername</p><code>{editing.handle}</code></div>}
             <label>Anzeigename<input name="displayName" autoFocus={editing !== 'new'} required maxLength={120}
               defaultValue={editing === 'new' ? '' : editing.displayName} /></label>
-            {editing !== 'new' && <label>Kontostatus<select name="enabled" defaultValue={editing.enabled ? 'yes' : 'no'}>
+            {editing !== 'new' && <label>Kontostatus<select name="enabled" disabled={editing.id === account.id} defaultValue={editing.enabled ? 'yes' : 'no'}>
               <option value="yes">Aktiv</option><option value="no">Gesperrt</option>
             </select></label>}
             <div className="org-actions">
@@ -196,9 +202,9 @@ export function UserPanel({ profile, setProfile, api, lock, expired, disabled }:
                     const value = await api<{ code: string }>('/' + user.id + '/activation', 'POST');
                     setInvitation({ code: value.code, user: user.handle });
                   }, 'Einmalcode ausgestellt. Frühere Codes sind ungültig.')}>Aktivierungscode</button>}
-              {user.id === account.id ? <span>Mein Konto</span> :
-                <button type="button" className="craft-link" disabled={busy} aria-label={user.handle + ' bearbeiten'}
-                  onClick={() => edit(user)}>Bearbeiten</button>}
+              {user.id === account.id && <span>Mein Konto</span>}
+              <button type="button" className="craft-link" disabled={busy} aria-label={user.handle + ' bearbeiten'}
+                onClick={() => edit(user)}>Bearbeiten</button>
             </div> }
           ]} />}
         {(filter.offset > 0 || directory.hasMore) && <div className="org-actions">
