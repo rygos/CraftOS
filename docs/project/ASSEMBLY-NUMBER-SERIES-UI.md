@@ -19,16 +19,20 @@ erlaubt die Konfigurationsansicht (bestehender Mandantenersteller).
 
 Der gewünschte nächste Zähler ist optional: leer bedeutet geschützten
 Serverstand beibehalten oder aus der vollständigen Historie erhöhen,
-nicht Reset. Die Vorschau bindet exakt Revision, Eingaben,
+nicht Reset. Die Oberfläche bindet die Vorschau lokal exakt an Revision, Eingaben,
 Begründung und den vom Server zurückgegebenen Token; jede Änderung
-verwirft sie. Kein Speichern ohne passende aktuelle Vorschau. Automatisch
+verwirft sie. Der Server-Token bestätigt Konfiguration, Revision,
+Sperrstand und Historie, nicht die Begründung. Der Server validiert die
+Begründung beim eigentlichen Speichern. Kein Speichern ohne passende aktuelle Vorschau. Automatisch
 erschöpfte Zähler bleiben gesperrt; manueller Modus kann die erschöpfte
 Historie unverändert erhalten. Der Server bleibt für alle Grenzwerte,
 Sperren, Rechte, Historie und tokenbezogene Konflikte verbindlich.
 
 Nach einem nicht bestätigten Speichern wird der alte Stand nicht weiter
 benutzt und ein neuer GET verlangt: Der vorherige PUT könnte bereits
-erfolgreich gewesen sein. Alte asynchrone Antworten eröffnen nach
+erfolgreich gewesen sein. Ein aktueller 401/403 verwirft auch die zuvor sichtbaren Einstellungen,
+Zähler, Formulardaten und Vorschau; ein veralteter Fehler darf keine
+andere aktuelle Ansicht löschen. Alte asynchrone Antworten eröffnen nach
 Verlassen/Unmount keinen neuen Editor. Keine versteckte Reservierung,
 kein automatischer Wiederholungsversuch, keine Speicherung von
 Geschäftsdaten im Browser außerhalb des laufenden Formulars.

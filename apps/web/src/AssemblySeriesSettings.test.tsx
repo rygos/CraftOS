@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
-import { AssemblySeriesSettings, assemblyCommit, assemblyIntent, validAssemblySeries, type AssemblySeriesView,
+import { AssemblySeriesSettings, assemblyCommit, assemblyIntent, assemblyFailureDisposition, validAssemblySeries, type AssemblySeriesView,
   type AssemblySeriesDraft, type AssemblySeriesPreview } from './AssemblySeriesSettings';
 
 const owner: AssemblySeriesView = { kind: 'assembly', revision: 3, mode: 'automatic', pattern: 'BG/{NR}', digits: 6,
@@ -64,4 +64,15 @@ test('automatic exhaustion cannot be committed, but manual mode preserves the ex
   expect(assemblyCommit(manual, { ...plan, input: JSON.stringify(manual) })?.previewToken).toBe(preview.token);
   expect(validAssemblySeries({ ...reader, next: 17 })).toBe(false);
   expect(validAssemblySeries({ ...owner, next: null })).toBe(false);
+});
+
+test('current server denial during read, preview or commit clears formerly protected view; stale failure does not', () => {
+  for (const _operation of ['read', 'preview', 'commit']) {
+    for (const status of [401, 403]) {
+      expect(assemblyFailureDisposition(true, status)).toEqual({ clearOwner: true, reportGlobal: true });
+      expect(assemblyFailureDisposition(false, status)).toEqual({ clearOwner: false, reportGlobal: true });
+    }
+  }
+  expect(assemblyFailureDisposition(true, 409)).toEqual({ clearOwner: false, reportGlobal: true });
+  expect(assemblyFailureDisposition(false, 409)).toEqual({ clearOwner: false, reportGlobal: false });
 });

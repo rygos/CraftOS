@@ -57,6 +57,13 @@ export function assemblyCommit(intent: Intent | undefined, plan: Plan | undefine
   return { ...intent, previewToken: row.token };
 }
 
+// The protected API reports 401/403 as numeric status. A stale completion
+// must not clear a different current view, but still goes through normal auth handling.
+export function assemblyFailureDisposition(current: boolean, reason: unknown) {
+  const denied = reason === 401 || reason === 403;
+  return { clearOwner: current && denied, reportGlobal: current || denied };
+}
+
 const draftFrom = (view: AssemblySeriesView): AssemblySeriesDraft | undefined =>
   view.canChange && view.pattern !== null && view.digits !== null ? {
     mode: view.mode, pattern: view.pattern, digits: String(view.digits), first: '', reason: ''
@@ -84,6 +91,7 @@ export function AssemblySeriesSettings({ first, api, busy, run, back }: Pick<Crm
     setSettings(row); setDraft(draftFrom(row)); setPlan(undefined);
   }
   function change(field: Partial<AssemblySeriesDraft>) {
+    if (busy || active.current) return;
     generation.current++;
     setDraft(old => old && ({ ...old, ...field }));
     setPlan(undefined); setNotice('');
@@ -97,8 +105,12 @@ export function AssemblySeriesSettings({ first, api, busy, run, back }: Pick<Crm
     void run(async () => {
       try { await action(current); }
       catch (reason) {
+        const disposition = assemblyFailureDisposition(current(), reason);
+        if (disposition.clearOwner) {
+          setSettings(undefined); setDraft(undefined); setPlan(undefined);
+        }
         if (current()) setNotice(failed);
-        if (current() || reason === 401 || reason === 403) throw reason;
+        if (disposition.reportGlobal) throw reason;
       } finally {
         if (current()) { active.current = false; setPending(false); }
       }
