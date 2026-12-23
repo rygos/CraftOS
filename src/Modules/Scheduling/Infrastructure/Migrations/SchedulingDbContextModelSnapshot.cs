@@ -155,6 +155,134 @@ namespace CraftOS.Scheduling.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.Scheduling.MobileOrderAssignment", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
+                    b.Property<Guid>("AppointmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("appointment_id");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<Guid>("ActorMembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_membership_id");
+
+                    b.Property<long>("AllocationRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("allocation_revision");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<long>("EmployeeRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("employee_revision");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<Guid>("PackageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("package_id");
+
+                    b.Property<long?>("PreviousRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("previous_revision");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<long>("ProjectRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("project_revision");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<Guid>("SiteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("site_id");
+
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_id");
+
+                    b.Property<Guid?>("TeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("team_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<bool>("Withdrawn")
+                        .HasColumnType("boolean")
+                        .HasColumnName("withdrawn");
+
+                    b.HasKey("TenantId", "CompanyId", "BranchId", "AppointmentId", "EmployeeId", "Revision")
+                        .HasName("pk_mobile_order_assignment");
+
+                    b.HasIndex("TenantId", "CompanyId", "Id")
+                        .IsUnique()
+                        .HasDatabaseName("ux_mobile_order_id");
+
+                    b.HasIndex("TenantId", "CompanyId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_mobile_order_request");
+
+                    b.HasIndex("TenantId", "CompanyId", "AppointmentId", "AllocationRevision");
+
+                    b.HasIndex("TenantId", "CompanyId", "BranchId", "EmployeeId", "ProjectId")
+                        .HasDatabaseName("ix_mobile_order_person");
+
+                    b.HasIndex("TenantId", "CompanyId", "BranchId", "AppointmentId", "EmployeeId", "PreviousRevision");
+
+                    b.ToTable("mobile_order_assignment", "scheduling", t =>
+                        {
+                            t.HasCheckConstraint("ck_mobile_order_ids", "'00000000-0000-0000-0000-000000000000'::uuid NOT IN (tenant_id, company_id, branch_id, appointment_id, employee_id, id, request_id, COALESCE(team_id, branch_id), user_id, membership_id, customer_id, project_id, task_id, package_id, order_id, site_id, actor_id, actor_membership_id)");
+
+                            t.HasCheckConstraint("ck_mobile_order_revisions", "allocation_revision > 0 AND employee_revision > 0 AND project_revision > 0 AND ((revision = 1 AND previous_revision IS NULL AND NOT withdrawn) OR (revision > 1 AND previous_revision IS NOT NULL AND previous_revision = revision - 1))");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.Scheduling.ResourcePool", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -404,6 +532,22 @@ namespace CraftOS.Scheduling.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_allocation_appointment");
+                });
+
+            modelBuilder.Entity("CraftOS.Scheduling.MobileOrderAssignment", b =>
+                {
+                    b.HasOne("CraftOS.Scheduling.Allocation", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "AppointmentId", "AllocationRevision")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_mobile_order_allocation");
+
+                    b.HasOne("CraftOS.Scheduling.MobileOrderAssignment", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "BranchId", "AppointmentId", "EmployeeId", "PreviousRevision")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_mobile_order_previous");
                 });
 
             modelBuilder.Entity("CraftOS.Scheduling.ResourceUse", b =>
