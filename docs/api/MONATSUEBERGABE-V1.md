@@ -8,11 +8,17 @@ Die [Endpunkte](../../src/Api/PeriodDeliveryEndpoints.cs) erfordern eine persön
 Anmeldung. Der Host prüft Mandant, Gesellschaft und aktive Zuordnung zu einer
 Niederlassung. Die einreichende Person muss weiterhin mit demselben Konto und
 derselben Mitgliedschaft in dieser Gesellschaft und Niederlassung aktiv sein.
-Die Prüfung gilt bei jeder Wiederholung. Die persönliche Sitzung muss auch nach
-dem Warten auf Sperren und bis zum Abschluss der Zustellung gültig sein.
-Gemeinsame Sperren für beide Konten
-wirken bis zum Abschluss der Transaktion. Eine parallele Kontosperre kommt
-entweder vor der Zugriffsprüfung oder erst nach dem Empfang zum Zug.
+Die Prüfung gilt bei jeder Wiederholung. Die persönliche Sitzung wird auch nach
+dem Warten auf Sperren und vor den unabhängigen Empfängerabschlüssen
+sowie vor dem Quellabschluss erneut geprüft. Die letzte gültige Prüfung
+ist der Autorisierungszeitpunkt; sie hält keine Sitzungssperre bis zum
+anschließenden eigenständigen Transaktions-Commit. Ein gleichzeitig nach
+dieser Prüfung eintretender Sitzungswiderruf und der Commit sind daher
+nicht atomar geordnet. Bereits rechtmäßig bestätigte Belege bleiben
+unverändert; ein fehlender Quellabschluss ist idempotent wiederholbar.
+Davon getrennt wirken die gemeinsamen Sperren für beide Konten bis zum
+Transaktionsabschluss. Eine parallele Kontosperre kommt entweder vor
+der Zugriffsprüfung oder erst nach dem Empfang zum Zug.
 Die Rechte für eigene Zeiten und für die
 Monatsentscheidung gewähren keinen Empfang. Keine Standardrolle erhält neue Rechte.
 
@@ -65,7 +71,7 @@ Bei einem Niederlassungswechsel kann dem Ziel der Eingang einer nun
 unsichtbaren früheren Freigabe fehlen. Der neue Empfang bleibt dann bei `409`,
 auch wenn `previousId` in der Antwort fehlt. Der [sichere Wiederanlauf](../operations/RECOVERY.md#ausstehender-vorgänger-nach-einem-niederlassungswechsel)
 setzt eine zulässige Belegfolge voraus. Eine Übertragung der Zuständigkeit
-bleibt eine offene Fachentscheidung.
+bleibt eine [offene Fachentscheidung #348](https://github.com/rygos/CraftOS/issues/348).
 
 Pro Host sind vier gleichzeitige Abrufe über beide Ziele möglich. Weitere
 Anfragen erhalten `429` und können später wiederholt werden. Die Liste prüft
