@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import '../orders/assigned_orders.dart';
 import 'profile_store.dart';
 
 typedef DeviceProfile = ({OfflineProfile profile, String membership});
@@ -133,4 +134,52 @@ final class OfflineDevice {
       secret?.fillRange(0, secret.length, 0);
     }
   }
+
+  /// No generic signing arguments. The input is minted only by the active
+  /// protected delivery attempt, after exact current grant/marker checks.
+  /// Platform dispatch is deliberately absent until paired native review.
+  Future<DeviceProof> signAttendanceDelivery(
+    AttendanceNativeSignInput input,
+    OrderRequest cancellation,
+  ) async {
+    if (cancellation.isCancelled) throw const OfflineUnavailable();
+    try {
+      final pending = _channel.invokeMapMethod<Object?,Object?>(
+        'signAttendanceDelivery', {
+          'profile': _scope(input.scope),
+          'session': input.session,
+          'revision': input.revision,
+          'digest': input.digest,
+          'witness': input.witnessBytes,
+          'boot': input.boot,
+          'observedUtc': input.observedUtc,
+          'observedUptime': input.observedUptime,
+          'remaining': input.remaining,
+        },
+      );
+      // A late OS dialogue/result after local navigation/logout is discarded.
+      // No protected key is sent to this method and no network call starts
+      // unless the active attempt revalidates after the result.
+      final raw = await Future.any<Map<Object?,Object?>?>([
+        pending,
+        cancellation.cancelled.then<Map<Object?,Object?>?>((_) =>
+            throw const OfflineUnavailable()),
+      ]);
+      if (cancellation.isCancelled || raw == null || raw.length != 2) {
+        throw const OfflineUnavailable();
+      }
+      final publicKey = raw['publicKey'], signature = raw['signature'];
+      if (publicKey is! Uint8List || publicKey.length != 91 ||
+          signature is! Uint8List || signature.length < 8 ||
+          signature.length > 72) {
+        throw const OfflineUnavailable();
+      }
+      return (publicKey:Uint8List.fromList(publicKey),
+          signature:Uint8List.fromList(signature));
+    } catch (_) {
+      // Unregistered platform/missing key or canceled prompt fails closed.
+      throw const OfflineUnavailable();
+    }
+  }
+
 }
