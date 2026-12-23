@@ -214,6 +214,7 @@ code, time, dd { font-variant-numeric: tabular-nums; }
 .settings-receipt { display: grid; min-width: 0; gap: var(--craft-space-3); padding: var(--craft-space-4); background: var(--craft-canvas); border-inline-start: 3px solid var(--craft-brand); }
 .tenancy code { font-size: .875rem; overflow-wrap: anywhere; }
 .tenancy .tenant-row { justify-content: space-between; align-items: center; }
+.tenancy .tenant-member-identity { display: grid; gap: .25rem; min-width: 0; overflow-wrap: anywhere; }
 .tenancy li { padding-block: var(--craft-space-3); border-top: 1px solid var(--craft-border); }
 .tenancy [role=alert] { color: var(--craft-danger-ink); }
 .audit-events { margin: 0; padding: 0; list-style: none; min-width: 0; }
