@@ -35,7 +35,7 @@ Die Tabelle schlägt eine Reihenfolge vor. Sie ändert keine Paketzuordnung.
 
 | Reihenfolge und Parallelität | Paket und überprüfbares Ergebnis |
 | --- | --- |
-| Früh vorbereiten, durchgehend prüfen | **P06-17** Android- und iOS-Ziele ergänzen. Je freigegebener Smartphone- und Tablet-Konfiguration Installation, Anmeldung, Neustart, Touchbedienung und Profilwechsel ohne Zugriff auf vorherige Aufträge prüfen. |
+| Früh vorbereiten, durchgehend prüfen | **P06-17** Android- und iOS-Ziele bauen und auf Geräten prüfen. Je freigegebener Smartphone- und Tablet-Konfiguration Installation, Anmeldung, Neustart, Touchbedienung und Profilwechsel ohne Zugriff auf vorherige Aufträge prüfen. |
 | Grundlage gemeinsam entwickeln | **P06-04 und P06-01** Lokale SQLite-Datenbank mit SQLCipher, Isolation und Wiederanlauf prüfen. Offline-Zugriff innerhalb der konfigurierten Frist, nach Ablauf erneute Anmeldung und Online-Autorisierung. |
 | Danach selektiver Erstabgleich | **P06-02** Zwei zugewiesene Aufträge mit Kunde, Objekt, Navigation und freigegebener Historie öffnen. Fremde Aufträge nicht herunterladen. Schnittstellen zu P05-11 und P11-03 prüfen. |
 | Vor weiteren Schreibwegen | **P06-05 und P06-06** Verschlüsselte lokale Warteschlange nach Abbruch und Neustart fortsetzen. Lokalen und Serverstand vergleichen. Konflikte bei Beständen oder Geld manuell entscheiden und erneuten Abgleich ohne Doppelbuchung belegen. |
@@ -49,10 +49,10 @@ Die Tabelle schlägt eine Reihenfolge vor. Sie ändert keine Paketzuordnung.
 
 ## Nachweise und Entscheidung danach
 
-[Flutter 3.50.3 und Dart 3.14.3](../operations/LOCAL-MOBILE.md) liefern bisher eine
-[Linux-Grundanwendung](../../apps/mobile/README.md) mit Systemstatus.
+[Flutter 3.50.3 und Dart 3.14.3](../operations/LOCAL-MOBILE.md) liefern eine
+[Grundausstattung](../../apps/mobile/README.md) mit Systemstatus und Zielprojekten für Linux, Android und iOS.
 Der Flutter-CI-Job belegt keine Geräteabnahme. Nach [BL-003](BLOCKERS.md#bl-003--docker-optional-geräteabnahme-in-p06-17)
-fehlen Plattformprojekte und Nachweise mit Android-SDK und Android-Gerät sowie Mac, Xcode
+fehlen native Build- und Gerätenachweise mit Android-SDK und Android-Gerät sowie Mac, Xcode
 und iOS-Gerät. Signierung, unterstützte Versionen, Tablet-Zugang und geeignete Messgeräte
 vorab klären. Die Mitwirkung von P11-03, P14-04 und P17-06 ersetzt keinen getesteten
 Datenaustausch. Emulatoren reichen für P06-17 nicht aus.

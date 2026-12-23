@@ -3,10 +3,10 @@
 P00-09 · Flutter Stable `3.50.3` mit Dart `3.14.3`. Das Archiv `flutter_linux_3.50.3-stable.tar.xz` hat die SHA-256 `2e33e549e2dc61593bad95296ca55da2bae072c2d84e9c010d80a982037364ce` aus dem offiziellen Linux-Release-Index. Es wird nicht systemweit installiert. Docker ist nicht nötig. Im Verzeichnis `apps/mobile`, mit diesem `flutter` im `PATH`:
 
 ```sh
-flutter --suppress-analytics pub get
-flutter --suppress-analytics analyze
-flutter --suppress-analytics test
-flutter --suppress-analytics build linux
+flutter --suppress-analytics pub get --enforce-lockfile
+flutter --suppress-analytics analyze --no-pub
+flutter --suppress-analytics test --no-pub
+flutter --suppress-analytics build linux --release --no-pub
 ```
 
 Die App spricht `http://127.0.0.1:5180` an, den [lokalen ASP.NET-Core-Host](LOCAL-BACKEND.md). Ein anderer Ursprung wird zur Build-Zeit über `--dart-define=CRAFTOS_API_BASE=...` gesetzt. Angezeigt werden nur CraftOS und `v1`, wenn die [System-API v1](../api/SYSTEM-V1.md) genau diesen Vertrag liefert. Fehlertexte und Weiterleitungen bleiben unsichtbar. Das ist kein Login und keine Mandantenfreigabe.
@@ -15,4 +15,80 @@ Die App spricht `http://127.0.0.1:5180` an, den [lokalen ASP.NET-Core-Host](LOCA
 
 Die Statusansicht nutzt die gemeinsamen [CraftOS-Farben](../architecture/DESIGN-SYSTEM.md) und passt ihre Spalten dem verfügbaren Platz an. Über das Mond- oder Sonnensymbol oben rechts wechselt die Darstellung zwischen Hell und Dunkel. Die Wahl bleibt beim erneuten Prüfen der Verbindung erhalten und gilt bis zum Beenden der App. Die [Dashboard-Prüfung](../testing/P00-12-DASHBOARD.md) umfasst Tastaturfokus und vergrößerten Text. Fachbereiche und Anmeldung sind im [responsiven Web](LOCAL-WEB.md) verfügbar.
 
-Gebaut wurde nur das Linux-Release. Android, iOS und Geräteabnahmen sind nicht Teil dieses Pakets. SQLite und SQLCipher folgen erst mit der Offline-App.
+## Android und iOS vorbereiten
+
+[Teilnachweis #276](https://github.com/rygos/CraftOS/issues/276) für
+[P06-17](../project/BACKLOG.md#p06-17). Die Ziele zeigen dieselbe Statusansicht wie Linux.
+Der [Meilenstein #267](https://github.com/rygos/CraftOS/issues/267) und die Geräteabnahme
+bleiben offen. Für das [Testlabor](TESTLABOR.md) kommen keine Hostpakete hinzu.
+
+Die Zielprojekte entstanden mit dem oben geprüften SDK, Revision
+`493b58a7f990b9f69491a0116208c713946ece77`, in einer sauberen Kopie von `apps/mobile`.
+Der Erzeugungsbefehl war `flutter --suppress-analytics create --no-pub --platforms=android,ios --org de.craftos --project-name craftos_mobile .`.
+Beim normalen Checkout die vorhandenen Ziele verwenden. Die App-Kennungen folgen der
+[Linux-ID](../../apps/mobile/linux/CMakeLists.txt). Sie belegen keine Registrierung im Store.
+Vor einer Verteilung die Kennungen, Icons und [Lizenzhinweise](../compliance/THIRD-PARTY-LICENSES.md) prüfen.
+
+### Gemeinsamer Einstieg
+
+In `apps/mobile` die oben angegebene SDK-Version verwenden und die Geräte lokal auswählen.
+
+```sh
+flutter --suppress-analytics doctor -v
+flutter --suppress-analytics pub get --enforce-lockfile
+flutter --suppress-analytics devices
+```
+
+Für den Verbindungstest `CRAFTOS_API_BASE` auf einen vom Gerät erreichbaren, ausdrücklich
+freigegebenen HTTPS-Testursprung mit vertrauenswürdigem Zertifikat setzen. Keine Zugangsdaten
+oder echten Kundendaten verwenden. Die Voreinstellung `127.0.0.1` bezeichnet auf einem Telefon
+oder Tablet das Gerät selbst. Weder Klartextfreigabe noch Zertifikatsausnahme hinzufügen.
+Nach Auswahl eines Testgeräts dessen lokale Kennung als `DEVICE_ID` setzen und starten.
+
+```sh
+flutter --suppress-analytics run -d "$DEVICE_ID" --dart-define=CRAFTOS_API_BASE="$CRAFTOS_API_BASE"
+```
+
+### Android
+
+- [App-ID](../../apps/mobile/android/app/build.gradle.kts) `de.craftos.craftos_mobile`.
+  JDK 17 oder kompatibler, Android-SDK mit Plattform 36, passenden Build- und Platform-Tools,
+  ADB und NDK `28.2.13676358` gemäß SDK bereitstellen. SDK-Lizenzen zuvor klären.
+  Flutter 3.50.3 setzt mindestens API 24 und Ziel-API 36 voraus.
+- Der [Wrapper](../../apps/mobile/android/gradle/wrapper/gradle-wrapper.properties)
+  referenziert Gradle 9.5.0 samt [offizieller Prüfsumme](https://services.gradle.org/distributions/gradle-9.5.0-all.zip.sha256).
+  Die Plugin-Versionen stehen in [settings.gradle.kts](../../apps/mobile/android/settings.gradle.kts).
+  Die Android-App benötigt `INTERNET` für den Systemstatus.
+- Mit `flutter --suppress-analytics build apk --debug --no-pub` den lokalen Testbuild prüfen.
+  Zum Gerätetest USB-Debugging am eigenen Testgerät autorisieren. Für Release ist kein
+  Debug-Schlüssel hinterlegt. Einen separaten geschützten Signierprozess vor Verteilung freigeben.
+
+### iOS und iPadOS
+
+- [Bundle-ID](../../apps/mobile/ios/Runner.xcodeproj/project.pbxproj) `de.craftos.craftosMobile`.
+  Das Projekt adressiert iPhone und iPad ab iOS bzw. iPadOS 15. Einen Mac mit passendem
+  iOS-SDK und Xcode 16 oder neuer für Swift Testing und die Flutter-Paketintegration nutzen.
+  Xcode muss auch die konkrete Version des Testgeräts unterstützen.
+- Auf dem Mac mit `flutter --suppress-analytics build ios --release --no-codesign --no-pub`
+  die Kompilierung prüfen. In `ios/Runner.xcworkspace` das Schema Runner wählen und den
+  [Identitätstest](../../apps/mobile/ios/RunnerTests/RunnerTests.swift) ausführen.
+  Für echte Geräte sind ein zugelassenes Entwicklungsteam, ein passendes Profil und
+  Zertifikat sowie Gerätevertrauen und gegebenenfalls Entwicklermodus erforderlich.
+  Signaturmaterial und lokale Konfiguration außerhalb des Repositorys verwalten.
+
+### Nachweis und offene Prüfungen
+
+Mit dem geprüften SDK liefen die gesperrte Paketauflösung, Analyse, zwölf Flutter-Tests
+und der Linux-Release-Build. Der optionale Test gegen einen laufenden Host war lokal
+deaktiviert. Der Android-Debug-Build stoppte vor der Kompilierung wegen des fehlenden SDK.
+Auf Linux waren Xcode, iOS-Build und der native Identitätstest nicht verfügbar. Es gab
+keine Installation auf einem Mobilgerät und keine Freigabe für eine Verteilung.
+
+Für die [Geräteabnahme](../project/P06-MEILENSTEIN.md) Commit, Modell, Betriebssystem,
+SDK, Buildart und Ergebnis je Android-Telefon, Android-Tablet, iPhone und iPad festhalten.
+Zunächst Start, Neustart, Ausrichtung, Touchbedienung, erreichbaren Status und
+Verbindungsverlust prüfen. Später müssen Anmeldung und Profilwechsel ohne fremde Daten
+sowie drei Tage Offline-Arbeit an einem synthetischen Auftrag mit Neustart, unterbrochener
+Übertragung und Wiederholung auf beiden Plattformen bestanden sein. Zeiten, Material,
+Medien und Berichte mit dem Server auf Verluste und Dubletten abgleichen. Verschlüsselte
+lokale Datenhaltung und Synchronisation sind noch nicht umgesetzt.
