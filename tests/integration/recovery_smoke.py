@@ -91,6 +91,9 @@ def verify_recovery(source, app, sql, require, sites):
                 'Encrypted set is pending until an isolated restore has actually passed')
         vault = Vault(vault_path, key_path, settings)
         manifest, files, _ = vault.load(identifier)
+        for calendar_table in ('scheduling.calendar_link', 'scheduling.calendar_outbox'):
+            count = int(sql(f'SELECT count(*) FROM {calendar_table}').stdout.strip())
+            require(int(manifest['rows'][calendar_table].split('|')[0]) == count, 'Recovery includes the exact row count for ' + calendar_table)
         require(files['objects/' + key] == attachment and files['config/extra/site.json'] == encode({'edition': 'local'})
                 and len(manifest['tenants']) >= 2 and 'identity.privacy_receipt' in manifest['rows']
                 and all(int(manifest['rows']['crm.' + table].split('|')[0]) > 0

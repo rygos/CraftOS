@@ -15,6 +15,7 @@ public static class SchedulingEndpoints
         scheduling.MapGet("/access", (Guid tenantId, IAppointmentCalendar calendar, CancellationToken ct) =>
             calendar.Access(tenantId, ct));
         var companies = scheduling.MapGroup("/companies/{companyId:guid}");
+        companies.MapTestCalendars();
         scheduling.MapGet("/resources/access", (Guid tenantId, IResourcePlanning service, CancellationToken ct) =>
             service.ResourceRights(tenantId, ct));
         var resources = companies.MapGroup("/resources");

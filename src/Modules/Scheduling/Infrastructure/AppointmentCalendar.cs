@@ -24,7 +24,10 @@ public sealed partial class AppointmentCalendar(SchedulingDbContext db, ITenantG
         a.Can("scheduling.notify") && a.Can("crm.customers.read") && a.Can("crm.contacts.read"));
 
     public Task<CalendarAccess> Access(Guid tenant, CancellationToken ct) =>
-        gate.WithActor(tenant, a => Task.FromResult(MayOpen(a) ? Rights(a) : throw Forbidden()), ct);
+        gate.WithActor(tenant, a => Task.FromResult(MayOpen(a) ? Rights(a) with
+        {
+            TestCalendars = CalendarProfile.Available(a)
+        } : throw Forbidden()), ct);
 
     private sealed class CalendarScope(ModuleActor actor, Guid company, PlanningRoster workforce)
     {
