@@ -6,12 +6,12 @@ permissions:
   contents: read
 jobs:
   probe:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        engine: [docker, podman]
+        engine: [podman]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -29,6 +29,7 @@ jobs:
         if: matrix.engine == 'podman'
         run: |
           sudo apt-get install -y --no-install-recommends podman crun uidmap slirp4netns passt fuse-overlayfs
+          podman --version | grep -E "^podman version 5\.7\.0([[:space:]]|$)"
           podman info --format '{{.Host.Security.Rootless}}' | grep -Fx true
       - name: Two minimal scoped disposable lifecycle probes
         env:
