@@ -78,6 +78,53 @@ def verify_privacy(base, directory, sql, require):
     require(len(call(None, root + '/tokens', access=access)) == 3,
             'No deletion with a foreign device, changed scope, new data or missing confirmation')
     fresh = disclose()
+    # Actual role-level absence of a general privacy-marker bypass. Use only
+    # synthetic fixture values and rollback each attempted malformed receipt.
+    role = 'craftos_host_runtime'
+    tenant_id = fresh['copy']['membership']['tenantId']
+    membership_id = fresh['copy']['membership']['membershipId']
+    private_scope = (f"BEGIN; SET LOCAL craftos.actor_id='{uid}'; SET LOCAL craftos.user_admin='no'; "
+                     f"SET LOCAL craftos.tenant_id='{tenant_id}'; SET LOCAL craftos.membership_id='{membership_id}'; ")
+    def receipt_sql(case, action, scope='tenant-and-profile', user=uid, tenant=tenant_id,
+                    member=membership_id, happened='clock_timestamp()', forged=False):
+        fields = 'case_id,action,user_id,tenant_id,membership_id,scope,removed,blocked,occurred_at'
+        values = f"'{case}','{action}','{user}','{tenant}','{member}','{scope}',0,0,{happened}"
+        if forged:
+            fields += ',receipt_transaction,receipt_postmaster_started,receipt_database_oid,receipt_system_identifier'
+            values += ",'42'::xid8,'2000-01-01'::timestamptz,42,42"
+        return f"INSERT INTO identity.privacy_receipt ({fields}) VALUES ({values}); "
+    def forbidden_receipt(statements, label):
+        require(sql(private_scope + statements + 'ROLLBACK', role, allow_error=True).returncode != 0, label)
+
+    require(sql(private_scope + receipt_sql(uuid4(), 'disclose', forged=True) +
+        "SELECT (receipt_transaction=pg_current_xact_id() AND receipt_postmaster_started=pg_postmaster_start_time() "
+        "AND receipt_database_oid=(SELECT oid FROM pg_database WHERE datname=current_database()) "
+        "AND receipt_system_identifier=(SELECT system_identifier FROM pg_control_system())) "
+        "FROM identity.privacy_receipt WHERE receipt_transaction=pg_current_xact_id(); ROLLBACK", role
+        ).stdout.splitlines()[-2] == 't', 'Runtime insert cannot choose receipt transaction or instance provenance')
+    forbidden_receipt(receipt_sql(uuid4(), 'erase'), 'Missing prior disclosure cannot reset a profile')
+    forbidden_receipt(receipt_sql(limited['caseId'], 'erase'), 'Wrong disclosure scope cannot reset a profile')
+    forbidden_receipt(receipt_sql(fresh['caseId'], 'erase', tenant=other[1:]), 'Foreign tenant receipt cannot reset a profile')
+    forbidden_receipt(receipt_sql(fresh['caseId'], 'erase', member=str(uuid4())), 'Wrong membership cannot reset a profile')
+    forbidden_receipt(receipt_sql(fresh['caseId'], 'erase', user=call('a','/me',collection='users')['account']['id']),
+                      'Other actor receipt cannot reset a profile')
+    forbidden_receipt(receipt_sql(fresh['caseId'], 'erase', happened="clock_timestamp()+interval '1 minute'"),
+                      'Future erase receipt cannot reset a profile')
+    for savepoints in (False, True):
+        fake = uuid4()
+        statements = receipt_sql(fake, 'disclose', forged=True)
+        if savepoints:
+            statements = 'SAVEPOINT fake_disclosure; ' + statements + 'RELEASE SAVEPOINT fake_disclosure; '
+        forbidden_receipt(statements + receipt_sql(fake, 'erase', forged=True),
+                          'Disclosure created in the same transaction cannot reset a profile even across savepoints')
+    # A committed real disclosure whose age is invalid must remain unusable.
+    for age in ("- interval '6 minutes'", "+ interval '1 minute'"):
+        stale = (f"BEGIN; UPDATE identity.privacy_receipt SET occurred_at=clock_timestamp(){age} "
+                 f"WHERE case_id='{fresh['caseId']}' AND action='disclose'; SET LOCAL ROLE craftos_host_runtime; "
+                 + private_scope.removeprefix('BEGIN; ') + receipt_sql(fresh['caseId'], 'erase') + 'ROLLBACK')
+        require(sql(stale, allow_error=True).returncode != 0, 'Expired or future-dated disclosure cannot reset a profile')
+    require(call(None, '/me', collection='users', access=access)['account']['revision'] == fresh['copy']['profile']['revision'],
+            'Malformed raw receipt attempts preserve actual profile and revision')
     sql("ALTER TABLE identity.access_audit ADD CONSTRAINT test_privacy CHECK (action <> 'privacy.erased') NOT VALID")
     try:
         erase(fresh['ticket'], 503)
@@ -96,7 +143,9 @@ def verify_privacy(base, directory, sql, require):
         call(None, root, access=item['secret'], expected=401)
     latest = disclose()
     after = latest['copy']
-    require(after['profile']['theme'] == 'system' and after['profile']['density'] == 'standard'
+    require(after['profile']['displayName'] == 'Persönliches Konto'
+            and after['profile']['revision'] == fresh['copy']['profile']['revision'] + 1
+            and after['profile']['theme'] == 'system' and after['profile']['density'] == 'standard'
             and 'Datenprobe Privat' not in json.dumps(after) and len(after['tokens']) == 1
             and after['tokens'][0]['revokedAt'] and after['tokens'][0]['hold']['reason'] == 'legal-claim',
             'Only the documented blocked token remains and optional profile values are gone')
@@ -127,4 +176,17 @@ def verify_privacy(base, directory, sql, require):
     call(None, path + '/disclose', access=access, method='POST', body=data | {'code': otp}, expected=403)
     require(sql(f"SELECT count(*) FROM identity.privacy_receipt WHERE user_id='{uid}' AND action='disclose'").stdout.strip() == '5',
             'Missing or consumed app proof cannot authorize another disclosure')
+    require(sql(f"SELECT count(*) FROM identity.account_audit WHERE user_id='{uid}' AND actor_id='{uid}' "
+                f"AND revision={after['profile']['revision']} AND action='account.privacy'").stdout.strip() == '1',
+            'One exact self privacy audit accompanies the fixed profile reset')
+    forbidden_receipt(receipt_sql(fresh['caseId'], 'erase'), 'A consumed exact receipt cannot reset the profile twice')
+    final_profile = call(None, '/me', collection='users', access=access)
+    renamed = call('a', '/' + uid, collection='users', method='PUT', body={
+        'revision': final_profile['account']['revision'], 'displayName': 'Erneuter Adminname', 'enabled': True})
+    require(sql(private_scope + f"SET LOCAL craftos.profile_privacy_case='{fresh['caseId']}'; "
+                f"UPDATE identity.account SET display_name='Persönliches Konto',theme='system',density='standard',revision=revision+1 WHERE id='{uid}'; ROLLBACK",
+                role, allow_error=True).returncode != 0
+            and call(None, '/me', collection='users', access=access)['account'] == renamed,
+            'Old consumed privacy marker cannot overwrite a subsequent administrative name')
+
     return (phrase, code, enrollment['key'], access, second, first['ticket'], fresh['ticket'], free['secret'], held['secret'], changed['secret'])
