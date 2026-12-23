@@ -99,6 +99,20 @@ public sealed class ReferenceMigrationTests
         await PeriodDeliveryChecks.VerifyAsync(connection.ConnectionString, ct);
     }
 
+    [Fact]
+    public async Task PeriodTransferMetadataBackfillsOnlyExistingSealsApprovalsAndReceipts()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var database = CreateContainer();
+        await StartAsync(database, ct);
+        var connection = new Npgsql.NpgsqlConnectionStringBuilder(database.GetConnectionString())
+        {
+            Host = Loopback,
+            Pooling = false
+        };
+        await PeriodDeliveryChecks.VerifyBackfillAsync(connection.ConnectionString, ct);
+    }
+
     private static (Uri Endpoint, string Run) PodmanEndpoint()
     {
         const string message = "Start these integration tests with run-podman.sh.";

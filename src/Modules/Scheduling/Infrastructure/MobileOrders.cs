@@ -9,7 +9,7 @@ using static CraftOS.Context.ModuleException;
 namespace CraftOS.Scheduling;
 
 public sealed partial class MobileOrders(SchedulingDbContext db, ITenantGate gate, IMobileOrderSource source,
-    IMobileWorkforce staff, IPlanningAvailability availability, TimeProvider clock) : IMobileOrders
+    IMobileWorkforce staff, IPlanningAvailability availability, TimeProvider clock) : IMobileOrders, IMobileOrderCapture
 {
     private static bool Allowed(ModuleActor actor, Guid company, bool dispatch) =>
         actor.Companies.Any(c => c.Id == company) && actor.Can("crm.customers.read") &&

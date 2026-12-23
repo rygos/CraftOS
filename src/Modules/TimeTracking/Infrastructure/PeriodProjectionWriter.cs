@@ -29,6 +29,7 @@ internal static class PeriodProjectionWriter
                    set_config('craftos.operation', 'time_tracking.period_submit', true)
             """, ct);
         db.AddRange(projections);
+        db.AddRange(projections.Select(PeriodTransferMetadataModel.Seal));
     }
 
     internal static async Task<PeriodProjection[]> Freeze(TimeTrackingDbContext db, PeriodSubmission p,
@@ -98,7 +99,11 @@ internal static class PeriodProjectionWriter
     {
         PeriodHandoff.CheckApproval(p, decision);
         foreach (var recipient in new[] { PeriodRecipient.Payroll, PeriodRecipient.Projects })
-            db.Add(Address(p, recipient));
+        {
+            var delivery = Address(p, recipient);
+            db.Add(delivery);
+            db.Add(PeriodTransferMetadataModel.Approval(delivery, decision));
+        }
     }
 
     private static ReleasedMonth Reference(PeriodDelivery d, PeriodProjection p, PeriodRecipient recipient)
