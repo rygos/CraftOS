@@ -105,6 +105,32 @@ public sealed class PersonalOnlineStampPlanTests
     }
 
     [Fact]
+    public void RevisionHistoryAndReplayRejectContradictoryOrStaleEvidence()
+    {
+        var request = Request("start");
+        var first = Decide(request);
+        var next = Current with { DeviceRevision = 4, SessionId = Guid.NewGuid() };
+        var pause = Decide(Request("pause") with { DeviceRevision = 4 }, Case(first.Entry),
+            authority: next, at: At.AddTicks(1));
+        var row = Case(first.Entry, pause.Entry);
+        Assert.Throws<InvalidOperationException>(() => Decide(Request("resume"), row, at: At.AddTicks(2)));
+        Assert.Throws<InvalidOperationException>(() => Decide(Request("pause"), Case(first.Entry),
+            authority: Current with { SessionId = Guid.NewGuid() }, at: At.AddTicks(1)));
+        Assert.Throws<InvalidOperationException>(() => Decide(Request("pause") with { DeviceRevision = 4 },
+            Case(first.Entry), authority: Current with { DeviceRevision = 4 }, at: At.AddTicks(1)));
+        Assert.Throws<InvalidOperationException>(() => Decide(request, row, first.Entry));
+        Assert.Throws<InvalidOperationException>(() => Decide(request, Case(first.Entry, first.Entry), first.Entry));
+        Assert.Throws<InvalidOperationException>(() => Decide(request, Case(pause.Entry, first.Entry), first.Entry));
+        var wrongDevice = pause.Entry with
+        { Source = next with { DeviceId = Guid.NewGuid() } };
+        Assert.Throws<InvalidOperationException>(() => Decide(request, Case(first.Entry, wrongDevice), first.Entry));
+        Assert.Throws<InvalidOperationException>(() => Decide(Request("resume") with { DeviceRevision = 5 },
+            row, authority: Current with { DeviceRevision = 5 }, at: At.AddTicks(2)));
+        var resolved = Case(first.Entry) with { Resolved = true };
+        Assert.False(Decide(request, resolved, first.Entry).Created);
+    }
+
+    [Fact]
     public void TypedInputDoesNotAcceptClientTimeOrLocationOrActor()
     {
         var request = Request("start");

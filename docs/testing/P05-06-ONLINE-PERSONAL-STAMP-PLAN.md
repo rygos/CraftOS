@@ -17,6 +17,10 @@ Anwesenheitsbuchung. Der unveränderte Stempeljournal-/Offlinepfad bleibt separa
   erlaubt; Pause/Fortsetzen folgen dem bestehenden chronologischen Kern. Keine
   zweite Geräte-ID im selben Verlauf; gültige neue Session/Revision desselben
   Geräts dürfen neue Ereignisse liefern, nie alte Ereignisse umdeuten.
+  Der vollständige geordnete Online-Verlauf wird auch bei Wiederholung geprüft:
+  eindeutige IDs, keine sinkende Revision, gleiche Revision bindet dieselbe
+  ursprüngliche Sitzung, höhere Revision eine neue, zuvor nicht verwendete
+  Sitzung. Nach höherer Revision ist die alte Quelle nicht mehr aktuell.
 * Nur für ein neues zulässiges Ereignis wird unter Lock die exakte serverseitige
   UTC-Zeit gelesen; Gleichstand/Rücklauf verweigern statt künstlich erhöhen.
   Identische Wiederholung liefert die ursprüngliche UTC-Zeit ohne neue Uhrabfrage.
