@@ -563,4 +563,171 @@ void main() {
       await f.close();
     }
   });
+  test('actual signer in flight cannot deliver after grant revision changes or expires', () async {
+    final f = await TlsFixture.create();
+    final forbidden = throwsA(
+      isA<PersonalSessionException>().having(
+        (e) => e.failure,
+        'failure',
+        PersonalFailure.forbidden,
+      ),
+    );
+    try {
+      await f.trusted(() async {
+        final session = await f.login();
+        final b = binding(origin: f.origin.origin);
+        final row = QueueItem(
+          scope.profile,
+          b.queueOriginal,
+          QueueStatus.pending,
+          null,
+        );
+        for (final expire in [false, true]) {
+          final expiry = DateTime.now().toUtc().add(const Duration(seconds: 2));
+          var current = grant(b, expiry: expiry);
+          final entered = Completer<void>();
+          final releaseSign = Completer<void>();
+          final pending = expectLater(
+            session.deliverOwnAttendance(
+              capture: b,
+              currentGrant: () => current,
+              signer: (request) async {
+                entered.complete();
+                await releaseSign.future;
+                return f.sign(request);
+              },
+              cancellation: OrderRequest(),
+            ),
+            forbidden,
+          );
+          try {
+            await entered.future.timeout(const Duration(seconds: 5));
+            if (expire) {
+              // Real wall clock, same in-flight grant. No fake time or
+              // replacement grant is used to prove an actual expiry.
+              while (DateTime.now().toUtc().isBefore(expiry)) {
+                await Future<void>.delayed(const Duration(milliseconds: 20));
+              }
+            } else {
+              // Both contexts are otherwise valid for this exact session.
+              // A new revision is not the grant that was signed.
+              current = grant(b, revision: 4, expiry: expiry);
+              expect(
+                current.matches(
+                  b,
+                  f.origin.origin,
+                  session.sessionId,
+                  DateTime.now().toUtc(),
+                ),
+                isTrue,
+              );
+            }
+          } finally {
+            releaseSign.complete();
+          }
+          await pending;
+          expect(f.posts, 0);
+          expect(row.status, QueueStatus.pending);
+          expect(row.operation, b.queueOriginal);
+          expect(session.isValid, isTrue);
+        }
+        expect(f.signs, 2);
+        // A subsequent explicit valid attempt can reuse the same original.
+        final valid = grant(b);
+        final receipt = await session.deliverOwnAttendance(
+          capture: b,
+          currentGrant: () => valid,
+          signer: f.sign,
+          cancellation: OrderRequest(),
+        );
+        expect(receipt.planFor(row).expectedOriginal, b.queueOriginal);
+        expect(f.posts, 1);
+        expect(await session.logout(), isTrue);
+      });
+    } finally {
+      await f.close();
+    }
+  });
+  test('actual HTTPS response in flight cannot acknowledge a changed or expired grant', () async {
+    final f = await TlsFixture.create();
+    final forbidden = throwsA(
+      isA<PersonalSessionException>().having(
+        (e) => e.failure,
+        'failure',
+        PersonalFailure.forbidden,
+      ),
+    );
+    try {
+      await f.trusted(() async {
+        final session = await f.login();
+        final b = binding(origin: f.origin.origin);
+        final row = QueueItem(
+          scope.profile,
+          b.queueOriginal,
+          QueueStatus.pending,
+          null,
+        );
+        for (final expire in [false, true]) {
+          final expiry = DateTime.now().toUtc().add(const Duration(seconds: 3));
+          var current = grant(b, expiry: expiry);
+          f.arrived = Completer<void>();
+          f.release = Completer<void>();
+          final expectPosts = f.posts + 1;
+          final pending = expectLater(
+            session.deliverOwnAttendance(
+              capture: b,
+              currentGrant: () => current,
+              signer: f.sign,
+              cancellation: OrderRequest(),
+            ),
+            forbidden,
+          );
+          try {
+            await f.arrived!.future.timeout(const Duration(seconds: 5));
+            expect(f.posts, expectPosts);
+            if (expire) {
+              while (DateTime.now().toUtc().isBefore(expiry)) {
+                await Future<void>.delayed(const Duration(milliseconds: 20));
+              }
+            } else {
+              current = grant(b, revision: 4, expiry: expiry);
+              expect(
+                current.matches(
+                  b,
+                  f.origin.origin,
+                  session.sessionId,
+                  DateTime.now().toUtc(),
+                ),
+                isTrue,
+              );
+            }
+          } finally {
+            if (!f.release!.isCompleted) f.release!.complete();
+          }
+          await pending;
+          f.release = null;
+          f.arrived = null;
+          expect(row.status, QueueStatus.pending);
+          expect(row.operation, b.queueOriginal);
+          expect(session.isValid, isTrue);
+        }
+        // Two real requests reached the test server, but neither completed
+        // for the caller. A subsequent same-ID replay is the only safe plan.
+        expect(f.posts, 2);
+        f.status = 200;
+        final valid = grant(b);
+        final receipt = await session.deliverOwnAttendance(
+          capture: b,
+          currentGrant: () => valid,
+          signer: f.sign,
+          cancellation: OrderRequest(),
+        );
+        expect(receipt.planFor(row).expectedOriginal, b.queueOriginal);
+        expect(f.posts, 3);
+        expect(await session.logout(), isTrue);
+      });
+    } finally {
+      await f.close();
+    }
+  });
 }

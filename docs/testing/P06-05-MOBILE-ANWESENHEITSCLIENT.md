@@ -170,3 +170,19 @@ Uhrbehauptung, keine produktive SQLCipher-Quittung oder 72h-/Kaltstartabnahme.
 Projektbaseline und 168 vollständige Projektprüfungen (Ruby/Psych) lokal
 bestanden. Reguläre exakte vier CI-Jobs und unabhängige Integration-Prüfung
 bleiben für diesen Teilstand erforderlich.
+
+Ergänzende tatsächliche TLS-Regressionen: Während der getrennte synthetische
+P-256-Signer bewusst blockiert ist, werden entweder die reale Ablaufzeit
+des unverändert gewählten Grants erreicht oder dessen Revision auf eine
+sonst weiterhin gültige neue Revision geändert. Beide Zustellungen werden
+vor dem HTTP-POST mit `forbidden` abgewiesen. In zwei weiteren Fällen hat
+der echte lokale TLS-Server die POST-Anfrage bereits erhalten, hält die
+Antwort aber zurück; tatsächlicher Zeitablauf bzw. neue Grant-Revision vor
+der Antwort verhindern die Rückgabe einer Quittung. Die ursprüngliche
+Operation und der ausstehende Plan bleiben unverändert, ein ausdrücklich
+neuer zulässiger Versuch verwendet dieselbe Originaloperation. Der
+synthetische Antwortserver liefert dabei eine Replay-Quittung; die echte
+Server-Deduplizierung wurde separat im oben beschriebenen Lauf geprüft.
+Alle sechs fokussierten Tests bestanden tatsächlich. Kein Geräte-/native
+Signer, keine SQLCipher-Quittung und keine vollständige Offline-Zustellung
+werden damit behauptet.
