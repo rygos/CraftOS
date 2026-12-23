@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -221,7 +222,10 @@ public sealed class RegionalIpcTests
             Assert.Equal("invalid", result.State);
             Assert.Null(result.Generation);
         }
+        var start = Stopwatch.GetTimestamp();
         var slow = await Exchange(request, bytes, ct, slow: true);
+        Assert.True(Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(6),
+            "A slow stream must not renew the absolute transport deadline.");
         Assert.Equal("unavailable", slow.State);
         Assert.Null(slow.Generation);
     }
