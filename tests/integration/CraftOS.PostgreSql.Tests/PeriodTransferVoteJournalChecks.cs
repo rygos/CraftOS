@@ -178,6 +178,8 @@ internal static class PeriodTransferVoteJournalChecks
         await Refused(connection, "23514", Vote(tryVote, "New", accountB, memberB, employeeB, branchB,
             witness: "bad witness"), ct);
         await Refused(connection, "23514", Vote(tryVote, "New", accountB, memberB, employeeB, branchB,
+            witness: "NichtASCIIä"), ct);
+        await Refused(connection, "23514", Vote(tryVote, "New", accountB, memberB, employeeB, branchB,
             witness: new string('A',16_385)), ct);
         await Refused(connection, "23514", Vote(tryVote, "Unknown", accountB, memberB, employeeB, branchB), ct);
         Assert.Equal(1L, await Scalar<long>(connection, "SELECT count(*) FROM time_tracking.period_transfer_vote", ct));
@@ -200,6 +202,13 @@ internal static class PeriodTransferVoteJournalChecks
         try { Assert.False(await Scalar<bool>(connection, Ready, ct)); }
         finally { await Execute(connection, "DROP POLICY inert_probe ON time_tracking.period_transfer_vote", ct); }
         Assert.True(await Scalar<bool>(connection, Ready, ct));
+        foreach (var role in new[] { "craftos_host_runtime", "craftos_payroll_owner" })
+        {
+            await Execute(connection, $"GRANT EXECUTE ON FUNCTION time_tracking.period_transfer_vote_journal_grants_ok() TO {role}", ct);
+            try { Assert.False(await Scalar<bool>(connection, Ready, ct)); }
+            finally { await Execute(connection, $"REVOKE EXECUTE ON FUNCTION time_tracking.period_transfer_vote_journal_grants_ok() FROM {role}", ct); }
+            Assert.True(await Scalar<bool>(connection, Ready, ct));
+        }
         Assert.True(await Scalar<bool>(connection, PinReady, ct));
 
         await Execute(connection, "SET ROLE craftos_time_tracking_owner", ct);

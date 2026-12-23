@@ -105,8 +105,8 @@ public sealed class PeriodTransferVoteJournal : Migration
                     AND predecessor_period_id<>original_period_id AND predecessor_period_id<>successor_period_id)),
             CONSTRAINT ck_transfer_request_basis CHECK(applicant_workplace_revision>0
                 AND requested_at_utc_ticks>=0 AND requested_at_utc_ticks<=3155378975999999999
-                AND length(applicant_workplace_key)=64 AND applicant_workplace_key !~ '[^0-9A-F]'
-                AND length(basis_key)=64 AND basis_key !~ '[^0-9A-F]')
+                AND length(applicant_workplace_key)=64 AND (applicant_workplace_key COLLATE "C") !~ '[^0-9A-F]'
+                AND length(basis_key)=64 AND (basis_key COLLATE "C") !~ '[^0-9A-F]')
         );
 
         CREATE TABLE time_tracking.period_transfer_vote (
@@ -159,16 +159,16 @@ public sealed class PeriodTransferVoteJournal : Migration
                 AND workplace_revision>0 AND permission_revision>0
                 AND decided_at_utc_ticks>=0 AND decided_at_utc_ticks<=3155378975999999999),
             CONSTRAINT ck_transfer_vote_digests CHECK(
-                length(workplace_key)=64 AND workplace_key !~ '[^0-9A-F]'
-                AND length(basis_key)=64 AND basis_key !~ '[^0-9A-F]'
-                AND length(purpose_key)=64 AND purpose_key !~ '[^0-9A-F]'),
+                length(workplace_key)=64 AND (workplace_key COLLATE "C") !~ '[^0-9A-F]'
+                AND length(basis_key)=64 AND (basis_key COLLATE "C") !~ '[^0-9A-F]'
+                AND length(purpose_key)=64 AND (purpose_key COLLATE "C") !~ '[^0-9A-F]'),
             -- Digest of exact opaque witness ciphertext, never of credentials.
             -- This byte binding is not validation of Data Protection or a
             -- current generation: the stored row is always non-countable
             -- until the future separately authorized verification succeeds.
             CONSTRAINT ck_transfer_vote_protected_witness CHECK(length(protected_witness)>=1 AND length(protected_witness)<=16384
-                AND protected_witness !~ '[^A-Za-z0-9_-]'
-                AND length(protected_witness_key)=64 AND protected_witness_key !~ '[^0-9A-F]'
+                AND (protected_witness COLLATE "C") !~ '[^A-Za-z0-9_-]'
+                AND length(protected_witness_key)=64 AND (protected_witness_key COLLATE "C") !~ '[^0-9A-F]'
                 AND protected_witness_key=upper(encode(sha256(convert_to(protected_witness,'UTF8')),'hex')))
         );
 
@@ -243,6 +243,14 @@ public sealed class PeriodTransferVoteJournal : Migration
                 AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
                 AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
                 AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
+                AND (
+                    SELECT count(*)=1 AND coalesce(bool_and(p.proowner=to_regrole('craftos_time_tracking_owner')
+                        AND NOT p.prosecdef AND p.provolatile='s' AND p.prorettype='boolean'::regtype
+                        AND p.pronargs=0 AND p.proconfig=ARRAY['search_path=pg_catalog']
+                        AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE')
+                        AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+                            WHERE acl.grantee<>p.proowner OR acl.grantor<>p.proowner)),false)
+                    FROM pg_proc p WHERE p.oid=to_regprocedure('time_tracking.period_transfer_vote_journal_grants_ok()'))
             $readiness$,column_query,expected_columns::text,constraint_query,expected_constraints::text,
                 index_query,expected_indexes::text);
             PERFORM set_config('search_path',old_path,true);
@@ -263,6 +271,14 @@ public sealed class PeriodTransferVoteJournal : Migration
     // Identity FK must also prevent removal. Temporary owner policies are
     // transaction-local DDL and roll back on every refusal.
     protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
+        DO $journal_owner$
+        BEGIN
+            IF current_user <> 'craftos_time_tracking_owner' THEN
+                RAISE EXCEPTION USING ERRCODE='42501', MESSAGE='Transfer journal downgrade requires its module owner.';
+            END IF;
+        END $journal_owner$;
+        LOCK TABLE time_tracking.period_transfer_id,time_tracking.period_transfer_request,time_tracking.period_transfer_vote
+            IN ACCESS EXCLUSIVE MODE;
         CREATE POLICY transfer_id_down_empty ON time_tracking.period_transfer_id
             FOR SELECT TO craftos_time_tracking_owner USING (current_user='craftos_time_tracking_owner');
         CREATE POLICY transfer_request_down_empty ON time_tracking.period_transfer_request
