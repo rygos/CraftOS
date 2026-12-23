@@ -176,3 +176,6 @@ während des Packens wird nicht atomar abgewehrt. Systemweite Registry-
 Sicherheitsregeln bleiben aktiv; fremde Credential-Helper werden nicht
 verwendet, sondern führen zum Abbruch. Rootless Docker/KVM ist erst nach
 einem tatsächlichen Lauf in dieser Betriebsart als unterstützt anzusehen.
+Podman-Systemkonfigurationen mit automatischen zusätzlichen Host-Mounts,
+Geräten, Umgebungswerten oder OCI-Hooks werden konservativ abgelehnt,
+statt administrative Sicherheitsvorgaben zu überschreiben.

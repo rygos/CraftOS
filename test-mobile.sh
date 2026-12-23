@@ -85,10 +85,12 @@ if [[ $engine == docker ]]; then
   build=(buildx build --builder default --load)
   device_args+=(--group-add "$(stat -c %g /dev/kvm)")
 else
+  mount_defaults_safe /usr/share/containers/mounts.conf /etc/containers/mounts.conf || die 'configured automatic host mounts are unsupported'
+  container_defaults_safe /usr/share/containers/containers.conf /usr/share/containers/containers.conf.d/*.conf /etc/containers/containers.conf /etc/containers/containers.conf.d/*.conf || die 'configured automatic devices, mounts, environment or hooks are unsupported'
   registry_helpers_safe /etc/containers/registries.conf /etc/containers/registries.conf.d/*.conf || die 'external or unsupported system registry credential helper; lab refuses to continue'
   cli=("${profile[@]}" podman --remote=false)
   build+=(--http-proxy=false --authfile "$scratch/auth.json")
-  safe+=(--http-proxy=false --authfile "$scratch/auth.json")
+  safe+=(--http-proxy=false --env-host=false --authfile "$scratch/auth.json")
   [[ $( "${cli[@]}" info --format '{{.Host.Security.Rootless}}') == true ]] || die 'rootless Podman required'
   user_args+=(--userns=keep-id:uid=1654,gid=1654)
   device_args+=(--group-add keep-groups)

@@ -60,6 +60,20 @@ class MobileLabGuards(unittest.TestCase):
             self.shell("registry_helpers_safe safe.conf; ! registry_helpers_safe unsafe.conf; "
                        "! registry_helpers_safe quoted.conf", root)
 
+    def test_automatic_host_injection_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "empty-mounts").write_text("# comment\n\n")
+            (root / "implicit-mounts").write_text("/synthetic:/run/secrets\n")
+            (root / "safe.conf").write_text("[containers]\nvolumes=[]\nenv_host=false\ndevices=[]\n")
+            (root / "unsafe.conf").write_text('[containers]\nenv=["SYNTHETIC=sample"]\n')
+            (root / "unsafe-device.conf").write_text('[containers]\n"devices"=["/dev/synthetic"]\n')
+            (root / "unsafe-volume.conf").write_text("[containers]\nvolumes = [\n")
+            self.shell("mount_defaults_safe empty-mounts; ! mount_defaults_safe implicit-mounts; "
+                       "container_defaults_safe safe.conf; ! container_defaults_safe unsafe.conf; "
+                       "! container_defaults_safe unsafe-device.conf; "
+                       "! container_defaults_safe unsafe-volume.conf", root)
+
     def test_source_ancestor_and_final_symlinks(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

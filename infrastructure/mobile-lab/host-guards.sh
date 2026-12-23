@@ -61,3 +61,33 @@ registry_helpers_safe() {
     done < "$file"
   done
 }
+
+# Podman can automatically inject configured host mounts and devices even
+# without run --volume/--device. Preserve admin config; refuse such setups.
+mount_defaults_safe() {
+  local file line
+  for file in "$@"; do
+    [[ -e $file ]] || continue
+    [[ -f $file && -r $file ]] || return 1
+    while IFS= read -r line || [[ -n $line ]]; do
+      [[ $line =~ ^[[:space:]]*(#.*)?$ ]] || return 1
+    done < "$file"
+  done
+}
+container_defaults_safe() {
+  local file line guarded='^[[:space:]]*[^[:alnum:]_]*(devices|volumes|env|env_host|http_proxy|hooks_dir|default_mounts_file|mounts)[^[:alnum:]_]*='
+  local harmless='^[[:space:]]*(devices|volumes|env|hooks_dir|mounts)[[:space:]]*=[[:space:]]*\[[[:space:]]*\][[:space:]]*(#.*)?$'
+  local disabled='^[[:space:]]*(env_host|http_proxy)[[:space:]]*=[[:space:]]*false[[:space:]]*(#.*)?$'
+  for file in "$@"; do
+    [[ -e $file ]] || continue
+    [[ -f $file && -r $file ]] || return 1
+    while IFS= read -r line || [[ -n $line ]]; do
+      [[ $line =~ ^[[:space:]]*# ]] && continue
+      # Refuse quoted/escaped keys with injection-related names, and any
+      # nonempty or multiline assignments for them, without printing values.
+      if [[ $line =~ $guarded || $line == *\\* ]]; then
+        [[ $line =~ $harmless || $line =~ $disabled ]] || return 1
+      fi
+    done < "$file"
+  done
+}
