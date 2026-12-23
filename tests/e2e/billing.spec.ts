@@ -35,10 +35,15 @@ async function prepareOrder(page: Page, tenant: string) {
   await expect(page.getByRole('heading', { name: 'Wärmeinsel GmbH', exact: true })).toBeVisible();
   await navigate(page, 'Kundenstamm');
   await click('Kunde anlegen');
-  await page.getByRole('combobox', { name: 'Kundenart', exact: true }).selectOption('business');
-  await fill('Kundennummer', 'B-910');
-  await fill('Kundenname', 'Technisches Amt');
+  const editor = page.getByRole('region', { name: 'Kunde anlegen', exact: true });
+  await expect(editor).toBeVisible();
+  await editor.getByRole('combobox', { name: 'Kundenart', exact: true }).selectOption('business');
+  await expect(editor.getByRole('combobox', { name: 'Kundenart', exact: true })).toHaveValue('business');
+  await editor.getByLabel('Kundennummer', { exact: true }).fill('B-910');
+  await editor.getByLabel('Kundenname', { exact: true }).fill('Technisches Amt');
   await click('Kunde speichern');
+  await expect(page.locator('#customer-profile')).toHaveText('Technisches Amt');
+  await expect(page.getByText('Geschäftskunde', { exact: true })).toBeVisible();
   await click('Adressen und Geschäftsrollen');
   await click('Adresse anlegen');
   await page.getByRole('combobox', { name: 'Adressart', exact: true }).selectOption('billing');

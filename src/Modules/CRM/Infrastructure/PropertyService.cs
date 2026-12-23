@@ -1,3 +1,6 @@
+using System.Data;
+using System.Security.Cryptography;
+using System.Text.Json;
 using CraftOS.CRM.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
 using static CraftOS.CRM.CustomerRules;
@@ -53,18 +56,40 @@ public sealed partial class CustomerService : IProperties, IPropertyReferenceRea
                 .Select(p => p.Id).ToArrayAsync(ct));
         }, ct, System.Data.IsolationLevel.ReadCommitted);
 
-    public Task<PropertyView> AddProperty(Guid tenantId, Guid customerId, string? number, string? name, CancellationToken ct)
+    public Task<PropertyView> AddProperty(Guid tenantId, Guid customerId, string? number, string? name, CancellationToken ct) =>
+        AddProperty(tenantId, customerId, number, name, null, ct);
+
+    public Task<PropertyView> AddProperty(Guid tenantId, Guid customerId, string? number, string? name, Guid? requestId, CancellationToken ct)
     {
         var id = Guid.CreateVersion7();
         return PropertyScope(tenantId, id, true, false, async scope =>
         {
+            if (requestId == Guid.Empty) throw Invalid();
+            await NumberLock(tenantId, PropertySeries, ct);
             await ActiveParty(tenantId, customerId, ct);
-            var row = new Estate(tenantId, id, customerId, Number(number), Name(name), 1, false);
+            var digest = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { customerId, number, name })));
+            if (requestId is Guid request)
+            {
+                var prior = await db.Set<PropertyCreateReceipt>().SingleOrDefaultAsync(x => x.TenantId == tenantId &&
+                    x.ActorId == scope.ActorId && x.RequestId == request, ct);
+                if (prior is not null)
+                {
+                    if (prior.MembershipId != scope.MembershipId || prior.CustomerId != customerId || prior.Digest != digest) throw Conflict();
+                    await db.Database.ExecuteSqlAsync($"SELECT pg_catalog.set_config('craftos.crm_property_id', {prior.PropertyId.ToString()}, true)", ct);
+                    return await ViewProperty(scope, await GetEstate(tenantId, prior.PropertyId, ct), ct);
+                }
+            }
+            var state = await CurrentNumberSeries(tenantId, PropertySeries, ct);
+            if (state?.Edition.Mode == Automatic && requestId is null) throw Invalid();
+            var choice = await ChooseNumber(scope, PropertySeries, number, state, ct);
+            var row = new Estate(tenantId, id, customerId, choice.Number, Name(name), 1, false);
             db.Add(row);
+            if (requestId is Guid newRequest) db.Add(new PropertyCreateReceipt(tenantId, scope.ActorId, newRequest, scope.MembershipId, customerId, id, digest));
+            ClaimProperty(scope, id, choice);
             Audit(scope, id, 1, "property.created");
             await db.SaveChangesAsync(ct);
             return await ViewProperty(scope, row, ct);
-        }, ct);
+        }, ct, IsolationLevel.ReadCommitted);
     }
 
     public Task<PropertyView> RenameProperty(Guid tenantId, Guid propertyId, long revision, string? name, CancellationToken ct) =>
@@ -185,7 +210,7 @@ public sealed partial class CustomerService : IProperties, IPropertyReferenceRea
         }, ct);
 
     private Task<T> PropertyScope<T>(Guid tenantId, Guid? propertyId, bool edit, bool relations,
-        Func<CustomerScope, Task<T>> action, CancellationToken ct) =>
+        Func<CustomerScope, Task<T>> action, CancellationToken ct, IsolationLevel isolation = IsolationLevel.RepeatableRead) =>
         InScope(tenantId, async scope =>
         {
             var rights = scope.Rights.Properties;
@@ -197,5 +222,5 @@ public sealed partial class CustomerService : IProperties, IPropertyReferenceRea
                        pg_catalog.set_config('craftos.crm_relations', {relationAccess}, true)
                 """, ct);
             return await action(scope);
-        }, ct);
+        }, ct, isolation);
 }

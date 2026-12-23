@@ -10,6 +10,7 @@ import { PropertyPanel, type PropertyPage } from './PropertyPanel';
 import type { ProtectedApi } from './SignInPanel';
 import { AddressBook, type AddressBookView } from './AddressBook';
 import { ContactEditor, ContactSummary, CustomerEditor } from './CustomerEditor';
+import type { CrmSeriesView } from './CrmSeriesSettings';
 import { customerKinds, type Contact, type CrmControls, type CustomerDetail, type CustomerPage } from './customers';
 
 type Filter = { term: string; kind: string; archived: boolean };
@@ -31,6 +32,9 @@ export function CustomersPanel({ api, busy, run, first, selected, kind, clear, p
   const [properties, setProperties] = useState<PropertyPage>();
   const [contact, setContact] = useState<Contact>();
   const [editing, setEditing] = useState(false);
+  const [numberSeries, setNumberSeries] = useState<CrmSeriesView>();
+  const [editorLoading, setEditorLoading] = useState(false);
+  const editorGeneration = useRef(0);
   const [confirm, setConfirm] = useState(false);
   const heading = useRef<HTMLDivElement>(null);
   const current = detail?.customer;
@@ -39,14 +43,19 @@ export function CustomersPanel({ api, busy, run, first, selected, kind, clear, p
   useEffect(() => {
     const title = heading.current?.querySelector('h2');
     if (title) { title.tabIndex = -1; title.focus(); }
-  }, [current?.id, editing, contact?.id, book?.customerId, properties, activity]);
+  }, [current?.id, editing, numberSeries, contact?.id, book?.customerId, properties, activity]);
+
+  useEffect(() => () => { editorGeneration.current++; }, []);
 
   function select(next?: CustomerDetail) {
     setDetail(next);
     setActivity(undefined);
     setBook(undefined);
     setProperties(undefined);
+    editorGeneration.current++;
     setEditing(false);
+    setNumberSeries(undefined);
+    setEditorLoading(false);
     setContact(undefined);
     setConfirm(false);
   }
@@ -72,6 +81,29 @@ export function CustomersPanel({ api, busy, run, first, selected, kind, clear, p
     void run(async () => select(await api<CustomerDetail>('/customers/' + id)), 'Kundenprofil geladen.');
   }
 
+  function openEditor() {
+    if (busy) return;
+    clear();
+    const generation = ++editorGeneration.current;
+    // Switch views immediately: the search filter also has a Kundenart field.
+    // It must never remain interactive while the editor's authoritative mode loads.
+    setEditing(true);
+    setNumberSeries(undefined);
+    setEditorLoading(true);
+    void run(async () => {
+      try {
+        const series = await api<CrmSeriesView>('/number-series/customer');
+        if (generation === editorGeneration.current) setNumberSeries(series);
+      } catch (reason) {
+        // A cancelled or superseded view cannot reopen or report a stale load.
+        // Authentication/authorization failures still reach the normal handler.
+        if (generation === editorGeneration.current || reason === 401 || reason === 403) throw reason;
+      } finally {
+        if (generation === editorGeneration.current) setEditorLoading(false);
+      }
+    }, '');
+  }
+
   function archive() {
     if (!current) return;
     if (!current.archived && !confirm) { clear(); setConfirm(true); return; }
@@ -89,7 +121,15 @@ export function CustomersPanel({ api, busy, run, first, selected, kind, clear, p
       customer={current} leave={() => open(current.id)} /> :
       book && current ? <AddressBook {...controls} customer={current} view={book} clear={clear}
       update={setBook} leave={() => open(current.id)} /> :
-      editing ? <CustomerEditor {...controls} detail={detail} rights={detail?.rights ?? page.rights} /> :
+      editing ? (numberSeries ? <CustomerEditor {...controls} detail={detail} rights={detail?.rights ?? page.rights} numberSeries={numberSeries} /> :
+        <Panel titleId="customer-editor-loading" title={current ? 'Kunde bearbeiten' : 'Kunde anlegen'} icon={ContactRound}>
+          {editorLoading ? <p role="status">Kundennummernmodus wird geladen …</p> :
+            <p>Der Kundennummernmodus konnte nicht geladen werden. Ohne aktuellen Stand ist keine Kundenanlage oder Änderung möglich.</p>}
+          <div className="org-actions">
+            {!editorLoading && <button type="button" className="craft-action primary" disabled={busy} onClick={openEditor}>Erneut versuchen</button>}
+            <button type="button" className="craft-action" onClick={controls.cancel}>Abbrechen</button>
+          </div>
+        </Panel>) :
       contact && detail ? <ContactEditor {...controls} person={contact} detail={detail} /> :
       current && detail ? <>
         <div className="record-tools">
@@ -127,7 +167,7 @@ export function CustomersPanel({ api, busy, run, first, selected, kind, clear, p
               </div>}
             {detail.rights.editCustomers && !detail.mergedInto && <div className="org-actions">
               {!current.archived && !confirm && <button className="craft-action primary" disabled={busy}
-                onClick={() => { clear(); setEditing(true); }}><Pencil size={16} aria-hidden="true" />Kunde bearbeiten</button>}
+                onClick={openEditor}><Pencil size={16} aria-hidden="true" />Kunde bearbeiten</button>}
               {confirm && <p>Der Kunde wechselt ins Archiv. Seine Kontaktdaten und Zuordnungen bleiben erhalten.</p>}
               <button className="craft-action" disabled={busy} onClick={archive}>
                 {current.archived ? 'Kunde reaktivieren' : confirm ? 'Archivierung bestätigen' : 'Kunde archivieren'}
@@ -166,7 +206,7 @@ export function CustomersPanel({ api, busy, run, first, selected, kind, clear, p
         <Panel titleId="customer-list" title={filter.archived ? 'Archivierte Kunden' : 'Aktive Kunden'} icon={UsersRound}
           caption={page.items.length + (page.items.length === 1 ? ' Eintrag' : ' Einträge') + ' geladen'}
           actions={page.rights.editCustomers && <button type="button" className="craft-action primary" disabled={busy}
-            onClick={() => { clear(); setEditing(true); }}><Plus size={17} aria-hidden="true" />Kunde anlegen</button>}>
+            onClick={openEditor}><Plus size={17} aria-hidden="true" />Kunde anlegen</button>}>
           {!page.items.length ? <EmptyState icon={ContactRound}>{filter.kind || filter.term || filter.archived
             ? 'Für diese Auswahl gibt es keine Treffer.' : 'Im aktiven Kundenstamm gibt es noch keine Einträge.'}</EmptyState> :
             <RecordTable entries={page.items} rowKey={row => row.id} caption="Kunden im gewählten Bestand" columns={[

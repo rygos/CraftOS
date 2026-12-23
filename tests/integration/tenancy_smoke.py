@@ -11,7 +11,7 @@ from uuid import uuid4
 def client(base, directory):
     opener = build_opener(ProxyHandler({}))
 
-    def call(account, path='', *, collection='tenants', access=None, method='GET', body=None, expected=200, origin=None):
+    def call(account, path='', *, collection='tenants', access=None, method='GET', body=None, expected=200, origin=None, timeout=5):
         headers = {'Content-Type': 'application/json'}
         if origin:
             headers['Origin'] = origin
@@ -22,7 +22,7 @@ def client(base, directory):
         req = Request(base + '/api/v1/' + collection + path, headers=headers, method=method,
                       data=json.dumps(body).encode() if body is not None else None)
         try:
-            response = opener.open(req, timeout=5)
+            response = opener.open(req, timeout=timeout)
         except HTTPError as error:
             response = error
         with response:

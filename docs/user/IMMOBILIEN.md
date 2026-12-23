@@ -22,3 +22,5 @@ Das Modell führt pro Immobilie und Rolle eine aktuelle Partei. Mehrere gleichze
 **Angebotsbetreff anzeigen** und **Einsatzort anzeigen** lesen die aktuellen Stammdaten aus Sicht von Vertrieb und Kundendienst. Beide verwenden den führenden Kunden und dieselbe Immobilie. Die Vorschau erstellt keinen Auftrag und kein Angebot. Änderungen werden beim nächsten Abruf sichtbar.
 
 **Kunden lesen** ist Voraussetzung. **Immobilien lesen** erlaubt die Objektstruktur. **Immobilien bearbeiten** erlaubt die Pflege. Für die Rollen und den Verlauf ist zusätzlich **Objektbeziehungen lesen** erforderlich. Zum Ändern der Beziehungen werden beide Lese- und Bearbeitungsrechte benötigt. Bei einem Konflikt den Entwurf abbrechen, **Objekt aktualisieren** wählen und den aktuellen Stand prüfen.
+
+Bei konfiguriertem [Objektnummernkreis](KUNDEN.md#kunden--und-objektnummernkreise) und automatischer Vergabe wird die Nummer erst beim Speichern zugeteilt. Im manuellen Standard bleibt eine eindeutige Objektnummer erforderlich. Der Objektnummernkreis ist mandantenweit und unabhängig vom Kundennummernkreis.
