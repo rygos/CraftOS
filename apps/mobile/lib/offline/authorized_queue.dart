@@ -653,7 +653,10 @@ final class DeviceQueue {
     gate.persisted = false;
   }
 
-  Future<T> _use<T>(T Function(Database) operation) => _run(
+  Future<T> _use<T>(T Function(Database) operation) =>
+      _useWithSample((db, _) => operation(db));
+
+  Future<T> _useWithSample<T>(T Function(Database, OfflineClock) operation) => _run(
     (gate) => _withStore(gate, (store, key, _) async {
       final db = store._open(scope.profile, key, create: false);
       var savepoint = false;
@@ -685,10 +688,11 @@ final class DeviceQueue {
           return now;
         }
 
-        ProfileStore._advance(db, scope.profile, await clock());
+        final sampled = await clock();
+        ProfileStore._advance(db, scope.profile, sampled);
         db.execute('SAVEPOINT pending_change');
         savepoint = true;
-        final result = operation(db);
+        final result = operation(db, sampled);
         ProfileStore._advance(
           db,
           scope.profile,
@@ -703,6 +707,26 @@ final class DeviceQueue {
       }
     }),
   );
+
+  /// Admit only a new own attendance recording from the actual installed
+  /// offline grant. No caller-supplied scope, grant or capture timestamp,
+  /// no native signature, network delivery or terminal acknowledgement.
+  Future<QueueItem> captureOwnAttendance({
+    required String operationId,
+    required AttendanceInstant start,
+    required AttendanceInstant end,
+    required List<AttendanceInterval> intervals,
+  }) async {
+    if (!validOfflineId(operationId) ||
+        intervals.isEmpty || intervals.length > 128) {
+      throw const OfflineUnavailable();
+    }
+    final original = List<AttendanceInterval>.unmodifiable(intervals);
+    return _useWithSample((db, sampled) => _AttendanceCaptureStore.admit(
+      db, scope, origin, _binding(db), sampled,
+      operationId, start, end, original,
+    ));
+  }
 
   Future<List<QueueItem>> entries() => _use((db) {
     OfflineQueue._ensureQueue(db);
@@ -719,6 +743,11 @@ final class DeviceQueue {
       throw const OfflineUnavailable();
     }
     OfflineQueue._ensureQueue(db);
+    // The generic path cannot retrieve or replace an admitted typed capture,
+    // even if its caller happens to reproduce the original JSON bytes.
+    if (_AttendanceCaptureStore.exists(db, operation.id)) {
+      throw const OfflineUnavailable();
+    }
     db.execute(
       '''
       INSERT INTO offline_queue(operation_id,version,kind,payload)

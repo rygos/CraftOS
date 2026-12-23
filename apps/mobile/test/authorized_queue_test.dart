@@ -7,6 +7,7 @@ import 'package:craftos_mobile/auth/personal_session.dart';
 import 'package:craftos_mobile/orders/assigned_orders.dart';
 import 'package:craftos_mobile/offline/device_access.dart';
 import 'package:craftos_mobile/offline/offline_identity.dart';
+import 'package:craftos_mobile/offline/own_attendance.dart';
 import 'package:craftos_mobile/offline/profile_store.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1027,6 +1028,369 @@ void main() {
     expect(witnesses,isNotEmpty);
     expect(bindingState()['remaining'],greaterThan(0));
     expect((await queue.entries()).single.operation.payload,operation.payload);
+  }));
+
+
+  // Independent inspection of *only this synthetic encrypted fixture*. No
+  // production path exports a key, marker, witness or database connection.
+  T inspectCaptureDb<T>(T Function(Database db) check) {
+    final db = sqlite3.open('${directory.path}/offline.db');
+    try {
+      final hex = key.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      db.execute('PRAGMA key = "x\'$hex\'"');
+      expect(db.select('PRAGMA cipher_status').single['cipher_status'], '1');
+      return check(db);
+    } finally { db.close(); }
+  }
+
+  List<Map<String,Object?>> captures() => inspectCaptureDb((db) {
+    if(db.select("SELECT name FROM sqlite_master WHERE name='attendance_capture'").isEmpty) {
+      return <Map<String,Object?>>[];
+    }
+    return db.select('SELECT * FROM attendance_capture ORDER BY operation_id')
+        .map((row)=>Map<String,Object?>.of(row)).toList();
+  });
+
+  List<Map<String,Object?>> captureQueue() => inspectCaptureDb((db) {
+    if(db.select("SELECT name FROM sqlite_master WHERE name='offline_queue'").isEmpty) {
+      return <Map<String,Object?>>[];
+    }
+    return db.select('SELECT * FROM offline_queue ORDER BY sequence')
+        .map((row)=>Map<String,Object?>.of(row)).toList();
+  });
+
+  AttendanceInstant instant(DateTime value) => AttendanceInstant.utc(value);
+  ({AttendanceInstant start, AttendanceInstant end, List<AttendanceInterval> intervals})
+      attendanceInputs(DateTime issued) {
+    AttendanceInstant at(int minutes) => instant(issued.add(Duration(minutes:minutes)));
+    return (start:at(15),end:at(180),intervals:[
+      AttendanceInterval(AttendanceKind.work,at(15),at(135)),
+      AttendanceInterval(AttendanceKind.travel,at(135),at(150)),
+      // An actual gap remains distinct, never recast as work or pause.
+      AttendanceInterval(AttendanceKind.pause,at(165),at(180)),
+    ]);
+  }
+
+  test('typed attendance atomically binds native capture, exact original and immutable marker; local retry and renewal preserve it', () => trusted(() async {
+    final queue=DeviceQueue(scope,origin);
+    final first=await login();
+    final issued=time;
+    await queue.authorize(first,challenge(7,0),create:true);
+    await queue.enqueue(operation);
+    // The local online owner may expire without revoking a valid 72h grant.
+    first.invalidate();
+    advance(const Duration(hours:4));
+    final fields=attendanceInputs(issued);
+    final captured=time;
+    final entry=await queue.captureOwnAttendance(operationId:id(60),
+      start:fields.start,end:fields.end,intervals:fields.intervals);
+    final expected=AttendanceCaptureBinding(
+      operation:OwnAttendanceOperation(scope:scope,operationId:id(60),
+        captureRevision:1,capturedAt:instant(captured),start:fields.start,
+        end:fields.end,intervals:fields.intervals),
+      origin:origin.origin,captureSession:id(6),captureRequest:id(7),
+      issued:instant(issued),expires:instant(issued.add(const Duration(hours:72))),
+    );
+    expect(entry.status,QueueStatus.pending);
+    expect(entry.server,isNull);
+    expect(entry.operation.payload,expected.queueOriginal.payload);
+    final marker=captures().single;
+    expect(marker['operation_id'],id(60));
+    expect(marker['digest'],expected.operation.digest);
+    expect(marker['capture_session'],id(6));
+    expect(marker['capture_request'],id(7));
+    expect(marker['capture_revision'],1);
+    expect(marker['issued'],issued.microsecondsSinceEpoch);
+    expect(marker['expires'],issued.add(const Duration(hours:72)).microsecondsSinceEpoch);
+    expect(marker['captured_at'],captured.microsecondsSinceEpoch);
+    expect(marker['boot'],boot);
+    expect(marker['uptime'],uptime.inMicroseconds);
+    expect(marker['lock_epoch'],bindingState()['lock_epoch']);
+    expect(marker['witness_hash'],matches(RegExp(r'^[0-9a-f]{64}$')));
+    expect(captureQueue(),hasLength(2));
+    final encrypted=latin1.decode(File('${directory.path}/offline.db').readAsBytesSync());
+    expect(encrypted,isNot(contains(expected.operation.digest)));
+    expect(encrypted,isNot(contains(id(6))));
+    expect(encrypted,isNot(contains('CraftOS mobile own-attendance capture v1')));
+    inspectCaptureDb((db) {
+      db.execute('PRAGMA foreign_keys = ON');
+      expect(db.select('PRAGMA foreign_keys').single['foreign_keys'],1);
+      expect(db.select('PRAGMA foreign_key_check(attendance_capture)'),isEmpty);
+      expect(()=>db.execute('DELETE FROM offline_queue WHERE operation_id=?',[id(60)]),
+        throwsA(isA<SqliteException>()));
+      expect(()=>db.execute("UPDATE attendance_capture SET digest=? WHERE operation_id=?",
+        ['AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',id(60)]),throwsA(isA<SqliteException>()));
+      expect(()=>db.execute("DELETE FROM attendance_capture WHERE operation_id=?",[id(60)]),
+        throwsA(isA<SqliteException>()));
+    });
+    expect(captures().single,marker);
+    expect(captureQueue(),hasLength(2));
+
+    advance(const Duration(hours:1));
+    final replay=await queue.captureOwnAttendance(operationId:id(60),
+      start:fields.start,end:fields.end,intervals:fields.intervals);
+    expect(replay.operation.payload,entry.operation.payload);
+    expect(captures().single,marker);
+    expect(captureQueue(),hasLength(2));
+    await expectLater(queue.captureOwnAttendance(operationId:id(60),
+      start:fields.start,end:fields.end,intervals:[
+        AttendanceInterval(AttendanceKind.work,fields.start,fields.end),
+      ]),denied);
+    await expectLater(queue.enqueue(entry.operation),denied);
+    expect(captures().single,marker);
+
+    // Explicit renewal is a fresh issuer, not a rewrite of the old capture.
+    account=8;
+    await renew(queue,9);
+    final after=await queue.captureOwnAttendance(operationId:id(60),
+      start:fields.start,end:fields.end,intervals:fields.intervals);
+    expect(after.operation.payload,entry.operation.payload);
+    expect(captures().single,marker);
+    expect(bindingState()['grant_session'],id(8));
+    expect(captureQueue(),hasLength(2));
+    // The prior interval cannot be admitted as a *new* current-grant capture.
+    await expectLater(queue.captureOwnAttendance(operationId:id(61),
+      start:fields.start,end:fields.end,intervals:fields.intervals),denied);
+    advance(const Duration(hours:4));
+    final later=attendanceInputs(captured.add(const Duration(hours:1)));
+    final fresh=await queue.captureOwnAttendance(operationId:id(62),
+      start:later.start,end:later.end,intervals:later.intervals);
+    expect(fresh.status,QueueStatus.pending);
+    expect(captures(),hasLength(2));
+    expect(captures().last['capture_session'],id(8));
+    expect(captures().last['capture_revision'],2);
+    expect(captures().first,marker);
+    expect(captureQueue(),hasLength(3));
+  }));
+
+  test('generic lookalike or legacy time row is never promoted into typed capture', () => trusted(() async {
+    final queue=DeviceQueue(scope,origin);
+    final issued=time;
+    await queue.authorize(await login(),challenge(7,0),create:true);
+    advance(const Duration(hours:4));
+    final fields=attendanceInputs(issued);
+    final lookalike=AttendanceCaptureBinding(operation:OwnAttendanceOperation(
+      scope:scope,operationId:id(60),captureRevision:1,capturedAt:instant(time),
+      start:fields.start,end:fields.end,intervals:fields.intervals),
+      origin:origin.origin,captureSession:id(6),captureRequest:id(7),
+      issued:instant(issued),expires:instant(issued.add(const Duration(hours:72))));
+    await queue.enqueue(lookalike.queueOriginal);
+    final before=captureQueue();
+    await expectLater(queue.captureOwnAttendance(operationId:id(60),
+      start:fields.start,end:fields.end,intervals:fields.intervals),denied);
+    expect(captures(),isEmpty);
+    expect(captureQueue(),before);
+    // The earlier binding schema still seals with the same key and rows.
+    dropGrantSession();
+    await expectLater(queue.captureOwnAttendance(operationId:id(61),
+      start:fields.start,end:fields.end,intervals:fields.intervals),denied);
+    expect(bindingState()['grant_session'],isNull);
+    expect(bindingState()['remaining'],0);
+    expect(captures(),isEmpty);
+    expect(captureQueue(),before);
+    account=8;advance(const Duration(seconds:1));
+    final newIssued=time;
+    await renew(queue,9);
+    advance(const Duration(hours:4));
+    final later=attendanceInputs(newIssued);
+    await queue.captureOwnAttendance(operationId:id(61),
+      start:later.start,end:later.end,intervals:later.intervals);
+    expect(captures().single['operation_id'],id(61));
+    expect(captureQueue().first,before.single);
+  }));
+
+  test('typed admission denies at exact 72h boundary and wrong profile or origin without creating additional evidence', () => trusted(() async {
+    final queue=DeviceQueue(scope,origin);
+    final issued=time;
+    await queue.authorize(await login(),challenge(7,0),create:true);
+    advance(const Duration(hours:72)-const Duration(microseconds:1));
+    final fields=attendanceInputs(issued);
+    final admitted=await queue.captureOwnAttendance(operationId:id(60),
+      start:fields.start,end:fields.end,intervals:fields.intervals);
+    expect(captures().single['captured_at'],time.microsecondsSinceEpoch);
+    final original=captures().single;
+    final foreign=(profile:scope.profile,membership:id(14));
+    await expectLater(DeviceQueue(foreign,origin).captureOwnAttendance(operationId:id(61),
+      start:fields.start,end:fields.end,intervals:fields.intervals),denied);
+    await expectLater(DeviceQueue(scope,origin.replace(port:origin.port==65535?65534:origin.port+1)).captureOwnAttendance(operationId:id(61),
+      start:fields.start,end:fields.end,intervals:fields.intervals),denied);
+    expect(captures().single,original);
+    advance(const Duration(microseconds:1));
+    await expectLater(queue.captureOwnAttendance(operationId:id(61),
+      start:fields.start,end:fields.end,intervals:fields.intervals),denied);
+    expect(bindingState()['remaining'],0);
+    expect(captures().single,original);
+    expect(captureQueue().single['payload'],admitted.operation.payload);
+  }));
+
+  test('typed insert and marker rollback together when known loss arrives during held second clock', () => trusted(() async {
+    final queue=DeviceQueue(scope,origin);
+    final issued=time;
+    await queue.authorize(await login(),challenge(7,0),create:true);
+    await queue.enqueue(operation);
+    advance(const Duration(hours:4));
+    final fields=attendanceInputs(issued);
+    final before=captureQueue();
+    holdClockAt=clockCount+2;
+    clockArrived=Completer<void>();clockRelease=Completer<void>();
+    final waiting=expectLater(queue.captureOwnAttendance(operationId:id(60),
+      start:fields.start,end:fields.end,intervals:fields.intervals),denied);
+    await clockArrived!.future;
+    final lock=queue.lockForReauthorization();
+    clockRelease!.complete();
+    await waiting;
+    await lock;
+    holdClockAt=null;
+    expect(bindingState()['remaining'],0);
+    expect(captures(),isEmpty);
+    expect(captureQueue(),before);
+  }));
+
+  test('typed insert and marker rollback together at elapsed expiry during held second clock', () => trusted(() async {
+    final queue=DeviceQueue(scope,origin);
+    final issued=time;
+    await queue.authorize(await login(),challenge(7,0),create:true);
+    await queue.enqueue(operation);
+    advance(const Duration(hours:72)-const Duration(microseconds:1));
+    final fields=attendanceInputs(issued);
+    final before=captureQueue();
+    holdClockAt=clockCount+2;
+    clockArrived=Completer<void>();clockRelease=Completer<void>();
+    final waiting=expectLater(queue.captureOwnAttendance(operationId:id(60),
+      start:fields.start,end:fields.end,intervals:fields.intervals),denied);
+    await clockArrived!.future;
+    advance(const Duration(microseconds:1));
+    clockRelease!.complete();
+    await waiting;
+    holdClockAt=null;
+    expect(bindingState()['remaining'],0);
+    expect(captures(),isEmpty);
+    expect(captureQueue(),before);
+  }));
+
+  test('typed capture races through one gate, no duplicate; corrupted marker schema or original denied', () => trusted(() async {
+    final queue=DeviceQueue(scope,origin);
+    final issued=time;
+    await queue.authorize(await login(),challenge(7,0),create:true);
+    advance(const Duration(hours:4));
+    final fields=attendanceInputs(issued);
+    holdClockAt=clockCount+2;
+    clockArrived=Completer<void>();clockRelease=Completer<void>();
+    final first=queue.captureOwnAttendance(operationId:id(60),
+      start:fields.start,end:fields.end,intervals:fields.intervals);
+    await clockArrived!.future;
+    await expectLater(DeviceQueue(scope,origin).captureOwnAttendance(operationId:id(60),
+      start:fields.start,end:fields.end,intervals:fields.intervals),denied);
+    clockRelease!.complete();
+    final committed=await first;
+    holdClockAt=null;
+    expect(captures(),hasLength(1));
+    expect(captureQueue(),hasLength(1));
+    expect((await queue.captureOwnAttendance(operationId:id(60),
+      start:fields.start,end:fields.end,intervals:fields.intervals)).operation.payload,committed.operation.payload);
+    // Manipulate only this disposable synthetic encrypted database as a
+    // negative corruption control. No product mutator is introduced.
+    inspectCaptureDb((db) {
+      db.execute('UPDATE offline_queue SET payload=? WHERE operation_id=?',
+        ['synthetic damaged original',id(60)]);
+    });
+    final broken=captureQueue();
+    await expectLater(queue.captureOwnAttendance(operationId:id(60),
+      start:fields.start,end:fields.end,intervals:fields.intervals),denied);
+    expect(captureQueue(),broken);
+    expect(captures(),hasLength(1));
+    inspectCaptureDb((db) {
+      db.execute('DROP TRIGGER attendance_capture_no_update');
+    });
+    await expectLater(queue.captureOwnAttendance(operationId:id(61),
+      start:fields.start,end:fields.end,intervals:fields.intervals),denied);
+    expect(captureQueue(),broken);
+    expect(captures(),hasLength(1));
+    expect(inspectCaptureDb((db)=>db.select(
+      "SELECT name FROM sqlite_master WHERE name='attendance_capture_no_update'",
+    )),isEmpty);
+  }));
+
+  test('unknown partial marker schema is not silently repaired or populated', () => trusted(() async {
+    final queue=DeviceQueue(scope,origin);
+    final issued=time;
+    await queue.authorize(await login(),challenge(7,0),create:true);
+    await queue.enqueue(operation);
+    advance(const Duration(hours:4));
+    final fields=attendanceInputs(issued);
+    inspectCaptureDb((db) {
+      db.execute('CREATE TABLE attendance_capture(operation_id TEXT PRIMARY KEY)');
+    });
+    final schema=inspectCaptureDb((db)=>db.select(
+      "SELECT sql FROM sqlite_master WHERE name='attendance_capture'",
+    ).single['sql']);
+    final prior=captureQueue();
+    await expectLater(queue.captureOwnAttendance(operationId:id(60),
+      start:fields.start,end:fields.end,intervals:fields.intervals),denied);
+    expect(inspectCaptureDb((db)=>db.select(
+      "SELECT sql FROM sqlite_master WHERE name='attendance_capture'",
+    ).single['sql']),schema);
+    expect(captureQueue(),prior);
+    expect(captures(),isEmpty);
+  }));
+
+
+  test('typed caller cannot alter intervals during native wait; invalid input and reboot deny new evidence', () => trusted(() async {
+    final queue=DeviceQueue(scope,origin);
+    final issued=time;
+    await queue.authorize(await login(),challenge(7,0),create:true);
+    advance(const Duration(hours:4));
+    final fields=attendanceInputs(issued);
+    await expectLater(queue.captureOwnAttendance(operationId:id(60),
+      start:instant(issued.subtract(const Duration(microseconds:1))),
+      end:fields.end,intervals:fields.intervals),denied);
+    await expectLater(queue.captureOwnAttendance(operationId:id(60),
+      start:fields.start,end:instant(time.add(const Duration(microseconds:1))),
+      intervals:fields.intervals),denied);
+    await expectLater(queue.captureOwnAttendance(operationId:id(60),
+      start:fields.start,end:fields.end,intervals:[
+        AttendanceInterval(AttendanceKind.work,fields.start,fields.end),
+        ...fields.intervals,
+      ]),denied);
+    expect(captures(),isEmpty);
+    expect(captureQueue(),isEmpty);
+    holdClockAt=clockCount+1;
+    clockArrived=Completer<void>();clockRelease=Completer<void>();
+    final mutable=List<AttendanceInterval>.of(fields.intervals);
+    final waiting=queue.captureOwnAttendance(operationId:id(60),
+      start:fields.start,end:fields.end,intervals:mutable);
+    await clockArrived!.future;
+    mutable.clear();
+    clockRelease!.complete();
+    final result=await waiting;
+    holdClockAt=null;
+    final raw=jsonDecode(result.operation.payload) as Map;
+    expect((raw['time'] as Map)['intervals'],hasLength(3));
+    final original=captures().single;
+    boot='new-boot';
+    await expectLater(queue.captureOwnAttendance(operationId:id(61),
+      start:fields.start,end:fields.end,intervals:fields.intervals),denied);
+    expect(bindingState()['remaining'],0);
+    expect(captures().single,original);
+    expect(captureQueue(),hasLength(1));
+  }));
+
+  test('missing independent native witness denies a typed capture and preserves original row', () => trusted(() async {
+    final queue=DeviceQueue(scope,origin);
+    final issued=time;
+    await queue.authorize(await login(),challenge(7,0),create:true);
+    advance(const Duration(hours:4));
+    final fields=attendanceInputs(issued);
+    await queue.captureOwnAttendance(operationId:id(60),
+      start:fields.start,end:fields.end,intervals:fields.intervals);
+    final before=captureQueue();
+    final marker=captures().single;
+    witnesses.clear();
+    await expectLater(queue.captureOwnAttendance(operationId:id(61),
+      start:fields.start,end:fields.end,intervals:fields.intervals),denied);
+    expect(bindingState()['remaining'],0);
+    expect(captureQueue(),before);
+    expect(captures().single,marker);
   }));
 
 }
