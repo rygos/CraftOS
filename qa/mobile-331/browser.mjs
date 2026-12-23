@@ -19,7 +19,16 @@ try {
   await page.goto(url);
   const input = page.locator('#noVNC_password_input');
   await input.waitFor({ timeout: 30000 });
-  await input.fill(password);
+  await input.fill('wrong123');
+  await page.locator('#noVNC_credentials_button').click();
+  await page.waitForFunction(() => document.querySelector('#noVNC_status')?.classList.contains('noVNC_status_error'), undefined, { timeout: 30000 });
+  await page.reload();
+  await input.waitFor({ timeout: 30000 });
+  try {
+    await input.fill(password);
+  } catch {
+    throw new Error('VNC password input unavailable');
+  }
   await page.locator('#noVNC_credentials_button').click();
   const canvas = page.locator('#noVNC_container canvas');
   await canvas.waitFor({ timeout: 30000 });
@@ -41,7 +50,7 @@ try {
   assert.match(dump(), /Rechteck ausmessen/);
   const changed = await canvas.screenshot();
   assert.notDeepEqual(baseline, changed);
-  console.log('Authenticated browser VNC session and actual input reached manual measurement screen.');
+  console.log('Wrong VNC password rejected; authenticated browser VNC session and actual input reached manual measurement screen.');
 } finally {
   await browser.close();
 }

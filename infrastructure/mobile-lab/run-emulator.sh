@@ -25,11 +25,35 @@ for i in {1..300}; do
   if [[ $(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true) == 1 ]]; then break; fi
   sleep 2
 done
+[[ $(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r') == 1 ]] || { echo 'Android boot did not complete' >&2; exit 1; }
 [[ $(adb -s emulator-5554 shell getprop ro.build.version.sdk | tr -d '\r') == 34 ]]
 [[ $(adb -s emulator-5554 shell getprop ro.product.cpu.abi | tr -d '\r') == x86_64 ]]
 adb -s emulator-5554 install -t /opt/app.apk
+adb -s emulator-5554 shell wm dismiss-keyguard
 adb -s emulator-5554 shell am start -W -n de.craftos.craftos_mobile/.MainActivity | tee "$HOME/activity-result"
 grep -q 'Status: ok' "$HOME/activity-result"
+foreground() {
+  local activity
+  activity=$(adb -s emulator-5554 shell dumpsys activity activities) || return 1
+  grep -Eq '(mResumedActivity|topResumedActivity).*de\.craftos\.craftos_mobile/(\.MainActivity|de\.craftos\.craftos_mobile\.MainActivity)' <<< "$activity"
+}
+for i in {1..20}; do
+  kill -0 "$emu" "$vnc"
+  if foreground; then break; fi
+  sleep 1
+done
+foreground || { echo 'CraftOS activity is not in the foreground' >&2; exit 1; }
+visible() {
+  local ui
+  adb -s emulator-5554 shell uiautomator dump /data/local/tmp/craftos-lab-ui.xml >/dev/null || return 1
+  ui=$(adb -s emulator-5554 shell cat /data/local/tmp/craftos-lab-ui.xml) || return 1
+  grep -q 'Systemstatus' <<< "$ui"
+}
+for i in {1..6}; do
+  if visible; then break; fi
+  sleep 2
+done
+visible && foreground || { echo 'CraftOS status screen is not visible' >&2; exit 1; }
 touch "$HOME/app-ready"
 while kill -0 "$emu" "$vnc" 2>/dev/null; do sleep 2; done
 exit 1

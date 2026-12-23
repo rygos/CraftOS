@@ -26,10 +26,17 @@ for i in {1..1200}; do
   sleep 3
 done
 grep -q '^One-time local VNC password:' "$log"
+# Publish only allowlisted build evidence, not the password or raw logs.
+grep -E 'Flutter 3\.50\.3|Built build/app/outputs/flutter-apk/app-debug\.apk|NOTICES\.Z verified|Packaged SQLCipher ELF:' "$log" | tail -15 || true
 emulator=$("$engine" ps --format '{{.Names}}' | grep -E '^craftos-mobile-[A-Za-z0-9]+-emulator$')
 viewer=$("$engine" ps --format '{{.Names}}' | grep -E '^craftos-mobile-[A-Za-z0-9]+-viewer$')
 [[ $("$engine" port "$viewer" 6080/tcp) == '127.0.0.1:6081' ]]
 [[ -z $("$engine" port "$emulator") ]]
+"$engine" exec "$emulator" sha256sum /opt/app.apk
+[[ $("$engine" exec "$emulator" adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r') == 1 ]]
+[[ $("$engine" exec "$emulator" adb -s emulator-5554 shell getprop ro.build.version.sdk | tr -d '\r') == 34 ]]
+[[ $("$engine" exec "$emulator" adb -s emulator-5554 shell getprop ro.product.cpu.abi | tr -d '\r') == x86_64 ]]
+echo 'Actual API34 x86_64 boot completed, no emulator published port, viewer loopback only.'
 node qa/mobile-331/browser.mjs "$engine" "$emulator" 'http://127.0.0.1:6081/vnc.html?autoconnect=1&resize=scale' "$log"
 kill -TERM "$job"
 wait "$job" || [[ $? == 143 ]]

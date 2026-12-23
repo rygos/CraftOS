@@ -75,9 +75,10 @@ mount_defaults_safe() {
   done
 }
 container_defaults_safe() {
-  local file line guarded='^[[:space:]]*[^[:alnum:]_]*(devices|volumes|env|env_host|http_proxy|hooks_dir|default_mounts_file|mounts)[^[:alnum:]_]*='
+  local file line guarded='^[[:space:]]*[^[:alnum:]_]*(devices|volumes|env|env_host|http_proxy|hooks_dir|default_mounts_file|base_hosts_file|mounts|privileged|pidns|ipcns|utsns|cgroupns|userns|netns)[^[:alnum:]_]*='
   local harmless='^[[:space:]]*(devices|volumes|env|hooks_dir|mounts)[[:space:]]*=[[:space:]]*\[[[:space:]]*\][[:space:]]*(#.*)?$'
-  local disabled='^[[:space:]]*(env_host|http_proxy)[[:space:]]*=[[:space:]]*false[[:space:]]*(#.*)?$'
+  local disabled='^[[:space:]]*(env_host|http_proxy|privileged)[[:space:]]*=[[:space:]]*false[[:space:]]*(#.*)?$'
+  local private_ns='^[[:space:]]*(pidns|ipcns|utsns|cgroupns|netns)[[:space:]]*=[[:space:]]*"private"[[:space:]]*(#.*)?$'
   for file in "$@"; do
     [[ -e $file ]] || continue
     [[ -f $file && -r $file ]] || return 1
@@ -86,8 +87,15 @@ container_defaults_safe() {
       # Refuse quoted/escaped keys with injection-related names, and any
       # nonempty or multiline assignments for them, without printing values.
       if [[ $line =~ $guarded || $line == *\\* ]]; then
-        [[ $line =~ $harmless || $line =~ $disabled ]] || return 1
+        [[ $line =~ $harmless || $line =~ $disabled || $line =~ $private_ns ]] || return 1
       fi
     done < "$file"
+  done
+}
+
+hook_defaults_safe() {
+  local file
+  for file in "$@"; do
+    [[ ! -e $file && ! -L $file ]] || return 1
   done
 }
