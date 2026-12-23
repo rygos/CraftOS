@@ -1,8 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 
+import 'package:craftos_mobile/auth/personal_session.dart';
+import 'package:flutter/services.dart';
 import 'package:craftos_mobile/offline/own_attendance.dart';
 import 'package:craftos_mobile/offline/profile_store.dart';
 import 'package:craftos_mobile/orders/assigned_orders.dart';
@@ -24,6 +25,7 @@ String _uuid() {
 /// and can issue both fixed-domain proofs on one actual personal session.
 /// No path in the production sender falls back to this fixture.
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   final path = Platform.environment['CRAFTOS_LIVE_ATTENDANCE_FILE'];
   test('actual Kestrel TLS accepts Flutter canonical attendance proof and exact receipts only', () async {
     final input = File(path!);
@@ -348,4 +350,124 @@ void main() {
       keyDir.deleteSync(recursive: true);
     }
   }, skip: path == null);
+
+  test('actual Kestrel TLS sole personal session authorizes, renews and seals on real 401', () async {
+    final input = File(path!);
+    expect((await input.stat()).mode & 0x3f, 0);
+    final data = jsonDecode(await input.readAsString()) as Map<String,dynamic>;
+    final origin = Uri.parse(data['origin'] as String);
+    expect(origin.scheme,'https');
+    expect(origin.host,'127.0.0.1');
+    final scope = (
+      profile:(tenant:data['tenant'] as String,company:data['company'] as String,
+        user:data['user'] as String,device:_uuid()),
+      membership:data['membership'] as String,
+    );
+    final directory=Directory.systemTemp.createTempSync('craftos-grant-live-');
+    final keyPath='${directory.path}/synthetic-proof.pem';
+    final generated=await Process.run('openssl',['ecparam','-name','prime256v1','-genkey','-noout','-out',keyPath]);
+    expect(generated.exitCode,0);
+    final public=await Process.run('openssl',['pkey','-in',keyPath,'-pubout','-outform','DER'],stdoutEncoding:null);
+    expect(public.exitCode,0);
+    final publicKey=Uint8List.fromList(public.stdout as List<int>);
+    final key=Uint8List.fromList(List.generate(32,(_)=>Random.secure().nextInt(256)));
+    Uint8List? witness;
+    final elapsed=Stopwatch()..start();
+    final trust=SecurityContext(withTrustedRoots:false)..setTrustedCertificates(data['ca'] as String);
+    final messenger=TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel=MethodChannel('de.craftos/offline-device/v1');
+    messenger.setMockMethodCallHandler(channel,(call) async {
+      if(call.method=='clock') {
+        return {'utc':DateTime.now().toUtc().microsecondsSinceEpoch,
+          'uptime':elapsed.elapsedMicroseconds,'boot':'synthetic-live-boot'};
+      }
+      final args=call.arguments as Map;
+      expect(args['profile'],[scope.profile.tenant,scope.profile.company,scope.profile.user,scope.membership,scope.profile.device]);
+      if(call.method=='continuity') return witness ?? (throw PlatformException(code:'missing'));
+      if(call.method=='invalidateContinuity') {witness=null;return true;}
+      if(call.method=='rotateContinuity') return witness=Uint8List.fromList(List.generate(32,(_)=>Random.secure().nextInt(256)));
+      expect(call.method,'access');
+      final challenge=args['challenge'];
+      final result=<String,Object>{'directory':directory.path,'key':key};
+      if(challenge is List) {
+        final proof=ascii.encode('CraftOS offline v1\n${scope.profile.tenant}/${scope.profile.company}/${scope.profile.user}/${scope.membership}/${scope.profile.device}\n${challenge[0]}/${challenge[1]}/${challenge[2]}');
+        final proc=await Process.start('openssl',['dgst','-sha256','-sign',keyPath]);
+        final out=proc.stdout.expand((x)=>x).toList();
+        final err=proc.stderr.drain<void>();
+        proc.stdin.add(proof);await proc.stdin.close();
+        expect(await proc.exitCode,0);await err;
+        result.addAll({'publicKey':publicKey,'signature':Uint8List.fromList(await out)});
+      }
+      return result;
+    });
+    final owners=<PersonalOnlineSession>[];
+    try {
+      await HttpOverrides.runZoned(() async {
+        final first=await PersonalOnlineSession.signIn(origin,
+          handle:data['handle'] as String,password:data['password'] as String,cancellation:OrderRequest());
+        owners.add(first);
+        await first.tenants();
+        await first.companies(scope.profile.tenant);
+        first.selectCompany(scope.profile.company);
+        final queue=DeviceQueue(scope,origin);
+        final request=_uuid();
+        await queue.authorize(first,(session:first.sessionId,request:request,revision:0),create:true);
+        final operation=OfflineOperation('synthetic-grant-live',1,OperationKind.report,'synthetic pending');
+        await queue.enqueue(operation);
+        await queue.recheck(first);
+        await queue.authorize(first,(session:first.sessionId,request:request,revision:0));
+        expect((await queue.entries()).single.operation.payload,operation.payload);
+        // Actual server clock must advance before next immutable revision.
+        await Future<void>.delayed(const Duration(milliseconds:20));
+        final renewed=await queue.renew(handle:data['handle'] as String,password:data['password'] as String,request:_uuid());
+        owners.add(renewed);
+        expect(renewed.sessionId,isNot(first.sessionId));
+        expect(first.isValid,isFalse);
+        expect(await first.logout(),isFalse);
+        await queue.recheck(renewed);
+        expect((await queue.entries()).single.status,QueueStatus.pending);
+        // A separate *test-only* controller simulates the account revoking a
+        // live session on another device. No product bearer is exposed.
+        final controller=_Direct().createHttpClient(trust);
+        String? controlAccess;
+        try {
+          final req=await controller.postUrl(origin.resolve('/api/v1/auth/login'));
+          req.followRedirects=false;
+          req.headers.contentType=ContentType.json;
+          req.write(jsonEncode({'handle':data['handle'],'password':data['password'],'device':'Synthetic revocation QA'}));
+          final response=await req.close();
+          expect(response.statusCode,200);
+          final bytes=<int>[];
+          await response.forEach((chunk) {bytes.addAll(chunk);expect(bytes.length,lessThan(4096));});
+          final body=utf8.decode(bytes);
+          final identity=jsonDecode(body) as Map<String,dynamic>;
+          controlAccess=identity['access'] as String;
+          Future<void> revoke(String session) async {
+            final request=await controller.deleteUrl(origin.resolve('/api/v1/sessions/$session'));
+            request.followRedirects=false;
+            request.headers.set(HttpHeaders.authorizationHeader,'Bearer $controlAccess');
+            final reply=await request.close();
+            expect(reply.statusCode,204);
+            await reply.drain<void>();
+          }
+          await revoke(renewed.sessionId);
+          await revoke(identity['sessionId'] as String);
+        } finally {
+          controlAccess=null;
+          controller.close(force:true);
+        }
+        await expectLater(queue.recheck(renewed),throwsA(isA<OfflineUnavailable>()));
+        expect(renewed.isValid,isFalse);
+        expect(witness,isNull);
+        await expectLater(queue.entries(),throwsA(isA<OfflineUnavailable>()));
+        expect(await renewed.logout(),isFalse);
+      },createHttpClient:(_)=>_Direct().createHttpClient(trust));
+    } finally {
+      for(final owner in owners) {owner.invalidate();}
+      messenger.setMockMethodCallHandler(channel,null);
+      key.fillRange(0,key.length,0);
+      directory.deleteSync(recursive:true);
+    }
+  },skip:path==null);
+
 }

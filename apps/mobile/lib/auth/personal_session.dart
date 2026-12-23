@@ -4,6 +4,10 @@ import 'dart:io';
 
 import '../orders/assigned_orders.dart';
 import '../offline/own_attendance.dart';
+import '../offline/offline_identity.dart';
+import '../offline/profile_store.dart';
+import '../offline/unavailable_device.dart'
+    if (dart.library.ui) '../offline/device_access.dart';
 
 enum PersonalFailure { invalid, unauthorized, forbidden, unavailable }
 
@@ -109,6 +113,7 @@ Future<OrderHttpReply> _send(
   Map<String, Object?>? body,
   int limit = assignedOrderBodyLimit,
   bool readCreated = false,
+  bool strictBody = false,
   void Function(int)? statusObserved,
 }) async {
   if (!personalHttpsOrigin(origin) ||
@@ -156,14 +161,21 @@ Future<OrderHttpReply> _send(
     final bytes = <int>[];
     await response
         .forEach((chunk) {
-          if (cancellation.isCancelled || bytes.length + chunk.length > limit) {
+          if (cancellation.isCancelled) _unavailable();
+          if (bytes.length + chunk.length > limit) {
+            if (strictBody) _invalid();
             _unavailable();
           }
           bytes.addAll(chunk);
         })
         .timeout(const Duration(seconds: 8));
     if (cancellation.isCancelled) _unavailable();
-    return OrderHttpReply(response.statusCode, mime, utf8.decode(bytes));
+    try {
+      return OrderHttpReply(response.statusCode, mime, utf8.decode(bytes));
+    } on FormatException {
+      if (strictBody) _invalid();
+      _unavailable();
+    }
   } on PersonalSessionException {
     rethrow;
   } catch (_) {
@@ -208,6 +220,8 @@ final class PersonalOnlineSession {
   String? _tenant;
   AssignedOrderSession? _orders;
   int _generation = 0;
+  final _offlineQueues = <DeviceProfile,DeviceQueue>{};
+  Future<bool>? _knownLossTask;
 
   static Future<PersonalOnlineSession> signIn(
     Uri origin, {
@@ -297,12 +311,42 @@ final class PersonalOnlineSession {
     unawaited(_events.close());
   }
 
+  // A local timer or navigation cancellation is not a server revocation.
+  // Only an observed server 401 or deliberate logout invokes this path.
+  Future<bool> _knownLoss() {
+    final prior = _knownLossTask;
+    if (prior != null) return prior;
+    final locks = _offlineQueues.values.map((queue) async {
+      try {
+        await queue.lockForSessionLoss(this);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }).toList();
+    invalidate();
+    return _knownLossTask = Future.wait(locks).then((results) {
+      final ok = results.every((value) => value);
+      if (ok) {
+        _offlineQueues.clear();
+      } else {
+        // A failed seal is not a permanent success. Explicit retry remains
+        // possible without restoring a bearer or granting local access.
+        _knownLossTask = null;
+      }
+      return ok;
+    });
+  }
+
   /// Local sign out always happens first. A false result means the server
   /// revocation could not be confirmed; the old token is not restored.
   Future<bool> logout() async {
     final access = _access;
-    invalidate();
-    if (access == null) return false;
+    final locked = _knownLoss();
+    if (access == null) {
+      await locked;
+      return false;
+    }
     try {
       final reply = await _send(
         origin,
@@ -312,8 +356,9 @@ final class PersonalOnlineSession {
         access: access,
         limit: 4096,
       );
-      return reply.status == 204 || reply.status == 401;
+      return await locked && (reply.status == 204 || reply.status == 401);
     } catch (_) {
+      await locked;
       return false;
     }
   }
@@ -335,7 +380,7 @@ final class PersonalOnlineSession {
         method: 'GET',
         access: access,
         statusObserved: (status) {
-          if (status == 401) invalidate();
+          if (status == 401) unawaited(_knownLoss());
         },
       );
       _requireActive();
@@ -498,7 +543,7 @@ final class PersonalOnlineSession {
         limit: 4096,
         readCreated: true,
         statusObserved: (status) {
-          if (status == 401) invalidate();
+          if (status == 401) unawaited(_knownLoss());
         },
       );
       check(grant);
@@ -517,6 +562,34 @@ final class PersonalOnlineSession {
     } finally {
       _requests.remove(cancellation);
     }
+  }
+
+  /// Only the selected, authenticated personal scope may issue device grants.
+  /// This fixed typed transport never exposes a token or arbitrary URL/body.
+  Future<PersonalOfflineGrantAuthority> bindOfflineQueue(
+    DeviceQueue queue,
+    OrderRequest cancellation,
+  ) async {
+    _requireActive();
+    final selected = _orders;
+    final scope = queue.scope;
+    final p = scope.profile;
+    if (selected == null ||
+        !selected.isValid ||
+        _tenant != p.tenant ||
+        selected.tenantId != p.tenant ||
+        selected.companyId != p.company ||
+        queue.origin.origin != origin.origin ||
+        ![p.tenant, p.company, p.user, scope.membership, p.device].every(validOfflineId)) {
+      throw const OfflineUnavailable();
+    }
+    final authority = PersonalOfflineGrantAuthority._(this, queue, selected, _generation);
+    final first = await authority._read(null, cancellation);
+    authority._check(cancellation);
+    authority._first = first;
+    // Register the exact queue only after the actual server identity matches.
+    _offlineQueues[scope] = queue;
+    return authority;
   }
 
   AssignedOrderSession selectCompany(String companyId) {
@@ -565,5 +638,211 @@ final class _ScopedOrders implements AssignedOrderTransport {
       if (path.hasQuery) _invalid();
     }
     return owner._get(path, request, generation);
+  }
+}
+
+
+/// A validated fixed directory page for one authenticated own-device scope.
+typedef PersonalDeviceHead = ({
+  String device,
+  int revision,
+  DateTime issued,
+  DateTime? expires,
+  String state,
+});
+typedef PersonalDevicePage = ({
+  List<PersonalDeviceHead> devices,
+  String? next,
+  DateTime server,
+});
+typedef PersonalIssuedGrant = ({PersonalDeviceHead grant, DateTime server});
+
+/// No caller-constructible access capability or generic request method.
+/// The first page comes from the same real directory read that binds scope.
+final class PersonalOfflineGrantAuthority {
+  PersonalOfflineGrantAuthority._(this._owner, this._queue, this._selection, this._generation);
+  final PersonalOnlineSession _owner;
+  final DeviceQueue _queue;
+  final AssignedOrderSession _selection;
+  final int _generation;
+  PersonalDevicePage? _first;
+  Uri get origin => _owner.origin;
+  String get session => _owner.sessionId;
+  DeviceProfile get scope => _queue.scope;
+  String get _prefix =>
+      '/api/v1/tenants/${scope.profile.tenant}/identity/companies/${scope.profile.company}/offline-access';
+
+  void _check(OrderRequest cancellation) {
+    if (!_owner.isValid ||
+        _owner._generation != _generation ||
+        !identical(_owner._orders, _selection) ||
+        !_selection.isValid ||
+        cancellation.isCancelled) {
+      throw const OfflineOnlineFailure(authoritative: false);
+    }
+  }
+
+  // This guard is also used after a native confirmation/clock sample and
+  // immediately before a grant is installed. No expired/canceled authority.
+  void requireCurrent() => _check(OrderRequest());
+
+  Future<Map<String, dynamic>> _request(
+    Uri path,
+    OrderRequest cancellation, {
+    Map<String, Object?>? body,
+  }) async {
+    _check(cancellation);
+    if (_owner._requests.contains(cancellation)) {
+      throw const OfflineOnlineFailure(authoritative: false);
+    }
+    final access = _owner._access!;
+    var authoritative = false;
+    _owner._requests.add(cancellation);
+    try {
+      final reply = await _send(
+        origin, path, cancellation,
+        method: body == null ? 'GET' : 'POST',
+        access: access,
+        body: body,
+        limit: 32768,
+        strictBody: true,
+        statusObserved: (status) {
+          authoritative = [400, 401, 403, 404, 409].contains(status);
+          if (status == 401) unawaited(_owner._knownLoss());
+        },
+      );
+      if (authoritative) throw const OfflineOnlineFailure(authoritative: true);
+      _check(cancellation);
+      if (reply.status != 200) {
+        throw const OfflineOnlineFailure(authoritative: false);
+      }
+      final json = decodeStrictMobileJson(reply.body);
+      if (json is! Map<String, dynamic>) {
+        throw const OfflineOnlineFailure(authoritative: true);
+      }
+      return json;
+    } on OfflineOnlineFailure {
+      rethrow;
+    } on PersonalSessionException catch (failure) {
+      throw OfflineOnlineFailure(
+        authoritative: authoritative || failure.failure == PersonalFailure.invalid,
+      );
+    } on OrderReadException {
+      throw const OfflineOnlineFailure(authoritative: true);
+    } on FormatException {
+      throw const OfflineOnlineFailure(authoritative: true);
+    } finally {
+      _owner._requests.remove(cancellation);
+    }
+  }
+
+  void _identity(Object? raw) {
+    final id = _object(raw, {'tenantId','companyId','userId','membershipId','sessionId'});
+    final p = scope.profile;
+    if (id['tenantId'] != p.tenant ||
+        id['companyId'] != p.company ||
+        id['userId'] != p.user ||
+        id['membershipId'] != scope.membership ||
+        id['sessionId'] != session) {
+      throw const OfflineOnlineFailure(authoritative: true);
+    }
+  }
+
+  PersonalDeviceHead _head(Object? raw) {
+    final item = _object(raw, {'deviceId','revision','recordedAt','expiresAt','state'});
+    final device = _uuid(item['deviceId']);
+    final revision = item['revision'];
+    final state = item['state'];
+    final issued = offlineUtc(item['recordedAt']);
+    final expires = item['expiresAt'] == null ? null : offlineUtc(item['expiresAt']);
+    if (revision is! int || revision <= 0 ||
+        state is! String || !['active','expired','reauthorization-required','revoked'].contains(state) ||
+        (state == 'revoked' ? expires != null : expires == null) ||
+        (expires != null && (!expires.isAfter(issued) ||
+            expires.difference(issued) > const Duration(hours: 720)))) {
+      throw const OfflineOnlineFailure(authoritative: true);
+    }
+    return (device:device, revision:revision, issued:issued, expires:expires, state:state);
+  }
+
+  Future<PersonalDevicePage> _read(String? after, OrderRequest cancellation) async {
+    final raw = await _request(
+      Uri(path: _prefix, queryParameters: after == null ? null : {'after': _uuid(after)}),
+      cancellation,
+    );
+    try {
+      final value = _object(raw, {'scope','hours','serverTime','devices','next'});
+      _identity(value['scope']);
+      final devices = value['devices'];
+      final hours = value['hours'];
+      if (devices is! List || devices.length > 25 ||
+          hours is! int || hours < 1 || hours > 720) {
+        throw const OfflineOnlineFailure(authoritative: true);
+      }
+      final heads = <PersonalDeviceHead>[];
+      String? last = after;
+      for (final item in devices) {
+        final head = _head(item);
+        if (last != null && head.device.compareTo(last) <= 0) {
+          throw const OfflineOnlineFailure(authoritative: true);
+        }
+        last = head.device;
+        heads.add(head);
+      }
+      final next = value['next'] == null ? null : _uuid(value['next']);
+      if (next != null && (heads.length != 25 || next != last || next == after)) {
+        throw const OfflineOnlineFailure(authoritative: true);
+      }
+      _check(cancellation);
+      return (devices:List<PersonalDeviceHead>.unmodifiable(heads),next:next,server:offlineUtc(value['serverTime']));
+    } on OfflineOnlineFailure {
+      rethrow;
+    } catch (_) {
+      throw const OfflineOnlineFailure(authoritative: true);
+    }
+  }
+
+  Future<PersonalDevicePage> directory(String? after) async {
+    final cancellation = OrderRequest();
+    _check(cancellation);
+    final first = _first;
+    _first = null;
+    if (after == null && first != null) return first;
+    return _read(after, cancellation);
+  }
+
+  Future<PersonalIssuedGrant> issue(DeviceChallenge challenge, DeviceProof proof) async {
+    if (challenge.session != session || !validOfflineId(challenge.request) ||
+        challenge.revision < 0 || challenge.revision >= 9223372036854775807 ||
+        proof.publicKey.length != 91 || proof.signature.length < 8 || proof.signature.length > 72) {
+      throw const OfflineUnavailable();
+    }
+    _first = null;
+    final cancellation = OrderRequest();
+    final raw = await _request(
+      Uri(path:'$_prefix/${scope.profile.device}/authorizations'),
+      cancellation,
+      body:{
+        'requestId':challenge.request,
+        'revision':challenge.revision,
+        'publicKey':base64Encode(proof.publicKey),
+        'signature':base64Encode(proof.signature),
+      },
+    );
+    try {
+      final value = _object(raw, {'scope','requestId','serverTime','grant'});
+      _identity(value['scope']);
+      final grant = _head(value['grant']);
+      if (value['requestId'] != challenge.request || grant.device != scope.profile.device ||
+          grant.revision != challenge.revision + 1 || grant.state != 'active') {
+        throw const OfflineOnlineFailure(authoritative:true);
+      }
+      _check(cancellation);
+      return (grant:grant,server:offlineUtc(value['serverTime']));
+    } on OfflineOnlineFailure {
+      rethrow;
+    } catch (_) {
+      throw const OfflineOnlineFailure(authoritative:true);
+    }
   }
 }

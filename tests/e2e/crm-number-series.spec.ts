@@ -43,12 +43,44 @@ test('configures tenant-wide CRM numbers and creates immutable automatic custome
   await configure('Kunden','KD-{NR}','5','KD-0005');
   await configure('Objekt','OB-{NR}','7','OB-0007');
   await navigate(page,'Kundenstamm');
+  // Hold a real config response: the list's identically named filter must disappear immediately.
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/crm/number-series/customer', async route => {
+    await gate;
+    await route.continue();
+  }, { times: 1 });
+  const held = page.waitForRequest(r => r.url().endsWith('/crm/number-series/customer') && r.method() === 'GET');
+  const settled = page.waitForResponse(r => r.url().endsWith('/crm/number-series/customer') && r.request().method() === 'GET');
+  try {
+    await click('Kunde anlegen');
+    await held;
+    await expect(page.locator('#customer-editor-loading')).toBeVisible();
+    await expect(page.locator('#customer-search')).toHaveCount(0);
+    await expect(page.getByLabel('Kundenart', { exact: true })).toHaveCount(0);
+    await click('Abbrechen');
+    await expect(page.locator('#customer-search')).toBeVisible();
+  } finally { release(); }
+  expect((await settled).status()).toBe(200);
+  await expect(page.locator('#customer-editor')).toHaveCount(0);
+  await expect(page.locator('#customer-search')).toBeVisible();
+
+  // Failure must not guess a mode; retry with a real unmodified server response.
+  await page.route('**/crm/number-series/customer', route => route.abort('failed'), { times: 1 });
   await click('Kunde anlegen');
+  await expect(page.getByText('Der Kundennummernmodus konnte nicht geladen werden.', { exact: false })).toBeVisible();
+  await expect(page.getByLabel('Kundenart', { exact: true })).toHaveCount(0);
+  await click('Erneut versuchen');
+  const editor = page.getByRole('region', { name: 'Kunde anlegen', exact: true });
+  await expect(editor).toBeVisible();
+  await editor.getByRole('combobox', { name: 'Kundenart', exact: true }).selectOption('business');
+  await expect(editor.getByRole('combobox', { name: 'Kundenart', exact: true })).toHaveValue('business');
   await expect(page.getByLabel('Kundennummer',{exact:true})).toHaveCount(0);
   await expect(page.getByText('Automatische Vergabe beim Speichern.',{exact:false})).toContainText('KD-0005');
   await page.getByLabel('Kundenname').fill('Automatischer Kunde');
   await click('Kunde speichern');
   await expect(page.locator('#customer-profile')).toHaveText('Automatischer Kunde');
+  await expect(page.getByText('Geschäftskunde', { exact: true })).toBeVisible();
   await expect(page.getByText('KD-0005',{exact:true})).toBeVisible();
   await click('Kunde bearbeiten');
   await expect(page.getByLabel('Kundennummer',{exact:true})).toHaveAttribute('readonly','');
@@ -61,6 +93,13 @@ test('configures tenant-wide CRM numbers and creates immutable automatic custome
   await expect(page.getByLabel('Objektnummer',{exact:true})).toHaveCount(0);
   await expect(page.getByText('Automatische Vergabe beim Speichern.',{exact:false})).toContainText('OB-0007');
   await page.getByLabel('Objektname').fill('Automatisches Objekt');
+  const created = page.waitForResponse(r => r.url().endsWith('/properties') && r.request().method() === 'POST');
   await click('Immobilie speichern');
-  await expect(page.getByText('OB-0007',{exact:true})).toBeVisible();
+  expect((await created).status()).toBe(200);
+  const object = page.getByRole('region', { name: 'Automatisches Objekt', exact: true });
+  await expect(object).toBeVisible();
+  await expect(object.getByText('OB-0007 · Automatischer Kunde korrigiert · Aktiv', { exact: true })).toBeVisible();
+  await click('Zur Objektliste');
+  const row = page.getByRole('row').filter({ has: button('Automatisches Objekt') });
+  await expect(row.getByText('OB-0007', { exact: true })).toBeVisible();
 });

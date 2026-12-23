@@ -4,7 +4,7 @@ Diese Schritte gelten für die lokale Testumgebung und synthetische Daten. [Benu
 
 ## Erstmalige Anmeldung
 
-1. Die Plattformverwaltung legt unter „Mein Profil“ und „Benutzerverwaltung“ ein Konto an. Über „Aktivierungscode“ stellt sie einen Code für dieses Konto aus. Jeder neue Code ersetzt den vorherigen. Der Code ist 15 Minuten gültig.
+1. Die Plattformverwaltung legt über „Mandanten“ → „Neues Anmeldekonto vorbereiten“ oder „Mein Profil“ → „Benutzerverwaltung“ ein Konto an. Über „Aktivierungscode“ stellt sie einen Code für dieses Konto aus. Jeder neue Code ersetzt den vorherigen. Der Code ist 15 Minuten gültig.
 2. Geben Sie ihn ausschließlich über einen vertraulichen Weg an die vorgesehene Person weiter und schließen Sie die Anzeige. Der Code kann nicht erneut angezeigt werden.
 3. Die Person öffnet „Konto aktivieren“, trägt den Code ein, wählt ein eigenes Passwort mit 15 bis 256 Zeichen und nennt das Gerät beispielsweise „Bürorechner“. Dann „Aktivieren und anmelden“ wählen.
 4. Zum erneuten Anmelden „Benutzername“, „Passwort“ und „Gerätename“ ausfüllen. Verwenden Sie für verschiedene Geräte unterschiedliche, leicht erkennbare Namen.

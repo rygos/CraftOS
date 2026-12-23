@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:craftos_mobile/auth/personal_session.dart';
+import 'package:craftos_mobile/orders/assigned_orders.dart';
 import 'package:craftos_mobile/offline/device_access.dart';
 import 'package:craftos_mobile/offline/offline_identity.dart';
 import 'package:craftos_mobile/offline/profile_store.dart';
@@ -21,13 +23,16 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   final scope = (
-    profile: (tenant: id(1), company: id(2), user: id(3), device: id(5)),
+    profile: (tenant: id(1), company: id(2), user: id(3), device: id(50)),
     membership: id(4),
   );
   final denied = throwsA(isA<OfflineUnavailable>());
   late Directory directory;
   late Uint8List key;
   late HttpServer server;
+  late List<PersonalOnlineSession> sessions;
+  late bool directoryUnauthorized, directoryExtra, paged, badCursor;
+  DateTime? onlineExpires;
   late Uri origin;
   late SecurityContext trust;
   late DateTime time;
@@ -46,6 +51,9 @@ void main() {
   late String? grantRequest;
 
   setUp(() async {
+    sessions = [];
+    directoryUnauthorized = directoryExtra = paged = badCursor = false;
+    onlineExpires = null;
     directory = Directory.systemTemp.createTempSync('craftos-client-');
     final cert = File('${directory.path}/cert.pem');
     final private = File('${directory.path}/tls.pem');
@@ -148,12 +156,8 @@ void main() {
             jsonEncode({
               'access': apiToken ? access.replaceFirst('ss_', 'at_') : access,
               'sessionId': id(account),
-              'expiresAt': time
-                  .add(const Duration(minutes: 30))
-                  .toIso8601String(),
-              'absoluteEnd': time
-                  .add(const Duration(hours: 12))
-                  .toIso8601String(),
+              'expiresAt': (onlineExpires ?? time.add(const Duration(minutes: 30))).toIso8601String(),
+              'absoluteEnd': (onlineExpires ?? time).add(const Duration(hours: 12)).toIso8601String(),
             }),
           );
         }
@@ -162,10 +166,33 @@ void main() {
           request.headers.value(HttpHeaders.authorizationHeader),
           'Bearer $access',
         );
+        if (request.uri.path == '/api/v1/sessions/${id(account)}' && request.method == 'DELETE') {
+          response.statusCode = 204;
+          await response.close();
+          return;
+        }
+        if (request.uri.path == '/api/v1/tenants/choices') {
+          response.write(jsonEncode({'items':[{'id':scope.profile.tenant,'name':'Synthetic tenant'}],'next':null}));
+          await response.close();
+          return;
+        }
+        if (request.uri.path == '/api/v1/tenants/${scope.profile.tenant}/organization') {
+          response.write(jsonEncode({'revision':1,'groups':[],'companies':[{'id':scope.profile.company,'name':'Synthetic company','groupId':null}],'selected':null}));
+          await response.close();
+          return;
+        }
+        final prefix = '/api/v1/tenants/${scope.profile.tenant}/identity/companies/${scope.profile.company}/offline-access';
         if (request.method == 'GET') {
+          expect(request.uri.path,prefix);
           getCount++;
+          if(request.uri.hasQuery) expect(request.uri.queryParameters,{'after':id(34)});
           getArrived?.complete();
           await getRelease?.future;
+          if (directoryUnauthorized) {
+            response.statusCode = 401;
+            await response.close();
+            return;
+          }
           response.write(
             jsonEncode({
               'scope': {
@@ -178,14 +205,19 @@ void main() {
               'hours': 72,
               'serverTime': time.toIso8601String(),
               'devices': [
-                if (grant != null) {...grant!, 'state': state},
+                if (paged && !request.uri.hasQuery)
+                  for(var n=10;n<35;n++) {'deviceId':id(n),'revision':1,'recordedAt':time.toIso8601String(),
+                    'expiresAt':time.add(const Duration(hours:72)).toIso8601String(),'state':'active'}
+                else if (grant != null) {...grant!, 'state': state},
               ],
-              'next': null,
+              'next': paged && !request.uri.hasQuery ? id(badCursor?33:34) : null,
+              if(directoryExtra) 'unapproved':true,
             }),
           );
           await response.close();
           return;
         }
+        expect(request.uri.path,'$prefix/${scope.profile.device}/authorizations');
         postCount++;
         final data = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
         if (malformed) {
@@ -230,6 +262,7 @@ void main() {
     });
   });
   tearDown(() async {
+    for (final session in sessions) { session.invalidate(); }
     messenger.setMockMethodCallHandler(channel, null);
     await server.close(force: true);
     key.fillRange(0, key.length, 0);
@@ -240,18 +273,24 @@ void main() {
     action,
     createHttpClient: (_) => _DirectHttp().createHttpClient(trust),
   );
-  Future<OfflineLogin> login() => OfflineLogin.signIn(
-    origin,
-    handle: 'synthetic',
-    password: 'synthetic-example',
-    device: 'test',
-  );
-  Future<void> renew(DeviceQueue queue, int request) => queue.renew(
-    handle: 'synthetic',
-    password: 'synthetic-example',
-    device: 'test',
-    request: id(request),
-  );
+  Future<PersonalOnlineSession> login() async {
+    final session = await PersonalOnlineSession.signIn(
+      origin,handle:'synthetic',password:'synthetic-example',
+      cancellation:OrderRequest(),
+    );
+    sessions.add(session);
+    await session.tenants();
+    await session.companies(scope.profile.tenant);
+    session.selectCompany(scope.profile.company);
+    return session;
+  }
+  Future<PersonalOnlineSession> renew(DeviceQueue queue, int request) async {
+    final session = await queue.renew(
+      handle:'synthetic',password:'synthetic-example',request:id(request),
+    );
+    sessions.add(session);
+    return session;
+  }
   DeviceChallenge challenge(int request, int revision) =>
       (session: id(account), request: id(request), revision: revision);
   final operation = OfflineOperation(
@@ -302,11 +341,11 @@ void main() {
       final first = await login();
       final initial = challenge(7, 0);
       await queue.authorize(first, initial, create: true);
-      expect(bindingState()['grant_session'], first.session);
+      expect(bindingState()['grant_session'], first.sessionId);
       await queue.enqueue(operation);
       final bytes = File('${directory.path}/offline.db').readAsBytesSync();
       expect(latin1.decode(bytes), isNot(contains('synthetic-unsent-report')));
-      expect(latin1.decode(bytes), isNot(contains(first.session)));
+      expect(latin1.decode(bytes), isNot(contains(first.sessionId)));
       expect(
         () => ProfileStore(directory).entries(
           scope.profile,
@@ -412,6 +451,9 @@ void main() {
         denied,
       );
       expect(File('${directory.path}/offline.db').existsSync(), isFalse);
+      expect(accesses,0);
+      expect(witnesses,isEmpty);
+      expect(postCount,0);
     }),
   );
 
@@ -419,20 +461,20 @@ void main() {
     'plaintext, redirects and API token fail; no credentials on redirect',
     () => trusted(() async {
       await expectLater(
-        OfflineLogin.signIn(
+        PersonalOnlineSession.signIn(
           origin.replace(scheme: 'http'),
           handle: 'x',
           password: 'x',
-          device: 'test',
+          cancellation:OrderRequest(),
         ),
-        denied,
+        throwsA(isA<PersonalSessionException>()),
       );
       reject = true;
-      await expectLater(login(), throwsA(isA<OfflineOnlineFailure>()));
+      await expectLater(login(), throwsA(isA<PersonalSessionException>()));
       expect(redirects, 0);
       reject = false;
       apiToken = true;
-      await expectLater(login(), denied);
+      await expectLater(login(), throwsA(isA<PersonalSessionException>()));
     }),
   );
   test(
@@ -872,5 +914,119 @@ void main() {
       expect(() => offlineUtc(invalid), denied);
     }
   });
+
+
+  test('ordinary personal timer expiry does not revoke a 72 hour local grant', () => trusted(() async {
+    onlineExpires = DateTime.now().toUtc().add(const Duration(seconds: 8));
+    final queue = DeviceQueue(scope,origin);
+    final first = await login();
+    await queue.authorize(first,challenge(7,0),create:true);
+    await queue.enqueue(operation);
+    final before = bindingState();
+    final deadline = Stopwatch()..start();
+    while (first.isValid && deadline.elapsed < const Duration(seconds:10)) {
+      await Future<void>.delayed(const Duration(milliseconds:100));
+    }
+    expect(first.isValid,isFalse);
+    final reads=getCount;
+    await expectLater(queue.recheck(first),denied);
+    expect(getCount,reads);
+    expect(bindingState()['remaining'],before['remaining']);
+    expect((await queue.entries()).single.operation.payload,operation.payload);
+  }));
+
+  test('actual directory 401 seals encrypted and native grant before recheck returns', () => trusted(() async {
+    final queue=DeviceQueue(scope,origin);
+    final first=await login();
+    await queue.authorize(first,challenge(7,0),create:true);
+    await queue.enqueue(operation);
+    getArrived=Completer<void>();
+    getRelease=Completer<void>();
+    final waiting=expectLater(queue.recheck(first),denied);
+    await getArrived!.future;
+    directoryUnauthorized=true;
+    getRelease!.complete();
+    await waiting;
+    expect(first.isValid,isFalse);
+    expect(witnesses,isEmpty);
+    expect(bindingState()['remaining'],0);
+    await expectLater(queue.entries(),denied);
+    directoryUnauthorized=false;
+    getArrived=getRelease=null;
+    account=8;
+    advance(const Duration(seconds:1));
+    final newOwner=await renew(queue,9);
+    expect(newOwner.sessionId,id(8));
+    expect((await queue.entries()).single.status,QueueStatus.pending);
+    expect(bindingState()['grant_session'],newOwner.sessionId);
+  }));
+
+  test('navigation cancellation is not a known loss; actual logout seals only current owner', () => trusted(() async {
+    final queue=DeviceQueue(scope,origin);
+    final first=await login();
+    await queue.authorize(first,challenge(7,0),create:true);
+    await queue.enqueue(operation);
+    first.clearSelection();
+    final reads=getCount;
+    await expectLater(queue.recheck(first),denied);
+    expect(getCount,reads);
+    expect(bindingState()['remaining'],greaterThan(0));
+    expect((await queue.entries()).single.operation.payload,operation.payload);
+    account=8;
+    advance(const Duration(seconds:1));
+    final next=await renew(queue,9);
+    // Old owner was retired locally. Its later explicit logout cannot seal
+    // this newer exact personal authorization.
+    expect(await first.logout(),isFalse);
+    expect(bindingState()['grant_session'],next.sessionId);
+    expect(bindingState()['remaining'],greaterThan(0));
+    await queue.recheck(next);
+    expect(await next.logout(),isTrue);
+    expect(witnesses,isEmpty);
+    await expectLater(queue.entries(),denied);
+    expect(bindingState()['remaining'],0);
+  }));
+
+
+  test('bound directory rejects unexpected data before native enrollment; actual 25+1 head is exact', () => trusted(() async {
+    final queue=DeviceQueue(scope,origin);
+    final first=await login();
+    directoryExtra=true;
+    await expectLater(queue.authorize(first,challenge(7,0),create:true),denied);
+    expect(accesses,0);
+    expect(witnesses,isEmpty);
+    expect(postCount,0);
+    directoryExtra=false;
+    paged=true;
+    await queue.authorize(first,challenge(7,0),create:true);
+    await queue.enqueue(operation);
+    final reads=getCount;
+    await queue.recheck(first);
+    expect(getCount,reads+2);
+    expect((await queue.entries()).single.operation.payload,operation.payload);
+    badCursor=true;
+    await expectLater(queue.recheck(first),denied);
+    await expectLater(queue.entries(),denied);
+    expect(bindingState()['remaining'],0);
+  }));
+
+  test('held HTTPS observation canceled by navigation does not revoke offline grant', () => trusted(() async {
+    final queue=DeviceQueue(scope,origin);
+    final first=await login();
+    await queue.authorize(first,challenge(7,0),create:true);
+    await queue.enqueue(operation);
+    getArrived=Completer<void>();
+    getRelease=Completer<void>();
+    final waiting=expectLater(queue.recheck(first),denied);
+    await getArrived!.future;
+    first.clearSelection();
+    getRelease!.complete();
+    await waiting;
+    getArrived=getRelease=null;
+    expect(first.isValid,isTrue);
+    expect(witnesses,isNotEmpty);
+    expect(bindingState()['remaining'],greaterThan(0));
+    expect((await queue.entries()).single.operation.payload,operation.payload);
+  }));
 
 }

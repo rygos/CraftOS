@@ -33,6 +33,8 @@ export function CustomersPanel({ api, busy, run, first, selected, kind, clear, p
   const [contact, setContact] = useState<Contact>();
   const [editing, setEditing] = useState(false);
   const [numberSeries, setNumberSeries] = useState<CrmSeriesView>();
+  const [editorLoading, setEditorLoading] = useState(false);
+  const editorGeneration = useRef(0);
   const [confirm, setConfirm] = useState(false);
   const heading = useRef<HTMLDivElement>(null);
   const current = detail?.customer;
@@ -41,15 +43,19 @@ export function CustomersPanel({ api, busy, run, first, selected, kind, clear, p
   useEffect(() => {
     const title = heading.current?.querySelector('h2');
     if (title) { title.tabIndex = -1; title.focus(); }
-  }, [current?.id, editing, contact?.id, book?.customerId, properties, activity]);
+  }, [current?.id, editing, numberSeries, contact?.id, book?.customerId, properties, activity]);
+
+  useEffect(() => () => { editorGeneration.current++; }, []);
 
   function select(next?: CustomerDetail) {
     setDetail(next);
     setActivity(undefined);
     setBook(undefined);
     setProperties(undefined);
+    editorGeneration.current++;
     setEditing(false);
     setNumberSeries(undefined);
+    setEditorLoading(false);
     setContact(undefined);
     setConfirm(false);
   }
@@ -76,11 +82,26 @@ export function CustomersPanel({ api, busy, run, first, selected, kind, clear, p
   }
 
   function openEditor() {
-    clear(); setNumberSeries(undefined);
+    if (busy) return;
+    clear();
+    const generation = ++editorGeneration.current;
+    // Switch views immediately: the search filter also has a Kundenart field.
+    // It must never remain interactive while the editor's authoritative mode loads.
+    setEditing(true);
+    setNumberSeries(undefined);
+    setEditorLoading(true);
     void run(async () => {
-      setNumberSeries(await api<CrmSeriesView>('/number-series/customer'));
-      setEditing(true);
-    }, 'Kundennummernmodus geladen.');
+      try {
+        const series = await api<CrmSeriesView>('/number-series/customer');
+        if (generation === editorGeneration.current) setNumberSeries(series);
+      } catch (reason) {
+        // A cancelled or superseded view cannot reopen or report a stale load.
+        // Authentication/authorization failures still reach the normal handler.
+        if (generation === editorGeneration.current || reason === 401 || reason === 403) throw reason;
+      } finally {
+        if (generation === editorGeneration.current) setEditorLoading(false);
+      }
+    }, '');
   }
 
   function archive() {
@@ -100,7 +121,15 @@ export function CustomersPanel({ api, busy, run, first, selected, kind, clear, p
       customer={current} leave={() => open(current.id)} /> :
       book && current ? <AddressBook {...controls} customer={current} view={book} clear={clear}
       update={setBook} leave={() => open(current.id)} /> :
-      editing && numberSeries ? <CustomerEditor {...controls} detail={detail} rights={detail?.rights ?? page.rights} numberSeries={numberSeries} /> :
+      editing ? (numberSeries ? <CustomerEditor {...controls} detail={detail} rights={detail?.rights ?? page.rights} numberSeries={numberSeries} /> :
+        <Panel titleId="customer-editor-loading" title={current ? 'Kunde bearbeiten' : 'Kunde anlegen'} icon={ContactRound}>
+          {editorLoading ? <p role="status">Kundennummernmodus wird geladen …</p> :
+            <p>Der Kundennummernmodus konnte nicht geladen werden. Ohne aktuellen Stand ist keine Kundenanlage oder Änderung möglich.</p>}
+          <div className="org-actions">
+            {!editorLoading && <button type="button" className="craft-action primary" disabled={busy} onClick={openEditor}>Erneut versuchen</button>}
+            <button type="button" className="craft-action" onClick={controls.cancel}>Abbrechen</button>
+          </div>
+        </Panel>) :
       contact && detail ? <ContactEditor {...controls} person={contact} detail={detail} /> :
       current && detail ? <>
         <div className="record-tools">
