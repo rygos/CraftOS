@@ -11,13 +11,13 @@ export type SetupPage = {
 };
 type Props = {
   readonly view: SetupPage; readonly busy: boolean; readonly api: ProtectedApi;
-  readonly setView: (data: SetupPage) => void; readonly open: (id: string | null) => void;
+  readonly setView: (data: SetupPage) => void; readonly open: (id: string | null) => void; readonly leave: () => void;
   readonly run: (fn: () => Promise<void>, success: string, invalid: string) => Promise<void>;
 };
 
 const stages = [['company', 'Gesellschaft'], ['branch', 'Niederlassung'], ['review', 'Prüfung']];
 
-export function SetupWizard({ view, setView, busy, api, open, run }: Props) {
+export function SetupWizard({ view, setView, busy, api, open, leave, run }: Props) {
   const [edit, setEdit] = useState<'company' | 'branch'>();
   const step = edit ?? view.step;
   const panel = useRef<HTMLDivElement>(null);
@@ -43,7 +43,7 @@ export function SetupWizard({ view, setView, busy, api, open, run }: Props) {
   if (step === 'existing' || step === 'completed') return <div ref={panel} tabIndex={-1}>
     <Panel icon={CircleCheck} titleId="wizard-result" title={step === 'completed' ? 'Einrichtung abgeschlossen' : 'Gesellschaft vorhanden'}>
       <p>{step === 'completed'
-        ? 'Ihre Gesellschaft ist eingerichtet. Weitere Einstellungen finden Sie unter Unternehmenskonfiguration.'
+        ? 'Ihre erste Gesellschaft und Niederlassung sind eingerichtet. Prüfen Sie anschließend die weiteren Schritte der Ersteinrichtung.'
         : 'Dieser Mandant hat bereits eine Gesellschaft. Sie können weitere Gesellschaften in der Unternehmensstruktur anlegen.'}</p>
       <div><button type="button" className="craft-action primary" disabled={busy} onClick={() => open(view.companyId)}>
         {view.companyId ? 'Gesellschaft öffnen' : 'Unternehmensstruktur öffnen'}
@@ -94,6 +94,7 @@ export function SetupWizard({ view, setView, busy, api, open, run }: Props) {
           {step === 'company' ? 'Gesellschaft vormerken' : step === 'branch' ? 'Angaben prüfen' : 'Einrichtung abschließen'}
         </button>
       </form>
+      <button type="button" className="craft-action" disabled={busy} onClick={leave}>Später fortsetzen</button>
       <p className="setup-note">Sie können den Entwurf nach jedem Schritt mit demselben Konto fortsetzen.
         Erst der Abschluss legt die Gesellschaft an.</p>
     </Panel>
