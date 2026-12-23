@@ -23,7 +23,7 @@ import time
 from uuid import uuid4
 
 from tools.routing_region import (Address, RegionError, FILES,
-    MAX_MANIFEST, MAX_INDEX, MAX_PBF, MAX_GRAPH, MAX_PACKAGE, open_region, parse,
+    MAX_MANIFEST, MAX_INDEX, MAX_PBF, MAX_GRAPH, MAX_PACKAGE, PROFILE, sha, open_region, parse,
     point, require)
 
 ROUTER_SHA = '2c8f3cf3a6f48f6b07cf9b39d3a93e76a6c5721e0e5d61048b2a46eb149e6d6c'
@@ -37,6 +37,33 @@ class Activation:
     profile: str
     revision: str
     instance: str
+
+    def valid(self):
+        return (isinstance(self.profile, str) and PROFILE.fullmatch(self.profile) is not None
+                and sha(self.revision) and isinstance(self.instance, str)
+                and re.fullmatch(r'[0-9a-f]{32}', self.instance, re.ASCII) is not None)
+
+
+@dataclass(frozen=True)
+class RegionInfo:
+    # Metadata from the very same admitted snapshot, never its index or path.
+    generation: Activation
+    source_name: str
+    source_version: str
+    source_license: str
+
+
+@dataclass(frozen=True)
+class RegionStatus:
+    state: str
+    info: RegionInfo | None = None
+
+
+@dataclass(frozen=True)
+class Lookup:
+    # Only the requested generation may be echoed; no point or alternate hit.
+    state: str
+    generation: Activation | None = None
 
 
 @dataclass(frozen=True)
@@ -311,6 +338,31 @@ class RegionalRuntime:
     def _current(self, handle):
         return (handle is not None and handle == self._handle and self._region is not None and
                 self._child is not None and self._child.poll() is None and not self._revoked.is_set())
+
+    def status(self):
+        """Describe only the live private activation; not an authorization API."""
+        with self._guard:
+            handle = self._handle
+            if not self._current(handle):
+                return RegionStatus('unavailable')
+            region = self._region
+            info = RegionInfo(handle, region.source_name, region.source_version, region.source_license)
+            return RegionStatus('complete', info) if self._current(handle) else RegionStatus('unavailable')
+
+    def lookup(self, handle: Activation, address: Address):
+        """One exact key on the current handle, never coordinates or a list."""
+        with self._guard:
+            current = self._handle
+            if not self._current(current):
+                return Lookup('unavailable')
+            if type(handle) is not Activation or not handle.valid():
+                return Lookup('invalid')
+            if handle != current:
+                return Lookup('stale')
+            if type(address) is not Address:
+                return Lookup('invalid')
+            match = self._region.exact(handle.profile, handle.revision, address)
+            return Lookup(match.state, handle) if self._current(handle) else Lookup('unavailable')
 
     def matrix(self, handle: Activation, addresses: tuple[Address, ...]):
         with self._guard:
