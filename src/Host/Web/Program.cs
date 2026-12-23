@@ -302,6 +302,17 @@ builder.Services.AddHttpClient("oidc", client =>
 builder.Services.AddScoped<IExternalSignIn, ExternalSignIn>();
 builder.Services.AddScoped<ISignIn, SignInService>();
 builder.Services.AddScoped<ISessions, SessionService>();
+try
+{
+    builder.Services.AddSingleton(new OfflinePolicy(builder.Configuration["CRAFTOS_OFFLINE_HOURS"]));
+}
+catch (FormatException)
+{
+    Console.Error.WriteLine("CraftOS Host: CRAFTOS_OFFLINE_HOURS must be an integer between 1 and 720.");
+    return 1;
+}
+builder.Services.AddScoped<IOfflineDirectory, OfflineDirectory>();
+builder.Services.AddScoped<IOfflineAccess, OfflineAccess>();
 builder.Services.AddScoped<IPermissionReader, PermissionReader>();
 builder.Services.AddScoped<IRoleAdministration, RoleAdministration>();
 builder.Services.AddScoped<IPermissions, PermissionService>();
@@ -359,6 +370,7 @@ app.MapSystemEndpoints();
 app.MapTenantEndpoints();
 app.MapUserEndpoints();
 app.MapSessionEndpoints();
+app.MapOfflineEndpoints();
 app.MapFactorEndpoints();
 app.MapExternalEndpoints();
 app.MapPermissionEndpoints();
@@ -482,6 +494,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND identity.factor_grants_ok()
                     AND identity.audit_grants_ok()
                     AND identity.privacy_grants_ok()
+                    AND identity.offline_grants_ok()
                     AND tenancy.audit_grants_ok()
                     AND tenancy.settings_grants_ok()
                     AND tenancy.setup_grants_ok()

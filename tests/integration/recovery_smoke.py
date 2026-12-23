@@ -96,6 +96,7 @@ def verify_recovery(source, app, sql, require, sites):
             require(int(manifest['rows'][calendar_table].split('|')[0]) == count, 'Recovery includes the exact row count for ' + calendar_table)
         require(files['objects/' + key] == attachment and files['config/extra/site.json'] == encode({'edition': 'local'})
                 and len(manifest['tenants']) >= 2 and 'identity.privacy_receipt' in manifest['rows']
+                and int(manifest['rows']['identity.offline_revision'].split('|')[0]) >= 3
                 and all(int(manifest['rows']['crm.' + table].split('|')[0]) > 0
                         for table in ('customer', 'contact', 'customer_contact', 'customer_merge', 'import_link', 'change_log',
                                       'address', 'selected_address', 'customer_party',
@@ -200,6 +201,7 @@ def verify_recovery(source, app, sql, require, sites):
                 and not list(staged.glob('personnel.absence_*.json'))
                 and not list(staged.glob('personnel.work_*.json'))
                 and not (staged / 'identity.access_grant.json').exists()
+                and not (staged / 'identity.offline_revision.json').exists()
                 and not (staged / 'identity.account.json').exists() and not (staged / 'keys').exists(),
                 'Staging restores only scoped business rows and files, excluding credentials and platform accounts')
         present = {path.relative_to(staged).as_posix(): path.read_bytes()
