@@ -182,3 +182,70 @@ Beleg-Pfad werden vor Link, wiederholter Quittung und Recovery abgewiesen.
 Die fokussierte tatsächliche Release-Kompilierung und alle 20 xUnit-Fälle
 (einschließlich dieser negativen Fälle) bestanden. Noch kein DB-FK,
 Host-Adapter oder produktiver Pfad aktiviert.
+
+## Zweites Teilstück: bewusst inaktives, privates Datenbankfundament
+
+Die additive, SQL-only Documents-Migration `20261223161000_MobileMediaPrivateLedger`
+enthält die exakte, unveränderliche Medienreservation und einen getrennten
+Linkbeleg. Der private Marker am Dokument ist ausschließlich für reservierte
+persönliche Originale gedacht; reguläre Altzeilen behalten `NULL`. Der explizite
+restriktive `mobile_origin_hidden`-Guard schließt alle markierten Dokumente
+und über vorhandene Wurzellese-Policies auch deren Versionen, Quarantäne,
+Index, Wiedervorlagen, OCR und Suchsegmente aus **jedem** generischen DMS-Scope
+(einschließlich des Kontos, dem der private Datensatz gehört). Generische
+Anlage muss den Marker `NULL` belassen, der bestehende Runtime-UPDATE-Grant
+enthält ihn nicht. Beide neuen Ledgers haben FORCE RLS, keine Runtime-
+Les-/Schreibberechtigungen oder Policies, explizit entfernte PUBLIC-Grants;
+kein neuer öffentlicher Endpunkt, kein SQL-Recht und keine Office-Freigabe.
+Die interne Eigentümer-Readiness prüft den inaktiven Zustand direkt am Ende
+der Migration, ist nicht Teil einer Host-Freigabe und erhält selbst keinen
+Runtime-EXECUTE-Grant.
+
+Die Reservation bindet die vollständige Company/Branch/Actor/Membership/
+Employee/Assignment/Allocation/Project/Order/Site/Device/Capture-Revisionslage,
+Erfassungszeitpunkt, Originalformat, Länge, SHA-256 und serverreservierte IDs
+mit kanonischem Objektpfad. Eindeutige Originalkennung, Dokument und Version;
+zusammengesetzte deferred Rückbindungen verhindern halbe oder fremde Wurzeln
+sowie unpassendes Original. Der unveränderliche Linkbeleg bindet Reservation,
+Version, Digest und Pfad. Ein Invoker-Trigger setzt reale Ready-Version,
+geprüften und freigegebenen Index, geleerte Quarantäne und genaue chronologische
+Bezugswerte voraus. Das ist eine DB-Struktur, **kein Nachweis** einer aktuellen
+persönlichen Berechtigung, eines tatsächlichen Malware-Scans oder einer
+Objektspeicher-Rücklesung. Runtime-Zugriffe werden erst mit den separat
+überprüften Authority-/Transfer-/Export-Guards angelegt. Eine Rückmigration
+ist nur zulässig, wenn beide neuen Ledgers und sämtliche privaten Marker
+nachweislich leer sind. Sperren und ausschließlich transaktionslokale
+NOLOGIN-Eigentümer-Lesepolicies prüfen dies unter fortbestehender FORCE RLS;
+ein tatsächlicher privater Datensatz bricht die Rückmigration vollständig ab.
+
+**Tatsächlich geprüft:** isolierte PostgreSQL 18.7 (echte EF-Migrationen unter
+der bestehenden eingeschränkten Migrator-Rolle, kein produktiver Datenbestand),
+162 Prüfaussagen. Bestehende sechs Documents-Migrationen → genau sieben,
+wiederholte Migration, leerer Rollback mit unverändertem generischem
+Altdokument und erneutem Upgrade; nichtleerer Rollback explizit P0001 und
+keine temporären Policies oder Zeilen verloren; frische sieben Migrationen,
+kein EF-Modell-Drift. Physisch vorhandene synthetische private Ready-/Pending-
+und unlinked-Originale sowie administrativ nur für das Testlabor eingelegte
+OCR-/Such-/Wiedervorlagen-Zeilen bleiben über gewöhnliche Eigentümer-/Team-/
+Fremdmandanten- und nicht aktivierte Mobile-Operationen unsichtbar; generische
+Anlage/Änderung kann keinen Marker setzen, normale allgemeine DMS-Daten
+bleiben lesbar. Fehlende Wurzel/Version, pending und doppelter Link,
+Original- und Belegpfad mit falscher gleichlanger UUID werden abgelehnt.
+Echter PostgreSQL `pg_dump`/`pg_restore` in neue Datenbank: exakt gleiche
+private Reservationen, Linkbeleg und anhängige Quarantänebytes; generische
+Sichtbarkeit/Isolation und private Readiness bleiben gleich. Release-Build
+0 Warnungen/0 Fehler; 44 Architektur-Unit- und 168 Python-Projektprüfungen
+(mit Ruby/Psych) bestanden. Der vollständige kompilierte Lösungs-Architekturcheck
+ist hier nicht belegt (isolierter Modulbuild, fehlendes API-Release-Artefakt);
+er bleibt Teil der normalen integrierten CI. Testfixture `mobile_media_private_smoke.py`, unabhängig
+vom gemeinsamen Host-Smoke derzeit direkt im isolierten Modulversuch ausgeführt.
+
+**Noch ausstehend:** echter Host-/Bootstrap-/Recovery-Katalog und vollständige
+CraftOS-Installationswiederherstellung einschließlich Objektspeicher; echte
+portable Mandanten-Ausleitung **und Import-Validierung**, die private Marker,
+alle Nachfahren, Objektmanifest und Ledgers ausschließen und keine stillschweigende
+Markerentfernung erlauben. Vorher kein Runtime-Zugriff, keine neue Rollen- oder
+API-Freigabe. Danach erst spezifischer Authority-/Transport-/Objektadapter,
+aktuelle persönliche Geräte-/Auftragsberechtigung bis Commit/Replay,
+Scan/Readback und echte End-to-End-/Race-/Wiederaufnahme-/Widerrufsabnahme.
+Die hier simulierten Admin-Inserts sind keine vorgesehene Produktoperation.
