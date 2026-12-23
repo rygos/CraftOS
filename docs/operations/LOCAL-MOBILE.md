@@ -78,7 +78,7 @@ flutter --suppress-analytics run -d "$DEVICE_ID" --dart-define=CRAFTOS_API_BASE=
 
 ### Nachweis und offene Prüfungen
 
-Mit dem geprüften SDK liefen die gesperrte Paketauflösung, Analyse, zwölf Flutter-Tests
+Bei der ersten lokalen Prüfung liefen die gesperrte Paketauflösung, Analyse, zwölf Flutter-Tests
 und der Linux-Release-Build. Der optionale Test gegen einen laufenden Host war lokal
 deaktiviert. Der Android-Debug-Build stoppte vor der Kompilierung wegen des fehlenden SDK.
 Auf Linux waren Xcode, iOS-Build und der native Identitätstest nicht verfügbar. Es gab
@@ -91,4 +91,28 @@ Verbindungsverlust prüfen. Später müssen Anmeldung und Profilwechsel ohne fre
 sowie drei Tage Offline-Arbeit an einem synthetischen Auftrag mit Neustart, unterbrochener
 Übertragung und Wiederholung auf beiden Plattformen bestanden sein. Zeiten, Material,
 Medien und Berichte mit dem Server auf Verluste und Dubletten abgleichen. Verschlüsselte
-lokale Datenhaltung und Synchronisation sind noch nicht umgesetzt.
+lokale Datenhaltung und Prozessneustarts sind im [separaten Testziel](https://github.com/rygos/CraftOS/blob/7961d14d9ff071aa87fd0ed623bf9cf2d053fd79/docs/testing/P06-05-NATIVE.md)
+geprüft. Eine vollständige Synchronisation im Betrieb steht aus.
+
+### Gerätesperre und Startprobe
+
+Für die [Gerätebindung](../testing/P06-04-GERAET.md) einen eigenen, gesperrten
+Testapparat je Plattform verwenden. Den Gerätecode ausschließlich im Systemdialog
+eingeben. Ohne geschützten Schlüssel oder nach einer unklaren Startkontinuität
+bleibt das Profil gesperrt. Vor dem produktiven Einsatz müssen der Widerruf der Online-Sitzung und der
+separate Widerruf des Geräteprofils für den Verlustfall verfügbar sein. Ein getrenntes Gerät kann den Widerruf erst bei
+Wiederverbindung erkennen. Ungesendete Daten bleiben verschlüsselt und können bei
+endgültigem Schlüsselverlust verloren sein. Weder die App löschen noch den
+Gerätecode entfernen, solange lokale Arbeit aussteht.
+
+Vor der [Dreitageprüfung](https://github.com/rygos/CraftOS/issues/267#issuecomment-7983688361)
+ein zugelassenes, signiertes Release oder ausdrücklich gekennzeichnetes Profile-Build
+online installieren und starten. Tatsächliche Kennung, Signatur, Entitlements und
+Ablauf des Profils bis nach Rückkehr ins Netz kontrollieren. Kabel und Debugger
+trennen, sämtliche Netze ausschalten, die App beenden und vom Home-Bildschirm öffnen.
+Bei fehlendem Start oder erneuter Anmeldepflicht bereits hier den Befund erfassen.
+Erst nach bestandener Kurzprobe die drei Kalendertage mit frischer Online-Freigabe
+beginnen. Ein [Apple Personal Team](https://developer.apple.com/help/account/basics/about-your-developer-account/)
+kann zeitlich begrenzte lokale Tests ermöglichen. Verfügbarkeit und Profilablauf
+sind am Gerät zu prüfen. Für diese Stufe wurden weder Geräte eingerichtet noch
+Zertifikate, Mitgliedschaften oder Verteilungszugänge beschafft.

@@ -25,3 +25,24 @@ export function routeRequest(keys: string[], fields: FormData) {
     }))
   };
 }
+
+export type LocalAddress = { postcode: string; street: string; houseNumber: string };
+export type LocalProfile = { version: string | null; addresses: LocalAddress[] };
+export type LocalPreview = {
+  source: 'monaco-2026-01';
+  state: 'complete' | 'missing' | 'invalid' | 'unavailable';
+  plan: {
+    visits: { stop: string; startUtc: string; endUtc: string; travelSeconds: number; waitSeconds: number }[];
+    travelSeconds: number; waitSeconds: number;
+  } | null;
+};
+
+export function localRequest(keys: string[], fields: FormData, choices: LocalAddress[]) {
+  const { day, stops } = routeRequest(keys, fields);
+  return { day, stops: stops.map(window => {
+    const index = fields.get(window.stop + 'address');
+    if (typeof index !== 'string' || !/^\d+$/.test(index) || !choices[Number(index)]) throw new Error('Ort fehlt');
+    const { postcode, street, houseNumber } = choices[Number(index)];
+    return { window, address: { postcode, street, houseNumber } };
+  }) };
+}

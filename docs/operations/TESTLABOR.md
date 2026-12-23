@@ -8,6 +8,8 @@ Das Labor baut den lokalen Checkout einschließlich Ihrer Änderungen. Es führt
 
 Unter Linux mit Bash und üblichen Systemwerkzeugen (unter anderem GNU tar, find und awk) genügt rootless Podman oder die lokale Docker Engine ab 28 mit BuildKit. Führen Sie das Skript als normaler Benutzer aus. Es bevorzugt Podman. Mit `./test.sh --engine docker` oder `./test.sh --engine podman` legen Sie die Auswahl fest. Die Anwendung, .NET, Node, Python und der Datenbankclient laufen in Containern. Compose entfällt.
 
+Optional startet `./test.sh --routing` die [lokale OSM-/OSRM-Probe](../testing/P05-11-OSRM.md). Für eine explizite Engine folgt etwa `--engine podman`. Dieses Profil für Linux/amd64 prüft beide Kartendateien mit `sha256sum`, baut OSRM aus festen Quellen im Container und startet den getrennten Dienst auf Loopback innerhalb des Labors. Der erste Build kann mehrere Minuten dauern. Den Pfad zum Fortschrittsprotokoll zeigt das Terminal an. Den einmaligen Testzugang wie unten beschrieben verwenden und in Nordhafen die Plantafel öffnen.
+
 Der erste Build lädt öffentliche Images sowie die in den Lockdateien festgelegten Paketversionen von npm und NuGet. Das kann mehrere Minuten dauern. Die Ausgabe zeigt einen optionalen Befehl für den Build-Fortschritt. Images und Build-Cache bleiben für weitere Starts verfügbar. Jeder Start legt eine frische Testdatenbank an. Eine bestehende `.craftos-dev`-Konfiguration bleibt unberührt.
 
 Bei einem Netzwerk mit eigenem HTTPS-Proxy kann `CRAFTOS_LAB_CA` auf eine öffentliche PEM-Zertifikatskette für den Build zeigen. Nur Proxy-Adressen ohne Zugangsdaten werden für Paketabrufe übernommen.

@@ -16,5 +16,7 @@ public sealed record RoutePreviewResult(string Source, PreviewItinerary? Plan);
 
 public interface IRoutePreview
 {
+    Task<RouteProfile> Profile(Guid tenant, Guid company, CancellationToken ct);
+    Task<LocalRouteResult> PreviewLocal(Guid tenant, Guid company, LocalRoute input, CancellationToken ct);
     Task<RoutePreviewResult> Preview(Guid tenant, Guid company, ManualRoute input, CancellationToken ct);
 }
