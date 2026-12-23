@@ -58,6 +58,52 @@ def write_private(path, value):
         stream.write(value)
 
 
+@contextlib.contextmanager
+def postgres_cluster(pg, data, port, log, env, admin, *, startup_timeout=30):
+    # Own the foreground postmaster from creation, not pg_ctl's detached
+    # child: even a readiness timeout before postmaster.pid exists has a
+    # specific process to stop. Never signal a PID read from an arbitrary file.
+    command = [pg/'postgres', '-D', data, '-c', 'listen_addresses=127.0.0.1',
+               '-c', 'unix_socket_directories=', '-p', str(port),
+               '-c', 'shared_buffers=32MB', '-c', 'max_connections=100',
+               '-c', 'dynamic_shared_memory_type=mmap']
+    with log.open('w') as stream:
+        process = subprocess.Popen([str(x) for x in command], env=env,
+                                   stdout=stream, stderr=subprocess.STDOUT,
+                                   start_new_session=True)
+        try:
+            end = time.monotonic() + startup_timeout
+            while time.monotonic() < end and process.poll() is None:
+                # Probe using the per-run random admin value: a differently
+                # bound local PostgreSQL cannot satisfy this readiness check.
+                try:
+                    probe = run([pg/'psql', '-X', '-q', '-w', '-h', '127.0.0.1',
+                                 '-p', str(port), '-U', 'postgres', '-d', 'postgres', '-Atc', 'SELECT 1'],
+                                env=env | {'PGPASSWORD': admin, 'PGCONNECT_TIMEOUT': '1'}, check=False, timeout=3)
+                    if probe.returncode == 0 and probe.stdout.strip() == '1' and process.poll() is None:
+                        break
+                except subprocess.TimeoutExpired:
+                    pass
+                time.sleep(.1)
+            else:
+                raise TimeoutError('Disposable PostgreSQL did not reach readiness')
+            yield
+        finally:
+            if process.poll() is None:
+                # Immediate shutdown is intentional for the disposable cluster.
+                # SIGQUIT asks the owned postmaster to terminate its children;
+                # the private process group is only a final bounded fallback.
+                process.send_signal(signal.SIGQUIT)
+                try:
+                    process.wait(12)
+                except subprocess.TimeoutExpired:
+                    with contextlib.suppress(ProcessLookupError):
+                        os.killpg(process.pid, signal.SIGKILL)
+                    process.wait()
+            status = run([pg/'pg_ctl', '-D', data, 'status'], env=env, check=False)
+            require(status.returncode == 3, 'Disposable PostgreSQL cluster stopped')
+
+
 def seed(base, accounts):
     shop = ResourceLab(base, accounts, 'Synthetische TLS-Montage')
     call, post = shop.call, shop.post
@@ -156,14 +202,15 @@ def main():
     parser.add_argument('--pg-bin', type=Path, required=True)
     parser.add_argument('--pg-share', type=Path, required=True)
     parser.add_argument('--pg-lib', type=Path)
+    parser.add_argument('--cleanup-only', action='store_true', help='Exercise normal and timed-out private PostgreSQL startup only')
     args = parser.parse_args()
     pg = args.pg_bin.resolve()
     dotnet, flutter = shutil.which('dotnet'), shutil.which('flutter')
-    if not dotnet or not flutter:
+    if not args.cleanup_only and (not dotnet or not flutter):
         raise RuntimeError('Built host/migrator and pinned Flutter developer tooling required')
     host = ROOT / 'src/Host/Web/bin/Release/net10.0/CraftOS.Host.dll'
     migrator = ROOT / 'src/Host/Migrator/bin/Release/net10.0/CraftOS.Host.Migrator.dll'
-    if not host.is_file() or not migrator.is_file():
+    if not args.cleanup_only and (not host.is_file() or not migrator.is_file()):
         raise RuntimeError('Build the Host and Migrator in Release first')
     with tempfile.TemporaryDirectory(prefix='craftos-mobile-https-') as name:
         work = Path(name)
@@ -178,9 +225,17 @@ def main():
             pgenv['LD_LIBRARY_PATH'] = str(args.pg_lib.resolve())
         run([pg/'initdb', '-U', 'postgres', '-D', work/'data', '-L', args.pg_share.resolve(),
              '--no-locale', '-E', 'UTF8', '--auth-local=reject', '--auth-host=scram-sha-256', '--pwfile='+str(pwd)], env=pgenv)
-        run([pg/'pg_ctl', '-D', work/'data', '-l', work/'postgres.log', '-o',
-             f'-c listen_addresses=127.0.0.1 -c unix_socket_directories= -p {pgport} -c shared_buffers=32MB -c max_connections=100 -c dynamic_shared_memory_type=mmap', '-w', 'start'], env=pgenv)
-        try:
+        if args.cleanup_only:
+            with postgres_cluster(pg, work/'data', pgport, work/'postgres.log', pgenv, admin):
+                require(True, 'Private PostgreSQL reached authenticated readiness')
+            try:
+                with postgres_cluster(pg, work/'data', pgport, work/'postgres-timeout.log', pgenv, admin,
+                                      startup_timeout=0):
+                    raise RuntimeError('Expected startup deadline')
+            except TimeoutError:
+                require(True, 'Readiness timeout before startup still stops the owned PostgreSQL process')
+            return
+        with postgres_cluster(pg, work/'data', pgport, work/'postgres.log', pgenv, admin):
             def sql(statement, db='craftos'):
                 return run([pg/'psql', '-h', '127.0.0.1', '-p', str(pgport), '-U', 'postgres', '-d', db,
                             '-X', '-q', '-w', '-v', 'ON_ERROR_STOP=1', '-At', '-f', '-'],
@@ -295,10 +350,6 @@ def main():
                 protected += [admin] + [(state/f).read_text().split('Password=')[1].strip() for f in ('host-runtime.conn','host-migration.conn')] + [(state/'accounts'/a).read_text().strip() for a in ('a','b')]
                 require(not any(value in logs for value in protected) and not re.search(r'(?:ss_|ac_)[0-9a-f]{64}', logs),
                         'No known synthetic account passwords, access or activation values in test/server logs')
-        finally:
-            stopped = run([pg/'pg_ctl','-D',work/'data','-m','immediate','stop'],env=pgenv,check=False)
-            status = run([pg/'pg_ctl','-D',work/'data','status'],env=pgenv,check=False)
-            require(stopped.returncode == 0 and status.returncode == 3, 'Disposable PostgreSQL cluster stopped')
 
 
 if __name__ == '__main__':

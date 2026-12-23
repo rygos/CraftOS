@@ -125,3 +125,11 @@ Integrationslauf erfolgreich, einschließlich anschließendem explizitem
 war ohne Befund; die normale vollständige Flutter-Suite bestand mit
 100 Tests, zwei Opt-in-Live-Tests nicht aktiviert (die neue reale
 HTTPS-Prüfung wurde separat erfolgreich aktiviert).
+
+Separater Start-/Cleanup-Regressionstest: `--cleanup-only` verwendet
+allein PostgreSQL-Werkzeuge und prüft normale authentifizierte Bereitschaft
+sowie eine erzwungene Startfrist von null Sekunden. Der Testtreiber besitzt
+den Vordergrund-Postmaster bereits ab Prozessstart, beendet ausschließlich
+diesen eigenen Prozess und bestätigt in beiden Fällen den nicht laufenden
+Cluster. Diese eng begrenzte Prüfung war nach der Bereinigung erfolgreich;
+die zuvor erfolgreich geprüfte HTTPS-/TOTP-Fachlogik blieb unverändert.
