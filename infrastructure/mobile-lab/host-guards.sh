@@ -100,3 +100,17 @@ hook_defaults_safe() {
     [[ ! -e $file && ! -L $file ]] || return 1
   done
 }
+
+# Runtime logs are from the disposable, offline, credential-free lab only.
+# Never inspect or read logs from a mutable name or unverified resource.
+report_owned_failure() {
+  local id=$1 role=$2
+  if ! owned_container "$id"; then
+    printf 'Mobile Testlabor: %s ownership could not be verified\n' "$role" >&2
+    return 0
+  fi
+  printf 'Mobile Testlabor: %s diagnostics (own disposable container)\n' "$role" >&2
+  "${cli[@]}" container inspect --format 'state={{.State.Status}} exit={{.State.ExitCode}}' "$id" >&2 || true
+  owned_container "$id" || return 0
+  "${cli[@]}" logs --tail 60 "$id" >&2 || true
+}

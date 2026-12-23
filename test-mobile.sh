@@ -148,14 +148,20 @@ running() {
   [[ $state == true ]]
 }
 for i in {1..360}; do
-  running "$emulator_id" && running "$viewer_id" || die 'emulator or viewer stopped, or ownership changed'
+  if ! running "$emulator_id"; then report_owned_failure "$emulator_id" emulator; die 'emulator stopped, or ownership changed'; fi
+  if ! running "$viewer_id"; then report_owned_failure "$viewer_id" viewer; die 'viewer stopped, or ownership changed'; fi
   if "${cli[@]}" exec "$emulator_id" test -f /home/mobile/app-ready; then break; fi
   sleep 2
 done
-owned_container "$emulator_id" && "${cli[@]}" exec "$emulator_id" test -f /home/mobile/app-ready || die 'emulator boot timeout'
+if ! owned_container "$emulator_id" || ! "${cli[@]}" exec "$emulator_id" test -f /home/mobile/app-ready; then
+  report_owned_failure "$emulator_id" emulator
+  die 'emulator boot timeout'
+fi
 printf '\nBrowser: http://127.0.0.1:%s/vnc.html?autoconnect=1&resize=scale\nOne-time local VNC password: ' "$port"
 owned_container "$emulator_id" || die 'emulator ownership changed'
 "${cli[@]}" exec "$emulator_id" cat /home/mobile/view-password
 printf 'Ctrl+C stops and removes this lab. The app is intentionally offline.\n'
 while running "$emulator_id" && running "$viewer_id"; do sleep 2; done
+if ! running "$emulator_id"; then report_owned_failure "$emulator_id" emulator; fi
+if ! running "$viewer_id"; then report_owned_failure "$viewer_id" viewer; fi
 die 'mobile lab ended unexpectedly'

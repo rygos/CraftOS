@@ -134,6 +134,32 @@ class MobileLabGuards(unittest.TestCase):
             [[ $calls == 1 ]]
             """)
 
+    def test_diagnostics_refuse_unowned_or_mutable_containers(self):
+        self.shell("""
+            run=expected
+            cli=(fake)
+            id=$(printf '%064d' 1)
+            fake() {
+              case "$1 $2" in
+                'container inspect')
+                  [[ $5 == "$id" ]] || return 1
+                  if [[ $4 == *Config.Labels* ]]; then echo "$owner"; return "$inspect_rc"; fi
+                  echo 'state=exited exit=1' ;;
+                'logs --tail') [[ $4 == "$id" ]] && calls=$((calls+1)) ;;
+                *) return 1 ;;
+              esac
+            }
+            calls=0 owner=wrong inspect_rc=0
+            report_owned_failure "$id" emulator
+            report_owned_failure mutable-name emulator
+            owner=expected inspect_rc=1
+            report_owned_failure "$id" emulator
+            [[ $calls == 0 ]]
+            inspect_rc=0
+            report_owned_failure "$id" emulator
+            [[ $calls == 1 ]]
+            """)
+
     def test_volume_network_collision_and_removal_refusal(self):
         self.shell("""
             run=expected
