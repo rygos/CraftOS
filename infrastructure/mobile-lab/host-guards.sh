@@ -10,10 +10,27 @@ unused() {
   ! "${cli[@]}" "$1" inspect "$2" >/dev/null 2>&1
 }
 remove_owned() {
-  local kind=$1 name=$2 created=$3
+  local kind=$1 name=$2 created=$3 state
   [[ $created == yes ]] || return 0
   owned "$kind" "$name" || { echo "Mobile Testlabor: resource ownership cannot be verified; cleanup refused" >&2; return 1; }
-  if [[ $kind == container ]]; then "${cli[@]}" rm -f "$name" >/dev/null; else "${cli[@]}" "$kind" rm "$name" >/dev/null; fi
+  if [[ $kind == container ]]; then
+    state=$("${cli[@]}" container inspect --format '{{.State.Running}}' "$name" 2>/dev/null) || return 1
+    if [[ $state == true ]]; then
+      "${cli[@]}" stop --time 5 "$name" >/dev/null || true
+    elif [[ $state != false ]]; then
+      echo "Mobile Testlabor: resource state cannot be verified; cleanup refused" >&2; return 1
+    fi
+    owned "$kind" "$name" || return 1
+    if "${cli[@]}" rm -f "$name" >/dev/null; then return 0; fi
+    sleep 1
+    owned "$kind" "$name" || return 1
+    "${cli[@]}" rm -f "$name" >/dev/null
+  else
+    if "${cli[@]}" "$kind" rm "$name" >/dev/null; then return 0; fi
+    sleep 1
+    owned "$kind" "$name" || return 1
+    "${cli[@]}" "$kind" rm "$name" >/dev/null
+  fi
 }
 # No intermediate symlink or explicit source symlink. Relative regular files only.
 validate_source() {

@@ -2,6 +2,32 @@
 set -euo pipefail
 umask 077
 export HOME=/home/mobile
+vnc= emu= wm=
+shutdown() {
+  local rc=$? pid
+  trap - EXIT
+  trap '' TERM INT
+  for pid in "$emu" "$wm" "$vnc"; do
+    [[ -z $pid ]] || kill -TERM "$pid" 2>/dev/null || true
+  done
+  adb kill-server >/dev/null 2>&1 || true
+  for i in {1..3}; do
+    local alive=no
+    for pid in "$emu" "$wm" "$vnc"; do
+      if [[ -n $pid ]] && kill -0 "$pid" 2>/dev/null; then alive=yes; fi
+    done
+    [[ $alive == yes ]] || break
+    sleep 1
+  done
+  for pid in "$emu" "$wm" "$vnc"; do
+    [[ -z $pid ]] || kill -KILL "$pid" 2>/dev/null || true
+  done
+  wait || true
+  exit "$rc"
+}
+trap shutdown EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
 [[ -r /dev/kvm && -w /dev/kvm ]]
 emulator -accel-check
 password=$(openssl rand -base64 6)
@@ -13,6 +39,7 @@ vnc=$!
 for i in {1..30}; do xdpyinfo >/dev/null 2>&1 && break; kill -0 "$vnc"; sleep 1; done
 xdpyinfo >/dev/null
 openbox &
+wm=$!
 printf 'no\n' | avdmanager create avd -n craftos-lab -k 'system-images;android-34;default;x86_64' -d pixel
 config="$HOME/.android/avd/craftos-lab.avd/config.ini"
 sed -i '/^hw.lcd.width=/d; /^hw.lcd.height=/d; /^hw.lcd.density=/d; /^showDeviceFrame=/d; /^hw.keyboard=/d' "$config"

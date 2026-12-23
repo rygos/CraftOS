@@ -179,3 +179,14 @@ einem tatsächlichen Lauf in dieser Betriebsart als unterstützt anzusehen.
 Podman-Systemkonfigurationen mit automatischen zusätzlichen Host-Mounts,
 Geräten, Umgebungswerten oder OCI-Hooks werden konservativ abgelehnt,
 statt administrative Sicherheitsvorgaben zu überschreiben.
+
+Die ZIP-Archive enthalten teilweise keine für den AVD-Manager ausreichenden
+lokalen SDK-Paketbeschreibungen. Der Starter erzeugt deshalb ausschließlich
+fehlende `package.xml`-Dateien aus den exakt zu den gesperrten Linux-Archiven
+gehörenden, archivierten Hersteller-Metadaten (`sdk-metadata.json`).
+Vorhandene Herstellerdateien bleiben erhalten; Pfad, Version und Archiv-
+Prüfsumme müssen übereinstimmen. Die Lizenzreferenz und der Herstellertext
+werden unverändert übernommen, nicht als Lizenzannahme gespeichert.
+Ein AVD-Erstellungstest im Image-Build ohne Netzwerk überprüft die
+Paketbeschreibungen; das eigentliche Lab-Gerät wird erst beim Start frisch
+angelegt. Keine ungesperrten SDK-Pakete werden nachinstalliert.

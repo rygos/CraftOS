@@ -101,7 +101,7 @@ base=docker.io/library/ubuntu@sha256:2cdbdced2e493da98397988c0b9d4da21e8d4e4294a
 # Strict source allowlist; never send host configuration, local.properties, keys or other project files.
 context() {
   {
-    printf '%s\0' infrastructure/mobile-lab/{Containerfile,sdk.lock,install-sdk.sh,run-emulator.sh} tools/ci_install.sh tests/integration/mobile_sqlcipher_bundle.py apps/mobile/{.metadata,pubspec.yaml,pubspec.lock,NOTICES,analysis_options.yaml} apps/mobile/android/{build.gradle.kts,settings.gradle.kts,gradle.properties,gradle/wrapper/gradle-wrapper.properties,app/build.gradle.kts}
+    printf '%s\0' infrastructure/mobile-lab/{Containerfile,sdk.lock,sdk-metadata.json,sdk_metadata.py,install-sdk.sh,run-emulator.sh} tools/ci_install.sh tests/integration/mobile_sqlcipher_bundle.py apps/mobile/{.metadata,pubspec.yaml,pubspec.lock,NOTICES,analysis_options.yaml} apps/mobile/android/{build.gradle.kts,settings.gradle.kts,gradle.properties,gradle/wrapper/gradle-wrapper.properties,app/build.gradle.kts}
     find apps/mobile/lib -type f -name '*.dart' -print0
     find apps/mobile/android/app/src -type f \( -name '*.kt' -o -name '*.xml' -o -name '*.png' -o -name '*.webp' \) -print0
   }
