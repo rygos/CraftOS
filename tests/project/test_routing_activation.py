@@ -1,0 +1,135 @@
+"""Deterministic helper regressions; real OSRM proof runs separately in QA."""
+from decimal import Decimal
+from dataclasses import replace
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+import threading
+import time
+from unittest.mock import patch, Mock
+
+from tools.routing_activation import RegionalRuntime, Matrix, _matrix, _copy_package, _check_router
+from tools.routing_region import Address, Point, RegionError, open_region
+from tests.project import test_routing_region as fixtures
+
+
+class ActivationTests(unittest.TestCase):
+    def setUp(self):
+        fixture = fixtures.RoutingRegionTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        self.a, self.b = fixture.a, fixture.b
+        self.pin_a, self.pin_b = fixture.a_pin, fixture.b_pin
+        self.profile = 'hamburg-test'
+        self.addresses = (fixture.address, fixture.extra)
+
+    def test_private_copy_is_independent_and_revalidated(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder)
+            _copy_package(self.a, path)
+            try:
+                self.assertEqual(open_region(path, self.profile, self.pin_a).address_count, 2)
+                self.assertEqual(path.stat().st_mode & 0o777, 0o500)
+                self.assertEqual((path/'addresses.json').stat().st_mode & 0o777, 0o400)
+                (self.a/'addresses.json').write_bytes(b'changed elsewhere')
+                self.assertEqual(open_region(path, self.profile, self.pin_a).address_count, 2)
+                with self.assertRaises(RegionError):
+                    open_region(path, self.profile, self.pin_b)
+            finally:
+                path.chmod(0o700)
+
+    def test_copy_rejects_symlink_before_admission(self):
+        name = 'region.osrm.cells'
+        (self.a/name).unlink()
+        (self.a/name).symlink_to(self.b/name)
+        with TemporaryDirectory() as folder, self.assertRaises(OSError):
+            _copy_package(self.a, Path(folder))
+
+    def test_wrong_executable_and_foreign_port_never_start(self):
+        with TemporaryDirectory() as folder:
+            router = Path(folder)/'fake'
+            router.write_bytes(b'not the pinned source build')
+            with self.assertRaises(RegionError):
+                _check_router(router)
+        with RegionalRuntime(Path('/untrusted')) as live, patch('tools.routing_activation._listening', return_value=True), \
+             patch('tools.routing_activation.subprocess.Popen') as start:
+            with self.assertRaises(RegionError):
+                live.activate(self.a, self.profile, self.pin_a)
+            start.assert_not_called()
+            self.assertEqual(live.matrix(None, self.addresses).state, 'unavailable')
+
+    def test_mock_process_switch_and_failure_invalidates_handles(self):
+        # Only lifecycle/control and exact index, no claim of actual router.
+        children = []
+        def construct(*args, **kwargs):
+            child = Mock()
+            child.poll.return_value = None
+            children.append(child)
+            return child
+        with RegionalRuntime(Path('/build/osrm-routed')) as live, \
+             patch('tools.routing_activation._check_router'), \
+             patch('tools.routing_activation._listening', side_effect=[False, True, False, True, False]), \
+             patch('tools.routing_activation.subprocess.Popen', side_effect=construct), \
+             patch('tools.routing_activation._request', return_value=Matrix('complete')) as route:
+            first = live.activate(self.a, self.profile, self.pin_a)
+            self.assertEqual(live.matrix(first, self.addresses).state, 'complete')
+            self.assertEqual(live.matrix(first, (Address('20095','Berlin','Teststraße','8'), self.addresses[1])).state, 'missing')
+            second = live.activate(self.b, self.profile, self.pin_b)
+            children[0].terminate.assert_called_once()
+            self.assertEqual(live.matrix(first, self.addresses).state, 'unavailable')
+            self.assertEqual(live.matrix(replace(second, revision=first.revision), self.addresses).state, 'unavailable')
+            self.assertEqual(live.matrix(second, self.addresses).state, 'complete')
+            with self.assertRaises(RegionError):
+                live.activate(self.a, self.profile, self.pin_b)
+            children[1].terminate.assert_called_once()
+            self.assertEqual(live.matrix(second, self.addresses).state, 'unavailable')
+            self.assertEqual(route.call_count, 2)
+
+    def test_switch_revokes_an_inflight_matrix_before_releasing_result(self):
+        child = Mock()
+        child.poll.return_value = None
+        started, release = threading.Event(), threading.Event()
+        results = []
+        def pending(_):
+            started.set()
+            self.assertTrue(release.wait(2))
+            return Matrix('complete')
+        with RegionalRuntime(Path('/build/osrm-routed')) as live, \
+             patch('tools.routing_activation._check_router'), \
+             patch('tools.routing_activation._listening', side_effect=[False, True, False, True]), \
+             patch('tools.routing_activation.subprocess.Popen', return_value=child), \
+             patch('tools.routing_activation._request', side_effect=pending):
+            first = live.activate(self.a, self.profile, self.pin_a)
+            query = threading.Thread(target=lambda: results.append(live.matrix(first,self.addresses)))
+            switch = threading.Thread(target=lambda: live.activate(self.b,self.profile,self.pin_b))
+            query.start()
+            try:
+                self.assertTrue(started.wait(1))
+                switch.start()
+                end = time.monotonic() + 1
+                while not live._revoked.is_set() and time.monotonic() < end:
+                    time.sleep(.01)
+                self.assertTrue(live._revoked.is_set())
+            finally:
+                release.set()
+                query.join(2)
+                if switch.ident is not None:
+                    switch.join(2)
+            self.assertFalse(query.is_alive() or switch.is_alive())
+            self.assertEqual(results, [Matrix('unavailable')])
+
+    def test_matrix_requires_real_snap_metadata_directed_values_no_fallback(self):
+        points = [Point(Decimal('0.001'), Decimal('0.002')), Point(Decimal('0.019'), Decimal('0.002'))]
+        ways = [{'location':[0.001,0.002],'distance':0}, {'location':[0.019,0.002],'distance':0}]
+        def body(**updates):
+            return json.dumps({'code':'Ok', 'durations':[[0,193.1],[720.3,0]],
+                               'sources':ways, 'destinations':ways, **updates}).encode()
+        result = _matrix(body(), points)
+        self.assertEqual(result.durations, ((Decimal(0),Decimal('193.1')),(Decimal('720.3'),Decimal(0))))
+        self.assertEqual(_matrix(body(durations=[[0,None],[None,0]]),points).durations[0][1], None)
+        for raw in [body(fallback_speed_cells=[]), body(sources=[]),
+                    body(destinations=[ways[0], {'location':[0.02,0.002],'distance':0}]),
+                    body(durations=[[0,0],[1,0]]), body(durations=[[0,1.01],[1,0]]),
+                    b'{"code":"Ok","code":"Ok"}']:
+            self.assertEqual(_matrix(raw, points).state, 'invalid')
