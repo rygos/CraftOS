@@ -24,6 +24,21 @@ jobs:
           printf '%s\n' '{"auths":{}}' > "$registry/config.json"
           export DOCKER_CONFIG="$registry" DOCKER_HOST=unix:///var/run/docker.sock
           docker version --format 'client={{.Client.Version}} server={{.Server.Version}}'
-          tar -cf - infrastructure/routing/{Containerfile,sources.lock,prepare.sh,build.sh,package.sh} \
+          tar -cf - infrastructure/routing/{Containerfile,sources.lock,prepare.sh,build.sh,package.sh,OSRM-LICENSE.txt,NOTICE.txt,monaco.osm.pbf} \
             | docker build --progress=plain --iidfile "$RUNNER_TEMP/native.id" -f infrastructure/routing/Containerfile -
-          cat "$RUNNER_TEMP/native.id"
+          image=$(cat "$RUNNER_TEMP/native.id")
+          name="craftos-proof-$GITHUB_RUN_ID"
+          docker run -d --network none --name "$name" --cap-drop=ALL --security-opt=no-new-privileges --read-only "$image"
+          trap 'docker rm -f "$name" >/dev/null' EXIT
+          export CRAFTOS_ROUTING_IMAGE_RECORD="$RUNNER_TEMP/craftos-routing.json"
+          PYTHONPATH=tests/integration python3 -B - "$name" <<'PY'
+          import sys
+          from local_routing_smoke import record_image
+          record_image(['docker'], sys.argv[1])
+          PY
+          docs="$RUNNER_TEMP/craftos-routing.native/osrm/native-build"
+          (cd "$docs" && sha256sum libraries.tsv inputs.sha256.gz headers.tsv tools.sha256 notices.sha256 && cut -f2 headers.tsv | sort -u)
+          grep -hE '^LOAD .*\.a$' "$docs"/*.link | sort -u
+          bash tools/ci_install.sh trivy "$RUNNER_TEMP/ci-bin"
+          PATH="$RUNNER_TEMP/ci-bin:$PATH" bash tools/ci_scan.sh routing-images "$RUNNER_TEMP/native-reports" docker "$CRAFTOS_ROUTING_IMAGE_RECORD"
+          (cd "$RUNNER_TEMP/native-reports" && sha256sum -- *.json)

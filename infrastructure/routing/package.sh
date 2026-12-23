@@ -63,16 +63,6 @@ sort -u /build/runtime-extra | while read -r owner; do
     dpkg-query -s "$owner" >> "$out/var/lib/dpkg/status"
 done
 
-# Include the direct native libraries and C++ headers in the separate build-input scan.
-{
-    cut -f3 "$meta/libraries.tsv"
-    printf '%s\n' libboost1.90-dev libflatbuffers-dev libfmt-dev libprotozero-dev sol2-dev \
-        libtbb-dev libarchive-dev liblua5.4-dev zlib1g-dev libstdc++-15-dev libc6-dev libgcc-15-dev
-} | sort -u | while read -r owner; do
-    dpkg-query -s "$owner" >> "$meta/native.status"
-    printf '\n' >> "$meta/native.status"
-    notice "$owner"
-done
 # Record all header owners, including the toolchain's system interface definitions.
 awk '
     NR == FNR { if ($1 ~ /^\/usr\//) needed[$1] = 1; next }
@@ -94,6 +84,21 @@ awk '
         exit failed
     }' /build/headers /var/lib/dpkg/info/*.list | sort > "$meta/headers.tsv"
 cut -f2 "$meta/headers.tsv" | sort -u
+
+# Package every consulted library and header, including the linker's startup files and archives.
+{
+    cut -f3 "$meta/libraries.tsv"
+    cut -f2 "$meta/headers.tsv"
+    printf '%s\n' libgcc-15-dev libc6-dev libfmt-dev
+} | cut -d: -f1 | sort -u | while read -r owner; do
+    case "$owner" in
+        libosmium2-dev|libvtzero-dev|rapidjson-dev) test -s "$meta/$owner.control"; continue ;;
+        linux-libc-dev) dpkg-query -s "$owner" > "$meta/$owner.control" ;;
+        *) dpkg-query -s "$owner" >> "$meta/native.status"; printf '\n' >> "$meta/native.status" ;;
+    esac
+    notice "$owner"
+done
 cp /etc/os-release "$meta/os-release"
+head -n 1 /src/debian/changelog > "$meta/osrm-source.txt"
 cp /src/debian/copyright "$meta/osrm-packaging.txt"
 (cd "$out/usr/share/doc" && sha256sum */copyright) > "$meta/notices.sha256"
