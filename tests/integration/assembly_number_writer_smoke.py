@@ -66,8 +66,8 @@ def verify_assembly_number_writer(base, accounts, sql, require):
         SET LOCAL craftos.membership_id='{owner_member}'; SET LOCAL craftos.operation='catalog.edit';
         SET LOCAL craftos.assembly_scope='read'; SET LOCAL craftos.assembly_numbers='config';
         INSERT INTO catalog.assembly_number_edition(tenant_id,revision,previous_revision,mode,pattern,digits,
-            requested_first,historical_maximum,prior_fence,fence_revision,prior_floor,next_floor,actor_id,membership_id,occurred_at)
-        VALUES ('{tenant}',1,NULL,'automatic','BG/{{NR}}',1,1,6,2,3,1,7,'{owner}','{owner_member}',clock_timestamp());
+            requested_first,historical_maximum,prior_fence,fence_revision,prior_floor,next_floor,actor_id,membership_id,reason,occurred_at)
+        VALUES ('{tenant}',1,NULL,'automatic','BG/{{NR}}',1,1,6,2,3,1,7,'{owner}','{owner_member}','Synthetische Einstellung',clock_timestamp());
         COMMIT;""", role='craftos_host_runtime')
     require(floor() == '1|3|7' and post(manual) == original,
             'Previous manual receipt survives later configuration without renumbering')

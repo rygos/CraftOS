@@ -88,10 +88,10 @@ def seed_legacy(sql):
 def edition(tenant, revision, previous, mode, first, history, fence, floor, next_floor):
     return f"""
         INSERT INTO catalog.assembly_number_edition(tenant_id,revision,previous_revision,mode,pattern,digits,
-            requested_first,historical_maximum,prior_fence,fence_revision,prior_floor,next_floor,actor_id,membership_id,occurred_at)
+            requested_first,historical_maximum,prior_fence,fence_revision,prior_floor,next_floor,actor_id,membership_id,reason,occurred_at)
         VALUES ({uuid(tenant)},{revision},{nullable(previous)},'{mode}','BG/{{NR}}',1,
             {nullable(first)},{nullable(history)},{fence},{fence+1},{floor},{next_floor},
-            {uuid(ACTOR)},{uuid(MEMBER)},clock_timestamp());
+            {uuid(ACTOR)},{uuid(MEMBER)},'Synthetische Einstellung',clock_timestamp());
     """
 
 

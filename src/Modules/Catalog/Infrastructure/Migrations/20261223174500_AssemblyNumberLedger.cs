@@ -54,7 +54,7 @@ public sealed class AssemblyNumberLedger : Migration
             requested_first bigint, historical_maximum bigint,
             prior_fence bigint NOT NULL, fence_revision bigint NOT NULL,
             prior_floor bigint NOT NULL, next_floor bigint NOT NULL,
-            actor_id uuid NOT NULL, membership_id uuid NOT NULL, occurred_at timestamptz NOT NULL,
+            actor_id uuid NOT NULL, membership_id uuid NOT NULL, reason varchar(240) NOT NULL, occurred_at timestamptz NOT NULL,
             CONSTRAINT assembly_number_edition_pk PRIMARY KEY (tenant_id,revision),
             CONSTRAINT assembly_number_edition_fence UNIQUE (tenant_id,fence_revision),
             CONSTRAINT assembly_number_edition_prior_fk FOREIGN KEY (tenant_id,previous_revision)
@@ -63,6 +63,8 @@ public sealed class AssemblyNumberLedger : Migration
                 AND (previous_revision IS NULL OR previous_revision>0)
                 AND prior_fence>=0 AND fence_revision=prior_fence+1),
             CONSTRAINT assembly_number_edition_mode CHECK (mode='manual' OR mode='automatic'),
+            CONSTRAINT assembly_number_edition_reason CHECK (length(reason)>0 AND btrim(reason)=reason
+                AND reason COLLATE "C" !~ '[[:cntrl:]]'),
             CONSTRAINT assembly_number_edition_pattern CHECK (catalog.assembly_number_pattern_ok(pattern,digits)),
             CONSTRAINT assembly_number_edition_range CHECK (prior_floor BETWEEN 1 AND 1000000000000
                 AND next_floor BETWEEN prior_floor AND 1000000000000

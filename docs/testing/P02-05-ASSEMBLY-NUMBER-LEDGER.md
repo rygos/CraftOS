@@ -5,11 +5,12 @@
 aber ist noch nicht mit Host-/Recovery-Inventar, tatsächlicher Migration oder
 Testumgebung integriert. Die Migration darf nicht allein auf einen älteren
 Host angewendet werden: dessen Create-Pfad setzt die notwendige Kopf-
-Markierung nicht. Die konkrete neue Konfigurations-Schreibberechtigung bleibt
-separat offen: das bestehende Modul-`Can` enthält den effektiven Owner-
-Fallback; daraus lassen sich für einen neuen Konfigurationsweg keine getrennt
-explizit zugeteilten Rechte behaupten. Keine zusätzliche Rolle, API-Route
-oder geänderte Standardrechte, keine Tests ausgeführt.
+Markierung nicht. Die fachliche Konfigurationsberechtigung folgt dem bestehenden Modell der
+Mandantenerstellung: nur der aktuelle Creator/Eigentümer. Dessen bestehenden
+effektiven Katalogrechte sind inhärent, ihm können über die normale
+Mitglieder-/Rechteverwaltung ausdrücklich keine getrennten Mitgliedsrechte
+zugeteilt werden. Keine zusätzliche Rolle, API-Route oder geänderte
+Standardrechte, keine Tests ausgeführt.
 
 ## Unveränderliche Geschäftsobjekte und technische Quittierung
 
@@ -69,8 +70,10 @@ kompromittierten Datenbankeigentümer.
 
 Vier neue Tabellen haben FORCE RLS und eigene enge Operationen im vorhandenen
 Runtime-SQL-Rollenmodell (keine neue Rolle, kein Sicherheitsdefiner). Die
-künftige Konfiguration verlangt Eigentümer **und** beide gezielten
-Bearbeitungsrechte, bleibt im bisherigen `assembly_scope=read`. Create
+Konfiguration verlangt den bestehenden Mandanten-Creator (dessen aktuelle
+effektive Katalogrechte aus dem Owner-Modell folgen), bleibt im bisherigen
+`assembly_scope=read`. Mitglieder mit beiden Bearbeitungsrechten erhalten
+hierdurch kein Konfigurationsrecht. Create
 verwendet unverändert den jeweiligen `compose`-/`measure`-Subtyp.
 Nur Floor-Werte und Fence/Edition-Referenz sind technisch änderbar, und nur
 aus dem exakt gebundenen Triggerübergang. Quittierungen bleiben auf eigenen
@@ -158,3 +161,47 @@ konkurrierendem neuen Einstellungsübergang und exakt erwarteter Rücknahme
 (erste Floor-Zeile und vorhandener Floor), sowie Readback einer **wirklich**
 neu wiederhergestellten Testdatenbank. Keine dieser Prüfungen ist in dieser
 Quellstufe bereits ausgeführt.
+
+
+## Creator-Konfiguration und unverbindliche Vorschau
+
+Die separate Modul-Schnittstelle für den späteren zentralen Nummernkreis
+`IAssemblyNumberSeries` besitzt in dieser Quellstufe noch keine Host-
+Registrierung. Nummernkreis-Read zeigt regulären bisherigen Baugruppen-
+Lesern nur Modus, Revision und fehlendes Konfigurationsrecht; Muster,
+Padding, tatsächlicher Floor und Beispiel sind nur für den Creator nötig.
+Unkonfiguriert bleibt manuell, die gezeigten Muster-Defaults sind keine
+gespeicherten Einstellungen und keine Nummernreservierung.
+
+Preview und Configure prüfen den tatsächlichen Creator unabhängig vom
+Vorschautoken in der vorhandenen gesperrten Mandantenbindung. Selbst ein
+Mitglied mit beiden bisherigen Subtyp-Bearbeitungsrechten erhält keine
+Konfigurationsbefugnis. Keine delegierte Konfiguration und keine Änderung
+der grundlegenden Rechteverwaltung; ein späterer Wunsch nach Delegation
+erfordert eine neue Entscheidung. Die bestehenden Subtyprechte zum Anlegen
+oder Ändern der eigentlichen Baugruppen bleiben unverändert.
+
+Der serverseitige historische Maximalwert für das vorgeschlagene Muster
+wird unter der Mandanten-/Typsperre set-basiert ermittelt, mit einem lokalen
+15-s-SQL-Timeout, ohne die Köpfe in den Host zu laden. Das versionierte
+Vorschautoken bindet Mandant, Konto, Mitgliedschaft, beobachtete
+Einstellungsrevision/Fence/Floor, exaktes Bestandsmaximum und vorgeschlagene
+kanonische Einstellungen. Es ist nur ein Gleichheitsabgleich, keine
+Berechtigung und keine Nummernreservierung. Unverwandte manuelle Vergabe
+kann die Fence-Revision ändern, obwohl der Floor gleich bleibt: alte
+Vorschau führt dann zum Konflikt, nicht zu still verschobener Konfiguration.
+Auch ein vor der Typsperre entstandener alter RepeatableRead-Snapshot
+unterliegt weiter dem geschützten Ledger-Schreibkonflikt. Der Creator
+bestätigt eine frische exakte Vorschau plus Pflicht-Begründung. Der
+Config-Writer legt nur die unveränderliche Einstellungsedition ab; der
+geprüfte Datenbanktrigger aktualisiert den Floor. Erschöpfte Automatik
+wird nicht aktiviert, alter Floor wird bei Wechsel nie zurückgesetzt.
+
+`AssemblyNumberConfigurationTests` und die noch nicht eingebundene
+`assembly_number_configuration_smoke.py` prüfen gezielten Creator-Scope
+gegen Mitglied mit beiden alten Rechten, fremden Mandanten, minimale
+Statusdaten, unverbindliche Vorschau, Tokenbindung und stale Fence,
+abweichende Einstellungen, Pflicht-Begründung, echten Create nach
+Moduswechsel und monotone Historie. Tatsächliche Host-Routen (geplant
+`/catalog/number-series/assembly` und `/preview`) sowie die vollständige
+Host-/Recovery- und Browserabnahme sind noch separat zu integrieren.
