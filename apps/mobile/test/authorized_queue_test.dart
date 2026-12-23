@@ -1113,11 +1113,18 @@ void main() {
     expect(encrypted,isNot(contains(id(6))));
     expect(encrypted,isNot(contains('CraftOS mobile own-attendance capture v1')));
     inspectCaptureDb((db) {
+      db.execute('PRAGMA foreign_keys = ON');
+      expect(db.select('PRAGMA foreign_keys').single['foreign_keys'],1);
+      expect(db.select('PRAGMA foreign_key_check(attendance_capture)'),isEmpty);
+      expect(()=>db.execute('DELETE FROM offline_queue WHERE operation_id=?',[id(60)]),
+        throwsA(isA<SqliteException>()));
       expect(()=>db.execute("UPDATE attendance_capture SET digest=? WHERE operation_id=?",
         ['AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',id(60)]),throwsA(isA<SqliteException>()));
       expect(()=>db.execute("DELETE FROM attendance_capture WHERE operation_id=?",[id(60)]),
         throwsA(isA<SqliteException>()));
     });
+    expect(captures().single,marker);
+    expect(captureQueue(),hasLength(2));
 
     advance(const Duration(hours:1));
     final replay=await queue.captureOwnAttendance(operationId:id(60),

@@ -40,7 +40,8 @@ Capture-Evidenz an genau eine `offline_queue.operation_id`; Fremdschlüssel
 werden auf der tatsächlich geöffneten SQLCipher-Datei geprüft. Der Marker
 enthält den kanonischen Digest und die genaue ursprüngliche
 Session/Request/Revision/Zeitbindung sowie Boot, Uptime, Lock-Epoch und
-einen SHA-256-Hash des damaligen opaken Witness (kein Rohschlüssel).
+einen SHA-256-Hash der kanonischen Hexdarstellung des damaligen opaken
+Witness (kein Rohschlüssel).
 Marker und exakter ursprünglicher Queue-Eintrag werden gemeinsam in
 derselben geschützten Transaktion unter einem Savepoint erstellt.
 Die zweite native Zeit-/Witness-/Sperrprüfung erfolgt vor Commit.
@@ -71,7 +72,8 @@ Die neu ergänzten synthetischen HTTPS-/SQLCipher-Tests in
 `authorized_queue_test.dart` prüfen:
 - genaue native Erfassungszeit, Work/Travel/Break plus echte Lücke,
   exakte Marker-/Queue-Digest-Bindung, keine Klartextwerte in der Datei,
-  unveränderliche Marker, exakter Retry und ursprüngliche Grant-Session
+  unveränderliche Marker einschließlich realer Fremdschlüssel-Sperre gegen
+  das Löschen des zugehörigen Queue-Originals, exakter Retry und ursprüngliche Grant-Session
   nach Erneuerung;
 - generische identische Alt-Zeitzeile ohne Marker, konservativ
   gesperrtes Session-loses Legacy-Schema und frische neue Erfassung
