@@ -65,7 +65,7 @@ test('new tenant invitation, saved draft, real checklist, resume and restricted 
   await button(page, 'Gesellschaft öffnen').click();
   await expect(page.locator('#company-profile')).toHaveText('Assistent Beispiel GmbH');
   await expect(page.getByRole('listitem').filter({ hasText: 'ONB-01' })).toHaveCount(1);
-  await navigate(page, 'Mandantenverwaltung');
+  await navigate(page, 'Mandanten');
   await page.getByLabel('Konto-ID des neuen Mitglieds').fill(member);
   await button(page, 'Mitglied hinzufügen').click();
   await expect(page.getByRole('listitem').filter({ has: page.getByText(member, { exact: true }) })
