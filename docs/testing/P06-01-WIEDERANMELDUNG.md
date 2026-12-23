@@ -183,3 +183,21 @@ Grant-Gate wurde separat im lokalen Drei-Prozess-Test geprüft.
 iOS-Simulator-Test für getrennte Keychain-Witness-Scopes,
 fehlenden Wert, Rotation, Invaliderung; keine positive physische
 iOS-Geräteschlüsselabnahme.
+
+## Tatsächlicher exakter QA-Lauf und Android-Kompilierkorrektur
+
+Für den rekonstruierten Head `b751db836d776be5cd627831e11257c7581a513d`
+bestand die reguläre Flutter-CI tatsächlich (82 Tests, 2 opt-in
+übersprungen, Analyse, Linux-Release-Build und Scan erfolgreich).
+[Native QA 51314658498](https://github.com/rygos/CraftOS/actions/runs/51314658498)
+verifizierte exakt diesen Product-Commit/Tree und die drei unabhängigen
+Flutter-Prozesse prepare/seal/verify erfolgreich. Anschließend scheiterte
+der Android-Kotlin-Build nachweislich am nicht im öffentlichen SDK
+verfügbaren `O_DIRECTORY`; keine native Witness-Phase dieses Jobs
+wurde ausgeführt. Die gezielte Korrektur nutzt nur öffentliche
+Android-APIs: kanonischer privater Pfad, `lstat` vor/nach
+`open(O_RDONLY)`, `fstat`-Verzeichnistyp und identischer
+Device-/Inode-Wert, `fsync` und sicheres Schließen des Deskriptors.
+Keine Änderung an der Dart- oder iOS-Implementierung, kein Ersatzschlüssel.
+Der neue Commit benötigt eigene reguläre CI und den Android-Rettest;
+die früheren exakten Dart-/iOS-Dateien bleiben byteidentisch.

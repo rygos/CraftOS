@@ -169,9 +169,25 @@ internal class OfflineContinuity(private val context: Context, private val reque
 
     private fun nonce(root: File) = File(root, request.name)
     private fun syncDirectory(root: File) {
-        val fd = android.system.Os.open(root.path,
-            android.system.OsConstants.O_RDONLY or android.system.OsConstants.O_DIRECTORY, 0)
-        try { android.system.Os.fsync(fd) } finally { android.system.Os.close(fd) }
+        // O_DIRECTORY is not a public Android SDK constant. Validate the
+        // canonical private path without following a final symlink, then
+        // verify the actual open descriptor refers to that same directory.
+        check(root.canonicalFile == root)
+        val before = android.system.Os.lstat(root.path)
+        check(android.system.OsConstants.S_ISDIR(before.st_mode))
+        val fd = android.system.Os.open(root.path, android.system.OsConstants.O_RDONLY, 0)
+        try {
+            val actual = android.system.Os.fstat(fd)
+            val after = android.system.Os.lstat(root.path)
+            check(android.system.OsConstants.S_ISDIR(actual.st_mode) &&
+                android.system.OsConstants.S_ISDIR(after.st_mode) &&
+                before.st_dev == actual.st_dev && before.st_ino == actual.st_ino &&
+                after.st_dev == actual.st_dev && after.st_ino == actual.st_ino &&
+                root.canonicalFile == root)
+            android.system.Os.fsync(fd)
+        } finally {
+            android.system.Os.close(fd)
+        }
     }
 
     private fun invalidateKey(): Boolean = try {
