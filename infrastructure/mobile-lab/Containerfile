@@ -1,0 +1,41 @@
+FROM docker.io/library/ubuntu@sha256:2cdbdced2e493da98397988c0b9d4da21e8d4e4294a9bda51ee17d2df95e246a AS base
+ENV DEBIAN_FRONTEND=noninteractive
+RUN groupadd -g 1654 mobile && useradd -u 1654 -g 1654 -m mobile && install -d -o mobile -g mobile -m 0700 /view
+
+FROM base AS viewer
+RUN apt-get update && apt-get install -y --no-install-recommends novnc websockify && rm -rf /var/lib/apt/lists/*
+USER mobile
+ENTRYPOINT ["websockify","--web","/usr/share/novnc","--unix-target=/view/vnc.sock","0.0.0.0:6080"]
+
+FROM base AS sdk
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip xz-utils git python3 openjdk-17-jdk-headless clang cmake ninja-build pkg-config libstdc++6 && rm -rf /var/lib/apt/lists/*
+ENV ANDROID_HOME=/opt/android ANDROID_SDK_ROOT=/opt/android JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 CI=true FLUTTER_SUPPRESS_ANALYTICS=true
+ENV PATH=/opt/flutter/flutter/bin:/opt/android/cmdline-tools/24.0/bin:/opt/android/platform-tools:$PATH
+COPY infrastructure/mobile-lab/sdk.lock /tmp/sdk.lock
+COPY infrastructure/mobile-lab/install-sdk.sh /tmp/install-sdk.sh
+ARG ACCEPT_ANDROID_SDK_LICENSE
+RUN bash /tmp/install-sdk.sh && install -d -o mobile -g mobile /opt/flutter /workspace && chown -R mobile:mobile /opt/android
+COPY tools/ci_install.sh /tmp/ci_install.sh
+USER mobile
+RUN bash /tmp/ci_install.sh flutter /opt/flutter && flutter --suppress-analytics precache --android && flutter --version
+
+FROM sdk AS app
+COPY --chown=1654:1654 apps/mobile /workspace/apps/mobile
+COPY --chown=1654:1654 tests/integration/mobile_sqlcipher_bundle.py /workspace/tests/integration/mobile_sqlcipher_bundle.py
+WORKDIR /workspace/apps/mobile
+RUN flutter --suppress-analytics pub get --enforce-lockfile && flutter --suppress-analytics build apk --debug --no-pub --dart-define=CRAFTOS_API_BASE=https://127.0.0.1:5180 && cmp android/gradle/wrapper/gradle-wrapper.jar /opt/flutter/flutter/bin/cache/artifacts/gradle_wrapper/gradle/wrapper/gradle-wrapper.jar && python3 -B ../../tests/integration/mobile_sqlcipher_bundle.py android
+
+FROM base AS emulator
+RUN apt-get update && apt-get install -y --no-install-recommends tigervnc-standalone-server tigervnc-tools openbox x11-utils libpulse0 libgl1 libegl1 libglx-mesa0 libx11-6 libx11-xcb1 libxcb1 libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xkb1 libxkbcommon-x11-0 libxrandr2 libxrender1 libxext6 libxi6 libnss3 libdbus-1-3 libfontconfig1 libfreetype6 fonts-dejavu-core openjdk-17-jre-headless openssl && rm -rf /var/lib/apt/lists/*
+ENV ANDROID_HOME=/opt/android ANDROID_SDK_ROOT=/opt/android JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 DISPLAY=:99 QT_X11_NO_MITSHM=1 LIBGL_ALWAYS_SOFTWARE=1
+ENV PATH=/opt/android/emulator:/opt/android/platform-tools:/opt/android/cmdline-tools/24.0/bin:$PATH
+COPY --from=sdk /opt/android/emulator /opt/android/emulator
+COPY --from=sdk /opt/android/platform-tools /opt/android/platform-tools
+COPY --from=sdk /opt/android/cmdline-tools /opt/android/cmdline-tools
+COPY --from=sdk /opt/android/system-images /opt/android/system-images
+COPY --from=sdk /opt/android/platforms /opt/android/platforms
+COPY --from=sdk /opt/android/licenses /opt/android/licenses
+COPY --from=app /workspace/apps/mobile/build/app/outputs/flutter-apk/app-debug.apk /opt/app.apk
+COPY infrastructure/mobile-lab/run-emulator.sh /opt/run-emulator.sh
+USER mobile
+ENTRYPOINT ["bash","/opt/run-emulator.sh"]

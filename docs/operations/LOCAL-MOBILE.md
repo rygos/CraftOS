@@ -116,3 +116,44 @@ beginnen. Ein [Apple Personal Team](https://developer.apple.com/help/account/bas
 kann zeitlich begrenzte lokale Tests ermöglichen. Verfügbarkeit und Profilablauf
 sind am Gerät zu prüfen. Für diese Stufe wurden weder Geräte eingerichtet noch
 Zertifikate, Mitgliedschaften oder Verteilungszugänge beschafft.
+
+## Container-Android-Testlabor (Linux x86_64)
+
+Der neue, getrennte Starter baut die **aktuelle lokale Arbeitskopie** als
+Android-Debug-APK. Er setzt keinen installierten Android-SDK, Java, Flutter
+oder Android Studio auf dem Host voraus. Docker (lokaler Unix-Socket, Server
+mindestens 28) oder Podman und ein für den Benutzer zugängliches
+`/dev/kvm` sind Voraussetzung. Der Prozessor muss Hardwarevirtualisierung
+unterstützen. Die normale Web-/Datenbank-Testumgebung `./test.sh` bleibt
+unverändert.
+
+```bash
+./test-mobile.sh --engine podman
+# alternativ:
+./test-mobile.sh --engine docker --port 6081
+```
+
+Der erste Build lädt mehrere GB. Vor dem Download werden die Android-SDK-
+Lizenzbedingungen abgefragt. Für nichtinteraktive Aufrufe erst die Bedingungen
+unter https://developer.android.com/studio/terms prüfen und
+`--accept-android-sdk-license` verwenden. Flutter, Gradle und Android-SDK-
+Archive sind festgelegt; die exakten Archivgrößen und vom Android-Hersteller
+veröffentlichten SHA-1-Prüfsummen stehen in
+`infrastructure/mobile-lab/sdk.lock` (HTTPS, nicht SHA-256). Ubuntu-
+Basisimage per Digest; Betriebssystempakete aus dessen signierten Paketquellen.
+
+Nach dem Start den ausgegebenen Localhost-Link im Browser öffnen und das
+einmalige VNC-Passwort eingeben. Die App startet ohne produktive Anmeldung
+oder Daten; Statusseite, Dark Mode und die lokale manuelle Vermessung sind
+zum Ausprobieren vorgesehen. Die App läuft ohne Netzwerk; der separate
+Browser-Viewer kann weder ADB noch den Emulator über TCP erreichen. Keine
+Hostverzeichnisse, USB-Geräte, produktiven Konten oder Daten werden übernommen.
+Keine Weiterleitung des Viewer-Ports ins LAN/Internet einrichten.
+
+Ctrl+C entfernt ausschließlich die Container, das Netzwerk und das Volume
+dieses Labors. Emulator und App-Daten werden pro Start neu erstellt; Images
+und Build-Cache bleiben für schnellere nächste Builds erhalten. KVM-Zugriff
+muss vorab durch die reguläre Hostkonfiguration möglich sein; der Starter
+ändert keine Hostrechte und nutzt weder privilegierte Container noch
+Host-Netzwerk. Die tatsächliche Docker-/Podman-GUI-Ausführung ist ein
+separater Abnahmetest, nicht durch einen Syntaxcheck nachgewiesen.
