@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data' show Int64List;
 
 import 'package:flutter/services.dart';
 
@@ -137,7 +138,7 @@ final class OfflineDevice {
 
   /// No generic signing arguments. The input is minted only by the active
   /// protected delivery attempt, after exact current grant/marker checks.
-  /// Platform dispatch is deliberately absent until paired native review.
+  /// Exact signed-64 scalar wire encoding preserves type across codecs.
   Future<DeviceProof> signAttendanceDelivery(
     AttendanceNativeSignInput input,
     OrderRequest cancellation,
@@ -148,13 +149,13 @@ final class OfflineDevice {
         'signAttendanceDelivery', {
           'profile': _scope(input.scope),
           'session': input.session,
-          'revision': input.revision,
+          'revision': Int64List.fromList([input.revision]),
           'digest': input.digest,
           'witness': input.witnessBytes,
           'boot': input.boot,
-          'observedUtc': input.observedUtc,
-          'observedUptime': input.observedUptime,
-          'remaining': input.remaining,
+          'observedUtc': Int64List.fromList([input.observedUtc]),
+          'observedUptime': Int64List.fromList([input.observedUptime]),
+          'remaining': Int64List.fromList([input.remaining]),
         },
       );
       // A late OS dialogue/result after local navigation/logout is discarded.

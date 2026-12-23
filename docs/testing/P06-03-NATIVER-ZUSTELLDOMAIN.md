@@ -23,6 +23,12 @@ Die rein interne Eingabe akzeptiert exakt:
 - `session`: kanonische UUID der aktuellen tatsächlich belegten
   ausstellenden persönlichen Session. `revision`: positive exakt
   darstellbare ganze Revision (1 bis 2^53−1).
+  Die vier numerischen Felder werden ausschließlich als jeweilige
+  `Int64List` mit genau einem Wert übertragen; Android erwartet `LongArray`,
+  iOS den exakt gleichen Flutter-Int64-Datentyp. Damit sind insbesondere
+  Swift/NSNumber-Typkoaleszenz, Bool, Float, andere Arrays und Skalare
+  ausgeschlossen. Der native Codec verwendet Host-Endian (auf demselben
+  Gerät), Swift kopiert die acht Bytes in einen ausgerichteten Int64.
 - `digest`: genau 64 große ASCII-Hexzeichen des kanonischen
   typisierten Anwesenheitsvorgangs, dessen Digest der Server selbst
   aus den Vorgangsdaten einschließlich Profil berechnet.
@@ -107,9 +113,13 @@ erwartet native `Data`-Bytes sowie genau normalisierte vorzeichenbehaftete
 Swift-Integer (Int32/Int64/Int), keine direkten NSNumber-Werte oder
 permissiven numerischen Casts. Der Flutter-Bridge-Adapter prüft
 vor der Normalisierung den tatsächlichen Codec-Integer-/Byte-Datentyp
-einschließlich CFBoolean-/Float-Ausschluss. Ein zusätzlicher RunnerTest
+einschließlich Bool-/Float-/Skalar-Ausschluss. Ein zusätzlicher RunnerTest
 prüft den tatsächlichen StandardMessageCodec-Roundtrip einschließlich
-Float/Bool/Int32List-Ablehnung und fehlendes Profil ohne Provisionierung.
+Float/Bool/Skalar/Int32List/Float64List-Ablehnung, falsche Längen und
+fehlendes Profil ohne Provisionierung. Zusätzlich prüft der separate
+`OfflineAttendanceCodecProbe.kt` den echten gepinnten Flutter-Android-
+StandardMessageCodec-Roundtrip mit denselben negativen Drahttypen;
+der reine JVM-Probe bleibt unabhängig vom Flutter-SDK.
 
 **Quellstand, noch nicht ausgeführt.** Keine erfolgreiche Kotlin-/Swift-
 Ausführung, tatsächliche Android-KeyStore-/iOS-SecureEnclave-Signatur oder

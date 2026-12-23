@@ -1,4 +1,3 @@
-import CoreFoundation
 import Darwin
 import Flutter
 import LocalAuthentication
@@ -34,22 +33,26 @@ final class OfflineDevice {
       LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
   }
 
-  // StandardMessageCodec bridges Dart integers as NSNumber, booleans as
-  // CFBoolean, and byte lists as FlutterStandardTypedData. Normalize only
-  // actual signed integral encoding and one-byte typed data. The pure
-  // parser deliberately does not accept permissive NSNumber casts.
+  // Use typed signed-64 arrays, not NSNumber, whose original numeric
+  // encoding Foundation need not preserve. Flutter's StandardMessageCodec
+  // typed arrays use native endianness; copy the exact eight bytes into an
+  // aligned Int64 value. No scalar, bool, float, or different typed array.
   static func attendanceInput(_ raw: Any?) throws -> OfflineAttendanceRequest {
+    let byteType = FlutterStandardTypedData(bytes: Data()).type
+    let signedType = FlutterStandardTypedData(int64: Data()).type
     guard var args = raw as? [String: Any],
           let witness = args["witness"] as? FlutterStandardTypedData,
-          witness.elementSize == 1, witness.elementCount == 32
+          witness.type == byteType, witness.elementSize == 1, witness.elementCount == 32
     else { throw DeviceError.unavailable }
     args["witness"] = Data(Array(witness.data))
     for field in ["revision", "observedUtc", "observedUptime", "remaining"] {
-      guard let number = args[field] as? NSNumber,
-            CFGetTypeID(number) == CFNumberGetTypeID(),
-            ["c", "s", "i", "l", "q"].contains(String(cString: number.objCType))
+      guard let typed = args[field] as? FlutterStandardTypedData,
+            typed.type == signedType, typed.elementSize == 8,
+            typed.elementCount == 1, typed.data.count == 8
       else { throw DeviceError.unavailable }
-      args[field] = number.int64Value
+      var integer: Int64 = 0
+      _ = withUnsafeMutableBytes(of: &integer) { typed.data.copyBytes(to: $0) }
+      args[field] = integer
     }
     return try OfflineAttendanceRequest(args)
   }

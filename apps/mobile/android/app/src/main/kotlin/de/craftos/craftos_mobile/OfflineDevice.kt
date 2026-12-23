@@ -96,7 +96,7 @@ internal class OfflineDevice(private val activity: Activity) : MethodChannel.Met
         }
         if (call.method == "signAttendanceDelivery") {
             try {
-                startAttendance(OfflineAttendanceRequest(call.arguments as Map<*, *>), result)
+                startAttendance(OfflineAttendanceRequest.fromWire(call.arguments as Map<*, *>), result)
             } catch (_: Exception) { result.error("unavailable", null, null) }
             return
         }

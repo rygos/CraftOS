@@ -51,7 +51,8 @@ HTTP-Antwort und unmittelbar vor Beleg-Commit werden ursprünglicher
 Marker/Queue-Original und aktuelle lokale Authority erneut tatsächlich
 geprüft. Der native Aufruf bekommt ausschließlich fest typisierte
 IDs/Revision/Digest und das echte aktuelle native Sample/Witness/
-Restbudget; kein Schlüssel, Rohtext oder frei wählbare Domain.
+Restbudget (vier numerische Felder je exakt ein Int64List-Wert); kein
+Schlüssel, Rohtext oder frei wählbare Domain.
 Aktueller nativer Signaturverlust oder abgebrochener Dialog ist kein
 Erfolg. Der bestehende reale 401-/Logout-Pfad sperrt den aktuellen
 Eigentümer; ein spezifisches 403/404 für eine historische Erfassung

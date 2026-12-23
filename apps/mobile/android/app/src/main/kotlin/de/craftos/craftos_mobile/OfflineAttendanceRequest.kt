@@ -19,6 +19,19 @@ internal class OfflineAttendanceRequest(args: Map<*, *>) {
         private const val MAX_REVISION = 9_007_199_254_740_991L
         private const val MAX_BUDGET = 2_592_000_000_000L // 720 hours, microseconds
 
+        // Flutter Int64List decodes as long[]. Exact one-element typed
+        // arrays avoid all numeric coercion at the platform boundary.
+        fun fromWire(args: Map<*, *>): OfflineAttendanceRequest {
+            require(args.keys == fields)
+            val normalized = args.toMutableMap<Any?, Any?>()
+            for (field in listOf("revision", "observedUtc", "observedUptime", "remaining")) {
+                val typed = args[field] as? LongArray ?: throw IllegalArgumentException()
+                require(typed.size == 1)
+                normalized[field] = typed[0]
+            }
+            return OfflineAttendanceRequest(normalized)
+        }
+
         private fun id(value: Any?): String {
             require(value is String && value.length == 36)
             val uuid = UUID.fromString(value)

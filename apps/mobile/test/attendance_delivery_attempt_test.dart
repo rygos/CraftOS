@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data' show Int64List;
 import 'dart:math';
 
 import 'package:craftos_mobile/auth/personal_session.dart';
@@ -104,7 +105,7 @@ final class _DeliveryFixture {
       }
       return {'utc':time.microsecondsSinceEpoch,'uptime':uptime.inMicroseconds,'boot':boot};
     }
-    final args=call.arguments as Map;
+    var args=call.arguments as Map;
     expect(args['profile'],profile);
     if(call.method=='continuity') return witness ?? (throw PlatformException(code:'missing'));
     if(call.method=='rotateContinuity') return witness=Uint8List.fromList(List.generate(32,(_)=>Random.secure().nextInt(256)));
@@ -120,6 +121,15 @@ final class _DeliveryFixture {
     }
     expect(call.method,'signAttendanceDelivery');
     expect(args.keys.toSet(),{'profile','session','revision','digest','witness','boot','observedUtc','observedUptime','remaining'});
+    final wire=args;
+    args={...wire};
+    for(final field in ['revision','observedUtc','observedUptime','remaining']) {
+      final number=wire[field];
+      expect(number,isA<Int64List>());
+      final typed=number as Int64List;
+      expect(typed.length,1);
+      args[field]=typed.single;
+    }
     expect(args['session'],id(account));
     expect(args['revision'],revision);
     expect(args['boot'],boot);

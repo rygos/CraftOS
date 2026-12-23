@@ -218,6 +218,14 @@ struct RunnerTests {
     var args = attendanceArguments()
     let witness = try #require(args["witness"] as? Data)
     args["witness"] = FlutterStandardTypedData(bytes: witness)
+    func signed(_ value: Int64) -> FlutterStandardTypedData {
+      var copy = value
+      return FlutterStandardTypedData(int64: withUnsafeBytes(of: &copy) { Data($0) })
+    }
+    let numericFields = ["revision", "observedUtc", "observedUptime", "remaining"]
+    for field in numericFields {
+      args[field] = signed(try #require(args[field] as? Int64))
+    }
     // Round trip the actual Flutter codec, not manually inferred Swift casts.
     let codec = FlutterStandardMessageCodec.sharedInstance()
     func decoded(_ args: [String: Any]) -> Any? {
@@ -227,12 +235,21 @@ struct RunnerTests {
     let pure = try OfflineAttendanceRequest(attendanceArguments())
     #expect(request.canonicalBytes == pure.canonicalBytes)
     #expect(request.witnessMatches(witness))
-    let invalidValues: [Any] = [true, Double(7), Double(7.25), "7"]
-    for value in invalidValues {
-      var invalid = args
-      invalid["revision"] = value
-      #expect(throws: DeviceError.self) {
-        _ = try OfflineDevice.attendanceInput(decoded(invalid))
+    let invalidValues: [Any] = [
+      true, Int64(7), Double(7), Double(7.25), "7", [Int64(7)],
+      FlutterStandardTypedData(bytes: Data(count: 8)),
+      FlutterStandardTypedData(int32: Data(count: 8)),
+      FlutterStandardTypedData(float64: Data(count: 8)),
+      FlutterStandardTypedData(int64: Data()),
+      FlutterStandardTypedData(int64: Data(count: 16))
+    ]
+    for field in numericFields {
+      for value in invalidValues {
+        var invalid = args
+        invalid[field] = value
+        #expect(throws: DeviceError.self) {
+          _ = try OfflineDevice.attendanceInput(decoded(invalid))
+        }
       }
     }
     var typedWords = args
@@ -244,6 +261,14 @@ struct RunnerTests {
     extra["alias"] = "not-allowed"
     #expect(throws: DeviceError.self) {
       _ = try OfflineDevice.attendanceInput(decoded(extra))
+    }
+    var maximum = args
+    maximum["revision"] = signed(9_007_199_254_740_991)
+    let maximumRequest = try OfflineDevice.attendanceInput(decoded(maximum))
+    #expect(maximumRequest.currentRevision == 9_007_199_254_740_991)
+    maximum["revision"] = signed(Int64.max)
+    #expect(throws: DeviceError.self) {
+      _ = try OfflineDevice.attendanceInput(decoded(maximum))
     }
   }
 

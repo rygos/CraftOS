@@ -35,6 +35,24 @@ fun main() {
     profile[0] = "00000000-0000-0000-0000-000000000001"
     original.copyInto(witness)
 
+    val wire = args + mapOf(
+        "revision" to longArrayOf(7L), "observedUtc" to longArrayOf(1000L),
+        "observedUptime" to longArrayOf(500L), "remaining" to longArrayOf(100L)
+    )
+    val fromWire = OfflineAttendanceRequest.fromWire(wire)
+    check(fromWire.canonicalBytes().contentEquals(expected))
+    for (field in listOf("revision", "observedUtc", "observedUptime", "remaining")) {
+        for (invalid in listOf(7, 7L, true, 7.0, "7", listOf(7L), byteArrayOf(7),
+            intArrayOf(7), doubleArrayOf(7.0), longArrayOf(), longArrayOf(7, 8))) {
+            try {
+                OfflineAttendanceRequest.fromWire(wire + (field to invalid))
+                error("Expected wire type rejection")
+            } catch (_: IllegalArgumentException) {}
+        }
+    }
+    (wire["revision"] as LongArray)[0] = 9
+    check(fromWire.currentRevision == 7L)
+
     fun denied(change: Map<String, Any?>) {
         try {
             OfflineAttendanceRequest(args + change)
