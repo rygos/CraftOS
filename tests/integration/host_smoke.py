@@ -1083,6 +1083,33 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                     finally:
                         sql(f'REVOKE {privilege} ON {table} FROM {target}')
                 run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env)
+                # Actual bootstrap DDL in a single disposable Host DB
+                # transaction: rename both watched names without dropping
+                # any row, guard, constraint or migration history. A failed
+                # bootstrap closes the psql session and rolls the names back.
+                # This detects the dual-missing case even when the ordinary
+                # runtime check cannot see its former table/guard names.
+                bootstrap_contract = (checkout / 'infrastructure/docker/host-roles.sql').read_text()
+                for schema, table, guard, message in (
+                        ('identity', 'personal_session_generation', 'personal_session_generation_grants_ok',
+                         'Existing personal session generation grants differ'),
+                        ('personnel', 'transfer_workplace_head', 'transfer_workplace_head_grants_ok',
+                         'Existing transfer workplace head grants differ'),
+                        ('time_tracking', 'period_transfer_vote', 'period_transfer_vote_journal_grants_ok',
+                         'Existing inert transfer journal differs'),
+                        ('identity', 'period_transfer_vote_proof', 'period_transfer_vote_proof_grants_ok',
+                         'Existing inert transfer proof differs')):
+                    drift = sql(f"BEGIN; ALTER TABLE {schema}.{table} RENAME TO qa_missing_{table}; "
+                                f"ALTER FUNCTION {schema}.{guard}() RENAME TO qa_missing_{guard};\n"
+                                + bootstrap_contract + "\nROLLBACK;", allow_error=True)
+                    require(drift.returncode != 0 and message in drift.stderr,
+                            'Bootstrap rejects recorded migration even when watched table and guard names are both missing')
+                    require(sql(f"SELECT to_regclass('{schema}.{table}') IS NOT NULL "
+                                f"AND to_regprocedure('{schema}.{guard}()') IS NOT NULL "
+                                f"AND to_regclass('{schema}.qa_missing_{table}') IS NULL "
+                                f"AND to_regprocedure('{schema}.qa_missing_{guard}()') IS NULL").stdout.strip() == 't',
+                            'Disposable drift rolls back both exact names with no history removal')
+                run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env)
                 require(sql("SELECT tableowner FROM pg_tables WHERE schemaname='craftos_host' AND tablename='capability'").stdout.strip() == 'craftos_host_owner',
                         'Migrated objects belong to NOLOGIN owner')
                 sql('GRANT CREATE ON SCHEMA craftos_host TO craftos_host_runtime')
