@@ -117,7 +117,10 @@ async function verifyWeek(hr: Page, self: Page, address: string, owner: string, 
   await button(hr, 'Zum Verzeichnis').click();
   await button(hr, 'Wochenmodell von Kim Beispiel · WW-01').click();
   await hr.getByRole('button', { name: /^Korrigieren · Montagsmodell · Version 1/ }).click();
-  await hr.getByLabel('Modellversion').selectOption({ label: 'Montagsmodell · Version 2' });
+  const version = hr.getByRole('combobox', { name: 'Modellversion', exact: true });
+  await expect(version).toHaveCount(1);
+  await expect(hr.getByRole('button', { name: 'Hilfe: Modellversion und Gültigkeit', exact: true })).toBeVisible();
+  await version.selectOption({ label: 'Montagsmodell · Version 2' });
   await button(hr, 'Speichern').click();
   await expect(hr.getByRole('button', { name: /^Korrigieren · Montagsmodell · Version 2/ })).toBeVisible();
   await evaluate(2);

@@ -22,6 +22,8 @@ test('the weekly editor has no implied credit flags, daily amounts or limits', (
   expect(html.match(/<select /g)).toHaveLength(3);
   expect(html).not.toContain('value="0"');
   expect(html).toContain('Höchstzeit je Schicht');
+  expect(html.match(/<button[^>]+type="button"[^>]+aria-label="Hilfe:/g)).toHaveLength(3);
+  expect(html).not.toContain('type="submit"');
   const form = new FormData();
   for (const [field, value] of Object.entries(model.details)) {
     if (field !== 'targets') form.set(field, typeof value === 'boolean' ? value ? 'yes' : 'no' : String(value));

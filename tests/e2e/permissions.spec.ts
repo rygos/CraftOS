@@ -43,8 +43,20 @@ test('delegates an action and withdraws it for an active account after migration
     await button(page, 'Mitglied hinzufügen').click();
     await button(page, 'Rollen und Rechte').click();
     await expect(page.getByRole('heading', { name: 'Rollen und Rechte' })).toBeFocused();
+    const roleHelp = button(page, 'Hilfe: Rollen und Rechte');
+    await roleHelp.focus();
+    await page.keyboard.press('Enter');
+    await expect(roleHelp).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByText('deren Lesefreigabe wird getrennt eingerichtet.', {exact: false})).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(roleHelp).toBeFocused();
+    await expect(roleHelp).toHaveAttribute('aria-expanded', 'false');
     await button(page, 'Neue Rolle').click();
     await page.getByLabel('Rollenname').fill('Koordination');
+    await button(page, 'Hilfe: Rolle bearbeiten').click();
+    await expect(page.getByLabel('Rollenname')).toHaveValue('Koordination');
+    await expect(button(page, 'Rolle speichern')).toBeVisible();
+    await page.keyboard.press('Escape');
     await page.getByRole('checkbox', { name: 'Mandant umbenennen' }).check();
     const filter = page.getByRole('searchbox', { name: 'Rechte filtern' });
     await filter.fill('Kalkulation und Angebote');
@@ -65,6 +77,8 @@ test('delegates an action and withdraws it for an active account after migration
     await button(member, 'Name speichern').click();
     await expect(member.getByRole('heading', { name: 'Zentrale Süd' })).toBeVisible();
     await expect(button(member, 'Rollen und Rechte')).toHaveCount(0);
+    await expect(button(member, 'Hilfe: Rollen und Rechte')).toHaveCount(0);
+    await expect(button(member, 'Hilfe: Persönliche Rechte')).toHaveCount(0);
     await expect(button(member, 'Mitglied hinzufügen')).toHaveCount(0);
 
     await page.getByLabel('Mandant umbenennen').selectOption('deny');
@@ -77,6 +91,9 @@ test('delegates an action and withdraws it for an active account after migration
     await button(page, 'Rechte speichern').click();
     await expect(page.getByText('Aktuell wirksam · Gruppen bearbeiten')).toBeVisible();
     await page.setViewportSize({ width: 320, height: 720 });
+    await button(page, 'Hilfe: Persönliche Rechte').click();
+    await expect(page.getByText('Sperren hat Vorrang auch gegenüber einer Rolle.', {exact:false})).toBeVisible();
+    await expect(page.getByText('Aktuell wirksam · Gruppen bearbeiten')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await page.addScriptTag({ content: axeCore.source });
     expect(await page.evaluate(async () => (await axe.run({
