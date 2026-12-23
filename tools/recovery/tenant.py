@@ -4,7 +4,8 @@ from uuid import UUID
 
 from .source import sql
 from .vault import Vault, check, digest, encode, pack, private_directory, strict_json, unpack, write_file
-from .tenant_numbers import ASSEMBLY, CRM, assembly_history, crm_history, identifier, keyed, natural
+from .tenant_numbers import (ASSEMBLY, CRM, assembly_history, assembly_structure, crm_history,
+                             crm_structure, identifier, keyed, natural)
 
 # Platform accounts, login material, delivery queues and incomplete drafts do not transfer.
 POST_CRM_TABLES = (
@@ -83,12 +84,14 @@ def validate(manifest, files, transfer):
     check(len(data['tenancy.tenant']) == 1, 'Mandantenstamm fehlt.')
     check(not any(row['private_member_id'] for row in data['scheduling.appointment']),
           'Privattermin im Mandantenexport.')
+    crm = crm_structure(data)
+    assembly = assembly_structure(data)
     if tables != PRE_CRM_TABLES:
-        crm_history(data)
+        crm_history(data, crm)
     if tables == TABLES:
         check(all('request_id' not in row and 'request_digest' not in row for row in data['crm.customer']),
               'Technische Kundenquittierung im Geschäftsexport.')
-        assembly_history(data)
+        assembly_history(data, assembly)
     else:
         check(all('number_claim_id' not in row for row in data['catalog.assembly_head']),
               'Unbekannte Vergabemarkierung im historischen Profil.')

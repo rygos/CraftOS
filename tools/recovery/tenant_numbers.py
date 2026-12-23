@@ -76,7 +76,32 @@ def number_ok(number, assembly):
     require(isinstance(number, str) and re.fullmatch(grammar, number) is not None)
 
 
-def crm_history(data):
+def crm_structure(data):
+    customers = keyed(data['crm.customer'], lambda row: identifier(row['id']))
+    properties = keyed(data['crm.property'], lambda row: identifier(row['id']))
+    contacts = keyed(data['crm.contact'], lambda row: identifier(row['id']))
+    for rows in (customers, properties):
+        keyed(rows.values(), lambda row: row['number'])
+        for row in rows.values():
+            number_ok(row['number'], False)
+            natural(row['revision'])
+    for row in customers.values():
+        identifier(row['creator_id'])
+    require(all(identifier(row['customer_id']) in customers for row in properties.values()))
+    links = keyed(data['crm.import_link'], lambda row: (row['origin'], row['kind'], row['reference']))
+    for row in links.values():
+        identifier(row['actor_id'])
+        require(row['origin'] in ('craftos', 'tooltime') and isinstance(row['reference'], str) and
+                1 <= len(row['reference']) <= 120 and row['reference'].strip())
+        if row['kind'] == 'customer':
+            require(identifier(row['customer_id']) in customers and row['contact_id'] is None)
+        else:
+            require(row['kind'] == 'contact' and row['customer_id'] is None and identifier(row['contact_id']) in contacts)
+    return customers, properties, links
+
+
+def crm_history(data, structure):
+    customers, properties, imports = structure
     editions = data[CRM[0]]
     floors = data[CRM[1]]
     for row in editions:
@@ -95,11 +120,8 @@ def crm_history(data):
         natural(row['revision'])
         natural(row['next'], 1, LIMIT)
     by_kind = keyed(floors, lambda r: r['kind'])
-    customers = keyed(data['crm.customer'], lambda r: identifier(r['id']))
-    require(all(identifier(row['customer_id']) in customers for row in data['crm.property']))
-    for kind, table in zip(('customer', 'property'), CRM[2:]):
-        roots = keyed(data['crm.' + kind], lambda r: identifier(r['id']))
-        keyed(roots.values(), lambda r: r['number'])
+    imports_for_customer = {(r['customer_id'], r['actor_id']) for r in imports.values() if r['kind'] == 'customer'}
+    for kind, table, roots in zip(('customer', 'property'), CRM[2:], (customers, properties)):
         claims = keyed(data[table], lambda r: r['number'])
         subject = kind + '_id'
         current = sorted((r for r in editions if r['kind'] == kind), key=lambda r: r['revision'])
@@ -111,6 +133,7 @@ def crm_history(data):
             require(final['revision'] == len(current) and final['next'] >= current[-1]['start_floor'])
         subjects = {}
         sequences = set()
+        known_automatic = {}
         for row in claims.values():
             shape(row, f'number {subject} origin actor_id occurred_at kind sequence edition')
             number_ok(row['number'], False)
@@ -132,20 +155,42 @@ def crm_history(data):
                         and format_number(edition['pattern'], edition['digits'], sequence) == row['number']
                         and sequence not in sequences)
                 sequences.add(sequence)
+                known_automatic.setdefault(revision, []).append(row['number'])
+                if kind == 'customer':
+                    require(roots[root]['creator_id'] == row['actor_id'])
             else:
                 require(row['sequence'] is None and row['edition'] is None)
+                if origin == 'import':
+                    require(roots[root]['creator_id'] == row['actor_id'] and
+                            (root, row['actor_id']) in imports_for_customer)
             if final:
                 matched = exact(current[-1]['pattern'], current[-1]['digits'], row['number'])
                 require(matched is None or matched < final['next'])
+        # A recorded automatic claim pins its edition; therefore it is
+        # known to precede every later configuration, whose start scanned all
+        # existing claims in the new format. CRM does not record an exact
+        # fence for manual/import events: do not infer their order from clocks.
+        earlier = []
+        for edition in current:
+            require(all((value := exact(edition['pattern'], edition['digits'], number)) is None
+                        or value < edition['start_floor'] for number in earlier))
+            earlier.extend(known_automatic.get(edition['revision'], ()))
         for root, entity in roots.items():
             number_ok(entity['number'], False)
             require(entity['number'] in claims and claims[entity['number']][subject] == root)
-            if any(r['origin'] == 'automatic' for r in subjects[root]):
-                require(len(subjects[root]) == 1)
-            require(sum(r['origin'] == 'legacy_current' for r in subjects[root]) <= 1)
+            origins = [row['origin'] for row in subjects[root]]
+            if kind == 'property' or 'automatic' in origins:
+                require(len(origins) == 1)
+            require(len(origins) <= entity['revision'] and
+                    origins.count('legacy_current') <= 1 and origins.count('import') <= 1 and
+                    not ('legacy_current' in origins and 'import' in origins))
+            if kind == 'customer' and all(origin == 'manual' for origin in origins):
+                # New manual roots originally receive a creator claim. Later
+                # amendments can have different actors; do not infer order.
+                require(any(row['actor_id'] == entity['creator_id'] for row in subjects[root]))
 
 
-def assembly_history(data):
+def assembly_structure(data):
     heads = keyed(data['catalog.assembly_head'], lambda r: identifier(r['id']))
     keyed(heads.values(), lambda r: r['number'])
     versions = keyed(data['catalog.assembly_version'], lambda r: identifier(r['id']))
@@ -171,15 +216,24 @@ def assembly_history(data):
     for row in keyed(data['catalog.time_sample'], lambda row: (row['edition_id'], row['position'])).values():
         require(identifier(row['edition_id']) in versions)
         natural(row['position'], 1, 50)
-    claims = keyed(data[ASSEMBLY[2]], lambda r: identifier(r['id']))
-    keyed(claims.values(), lambda r: r['head_id'])
-    keyed(claims.values(), lambda r: r['number'])
-    editions = keyed(data[ASSEMBLY[0]], lambda r: natural(r['revision']))
-    history = {}
     for row in heads.values():
         number_ok(row['number'], True)
         require(row['kind'] in ('service', 'kit', 'package'))
         identifier(row['actor_id'])
+        timestamp(row['occurred_at'])
+    return heads, versions
+
+
+def assembly_history(data, structure):
+    heads, versions = structure
+    claims = keyed(data[ASSEMBLY[2]], lambda r: identifier(r['id']))
+    keyed(claims.values(), lambda r: r['head_id'])
+    keyed(claims.values(), lambda r: r['number'])
+    keyed((r for r in claims.values() if r['request_id'] is not None),
+          lambda r: (identifier(r['actor_id']), identifier(r['request_id'])))
+    editions = keyed(data[ASSEMBLY[0]], lambda r: natural(r['revision']))
+    history = {}
+    for row in heads.values():
         marker = identifier(row['number_claim_id'], optional=True)
         if marker is None:
             history[row['id']] = row['number']

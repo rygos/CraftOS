@@ -81,6 +81,12 @@ def verify_number_exports(work, db, manifest, object_files, key, crm_scope, asse
         function(rows[index])
         return files | {name: encode(rows)}
 
+    def with_rows(files, table, rows):
+        return files | {table + '.json': encode(rows)}
+
+    def rows(files, table):
+        return json.loads(files[table + '.json'])
+
     def legacy(info, files):
         result = {name: value for name, value in files.items() if name not in {t + '.json' for t in ASSEMBLY}}
         heads = json.loads(result['catalog.assembly_head.json'])
@@ -112,6 +118,18 @@ def verify_number_exports(work, db, manifest, object_files, key, crm_scope, asse
     assembly_old_info, assembly_old = legacy(assembly_info, assembly_files)
     stage(assembly, assembly_old_info, assembly_old, 'legacy-assembly', expected='inspected')
 
+    # Structural closure still applies to historical packages, regardless of
+    # their explicitly absent business ledger; never invent missing history.
+    legacy_customers = rows(pre_crm, 'crm.customer')
+    stage(crm, old_info, with_rows(pre_crm, 'crm.customer',
+          legacy_customers + [legacy_customers[0] | {'name': 'Forcierter doppelter Stamm'}]),
+          'bad-legacy-duplicate-root', success=False)
+    stage(crm, old_info, replace_row(pre_crm, 'crm.property', lambda row: row.update(customer_id=str(uuid4()))),
+          'bad-legacy-property-root', success=False)
+    stage(assembly, assembly_old_info, replace_row(assembly_old, 'catalog.assembly_version',
+          lambda row: row.update(assembly_id=str(uuid4()))),
+          'bad-legacy-assembly-version', success=False)
+
     # Each altered package is authenticated with the synthetic transfer key.
     # This proves structural/semantic denial, not merely rejection of bad AES tags.
     for index, name in enumerate(CRM):
@@ -126,6 +144,79 @@ def verify_number_exports(work, db, manifest, object_files, key, crm_scope, asse
           'bad-crm-subject', success=False)
     stage(crm, crm_info, replace_row(crm_files, CRM[1], lambda row: row.update(next=1)),
           'bad-crm-floor', success=False)
+    customer_claims = rows(crm_files, CRM[2])
+    customer_roots = rows(crm_files, 'crm.customer')
+    property_claims = rows(crm_files, CRM[3])
+    forged_property = property_claims[0] | {'number': 'UNVERIFIED-ALIAS', 'origin': 'manual',
+        'actor_id': customer_roots[0]['creator_id'], 'sequence': None, 'edition': None}
+    stage(crm, crm_info, with_rows(crm_files, CRM[3], property_claims + [forged_property]),
+          'bad-property-extra-alias', success=False)
+
+    import_index = next(i for i, row in enumerate(customer_claims) if row['origin'] == 'import')
+    imported = customer_claims[import_index]
+    import_links = rows(crm_files, 'crm.import_link')
+    def matching_link(row):
+        return row['kind'] == 'customer' and row['customer_id'] == imported['customer_id'] and row['actor_id'] == imported['actor_id']
+    assert any(matching_link(row) for row in import_links)
+    stage(crm, crm_info, with_rows(crm_files, 'crm.import_link', [row for row in import_links if not matching_link(row)]),
+          'bad-crm-import-link', success=False)
+    other_actor = str(uuid4())
+    forged = replace_row(crm_files, CRM[2], lambda row: row.update(actor_id=other_actor), index=import_index)
+    forged = with_rows(forged, 'crm.import_link',
+                       [row | {'actor_id': other_actor} if matching_link(row) else row for row in import_links])
+    stage(crm, crm_info, forged, 'bad-crm-import-creator', success=False)
+    # Even a high enough root revision is not proof of two original import or
+    # mixed import/backfill claims for a single root.
+    room = with_rows(crm_files, 'crm.customer',
+                     [row | {'revision': row['revision'] + 1} if row['id'] == imported['customer_id']
+                      else row for row in customer_roots])
+    stage(crm, crm_info, with_rows(room, CRM[2], customer_claims + [imported | {'number': 'UNVERIFIED-IMPORT'}]),
+          'bad-crm-second-import', success=False)
+    stage(crm, crm_info, with_rows(room, CRM[2], customer_claims + [
+          imported | {'number': 'UNVERIFIED-LEGACY', 'origin': 'legacy_current', 'actor_id': None}]),
+          'bad-crm-import-and-legacy', success=False)
+    automatic_index = next(i for i, row in enumerate(customer_claims) if row['origin'] == 'automatic')
+    stage(crm, crm_info, replace_row(crm_files, CRM[2], lambda row: row.update(actor_id=str(uuid4())),
+                                    index=automatic_index),
+          'bad-crm-auto-creator', success=False)
+    by_subject = {}
+    for claim in customer_claims:
+        by_subject.setdefault(claim['customer_id'], []).append(claim)
+    manual_id = next(subject for subject, members in by_subject.items()
+                     if all(row['origin'] == 'manual' for row in members))
+    manual = by_subject[manual_id]
+    stage(crm, crm_info, with_rows(crm_files, CRM[2],
+                                  [row | {'actor_id': other_actor} if row['customer_id'] == manual_id
+                                   else row for row in customer_claims]),
+          'bad-crm-manual-creator', success=False)
+    limited = with_rows(crm_files, 'crm.customer',
+                        [row | {'revision': len(manual)} if row['id'] == manual_id else row for row in customer_roots])
+    stage(crm, crm_info, with_rows(limited, CRM[2], customer_claims + [manual[0] | {'number': 'UNVERIFIED-REV'}]),
+          'bad-crm-claim-count', success=False)
+
+    # Reformat only the first automatic edition's recorded roots to include
+    # a literal leading digit. Those explicit older claims then match the
+    # unchanged later pattern at much higher values. Raising the final
+    # counter does not repair the impossible intervening edition start.
+    editions = rows(crm_files, CRM[0])
+    first = next(row for row in editions if row['kind'] == 'customer' and row['revision'] == 1)
+    assert first['pattern'] == 'KD-{NR}' and first['mode'] == 'automatic'
+    new_pattern = 'KD-9{NR}'
+    replacements = {row['customer_id']: new_pattern.replace('{NR}', str(row['sequence']).zfill(first['digits']))
+                    for row in customer_claims if row['origin'] == 'automatic' and row['edition'] == 1}
+    assert replacements
+    changed = with_rows(crm_files, CRM[0],
+                        [row | {'pattern': new_pattern} if row == first else row for row in editions])
+    changed = with_rows(changed, CRM[2],
+                        [row | {'number': replacements[row['customer_id']]} if row['customer_id'] in replacements
+                         else row for row in customer_claims])
+    changed = with_rows(changed, 'crm.customer',
+                        [row | {'number': replacements[row['id']]} if row['id'] in replacements
+                         else row for row in customer_roots])
+    # Make the final floor larger than all the earlier reformatted numbers.
+    changed = with_rows(changed, CRM[1], [row | {'next': 100000} if row['kind'] == 'customer' else row
+                                         for row in rows(crm_files, CRM[1])])
+    stage(crm, crm_info, changed, 'bad-crm-intervening-edition', success=False)
     stage(crm, crm_info, crm_files | {'crm.customer.json': post_crm['crm.customer.json']},
           'bad-private-customer-fields', success=False)
     stage(crm, crm_info, crm_files | {'crm.property_create_receipt.json': b'[]'},
@@ -152,6 +243,15 @@ def verify_number_exports(work, db, manifest, object_files, key, crm_scope, asse
                                               lambda row: row.update(tenant_id=str(uuid4()))),
           'bad-foreign-claim', success=False)
     duplicate = json.loads(assembly_files[ASSEMBLY[2] + '.json'])
+    requests = {}
+    for index, row in enumerate(duplicate):
+        if row['request_id'] is not None:
+            requests.setdefault(row['actor_id'], []).append((index, row['request_id']))
+    owner_requests = next(items for items in requests.values() if len(items) >= 2)
+    stage(assembly, assembly_info, replace_row(assembly_files, ASSEMBLY[2],
+                                              lambda row: row.update(request_id=owner_requests[0][1]),
+                                              index=owner_requests[1][0]),
+          'bad-assembly-duplicate-request-provenance', success=False)
     stage(assembly, assembly_info, assembly_files | {ASSEMBLY[2] + '.json': encode(duplicate + duplicate[:1])},
           'bad-duplicate-claim', success=False)
     name = ASSEMBLY[1] + '.json'
