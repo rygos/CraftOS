@@ -4,7 +4,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:craftos_mobile/offline/offline_identity.dart';
+import 'package:craftos_mobile/auth/personal_session.dart';
+import 'package:craftos_mobile/orders/assigned_orders.dart';
 import 'package:craftos_mobile/offline/profile_store.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,21 +76,39 @@ void main() {
           final response=request.response;
           response.headers.contentType=ContentType.json;
           await request.drain<void>();
-          response.write(jsonEncode(request.uri.path=='/api/v1/auth/login' ?
-            {'access':access,'sessionId':_id(6),'expiresAt':now.add(const Duration(minutes:30)).toIso8601String(),
-             'absoluteEnd':now.add(const Duration(hours:12)).toIso8601String()} :
-            {'scope':{'tenantId':_id(1),'companyId':_id(2),'userId':_id(3),'membershipId':_id(4),'sessionId':_id(6)},
-             'requestId':_id(7),'serverTime':now.toIso8601String(),
-             'grant':{'deviceId':_id(5),'revision':1,'recordedAt':now.toIso8601String(),
-             'expiresAt':now.add(const Duration(hours:72)).toIso8601String(),'state':'active'}}));
+          final path=request.uri.path;
+          final identity={'tenantId':_id(1),'companyId':_id(2),'userId':_id(3),'membershipId':_id(4),'sessionId':_id(6)};
+          final grant={'deviceId':_id(5),'revision':1,'recordedAt':now.toIso8601String(),
+             'expiresAt':now.add(const Duration(hours:72)).toIso8601String(),'state':'active'};
+          final Object value;
+          if(path=='/api/v1/auth/login') {
+            value={'access':access,'sessionId':_id(6),'expiresAt':now.add(const Duration(minutes:30)).toIso8601String(),
+             'absoluteEnd':now.add(const Duration(hours:12)).toIso8601String()};
+          } else if(path=='/api/v1/tenants/choices') {
+            value={'items':[{'id':_id(1),'name':'Synthetic tenant'}],'next':null};
+          } else if(path=='/api/v1/tenants/${_id(1)}/organization') {
+            value={'revision':1,'groups':[],'companies':[{'id':_id(2),'name':'Synthetic company','groupId':null}],'selected':null};
+          } else if(path=='/api/v1/tenants/${_id(1)}/identity/companies/${_id(2)}/offline-access' && request.method=='GET') {
+            value={'scope':identity,'hours':72,'serverTime':now.toIso8601String(),'devices':[],'next':null};
+          } else {
+            expect(path,'/api/v1/tenants/${_id(1)}/identity/companies/${_id(2)}/offline-access/${_id(5)}/authorizations');
+            value={'scope':identity,'requestId':_id(7),'serverTime':now.toIso8601String(),'grant':grant};
+          }
+          if(path!='/api/v1/auth/login') expect(request.headers.value(HttpHeaders.authorizationHeader),'Bearer $access');
+          response.write(jsonEncode(value));
           await response.close();
         });
         try {
           await HttpOverrides.runZoned(() async {
-            final login=await OfflineLogin.signIn(origin,handle:'synthetic',password:'synthetic-example',device:'test');
-            final queue=DeviceQueue(scope,origin);
-            await queue.authorize(login,(session:_id(6),request:_id(7),revision:0),create:true);
-            await queue.enqueue(operation);
+            final login=await PersonalOnlineSession.signIn(origin,handle:'synthetic',password:'synthetic-example',cancellation:OrderRequest());
+            try {
+              await login.tenants();
+              await login.companies(scope.profile.tenant);
+              login.selectCompany(scope.profile.company);
+              final queue=DeviceQueue(scope,origin);
+              await queue.authorize(login,(session:_id(6),request:_id(7),revision:0),create:true);
+              await queue.enqueue(operation);
+            } finally {login.invalidate();}
           },createHttpClient:(_)=>_DirectHttp().createHttpClient(trust));
         } finally { await server.close(force:true); }
         return;

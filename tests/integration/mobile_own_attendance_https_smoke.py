@@ -147,7 +147,7 @@ def main():
                                     line=re.sub(r'(?:ss_|ac_)[0-9a-f]{64}','[redacted]',line)
                                     for value in protected:line=line.replace(value,'[redacted]')
                                     print(line[:180],flush=True)
-                        require(result==0,'Actual Flutter canonical signatures, applied/replay/conflict/409, revoke and 401 against Kestrel HTTPS')
+                        require(result==0,'Actual Flutter canonical signatures, applied/replay/conflict/409 and sole personal grant authority/replay/renewal/401 against Kestrel HTTPS')
                     finally:
                         if process.poll() is None:
                             os.killpg(process.pid,signal.SIGTERM)
@@ -157,6 +157,20 @@ def main():
                 require(sql(f'SELECT count(*), count(timesheet_id), count(*) FILTER (WHERE timesheet_id IS NULL) FROM time_tracking.mobile_attendance_receipt WHERE {bound};')=='2|1|1' and
                         sql(f'SELECT count(*) FROM time_tracking.mobile_attendance_conflict_claim WHERE {bound};')=='1',
                         'Actual database retains exactly one applied and one terminal conflict receipt, no duplicate or denied write')
+                own = bound + f" AND user_id='{UUID(data['user'])}' AND membership_id='{UUID(data['membership'])}'"
+                require(sql(f"SELECT count(*), count(DISTINCT device_id), count(*) FILTER (WHERE expires_at IS NULL), count(DISTINCT session_id) FROM identity.offline_revision WHERE {own};")=='4|2|1|3',
+                        'Actual two device histories: exact replay adds no revision; renewed device has two issuing personal sessions')
+                # The second device is the only one with two non-revoked grant
+                # entries. Its original personal login was retired locally,
+                # while the current login was actually revoked by the test.
+                require(sql(f"""SELECT count(*) FILTER (WHERE r.revision=1 AND g.revoked_at IS NULL),
+                    count(*) FILTER (WHERE r.revision=2 AND g.revoked_at IS NOT NULL)
+                    FROM identity.offline_revision r JOIN identity.access_grant g ON g.id=r.session_id
+                    WHERE r.device_id IN (SELECT device_id FROM identity.offline_revision WHERE {own}
+                        GROUP BY device_id HAVING count(*)=2 AND bool_and(expires_at IS NOT NULL))
+                    AND r.user_id='{UUID(data['user'])}' AND r.tenant_id='{UUID(data['tenant'])}'
+                    AND r.company_id='{UUID(data['company'])}' AND r.membership_id='{UUID(data['membership'])}';""")=='1|1',
+                        'Actual original issuing login not silently revoked; current exact personal session is revoked')
                 logs='\n'.join((work/f).read_text() for f in ('setup.log','host.log','flutter.log'))
                 protected += [admin]+[(state/f).read_text().split('Password=')[1].strip() for f in ('host-runtime.conn','host-migration.conn')]+[(state/'accounts'/a).read_text().strip() for a in ('a','b')]
                 require(not any(value in logs for value in protected) and not re.search(r'(?:ss_|ac_)[0-9a-f]{64}',logs),
