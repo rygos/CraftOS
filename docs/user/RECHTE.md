@@ -2,6 +2,8 @@
 
 Wählen Sie den Betrieb und öffnen Sie [Mandanten](MANDANTEN.md). Wer diesen Betrieb angelegt hat, findet unter „Rollen und Rechte“ die Zuweisungen für die aktuellen Mitglieder. Prüfen Sie die vollständige Konto-ID vor jeder Änderung.
 
+Die Fragezeichen in der Rechteverwaltung erklären Rollenbündel, getrennten Gesellschaftszugriff und persönliche Freigaben/Sperren. Öffnen per Klick, Touch oder Eingabetaste; Escape schließt die Hilfe, ohne die Auswahl zu speichern.
+
 ## Rolle anlegen und zuweisen
 
 1. Nehmen Sie die Person als Mitglied auf. Eine Mitgliedschaft ermöglicht zunächst nur das Lesen des Mandantenstamms und der Gruppen. Gesellschaftsdaten erfordern eine eigene [Lesefreigabe](ORGANISATION.md).
