@@ -207,21 +207,32 @@ Object? _body(OrderHttpReply reply) {
     default:
       throw const OrderReadException(OrderFailure.unavailable);
   }
-  if (reply.mime.length > 128 ||
-      reply.mime.indexOf(';') != reply.mime.lastIndexOf(';') ||
-      reply.body.length > assignedOrderBodyLimit) {
+  validateMobileJsonMime(reply.mime);
+  if (reply.body.length > assignedOrderBodyLimit) _invalid();
+  try {
+    if (utf8.encode(reply.body).length > assignedOrderBodyLimit) _invalid();
+    return _StrictJson(reply.body).read();
+  } on FormatException {
+    _invalid();
+  }
+}
+
+/// Strict raw Content-Type only; do not normalize it via ContentType.toString
+/// before checking duplicate/ambiguous parameters.
+void validateMobileJsonMime(String mime) {
+  if (mime.length > 128 ||
+      mime.contains(',') ||
+      mime.indexOf(';') != mime.lastIndexOf(';')) {
     _invalid();
   }
   try {
-    final type = ContentType.parse(reply.mime);
+    final type = ContentType.parse(mime);
     if (type.mimeType.toLowerCase() != 'application/json' ||
-        (reply.mime.contains(';') && type.parameters.length != 1) ||
+        (mime.contains(';') && type.parameters.length != 1) ||
         type.parameters.keys.any((key) => key.toLowerCase() != 'charset') ||
         (type.charset != null && type.charset!.toLowerCase() != 'utf-8')) {
       _invalid();
     }
-    if (utf8.encode(reply.body).length > assignedOrderBodyLimit) _invalid();
-    return _StrictJson(reply.body).read();
   } on FormatException {
     _invalid();
   }
@@ -279,6 +290,10 @@ bool _asciiAlnum(int value) =>
     (value >= 48 && value <= 57) ||
     (value >= 65 && value <= 90) ||
     (value >= 97 && value <= 122);
+
+/// The same checked JSON contract is used by mobile personal login and
+/// context selection. Callers must bound decoded bytes before invoking it.
+Object? decodeStrictMobileJson(String source) => _StrictJson(source).read();
 
 /// Bounded structural JSON reader: Dart's default decoder collapses duplicate
 /// object names. Decode individual string/primitive tokens with the standard
