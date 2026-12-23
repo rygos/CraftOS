@@ -34,12 +34,12 @@ void main() {
   late Duration uptime;
   late String boot, state, access;
   late int account, redirects;
-  late bool malformed, wrongScope, reject, apiToken, clockMissing, loseReply, keyDenied, interruptedRotate;
+  late bool malformed, wrongScope, wrongGrantSession, reject, apiToken, clockMissing, loseReply, keyDenied, interruptedRotate;
   late Map<String,Uint8List> witnesses;
   late int accesses;
   DateTime? forcedIssued;
   Completer<void>? getArrived, getRelease, postArrived, postRelease;
-  late int postCount, clockCount;
+  late int postCount, getCount, clockCount;
   int? holdClockAt;
   Completer<void>? clockArrived, clockRelease;
   late Map<String, Object?>? grant;
@@ -85,10 +85,10 @@ void main() {
     state = 'active';
     account = 6;
     redirects = 0;
-    malformed = wrongScope = reject = apiToken = clockMissing = loseReply =
+    malformed = wrongScope = wrongGrantSession = reject = apiToken = clockMissing = loseReply =
         false;
     getArrived = getRelease = postArrived = postRelease = null;
-    postCount = clockCount = 0;
+    postCount = getCount = clockCount = 0;
     witnesses={}; accesses=0; keyDenied=interruptedRotate=false; forcedIssued=null;
     holdClockAt = null;
     clockArrived = clockRelease = null;
@@ -163,6 +163,7 @@ void main() {
           'Bearer $access',
         );
         if (request.method == 'GET') {
+          getCount++;
           getArrived?.complete();
           await getRelease?.future;
           response.write(
@@ -216,7 +217,7 @@ void main() {
                 'companyId': scope.profile.company,
                 'userId': wrongScope ? id(9) : scope.profile.user,
                 'membershipId': scope.membership,
-                'sessionId': id(account),
+                'sessionId': wrongGrantSession ? id(98) : id(account),
               },
               'requestId': grantRequest,
               'serverTime': time.toIso8601String(),
@@ -264,6 +265,36 @@ void main() {
     uptime += elapsed;
   }
 
+  // Independent encrypted-file inspection, strictly synthetic test only.
+  // Never implemented as a product authority or data access fallback.
+  Map<String, Object?> bindingState() {
+    final db = sqlite3.open('${directory.path}/offline.db');
+    try {
+      final hex = key.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      db.execute('PRAGMA key = "x\'$hex\'"');
+      expect(db.select('PRAGMA cipher_status').single['cipher_status'], '1');
+      final row = db.select(
+        'SELECT b.*, g.remaining FROM offline_binding b '
+        'JOIN grant_state g ON g.id=b.id WHERE b.id=1',
+      ).single;
+      return Map<String, Object?>.of(row);
+    } finally {
+      db.close();
+    }
+  }
+
+  void dropGrantSession() {
+    final db = sqlite3.open('${directory.path}/offline.db');
+    try {
+      final hex = key.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      db.execute('PRAGMA key = "x\'$hex\'"');
+      expect(db.select('PRAGMA cipher_status').single['cipher_status'], '1');
+      db.execute('ALTER TABLE offline_binding DROP COLUMN grant_session');
+    } finally {
+      db.close();
+    }
+  }
+
   test(
     'ordinary HTTPS login and proof receipt; expiry and fresh revision preserve queue',
     () => trusted(() async {
@@ -271,9 +302,11 @@ void main() {
       final first = await login();
       final initial = challenge(7, 0);
       await queue.authorize(first, initial, create: true);
+      expect(bindingState()['grant_session'], first.session);
       await queue.enqueue(operation);
       final bytes = File('${directory.path}/offline.db').readAsBytesSync();
       expect(latin1.decode(bytes), isNot(contains('synthetic-unsent-report')));
+      expect(latin1.decode(bytes), isNot(contains(first.session)));
       expect(
         () => ProfileStore(directory).entries(
           scope.profile,
@@ -292,6 +325,7 @@ void main() {
       await expectLater(queue.entries(), denied);
       account = 8;
       await renew(queue, 9);
+      expect(bindingState()['grant_session'], id(8));
       expect((await queue.entries()).single.status, QueueStatus.pending);
       expect(
         (await queue.enqueue(operation)).operation.payload,
@@ -463,6 +497,9 @@ void main() {
       await expectLater(renew(queue, 9), denied);
       expect(grant!['revision'], 2);
       expect(postCount, 2);
+      expect(bindingState()['grant_session'], id(6));
+      expect(bindingState()['revision'], 1);
+      expect(bindingState()['remaining'], 0);
       await queue.lockForReauthorization();
       // Same pre-lock request/session could replay remote R+1, but never opens local R.
       await expectLater(
@@ -476,6 +513,7 @@ void main() {
       await renew(queue, 11);
       expect(grant!['revision'], 3);
       expect(postCount, 3);
+      expect(bindingState()['grant_session'], id(10));
       final queued = (await queue.entries()).single;
       expect(queued.operation.payload, operation.payload);
       expect(queued.status, QueueStatus.pending);
@@ -499,6 +537,9 @@ void main() {
       await waiting;
       await lock;
       postArrived = postRelease = null;
+      expect(bindingState()['grant_session'], id(6));
+      expect(bindingState()['revision'], 1);
+      expect(bindingState()['remaining'], 0);
       await expectLater(DeviceQueue(scope, origin).entries(), denied);
       account = 10;
       advance(const Duration(seconds: 1));
@@ -529,6 +570,7 @@ void main() {
           'intent_epoch',
           'continuity',
           'intent_witness',
+          'grant_session',
         ]) {
           db.execute('ALTER TABLE offline_binding DROP COLUMN $column');
         }
@@ -668,5 +710,167 @@ void main() {
     await expectLater(queue.authorize(first,challenge(7,0)),denied);
     expect(postCount,1);
   }));
+
+  test('exact issuing session survives replay; unrelated login cannot recheck or replay', () => trusted(() async {
+    final queue = DeviceQueue(scope, origin);
+    final first = await login();
+    final initial = challenge(7, 0);
+    await queue.authorize(first, initial, create: true);
+    await queue.enqueue(operation);
+    final installed = bindingState();
+    expect(installed['grant_session'], id(6));
+    await queue.authorize(first, initial);
+    expect(bindingState()['grant_session'], id(6));
+    expect(bindingState()['revision'], 1);
+    expect(postCount, 2);
+    account = 8;
+    final unrelated = await login();
+    final reads = getCount;
+    await expectLater(queue.recheck(unrelated), denied);
+    await expectLater(queue.authorize(unrelated, challenge(7, 0)), denied);
+    expect(getCount, reads);
+    expect(postCount, 2);
+    expect(bindingState()['grant_session'], id(6));
+    // Refusing an unrelated login is not an authoritative revocation of
+    // the still-valid offline grant. The queued content stays available.
+    expect((await queue.entries()).single.operation.payload, operation.payload);
+  }));
+
+  test('legacy binding with witness but no committed session is atomically sealed and needs a fresh grant', () => trusted(() async {
+    final queue = DeviceQueue(scope, origin);
+    final first = await login();
+    await queue.authorize(first, challenge(7, 0), create: true);
+    await queue.enqueue(operation);
+    final original = bindingState();
+    dropGrantSession();
+    await expectLater(queue.entries(), denied);
+    final migrated = bindingState();
+    expect(migrated['grant_session'], isNull);
+    expect(migrated['remaining'], 0);
+    expect(migrated['revision'], original['revision']);
+    expect(migrated['request'], original['request']);
+    expect(migrated['continuity'], original['continuity']);
+    expect((migrated['lock_epoch'] as int) > (original['lock_epoch'] as int), isTrue);
+    await expectLater(queue.authorize(first, challenge(7, 0)), denied);
+    expect(postCount, 1);
+    // A GET scope from another login does not fill the missing session.
+    account = 8;
+    await expectLater(queue.recheck(await login()), denied);
+    expect(bindingState()['grant_session'], isNull);
+    expect(bindingState()['remaining'], 0);
+    advance(const Duration(seconds: 1));
+    await renew(queue, 9);
+    final fresh = bindingState();
+    expect(fresh['grant_session'], id(8));
+    expect(fresh['revision'], 2);
+    final row = (await queue.entries()).single;
+    expect(row.operation.id, operation.id);
+    expect(row.operation.payload, operation.payload);
+    expect(row.status, QueueStatus.pending);
+    expect(row.server, isNull);
+  }));
+
+  test('wrong session in actual first HTTPS grant response cannot create a database', () => trusted(() async {
+    final queue = DeviceQueue(scope, origin);
+    wrongGrantSession = true;
+    await expectLater(
+      queue.authorize(await login(), challenge(7, 0), create: true),
+      denied,
+    );
+    expect(File('${directory.path}/offline.db').existsSync(), isFalse);
+    expect(postCount, 1);
+  }));
+
+  test('wrong session in actual renewal response cannot commit; fresh renewal reconciles', () => trusted(() async {
+    final queue = DeviceQueue(scope, origin);
+    await queue.authorize(await login(), challenge(7, 0), create: true);
+    await queue.enqueue(operation);
+    final original = bindingState();
+    account = 8;
+    advance(const Duration(seconds: 1));
+    wrongGrantSession = true;
+    await expectLater(renew(queue, 9), denied);
+    final failed = bindingState();
+    expect(failed['grant_session'], original['grant_session']);
+    expect(failed['revision'], original['revision']);
+    expect(failed['remaining'], 0);
+    expect(grant!['revision'], 2);
+    wrongGrantSession = false;
+    account = 10;
+    advance(const Duration(seconds: 1));
+    await renew(queue, 11);
+    expect(bindingState()['grant_session'], id(10));
+    expect(bindingState()['revision'], 3);
+    expect((await queue.entries()).single.operation.payload, operation.payload);
+  }));
+
+  test('partial unknown binding schema rolls back migration and retains queue', () => trusted(() async {
+    final queue = DeviceQueue(scope, origin);
+    await queue.authorize(await login(), challenge(7, 0), create: true);
+    await queue.enqueue(operation);
+    dropGrantSession();
+    final db = sqlite3.open('${directory.path}/offline.db');
+    try {
+      final hex = key.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      db.execute('PRAGMA key = "x\'$hex\'"');
+      db.execute('ALTER TABLE offline_binding DROP COLUMN intent_witness');
+    } finally {
+      db.close();
+    }
+    await expectLater(queue.entries(), denied);
+    final check = sqlite3.open('${directory.path}/offline.db');
+    try {
+      final hex = key.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      check.execute('PRAGMA key = "x\'$hex\'"');
+      final columns = check.select('PRAGMA table_info(offline_binding)')
+          .map((row) => row['name']).toSet();
+      expect(columns.contains('grant_session'), isFalse);
+      expect(columns.contains('intent_witness'), isFalse);
+      final row = check.select('SELECT operation_id,payload,status FROM offline_queue').single;
+      expect(row['operation_id'], operation.id);
+      expect(row['payload'], operation.payload);
+      expect(row['status'], 'pending');
+    } finally {
+      check.close();
+    }
+    expect(postCount, 1);
+    // Unknown partial shape stays denied, not force repaired or guessed.
+    await expectLater(queue.entries(), denied);
+  }));
+
+  test('deliberate renewal with original session remains sealed until fresh login', () => trusted(() async {
+    final queue = DeviceQueue(scope, origin);
+    await queue.authorize(await login(), challenge(7, 0), create: true);
+    await queue.enqueue(operation);
+    advance(const Duration(seconds: 1));
+    await expectLater(renew(queue, 9), denied);
+    final sealed = bindingState();
+    expect(sealed['grant_session'], id(6));
+    expect(sealed['remaining'], 0);
+    expect(sealed['revision'], 1);
+    expect(postCount, 1);
+    await expectLater(queue.entries(), denied);
+    account = 8;
+    advance(const Duration(seconds: 1));
+    await renew(queue, 9);
+    expect(bindingState()['grant_session'], id(8));
+    expect((await queue.entries()).single.operation.payload, operation.payload);
+  }));
+
+  test('grant UTC parser does not invent precision or roll invalid calendar values', () {
+    expect(offlineUtc('2031-04-17T00:00:00.1234560Z'), DateTime.utc(2031,4,17,0,0,0,123,456));
+    expect(offlineUtc('2031-04-17T00:00:00.1230000Z'), DateTime.utc(2031,4,17,0,0,0,123));
+    expect(offlineUtc('2031-04-17T00:00:00Z'), DateTime.utc(2031,4,17));
+    for (final invalid in [
+      '2031-04-17T00:00:00.1234561Z',
+      '2031-02-31T00:00:00Z',
+      '2031-04-17T00:00:60Z',
+      '2031-04-17T00:00:00+00:00',
+      '2031-04-17T00:00:00Z\n',
+      '0000-04-17T00:00:00Z',
+    ]) {
+      expect(() => offlineUtc(invalid), denied);
+    }
+  });
 
 }
