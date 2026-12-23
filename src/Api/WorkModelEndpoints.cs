@@ -39,5 +39,16 @@ public static class WorkModelEndpoints
         tenant.MapGet("/time-tracking/companies/{companyId:guid}/me/work-days/{day}",
             (Guid tenantId, Guid companyId, DateOnly day, IOwnWorkDay service, CancellationToken ct) =>
                 service.Evaluate(tenantId, companyId, day, ct)).WithTags("TimeTracking");
+
+        var warnings = tenant.MapGroup("/time-tracking/companies/{companyId:guid}/work-warnings/{day}")
+            .WithTags("TimeTracking");
+        warnings.MapGet("", (Guid tenantId, Guid companyId, DateOnly day, string? after,
+            IWorkWarnings service, CancellationToken ct) => service.Read(tenantId, companyId, day, after, ct));
+        warnings.MapPost("/acknowledgements", async (Guid tenantId, Guid companyId, DateOnly day,
+            AcknowledgeWarning input, IWorkWarnings service, CancellationToken ct) =>
+        {
+            var result = await service.Acknowledge(tenantId, companyId, day, input, ct);
+            return Results.Json(result.Receipt, statusCode: result.Created ? 201 : 200);
+        });
     }
 }

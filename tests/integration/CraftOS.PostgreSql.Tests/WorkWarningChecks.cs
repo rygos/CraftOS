@@ -33,6 +33,18 @@ internal static class WorkWarningChecks
                 ? Employees.CurrentBranch(tenant, company, employee, membership, ct) : Task.FromResult<Guid?>(null);
     }
 
+    private sealed class Accounts(ModuleActor[] members) : IWarningAccounts
+    {
+        internal Guid? Suspended { get; set; }
+
+        public Task<bool> Enabled(Guid user, CancellationToken ct) => Task.FromResult(user != Suspended);
+
+        public Task<IReadOnlyDictionary<Guid, Guid>> Members(Guid tenant, Guid company, Guid[] memberships,
+            CancellationToken ct) => Task.FromResult<IReadOnlyDictionary<Guid, Guid>>(members
+                .Where(a => a.TenantId == tenant && a.Companies.Any(c => c.Id == company) &&
+                    memberships.Contains(a.MembershipId)).ToDictionary(a => a.MembershipId, a => a.UserId));
+    }
+
     private sealed class LockedModels(HumanResourcesDbContext hr, IOwnWorkModels models) : IOwnWorkModels
     {
         public async Task<AssignedWorkModel[]> ForDay(Guid tenant, Guid company, Guid employee, DateOnly day,
@@ -63,8 +75,12 @@ internal static class WorkWarningChecks
             GRANT USAGE ON SCHEMA personnel TO craftos_host_runtime;
             SET ROLE craftos_personnel_owner;
             """, ct);
+        await hr.Database.MigrateAsync("20261222223502_WorkModels", ct);
         await hr.Database.MigrateAsync(ct);
+        Assert.False(hr.Database.HasPendingModelChanges());
         await hr.Database.ExecuteSqlRawAsync("SET ROLE craftos_host_runtime", ct);
+        Assert.True(await hr.Database.SqlQueryRaw<bool>(
+            "SELECT personnel.warning_rules_ok() AS \"Value\"").SingleAsync(ct));
         await using var db = new TimeTrackingDbContext(TimeTrackingDbContext.Configure(connectionString));
         await db.Database.OpenConnectionAsync(ct);
         await db.Database.ExecuteSqlRawAsync("SET ROLE craftos_host_runtime", ct);
@@ -76,7 +92,8 @@ internal static class WorkWarningChecks
         var self = Member("timetracking.self.write", "timetracking.self.correct", "timetracking.self.evaluate");
         var editor = Member("personnel.staff.read", "personnel.staff.edit", "personnel.accounts.assign",
             "personnel.workmodels.read", "personnel.workmodels.edit",
-            "timetracking.corrections.read", "timetracking.corrections.decide");
+            "timetracking.corrections.read", "timetracking.corrections.decide",
+            "timetracking.warnings.read", "timetracking.warnings.acknowledge");
         var organization = new Organization(Guid.NewGuid(), [self.Actor, editor.Actor]);
         var directory = new EmployeeDirectory(hr, editor, organization);
         var staff = new EmployeeDirectory(hr, self, organization);
@@ -89,6 +106,8 @@ internal static class WorkWarningChecks
         var requests = new TimeCorrections(db, sheets, new Binding(organization, staff));
         var reviews = new TimeCorrections(db, new OwnTimesheets(db, editor, directory),
             new Binding(organization, directory));
+        var accounts = new Accounts(organization.Members);
+        var warnings = new WorkWarnings(db, new OwnTimesheets(db, editor, directory), directory, accounts, TimeProvider.System);
 
         var monday = new DateOnly(2027, 1, 4);
         var tuesday = monday.AddDays(1);
@@ -122,6 +141,34 @@ internal static class WorkWarningChecks
         Assert.Equal(new WarningModel(early.Id, 1, first.Id, 1), maximum.Models[0]);
         Assert.Equal(new WarningModel(late.Id, 1, second.Id, 2), maximum.Models[1]);
 
+        Task<WorkWarningPage> Queue() => warnings.Read(tenant, company, tuesday, null, ct);
+        Task<WarningResult> Acknowledge(AcknowledgeWarning input) =>
+            warnings.Acknowledge(tenant, company, tuesday, input, ct);
+        var open = await Queue();
+        Assert.True(open.CanAcknowledge);
+        Assert.Equal(baseline.View.Shifts.Single().Warnings, open.Items.Select(i => i.Warning));
+        Assert.All(open.Items, item => Assert.False(item.Warning.Acknowledged));
+        var inputs = open.Items.Select(i => new AcknowledgeWarning(Guid.NewGuid(), i.Subject, i.Warning.Reference)).ToArray();
+        foreach (var input in inputs)
+        {
+            var recorded = await Acknowledge(input);
+            Assert.True(recorded.Created);
+            var repeated = await Acknowledge(input);
+            Assert.False(repeated.Created);
+            Assert.Equal(recorded.Receipt, repeated.Receipt);
+        }
+        Assert.All((await Read(monday)).View.Shifts.Last().Warnings, w => Assert.True(w.Acknowledged));
+        accounts.Suspended = self.Actor.UserId;
+        Assert.Empty((await Queue()).Items);
+        Assert.Equal(Failure.NotFound, (await Assert.ThrowsAsync<ModuleException>(() => Acknowledge(inputs[0]))).Failure);
+        accounts.Suspended = editor.Actor.UserId;
+        Assert.Equal(Failure.Forbidden, (await Assert.ThrowsAsync<ModuleException>(Queue)).Failure);
+        Assert.Equal(Failure.Forbidden, (await Assert.ThrowsAsync<ModuleException>(() => Acknowledge(inputs[0]))).Failure);
+        accounts.Suspended = null;
+        Assert.Equal(Failure.Conflict, (await Assert.ThrowsAsync<ModuleException>(() =>
+            Acknowledge(inputs[1] with { RequestId = Guid.NewGuid() }))).Failure);
+        Assert.Empty(await db.Set<WarningAcknowledgement>().Select(w => w.BasisKey).ToArrayAsync(ct));
+
         var third = await directory.ReviseModel(tenant, company, first.Id,
             new(2, second.Details with { Name = "Neue Anzeige" }), ct);
         Assert.Equal(baseline.Warnings, (await Read(tuesday)).Warnings);
@@ -135,6 +182,13 @@ internal static class WorkWarningChecks
         Assert.Equal(rest.Warning, changed.Warnings[0].Warning);
         Assert.NotEqual(rest, changed.Warnings[0]);
         Assert.Equal(new WarningShift(rest.Previous.Value.Key, 1, request.Receipt.Id), changed.Warnings[0].Previous);
+        var after = await Queue();
+        Assert.False(after.Items[0].Warning.Acknowledged);
+        Assert.True(after.Items[1].Warning.Acknowledged);
+        Assert.NotEqual(inputs[0].Reference, after.Items[0].Warning.Reference);
+        Assert.Equal(inputs[1].Reference, after.Items[1].Warning.Reference);
+        Assert.Equal(Failure.Conflict, (await Assert.ThrowsAsync<ModuleException>(() => Acknowledge(inputs[0]))).Failure);
+        Assert.False((await Acknowledge(inputs[1])).Created);
 
         var update = await requests.Request(tenant, company, shift.Sheet.Id,
             new(Guid.NewGuid(), 0, "2027-01-04T23:00:00.0000002Z", "Test"), ct);
@@ -144,6 +198,8 @@ internal static class WorkWarningChecks
         Assert.All(corrected.Warnings, w => Assert.Equal(new WarningShift(rest.Current.Key, 1, update.Receipt.Id), w.Current));
         Assert.NotEqual(changed.Warnings[0], corrected.Warnings[0]);
         Assert.Equal(maximum.Warning.Actual.Ticks + 1, corrected.Warnings[1].Warning.Actual.Ticks);
+        Assert.All((await Queue()).Items, item => Assert.False(item.Warning.Acknowledged));
+        Assert.Equal(Failure.Conflict, (await Assert.ThrowsAsync<ModuleException>(() => Acknowledge(inputs[1]))).Failure);
         await directory.ReviseAssignment(tenant, company, person.Id, early.Id,
             new(1, early.Details with { ModelRevision = third.Revision }), ct);
         var reassigned = await Read(tuesday);
@@ -170,5 +226,26 @@ internal static class WorkWarningChecks
         Assert.Equal(TimeSpan.FromHours(1).Ticks + 1, warning.Warning.Actual.Ticks);
         Assert.Equal(TimeSpan.FromHours(1).Ticks, warning.Warning.Limit.Ticks);
         Assert.Null(warning.Previous);
+        var autumnWarning = Assert.Single((await warnings.Read(tenant, company, autumn, null, ct)).Items);
+        Assert.True((await warnings.Acknowledge(tenant, company, autumn,
+            new(Guid.NewGuid(), autumnWarning.Subject, autumnWarning.Warning.Reference), ct)).Created);
+        Assert.True(Assert.Single((await Read(autumn)).View.Shifts.Single().Warnings).Acknowledged);
+
+        // A page with no matches is possible. Paging through 21 eligible people must still
+        // return the single real warning exactly once, never empty records or account names.
+        var extra = Enumerable.Range(0, 20).Select(_ => Member().Actor).ToArray();
+        var larger = organization with { Members = [.. organization.Members, .. extra] };
+        var people = new EmployeeDirectory(hr, editor, larger);
+        for (var i = 0; i < extra.Length; ++i)
+            await people.Register(tenant, company, new($"F-{i:D2}",
+                new("Test", "Montage", larger.Branch, null, true, extra[i].MembershipId, true)), ct);
+        var queue = new WorkWarnings(db, new OwnTimesheets(db, editor, people), people,
+            new Accounts(larger.Members), TimeProvider.System);
+        var page = await queue.Read(tenant, company, autumn, null, ct);
+        Assert.NotNull(page.Next);
+        var more = await queue.Read(tenant, company, autumn, page.Next, ct);
+        Assert.Null(more.Next);
+        Assert.Equal(autumnWarning with { Warning = autumnWarning.Warning with { Acknowledged = true } },
+            Assert.Single(page.Items.Concat(more.Items)));
     }
 }

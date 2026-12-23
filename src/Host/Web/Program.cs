@@ -125,6 +125,9 @@ builder.Services.AddScoped<IOwnAllocations, OwnAllocations>();
 builder.Services.AddScoped<ITimeCorrections, TimeCorrections>();
 builder.Services.AddScoped<ITimePeriods, TimePeriods>();
 builder.Services.AddScoped<IOwnWorkDay, OwnWorkDay>();
+builder.Services.AddScoped<IWorkWarningStaff, EmployeeDirectory>();
+builder.Services.AddScoped<IWarningAccounts, WarningAccounts>();
+builder.Services.AddScoped<IWorkWarnings, WorkWarnings>();
 builder.Services.AddScoped<ITimeProjects, TimeProjects>();
 builder.Services.AddDbContext<CatalogDbContext>(options => CatalogDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IProductCatalog, CatalogService>();
@@ -437,6 +440,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND personnel.qualification_directory_grants_ok()
                     AND personnel.absence_grants_ok()
                     AND personnel.work_model_grants_ok()
+                    AND personnel.warning_rules_ok()
                     AND scheduling.calendar_grants_ok()
                     AND scheduling.resources_grants_ok()
                     AND time_tracking.own_grants_ok()
@@ -445,6 +449,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND time_tracking.correction_withdrawal_grants_ok()
                     AND time_tracking.period_grants_ok()
                     AND time_tracking.withdrawal_grants_ok()
+                    AND time_tracking.warning_grants_ok()
                     AND inventory.stock_grants_ok()
                     AND inventory.warehouse_grants_ok()
                     AND inventory.journal_grants_ok()
