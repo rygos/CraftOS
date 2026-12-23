@@ -25,9 +25,12 @@ public interface IUsers
     Task<UserView> Update(Guid userId, long revision, string? displayName, bool? enabled, CancellationToken ct);
 }
 
+public sealed record MemberAccountLabel(string DisplayName, string Handle);
+
 public interface IAccountRegistry
 {
     Task<bool> AcceptDevelopmentAccount(Guid actorId, Guid[] accountIds, CancellationToken ct);
     Task<IReadOnlyDictionary<Guid, string>> ActiveNames(Guid actorId, Guid[] members, CancellationToken ct);
+    Task<IReadOnlyDictionary<Guid, MemberAccountLabel>> ActiveMemberLabels(Guid actorId, Guid[] members, CancellationToken ct);
     Task<bool> IsEnabled(Guid actorId, Guid id, CancellationToken ct);
 }

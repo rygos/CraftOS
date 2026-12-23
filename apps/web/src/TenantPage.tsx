@@ -30,6 +30,7 @@ import { DevicePanel } from './AccessPanels';
 import { NetworkRules } from './PermissionPanels';
 import { AuditPanel } from './AuditPanel';
 import { CompanySettingsPanel, type CompanySetup } from './CompanySettingsPanel';
+import { NumberSeriesOverview } from './NumberSeriesOverview';
 import { SetupWizard, type SetupPage } from './SetupWizard';
 import { SetupChecklist, TenantOnboardingInvitation } from './TenantOnboarding';
 import { PrivacyPanel } from './PrivacyPanel';
@@ -711,8 +712,12 @@ export function TenantPage() {
             openArea={open} openCompany={openWizardCompany} leave={() => open('dashboard')} />}
       </Fragment>}
       {place.id === 'organization' && (place.setup && companyId
-        ? <CompanySettingsPanel view={place.setup} setView={view => setPlace({ ...place, setup: view })} run={perform}
+        ? <>
+          {tenant.canManage && place.view.selected && <NumberSeriesOverview key={tenant.id + ':' + companyId + ':' + place.setup.revision + ':' + accessRevision}
+            view={place.setup} company={place.view.selected} access={rights} api={scoped} run={perform} busy={busy} />}
+          <CompanySettingsPanel view={place.setup} setView={view => setPlace({ ...place, setup: view })} run={perform}
             busy={busy} api={(path, method, data) => scoped('/organization/companies/' + companyId + '/configuration' + path, method, data)} />
+          </>
         : <OrganizationPanel key={place.view.revision + ':' + (companyId ?? '')}
             view={place.view} canManage={tenant.canManage} canEditGroups={tenant.canEditGroups} openSettings={openSettings}
             api={(path, method, data) => scoped('/organization' + path, method, data)} run={perform}

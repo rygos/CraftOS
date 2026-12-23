@@ -39,8 +39,19 @@ test('manages a tenant and withdraws access after migration', async ({ browser, 
     await page.getByRole('button', { name: 'Name speichern' }).click();
     await expect(page.getByRole('heading', { name: 'Werkstatt Süd' })).toBeVisible();
     await page.getByLabel('Konto-ID des neuen Mitglieds').fill(user);
+    const response = page.waitForResponse(item => item.url().includes('/members/' + user) &&
+      item.request().method() === 'PUT' && item.status() === 200);
     await page.getByRole('button', { name: 'Mitglied hinzufügen' }).click();
-    const remove = page.getByRole('button', { name: `Entfernen: ${user}` });
+    const added = await (await response).json();
+    const identity = added.memberIdentities.find((item: { id: string }) => item.id === user);
+    expect(identity.displayName).toBeTruthy();
+    expect(identity.handle).toBeTruthy();
+    const row = page.getByRole('listitem').filter({ has: page.getByText(user, { exact: true }) });
+    await expect(row.getByText(identity.displayName, { exact: true })).toBeVisible();
+    await expect(row.getByText('Benutzername: ' + identity.handle)).toBeVisible();
+    const remove = row.getByRole('button', { name: `Entfernen: ${identity.displayName} (${identity.handle}), ${user}` });
+    await remove.focus();
+    await expect(remove).toBeFocused();
     await expect(remove).toBeVisible();
     await second.getByRole('button', { name: 'Aktualisieren' }).click();
     const tenantId = await page.getByTestId('tenant-id').innerText();
