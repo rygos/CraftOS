@@ -1,0 +1,73 @@
+name: p06-personal-grant-live-proof
+on:
+  push:
+    branches: ['test/p06-personal-grant-live']
+permissions:
+  contents: read
+jobs:
+  exact-live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      FLUTTER_SUPPRESS_ANALYTICS: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact candidate and QA-only additions
+        run: |
+          test "$(git rev-parse HEAD^)" = 992e4d14f98fdc021f1fe77251614fa85e620f38
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/p06-personal-grant-live-proof.yml
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Install pinned Flutter and real PostgreSQL 18.7 on this disposable runner
+        run: |
+          sudo apt-get -o Acquire::Retries=2 update
+          sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev python3-cryptography
+          key="$RUNNER_TEMP/postgresql-archive.asc"
+          curl --proto '=https' --tlsv1.2 -fsS --retry 2 --max-time 60 https://www.postgresql.org/media/keys/ACCC4CF8.asc -o "$key"
+          test "$(gpg --batch --show-keys --with-colons "$key" | awk -F: '$1=="fpr"{print $10;exit}')" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          if ! grep -RqsF 'apt.postgresql.org/pub/repos/apt' /etc/apt/sources.list /etc/apt/sources.list.d; then
+            sudo install -d -m 0755 /etc/apt/keyrings
+            sudo install -m 0644 "$key" /etc/apt/keyrings/craftos-pgdg.asc
+            printf '%s\n' 'deb [signed-by=/etc/apt/keyrings/craftos-pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' |
+              sudo tee /etc/apt/sources.list.d/craftos-pgdg.list >/dev/null
+            sudo apt-get -o Acquire::Retries=2 update
+          fi
+          version=$(apt-cache madison postgresql-18 | awk '$3 ~ /^18\.7-1\.pgdg24\.04\+/ && $5 ~ /apt\.postgresql\.org/{print $3;exit}')
+          test -n "$version"
+          apt-cache madison postgresql-client-18 | awk -v v="$version" '$3==v && $5 ~ /apt\.postgresql\.org/{found=1} END{exit !found}'
+          sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends "postgresql-18=$version" "postgresql-client-18=$version"
+          test "$(dpkg-query -W -f='${Version}' postgresql-18)" = "$version"
+          test "$(dpkg-query -W -f='${Version}' postgresql-client-18)" = "$version"
+          /usr/lib/postgresql/18/bin/postgres --version | grep -E '^postgres \(PostgreSQL\) 18\.7([[:space:]]|$)'
+          /usr/lib/postgresql/18/bin/psql --version | grep -E '^psql \(PostgreSQL\) 18\.7([[:space:]]|$)'
+          bash tools/ci_install.sh flutter "$RUNNER_TEMP/flutter-sdk"
+          printf 'PUB_CACHE=%s\n' "$RUNNER_TEMP/pub-cache" >> "$GITHUB_ENV"
+          printf '%s\n' "$RUNNER_TEMP/flutter-sdk/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build exact Host and Migrator
+        run: |
+          for project in src/Host/Web/CraftOS.Host.csproj src/Host/Migrator/CraftOS.Host.Migrator.csproj; do
+            dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+            dotnet build "$project" --configuration Release --no-restore
+          done
+      - name: Restore exact Flutter packages
+        working-directory: apps/mobile
+        run: flutter --suppress-analytics pub get --enforce-lockfile
+      - name: Actual Production-mode Kestrel TLS and disposable PostgreSQL proof
+        run: |
+          /usr/bin/python3 -B tests/integration/mobile_own_attendance_https_smoke.py \
+            --pg-bin /usr/lib/postgresql/18/bin --pg-share /usr/share/postgresql/18
+      - name: Actual three separate Flutter processes and synthetic continuity witness
+        working-directory: apps/mobile
+        run: |
+          directory=$(mktemp -d "$RUNNER_TEMP/craftos-continuity.XXXXXXXX")
+          trap 'rm -rf -- "$directory"' EXIT
+          for phase in prepare seal verify; do
+            CRAFTOS_CONTINUITY_DIRECTORY="$directory" CRAFTOS_CONTINUITY_PHASE="$phase" \
+              flutter --suppress-analytics test --no-pub test/continuity_restart_test.dart
+          done
+          echo 'Three distinct Flutter processes: prepare, witness seal, retained encrypted queue denial verified.'
