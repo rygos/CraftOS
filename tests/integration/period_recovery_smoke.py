@@ -13,7 +13,7 @@ from host_smoke import browser_process, free_ports, get
 from tenancy_smoke import client
 
 
-def verify_period_restore(command, db, archive, work, app, runtime, accounts, scope, require):
+def verify_period_restore(command, db, archive, work, app, runtime, accounts, scope, require, crm_number_scope=None):
     # Reuse the disposable cluster's roles. Never write to the source database.
     def psql(name):
         return [*db, 'psql', '-X', '-qAt', '-w', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', name]
@@ -63,6 +63,17 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
         return tuple(query(name, f"SELECT count(*), coalesce(encode(sha256(convert_to(string_agg(to_jsonb(r)::text, '' ORDER BY "
                                  f"r.tenant_id,r.company_id,r.employee_id,r.operation_id),'UTF8')),'hex'),'') FROM {table} r")
                      for table in mobile_tables)
+    # Verify the complete immutable metadata sets, not just row counts or
+    # the receiver ACK inserted after restore. The exact catalog contract
+    # is also checked by the restored Host readiness above.
+    transfer_tables = ('time_tracking.period_transfer_seal_pin', 'time_tracking.period_transfer_approval_pin',
+                       'time_tracking.period_transfer_receipt_pin')
+    def transfer_content(name):
+        return tuple(query(name, f"SELECT count(*), coalesce(encode(sha256(convert_to(string_agg(to_jsonb(r)::text, '' ORDER BY "
+                                 f"r.tenant_id,r.company_id,r.period_id,r.recipient),'UTF8')),'hex'),'') FROM {table} r")
+                     for table in transfer_tables)
+    transfer_source = transfer_content('craftos')
+    require(all(int(value.split('|')[0]) > 0 for value in transfer_source), 'All three transfer metadata sets have actual fixtures')
     mobile_source = mobile_content('craftos')
     require(all(int(item.split('|')[0]) > 0 for item in mobile_source), 'Original backup contains applied and conflict mobile evidence')
 
@@ -86,6 +97,12 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
 
     with restored(archive) as (name, host, call, _):
         require(mobile_content(name) == mobile_source, 'Restored exact mobile receipts and claims match original source')
+        require(transfer_content(name) == transfer_source, 'Restored exact transfer seal, approval and receipt metadata match original source')
+        require(query(name, 'SELECT time_tracking.period_transfer_metadata_grants_ok()') == 't',
+                'Restored metadata catalog contract retains exact policies, constraints, indexes and grants')
+        if crm_number_scope is not None:
+            from crm_number_series_recovery import verify_crm_number_restore
+            verify_crm_number_restore(call, query, name, crm_number_scope, require)
         previous = check_existing(call)
         item, = (r for r in call('b', prefix + 'payroll')['items'] if r['month'] == '2025-02')
         assert item['receiptId'] is None
@@ -144,9 +161,11 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
         count = query(name, f"""SELECT ({receipt}), ({project}),
             (SELECT sum(work) FROM payroll.period_receipt WHERE period_id='{key}'),
             (SELECT count(*) FROM time_tracking.period_attempt WHERE period_id='{key}'),
-            (SELECT count(*) FROM time_tracking.period_ack WHERE period_id='{key}')""")
-        require(count == original + '|' + counterpart + '|36000000000|4|2',
-                'The restored attempts retain one payroll hour, both original receipts and two independent ACKs')
+            (SELECT count(*) FROM time_tracking.period_ack WHERE period_id='{key}'),
+            (SELECT count(*) FROM time_tracking.period_transfer_receipt_pin pin JOIN time_tracking.period_ack a
+                USING (tenant_id,company_id,period_id,recipient,receipt_id) WHERE pin.period_id='{key}')""")
+        require(count == original + '|' + counterpart + '|36000000000|4|2|2',
+                'The restored attempts retain one payroll hour, both original receipts, two independent ACKs and exact metadata pins')
         verify_moved_branch(base, accounts, require)
 
 

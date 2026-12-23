@@ -1,0 +1,238 @@
+[
+  {
+    "request": {
+      "v": 1,
+      "op": "status"
+    },
+    "response": {
+      "v": 1,
+      "op": "status",
+      "state": "complete",
+      "generation": {
+        "profile": "region-test",
+        "manifestSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "instance": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "source": {
+        "name": "Synthetic fixture",
+        "version": "2026-01-01",
+        "license": "synthetic"
+      }
+    }
+  },
+  {
+    "request": {
+      "v": 1,
+      "op": "lookup",
+      "generation": {
+        "profile": "region-test",
+        "manifestSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "instance": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "address": {
+        "postcode": "00000",
+        "city": "Testort",
+        "street": "Testweg",
+        "houseNumber": "1"
+      }
+    },
+    "response": {
+      "v": 1,
+      "op": "lookup",
+      "state": "complete",
+      "generation": {
+        "profile": "region-test",
+        "manifestSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "instance": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    }
+  },
+  {
+    "request": {
+      "v": 1,
+      "op": "lookup",
+      "generation": {
+        "profile": "region-test",
+        "manifestSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "instance": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "address": {
+        "postcode": "00000",
+        "city": "Zweitort",
+        "street": "Testweg",
+        "houseNumber": "1"
+      }
+    },
+    "response": {
+      "v": 1,
+      "op": "lookup",
+      "state": "missing",
+      "generation": {
+        "profile": "region-test",
+        "manifestSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "instance": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    }
+  },
+  {
+    "request": {
+      "v": 1,
+      "op": "lookup",
+      "generation": {
+        "profile": "region-test",
+        "manifestSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "instance": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "address": {
+        "postcode": "00000",
+        "city": "Testort",
+        "street": "Testweg",
+        "houseNumber": "2"
+      }
+    },
+    "response": {
+      "v": 1,
+      "op": "lookup",
+      "state": "ambiguous",
+      "generation": {
+        "profile": "region-test",
+        "manifestSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "instance": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    }
+  },
+  {
+    "request": {
+      "v": 1,
+      "op": "matrix",
+      "generation": {
+        "profile": "region-test",
+        "manifestSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "instance": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "addresses": [
+        {
+          "postcode": "00000",
+          "city": "Testort",
+          "street": "Testweg",
+          "houseNumber": "1"
+        },
+        {
+          "postcode": "00000",
+          "city": "Testort",
+          "street": "Testweg",
+          "houseNumber": "3"
+        }
+      ]
+    },
+    "response": {
+      "v": 1,
+      "op": "matrix",
+      "state": "complete",
+      "generation": {
+        "profile": "region-test",
+        "manifestSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "instance": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "deciseconds": [
+        [
+          0,
+          1931
+        ],
+        [
+          7203,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "request": {
+      "v": 1,
+      "op": "matrix",
+      "generation": {
+        "profile": "region-test",
+        "manifestSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "instance": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "addresses": [
+        {
+          "postcode": "00000",
+          "city": "Testort",
+          "street": "Testweg",
+          "houseNumber": "1"
+        },
+        {
+          "postcode": "00000",
+          "city": "Testort",
+          "street": "Testweg",
+          "houseNumber": "4"
+        }
+      ]
+    },
+    "response": {
+      "v": 1,
+      "op": "matrix",
+      "state": "complete",
+      "generation": {
+        "profile": "region-test",
+        "manifestSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "instance": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "deciseconds": [
+        [
+          0,
+          null
+        ],
+        [
+          7161,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "request": {
+      "v": 1,
+      "op": "lookup",
+      "generation": {
+        "profile": "region-test",
+        "manifestSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "instance": "cccccccccccccccccccccccccccccccc"
+      },
+      "address": {
+        "postcode": "00000",
+        "city": "Testort",
+        "street": "Testweg",
+        "houseNumber": "1"
+      }
+    },
+    "response": {
+      "v": 1,
+      "op": "lookup",
+      "state": "stale"
+    }
+  },
+  {
+    "request": {
+      "v": 1,
+      "op": "lookup",
+      "generation": {
+        "profile": "region-test",
+        "manifestSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "instance": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "address": {
+        "postcode": "00000",
+        "city": "Testort",
+        "street": "Testweg",
+        "houseNumber": "9"
+      }
+    },
+    "response": {
+      "v": 1,
+      "op": "lookup",
+      "state": "unavailable"
+    }
+  }
+]

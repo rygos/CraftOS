@@ -501,6 +501,11 @@ BEGIN
             RAISE EXCEPTION 'Existing time handoff grants differ or the period migration is incomplete';
         END IF;
     END IF;
+    IF to_regprocedure('time_tracking.period_transfer_metadata_grants_ok()') IS NOT NULL THEN
+        IF time_tracking.period_transfer_metadata_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing transfer metadata grants or bindings differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('time_tracking.period_grants_ok()') IS NOT NULL THEN
         IF time_tracking.period_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing monthly time grants differ from the module contract';
@@ -639,6 +644,11 @@ BEGIN
     IF to_regprocedure('crm.consolidation_grants_ok()') IS NOT NULL THEN
         IF crm.consolidation_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing consolidation grants differ from the module contract';
+        END IF;
+    END IF;
+    IF to_regprocedure('crm.number_series_grants_ok()') IS NOT NULL THEN
+        IF crm.number_series_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing CRM number series grants differ from the module contract';
         END IF;
     END IF;
     IF to_regprocedure('crm.history_grants_ok()') IS NOT NULL THEN

@@ -5,6 +5,7 @@ import type { StockControls } from './stock';
 import { dateLabel } from './calendar';
 import { flipShare, kinds, resourcePath, type Resource, type ResourceContext, type ResourceKind } from './resources';
 import { WindowFields } from './WindowFields';
+import { ContextHelp } from './ContextHelp';
 
 export type ManageMode = { kind: 'new' } | { kind: 'share'; item: Resource } | { kind: 'weather' };
 type Props = ResourceContext & StockControls & {
@@ -49,9 +50,11 @@ export function ResourceSettings({ view, ...props }: Props) {
           <label>Kapazität<input required type="number" min={1} max={999} value={capacity} readOnly={busy}
             onChange={event => setCapacity(event.currentTarget.value)} /></label>}
       </div>}
+      {!item && <ContextHelp topic="Bestandsmenge einer Ressource" text="Erfassen Sie jedes Fahrzeug als eigene Ressource mit einer Einheit. Bei Werkzeug oder Sonstigem geben Sie die Gesamtzahl vorhandener gleichartiger Einheiten an, zum Beispiel drei Bohrhämmer. Die tatsächlich freie Menge ergibt sich später aus den Buchungen." />}
       {others.length > 0 && <div className="resource-options">
         <h3>Für weitere Gesellschaften freigeben</h3>
         <p>Eine Freigabe teilt die verfügbare Menge. Termine und Personal bleiben getrennt.</p>
+        <ContextHelp topic="Gemeinsame Bestände" text="Die Freigabe ist freiwillig. Sie erlaubt die gemeinsame Nutzung des Bestands nur bei den erforderlichen Gesellschaftsrechten; sie vergibt keine zusätzlichen Zugriffsrechte. Eine entzogene Freigabe verhindert neue Buchungen und Verschiebungen, bestehende Einsätze bleiben reserviert bis zur Absage." />
         <div className="org-actions">{others.map(option => <ActionButton key={option.id} disabled={busy}
           aria-pressed={shared.includes(option.id)} onClick={() => setShared(flipShare(shared, option.id))}>
           {shared.includes(option.id) && <Check size={16} aria-hidden="true" />}{option.name}</ActionButton>)}</div>
@@ -85,6 +88,7 @@ function TestWeather({ company, page, run, api, busy, back, saved }: Omit<Props,
   return <Panel titleId="resource-weather" title="Testwetter eintragen" caption={company.name} icon={CloudSun} focusOnOpen>
     <Tag tone="warning">Lokale Testdaten</Tag>
     <p>Gilt ab Erfassung sechs Stunden für das gewählte Zeitfenster. Eine externe Wetterabfrage findet nicht statt.</p>
+    <ContextHelp topic="Gültigkeit von Testberichten" text="Bei einem wetterabhängigen Einsatz muss ein aktueller Bericht den vollständigen Zeitraum am gewählten Einsatzort abdecken. Fehlt er, gilt die Wetterlage als unbekannt. Wetterunabhängige Einsätze brauchen keine Testwetterdaten." />
     {!branch ? <EmptyState icon={Users}>Es ist kein Standort freigegeben.</EmptyState> : null}
     <form className="resource-form" onSubmit={event => { event.preventDefault(); report(); }}>
       <div className="resource-fields">

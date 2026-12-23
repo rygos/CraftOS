@@ -112,3 +112,74 @@ Konkreter lokaler Prüflauf auf `5e26f7a8` als Ausgangspunkt, Flutter
 Opt-in-Tests nicht aktiviert. Projektbaseline und 160 Projektprüfungen
 mit Ruby/Psych bestanden. Exakte vier reguläre CI-Jobs und unabhängige
 Integration-Prüfung bleiben ausstehend.
+
+
+## Serverseitige reine Zusammenstellung – zweites Teilstück (#349)
+
+Das vorhandene `IMobileOrderCapture.WithExactOwnAssignment` liefert intern
+unter den echten Zuordnungs-/Projekt-/Personal-Sperren die vollständige
+serverseitige Zuordnungsbasis, nicht die Geräte- oder Unterlagenberechtigung.
+`FieldService/Application/OfflineOrderPacket.cs` fügt eine **reine**
+Zusammenstellung derselben Manifestidentität hinzu; weder Host-Registrierung
+noch API, neue Modulreferenz, Freigabe, Datenbank oder Veröffentlichung.
+Die spätere autorisierte Adaptergrenze muss den exakten Capture-Wert
+und tatsächlich autorisierte Geräte-/Datei-/Checklistenbelege in seine
+neutralen Eingangswerte übersetzen. Boolesche Testevidenz ist kein
+Anmelde- oder Berechtigungsnachweis. Ein Client darf diese Werte nicht
+als vertrauenswürdige Quelle liefern.
+
+Die vollständige `SiteChecklist.Sheets`-Menge und exakte
+`ChecklistVersion.WorkContext` müssen zur erfassten Zuordnung passen.
+Fehlende, zusätzliche, doppelte, fremde, nicht freigegebene oder nicht
+lesbare Unterlagen werden abgewiesen. Vor dem Hashen werden Anzahl,
+Version und Byte-Grenzen geprüft; die bestehende
+`SiteChecklist.ReadSheet`-Prüfung verifiziert einmal die vollständige
+exakte Unterlagenmenge mit den tatsächlichen SHA-256-Werten. Kein
+„latest“, kein Titel-/Auftragsnummern-Rückschluss auf Berechtigungen.
+`MayComplete` ist absichtlich unbenutzt, kein Abschluss oder
+Signaturrecht entsteht.
+
+Die Auftragsmetadaten enthalten nur die bereits ausgewählte Auftragsnummer
+und ihre exakten Detailkennungen/Revisionen. Die Listendefinition enthält
+die unveränderliche Listen-/Vorlagenfassung, Felder in Listenreihenfolge und
+sortierte exakte Pflichtunterlagenreferenzen. Beide Metadaten sind interne
+versionierte UTF-8-JSON-Arrays; ihre konkreten Bytefolgen und SHA-256
+werden in die bestehende Dart-Manifestidentität v1 eingebunden.
+Die Dokumente werden ordinal nach kanonischer UUID sortiert, die
+unveränderlichen Bytes werden nicht als Pfad/URL interpretiert. Ein
+gemeinsamer synthetischer .NET-/Dart-Golden-Vektor mit/ohne Team prüft
+dieselben tatsächlichen Metadatenbytes und denselben Manifest-SHA.
+Keine zusätzliche Kundendatei, Adresse, beliebige Dokumentliste oder
+Rolle wird offengelegt. Im reinen Kern wird keine Produktdatei gelesen.
+
+Vor der Zusammenstellung muss die tatsächliche vertrauenswürdige
+Beobachtung mindestens so alt wie der aktuelle UTC-Prüfzeitpunkt sein.
+Genau wie bei der vorhandenen Auftragsauswahl darf eine zukünftige,
+bereits zugewiesene Buchung vor Beginn vorbereitet werden; das
+Buchungsende darf nicht erreicht sein. Der exklusive Ablauf ist das
+Minimum aus Buchungsende, dem tatsächlich mitgelieferten aktuellen
+persönlichen Gerätefreigabe-Ende und separat ausdrücklich vorgegebener
+Paketfrist. Keine neue Frist oder selbst erteilte Autorität. Zeitrücklauf,
+fehlender/ungültiger UTC-Bezug, Ablauf oder unbekannter/fremder
+Zugriff ergeben keine Zusammenstellung. Die Ablauf-Evidenz bleibt
+**außerhalb** des bereits definierten Manifest-Digests und ist niemals
+ein gespeicherter Berechtigungsnachweis. Der spätere Adapter muss
+aktuelle Autorität/Zeiten nach der begrenzten Rücklesung nochmals
+unter den realen Sperren prüfen, bevor er irgendwelche Daten liefert.
+
+Die neuen `OfflineOrderPacketTests` und der ergänzte Dart-Golden-Vektor
+decken die exakte Zuordnung und Byteidentität, unterschiedliche Teamwerte,
+veränderte oder fehlende Freigaben, UTC-Tick-Grenzen und die
+Ressourcengrenzen ab. Diese neuen Tests sind auf diesem Quellstand
+**noch nicht ausgeführt**. Die oben dokumentierte tatsächliche frühere
+Dart-Prüfung bleibt ein separater historischer Teilnachweis.
+
+Offen bleiben insbesondere die ausdrücklich autorisierte
+Checklisten-Publikation, die tatsächlichen Pflichtunterlagen-/
+Dateiversions-Leseprüfungen im existierenden DMS-Rechtekontext, eine
+gesonderte exakt zweckgebundene Geräte-/Paketfreigabe und sichere
+serverseitige Komposition unter Sperren ohne wiedereintretende
+Modultransaktionen. Kein allgemeiner DMS-Zugriff, keine implizite
+Veröffentlichung/Übernahme und kein Produktivdownload. Verschlüsselte
+atomare Persistenz, Prozess-/Offline-/Widerrufsabnahme und alle
+P06-17-Fallprüfungen bleiben erforderlich.

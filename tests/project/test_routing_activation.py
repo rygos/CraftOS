@@ -1,6 +1,6 @@
 """Deterministic helper regressions; real OSRM proof runs separately in QA."""
 from decimal import Decimal
-from dataclasses import replace
+from dataclasses import asdict, replace
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,8 +10,8 @@ import socket
 import time
 from unittest.mock import patch, Mock
 
-from tools.routing_activation import RegionalRuntime, Matrix, _matrix, _copy_package, _check_router, _request
-from tools.routing_region import Address, Point, RegionError, open_region
+from tools.routing_activation import RegionalRuntime, Matrix, Lookup, RegionStatus, _matrix, _copy_package, _check_router, _request
+from tools.routing_region import Address, Point, Region, RegionError, open_region
 from tests.project import test_routing_region as fixtures
 
 
@@ -20,6 +20,7 @@ class ActivationTests(unittest.TestCase):
         fixture = fixtures.RoutingRegionTests()
         fixture.setUp()
         self.addCleanup(fixture.doCleanups)
+        self.fixture = fixture
         self.a, self.b = fixture.a, fixture.b
         self.pin_a, self.pin_b = fixture.a_pin, fixture.b_pin
         self.profile = 'hamburg-test'
@@ -85,6 +86,8 @@ class ActivationTests(unittest.TestCase):
                 live.activate(self.a, self.profile, self.pin_b)
             children[1].terminate.assert_called_once()
             self.assertEqual(live.matrix(second, self.addresses).state, 'unavailable')
+            self.assertEqual(live.status(), RegionStatus('unavailable'))
+            self.assertEqual(live.lookup(second, self.addresses[0]), Lookup('unavailable'))
             self.assertEqual(route.call_count, 2)
 
     def test_switch_revokes_an_inflight_matrix_before_releasing_result(self):
@@ -119,6 +122,83 @@ class ActivationTests(unittest.TestCase):
                     switch.join(2)
             self.assertFalse(query.is_alive() or switch.is_alive())
             self.assertEqual(results, [Matrix('unavailable')])
+
+    def test_status_and_lookup_are_exact_current_private_generation_only(self):
+        # Actual admission of synthetic bytes, mock router lifecycle only.
+        children = []
+        def construct(*args, **kwargs):
+            child = Mock()
+            child.poll.return_value = None
+            children.append(child)
+            return child
+        # A second OSM node at the same exact address is still ambiguous.
+        self.fixture.a_index['addresses'].append(dict(self.fixture.a_index['addresses'][0]))
+        ambiguous_pin = self.fixture.repin(index=self.fixture.a_index)
+        with RegionalRuntime(Path('/build/osrm-routed')) as live, \
+             patch('tools.routing_activation._check_router'), \
+             patch('tools.routing_activation._listening', side_effect=[False, True, False, True, False, True]), \
+             patch('tools.routing_activation.subprocess.Popen', side_effect=construct), \
+             patch('tools.routing_activation._request') as route:
+            self.assertEqual(live.status(), RegionStatus('unavailable'))
+            self.assertEqual(live.lookup(None, self.addresses[0]), Lookup('unavailable'))
+            first = live.activate(self.a, self.profile, ambiguous_pin)
+            self.assertEqual(asdict(live.status()), {'state': 'complete', 'info': {
+                'generation': asdict(first), 'source_name': 'Synthetic QA',
+                'source_version': '2026-01-01', 'source_license': 'synthetic'}})
+            self.assertEqual(asdict(live.lookup(first, self.addresses[0])),
+                             {'state': 'ambiguous', 'generation': asdict(first)})
+            self.assertEqual(live.lookup(first, self.addresses[1]), Lookup('complete', first))
+            self.assertEqual(live.lookup(first, Address('20095','Berlin','Teststraße','8')), Lookup('missing', first))
+            self.assertEqual(live.lookup(first, Address('20095','','Teststraße','8')), Lookup('invalid', first))
+            self.assertEqual(live.lookup(first, None), Lookup('invalid'))
+            self.assertEqual(live.lookup(replace(first, instance='broken'), self.addresses[0]), Lookup('invalid'))
+            second = live.activate(self.b, self.profile, self.pin_b)
+            self.assertEqual(live.lookup(first, self.addresses[0]), Lookup('stale'))
+            self.assertEqual(live.lookup(second, self.addresses[0]), Lookup('complete', second))
+            third = live.activate(self.a, self.profile, ambiguous_pin)
+            self.assertNotEqual(first, third)
+            self.assertEqual(live.lookup(first, self.addresses[0]), Lookup('stale'))
+            self.assertEqual(live.lookup(third, self.addresses[0]), Lookup('ambiguous', third))
+            children[-1].poll.return_value = 1
+            self.assertEqual(live.status(), RegionStatus('unavailable'))
+            self.assertEqual(live.lookup(third, self.addresses[0]), Lookup('unavailable'))
+            route.assert_not_called()
+
+    def test_switch_revokes_an_inflight_lookup_without_releasing_match(self):
+        child = Mock()
+        child.poll.return_value = None
+        started, release = threading.Event(), threading.Event()
+        results = []
+        original = Region.exact
+        def pending(region, profile, revision, address):
+            started.set()
+            if not release.wait(2):
+                raise RuntimeError('Test lookup did not resume')
+            return original(region, profile, revision, address)
+        with RegionalRuntime(Path('/build/osrm-routed')) as live, \
+             patch('tools.routing_activation._check_router'), \
+             patch('tools.routing_activation._listening', side_effect=[False, True, False, True]), \
+             patch('tools.routing_activation.subprocess.Popen', return_value=child), \
+             patch.object(Region, 'exact', pending):
+            first = live.activate(self.a, self.profile, self.pin_a)
+            query = threading.Thread(target=lambda: results.append(live.lookup(first, self.addresses[0])))
+            switch = threading.Thread(target=lambda: live.activate(self.b,self.profile,self.pin_b))
+            query.start()
+            try:
+                self.assertTrue(started.wait(1))
+                switch.start()
+                end = time.monotonic() + 1
+                while not live._revoked.is_set() and time.monotonic() < end:
+                    time.sleep(.01)
+                self.assertTrue(live._revoked.is_set())
+            finally:
+                release.set()
+                query.join(2)
+                if switch.ident is not None:
+                    switch.join(2)
+            self.assertFalse(query.is_alive() or switch.is_alive())
+            self.assertEqual(results, [Lookup('unavailable')])
+            self.assertEqual(live.lookup(first, self.addresses[0]), Lookup('stale'))
 
     def test_actual_slow_fragmented_header_and_body_cannot_hold_absolute_deadline(self):
         points = [Point(Decimal('0.001'), Decimal('0.002')), Point(Decimal('0.019'), Decimal('0.002'))]

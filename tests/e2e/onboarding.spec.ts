@@ -55,6 +55,18 @@ test('new tenant invitation, saved draft, real checklist, resume and restricted 
   await expect(step('Benutzer, Mitglieder und Zugriffsrechte')).toContainText('1 Mitglied(er)');
   await expect(step('Benutzer, Mitglieder und Zugriffsrechte')).toContainText('Prüfen');
   await expect(step('Einstellungen und Nummernkreise')).toContainText('Modul nicht aktiv');
+  await step('Benutzer, Mitglieder und Zugriffsrechte').getByRole('button', { name: 'Neues Anmeldekonto vorbereiten' }).click();
+  await expect(page.getByRole('heading', { name: 'Benutzer anlegen', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Benutzername', { exact: true })).toBeVisible();
+  await button(page, 'Abbrechen').click();
+  await navigate(page, 'Einrichtungsassistent');
+  await expect(checklist.getByRole('listitem')).toHaveCount(8);
+  await expect(step('Benutzer, Mitglieder und Zugriffsrechte')).toContainText('1 Mitglied(er)');
+  await step('Einstellungen und Nummernkreise').getByRole('button', { name: 'Nummernkreise prüfen und konfigurieren' }).click();
+  await expect(page.getByRole('heading', { name: 'Nummernkreise im Überblick', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Module der Gesellschaft', exact: true })).toBeVisible();
+  await navigate(page, 'Einrichtungsassistent');
+  await expect(checklist.getByRole('listitem')).toHaveCount(8);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.addScriptTag({ content: axeCore.source });

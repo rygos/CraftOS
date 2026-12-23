@@ -73,6 +73,7 @@ public sealed partial class TimeTrackingDbContext(DbContextOptions<TimeTrackingD
         ConfigureCorrections(builder);
         ConfigurePeriods(builder);
         PeriodDeliveryModel.Configure(builder);
+        PeriodTransferMetadataModel.Configure(builder);
         ConfigureWarnings(builder);
         builder.Entity<Timesheet>(row =>
         {

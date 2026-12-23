@@ -1,6 +1,33 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 import { checkPlanning, openPlanning } from './planning';
 import { navigate } from './navigation';
+
+test.use({ hasTouch: true });
+
+async function checkHelp(page: Page, topic: string, phrase: string, touch = false, audit = false) {
+  const writes: string[] = [];
+  const track = (request: Request) => {
+    if (request.method() !== 'GET' && new URL(request.url()).pathname.startsWith('/api/v1/')) writes.push(request.method());
+  };
+  page.on('request', track);
+  try {
+    const trigger = page.getByRole('button', { name: 'Hilfe: ' + topic, exact: true });
+    const detail = trigger.locator('..').locator('.context-help-content');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(detail).toBeHidden();
+    if (touch) await trigger.tap();
+    else { await trigger.focus(); await trigger.press('Enter'); }
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await expect(detail).toBeVisible();
+    await expect(detail).toContainText(phrase);
+    if (audit) await checkPlanning(page);
+    if (touch) await trigger.tap();
+    else { await trigger.press('Escape'); await expect(trigger).toBeFocused(); }
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(detail).toBeHidden();
+    expect(writes).toEqual([]);
+  } finally { page.off('request', track); }
+}
 
 test('proposes work, confirms one shared vehicle and checks team capacity on a phone after migration', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 980 });
@@ -14,10 +41,25 @@ test('proposes work, confirms one shared vehicle and checks team capacity on a p
   await expect(page.locator('.panel-identity').first()).toContainText('2031');
   const platform = page.locator('li.resource-item').filter({ hasText: 'Hubsteiger L32' });
   await expect(platform).toContainText('1 von 1 frei');
+  await checkHelp(page, 'Auslastung richtig lesen', 'Beides prüft nur den Stand und bucht nichts.', false, true);
+  await expect(field('Datum')).toHaveValue('2031-08-06');
   await field('Ressourcen suchen').fill('Fuhrpark');
   await expect(page.locator('li.resource-item')).toHaveCount(1);
   await button('Suche löschen').click();
   await checkPlanning(page);
+  // Help alone must neither create a resource nor save a weather report.
+  await button('Ressource anlegen').click();
+  await field('Bezeichnung').fill('Nur Eingabe');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkHelp(page, 'Bestandsmenge einer Ressource', 'jedes Fahrzeug als eigene Ressource', true, true);
+  await checkHelp(page, 'Gemeinsame Bestände', 'keine zusätzlichen Zugriffsrechte', true);
+  await expect(field('Bezeichnung')).toHaveValue('Nur Eingabe');
+  await button('Abbrechen').click();
+  await expect(page.getByText('Nur Eingabe', { exact: true })).toHaveCount(0);
+  await button('Testwetter eintragen').click();
+  await checkHelp(page, 'Gültigkeit von Testberichten', 'Wetterunabhängige Einsätze brauchen keine Testwetterdaten.', true, true);
+  await button('Abbrechen').click();
+  await page.setViewportSize({ width: 1440, height: 980 });
   await button('Einsatz planen').click();
   await field('Einsatz').fill('Beleuchtung wechseln');
   await choice('Team').selectOption({ label: 'Montage Nord' });
@@ -27,6 +69,15 @@ test('proposes work, confirms one shared vehicle and checks team capacity on a p
   await page.getByLabel(/^Bohrhammer/).fill('2');
   await page.getByLabel(/^Montageplatz/).fill('1');
   await choice('Wetter').selectOption('dry');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkHelp(page, 'Besetzung einer Buchung', 'alle aktiven Mitglieder reserviert', true);
+  await checkHelp(page, 'Abstände zwischen Vorschlägen', '08:00, 09:00 und 10:00', true);
+  await checkHelp(page, 'Ressourcenbedarf pro Einsatz', '0 bedeutet kein Bedarf.', true);
+  await checkHelp(page, 'Optionale Prüfkriterien', 'für die gesamte Dauer gelten', true, true);
+  await expect(field('Einsatz')).toHaveValue('Beleuchtung wechseln');
+  await expect(page.getByLabel(/^Bohrhammer/)).toHaveValue('2');
+  await expect(choice('Wetter')).toHaveValue('dry');
+  await page.setViewportSize({ width: 1440, height: 980 });
   await button('Zeiten prüfen').click();
   await expect(page.locator('#work-proposals')).toBeFocused();
   await expect(page.getByText('Kein passendes Zeitfenster.', { exact: false })).toBeVisible();
@@ -114,6 +165,8 @@ test('shows Saturday duty handover, a gap after moving and cancellation after mi
   await expect(replacement).toContainText('Bereitschaft');
   await expect(replacement).toContainText('Alva Hansen');
   await page.setViewportSize({ width: 390, height: 844 });
+  await checkHelp(page, 'Abdeckung und Prüfbedarf', 'Unbesetzt ist eine tatsächliche Lücke', true, true);
+  await expect(standby).toContainText('Unbesetzt');
   await checkPlanning(page);
 
   await navigate(page, 'Kalender');

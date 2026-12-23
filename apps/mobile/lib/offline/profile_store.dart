@@ -7,12 +7,16 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:sqlite3/sqlite3.dart';
 
 import 'unavailable_device.dart' if (dart.library.ui) 'device_access.dart';
+import '../auth/personal_session.dart';
+import '../orders/assigned_orders.dart';
 import 'offline_identity.dart';
 import 'online_receipt.dart';
+import 'own_attendance.dart';
 
 part 'media_spool.dart';
 part 'offline_queue.dart';
 part 'authorized_queue.dart';
+part 'attendance_capture.dart';
 
 typedef OfflineProfile = ({
   String tenant,
@@ -215,6 +219,12 @@ final class ProfileStore {
         db.execute('PRAGMA busy_timeout = 5000');
         db.select('SELECT count(*) FROM sqlite_master');
         if (db.select('PRAGMA cipher_status').single['cipher_status'] != '1') {
+          throw const OfflineUnavailable();
+        }
+        // The separate, immutable typed-capture marker references its exact
+        // queue row. Enforce that relation on every authenticated connection.
+        db.execute('PRAGMA foreign_keys = ON');
+        if (db.select('PRAGMA foreign_keys').single['foreign_keys'] != 1) {
           throw const OfflineUnavailable();
         }
         db.execute('PRAGMA temp_store = MEMORY');

@@ -22,6 +22,7 @@ OfflineDownloadScope scope({
   String? device,
   int assignmentRevision = 7,
   int projectRevision = 5,
+  bool teamPresent = true,
 }) => (
   origin: origin ?? 'https://synthetic.invalid',
   tenant: id(1),
@@ -34,7 +35,7 @@ OfflineDownloadScope scope({
   employeeRevision: 2,
   appointment: id(8),
   allocationRevision: 3,
-  team: id(9),
+  team: teamPresent ? id(9) : null,
   assignment: id(10),
   assignmentRevision: assignmentRevision,
   customer: id(11),
@@ -159,6 +160,31 @@ void notReady(OfflinePackageStatus status, OfflinePackageState state) {
 }
 
 void main() {
+  test('shared server composer v1 golden vector matches exact manifest digest', () {
+    // Same fixed actual order/checklist byte vectors as OfflineOrderPacketTests.
+    // No HTTP authority, storage commit or parser is introduced by this test.
+    final order = content('["CraftOS offline order metadata v1","AU-42","00000000-0000-4000-8000-000000000010",7,3,5,"00000000-0000-4000-8000-000000000013","00000000-0000-4000-8000-000000000014","00000000-0000-4000-8000-000000000015","00000000-0000-4000-8000-000000000016"]');
+    final checklist = content('["CraftOS offline checklist metadata v1","00000000-0000-4000-8000-000000000021",3,"00000000-0000-4000-8000-000000000022",2,1,[["00000000-0000-4000-8000-000000000023","Inspect",1,true],["00000000-0000-4000-8000-000000000024","Note",4,false]],[["00000000-0000-4000-8000-000000000030","00000000-0000-4000-8000-000000000031",1,"4ec187582a9450526a285240a49e9d26613861fa3a2ab0301dade29904d7d08b"],["00000000-0000-4000-8000-000000000032","00000000-0000-4000-8000-000000000033",2,"b189093becb206a49828eaaf4ef0c5d8d6c98903aa616e8ffa6f7f720bead96a"]]]');
+    expect(order.length, 246);
+    expect(checklist.length, 541);
+    final f = Fixture();
+    for (final (hasTeam, expected) in [
+      (false, '24cd9aaf5a8e4b01e18e123f07dad6459c25c3084f9999e2192b132112c2a948'),
+      (true, 'afc8ea0ea5ee0eb75c0ed9e9a083db9612be3a7fc322d1a2806120b07c5ba13b'),
+    ]) {
+      final manifest = OfflineOrderManifest(
+        scope: scope(teamPresent: hasTeam),
+        generation: id(20),
+        downloadGrantRevision: 4,
+        checklist: (list: id(21), revision: 3, template: id(22), templateRevision: 2),
+        orderContent: ref(order),
+        checklistContent: ref(checklist),
+        documents: [f.doc(32, 33, f.b, revision: 2), f.doc(30, 31, f.a)],
+      );
+      expect(manifest.digest, expected);
+    }
+  });
+
   test('complete exact manifest is immutable, deterministic and named only after complete readback', () {
     final f = Fixture();
     final source = f.docs.reversed.toList();

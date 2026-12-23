@@ -313,6 +313,24 @@ def verify_handoffs(base, accounts, sql, require, hold_writes) -> tuple[str, tup
         WHERE p.period_id='{key}'""")
     require(result.stdout.strip() == '72000000000|1|2|2|45000000000|27000000000|2',
             'Stored successor has 120 work minutes, one travel tick and 75 assigned minutes including 45 billable')
+    require(sql(f"""SELECT count(*)
+        FROM time_tracking.period_transfer_seal_pin s JOIN time_tracking.period_projection p
+            USING (tenant_id,company_id,period_id,recipient,series_id,source_key,contract_version,payload_key)
+        JOIN time_tracking.period_transfer_approval_pin d USING (tenant_id,company_id,period_id,recipient,source_key)
+        JOIN time_tracking.period_delivery l USING (tenant_id,company_id,period_id,recipient,branch_id,employee_id,
+            applicant_id,applicant_membership_id,month,version,source_key)
+        JOIN time_tracking.period_transfer_receipt_pin r USING (tenant_id,company_id,period_id,recipient)
+        JOIN time_tracking.period_ack k USING (tenant_id,company_id,period_id,recipient,receipt_id)
+        JOIN time_tracking.period_decision a ON (a.tenant_id,a.company_id,a.period_id,a.request_id)=
+            (d.tenant_id,d.company_id,d.period_id,d.approval_request_id) AND a.approved
+        WHERE s.period_id='{key}' AND d.previous_id IS NOT DISTINCT FROM l.previous_id""").stdout.strip()=='2',
+        'Actual approved HTTP successor and both ACKs retain the exact metadata-only seal, route and receipt pins')
+    require(sql("""SELECT time_tracking.period_transfer_metadata_grants_ok()
+        AND NOT has_any_column_privilege(current_user,'time_tracking.period_transfer_seal_pin','SELECT')
+        AND NOT has_any_column_privilege(current_user,'time_tracking.period_transfer_approval_pin','SELECT')
+        AND NOT has_any_column_privilege(current_user,'time_tracking.period_transfer_receipt_pin','SELECT')""",
+        'craftos_host_runtime').stdout.strip()=='t', 'Transfer metadata pins remain runtime write-only; no new history read')
+
     require(sql("""SELECT time_tracking.period_handoff_grants_ok() AND payroll.period_receipt_grants_ok()
         AND projects.period_receipt_grants_ok(), NOT has_any_column_privilege(current_user,
         'time_tracking.period_source','SELECT'), (SELECT count(*) FROM payroll.period_receipt),

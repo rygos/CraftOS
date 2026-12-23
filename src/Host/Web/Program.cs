@@ -201,6 +201,7 @@ builder.Services.AddScoped<IPortalPrincipal, PortalPrincipal>();
 builder.Services.AddScoped<ICustomers, CustomerService>();
 builder.Services.AddScoped<ICustomerConsolidation, CustomerService>();
 builder.Services.AddScoped<IProperties, CustomerService>();
+builder.Services.AddScoped<ICrmNumberSeries, CustomerService>();
 builder.Services.AddScoped<IPropertyReferenceReader, CustomerService>();
 builder.Services.AddScoped<CraftOS.Sales.QuotationSubject>();
 builder.Services.AddDbContext<BillingDbContext>(options => BillingDbContext.Configure(options, sourceConnection));
@@ -479,6 +480,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND time_tracking.period_grants_ok()
                     AND pg_catalog.to_regclass('time_tracking.period_upgrade') IS NULL
                     AND time_tracking.period_handoff_grants_ok()
+                    AND time_tracking.period_transfer_metadata_grants_ok()
                     AND payroll.period_receipt_grants_ok()
                     AND projects.period_receipt_grants_ok()
                     AND time_tracking.stamp_grants_ok()
@@ -505,6 +507,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND crm.activity_grants_ok()
                     AND crm.history_grants_ok()
                     AND crm.consolidation_grants_ok()
+                    AND crm.number_series_grants_ok()
                     AND identity.access_grants_ok()
                     AND identity.permission_grants_ok()
                     AND identity.factor_grants_ok()

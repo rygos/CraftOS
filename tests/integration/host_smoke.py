@@ -130,6 +130,58 @@ def verify_migrated_browser(host, checkout, env, accounts, log):
         raise RuntimeError('Browser host did not become ready')
 
 
+def verify_account_preparation_host(host, checkout, env, accounts, sql, require, log):
+    """A distinct synthetic client fixture owns a fresh process-local sign-in budget.
+
+    The ordinary integration Host and browser suite retain their real independent
+    rate windows. Both Hosts use the same migrated disposable database and normal
+    runtime settings; no policy, quota, address header or authentication override.
+    """
+    from account_preparation_smoke import verify_account_preparation
+    from tenancy_smoke import client
+
+    port = str(free_ports(1)[0])
+    require(port != env['CRAFTOS_HTTP_TEST_PORT'], 'Separate onboarding Host has its own private loopback port')
+    origin = 'http://127.0.0.1:' + port
+    with browser_process(['dotnet', str(host), '--urls', origin], cwd=checkout,
+                         env=env | {'CRAFTOS_HTTP_TEST_PORT': port},
+                         stdout=log, stderr=subprocess.STDOUT, interrupt=signal.SIGTERM) as server:
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and server.poll() is None:
+            try:
+                ready = get(origin + '/health/ready') == (200, b'Healthy')
+            except OSError:
+                ready = False
+            if ready and server.poll() is None:
+                break
+            time.sleep(.2)
+        else:
+            raise RuntimeError('Onboarding Host did not become ready')
+        request = client(origin, accounts)
+        attempts = 0
+
+        def call(account, path='', **kwargs):
+            nonlocal attempts
+            if kwargs.get('collection') == 'auth' and kwargs.get('method') == 'POST' and path in ('/activate', '/login'):
+                attempts += 1
+            return request(account, path, **kwargs)
+
+        started = time.monotonic()
+        values = verify_account_preparation(call, sql, require)
+        require(attempts == 4, 'Onboarding fixture made exactly four personal sign-in policy requests')
+        # Exercise the unchanged real 20-per-minute combined login/activation
+        # limiter on this private process, without consuming another suite's budget.
+        # Reuse the already-consumed valid code and same synthetic password:
+        # this exact request was independently observed to return 401 above.
+        invalid = {'code': values[2], 'password': values[0], 'device': 'Montage'}
+        for _ in range(20 - attempts):
+            request(None, '/activate', collection='auth', method='POST', expected=401, body=invalid)
+        request(None, '/activate', collection='auth', method='POST', expected=429, body=invalid)
+        require(time.monotonic() - started < 60 and server.poll() is None,
+                'Real isolated onboarding Host enforces the unchanged 20-request sign-in window')
+        return values
+
+
 def verify_flutter(env):
     run(['flutter', '--suppress-analytics', 'test', '--no-pub',
          'test/system_connection_test.dart', '--plain-name', 'reads a running local host when explicitly enabled'],
@@ -501,7 +553,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                         'Tenancy tables have a separate owner and forced row security')
                 require(get(base + '/health/ready') == (200, b'Healthy'), 'Readiness verifies migration and runtime login without restarting')
                 crm_history = sql('SELECT "MigrationId" FROM crm.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in crm_history] == ['CustomerDirectory', 'CustomerAddresses', 'PropertyDirectory', 'CustomerActivity', 'CustomerConsolidation'],
+                require([entry.split('_', 1)[1] for entry in crm_history] == ['CustomerDirectory', 'CustomerAddresses', 'PropertyDirectory', 'CustomerActivity', 'CustomerConsolidation', 'CrmNumberSeries'],
                         'CRM records its own migration history')
                 catalog_history = sql('SELECT "MigrationId" FROM catalog.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                 require([entry.split('_', 1)[1] for entry in catalog_history] == ['ProductDirectory', 'PriceEditions', 'AssemblyVersions'],
@@ -510,7 +562,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                                          ('payroll', ['PayrollPeriodReceipts']),
                                          ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory', 'AbsenceDirectory', 'WorkModels', 'WarningRules']),
                                          ('scheduling', ['AppointmentCalendar', 'ResourcePlanning', 'MobileOrderAssignments']),
-                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods', 'PeriodWithdrawal', 'CorrectionWithdrawal', 'WarningAcknowledgements', 'PeriodHandoffs', 'StampJournal', 'MobileAttendanceReceipts']),
+                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods', 'PeriodWithdrawal', 'CorrectionWithdrawal', 'WarningAcknowledgements', 'PeriodHandoffs', 'StampJournal', 'MobileAttendanceReceipts', 'PeriodTransferMetadataPins']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
                                          ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts',
                                                          'SupplierReturns', 'TradeReplySupplier', 'InvoiceMatching']),
@@ -614,17 +666,21 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 require(get(base + '/health/ready')[0] == 200, 'Company isolation recovers without restarting')
 
                 @contextlib.contextmanager
-                def hold_writes(staff=None, *, payroll_series=False, project_plan=False, project=False):
+                def hold_writes(staff=None, *, payroll_series=False, project_plan=False, project=False, crm_number_series=False):
                     # Queue the actual HTTP writer, then the reader, in a known order.
                     query = "SELECT count(*) FROM (SELECT id FROM tenancy.tenant FOR UPDATE) rows;"
                     if staff is not None:
-                        if not re.fullmatch('[a-f0-9]{32}(/[a-f0-9]{32}){1,2}', staff):
+                        if crm_number_series:
+                            if payroll_series or project_plan or project or not re.fullmatch('[a-f0-9]{32}/(customer|property)', staff):
+                                raise ValueError('Expected one CRM tenant/number type key')
+                        elif not re.fullmatch('[a-f0-9]{32}(/[a-f0-9]{32}){1,2}', staff):
                             raise ValueError('Expected a tenant/company or tenant/company/employee key')
                         if (project_plan or project) and staff.count('/') != 1:
                             raise ValueError('Expected a tenant/project key')
                         if payroll_series and (project_plan or project):
                             raise ValueError('Expected one lock namespace')
-                        locking = ('payroll.period_receive' if payroll_series else
+                        locking = ('craftos.crm.number-series' if crm_number_series else
+                                   'payroll.period_receive' if payroll_series else
                                    'craftos.project_plan' if project_plan or project else
                                    'craftos.time_tracking' if staff.count('/') == 2 else 'craftos.personnel')
                         query = f"SELECT 1 FROM pg_advisory_xact_lock(hashtext('{locking}'), hashtext('{staff}'));"
@@ -641,6 +697,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                             holder.stdin.close()
 
                 login_values = verify_tenancy(base, accounts, sql, require, hold_writes)
+                login_values += verify_account_preparation_host(host, checkout, web_env, accounts, sql, require, log)
                 from settings_smoke import verify_settings
                 verify_settings(base, accounts, sql, require, host, web_env, checkout, get, browser_process, free_ports)
                 from setup_smoke import verify_setup
@@ -667,6 +724,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 verify_search(base, accounts, sql, require)
                 from transfers_smoke import verify_transfers
                 verify_transfers(base, accounts, sql, require)
+                from crm_number_series_smoke import verify_crm_number_series
+                crm_number_scope = verify_crm_number_series(base, accounts, sql, require, hold_writes)
                 from datanorm_smoke import verify_datanorm
                 verify_datanorm(base, accounts, require)
                 from calculations_smoke import verify_calculations
@@ -768,7 +827,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                     verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports, browser_process)
                 if recovery:
                     from recovery_smoke import verify_recovery
-                    verify_recovery(checkout, artifacts / 'Web', sql, require, sites, period_scope)
+                    verify_recovery(checkout, artifacts / 'Web', sql, require, sites, period_scope, crm_number_scope)
                 require(get(base + '/api/v1/auth/providers') == (200, b'[]'),
                         'External identities are unavailable without an explicit provider configuration')
                 if browser:
@@ -790,6 +849,12 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                                   'DELETE FROM time_tracking.period_projection',
                                   'UPDATE time_tracking.period_attempt SET expires_at = expires_at',
                                   'DELETE FROM time_tracking.period_ack',
+                                  'SELECT * FROM time_tracking.period_transfer_seal_pin',
+                                  'SELECT * FROM time_tracking.period_transfer_approval_pin',
+                                  'SELECT * FROM time_tracking.period_transfer_receipt_pin',
+                                  'UPDATE time_tracking.period_transfer_seal_pin SET payload_key=payload_key',
+                                  'DELETE FROM time_tracking.period_transfer_approval_pin',
+                                  'DELETE FROM time_tracking.period_transfer_receipt_pin',
                                   'DELETE FROM payroll.inbox_position',
                                   'UPDATE payroll.period_receipt SET work = work',
                                   'DELETE FROM projects.inbox_position',
@@ -1017,7 +1082,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                                          ('opportunity', 'UPDATE (customer_id)'), ('customer_rate', 'DELETE'),
                                          ('customer_timeline', 'UPDATE (action)'), ('credit_permission', 'UPDATE (id)'),
                                          ('customer_merge', 'UPDATE (target_id)'), ('import_link', 'DELETE'),
-                                         ('customer_contact', 'UPDATE (contact_id)'), ('change_log', 'SELECT (subject_id)')):
+                                         ('customer_contact', 'UPDATE (contact_id)'), ('change_log', 'SELECT (subject_id)'),
+                                         ('customer_number_claim', 'UPDATE'), ('property_number_claim', 'DELETE'),
+                                         ('number_series_edition', 'UPDATE'), ('number_series_floor', 'UPDATE (kind)'),
+                                         ('property_create_receipt', 'DELETE')):
                     sql(f'GRANT {privilege} ON crm.{table} TO craftos_host_runtime')
                     try:
                         require(get(base + '/health/ready')[0] == 503, f'Readiness rejects excess rights on crm.{table}')
@@ -1026,12 +1094,22 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                         require(rejected.returncode == 1, f'Bootstrap rejects excess rights on crm.{table}')
                     finally:
                         sql(f'REVOKE {privilege} ON crm.{table} FROM craftos_host_runtime')
+                sql('ALTER POLICY claim_read ON crm.customer_number_claim USING (false)')
+                try:
+                    require(get(base + '/health/ready')[0] == 503, 'Readiness rejects semantic drift of existing CRM number claim policy')
+                    rejected = run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env,
+                                   capture_output=True, check=False)
+                    require(rejected.returncode == 1, 'Bootstrap rejects semantic drift of CRM number claim policy')
+                finally:
+                    sql('ALTER POLICY claim_read ON crm.customer_number_claim USING (true)')
+                require(get(base + '/health/ready') == (200, b'Healthy'), 'CRM number claim policy restored to exact protected definition')
                 for table in ('inventory.stock_account', 'inventory.stock_policy', 'inventory.stock_entry',
                               'inventory.warehouse', 'inventory.storage_location', 'inventory.storage_bin', 'inventory.warehouse_grant', 'inventory.bin_permit', 'inventory.material_safety',
                               'inventory.tracking_rule', 'inventory.entry_price', 'inventory.material_order', 'inventory.material_return', 'inventory.material_hold', 'inventory.stock_count',
                               'personnel.employee', 'personnel.employee_revision',
                               'time_tracking.period_projection', 'time_tracking.period_delivery',
                               'time_tracking.period_attempt', 'time_tracking.period_ack',
+                              'time_tracking.period_transfer_seal_pin', 'time_tracking.period_transfer_approval_pin', 'time_tracking.period_transfer_receipt_pin',
                               'payroll.inbox_position', 'payroll.period_receipt',
                               'projects.inbox_position', 'projects.period_receipt',
                               'scheduling.appointment', 'scheduling.test_envelope',

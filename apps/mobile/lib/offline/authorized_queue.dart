@@ -9,6 +9,7 @@ final class _ProfileGate {
   bool pending = false;
   bool persisted = false;
   void Function()? seal;
+  PersonalOnlineSession? onlineOwner;
 }
 
 /// The resulting receipt is local access only; never server write permission.
@@ -35,6 +36,10 @@ final class DeviceQueue {
       gate.seal = null;
       gate.active = null;
       done.complete();
+      // A server loss can occur inside an active HTTPS operation. Only
+      // await its seal after releasing the gate, never while it waits on us.
+      final locking = gate.locking;
+      if (locking != null) await locking;
     }
   }
 
@@ -107,109 +112,174 @@ final class DeviceQueue {
     }
   }
 
+  Future<PersonalOfflineGrantAuthority> _bind(
+    _ProfileGate gate, PersonalOnlineSession login,
+  ) async {
+    try {
+      final authority = await login.bindOfflineQueue(this, OrderRequest());
+      _checkPending(gate);
+      authority.requireCurrent();
+      gate.onlineOwner = login;
+      return authority;
+    } on PersonalSessionException {
+      throw const OfflineOnlineFailure(authoritative: false);
+    } on OfflineUnavailable {
+      throw const OfflineOnlineFailure(authoritative: false);
+    }
+  }
+
+  void _startProfileLoss() {
+    // The active operation cannot await a seal which itself waits for the
+    // operation to release its gate. _run awaits it after releasing the gate.
+    unawaited(lockForReauthorization().catchError((Object _) {}));
+  }
+
+  /// An observed 401/logout can seal only the profile still bound to that
+  /// exact owner. Late loss of an older login cannot seal a renewed grant.
+  Future<void> lockForSessionLoss(PersonalOnlineSession owner) async {
+    if (!identical(_gate.onlineOwner, owner)) return;
+    await lockForReauthorization();
+  }
+
   /// New enrollment only, or an exact replay of an already-installed active
   /// receipt. Existing profiles cannot acquire a new revision through this API.
   Future<void> authorize(
-    OfflineLogin login,
+    PersonalOnlineSession login,
     DeviceChallenge challenge, {
     bool create = false,
   }) => _run((gate) async {
     if (login.origin.origin != origin.origin ||
-        login.session != challenge.session) {
+        login.sessionId != challenge.session) {
       throw const OfflineUnavailable();
     }
-    final enrollmentWitness = create ? await _witness(rotate:true) : null;
-    _checkPending(gate);
-    await _withStore(
-      gate,
-      (store, key, proof) async {
-        if (proof == null) throw const OfflineUnavailable();
-        final exists = store._file.existsSync();
-        if (create && exists) throw const OfflineUnavailable();
-        Row? before;
-        final String witness;
-        if (exists) {
-          witness = await _existingWitness(gate,store,key);
-          final binding = store._access(
-            scope.profile,
-            key,
-            _binding,
-            create: false,
-          );
-          before = binding;
-          if (binding['remaining'] as int <= 0 ||
-              binding['grant_session'] != login.session ||
-              challenge.revision != (binding['revision'] as int) - 1 ||
-              challenge.request != binding['request']) {
-            throw const OfflineUnavailable();
-          }
-        } else {
-          // A lost initial response cannot silently re-enroll an existing
-          // native device with no committed local binding.
-          if (!create || enrollmentWitness == null || challenge.revision != 0) {
-            throw const OfflineUnavailable();
-          }
-          witness = enrollmentWitness;
+    // A replay must first prove the exact existing local issuance, without
+    // asking native code for another signature. This also handles a fresh
+    // process where the issuing session is unknown until SQLCipher opens.
+    if (!create) {
+      await _withStore(gate,(store,key,_) async {
+        final binding=store._access(scope.profile,key,_binding,create:false);
+        if (binding['remaining'] as int <= 0 ||
+            binding['grant_session'] != login.sessionId ||
+            challenge.revision != (binding['revision'] as int) - 1 ||
+            challenge.request != binding['request']) {
+          throw const OfflineUnavailable();
         }
-        final OnlineReceipt receipt;
-        try {
-          receipt = await OnlineReceipt.issue(
-            login,
-            scope,
-            _device,
-            challenge,
-            proof,
-          );
-        } on OfflineOnlineFailure catch (failure) {
-          if (exists && failure.authoritative) _lock(store, key);
-          rethrow;
-        } on OfflineUnavailable {
-          if (exists) _lock(store, key);
-          rethrow;
-        }
-        await _matchWitness(gate,witness);
-        store._access(scope.profile, key, (db) {
-          db.execute('BEGIN IMMEDIATE');
-          if (!exists) {
-            _create(db, receipt,witness);
-          } else {
-            final binding = _binding(db);
-            if (before == null ||
-                before['revision'] != binding['revision'] ||
-                before['lock_epoch'] != binding['lock_epoch'] ||
-                before['grant_session'] != binding['grant_session'] ||
-                binding['grant_session'] != receipt.session ||
-                binding['continuity'] != witness ||
-                binding['revision'] != receipt.revision ||
-                binding['request'] != receipt.request ||
-                binding['issued'] != receipt.issued.microsecondsSinceEpoch ||
-                binding['expires'] != receipt.expires.microsecondsSinceEpoch) {
+        await _existingWitness(gate,store,key);
+      });
+    }
+    final previousOwner=gate.onlineOwner;
+    final PersonalOfflineGrantAuthority bound;
+    try {
+      bound = await _bind(gate, login);
+    } on OfflineOnlineFailure catch (failure) {
+      if (!create && failure.authoritative) _startProfileLoss();
+      throw const OfflineUnavailable();
+    } catch (_) {
+      throw const OfflineUnavailable();
+    }
+    try {
+      final enrollmentWitness = create ? await _witness(rotate:true) : null;
+      _checkPending(gate);
+      bound.requireCurrent();
+      await _withStore(
+        gate,
+        (store, key, proof) async {
+          if (proof == null) throw const OfflineUnavailable();
+          final exists = store._file.existsSync();
+          if (create && exists) throw const OfflineUnavailable();
+          Row? before;
+          final String witness;
+          if (exists) {
+            witness = await _existingWitness(gate,store,key);
+            final binding = store._access(
+              scope.profile,
+              key,
+              _binding,
+              create: false,
+            );
+            before = binding;
+            if (binding['remaining'] as int <= 0 ||
+                binding['grant_session'] != login.sessionId ||
+                challenge.revision != (binding['revision'] as int) - 1 ||
+                challenge.request != binding['request']) {
               throw const OfflineUnavailable();
             }
-            ProfileStore._advance(db, scope.profile, receipt.observed);
-            db.execute(
-              'UPDATE grant_state SET remaining = MIN(remaining, ?) WHERE id = 1',
-              [receipt.remaining.inMicroseconds],
-            );
+          } else {
+            // A lost initial response cannot silently re-enroll an existing
+            // native device with no committed local binding.
+            if (!create || enrollmentWitness == null || challenge.revision != 0) {
+              throw const OfflineUnavailable();
+            }
+            witness = enrollmentWitness;
           }
-          db.execute('COMMIT');
-        }, create: !exists);
-        if (!exists) gate.seal = () => _lock(store, key);
-        _checkPending(gate);
-      },
-      challenge: challenge,
-      create: create,
-    );
+          final OnlineReceipt receipt;
+          try {
+            receipt = await OnlineReceipt.issue(
+              bound,
+              scope,
+              _device,
+              challenge,
+              proof,
+            );
+          } on OfflineOnlineFailure catch (failure) {
+            if (failure.authoritative) {
+              _startProfileLoss();
+              if (exists && !gate.persisted) _lock(store,key);
+            }
+            rethrow;
+          } on OfflineUnavailable {
+            if (exists) _lock(store, key);
+            rethrow;
+          }
+          await _matchWitness(gate,witness);
+          bound.requireCurrent();
+          store._access(scope.profile, key, (db) {
+            db.execute('BEGIN IMMEDIATE');
+            if (!exists) {
+              _create(db, receipt,witness);
+            } else {
+              final binding = _binding(db);
+              if (before == null ||
+                  before['revision'] != binding['revision'] ||
+                  before['lock_epoch'] != binding['lock_epoch'] ||
+                  before['grant_session'] != binding['grant_session'] ||
+                  binding['grant_session'] != receipt.session ||
+                  binding['continuity'] != witness ||
+                  binding['revision'] != receipt.revision ||
+                  binding['request'] != receipt.request ||
+                  binding['issued'] != receipt.issued.microsecondsSinceEpoch ||
+                  binding['expires'] != receipt.expires.microsecondsSinceEpoch) {
+                throw const OfflineUnavailable();
+              }
+              ProfileStore._advance(db, scope.profile, receipt.observed);
+              db.execute(
+                'UPDATE grant_state SET remaining = MIN(remaining, ?) WHERE id = 1',
+                [receipt.remaining.inMicroseconds],
+              );
+            }
+            db.execute('COMMIT');
+          }, create: !exists);
+          if (!exists) gate.seal = () => _lock(store, key);
+          _checkPending(gate);
+        },
+        challenge: challenge,
+        create: create,
+      );
+    } catch (_) {
+      if (create && !gate.pending && identical(gate.onlineOwner,login)) {
+        gate.onlineOwner=previousOwner;
+      }
+      throw const OfflineUnavailable();
+    }
   });
 
   /// Deliberate new authorization: first durably seal the old local grant,
   /// then create a fresh personal login, observe the authenticated remote head
   /// (possibly newer after lost response), and persist the new issuance intent
   /// before sending the native proof. Earlier requests cannot reopen this lock.
-  Future<void> renew({
+  Future<PersonalOnlineSession> renew({
     required String handle,
     required String password,
-    required String device,
     required String request,
     String? code,
   }) => _run((gate) async {
@@ -221,138 +291,171 @@ final class DeviceQueue {
       return store._access(scope.profile, key, _binding, create: false);
     });
     _checkPending(gate);
-    final login = await OfflineLogin.signIn(
-      origin,
-      handle: handle,
-      password: password,
-      device: device,
-      code: code,
-    );
-    _checkPending(gate);
-    // A grant belongs to its actual issuing personal session. A deliberate
-    // renewal requires another login; the old stored value is kept on failure.
-    if (before['grant_session'] == login.session) {
+    final oldOwner = gate.onlineOwner;
+    gate.onlineOwner = null;
+    // Retire locally, never revoke the prior capture session merely to renew.
+    if (oldOwner?.origin.origin == origin.origin) oldOwner?.invalidate();
+    final PersonalOnlineSession login;
+    try {
+      login = await PersonalOnlineSession.signIn(
+        origin, handle:handle, password:password, code:code,
+        cancellation:OrderRequest(),
+      );
+    } catch (_) {
       throw const OfflineUnavailable();
     }
-    final head = await readDeviceHead(login, scope);
-    _checkPending(gate);
-    final localRevision = before['revision'] as int;
-    final localIssued = before['issued'] as int;
-    final localExpires = before['expires'] as int;
-    final headIssued = head.issued.microsecondsSinceEpoch;
-    if (head.state == 'revoked' || head.expires == null ||
-        head.server.isBefore(head.issued) ||
-        head.revision < localRevision ||
-        (head.revision == localRevision &&
-            (headIssued != localIssued || head.expires!.microsecondsSinceEpoch != localExpires)) ||
-        (head.revision > localRevision && headIssued <= localIssued) ||
-        head.revision >= 9223372036854775807) {
-      throw const OfflineUnavailable();
-    }
-    final challenge = (
-      session: login.session,
-      request: request,
-      revision: head.revision,
-    );
-    await _withStore(gate, (store, key, proof) async {
-      if (proof == null) throw const OfflineUnavailable();
-      await _matchWitness(gate,witness);
-      store._access(scope.profile, key, (db) {
-        db.execute('BEGIN IMMEDIATE');
-        final old = _binding(db);
-        if (old['revision'] != before['revision'] ||
-            old['grant_session'] != before['grant_session'] ||
-            old['lock_epoch'] != before['lock_epoch'] ||
-            old['remaining'] != 0) {
-          throw const OfflineUnavailable();
+    try {
+      _checkPending(gate);
+      if (before['grant_session'] == login.sessionId) throw const OfflineUnavailable();
+      String? cursor;
+      var found = false;
+      for (var page = 0; page < 64; page++) {
+        final choices = await login.tenants(after: cursor);
+        if (choices.choices.any((choice) => choice.id == scope.profile.tenant)) {
+          found = true;
+          break;
         }
-        db.execute(
-          '''
-                UPDATE offline_binding
-                SET intent_request=?, intent_session=?, intent_expected=?, intent_epoch=?, intent_witness=?
+        cursor = choices.next;
+        if (cursor == null) break;
+      }
+      if (!found) throw const OfflineUnavailable();
+      final companies = await login.companies(scope.profile.tenant);
+      if (!companies.any((company) => company.id == scope.profile.company)) {
+        throw const OfflineUnavailable();
+      }
+      login.selectCompany(scope.profile.company);
+      final authority = await _bind(gate,login);
+      _checkPending(gate);
+      final head = await readDeviceHead(authority, scope);
+      _checkPending(gate);
+      final localRevision = before['revision'] as int;
+      final localIssued = before['issued'] as int;
+      final localExpires = before['expires'] as int;
+      final headIssued = head.issued.microsecondsSinceEpoch;
+      if (head.state == 'revoked' || head.expires == null ||
+          head.server.isBefore(head.issued) ||
+          head.revision < localRevision ||
+          (head.revision == localRevision &&
+              (headIssued != localIssued || head.expires!.microsecondsSinceEpoch != localExpires)) ||
+          (head.revision > localRevision && headIssued <= localIssued) ||
+          head.revision >= 9223372036854775807) {
+        throw const OfflineUnavailable();
+      }
+      final challenge = (
+        session: login.sessionId,
+        request: request,
+        revision: head.revision,
+      );
+      await _withStore(gate, (store, key, proof) async {
+        if (proof == null) throw const OfflineUnavailable();
+        await _matchWitness(gate,witness);
+        authority.requireCurrent();
+        store._access(scope.profile, key, (db) {
+          db.execute('BEGIN IMMEDIATE');
+          final old = _binding(db);
+          if (old['revision'] != before['revision'] ||
+              old['grant_session'] != before['grant_session'] ||
+              old['lock_epoch'] != before['lock_epoch'] ||
+              old['remaining'] != 0) {
+            throw const OfflineUnavailable();
+          }
+          db.execute(
+            '''
+                  UPDATE offline_binding
+                  SET intent_request=?, intent_session=?, intent_expected=?, intent_epoch=?, intent_witness=?
+                  WHERE id=1
+                ''',
+            [request, login.sessionId, challenge.revision, old['lock_epoch'],witness],
+          );
+          db.execute('COMMIT');
+        }, create: false);
+        _checkPending(gate);
+        final receipt = await OnlineReceipt.issue(
+          authority,
+          scope,
+          _device,
+          challenge,
+          proof,
+        );
+        await _matchWitness(gate,witness);
+        authority.requireCurrent();
+        store._access(scope.profile, key, (db) {
+          db.execute('BEGIN IMMEDIATE');
+          final old = _binding(db);
+          if (old['revision'] != before['revision'] ||
+              old['grant_session'] != before['grant_session'] ||
+              old['lock_epoch'] != before['lock_epoch'] ||
+              old['remaining'] != 0 ||
+              old['intent_request'] != request ||
+              old['intent_session'] != login.sessionId ||
+              old['intent_expected'] != challenge.revision ||
+              old['intent_epoch'] != old['lock_epoch'] ||
+              old['intent_witness'] != witness ||
+              receipt.session != login.sessionId ||
+              receipt.revision != challenge.revision + 1 ||
+              receipt.issued.microsecondsSinceEpoch <= localIssued ||
+              !receipt.issued.isAfter(head.issued)) {
+            throw const OfflineUnavailable();
+          }
+          db.execute(
+            '''
+                UPDATE offline_binding SET revision=?, request=?, issued=?, expires=?, continuity=?, grant_session=?,
+                  intent_request=NULL, intent_session=NULL, intent_expected=NULL, intent_epoch=NULL, intent_witness=NULL
                 WHERE id=1
               ''',
-          [request, login.session, challenge.revision, old['lock_epoch'],witness],
-        );
-        db.execute('COMMIT');
-      }, create: false);
+            [
+              receipt.revision,
+              receipt.request,
+              receipt.issued.microsecondsSinceEpoch,
+              receipt.expires.microsecondsSinceEpoch,
+              witness,
+              receipt.session,
+            ],
+          );
+          db.execute(
+            'UPDATE grant_state SET boot=?, last_utc=?, last_uptime=?, remaining=? WHERE id=1',
+            [
+              receipt.observed.boot,
+              receipt.observed.utc.microsecondsSinceEpoch,
+              receipt.observed.uptime.inMicroseconds,
+              receipt.remaining.inMicroseconds,
+            ],
+          );
+          db.execute('COMMIT');
+        }, create: false);
+        _checkPending(gate);
+      }, challenge: challenge);
       _checkPending(gate);
-      final receipt = await OnlineReceipt.issue(
-        login,
-        scope,
-        _device,
-        challenge,
-        proof,
-      );
-      await _matchWitness(gate,witness);
-      store._access(scope.profile, key, (db) {
-        db.execute('BEGIN IMMEDIATE');
-        final old = _binding(db);
-        if (old['revision'] != before['revision'] ||
-            old['grant_session'] != before['grant_session'] ||
-            old['lock_epoch'] != before['lock_epoch'] ||
-            old['remaining'] != 0 ||
-            old['intent_request'] != request ||
-            old['intent_session'] != login.session ||
-            old['intent_expected'] != challenge.revision ||
-            old['intent_epoch'] != old['lock_epoch'] ||
-            old['intent_witness'] != witness ||
-            receipt.session != login.session ||
-            receipt.revision != challenge.revision + 1 ||
-            receipt.issued.microsecondsSinceEpoch <= localIssued ||
-            !receipt.issued.isAfter(head.issued)) {
-          throw const OfflineUnavailable();
-        }
-        db.execute(
-          '''
-              UPDATE offline_binding SET revision=?, request=?, issued=?, expires=?, continuity=?, grant_session=?,
-                intent_request=NULL, intent_session=NULL, intent_expected=NULL, intent_epoch=NULL, intent_witness=NULL
-              WHERE id=1
-            ''',
-          [
-            receipt.revision,
-            receipt.request,
-            receipt.issued.microsecondsSinceEpoch,
-            receipt.expires.microsecondsSinceEpoch,
-            witness,
-            receipt.session,
-          ],
-        );
-        db.execute(
-          'UPDATE grant_state SET boot=?, last_utc=?, last_uptime=?, remaining=? WHERE id=1',
-          [
-            receipt.observed.boot,
-            receipt.observed.utc.microsecondsSinceEpoch,
-            receipt.observed.uptime.inMicroseconds,
-            receipt.remaining.inMicroseconds,
-          ],
-        );
-        db.execute('COMMIT');
-      }, create: false);
-      _checkPending(gate);
-    }, challenge: challenge);
+      return login;
+    } catch (_) {
+      login.invalidate();
+      throw const OfflineUnavailable();
+    }
   });
 
-  Future<void> recheck(OfflineLogin login) => _run((gate) async {
+  Future<void> recheck(PersonalOnlineSession login) => _run((gate) async {
     if (login.origin.origin != origin.origin) throw const OfflineUnavailable();
     await _withStore(gate, (store, key, _) async {
       final before = store._access(scope.profile, key, _binding, create: false);
       // A new directory scope alone cannot prove the original issuing login.
       // Refuse the unrelated observation without revoking a still-valid
       // offline grant; deliberate fresh renewal is a separate operation.
-      if (before['grant_session'] != login.session) {
+      if (before['grant_session'] != login.sessionId) {
         throw const OfflineUnavailable();
       }
       try {
         final witness = await _existingWitness(gate,store,key);
-        final receipt = await recheckOnlineReceipt(login, scope, _device);
+        final sampled = await _device.clock();
+        final authority = await _bind(gate, login);
+        final receipt = await recheckOnlineReceipt(authority, scope, _device, sampled);
         await _matchWitness(gate,witness);
+        authority.requireCurrent();
         store._access(scope.profile, key, (db) {
           db.execute('BEGIN IMMEDIATE');
           final old = _binding(db);
           if (old['continuity'] != witness ||
               old['grant_session'] != before['grant_session'] ||
-              old['grant_session'] != login.session ||
+              old['grant_session'] != login.sessionId ||
               old['lock_epoch'] != before['lock_epoch'] ||
               old['revision'] != receipt.revision ||
               old['issued'] != receipt.issued.microsecondsSinceEpoch ||
@@ -369,7 +472,10 @@ final class DeviceQueue {
           db.execute('COMMIT');
         }, create: false);
       } on OfflineOnlineFailure catch (failure) {
-        if (failure.authoritative) _lock(store, key);
+        if (failure.authoritative) {
+          _startProfileLoss();
+          if (!gate.persisted) _lock(store,key);
+        }
         rethrow;
       } on OfflineUnavailable {
         _lock(store, key);
@@ -547,7 +653,10 @@ final class DeviceQueue {
     gate.persisted = false;
   }
 
-  Future<T> _use<T>(T Function(Database) operation) => _run(
+  Future<T> _use<T>(T Function(Database) operation) =>
+      _useWithSample((db, _) => operation(db));
+
+  Future<T> _useWithSample<T>(T Function(Database, OfflineClock) operation) => _run(
     (gate) => _withStore(gate, (store, key, _) async {
       final db = store._open(scope.profile, key, create: false);
       var savepoint = false;
@@ -579,10 +688,11 @@ final class DeviceQueue {
           return now;
         }
 
-        ProfileStore._advance(db, scope.profile, await clock());
+        final sampled = await clock();
+        ProfileStore._advance(db, scope.profile, sampled);
         db.execute('SAVEPOINT pending_change');
         savepoint = true;
-        final result = operation(db);
+        final result = operation(db, sampled);
         ProfileStore._advance(
           db,
           scope.profile,
@@ -597,6 +707,26 @@ final class DeviceQueue {
       }
     }),
   );
+
+  /// Admit only a new own attendance recording from the actual installed
+  /// offline grant. No caller-supplied scope, grant or capture timestamp,
+  /// no native signature, network delivery or terminal acknowledgement.
+  Future<QueueItem> captureOwnAttendance({
+    required String operationId,
+    required AttendanceInstant start,
+    required AttendanceInstant end,
+    required List<AttendanceInterval> intervals,
+  }) async {
+    if (!validOfflineId(operationId) ||
+        intervals.isEmpty || intervals.length > 128) {
+      throw const OfflineUnavailable();
+    }
+    final original = List<AttendanceInterval>.unmodifiable(intervals);
+    return _useWithSample((db, sampled) => _AttendanceCaptureStore.admit(
+      db, scope, origin, _binding(db), sampled,
+      operationId, start, end, original,
+    ));
+  }
 
   Future<List<QueueItem>> entries() => _use((db) {
     OfflineQueue._ensureQueue(db);
@@ -613,6 +743,11 @@ final class DeviceQueue {
       throw const OfflineUnavailable();
     }
     OfflineQueue._ensureQueue(db);
+    // The generic path cannot retrieve or replace an admitted typed capture,
+    // even if its caller happens to reproduce the original JSON bytes.
+    if (_AttendanceCaptureStore.exists(db, operation.id)) {
+      throw const OfflineUnavailable();
+    }
     db.execute(
       '''
       INSERT INTO offline_queue(operation_id,version,kind,payload)

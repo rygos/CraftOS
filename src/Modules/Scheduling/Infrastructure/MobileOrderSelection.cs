@@ -35,7 +35,7 @@ public sealed partial class MobileOrders
                 // The first batch always checked the cursor. Recheck it again with all final hits.
                 if (kept.Length + batch.Length > width)
                 {
-                    var probe = await Resolve(tenant, company, batch, (index, rows) => index.List(rows), ct);
+                    var probe = await Resolve(tenant, company, batch, (index, rows) => Task.FromResult(index.List(rows)), ct);
                     var ids = probe.Items.Select(item => item.AssignmentId).ToHashSet();
                     batch = batch.Where(p => ids.Contains(p.Id)).Take(width - kept.Length).ToArray();
                     if (probe.Next.HasValue || batch.Length < ids.Count)
@@ -51,7 +51,7 @@ public sealed partial class MobileOrders
                     }
                 }
                 Pointer[] pending = [.. kept, .. batch];
-                var page = await Resolve(tenant, company, pending, (index, rows) => index.List(rows, after), ct);
+                var page = await Resolve(tenant, company, pending, (index, rows) => Task.FromResult(index.List(rows, after)), ct);
                 if (page.Next.HasValue || done) return page;
 
                 var visible = page.Items.Select(item => item.AssignmentId).ToHashSet();
@@ -60,14 +60,23 @@ public sealed partial class MobileOrders
         }, ct);
 
     public Task<MobileOrderDetail> Detail(Guid tenant, Guid company, Guid assignmentId, CancellationToken ct) =>
+        WithExactOwnAssignment(tenant, company, assignmentId,
+            (capture, _) => Task.FromResult(OrderIndex.PublicDetail(capture)), ct);
+
+    Task<T> IMobileOrderCapture.WithExactOwnAssignment<T>(Guid tenant, Guid company, Guid assignmentId,
+        Func<OwnMobileOrderCapture, CancellationToken, Task<T>> read, CancellationToken ct) =>
+        WithExactOwnAssignment(tenant, company, assignmentId, read, ct);
+
+    private Task<T> WithExactOwnAssignment<T>(Guid tenant, Guid company, Guid assignmentId,
+        Func<OwnMobileOrderCapture, CancellationToken, Task<T>> read, CancellationToken ct) =>
         gate.WithActor(tenant, async actor =>
         {
             if (!source.IsSession || !Allowed(actor, company, false)) throw Forbidden();
             if (assignmentId == Guid.Empty) throw Invalid();
             var keys = await Discover(tenant, company, null, null, assignmentId, 1, ct);
             if (keys.Length != 1) throw Missing();
-            return await Resolve(tenant, company, keys, (index, rows) =>
-                index.Detail(assignmentId, rows.SingleOrDefault()), ct);
+            return await Resolve(tenant, company, keys, (index, rows) => index.WithCapture(assignmentId,
+                rows.SingleOrDefault(), read, source.CheckSession, clock, ct), ct);
         }, ct);
 
     private async Task<MobileWorker> PersonalScope(ModuleActor actor, Guid company, CancellationToken ct)
@@ -104,7 +113,7 @@ public sealed partial class MobileOrders
 
     // The CRM and Projects transactions keep their shared locks through this final personal read.
     private Task<T> Resolve<T>(Guid tenant, Guid company, Pointer[] pending,
-        Func<OrderIndex, IndexCandidate[], T> project, CancellationToken ct) =>
+        Func<OrderIndex, IndexCandidate[], Task<T>> project, CancellationToken ct) =>
         source.WithSelection(tenant, company, pending.Select(p => p.Key).Distinct().ToArray(), releases =>
             Scope(tenant, company, false, async actor =>
             {
@@ -135,7 +144,7 @@ public sealed partial class MobileOrders
                 await source.CheckSession(ct);
                 var index = new OrderIndex(tenant, company, actor, source.IsSession, person, clock.GetUtcNow());
                 var tasks = releases.ToDictionary(r => new MobileTaskKey(r.Customer, r.Project, r.Task.TaskId, r.Task.SiteId));
-                return project(index, rows.Select(r =>
+                return await project(index, rows.Select(r =>
                 {
                     var link = r.Grant.Link;
                     var key = new MobileTaskKey(link.CustomerId, link.ProjectId, link.TaskId, link.SiteId);

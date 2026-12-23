@@ -49,7 +49,8 @@ const SearchPanel = lazy(() => import('./SearchPanel').then(module => ({ default
 const TransferPanel = lazy(() => import('./TransferPanel').then(module => ({ default: module.TransferPanel })));
 
 type Place =
-  | { id: 'tenants' | 'profile' | 'privacy' | 'security' | 'portal' | 'dashboard' | 'search' | 'transfer' }
+  | { id: 'profile'; prepareUser?: true }
+  | { id: 'tenants' | 'privacy' | 'security' | 'portal' | 'dashboard' | 'search' | 'transfer' }
   | { id: 'organization'; view: Organization; setup?: CompanySetup }
   | { id: 'wizard'; view: SetupPage; load: number }
   | { id: 'customers'; first: CustomerPage; selected?: CustomerDetail; kind?: CustomerKind }
@@ -477,6 +478,12 @@ export function TenantPage() {
     return (await requestData('/tenants/' + tenant.id + path, 'GET')).blob();
   }
 
+  function prepareUser() {
+    if (busy || profileBusy || changingTheme || !profile?.canManageUsers) return;
+    clear();
+    setPlace({ id: 'profile', prepareUser: true });
+  }
+
   function open(id: Destination, jump?: Jump) {
     if (busy || profileBusy) return;
     clear();
@@ -676,7 +683,15 @@ export function TenantPage() {
       </div>}
     </header>}
     {!inlineFeedback && (id !== 'profile' || error) && feedback}
-    {id === 'profile' && <UserPanel profile={profile} setProfile={setProfile} api={users}
+    {place.id === 'profile' && <UserPanel key={place.prepareUser ? 'prepare-user' : 'profile'} profile={profile}
+      setProfile={setProfile} api={users} initialCreate={place.prepareUser}
+      tenant={tenant} openTenant={() => open('tenants')}
+      addMember={tenant?.canManage ? async userId => {
+        const view = await api<Tenant>('/' + tenant.id + '/members/' + encodeURIComponent(userId) +
+          '?revision=' + tenant.revision, 'PUT');
+        if (view.id !== tenant.id || !view.canManage || !view.members.includes(userId)) throw 409;
+        show(view);
+      } : undefined}
       lock={setProfileBusy} disabled={busy || changingTheme} expired={disconnect} />}
     {id === 'portal' && session && <PortalPanel key={session.sessionId} api={send} run={perform} busy={busy}
       file={async path => (await requestData(path, 'GET')).blob()} />}
@@ -695,6 +710,7 @@ export function TenantPage() {
         busy={busy} start={() => open('wizard')} later={() => setNewTenantPrompt(undefined)} />}
     {id === 'tenants' && <TenantAdministration account={account} displayName={profile.account.displayName}
       tenant={tenant} revision={accessRevision} choices={choices} created={created} update={show}
+      platformUsers={profile.canManageUsers} prepareUser={prepareUser}
       refresh={() => refresh(tenant?.id)} select={select} more={more} send={send} api={api} run={perform} busy={busy} />}
     {tenant && <Suspense fallback={<p>Bereich wird geladen …</p>}>
       {id === 'dashboard' && rights && <Dashboard key={tenant.id} tenant={tenant} access={rights} busy={busy}
@@ -708,7 +724,7 @@ export function TenantPage() {
           notice: 'Unternehmensstruktur geladen.' })} />
         {(place.view.step === 'completed' || place.view.step === 'existing') && tenant.canManage &&
           <SetupChecklist tenant={tenant} view={place.view} busy={busy}
-            platformUsers={profile.canManageUsers} read={readScoped} unavailable={unavailable} updateAccess={setRights}
+            platformUsers={profile.canManageUsers} prepareUser={prepareUser} read={readScoped} unavailable={unavailable} updateAccess={setRights}
             openArea={open} openCompany={openWizardCompany} leave={() => open('dashboard')} />}
       </Fragment>}
       {place.id === 'organization' && (place.setup && companyId
@@ -756,7 +772,7 @@ export function TenantPage() {
       {place.id === 'documents' && <DocumentPanel {...controls} first={place.first}
         members={tenant.members.filter(other => other !== account.userId)} />}
       {place.id === 'catalog' && <CatalogPanel {...controls} first={place.first} selected={place.selected} />}
-      {place.id === 'customers' && <CustomersPanel {...controls} first={place.first} selected={place.selected}
+      {place.id === 'customers' && <CustomersPanel key={tenant.id + ':' + account.userId + ':' + accessRevision} {...controls} first={place.first} selected={place.selected}
         kind={place.kind} preview={scoped} api={(path, method, data) => scoped('/crm' + path, method, data)} />}
     </Suspense>}
   </Shell>;

@@ -5,6 +5,7 @@ import type { StockControls } from './stock';
 import { dateLabel, dayInBerlin, timeLabel, type CalendarEntry } from './calendar';
 import { capacityPath, dutyLabels, kinds, shownResources, type ResourceAccess, type ResourcePage, type WorkWindow } from './resources';
 import { WindowFields } from './WindowFields';
+import { ContextHelp } from './ContextHelp';
 import { ResourceSettings, type ManageMode } from './ResourceSettings';
 import { PlanWork } from './PlanWork';
 import { DutyCoverage, dutyInterval } from './DutyCoverage';
@@ -76,6 +77,7 @@ export function ResourcePanel({ access, first, ...controls }: Props) {
       actions={access.canBook && <button type="button" className="craft-action primary" aria-disabled={busy || !page.people.length}
         onClick={() => { if (page.people.length) select({ kind: 'work' }); }}>
         <CalendarPlus aria-hidden="true" size={17} />Einsatz planen</button>}>
+      <ContextHelp topic="Auslastung richtig lesen" text="Eine Einheit oder Person muss während des gesamten gewählten Zeitraums frei sein. Anzeigen übernimmt Datum, Beginn und Dauer aus den Eingabefeldern. Aktualisieren lädt dagegen den bereits angezeigten Zeitraum neu. Beides prüft nur den Stand und bucht nichts." />
       <form className="resource-fields resource-period" onSubmit={event => { event.preventDefault(); show(company.id, draft); }}>
         {picker}
         <WindowFields value={draft} change={setDraft} busy={busy} />
@@ -137,6 +139,7 @@ export function ResourcePanel({ access, first, ...controls }: Props) {
     </div>
     <Panel titleId="resource-duty" title="Dienstabdeckung" icon={CalendarCheck}
       caption={company.name + ' · ' + dateLabel(window.day) + ' · ' + window.at + ' Uhr · ' + window.minutes + ' Min.'}>
+      <ContextHelp topic="Abdeckung und Prüfbedarf" text="Bereitschaft und Notdienst werden getrennt geprüft. Unbesetzt ist eine tatsächliche Lücke; Besetzung ungeklärt bedeutet Prüfbedarf bei einem gebuchten Dienst. Bei eingeschränkten Rechten kann die Abdeckung unbekannt bleiben. CraftOS löst hier keine Benachrichtigung oder Eskalation aus." />
       <DutyCoverage gaps={page.dutyGaps} />
     </Panel>
     <Panel titleId="resource-jobs" title="Einsätze im Zeitfenster" icon={CalendarCheck}>

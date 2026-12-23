@@ -18,6 +18,8 @@ Zum Verschieben eine Ressourcenbuchung öffnen. Die bestehende Pflicht bleibt er
 
 ## Routenfolge prüfen
 
+Die Fragezeichen bei den Stopp-Zeitfenstern und manuellen Fahrzeiten erklären die Aufenthaltsdauer, getrennte Fahrtrichtungen und den Unterschied zwischen fehlenden, null Minuten und unerreichbaren Fahrzeiten. Die Hilfe ändert keine Eingaben und verwirft keinen vorhandenen Vorschlag.
+
 1. **Routenfolge prüfen** öffnen und einen Planungstag sowie zwei bis sechs Stopps wählen. A bis F sind lokale Kennungen für diese Vorschau. Pro Stopp den frühesten Beginn, das späteste Ende und die Dauer in Minuten eintragen. Der gesamte Einsatz muss in das angegebene Zeitfenster am selben Berliner Tag passen.
 2. Die Fahrzeiten zwischen den Stopps für jede Richtung einzeln vorgeben. Eine bekannte Fahrzeit von null Minuten tragen Sie als **0** ein. **Unerreichbar** sperrt nur diese Richtung. Bei unbekannter Fahrzeit das Feld leer lassen und die fehlende Angabe vor der Berechnung klären.
 3. **Vorschau berechnen** zeigt die Reihenfolge mit der geringsten Fahrzeit. Wartezeiten werden gesondert ausgewiesen. Die Anfahrt zum ersten und die Rückfahrt vom letzten Stopp sind ausgenommen. Bei einer Änderung verschwindet das bisherige Ergebnis.

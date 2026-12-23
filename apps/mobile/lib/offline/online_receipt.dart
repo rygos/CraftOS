@@ -1,4 +1,4 @@
-import 'dart:convert';
+import '../auth/personal_session.dart';
 
 import 'unavailable_device.dart' if (dart.library.ui) 'device_access.dart';
 import 'offline_identity.dart';
@@ -32,14 +32,14 @@ final class OnlineReceipt {
   final Duration remaining;
 
   static Future<OnlineReceipt> issue(
-    OfflineLogin login,
+    PersonalOfflineGrantAuthority login,
     DeviceProfile scope,
     OfflineDevice device,
     DeviceChallenge challenge,
     DeviceProof proof,
   ) async {
     final p = scope.profile;
-    if (challenge.session != login.session ||
+    if (login.scope != scope || challenge.session != login.session ||
         !validOfflineId(login.session) ||
         challenge.revision < 0 ||
         challenge.revision >= 9223372036854775807 ||
@@ -54,35 +54,14 @@ final class OnlineReceipt {
       throw const OfflineUnavailable();
     }
     final before = await device.clock();
-    final body = await login.request(
-      '/api/v1/tenants/${p.tenant}/identity/companies/${p.company}/offline-access/${p.device}/authorizations',
-      body: {
-        'requestId': challenge.request,
-        'revision': challenge.revision,
-        'publicKey': base64Encode(proof.publicKey),
-        'signature': base64Encode(proof.signature),
-      },
-    );
+    final response = await login.issue(challenge, proof);
     final after = await device.clock();
+    login.requireCurrent();
     try {
-      final identity = body['scope'];
-      final grant = body['grant'];
-      if (identity is! Map ||
-          identity['tenantId'] != p.tenant ||
-          identity['companyId'] != p.company ||
-          identity['userId'] != p.user ||
-          identity['membershipId'] != scope.membership ||
-          identity['sessionId'] != login.session ||
-          body['requestId'] != challenge.request ||
-          grant is! Map ||
-          grant['deviceId'] != p.device ||
-          grant['revision'] != challenge.revision + 1 ||
-          grant['state'] != 'active') {
-        throw const OfflineUnavailable();
-      }
-      final issued = offlineUtc(grant['recordedAt']);
-      final expires = offlineUtc(grant['expiresAt']);
-      final server = offlineUtc(body['serverTime']);
+      final issued = response.grant.issued;
+      final expires = response.grant.expires;
+      final server = response.server;
+      if (expires == null) throw const OfflineUnavailable();
       final wall = after.utc.difference(before.utc);
       final uptime = after.uptime - before.uptime;
       if (before.boot != after.boot ||
@@ -124,79 +103,27 @@ Future<
     DateTime server,
   })
 >
-readDeviceHead(OfflineLogin login, DeviceProfile scope) async {
+readDeviceHead(PersonalOfflineGrantAuthority login, DeviceProfile scope) async {
+  if (login.scope != scope) throw const OfflineUnavailable();
   final p = scope.profile;
   String? after;
   for (var page = 0; page < 64; page++) {
-    final body = await login.request(
-      '/api/v1/tenants/${p.tenant}/identity/companies/${p.company}/offline-access'
-      '${after == null ? '' : '?after=$after'}',
-    );
-    try {
-      final identity = body['scope'];
-      final devices = body['devices'];
-      if (identity is! Map ||
-          identity['tenantId'] != p.tenant ||
-          identity['companyId'] != p.company ||
-          identity['userId'] != p.user ||
-          identity['membershipId'] != scope.membership ||
-          identity['sessionId'] != login.session ||
-          devices is! List ||
-          devices.length > 25) {
-        throw const OfflineUnavailable();
-      }
-      String? last = after;
-      Map? found;
-      for (final item in devices) {
-        if (item is! Map || item['deviceId'] is! String) {
-          throw const OfflineUnavailable();
-        }
-        final id = item['deviceId'] as String;
-        if (!validOfflineId(id) || (last != null && id.compareTo(last) <= 0)) {
-          throw const OfflineUnavailable();
-        }
-        last = id;
-        if (id == p.device) found = item;
-      }
-      if (found != null) {
-        final revision = found['revision'];
-        final state = found['state'];
-        final issued = offlineUtc(found['recordedAt']);
-        final server = offlineUtc(body['serverTime']);
-        final expires = found['expiresAt'] == null
-            ? null
-            : offlineUtc(found['expiresAt']);
-        if (revision is! int ||
-            revision <= 0 ||
-            state is! String ||
-            ![
-              'active',
-              'expired',
-              'reauthorization-required',
-              'revoked',
-            ].contains(state) ||
-            (state == 'revoked' ? expires != null : expires == null) ||
-            (expires != null &&
-                (!expires.isAfter(issued) ||
-                    expires.difference(issued) > const Duration(hours: 720)))) {
-          throw const OfflineUnavailable();
-        }
+    final body = await login.directory(after);
+    login.requireCurrent();
+    for (final item in body.devices) {
+      if (item.device == p.device) {
         return (
-          revision: revision,
-          issued: issued,
-          expires: expires,
-          state: state,
-          server: server,
+          revision: item.revision,
+          issued: item.issued,
+          expires: item.expires,
+          state: item.state,
+          server: body.server,
         );
       }
-      final next = body['next'];
-      if (next is! String || next != last || next == after) {
-        throw const OfflineUnavailable();
-      }
-      after = next;
-    } catch (_) {
-      throw const OfflineOnlineFailure(authoritative: true);
     }
+    final next = body.next;
+    if (next == null) throw const OfflineOnlineFailure(authoritative: true);
+    after = next;
   }
   throw const OfflineOnlineFailure(authoritative: true);
 }
@@ -212,13 +139,14 @@ Future<
   })
 >
 recheckOnlineReceipt(
-  OfflineLogin login,
+  PersonalOfflineGrantAuthority login,
   DeviceProfile scope,
   OfflineDevice device,
+  OfflineClock before,
 ) async {
-  final before = await device.clock();
   final head = await readDeviceHead(login, scope);
   final observed = await device.clock();
+  login.requireCurrent();
   final wall = observed.utc.difference(before.utc);
   final elapsed = observed.uptime - before.uptime;
   final expires = head.expires;
