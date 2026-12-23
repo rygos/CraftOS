@@ -137,7 +137,8 @@ def verify_flutter(env):
             CRAFTOS_LIVE_API='1', CRAFTOS_LIVE_API_PORT=env['CRAFTOS_HTTP_TEST_PORT']))
 
 
-def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=False, invoice_samples=None, gaeb_samples=None):
+def verify(checkout, artifacts, env, *, browser, flutter, providers, configuration='Release',
+           recovery=False, invoice_samples=None, gaeb_samples=None):
     state = checkout / '.craftos-dev'
     db_port, web_port = env['CRAFTOS_POSTGRES_PORT'], env['CRAFTOS_HTTP_TEST_PORT']
     host = artifacts / 'Web' / 'CraftOS.Host.dll'
@@ -670,6 +671,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, recovery=Fa
                 verify_own_times(base, accounts, sql, require, hold_writes)
                 from own_allocations_smoke import verify_own_allocations
                 verify_own_allocations(base, accounts, sql, require, hold_writes)
+                from assigned_orders import verify_assigned_orders
+                login_values += verify_assigned_orders(base, accounts, web_env, require, configuration)
                 from time_corrections_smoke import verify_corrections
                 verify_corrections(base, accounts, sql, require, hold_writes)
                 from time_periods_smoke import verify_periods
@@ -1114,7 +1117,8 @@ def main():
             from document_scanner import scanner
             from document_processor import processor
             with scanner(checkout, env) as scan, processor() as processing:
-                verify(checkout, artifacts, env | scan | processing, browser=args.browser, flutter=args.flutter,
+                verify(checkout, artifacts, env | scan | processing, configuration=args.configuration,
+                       browser=args.browser, flutter=args.flutter,
                        providers=args.providers, recovery=args.recovery, invoice_samples=invoices, gaeb_samples=schedules)
             for directory, samples in ((args.invoice_samples, invoices), (args.gaeb_samples, schedules)):
                 if directory is None:
