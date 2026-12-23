@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Route } from 'lucide-react';
 import { ActionButton, Panel } from './design';
+import { ContextHelp } from './ContextHelp';
 import type { StockControls } from './stock';
 import { routeRequest, stopKeys, localRequest, type ManualPreview, type LocalPreview,
   type LocalProfile, type LocalAddress } from './routePreview';
@@ -138,6 +139,7 @@ export function RoutePreviewPanel({ company, name, day, api, busy, run, clear, b
         Lokale Fahrzeiten für Monaco verwenden
       </label>}
       <h3>Zeitfenster am Planungstag</h3>
+      <ContextHelp topic="Zeitplanung je Stopp" text="A bis F sind nur Kennungen dieser Vorschau. Der gesamte Aufenthalt muss zwischen frühestem Beginn und spätestem Ende am gleichen Berliner Kalendertag passen. Die Dauer ist der Aufenthalt am Stopp, nicht die Fahrt dorthin. Die Vorschau legt keine Kalendertermine an." />
       <div className="route-stops">{keys.map(key => <fieldset key={key}>
         <legend>Stopp {key}</legend>
         {local && <label>Ort in Monaco<select name={key + 'address'} defaultValue="" required disabled={busy}>
@@ -153,6 +155,7 @@ export function RoutePreviewPanel({ company, name, day, api, busy, run, clear, b
       {!local && <>
         <h3>Fahrzeiten in Minuten</h3>
         <p>Beide Richtungen getrennt eintragen. 0 bedeutet keine Fahrzeit. Fehlt ein Wert, ist keine Berechnung möglich.</p>
+        <ContextHelp topic="Richtung und unbekannte Fahrzeiten" text="Hin- und Rückrichtung können unterschiedliche Fahrzeiten haben. Unerreichbar sperrt ausschließlich die betreffende Richtung. Eine fehlende Fahrzeit ist nicht dasselbe wie 0 Minuten. Die Vorschau vergleicht nur Fahrten zwischen den Stopps; Anfahrt zum ersten und Rückfahrt vom letzten Stopp sind nicht enthalten." />
         <div className="route-matrix">{keys.map(from => <fieldset key={from}>
           <legend>Ab {from}</legend>
           <div className="route-legs">{keys.filter(to => from !== to).map(to =>

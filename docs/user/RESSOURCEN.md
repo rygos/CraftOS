@@ -2,6 +2,8 @@
 
 Unter **Personal & Planung → Ressourcen** sehen Sie nach Wahl einer Gesellschaft, wer im Zeitfenster frei ist und welche Geräte bereitstehen. Für den gewählten Beginn zeigt die Ansicht die durchgehend freie Menge. **Anzeigen** wendet geänderte Zeiten an. **Aktualisieren** lädt das angezeigte Zeitfenster und lässt eine noch nicht übernommene Datumseingabe stehen.
 
+Neben dem Auslastungszeitraum, den Ressourceneinstellungen und Einsatzoptionen öffnen kleine Fragezeichen die jeweils passende Hilfe. Sie erklären zum Beispiel, welche Menge gemeinsam genutzt werden kann, was der Abstand zwischen Terminvorschlägen bedeutet und wann ein Testwetterbericht nötig ist. Die Hilfe lässt sich anklicken oder per Tastatur mit Enter öffnen und mit Escape schließen. Sie verändert weder Eingaben noch Buchungen.
+
 ## Bestand und Freigabe
 
 Mit **Ressource anlegen** erfassen Sie je Fahrzeug eine Einheit, für Werkzeug oder Sonstiges eine Gesamtmenge von 1 bis 999. Für weitere Gesellschaften des Mandanten lässt sich der Bestand einzeln freigeben. Die Auswahl ist an Häkchen und Tönung erkennbar. Sie können nur Freigaben innerhalb Ihrer eigenen Gesellschaftsrechte ändern. Wer fremde Ressourcen einplant, benötigt Zugriff auf beide Gesellschaften. Am empfangenden Standort zählen nur ausdrücklich freigegebene Bestände. Die verleihende Gesellschaft sieht die belegte Menge ohne fremde Auftrags- oder Personendaten. Eine entzogene Freigabe verhindert neue Buchungen und Verschiebungen. Bereits vereinbarte Einsätze bleiben reserviert, bis sie abgesagt werden.
