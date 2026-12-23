@@ -1,0 +1,121 @@
+name: mobile-native-276
+on:
+  push:
+    branches: [test/mobile-native-276]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+env:
+  FLUTTER_SUPPRESS_ANALYTICS: "true"
+  PRODUCT: 3791d5f9b636e1ce813694002465cc37704c2475
+  SDK_REV: 493b58a7f990b9f69491a0116208c713946ece77
+
+jobs:
+  android:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 3791d5f9b636e1ce813694002465cc37704c2475
+          persist-credentials: false
+      - name: Verify toolchain and clean checkout
+        run: |
+          test "$(git rev-parse HEAD)" = "$PRODUCT"
+          test ! -e apps/mobile/android/gradlew
+          test ! -e apps/mobile/android/gradle/wrapper/gradle-wrapper.jar
+          uname -sm
+          java -version
+          test -d "$ANDROID_HOME/platforms/android-36"
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools" "$ANDROID_HOME/ndk"
+          bash tools/ci_install.sh flutter "$RUNNER_TEMP/sdk"
+          test "$(git -C "$RUNNER_TEMP/sdk/flutter" rev-parse HEAD)" = "$SDK_REV"
+          echo "$RUNNER_TEMP/sdk/flutter/bin" >> "$GITHUB_PATH"
+          echo "GRADLE_USER_HOME=$RUNNER_TEMP/gradle" >> "$GITHUB_ENV"
+      - name: Assemble unsigned debug APK and check wrapper
+        working-directory: apps/mobile
+        run: |
+          flutter --version
+          flutter pub get --enforce-lockfile
+          mkdir -p "$GRADLE_USER_HOME/init.d"
+          cat > "$GRADLE_USER_HOME/init.d/unsigned.gradle" <<'EOF'
+          gradle.beforeProject { p ->
+              p.pluginManager.withPlugin('com.android.application') {
+                  p.extensions.getByName('androidComponents').finalizeDsl { dsl ->
+                      dsl.buildTypes.getByName('debug').signingConfig = null
+                  }
+              }
+          }
+          EOF
+          flutter build apk --debug --no-pub
+          test -x android/gradlew
+          test -s android/gradle/wrapper/gradle-wrapper.jar
+          cmp android/gradle/wrapper/gradle-wrapper.jar "$RUNNER_TEMP/sdk/flutter/bin/cache/artifacts/gradle_wrapper/gradle/wrapper/gradle-wrapper.jar"
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          test -s "$apk"
+          unzip -tq "$apk"
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk.txt"
+          grep "^package: name='de.craftos.craftos_mobile'" "$RUNNER_TEMP/apk.txt"
+          grep -E "^(sdkVersion|targetSdkVersion|uses-permission)" "$RUNNER_TEMP/apk.txt"
+          if "$tools/apksigner" verify "$apk" >/dev/null 2>&1; then exit 1; fi
+          echo "Fresh generated wrapper verified, unsigned debug APK present"
+          git diff --exit-code --stat -- pubspec.lock pubspec.yaml lib android
+  ios:
+    if: github.event.repository.private == false
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 3791d5f9b636e1ce813694002465cc37704c2475
+          persist-credentials: false
+      - name: Verify arm64 SDK and Xcode
+        run: |
+          test "$(git rev-parse HEAD)" = "$PRODUCT"
+          test "$(uname -m)" = arm64
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphonesimulator --show-sdk-version
+          cd "$RUNNER_TEMP"
+          curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 420 -o flutter.zip https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_arm64_3.50.3-stable.zip
+          echo "2a6c9fef5472d4edf8ca56ac32ba9b09220146c10e07ca219cd4b7d65cb981ae  flutter.zip" | shasum -a 256 -c -
+          unzip -q flutter.zip
+          test "$(git -C flutter rev-parse HEAD)" = "$SDK_REV"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: iOS device build without signing
+        working-directory: apps/mobile
+        run: |
+          flutter --version
+          flutter pub get --enforce-lockfile
+          flutter build ios --debug --no-codesign --no-pub
+          test -s build/ios/iphoneos/Runner.app/Runner
+          test ! -f build/ios/iphoneos/Runner.app/embedded.mobileprovision
+      - name: iOS Simulator without signing
+        if: success() || failure()
+        working-directory: apps/mobile
+        run: |
+          flutter build ios --simulator --debug --no-codesign --no-pub
+          test -s build/ios/iphonesimulator/Runner.app/Runner
+          git diff --exit-code --stat -- pubspec.lock pubspec.yaml lib ios
+      - name: Hosted identity test on available iPhone simulator
+        if: success() || failure()
+        working-directory: apps/mobile
+        run: |
+          test -s build/ios/iphonesimulator/Runner.app/Runner
+          sim=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,v in json.load(sys.stdin)["devices"].items() if "iOS-" in k for d in v if d["name"].startswith("iPhone")))')
+          test -n "$sim"
+          xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Debug -destination "platform=iOS Simulator,id=$sim" -parallel-testing-enabled NO -only-testing:RunnerTests -resultBundlePath "$RUNNER_TEMP/Identity.xcresult" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test -quiet
+          xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/Identity.xcresult" | python3 -c '
+          import json,sys
+          def passed(node):
+              return ("appIdentity" in node.get("name","") and node.get("result")=="Passed") or any(passed(c) for c in node.get("children",[]))
+          assert any(passed(n) for n in json.load(sys.stdin)["testNodes"])
+          print("appIdentity passed")'
+
