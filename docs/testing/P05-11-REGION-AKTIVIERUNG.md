@@ -68,8 +68,31 @@ die 26 Graphdateien pro Paket, erstellt daraus jeweils sein Manifest und
 verifiziert die lokale Umschaltung mit echten OSRM-Matrizen. Die Bauwerkzeuge
 sind keine zusätzlichen Host-Voraussetzungen; der normale Testlaborstart
 wird nicht um Python/Compiler erweitert. Die QA-Prüfung veröffentlicht
-keine Images oder Kartendaten. Der tatsächliche Container-Nachweis wird
-nach erfolgreichem Lauf dokumentiert.
+keine Images oder Kartendaten. Der tatsächliche Container-Nachweis:
+
+[QA 51343066124](https://github.com/rygos/CraftOS/actions/runs/51343066124)
+prüfte den Produktstand `25a2cf6fb76aff5b68d32c08ca0e75596510cff7` (Tree
+`d5816ec8a4ae817a3be75b7b4533abcb7f25b1f5`). Beide unabhängigen Jobs
+verifizierten die exakte Produktidentität, bauten den gepinnten Quellbuild,
+erzeugten zwei vollständige reale 26-Datei-Graphen und lasen die tatsächlichen
+Matrizen nach privater Paketaktivierung mit dem gepinnten Router.
+
+| Engine | Vollständiger Graph A→B / B→A | Abgeschnittener Graph A→B / B→A |
+| --- | ---: | ---: |
+| [Docker 28.0.4](https://github.com/rygos/CraftOS/actions/runs/51343066124/job/158619025354) | 193,1 s / 720,3 s | 716,1 s / 716,1 s |
+| [Rootless Podman 4.9.3](https://github.com/rygos/CraftOS/actions/runs/51343066124/job/158619024741) | 193,1 s / 720,3 s | 716,1 s / 716,1 s |
+
+Die beiden isolierten QA-Image-IDs waren
+`sha256:5518ea1ab82432612c5292a1722eee753c2ad2624f94c9b9b2df9027ab9d1042`
+(Docker) und
+`sha256:a197609ca87e7974d24cc7962cfae2e29f6ac349e9a9794979642104db89cc17`
+(Podman); keine Veröffentlichung. Beide Laufprotokolle bestätigen explizit
+verweigerte alte Instanzbezüge (auch nach Rückwechsel), falschen externen
+Manifest-Digest, absichtlich beschädigte Graphdatei, ausgeschlossene
+Außenadresse und deaktivierten Router, jeweils ohne Ersatzstand. Eigene
+lokale Prozesse wurden beendet. Dieser Nachweis ergänzt die vorhandene
+Graphgrenzenprobe; er ist keine Produktivfreigabe. Lokal außerdem 36
+Routing-Unittests, 44 Architekturtests und Projektbaseline bestanden.
 
 Offen: der bestehende öffentliche Monaco-Adressvertrag enthält weder Ort
 noch Regionsdigest und bietet eine kleine Auswahlliste. Eine größere Region
