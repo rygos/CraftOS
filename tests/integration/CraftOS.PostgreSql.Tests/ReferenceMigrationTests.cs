@@ -58,6 +58,31 @@ public sealed class ReferenceMigrationTests
     }
 
     [Fact]
+    public async Task PersonalSessionGenerationsFollowActualIdentityWritersAndSurviveRestore()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var database = CreateContainer();
+        await StartAsync(database, ct);
+        var connection = new Npgsql.NpgsqlConnectionStringBuilder(database.GetConnectionString())
+        {
+            Host = Loopback,
+            Pooling = false
+        };
+        await IdentityGenerationChecks.VerifyAsync(connection.ConnectionString, ct);
+        var before = await IdentityGenerationChecks.SnapshotAsync(connection.ConnectionString, ct);
+        // Both database and archive belong only to this disposable container.
+        const string archive = "/tmp/craftos-identity-generation.dump";
+        const string restored = "identity_generation_restore";
+        RequireSuccess(await database.ExecAsync(["pg_dump", "-w", "-Fc", "-h", SocketDirectory,
+            "-U", "postgres", "-d", connection.Database!, "-f", archive], ct));
+        RequireSuccess(await SqlAsync(database, ct, "--command", "CREATE DATABASE identity_generation_restore"));
+        RequireSuccess(await database.ExecAsync(["pg_restore", "-w", "--exit-on-error", "-h", SocketDirectory,
+            "-U", "postgres", "-d", restored, archive], ct));
+        connection.Database = restored;
+        Assert.Equal(before, await IdentityGenerationChecks.SnapshotAsync(connection.ConnectionString, ct));
+    }
+
+    [Fact]
     public async Task TimeTrackingMigrationPreservesCompleteShifts()
     {
         var cancellation = TestContext.Current.CancellationToken;
