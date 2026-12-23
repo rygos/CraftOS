@@ -53,6 +53,8 @@ internal static class PeriodDeliveryChecks
         private readonly DateTime submitted = new(2025, 6, 1, 8, 0, 0, DateTimeKind.Utc);
         private bool access = true, loseReply = true;
         private int invalidProjections;
+        private Guid? busy;
+        private int waits;
         private readonly HashSet<Guid> hidden = [];
         public void ReportInvalidProjection() => invalidProjections++;
 
@@ -90,7 +92,12 @@ internal static class PeriodDeliveryChecks
         }
 
         public Task<bool> ProjectsVisible(Guid tenantId, Guid companyId, Guid workplace, ReleasedProjects input,
-            CancellationToken ct) => Task.FromResult(!hidden.Contains(input.Reference.Id));
+            CancellationToken ct)
+        {
+            if (busy == input.Reference.Id && waits++ == 0)
+                throw new PostgresException("Synthetic wait", "ERROR", "ERROR", PostgresErrorCodes.LockNotAvailable);
+            return Task.FromResult(!hidden.Contains(input.Reference.Id));
+        }
 
         public Task<InternalReceipt> Projects(Guid tenantId, Guid companyId, Guid workplace,
             ReleasedProjects input, CancellationToken ct)
@@ -365,6 +372,13 @@ internal static class PeriodDeliveryChecks
             Assert.Equal(delivered, await Send());
             await Approve(db, pending, ct);
             Assert.Equal(2, (await service.Payroll(tenant, company, null, ct)).Items.Length);
+            // A wait on the second row must restart the list, including its cursor and
+            // all permissions. No duplicate or skipped item from the aborted first read.
+            busy = pending.Id;
+            var page = await service.Projects(tenant, company, null, ct);
+            Assert.Equal(2, waits);
+            Assert.Equal([first.Id, pending.Id], page.Items.Select(i => i.Id));
+            busy = null;
             var latest = await service.ReceivePayroll(tenant, company, pending.Id, new(4), ct);
             Assert.NotEqual(delivered.ReceiptId, latest.ReceiptId);
             Assert.Equal(delivered, await Send());

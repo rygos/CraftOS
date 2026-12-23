@@ -70,6 +70,15 @@ Anfragen erhalten `429` und können später wiederholt werden. Die Liste prüft
 höchstens 20 Kandidaten je Sperrabschnitt und erneuert anschließend die
 Berechtigungsprüfung. Die Fortsetzung verwendet nur sichtbare Kennungen.
 
+Die Projektprüfung wartet innerhalb ihrer Transaktion höchstens 1,5 Sekunden
+je verschachtelter Projektsperre oder Einsatzortprüfung. Kürzere Vorgaben
+der Datenbank bleiben erhalten. Bei einem PostgreSQL-Sperrzeitlimit
+(`55P03`) gibt die Übergabe die Sperren frei und wiederholt den betroffenen
+Schritt einmal mit aktueller Berechtigung. Auch eine angefangene Seite
+wird dabei vollständig neu geprüft. Dauert die Sperre an, kann der Aufruf
+weiterhin vorübergehend scheitern. Die vorhandene Reservierung und die
+Belege bleiben für einen erneuten Abruf maßgeblich.
+
 ## Interne Nutzdaten
 
 Beim Einreichen unter der Personensperre prüft TimeTracking die in diesem

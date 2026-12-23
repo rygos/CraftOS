@@ -127,6 +127,13 @@ internal static class PeriodReceiverChecks
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             await db.Database.ExecuteSqlAsync(
                 $"SELECT pg_advisory_xact_lock(hashtext('craftos.project_plan'), hashtext({key}))", ct);
+            // An unbounded wait here can tie up a mobile reader of the same plan.
+            using (var limit = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                limit.CancelAfter(TimeSpan.FromSeconds(6));
+                var error = await Assert.ThrowsAsync<PostgresException>(() => Deliver(input, limit.Token));
+                Assert.Equal(PostgresErrorCodes.LockNotAvailable, error.SqlState);
+            }
             var queued = Deliver(input, ct);
             try
             {

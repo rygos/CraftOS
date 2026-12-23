@@ -60,3 +60,25 @@ dem Wechsel beider Personen bleibt die alte Freigabe über beide Eingänge
 unsichtbar. Lohn kann die zweite Version genau einmal übernehmen. Projekt
 erhält `409` und keinen Beleg. Der [Wiederanlauf](../operations/RECOVERY.md#ausstehender-vorgänger-nach-einem-niederlassungswechsel)
 bleibt dort bis zur berechtigten fachlichen Klärung offen.
+
+## Gleichzeitiger Abruf von mobilem Auftrag und Projektübergabe
+
+Eine mobile Auftragsabfrage hält die gemeinsame Plansperre, bevor sie die
+Personalsperre benötigt. Die Projektübergabe prüft die Person zuerst. Wenn
+ein Personalwechsel und eine Planänderung auf beide exklusiven Sperren
+warten, können sich die beiden Leser über getrennte Verbindungen blockieren.
+
+1. Dieselbe Person und denselben Plan für beide Abfragen verwenden.
+   Den mobilen Abruf nach dem Lesen des Plans vor der Personalprüfung
+   anhalten. Die Projektliste bis zur Personalsperre laufen lassen.
+2. Je einen exklusiven Schreiber für Plan und Personal einreihen. Beide
+   schreiben hier keine Daten und beenden ihre Transaktion nach Sperrerhalt.
+   Die zwei Leser fortsetzen und die vier Wartebeziehungen in PostgreSQL prüfen.
+3. Die Projektübergabe gibt bei `55P03` ihre Sperren frei und prüft erneut.
+   Beide Abrufe müssen im beschriebenen Versuch erfolgreich sein.
+   Ein anschließender Abruf darf keine neuen Versuche oder Belege erzeugen.
+
+Die automatischen PostgreSQL-Prüfungen halten die Plansperre über das
+lokale Zeitlimit hinaus. Sie prüfen außerdem einen Abbruch innerhalb der
+zweiten Sichtprüfung einer Liste. Bereits ermittelte Zeilen und die
+Berechtigungen dieses Durchlaufs dürfen nicht weiterverwendet werden.

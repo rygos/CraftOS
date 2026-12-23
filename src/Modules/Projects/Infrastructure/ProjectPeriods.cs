@@ -81,7 +81,11 @@ public sealed class ProjectPeriods(ProjectsDbContext db, ITenantGate gate, IProj
     private async Task VerifyProjects(Guid tenant, Guid company, ProjectPeriodLine[] lines, CustomerScope scope,
         Func<Guid, Guid[], Task> requireActive, CancellationToken ct)
     {
+        // A queued personnel writer and a queued plan writer can otherwise strand
+        // readers on separate connections. The outer caller can reopen the full scope.
         await db.Database.ExecuteSqlAsync($"""
+            SELECT set_config('lock_timeout', '1500ms', true)
+             WHERE current_setting('lock_timeout')::interval NOT BETWEEN interval '1 ms' AND interval '1500 ms';
             SELECT set_config('craftos.companies', {company.ToString()}, true),
                    set_config('craftos.projects', 'directory', true)
             """, ct);

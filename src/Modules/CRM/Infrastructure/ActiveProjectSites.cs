@@ -18,7 +18,11 @@ public sealed partial class CustomerService : IActiveProjectSites
             async Task RequireActive(Guid customer, Guid[] sites)
             {
                 if (customer == Guid.Empty || sites.Length == 0) throw Missing();
+                // The caller already holds a shared personnel lock on a different connection.
+                // Bound nested waits without increasing a shorter installation timeout.
                 await db.Database.ExecuteSqlAsync($"""
+                    SELECT set_config('lock_timeout', '1500ms', true)
+                     WHERE current_setting('lock_timeout')::interval NOT BETWEEN interval '1 ms' AND interval '1500 ms';
                     SELECT set_config('craftos.crm_link', {customer.ToString()}, true),
                            set_config('craftos.crm_properties', 'read', true)
                     """, ct);

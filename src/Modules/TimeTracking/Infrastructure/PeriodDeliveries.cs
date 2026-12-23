@@ -3,6 +3,7 @@ using CraftOS.Context;
 using CraftOS.Postgres;
 using CraftOS.TimeTracking.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using static CraftOS.Context.ModuleException;
 
 namespace CraftOS.TimeTracking;
@@ -16,7 +17,22 @@ public sealed class PeriodDeliveries(TimeTrackingDbContext db, ITenantGate gate,
         Page(tenant, company, PeriodRecipient.Payroll, after, ct);
 
     public Task<PeriodDeliveryPage> Projects(Guid tenant, Guid company, Guid? after, CancellationToken ct) =>
-        Page(tenant, company, PeriodRecipient.Projects, after, ct);
+        WithProjectRetry(PeriodRecipient.Projects, () => Page(tenant, company, PeriodRecipient.Projects, after, ct), ct);
+
+    // Mobile dispatch already holds a project read lock when requesting the personnel
+    // lock. With both writers queued the two readers can otherwise wait on one another
+    // across connections. Retry only after releasing the entire failed scope, including
+    // its authorization, site checks and page cursor. Never retry a generic I/O error.
+    private static async Task<T> WithProjectRetry<T>(PeriodRecipient recipient, Func<Task<T>> run, CancellationToken ct)
+    {
+        try { return await run(); }
+        catch (PostgresException e) when (recipient == PeriodRecipient.Projects &&
+            e.SqlState == PostgresErrorCodes.LockNotAvailable)
+        {
+            ct.ThrowIfCancellationRequested();
+            return await run();
+        }
+    }
 
     public Task<DeliveredPeriod> ReceivePayroll(Guid tenant, Guid company, Guid id, ReceivePeriod input, CancellationToken ct) =>
         Receive(tenant, company, PeriodRecipient.Payroll, id, input, ct);
@@ -208,12 +224,13 @@ public sealed class PeriodDeliveries(TimeTrackingDbContext db, ITenantGate gate,
         ReceivePeriod input, CancellationToken ct)
     {
         if (id == Guid.Empty || input.Version <= 0) throw Invalid();
-        var claim = await Reserve(tenant, company, recipient, id, input.Version, ct);
+        var claim = await WithProjectRetry(recipient,
+            () => Reserve(tenant, company, recipient, id, input.Version, ct), ct);
         if (claim.Prior is { } previous) return previous;
 
         // Reserve has committed. If the process disappears now, a new attempt may
         // take over after the lease. Re-authorize both bindings before every handoff.
-        return await Scope(tenant, company, recipient, async (actor, branch, rows) =>
+        return await WithProjectRetry(recipient, () => Scope(tenant, company, recipient, async (actor, branch, rows) =>
         {
             if (claim.User != actor.UserId || claim.Membership != actor.MembershipId || claim.Branch != branch)
                 throw Forbidden();
@@ -244,6 +261,6 @@ public sealed class PeriodDeliveries(TimeTrackingDbContext db, ITenantGate gate,
                 receipt.Id, receipt.ReceivedAt, completed));
             await db.SaveChangesAsync(ct);
             return new DeliveredPeriod(id, d.Version, receipt.Id, receipt.ReceivedAt);
-        }, ct);
+        }, ct), ct);
     }
 }
