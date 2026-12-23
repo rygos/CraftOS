@@ -1,0 +1,156 @@
+name: native-attendance-359
+on:
+  push:
+    branches: [test/p06-03-native-attendance]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+env:
+  FLUTTER_SUPPRESS_ANALYTICS: "true"
+  PRODUCT: 3d728c5743929f086135e493fc1760ad8b5d1cb3
+  PRODUCT_TREE: c45de631f93594c732821a4fcde2d2499b469a1a
+  SDK_REV: 493b58a7f990b9f69491a0116208c713946ece77
+
+jobs:
+  android:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 3d728c5743929f086135e493fc1760ad8b5d1cb3
+          path: product
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: harness
+          sparse-checkout: |
+            qa/native-359
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 327f4d88eeb950a4a174f1fa6dde44ef83c01eaf
+          path: controls
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            tests/integration/mobile_sqlcipher_runtime.py
+          persist-credentials: false
+      - name: Verify isolated product and QA
+        run: |
+          test "$(git -C product rev-parse HEAD)" = "$PRODUCT"
+          test "$(git -C product rev-parse HEAD^{tree})" = "$PRODUCT_TREE"
+          test "$(git -C controls rev-parse HEAD)" = "327f4d88eeb950a4a174f1fa6dde44ef83c01eaf"
+          test "$(git -C harness rev-parse HEAD)" = "$GITHUB_SHA"
+          test -s controls/tests/integration/mobile_sqlcipher_runtime.py
+          echo "Product $PRODUCT / QA $GITHUB_SHA"
+          echo "PROOF=$GITHUB_WORKSPACE/harness" >> "$GITHUB_ENV"
+          for py in python3 python3.12 python3.13 python3.11; do
+            if command -v "$py" >/dev/null && "$py" -c 'import sys; sys.exit(sys.version_info < (3,11))'; then
+              echo "PY=$py" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          exit 1
+      - name: Prepare exact runtime SDK and fresh AVD
+        timeout-minutes: 10
+        env:
+          HOSTED: ${{ runner.environment }}
+        run: bash "$PROOF/qa/native-359/emulator.sh" prepare
+      - name: Install exact Flutter SDK and verify build environment
+        timeout-minutes: 8
+        working-directory: product
+        run: |
+          java -version
+          test -d "$ANDROID_HOME/platforms/android-36"
+          test ! -e apps/mobile/android/gradlew
+          bash tools/ci_install.sh flutter "$RUNNER_TEMP/sdk"
+          test "$(git -C "$RUNNER_TEMP/sdk/flutter" rev-parse HEAD)" = "$SDK_REV"
+          echo "$RUNNER_TEMP/sdk/flutter/bin" >> "$GITHUB_PATH"
+          echo "GRADLE_USER_HOME=$RUNNER_TEMP/gradle" >> "$GITHUB_ENV"
+      - name: Build exact product native sources plus one disposable QA entrypoint
+        timeout-minutes: 18
+        working-directory: product/apps/mobile
+        run: |
+          flutter --version
+          flutter pub get --enforce-lockfile
+          test ! -e tool/qa_attendance_native.dart
+          cp "$PROOF/qa/native-359/probe.dart" tool/qa_attendance_native.dart
+          flutter build apk --debug --no-pub --target=tool/qa_attendance_native.dart
+          cmp android/gradle/wrapper/gradle-wrapper.jar "$RUNNER_TEMP/sdk/flutter/bin/cache/artifacts/gradle_wrapper/gradle/wrapper/gradle-wrapper.jar"
+          cmp "$PROOF/qa/native-359/probe.dart" tool/qa_attendance_native.dart
+          git diff --exit-code --stat
+          "$PY" -B ../../tests/integration/mobile_sqlcipher_bundle.py android
+      - name: Compile and run pure and actual pinned Android codec probes
+        timeout-minutes: 6
+        working-directory: product/apps/mobile
+        env:
+          HOSTED: ${{ runner.environment }}
+        run: bash "$PROOF/qa/native-359/kotlin-probes.sh"
+      - name: Actual existing-key sign, system prompt cancel, elapsed expiry and witness revoke
+        timeout-minutes: 12
+        working-directory: product/apps/mobile
+        env:
+          HOSTED: ${{ runner.environment }}
+        run: bash "$PROOF/qa/native-359/emulator.sh" run
+
+  ios:
+    if: github.event.repository.private == false
+    runs-on: macos-15-intel
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 3d728c5743929f086135e493fc1760ad8b5d1cb3
+          path: product
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: harness
+          sparse-checkout: |
+            qa/native-359
+          persist-credentials: false
+      - name: Verify isolated product and Xcode
+        timeout-minutes: 2
+        run: |
+          test "$(git -C product rev-parse HEAD)" = "$PRODUCT"
+          test "$(git -C product rev-parse HEAD^{tree})" = "$PRODUCT_TREE"
+          test "$(git -C harness rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(uname -m)" = x86_64
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
+          echo "Product $PRODUCT / QA $GITHUB_SHA"
+          echo "PROOF=$GITHUB_WORKSPACE/harness" >> "$GITHUB_ENV"
+      - name: Fetch exact Flutter tag
+        timeout-minutes: 4
+        run: |
+          git clone --depth 1 --branch 3.50.3 --single-branch https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$SDK_REV"
+          test "$(cat "$RUNNER_TEMP/flutter/bin/internal/engine.version")" = 95122026668d749d712dbdb069255e7385e5029f
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Bootstrap exact Flutter and iOS engine
+        timeout-minutes: 9
+        run: |
+          flutter --version
+          flutter precache --ios
+      - name: Build unchanged exact simulator application
+        timeout-minutes: 8
+        working-directory: product/apps/mobile
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter build ios --simulator --debug --no-codesign --no-pub
+          test -s build/ios/iphonesimulator/Runner.app/Runner
+          git diff --exit-code --stat -- pubspec.lock pubspec.yaml lib ios
+      - name: Native codec and failclosed unavailable-key proof
+        timeout-minutes: 10
+        working-directory: product/apps/mobile
+        env:
+          HOSTED: ${{ runner.environment }}
+        run: bash "$PROOF/qa/native-359/simulator.sh"
