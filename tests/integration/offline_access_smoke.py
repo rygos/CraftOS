@@ -144,7 +144,10 @@ def verify_offline_access(base, accounts, sql, require, hold_writes):
     renewed = call(None, '/renew', collection='sessions', method='POST', access=first['access'])
     secret.append(renewed['access'])
     visit(first, status=401)
-    require(visit(renewed, issue, command)['grant'] == old, 'Online renewal preserves the original offline expiry')
+    online_replay = visit(renewed, issue, command)
+    require(renewed['sessionId'] == first['sessionId'] and online_replay['grant'] == old
+            and online_replay['scope'] == scope and online_replay['requestId'] == command['requestId'],
+            'Online bearer renewal preserves exact issuing session, request and offline expiry')
     visit(renewed, issue, authorize(key, scope, device, 1), 403)
     replacement = uid()
     other = ec.generate_private_key(ec.SECP256R1())
@@ -152,7 +155,11 @@ def verify_offline_access(base, accounts, sql, require, hold_writes):
 
     second = signin()
     visit(second, issue, command, 403)
-    current = visit(second)['scope']
+    observed = visit(second)
+    current = observed['scope']
+    require(current['sessionId'] == second['sessionId'] and current['sessionId'] != scope['sessionId']
+            and observed['devices'] == [old],
+            'Fresh directory scope describes the current login, not the original grant session')
     call(None, '/' + first['sessionId'], collection='sessions', method='DELETE', access=second['access'], expected=204)
     require(visit(second)['devices'] == [old | {'state': 'reauthorization-required'}],
             'Explicit revocation of the issuing login is visible to a fresh login')
@@ -171,9 +178,13 @@ def verify_offline_access(base, accounts, sql, require, hold_writes):
     current = visit(second)['scope']
     confirm = authorize(key, current, device, 1)
     receipt = visit(second, issue, confirm)
+    replayed = visit(second, issue, confirm)
     require(receipt['grant']['revision'] == 2 and receipt['grant']['state'] == 'active'
-            and receipt['grant']['recordedAt'] > old['recordedAt'] and visit(second, issue, confirm)['grant'] == receipt['grant'],
-            'Fresh sign-in and the same device proof renew only the current revision')
+            and receipt['grant']['recordedAt'] > old['recordedAt']
+            and receipt['scope'] == current and receipt['requestId'] == confirm['requestId']
+            and replayed['grant'] == receipt['grant'] and replayed['scope'] == current
+            and replayed['requestId'] == confirm['requestId'],
+            'Fresh sign-in and same device proof renew exact session, request and revision')
 
     spare = signin()
     spare_scope = visit(spare)['scope']

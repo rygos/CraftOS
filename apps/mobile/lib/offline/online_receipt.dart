@@ -10,6 +10,7 @@ final class OnlineReceipt {
   const OnlineReceipt._(
     this.scope,
     this.origin,
+    this.session,
     this.request,
     this.revision,
     this.issued,
@@ -20,6 +21,9 @@ final class OnlineReceipt {
 
   final DeviceProfile scope;
   final Uri origin;
+  /// The exact personal session validated against the server's receipt scope.
+  /// It is not inferred from a later directory read or fresh login.
+  final String session;
   final String request;
   final int revision;
   final DateTime issued;
@@ -36,6 +40,7 @@ final class OnlineReceipt {
   ) async {
     final p = scope.profile;
     if (challenge.session != login.session ||
+        !validOfflineId(login.session) ||
         challenge.revision < 0 ||
         challenge.revision >= 9223372036854775807 ||
         ![
@@ -94,6 +99,7 @@ final class OnlineReceipt {
       return OnlineReceipt._(
         scope,
         login.origin,
+        login.session,
         challenge.request,
         challenge.revision + 1,
         issued,

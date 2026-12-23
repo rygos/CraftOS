@@ -62,7 +62,15 @@ final class DeviceQueue {
           store._access(scope.profile, key, (db) {
             db.execute('BEGIN IMMEDIATE');
             _binding(db);
-            if (_upgradeIntentColumns(db)) _seal(db);
+            final upgraded = _upgradeIntentColumns(db);
+            final binding = _binding(db);
+            // Old profiles have no durable proof of the issuing session.
+            // Never infer it from a new login or from directory scope.
+            if (upgraded ||
+                ((binding['remaining'] as int) > 0 &&
+                    !_validGrantSession(binding['grant_session']))) {
+              _seal(db);
+            }
             db.execute('COMMIT');
           }, create: false);
         }
@@ -130,6 +138,7 @@ final class DeviceQueue {
           );
           before = binding;
           if (binding['remaining'] as int <= 0 ||
+              binding['grant_session'] != login.session ||
               challenge.revision != (binding['revision'] as int) - 1 ||
               challenge.request != binding['request']) {
             throw const OfflineUnavailable();
@@ -168,6 +177,8 @@ final class DeviceQueue {
             if (before == null ||
                 before['revision'] != binding['revision'] ||
                 before['lock_epoch'] != binding['lock_epoch'] ||
+                before['grant_session'] != binding['grant_session'] ||
+                binding['grant_session'] != receipt.session ||
                 binding['continuity'] != witness ||
                 binding['revision'] != receipt.revision ||
                 binding['request'] != receipt.request ||
@@ -218,6 +229,11 @@ final class DeviceQueue {
       code: code,
     );
     _checkPending(gate);
+    // A grant belongs to its actual issuing personal session. A deliberate
+    // renewal requires another login; the old stored value is kept on failure.
+    if (before['grant_session'] == login.session) {
+      throw const OfflineUnavailable();
+    }
     final head = await readDeviceHead(login, scope);
     _checkPending(gate);
     final localRevision = before['revision'] as int;
@@ -245,6 +261,7 @@ final class DeviceQueue {
         db.execute('BEGIN IMMEDIATE');
         final old = _binding(db);
         if (old['revision'] != before['revision'] ||
+            old['grant_session'] != before['grant_session'] ||
             old['lock_epoch'] != before['lock_epoch'] ||
             old['remaining'] != 0) {
           throw const OfflineUnavailable();
@@ -272,6 +289,7 @@ final class DeviceQueue {
         db.execute('BEGIN IMMEDIATE');
         final old = _binding(db);
         if (old['revision'] != before['revision'] ||
+            old['grant_session'] != before['grant_session'] ||
             old['lock_epoch'] != before['lock_epoch'] ||
             old['remaining'] != 0 ||
             old['intent_request'] != request ||
@@ -279,6 +297,7 @@ final class DeviceQueue {
             old['intent_expected'] != challenge.revision ||
             old['intent_epoch'] != old['lock_epoch'] ||
             old['intent_witness'] != witness ||
+            receipt.session != login.session ||
             receipt.revision != challenge.revision + 1 ||
             receipt.issued.microsecondsSinceEpoch <= localIssued ||
             !receipt.issued.isAfter(head.issued)) {
@@ -286,7 +305,7 @@ final class DeviceQueue {
         }
         db.execute(
           '''
-              UPDATE offline_binding SET revision=?, request=?, issued=?, expires=?, continuity=?,
+              UPDATE offline_binding SET revision=?, request=?, issued=?, expires=?, continuity=?, grant_session=?,
                 intent_request=NULL, intent_session=NULL, intent_expected=NULL, intent_epoch=NULL, intent_witness=NULL
               WHERE id=1
             ''',
@@ -296,6 +315,7 @@ final class DeviceQueue {
             receipt.issued.microsecondsSinceEpoch,
             receipt.expires.microsecondsSinceEpoch,
             witness,
+            receipt.session,
           ],
         );
         db.execute(
@@ -316,6 +336,13 @@ final class DeviceQueue {
   Future<void> recheck(OfflineLogin login) => _run((gate) async {
     if (login.origin.origin != origin.origin) throw const OfflineUnavailable();
     await _withStore(gate, (store, key, _) async {
+      final before = store._access(scope.profile, key, _binding, create: false);
+      // A new directory scope alone cannot prove the original issuing login.
+      // Refuse the unrelated observation without revoking a still-valid
+      // offline grant; deliberate fresh renewal is a separate operation.
+      if (before['grant_session'] != login.session) {
+        throw const OfflineUnavailable();
+      }
       try {
         final witness = await _existingWitness(gate,store,key);
         final receipt = await recheckOnlineReceipt(login, scope, _device);
@@ -323,7 +350,11 @@ final class DeviceQueue {
         store._access(scope.profile, key, (db) {
           db.execute('BEGIN IMMEDIATE');
           final old = _binding(db);
-          if (old['continuity'] != witness || old['revision'] != receipt.revision ||
+          if (old['continuity'] != witness ||
+              old['grant_session'] != before['grant_session'] ||
+              old['grant_session'] != login.session ||
+              old['lock_epoch'] != before['lock_epoch'] ||
+              old['revision'] != receipt.revision ||
               old['issued'] != receipt.issued.microsecondsSinceEpoch ||
               old['expires'] != receipt.expires.microsecondsSinceEpoch) {
             _seal(db);
@@ -375,6 +406,7 @@ final class DeviceQueue {
         membership TEXT NOT NULL, origin TEXT NOT NULL,
         revision INTEGER NOT NULL, request TEXT NOT NULL,
         issued INTEGER NOT NULL, expires INTEGER NOT NULL,
+        grant_session TEXT NOT NULL,
         lock_epoch INTEGER NOT NULL DEFAULT 0,
         intent_request TEXT, intent_session TEXT,
         intent_expected INTEGER, intent_epoch INTEGER,
@@ -383,8 +415,8 @@ final class DeviceQueue {
     ''');
     db.execute(
       '''
-      INSERT INTO offline_binding(id,membership,origin,revision,request,issued,expires,continuity)
-      VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO offline_binding(id,membership,origin,revision,request,issued,expires,continuity,grant_session)
+      VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
     ''',
       [
         scope.membership,
@@ -394,6 +426,7 @@ final class DeviceQueue {
         receipt.issued.microsecondsSinceEpoch,
         receipt.expires.microsecondsSinceEpoch,
         witness,
+        receipt.session,
       ],
     );
   }
@@ -429,8 +462,13 @@ final class DeviceQueue {
     }, create: false);
   }
 
-  // The earlier, unpublished draft had no durable issuance-intent columns.
-  // Upgrade atomically under the same key and force fresh authorization.
+  static bool _validGrantSession(Object? value) =>
+      value is String && validOfflineId(value);
+
+  // The earlier binding schemas lacked durable issuance intent, witness,
+  // or committed session. Upgrade atomically under the same key and seal.
+  // The new nullable column on a legacy row is intentional: it is unknown
+  // until a fully validated explicit new grant commits, never backfilled.
   static bool _upgradeIntentColumns(Database db) {
     final names = db.select('PRAGMA table_info(offline_binding)')
         .map((row)=>row['name']).toSet();
@@ -439,13 +477,21 @@ final class DeviceQueue {
     const witness = {'continuity':'TEXT','intent_witness':'TEXT'};
     final prior = old.keys.where(names.contains).length;
     final current = witness.keys.where(names.contains).length;
-    if (prior == old.length && current == witness.length) return false;
-    if ((prior != 0 && prior != old.length) || current != 0) { throw const OfflineUnavailable(); }
+    final hasSession = names.contains('grant_session');
+    if (prior == old.length && current == witness.length) {
+      if (hasSession) return false;
+      db.execute('ALTER TABLE offline_binding ADD COLUMN grant_session TEXT');
+      return true;
+    }
+    if (hasSession || (prior != 0 && prior != old.length) || current != 0) {
+      throw const OfflineUnavailable();
+    }
     for (final column in {...old,...witness}.entries) {
       if (!names.contains(column.key)) {
         db.execute('ALTER TABLE offline_binding ADD COLUMN ${column.key} ${column.value}');
       }
     }
+    db.execute('ALTER TABLE offline_binding ADD COLUMN grant_session TEXT');
     return true;
   }
 
