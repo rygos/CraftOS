@@ -17,5 +17,5 @@ public interface IOfflineAccess
 // The host supplies only the current membership under tenancy and personnel locks.
 public interface IOfflineDirectory
 {
-    Task<T> WithCurrent<T>(Guid tenant, Guid company, Func<Guid, Task<T>> use, CancellationToken ct);
+    Task<T> WithCurrent<T>(Guid tenant, Guid company, Func<Guid, string, Task<T>> use, CancellationToken ct);
 }

@@ -24,7 +24,7 @@ Die Datenbank speichert für zufällige Zugangswerte mit 256 Bit nur SHA-256-Pr�
 
 ## Geräte für Offline-Arbeit
 
-Die [persönliche Gerätefreigabe](../api/OFFLINE-ACCESS-V1.md) setzt eine frische Anmeldung und den gebundenen Gerätenachweis voraus. Das Konto darf ausschließlich eigene Profile im aktuell berechtigten Kontext auflisten und stilllegen. Die Revisionen enthalten Sitzungsbezug, Prüfwert des öffentlichen Schlüssels und Gültigkeitszeitraum. Weder der private Geräteschlüssel noch ein Anmeldegeheimnis für längeren Offline-Betrieb werden vom Server ausgegeben. Ein getrenntes Gerät kann den [Widerruf](../user/OFFLINE-ZUGANG.md) erst bei neuem Kontakt feststellen.
+Die [persönliche Gerätefreigabe](../api/OFFLINE-ACCESS-V1.md) setzt eine frische Anmeldung und den gebundenen Gerätenachweis voraus. Das Konto darf ausschließlich eigene Profile im aktuell berechtigten Kontext auflisten und stilllegen. Die Revisionen enthalten Sitzungsbezug, Prüfwert des öffentlichen Schlüssels, opaken Prüfwert von Person, Niederlassung und Personalrevision sowie Gültigkeitszeitraum. Ein alter Beleg bleibt nach einer Änderung ungültig; es ist eine frische persönliche Anmeldung mit Gerätenachweis erforderlich. Weder der private Geräteschlüssel noch ein Anmeldegeheimnis für längeren Offline-Betrieb werden vom Server ausgegeben. Ein getrenntes Gerät kann den [Widerruf](../user/OFFLINE-ZUGANG.md) erst bei neuem Kontakt feststellen.
 
 ## Zweiter Faktor und Passkeys
 

@@ -330,6 +330,12 @@ namespace CraftOS.Identity.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("key_digest");
 
+                    b.Property<string>("WorkplaceStamp")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("workplace_stamp");
+
                     b.Property<DateTime>("RecordedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("recorded_at");
@@ -359,6 +365,7 @@ namespace CraftOS.Identity.Migrations
                     b.ToTable("offline_revision", "identity", t =>
                         {
                             t.HasCheckConstraint("ck_offline_key", "key_digest ~ '^[0-9A-F]{64}$'");
+                            t.HasCheckConstraint("ck_offline_workplace", "workplace_stamp ~ '^[0-9A-F]{64}$'");
 
                             t.HasCheckConstraint("ck_offline_time", "expires_at IS NULL OR (expires_at > recorded_at AND expires_at <= recorded_at + interval '720 hours')");
 

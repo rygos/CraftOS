@@ -6,7 +6,7 @@
 
 Die [V1-Endpunkte](../../src/Api/OfflineEndpoints.cs) verarbeiten nur persönliche Sitzungen. Der [Host](../../src/Host/Web/OfflineDirectory.cs) prüft mit den existierenden Verträgen den aktuellen Zugriff auf die Gesellschaft und eine eindeutige aktive Person mit passender Niederlassung. Der [Identity-Dienst](../../src/Modules/Identity/Infrastructure/OfflineAccess.cs) prüft Sitzung und Mitgliedschaft, den [signierten Kontext](../../src/Modules/Identity/Infrastructure/OfflineProof.cs), den letzten Freigabestand sowie die verfügbare Frist.
 
-Das [Journal](../../src/Modules/Identity/Infrastructure/Migrations/20261223071013_OfflineDevices.cs) speichert Freigaben und Stilllegungen unveränderlich. Die Hostrolle erhält an den elf Feldern nur die erforderlichen Lese- und Einfügerechte. Die Rollenprüfung und die erzwungene Zeilenisolierung gelten auch nach Wiederherstellung. Der [vollständige Wiederanlauf](../operations/RECOVERY.md#offline-geräte) enthält den Serverstand. Private Geräteschlüssel und ausstehende Änderungen bleiben lokal.
+Das [Journal](../../src/Modules/Identity/Infrastructure/Migrations/20261223071013_OfflineDevices.cs) speichert Freigaben und Stilllegungen unveränderlich. Die Hostrolle erhält an den zwölf Feldern nur die erforderlichen Lese- und Einfügerechte. Die Rollenprüfung kontrolliert auch die beiden vollständigen Policy-Ausdrücke, ihre Kommandos und Rollen. Erzwungene Zeilenisolierung gilt auch nach Wiederherstellung; ein Rückbau darf die Journalstände nicht löschen. Der [vollständige Wiederanlauf](../operations/RECOVERY.md#offline-geräte) enthält den Serverstand. Private Geräteschlüssel und ausstehende Änderungen bleiben lokal.
 
 ## Reproduzierbare Fälle
 
@@ -18,10 +18,11 @@ Der reguläre [Host-Test](../../tests/integration/host_smoke.py) führt [diese F
 | Getrennte Kontexte | Zwei Gesellschaften und ein weiterer Betrieb sind für dasselbe Konto erreichbar. Die persönlichen Gerätebelege und die Gültigkeit der Bestätigung bleiben auf ihren jeweiligen Kontext beschränkt. |
 | Erstausgabe | Parallele Wiederholung derselben Bestätigung führt zu einer Revision und derselben exklusiven Frist nach genau 72 Stunden. |
 | Erneute Anmeldung | Sitzungsverlängerung und Wiederholung erzeugen keine neue Laufzeit. Bei Widerruf der Anmeldung verlangt der Stand die erneute Autorisierung. |
-| Aktueller Personalbezug | Eine Änderung unter der gemeinsam verwendeten Sperre wird nach dem Warten berücksichtigt. Die Freigabe unterbleibt bei fehlendem aktiven Bezug. |
+| Aktueller Personalbezug | Eine Änderung unter der gemeinsam verwendeten Sperre wird nach dem Warten berücksichtigt. Die Freigabe unterbleibt bei fehlendem aktiven Bezug. Niederlassungswechsel, Rückwechsel und Wechsel der zugeordneten Person lassen alte Belege nicht wieder aktiv werden. Frische Anmeldung und unveränderter Geräteschlüssel erlauben eine neue Revision; die Stilllegung bleibt möglich. |
+| Fristgrenze | Ein synthetischer Datenbankstand mit einer vollständig verstrichenen 72-Stunden-Frist bleibt bei signierter Wiederholung abgelaufen. |
 | Geräteverlust | Der Nutzer kann ein eigenes Profil ohne das verlorene Gerät stilllegen. Wiederholung der Stilllegung bleibt eindeutig. Für Ersatz sind eine neue Anmeldung, Gerätekennung und Schlüssel erforderlich. |
 | Gleichzeitige Registrierung | Zwei verschiedene Anfragen für dasselbe Ersatzgerät und denselben Ausgangsstand liefern genau einmal Erfolg und einmal 409. Die Wiederholung bestätigt die angenommene Anfrage mit derselben Geräte-ID. |
-| Datenhaltung | Der Verlauf der drei Revisionen bleibt vollständig. Ohne eigenen Kontext liefert die Hostrolle keine Gerätezeilen. |
+| Datenhaltung | Der Verlauf der vier Revisionen bleibt vollständig. Ohne eigenen Kontext liefert die Hostrolle keine Gerätezeilen. Vorübergehend abweichende Richtlinien werden abgelehnt und die Testtransaktionen zurückgerollt. |
 
 ## Ausführung und Grenzen
 
@@ -44,6 +45,8 @@ Der Nachweis betrifft die Serverfunktion. Ein Gerätebeleg erlaubt keine fachlic
 ## Wiederholung am synchronisierten Integrationsstand
 
 Der Serveränderungssatz wurde erneut auf [05306154](https://github.com/rygos/CraftOS/commit/05306154ea4c985d19b0e4f1f9eac0f16d736b36) geprüft. Ein Release-Build der Solution endete ohne Warnungen und Fehler; der direkte xUnit-Lauf bestätigte 875/875 Tests. Baseline, 137 Projektprüfungen, 43 Architekturtests, 47 kompilierte Projekte mit 145 Verbindungen sowie Workflow-Pin- und Secret-Prüfung bestanden. Ein bytegleich vorbereiteter Prüfbaum bestand den isolierten HTTP- und PostgreSQL-Lauf mit Upgrade, Wiederholung, Berechtigungsprüfung, freier Gerätekennung, konkurrierender Quittierung, unveränderter 72-Stunden-Frist sowie getrennten Kontexten. Nach dem vollständigen Dump und Restore waren sämtliche 195 Tabellenfingerprints identisch; der erste erneute authentisierte Abruf benötigte 1,606 Sekunden. Gerätewiderruf und neue Freigabe mit 24 Stunden liefen auch im wiederhergestellten Cluster. Die vorhandene 72-Stunden-Freigabe blieb dabei unverändert. Die flüchtigen Prüfdaten wurden bereinigt. Der lokale Test ist kein Nachweis der realen mobilen Schlüssel- oder Geräteabnahme.
+
+Die vorgenannten lokalen Ergebnisse betreffen den früheren Serverstand. Die nachgeschärfte Arbeitsplatzbindung und Richtlinienprüfung wurden nach einem Reset der Entwicklungsumgebung rekonstruiert und müssen mit den vollständigen Build-, PostgreSQL-, HTTP- und Restore-Prüfungen erneut nachgewiesen werden.
 
 ## Vor der physischen Abnahme
 

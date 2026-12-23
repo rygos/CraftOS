@@ -5,7 +5,7 @@ namespace CraftOS.Identity;
 // No bearer, private key or device serial number. Revocation appends a terminal
 // revision with no expiry. Online session expiry alone never extends a grant.
 internal sealed record OfflineRevision(Guid UserId, Guid TenantId, Guid MembershipId, Guid CompanyId,
-    Guid DeviceId, long Revision, Guid RequestId, Guid SessionId, string KeyDigest, DateTime RecordedAt,
+    Guid DeviceId, long Revision, Guid RequestId, Guid SessionId, string KeyDigest, string WorkplaceStamp, DateTime RecordedAt,
     DateTime? ExpiresAt);
 
 internal static class OfflineModel
@@ -19,6 +19,7 @@ internal static class OfflineModel
                 t.HasCheckConstraint("ck_offline_version", "revision > 0 AND (revision > 1 OR expires_at IS NOT NULL)");
                 t.HasCheckConstraint("ck_offline_time", "expires_at IS NULL OR (expires_at > recorded_at AND expires_at <= recorded_at + interval '720 hours')");
                 t.HasCheckConstraint("ck_offline_key", "key_digest ~ '^[0-9A-F]{64}$'");
+                t.HasCheckConstraint("ck_offline_workplace", "workplace_stamp ~ '^[0-9A-F]{64}$'");
             });
             table.HasKey(r => new { r.UserId, r.TenantId, r.MembershipId, r.CompanyId, r.DeviceId, r.Revision })
                 .HasName("pk_offline_revision");
@@ -31,6 +32,7 @@ internal static class OfflineModel
             table.Property(r => r.RequestId).HasColumnName("request_id");
             table.Property(r => r.SessionId).HasColumnName("session_id");
             table.Property(r => r.KeyDigest).HasColumnName("key_digest").HasMaxLength(64);
+            table.Property(r => r.WorkplaceStamp).HasColumnName("workplace_stamp").HasMaxLength(64);
             table.Property(r => r.RecordedAt).HasColumnName("recorded_at");
             table.Property(r => r.ExpiresAt).HasColumnName("expires_at");
             table.HasIndex(r => new { r.UserId, r.TenantId, r.MembershipId, r.CompanyId, r.RequestId })

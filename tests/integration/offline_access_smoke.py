@@ -1,5 +1,6 @@
 """P06-01. Real logins, ephemeral device identities, no external connections."""
-from base64 import b64encode
+from base64 import b64decode, b64encode
+from hashlib import sha256
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 import secrets
@@ -169,33 +170,93 @@ def verify_offline_access(base, accounts, sql, require, hold_writes):
             and receipt['grant']['recordedAt'] > old['recordedAt'] and visit(second, issue, confirm)['grant'] == receipt['grant'],
             'Fresh sign-in and the same device proof renew only the current revision')
 
-    retired = {'requestId': uid(), 'revision': 2}
-    visit(second, revoke, retired | {'revision': 1}, 409)
-    with ThreadPoolExecutor(2) as pool:
-        responses = list(pool.map(lambda _: visit(second, revoke, retired), range(2)))
-    removed = responses[0]['grant']
-    require(removed == responses[1]['grant'] and removed['state'] == 'revoked' and removed['revision'] == 3
-            and removed['expiresAt'] is None and visit(second)['devices'] == [removed],
-            'The user can retire a lost device once without the device in hand')
+    person = revise(person, branchId=shop.other)
+    changed = receipt['grant'] | {'state': 'reauthorization-required'}
+    require(visit(second)['devices'] == [changed], 'A branch transfer requires renewed authorization')
     visit(second, issue, confirm, 409)
+    visit(second, issue, authorize(key, current, device, 2), 403)
+    person = revise(person, branchId=shop.branch)
+    require(visit(second)['devices'] == [changed], 'Transfer back does not reactivate an earlier device receipt')
+    visit(second, issue, confirm, 409)
+
     third = signin()
-    final = visit(third)['scope']
-    visit(third, issue, authorize(key, final, device, 3), 409)
+    current = visit(third)['scope']
+    reconfirm = authorize(key, current, device, 2)
+    receipt = visit(third, issue, reconfirm)
+    require(receipt['grant']['revision'] == 3 and receipt['grant']['state'] == 'active'
+            and visit(third, issue, reconfirm)['grant'] == receipt['grant'],
+            'A fresh login and same device proof renew after transfer without resetting the history')
+    person = revise(person, membershipId=None, changeAccount=True)
+    visit(third, status=403)
+    shop.add('M-293B', 'Test Montage Ersatz', 'Montage', membershipId=shop.member,
+             changeAccount=True, branchId=shop.branch, teamId=None)
+    require(visit(third)['devices'] == [receipt['grant'] | {'state': 'reauthorization-required'}],
+            'Changing the person behind the same membership and branch invalidates the previous grant')
+    visit(third, issue, reconfirm, 409)
+    retired = {'requestId': uid(), 'revision': 3}
+    visit(third, revoke, retired | {'revision': 2}, 409)
+    with ThreadPoolExecutor(2) as pool:
+        responses = list(pool.map(lambda _: visit(third, revoke, retired), range(2)))
+    removed = responses[0]['grant']
+    require(removed == responses[1]['grant'] and removed['state'] == 'revoked' and removed['revision'] == 4
+            and removed['expiresAt'] is None and visit(third)['devices'] == [removed],
+            'The user can retire a lost device once without the device in hand, even after a workplace change')
+    visit(third, issue, reconfirm, 409)
+    fourth = signin()
+    final = visit(fourth)['scope']
+    visit(fourth, issue, authorize(key, final, device, 4), 409)
     register = '/' + replacement + '/authorizations'
-    visit(third, register, authorize(key, final, replacement), 409)
+    visit(fourth, register, authorize(key, final, replacement), 409)
     candidates = [authorize(other, final, replacement) for _ in range(2)]
     with ThreadPoolExecutor(2) as pool:
-        outcomes = list(pool.map(lambda message: visit(third, register, message, None), candidates))
+        outcomes = list(pool.map(lambda message: visit(fourth, register, message, None), candidates))
     require(sorted(outcomes) == [200, 409], 'Only one distinct request can register the replacement')
     accepted = candidates[outcomes.index(200)]
-    next_grant = visit(third, register, accepted)
+    next_grant = visit(fourth, register, accepted)
     require(next_grant['requestId'] == accepted['requestId'] and next_grant['grant']['deviceId'] == replacement,
             'Recovery returns the receipt of the winning request for the same device')
-    require(next_grant['grant']['revision'] == 1 and len(visit(third)['devices']) == 2 and
-            removed in visit(third)['devices'], 'A replacement has a separate identity and does not reset the old one')
+    require(next_grant['grant']['revision'] == 1 and len(visit(fourth)['devices']) == 2 and
+            removed in visit(fourth)['devices'], 'A replacement has a separate identity and does not reset the old one')
     table = "identity.offline_revision"
     rows = sql(f"SELECT revision FROM {table} WHERE device_id='{device}' ORDER BY revision").stdout.splitlines()
-    require(rows == ['1', '2', '3'] and sql(f"SELECT count(*) FROM {table}", 'craftos_host_runtime').stdout.strip() == '0'
+    require(rows == ['1', '2', '3', '4'] and sql(f"SELECT count(*) FROM {table}", 'craftos_host_runtime').stdout.strip() == '0'
             and sql("SELECT identity.offline_grants_ok()", 'craftos_host_runtime').stdout.strip() == 't',
             'Append-only offline history is isolated and readable only in verified scope')
+    # A disposable database fixture represents a genuine proof whose original
+    # 72-hour interval has just ended. No system clock changes or waiting.
+    alternate = path.replace(shop.company, company)
+    alt_scope = visit(fourth, route=alternate)['scope']
+    alt_id = uid()
+    alt_key = ec.generate_private_key(ec.SECP256R1())
+    visit(fourth, '/' + alt_id + '/authorizations', authorize(alt_key, alt_scope, alt_id), route=alternate)
+    boundary_id = uid()
+    boundary = authorize(ec.generate_private_key(ec.SECP256R1()), alt_scope, boundary_id)
+    digest = sha256(b64decode(boundary['publicKey'])).hexdigest().upper()
+    sql(f"""INSERT INTO {table} (user_id, tenant_id, membership_id, company_id, device_id,
+             revision, request_id, session_id, key_digest, workplace_stamp, recorded_at, expires_at)
+             SELECT user_id, tenant_id, membership_id, company_id, '{boundary_id}', 1,
+                    '{boundary['requestId']}', session_id, '{digest}', workplace_stamp,
+                    stamp.at - interval '72 hours', stamp.at
+             FROM {table} CROSS JOIN (SELECT clock_timestamp() AS at) AS stamp
+             WHERE device_id = '{alt_id}' AND revision = 1""")
+    expired = next(r for r in visit(fourth, route=alternate)['devices'] if r['deviceId'] == boundary_id)
+    replay = visit(fourth, '/' + boundary_id + '/authorizations', boundary, route=alternate)
+    require(expired['state'] == 'expired' and replay['grant'] == expired
+            and datetime.fromisoformat(expired['expiresAt']) - datetime.fromisoformat(expired['recordedAt']) == timedelta(hours=72)
+            and datetime.fromisoformat(replay['serverTime']) >= datetime.fromisoformat(expired['expiresAt']),
+            'At the original 72-hour cutoff, exact signed replay cannot reactivate a device')
+
+    # Readiness must reject an altered predicate or policy role, and even an
+    # extra policy. Roll back each deliberately injected drift in isolation.
+    for drift in (
+        f"CREATE POLICY offline_drift_probe ON {table} FOR SELECT TO craftos_host_runtime USING (true)",
+        f"ALTER POLICY own_offline_history ON {table} TO PUBLIC",
+        f"ALTER POLICY own_offline_history ON {table} USING (true)",
+        f"ALTER POLICY append_offline_entry ON {table} WITH CHECK (true)",
+        f"ALTER POLICY append_offline_entry ON {table} TO PUBLIC",
+    ):
+        result = sql("BEGIN;" + drift + ";SELECT identity.offline_grants_ok();ROLLBACK").stdout.splitlines()
+        require('f' in result and 't' not in result, 'Readiness rejects offline policy drift')
+    require(sql("SELECT identity.offline_grants_ok()", 'craftos_host_runtime').stdout.strip() == 't',
+            'Original policy definitions remain valid after rolling back drift probes')
     return tuple(secret)

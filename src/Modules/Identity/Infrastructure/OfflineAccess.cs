@@ -9,7 +9,7 @@ public sealed class OfflineAccess(IdentityDbContext db, ILoginActor actor, IOffl
     private const int PageSize = 25;
 
     public Task<OfflineDirectoryView> Read(Guid tenant, Guid company, Guid? after, CancellationToken ct) =>
-        WithScope(tenant, company, async (scope, history) =>
+        WithScope(tenant, company, async (scope, workplace, history) =>
         {
             if (after == Guid.Empty) throw new AccountException(AccountError.Invalid);
             var latest = history.Where(r => !history.Any(other => other.DeviceId == r.DeviceId && other.Revision > r.Revision));
@@ -22,7 +22,7 @@ public sealed class OfflineAccess(IdentityDbContext db, ILoginActor actor, IOffl
             }).ToArrayAsync(ct);
             // Ordinary end of an online session does not change a bounded offline interval.
             var now = AccessKeys.IssuedAt();
-            var devices = rows.Take(PageSize).Select(r => View(r.Entry, now, r.ValidSession)).ToArray();
+            var devices = rows.Take(PageSize).Select(r => View(r.Entry, now, r.ValidSession && r.Entry.WorkplaceStamp == workplace)).ToArray();
             return new OfflineDirectoryView(scope, policy.Hours, now, devices,
                 rows.Length > PageSize ? devices[^1].DeviceId : null);
         }, ct);
@@ -34,7 +34,7 @@ public sealed class OfflineAccess(IdentityDbContext db, ILoginActor actor, IOffl
         Append(tenant, company, device, requestId, revision, null, ct);
 
     private Task<OfflineReceipt> Append(Guid tenant, Guid company, Guid device, Guid request, long expected,
-        DeviceAuthorization? proof, CancellationToken ct) => WithScope(tenant, company, async (scope, history) =>
+        DeviceAuthorization? proof, CancellationToken ct) => WithScope(tenant, company, async (scope, workplace, history) =>
     {
         if (device == Guid.Empty || request == Guid.Empty || expected is < 0 or long.MaxValue)
             throw new AccountException(AccountError.Invalid);
@@ -43,7 +43,7 @@ public sealed class OfflineAccess(IdentityDbContext db, ILoginActor actor, IOffl
         if (last is not null && last.RequestId == request)
         {
             if (last.Revision != expected + 1 || last.SessionId != scope.SessionId ||
-                (key is null ? last.ExpiresAt is not null : last.ExpiresAt is null || last.KeyDigest != key))
+                (key is null ? last.ExpiresAt is not null : last.ExpiresAt is null || last.KeyDigest != key || last.WorkplaceStamp != workplace))
                 throw new AccountException(AccountError.Conflict);
             // Recover a lost response, never a new time budget.
             var replay = AccessKeys.IssuedAt();
@@ -75,7 +75,7 @@ public sealed class OfflineAccess(IdentityDbContext db, ILoginActor actor, IOffl
         }
 
         var entry = new OfflineRevision(scope.UserId, scope.TenantId, scope.MembershipId, scope.CompanyId,
-            device, expected + 1, request, scope.SessionId, key, now, proof is null ? null : now.AddHours(policy.Hours));
+            device, expected + 1, request, scope.SessionId, key, workplace, now, proof is null ? null : now.AddHours(policy.Hours));
         db.Add(entry);
         db.Record(scope.UserId, scope.UserId, scope.SessionId, proof is null ? "offline.revoked" : "offline.issued");
         await db.SaveChangesAsync(ct);
@@ -83,25 +83,26 @@ public sealed class OfflineAccess(IdentityDbContext db, ILoginActor actor, IOffl
         return new OfflineReceipt(scope, request, server, View(entry, server, true));
     }, ct);
 
-    private Task<T> WithScope<T>(Guid tenant, Guid company, Func<OfflineScope, IQueryable<OfflineRevision>, Task<T>> action,
+    private Task<T> WithScope<T>(Guid tenant, Guid company, Func<OfflineScope, string, IQueryable<OfflineRevision>, Task<T>> action,
         CancellationToken ct)
     {
         if (tenant == Guid.Empty || company == Guid.Empty) throw new AccountException(AccountError.Invalid);
         // Shared tenant and personnel locks precede the account lock. WithSession
         // checks the current login again after waiting for any of these locks.
-        return directory.WithCurrent(tenant, company, membership => db.WithSession(actor, async account =>
+        return directory.WithCurrent(tenant, company, (membership, workplace) => db.WithSession(actor, async account =>
         {
-            if (membership == Guid.Empty) throw new AccountException(AccountError.Forbidden);
+            if (membership == Guid.Empty || workplace.Length != 64) throw new AccountException(AccountError.Forbidden);
             var scope = new OfflineScope(tenant, company, account.Id, membership, actor.AccessId);
             await db.Database.ExecuteSqlAsync($"""
                 SELECT pg_catalog.set_config('craftos.tenant_id', {tenant.ToString()}, true),
                        pg_catalog.set_config('craftos.membership_id', {membership.ToString()}, true),
                        pg_catalog.set_config('craftos.company_id', {company.ToString()}, true),
-                       pg_catalog.set_config('craftos.offline_session', {actor.AccessId.ToString()}, true)
+                       pg_catalog.set_config('craftos.offline_session', {actor.AccessId.ToString()}, true),
+                       pg_catalog.set_config('craftos.offline_workplace', {workplace}, true)
                 """, ct);
             var history = db.Set<OfflineRevision>().AsNoTracking().Where(r => r.UserId == scope.UserId
                 && r.TenantId == tenant && r.MembershipId == membership && r.CompanyId == company);
-            return await action(scope, history);
+            return await action(scope, workplace, history);
         }, ct), ct);
     }
 

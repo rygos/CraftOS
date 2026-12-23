@@ -6,7 +6,7 @@ Die drei Operationen unter `/api/v1/tenants/{tenantId}/identity/companies/{compa
 
 ## Aktuelle Berechtigung
 
-Die Sitzung bestimmt Konto und Mitgliedschaft. Der Host verlangt den aktuellen Zugang zur Gesellschaft, eine eindeutige aktive Person mit gültiger Niederlassung und die sechs mobilen Leserechte `scheduling.personal.read`, `scheduling.mobile.read`, `crm.customers.read`, `crm.properties.read`, `projects.directory.read` und `projects.orders.read`. Auch ein Mandanteneigentümer braucht die eigene aktive Person. Standardrollen bleiben unverändert. Entwicklungsidentitäten und lesende API-Zugänge können keine Geräte autorisieren.
+Die Sitzung bestimmt Konto und Mitgliedschaft. Der Host verlangt den aktuellen Zugang zur Gesellschaft, eine eindeutige aktive Person mit gültiger Niederlassung und die sechs mobilen Leserechte `scheduling.personal.read`, `scheduling.mobile.read`, `crm.customers.read`, `crm.properties.read`, `projects.directory.read` und `projects.orders.read`. Auch ein Mandanteneigentümer braucht die eigene aktive Person. Ein serverinterner Prüfwert bindet jede Freigabe an die konkrete Person, Niederlassung und Personalrevision. Eine Änderung verlangt erneut eine persönliche Anmeldung und den Gerätenachweis; ein Rückwechsel reaktiviert keinen alten Stand. Der öffentliche Nachweis und das Geräteprofil ändern sich nicht. Standardrollen bleiben unverändert. Entwicklungsidentitäten und lesende API-Zugänge können keine Geräte autorisieren.
 
 `GET` liefert `scope` mit `tenantId`, `companyId`, `userId`, `membershipId` und `sessionId`, außerdem `hours`, `serverTime`, `devices` und `next`. Pro Seite kommen höchstens 25 eigene Profile, aufsteigend nach Geräte-UUID. Bei `next` die nächste Seite mit `?after={next}` abrufen. Jede Zeile hat `deviceId`, `revision`, `recordedAt`, `expiresAt` und `state`.
 
@@ -14,7 +14,7 @@ Die Sitzung bestimmt Konto und Mitgliedschaft. Der Host verlangt den aktuellen Z
 |---|---|
 | `active` | Die serverseitige Frist läuft. Für einen lokalen Zugriff müssen auch Schlüssel, Zeitbasis und lokaler Freigabestand stimmen. |
 | `expired` | Ab dem exakten Ablaufzeitpunkt ist eine neue Anmeldung nötig. |
-| `reauthorization-required` | Die ursprüngliche Anmeldung wurde widerrufen oder die gemessene Serverzeit liegt vor der Ausgabe. |
+| `reauthorization-required` | Die ursprüngliche Anmeldung wurde widerrufen, der aktuelle Personalbezug oder dessen Revision hat sich geändert oder die gemessene Serverzeit liegt vor der Ausgabe. |
 | `revoked` | Dieses Geräteprofil ist stillgelegt. `expiresAt` ist leer. |
 
 ## Anmeldung und erneute Freigabe
@@ -35,9 +35,9 @@ Die Ausgabe verlangt eine noch gültige Sitzung in deren ersten 30 Minuten. Für
 
 ## Verlust und Wiederholung
 
-`POST /{deviceId}/revocations` erwartet `requestId` und `revision` der eigenen letzten Version. Diese Aktion soll mit regulärer Anmeldung auf einem anderen Gerät möglich bleiben und benötigt daher keine Bestätigung durch das verlorene Gerät. Sie fügt einen abschließenden Stand hinzu. Das ursprüngliche Profil wird weder überschrieben noch unter derselben Kennung neu aktiviert. Für Ersatz sind eine neue Anmeldung, eine andere Geräte-UUID und ein anderer Schlüssel erforderlich.
+`POST /{deviceId}/revocations` erwartet `requestId` und `revision` der eigenen letzten Version. Ein aktuell berechtigter Personalbezug derselben Gesellschaft darf auch eine durch Personaländerung ungültige Freigabe stilllegen. Diese Aktion soll mit regulärer Anmeldung auf einem anderen Gerät möglich bleiben und benötigt daher keine Bestätigung durch das verlorene Gerät. Sie fügt einen abschließenden Stand hinzu. Das ursprüngliche Profil wird weder überschrieben noch unter derselben Kennung neu aktiviert. Für Ersatz sind eine neue Anmeldung, eine andere Geräte-UUID und ein anderer Schlüssel erforderlich.
 
-Bei Antwortverlust dieselbe Anfrage mit derselben Sitzung, Gerätekennung, Ausgangsrevision und demselben Schlüssel wiederholen. Solange sie der letzte Stand ist und der aktuelle Zugriff dies zulässt, wird der ursprüngliche Beleg mit aktueller Serverzeit zurückgegeben. Start, Ende und Revision ändern sich dadurch nicht. Ein alter Beleg darf nach Stilllegung, zwischenzeitlicher Änderung oder lokal festgestellter Sperre kein Profil öffnen.
+Bei Antwortverlust dieselbe Anfrage mit derselben Sitzung, Gerätekennung, Ausgangsrevision und demselben Schlüssel wiederholen. Solange sie der letzte Stand ist, der aktuelle Zugriff dies zulässt und der Personalbezug einer Freigabe unverändert ist, wird der ursprüngliche Beleg mit aktueller Serverzeit zurückgegeben. Start, Ende und Revision ändern sich dadurch nicht. Ein alter Beleg darf nach Stilllegung, zwischenzeitlicher Änderung oder lokal festgestellter Sperre kein Profil öffnen.
 
 - `400` bei ungültigem Format, unzulässigen Feldern oder fehlender Revision.
 - `401` bei fehlender oder ungültiger Sitzung.
