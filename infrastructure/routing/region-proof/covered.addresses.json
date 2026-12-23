@@ -1,0 +1,21 @@
+{
+  "addresses": [
+    {
+      "city": "Synthetikort",
+      "house_number": "1",
+      "latitude": 0.002,
+      "longitude": 0.001,
+      "postcode": "00000",
+      "street": "Innenweg"
+    },
+    {
+      "city": "Synthetikort",
+      "house_number": "2",
+      "latitude": 0.002,
+      "longitude": 0.019,
+      "postcode": "00000",
+      "street": "Innenweg"
+    }
+  ],
+  "filtered_pbf_sha256": "fb735a95cc37f4e27810f1dd24844e0267af883895d3192091848df07a7d7deb"
+}

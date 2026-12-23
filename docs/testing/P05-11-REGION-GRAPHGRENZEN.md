@@ -1,0 +1,104 @@
+# P05-11 · Synthetische Prüfung der Graphabdeckung
+
+[Issue #320](https://github.com/rygos/CraftOS/issues/320#issuecomment-7989070082) ·
+[OSRM-Labor](P05-11-OSRM.md) · [M10 L599](../project/feature-backlog/M10.json#L54-L62)
+
+Der Adresssuchbereich ist **nicht** das Routingnetz. Zwei Ziele innerhalb des
+Suchgebiets können korrekt auf Straßen aufgelöst werden, obwohl ein zu knapp
+ausgeschnittenes Routingnetz die bessere Verbindung entfernt. Ein passender
+Dateihash nach dem Paketbau belegt keine ausreichende Graphabdeckung.
+
+Diese Probe ist bewusst künstlich. Sie enthält keine echte deutsche Region,
+keine OSM-Kartendaten, keine reale Anschrift und keinen Kundenbezug. Die
+Koordinaten beschreiben erfundene Straßen nahe dem Äquator. Die
+[PBF-Spezifikation](https://github.com/openstreetmap/OSM-binary/tree/master/osmpbf)
+wird nur als Dateiformat verwendet.
+
+## Zwei Karten aus einem Modell
+
+Der [Generator](../../infrastructure/routing/regional_fixture.py) erstellt zwei
+kleine ungepackte PBF-Dateien und einen separaten Adressindex pro PBF,
+gebunden an dessen SHA-256:
+
+- **Suchgebiet:** Länge 0,000–0,020°, Breite 0,000–0,010°. Beide Adressindizes
+  enthalten nur `00000 Synthetikort, Innenweg 1` (A, 0,001° / 0,002°)
+  und `Innenweg 2` (B, 0,019° / 0,002°).
+- Beide Graphen enthalten dieselben Zufahrten zu A/B und die langsame
+  beidseitig befahrbare vollständig innenliegende Verbindung.
+- Der vollständige Graph (**covered**) enthält zusätzlich eine schnelle
+  Einbahnstraße mit einem außerhalb des Suchgebiets liegenden Abschnitt.
+  Sie beginnt und endet wieder innen und ist nur von A nach B befahrbar.
+  Auch der draußen liegende synthetische Adressknoten `Aussenweg 1` bleibt
+  als Graphknoten enthalten, wird aber **nicht** in den Suchindex übernommen.
+- Der zu knapp begrenzte Graph (**clipped**) enthält diese Verbindung nicht.
+  Dieselben A/B-Ziele bleiben trotzdem auflösbar. Ein getrenntes Inselstück
+  ohne Verbindung zum Hauptnetz ist in beiden Graphen enthalten.
+
+Die [vier Artefakte und ihre unabhängigen Dateihashes](../../infrastructure/routing/region-proof/SHA256SUMS)
+liegen eingecheckt vor. Die Adressindexprüfung liest nicht sämtliche
+Graphadressen als freigegebene Zielorte.
+
+Bei Bedarf in einer Entwicklungs-/CI-Umgebung aus dem Projektstamm in einen
+neuen Ordner erzeugen (nicht der normale Nutzerstart, keine neue
+Host-Voraussetzung):
+
+```sh
+python3 -B infrastructure/routing/regional_fixture.py /tmp/craftos-region-fixtures
+python3 -B -m unittest discover -s tests/project -p test_regional_graph_proof.py -v
+```
+
+Der zweite Befehl überprüft bytegenaue Reproduzierbarkeit, dekodiert die
+PBF-Knoten, Pfade, Tags, Einbahnrichtung und Koordinaten unabhängig vom
+Encoder und prüft die Adressgrenze und das negative Nachweisformat. Er führt
+noch keine OSRM-Routenberechnung aus.
+
+## Reale OSRM-Tabelle im optionalen Laborbuild
+
+`./test.sh --routing --engine podman` oder `./test.sh --routing --engine docker`
+verwendet unverändert den vorhandenen gepinnten, isolierten
+[OSRM-Quellbuild](P05-11-OSRM.md#image-auswahl-und-prüfung). Der
+[zusätzliche Graph-Prüfschritt](../../infrastructure/routing/region-proof/prove.sh)
+läuft in der graph-Buildstufe ohne Netzwerkzugriff außerhalb des
+Loopback-Namensraums, unter dem bereits unprivilegierten Buildnutzer:
+
+1. Beide Fixture-PBF und Indizes anhand ihrer SHA-256 prüfen.
+2. Dieselben gepinnten OSRM-Werkzeuge wie für Monaco verwenden, `car.lua`,
+   MLD-Partition und Customize für beide Graphen ausführen.
+3. Nacheinander einen lokalen OSRM-Prozess auf 127.0.0.1:5318 ohne
+   Portveröffentlichung starten. Von beiden Graphen die tatsächlichen
+   gerichteten A/B-Tabellen mit 60-Meter-Snapgrenze abfragen.
+4. Beide Ergebnisse müssen vollständig und positiv sein, ohne geschätzte
+   Fallback-Zellen. A → B im vollständigen Graphen muss mindestens 20 %
+   schneller als im abgeschnittenen Graphen und als die Gegenrichtung sein.
+   B → A muss in beiden Graphen im Toleranzbereich von 10 Sekunden gleich
+   bleiben; die Einbahnstraße darf nicht rückwärts benutzt werden.
+5. Ein Ziel ohne nahe Straße muss `NoSegment` liefern, zwei nicht verbunden
+   auflösbare Straßen müssen als nicht erreichbar (`null` beziehungsweise
+   `NoTable`) erkennbar sein. Nach kontrolliertem Stopp darf localhost keine
+   neue Matrix liefern. Beide Prozesse werden innerhalb derselben Build-Shell
+   beendet; keine zusätzlichen Container, Netzwerke oder Portbindungen.
+6. Nur der kleine rein synthetische textuelle Nachweis mit den tatsächlichen
+   Sekundenwerten und Fixture-Digests gelangt ins Runtime-Image. Weder die
+   beiden künstlichen Graphen noch das Prüfskript werden in das
+   Monaco-Runtime-Image kopiert. Der bestehende Runtime-Graph und
+   Sicherheits-/Lizenzscan bleiben maßgebend.
+
+Der [Labortest](../../tests/integration/regional_graph_proof.py) liest den
+Nachweis aus dem tatsächlich laufenden, exakt identifizierten Monaco-Image
+und prüft Sekundenrelationen und Fixture-Digests erneut. Der normale
+Routerausfall-/Adress-/Buchungstest sowie das frische Standardlabor ohne OSRM
+bleiben bestehen. Der reguläre Laborstart ohne `--routing` führt diese
+Graphprobe nicht aus und benötigt weiterhin nur Docker oder Podman.
+
+## Grenzen
+
+Die realen Sekundenwerte kommen erst aus dem tatsächlich erfolgreichen
+Containerbuild; die synthetischen Zahlen in den Python-Negativtests sind
+keine gemessenen OSRM-Zeiten. Dieses Dokument verändert nicht den
+Regionspaket-Validator aus #321 und aktiviert keine weitere Region. Es zeigt,
+warum für spätere Pakete Such- und Graphgrenzen separat freigegeben und durch
+geeignete Referenzrouten geprüft werden müssen. Die tatsächliche regionale
+Aktivierung, eine geprüfte öffentliche deutsche Region mit geeigneter
+Abdeckung, autorisierte HTTP-/UI-Adresssuche und Geräte-/Betriebsabnahme
+sind weiter offen. Keine Automatikbuchung, kein externer Dienst, keine
+Live-Verkehrsdaten. P05-11 bleibt offen.
