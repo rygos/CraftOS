@@ -1,0 +1,49 @@
+name: qa-onboarding-diagnostic
+on:
+  push:
+    branches: [test/p01-12-onboarding-fixed]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  exact-browser-diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify pinned product bytes and QA-only additions
+        run: |
+          test "$(git rev-parse HEAD^)" = 5e5647cbaffabd67c56a4fca17566bbff949b03c
+          test "$(git rev-parse HEAD^^{tree})" = 3c4fcc546dafee1e9bb4dce45002269351aee071
+          test "$(git diff --name-only HEAD^ HEAD | sort)" = $'.github/workflows/qa-onboarding-diagnostic.yml\ntests/integration/onboarding_diagnostic.py'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Build exact Host and Migrator
+        run: |
+          for project in src/Host/Web/CraftOS.Host.csproj src/Host/Migrator/CraftOS.Host.Migrator.csproj; do
+            dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+            dotnet build "$project" --configuration Release --no-restore
+          done
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - name: Build exact web client
+        working-directory: apps/web
+        run: |
+          npm ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org
+          npm run build
+      - name: Install exact Playwright browser
+        working-directory: tests/e2e
+        run: |
+          npm ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org
+          npm run typecheck
+          npm exec --no -- playwright install --with-deps --only-shell chromium
+      - name: Actual synthetic PostgreSQL/Kestrel and only two diagnostic browser tests
+        run: python3 -B tests/integration/onboarding_diagnostic.py
