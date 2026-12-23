@@ -1,0 +1,103 @@
+name: QA 320 exact regional activation
+on:
+  push:
+    branches: [qa/p05-11-activation]
+permissions:
+  contents: read
+jobs:
+  activation:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [podman, docker]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Confirm exact product and one QA workflow
+        run: |
+          set -euo pipefail
+          [[ $(git rev-parse HEAD^) == 25a2cf6fb76aff5b68d32c08ca0e75596510cff7 ]]
+          [[ $(git rev-parse 'HEAD^^{tree}') == d5816ec8a4ae817a3be75b7b4533abcb7f25b1f5 ]]
+          [[ $(git diff --name-only HEAD^ HEAD) == .github/workflows/qa-320-activation.yml ]]
+          printf 'product_sha=%s product_tree=%s\n' "$(git rev-parse HEAD^)" "$(git rev-parse 'HEAD^^{tree}')"
+      - name: Build exact source stage and actual two-region activation proof
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          set -euo pipefail
+          scope=$(mktemp -d "$RUNNER_TEMP/craftos-qa320.XXXXXXXX")
+          umask 077
+          mkdir "$scope/docker"
+          printf '{}\n' > "$scope/auth.json"
+          export DOCKER_CONFIG="$scope/docker" REGISTRY_AUTH_FILE="$scope/auth.json"
+          case "$ENGINE" in
+            podman)
+              cli=(podman --remote=false)
+              [[ $("${cli[@]}" info --format '{{.Host.Security.Rootless}}') == true ]]
+              pull=(--pull=never)
+              ;;
+            docker)
+              cli=(docker --host unix:///var/run/docker.sock)
+              export DOCKER_BUILDKIT=1
+              pull=(--pull=false)
+              ;;
+            *) exit 2 ;;
+          esac
+          "${cli[@]}" --version
+          image="localhost/craftos-activation-source:$GITHUB_RUN_ID"
+          cleanup() {
+            if [[ -s "$scope/probe" ]]; then "${cli[@]}" image rm "$(<"$scope/probe")" >/dev/null 2>&1 || true; fi
+            if [[ -s "$scope/source" ]]; then "${cli[@]}" image rm "$image" >/dev/null 2>&1 || true; fi
+            rm -rf -- "$scope"
+          }
+          trap cleanup EXIT
+          if ! tar -cf - infrastructure/routing/{Containerfile,sources.lock,prepare.sh,build.sh,package.sh,OSRM-LICENSE.txt,NOTICE.txt,monaco.osm.pbf} \
+                infrastructure/routing/region-proof/{SHA256SUMS,prove.sh,verify_table.cpp,covered.osm.pbf,clipped.osm.pbf,covered.addresses.json,clipped.addresses.json} \
+              | "${cli[@]}" build --target build --iidfile "$scope/source" -t "$image" -f infrastructure/routing/Containerfile - > "$scope/source.log" 2>&1; then
+            echo 'regional_activation_failure=source-build'
+            exit 1
+          fi
+          source_id=$(<"$scope/source")
+          [[ $source_id =~ ^(sha256:)?[0-9a-f]{64}$ ]]
+          actual=$("${cli[@]}" image inspect --format '{{.Id}}' "$image")
+          [[ ${actual#sha256:} == ${source_id#sha256:} ]]
+          printf 'source_image=%s\n' "$source_id"
+          if ! tar -cf - infrastructure/routing/{Containerfile.activation-qa,activation_qa.py} \
+                infrastructure/routing/region-proof/{covered.osm.pbf,clipped.osm.pbf,covered.addresses.json,clipped.addresses.json} \
+                tools/{routing_region.py,routing_activation.py} \
+              | "${cli[@]}" build "${pull[@]}" --iidfile "$scope/probe" --build-arg "SOURCE_IMAGE=$image" -f infrastructure/routing/Containerfile.activation-qa - > "$scope/probe.log" 2>&1; then
+            python3 - "$scope/probe.log" <<'PY'
+          from pathlib import Path
+          import re, sys
+          path = Path(sys.argv[1])
+          with path.open('rb') as stream:
+              stream.seek(max(0,path.stat().st_size-524288))
+              lines = stream.read(524288).decode('utf-8','replace').splitlines()
+          print('regional_activation_stage_reached=' + str(any('RUN --network=none timeout --kill-after=5 180 python3' in line for line in lines)).lower())
+          allowed = ('actual graph file set does not equal 26 expected files','fixture digest mismatch','reserved local listener unexpectedly occupied','covered matrix unavailable or invalid','clipped matrix unavailable or invalid','outside address unexpectedly admitted','old generation remained valid','incorrect covered/clipped directed durations','failed activation did not revoke previous handle/stop router','invalid package unexpectedly activated','switching back resurrected a previous activation','stopped router yielded a matrix','owned router leaked during cleanup','regional activation unavailable')
+          for item in allowed:
+              if any('RuntimeError: '+item in line or 'RegionError: '+item in line for line in lines):
+                  print('regional_activation_failure='+item)
+          for tool in ('osrm-extract','osrm-partition','osrm-customize'):
+              if any('CalledProcessError' in line and tool in line for line in lines):
+                  print('regional_activation_tool_failure='+tool)
+          PY
+            exit 1
+          fi
+          image_id=$(<"$scope/probe")
+          [[ $image_id =~ ^(sha256:)?[0-9a-f]{64}$ ]]
+          python3 - "$scope/probe.log" <<'PY'
+          import re,sys
+          from pathlib import Path
+          lines=Path(sys.argv[1]).read_text(errors='replace').splitlines()
+          patterns=(r'regional_activation actual_covered=[0-9.]+/[0-9.]+ actual_clipped=[0-9.]+/[0-9.]+ graph_files=26',r'regional_activation stale_wrong_pin_wrong_graph_outside_stopped=denied cleanup=verified')
+          for pattern in patterns:
+              matches=[m.group(0) for line in lines if (m:=re.search(pattern,line))]
+              if not matches: raise SystemExit('Missing actual activation proof')
+              print(matches[-1])
+          PY
+          printf 'activation_qa_image=%s\n' "$image_id"
