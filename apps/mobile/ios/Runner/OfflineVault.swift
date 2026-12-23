@@ -100,7 +100,8 @@ struct OfflineAttendanceRequest {
     session = try Self.id(args["session"])
     currentRevision = try Self.integer(args["revision"])
     operationDigest = digest
-    expectedWitness = witness
+    // Force independent storage even for a borrowed/external Data buffer.
+    expectedWitness = Data(Array(witness))
     expectedBoot = try Self.boot(args["boot"])
     observedUtc = try Self.integer(args["observedUtc"])
     observedUptime = try Self.integer(args["observedUptime"])

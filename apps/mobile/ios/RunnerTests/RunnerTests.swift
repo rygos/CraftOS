@@ -124,6 +124,31 @@ struct RunnerTests {
     #expect(!request.validAt(boot: boot, utc: .max, uptime: .max))
   }
 
+  @Test func attendanceWitnessOwnsBytesFromExternalBuffer() throws {
+    // Foundation Data can refer to externally owned memory. The parsed
+    // request must preserve its own witness even if that storage changes.
+    let storage = UnsafeMutablePointer<UInt8>.allocate(capacity: 32)
+    for index in 0..<32 {
+      storage.advanced(by: index).initialize(to: UInt8(index))
+    }
+    defer {
+      storage.deinitialize(count: 32)
+      storage.deallocate()
+    }
+    let borrowed = Data(bytesNoCopy: UnsafeMutableRawPointer(storage),
+                        count: 32, deallocator: .none)
+    let original = Data((0..<32).map { UInt8($0) })
+    var args = attendanceArguments()
+    args["witness"] = borrowed
+    let request = try OfflineAttendanceRequest(args)
+    #expect(request.witnessMatches(original))
+    storage[0] = 255
+    // Positive control that this synthetic buffer really was borrowed.
+    #expect(borrowed[0] == 255)
+    #expect(request.witnessMatches(original))
+    #expect(!request.witnessMatches(borrowed))
+  }
+
   @Test func attendanceStrictParser() throws {
     let args = attendanceArguments()
     func reject(_ field: String, _ value: Any) {
