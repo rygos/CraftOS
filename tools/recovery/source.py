@@ -12,7 +12,7 @@ from xml.etree import ElementTree
 from .vault import LIMIT, check, digest, encode, pack, private_directory, read_file
 
 PODMAN = ['podman', '--remote=false']
-SCHEMAS = ('craftos_host', 'tenancy', 'identity', 'crm', 'sales', 'billing', 'inventory', 'personnel', 'scheduling', 'time_tracking', 'purchasing', 'projects', 'communication', 'portal', 'catalog', 'documents', 'assets')
+SCHEMAS = ('craftos_host', 'tenancy', 'identity', 'crm', 'sales', 'billing', 'inventory', 'personnel', 'scheduling', 'time_tracking', 'payroll', 'purchasing', 'projects', 'communication', 'portal', 'catalog', 'documents', 'assets')
 
 
 def command(args, *, data=None, env=None, timeout=90):
@@ -65,6 +65,10 @@ def tables(db):
            'inventory.tracking_rule', 'inventory.entry_price', 'inventory.material_order', 'inventory.material_return', 'inventory.material_hold', 'inventory.stock_count',
            'personnel.employee', 'personnel.employee_revision',
            'time_tracking.timesheet', 'time_tracking.time_entry',
+           'time_tracking.period_submission', 'time_tracking.period_source', 'time_tracking.period_decision',
+           'time_tracking.period_projection', 'time_tracking.period_delivery', 'time_tracking.period_attempt',
+           'time_tracking.period_ack', 'payroll.inbox_position', 'payroll.period_receipt',
+           'projects.inbox_position', 'projects.period_receipt',
            'scheduling.appointment', 'scheduling.test_envelope',
            'scheduling.resource_pool', 'scheduling.allocation', 'scheduling.resource_use', 'scheduling.weather_report',
            'scheduling.mobile_order_assignment', 'scheduling.calendar_link', 'scheduling.calendar_outbox',

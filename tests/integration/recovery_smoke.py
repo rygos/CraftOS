@@ -11,10 +11,10 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def verify_recovery(source, app, sql, require, sites):
+def verify_recovery(source, app, sql, require, sites, period_scope):
     sys.path.insert(0, str(ROOT / 'tools'))
     try:
-        from recovery.source import Objects
+        from recovery.source import Objects, command, database
         from recovery.vault import Vault, encode, pack, write_file
     finally:
         sys.path.pop(0)
@@ -116,6 +116,10 @@ def verify_recovery(source, app, sql, require, sites):
                                       'time_tracking.correction_conflict', 'time_tracking.correction_withdrawal', 'time_tracking.period_submission',
                                       'time_tracking.period_source', 'time_tracking.period_conflict',
                                       'time_tracking.period_decision', 'time_tracking.period_withdrawal',
+                                      'time_tracking.period_projection', 'time_tracking.period_delivery',
+                                      'time_tracking.period_attempt', 'time_tracking.period_ack',
+                                      'payroll.inbox_position', 'payroll.period_receipt',
+                                      'projects.inbox_position', 'projects.period_receipt',
                                       'time_tracking.warning_acknowledgement',
                                       'scheduling.appointment', 'scheduling.test_envelope',
                                       'scheduling.resource_pool', 'scheduling.allocation', 'scheduling.resource_use', 'scheduling.weather_report',
@@ -131,6 +135,10 @@ def verify_recovery(source, app, sql, require, sites):
                                       'documents.form_edition', 'documents.form_field', 'documents.search_segment',
                                       'assets.equipment', 'assets.spare_position', 'assets.component_change')),
                 'Set contains object, necessary configuration, multiple tenants and populated CRM, catalog, media and asset tables')
+        from period_recovery_smoke import verify_period_restore
+        verify_period_restore(command, database(source), files['database.dump'], work, app,
+                              source / '.craftos-dev/host-runtime.conn', source / '.craftos-dev/accounts',
+                              period_scope, require)
         write_file(path, raw[:-1] + bytes([raw[-1] ^ 1]), replace=True)
         operation('drill', success=False)
         write_file(path, raw, replace=True)
@@ -198,6 +206,9 @@ def verify_recovery(source, app, sql, require, sites):
             assert all(row[field] == tenant for row in json.loads(table.read_bytes()))
         require(result['result'] == 'staged' and (staged / key).read_bytes() == attachment
                 and not list(staged.glob('time_tracking.*.json'))
+                and not list(staged.glob('payroll.*.json'))
+                and not (staged / 'projects.period_receipt.json').exists()
+                and not (staged / 'projects.inbox_position.json').exists()
                 and not list(staged.glob('personnel.absence_*.json'))
                 and not list(staged.glob('personnel.work_*.json'))
                 and not (staged / 'identity.access_grant.json').exists()

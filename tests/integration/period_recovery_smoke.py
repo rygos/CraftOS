@@ -1,0 +1,184 @@
+"""Interrupt a synthetic receipt before ACK, then restore and dispatch on a second disposable database."""
+import contextlib
+import os
+import signal
+import subprocess
+import time
+from concurrent.futures import ThreadPoolExecutor
+from http.client import RemoteDisconnected
+from urllib.error import URLError
+from uuid import UUID, uuid4
+
+from host_smoke import browser_process, free_ports, get
+from tenancy_smoke import client
+
+
+def verify_period_restore(command, db, archive, work, app, runtime, accounts, scope, require):
+    # Reuse the disposable cluster's roles. Never write to the source database.
+    def psql(name):
+        return [*db, 'psql', '-X', '-qAt', '-w', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', name]
+
+    def query(name, statement):
+        return command([*psql(name), '-c', statement]).decode().strip()
+
+    @contextlib.contextmanager
+    def restored(data):
+        name = 'period_test_' + uuid4().hex
+        query('postgres', 'CREATE DATABASE ' + name)
+        try:
+            query(name, f'REVOKE ALL ON DATABASE {name} FROM PUBLIC; REVOKE ALL ON SCHEMA public FROM PUBLIC; '
+                        f'GRANT CONNECT ON DATABASE {name} TO craftos_host_runtime')
+            command([*db, 'pg_restore', '-w', '-U', 'postgres', '-d', name, '-1', '--exit-on-error'], data=data)
+            connection = runtime.read_text()
+            if connection.count('Database=craftos;') != 1:
+                raise RuntimeError('Expected the disposable runtime connection')
+            secret = work / (name + '.conn')
+            with os.fdopen(os.open(secret, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), 'w') as stream:
+                stream.write(connection.replace('Database=craftos;', f'Database={name};'))
+            env = {k: os.environ[k] for k in ('PATH', 'HOME', 'DOTNET_ROOT', 'DOTNET_CLI_HOME') if k in os.environ}
+            env.update(CRAFTOS_DB_RUNTIME_FILE=str(secret), CRAFTOS_DEV_ACCOUNTS=str(accounts / 'accounts.json'),
+                       DOTNET_ENVIRONMENT='Development', ASPNETCORE_ENVIRONMENT='Development')
+            base = 'http://127.0.0.1:' + str(free_ports(1)[0])
+            with browser_process(['dotnet', str(app / 'CraftOS.Host.dll'), '--urls', base], cwd=work, env=env,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, interrupt=signal.SIGTERM) as host:
+                deadline = time.monotonic() + 30
+                while time.monotonic() < deadline and host.poll() is None:
+                    try:
+                        if get(base + '/health/ready') == (200, b'Healthy'):
+                            break
+                    except OSError:
+                        pass
+                    time.sleep(.15)
+                else:
+                    raise RuntimeError('Restored receipt host did not become ready')
+                yield name, host, client(base, accounts), base
+        finally:
+            query('postgres', 'DROP DATABASE ' + name)
+
+    prefix = scope + '/handoffs/'
+
+    def send(call, recipient, item):
+        return call('b', prefix + recipient + '/' + item['id'], method='POST', body={'version': item['version']})
+
+    def check_existing(call):
+        prior = []
+        for recipient in ('payroll', 'projects'):
+            items = call('b', prefix + recipient)['items']
+            for row in items:
+                if row['month'] != '2025-01':
+                    continue
+                actual = send(call, recipient, row)
+                assert actual == {k: row[k] for k in ('id', 'version', 'receiptId', 'receivedAt')}
+                prior.append(actual)
+        assert len(prior) == 4
+        return prior
+
+    with restored(archive) as (name, host, call, _):
+        previous = check_existing(call)
+        item, = (r for r in call('b', prefix + 'payroll')['items'] if r['month'] == '2025-02')
+        assert item['receiptId'] is None
+        key = str(UUID(item['id']))
+        receipt = f"SELECT receipt_id FROM payroll.period_receipt WHERE period_id='{key}'"
+        project = f"SELECT receipt_id FROM projects.period_receipt WHERE period_id='{key}'"
+        with subprocess.Popen(psql(name), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as lock:
+            try:
+                lock.stdin.write('BEGIN; LOCK TABLE time_tracking.period_ack IN SHARE MODE; SELECT 1;\n')
+                lock.stdin.flush()
+                if lock.stdout.readline().strip() != '1':
+                    raise RuntimeError('Could not hold the acknowledgement lock')
+                with ThreadPoolExecutor(2) as pool:
+                    pending = [pool.submit(send, call, recipient, item) for recipient in ('payroll', 'projects')]
+                    deadline = time.monotonic() + 4
+                    while time.monotonic() < deadline and not any(f.done() for f in pending):
+                        state = query(name, f"""SELECT ({receipt}), ({project}),
+                            (SELECT count(*) FROM time_tracking.period_ack WHERE period_id='{key}'),
+                            (SELECT count(*) FROM pg_locks WHERE relation='time_tracking.period_ack'::regclass
+                             AND mode='RowExclusiveLock' AND NOT granted)""")
+                        if state.endswith('|0|2'):
+                            original, counterpart = (str(UUID(value)) for value in state.split('|')[:2])
+                            assert original != counterpart
+                            break
+                        time.sleep(.04)
+                    else:
+                        raise RuntimeError('Expected both committed receipts with blocked acknowledgements')
+                    host.kill()
+                    host.wait(timeout=5)
+                    for future in pending:
+                        try:
+                            future.result()
+                        except (RemoteDisconnected, URLError, ConnectionError):
+                            pass
+                        else:
+                            raise RuntimeError('An interrupted receipt unexpectedly succeeded')
+            finally:
+                lock.stdin.close()
+        interrupted = command([*db, 'pg_dump', '-Fc', '-w', '-U', 'postgres', '-d', name])
+
+    with restored(interrupted) as (name, _, call, base):
+        require(check_existing(call) == previous, 'The four earlier authenticated receipts survive both restores')
+        deadline = time.monotonic() + 35
+        for recipient, expected in (('payroll', original), ('projects', counterpart)):
+            while True:
+                row, = (r for r in call('b', prefix + recipient)['items'] if r['id'] == key)
+                assert row['receiptId'] is None
+                if not row['retryAfter']:
+                    break
+                if time.monotonic() > deadline:
+                    raise RuntimeError('The database lease did not expire after restore')
+                time.sleep(.5)
+            renewed = send(call, recipient, item)
+            assert renewed == send(call, recipient, item) and renewed['receiptId'] == expected
+        count = query(name, f"""SELECT ({receipt}), ({project}),
+            (SELECT sum(work) FROM payroll.period_receipt WHERE period_id='{key}'),
+            (SELECT count(*) FROM time_tracking.period_attempt WHERE period_id='{key}'),
+            (SELECT count(*) FROM time_tracking.period_ack WHERE period_id='{key}')""")
+        require(count == original + '|' + counterpart + '|36000000000|4|2',
+                'The restored attempts retain one payroll hour, both original receipts and two independent ACKs')
+        verify_moved_branch(base, accounts, require)
+
+
+def verify_moved_branch(base, accounts, require):
+    # Exercise a separate synthetic tenant on the disposable restore. One destination
+    # already holds the previous receipt. The other cannot skip its missing predecessor.
+    from period_handoffs_smoke import PAY, PROJECT, uid
+    from staffing_fixture import Staffing
+    from time_periods_smoke import DECIDE, READ, REVIEW
+
+    shop = Staffing(base, accounts, 'Monatsübergabe · Niederlassungswechsel')
+    shop.crew()
+    owner = next(a['membershipId'] for a in shop.call('a', shop.staff)['workplace']['accounts']
+                 if a['membershipId'] != shop.member)
+    person = shop.add('U-02', 'Test Werk', 'Montage', membershipId=owner, changeAccount=True)
+    shop.allow(READ, REVIEW, DECIDE, PAY, *PROJECT)
+    scope = shop.root + '/time-tracking/companies/' + shop.company
+    period = scope + '/me/periods/2025-03'
+    inbox = scope + '/handoffs/'
+
+    def confirm(day):
+        start, end = f'2025-03-{day}T08:00:00Z', f'2025-03-{day}T09:00:00Z'
+        shop.post(scope + '/me/timesheets', {'requestId': uid(), 'start': start, 'end': end,
+                  'intervals': [{'kind': 'Work', 'start': start, 'end': end}]}, 201)
+        approved = shop.post(period, {'requestId': uid(), 'preview': shop.call('a', period)['preview']}, 201)
+        shop.post(scope + '/periods/' + approved['id'] + '/decision',
+                  {'requestId': uid(), 'approved': True}, 201, 'b')
+        return approved
+
+    def send(target, item, expected=200):
+        return shop.post(inbox + target + '/' + item['id'], {'version': item['version']}, expected, 'b')
+
+    first = confirm('04')
+    earlier = send('payroll', first)
+    for entry in (person, shop.lead):
+        details = {k: entry[k] for k in ('name', 'job', 'active')}
+        shop.post(shop.staff + '/' + entry['id'], {'revision': entry['revision'],
+                  'details': details | {'branchId': shop.other, 'teamId': None}})
+    next_period = confirm('05')
+    for target in ('payroll', 'projects'):
+        send(target, first, 404)
+        item, = shop.call('b', inbox + target)['items']
+        assert item['id'] == next_period['id'] and item['version'] == 2 and item['previousId'] is None
+    send('projects', next_period, 409)
+    current = send('payroll', next_period)
+    require(current['receiptId'] != earlier['receiptId'] and send('payroll', next_period) == current and
+            shop.call('b', inbox + 'projects')['items'][0]['receiptId'] is None,
+            'A branch transfer conceals the old reference and blocks only the missing predecessor')

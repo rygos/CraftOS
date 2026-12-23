@@ -48,6 +48,8 @@ export const actions = [
   { id: 'projects.orders.configure', title: 'Auftragsnummern einrichten' },
   { id: 'projects.orders.confirm', title: 'Auftragsbestätigungen ausstellen' },
   { id: 'projects.orders.send', title: 'Auftragsbestätigungen im Kundenportal bereitstellen' },
+  { id: 'payroll.periods.receive', title: 'Freigegebene Monatszeiten der eigenen Niederlassung für Lohn übernehmen' },
+  { id: 'projects.periods.receive', title: 'Freigegebene Auftragszeiten der eigenen Niederlassung für Projekte übernehmen (Projekt- und Kundenleserechte erforderlich)' },
   { id: 'projects.time.read', title: 'Projektzeiten und Zeitabweichungen lesen' },
   { id: 'projects.costs.read', title: 'Projektkosten und Nachkalkulation lesen' },
   { id: 'projects.values.edit', title: 'Soll- und Ist-Werte erfassen' },
@@ -209,7 +211,7 @@ export const actions = [
 const departments: Record<string, string> = {
   tenant: 'Organisation', groups: 'Organisation', crm: 'Kunden und Vertrieb', projects: 'Aufträge und Projekte',
   communication: 'Nachrichten', portal: 'Kundenportal', catalog: 'Artikel und Preise', documents: 'Dokumente',
-  sales: 'Kalkulation und Angebote', assets: 'Anlagen', timetracking: 'Zeiterfassung'
+  sales: 'Kalkulation und Angebote', assets: 'Anlagen', timetracking: 'Zeiterfassung', payroll: 'Lohn'
 };
 type Permission = (typeof actions)[number];
 const groups = new Map<string, Permission[]>();
