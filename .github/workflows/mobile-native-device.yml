@@ -72,10 +72,13 @@ jobs:
           test "$(git -C "$RUNNER_TEMP/sdk/flutter" rev-parse HEAD)" = "$SDK_REV"
           echo "$RUNNER_TEMP/sdk/flutter/bin" >> "$GITHUB_PATH"
           echo "GRADLE_USER_HOME=$RUNNER_TEMP/gradle" >> "$GITHUB_ENV"
-      - name: Build Android device-key probe and inspect SQLCipher
+      - name: Diagnose Android enrollment using fixed milestones only
         timeout-minutes: 19
         working-directory: product/apps/mobile
         run: |
+          git worktree add --detach "$GITHUB_WORKSPACE/diagnostic" "$PRODUCT"
+          cd "$GITHUB_WORKSPACE/diagnostic/apps/mobile"
+          "$PY" -B "$PROOF/qa/native-293/driver.py" instrument
           flutter --version
           flutter pub get --enforce-lockfile
           # Respect transient HTTP 429 from the declared repository, never retry app tests.
@@ -87,11 +90,14 @@ jobs:
             flutter build apk --debug --no-pub --target=tool/native_device_probe.dart
           fi
           cmp android/gradle/wrapper/gradle-wrapper.jar "$RUNNER_TEMP/sdk/flutter/bin/cache/artifacts/gradle_wrapper/gradle/wrapper/gradle-wrapper.jar"
-          git diff --exit-code --stat
+          test "$(git diff --name-only | wc -l)" = 2
+          git -C "$GITHUB_WORKSPACE/product" diff --exit-code --stat
           "$PY" -B ../../tests/integration/mobile_sqlcipher_bundle.py android
       - name: Confirm device access, restart app and virtual device, then verify key loss
         timeout-minutes: 12
         working-directory: product/apps/mobile
         env:
           HOSTED: ${{ runner.environment }}
-        run: bash "$PROOF/qa/native-293/emulator.sh" run
+        run: |
+          cd "$GITHUB_WORKSPACE/diagnostic/apps/mobile"
+          bash "$PROOF/qa/native-293/emulator.sh" run
