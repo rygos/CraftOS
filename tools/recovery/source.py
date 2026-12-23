@@ -85,11 +85,17 @@ def tables(db):
            'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
            'projects.project', 'projects.project_revision', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice', 'documents.recognized_text',
            'documents.form_edition', 'documents.form_field', 'documents.search_segment',
+           'documents.mobile_media_reservation', 'documents.mobile_media_receipt',
            'assets.equipment', 'assets.spare_position', 'assets.component_change',
            'craftos_host.capability'} <= set(result)
           and all(name.partition('.')[0] in SCHEMAS and re.fullmatch(r'[a-z_][a-z0-9_]*', name.partition('.')[2])
                   for name in result),
           'Unerwartetes oder unvollständiges Datenbankschema.')
+    check(sql(db, """
+        SET ROLE craftos_documents_owner;
+        SELECT documents.mobile_media_private_ok();
+        RESET ROLE;
+    """) == 't', 'Geschützter Medienvertrag der Sicherung weicht ab.')
     return result
 
 
@@ -183,6 +189,32 @@ def verify_library(db, files):
     for row in expected.splitlines():
         key, checksum = row.split('|')
         check(key in files and digest(files[key]) == checksum, 'Freigegebene Dokumentversion fehlt oder weicht ab.')
+    # A private reservation may have written its exact original before commit.
+    # Preserve it if present, even while pending or rejected; never publish,
+    # manufacture or silently discard any object. Only ready requires an object.
+    # Compare quarantine bytes inside PostgreSQL without exposing them as rows.
+    private = sql(db, """SELECT r.object_path,r.size,r.digest,v.state,
+            CASE WHEN q.version_id IS NULL THEN 'missing'
+                 WHEN q.content IS NULL THEN 'cleared'
+                 WHEN octet_length(q.content)=r.size
+                      AND encode(sha256(q.content),'hex')=r.digest THEN 'exact'
+                 ELSE 'different' END
+        FROM documents.mobile_media_reservation r
+        JOIN documents.file_version v ON (v.tenant_id,v.document_id,v.id)=(r.tenant_id,r.document_id,r.version_id)
+        LEFT JOIN documents.quarantine q ON (q.tenant_id,q.version_id)=(v.tenant_id,v.id)
+        ORDER BY r.tenant_id,r.link_id;""")
+    for row in private.splitlines():
+        path, size, checksum, state, quarantine = row.split('|')
+        check(state in ('pending', 'unavailable', 'ready', 'rejected')
+              and quarantine in ('exact', 'cleared')
+              and (state not in ('pending', 'unavailable') or quarantine == 'exact')
+              and (state != 'ready' or quarantine == 'cleared'),
+              'Privates Medienoriginal fehlt oder die Quarantäne weicht ab.')
+        key = 'objects/' + path
+        check(state != 'ready' or key in files, 'Privates freigegebenes Medienoriginal fehlt.')
+        if key in files:
+            check(len(files[key]) == int(size) and digest(files[key]) == checksum,
+                  'Privates Medienobjekt weicht vom reservierten Original ab.')
 
 
 def configuration(root, app, settings):

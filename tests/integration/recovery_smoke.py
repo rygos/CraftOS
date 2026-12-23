@@ -94,7 +94,8 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
         for calendar_table in ('scheduling.calendar_link', 'scheduling.calendar_outbox',
                                'time_tracking.mobile_attendance_conflict_claim', 'time_tracking.mobile_attendance_receipt',
                                'crm.number_series_edition', 'crm.number_series_floor', 'crm.customer_number_claim',
-                               'crm.property_number_claim', 'crm.property_create_receipt'):
+                               'crm.property_number_claim', 'crm.property_create_receipt',
+                               'documents.mobile_media_reservation', 'documents.mobile_media_receipt'):
             count = int(sql(f'SELECT count(*) FROM {calendar_table}').stdout.strip())
             require(int(manifest['rows'][calendar_table].split('|')[0]) == count, 'Recovery includes the exact row count for ' + calendar_table)
         require(files['objects/' + key] == attachment and files['config/extra/site.json'] == encode({'edition': 'local'})
@@ -267,3 +268,40 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
         operation('status', success=False)
         require('HTTP 503' in error and not (vault_path / (unavailable + '.ok')).exists(),
                 'An intact archive whose restored Host fails readiness never receives a successful proof')
+
+        # Separate full-installation recovery proof AFTER all existing portable
+        # fixture calls. No portable export is attempted from this populated
+        # private snapshot until the exact marker/descendant validator exists.
+        from mobile_media_private_smoke import seed_recovery_media, object_path, PNG
+        objects, private_before, (ready, pending, interrupted) = seed_recovery_media(sql, require, store)
+        pending_key = object_path(interrupted)
+        try:
+            store.put(pending_key, b'Changed disposable pending original')
+            operation('snapshot', success=False)
+        finally:
+            store.put(pending_key, objects[pending_key])
+        try:
+            sql(f"UPDATE documents.quarantine SET content=decode('{('00' * len(PNG))}','hex') "
+                f"WHERE tenant_id='{pending['tenant']}' AND version_id='{pending['version']}'")
+            operation('snapshot', success=False)
+        finally:
+            sql(f"UPDATE documents.quarantine SET content=decode('{PNG.hex()}','hex') "
+                f"WHERE tenant_id='{pending['tenant']}' AND version_id='{pending['version']}'")
+        from mobile_media_private_smoke import snapshot as media_snapshot
+        require(media_snapshot(sql) == private_before, 'Damaged synthetic private originals are restored exactly before capture')
+        private_set = operation('snapshot')['set']
+        private_manifest, private_files, _ = vault.load(private_set)
+        require(all(private_files['objects/' + key] == data for key, data in objects.items())
+                and 'objects/' + object_path(ready) in private_files
+                and 'objects/' + object_path(pending) not in private_files
+                and all(int(private_manifest['rows'][table].split('|')[0]) > 0
+                        for table in ('documents.mobile_media_reservation', 'documents.mobile_media_receipt'))
+                and private_manifest['rows']['documents.mobile_media_reservation'] == private_before[-2]
+                and private_manifest['rows']['documents.mobile_media_receipt'] == private_before[-1],
+                'Full private backup contains exact original objects and populated ledger fingerprints')
+        private_result = operation('drill', offline=True)
+        require(private_result['result'] == 'verified' and private_result['tables'] == len(private_manifest['rows'])
+                and private_result['objects'] == len([key for key in private_files if key.startswith('objects/')])
+                and vault.verified(private_set),
+                'Actual isolated full restore verifies every private row/quarantine fingerprint and object byte')
+

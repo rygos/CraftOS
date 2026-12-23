@@ -4,6 +4,10 @@ portable export is proven here. Admin inserts synthetic offline rows solely to
 exercise DB constraints, ordinary role isolation and full installation restore.
 """
 from hashlib import sha256
+import os
+from pathlib import Path
+import re
+import tempfile
 from uuid import uuid4
 
 PNG = bytes.fromhex('89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b55'
@@ -64,7 +68,8 @@ def receipt_sql(row, *, path=None):
         VALUES ('{row['tenant']}','{row['link']}','{row['document']}','{row['version']}',1,'{DIGEST}','{path or object_path(row)}',clock_timestamp())"""
 
 
-def private_seed_sql(row, *, ready=True, wrong_path=False, missing_root=False):
+def private_seed_sql(row, *, ready=True, wrong_path=False, missing_root=False,
+                     state=None, retain_quarantine=True):
     path = f"library/{row['tenant']}/{row['document']}/{uuid4()}" if wrong_path else object_path(row)
     create = f"""BEGIN;
         INSERT INTO documents.mobile_media_reservation(tenant_id,link_id,company_id,branch_id,actor_id,membership_id,employee_id,employee_revision,
@@ -75,9 +80,10 @@ def private_seed_sql(row, *, ready=True, wrong_path=False, missing_root=False):
             '{row['device']}',2,CURRENT_TIMESTAMP,'{row['media']}',1,'png',{len(PNG)},'{DIGEST}','{row['document']}','{row['version']}',1,'{path}',CURRENT_TIMESTAMP);"""
     if missing_root:
         return create + ' COMMIT;'
-    state = 'ready' if ready else 'pending'
-    check = 'clock_timestamp()' if ready else 'NULL'
-    content = 'NULL' if ready else f"decode('{PNG.hex()}','hex')"
+    state = state or ('ready' if ready else 'pending')
+    assert state in ('ready', 'pending', 'unavailable', 'rejected')
+    check = 'clock_timestamp()' if state in ('ready', 'rejected') else 'NULL'
+    content = 'NULL' if state == 'ready' or not retain_quarantine else f"decode('{PNG.hex()}','hex')"
     create += f"""
         INSERT INTO documents.document_record(tenant_id,id,customer_id,property_id,project_id,actor_id,owner_membership_id,team,title,created_at,revision,incoming,mobile_reservation_id)
         VALUES ('{row['tenant']}','{row['document']}','{row['customer']}','{row['site']}','{row['project']}','{row['actor']}','{row['member']}',false,'Synthetic private',clock_timestamp(),1,false,'{row['link']}');
@@ -86,7 +92,7 @@ def private_seed_sql(row, *, ready=True, wrong_path=False, missing_root=False):
         INSERT INTO documents.quarantine(tenant_id,version_id,content) VALUES ('{row['tenant']}','{row['version']}',{content});"""
     # Align creation order exactly for the positive synthetic case.
     create = create.replace("false,'Synthetic private',clock_timestamp(),1", "false,'Synthetic private',CURRENT_TIMESTAMP,1")
-    if ready:
+    if state == 'ready':
         create += f"""INSERT INTO documents.file_index(tenant_id,version_id,subject,released_at)
                 VALUES ('{row['tenant']}','{row['version']}','Synthetic private',clock_timestamp());"""
     return create + ' COMMIT;'
@@ -109,7 +115,7 @@ def private_hidden(sql, require, row):
 
 
 def verify_private_media(sql, require, generic):
-    require(sql('SELECT documents.mobile_media_private_ok()').stdout.strip() == 't', 'Inert ledger readiness owns forced RLS, marker policy, no runtime grants')
+    require(sql('SET ROLE craftos_documents_owner; SELECT documents.mobile_media_private_ok(); RESET ROLE;').stdout.splitlines().count('t') == 1, 'Inert ledger readiness owns forced RLS, marker policy, no runtime grants')
     generic_visible(sql, require, generic)
     ready, pending = ids(), ids()
     sql(private_seed_sql(ready)); sql(private_seed_sql(pending, ready=False))
@@ -140,3 +146,116 @@ def verify_private_media(sql, require, generic):
     require(sql("SET ROLE craftos_documents_owner; SELECT count(*) FROM documents.mobile_media_reservation; SELECT count(*) FROM documents.mobile_media_receipt; RESET ROLE;").stdout.splitlines().count('0') == 2,
             'Existing NOLOGIN owner remains subject to FORCE RLS without temporary downgrade scope')
     return (ready, pending, unlinked)
+
+
+def snapshot(sql, *, private=True):
+    # Synthetic administrative fixture only: compare counts and exact row hashes,
+    # never return private original bytes or proof rows in the test report.
+    tables = ('document_record', 'file_version', 'quarantine', 'file_index',
+              'review_notice', 'recognized_text', 'search_segment')
+    if private:
+        tables += ('mobile_media_reservation', 'mobile_media_receipt')
+    return tuple(sql(f"""SELECT count(*), coalesce(encode(sha256(convert_to(
+        jsonb_agg(to_jsonb(r) ORDER BY to_jsonb(r)::text COLLATE "C")::text,'UTF8')),'hex'),'')
+        FROM documents.{table} r""").stdout.strip() for table in tables)
+
+
+def extra_private_states(sql, require):
+    rejected, cleared, unavailable, interrupted = ids(), ids(), ids(), ids()
+    sql(private_seed_sql(rejected, state='rejected'))
+    sql(private_seed_sql(cleared, state='rejected', retain_quarantine=False))
+    sql(private_seed_sql(unavailable, state='unavailable'))
+    sql(private_seed_sql(interrupted, ready=False))
+    for row in (rejected, cleared, unavailable, interrupted):
+        private_hidden(sql, require, row)
+        require(sql(receipt_sql(row), allow_error=True).returncode != 0,
+                'Rejected, unavailable or pending private media cannot obtain a receipt')
+    return rejected, cleared, unavailable, interrupted
+
+
+def seed_recovery_media(sql, require, store):
+    generic = generic_seed(sql)
+    ready, pending, unlinked = verify_private_media(sql, require, generic)
+    rejected, cleared, unavailable, interrupted = extra_private_states(sql, require)
+    # Exact ready originals are mandatory; a valid private object may exist
+    # before its database commit. No object is required before that write.
+    # A rejected, previously retained object is kept private and is never
+    # removed merely because scanning failed or no receipt exists.
+    objects = {object_path(row): PNG for row in (generic, ready, unlinked, interrupted, rejected)}
+    for key, value in objects.items():
+        store.put(key, value)
+        require(store.get(key) == value, 'Synthetic original has exact private object bytes')
+    require(all(object_path(row) not in store.list() for row in (pending, unavailable, cleared)),
+            'Unwritten private objects are legitimately absent')
+    return objects, snapshot(sql), (ready, pending, interrupted)
+
+
+def verify_media_rollback(sql, run, root, state, db_port, bootstrap_password, runtime_password,
+                          configuration, env, require):
+    # Reuse actual restricted roles of this disposable host-smoke cluster,
+    # but never migrate its main database backward. Own two exact test DBs.
+    for scenario in ('upgrade', 'fresh'):
+        name = 'media_rollback_' + uuid4().hex
+
+        def execute(statement, role='postgres', *, allow_error=False):
+            assert role in ('postgres', RUNTIME)
+            return run(['psql', '-X', '-q', '-w', '-h', '127.0.0.1', '-p', db_port, '-d', name,
+                        '-U', role, '-v', 'ON_ERROR_STOP=1', '-Atc', statement],
+                       env={'PGPASSWORD': bootstrap_password if role == 'postgres' else runtime_password,
+                            'PGCONNECT_TIMEOUT': '5', 'LC_ALL': 'C'}, capture_output=True, check=not allow_error)
+
+        sql('CREATE DATABASE ' + name)
+        try:
+            sql(f"COMMENT ON DATABASE {name} IS 'CraftOS disposable private media rollback QA'")
+            execute(f'REVOKE ALL ON DATABASE {name} FROM PUBLIC; REVOKE ALL ON SCHEMA public FROM PUBLIC; '
+                    f'GRANT CONNECT ON DATABASE {name} TO craftos_host_runtime, craftos_host_migrator; '
+                    'CREATE SCHEMA documents AUTHORIZATION craftos_documents_owner; '
+                    'REVOKE ALL ON SCHEMA documents FROM PUBLIC; GRANT USAGE ON SCHEMA documents TO craftos_host_runtime; '
+                    'ALTER DEFAULT PRIVILEGES FOR ROLE craftos_documents_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;')
+            source = (state / 'host-migration.conn').read_text()
+            if source.count('Database=craftos;') != 1:
+                raise RuntimeError('Expected disposable migration connection')
+            with tempfile.TemporaryDirectory(prefix='craftos-media-rollback-') as scratch:
+                file = Path(scratch) / 'migration.conn'
+                with os.fdopen(os.open(file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), 'w') as stream:
+                    stream.write(source.replace('Database=craftos;', f'Database={name};'))
+
+                def phase(value):
+                    result = run(['dotnet', 'test', '--project',
+                        str(root / 'tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj'),
+                        '--configuration', configuration, '--no-build', '--no-restore', '--',
+                        '--filter-class', 'CraftOS.Host.Tests.MobileMediaMigrationRollbackTests',
+                        '--explicit', 'only', '--fail-skips', 'on'], cwd=root,
+                        env=env | {'CRAFTOS_QA_MEDIA_CONN': str(file), 'CRAFTOS_QA_MEDIA_PHASE': value},
+                        capture_output=True, check=False)
+                    output = re.sub(r'\x1b\[[0-9;]*m', '', result.stdout + result.stderr)
+                    require(result.returncode == 0 and re.search(r'total:\s*1\b', output) and
+                        re.search(r'succeeded:\s*1\b', output) and re.search(r'skipped:\s*0\b', output),
+                        'Actual explicit Documents EF migration test passed: ' + value)
+
+                if scenario == 'fresh':
+                    phase('fresh')
+                    continue
+                phase('legacy')
+                generic = generic_seed(execute)
+                before = snapshot(execute, private=False)
+                phase('empty')
+                # New nullable marker is the only expected generic-record
+                # change. Compare all original fields/descendants explicitly.
+                def legacy_json(table):
+                    return "to_jsonb(r)-'mobile_reservation_id'" if table == 'document_record' else 'to_jsonb(r)'
+
+                legacy = tuple(execute(f"""SELECT count(*), coalesce(encode(sha256(convert_to(
+                    jsonb_agg({legacy_json(table)}
+                        ORDER BY to_jsonb(r)::text COLLATE "C")::text,'UTF8')),'hex'),'')
+                    FROM documents.{table} r""").stdout.strip() for table in
+                    ('document_record', 'file_version', 'quarantine', 'file_index',
+                     'review_notice', 'recognized_text', 'search_segment'))
+                require(legacy == before, 'Existing generic rows unchanged after upgrade, empty Down, and re-upgrade')
+                verify_private_media(execute, require, generic)
+                extra_private_states(execute, require)
+                before = snapshot(execute)
+                phase('nonempty')
+                require(snapshot(execute) == before, 'Refused Documents EF downgrade preserves every private and generic row exactly')
+        finally:
+            sql('DROP DATABASE ' + name)

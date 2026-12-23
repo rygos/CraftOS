@@ -95,6 +95,11 @@ try
     await using var documents = new DocumentsDbContext(documentsOptions.Options);
     var documentsPending = await documents.Database.GetPendingMigrationsAsync();
     await documents.Database.MigrateAsync();
+    // The private media foundation is intentionally owner-only. No runtime
+    // role is granted a data or readiness operation by this migration.
+    if (!await documents.Database.SqlQueryRaw<bool>(
+        "SELECT documents.mobile_media_private_ok() AS \"Value\"").SingleAsync())
+        throw new InvalidOperationException("The private Documents media contract differs.");
     await database.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_assets_owner;");
     var assetsOptions = new DbContextOptionsBuilder<AssetManagementDbContext>();
     AssetManagementDbContext.Configure(assetsOptions, database.Database.GetDbConnection());

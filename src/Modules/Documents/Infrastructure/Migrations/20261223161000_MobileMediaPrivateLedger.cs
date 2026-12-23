@@ -99,29 +99,330 @@ public sealed class MobileMediaPrivateLedger : Migration
             FOR EACH ROW EXECUTE FUNCTION documents.check_mobile_media_receipt();
         REVOKE ALL ON FUNCTION documents.check_mobile_media_receipt() FROM PUBLIC;
 
-        CREATE FUNCTION documents.mobile_media_private_ok() RETURNS boolean
-        LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog
-        RETURN (
-            SELECT count(*)=2 AND bool_and(c.relowner=to_regrole('craftos_documents_owner')
-                AND c.relrowsecurity AND c.relforcerowsecurity
-                AND NOT has_table_privilege('craftos_host_runtime',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
-                AND NOT has_any_column_privilege('craftos_host_runtime',c.oid,'SELECT,INSERT,UPDATE,REFERENCES'))
-            FROM pg_class c WHERE c.relnamespace='documents'::regnamespace
-                AND c.relname IN ('mobile_media_reservation','mobile_media_receipt')
-        ) AND NOT EXISTS (
-            SELECT 1 FROM pg_policy p WHERE p.polrelid IN ('documents.mobile_media_reservation'::regclass,'documents.mobile_media_receipt'::regclass)
-        ) AND (
-            SELECT count(*)=1 AND bool_and(NOT p.polpermissive AND p.polcmd='*'
-                AND p.polroles=ARRAY[to_regrole('craftos_host_runtime')::oid]
-                AND pg_get_expr(p.polqual,p.polrelid,false)='(mobile_reservation_id IS NULL)'
-                AND pg_get_expr(p.polwithcheck,p.polrelid,false)='(mobile_reservation_id IS NULL)')
-            FROM pg_policy p WHERE p.polrelid='documents.document_record'::regclass AND p.polname='mobile_origin_hidden'
-        ) AND NOT has_column_privilege('craftos_host_runtime','documents.document_record','mobile_reservation_id','UPDATE')
-          AND EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid
-            WHERE t.tgrelid='documents.mobile_media_receipt'::regclass AND t.tgname='mobile_media_receipt_released'
-                AND t.tgenabled='O' AND NOT t.tgisinternal AND NOT p.prosecdef
-                AND p.proname='check_mobile_media_receipt' AND p.proowner=to_regrole('craftos_documents_owner'));
+        -- Existing DMS policy definitions are copied verbatim from DocumentStorage,
+        -- DocumentVersions and DocumentSearch ONLY into transactional comparison
+        -- policies. No runtime can observe them: the affected relations are locked
+        -- by this migration, all comparisons precede the snapshot, and every
+        -- comparison policy is removed before commit. This checks against reviewed
+        -- definitions rather than accepting an already altered catalog as a baseline.
+        LOCK TABLE documents.document_record,documents.file_version,documents.quarantine,
+            documents.file_index,documents.review_notice,documents.recognized_text,documents.search_segment
+            IN ACCESS EXCLUSIVE MODE;
+        DO $$ BEGIN
+            IF current_user <> 'craftos_documents_owner'
+                OR documents.runtime_grants_ok() IS DISTINCT FROM true
+                OR documents.storage_grants_ok() IS DISTINCT FROM true
+                OR documents.versions_grants_ok() IS DISTINCT FROM true
+                OR documents.search_grants_ok() IS DISTINCT FROM true
+                OR (SELECT count(*) FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid
+                    WHERE c.relnamespace='documents'::regnamespace
+                        AND c.relname IN ('document_record','file_version','quarantine','file_index',
+                            'review_notice','recognized_text','search_segment')) <> 26
+            THEN RAISE EXCEPTION 'Existing DMS private-media prerequisite differs'; END IF;
+        END $$;
+        CREATE POLICY mobile_contract_0 ON documents.document_record AS RESTRICTIVE TO craftos_host_runtime
+                    USING (tenant_id = nullif(current_setting('craftos.tenant_id', true), '')::uuid
+                       AND nullif(current_setting('craftos.actor_id', true), '')::uuid IS NOT NULL
+                       AND nullif(current_setting('craftos.membership_id', true), '')::uuid IS NOT NULL
+                       AND current_setting('craftos.operation', true) IN ('dms.read','dms.add','dms.scan','dms.classify','dms.complete'));
+        CREATE POLICY mobile_contract_1 ON documents.document_record FOR SELECT TO craftos_host_runtime
+                    USING ((owner_membership_id = nullif(current_setting('craftos.membership_id', true), '')::uuid
+                       OR responsible_id = nullif(current_setting('craftos.membership_id', true), '')::uuid
+                       OR (team AND current_setting('craftos.dms_team', true) = 'yes')));
+        CREATE POLICY mobile_contract_2 ON documents.document_record FOR INSERT TO craftos_host_runtime
+                    WITH CHECK (current_setting('craftos.operation', true) = 'dms.add' AND (owner_membership_id = nullif(current_setting('craftos.membership_id', true), '')::uuid AND actor_id = nullif(current_setting('craftos.actor_id', true), '')::uuid)
+                       AND revision = 1 AND category IS NULL AND (NOT team OR current_setting('craftos.dms_team', true) = 'yes'));
+        CREATE POLICY mobile_contract_3 ON documents.document_record FOR UPDATE TO craftos_host_runtime
+                    USING (((current_setting('craftos.operation', true) = 'dms.classify' AND (owner_membership_id = nullif(current_setting('craftos.membership_id', true), '')::uuid AND actor_id = nullif(current_setting('craftos.actor_id', true), '')::uuid)) OR
+                        (current_setting('craftos.operation', true) = 'dms.complete' AND responsible_id = nullif(current_setting('craftos.membership_id', true), '')::uuid)) AND completed_at IS NULL)
+                    WITH CHECK ((current_setting('craftos.operation', true) = 'dms.classify' AND (owner_membership_id = nullif(current_setting('craftos.membership_id', true), '')::uuid AND actor_id = nullif(current_setting('craftos.actor_id', true), '')::uuid) AND completed_at IS NULL)
+                        OR (current_setting('craftos.operation', true) = 'dms.complete' AND responsible_id = nullif(current_setting('craftos.membership_id', true), '')::uuid AND completed_at IS NOT NULL));
+        CREATE POLICY mobile_contract_4 ON documents.file_version AS RESTRICTIVE TO craftos_host_runtime
+                    USING (tenant_id = nullif(current_setting('craftos.tenant_id', true), '')::uuid
+                       AND nullif(current_setting('craftos.actor_id', true), '')::uuid IS NOT NULL
+                       AND nullif(current_setting('craftos.membership_id', true), '')::uuid IS NOT NULL
+                       AND current_setting('craftos.operation', true) IN ('dms.read','dms.add','dms.scan','dms.classify','dms.complete'));
+        CREATE POLICY mobile_contract_5 ON documents.file_version FOR SELECT TO craftos_host_runtime
+                    USING (EXISTS (SELECT 1 FROM documents.document_record d
+                        WHERE (d.tenant_id,d.id) = (file_version.tenant_id,file_version.document_id)) AND (state = 'ready' OR EXISTS (SELECT 1 FROM documents.document_record d
+                        WHERE (d.tenant_id,d.id) = (file_version.tenant_id,file_version.document_id) AND d.owner_membership_id = nullif(current_setting('craftos.membership_id', true), '')::uuid)));
+        CREATE POLICY mobile_contract_6 ON documents.file_version FOR INSERT TO craftos_host_runtime
+                    WITH CHECK (current_setting('craftos.operation', true) = 'dms.add' AND actor_id = nullif(current_setting('craftos.actor_id', true), '')::uuid
+                       AND state = 'pending' AND EXISTS (SELECT 1 FROM documents.document_record d
+                        WHERE (d.tenant_id,d.id) = (file_version.tenant_id,file_version.document_id) AND d.owner_membership_id = nullif(current_setting('craftos.membership_id', true), '')::uuid));
+        CREATE POLICY mobile_contract_7 ON documents.file_version FOR UPDATE TO craftos_host_runtime
+                    USING (current_setting('craftos.operation', true) = 'dms.scan' AND state IN ('pending','unavailable') AND EXISTS (SELECT 1 FROM documents.document_record d
+                        WHERE (d.tenant_id,d.id) = (file_version.tenant_id,file_version.document_id) AND d.owner_membership_id = nullif(current_setting('craftos.membership_id', true), '')::uuid))
+                    WITH CHECK (current_setting('craftos.operation', true) = 'dms.scan' AND state IN ('ready','rejected','unavailable') AND EXISTS (SELECT 1 FROM documents.document_record d
+                        WHERE (d.tenant_id,d.id) = (file_version.tenant_id,file_version.document_id) AND d.owner_membership_id = nullif(current_setting('craftos.membership_id', true), '')::uuid));
+        CREATE POLICY mobile_contract_8 ON documents.quarantine AS RESTRICTIVE TO craftos_host_runtime
+                    USING (tenant_id = nullif(current_setting('craftos.tenant_id', true), '')::uuid
+                       AND nullif(current_setting('craftos.actor_id', true), '')::uuid IS NOT NULL
+                       AND nullif(current_setting('craftos.membership_id', true), '')::uuid IS NOT NULL
+                       AND current_setting('craftos.operation', true) IN ('dms.read','dms.add','dms.scan','dms.classify','dms.complete'));
+        CREATE POLICY mobile_contract_9 ON documents.quarantine FOR SELECT TO craftos_host_runtime
+                    USING (current_setting('craftos.operation', true) IN ('dms.add','dms.scan') AND EXISTS (SELECT 1 FROM documents.file_version v
+                        WHERE (v.tenant_id,v.id) = (quarantine.tenant_id,quarantine.version_id) AND v.actor_id = nullif(current_setting('craftos.actor_id', true), '')::uuid));
+        CREATE POLICY mobile_contract_10 ON documents.quarantine FOR INSERT TO craftos_host_runtime
+                    WITH CHECK (current_setting('craftos.operation', true) = 'dms.add' AND content IS NOT NULL AND EXISTS (SELECT 1 FROM documents.file_version v
+                        WHERE (v.tenant_id,v.id) = (quarantine.tenant_id,quarantine.version_id) AND v.actor_id = nullif(current_setting('craftos.actor_id', true), '')::uuid));
+        CREATE POLICY mobile_contract_11 ON documents.quarantine FOR UPDATE TO craftos_host_runtime
+                    USING (current_setting('craftos.operation', true) = 'dms.scan' AND content IS NOT NULL AND EXISTS (SELECT 1 FROM documents.file_version v
+                        WHERE (v.tenant_id,v.id) = (quarantine.tenant_id,quarantine.version_id) AND v.actor_id = nullif(current_setting('craftos.actor_id', true), '')::uuid))
+                    WITH CHECK (current_setting('craftos.operation', true) = 'dms.scan' AND content IS NULL AND EXISTS (SELECT 1 FROM documents.file_version v
+                        WHERE (v.tenant_id,v.id) = (quarantine.tenant_id,quarantine.version_id) AND v.actor_id = nullif(current_setting('craftos.actor_id', true), '')::uuid));
+        CREATE POLICY mobile_contract_12 ON documents.file_index AS RESTRICTIVE TO craftos_host_runtime
+                    USING (tenant_id = nullif(current_setting('craftos.tenant_id', true), '')::uuid
+                       AND nullif(current_setting('craftos.actor_id', true), '')::uuid IS NOT NULL
+                       AND nullif(current_setting('craftos.membership_id', true), '')::uuid IS NOT NULL
+                       AND current_setting('craftos.operation', true) IN ('dms.read','dms.add','dms.scan','dms.classify','dms.complete'));
+        CREATE POLICY mobile_contract_13 ON documents.file_index FOR SELECT TO craftos_host_runtime
+                    USING (EXISTS (SELECT 1 FROM documents.file_version v
+                        WHERE (v.tenant_id,v.id) = (file_index.tenant_id,file_index.version_id) AND v.state = 'ready'));
+        CREATE POLICY mobile_contract_14 ON documents.file_index FOR INSERT TO craftos_host_runtime
+                    WITH CHECK (current_setting('craftos.operation', true) = 'dms.scan' AND EXISTS (SELECT 1 FROM documents.file_version v
+                        WHERE (v.tenant_id,v.id) = (file_index.tenant_id,file_index.version_id) AND v.state = 'ready'));
+        CREATE POLICY mobile_contract_15 ON documents.review_notice AS RESTRICTIVE TO craftos_host_runtime
+                    USING (tenant_id = nullif(current_setting('craftos.tenant_id', true), '')::uuid
+                       AND nullif(current_setting('craftos.actor_id', true), '')::uuid IS NOT NULL
+                       AND nullif(current_setting('craftos.membership_id', true), '')::uuid IS NOT NULL
+                       AND current_setting('craftos.operation', true) IN ('dms.read','dms.add','dms.scan','dms.classify','dms.complete'));
+        CREATE POLICY mobile_contract_16 ON documents.review_notice FOR SELECT TO craftos_host_runtime
+                    USING (responsible_id = nullif(current_setting('craftos.membership_id', true), '')::uuid AND EXISTS (SELECT 1 FROM documents.document_record d
+                        WHERE (d.tenant_id,d.id) = (review_notice.tenant_id,review_notice.document_id)));
+        CREATE POLICY mobile_contract_17 ON documents.review_notice FOR INSERT TO craftos_host_runtime
+                    WITH CHECK (current_setting('craftos.operation', true) = 'dms.classify' AND EXISTS (SELECT 1 FROM documents.document_record d
+                        WHERE (d.tenant_id,d.id,d.revision,d.responsible_id,d.due_on)
+                            = (review_notice.tenant_id,review_notice.document_id,review_notice.revision,
+                               review_notice.responsible_id,review_notice.due_on)
+                        AND d.owner_membership_id = nullif(current_setting('craftos.membership_id', true), '')::uuid));
+        CREATE POLICY mobile_contract_18 ON documents.document_record FOR UPDATE TO craftos_host_runtime
+                    USING (owner_membership_id = nullif(current_setting('craftos.membership_id', true), '')::uuid
+                       AND actor_id = nullif(current_setting('craftos.actor_id', true), '')::uuid
+                       AND ((NOT incoming AND current_setting('craftos.operation', true) = 'dms.add')
+                         OR (incoming AND current_setting('craftos.operation', true) = 'dms.scan')))
+                    WITH CHECK (owner_membership_id = nullif(current_setting('craftos.membership_id', true), '')::uuid
+                       AND actor_id = nullif(current_setting('craftos.actor_id', true), '')::uuid
+                       AND ((incoming AND current_setting('craftos.operation', true) = 'dms.add')
+                         OR (NOT incoming AND current_setting('craftos.operation', true) = 'dms.scan')));
+        CREATE POLICY mobile_contract_19 ON documents.recognized_text AS RESTRICTIVE TO craftos_host_runtime
+                    USING (tenant_id = nullif(current_setting('craftos.tenant_id', true), '')::uuid
+                        AND current_setting('craftos.operation', true) IN ('dms.read','dms.add')
+                        AND EXISTS (SELECT 1 FROM documents.file_version v
+                            WHERE (v.tenant_id,v.id,v.digest) = (recognized_text.tenant_id,recognized_text.version_id,recognized_text.digest)
+                                AND v.state = 'ready' AND v.format IN ('pdf','png')));
+        CREATE POLICY mobile_contract_20 ON documents.recognized_text FOR SELECT TO craftos_host_runtime USING (true);
+        CREATE POLICY mobile_contract_21 ON documents.recognized_text FOR INSERT TO craftos_host_runtime
+                    WITH CHECK (current_setting('craftos.operation', true) = 'dms.add'
+                        AND actor_id = nullif(current_setting('craftos.actor_id', true), '')::uuid
+                        AND EXISTS (SELECT 1 FROM documents.file_version v JOIN documents.document_record d
+                            ON (d.tenant_id,d.id) = (v.tenant_id,v.document_id)
+                            WHERE (v.tenant_id,v.id) = (recognized_text.tenant_id,recognized_text.version_id)
+                                AND d.owner_membership_id = nullif(current_setting('craftos.membership_id', true), '')::uuid));
+        CREATE POLICY mobile_contract_22 ON documents.search_segment AS RESTRICTIVE TO craftos_host_runtime
+                    USING (tenant_id = nullif(current_setting('craftos.tenant_id', true), '')::uuid
+                        AND nullif(current_setting('craftos.actor_id', true), '')::uuid IS NOT NULL
+                        AND nullif(current_setting('craftos.membership_id', true), '')::uuid IS NOT NULL
+                        AND current_setting('craftos.operation', true) IN ('dms.read','dms.scan')
+                        AND EXISTS (SELECT 1 FROM documents.file_version v
+                            WHERE (v.tenant_id,v.id,v.digest) = (search_segment.tenant_id,search_segment.version_id,search_segment.digest)
+                                AND v.state = 'ready' AND v.format = 'txt'));
+        CREATE POLICY mobile_contract_23 ON documents.search_segment FOR SELECT TO craftos_host_runtime USING (true);
+        CREATE POLICY mobile_contract_24 ON documents.search_segment FOR INSERT TO craftos_host_runtime
+                    WITH CHECK (current_setting('craftos.operation', true) = 'dms.scan'
+                        OR current_setting('craftos.search_backfill', true) = 'verified');
+        DO $$ BEGIN
+            IF EXISTS (
+                SELECT 1 FROM (VALUES
+                    ('document_record','document_scope','mobile_contract_0'),
+                    ('document_record','document_read','mobile_contract_1'),
+                    ('document_record','document_insert','mobile_contract_2'),
+                    ('document_record','document_update','mobile_contract_3'),
+                    ('file_version','document_scope','mobile_contract_4'),
+                    ('file_version','document_read','mobile_contract_5'),
+                    ('file_version','document_insert','mobile_contract_6'),
+                    ('file_version','document_update','mobile_contract_7'),
+                    ('quarantine','document_scope','mobile_contract_8'),
+                    ('quarantine','document_read','mobile_contract_9'),
+                    ('quarantine','document_insert','mobile_contract_10'),
+                    ('quarantine','document_update','mobile_contract_11'),
+                    ('file_index','document_scope','mobile_contract_12'),
+                    ('file_index','document_read','mobile_contract_13'),
+                    ('file_index','document_insert','mobile_contract_14'),
+                    ('review_notice','document_scope','mobile_contract_15'),
+                    ('review_notice','document_read','mobile_contract_16'),
+                    ('review_notice','document_insert','mobile_contract_17'),
+                    ('document_record','version_change','mobile_contract_18'),
+                    ('recognized_text','recognition_scope','mobile_contract_19'),
+                    ('recognized_text','recognition_read','mobile_contract_20'),
+                    ('recognized_text','recognition_add','mobile_contract_21'),
+                    ('search_segment','segment_scope','mobile_contract_22'),
+                    ('search_segment','segment_read','mobile_contract_23'),
+                    ('search_segment','segment_add','mobile_contract_24')
+                ) expected(table_name,policy_name,comparison_name)
+                JOIN pg_class c ON c.relnamespace='documents'::regnamespace AND c.relname=expected.table_name
+                LEFT JOIN pg_policy p ON p.polrelid=c.oid AND p.polname=expected.policy_name
+                LEFT JOIN pg_policy q ON q.polrelid=c.oid AND q.polname=expected.comparison_name
+                WHERE p.oid IS NULL OR q.oid IS NULL OR p.polpermissive<>q.polpermissive OR p.polcmd<>q.polcmd
+                    OR p.polroles<>q.polroles
+                    OR pg_get_expr(p.polqual,p.polrelid,false) IS DISTINCT FROM pg_get_expr(q.polqual,q.polrelid,false)
+                    OR pg_get_expr(p.polwithcheck,p.polrelid,false) IS DISTINCT FROM pg_get_expr(q.polwithcheck,q.polrelid,false)
+            ) THEN RAISE EXCEPTION 'Existing DMS policy definitions differ'; END IF;
+        END $$;
+        DROP POLICY mobile_contract_0 ON documents.document_record;
+        DROP POLICY mobile_contract_1 ON documents.document_record;
+        DROP POLICY mobile_contract_2 ON documents.document_record;
+        DROP POLICY mobile_contract_3 ON documents.document_record;
+        DROP POLICY mobile_contract_4 ON documents.file_version;
+        DROP POLICY mobile_contract_5 ON documents.file_version;
+        DROP POLICY mobile_contract_6 ON documents.file_version;
+        DROP POLICY mobile_contract_7 ON documents.file_version;
+        DROP POLICY mobile_contract_8 ON documents.quarantine;
+        DROP POLICY mobile_contract_9 ON documents.quarantine;
+        DROP POLICY mobile_contract_10 ON documents.quarantine;
+        DROP POLICY mobile_contract_11 ON documents.quarantine;
+        DROP POLICY mobile_contract_12 ON documents.file_index;
+        DROP POLICY mobile_contract_13 ON documents.file_index;
+        DROP POLICY mobile_contract_14 ON documents.file_index;
+        DROP POLICY mobile_contract_15 ON documents.review_notice;
+        DROP POLICY mobile_contract_16 ON documents.review_notice;
+        DROP POLICY mobile_contract_17 ON documents.review_notice;
+        DROP POLICY mobile_contract_18 ON documents.document_record;
+        DROP POLICY mobile_contract_19 ON documents.recognized_text;
+        DROP POLICY mobile_contract_20 ON documents.recognized_text;
+        DROP POLICY mobile_contract_21 ON documents.recognized_text;
+        DROP POLICY mobile_contract_22 ON documents.search_segment;
+        DROP POLICY mobile_contract_23 ON documents.search_segment;
+        DROP POLICY mobile_contract_24 ON documents.search_segment;
+
+        -- Capture exact reviewed catalog semantics once, before the guard is
+        -- created and without any later re-pinning. All snapshots use a fixed
+        -- search path and compare role names instead of transient restore OIDs.
+        DO $private_contract$
+        DECLARE
+            old_path text := current_setting('search_path');
+            expected_columns jsonb; expected_constraints jsonb; expected_indexes jsonb;
+            expected_policies jsonb; expected_trigger text;
+            column_query text := $columns$
+                SELECT jsonb_agg(jsonb_build_object('table',c.relname,'column',a.attname,'number',a.attnum,
+                    'type',format_type(a.atttypid,a.atttypmod),'notnull',a.attnotnull,'generated',a.attgenerated::text,
+                    'expression',pg_get_expr(d.adbin,d.adrelid,false)) ORDER BY c.relname COLLATE "C",a.attnum)
+                FROM pg_class c JOIN pg_attribute a ON c.oid=a.attrelid
+                LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
+                WHERE c.relnamespace='documents'::regnamespace AND a.attnum>0 AND NOT a.attisdropped
+                    AND (c.relname IN ('mobile_media_reservation','mobile_media_receipt')
+                        OR (c.relname='document_record' AND a.attname='mobile_reservation_id'))
+            $columns$;
+            constraint_query text := $constraints$
+                SELECT jsonb_agg(jsonb_build_object('table',r.relname,'name',c.conname,'type',c.contype::text,
+                    'definition',pg_get_constraintdef(c.oid,false),'validated',c.convalidated,
+                    'enforced',c.conenforced,'deferrable',c.condeferrable,'deferred',c.condeferred)
+                    ORDER BY r.relname COLLATE "C",c.conname COLLATE "C")
+                FROM pg_constraint c JOIN pg_class r ON r.oid=c.conrelid
+                WHERE c.conrelid IN ('documents.mobile_media_reservation'::regclass,'documents.mobile_media_receipt'::regclass)
+                    OR c.confrelid IN ('documents.mobile_media_reservation'::regclass,'documents.mobile_media_receipt'::regclass)
+                    OR (r.relnamespace='documents'::regnamespace AND
+                        ((r.relname='document_record' AND c.conname IN ('ck_document_mobile_origin','ak_document_mobile_origin','fk_document_mobile_reservation'))
+                         OR (r.relname='file_version' AND c.conname='ak_file_mobile_original')))
+            $constraints$;
+            index_query text := $indexes$
+                SELECT jsonb_agg(jsonb_build_object('table',r.relname,'name',c.relname,
+                    'definition',pg_get_indexdef(i.indexrelid,0,false),'unique',i.indisunique,
+                    'primary',i.indisprimary,'valid',i.indisvalid,'ready',i.indisready,'live',i.indislive,
+                    'nulls_not_distinct',i.indnullsnotdistinct) ORDER BY r.relname COLLATE "C",c.relname COLLATE "C")
+                FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_class r ON r.oid=i.indrelid
+                WHERE i.indrelid IN ('documents.mobile_media_reservation'::regclass,'documents.mobile_media_receipt'::regclass)
+                    OR (r.relnamespace='documents'::regnamespace AND
+                        ((r.relname='document_record' AND c.relname='ak_document_mobile_origin')
+                         OR (r.relname='file_version' AND c.relname='ak_file_mobile_original')))
+            $indexes$;
+            policy_query text := $policies$
+                SELECT jsonb_agg(jsonb_build_object('table',c.relname,'name',p.polname,
+                    'permissive',p.polpermissive,'command',p.polcmd::text,
+                    'roles',(SELECT jsonb_agg(CASE WHEN r=0 THEN 'PUBLIC' ELSE pg_get_userbyid(r)::text END
+                        ORDER BY CASE WHEN r=0 THEN 'PUBLIC' ELSE pg_get_userbyid(r)::text END COLLATE "C")
+                        FROM unnest(p.polroles) AS role_ids(r)),
+                    'using',pg_get_expr(p.polqual,p.polrelid,false),
+                    'with_check',pg_get_expr(p.polwithcheck,p.polrelid,false))
+                    ORDER BY c.relname COLLATE "C",p.polname COLLATE "C")
+                FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid
+                WHERE c.relnamespace='documents'::regnamespace AND c.relname IN
+                    ('document_record','file_version','quarantine','file_index','review_notice',
+                     'recognized_text','search_segment','mobile_media_reservation','mobile_media_receipt')
+            $policies$;
+        BEGIN
+            PERFORM set_config('search_path','pg_catalog',true);
+            EXECUTE column_query INTO STRICT expected_columns;
+            EXECUTE constraint_query INTO STRICT expected_constraints;
+            EXECUTE index_query INTO STRICT expected_indexes;
+            EXECUTE policy_query INTO STRICT expected_policies;
+            SELECT prosrc INTO STRICT expected_trigger FROM pg_proc
+                WHERE oid='documents.check_mobile_media_receipt()'::regprocedure;
+            IF jsonb_array_length(expected_columns) <> 42 OR jsonb_array_length(expected_constraints) <> 20
+                OR jsonb_array_length(expected_indexes) <> 9 OR jsonb_array_length(expected_policies) <> 26
+            THEN RAISE EXCEPTION 'Unexpected private media catalog size'; END IF;
+            EXECUTE format($readiness$
+                CREATE FUNCTION documents.mobile_media_private_ok() RETURNS boolean
+                LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog
+                RETURN (
+                    SELECT count(*)=9 AND coalesce(bool_and(c.relkind='r'
+                        AND c.relowner=to_regrole('craftos_documents_owner') AND c.relrowsecurity AND c.relforcerowsecurity
+                        AND (c.relname NOT IN ('mobile_media_reservation','mobile_media_receipt') OR (
+                            NOT has_table_privilege('craftos_host_runtime',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                            AND NOT has_any_column_privilege('craftos_host_runtime',c.oid,'SELECT,INSERT,UPDATE,REFERENCES')))
+                        AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) x
+                            WHERE x.grantor<>c.relowner OR (x.grantee<>c.relowner AND
+                                (x.grantee<>to_regrole('craftos_host_runtime') OR x.is_grantable
+                                OR c.relname IN ('mobile_media_reservation','mobile_media_receipt'))))
+                        AND NOT EXISTS (SELECT 1 FROM pg_attribute a
+                            CROSS JOIN LATERAL aclexplode(coalesce(a.attacl,'{}'::aclitem[])) x
+                            WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
+                            AND (x.grantor<>c.relowner OR (x.grantee<>c.relowner AND
+                                (x.grantee<>to_regrole('craftos_host_runtime') OR x.is_grantable
+                                OR c.relname IN ('mobile_media_reservation','mobile_media_receipt')))))
+                    ),false)
+                    FROM pg_class c WHERE c.relnamespace='documents'::regnamespace AND c.relname IN
+                        ('document_record','file_version','quarantine','file_index','review_notice',
+                         'recognized_text','search_segment','mobile_media_reservation','mobile_media_receipt')
+                ) AND documents.runtime_grants_ok() AND documents.storage_grants_ok()
+                  AND documents.versions_grants_ok() AND documents.search_grants_ok()
+                  AND NOT has_column_privilege('craftos_host_runtime','documents.document_record','mobile_reservation_id','UPDATE')
+                  AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
+                  AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
+                  AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
+                  AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
+                  AND (SELECT count(*)=1 AND coalesce(bool_and(t.tgname='mobile_media_receipt_released'
+                        AND t.tgfoid='documents.check_mobile_media_receipt()'::regprocedure
+                        AND t.tgenabled='O' AND t.tgtype=7 AND t.tgconstraint=0 AND t.tgnargs=0
+                        AND t.tgqual IS NULL AND t.tgattr::text=''),false)
+                    FROM pg_trigger t WHERE NOT t.tgisinternal AND t.tgrelid IN
+                        ('documents.mobile_media_reservation'::regclass,'documents.mobile_media_receipt'::regclass))
+                  AND (SELECT count(*)=2 AND coalesce(bool_and(p.proowner=to_regrole('craftos_documents_owner')
+                        AND NOT p.prosecdef AND p.pronargs=0
+                        AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE') AND
+                        ((p.proname='check_mobile_media_receipt' AND p.provolatile='v'
+                            AND p.prorettype='trigger'::regtype AND p.prosrc=%L
+                            AND p.proconfig=ARRAY['search_path=pg_catalog, documents'])
+                         OR (p.proname='mobile_media_private_ok' AND p.provolatile='s'
+                            AND p.prorettype='boolean'::regtype AND p.proconfig=ARRAY['search_path=pg_catalog']))
+                        AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) x
+                            WHERE x.grantee<>p.proowner OR x.grantor<>p.proowner)),false)
+                    FROM pg_proc p WHERE p.pronamespace='documents'::regnamespace
+                        AND p.proname IN ('check_mobile_media_receipt','mobile_media_private_ok'))
+                  AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname='craftos_documents_owner'
+                        AND NOT rolcanlogin AND NOT rolsuper AND NOT rolbypassrls AND NOT rolcreaterole
+                        AND NOT rolcreatedb AND NOT rolreplication AND NOT rolinherit)
+                  AND NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE member=to_regrole('craftos_documents_owner'))
+                  AND (SELECT count(*)=1 AND coalesce(bool_and(member=to_regrole('craftos_host_migrator')
+                        AND set_option AND NOT inherit_option AND NOT admin_option),false)
+                    FROM pg_auth_members WHERE roleid=to_regrole('craftos_documents_owner'));
+            $readiness$,column_query,expected_columns::text,constraint_query,expected_constraints::text,
+                index_query,expected_indexes::text,policy_query,expected_policies::text,expected_trigger);
+            PERFORM set_config('search_path',old_path,true);
+        END $private_contract$;
         REVOKE ALL ON FUNCTION documents.mobile_media_private_ok() FROM PUBLIC;
+        REVOKE ALL ON FUNCTION documents.check_mobile_media_receipt() FROM craftos_host_runtime;
+        REVOKE ALL ON FUNCTION documents.mobile_media_private_ok() FROM craftos_host_runtime;
         DO $$ BEGIN
             IF current_user <> 'craftos_documents_owner' OR documents.mobile_media_private_ok() IS DISTINCT FROM true
             THEN RAISE EXCEPTION 'Private media foundation is not inert'; END IF;
@@ -134,6 +435,10 @@ public sealed class MobileMediaPrivateLedger : Migration
     // transaction, under exclusive locks; a nonempty ledger aborts everything.
     protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
         LOCK TABLE documents.document_record,documents.file_version,documents.mobile_media_reservation,documents.mobile_media_receipt IN ACCESS EXCLUSIVE MODE;
+        DO $ BEGIN
+            IF current_user <> 'craftos_documents_owner' OR documents.mobile_media_private_ok() IS DISTINCT FROM true
+            THEN RAISE EXCEPTION 'Private media foundation differs; refuse downgrade.'; END IF;
+        END $;
         CREATE POLICY mobile_empty_rollback ON documents.mobile_media_reservation FOR SELECT TO craftos_documents_owner USING (true);
         CREATE POLICY mobile_empty_rollback ON documents.mobile_media_receipt FOR SELECT TO craftos_documents_owner USING (true);
         CREATE POLICY mobile_empty_rollback ON documents.document_record FOR SELECT TO craftos_documents_owner USING (true);

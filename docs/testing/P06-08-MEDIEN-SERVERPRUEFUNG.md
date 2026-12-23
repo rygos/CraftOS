@@ -314,3 +314,77 @@ bleiben eigenständige historische Nachweise. Für eine spätere produktive
 Zusammenführung sind weiterhin tatsächliche Tests, Host-/Backup-/
 Restore- und private Exportgrenzen, aktueller zweckgebundener
 Geräte-/Auftragsnachweis und echtes erneutes S3-Readback erforderlich.
+
+
+## Viertes Teilstück: vorbereitete Integrationsgrenzen, nicht ausgeführt
+
+Dieser Quellstand verbindet die neun bereits getrennt geprüften privaten
+Medienbausteine exakt mit dem aktuellen Hauptstand. Er erweitert **keine**
+Runtime- oder Office-Berechtigung, keinen Endpunkt, keine UI und keine
+Autoritäts- oder Signaturvergabe. Keine neue Migration oder
+Installationsprüfung dieses kombinierten Standes wurde ausgeführt.
+
+Der inerte, noch nicht im Hauptbranch ausgeführte Migrationsstand prüft
+zuerst die vorhandenen DMS-Grants und die tatsächlichen bisherigen
+Wurzel-/Versions-/Quarantäne-/Index-/Wiedervorlagen-/OCR-/Such-Policies.
+Die Vergleichsdefinitionen sind exakt aus den bisherigen drei
+Migrationen übernommen und existieren ausschließlich transaktionslokal
+unter exklusiver Sperre zur semantischen Prüfung. Sie werden vor Commit
+wieder entfernt; keine alte Policy wird ersetzt. Erst nach positivem
+Vergleich wird der unveränderliche Katalogabdruck erzeugt, einschließlich
+aller privaten Spalten, Constraints und Indizes, Marker- und
+Rückbindungsregeln, der bestehenden RLS-Prädikate, der exakten
+Trigger-Funktion sowie der Eigentümer-/ACL-/Rollenbindung. Eine später
+veränderte Definition wird nicht erneut als Sollzustand gespeichert.
+Migrator, Bootstrap und vollständige Sicherung prüfen diesen Vertrag
+als bestehenden NOLOGIN Documents-Eigentümer; der Runtime wird **kein**
+EXECUTE erteilt. Der zusätzliche Runtime-Readiness-Entscheid bleibt
+offen, bevor diese Grundlage aktiv integriert werden darf.
+
+Die vorbereitete echte EF-Prüfquelle verwendet je zwei ausdrücklich
+isolierte, synthetische Datenbanken der vorhandenen Host-Smoke-Umgebung,
+mit überprüftem Namen, Kommentar, Loopback und bestehender eingeschränkter
+Migrator-Rolle. Geplant sind genau sechs alte Migrationen mit einem
+gewöhnlichen DMS-Datensatz, Ablehnung einer absichtlich veränderten alten
+Policy, unveränderte Altzeilen beim Upgrade, leere Rückmigration und
+Wiederanwendung, ein frischer Stand mit sieben Migrationen und wiederholte
+Migration. Unter dem vorhandenen Eigentümer werden im frischen Stand
+einzelne Katalog-/ACL-Abweichungen in zurückgerollten Transaktionen
+eingelegt. Der befüllte Stand enthält ausschließlich synthetische private
+Originale; dessen Rückmigration muss wegen bestehender Historie
+scheitern und alle Zeilen/Hashes, Policies und Migrationseinträge exakt
+erhalten. Keine produktive Rückmigration.
+
+Die vollständige Sicherung verlangt beide privaten Ledgers und prüft
+unter dem vorhandenen Eigentümer ihren Katalogvertrag. Original- und
+Quarantäne-Hashes werden nicht über eine neue Runtime-Funktion
+offengelegt. Bereits freigegebene private Versionen verlangen exakte
+Objektbytes und geleerte Quarantäne; ausstehende oder unverfügbare
+Originale verlangen exakte Quarantänebytes. Ein bereits geschriebenes,
+noch nicht verknüpftes privates Objekt kann existieren und muss dann
+exakt zum reservierten Original passen. Ein noch nicht geschriebener
+Objektpfad ist bei ausstehenden Originalen legitim. Bei abgelehnter
+Quarantäne kann der bereits bestehende, tatsächlich gespeicherte
+Cleared-Zustand oder der exakt erhaltene Originalinhalt belegt werden;
+es wird nichts wiederhergestellt, erfunden, veröffentlicht oder
+gelöscht. Der bestehende vollständige Restore prüft alle Tabellen-Hashes
+und alle tatsächlich erhaltenen Objekte erneut. Eine zusätzliche
+isolierte full-backup/drill-Quelle soll nach den bisherigen portablen
+Testfällen echte synthetische private Ready-/Pending-/Unavailable-/
+Rejected-/Unlinked-Originale, noch nicht geschriebene und bereits
+vorab geschriebene Objekte sowie manipulierte Quarantäne-/Objektbytes
+prüfen. Die tatsächlich vorhandenen privaten Bytes bleiben vollständig
+erhalten.
+
+**Sperre vor aktiver Integration:** Der bisherige portable Mandantenexport
+ist absichtlich noch unverändert und genügt dem privaten Marker-Vertrag
+nicht. Er muss zuerst die exakte Herkunftsmarkierung beachten, alle
+privaten Wurzeln und Nachfahren aus Dokumenten-, Versions-, Index-,
+Wiedervorlage-, OCR- und Objektmanifest-Export ausschließen und bei
+Import/Stage fremde, private oder verwaiste Marker/Metadaten/Objekte
+ablehnen. Die bestehende Entscheidung zum versionierten Exportformat
+bleibt zu beachten. Aus dem befüllten privaten Sicherungssatz wird in
+diesem Quellstand **kein** portabler Export getestet oder aktiviert.
+Die private Ready-Readback-Vorbereitung bleibt ohne Runtime-Adapter,
+Link-Erstellung oder Office-Freigabe. Kein aktiver PR oder CI bis diese
+Gates entschieden und vollständig geprüft sind.

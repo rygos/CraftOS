@@ -718,3 +718,33 @@ BEGIN
     END IF;
 END $$;
 RESET ROLE;
+
+-- Inert media contract: history and marker are independent presence pins.
+-- A migrated ledger with both primary objects renamed must not disappear
+-- from bootstrap verification. Only the existing NOLOGIN owner evaluates it.
+SET LOCAL ROLE craftos_documents_owner;
+DO $$
+DECLARE applied boolean := false;
+BEGIN
+    IF to_regclass('documents.__ef_migrations_history') IS NOT NULL THEN
+        EXECUTE 'SELECT EXISTS (SELECT 1 FROM documents.__ef_migrations_history WHERE "MigrationId" = ''20261223161000_MobileMediaPrivateLedger'')' INTO applied;
+    END IF;
+    IF applied
+       OR to_regclass('documents.mobile_media_reservation') IS NOT NULL
+       OR to_regclass('documents.mobile_media_receipt') IS NOT NULL
+       OR to_regprocedure('documents.check_mobile_media_receipt()') IS NOT NULL
+       OR to_regprocedure('documents.mobile_media_private_ok()') IS NOT NULL
+       OR EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('documents.document_record')
+                   AND attname='mobile_reservation_id' AND attnum>0 AND NOT attisdropped) THEN
+        IF NOT applied OR to_regclass('documents.mobile_media_reservation') IS NULL
+           OR to_regclass('documents.mobile_media_receipt') IS NULL
+           OR to_regprocedure('documents.check_mobile_media_receipt()') IS NULL
+           OR to_regprocedure('documents.mobile_media_private_ok()') IS NULL THEN
+            RAISE EXCEPTION 'Existing private media foundation is incomplete';
+        END IF;
+        IF documents.mobile_media_private_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing private media foundation differs from the module contract';
+        END IF;
+    END IF;
+END $$;
+RESET ROLE;

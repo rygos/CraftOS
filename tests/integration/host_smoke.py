@@ -569,7 +569,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                                          ('billing', ['InvoiceLedger', 'ProgressInvoices', 'ElectronicInvoices', 'InvoiceCorrections', 'InvoiceAccounts']),
                                          ('communication', ['CustomerMessages', 'InternalTasks']),
                                          ('portal', ['ReleasedCases', 'OrderPost']),
-                                         ('documents', ['VariantMedia', 'DocumentStorage', 'DocumentVersions', 'DocumentTemplates', 'DocumentSearch', 'TemplateLogo']),
+                                         ('documents', ['VariantMedia', 'DocumentStorage', 'DocumentVersions', 'DocumentTemplates', 'DocumentSearch', 'TemplateLogo', 'MobileMediaPrivateLedger']),
                                          ('assets', ['EquipmentComponents'])):
                     names = sql(f'SELECT "MigrationId" FROM {module}.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
                     if module == 'scheduling':
@@ -587,6 +587,38 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 require(get(base + '/health/ready')[0] == 200, 'CRM isolation recovers without restarting')
                 run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env)
                 require(get(base + '/health/ready')[0] == 200, 'Bootstrap also succeeds after all migrations')
+                require(sql("SET ROLE craftos_documents_owner; SELECT documents.mobile_media_private_ok(); RESET ROLE").stdout.splitlines().count('t') == 1,
+                        'Migrator applied the exact owner-only private media contract')
+                require(sql("""SELECT count(*) FROM documents.mobile_media_reservation""").stdout.strip() == '0'
+                        and sql("SELECT count(*) FROM documents.mobile_media_receipt").stdout.strip() == '0',
+                        'New private media tables are inert before any synthetic fixture')
+                from mobile_media_private_smoke import verify_media_rollback
+                verify_media_rollback(sql, run, ROOT, state, db_port, bootstrap_password, password(state, runtime_file.name),
+                                      configuration, env, require)
+                # The exact owner-only catalog contract is checked by bootstrap;
+                # no runtime EXECUTE or user-facing media route is installed.
+                for change, undo in (
+                        ('GRANT SELECT (tenant_id) ON documents.mobile_media_reservation TO craftos_host_runtime',
+                         'REVOKE SELECT (tenant_id) ON documents.mobile_media_reservation FROM craftos_host_runtime'),
+                        ('GRANT EXECUTE ON FUNCTION documents.mobile_media_private_ok() TO craftos_host_runtime',
+                         'REVOKE EXECUTE ON FUNCTION documents.mobile_media_private_ok() FROM craftos_host_runtime'),
+                        ('ALTER TABLE documents.mobile_media_receipt RENAME TO media_receipt_missing; '
+                         'ALTER TABLE documents.mobile_media_reservation RENAME TO media_reservation_missing; '
+                         'ALTER FUNCTION documents.mobile_media_private_ok() RENAME TO media_guard_missing',
+                         'ALTER FUNCTION documents.media_guard_missing() RENAME TO mobile_media_private_ok; '
+                         'ALTER TABLE documents.media_reservation_missing RENAME TO mobile_media_reservation; '
+                         'ALTER TABLE documents.media_receipt_missing RENAME TO mobile_media_receipt')):
+                    sql(change)
+                    try:
+                        rejected = run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env,
+                                       capture_output=True, check=False)
+                        require(rejected.returncode == 1, 'Bootstrap rejects incomplete or broadened private media contract')
+                    finally:
+                        sql(undo)
+                run([sys.executable, '-B', str(checkout / 'tools/bootstrap_host_db.py')], env=env)
+                require(sql("SET ROLE craftos_documents_owner; SELECT documents.mobile_media_private_ok(); RESET ROLE").stdout.splitlines().count('t') == 1,
+                        'Owner-only private media contract recovers after synthetic drift rollback')
+
                 sql('ALTER TABLE inventory.stock_entry NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness rejects missing stock movement isolation')
                 sql('ALTER TABLE inventory.stock_entry FORCE ROW LEVEL SECURITY')
@@ -1000,6 +1032,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                                   'DELETE FROM catalog.substitute',
                                   'SELECT * FROM catalog.change_log',
                                   'UPDATE documents.article_file SET content = content',
+                                  'SELECT * FROM documents.mobile_media_reservation',
+                                  'SELECT * FROM documents.mobile_media_receipt',
+                                  'SELECT documents.mobile_media_private_ok()',
+                                  'UPDATE documents.document_record SET mobile_reservation_id = mobile_reservation_id',
                                   'UPDATE projects.project SET number = number',
                                   'UPDATE projects.project_revision SET content = content',
                                   'UPDATE documents.document_record SET title = title',
