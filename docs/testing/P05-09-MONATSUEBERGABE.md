@@ -5,7 +5,8 @@
 Die [In-Memory-Prüfung](P05-09-TESTEMPFAENGER.md) bleibt als Referenz für
 Felder und Rechengenauigkeit erhalten. Für die Persistenz verwenden die
 folgenden Prüfungen getrennte PostgreSQL-Schemas und echte Empfangsbelege.
-P05-09, P12-10 und P15-04 bleiben fachlich offen. Es gibt keine automatische
+[REQ-M12-L679](P05-09-ACCEPTANCE.md) ist für die getrennten internen
+Empfängerstände technisch nachgewiesen. P05-09, P12-10 und P15-04 bleiben fachlich offen. Es gibt keine automatische
 Entgeltberechnung, Zahlung, Rechnung oder Bestätigung von Projekt-Istwerten.
 
 ## Reproduzieren
@@ -31,9 +32,12 @@ python3 tests/integration/host_smoke.py --browser --providers --recovery
 | [Prozessabbruch und erneute Zustellung](../../tests/integration/period_recovery_smoke.py) | In einer separaten Kopie wird der Host nach beiden Eingängen und direkt vor den beiden Quittungen gestoppt. `pg_dump` und `pg_restore` übertragen die unbestätigten Versuche in eine zweite Testdatenbank. Nach persönlicher Anmeldung müssen vier bisherige Belege identisch bleiben. Eine neue Zustellung nach Fristablauf bestätigt beide ursprünglichen Belege und zählt eine Stunde einmal. |
 
 Mit einer zusätzlich aktivierten synthetischen persönlichen Sitzung werden
-Anmeldungswechsel während echter Datenbanksperren geprüft. Der alte
-Anmeldekontext darf keinen sichtbaren Abschluss melden. Die Konten bleiben
-aktiv. Eine frische Sitzung kann denselben Auftrag nach Ablauf einer
+Anmeldungswechsel während echter Datenbanksperren geprüft. Der während
+der Sperrwartezeit entwertete Anmeldekontext darf keinen sichtbaren Abschluss
+melden. Die Konten bleiben aktiv. Die letzte Sitzungsprüfung ist der
+Autorisierungszeitpunkt, keine über den unabhängigen Commit gehaltene
+Sitzungssperre (vgl. [Vertrag](../api/MONATSUEBERGABE-V1.md#berechtigung-und-umfang)).
+Eine frische Sitzung kann denselben Auftrag nach Ablauf einer
 Versuchsfrist wieder übernehmen. Empfangsposition, Beleg und Quittung
 werden dabei jeweils nur einmal gespeichert.
 
@@ -59,6 +63,9 @@ Belege beider Empfänger zu prüfen. Bei einem Empfänger-Commit ohne Rückmeldu
 erneut dieselbe Nachricht zustellen. Es dürfen weder neue Werte noch ein zweiter
 Beleg für dieselbe Freigabe entstehen. Ein fehlender Vorgänger oder eine
 geänderte Zuständigkeit erfordert eine berechtigte fachliche Klärung.
+Die Regel der beidseitigen Freigabe innerhalb derselben Gesellschaft ist
+in [#348](https://github.com/rygos/CraftOS/issues/348) freigegeben;
+Umsetzung und Abnahme bleiben offen.
 
 Auf der zweiten wiederhergestellten Datenbank prüft der
 [Wechselversuch](../../tests/integration/period_recovery_smoke.py) zwei

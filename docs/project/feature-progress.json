@@ -2713,6 +2713,24 @@
         }
       ]
     },
+    "REQ-M12-L679": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/TimeTracking/Infrastructure/PeriodProjectionWriter.cs",
+        "src/Modules/TimeTracking/Infrastructure/PeriodDeliveries.cs",
+        "src/Modules/Payroll/Infrastructure/PayrollPeriods.cs",
+        "src/Modules/Projects/Infrastructure/ProjectPeriods.cs",
+        "src/Host/Web/PeriodRecipients.cs",
+        "src/Api/PeriodDeliveryEndpoints.cs"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-09-ACCEPTANCE.md",
+          "result": "Bestätigten Monatsstand getrennt übergeben",
+          "limits": "Tatsächlich gespeicherte getrennte Lohn- und Projekteingänge mit minimalen Feldern, aktiver Versionsfolge, idempotenten Belegen, RLS und Wiederherstellung. Keine Lohnabrechnung, Zahlung, bestätigte Projekt-Istbuchung oder Übertragung der Zuständigkeit. Fachabnahme und Gesamtpakete bleiben offen."
+        }
+      ]
+    },
     "REQ-M18-L932": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
