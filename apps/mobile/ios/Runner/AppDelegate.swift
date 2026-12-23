@@ -12,5 +12,9 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let channel = FlutterMethodChannel(name: "de.craftos/offline-device/v1",
+                                       binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    let device = OfflineDevice()
+    channel.setMethodCallHandler(device.handle)
   }
 }

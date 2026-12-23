@@ -1,0 +1,60 @@
+import Darwin
+import Flutter
+import LocalAuthentication
+import UIKit
+
+final class OfflineDevice {
+  // Continuous time includes sleep. A later process cannot prove the same boot
+  // on all supported iOS versions. Its different marker forces online reauth.
+  private static let process = UUID().uuidString
+  private var busy = false
+
+  static func uptime(ticks: UInt64, numerator: UInt32, denominator: UInt32) throws -> Int64 {
+    guard numerator > 0, denominator > 0 else { throw DeviceError.unavailable }
+    let product = ticks.multipliedFullWidth(by: UInt64(numerator))
+    let divisor = UInt64(denominator) * 1000
+    guard product.high < divisor,
+          let elapsed = Int64(exactly: divisor.dividingFullWidth(product).quotient)
+    else { throw DeviceError.unavailable }
+    return elapsed
+  }
+
+  static func sample() throws -> [String: Any] {
+    var basis = mach_timebase_info_data_t()
+    guard mach_timebase_info(&basis) == KERN_SUCCESS else { throw DeviceError.unavailable }
+    let elapsed = try uptime(ticks: mach_continuous_time(), numerator: basis.numer, denominator: basis.denom)
+    return ["boot": "ios/" + process, "uptime": elapsed,
+            "utc": Int64(Date().timeIntervalSince1970 * 1_000_000)]
+  }
+
+  private var ready: Bool {
+    UIApplication.shared.isProtectedDataAvailable &&
+      LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let unavailable = FlutterError(code: "unavailable", message: nil, details: nil)
+    switch call.method {
+    case "clock":
+      guard ready, let sample = try? Self.sample() else { return result(unavailable) }
+      result(sample)
+    case "access":
+      guard !busy, ready, (try? Self.sample()) != nil,
+            let parameters = call.arguments as? [String: Any],
+            let request = try? OfflineRequest(parameters) else { return result(unavailable) }
+      busy = true
+      DispatchQueue.global(qos: .userInitiated).async {
+        let material = try? OfflineVault(request).open()
+        DispatchQueue.main.async {
+          self.busy = false
+          guard let (dir, bytes) = material, self.ready else { return result(unavailable) }
+          var response: [String: Any] = ["directory": dir.path]
+          for (name, value) in bytes { response[name] = FlutterStandardTypedData(bytes: value) }
+          result(response)
+        }
+      }
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+}

@@ -1,0 +1,106 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+
+import 'profile_store.dart';
+
+typedef DeviceProfile = ({OfflineProfile profile, String membership});
+typedef DeviceChallenge = ({String session, String request, int revision});
+typedef DeviceProof = ({Uint8List publicKey, Uint8List signature});
+
+/// A successful system prompt proves local device access only. It does not
+/// issue an offline grant or allow this caller to send business operations.
+final class OfflineDevice {
+  static const _channel = MethodChannel('de.craftos/offline-device/v1');
+  static final _id = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+  );
+
+  static bool _valid(String value) =>
+      value.length == 36 &&
+      _id.hasMatch(value) &&
+      value != '00000000-0000-0000-0000-000000000000';
+
+  /// Wall time is a local observation, never the authority for issuance.
+  Future<OfflineClock> clock() async {
+    try {
+      final raw = await _channel.invokeMethod<Object>('clock');
+      if (raw case {'utc': int utc, 'uptime': int elapsed, 'boot': String boot}
+          when elapsed >= 0 && boot.trim().isNotEmpty) {
+        return (
+          utc: DateTime.fromMicrosecondsSinceEpoch(utc, isUtc: true),
+          uptime: Duration(microseconds: elapsed),
+          boot: boot,
+        );
+      }
+    } catch (_) {
+      // Do not forward native diagnostics, identifiers or file names.
+    }
+    throw const OfflineUnavailable();
+  }
+
+  /// [create] is reserved for a new profile during explicit online enrollment.
+  /// A read error never falls back to enrollment. The callback must not keep
+  /// the raw SQLCipher key. Native signing keys never leave the device.
+  Future<T> withKey<T>(
+    DeviceProfile scope,
+    Future<T> Function(Directory, Uint8List, DeviceProof?) use, {
+    DeviceChallenge? challenge,
+    bool create = false,
+  }) async {
+    final p = scope.profile;
+    final ids = [p.tenant, p.company, p.user, scope.membership, p.device];
+    if (!ids.every(_valid) ||
+        (create && challenge?.revision != 0) ||
+        (challenge != null &&
+            (!_valid(challenge.session) ||
+                !_valid(challenge.request) ||
+                challenge.revision < 0))) {
+      throw const OfflineUnavailable();
+    }
+    Uint8List? secret;
+    try {
+      final raw = await _channel.invokeMapMethod<Object?, Object?>('access', {
+        'profile': ids,
+        'create': create,
+        if (challenge != null)
+          'challenge': [
+            challenge.session,
+            challenge.request,
+            challenge.revision,
+          ],
+      });
+      final material = raw?['key'];
+      final directory = raw?['directory'];
+      if (material is! Uint8List ||
+          material.length != 32 ||
+          directory is! String ||
+          !directory.startsWith('/') ||
+          directory.length < 2 ||
+          directory.contains('/../')) {
+        throw const OfflineUnavailable();
+      }
+      DeviceProof? proof;
+      if (challenge != null) {
+        final publicKey = raw?['publicKey'];
+        final signature = raw?['signature'];
+        if (publicKey is! Uint8List ||
+            publicKey.length != 91 ||
+            signature is! Uint8List ||
+            signature.length < 8 ||
+            signature.length > 72) {
+          throw const OfflineUnavailable();
+        }
+        proof = (publicKey: publicKey, signature: signature);
+      }
+      // Flutter's engine can return a read-only view. Wipe only the buffer
+      // owned by this callback, on success and on cancellation.
+      secret = Uint8List.fromList(material);
+      return await use(Directory(directory), secret, proof);
+    } catch (_) {
+      throw const OfflineUnavailable();
+    } finally {
+      secret?.fillRange(0, secret.length, 0);
+    }
+  }
+}
