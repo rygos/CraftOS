@@ -35,6 +35,7 @@ out="$RUNNER_TEMP/apple-test.txt"
 if ! xcodebuild test -workspace Runner.xcworkspace -scheme Runner -configuration Debug \
     -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
     CODE_SIGNING_ALLOWED=NO -only-testing:RunnerTests > "$out" 2>&1; then
+  grep -E 'Witness diagnostic (initial-delete|add|read|delete|absence)=(success|item-not-found|missing-entitlement|not-available|interaction-not-allowed|unimplemented|unexpected)|Witness diagnostic outcome=(negative-platform-capability|positive-simulator-only)' "$out" | cut -c1-160 || true
   grep -E ' error:|Test run with|failed after|Issue recorded|TEST FAILED|Testing failed|test host|No such module' "$out" | sed -E 's|/Users/[^ ]*|<file>|g' | cut -c1-180 | tail -12 || true
   exit 1
 fi
@@ -46,6 +47,8 @@ grep -q 'appIdentity' "$out"
 grep -q 'backupExclusion' "$out"
 grep -q 'unsecuredDevice' "$out"
 grep -q 'continuityWitness' "$out"
+grep -E 'Witness diagnostic (initial-delete|add|read|delete|absence)=(success|item-not-found|missing-entitlement|not-available|interaction-not-allowed|unimplemented|unexpected)|Witness diagnostic outcome=(negative-platform-capability|positive-simulator-only)' "$out" | cut -c1-160
+grep -Eq 'Witness diagnostic outcome=(negative-platform-capability|positive-simulator-only)' "$out"
 echo 'Runner tests included clock, backup flag, continuity witness and refusal without a protected key'
 xcrun simctl uninstall "$device" de.craftos.craftosMobile
 installed=false
