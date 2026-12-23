@@ -97,5 +97,6 @@ internal static class TimeTrackingChecks
 
         await OwnTimesheetChecks.VerifyAsync(connectionString, cancellation);
         await PeriodChecks.VerifyAsync(connectionString, cancellation);
+        await WorkWarningChecks.VerifyAsync(connectionString, cancellation);
     }
 }
