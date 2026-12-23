@@ -186,6 +186,15 @@ Zuerst Tenant, Gesellschaft, Niederlassungen, Teams und Mitgliedschaften desselb
 
 Im Gesamtsatz sind sämtliche Terminfassungen, persönliche Belegungen und lokale Testnachweise enthalten. Die verschlüsselte Mandantenübergabe schließt private Einträge aus. Beim Wiederanlauf keine Zustellnachweise erneut ausführen. Für die Funktionsprüfung Kalender einer Gesellschaft öffnen und Einzeltermin, Serie, Ausnahme und Kanalstatus vergleichen.
 
+## P05-12 · Kalenderverbindungen
+
+Die [Testeinrichtung](LOCAL-BACKEND.md#p05-12--dedizierte-testkalender) hat im Gesamtsatz zwei zusammengehörige Tabellen. `scheduling.calendar_link` hält die Bindung an das Testziel, den verschlüsselten Zugang, den letzten Abruf und die aktuelle Arbeitssperre. `scheduling.calendar_outbox` hält den freigegebenen Terminstand, Zustellschlüssel, Beleg und gegebenenfalls eine abweichende externe Beobachtung. Die separate Mandantenübergabe enthält keine dieser Tabellen. Die private Kalenderkonfiguration einschließlich der Schlüssel bleibt außerhalb des Sicherungssatzes.
+
+1. Hosts stoppen. Die Wiederherstellung ohne private Kalenderdatei und ohne Zugang zu externen Diensten beginnen. Den vollständigen Stand einschließlich Terminjournal, Mitgliedschaften, Verbindungen und Zustellungen wiederherstellen.
+2. Zeilenzahlen im Manifest, Rollenzuordnung, `scheduling.calendar_grants_ok()` und Bereitschaft prüfen. Die getrennte Schlüsselablage und den letzten nachweislich gültigen Freigabestand abgleichen. Eine zurückgespielte Einwilligung kann inzwischen widerrufen oder ein Erneuerungstoken ersetzt worden sein.
+3. Vor einer erneuten Einrichtung **alle seit der Sicherung möglichen Zustellungen** mit dem freigegebenen Testziel abgleichen. Eine ältere Sicherung kann einen bereits übertragenen Termin als offen oder gar nicht enthalten. Bei einer Lücke die Verbindung deaktiviert lassen und die Zuordnung einzeln klären. Keine leere Ersatzverbindung anlegen, keine Aufträge erneut einspielen.
+4. Nur nach Freigabe mit identischer Bindung und gegebenenfalls erneuter Einwilligung fortfahren. Einen ungeklärten Versand über **Zuordnung nachprüfen** untersuchen. Ohne eindeutigen Beleg bleibt dieser Status bestehen. Ein Start des Hosts allein sendet nichts. Externe Änderungen erfordern eine [manuelle Prüfung](../user/KALENDER.md#dedizierte-testkalender).
+
 ## P05-03
 
 [Plantafel](../api/PLANTAFEL-V1.md)

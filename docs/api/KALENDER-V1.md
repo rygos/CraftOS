@@ -17,3 +17,25 @@ Betriebliche Termine mit Personalzuordnung unterliegen auch ohne Ressourcenbuchu
 400 kennzeichnet ungültige Daten einschließlich mehrdeutiger Ortszeiten. 403 sperrt fehlende Rechte oder eine fremde Gesellschaft, 404 verbirgt nicht zugängliche Termine. 409 bedeutet Zeitüberschneidung, geänderten Stand oder eine anders verwendete Anfragekennung. Intervalle schließen den Beginn ein und das Ende aus.
 
 [Anleitung](../user/KALENDER.md) · [Wiederherstellung](../operations/RECOVERY.md) · [Prüfprotokoll](../testing/P05-02-ACCEPTANCE.md)
+
+## Dedizierte Testkalender
+
+[Teilnachweis P05-12](../testing/P05-12-KALENDERABGLEICH.md) mit expliziter [Serverkonfiguration](../operations/LOCAL-BACKEND.md#p05-12--dedizierte-testkalender). Bei einer gültigen Einrichtung erhält nur der eingetragene Mandanteninhaber zusätzlich `testCalendars: true` in `GET /access`. Seine aktive Mitgliedschaft und der Gesellschaftszugang werden bei jeder Operation, vor jedem Anbieteraufruf und vor Herausgabe des Ergebnisses geprüft. Andere Kalenderrechte allein reichen nicht.
+
+Unter `/companies/{companyId}/test-calendars` liefert GET die passenden Verbindungen oder eine leere Liste. Aktionen sind POST unter `/{provider}` mit `google` oder `outlook`. Der Client wählt weder die Ziel-ID noch Host, Scope oder Empfänger.
+
+| Pfad | Eingabe | Ergebnis |
+| --- | --- | --- |
+| `/authorize` | keine | Einmaliger `state` und `url` zur Einwilligung. Eine neue Anmeldung macht den früheren offenen Vorgang ungültig. |
+| `/complete` | `state`, `code` | Die Anmeldung wird einmalig verbraucht. Token und Ziel werden vor der Verbindung geprüft. |
+| `/release` | `appointment`, `revision` | Bestätigter, aktueller Betriebstermin als `pending`. Keine Serie, Mitarbeiter-, Ressourcen-, Privat- oder Kundenzuordnung. Gleiche Freigabe liefert dasselbe Ticket. |
+| `/send/{ticket}` | keine | Gesonderte Auslösung. Eine unbestätigte Anlage ergibt `uncertain`. Danach erfolgen ausschließlich Leseversuche. Eine bestätigte Zuordnung liefert `delivered` mit `externalId` und `version`. |
+| `/poll` | `from` als ISO-Datum | Vollständiges Zeitfenster von 00:00 UTC bis ausschließlich 00:00 UTC sieben Tage später. `busy` enthält nur zusammengefasste externe Start- und Endzeiten. |
+| `/review` | `ticket`, `observation` | Nur die vorliegende Konfliktfassung wird als `reviewed` markiert. Kein Schreibzugriff auf Termine. |
+| `/revoke` | keine | Lokale Zugangsdaten entfernen, laufende Vorgänge sperren, Zustellschlüssel und Belege erhalten. Eine bestehende Einwilligung zusätzlich beim Anbieter entfernen. |
+
+Außer bei `authorize` liefern die Aktionen die Verbindung mit `provider`, `status`, `checkedUtc`, `from`, `busy` und `deliveries`. Der HTTP-Erfolg bestätigt die Bearbeitung der Anfrage. Maßgeblich für die Zustellung sind beide Statusangaben.
+
+- `connected`, `disconnected`, `authorizing`, `working` beschreiben die Verbindung. `revoked`, `scope`, `calendar` oder `reconnect` erfordern eine neue Einwilligung nach Prüfung des Grundes. Bei `unavailable` oder `incomplete` ist ein erneuter Leseversuch möglich. Eine Teilansicht und ältere Belegungen werden bei einem fehlgeschlagenen Abruf verworfen.
+- Der Beleg enthält den ursprünglichen Stand mit `appointment`, `revision`, `startUtc`, `endUtc`, `zone`. Bei `conflict` beschreibt `difference` die Änderung als `changed`, `free` oder `deleted` (auch bei inzwischen fehlender Zuordnung im Zielkalender). `externalVersion`, `externalStartUtc` und `externalEndUtc` beschreiben die getrennte Beobachtung, soweit verfügbar. Eine veränderte Beobachtung benötigt eine eigene Entscheidung.
+- 400 weist unzulässige Eingaben ab. 403 sperrt fremde Ziele, ungültige Einmalzustände und nicht verbundene Aktionen. 404 gilt für unbekannte Tickets. 409 bedeutet konkurrierende Arbeit, fehlende Freigabefähigkeit, geänderte Fassung oder ausgeschöpftes Kontingent. 503 sperrt eine ungültige private Einrichtung. Zugangsdaten, Anbietermeldungen, fremde Betreffzeilen, Orte und Teilnehmer erscheinen in keiner Antwort.
