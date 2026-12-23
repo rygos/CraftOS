@@ -1,5 +1,7 @@
 import 'package:craftos_mobile/checklists/checklist_preview.dart';
 import 'package:craftos_mobile/checklists/checklist_preview_page.dart';
+import 'package:craftos_mobile/design_system.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,6 +19,7 @@ Future<void> show(
 ) async {
   await tester.pumpWidget(
     MaterialApp(
+      theme: CraftDesign.theme(Brightness.light),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context)
             .copyWith(textScaler: const TextScaler.linear(1.5)),
@@ -53,48 +56,71 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final semantics = tester.ensureSemantics();
-      addTearDown(semantics.dispose);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      final d = fixture.definition();
-      await show(tester, d, fixture.access(d));
-      expect(status('Offen: Angaben'), findsOneWidget);
-      expect(find.text('Montage'), findsOneWidget);
-      await complete(tester);
-      expect(
-        status('Lokal prüfbereit. Keine serverseitige Abnahme.'),
-        findsOneWidget,
-      );
-      await tester.ensureVisible(option(15, 'Nein'));
-      await tester.pumpAndSettle();
-      expect(
-        tester.getSemantics(find.bySemanticsLabel('Undicht (Pflicht): Nein')),
-        isSemantics(isButton: true, isSelected: true, hasTapAction: true),
-      );
-      await tap(tester, option(14, 'Nein'));
-      expect(status('Offen: Angaben'), findsOneWidget);
-      await tap(tester, option(14, 'Ja'));
-      await tester.ensureVisible(input(16));
-      await tester.enterText(input(16), '1e3');
-      await tester.pumpAndSettle();
-      expect(status('Ungültige Eingaben'), findsOneWidget);
-      await tester.enterText(input(16), '0');
-      await tester.pumpAndSettle();
-      expect(status('Lokal prüfbereit'), findsOneWidget);
-      await tap(tester, find.text('Eingaben zurücksetzen'));
-      expect(status('Offen: Angaben'), findsOneWidget);
-      expect(
-        tester
-            .widget<EditableText>(
-              find.descendant(
-                of: input(16),
-                matching: find.byType(EditableText),
-              ),
-            )
-            .controller
-            .text,
-        isEmpty,
-      );
-      expect(tester.takeException(), isNull);
+      try {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        final d = fixture.definition();
+        await show(tester, d, fixture.access(d));
+        expect(status('Offen: Angaben'), findsOneWidget);
+        expect(find.text('Montage'), findsOneWidget);
+        await complete(tester);
+        expect(
+          status('Lokal prüfbereit. Keine serverseitige Abnahme.'),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(option(15, 'Nein'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('Undicht (Pflicht): Nein')),
+          isSemantics(isButton: true, isSelected: true, hasTapAction: true),
+        );
+        await tester.ensureVisible(option(14, 'Nein'));
+        final label = find.descendant(
+          of: option(14, 'Nein'),
+          matching: find.text('Nein'),
+        );
+        final focus = Focus.of(tester.element(label));
+        focus.requestFocus();
+        await tester.pumpAndSettle();
+        expect(focus.hasPrimaryFocus, isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(status('Offen: Angaben'), findsOneWidget);
+        await tap(tester, option(14, 'Ja'));
+        await tester.ensureVisible(input(16));
+        await tester.enterText(input(16), '1e3');
+        await tester.pumpAndSettle();
+        expect(status('Ungültige Eingaben'), findsOneWidget);
+        await tester.enterText(input(16), '0');
+        await tester.pumpAndSettle();
+        expect(status('Lokal prüfbereit'), findsOneWidget);
+        await tester.enterText(input(16), '1' * 40);
+        await tester.pumpAndSettle();
+        expect(status('Zu lange Eingabe verworfen'), findsOneWidget);
+        expect(status('Ungültige Eingaben'), findsOneWidget);
+        expect(status('Lokal prüfbereit'), findsNothing);
+        await tester.enterText(input(16), '1');
+        await tester.pumpAndSettle();
+        expect(status('Lokal prüfbereit'), findsOneWidget);
+        await tap(tester, find.text('Eingaben zurücksetzen'));
+        expect(status('Offen: Angaben'), findsOneWidget);
+        expect(
+          tester
+              .widget<EditableText>(
+                find.descendant(
+                  of: input(16),
+                  matching: find.byType(EditableText),
+                ),
+              )
+              .controller
+              .text,
+          isEmpty,
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
     },
   );
 

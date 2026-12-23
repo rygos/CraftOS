@@ -166,6 +166,11 @@ sealed class ChecklistAnswer {
   const ChecklistAnswer();
 }
 
+/// A rejected oversized UI edit: never stores its contents or permits readiness.
+final class ChecklistRejectedInput extends ChecklistAnswer {
+  const ChecklistRejectedInput();
+}
+
 final class ChecklistFlag extends ChecklistAnswer {
   const ChecklistFlag(this.value);
   final bool value;
@@ -200,17 +205,60 @@ final class ChecklistText extends ChecklistAnswer {
       !input.contains('\u0000');
 }
 
-/// No completion status or submission function. The caller cannot obtain a
-/// historical draft preview for a different definition/access pair.
+/// Transient draft belongs to exactly one authorized definition/snapshot
+/// identity. Editing returns a new immutable value with the same binding;
+/// there is deliberately no constructor accepting an unbound answer map.
+final class ChecklistDraft {
+  ChecklistDraft._(
+    this.definition,
+    this.access,
+    Map<String, ChecklistAnswer> answers,
+  ) : answers = Map.unmodifiable(answers);
+
+  factory ChecklistDraft.start(
+    ChecklistDefinition definition,
+    ChecklistAccessSnapshot access,
+  ) {
+    if (!access.allows(definition)) {
+      throw ArgumentError('Checklist is unavailable');
+    }
+    return ChecklistDraft._(definition, access, {});
+  }
+
+  final ChecklistDefinition definition;
+  final ChecklistAccessSnapshot access;
+  final Map<String, ChecklistAnswer> answers;
+
+  ChecklistDraft withAnswer(String id, ChecklistAnswer? answer) {
+    final next = Map<String, ChecklistAnswer>.of(answers);
+    if (answer == null) {
+      next.remove(id);
+    } else {
+      next[id] = answer;
+    }
+    return ChecklistDraft._(definition, access, next);
+  }
+}
+
+/// No completion status or submission function. A stale draft cannot become
+/// locally ready against another definition or authorization snapshot, even
+/// when the field IDs happen to be identical.
 ChecklistPreviewStatus previewChecklist(
   ChecklistDefinition definition,
   ChecklistAccessSnapshot? access,
-  Map<String, ChecklistAnswer> answers,
+  ChecklistDraft? draft,
 ) {
-  if (access == null || !access.allows(definition)) {
+  if (access == null ||
+      !access.allows(definition) ||
+      (draft != null &&
+          (!identical(draft.definition, definition) ||
+              !identical(draft.access, access)))) {
     return ChecklistPreviewStatus.blocked;
   }
-  if (answers.isEmpty) return ChecklistPreviewStatus.incomplete;
+  if (draft == null || draft.answers.isEmpty) {
+    return ChecklistPreviewStatus.incomplete;
+  }
+  final answers = draft.answers;
   final fields = {for (final field in definition.fields) field.id: field};
   var open = false;
   for (final entry in answers.entries) {

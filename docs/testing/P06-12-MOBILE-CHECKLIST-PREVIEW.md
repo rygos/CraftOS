@@ -15,7 +15,9 @@ lesbaren Unterlagen gelten für diese lokale Vorschau; keine Mischung alter
 Freigaben. Der Integrator muss vorher echte Rechte, Session, Zuweisung und
 Dateiintegrität serverseitig verifizieren. Lokale Klassen sind keine Autorität;
 keine Dokumentbytes, Dateiöffnungsfunktion oder neue Serververträge vorhanden.
-Ein geänderter Stand, andere Definition oder Freigabewechsel verwirft die
+Ein unveränderlicher Entwurf ist an exakt seine ursprüngliche Definition und
+Freigabe gebunden. Auch gleiche Feld-IDs erlauben keine Übertragung auf
+einen neuen Stand. Andere Definition oder Freigabewechsel verwirft die
 transienten Eingaben; bei Hintergrundwechsel wird auch das alte Snapshot
 gesperrt, bis der Integrator eine neue aktuelle Freigabe übergibt.
 
@@ -28,6 +30,8 @@ Rundung; konservativ exakt in System.Decimal-Bereich/Skala. Leere optionale
 Eingabe entfällt, nichtleere ungültige optionale Eingaben verhindern Vorschau.
 Text begrenzt auf 1000 Zeichen, Feldtitel auf 200, Vorlage/Unterlagen auf je
 100 Elemente; diese rein lokalen Grenzen werden nicht als Servernorm behauptet.
+Zu lange UI-Eingaben werden vollständig verworfen und sichtbar als ungültig
+markiert, nicht abgeschnitten oder als gültiger vorheriger Wert übernommen.
 Die Oberfläche unterscheidet gesperrt, ungültig, offen und **lokal prüfbereit**.
 Letzteres ist weder Speicherung noch Serverabschluss noch Fachabnahme.
 
@@ -42,6 +46,10 @@ flutter --suppress-analytics analyze --no-pub
 flutter --suppress-analytics test --no-pub test/checklist_preview_test.dart test/checklist_preview_page_test.dart
 ```
 
+Lokal mit Flutter 3.50.3 / Dart 3.14.3: gesperrte Paketauflösung, Analyzer
+ohne Befund und die acht gezielten Tests (fünf Domain-, drei Widget-Tests)
+tatsächlich erfolgreich; vollständiger Flutter-Testlauf mit gepinntem Dart
+im PATH: 96 erfolgreich, 1 bestehender opt-in Live-Test übersprungen.
 Synthetische Fälle decken drei Typen, Pflicht-/optionale Werte, Zahlgrenzen,
 Version/Scope/Widerruf, unveränderliche Definition, sichtbare Sperre, 390 px
 mit vergrößerter Schrift, Semantik und Hintergrund-/Freigabewechsel ab.

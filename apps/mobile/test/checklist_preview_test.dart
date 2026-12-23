@@ -97,11 +97,11 @@ ChecklistAccessSnapshot access(
       ),
 );
 
-Map<String, ChecklistAnswer> validAnswers() => {
-  id(14): const ChecklistFlag(true),
-  id(15): const ChecklistFlag(false),
-  id(16): const ChecklistNumber('0'),
-};
+ChecklistDraft validDraft(ChecklistDefinition d, ChecklistAccessSnapshot a) =>
+    ChecklistDraft.start(d, a)
+        .withAnswer(id(14), const ChecklistFlag(true))
+        .withAnswer(id(15), const ChecklistFlag(false))
+        .withAnswer(id(16), const ChecklistNumber('0'));
 
 void main() {
   test(
@@ -111,12 +111,16 @@ void main() {
         final d = definition(kind: kind);
         final a = access(d);
         expect(
-          previewChecklist(d, a, validAnswers()),
+          previewChecklist(d, a, validDraft(d, a)),
           ChecklistPreviewStatus.provisional,
         );
         for (final missing in [14, 15, 16]) {
           expect(
-            previewChecklist(d, a, validAnswers()..remove(id(missing))),
+            previewChecklist(
+              d,
+              a,
+              validDraft(d, a).withAnswer(id(missing), null),
+            ),
             ChecklistPreviewStatus.incomplete,
           );
         }
@@ -124,7 +128,7 @@ void main() {
           previewChecklist(
             d,
             a,
-            validAnswers()..[id(14)] = const ChecklistFlag(false),
+            validDraft(d, a).withAnswer(id(14), const ChecklistFlag(false)),
           ),
           ChecklistPreviewStatus.incomplete,
         );
@@ -132,7 +136,7 @@ void main() {
           previewChecklist(
             d,
             a,
-            validAnswers()..[id(17)] = const ChecklistText('   '),
+            validDraft(d, a).withAnswer(id(17), const ChecklistText('   ')),
           ),
           ChecklistPreviewStatus.invalid,
         );
@@ -140,7 +144,7 @@ void main() {
           previewChecklist(
             d,
             a,
-            validAnswers()..[id(16)] = const ChecklistText('0'),
+            validDraft(d, a).withAnswer(id(16), const ChecklistText('0')),
           ),
           ChecklistPreviewStatus.invalid,
         );
@@ -148,7 +152,7 @@ void main() {
           previewChecklist(
             d,
             a,
-            validAnswers()..[id(99)] = const ChecklistFlag(true),
+            validDraft(d, a).withAnswer(id(99), const ChecklistFlag(true)),
           ),
           ChecklistPreviewStatus.invalid,
         );
@@ -215,10 +219,55 @@ void main() {
       access(definition()), // rebuilt same IDs are not independently authorized
     ]) {
       expect(
-        previewChecklist(d, wrong, validAnswers()),
+        previewChecklist(d, wrong, validDraft(d, a)),
         ChecklistPreviewStatus.blocked,
       );
     }
+  });
+
+  test('a previously ready draft never transfers to another authorization or revision', () {
+    final old = definition();
+    final oldAccess = access(old);
+    final draft = validDraft(old, oldAccess);
+    expect(
+      previewChecklist(old, oldAccess, draft),
+      ChecklistPreviewStatus.provisional,
+    );
+    expect(
+      previewChecklist(old, access(old), draft),
+      ChecklistPreviewStatus.blocked,
+    );
+    for (final fresh in [
+      definition(branch: 99),
+      definition(revision: 2),
+      definition(templateRevision: 2),
+      definition(sheetVersion: 2),
+      definition(),
+    ]) {
+      final freshAccess = access(fresh);
+      expect(
+        previewChecklist(fresh, freshAccess, draft),
+        ChecklistPreviewStatus.blocked,
+      );
+      expect(
+        previewChecklist(fresh, freshAccess, null),
+        ChecklistPreviewStatus.incomplete,
+      );
+    }
+    expect(
+      () => ChecklistDraft.start(old, access(old, released: false)),
+      throwsArgumentError,
+    );
+    expect(() => draft.answers.clear(), throwsUnsupportedError);
+    final changed = draft.withAnswer(id(14), const ChecklistFlag(false));
+    expect(
+      previewChecklist(old, oldAccess, changed),
+      ChecklistPreviewStatus.incomplete,
+    );
+    expect(
+      previewChecklist(old, oldAccess, draft),
+      ChecklistPreviewStatus.provisional,
+    );
   });
 
   test('immutable input, duplicate IDs and empty checklist rejected', () {

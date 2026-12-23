@@ -22,7 +22,7 @@ class ChecklistPreviewPage extends StatefulWidget {
 
 class _ChecklistPreviewPageState extends State<ChecklistPreviewPage>
     with WidgetsBindingObserver {
-  final Map<String, ChecklistAnswer> _answers = {};
+  ChecklistDraft? _draft;
   int _epoch = 0;
   bool _foreground = true;
   bool _requiresRefresh = false;
@@ -41,12 +41,12 @@ class _ChecklistPreviewPageState extends State<ChecklistPreviewPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _answers.clear();
+    _draft = null;
     super.dispose();
   }
 
   void _discard() {
-    _answers.clear();
+    _draft = null;
     _epoch++;
   }
 
@@ -78,20 +78,27 @@ class _ChecklistPreviewPageState extends State<ChecklistPreviewPage>
       _foreground && !_requiresRefresh ? widget.access : null;
 
   void _set(int epoch, String id, ChecklistAnswer? answer) {
-    if (epoch != _epoch || _access?.allows(widget.definition) != true) return;
+    final current = _access;
+    if (epoch != _epoch ||
+        current == null ||
+        !current.allows(widget.definition)) {
+      return;
+    }
+    if (_draft != null &&
+        (!identical(_draft!.definition, widget.definition) ||
+            !identical(_draft!.access, current))) {
+      return;
+    }
     setState(() {
-      if (answer == null) {
-        _answers.remove(id);
-      } else {
-        _answers[id] = answer;
-      }
+      _draft = (_draft ?? ChecklistDraft.start(widget.definition, current))
+          .withAnswer(id, answer);
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final definition = widget.definition;
-    final status = previewChecklist(definition, _access, _answers);
+    final status = previewChecklist(definition, _access, _draft);
     final allowed = status != ChecklistPreviewStatus.blocked;
     return Scaffold(
       body: SafeArea(
@@ -158,8 +165,9 @@ class _ChecklistPreviewPageState extends State<ChecklistPreviewPage>
 
   Widget _input(ChecklistField field) {
     final title = '${field.title} (${field.required ? 'Pflicht' : 'Optional'})';
-    final flag = _answers[field.id];
+    final flag = _draft?.answers[field.id];
     final epoch = _epoch;
+    final limit = field.kind == ChecklistFieldKind.number ? 31 : 1000;
     bool selected(bool? value) => value == null
         ? flag == null
         : flag is ChecklistFlag && flag.value == value;
@@ -220,7 +228,15 @@ class _ChecklistPreviewPageState extends State<ChecklistPreviewPage>
               enableSuggestions: false,
               enableIMEPersonalizedLearning: false,
               autofillHints: null,
-              maxLength: field.kind == ChecklistFieldKind.number ? 31 : 1000,
+              maxLength: limit,
+              inputFormatters: [
+                TextInputFormatter.withFunction((previous, proposed) {
+                  if (proposed.text.length <= limit) return proposed;
+                  _set(epoch, field.id, const ChecklistRejectedInput());
+                  // Reject the whole edit, not a silently valid truncated value.
+                  return previous;
+                }),
+              ],
               maxLengthEnforcement: MaxLengthEnforcement.none,
               keyboardType: field.kind == ChecklistFieldKind.number
                   ? const TextInputType.numberWithOptions(
@@ -229,7 +245,12 @@ class _ChecklistPreviewPageState extends State<ChecklistPreviewPage>
                     )
                   : TextInputType.multiline,
               maxLines: field.kind == ChecklistFieldKind.number ? 1 : 3,
-              decoration: InputDecoration(labelText: title),
+              decoration: InputDecoration(
+                labelText: title,
+                errorText: flag is ChecklistRejectedInput
+                    ? 'Zu lange Eingabe verworfen. Erneut eingeben.'
+                    : null,
+              ),
               onChanged: (value) => _set(
                 epoch,
                 field.id,
