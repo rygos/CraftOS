@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/Modules/HumanResources/Infrastructure/CraftOS.HumanResources.csproj" />
+    <ProjectReference Include="../../../src/Modules/Identity/Infrastructure/CraftOS.Identity.csproj" />
     <ProjectReference Include="../../../src/Modules/Payroll/Infrastructure/CraftOS.Payroll.csproj" />
     <ProjectReference Include="../../../src/Modules/Projects/Infrastructure/CraftOS.Projects.csproj" />
     <ProjectReference Include="../../../src/Modules/TimeTracking/Infrastructure/CraftOS.TimeTracking.Infrastructure.csproj" />
