@@ -1,5 +1,6 @@
 import { GitBranch, UsersRound } from 'lucide-react';
 import type { Branch, Department, Profile, Team } from './OrganizationPanel';
+import { ContextHelp } from './ContextHelp';
 
 const wholeCompany = 'Gesellschaftsweit';
 
@@ -34,7 +35,11 @@ export function AssignmentField({ editor }: { readonly editor: UnitEdit }) {
   const options = editor.kind === 'Abteilung' ? branches : departments;
   const current = editor.kind === 'Abteilung' ? editor.item?.branchId : editor.item?.departmentId;
   return <div className="org-field">
-    <label htmlFor="org-parent">{label}</label>
+    <div className="context-help-field-heading"><label htmlFor="org-parent">{label}</label>
+      <ContextHelp topic={label + ' zuordnen'} text={editor.kind === 'Abteilung'
+        ? 'Eine Abteilung kann einer Niederlassung zugeordnet sein oder gesellschaftsweit gelten. Die Auswahl ist optional und ändert keine Berechtigungen.'
+        : 'Ein Team kann einer Abteilung zugeordnet sein oder gesellschaftsweit gelten. Eine Teamzuordnung ersetzt keine Einsatzplanung oder Zugriffsfreigabe.'} />
+    </div>
     <select id="org-parent" name="parent" defaultValue={current ?? ''}>
       <option value="">{wholeCompany}</option>
       {Array.from(options, ([id, name]) => <option key={id} value={id}>{name}</option>)}

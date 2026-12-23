@@ -2,6 +2,8 @@
 
 Wählen Sie unter **Mandantenverwaltung** den Mandanten aus. Öffnen Sie **Unternehmensstruktur**, dann die gewünschte Gesellschaft und **Unternehmenskonfiguration**. Prüfen Sie vor dem Bearbeiten den Firmennamen und den Stand. Zugang hat die Mandantenverwaltung mit Zugriff auf diese Gesellschaft.
 
+Die Fragezeichen bei Modulen, Briefköpfen und Nummernkreisen zeigen kurze kontextbezogene Erklärungen, ohne die Eingabe zu verändern. Öffnen per Klick, Touch oder Eingabetaste; Escape schließt die Hilfe, solange sie fokussiert ist.
+
 ## Module und Briefköpfe
 
 1. Aktivieren Sie **Nummernkreise und Rechenbelege**. Bei „Keine Lizenz“ fehlt die Freischaltung für diese Gesellschaft. Eine Lesefreigabe ersetzt keine Lizenz.

@@ -42,9 +42,9 @@ def free_ports(count):
         return ports
 
 
-def get(url):
+def get(url, *, timeout=3):
     try:
-        with OPENER.open(url, timeout=3) as response:
+        with OPENER.open(url, timeout=timeout) as response:
             return response.status, response.read()
     except HTTPError as error:
         with error:
@@ -220,7 +220,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 require(get(base + '/health/ready') == (503, b'Unhealthy'), 'Unmigrated database is not ready and error response is minimal')
                 require(sql("SELECT to_regclass('craftos_host.capability') IS NULL").stdout.strip() == 't', 'Starting the host never migrates automatically')
                 require(json.loads(get(base + '/api/v1/system/info')[1]) == {'product': 'CraftOS', 'apiVersion': 'v1'}, 'Versioned system API responds over HTTP')
-                spec = json.loads(get(base + '/openapi/v1.json')[1])
+                # The first document is generated cold from the full route graph.
+                # A separate bounded wait avoids conflating that work with health/API readiness.
+                spec = json.loads(get(base + '/openapi/v1.json', timeout=10)[1])
                 require(spec['openapi'].startswith('3.1.') and '/api/v1/system/info' in spec['paths'], 'OpenAPI v1 documents system API')
                 crm = '/api/v1/tenants/{tenantId}/crm/'
                 require(all(crm + route in spec['paths'] for route in (
