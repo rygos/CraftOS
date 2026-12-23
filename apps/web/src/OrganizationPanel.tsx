@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { EmptyState, Panel } from './design';
 import { CompanyExport, CompanyLookup, FieldEditor, FieldGrant, type MemberGrant, type ProfileQueries } from './CompanyFields';
 import { AssignmentField, Units, type UnitEdit } from './OrganizationUnits';
+import { ContextHelp } from './ContextHelp';
 
 type Group = { readonly id: string; readonly name: string };
 export type Branch = Group & { readonly code: string };
@@ -94,7 +95,9 @@ function EditorForm({ editor, groups, busy, request, cancel }: {
           <label>Rechtsform<input name="legalForm" required maxLength={120} defaultValue={editor.item?.legalForm} /></label>
           <label>Sitz<input name="seat" required maxLength={120} defaultValue={editor.item?.seat} /></label>
           <div className="org-field">
-            <label htmlFor="org-group">Unternehmensgruppe</label>
+            <div className="context-help-field-heading"><label htmlFor="org-group">Unternehmensgruppe</label>
+              <ContextHelp topic="Unternehmensgruppe auswählen" text="Eine Unternehmensgruppe fasst mehrere Gesellschaften zusammen. Die Zuordnung ist freiwillig und gewährt nicht automatisch Zugriff auf die Gesellschaften. Ohne Gruppe ist für einen einzelnen Betrieb meist ausreichend." />
+            </div>
             <select id="org-group" name="group" defaultValue={editor.item?.groupId ?? ''}>
               <option value="">Ohne Gruppe</option>
               {groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
@@ -130,6 +133,7 @@ export function OrganizationPanel({ view, canManage, canEditGroups, busy, reques
       <Panel icon={Network} titleId="groups" title="Unternehmensgruppen"
         actions={canEditGroups && <button type="button" className="craft-action" disabled={busy}
           onClick={() => edit({ kind: 'Gruppe' })}><Plus size={17} aria-hidden="true" />Neue Gruppe</button>}>
+        <ContextHelp topic="Unternehmensgruppen" text="Gruppen helfen bei der Übersicht über mehrere Gesellschaften eines Mandanten. Sie sind optional; die einzelnen Gesellschaften und deren Zugriffsrechte bleiben getrennt." />
         {view.groups.length === 0 ? <EmptyState>Noch keine Gruppen angelegt.</EmptyState> :
           <ul>{view.groups.map(group => <li className="tenant-row" key={group.id}>
             <span>{group.name}</span>
@@ -140,6 +144,7 @@ export function OrganizationPanel({ view, canManage, canEditGroups, busy, reques
       <Panel icon={Building2} titleId="companies" title="Gesellschaften"
         actions={canManage && <button type="button" className="craft-action primary" disabled={busy}
           onClick={() => edit({ kind: 'Gesellschaft' })}><Plus size={17} aria-hidden="true" />Neue Gesellschaft</button>}>
+        <ContextHelp topic="Gesellschaften" text="Eine Gesellschaft ist ein eigener Betrieb innerhalb des Mandanten, beispielsweise eine GmbH. Niederlassungen sind Standorte derselben Gesellschaft. Ein weiterer Standort benötigt deshalb nicht automatisch eine weitere Gesellschaft." />
         {view.companies.length === 0 ? <EmptyState>{canManage ? 'Noch keine Gesellschaft angelegt.' : 'Keine Gesellschaft freigegeben.'}</EmptyState> :
           <ul>{view.companies.map(item => <li key={item.id}>
             <button type="button" className="craft-link" aria-current={item.id === company?.id ? 'true' : undefined}
@@ -171,6 +176,7 @@ export function OrganizationPanel({ view, canManage, canEditGroups, busy, reques
       <div className="unit-grid">
         <section aria-labelledby="branches">
           <h3 id="branches"><MapPin size={17} aria-hidden="true" />Niederlassungen</h3>
+          <ContextHelp topic="Niederlassungen" text="Eine Niederlassung gehört zu genau einer Gesellschaft, etwa eine Werkstatt oder ein weiterer Standort. Das Kürzel muss innerhalb dieser Gesellschaft eindeutig sein. Eine Standortzuordnung ersetzt keine Zugriffsfreigabe." />
           {company.branches.length === 0 ? <p>Noch keine Niederlassung angelegt.</p> :
             <ul>{company.branches.map(branch => <li key={branch.id} className="tenant-row">
               <div className="org-actions"><code>{branch.code}</code><span>{branch.name}</span></div>

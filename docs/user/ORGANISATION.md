@@ -1,5 +1,7 @@
 # Unternehmensstruktur verwalten
 
+Mit den kleinen Fragezeichen **Hilfe: …** öffnen Sie direkt an ausgewählten Bereichen kurze Erläuterungen. Öffnen und schließen per Klick, Touch oder Eingabetaste; Escape schließt die geöffnete Hilfe bei Fokus in ihr. Gruppen, Standort- und Teamzuordnungen sind keine automatische Zugriffsfreigabe.
+
 Wählen Sie [Ihren Betrieb](MANDANTEN.md) und öffnen Sie „Unternehmensstruktur“ in der Navigation. Oben stehen der Mandantenname, der aktuelle Stand und Ihre Berechtigung. Verwenden Sie in der lokalen Testumgebung nur erfundene Daten.
 
 ## Gruppen und Gesellschaften
