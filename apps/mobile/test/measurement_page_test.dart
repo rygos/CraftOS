@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:craftos_mobile/main.dart';
 import 'package:craftos_mobile/system_connection.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -44,6 +45,147 @@ void expectExample() {
 }
 
 void main() {
+  testWidgets(
+    'editable accessibility names, units, values and focus stay on one node',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          MainApp(connection: () async => const SystemConnection.unreachable()),
+        );
+        await tester.pumpAndSettle();
+        await tap(tester, button('Manuelles Aufmaß'));
+        const names = ['Länge', 'Breite', 'Höhe'];
+        SemanticsNode named(String name) {
+          final found = find.bySemanticsLabel(name);
+          expect(found, findsOneWidget);
+          return tester.getSemantics(found);
+        }
+
+        for (final name in names) {
+          expect(
+            named(name),
+            isSemantics(
+              label: name,
+              isTextField: true,
+              hasEnabledState: true,
+              isEnabled: false,
+            ),
+          );
+        }
+        await tap(tester, button('m'));
+        for (final name in names) {
+          expect(
+            named('$name, Meter'),
+            isSemantics(
+              label: '$name, Meter',
+              value: '',
+              isTextField: true,
+              hasEnabledState: true,
+              isEnabled: true,
+              isFocusable: true,
+              hasFocusAction: true,
+            ),
+          );
+        }
+        expect(
+          tester.widget<TextField>(field(0)).textInputAction,
+          TextInputAction.next,
+        );
+        expect(
+          tester.widget<TextField>(field(1)).textInputAction,
+          TextInputAction.next,
+        );
+        expect(
+          tester.widget<TextField>(field(2)).textInputAction,
+          TextInputAction.done,
+        );
+        await tester.enterText(field(0), '4');
+        await tester.pumpAndSettle();
+        expect(
+          named('Länge, Meter'),
+          isSemantics(
+            label: 'Länge, Meter',
+            value: '4',
+            isTextField: true,
+            isFocused: true,
+            hasSetTextAction: true,
+            hasSetSelectionAction: true,
+          ),
+        );
+        await tester.testTextInput.receiveAction(TextInputAction.next);
+        await tester.pumpAndSettle();
+        expect(
+          named('Breite, Meter'),
+          isSemantics(isTextField: true, isFocused: true),
+        );
+        await tester.enterText(field(1), '3');
+        await tester.pumpAndSettle();
+        await tester.testTextInput.receiveAction(TextInputAction.next);
+        await tester.pumpAndSettle();
+        expect(
+          named('Höhe, Meter'),
+          isSemantics(isTextField: true, isFocused: true),
+        );
+        await tester.enterText(field(2), '2,5');
+        await tester.pumpAndSettle();
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        expect(
+          named('Höhe, Meter'),
+          isSemantics(value: '2,5', isTextField: true, isFocused: false),
+        );
+        await tap(tester, find.text('Kontur schließen'));
+        expectExample();
+        await tap(tester, button('cm'));
+        for (final (index, value) in ['400', '300', '250'].indexed) {
+          final name = names[index];
+          expect(
+            named('$name, Zentimeter'),
+            isSemantics(
+              label: '$name, Zentimeter',
+              value: value,
+              isTextField: true,
+              isEnabled: true,
+            ),
+          );
+          expect(find.bySemanticsLabel('$name, Meter'), findsNothing);
+        }
+        await tester.enterText(field(0), '0');
+        await tester.pumpAndSettle();
+        expect(
+          named('Länge, Zentimeter'),
+          isSemantics(
+            label: 'Länge, Zentimeter',
+            value: '0',
+            isTextField: true,
+            isFocused: true,
+            hint: 'Maß und Nachkommastellen prüfen.',
+          ),
+        );
+        expectNoTotals();
+        await tester.enterText(field(0), '400');
+        await tester.pumpAndSettle();
+        await tap(tester, button('mm'));
+        for (final (index, value) in ['4000', '3000', '2500'].indexed) {
+          final name = names[index];
+          expect(
+            named('$name, Millimeter'),
+            isSemantics(
+              label: '$name, Millimeter',
+              value: value,
+              isTextField: true,
+              isEnabled: true,
+            ),
+          );
+        }
+        expectExample();
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
   testWidgets(
     'offline entry, open sketch, exact unit changes and fresh re-entry',
     (tester) async {

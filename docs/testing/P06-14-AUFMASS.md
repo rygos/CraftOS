@@ -47,3 +47,40 @@ flutter --suppress-analytics build linux --release --no-pub
 Die [Rechentests](../../apps/mobile/test/rectangle_sketch_test.dart) prüfen Einheiten, Grenzwerte, offene Konturen, fehlende und ungültige Maße. Die [Widgettests](../../apps/mobile/test/measurement_page_test.dart) gehen über die Statusseite, prüfen die Rechenwege, den Einheitenwechsel, die Tastatureingabe, beschriftete Felder, die Ergebnisansage im Semantikbaum sowie die Bedienung mit 320 logischen Pixeln Breite bei 200 Prozent Schriftgröße.
 
 Die [Ansicht](../../apps/mobile/lib/measurement/measurement_page.dart) verwendet ausschließlich temporäre Eingaben ohne Projekt- oder Personenbezug. Keine Speicherung, Dateiübernahme, Geräteanbindung, Auftragszuordnung oder Übertragung an Belege. Kein Heizlast- oder Normnachweis. Kalibrierter Grundrissimport, IFC/BIM, Projekt- und Belegrevisionen, echte Geräte und Screenreader sind getrennt zu prüfen. P06-14 und der [Meilenstein #267](https://github.com/rygos/CraftOS/issues/267) bleiben offen.
+
+## Android-Eingabefeldbeschriftung (#355)
+
+Beim synthetischen Android-API34-Testlabor [#332](https://github.com/rygos/CraftOS/pull/332)
+waren die drei aktivierten `EditText`-Knoten im UIAutomator-XML nur in ihrer
+Reihenfolge eindeutig; leere Texte/Content-Descriptions allein beweisen weder
+eine fehlende native Beschriftung noch einen TalkBack-Fehler. Die gepinnte
+Flutter-Android-Bridge setzt bei `IS_TEXT_FIELD` den Wert separat als `text`
+und semantischen Namen/Hint bei Android API ≥28 als `hintText`. Das normale
+`uiautomator dump`-XML stellt `AccessibilityNodeInfo.getHintText()` nicht
+zuverlässig dar. Keine zusätzliche Content-Description/Tooltip allein zur
+Automationssuche ergänzen (doppelte oder irreführende Ansage).
+
+Die Eingabefelder bekommen ihren Namen unmittelbar über die zusammengeführten
+`Semantics` (Länge/Breite/Höhe mit Meter/Zentimeter/Millimeter); die optisch
+unveränderten Floating-Labels und Einheitssuffixe werden nicht doppelt in
+Semantik aufgenommen. `TextField` bleibt für Textwert, Auswahl, Editier- und
+Fokusaktionen, Fehlerhinweis sowie IME-Weiter/Abschließen verantwortlich.
+Keine Berechnungs-, Grenzwert-, Einheiten-, Kontur- oder Tastaturänderung.
+
+Die neue Flutter-Regression prüft alle drei Felder im deaktivierten und leeren
+aktivierten Zustand, eindeutigen gemeinsamen Textfeldknoten mit korrektem
+Wert/Fokus/Editieraktionen, Einheitensemantik nach Konvertierung, ungültigen
+Wert mit Fehler-Hint sowie IME-Aktionsfolge. Der tatsächliche Testlauf am
+vorherigen unveränderten `measurement_page.dart` aus `fe1f6c28` war
+**ebenfalls erfolgreich**: Daraus folgt kein nachgewiesener bisheriger
+Flutter-Semantikfehler. Am aktualisierten Stand mit Flutter 3.50.3 / Dart
+3.14.3 waren die gesperrte Paketauflösung, Analyzer (kein Befund), 11
+gezielte Aufmaß-/Rechentests und 146 komplette Flutter-Tests erfolgreich;
+drei bestehende opt-in Live-/Continuity-Szenarien blieben übersprungen.
+
+Noch erforderlich: direkter nativer `AccessibilityNodeInfo.getHintText()`-
+Nachweis in einem separaten tatsächlichen Android-Emulator-QA-Lauf für leere
+und gefüllte Werte, Fokus, Fehler und Einheitenwechsel (möglichst Vergleich
+mit Ausgangsstand). Kein Beweis physischer TalkBack-/Geräteabnahme; kein
+Produktiv- oder Phasenabschluss. Der Launcher `test-mobile.sh` und seine
+Sicherheits-/Build-Konfigurationen bleiben unverändert.

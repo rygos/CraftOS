@@ -215,37 +215,41 @@ class _MeasurementPageState extends State<MeasurementPage> {
     );
     return Padding(
       padding: const EdgeInsets.only(top: CraftDesign.space4),
-      child: TextField(
-        controller: field,
-        enabled: _unit != null,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        textInputAction: field == _height
-            ? TextInputAction.done
-            : TextInputAction.next,
-        autocorrect: false,
-        enableSuggestions: false,
-        enableIMEPersonalizedLearning: false,
-        autofillHints: null,
-        onChanged: (_) => setState(() {}),
-        decoration: InputDecoration(
-          label: Text(
-            label,
-            semanticsLabel: _unit == null ? label : '$label, ${_unit!.label}',
-          ),
-          suffix: _unit == null
-              ? null
-              : ExcludeSemantics(child: Text(_unit!.symbol)),
-          border: border,
-          focusedBorder: border.copyWith(
-            borderSide: BorderSide(
-              color: Theme.of(context).focusColor,
-              width: 3,
+      // Attach the name directly to the editable semantics, even when the
+      // visual floating label animates or the field is empty. Android's
+      // accessibility bridge exposes this name as the EditText hintText.
+      // Do not exclude/replace the field's native value or editing actions.
+      child: Semantics(
+        label: _unit == null ? label : '$label, ${_unit!.label}',
+        child: TextField(
+          controller: field,
+          enabled: _unit != null,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textInputAction: field == _height
+              ? TextInputAction.done
+              : TextInputAction.next,
+          autocorrect: false,
+          enableSuggestions: false,
+          enableIMEPersonalizedLearning: false,
+          autofillHints: null,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            label: ExcludeSemantics(child: Text(label)),
+            suffix: _unit == null
+                ? null
+                : ExcludeSemantics(child: Text(_unit!.symbol)),
+            border: border,
+            focusedBorder: border.copyWith(
+              borderSide: BorderSide(
+                color: Theme.of(context).focusColor,
+                width: 3,
+              ),
             ),
+            errorMaxLines: 4,
+            errorText: field.text.isNotEmpty && mm == null
+                ? 'Maß und Nachkommastellen prüfen.'
+                : null,
           ),
-          errorMaxLines: 4,
-          errorText: field.text.isNotEmpty && mm == null
-              ? 'Maß und Nachkommastellen prüfen.'
-              : null,
         ),
       ),
     );
