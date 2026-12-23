@@ -2,8 +2,15 @@ import 'package:craftos_mobile/design_system.dart';
 import 'package:material_ui/material_ui.dart';
 
 class CraftBar extends StatelessWidget {
-  const CraftBar({required this.onModeChange, super.key});
+  const CraftBar({
+    required this.onModeChange,
+    this.title = 'CraftOS',
+    this.onBack,
+    super.key,
+  });
 
+  final String title;
+  final VoidCallback? onBack;
   final VoidCallback? onModeChange;
 
   @override
@@ -19,14 +26,21 @@ class CraftBar extends StatelessWidget {
         padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 12, 8),
         child: Row(
           children: [
-            CustomPaint(
-              size: const Size.square(32),
-              painter: _Mark(colors.onSurface, colors.primary),
-            ),
+            if (onBack != null)
+              IconButton(
+                tooltip: 'Zurück',
+                onPressed: onBack,
+                icon: const Icon(Icons.arrow_back),
+              )
+            else
+              CustomPaint(
+                size: const Size.square(32),
+                painter: _Mark(colors.onSurface, colors.primary),
+              ),
             const SizedBox(width: CraftDesign.space2),
             Expanded(
               child: Text(
-                'CraftOS',
+                title,
                 style: theme.textTheme.titleLarge?.copyWith(
                   color: colors.onSurface,
                   fontWeight: FontWeight.w800,

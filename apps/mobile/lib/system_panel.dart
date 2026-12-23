@@ -1,5 +1,6 @@
 import 'package:craftos_mobile/craft_bar.dart';
 import 'package:craftos_mobile/design_system.dart';
+import 'package:craftos_mobile/measurement/measurement_page.dart';
 import 'package:craftos_mobile/system_connection.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -81,6 +82,22 @@ class SystemPanel extends StatelessWidget {
         ],
       ],
     );
+    final tools = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        panel,
+        const SizedBox(height: CraftDesign.space4),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.square_foot_outlined, size: 22),
+          label: const Text('Manuelles Aufmaß'),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => MeasurementPage(onModeChange: onModeChange),
+            ),
+          ),
+        ),
+      ],
+    );
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -105,7 +122,7 @@ class SystemPanel extends StatelessWidget {
                               children: [
                                 Expanded(flex: 4, child: intro),
                                 const SizedBox(width: CraftDesign.space8),
-                                Expanded(flex: 5, child: panel),
+                                Expanded(flex: 5, child: tools),
                               ],
                             );
                           }
@@ -116,7 +133,7 @@ class SystemPanel extends StatelessWidget {
                               children: [
                                 intro,
                                 const SizedBox(height: CraftDesign.space6),
-                                panel,
+                                tools,
                               ],
                             ),
                           );
