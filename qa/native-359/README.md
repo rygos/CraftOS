@@ -1,7 +1,7 @@
 # Native attendance proof QA only
 
-Product: `3d728c5743929f086135e493fc1760ad8b5d1cb3` / tree
-`c45de631f93594c732821a4fcde2d2499b469a1a` (Draft #406 / #359).
+Product: `f4566b8032884a357eab2ca31b65c1dbe628721b` / tree
+`37d4ecbc42a410e92f4c53f9c3935bf30d19a03c` (Draft #406 / #359).
 This branch contains only the isolated hosted runner harness. No product file
 is modified; its QA target is copied into the disposable checkout only.
 Do not start before exact normal Flutter green and independent source review.

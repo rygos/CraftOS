@@ -31,6 +31,15 @@ public static class CustomerEndpoints
         var crm = endpoints.MapGroup("/api/v1/tenants/{tenantId:guid}/crm")
             .WithTags("CRM").WithMetadata(new AccountAccess());
         crm.MapCustomerAddresses();
+        var numbers = crm.MapGroup("/number-series/{kind}").WithTags("CRM");
+        numbers.MapGet("", (Guid tenantId, string kind, ICrmNumberSeries service, CancellationToken ct) =>
+            service.NumberSeries(tenantId, kind, ct));
+        numbers.MapPost("/preview", (Guid tenantId, string kind, SetCrmNumberSeries body, ICrmNumberSeries service, CancellationToken ct) =>
+            service.PreviewNumberSeries(tenantId, kind, body, ct))
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2048));
+        numbers.MapPut("", (Guid tenantId, string kind, SetCrmNumberSeries body, ICrmNumberSeries service, CancellationToken ct) =>
+            service.ConfigureNumberSeries(tenantId, kind, body, ct))
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2048));
         crm.MapGet("/customers/summary", (Guid tenantId, ICustomers service, CancellationToken ct) =>
             service.Counts(tenantId, ct));
         crm.MapGet("/customers/{id:guid}/candidates",

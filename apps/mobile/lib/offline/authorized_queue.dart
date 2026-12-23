@@ -43,12 +43,16 @@ final class DeviceQueue {
     }
   }
 
-  static void _checkPending(_ProfileGate gate) {
-    if (!gate.pending) return;
-    if (!gate.persisted && gate.seal != null) {
+  static void _persistPending(_ProfileGate gate) {
+    if (gate.pending && !gate.persisted && gate.seal != null) {
       gate.seal!();
       gate.persisted = true;
     }
+  }
+
+  static void _checkPending(_ProfileGate gate) {
+    if (!gate.pending) return;
+    _persistPending(gate);
     throw const OfflineUnavailable();
   }
 
@@ -82,7 +86,18 @@ final class DeviceQueue {
         _checkPending(gate);
         return await action(store, key, proof);
       } finally {
-        gate.seal = null;
+        // An observed 401 can cancel the active HTTPS request before the
+        // native invalidation completes. Commit its pending seal while this
+        // callback still owns the key, even when action throws. Do not await
+        // the native loss task here: it waits for _run to release the gate.
+        try {
+          _persistPending(gate);
+        } catch (_) {
+          // Keep the original operation failure and pending gate. _finishLock
+          // still handles native denial or an encrypted fallback after release.
+        } finally {
+          gate.seal = null;
+        }
       }
     },
     challenge: challenge,
@@ -107,7 +122,7 @@ final class DeviceQueue {
       await _matchWitness(gate,recorded);
       return recorded;
     } catch (_) {
-      if (!gate.persisted) _lock(store,key);
+      _lockAndRemember(gate,store,key);
       rethrow;
     }
   }
@@ -225,11 +240,11 @@ final class DeviceQueue {
           } on OfflineOnlineFailure catch (failure) {
             if (failure.authoritative) {
               _startProfileLoss();
-              if (exists && !gate.persisted) _lock(store,key);
+              if (exists) _lockAndRemember(gate,store,key);
             }
             rethrow;
           } on OfflineUnavailable {
-            if (exists) _lock(store, key);
+            if (exists) _lockAndRemember(gate,store,key);
             rethrow;
           }
           await _matchWitness(gate,witness);
@@ -288,7 +303,7 @@ final class DeviceQueue {
     final witness = await _witness(rotate:true);
     _checkPending(gate);
     final before = await _withStore(gate, (store, key, _) async {
-      _lock(store, key);
+      _lockAndRemember(gate,store,key);
       return store._access(scope.profile, key, _binding, create: false);
     });
     _checkPending(gate);
@@ -475,11 +490,11 @@ final class DeviceQueue {
       } on OfflineOnlineFailure catch (failure) {
         if (failure.authoritative) {
           _startProfileLoss();
-          if (!gate.persisted) _lock(store,key);
+          _lockAndRemember(gate,store,key);
         }
         rethrow;
       } on OfflineUnavailable {
-        _lock(store, key);
+        _lockAndRemember(gate,store,key);
         rethrow;
       }
       _checkPending(gate);
@@ -557,6 +572,15 @@ final class DeviceQueue {
           ],
         )
         .single;
+  }
+
+  // Some existing paths explicitly seal while the active key is held.
+  // Remember a successful pending seal just as _persistPending does, so
+  // exceptional callback finalization does not advance the epoch again.
+  void _lockAndRemember(_ProfileGate gate, ProfileStore store, Uint8List key) {
+    if (gate.pending && gate.persisted) return;
+    _lock(store,key);
+    if (gate.pending) gate.persisted = true;
   }
 
   void _lock(ProfileStore store, Uint8List key) {

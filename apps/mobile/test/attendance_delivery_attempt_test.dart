@@ -36,7 +36,7 @@ final class _DeliveryFixture {
   DateTime time=DateTime.now().toUtc().subtract(const Duration(hours:1));
   Duration uptime=const Duration(hours:1);
   String boot='synthetic-boot';
-  int account=6,revision=0,signs=0,posts=0,clockCount=0,directoryReads=0;
+  int account=6,revision=0,signs=0,posts=0,clockCount=0,directoryReads=0,authorizationPosts=0;
   bool dropDirectoryReply=false;
   String? grantRequest;
   DateTime? grantIssued,grantExpires;
@@ -46,6 +46,7 @@ final class _DeliveryFixture {
   bool conflict=false,wrongDigest=false,dropReply=false,missingSigner=false,holdAck=false,malformedProof=false,extraProofField=false;
   int? holdClockAt;
   Completer<void>? signArrived,signRelease,signFinished,responseArrived,responseRelease,clockArrived,clockRelease;
+  Completer<void>? invalidateArrived,invalidateRelease;
   late DeviceQueue queue;
   late PersonalOnlineSession owner;
   Uri get origin=>Uri.parse('https://127.0.0.1:${server.port}');
@@ -109,7 +110,14 @@ final class _DeliveryFixture {
     expect(args['profile'],profile);
     if(call.method=='continuity') return witness ?? (throw PlatformException(code:'missing'));
     if(call.method=='rotateContinuity') return witness=Uint8List.fromList(List.generate(32,(_)=>Random.secure().nextInt(256)));
-    if(call.method=='invalidateContinuity') {witness=null;return true;}
+    if(call.method=='invalidateContinuity') {
+      witness=null;
+      if(invalidateArrived case final arrived? when !arrived.isCompleted) {
+        arrived.complete();
+        await invalidateRelease!.future;
+      }
+      return true;
+    }
     if(call.method=='access') {
       final result=<String,Object>{'directory':directory.path,'key':key};
       final challenge=args['challenge'];
@@ -187,6 +195,7 @@ final class _DeliveryFixture {
           response.write(jsonEncode({'scope':identity,'hours':72,'serverTime':time.toIso8601String(),
             'devices':[if(revision>0) head],'next':null}));
         } else if(path=='$prefix/${id(5)}/authorizations' && request.method=='POST') {
+          authorizationPosts++;
           final body=jsonDecode(await utf8.decoder.bind(request).join()) as Map;
           expect(base64Decode(body['publicKey'] as String),publicKey);
           if(grantRequest!=body['requestId']) {
@@ -337,7 +346,7 @@ final class _DeliveryFixture {
     });
   }
   Future<void> close() async {
-    for(final release in [signRelease,responseRelease,clockRelease]) {
+    for(final release in [signRelease,responseRelease,clockRelease,invalidateRelease]) {
       if(release!=null&&!release.isCompleted) release.complete();
     }
     if(signFinished case final done? when !done.isCompleted) {
@@ -533,6 +542,76 @@ void main() {
     pending(f,original,marker);
     await expectLater(f.queue.entries(),denied);
   }));
+
+  test('actual attendance 401 seals encrypted grant while native invalidation is held', ()=>scenario((f) async {
+    await f.prepare();
+    final original=f.row(),marker=f.marker();
+    int epoch()=>f.inspect((db)=>db.select('SELECT lock_epoch FROM offline_binding').single['lock_epoch'] as int);
+    final oldEpoch=epoch();
+    f.status=401;
+    f.invalidateArrived=Completer<void>();
+    f.invalidateRelease=Completer<void>();
+    final waiting=expectLater(f.deliver(),denied);
+    try {
+      await f.invalidateArrived!.future.timeout(const Duration(seconds:5));
+      expect(f.posts,1);
+      expect(f.owner.isValid,isFalse);
+      expect(f.witness,isNull);
+      // The response cancels the real HTTPS request while native invalidation
+      // is still awaiting its reply. The active key callback must persist the
+      // seal BEFORE releasing its key, not rely on the native reply.
+      final bound=Stopwatch()..start();
+      while(f.remaining()!=0 && bound.elapsed<const Duration(seconds:5)) {
+        await Future<void>.delayed(const Duration(milliseconds:10));
+      }
+      expect(f.remaining(),0);
+      expect(epoch(),oldEpoch+1);
+      pending(f,original,marker);
+    } finally {
+      f.invalidateRelease!.complete();
+      await waiting;
+    }
+    expect(f.remaining(),0);
+    expect(epoch(),oldEpoch+1);
+    pending(f,original,marker);
+    await expectLater(f.queue.entries(),denied);
+  }));
+
+  for(final authorizationReplay in [false,true]) {
+    test('actual authoritative ${authorizationReplay?'authorization replay':'recheck'} loss seals exactly one epoch', ()=>scenario((f) async {
+      await f.prepare(historical:false);
+      final original=f.row(),marker=f.marker();
+      int epoch()=>f.inspect((db)=>db.select('SELECT lock_epoch FROM offline_binding').single['lock_epoch'] as int);
+      final oldEpoch=epoch(),oldPosts=f.authorizationPosts,oldReads=f.directoryReads;
+      f.state='revoked';
+      f.invalidateArrived=Completer<void>();
+      f.invalidateRelease=Completer<void>();
+      final waiting=expectLater(authorizationReplay
+        ? f.queue.authorize(f.owner,(session:f.owner.sessionId,request:id(20),revision:0))
+        : f.queue.recheck(f.owner),denied);
+      try {
+        await f.invalidateArrived!.future.timeout(const Duration(seconds:5));
+        final bound=Stopwatch()..start();
+        while(f.remaining()!=0 && bound.elapsed<const Duration(seconds:5)) {
+          await Future<void>.delayed(const Duration(milliseconds:10));
+        }
+        expect(f.remaining(),0);
+        expect(epoch(),oldEpoch+1);
+        pending(f,original,marker);
+      } finally {
+        f.invalidateRelease!.complete();
+        await waiting;
+      }
+      expect(f.remaining(),0);
+      expect(epoch(),oldEpoch+1);
+      expect(f.authorizationPosts,oldPosts+(authorizationReplay?1:0));
+      expect(f.directoryReads,oldReads+1);
+      expect(f.posts,0);
+      expect(f.witness,isNull);
+      pending(f,original,marker);
+      await expectLater(f.queue.entries(),denied);
+    }));
+  }
 
   test('held synthetic native signature canceled by navigation has no POST or local revocation', ()=>scenario((f) async {
     await f.prepare();

@@ -20,4 +20,4 @@ Echte UI-Aufnahmen aus dem isolierten Testlabor. Ausschließlich synthetische Be
 
 [![Manuelles Aufmaß – Ergebnis](mobile/04-aufmass-ergebnis.png)](mobile/04-aufmass-ergebnis.png)
 
-[Web-Testlabor selbst starten](../operations/TESTLABOR.md) · [Android-Emulator selbst starten](../operations/LOCAL-MOBILE.md)
+[Web-Testlabor selbst starten](../operations/TESTLABOR.md) · [Android-Emulator selbst starten](../operations/LOCAL-MOBILE.md#container-android-testlabor-linux-x86_64)

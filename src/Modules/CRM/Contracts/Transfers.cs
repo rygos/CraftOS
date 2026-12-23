@@ -5,7 +5,7 @@ public sealed record ClientRecord(int Line, string Reference, string Number, str
 public sealed record ClientExport(ClientRecord[] Records, Guid? Next);
 public sealed record ClientIssue(int Line, string Code);
 public sealed record ClientImport(int Created, int Matched, int NewPeople, int KnownPeople, int Links,
-    int ExistingLinks, ClientIssue[] Issues);
+    int ExistingLinks, ClientIssue[] Issues, ClientNumberContinuation? NumberContinuation = null);
 
 public interface ICustomerTransfers
 {

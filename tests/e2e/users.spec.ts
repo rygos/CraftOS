@@ -23,6 +23,9 @@ test('retains a personal theme without granting directory access after migration
   const originalName = await name.inputValue();
   await expect(name).not.toBeEditable();
   await expect(page.getByText('Der Anzeigename kann nur durch die Plattform-Benutzerverwaltung geändert werden.')).toBeVisible();
+  await name.focus();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAccessibleDescription('Der Anzeigename kann nur durch die Plattform-Benutzerverwaltung geändert werden.');
   await page.getByLabel('Farbschema').selectOption('dark');
   await page.getByLabel('Abstände').selectOption('compact');
   await button(page, 'Profil speichern').click();
@@ -53,6 +56,10 @@ test('manages a user independently of tenant membership after migration', async 
   await expect(page.getByLabel('Farbschema')).toHaveValue('light');
   await expect(page.getByLabel('Mein Anzeigename')).not.toBeEditable();
   await expect(page.getByText('Den Anzeigenamen ändern Sie in der Benutzerverwaltung.')).toBeVisible();
+  const name = page.getByLabel('Mein Anzeigename');
+  await name.focus();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAccessibleDescription('Den Anzeigenamen ändern Sie in der Benutzerverwaltung.');
   await button(page, 'Benutzerverwaltung').click();
   await button(page, 'Neuer Benutzer').click();
   const accounts = page.getByRole('table', { name: 'Benutzerkonten' });
