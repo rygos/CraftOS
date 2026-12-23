@@ -6,13 +6,16 @@ No database deletion, test authority bypass or simulated server receipt.
 
 from base64 import b64encode
 from concurrent.futures import ThreadPoolExecutor
+import contextlib
 import json
 import secrets
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
+from http.client import HTTPConnection
 import time as clock
 from urllib.error import HTTPError
 from urllib.request import build_opener, ProxyHandler, Request
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from cryptography.hazmat.primitives import hashes, serialization
@@ -97,6 +100,12 @@ def verify_mobile_claims(shop, session, scope, device, grant, key, visit, delive
             and raw(encoded.replace('"expectedVersion":', '"ExpectedVersion":', 1), 'application/json') == 400
             and raw(' ' * 65537, 'application/json') == 413 and raw(encoded, 'text/plain') == 415,
             'Strict bounded JSON rejects duplicates, unknown case, excessive bodies and unsupported media')
+    for media in ('application/vnd.craftos+json', 'application/json; charset=iso-8859-1',
+                  'application/json; charset=utf-8; charset=utf-8', 'application/json; charset=utf-8; charset=iso-8859-1',
+                  'application/json; boundary=x', 'application/json; charset=utf-8;', 'application/json, application/json'):
+        require(raw(encoded, media) == 415, 'Exact JSON media type rejects alternate or ambiguous parameter/header values')
+    duplicate_header_status = raw(encoded, ('application/json', 'application/json; charset=utf-8'))
+    require(duplicate_header_status in (400, 415), f'Duplicate wire Content-Type rejected by actual Host (HTTP {duplicate_header_status})')
     for invalid in (signed_x | {'userId': str(uuid4())}, signed_x | {'membershipId': str(uuid4())},
                     signed_x | {'deviceId': str(uuid4())}, signed_x | {'currentRevision': grant['revision'] + 1},
                     signed_x | {'signature': authorize(key, scope, device)['signature']},
@@ -112,6 +121,8 @@ def verify_mobile_claims(shop, session, scope, device, grant, key, visit, delive
         statuses = list(pool.map(lambda _: deliver(signed_x, None), range(4)))
     require(sorted(statuses) == [200, 200, 200, 201], 'One terminal conflict after concurrent lost responses')
     first = deliver(signed_x, 200)
+    require(raw(encoded, 'Application/JSON; charset="UTF-8"') == 200,
+            'One valid quoted UTF-8 charset accepts exact JSON and returns the original receipt')
     require(first['state'] == 'conflict' and first['version'] == 0 and first['timesheetId'] is None
             and first['operationId'] == collision['requestId'] and first['digest'] == digest_x,
             'Initial overlapping mobile operation yields a stable terminal conflict, not a timesheet')
@@ -211,6 +222,21 @@ def verify_mobile_attendance(base, accounts, sql, require):
         return visit(session, route=route, body=body, status=status)
 
     def raw(text, media):
+        if isinstance(media, tuple):
+            # http.client emits these as separate wire header fields; a normal
+            # dictionary would silently discard duplicates before the test.
+            url = urlsplit(base)
+            data = text.encode()
+            with contextlib.closing(HTTPConnection(url.hostname, url.port, timeout=5)) as connection:
+                connection.putrequest('POST', '/api/v1/tenants' + route, skip_accept_encoding=True)
+                connection.putheader('Authorization', 'Bearer ' + first['access'])
+                for value in media:
+                    connection.putheader('Content-Type', value)
+                connection.putheader('Content-Length', str(len(data)))
+                connection.endheaders(data)
+                response = connection.getresponse()
+                response.read()
+                return response.status
         headers = {'Content-Type': media, 'Authorization': 'Bearer ' + first['access']}
         request = Request(base + '/api/v1/tenants' + route, data=text.encode(), headers=headers, method='POST')
         try:

@@ -16,7 +16,7 @@ Dieser eng begrenzte Serverpfad empfängt eine **neue abgeschlossene eigene Anwe
 
 ## Anfrage und Nachweis
 
-`Content-Type: application/json`, maximal 65536 Bytes, höchstens 128 Teilintervalle. Alle Felder sind erforderlich. Unbekannte oder doppelte JSON-Felder, abweichende Groß-/Kleinschreibung von Feldnamen, uneindeutige Zahlen/Zeitdarstellungen und andere Aktionsarten werden abgelehnt. Exakte Zeiten immer mit Offset oder `Z`, höchstens sieben Nachkommastellen; der Server normalisiert auf UTC-Ticks. IDs sind UUIDs. Erlaubte `kind`: `Work`, `Travel`, `Break`. Die Liste muss bereits kanonisch zeitlich geordnet und überschneidungsfrei sein.
+Genau ein `Content-Type: application/json` (optional genau ein `charset=UTF-8`, auch in Anführungszeichen), keine `+json`-Aliase, weiteren oder doppelten Parameter oder mehrdeutigen Headerwerte. Maximal 65536 Bytes, höchstens 128 Teilintervalle. Alle Felder sind erforderlich. Unbekannte oder doppelte JSON-Felder, abweichende Groß-/Kleinschreibung von Feldnamen, uneindeutige Zahlen/Zeitdarstellungen und andere Aktionsarten werden abgelehnt. Exakte Zeiten immer mit Offset oder `Z`, höchstens sieben Nachkommastellen; der Server normalisiert auf UTC-Ticks. IDs sind UUIDs. Erlaubte `kind`: `Work`, `Travel`, `Break`. Die Liste muss bereits kanonisch zeitlich geordnet und überschneidungsfrei sein.
 
 ```json
 {
