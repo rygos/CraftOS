@@ -10,7 +10,7 @@ import sys
 import time
 import tempfile
 
-sys.path.insert(0, "tests/integration")
+sys.path.insert(0, str(Path(os.environ["GITHUB_WORKSPACE"])/"controls/tests/integration"))
 from mobile_sqlcipher_runtime import ADB, ANDROID, check_stock_sqlite, output
 
 APP = [*ADB, "shell", "-T", "run-as", ANDROID]
