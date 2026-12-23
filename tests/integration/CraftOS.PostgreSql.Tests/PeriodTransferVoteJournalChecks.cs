@@ -56,7 +56,15 @@ internal static class PeriodTransferVoteJournalChecks
         return snapshots.ToArray();
     }
 
-    internal static async Task VerifyAfterPeriodDeliveryAsync(string connectionString, CancellationToken ct)
+    internal sealed record BridgeFixture(Guid Tenant, Guid Company, Guid Request, string Recipient, Guid VoteA, Guid VoteB,
+        Guid Intent, Guid AccountA, Guid MemberA, Guid EmployeeA, Guid BranchA,
+        Guid AccountB, Guid MemberB, Guid EmployeeB, Guid BranchB);
+
+    // Combined bridge tests supply actual disposable Identity account IDs.
+    // Default callers still use isolated random constraint-shape fixtures.
+    // This must run BEFORE the cross-module bridge migrations are applied.
+    internal static async Task<BridgeFixture> VerifyAfterPeriodDeliveryAsync(string connectionString, CancellationToken ct,
+        Guid? priorAccount = null, Guid? actorAccount = null)
     {
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(ct);
@@ -80,7 +88,7 @@ internal static class PeriodTransferVoteJournalChecks
         Assert.True(await Scalar<bool>(connection, PinReady, ct));
         Assert.Equal(pins, await Scalar<long>(connection, "SELECT count(*) FROM time_tracking.period_transfer_approval_pin", ct));
         await Execute(connection, "SET ROLE craftos_time_tracking_owner", ct);
-        await db.Database.MigrateAsync(ct);
+        await db.Database.MigrateAsync("20261223191000_PeriodTransferVoteJournal", ct);
         await Execute(connection, "RESET ROLE", ct);
         Assert.True(await Scalar<bool>(connection, Ready, ct));
         Assert.False(db.Database.HasPendingModelChanges());
@@ -121,8 +129,8 @@ internal static class PeriodTransferVoteJournalChecks
                 {SqlGuid(previous)},{SqlGuid(priorReceipt)},'{applicantAccount:D}','{applicantMember:D}',
                 '{applicantEmployee:D}','{applicantBranch:D}',2,'{Digest('B')}',639020000000000000,'{basis}')
             """;
-        var accountA = Id(); var memberA = Id(); var employeeA = Id(); var branchA = Id();
-        var accountB = Id(); var memberB = Id(); var employeeB = Id(); var branchB = Id();
+        var accountA = priorAccount ?? Id(); var memberA = Id(); var employeeA = Id(); var branchA = Id();
+        var accountB = actorAccount ?? Id(); var memberB = Id(); var employeeB = Id(); var branchB = Id();
         string Vote(Guid id, string side, Guid account, Guid member, Guid employee, Guid branch,
             string witness = "Synthetic-opaque_Witness", string? witnessKey = null,
             string? requestBasis = null, string? target = null) => $"""
@@ -272,5 +280,7 @@ internal static class PeriodTransferVoteJournalChecks
         Assert.Equal(snapshot, await SnapshotAsync(connectionString, ct));
         Assert.True(await Scalar<bool>(connection, Ready, ct));
         Assert.Equal(pins, await Scalar<long>(connection, "SELECT count(*) FROM time_tracking.period_transfer_approval_pin", ct));
+        return new(tenant, company, request, recipient, voteA, tryVote, intent, accountA, memberA, employeeA, branchA,
+            accountB, memberB, employeeB, branchB);
     }
 }

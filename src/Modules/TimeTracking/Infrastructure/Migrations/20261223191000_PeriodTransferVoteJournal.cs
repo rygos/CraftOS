@@ -298,19 +298,11 @@ public sealed class PeriodTransferVoteJournal : Migration
             EXECUTE constraint_query INTO STRICT expected_constraints;
             EXECUTE index_query INTO STRICT expected_indexes;
             EXECUTE format($readiness$
-                CREATE FUNCTION time_tracking.period_transfer_vote_journal_grants_ok() RETURNS boolean
+                CREATE FUNCTION time_tracking.period_transfer_vote_journal_structure_ok() RETURNS boolean
                 LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog
                 RETURN time_tracking.period_transfer_metadata_grants_ok() AND (
                     SELECT count(*)=4 AND coalesce(bool_and(c.relkind='r'
                         AND c.relowner=to_regrole('craftos_time_tracking_owner') AND c.relrowsecurity AND c.relforcerowsecurity
-                        AND NOT has_table_privilege('craftos_host_runtime',c.oid,
-                            'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
-                        AND NOT has_any_column_privilege('craftos_host_runtime',c.oid,'SELECT,INSERT,UPDATE,REFERENCES')
-                        AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) acl
-                            WHERE acl.grantee<>c.relowner OR acl.grantor<>c.relowner)
-                        AND NOT EXISTS (SELECT 1 FROM pg_attribute a CROSS JOIN LATERAL
-                            aclexplode(coalesce(a.attacl,'{}'::aclitem[])) acl WHERE a.attrelid=c.oid
-                                AND (acl.grantee<>c.relowner OR acl.grantor<>c.relowner))
                         AND NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid=c.oid)
                         AND NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid=c.oid AND NOT t.tgisinternal)),false)
                     FROM pg_class c WHERE c.relnamespace='time_tracking'::regnamespace
@@ -325,12 +317,37 @@ public sealed class PeriodTransferVoteJournal : Migration
                         AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE')
                         AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
                             WHERE acl.grantee<>p.proowner OR acl.grantor<>p.proowner)),false)
-                    FROM pg_proc p WHERE p.oid=to_regprocedure('time_tracking.period_transfer_vote_journal_grants_ok()'))
+                    FROM pg_proc p WHERE p.oid=to_regprocedure('time_tracking.period_transfer_vote_journal_structure_ok()'))
             $readiness$,column_query,expected_columns::text,constraint_query,expected_constraints::text,
                 index_query,expected_indexes::text);
             PERFORM set_config('search_path',old_path,true);
         END $journal_contract$;
+        CREATE FUNCTION time_tracking.period_transfer_vote_journal_grants_ok() RETURNS boolean
+        LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog
+        RETURN time_tracking.period_transfer_vote_journal_structure_ok() AND (
+                    SELECT count(*)=4 AND coalesce(bool_and(true
+                        AND NOT has_table_privilege('craftos_host_runtime',c.oid,
+                            'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                        AND NOT has_any_column_privilege('craftos_host_runtime',c.oid,'SELECT,INSERT,UPDATE,REFERENCES')
+                        AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) acl
+                            WHERE acl.grantee<>c.relowner OR acl.grantor<>c.relowner)
+                        AND NOT EXISTS (SELECT 1 FROM pg_attribute a CROSS JOIN LATERAL
+                            aclexplode(coalesce(a.attacl,'{}'::aclitem[])) acl WHERE a.attrelid=c.oid
+                                AND (acl.grantee<>c.relowner OR acl.grantor<>c.relowner))
+                    ),false)
+                    FROM pg_class c WHERE c.relnamespace='time_tracking'::regnamespace
+                        AND (c.relname='period_transfer_id' OR c.relname='period_transfer_request' OR c.relname='period_transfer_vote' OR c.relname='period_transfer_recheck_intent'))
+                AND (
+                    SELECT count(*)=1 AND coalesce(bool_and(p.proowner=to_regrole('craftos_time_tracking_owner')
+                        AND NOT p.prosecdef AND p.provolatile='s' AND p.prorettype='boolean'::regtype
+                        AND p.pronargs=0 AND p.proconfig=ARRAY['search_path=pg_catalog']
+                        AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE')
+                        AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+                            WHERE acl.grantee<>p.proowner OR acl.grantor<>p.proowner)),false)
+                    FROM pg_proc p WHERE p.oid=to_regprocedure('time_tracking.period_transfer_vote_journal_grants_ok()'));
         -- Not yet a Host readiness path. Runtime execute is not granted.
+        REVOKE ALL ON FUNCTION time_tracking.period_transfer_vote_journal_structure_ok()
+            FROM PUBLIC,craftos_host_runtime;
         REVOKE ALL ON FUNCTION time_tracking.period_transfer_vote_journal_grants_ok()
             FROM PUBLIC,craftos_host_runtime;
         DO $journal_verify$
@@ -377,6 +394,7 @@ public sealed class PeriodTransferVoteJournal : Migration
         DROP POLICY transfer_request_down_empty ON time_tracking.period_transfer_request;
         DROP POLICY transfer_id_down_empty ON time_tracking.period_transfer_id;
         DROP FUNCTION time_tracking.period_transfer_vote_journal_grants_ok();
+        DROP FUNCTION time_tracking.period_transfer_vote_journal_structure_ok();
         DROP TABLE time_tracking.period_transfer_recheck_intent;
         DROP TABLE time_tracking.period_transfer_vote;
         DROP TABLE time_tracking.period_transfer_request;
