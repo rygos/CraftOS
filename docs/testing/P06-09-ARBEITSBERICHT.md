@@ -71,16 +71,29 @@ revisionstreue Freigabe und durchgängige Integration sind separate Aufgaben.
 ## Prüfweg
 
 ```sh
-dotnet test tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj -c Release --filter FullyQualifiedName~WorkReportTests
+dotnet build tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj -c Release
+dotnet tests/unit/CraftOS.Host.Tests/bin/Release/net10.0/CraftOS.Host.Tests.dll -class CraftOS.Host.Tests.WorkReportTests
 ```
 
 Der synthetische Test enthält eine Heizungsprüfung mit offenem Punkt,
 konkrete Auftrags-/Personen-/Niederlassungsbezüge, freigegebene Medien und
 Checklisten, geänderte Antworten, fremde/revidierte Kontexte, fehlende
 Nachweise, ungültigen Text und Revisionshistorie. Ein festes Digest-Beispiel
-verankert das Datenformat. Der fokussierte C#-Lauf und der Release-Build
-müssen nach der Wiederherstellung der Entwicklungsumgebung noch tatsächlich
-ausgeführt werden; diese Quellcodefassung ist kein Testerfolgsnachweis.
+verankert das Datenformat. [Zusätzliche Abnahme #330](https://github.com/rygos/CraftOS/issues/330#issuecomment-7990738952): Der synthetische Verlauf fixiert Foto A, Checklistenrevision 1 und den offenen Befund; die spätere Freigabe von Foto B und Revision 2 in einem aktualisierten Projektstand erzeugt nur durch ausdrückliche Vorbereitung eine neue Fassung. Die alte Referenz und ihr Inhalt bleiben unverändert. Eine Baustellenanzeigebezeichnung ist kein Feld dieses internen Kerns; historische Anzeige/Reprint und deren aktuelle Zugriffsprüfung müssen im späteren signierten Dokumentenpfad belegt werden. Eine bloß gespeicherte Referenz ist keine Unterschrift. ### Tatsächlicher lokaler Nachweis
+
+Der öffentliche Quellcode-Zwischenstand `f2db5ee1` wurde vollständig anhand
+aller 1976 Git-Blob-Prüfsummen verifiziert. Darauf wurde ausschließlich der
+zusätzliche historische Test und diese Dokumentation ergänzt. Mit dem
+gepinnten, SHA-512-verifizierten .NET SDK 10.0.405 liefen der echte
+FieldService-Projekt-Release-Build und der fokussierte xUnit-v3-Lauf
+(4.0.4) mit 6/6 erfolgreichen Tests. Der fokussierte Prüflauf kompilierte
+die unveränderte tatsächliche FieldService-Projektreferenz und
+`WorkReportTests.cs` in einer temporären, nicht eingecheckten Testassembly
+mit derselben Assembly-Kennung. Alle 17 aufgelösten Paketversionen und
+Content-Hashes entsprechen dem bestehenden Host-Test-Lockfile. Beide
+Builds hatten null Warnungen und null Fehler. Vollständiger Host-/Solution-
+Build, alle anderen xUnit-Fälle, Integrationslauf und reguläre CI bleiben
+noch abzuwarten.
 
 Offen bleiben insbesondere persistente Revisionsverwaltung, Identität und
 fachlicher Zugriff aus dem mobilen Auftrag, sichere Nachlieferung, echte

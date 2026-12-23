@@ -36,9 +36,11 @@ public sealed class WorkReportTests
         Assert.Null(result.Report);
     }
 
-    private static (ReportChecklistPin Pin, ReportChecklistRelease Release) Checklist(bool answer = true)
+    private static (ReportChecklistPin Pin, ReportChecklistRelease Release) Checklist(bool answer = true,
+        long revision = 1, ReportAssignment? owner = null)
     {
-        var version = new ChecklistVersion(Context, Id(31), 1, Id(32), 2, ChecklistKind.Inspection);
+        var scope = owner ?? Assignment;
+        var version = new ChecklistVersion(scope.Context, Id(31), revision, Id(32), revision + 1, ChecklistKind.Inspection);
         ImmutableArray<byte> bytes = [1, 2, 3];
         var digest = Convert.ToHexStringLower(SHA256.HashData(bytes.AsSpan()));
         var sheet = new SheetVersion(Id(33), Id(34), 1, digest);
@@ -47,7 +49,7 @@ public sealed class WorkReportTests
         var completion = Assert.IsType<ChecklistCompletion>(
             definition.Complete(new(version, [new(Id(35), Flag: answer)]), access).Completion);
         Assert.True(ReportDigest.TryChecklist(completion, access, out var pin));
-        return (pin, new(Assignment, completion, access));
+        return (pin, new(scope, completion, access));
     }
 
     [Fact]
@@ -206,6 +208,56 @@ public sealed class WorkReportTests
         Refused(ReportStatus.Conflict, corrected, draft with { ExpectedRevision = 2 }, Access());
         var changedBranch = Assignment with { Context = Context with { BranchId = Id(100) } };
         Refused(ReportStatus.Conflict, first, Draft(changedBranch) with { ExpectedRevision = 1 }, Access(changedBranch));
+    }
+
+    [Fact]
+    public void LaterMediaChecklistAndSiteRevisionNeverRewriteHistoricalConfirmationReference()
+    {
+        // #330 later acceptance fixture: this variable is only a pinned
+        // reference for a future signature, not a signature or access grant.
+        var (oldPin, oldRelease) = Checklist();
+        var oldDraft = Draft() with { Media = [Photo], Checklists = [oldPin] };
+        var oldAccess = Access() with
+        {
+            Media = [new(Assignment, Photo, true, true)], Checklists = [oldRelease]
+        };
+        var report = Prepared(new WorkReport(ReportId).Prepare(oldDraft, oldAccess));
+        var historical = Assert.IsType<WorkReportVersion>(report.Latest);
+        var pinned = historical.Reference;
+        Assert.Equal(ReportStatus.Prepared, report.CheckCurrent(pinned, oldAccess));
+        // Photo B is not ready yet and must not enter the earlier candidate.
+        Refused(ReportStatus.Denied, report, oldDraft with { ExpectedRevision = 1, Media = [Photo, OtherPhoto] },
+            oldAccess with { Media = [oldAccess.Media[0], new(Assignment, OtherPhoto, false, true)] });
+
+        // The current project plan changes (e.g. the display name for the
+        // same SiteId); display labels are not part of this internal DTO.
+        var current = Assignment with { Context = Context with { PlanRevision = 9 } };
+        var (newPin, newRelease) = Checklist(revision: 2, owner: current);
+        var currentAccess = Access(current) with
+        {
+            Media = [new(current, Photo, true, true), new(current, OtherPhoto, true, true)],
+            Checklists = [newRelease]
+        };
+        Assert.Equal(ReportStatus.Denied, report.CheckCurrent(pinned, currentAccess));
+        var successor = Prepared(report.Prepare(oldDraft with
+        {
+            ExpectedRevision = 1, Assignment = current, Media = [Photo, OtherPhoto], Checklists = [newPin]
+        }, currentAccess));
+        Assert.Equal(pinned, successor.History[0].Reference);
+        Assert.Equal(oldDraft.Work, successor.History[0].Work);
+        Assert.Equal(oldDraft.Result, successor.History[0].Result);
+        Assert.Equal("Nachprüfung ausstehend", Assert.Single(successor.History[0].OpenPoints));
+        Assert.Equal(Photo, Assert.Single(successor.History[0].Media));
+        Assert.Equal(oldPin, Assert.Single(successor.History[0].Checklists));
+        Assert.Equal(Context.SiteId, successor.History[0].Assignment.Context.SiteId);
+        var latest = Assert.IsType<WorkReportVersion>(successor.Latest);
+        Assert.Equal(2, latest.Reference.Revision);
+        Assert.Equal(2, latest.Media.Length);
+        Assert.Equal(newPin, Assert.Single(latest.Checklists));
+        Assert.NotEqual(pinned.Digest, latest.Reference.Digest);
+        Assert.Equal(ReportStatus.Conflict, successor.CheckCurrent(pinned, currentAccess));
+        Assert.Equal(ReportStatus.Prepared, successor.CheckCurrent(latest.Reference, currentAccess));
+        Assert.Equal(pinned, Assert.Single(report.History).Reference);
     }
 
     [Fact]
