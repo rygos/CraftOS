@@ -22,6 +22,13 @@ public sealed class PeriodTransferProofReferences : Migration
                     AND NOT rolcanlogin AND NOT rolsuper AND NOT rolbypassrls AND NOT rolcreaterole
                     AND NOT rolcreatedb AND NOT rolreplication AND NOT rolinherit)
                 OR EXISTS (SELECT 1 FROM pg_auth_members WHERE member=to_regrole('craftos_identity_owner'))
+                OR (SELECT count(*)=1 AND coalesce(bool_and(member=to_regrole('craftos_host_migrator')
+                    AND set_option AND NOT inherit_option AND NOT admin_option),false)
+                    FROM pg_auth_members WHERE roleid=to_regrole('craftos_identity_owner')) IS NOT TRUE
+                OR EXISTS (SELECT 1 FROM pg_constraint c
+                    WHERE c.contype='f' AND c.confrelid IN
+                    ('time_tracking.period_transfer_vote'::regclass,'time_tracking.period_transfer_recheck_intent'::regclass)
+                    AND c.connamespace<>'time_tracking'::regnamespace)
             THEN RAISE EXCEPTION 'Existing transfer journal or Identity owner contract differs.';
             END IF;
         END $bridge_preflight$;
@@ -71,6 +78,9 @@ public sealed class PeriodTransferProofReferences : Migration
                 AND NOT has_schema_privilege('craftos_identity_owner','time_tracking','CREATE')
                 AND NOT has_schema_privilege('craftos_identity_owner','time_tracking','USAGE WITH GRANT OPTION')
                 AND NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE member=to_regrole('craftos_identity_owner'))
+                AND (SELECT count(*)=1 AND coalesce(bool_and(member=to_regrole('craftos_host_migrator')
+                    AND set_option AND NOT inherit_option AND NOT admin_option),false)
+                    FROM pg_auth_members WHERE roleid=to_regrole('craftos_identity_owner'))
                 AND NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace='time_tracking'::regnamespace
                     AND c.relkind IN ('r','p','v','m','f')
                     AND (has_table_privilege('craftos_identity_owner',c.oid,

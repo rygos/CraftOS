@@ -27,7 +27,14 @@ ursprünglichen Guard vor dem exakt begrenzten Grant und ersetzt allein
 dessen ACL-Erwartung. Keine erneute Erfassung der Struktur-Pins nach
 dem Grant. Beide Guard-Funktionen bleiben nur für den Eigentümer
 ausführbar; fehlende oder weitere Spaltengrants und Grant-Optionen
-führen zum Fehler. Ein zukünftiger Host-Readiness-Pfad bleibt separat
+führen zum Fehler. Vor beiden Teilmigrationen darf noch kein externer
+Fremdschlüssel diese Tabellen referenzieren. Die abschließende Identity-
+Prüfung verlangt exakt beide nicht aufschiebbaren, validierten und
+durchgesetzten Fremdschlüssel der eigenen Belegtabelle; auch ein
+zusätzlicher Fremdschlüssel durch den berechtigten Eigentümer wird
+verworfen. Die einzige bestehende Mitgliedschaft in der nicht
+anmeldbaren Identity-Eigentümerrolle bleibt die bestehende
+Migrator-SET-Mitgliedschaft ohne INHERIT oder ADMIN. Ein zukünftiger Host-Readiness-Pfad bleibt separat
 zu prüfen.
 
 ## Getrennte Eigentümertransaktionen
@@ -93,7 +100,7 @@ danach beide getrennten Eigentümermigrationen, eine leere Rückkehr
 in umgekehrter Reihenfolge und erneute Migration. Geprüft werden
 exakte FK-Kollisionen, fehlende/abweichende Schlüssel und Generationen,
 NULL-Teilbindung, Zeitfolge, doppelte Stimme, ACL-/Grant-Option-Drift,
-fehlender Runtime-/Eigentümer-Zugriff und Rückbauverweigerung bei
+zusätzliche externe FK-/Rollenmitgliedschaftsdrift, fehlender Runtime-/Eigentümer-Zugriff und Rückbauverweigerung bei
 gespeicherten Belegen. SQL-Testzeilen sind allein strukturelle
 synthetische Prüfobjekte, keine wirksamen Stimmen oder
 gültigen Data-Protection-Nachweise. Die Fixture ist noch nicht

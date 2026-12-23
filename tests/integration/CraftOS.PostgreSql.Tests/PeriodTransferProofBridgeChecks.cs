@@ -22,6 +22,17 @@ internal static class PeriodTransferProofBridgeChecks
     private const string TTReady = "SELECT time_tracking.period_transfer_vote_journal_grants_ok()";
     private const string IdReady = "SELECT identity.period_transfer_vote_proof_grants_ok()";
     private const string Structure = "SELECT time_tracking.period_transfer_vote_journal_structure_ok()";
+    private const string ExtraFk = """
+        CREATE TABLE identity.test_extra_transfer_fk (
+            tenant_id uuid,company_id uuid,request_id uuid,recipient character varying(8),prior_side text,vote_id uuid,
+            prior_account_id uuid,prior_membership_id uuid,prior_employee_id uuid,prior_branch_id uuid,
+            prior_purpose_key text,prior_witness_key text,
+            CONSTRAINT unexpected_vote_fk FOREIGN KEY(tenant_id,company_id,request_id,recipient,prior_side,vote_id,
+                prior_account_id,prior_membership_id,prior_employee_id,prior_branch_id,prior_purpose_key,prior_witness_key)
+                REFERENCES time_tracking.period_transfer_vote(tenant_id,company_id,request_id,recipient,side,vote_id,
+                    signer_account_id,signer_membership_id,signer_employee_id,signer_branch_id,purpose_key,protected_witness_key)
+        );
+        """;
     private static string D(char c) => new(c,64);
     private static string H(string s) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s)));
 
@@ -78,10 +89,28 @@ internal static class PeriodTransferProofBridgeChecks
         var structure = await Scalar<string>(c,
             "SELECT pg_get_functiondef('time_tracking.period_transfer_vote_journal_structure_ok()'::regprocedure)",ct);
 
+        // A private administrator could make an unexpected cross-owner FK
+        // before any grant. The TT preflight must deny, even though its
+        // prior inert structure function only pins its own constraints.
+        await Exec(c,ExtraFk,ct);
+        try
+        {
+            await Exec(c,"SET ROLE craftos_time_tracking_owner",ct);
+            Assert.Equal("P0001",(await Assert.ThrowsAsync<PostgresException>(()=>time.Database.MigrateAsync(References,ct))).SqlState);
+        }
+        finally { await Exec(c,"RESET ROLE; DROP TABLE identity.test_extra_transfer_fk",ct); }
+        Assert.True(await Scalar<bool>(c,TTReady,ct));
+
         // Independent, real role-scoped migrations, not one shared transaction.
         await Exec(c,"SET ROLE craftos_time_tracking_owner",ct);
         await time.Database.MigrateAsync(References,ct);
         await Exec(c,"RESET ROLE; SET ROLE craftos_identity_owner",ct);
+        await Exec(c,ExtraFk,ct);
+        try
+        {
+            Assert.Equal("P0001",(await Assert.ThrowsAsync<PostgresException>(()=>identity.Database.MigrateAsync(Proof,ct))).SqlState);
+        }
+        finally { await Exec(c,"DROP TABLE identity.test_extra_transfer_fk",ct); }
         await identity.Database.MigrateAsync(Proof,ct);
         await Exec(c,"RESET ROLE",ct);
         Assert.True(await Scalar<bool>(c,TTReady,ct));
@@ -218,6 +247,27 @@ internal static class PeriodTransferProofBridgeChecks
         await Exec(c,"SET ROLE craftos_identity_owner; GRANT SELECT (vote_id) ON identity.period_transfer_vote_proof TO craftos_host_runtime; RESET ROLE",ct);
         try { Assert.False(await Scalar<bool>(c,IdReady,ct)); }
         finally { await Exec(c,"SET ROLE craftos_identity_owner; REVOKE SELECT (vote_id) ON identity.period_transfer_vote_proof FROM craftos_host_runtime; RESET ROLE",ct); }
+        // Exact final inventory must reject even a second FK created by
+        // the approved owner using only its approved column privileges.
+        await Exec(c,"BEGIN; SET LOCAL ROLE craftos_identity_owner;",ct);
+        try
+        {
+            await Exec(c,ExtraFk,ct);
+            Assert.False(await Scalar<bool>(c,IdReady,ct));
+        }
+        finally { await Exec(c,"ROLLBACK",ct); }
+        Assert.True(await Scalar<bool>(c,IdReady,ct));
+        // Role-membership drift must not make any runtime/other actor able
+        // to assume the nonlogin Identity schema owner.
+        await Exec(c,"BEGIN; GRANT craftos_identity_owner TO craftos_host_runtime WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;",ct);
+        try
+        {
+            Assert.False(await Scalar<bool>(c,TTReady,ct));
+            Assert.False(await Scalar<bool>(c,IdReady,ct));
+        }
+        finally { await Exec(c,"ROLLBACK",ct); }
+        Assert.True(await Scalar<bool>(c,TTReady,ct));
+        Assert.True(await Scalar<bool>(c,IdReady,ct));
         var snapshot = await SnapshotAsync(connectionString,ct);
         await Exec(c,"SET ROLE craftos_identity_owner",ct);
         Assert.Equal("0A000",(await Assert.ThrowsAsync<PostgresException>(()=>identity.Database.MigrateAsync(Generations,ct))).SqlState);

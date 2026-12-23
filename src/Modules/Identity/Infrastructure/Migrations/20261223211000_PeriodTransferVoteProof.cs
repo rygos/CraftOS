@@ -19,6 +19,13 @@ public sealed class PeriodTransferVoteProof : Migration
                 OR NOT has_schema_privilege(current_user,'time_tracking','USAGE')
                 OR has_schema_privilege(current_user,'time_tracking','CREATE,USAGE WITH GRANT OPTION')
                 OR EXISTS (SELECT 1 FROM pg_auth_members WHERE member=to_regrole(current_user))
+                OR (SELECT count(*)=1 AND coalesce(bool_and(member=to_regrole('craftos_host_migrator')
+                    AND set_option AND NOT inherit_option AND NOT admin_option),false)
+                    FROM pg_auth_members WHERE roleid=to_regrole('craftos_identity_owner')) IS NOT TRUE
+                OR EXISTS (SELECT 1 FROM pg_constraint c
+                    WHERE c.contype='f' AND c.confrelid IN
+                    ('time_tracking.period_transfer_vote'::regclass,'time_tracking.period_transfer_recheck_intent'::regclass)
+                    AND c.connamespace<>'time_tracking'::regnamespace)
             THEN RAISE EXCEPTION 'Transfer proof prerequisites differ.';
             END IF;
         END $identity_bridge$;
@@ -145,6 +152,19 @@ public sealed class PeriodTransferVoteProof : Migration
                         AND NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid=c.oid)
                         AND NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid=c.oid AND NOT t.tgisinternal)),false)
                     FROM pg_class c WHERE c.oid='identity.period_transfer_vote_proof'::regclass)
+                AND (SELECT count(*)=2 AND coalesce(bool_and(c.conrelid='identity.period_transfer_vote_proof'::regclass
+                    AND c.connamespace='identity'::regnamespace AND c.convalidated AND c.conenforced
+                    AND NOT c.condeferrable AND NOT c.condeferred AND (
+                        (c.conname='fk_transfer_proof_vote' AND c.confrelid='time_tracking.period_transfer_vote'::regclass)
+                        OR (c.conname='fk_transfer_proof_intent' AND c.confrelid='time_tracking.period_transfer_recheck_intent'::regclass))),false)
+                    FROM pg_constraint c WHERE c.contype='f'
+                        AND c.confrelid IN ('time_tracking.period_transfer_vote'::regclass,
+                            'time_tracking.period_transfer_recheck_intent'::regclass)
+                        AND c.connamespace<>'time_tracking'::regnamespace)
+                AND NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE member=to_regrole('craftos_identity_owner'))
+                AND (SELECT count(*)=1 AND coalesce(bool_and(member=to_regrole('craftos_host_migrator')
+                    AND set_option AND NOT inherit_option AND NOT admin_option),false)
+                    FROM pg_auth_members WHERE roleid=to_regrole('craftos_identity_owner'))
                 AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
                 AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
                 AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
