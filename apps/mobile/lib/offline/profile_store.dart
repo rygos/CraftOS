@@ -1,0 +1,184 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:sqlite3/sqlite3.dart';
+
+typedef OfflineProfile = ({
+  String tenant,
+  String company,
+  String user,
+  String device,
+});
+
+/// Trusted samples must include suspend time and survive app restarts.
+/// A process-local Stopwatch is not a boot clock.
+typedef OfflineClock = ({DateTime utc, String boot, Duration uptime});
+
+final class OfflineUnavailable implements Exception {
+  const OfflineUnavailable();
+}
+
+/// A single profile in a caller-provided private directory. No network, account
+/// selection or key storage. Neither a handle nor a raw database error escapes.
+final class ProfileStore {
+  ProfileStore(Directory privateDirectory)
+    : _file = File.fromUri(privateDirectory.absolute.uri.resolve('offline.db'));
+
+  final File _file;
+
+  /// Only for a fresh directory after online authorization. Never replaces a
+  /// previous database or renews a grant on open.
+  void create({
+    required OfflineProfile profile,
+    required Uint8List key,
+    required OfflineClock issued,
+    required Duration validity,
+    required String sample,
+  }) {
+    if (!_valid(issued) || validity <= Duration.zero) {
+      throw const OfflineUnavailable();
+    }
+    _access(profile, key, create: true, (db) {
+      db.execute('BEGIN IMMEDIATE');
+      db.execute('''
+        CREATE TABLE grant_state (
+          id INTEGER PRIMARY KEY CHECK(id = 1),
+          tenant TEXT NOT NULL, company TEXT NOT NULL,
+          account TEXT NOT NULL, device TEXT NOT NULL,
+          boot TEXT NOT NULL, last_utc INTEGER NOT NULL,
+          last_uptime INTEGER NOT NULL, remaining INTEGER NOT NULL
+        ) STRICT
+      ''');
+      db.execute('INSERT INTO grant_state VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)', [
+        profile.tenant,
+        profile.company,
+        profile.user,
+        profile.device,
+        issued.boot,
+        issued.utc.microsecondsSinceEpoch,
+        issued.uptime.inMicroseconds,
+        validity.inMicroseconds,
+      ]);
+      db.execute('CREATE TABLE sample (value TEXT NOT NULL) STRICT');
+      db.execute('INSERT INTO sample VALUES (?)', [sample]);
+      db.execute('COMMIT');
+    });
+  }
+
+  /// Every read consumes elapsed time and commits the new upper bound before
+  /// returning data. No reusable session can outlive the grant.
+  String read({
+    required OfflineProfile profile,
+    required Uint8List key,
+    required OfflineClock now,
+  }) {
+    return _access(profile, key, create: false, (db) {
+      db.execute('BEGIN IMMEDIATE');
+      final row = db
+          .select(
+            '''
+        SELECT boot, last_utc, last_uptime, remaining FROM grant_state
+        WHERE id = 1 AND tenant = ? AND company = ? AND account = ? AND device = ?
+      ''',
+            [profile.tenant, profile.company, profile.user, profile.device],
+          )
+          .single;
+      final remaining = _remaining(row, now);
+      if (remaining <= 0) {
+        db.execute('UPDATE grant_state SET remaining = 0 WHERE id = 1');
+        db.execute('COMMIT');
+        throw const OfflineUnavailable();
+      }
+      db.execute(
+        '''
+        UPDATE grant_state SET last_utc = ?, last_uptime = ?, remaining = ?
+        WHERE id = 1
+      ''',
+        [now.utc.microsecondsSinceEpoch, now.uptime.inMicroseconds, remaining],
+      );
+      final sample =
+          db.select('SELECT value FROM sample').single['value'] as String;
+      db.execute('COMMIT');
+      return sample;
+    });
+  }
+
+  static bool _valid(OfflineClock clock) =>
+      clock.utc.isUtc &&
+      clock.boot.trim().isNotEmpty &&
+      clock.uptime >= Duration.zero;
+
+  static int _remaining(Row row, OfflineClock now) {
+    if (!_valid(now) || row['boot'] != now.boot) return 0;
+    final wall = now.utc.microsecondsSinceEpoch - (row['last_utc'] as int);
+    final elapsed = now.uptime.inMicroseconds - (row['last_uptime'] as int);
+    final remaining = row['remaining'] as int;
+    if (wall < 0 || elapsed < 0 || remaining <= 0) return 0;
+    // The faster clock wins. A paused or slow wall clock cannot extend access.
+    return remaining - (elapsed > wall ? elapsed : wall);
+  }
+
+  // The Dart runtime may resolve a missing native asset to platform SQLite.
+  // Check before provisioning a file and again on the actual connection.
+  static void _requireCipher(Database db) {
+    if (db.select('PRAGMA cipher_version').single['cipher_version'] !=
+        '4.21.0 community') {
+      throw const OfflineUnavailable();
+    }
+  }
+
+  T _access<T>(
+    OfflineProfile profile,
+    Uint8List key,
+    T Function(Database) use, {
+    required bool create,
+  }) {
+    try {
+      if (key.length != 32 ||
+          [
+            profile.tenant,
+            profile.company,
+            profile.user,
+            profile.device,
+          ].any((id) => id.trim().isEmpty)) {
+        throw const OfflineUnavailable();
+      }
+      if (create) {
+        final probe = sqlite3.openInMemory();
+        try {
+          _requireCipher(probe);
+        } finally {
+          probe.close();
+        }
+        _file.createSync(exclusive: true);
+      }
+      if (FileSystemEntity.typeSync(_file.path, followLinks: false) !=
+          FileSystemEntityType.file) {
+        throw const OfflineUnavailable();
+      }
+      final db = sqlite3.open(_file.path, mode: OpenMode.readWrite);
+      try {
+        _requireCipher(db);
+        // SQLCipher raw key syntax. No arbitrary SQL input, tracing or error
+        // forwarding. The caller owns the key and its disposal.
+        final hex = key.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+        db.execute('PRAGMA key = "x\'$hex\'"');
+        db.select('SELECT count(*) FROM sqlite_master');
+        if (db.select('PRAGMA cipher_status').single['cipher_status'] != '1') {
+          throw const OfflineUnavailable();
+        }
+        db.execute('PRAGMA temp_store = MEMORY');
+        if (db.select('PRAGMA journal_mode').single['journal_mode'] !=
+            'delete') {
+          throw const OfflineUnavailable();
+        }
+        return use(db);
+      } finally {
+        db.close();
+      }
+    } catch (_) {
+      // Native exceptions can contain SQL text, bound values and file paths.
+      throw const OfflineUnavailable();
+    }
+  }
+}
