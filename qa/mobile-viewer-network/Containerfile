@@ -1,0 +1,4 @@
+FROM docker.io/library/ubuntu@sha256:2cdbdced2e493da98397988c0b9d4da21e8d4e4294a9bda51ee17d2df95e246a
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-seccomp novnc=1:1.3.0-2 websockify=0.10.0+dfsg1-5build2 && rm -rf /var/lib/apt/lists/* && groupadd -g 1654 mobile && useradd -u 1654 -g 1654 -m mobile && install -d -o mobile -g mobile -m 0700 /view
+COPY echo.py /opt/echo.py
+COPY viewer.py /opt/viewer.py

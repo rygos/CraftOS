@@ -1,0 +1,32 @@
+name: mobile-viewer-network-proof
+on:
+  push:
+    branches: ['test/mobile-viewer-network-proof']
+permissions:
+  contents: read
+jobs:
+  viewer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [docker, podman]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - name: Install rootless Podman on disposable hosted runner
+        if: matrix.engine == 'podman'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends podman crun uidmap slirp4netns passt fuse-overlayfs
+          podman info --format '{{.Host.Security.Rootless}}' | grep -Fx true
+      - name: Verify cap-free socket filtering and loopback proxy
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: bash qa/mobile-viewer-network/run.sh "$ENGINE"
