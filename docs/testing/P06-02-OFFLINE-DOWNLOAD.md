@@ -183,3 +183,92 @@ Modultransaktionen. Kein allgemeiner DMS-Zugriff, keine implizite
 Veröffentlichung/Übernahme und kein Produktivdownload. Verschlüsselte
 atomare Persistenz, Prozess-/Offline-/Widerrufsabnahme und alle
 P06-17-Fallprüfungen bleiben erforderlich.
+
+
+## Isolierter SQLCipher-Staging-/Rücklesekern – drittes Teilstück (#349)
+
+`order_package_storage.dart` ist ein **nicht registrierter interner
+Speicherkern** für genau das bestehende unveränderliche Manifest v1. Er
+öffnet keine Datei, nimmt keinen Schlüssel an, lädt nichts herunter und
+liefert keine Nutzdaten, Berechtigung, Signatur oder Quittierung. Es gibt
+keinen Aufruf aus der Produkt-App oder aus der bisherigen
+`ProfileStore`-/`DeviceQueue`-Implementierung. Die bestehende pure
+Manifestidentität bleibt bytegleich; die kanonische JSON-Liste wird
+zusätzlich als gebundene Identität im Speicher verglichen.
+
+Der spätere vertrauenswürdige Adapter muss eine bereits unter der realen
+Profil- und Zuordnungssperre geöffnete SQLCipher-Schreibtransaktion
+(`BEGIN IMMEDIATE`, kein Autocommit) und die tatsächlichen aktuellen
+Berechtigungs-, Uhr- und nativen Boot-/Witness-Beobachtungen übergeben.
+Die Speichergrenze prüft Cipher-Status, Fremdschlüssel, temporären
+Speicher im RAM, DELETE-Journal, keine fremden/temporären Schemas oder
+erleichterte SQLite-Prüfungen. Vor und nach Staging/Rücklesen prüft sie
+die bestehende exakte Manifestautorität und die tatsächlichen
+`grant_state`-/`offline_binding`-Profil-, Ursprungs-, Mitgliedschaft-,
+Sitzungs-, Request-, Revisions-, Epoch-, Boot-, Ablauf- und
+Witness-Hash-Bindungen. Der Witness-Hash ist SHA-256 der kanonischen
+ASCII-Hexdarstellung. Die bereitgestellten Beobachtungswerte sind allein
+**kein** nativer Grantnachweis. Die sichere Gate-Integration und ihre
+abschließende Zeit-/Witness-/Autoritätsprüfung bleiben notwendige
+Voraussetzungen; hier wird weder ein Grant verändert noch gespeichert.
+
+- Das Staging verlangt aktuelle Freigaberevision gleich der
+  Downloadrevision. Erst werden die erwartete vollständige Objektmenge,
+  ihre jeweiligen Größen und SHA-256-Werte begrenzt und defensiv
+  kopiert. In einem Savepoint werden exakte Manifestidentität,
+  alle und ausschließlich erwarteten Objektbytes und Commit-Marker
+  geschrieben, tatsächlich rückgelesen und nochmals geprüft.
+  Unveränderliche Tabellen, Fremdschlüssel und Trigger verhindern
+  Änderungen, Löschung und nachträgliche Objektzugaben. Ein vorhandener
+  identischer Stand wird nur gelesen und bytegenau bestätigt; dieselbe
+  Generation mit anderer Identität oder ein beschädigter Stand wird
+  nicht überschrieben oder repariert. Bei Entzug oder Fehler bleibt
+  der neue Stand zurückgerollt. Der Aufrufer muss bei jedem Fehler
+  auch die äußere Transaktion zurückrollen.
+- Staging selbst liefert **keinen Vollständigkeitsstatus**. Erst der
+  tatsächlich bestätigte äußere Commit und eine neue geschützte
+  Verbindung/Transaktion bilden die Basis für die spätere Prüfung.
+  Eine Verbindung, die ein Staging begonnen hat, ist für die
+  Rückleseprüfung ausgeschlossen, auch nach ihrem Commit. Die neue
+  Verbindung prüft strikte Tabellen-/Triggerdefinitionen und
+  Fremdschlüssel, genau den erwarteten Marker und die kanonische
+  Identität, die tatsächlichen Anzahl-, Größen- und Schlüsselwerte
+  vor dem begrenzten BLOB-Rücklesen, die tatsächlichen Objektbytes
+  und alle SHA-256-Werte. Nur der bestehende neutrale
+  Vollständigkeitsstatus wird ausgegeben. Kein Rückgriff auf den
+  neuesten oder einen älteren Stand, keine automatische Freigabe.
+- Zwei aufbewahrte Generationen und insgesamt 32 MiB sind eine
+  konservative Grenze dieses isolierten Kerns; dies ist keine neue
+  Produkt-Speicherkonfiguration oder abgestimmte Aufbewahrungspolitik.
+  Es gibt keine automatische Löschung, Verdrängung, Ersetzung oder
+  Wiederverwendung einer Generation. Ein alter vollständiger Stand
+  kann nur mit aktueller ausdrücklicher Autorität für genau seine
+  Manifestidentität separat geprüft werden. Unabhängige Entwürfe,
+  ungesendete Operationsdaten und bisherige Grant-/Queueschemata
+  werden weder gelöscht noch verändert.
+
+`flutter test --no-pub test/order_package_storage_test.dart` enthält
+synthetische, echte SQLCipher-Datei-/Transaktionsprüfquellen:
+wieder geöffnete verschlüsselte Datei nach äußerem Commit, kein
+Vollständigkeitsstatus auf der Staging-Verbindung, unabhängiges
+Standard-SQLite unter Linux und falscher Schlüssel, unverschlüsselter
+oder durch TEMP-Schema verfälschter Anschluss, äußerer Rollback,
+unvollständige, fremde, doppelte und manipulierte Objekte, exakte
+Wiederholung, Generationskollision, Quoten und fehlender Fallback,
+fremde/entzogene/stale Autorität und exakte Bindung, Entzug nach
+Staging mit Rollback und Ablauf nach Rücklesen, unveränderliche
+Objekte/Marker sowie beschädigte Bytes und Schemaabweichung.
+Ein unabhängiger synthetischer ungesendeter Datensatz bleibt erhalten.
+Keine realen Personen-/Auftragsdaten, keine echte Schlüsselbereitstellung.
+
+Diese neuen Speicherprüfungen sind **auf diesem Quellstand noch nicht
+ausgeführt**. Die tatsächliche reguläre CI und der unabhängige
+Quellreview sind vor Integration erforderlich. Die integrierte separate
+Server-Komposition aus #401 ist bereits durch ihre exakte
+[reguläre CI](https://github.com/rygos/CraftOS/actions/runs/51420484942)
+geprüft, nicht durch diese Speicherprüfungen. Offen bleiben die
+ausdrücklich autorisierte Publikation/Dateiauswahl, aktuelle
+Geräte-/Paketfreigabe, Integration mit tatsächlicher nativer
+Zeit-/Witness-Prüfung und Zuordnungssperre, tatsächlicher geschützter
+Download/Rücklesen nach Prozessneustart, sichere Nutzdaten-Auslieferung,
+App-Anzeige und alle vollständigen Feld-/Offline-/Widerrufsabnahmen.
