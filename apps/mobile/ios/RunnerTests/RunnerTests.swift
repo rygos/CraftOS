@@ -77,6 +77,117 @@ struct RunnerTests {
     #expect(try own.rotate() != before)
   }
 
+  // Pure request/clock tests only, independent of Keychain or enclave.
+  private func attendanceArguments() -> [String: Any] {
+    [
+      "profile": (1...5).map { "00000000-0000-0000-0000-00000000000" + String($0) },
+      "session": "00000000-0000-0000-0000-000000000006",
+      "revision": Int64(7), "digest": String(repeating: "A", count: 64),
+      "witness": Data((0..<32).map { UInt8($0) }),
+      "boot": "ios/AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
+      "observedUtc": Int64(1000), "observedUptime": Int64(500), "remaining": Int64(100)
+    ]
+  }
+
+  @Test func attendanceFixedDomainAndClock() throws {
+    var args = attendanceArguments()
+    let request = try OfflineAttendanceRequest(args)
+    let session = try #require(args["session"] as? String)
+    let digest = try #require(args["digest"] as? String)
+    let boot = try #require(args["boot"] as? String)
+    let originalWitness = try #require(args["witness"] as? Data)
+    let profile = try #require(args["profile"] as? [String])
+    let expected = Data("CraftOS mobile own-attendance delivery v1\n\(session)/7\n\(digest)".utf8)
+    #expect(request.canonicalBytes == expected)
+    #expect(request.currentRevision == 7)
+    #expect(request.profile == profile)
+    var changed = profile
+    changed[0] = session
+    args["profile"] = changed
+    args["witness"] = Data(repeating: 0, count: 32)
+    #expect(request.profile == profile)
+    #expect(request.witnessMatches(originalWitness))
+    #expect(!request.witnessMatches(Data(repeating: 0, count: 32)))
+    #expect(!request.witnessMatches(Data(repeating: 0, count: 31)))
+    var copied = request.canonicalBytes
+    let copiedCount = copied.count
+    copied.resetBytes(in: 0..<copiedCount)
+    #expect(request.canonicalBytes == expected)
+    #expect(request.validAt(boot: boot, utc: 1000, uptime: 500))
+    #expect(request.validAt(boot: boot, utc: 1099, uptime: 500))
+    #expect(request.validAt(boot: boot, utc: 1000, uptime: 599))
+    #expect(!request.validAt(boot: boot, utc: 1100, uptime: 500))
+    #expect(!request.validAt(boot: boot, utc: 1000, uptime: 600))
+    #expect(!request.validAt(boot: boot, utc: 999, uptime: 599))
+    #expect(!request.validAt(boot: boot, utc: 1099, uptime: 499))
+    #expect(!request.validAt(boot: "ios/BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB", utc: 1000, uptime: 500))
+    #expect(!request.validAt(boot: boot, utc: .max, uptime: .max))
+  }
+
+  @Test func attendanceStrictParser() throws {
+    let args = attendanceArguments()
+    func reject(_ field: String, _ value: Any) {
+      var changed = args
+      changed[field] = value
+      #expect(throws: DeviceError.self) { _ = try OfflineAttendanceRequest(changed) }
+    }
+    for field in args.keys {
+      var missing = args
+      missing.removeValue(forKey: field)
+      #expect(throws: DeviceError.self) { _ = try OfflineAttendanceRequest(missing) }
+    }
+    for field in ["message", "bytes", "domain", "challenge", "create", "key", "access", "alias"] {
+      reject(field, true)
+    }
+    let profile = try #require(args["profile"] as? [String])
+    reject("profile", Array(profile.dropLast()))
+    reject("profile", profile + [profile[0]])
+    reject("profile", Array(repeating: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA", count: 5))
+    reject("profile", Array(repeating: "00000000-0000-0000-0000-000000000000", count: 5))
+    reject("session", "00000000-0000-0000-0000-000000000000")
+    reject("session", "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")
+    reject("session", "1-1-1-1-1")
+    let invalidRevisions: [Any] = [
+      Int64(0), Int64(-1), Int64(9_007_199_254_740_992), Int64.max,
+      UInt64.max, true, Double(7), "7", NSNumber(value: 7),
+      NSNumber(value: true), NSNumber(value: 7.0)
+    ]
+    for revision in invalidRevisions { reject("revision", revision) }
+    var maximum = args
+    maximum["revision"] = Int64(9_007_199_254_740_991)
+    let maximumRequest = try OfflineAttendanceRequest(maximum)
+    #expect(maximumRequest.currentRevision == 9_007_199_254_740_991)
+    var integral = args
+    integral["revision"] = Int32(7)
+    let integralRequest = try OfflineAttendanceRequest(integral)
+    let baselineRequest = try OfflineAttendanceRequest(args)
+    #expect(integralRequest.canonicalBytes == baselineRequest.canonicalBytes)
+    let digest = try #require(args["digest"] as? String)
+    for invalid in [String(repeating: "a", count: 64), String(repeating: "G", count: 64),
+                    digest + "\n", String(repeating: "Ａ", count: 64), ""] {
+      reject("digest", invalid)
+    }
+    reject("witness", Data(count: 31))
+    reject("witness", Data(count: 33))
+    reject("witness", Array(repeating: UInt8(0), count: 32))
+    for boot in ["ios/00000000-0000-0000-0000-000000000000",
+                 "ios/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "ios/42", "android/42", ""] {
+      reject("boot", boot)
+    }
+    reject("observedUtc", Int64(-1))
+    reject("observedUptime", Int64(-1))
+    reject("observedUtc", Double(1000))
+    reject("observedUptime", true)
+    reject("remaining", Int64(0))
+    reject("remaining", Int64(-1))
+    reject("remaining", Int64(2_592_000_000_001))
+    var budget = args
+    budget["remaining"] = Int64(2_592_000_000_000)
+    let maximumBudget = try OfflineAttendanceRequest(budget)
+    let boot = try #require(args["boot"] as? String)
+    #expect(maximumBudget.validAt(boot: boot, utc: 1000, uptime: 500))
+  }
+
   #if targetEnvironment(simulator)
   @Test func unsecuredDevice() {
     // Fresh simulator without a passcode-backed enclave. Never substitute

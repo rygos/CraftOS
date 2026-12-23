@@ -35,6 +35,105 @@ struct OfflineRequest {
   }
 }
 
+// Pure fixed-domain input and clock guard only. No MethodChannel receiver,
+// key lookup, grant issuance, signing, or database authorization in this type.
+// The eventual protected capture adapter supplies the verified local sample;
+// this parser alone is NOT evidence of a current server grant.
+struct OfflineAttendanceRequest {
+  private static let maxRevision: Int64 = 9_007_199_254_740_991
+  private static let maxBudget: Int64 = 2_592_000_000_000 // 720 hours, microseconds
+  private static let fields: Set<String> = [
+    "profile", "session", "revision", "digest", "witness",
+    "boot", "observedUtc", "observedUptime", "remaining"
+  ]
+
+  let profile: [String]
+  let session: String
+  let currentRevision: Int64
+  let operationDigest: String
+  private let expectedWitness: Data
+  private let expectedBoot: String
+  private let observedUtc: Int64
+  private let observedUptime: Int64
+  private let remaining: Int64
+
+  private static func id(_ value: Any?) throws -> String {
+    guard let text = value as? String, text.utf8.count == 36,
+          let uuid = UUID(uuidString: text), uuid.uuidString.lowercased() == text,
+          text != "00000000-0000-0000-0000-000000000000"
+    else { throw DeviceError.unavailable }
+    return text
+  }
+
+  private static func integer(_ value: Any?) throws -> Int64 {
+    // This pure parser consumes normalized native Swift integers, not raw
+    // Flutter/NSNumber values. A future bridge must check the actual codec
+    // integer type (including CFBoolean/float rejection) before normalization.
+    // Avoid Swift's permissive NSNumber numeric casts in the parser itself.
+    guard let raw = value else { throw DeviceError.unavailable }
+    if type(of: raw) == Int64.self, let exact = raw as? Int64 { return exact }
+    if type(of: raw) == Int32.self, let exact = raw as? Int32 { return Int64(exact) }
+    if type(of: raw) == Int.self, let exact = raw as? Int,
+       let converted = Int64(exactly: exact) { return converted }
+    throw DeviceError.unavailable
+  }
+
+  private static func boot(_ value: Any?) throws -> String {
+    guard let text = value as? String, text.hasPrefix("ios/"),
+          let process = UUID(uuidString: String(text.dropFirst(4))),
+          "ios/" + process.uuidString == text,
+          process.uuidString != "00000000-0000-0000-0000-000000000000"
+    else { throw DeviceError.unavailable }
+    return text
+  }
+
+  init(_ args: [String: Any]) throws {
+    guard Set(args.keys) == Self.fields,
+          let ids = args["profile"] as? [String], ids.count == 5,
+          let digest = args["digest"] as? String, digest.utf8.count == 64,
+          digest.utf8.allSatisfy({ ($0 >= 48 && $0 <= 57) || ($0 >= 65 && $0 <= 70) }),
+          let witness = args["witness"] as? Data, witness.count == 32
+    else { throw DeviceError.unavailable }
+    // Key-selection context (tenant/company/user/membership/device).
+    // The signed operation digest already commits this same scope.
+    profile = try ids.map { try Self.id($0) }
+    session = try Self.id(args["session"])
+    currentRevision = try Self.integer(args["revision"])
+    operationDigest = digest
+    expectedWitness = witness
+    expectedBoot = try Self.boot(args["boot"])
+    observedUtc = try Self.integer(args["observedUtc"])
+    observedUptime = try Self.integer(args["observedUptime"])
+    remaining = try Self.integer(args["remaining"])
+    guard (1...Self.maxRevision).contains(currentRevision),
+          observedUtc >= 0, observedUptime >= 0,
+          (1...Self.maxBudget).contains(remaining)
+    else { throw DeviceError.unavailable }
+  }
+
+  // This is the one fixed domain, never an arbitrary message or caller
+  // selected signing operation. All interpolated values are ASCII.
+  var canonicalBytes: Data {
+    Data("CraftOS mobile own-attendance delivery v1\n\(session)/\(currentRevision)\n\(operationDigest)".utf8)
+  }
+
+  // The actual sample will come from OfflineDevice.sample(), not a Dart
+  // caller. Both native clocks must be nondecreasing. Exact expiry denies.
+  func validAt(boot: String, utc: Int64, uptime: Int64) -> Bool {
+    guard boot == expectedBoot, utc >= observedUtc, uptime >= observedUptime
+    else { return false }
+    // Both differences are nonnegative and cannot overflow Int64.
+    return max(utc - observedUtc, uptime - observedUptime) < remaining
+  }
+
+  func witnessMatches(_ actual: Data) -> Bool {
+    guard actual.count == 32 else { return false }
+    var difference: UInt8 = 0
+    for (a, b) in zip(expectedWitness, actual) { difference |= a ^ b }
+    return difference == 0
+  }
+}
+
 struct OfflineVault {
   private let request: OfflineRequest
   private let context = LAContext()
