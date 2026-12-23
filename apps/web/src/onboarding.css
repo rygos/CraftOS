@@ -1,0 +1,11 @@
+.tenancy .onboarding-invitation, .onboarding-step { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .75rem; min-width: 0; }
+.onboarding-invitation > div:first-child, .onboarding-step > div:first-child { flex: 1 1 19rem; min-width: 0; overflow-wrap: anywhere; }
+.onboarding-invitation p + p, .onboarding-step p { color: var(--craft-muted); margin-block-start: .375rem; }
+.onboarding-actions, .onboarding-tags { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0; }
+.onboarding-actions button { max-width: 100%; white-space: normal; text-align: start; }
+.onboarding-checklist { list-style: decimal outside; margin: 0; padding-inline-start: 1.5rem; min-width: 0; }
+.onboarding-checklist li + li { margin-block-start: .875rem; padding-block-start: .875rem; border-block-start: 1px solid var(--craft-control); }
+.onboarding-checklist h3 { margin-block-end: .375rem; }
+@container workspace (max-width: 41rem) {
+  .tenancy .onboarding-invitation, .onboarding-step { display: grid; grid-template-columns: minmax(0, 1fr); }
+}
