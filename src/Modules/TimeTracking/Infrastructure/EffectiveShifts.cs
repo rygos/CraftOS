@@ -3,7 +3,10 @@ using static CraftOS.Context.ModuleException;
 
 namespace CraftOS.TimeTracking;
 
-internal sealed record VersionedShift(RecordedShift Original, RecordedShift Effective, long Version, Guid? CorrectionId = null);
+internal sealed record VersionedShift(RecordedShift Original, RecordedShift Effective, long Version, Guid? CorrectionId = null)
+{
+    internal WarningShift Reference => new(Effective.Key, Version, CorrectionId);
+}
 
 internal sealed class ShiftWindow
 {
@@ -68,6 +71,25 @@ public sealed partial class TimeTrackingDbContext
                 EndUtcTicks = approved.Where(c => c.TimesheetId == s.Id).OrderByDescending(c => c.BaseVersion)
                     .Select(c => (long?)c.ShiftEndUtcTicks).FirstOrDefault() ?? s.EndUtcTicks
             });
+    }
+
+    // Only the immediately preceding effective boundary is relevant. Do not load prior work or reasons.
+    internal async Task<PreviousEnd?> PreviousShiftEnd(Guid tenant, Guid company, Guid employee, long before,
+        CancellationToken ct)
+    {
+        var approved = Approved(tenant, company, employee);
+        var previous = await Windows(tenant, company, employee).Where(s => s.EndUtcTicks <= before)
+            .OrderByDescending(s => s.EndUtcTicks).ThenBy(s => s.Id)
+            .Select(s => new
+            {
+                s.Id, s.EndUtcTicks,
+                Correction = approved.Where(c => c.TimesheetId == s.Id).OrderByDescending(c => c.BaseVersion)
+                    .Select(c => new { c.Id, c.BaseVersion }).FirstOrDefault()
+            }).FirstOrDefaultAsync(ct);
+        if (previous is null) return null;
+        var key = new TimesheetKey(tenant, company, employee, previous.Id);
+        return new(new(key, previous.Correction?.BaseVersion + 1 ?? 0, previous.Correction?.Id),
+            new DateTimeOffset(previous.EndUtcTicks, TimeSpan.Zero));
     }
 
     internal async Task<VersionedShift> CurrentShift(TimesheetKey key, CancellationToken ct)

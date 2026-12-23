@@ -27,6 +27,21 @@ Am 04.01.2027 enthält die Schicht 08:00–11:00 UTC 90 Minuten Arbeit, 30 Minut
 - Der 05.01.2027 beginnt am 04.01. um 23:00 UTC. Vom Ende der früheren Schicht um 22:00 UTC bis 06:00 UTC sind es acht Stunden. Bei zehn geforderten Stunden entsteht genau eine Warnung. Um 08:00 UTC ist die Grenze erreicht. Ein um einen Tick später korrigiertes Vorgängerende unterschreitet sie wieder. Die frühere Arbeit fließt in keinen dieser Tageswerte ein.
 - Am 28.03. und 31.10.2027 dauern die Berliner Tage 23 bzw. 25 Stunden. Die Stunde zwischen 00:30 und 01:30 UTC zählt an beiden Tagen genau 60 Minuten.
 
+## Interne Versionsgrundlage einer Warnung
+
+[Teilnachweis #289](https://github.com/rygos/CraftOS/issues/289) zu M12 L677–678. Die [Tagesauswertung](../../src/Modules/TimeTracking/Infrastructure/OwnWorkDay.cs) ermittelt die [Grundlage](../../src/Modules/TimeTracking/Infrastructure/WarningBasis.cs) zusammen mit der sichtbaren Warnung unter den gemeinsamen Personal- und Personensperren. Je tatsächlich ausgelöster Warnung werden intern folgende Werte verglichen.
+
+- Mandant, Gesellschaft, Person, Schicht-ID, wirksame Version und gegebenenfalls die ID der genehmigten Korrektur.
+- Warnart, UTC-Grenzen des geprüften Zeitraums, Ist- und Grenzwert in 100-ns-Ticks.
+- Alle auf die **ganze Schicht** angewandten Zuordnungs- und Modell-IDs mit ihren festgelegten Revisionen in zeitlicher Reihenfolge. Maßgeblich sind der Berliner Starttag und der Tag des letzten enthaltenen Ticks. Eine Schicht bis genau Mitternacht enthält keinen Anteil des Folgetags.
+- Nur bei Mindestruhe die unmittelbar vorherige Schicht mit ihrer wirksamen Version und gegebenenfalls Korrektur-ID. Deren Ende bestimmt den Ruhebeginn. Die Regeln stammen aus der aktuellen Schicht.
+
+Die beiden Tagesansichten einer Nachtschicht ergeben dieselbe Grundlage. Die Abrufzeit, der Anzeigetext, das jeweilige Wochentagssoll und andere Warnungen gehen nicht in den Vergleich ein. Eine neue Modellrevision ohne geänderte Zuordnung bleibt wirkungslos. Sobald eine beteiligte Revision tatsächlich wechselt, ist die Grundlage neu, auch bei gleicher Dauer. Ohne Warnung entsteht kein Eintrag.
+
+Die [Unit-Tests](../../tests/unit/CraftOS.Host.Tests/WarningBasisTests.cs) decken unter anderem beide Berliner Zeitwechsel und eine Schicht bis einen Tick nach Mitternacht ab. Die [PostgreSQL-Prüfung](../../tests/integration/CraftOS.PostgreSql.Tests/WorkWarningChecks.cs) verwendet die echten HR- und Zeiterfassungsmigrationen sowie synthetische Mitgliedschaften und Organisationseinheiten. Die ältere Schicht endet mit einer Fahrt bis 13:00 UTC. Eine genehmigte Korrektur des Arbeitsendes von 12:30 auf 12:15 ändert nur die Grundlage der nachfolgenden Ruhezeitwarnung. Die acht Stunden Ruhe bis 21:00 UTC und die Höchstzeitwarnung der neuen Schicht bleiben gleich. Der [reguläre PostgreSQL-Lauf](../../tests/integration/CraftOS.PostgreSql.Tests/README.md) führt die Prüfung zusammen mit der Zeiterfassung aus.
+
+Die Grundlage bleibt im Arbeitsspeicher. API, Anzeige und bestätigte Monatszeiten bleiben unverändert. Die Berechtigung zur Bearbeitung und deren Protokollierung sind noch zu entscheiden. [#245](https://github.com/rygos/CraftOS/issues/245) bleibt offen.
+
 ## Nachweis und Grenzen
 
 [PR #259](https://github.com/rygos/CraftOS/pull/259) belegt den isolierten Kern in [CI 51182548781](https://github.com/rygos/CraftOS/actions/runs/51182548781) auf `9dec0a5f040391354b7f4d898d1b8698f5da3996`. Der folgende Laufzeittest gehört zur anschließenden Anbindung.
@@ -38,7 +53,8 @@ dotnet tests/unit/CraftOS.Host.Tests/bin/Release/net10.0/CraftOS.Host.Tests.dll 
   -class CraftOS.Host.Tests.WorkModelTests \
   -class CraftOS.Host.Tests.WorkingTimeDayTests \
   -class CraftOS.Host.Tests.WorkingTimeProjectionTests \
-  -class CraftOS.Host.Tests.OwnWorkDayTests
+  -class CraftOS.Host.Tests.OwnWorkDayTests \
+  -class CraftOS.Host.Tests.WarningBasisTests
 ```
 
 Die [V1-Anbindung](../api/WOCHENMODELLE-V1.md) ergänzt [Projektionstests](../../tests/unit/CraftOS.Host.Tests/OwnWorkDayTests.cs), den [Hostfall](../../tests/integration/work_models_smoke.py) und den [Chromium-Fall](../../tests/e2e/work-models.spec.ts). Der reguläre [Hostlauf](../../tests/integration/host_smoke.py) führt die Fälle mit synthetischen Konten nach der Migration aus.
