@@ -1,14 +1,15 @@
 #!/bin/bash
 # Keep the release, graph-only inputs and compiler inventory distinguishable.
 set -euo pipefail
+trap 'echo "Packaging failed at line $LINENO" >&2' ERR
 export LC_ALL=C
 cd /build
 out=/out
 meta=$out/usr/share/doc/osrm/native-build
 mkdir -p "$meta" "$out/usr/local/bin" "$out/var/lib/dpkg"
 cp /base/var/lib/dpkg/status "$out/var/lib/dpkg/"
-cp /installed.tsv /src/sources.lock "$meta/"
-cp -a /usr/share/common-licenses "$out/usr/share/"
+cp /installed.tsv /src/sources.lock /src/{build,package,prepare}.sh "$meta/"
+cp -R /usr/share/common-licenses "$out/usr/share/"
 cp osrm-routed "$out/usr/local/bin/"
 
 notice() {
@@ -18,10 +19,10 @@ notice() {
 }
 
 # Preserve all compiler inputs, including system headers, before discarding the toolchain.
-ninja -t deps | awk '/^    \// {print $1}' | sort -u > /headers
-test -s /headers
-if grep -E '/(expat(_external)?\.h|xml_input\.hpp)$' /headers; then exit 1; fi
-xargs -r sha256sum < /headers | gzip -n > "$meta/inputs.sha256.gz"
+ninja -t deps | awk '/^    \// {print $1}' | sort -u > /build/headers
+test -s /build/headers
+if grep -E '/(expat(_external)?\.h|xml_input\.hpp)$' /build/headers; then exit 1; fi
+xargs -r -d '\n' sha256sum < /build/headers | gzip -n > "$meta/inputs.sha256.gz"
 for deb in /src/*.deb; do
     name=$(dpkg-deb -f "$deb" Package)
     dpkg-deb -f "$deb" > "$meta/$name.control"
@@ -51,13 +52,13 @@ for tool in osrm-routed osrm-extract osrm-partition osrm-customize; do
                 cmp "/base$target" "$file"
             else
                 install -D -m 0644 "$file" "$out$target"
-                printf '%s\n' "$owner" >> /runtime-extra
+                printf '%s\n' "$owner" >> /build/runtime-extra
             fi
         fi
     done
 done
 # Every extra ELF comes with its original Ubuntu package metadata and copyright.
-sort -u /runtime-extra | while read -r owner; do
+sort -u /build/runtime-extra | while read -r owner; do
     printf '\n' >> "$out/var/lib/dpkg/status"
     dpkg-query -s "$owner" >> "$out/var/lib/dpkg/status"
 done
@@ -72,5 +73,27 @@ done
     printf '\n' >> "$meta/native.status"
     notice "$owner"
 done
+# Record all header owners, including the toolchain's system interface definitions.
+awk '
+    NR == FNR { if ($1 ~ /^\/usr\//) needed[$1] = 1; next }
+    $1 in needed {
+        owner = FILENAME
+        sub(/^.*\//, "", owner)
+        sub(/\.list$/, "", owner)
+        print $1 "\t" owner
+        delete needed[$1]
+    }
+    END {
+        for (f in needed) {
+            if (f ~ /^\/usr\/include\/osmium\//) package = "libosmium2-dev"
+            else if (f ~ /^\/usr\/include\/vtzero\//) package = "libvtzero-dev"
+            else if (f ~ /^\/usr\/include\/rapidjson\//) package = "rapidjson-dev"
+            else {print "Unidentified header: " f > "/dev/stderr"; failed=1; continue}
+            print f "\t" package
+        }
+        exit failed
+    }' /build/headers /var/lib/dpkg/info/*.list | sort > "$meta/headers.tsv"
+cut -f2 "$meta/headers.tsv" | sort -u
 cp /etc/os-release "$meta/os-release"
 cp /src/debian/copyright "$meta/osrm-packaging.txt"
+(cd "$out/usr/share/doc" && sha256sum */copyright) > "$meta/notices.sha256"

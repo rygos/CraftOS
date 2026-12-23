@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
-export DEBIAN_FRONTEND=noninteractive
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C
+[[ $(dpkg --print-architecture) == amd64 ]] || { echo 'OSRM currently requires linux/amd64.' >&2; exit 1; }
 snapshot=https://snapshot.ubuntu.com/ubuntu/20261223T060000Z
 if [[ -f /run/secrets/lab_ca ]]; then
     printf '%s\n' 'Acquire::https::CaInfo "/run/secrets/lab_ca";' > /etc/apt/apt.conf.d/99lab-ca
@@ -18,7 +19,7 @@ while read -r hash source path; do
     [[ "$hash" =~ ^[0-9a-f]{64}$ && "$path" =~ ^pool/[a-zA-Z0-9_+./~-]+$ && "$path" != *..* ]]
     case "$source" in
         ubuntu) mirror=$snapshot ;;
-        debian) mirror=https://deb.debian.org/debian ;;
+        debian) mirror=https://snapshot.debian.org/archive/debian/20261223T060000Z ;;
         *) exit 1 ;;
     esac
     /usr/lib/apt/apt-helper download-file "$mirror/$path" "${path##*/}" "SHA256:$hash"

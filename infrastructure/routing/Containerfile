@@ -12,5 +12,6 @@ COPY infrastructure/routing/package.sh ./
 RUN --network=none bash package.sh
 RUN --network=none cut -f1-3 /out/usr/share/doc/osrm/native-build/libraries.tsv && \
     grep -hE '^LOAD .*\.a$' /out/usr/share/doc/osrm/native-build/*.link | sort -u && \
-    du -sh /out /out/usr/share/doc/osrm/native-build && \
-    sha256sum /out/usr/share/doc/osrm/native-build/libraries.tsv /out/usr/share/doc/osrm/native-build/inputs.sha256.gz
+    du -sh /out && \
+    cd /out/usr/share/doc/osrm/native-build && sha256sum libraries.tsv inputs.sha256.gz headers.tsv tools.sha256 notices.sha256 && \
+    for link in *.link; do printf "%s\\n" "$link"; cat "$link"; done
