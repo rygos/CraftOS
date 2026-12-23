@@ -17,6 +17,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests/integration')]
 import bootstrap_host_db
 import dev_accounts
 from goods_fixture import GoodsWorkshop
+from lab_warning_review import seed_warning_review
 from movement_fixture import command
 from resource_fixture import ResourceLab
 from staffing_fixture import Staffing
@@ -343,6 +344,7 @@ def seed(base, accounts):
     month = seed_period(Staffing(base, accounts, 'Monatswerk · Monatsfreigabe', company_name='Monatswerk Montage'),
                         datetime.now(ZoneInfo('Europe/Berlin')))
     seed_week(Staffing(base, accounts, 'Wochenwerk · Wochenmodell', company_name='Wochenwerk Montage'))
+    seed_warning_review(lab.call)
     return review_day, month
 
 
