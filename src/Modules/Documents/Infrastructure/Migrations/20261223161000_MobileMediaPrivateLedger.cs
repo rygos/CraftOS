@@ -22,17 +22,17 @@ public sealed class MobileMediaPrivateLedger : Migration
             (tenant_id,document_id,id,version,actor_id,format,size,digest);
 
         CREATE TABLE documents.mobile_media_reservation(
-            tenant_id uuid NOT NULL, link_id uuid NOT NULL, company_id uuid NOT NULL, branch_id uuid NOT NULL,
-            actor_id uuid NOT NULL, membership_id uuid NOT NULL, employee_id uuid NOT NULL, employee_revision bigint NOT NULL,
-            appointment_id uuid NOT NULL, allocation_revision bigint NOT NULL, team_id uuid,
-            assignment_id uuid NOT NULL, assignment_revision bigint NOT NULL,
-            customer_id uuid NOT NULL, project_id uuid NOT NULL, project_revision bigint NOT NULL,
-            task_id uuid NOT NULL, package_id uuid NOT NULL, order_id uuid NOT NULL, site_id uuid NOT NULL,
-            device_id uuid NOT NULL, capture_revision bigint NOT NULL, captured_at timestamptz NOT NULL,
-            media_id uuid NOT NULL, original_revision bigint NOT NULL,
-            format varchar(8) NOT NULL, size integer NOT NULL, digest varchar(64) NOT NULL,
-            document_id uuid NOT NULL, version_id uuid NOT NULL, version bigint NOT NULL,
-            object_path varchar(118) NOT NULL, reserved_at timestamptz NOT NULL,
+            tenant_id uuid CONSTRAINT nn_media_reservation_tenant_id NOT NULL, link_id uuid CONSTRAINT nn_media_reservation_link_id NOT NULL, company_id uuid CONSTRAINT nn_media_reservation_company_id NOT NULL, branch_id uuid CONSTRAINT nn_media_reservation_branch_id NOT NULL,
+            actor_id uuid CONSTRAINT nn_media_reservation_actor_id NOT NULL, membership_id uuid CONSTRAINT nn_media_reservation_membership_id NOT NULL, employee_id uuid CONSTRAINT nn_media_reservation_employee_id NOT NULL, employee_revision bigint CONSTRAINT nn_media_reservation_employee_revision NOT NULL,
+            appointment_id uuid CONSTRAINT nn_media_reservation_appointment_id NOT NULL, allocation_revision bigint CONSTRAINT nn_media_reservation_allocation_revision NOT NULL, team_id uuid,
+            assignment_id uuid CONSTRAINT nn_media_reservation_assignment_id NOT NULL, assignment_revision bigint CONSTRAINT nn_media_reservation_assignment_revision NOT NULL,
+            customer_id uuid CONSTRAINT nn_media_reservation_customer_id NOT NULL, project_id uuid CONSTRAINT nn_media_reservation_project_id NOT NULL, project_revision bigint CONSTRAINT nn_media_reservation_project_revision NOT NULL,
+            task_id uuid CONSTRAINT nn_media_reservation_task_id NOT NULL, package_id uuid CONSTRAINT nn_media_reservation_package_id NOT NULL, order_id uuid CONSTRAINT nn_media_reservation_order_id NOT NULL, site_id uuid CONSTRAINT nn_media_reservation_site_id NOT NULL,
+            device_id uuid CONSTRAINT nn_media_reservation_device_id NOT NULL, capture_revision bigint CONSTRAINT nn_media_reservation_capture_revision NOT NULL, captured_at timestamptz CONSTRAINT nn_media_reservation_captured_at NOT NULL,
+            media_id uuid CONSTRAINT nn_media_reservation_media_id NOT NULL, original_revision bigint CONSTRAINT nn_media_reservation_original_revision NOT NULL,
+            format varchar(8) CONSTRAINT nn_media_reservation_format NOT NULL, size integer CONSTRAINT nn_media_reservation_size NOT NULL, digest varchar(64) CONSTRAINT nn_media_reservation_digest NOT NULL,
+            document_id uuid CONSTRAINT nn_media_reservation_document_id NOT NULL, version_id uuid CONSTRAINT nn_media_reservation_version_id NOT NULL, version bigint CONSTRAINT nn_media_reservation_version NOT NULL,
+            object_path varchar(118) CONSTRAINT nn_media_reservation_object_path NOT NULL, reserved_at timestamptz CONSTRAINT nn_media_reservation_reserved_at NOT NULL,
             CONSTRAINT pk_mobile_media_reservation PRIMARY KEY (tenant_id,link_id),
             CONSTRAINT ux_mobile_media_original UNIQUE (tenant_id,company_id,membership_id,device_id,media_id,original_revision),
             CONSTRAINT ux_mobile_media_document UNIQUE (tenant_id,document_id),
@@ -59,8 +59,8 @@ public sealed class MobileMediaPrivateLedger : Migration
             REFERENCES documents.mobile_media_reservation(tenant_id,link_id,document_id,actor_id,membership_id,customer_id,site_id,project_id)
             DEFERRABLE INITIALLY DEFERRED;
         CREATE TABLE documents.mobile_media_receipt(
-            tenant_id uuid NOT NULL, link_id uuid NOT NULL, document_id uuid NOT NULL, version_id uuid NOT NULL,
-            version bigint NOT NULL, digest varchar(64) NOT NULL, object_path varchar(118) NOT NULL, committed_at timestamptz NOT NULL,
+            tenant_id uuid CONSTRAINT nn_media_receipt_tenant_id NOT NULL, link_id uuid CONSTRAINT nn_media_receipt_link_id NOT NULL, document_id uuid CONSTRAINT nn_media_receipt_document_id NOT NULL, version_id uuid CONSTRAINT nn_media_receipt_version_id NOT NULL,
+            version bigint CONSTRAINT nn_media_receipt_version NOT NULL, digest varchar(64) CONSTRAINT nn_media_receipt_digest NOT NULL, object_path varchar(118) CONSTRAINT nn_media_receipt_object_path NOT NULL, committed_at timestamptz CONSTRAINT nn_media_receipt_committed_at NOT NULL,
             CONSTRAINT pk_mobile_media_receipt PRIMARY KEY (tenant_id,link_id),
             CONSTRAINT ck_mobile_media_receipt_time CHECK (isfinite(committed_at)),
             CONSTRAINT fk_mobile_media_receipt_source FOREIGN KEY (tenant_id,link_id,document_id,version_id,version,digest,object_path)
@@ -315,6 +315,7 @@ public sealed class MobileMediaPrivateLedger : Migration
             $columns$;
             constraint_query text := $constraints$
                 SELECT jsonb_agg(jsonb_build_object('table',r.relname,'name',c.conname,'type',c.contype::text,
+                    'schema',r.relnamespace::regnamespace::text,'columns',c.conkey,
                     'definition',pg_get_constraintdef(c.oid,false),'validated',c.convalidated,
                     'enforced',c.conenforced,'deferrable',c.condeferrable,'deferred',c.condeferred)
                     ORDER BY r.relname COLLATE "C",c.conname COLLATE "C")
@@ -358,7 +359,91 @@ public sealed class MobileMediaPrivateLedger : Migration
             EXECUTE policy_query INTO STRICT expected_policies;
             SELECT prosrc INTO STRICT expected_trigger FROM pg_proc
                 WHERE oid='documents.check_mobile_media_receipt()'::regprocedure;
-            IF jsonb_array_length(expected_columns) <> 42 OR jsonb_array_length(expected_constraints) <> 20
+            -- PostgreSQL 18 catalogs table NOT NULL constraints as contype='n'.
+            -- Verify their exact named, validated/enforced single-column inventory before pinning.
+            IF current_setting('server_version_num')::integer / 10000 <> 18
+                OR EXISTS (
+                    WITH required(table_name,constraint_name,column_name) AS (VALUES
+                        ('mobile_media_reservation','nn_media_reservation_tenant_id','tenant_id'),
+                        ('mobile_media_reservation','nn_media_reservation_link_id','link_id'),
+                        ('mobile_media_reservation','nn_media_reservation_company_id','company_id'),
+                        ('mobile_media_reservation','nn_media_reservation_branch_id','branch_id'),
+                        ('mobile_media_reservation','nn_media_reservation_actor_id','actor_id'),
+                        ('mobile_media_reservation','nn_media_reservation_membership_id','membership_id'),
+                        ('mobile_media_reservation','nn_media_reservation_employee_id','employee_id'),
+                        ('mobile_media_reservation','nn_media_reservation_employee_revision','employee_revision'),
+                        ('mobile_media_reservation','nn_media_reservation_appointment_id','appointment_id'),
+                        ('mobile_media_reservation','nn_media_reservation_allocation_revision','allocation_revision'),
+                        ('mobile_media_reservation','nn_media_reservation_assignment_id','assignment_id'),
+                        ('mobile_media_reservation','nn_media_reservation_assignment_revision','assignment_revision'),
+                        ('mobile_media_reservation','nn_media_reservation_customer_id','customer_id'),
+                        ('mobile_media_reservation','nn_media_reservation_project_id','project_id'),
+                        ('mobile_media_reservation','nn_media_reservation_project_revision','project_revision'),
+                        ('mobile_media_reservation','nn_media_reservation_task_id','task_id'),
+                        ('mobile_media_reservation','nn_media_reservation_package_id','package_id'),
+                        ('mobile_media_reservation','nn_media_reservation_order_id','order_id'),
+                        ('mobile_media_reservation','nn_media_reservation_site_id','site_id'),
+                        ('mobile_media_reservation','nn_media_reservation_device_id','device_id'),
+                        ('mobile_media_reservation','nn_media_reservation_capture_revision','capture_revision'),
+                        ('mobile_media_reservation','nn_media_reservation_captured_at','captured_at'),
+                        ('mobile_media_reservation','nn_media_reservation_media_id','media_id'),
+                        ('mobile_media_reservation','nn_media_reservation_original_revision','original_revision'),
+                        ('mobile_media_reservation','nn_media_reservation_format','format'),
+                        ('mobile_media_reservation','nn_media_reservation_size','size'),
+                        ('mobile_media_reservation','nn_media_reservation_digest','digest'),
+                        ('mobile_media_reservation','nn_media_reservation_document_id','document_id'),
+                        ('mobile_media_reservation','nn_media_reservation_version_id','version_id'),
+                        ('mobile_media_reservation','nn_media_reservation_version','version'),
+                        ('mobile_media_reservation','nn_media_reservation_object_path','object_path'),
+                        ('mobile_media_reservation','nn_media_reservation_reserved_at','reserved_at'),
+                        ('mobile_media_receipt','nn_media_receipt_tenant_id','tenant_id'),
+                        ('mobile_media_receipt','nn_media_receipt_link_id','link_id'),
+                        ('mobile_media_receipt','nn_media_receipt_document_id','document_id'),
+                        ('mobile_media_receipt','nn_media_receipt_version_id','version_id'),
+                        ('mobile_media_receipt','nn_media_receipt_version','version'),
+                        ('mobile_media_receipt','nn_media_receipt_digest','digest'),
+                        ('mobile_media_receipt','nn_media_receipt_object_path','object_path'),
+                        ('mobile_media_receipt','nn_media_receipt_committed_at','committed_at')
+                    ), actual AS (
+                        SELECT r.relname::text,c.conname::text,a.attname::text
+                        FROM pg_constraint c JOIN pg_class r ON r.oid=c.conrelid
+                        JOIN pg_attribute a ON a.attrelid=r.oid AND c.conkey=ARRAY[a.attnum]
+                        WHERE r.oid IN ('documents.mobile_media_reservation'::regclass,'documents.mobile_media_receipt'::regclass)
+                            AND c.contype='n' AND c.convalidated AND c.conenforced AND NOT c.condeferrable
+                            AND NOT c.condeferred AND a.attnotnull AND NOT a.attisdropped
+                    )
+                    (TABLE required EXCEPT TABLE actual) UNION ALL (TABLE actual EXCEPT TABLE required)
+                ) OR EXISTS (
+                    WITH required(table_name,constraint_name,constraint_type) AS (VALUES
+                        ('document_record','ck_document_mobile_origin','c'),
+                        ('document_record','ak_document_mobile_origin','u'),
+                        ('file_version','ak_file_mobile_original','u'),
+                        ('mobile_media_reservation','pk_mobile_media_reservation','p'),
+                        ('mobile_media_reservation','ux_mobile_media_original','u'),
+                        ('mobile_media_reservation','ux_mobile_media_document','u'),
+                        ('mobile_media_reservation','ux_mobile_media_version','u'),
+                        ('mobile_media_reservation','ak_mobile_media_document_scope','u'),
+                        ('mobile_media_reservation','ak_mobile_media_receipt_source','u'),
+                        ('mobile_media_reservation','ck_mobile_media_identity','c'),
+                        ('mobile_media_reservation','ck_mobile_media_revisions','c'),
+                        ('mobile_media_reservation','ck_mobile_media_original','c'),
+                        ('mobile_media_reservation','ck_mobile_media_object_path','c'),
+                        ('mobile_media_reservation','ck_mobile_media_time','c'),
+                        ('mobile_media_reservation','fk_mobile_media_root','f'),
+                        ('mobile_media_reservation','fk_mobile_media_file','f'),
+                        ('document_record','fk_document_mobile_reservation','f'),
+                        ('mobile_media_receipt','pk_mobile_media_receipt','p'),
+                        ('mobile_media_receipt','ck_mobile_media_receipt_time','c'),
+                        ('mobile_media_receipt','fk_mobile_media_receipt_source','f')
+                    ), actual AS (
+                        SELECT item->>'table',item->>'name',item->>'type'
+                        FROM jsonb_array_elements(expected_constraints) AS constraints(item)
+                        WHERE item->>'type'<>'n'
+                    )
+                    (TABLE required EXCEPT TABLE actual) UNION ALL (TABLE actual EXCEPT TABLE required)
+                )
+            THEN RAISE EXCEPTION 'Unexpected private media constraint inventory'; END IF;
+            IF jsonb_array_length(expected_columns) <> 42 OR jsonb_array_length(expected_constraints) <> 60
                 OR jsonb_array_length(expected_indexes) <> 9 OR jsonb_array_length(expected_policies) <> 26
             THEN RAISE EXCEPTION 'Unexpected private media catalog size'; END IF;
             EXECUTE format($readiness$
@@ -435,10 +520,10 @@ public sealed class MobileMediaPrivateLedger : Migration
     // transaction, under exclusive locks; a nonempty ledger aborts everything.
     protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
         LOCK TABLE documents.document_record,documents.file_version,documents.mobile_media_reservation,documents.mobile_media_receipt IN ACCESS EXCLUSIVE MODE;
-        DO $ BEGIN
+        DO $down_owner_guard$ BEGIN
             IF current_user <> 'craftos_documents_owner' OR documents.mobile_media_private_ok() IS DISTINCT FROM true
             THEN RAISE EXCEPTION 'Private media foundation differs; refuse downgrade.'; END IF;
-        END $;
+        END $down_owner_guard$;
         CREATE POLICY mobile_empty_rollback ON documents.mobile_media_reservation FOR SELECT TO craftos_documents_owner USING (true);
         CREATE POLICY mobile_empty_rollback ON documents.mobile_media_receipt FOR SELECT TO craftos_documents_owner USING (true);
         CREATE POLICY mobile_empty_rollback ON documents.document_record FOR SELECT TO craftos_documents_owner USING (true);
