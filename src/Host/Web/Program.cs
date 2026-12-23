@@ -343,6 +343,7 @@ builder.Services.AddRateLimiter(options =>
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 builder.Services.AddScoped<ITenantActor>(services => services.GetRequiredService<RequestActor>());
+builder.Services.AddScoped<ITenantMemberLabels, TenantMemberLabels>();
 builder.Services.AddScoped<ITenants, TenantService>();
 builder.Services.AddScoped<ITenantAudit, TenantService>();
 try

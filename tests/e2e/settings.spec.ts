@@ -20,6 +20,10 @@ test('configures a company and retains a numbered document after migration', asy
   await page.getByLabel('Sitz').fill('Bremen');
   await button('Gesellschaft speichern').click();
   await button('Unternehmenskonfiguration').click();
+  const overview = page.getByRole('region', { name: 'Nummernkreise im Überblick' });
+  await expect(overview).toContainText('Personalnummern · Mandant');
+  await expect(overview).toContainText('Ausgangsrechnungen einschließlich Korrekturen');
+  await expect(overview).toContainText('M36 nicht aktiv oder nicht lizenziert.');
   await expect(page.getByText('Keine Lizenz')).toBeVisible();
   await button('Nummernkreise und Rechenbelege aktivieren').click();
   await page.getByLabel('Neuer Briefkopf').fill('Weser GmbH\nBremen');
@@ -27,6 +31,12 @@ test('configures a company and retains a numbered document after migration', asy
   await page.getByLabel('Präfix').fill('we');
   await page.getByRole('spinbutton', { name: 'Nächste Nummer' }).fill('120');
   await button('Nummernkreis speichern').click();
+  await expect(overview).toContainText('WE-000120');
+  await button('Auftragsnummernkreis öffnen').click();
+  await expect(page.locator('#order-number-settings')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Auftragsnummern', exact: true })).toContainText('AU-000001');
+  await button('Zur Nummernkreisübersicht').click();
+  await expect(page.locator('#order-number-settings')).toHaveCount(0);
   await page.getByLabel('Vorgang').fill('Arbeitsprobe');
   await page.getByLabel('Belegdatum').fill('2026-03-20');
   await page.getByLabel('Nettobetrag in Euro').fill('100,00');
@@ -36,6 +46,7 @@ test('configures a company and retains a numbered document after migration', asy
   await expect(result).toContainText('119,00');
   await expect(result).toContainText('Fachprüfung offen');
   await expect(page.getByRole('spinbutton', { name: 'Nächste Nummer' })).toHaveValue('121');
+  await expect(overview).toContainText('WE-000121');
   await page.setViewportSize({ width: 320, height: 720 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.addScriptTag({ content: axeCore.source });
