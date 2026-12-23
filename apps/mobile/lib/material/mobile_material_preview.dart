@@ -138,7 +138,9 @@ final class MaterialFixture {
 
   MaterialMatch? resolve(MaterialAssignment expected, MaterialScan entered) {
     if (!allows(expected) || !validMaterialScan(entered) || entered != scan ||
-        matches.length != 1) return null;
+        matches.length != 1) {
+      return null;
+    }
     final match = matches.single;
     return match.scan == entered && match.active && match.mayRead &&
         _validPin(match.pin, expected) ? match : null;
@@ -248,7 +250,9 @@ final class MaterialPreviewSession {
         {MaterialMatch? match, BigInt? missing}) =>
         (state: state, match: match, missing: missing);
     if (_discarded || !identical(current, fixture) ||
-        !fixture.allows(assignment)) return result(MaterialPreviewState.blocked);
+        !fixture.allows(assignment)) {
+      return result(MaterialPreviewState.blocked);
+    }
     if (_rejected.isNotEmpty) return result(MaterialPreviewState.invalid);
     if (_code.isEmpty) return result(MaterialPreviewState.incomplete);
     if (!validMaterialScan(scan)) return result(MaterialPreviewState.invalid);
@@ -256,7 +260,9 @@ final class MaterialPreviewSession {
     if (match == null) return result(MaterialPreviewState.unavailable);
     final pin = match.pin;
     if (_action == null || _quantity.isEmpty || _unitValue.isEmpty ||
-        _reason.isEmpty) return result(MaterialPreviewState.incomplete, match: match);
+        _reason.isEmpty) {
+      return result(MaterialPreviewState.incomplete, match: match);
+    }
     // Consumption and shortage are two separate permissions; lookup alone
     // never grants either, and denial exposes no projected shortage.
     if (_action == MaterialAction.consume ? !match.mayConsume : !match.mayReportShortage) {

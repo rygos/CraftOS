@@ -48,7 +48,9 @@ class _MobileMaterialPreviewPageState extends State<MobileMaterialPreviewPage>
 
   void _retire(MaterialFixture? fixture) {
     if (fixture == null || _retiredFixtures[fixture] == true ||
-        _retiredCount >= 128) return;
+        _retiredCount >= 128) {
+      return;
+    }
     _retiredFixtures[fixture] = true;
     _retiredCount++;
   }
@@ -123,13 +125,17 @@ class _MobileMaterialPreviewPageState extends State<MobileMaterialPreviewPage>
         (formEpoch != null && formEpoch != _formEpoch) ||
         (codeEpoch != null && codeEpoch != _codeEpoch) ||
         (editEpoch != null && editEpoch != _editEpoch) ||
-        session == null || !session.editable) return;
+        session == null || !session.editable) {
+      return;
+    }
     setState(() { _editEpoch++; change(session); });
   }
 
   void _reset(int epoch, int editEpoch) {
     if (!mounted || epoch != _epoch || editEpoch != _editEpoch ||
-        _current == null) return;
+        _current == null) {
+      return;
+    }
     FocusScope.of(context).unfocus();
     setState(() {
       _discard();
@@ -141,7 +147,9 @@ class _MobileMaterialPreviewPageState extends State<MobileMaterialPreviewPage>
   void _confirm(int epoch, int editEpoch) {
     final session = _current;
     if (!mounted || epoch != _epoch || editEpoch != _editEpoch ||
-        session == null || !session.editable) return;
+        session == null || !session.editable) {
+      return;
+    }
     setState(() {
       final result = session.confirm(widget.fixture);
       if (result != null) {

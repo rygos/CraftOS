@@ -93,7 +93,7 @@ void main() {
     await fill(t, '1');
     expect(text('Lokal prüfbereit'), findsOneWidget);
     final oldQty = t.widget<TextField>(field('quantity')).onChanged!;
-    await enter(t, 'code', sample.barcode.code + 'X');
+    await enter(t, 'code', '${sample.barcode.code}X');
     expect(text('Kein freigegebener eindeutiger Testtreffer'), findsOneWidget);
     expect(text('Freie Testmenge'), findsNothing);
     expect(field('quantity'), findsNothing);
@@ -204,7 +204,7 @@ void main() {
     await enter(t, 'code', sample.barcode.code);
     final oldAction = t.widget<OutlinedButton>(
       find.widgetWithText(OutlinedButton, 'Verbrauch prüfen')).onPressed!;
-    await enter(t, 'code', sample.barcode.code + 'X');
+    await enter(t, 'code', '${sample.barcode.code}X');
     await enter(t, 'code', sample.barcode.code);
     oldAction();
     await t.pumpAndSettle();
