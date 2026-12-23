@@ -12,11 +12,11 @@ einer tatsächlich vorhandenen geschützten Erfassung, den wirklich
 aktuellen persönlichen Session-Eigentümer und eine Abbruchanforderung.
 Keine frei aufrufbare Authority-Konstruktion, kein generischer POST,
 kein vom Aufrufer gelieferter Capture-/Grant-/Signer-Callback oder
-Bearer. **Die native Methode ist noch nicht registriert; fehlende
-Methode, fehlender Schlüssel oder Dialogabbruch verweigern. Keine
-nutzbare produktive Zustellung, native Geräte-/App-UI-Abnahme oder
-neue Server-API/Rechte.** Der Quelldiff ist erst gemeinsam mit dem
-sicheren nativen Gegenstück und tatsächlicher QA zur Integration geeignet.
+Bearer. **Die native Methode ist ausschließlich für den festen typisierten
+Zustelldomain gepaart** ([native Grenzen](P06-03-NATIVER-ZUSTELLDOMAIN.md));
+fehlender Schlüssel oder Dialogabbruch verweigern. Kein App-UI-Einstieg,
+keine native Geräteabnahme, keine neue Server-API/Rechte. Erst tatsächliche
+gepaarte native und geschützte QA qualifiziert diesen Stand zur Integration.
 
 ## Kurze Transaktionen und aktuelle Autorität
 

@@ -18,7 +18,7 @@ class _Direct extends HttpOverrides {}
 
 /// Actual private TLS connection and SQLCipher file. Only the test emulates
 /// the native device clock/witness/prompt and owns an ephemeral P-256 file key.
-/// The product MethodChannel method has no native dispatcher in this slice.
+/// Actual native dispatchers are never substituted for physical-device proof.
 final class _DeliveryFixture {
   _DeliveryFixture(this.directory,this.server,this.trust,this.publicKey,this.keyFile,this.publicFile);
   final Directory directory;
