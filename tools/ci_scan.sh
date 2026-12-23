@@ -60,6 +60,39 @@ case "$kind" in
       rm -rf -- "$temp/image"
     done
     ;;
+  routing-images)
+    engine=${3:?missing routing engine}
+    record=${4:?missing tested routing image record}
+    base=$(awk '$1 == "FROM" && $4 == "runtime" {print $2}' infrastructure/routing/Containerfile)
+    [[ "$base" =~ ^mcr\.microsoft\.com/dotnet/runtime-deps@sha256:[0-9a-f]{64}$ ]]
+    cp -- "$record" "$reports/routing-tested.json"
+    runtime=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["image"])' "$reports/routing-tested.json")
+    [[ "$runtime" =~ ^(sha256:)?[0-9a-f]{64}$ ]]
+    case "$engine" in
+      podman) cli=(podman --remote=false) ;;
+      docker) cli=(docker --host unix:///var/run/docker.sock) ;;
+      *) exit 2 ;;
+    esac
+    temp=$(mktemp -d)
+    trap 'rm -rf -- "$temp"' EXIT
+    # The final image is taken from the smoke test by immutable ID, never by rebuilding.
+    "${cli[@]}" pull --quiet "$base" >/dev/null
+    for name in base runtime; do
+      input="$temp/$name"
+      if [[ $engine == podman ]]; then
+        "${cli[@]}" save --format oci-dir --output "$input" "${!name}"
+      else
+        "${cli[@]}" image save --output "$input" "${!name}"
+      fi
+      report "routing-$name" image --input "$input" --exit-on-eol 1
+      secrets image --input "$input" --image-config-scanners secret
+      echo "ok - routing-$name secret and image configuration scan"
+    done
+    python3 tools/ci_routing.py "$reports"
+    for name in base runtime; do
+      python3 tools/ci_scan_gate.py "$reports/routing-$name.scan.json" ubuntu
+    done
+    ;;
   web)
     report web-inputs fs apps/web --include-dev-deps --skip-dirs dist
     (

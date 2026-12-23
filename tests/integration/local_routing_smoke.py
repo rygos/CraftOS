@@ -1,9 +1,32 @@
 """Exercise the actual optional OSRM service on the lab's private loopback network."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
+import tempfile
+
+
+def record_image(cli, router):
+    """Tie both the scanner input and the OSRM binary to the already verified live container."""
+    target = os.environ.get('CRAFTOS_ROUTING_IMAGE_RECORD')
+    if not target:
+        return
+    image = subprocess.check_output([*cli, 'inspect', '--format', '{{.Image}}', router],
+                                    text=True, timeout=10).strip()
+    if not re.fullmatch(r'(?:sha256:)?[0-9a-f]{64}', image):
+        raise RuntimeError('Missing immutable routing image ID')
+    metadata, = json.loads(subprocess.check_output([*cli, 'image', 'inspect', image], timeout=15))
+    with tempfile.TemporaryDirectory() as scratch:
+        daemon = Path(scratch) / 'osrm-routed'
+        subprocess.run([*cli, 'cp', router + ':/usr/local/bin/osrm-routed', str(daemon)],
+                       check=True, timeout=15, stdout=subprocess.DEVNULL)
+        digest = hashlib.sha256(daemon.read_bytes()).hexdigest()
+    with Path(target).open('x', encoding='utf-8') as output:
+        json.dump({'image': image, 'layers': metadata['RootFS']['Layers'], 'osrm': digest}, output)
+    print(f'ok - routing image={image} osrm-routed sha256={digest}', flush=True)
 
 
 def inspect_routing(call, owner, member, tenant, enabled, browser, address, *, lab=None):
@@ -73,6 +96,7 @@ def inspect_routing(call, owner, member, tenant, enabled, browser, address, *, l
         found = subprocess.check_output([*cli, 'inspect', '--format', label, router], text=True, timeout=10)
         if found.strip() != name:
             raise RuntimeError('Unexpected routing container owner')
+        record_image(cli, router)
         subprocess.run([*cli, 'stop', '--time', '5', router], check=True, timeout=15, stdout=subprocess.DEVNULL)
         if check([a, b, c]) != {'source': profile['version'], 'state': 'unavailable', 'plan': None}:
             raise RuntimeError('OSRM outage produced a stale or estimated proposal')

@@ -1,13 +1,23 @@
-# Project OSRM v26.11.0-debian (BSD-2-Clause). Map © OpenStreetMap contributors (ODbL 1.0).
-FROM ghcr.io/project-osrm/osrm-backend@sha256:e1929ae2818226284d7ef007329098a30851c11528ab3712bc9c8d68da78278b
-USER 0
-RUN mkdir /routing && chown 65532:65532 /routing
-WORKDIR /routing
-COPY --chown=65532:65532 src/Modules/Scheduling/Infrastructure/Routing/monaco.osm.gz ./
+# Project OSRM v26.11.0-debian is a file source only. Never run or inherit its Debian system.
+FROM ghcr.io/project-osrm/osrm-backend@sha256:e1929ae2818226284d7ef007329098a30851c11528ab3712bc9c8d68da78278b AS upstream
+# Ubuntu Noble Chiseled, runtime-deps 10.0.16. Both executing stages start with this same base.
+FROM mcr.microsoft.com/dotnet/runtime-deps@sha256:60f122b04983d628ade272415da828786a987d929162c9e73c7e7baf6a8c2871 AS runtime
+
+FROM runtime AS graph
+COPY --from=upstream /usr/local/bin/osrm-extract /usr/local/bin/osrm-partition /usr/local/bin/osrm-customize /usr/local/bin/
+COPY --from=upstream /opt/car.lua /opt/car.lua
+COPY --from=upstream /opt/lib/ /opt/lib/
+USER 1654:1654
+WORKDIR /home/app
+COPY --chown=1654:1654 src/Modules/Scheduling/Infrastructure/Routing/monaco.osm.gz ./
+RUN ["/usr/local/bin/osrm-extract","-t","2","-p","/opt/car.lua","monaco.osm.gz"]
+RUN ["/usr/local/bin/osrm-partition","-t","2","monaco.gz.osrm"]
+RUN ["/usr/local/bin/osrm-customize","-t","2","monaco.gz.osrm"]
+
+FROM runtime
+COPY --from=upstream /usr/local/bin/osrm-routed /usr/local/bin/osrm-routed
+COPY --from=graph --chown=65532:65532 /home/app/monaco.gz.osrm.* /routing/
+COPY infrastructure/routing/OSRM-LICENSE.txt infrastructure/routing/NOTICE.txt /usr/share/doc/osrm/
 USER 65532:65532
-RUN echo 'fd6ffdb9864af38dae1126246647f93716a7f013b1364186982b820600e12f62  monaco.osm.gz' | sha256sum -c - && \
-    gzip -dc monaco.osm.gz > monaco.osm && \
-    osrm-extract -t 2 -p /opt/car.lua monaco.osm && \
-    osrm-partition -t 2 monaco.osrm && osrm-customize -t 2 monaco.osrm && \
-    osrm-routed --ip 127.0.0.1 --algorithm mld --trial=1 monaco.osrm
-ENTRYPOINT ["/usr/local/bin/osrm-routed","--ip","127.0.0.1","--port","5318","--threads","1","--algorithm","mld","--max-table-size","6","--verbosity","NONE","/routing/monaco.osrm"]
+RUN ["/usr/local/bin/osrm-routed","--ip","127.0.0.1","--algorithm","mld","--trial=1","/routing/monaco.gz.osrm"]
+ENTRYPOINT ["/usr/local/bin/osrm-routed","--ip","127.0.0.1","--port","5318","--threads","1","--algorithm","mld","--max-table-size","6","--verbosity","NONE","/routing/monaco.gz.osrm"]

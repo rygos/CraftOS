@@ -46,7 +46,11 @@ Quelle ist der [Geofabrik-Auszug Monaco](https://download.geofabrik.de/europe/mo
 | Geofabrik-PBF | `2c0debd7676c0d0d80ec534251cb004a6797441d14512cb83d01fe1ad81363bf` |
 | Gefiltertes OSM-XML | `b38a443edfbbb1c70f961ba03c0bb1b23794cbe0af8551816c2587558f2db9de` |
 | Eingechecktes gzip-Archiv | `fd6ffdb9864af38dae1126246647f93716a7f013b1364186982b820600e12f62` |
-| [OSRM-Image v26.11.0-debian](https://github.com/Project-OSRM/osrm-backend/pkgs/container/osrm-backend) · Multiarch-Index | `e1929ae2818226284d7ef007329098a30851c11528ab3712bc9c8d68da78278b` |
+| [OSRM-Image v26.11.0-debian](https://github.com/Project-OSRM/osrm-backend/pkgs/container/osrm-backend) · Datei-Quelle, Multiarch-Index | `e1929ae2818226284d7ef007329098a30851c11528ab3712bc9c8d68da78278b` |
+| OSRM · Linux/amd64-Manifest | `641770fc71eb46209353a547143b13237bb63bd984cc38ddaa20f6c666bda8dd` |
+| OSRM · ausgeliefertes Programm `osrm-routed`, Linux/amd64 | `2eaa6bcd5a8014790b671c573d109ea7d678a3ac6460251afb948998126a857f` |
+| [Ubuntu Noble Chiseled, runtime-deps 10.0.16](https://github.com/dotnet/dotnet-docker/blob/main/README.runtime-deps.md) · Multiarch-Index | `60f122b04983d628ade272415da828786a987d929162c9e73c7e7baf6a8c2871` |
+| Ubuntu · Linux/amd64-Manifest | `7230f41fc1125c54b74159f34a9669cda4cff1e18537fb84843fa67d5e4eb0aa` |
 
 Nur zur Neuerstellung in einer getrennten Entwicklungsumgebung mit Python 3.12 und [PyOsmium 4.2.0](https://pypi.org/project/osmium/4.2.0/) (BSD-2-Clause) ausführen. Bei anderer gzip-Version den Hash des entpackten XML vergleichen. Die reguläre Ausführung lädt weder den PBF noch den Parser.
 
@@ -54,7 +58,13 @@ Nur zur Neuerstellung in einer getrennten Entwicklungsumgebung mit Python 3.12 u
 python3 -B infrastructure/routing/fixture.py monaco-260101.osm.pbf /tmp/monaco-rebuilt.osm.gz
 ```
 
-[OSRM 26.11.0](https://github.com/Project-OSRM/osrm-backend/releases/tag/v26.11.0) und das mitgelieferte Pkw-Profil stehen unter der [BSD-2-Clause-Lizenz](https://github.com/Project-OSRM/osrm-backend/blob/v26.11.0/LICENSE.TXT). Für enthaltene Debian-Pakete gelten ihre [jeweiligen Lizenzen](https://www.debian.org/legal/licenses/). Bei Weitergabe eines gebauten Images müssen die jeweiligen Hinweise und Lizenztexte mitgeliefert werden. Das Repository liefert Build-Anweisungen und den offenen Kartenausschnitt.
+[OSRM 26.11.0](https://github.com/Project-OSRM/osrm-backend/releases/tag/v26.11.0) und das mitgelieferte Pkw-Profil stehen unter der [BSD-2-Clause-Lizenz](https://github.com/Project-OSRM/osrm-backend/blob/v26.11.0/LICENSE.TXT). Das [Original der Lizenz](../../infrastructure/routing/OSRM-LICENSE.txt) und die [Kartenhinweise](../../infrastructure/routing/NOTICE.txt) liegen im fertigen Image unter `/usr/share/doc/osrm/`. Für die Ubuntu-Pakete gelten die mitgelieferten Lizenztexte unter `/usr/share/doc/`. Bei Weitergabe eines gebauten Images müssen die jeweiligen Hinweise und Lizenztexte mitgeliefert werden. Das Repository liefert Build-Anweisungen und den offenen Kartenausschnitt.
+
+## Image-Auswahl und Prüfung
+
+Der erste Trivy-Scan des vollständigen Debian-Images aus dem OSRM-Projekt hat das Freigabekriterium verfehlt. Dieses System bleibt für Build-Ausführung und Betrieb gesperrt. Die erste Stufe im [Containerfile](../../infrastructure/routing/Containerfile) ist ausschließlich eine unveränderliche Datei-Quelle. Aus ihr kommen die drei Werkzeuge für die Kartenaufbereitung, `car.lua` mit seinen Hilfsdateien und das einzelne Programm `osrm-routed`. Keine Debian-Systembibliothek oder Paketverwaltung wird übernommen. Alle Befehle laufen ohne Root-Rechte in der separat gepinnten [Ubuntu-Chiseled-Umgebung](https://github.com/dotnet/dotnet-docker/blob/main/documentation/ubuntu-chiseled.md). Das fertige Image enthält zusätzlich zur Ubuntu-Basis ausschließlich den Router, die Graphdateien und die Hinweise. Das Labor prüft den Kartenauszug vor dem Build mit `sha256sum`.
+
+Mit Trivy 0.77.0 und Datenbankstand 23.12.2026 01:45 UTC wurden für Linux/amd64 im neuen Basisimage acht Ubuntu-Pakete inventarisiert. Der lokale Test ergab keine HIGH- oder CRITICAL-Meldung und keinen Secret-Treffer. 25 Paketmeldungen der Stufe MEDIUM bleiben zu beobachten. Die [CI](../operations/CI.md#sicherheits--und-lizenznachweise) prüft zusätzlich **das tatsächlich gestartete Image**. Die Hashes des Programms und der Basis-Layer sind unabhängige Referenzen aus den aufgelösten Manifesten. Zu einem Versionswechsel gehören ein erneuter Quellscan, die Prüfung der übernommenen Dateien und ihrer Lizenzen sowie ein neuer Nachweis für beide Engines. Ein Paketkatalog erfasst nicht alle statisch eingebundenen Komponenten. Die Prüfung deckt weder alle Architekturen noch eine Weitergabe des Images ab.
 
 ## Nachweise und Grenzen
 

@@ -1,0 +1,10 @@
+OSRM 26.11.0 © Project OSRM contributors. See OSRM-LICENSE.txt.
+https://github.com/Project-OSRM/osrm-backend/releases/tag/v26.11.0
+
+Map data © OpenStreetMap contributors, ODbL 1.0.
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+Adapted from the Geofabrik Monaco extract dated 2026-01-01.
+https://download.geofabrik.de/europe/monaco.html
+The accompanying CraftOS sources contain the filtered extract and the filter.
+See docs/testing/P05-11-OSRM.md for provenance, hashes and reproduction.

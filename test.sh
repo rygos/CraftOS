@@ -104,8 +104,11 @@ sources | tar -cf - --null -T - | cli "${build[@]}" - > "$scratch/build.log" 2>&
     { tail -15 "$scratch/build.log" >&2; fail 'Container-Build fehlgeschlagen. Paketquellen und Speicherplatz prüfen.'; }
 image=$(<"$scratch/image")
 if $routing; then
+    fixture=src/Modules/Scheduling/Infrastructure/Routing/monaco.osm.gz
+    printf '%s  %s\n' fd6ffdb9864af38dae1126246647f93716a7f013b1364186982b820600e12f62 "$fixture" \
+        | sha256sum --check --status - || fail 'Prüfsumme der lokalen Karte stimmt nicht.'
     echo 'OSRM mit lokalem Testausschnitt bauen. Kartendaten © OpenStreetMap-Mitwirkende, ODbL 1.0.'
-    tar -cf - infrastructure/routing/Containerfile src/Modules/Scheduling/Infrastructure/Routing/monaco.osm.gz \
+    tar -cf - infrastructure/routing/{Containerfile,OSRM-LICENSE.txt,NOTICE.txt} "$fixture" \
         | cli build --network=none --iidfile "$scratch/router" -f infrastructure/routing/Containerfile - \
             > "$scratch/router.log" 2>&1 || { tail -15 "$scratch/router.log" >&2; fail 'OSRM-Build fehlgeschlagen.'; }
 fi

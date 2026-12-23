@@ -131,6 +131,7 @@ jobs:
       - run: /usr/bin/python3 tests/integration/host_smoke.py --browser --providers --recovery
         env:
           CRAFTOS_TEST_PROVIDER_DIR: /var/lib/ldap/craftos-tests
+          CRAFTOS_ROUTING_IMAGE_RECORD: ${{ runner.temp }}/craftos-routing.json
       - run: bash tests/integration/pitr_smoke.sh
       - name: Collect browser test results
         if: ${{ !cancelled() }}
@@ -156,6 +157,7 @@ jobs:
         run: |
           export PATH="$RUNNER_TEMP/ci-bin:$PATH"
           bash tools/ci_scan.sh dev-images "$RUNNER_TEMP/backend-reports"
+          bash tools/ci_scan.sh routing-images "$RUNNER_TEMP/backend-reports" podman "$RUNNER_TEMP/craftos-routing.json"
           bash tools/ci_scan.sh backend "$RUNNER_TEMP/backend-reports" "$RUNNER_TEMP/backend-bundle/craftos-backend-linux-amd64-$GITHUB_SHA.oci.tar"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: ${{ !cancelled() }}
