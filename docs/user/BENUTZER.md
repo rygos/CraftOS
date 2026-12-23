@@ -10,13 +10,14 @@ Zum Zurücksetzen wählen Sie „Systemeinstellung“ und „Standard“ und spe
 
 ## Plattformkonten verwalten
 
-Die Schaltfläche „Benutzerverwaltung“ im Profil erscheint bei gesonderter Plattformberechtigung. In der lokalen Entwicklung erhält das neu ausgestellte Testkonto `a` diese Berechtigung. Das Testkonto `b` kann sein eigenes Profil bearbeiten. Auch wer einen Mandanten anlegt, erhält dadurch keine Plattformverwaltung.
+Im Bereich **Mandanten** erscheint bei gesonderter Plattformberechtigung **Neues Anmeldekonto vorbereiten** als direkter Einstieg. Alternativ öffnen Sie im Profil **Benutzerverwaltung**. In der lokalen Entwicklung erhält das neu ausgestellte Testkonto `a` diese Berechtigung. Das Testkonto `b` kann sein eigenes Profil bearbeiten. Auch wer einen Mandanten anlegt, erhält dadurch keine Plattformverwaltung.
 
 Die Kontenliste zeigt Anzeigename, Benutzername, Status und Konto-ID. Bei wenig Platz stehen die Angaben untereinander. „Suchen“ filtert nach Name oder Benutzername. „Alle anzeigen“ entfernt die Einschränkung.
 
 1. Wählen Sie „Neuer Benutzer“. Geben Sie einen dauerhaften Benutzernamen wie `montage.nord` und einen Anzeigenamen ein. Bei der Anlage entsteht eine Konto-ID.
 2. Suchen Sie nach einem Teil des Namens oder Benutzernamens. „Alle anzeigen“ entfernt den Suchfilter. Bei langen Listen wechseln Sie über „Weiter“ und „Zurück“ die Seite.
 3. Über „Bearbeiten“ ändern Sie den Anzeigenamen oder den Kontostatus. Plattformadministratoren ändern auch ihren eigenen Anzeigenamen ausschließlich hier; der eigene Kontostatus ist nicht änderbar. Eine Sperre gilt bei der nächsten Anfrage für alle Mandanten. Zum Reaktivieren setzen Sie den Status auf „Aktiv“. Vor der Reaktivierung bestehende Mitgliedschaften prüfen, da diese erhalten bleiben.
-4. Über „Mandanten“ in der Navigation wechseln Sie zurück. Verwenden Sie die Konto-ID bei Bedarf für eine [Mitgliedschaft](MANDANTEN.md). [Gesellschaften](ORGANISATION.md) benötigen eigene Freigaben.
+4. Ist der aktuelle Mandant ausgewählt und dürfen Sie ihn verwalten, wählen Sie in der Kontenliste **Als Mitglied aufnehmen**. Das ist bereits vor der Erstaktivierung möglich. Prüfen Sie zuvor den angezeigten Mandanten und Benutzer. Die Konto-ID bleibt für eine manuelle [Mitgliedschaft](MANDANTEN.md) verfügbar. Nach Unterbrechung suchen Sie das gespeicherte Konto erneut; nicht bestätigte Eingaben gehen verloren.
+5. Stellen Sie erst dann über „Aktivierungscode“ den einmaligen Erstzugang aus, wenn Sie ihn vertraulich an die vorgesehene Person weitergeben können. Ein neuer Code ersetzt den vorherigen. Die Person aktiviert das Konto selbst. „Aktiv“ ist der Kontostatus, kein Nachweis der Erstaktivierung. Rollen, [Gesellschaften](ORGANISATION.md) und Mitarbeiterverknüpfungen benötigen separate Schritte.
 
 Die Kontoanlage bereitet eine Identität vor. Erst ein Anmeldemittel ermöglicht den Zugang. Für ein neues Konto folgen Sie der Anleitung für [Aktivierung und Anmeldung](ANMELDUNG.md). Bei einem Konflikt laden Sie den aktuellen Stand neu, vergleichen die Werte und übernehmen die gewünschte Änderung erneut.

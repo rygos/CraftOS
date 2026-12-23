@@ -1,0 +1,37 @@
+{
+  "source_commit": "5ce5cb2ff586e75357b412c5e4cdea5e35e03f12",
+  "platform": "Android API 34 x86_64 KVM emulator",
+  "network": "none",
+  "data": "synthetic, no account or backend",
+  "apk_sha256": "0eedfcb94fa3d1d62d22b203098dd85ffce269190494d71e613c96bdb1607bb4",
+  "captures": [
+    {
+      "file": "01-systemstatus.png",
+      "caption": "Systemstatus ohne Backend-Verbindung (isoliertes Testgerät)",
+      "width": 720,
+      "height": 1280,
+      "sha256": "1c7f98bbeff8ee62b9e99a53e5ab134a326fd7bf582199c2319bf39ed897f048"
+    },
+    {
+      "file": "02-systemstatus-dunkel.png",
+      "caption": "Dunkelmodus, ohne Backend-Verbindung",
+      "width": 720,
+      "height": 1280,
+      "sha256": "b874ea0a04d14926e4da162535106ab11ec56d3200f31d527d6641ecdacebc2b"
+    },
+    {
+      "file": "03-aufmass-eingabe.png",
+      "caption": "Manuelles Aufmaß: synthetische Eingabe 4 × 3 × 2,5 m, geschlossene Kontur",
+      "width": 720,
+      "height": 1280,
+      "sha256": "2e3f4eeaef17c3112892bb12462f4438b586ca3df0fc9e415277586d036ab6b8"
+    },
+    {
+      "file": "04-aufmass-ergebnis.png",
+      "caption": "Echte Berechnung: 14 m Umfang, 12 m² Fläche, 30 m³ Volumen",
+      "width": 720,
+      "height": 1280,
+      "sha256": "637282a6150b8102c17c060564a82cf7ef47f1d74df2d6f55074a3e5915f516b"
+    }
+  ]
+}

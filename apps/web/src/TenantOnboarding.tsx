@@ -37,7 +37,7 @@ type Read = <T>(path: string, signal: AbortSignal) => Promise<T>;
 type Snapshot = { tenant: Tenant; organization?: Organization; company?: Organization['selected']; configuration?: CompanySetup; access?: Access };
 type Load = { key: string; snapshot?: Snapshot; failed?: boolean };
 type ChecklistProps = {
-  tenant: Tenant; view: SetupPage; busy: boolean; platformUsers: boolean;
+  tenant: Tenant; view: SetupPage; busy: boolean; platformUsers: boolean; prepareUser: () => void;
   read: Read; unavailable: (reason: number) => void; updateAccess: (access: Access) => void; openArea: (id: Destination) => void;
   openCompany: (id: string, configuration?: boolean) => void; leave: () => void;
 };
@@ -47,7 +47,7 @@ type Entry = {
 };
 
 /** Read only current authorized views. A missing/failed detail is unknown, not completed. */
-export function SetupChecklist({ tenant, view, busy, platformUsers, read, unavailable, updateAccess, openArea, openCompany, leave }: ChecklistProps) {
+export function SetupChecklist({ tenant, view, busy, platformUsers, prepareUser, read, unavailable, updateAccess, openArea, openCompany, leave }: ChecklistProps) {
   const [load, setLoad] = useState<Load>();
   const request = useEffectEvent(read);
   const onUnavailable = useEffectEvent(unavailable);
@@ -123,12 +123,13 @@ export function SetupChecklist({ tenant, view, busy, platformUsers, read, unavai
       actions: organization ? [{ ...profile, label: company ? 'Firmenangaben prüfen' : profile.label }, ...configure('Briefkopf konfigurieren')] : undefined },
     { title: 'Benutzer, Mitglieder und Zugriffsrechte', status: 'Prüfen',
       detail: `${members} Mitglied(er) im aktuellen Mandanten. Rollen und Gesellschaftszugriffe gezielt prüfen. ${platformUsers ? 'Ihr Konto darf auch Plattformbenutzer verwalten.' : 'Neue Benutzerkonten werden durch die zuständige Plattformverwaltung bereitgestellt.'}`,
-      actions: [{ label: 'Mitglieder und Rechte verwalten', go: () => openArea('tenants') }, ...(platformUsers ? [{ label: 'Benutzerverwaltung öffnen', go: () => openArea('profile') }] : [])] },
+      actions: [{ label: 'Mitglieder und Rechte verwalten', go: () => openArea('tenants') }, ...(platformUsers ? [{ label: 'Neues Anmeldekonto vorbereiten', go: prepareUser },
+        { label: 'Benutzerverwaltung im Profil öffnen', go: () => openArea('profile') }] : [])] },
     { title: 'Mitarbeitende und Kontenzuordnung', status: 'Prüfen',
       detail: access?.staff ? 'Mitarbeitende nur nach tatsächlichem Bedarf anlegen und ihrer Niederlassung bzw. einem freigegebenen Konto zuordnen.' : 'Die Personalansicht ist aktuell nicht nachgewiesen oder nicht freigegeben.',
       actions: access?.staff ? [{ label: 'Mitarbeitende öffnen', go: () => openArea('staff') }] : undefined },
-    { title: 'Einstellungen und Nummernkreise', status: configuration ? (moduleM36?.licensed && moduleM36.enabled ? (configuration.series.length ? 'Vorhandene Nummernkreise prüfen' : 'Nummernkreis offen') : 'Modul nicht aktiv') : 'Prüfen',
-      detail: configuration ? `${configuration.series.length} Nummernkreis(e) gespeichert. Nur bei freigegebenem Bedarf einrichten; keine automatische Aktivierung.` : 'Prüfen Sie die Unternehmenskonfiguration für Ihren Betrieb.', actions: configure('Nummernkreise konfigurieren') },
+    { title: 'Einstellungen und Nummernkreise', status: configuration ? (moduleM36?.licensed && moduleM36.enabled ? (configuration.series.length ? 'Rechenbelegkreise prüfen' : 'Rechenbelegkreis offen') : 'Rechenbelege: Modul nicht aktiv') : 'Prüfen',
+      detail: configuration ? `${configuration.series.length} interne Rechenbelegkreise (M36) gespeichert. Prüfen Sie in der Übersicht auch die getrennten fachlichen Nummernkreise und deren jeweiligen Stand; nur freigegebene vorhandene Einstellungen sind veränderbar.` : 'Prüfen Sie die Unternehmenskonfiguration für Ihren Betrieb.', actions: configure('Nummernkreise prüfen und konfigurieren') },
     { title: 'Module und Arbeitsbereiche', status: 'Prüfen',
       detail: configuration ? `${configuration.modules.filter(item => item.licensed).length} lizenzierte, ${configuration.modules.filter(item => item.licensed && item.enabled).length} aktivierte Module in dieser Gesellschaft. Auswahl und Voraussetzungen prüfen.` : 'Modulstatus konnte nicht ermittelt werden. Nur vorhandene Freigaben verwenden.',
       actions: [...configure('Module konfigurieren'), ...businessAreas.map(area => ({ label: titles[area] + ' öffnen', go: () => openArea(area) }))] },
