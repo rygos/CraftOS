@@ -7,8 +7,10 @@ if [[ "$1" = boot ]]; then
 device=$(xcrun simctl list devices available -j | "$PY" -c '
 import json,sys
 options = [(k, d) for k,v in json.load(sys.stdin)["devices"].items()
-           if "iOS-" in k for d in v if d["name"].startswith("iPhone")]
-runtime, dev = next((p for p in options if p[0].endswith("iOS-18-5")), options[0])
+           if k.endswith("iOS-18-5") for d in v if d["name"] == "iPhone 16"]
+if not options:
+    raise SystemExit("Required iOS 18.5 iPhone 16 simulator is unavailable")
+runtime, dev = options[0]
 print(runtime.split(".")[-1], dev["name"], file=sys.stderr)
 print(dev["udid"])')
 test -n "$device"

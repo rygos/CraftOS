@@ -11,6 +11,7 @@ defaults:
     shell: bash
 env:
   FLUTTER_SUPPRESS_ANALYTICS: "true"
+  DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
   PRODUCT: 3d16a200d5fbe159a6f3c512476d1c9aac8399fa
   PRODUCT_TREE: 3ab41e85ce8e7cd0bc56008cfaba2dedd5341ff6
   SDK_REV: 493b58a7f990b9f69491a0116208c713946ece77
@@ -18,7 +19,7 @@ env:
 jobs:
   ios:
     if: github.event.repository.private == false
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -53,11 +54,14 @@ jobs:
         run: |
           test "$(git -C product rev-parse HEAD)" = "$PRODUCT"
           test "$(git -C product rev-parse HEAD^{tree})" = "$PRODUCT_TREE"
-          test "$(uname -m)" = x86_64
+          test "$(uname -m)" = arm64
+          test -d "$DEVELOPER_DIR"
           sw_vers
-          xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
-          xcrun --sdk iphonesimulator --show-sdk-version
+          xcodebuild -version | tee "$RUNNER_TEMP/exact-xcode.txt"
+          grep -Fx 'Xcode 16.4' "$RUNNER_TEMP/exact-xcode.txt"
+          grep -Fx 'Build version 16F6' "$RUNNER_TEMP/exact-xcode.txt"
+          xcrun --sdk iphoneos --show-sdk-version | grep -Fx '18.5'
+          xcrun --sdk iphonesimulator --show-sdk-version | grep -Fx '18.5'
       - name: Fetch exact Flutter tag
         timeout-minutes: 3
         run: |
@@ -85,7 +89,10 @@ jobs:
           flutter build ios --simulator --debug --no-codesign --no-pub
           test -s build/ios/iphonesimulator/Runner.app/Runner
           git diff --exit-code --stat
-          "$PY" -B ../../tests/integration/mobile_sqlcipher_bundle.py iphonesimulator
+          # Original Intel-oriented bundle assertion expects x86_64. This
+          # verified ARM simulator requires its own arm64 slice instead; every
+          # actual packaged slice still receives the identical hash checks.
+          "$PY" -B "$PROOF/qa/native-293/check-sqlcipher-arm.py" iphonesimulator
       - name: Boot isolated simulator and wait for readiness
         timeout-minutes: 13
         env:
