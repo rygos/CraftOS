@@ -11,7 +11,7 @@ for suite in resolute resolute-security resolute-updates; do
 done > /etc/apt/sources.list
 apt-get -o Dir::Etc::sourceparts=- update
 apt-get -o Dir::Etc::sourceparts=- install -y --no-install-recommends \
-    g++ cmake ninja-build patch xz-utils flatbuffers-compiler libflatbuffers-dev \
+    g++ cmake ninja-build patch pkgconf xz-utils flatbuffers-compiler libflatbuffers-dev \
     libboost-date-time-dev libboost-iostreams-dev libboost-program-options-dev libboost-test-dev \
     libboost-thread-dev libarchive-dev libfmt-dev liblua5.4-dev libprotozero-dev sol2-dev libtbb-dev zlib1g-dev
 while read -r hash source path; do
