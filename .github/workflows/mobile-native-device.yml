@@ -11,7 +11,7 @@ defaults:
     shell: bash
 env:
   FLUTTER_SUPPRESS_ANALYTICS: "true"
-  PRODUCT: 52bd1788f3be897e648be93aaf86ceb40bcb46d7
+  PRODUCT: 5145b9ccdcb67b645b22382b0550bdec005926a1
   SDK_REV: 493b58a7f990b9f69491a0116208c713946ece77
 
 jobs:
@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 52bd1788f3be897e648be93aaf86ceb40bcb46d7
+          ref: 5145b9ccdcb67b645b22382b0550bdec005926a1
           path: product
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
