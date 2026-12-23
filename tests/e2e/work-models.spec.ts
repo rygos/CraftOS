@@ -43,7 +43,9 @@ test('pins HR weeks and evaluates only the current personal Berlin day after mig
   const openAssignment = () => hr('Wochenmodell von Mira Thiel · NH-012').press('Enter');
   await openAssignment();
   await hr('Wochenmodell zuordnen').click();
-  const version = page.getByLabel('Modellversion');
+  const version = page.getByRole('combobox', {name:'Modellversion', exact:true});
+  await expect(version).toHaveCount(1);
+  await expect(help('Modellversion und Gültigkeit')).toHaveCount(1);
   await version.selectOption({ label: 'Montagewoche · Version 1' });
   await page.getByLabel('Gültig ab').fill('2027-01-18');
   await page.getByLabel('Ende ausschließlich').fill('2027-01-19');
