@@ -1,0 +1,160 @@
+import CryptoKit
+import Foundation
+import LocalAuthentication
+import Security
+
+enum DeviceError: Error { case unavailable }
+
+struct OfflineRequest {
+  let name: String
+  let create: Bool
+  let proof: Data?
+
+  init(_ args: [String: Any]) throws {
+    func id(_ item: Any) throws -> String {
+      guard let text = item as? String, let value = UUID(uuidString: text),
+            value.uuidString.lowercased() == text, text != "00000000-0000-0000-0000-000000000000"
+      else { throw DeviceError.unavailable }
+      return text
+    }
+    guard let ids = args["profile"] as? [String], ids.count == 5,
+          let create = args["create"] as? Bool else { throw DeviceError.unavailable }
+    self.create = create
+    let profile = try ids.map(id).joined(separator: "/")
+    name = SHA256.hash(data: Data(profile.utf8)).map { String(format: "%02x", $0) }.joined()
+    if let challenge = args["challenge"] as? [Any] {
+      guard challenge.count == 3, let revision = challenge[2] as? Int64, revision >= 0,
+            !create || revision == 0 else { throw DeviceError.unavailable }
+      let session = try id(challenge[0])
+      let request = try id(challenge[1])
+      proof = Data("CraftOS offline v1\n\(profile)\n\(session)/\(request)/\(revision)".utf8)
+    } else {
+      guard !create, args["challenge"] == nil else { throw DeviceError.unavailable }
+      proof = nil
+    }
+  }
+}
+
+struct OfflineVault {
+  private let request: OfflineRequest
+  private let context = LAContext()
+  private let service = "de.craftos.craftosMobile.offline"
+  private var tag: Data { Data("\(service).\(request.name)".utf8) }
+
+  init(_ request: OfflineRequest) {
+    self.request = request
+    context.localizedReason = "Gerätecode für das Offline-Profil bestätigen"
+  }
+
+  // Application Support is durable. Cache and temporary directories may be purged.
+  static func protect(_ url: URL) throws {
+    let item = url
+    guard try item.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true
+    else { throw DeviceError.unavailable }
+    try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete],
+                                          ofItemAtPath: item.path)
+    try excludeFromBackup(item)
+    let attributes = try FileManager.default.attributesOfItem(atPath: item.path)
+    guard attributes[.protectionKey] as? FileProtectionType == .complete
+    else { throw DeviceError.unavailable }
+  }
+
+  static func excludeFromBackup(_ url: URL) throws {
+    var item = url
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    try item.setResourceValues(values)
+    item.removeAllCachedResourceValues()
+    guard try item.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true
+    else { throw DeviceError.unavailable }
+  }
+
+  private func directory() throws -> URL {
+    let fs = FileManager.default
+    let root = try fs.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                          appropriateFor: nil, create: request.create)
+    let dir = root.appendingPathComponent("Offline-" + request.name, isDirectory: true)
+    if request.create {
+      try fs.createDirectory(at: dir, withIntermediateDirectories: false,
+                             attributes: [.protectionKey: FileProtectionType.complete])
+    }
+    guard try dir.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
+    else { throw DeviceError.unavailable }
+    try Self.protect(dir)
+    for item in try fs.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+      try Self.protect(item)
+    }
+    return dir
+  }
+
+  private var item: [CFString: Any] {
+    [kSecClass: kSecClassGenericPassword, kSecAttrService: service,
+     kSecAttrAccount: request.name, kSecAttrSynchronizable: false]
+  }
+
+  private func provision() throws {
+    let level = kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
+    guard let access = SecAccessControlCreateWithFlags(nil, level, .devicePasscode, nil),
+          let signing = SecAccessControlCreateWithFlags(nil, level, [.devicePasscode, .privateKeyUsage], nil)
+    else { throw DeviceError.unavailable }
+    var secret = Data(count: 32)
+    defer { secret.resetBytes(in: 0..<32) }
+    let status = secret.withUnsafeMutableBytes {
+      SecRandomCopyBytes(kSecRandomDefault, $0.count, $0.baseAddress!)
+    }
+    guard status == errSecSuccess else { throw DeviceError.unavailable }
+    var entry = item
+    entry[kSecAttrAccessControl] = access
+    entry[kSecValueData] = secret
+    guard SecItemAdd(entry as CFDictionary, nil) == errSecSuccess
+    else { throw DeviceError.unavailable }
+
+    let attributes: [CFString: Any] = [
+      kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeySizeInBits: 256,
+      kSecAttrTokenID: kSecAttrTokenIDSecureEnclave,
+      kSecPrivateKeyAttrs: [kSecAttrIsPermanent: true, kSecAttrApplicationTag: tag,
+                            kSecAttrAccessControl: signing] as [CFString: Any]
+    ]
+    guard SecKeyCreateRandomKey(attributes as CFDictionary, nil) != nil
+    else { throw DeviceError.unavailable }
+  }
+
+  private func sign(_ message: Data) throws -> [String: Data] {
+    let query: [CFString: Any] = [
+      kSecClass: kSecClassKey, kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom,
+      kSecAttrKeyClass: kSecAttrKeyClassPrivate, kSecAttrApplicationTag: tag,
+      kSecAttrTokenID: kSecAttrTokenIDSecureEnclave, kSecReturnRef: true,
+      kSecUseAuthenticationContext: context
+    ]
+    var result: CFTypeRef?
+    guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+          let ref = result, CFGetTypeID(ref) == SecKeyGetTypeID()
+    else { throw DeviceError.unavailable }
+    let key = ref as! SecKey
+    guard let pub = SecKeyCopyPublicKey(key),
+          let point = SecKeyCopyExternalRepresentation(pub, nil) as Data?,
+          let signature = SecKeyCreateSignature(key, .ecdsaSignatureMessageX962SHA256,
+                                                 message as CFData, nil) as Data?
+    else { throw DeviceError.unavailable }
+    let publicKey = try P256.Signing.PublicKey(x963Representation: point)
+    return ["publicKey": publicKey.derRepresentation, "signature": signature]
+  }
+
+  func open() throws -> (URL, [String: Data]) {
+    defer { context.invalidate() }
+    guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
+    else { throw DeviceError.unavailable }
+    let dir = try directory()
+    if request.create { try provision() }
+    var query = item
+    query[kSecReturnData] = true
+    query[kSecUseAuthenticationContext] = context
+    var result: CFTypeRef?
+    guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+          let secret = result as? Data, secret.count == 32
+    else { throw DeviceError.unavailable }
+    var data = try request.proof.map(sign) ?? [:]
+    data["key"] = secret
+    return (dir, data)
+  }
+}

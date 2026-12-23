@@ -349,7 +349,7 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     person = revise(person, changeAccount=True, membershipId=members[user])
     require(read() == EMPTY, 'Withdrawal after deactivation persists across a new personnel link')
     send(two, command(two, second, 4))
-    verify_mobile_index(shop, user, person, mobile, read, send, command, require)
+    verify_mobile_index(shop, user, person, mobile, read, send, command, require, sql, hold_writes)
     key = UUID(tenant).hex + '/' + UUID(shop.company).hex
     with ThreadPoolExecutor(1) as pool:
         with hold_writes(key):
@@ -370,6 +370,6 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     read(401, url=mobile)
     read(401, url=detail)
     send(two, command(two, second, 5), 404)
-    require(sql(f"SELECT count(*) FROM {table} WHERE tenant_id='{tenant}' AND withdrawn").stdout.strip() == '3',
-            'Three explicit withdrawals are durable without overwriting earlier releases')
+    require(sql(f"SELECT count(*) FROM {table} WHERE tenant_id='{tenant}' AND withdrawn").stdout.strip() == '4',
+            'Four explicit withdrawals are durable without overwriting earlier releases')
     return tuple(sensitive)

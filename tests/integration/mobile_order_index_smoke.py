@@ -1,8 +1,10 @@
 """Online selection across two projects and customers, using the mobile_orders_smoke lab."""
-from uuid import uuid4
+from concurrent.futures import ThreadPoolExecutor
+import time
+from uuid import UUID, uuid4
 
 
-def verify_mobile_index(shop, user, person, mobile, read, send, command, require):
+def verify_mobile_index(shop, user, person, mobile, read, send, command, require, sql, hold_writes):
     owner = shop.call('a')['userId']
     customers = shop.root + '/crm/customers'
     customer = shop.post(customers, {'requestId': str(uuid4()), 'customer': {
@@ -64,3 +66,82 @@ def verify_mobile_index(shop, user, person, mobile, read, send, command, require
     read(404, url=detail)
     read(404, url=mobile + '?after=' + key)
     require(read(url=mobile) == original, 'A changed project and restricted site cannot supply a cursor or detail')
+
+
+    # Deterministic UUID order: 25 visible keys, a long hidden block, then five visible keys.
+    # Copy only synthetic fixture rows in the existing disposable test database. The actual
+    # selection and subsequent withdrawal use the regular HTTP session and runtime role.
+    tenant = shop.root[1:]
+    visible_id = original['items'][0]['assignmentId']
+    sql(f"""
+        BEGIN;
+        CREATE TEMP TABLE mobile_index_gap ON COMMIT DROP AS
+        SELECT n, ('00000000-0000-4000-8100-' || lpad(n::text, 12, '0'))::uuid gid,
+               gen_random_uuid() aid,
+               CASE WHEN n <= 25 OR n > 106 THEN '{visible_id}'::uuid ELSE '{key}'::uuid END src,
+               timestamptz '2031-02-05 07:00:00+00' + (n-1)/16 * interval '1 day' + (n-1)%16 * interval '30 minutes' AS start
+        FROM generate_series(1,111) n;
+        INSERT INTO scheduling.appointment
+        SELECT (jsonb_populate_record(a, jsonb_build_object('id', f.aid, 'series_id', gen_random_uuid(),
+                 'original_day', (f.start AT TIME ZONE 'Europe/Berlin')::date,
+                 'start_utc', f.start, 'end_utc', f.start + interval '30 minutes',
+                 'content', a.content || jsonb_build_object('Day', to_char(f.start AT TIME ZONE 'Europe/Berlin','YYYY-MM-DD'),
+                     'At', to_char(f.start AT TIME ZONE 'Europe/Berlin','HH24:MI'), 'Minutes', 30)))).*
+        FROM mobile_index_gap f JOIN scheduling.mobile_order_assignment r ON r.id=f.src AND r.tenant_id='{tenant}'
+          JOIN scheduling.appointment a ON a.tenant_id=r.tenant_id AND a.company_id=r.company_id
+            AND a.id=r.appointment_id AND a.revision=r.allocation_revision;
+        INSERT INTO scheduling.allocation
+        SELECT (jsonb_populate_record(a,jsonb_build_object('appointment_id',f.aid))).*
+        FROM mobile_index_gap f JOIN scheduling.mobile_order_assignment r ON r.id=f.src AND r.tenant_id='{tenant}'
+          JOIN scheduling.allocation a ON a.tenant_id=r.tenant_id AND a.company_id=r.company_id
+            AND a.appointment_id=r.appointment_id AND a.revision=r.allocation_revision;
+        INSERT INTO scheduling.mobile_order_assignment
+        SELECT (jsonb_populate_record(r,jsonb_build_object('appointment_id',f.aid,'id',f.gid,
+            'request_id',gen_random_uuid(),'revision',1,'previous_revision',NULL))).*
+        FROM mobile_index_gap f JOIN scheduling.mobile_order_assignment r ON r.id=f.src AND r.tenant_id='{tenant}';
+        COMMIT;
+        """)
+    def gap_id(n):
+        return f'00000000-0000-4000-8100-{n:012d}'
+
+    expected = [gap_id(n) for n in list(range(1, 26)) + list(range(107, 112))] + [visible_id]
+    def check_gap(ids):
+        start = read(url=mobile)
+        require([i['assignmentId'] for i in start['items']] == ids[:25] and start['next'] == ids[24],
+                'Gap first page must count only visible assignments')
+        end = read(url=mobile + '?after=' + start['next'])
+        require([i['assignmentId'] for i in end['items']] == ids[25:] and end['next'] is None,
+                'Gap suffix must remain reachable without duplicates')
+
+    check_gap(expected)
+    stale = expected[24]
+    appointment = sql(f"SELECT appointment_id FROM scheduling.mobile_order_assignment WHERE tenant_id='{tenant}' AND id='{stale}'").stdout.strip()
+    project_id = sql(f"SELECT project_id FROM scheduling.mobile_order_assignment WHERE tenant_id='{tenant}' AND id='{stale}'").stdout.strip()
+    plan_lock = UUID(tenant).hex + '/' + UUID(project_id).hex
+    with ThreadPoolExecutor(3) as pool:
+        with hold_writes(plan_lock, project=True):
+            listed = pool.submit(read, url=mobile)
+            detailed = pool.submit(read, 404, url=mobile + '/' + stale)
+            cursor = pool.submit(read, 404, url=mobile + '?after=' + stale)
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                waiting = sql("SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND NOT granted "
+                              f"AND classid=hashtext('craftos.project_plan')::oid AND objid=hashtext('{plan_lock}')::oid")
+                if waiting.stdout.strip() == '3':
+                    break
+                time.sleep(.05)
+            else:
+                raise RuntimeError('Expected all three mobile requests to wait after discovery')
+            require(send({'id': appointment}, {'requestId': str(uuid4()), 'revision': 1,
+                        'branchId': shop.branch, 'withdraw': True}) == {'revision': 2, 'withdrawn': True},
+                    'Withdrawal of a deterministic boundary assignment during lookup')
+        page = listed.result()
+        detailed.result()
+        cursor.result()
+    remaining = [i for i in expected if i != stale]
+    require([i['assignmentId'] for i in page['items']] == remaining[:25] and page['next'] == remaining[24],
+            'Final combined check must remove the withdrawn hit and refill the page')
+    read(404, url=mobile + '/' + stale)
+    read(404, url=mobile + '?after=' + stale)
+    read(404, url=mobile + '?after=' + gap_id(26))
+    check_gap(remaining)

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Route } from 'lucide-react';
 import { ActionButton, Panel } from './design';
 import type { StockControls } from './stock';
-import { routeRequest, stopKeys, type ManualPreview } from './routePreview';
+import { routeRequest, stopKeys, localRequest, type ManualPreview, type LocalPreview,
+  type LocalProfile, type LocalAddress } from './routePreview';
 import './routePreview.css';
 
 type Props = Pick<StockControls, 'api' | 'busy' | 'run' | 'clear'> & {
@@ -47,9 +48,46 @@ function Result({ plan }: ManualPreview) {
   </section>;
 }
 
+const localClock = new Intl.DateTimeFormat('de-DE', {
+  timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 1
+});
+const seconds = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
+
+function LocalResult({ plan, state }: LocalPreview) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.parentElement?.scrollIntoView({ block: 'start' });
+  }, []);
+  return <section className="route-result" aria-labelledby="route-result">
+    <h3 tabIndex={-1} ref={heading} id="route-result">{plan
+      ? plan.visits.map(v => v.stop).join(' → ') : state === 'complete' ? 'Keine zulässige Reihenfolge'
+        : 'Keine verlässliche Fahrzeit verfügbar'}</h3>
+    {plan ? <>
+      <p><strong>{seconds.format(plan.travelSeconds)} s Fahrt · {seconds.format(plan.waitSeconds)} s Wartezeit</strong></p>
+      <ol>{plan.visits.map((v, index) => <li key={v.stop}>
+        <strong>{v.stop} · {localClock.format(new Date(v.startUtc))} – {localClock.format(new Date(v.endUtc))}</strong>
+        {index > 0 && <span>{seconds.format(v.travelSeconds)} s Fahrt · {seconds.format(v.waitSeconds)} s Warten</span>}
+      </li>)}</ol>
+    </> : <p>{state === 'complete' ? 'Prüfen Sie Zeitfenster und Dauer.'
+      : 'Prüfen Sie die gewählten Orte und die Verfügbarkeit des lokalen Dienstes.'}</p>}
+    <p>Unverbindliche Pkw-Vorschau ohne An- und Rückfahrt oder Live-Verkehr. Es wurde nichts gebucht.</p>
+  </section>;
+}
+
 export function RoutePreviewPanel({ company, name, day, api, busy, run, clear, back }: Props) {
   const [count, setCount] = useState(3);
-  const [result, setResult] = useState<ManualPreview>();
+  const [result, setResult] = useState<ManualPreview | LocalPreview>();
+  const [addresses, setAddresses] = useState<LocalAddress[]>([]);
+  const [local, setLocal] = useState(false);
+  const localPath = '/scheduling/companies/' + company + '/routes/local';
+  useEffect(() => {
+    const abort = new AbortController();
+    void api<LocalProfile>(localPath, 'GET', undefined, abort.signal).then(profile => {
+      if (!abort.signal.aborted && profile.version === 'monaco-2026-01') setAddresses(profile.addresses);
+    }).catch(() => { /* An optional service must not prevent manual planning. */ });
+    return () => abort.abort();
+  }, [api, localPath]);
   const keys = stopKeys(count);
   function invalidate() {
     clear();
@@ -57,13 +95,28 @@ export function RoutePreviewPanel({ company, name, day, api, busy, run, clear, b
   }
   return <Panel titleId="route-preview" title="Routenfolge prüfen" icon={Route} focusOnOpen
     caption={name + ' · Ortszeit Berlin'} actions={<ActionButton disabled={busy} onClick={back}>Zur Plantafel</ActionButton>}>
-    <p>Unverbindliche Vorschau mit manuell vorgegebenen Fahrzeiten. Kein Kartendienst, keine
-      Kalenderprüfung und keine Buchung. Gesucht ist die kürzeste Fahrzeit zwischen den Stopps.</p>
+    {local ? <p>Lokale Pkw-Fahrzeiten im Testgebiet Monaco mit OSRM, ohne Live-Verkehr oder Buchung.
+      Datenstand Januar 2026 · <a href="https://www.openstreetmap.org/copyright" target="_blank"
+        rel="noreferrer">© OpenStreetMap-Mitwirkende, ODbL 1.0</a></p> :
+      <p>Unverbindliche Vorschau mit manuell vorgegebenen Fahrzeiten. Kein Kartendienst, keine
+      Kalenderprüfung und keine Buchung. Gesucht ist die kürzeste Fahrzeit zwischen den Stopps.</p>}
     <form className="route-form" autoComplete="off" onInput={invalidate} onSubmit={event => {
       event.preventDefault();
       if (busy) return;
       invalidate();
-      const request = routeRequest(keys, new FormData(event.currentTarget));
+      const fields = new FormData(event.currentTarget);
+      if (local) {
+        void run(async () => {
+          const data = await api<LocalPreview>(localPath, 'POST', localRequest(keys, fields, addresses));
+          if (data.source !== 'monaco-2026-01' || (data.state !== 'complete' && data.plan))
+            throw new Error('Unerwartete Fahrzeitquelle');
+          setResult(data);
+        }, 'Lokale Abfrage beendet.', 'Prüfen Sie die Orte und Berliner Zeitfenster.',
+        { activity: 'Lokale Fahrzeiten werden abgefragt …', conflict: 'Bitte prüfen Sie die Angaben erneut.',
+          interrupted: 'Kein lokaler Vorschlag verfügbar. Bitte prüfen Sie den Dienst.' });
+        return;
+      }
+      const request = routeRequest(keys, fields);
       void run(async () => {
         const data = await api<ManualPreview>('/scheduling/companies/' + company + '/routes/preview', 'POST', request);
         if (data.source !== 'manual') throw new Error('Unerwartete Fahrzeitquelle');
@@ -79,27 +132,39 @@ export function RoutePreviewPanel({ company, name, day, api, busy, run, clear, b
           invalidate(); setCount(Number(event.currentTarget.value));
         }}>{[2, 3, 4, 5, 6].map(n => <option key={n}>{n}</option>)}</select></label>
       </div>
+      {addresses.length > 0 && <label className="route-closed">
+        <input type="checkbox" checked={local} disabled={busy}
+          onChange={event => { invalidate(); setLocal(event.currentTarget.checked); }} />
+        Lokale Fahrzeiten für Monaco verwenden
+      </label>}
       <h3>Zeitfenster am Planungstag</h3>
       <div className="route-stops">{keys.map(key => <fieldset key={key}>
         <legend>Stopp {key}</legend>
+        {local && <label>Ort in Monaco<select name={key + 'address'} defaultValue="" required disabled={busy}>
+          <option value="">Ort wählen …</option>
+          {addresses.map((a, i) => <option key={i} value={i}>{a.street} {a.houseNumber} · {a.postcode}</option>)}
+        </select></label>}
         <div className="route-fields">
           <label>Beginn ab<input type="time" name={key + 'start'} required readOnly={busy} /></label>
           <label>Ende bis<input type="time" name={key + 'end'} required readOnly={busy} /></label>
           <label>Dauer (Min.)<input type="number" name={key + 'duration'} min="1" required readOnly={busy} /></label>
         </div>
       </fieldset>)}</div>
-      <h3>Fahrzeiten in Minuten</h3>
-      <p>Beide Richtungen getrennt eintragen. 0 bedeutet keine Fahrzeit. Fehlt ein Wert, ist keine Berechnung möglich.</p>
-      <div className="route-matrix">{keys.map(from => <fieldset key={from}>
-        <legend>Ab {from}</legend>
-        <div className="route-legs">{keys.filter(to => from !== to).map(to =>
-          <Leg key={to} from={from} to={to} busy={busy} />)}</div>
-      </fieldset>)}</div>
+      {!local && <>
+        <h3>Fahrzeiten in Minuten</h3>
+        <p>Beide Richtungen getrennt eintragen. 0 bedeutet keine Fahrzeit. Fehlt ein Wert, ist keine Berechnung möglich.</p>
+        <div className="route-matrix">{keys.map(from => <fieldset key={from}>
+          <legend>Ab {from}</legend>
+          <div className="route-legs">{keys.filter(to => from !== to).map(to =>
+            <Leg key={to} from={from} to={to} busy={busy} />)}</div>
+        </fieldset>)}</div>
+      </>}
       <div className="org-actions">
         <button className="craft-action primary" aria-disabled={busy}>Vorschau berechnen</button>
         <ActionButton disabled={busy} onClick={back}>Schließen</ActionButton>
       </div>
     </form>
-    {result && <Result {...result} />}
+    {result?.source === 'manual' && <Result {...result} />}
+    {result?.source === 'monaco-2026-01' && <LocalResult {...result} />}
   </Panel>;
 }

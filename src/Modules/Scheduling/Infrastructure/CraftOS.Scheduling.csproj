@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <EmbeddedResource Include="Routing/monaco.osm.gz" LogicalName="monaco.osm.gz" />
     <InternalsVisibleTo Include="CraftOS.Host.Tests" />
     <ProjectReference Include="../Contracts/CraftOS.Scheduling.Contracts.csproj" />
     <ProjectReference Include="../../../BuildingBlocks/Contracts/CraftOS.Context.csproj" />

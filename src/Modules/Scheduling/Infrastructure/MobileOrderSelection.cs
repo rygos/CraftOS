@@ -16,23 +16,44 @@ public sealed partial class MobileOrders
             if (!source.IsSession || !Allowed(actor, company, false)) throw Forbidden();
             if (after == Guid.Empty) throw Invalid();
 
-            // Carry only keys. Every iteration rechecks the cursor and all retained hits together.
+            // Only pointers survive a round. No preliminary result can leave this request.
+            const int width = 27;
             Pointer[] kept = [];
             Guid? scanned = null;
             while (true)
             {
-                var take = 27 - kept.Length;
-                var batch = await Discover(tenant, company, after, scanned, null, take, ct);
+                var batch = await Discover(tenant, company, after, scanned, null, width, ct);
+                var done = batch.Length < width;
                 if (batch.Length == 0 && kept.Length == 0)
                 {
                     if (after.HasValue) throw Missing();
                     return new MobileOrderList([], null);
                 }
+                if (batch.Length != 0) scanned = batch[^1].Id;
+
+                // Avoid rereading the retained hits for each one or two hidden candidates.
+                // The first batch always checked the cursor. Recheck it again with all final hits.
+                if (kept.Length + batch.Length > width)
+                {
+                    var probe = await Resolve(tenant, company, batch, (index, rows) => index.List(rows), ct);
+                    var ids = probe.Items.Select(item => item.AssignmentId).ToHashSet();
+                    batch = batch.Where(p => ids.Contains(p.Id)).Take(width - kept.Length).ToArray();
+                    if (probe.Next.HasValue || batch.Length < ids.Count)
+                    {
+                        // Revisit the unconsumed suffix if a provisional hit was revoked.
+                        scanned = batch[^1].Id;
+                        done = false;
+                    }
+                    if (!done && kept.Length + batch.Length < (after.HasValue ? 27 : 26))
+                    {
+                        kept = [.. kept, .. batch];
+                        continue;
+                    }
+                }
                 Pointer[] pending = [.. kept, .. batch];
                 var page = await Resolve(tenant, company, pending, (index, rows) => index.List(rows, after), ct);
-                if (page.Next.HasValue || batch.Length < take) return page;
+                if (page.Next.HasValue || done) return page;
 
-                scanned = batch[^1].Id;
                 var visible = page.Items.Select(item => item.AssignmentId).ToHashSet();
                 kept = pending.Where(p => p.Id == after || visible.Contains(p.Id)).ToArray();
             }

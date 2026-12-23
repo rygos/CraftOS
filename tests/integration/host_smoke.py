@@ -579,13 +579,16 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 require(get(base + '/health/ready')[0] == 200, 'Company isolation recovers without restarting')
 
                 @contextlib.contextmanager
-                def hold_writes(staff=None):
+                def hold_writes(staff=None, *, project=False):
                     # Queue the actual HTTP writer, then the reader, in a known order.
                     query = "SELECT count(*) FROM (SELECT id FROM tenancy.tenant FOR UPDATE) rows;"
                     if staff is not None:
                         if not re.fullmatch('[a-f0-9]{32}(/[a-f0-9]{32}){1,2}', staff):
                             raise ValueError('Expected a tenant/company or tenant/company/employee key')
-                        locking = 'craftos.time_tracking' if staff.count('/') == 2 else 'craftos.personnel'
+                        if project and staff.count('/') != 1:
+                            raise ValueError('Expected a tenant/project key')
+                        locking = ('craftos.project_plan' if project else
+                                   'craftos.time_tracking' if staff.count('/') == 2 else 'craftos.personnel')
                         query = f"SELECT 1 FROM pg_advisory_xact_lock(hashtext('{locking}'), hashtext('{staff}'));"
                     with subprocess.Popen(lock_client, env={'PGPASSWORD': bootstrap_password, 'PGCONNECT_TIMEOUT': '5'},
                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as holder:
