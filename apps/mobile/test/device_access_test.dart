@@ -101,6 +101,38 @@ void main() {
     },
   );
 
+  test(
+    'Read-only Flutter responses still allow wiping the callback buffer',
+    () async {
+      final random = Random.secure();
+      final bytes = Uint8List.fromList(
+        List.generate(32, (_) => random.nextInt(256)),
+      );
+      messenger.setMockMessageHandler(channel.name, (_) async {
+        return channel.codec.encodeSuccessEnvelope({
+          'directory': '/test',
+          'key': bytes,
+        }).asUnmodifiableView();
+      });
+      late Uint8List captured;
+      final completed = await device.withKey(scope, (dir, key, proof) async {
+        captured = key;
+        expect(listEquals(key, bytes), isTrue);
+        return true;
+      });
+      expect(completed, isTrue);
+      expect(captured.every((value) => value == 0), isTrue);
+      await expectLater(
+        device.withKey<void>(scope, (dir, key, proof) async {
+          captured = key;
+          throw StateError('cancelled');
+        }),
+        unavailable,
+      );
+      expect(captured.every((value) => value == 0), isTrue);
+    },
+  );
+
   test('Profile and proof are bound, callback key buffer is cleared', () async {
     final random = Random.secure();
     final material = Uint8List.fromList(

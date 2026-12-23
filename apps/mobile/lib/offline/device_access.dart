@@ -70,10 +70,10 @@ final class OfflineDevice {
             challenge.revision,
           ],
       });
-      secret = raw?['key'] as Uint8List?;
+      final material = raw?['key'];
       final directory = raw?['directory'];
-      if (secret == null ||
-          secret.length != 32 ||
+      if (material is! Uint8List ||
+          material.length != 32 ||
           directory is! String ||
           !directory.startsWith('/') ||
           directory.length < 2 ||
@@ -93,6 +93,9 @@ final class OfflineDevice {
         }
         proof = (publicKey: publicKey, signature: signature);
       }
+      // Flutter's engine can return a read-only view. Wipe only the buffer
+      // owned by this callback, on success and on cancellation.
+      secret = Uint8List.fromList(material);
       return await use(Directory(directory), secret, proof);
     } catch (_) {
       throw const OfflineUnavailable();
