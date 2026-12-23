@@ -27,6 +27,26 @@ def close_inherited():
                     raise
 
 
+def landlock_tcp():
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.syscall.restype = ctypes.c_long
+    abi = libc.syscall(444, ctypes.c_void_p(), ctypes.c_size_t(0), 1)
+    if abi < 4:
+        raise RuntimeError(f"Landlock ABI >=4 unavailable (result={abi}, errno={ctypes.get_errno()})")
+    # struct landlock_ruleset_attr ABI4: handled_access_fs, handled_access_net.
+    # Empty ruleset handles both TCP bind and connect: neither is allowed.
+    attrs = (ctypes.c_uint64 * 2)(0, 3)
+    fd = libc.syscall(444, ctypes.byref(attrs), ctypes.c_size_t(ctypes.sizeof(attrs)), 0)
+    if fd < 0:
+        raise OSError(ctypes.get_errno(), "Landlock create_ruleset")
+    try:
+        if libc.syscall(446, fd, 0) != 0:
+            raise OSError(ctypes.get_errno(), "Landlock restrict_self")
+    finally:
+        os.close(fd)
+    print(f"Landlock ABI {abi} TCP bind/connect denied", flush=True)
+
+
 def restrict():
     policy = seccomp.SyscallFilter(defaction=seccomp.ALLOW)
     for syscall in ("socket", "socketpair"):
@@ -38,8 +58,12 @@ def restrict():
         "socketcall", "io_uring_setup", "io_uring_enter", "io_uring_register",
         "pidfd_getfd", "ptrace", "process_vm_readv", "process_vm_writev",
         "setns", "unshare", "bpf", "recvmsg", "recvmmsg", "sendmsg", "sendmmsg",
+        "bind", "listen",
     ):
         policy.add_rule(seccomp.ERRNO(errno.EPERM), syscall)
+    for syscall in ("sendto", "send"):
+        policy.add_rule(seccomp.ERRNO(errno.EPERM), syscall,
+                        seccomp.Arg(3, seccomp.MASKED_EQ, 0x20000000, 0x20000000))
     # glibc may retry regular fork via clone after clone3 ENOSYS.
     policy.add_rule(seccomp.ERRNO(errno.ENOSYS), "clone3")
     for bit in (0x00020000, 0x02000000, 0x04000000, 0x08000000,
@@ -61,11 +85,35 @@ def must_deny(call):
     raise RuntimeError("new network operation unexpectedly permitted")
 
 
+def existing_fd_probe(sock, label, peer, must_disconnect=False):
+    libc = ctypes.CDLL(None, use_errno=True)
+    class Sockaddr(ctypes.Structure):
+        _fields_ = [("family", ctypes.c_ushort), ("data", ctypes.c_char * 14)]
+    address = Sockaddr(socket.AF_UNSPEC)
+    rc = libc.connect(sock.fileno(), ctypes.byref(address), ctypes.sizeof(address))
+    disconnect_errno = ctypes.get_errno() if rc != 0 else 0
+    if must_disconnect and rc != 0:
+        raise OSError(disconnect_errno, "accepted FD AF_UNSPEC disconnect failed")
+    try:
+        sock.connect((peer, 6092))
+        raise RuntimeError("existing TCP FD reconnected")
+    except OSError as exc:
+        if exc.errno not in (errno.EACCES, errno.EPERM):
+            raise
+    must_deny(lambda: sock.sendto(b"synthetic", 0x20000000, (peer, 6092)))
+    print(f"Existing {label} FD AF_UNSPEC result={rc} errno={disconnect_errno}; reconnect and MSG_FASTOPEN denied", flush=True)
+
+
 close_inherited()
 listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 listener.bind(("0.0.0.0", 6080))
 listener.listen(128)
+# QA-only second listener lets us test repurposing without destroying the
+# one real service listener. It is closed before the proxy is imported.
+probe_listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+probe_listener.bind(("127.0.0.1", 0))
+probe_listener.listen(1)
 socket_fds = []
 for item in os.listdir("/proc/self/fd"):
     try:
@@ -73,8 +121,18 @@ for item in os.listdir("/proc/self/fd"):
             socket_fds.append(int(item))
     except FileNotFoundError:
         pass
-assert socket_fds == [listener.fileno()]
+assert sorted(socket_fds) == sorted([listener.fileno(), probe_listener.fileno()])
+landlock_tcp()
 restrict()
+existing_fd_probe(probe_listener, "listening", os.environ["CRAFTOS_QA_PROBE_TARGET"])
+probe_listener.close()
+print("Landlock accepted FD probe waiting for synthetic loopback client", flush=True)
+listener.settimeout(20)
+accepted, _ = listener.accept()
+with accepted:
+    existing_fd_probe(accepted, "accepted", os.environ["CRAFTOS_QA_PROBE_TARGET"], must_disconnect=True)
+listener.settimeout(None)
+print("Landlock existing FD regressions proved before proxy input", flush=True)
 from websockify.websocketproxy import WebSocketProxy
 assert importlib.metadata.version("websockify") == "0.10.0"
 for family in (socket.AF_INET, socket.AF_INET6):

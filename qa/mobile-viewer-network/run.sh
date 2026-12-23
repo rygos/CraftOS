@@ -11,7 +11,7 @@ network_args=(--driver bridge)
 if [[ $engine == docker ]]; then
   version=$("$engine" version --format '{{.Server.Version}}')
   [[ ${version%%.*} -ge 28 ]]
-  network_args+=(--opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 --opt com.docker.network.bridge.enable_icc=false --opt com.docker.network.bridge.enable_ip_masquerade=false)
+  network_args+=(--opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 --opt com.docker.network.bridge.gateway_mode_ipv4=nat --ipv6=false --opt com.docker.network.bridge.enable_icc=false --opt com.docker.network.bridge.enable_ip_masquerade=false)
 else
   [[ $("$engine" info --format '{{.Host.Security.Rootless}}') == true ]]
   user+=(--userns=keep-id:uid=1654,gid=1654)
@@ -75,6 +75,21 @@ host_ip=$(hostname -I | awk '{print $1}')
 # No additional capabilities; filter is loaded by the nonroot process itself.
 viewer_id=$("$engine" run -d --name "$viewer" --label "$label" --network "$net" "${safe[@]}" "${user[@]}" --user 1654:1654 -e "CRAFTOS_QA_PROBE_TARGET=$target_ip" -e "CRAFTOS_QA_GATEWAY=$gateway" -e "CRAFTOS_QA_HOST_IP=$host_ip" -v "$vol:/view:ro" -p 127.0.0.1:6081:6080 "$run" python3 /opt/viewer.py)
 owned_container "$viewer_id"; created_v=yes
+for i in {1..20}; do
+  if "$engine" logs "$viewer_id" 2>&1 | grep -q 'Landlock accepted FD probe waiting'; then break; fi
+  sleep 1
+done
+if ! "$engine" logs "$viewer_id" 2>&1 | grep -q 'Landlock accepted FD probe waiting'; then
+  report_owned_failure "$viewer_id" viewer
+  exit 1
+fi
+python3 - <<'PYPROBE'
+import socket
+with socket.create_connection(("127.0.0.1",6081),timeout=5) as s:
+    s.settimeout(5)
+    try: s.recv(1)
+    except (ConnectionResetError,TimeoutError): pass
+PYPROBE
 for i in {1..30}; do
   if curl --noproxy '*' -fsS --max-time 2 http://127.0.0.1:6081/vnc.html >/dev/null 2>&1; then break; fi
   sleep 1
@@ -92,7 +107,8 @@ fi
 '
 owned_container "$viewer_id"
 "$engine" logs "$viewer_id" 2>&1 | grep -F 'Cap-free seccomp proof: AF_INET/INET6 TCP+UDP, NETLINK/PACKET/VSOCK and new TCP blocked; AF_UNIX allowed; io_uring and pidfd_getfd denied'
-echo 'Filter marker confirmed before client interaction'
+"$engine" logs "$viewer_id" 2>&1 | grep -E 'Landlock ABI|Existing listening FD|Existing accepted FD|Landlock existing FD regressions proved'
+echo 'Filter marker confirmed before WebSocket interaction'
 node --input-type=module <<'JS'
 const ws=new WebSocket('ws://127.0.0.1:6081/websockify','binary');
 ws.binaryType='arraybuffer';
