@@ -111,6 +111,8 @@ class Region:
     source_version: str
     address_count: int
     _index: Mapping[Address, Point | None]
+    source_name: str
+    source_license: str
 
     def exact(self, profile: str, revision: str, address: Address) -> Match:
         """One exact key; no listing, fuzzy matching, truncation or hidden first result.
@@ -239,7 +241,8 @@ def load_region(directory, profile, manifest_sha):
     # The directory must remain immutable through service lifetime; this check
     # also detects a changed directory entry set during the admission read.
     require(set(os.listdir(directory)) == FILES, "package file set changed")
-    return Region(profile, manifest_sha, source["version"], len(rows), MappingProxyType(index))
+    return Region(profile, manifest_sha, source["version"], len(rows), MappingProxyType(index),
+                  source["name"], source["license"])
 
 
 def main():

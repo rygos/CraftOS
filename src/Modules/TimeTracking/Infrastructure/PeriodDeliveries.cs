@@ -262,8 +262,10 @@ public sealed class PeriodDeliveries(TimeTrackingDbContext db, ITenantGate gate,
             if (receipt.PeriodId != id || receipt.Id == Guid.Empty || receipt.ReceivedAt.Kind != DateTimeKind.Utc ||
                 receipt.ReceivedAt > completed || attempt.ExpiresAt <= completed ||
                 await Attempts(d).Select(a => a.ClaimId).FirstAsync(ct) != claim.Token) throw Conflict();
-            db.Add(new PeriodAcknowledgement(tenant, company, id, recipient, claim.Token,
-                receipt.Id, receipt.ReceivedAt, completed));
+            var acknowledgement = new PeriodAcknowledgement(tenant, company, id, recipient, claim.Token,
+                receipt.Id, receipt.ReceivedAt, completed);
+            db.Add(acknowledgement);
+            db.Add(PeriodTransferMetadataModel.Receipt(acknowledgement));
             await db.SaveChangesAsync(ct);
             return new DeliveredPeriod(id, d.Version, receipt.Id, receipt.ReceivedAt);
         }, ct), ct);

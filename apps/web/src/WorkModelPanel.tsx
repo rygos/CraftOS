@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { CalendarRange } from 'lucide-react';
 import { ActionButton, EmptyState, Panel } from './design';
+import { ContextHelp } from './ContextHelp';
 import { berlinLabel } from './ownTimes';
 import type { Employee } from './staff';
 import { assignmentLabel, credit, latest, modelDraft, modelKey, modelTitle, pin, weekdays,
@@ -30,12 +31,14 @@ export function WorkModelFields({ row, busy }: { row?: WorkModel; busy: boolean 
   return <>
     <label>Modellname<input name="name" required maxLength={90} readOnly={busy} defaultValue={d?.name} /></label>
     <p>Für jeden Wochentag das Soll in ganzen Minuten eintragen. Für Tage ohne Soll ausdrücklich 0 eintragen.</p>
+    <ContextHelp topic="Soll pro Wochentag" text="Das Soll ist die vereinbarte Dauer für den jeweiligen Wochentag: acht Stunden entsprechen 480 Minuten. Ein freier Tag erhält 0. Das Modell dient dem Vergleich und verändert keine gespeicherte Arbeitszeit." />
     <div className="crm-fields">
       {days.map(key => <label key={key}>{weekdays[key]} · Soll in Min.
         <input name={key} type="number" min="0" max="1440" required readOnly={busy} defaultValue={d?.targets[key]} />
       </label>)}
     </div>
     <p>Die angerechneten Zeitarten bestimmen sowohl das Ist als auch den Vergleich mit der Höchstzeit je Schicht.</p>
+    <ContextHelp topic="Anrechenbare Zeitarten" text="Mindestens eine Zeitart muss angerechnet werden. Arbeit, Fahrt und Pause bleiben getrennt erfasst; welche davon für das Ist und die Höchstzeit zählt, bestimmen hier die betrieblichen Vorgaben. Schichtlücken zählen nicht zum Ist." />
     <div className="crm-fields">
       {kinds.map(k => <label key={k}>{credit[k]} anrechnen
         <select name={k} required disabled={busy} defaultValue={d ? d[k] ? 'yes' : 'no' : ''}>
@@ -46,6 +49,7 @@ export function WorkModelFields({ row, busy }: { row?: WorkModel; busy: boolean 
       <label>Mindestruhe in Min.<input type="number" name="minimumRestMinutes" min="1" required
         readOnly={busy} defaultValue={d?.minimumRestMinutes} /></label>
     </div>
+    <ContextHelp topic="Regelwarnungen" text="Höchstzeit bezieht sich auf die ganze Schicht, Mindestruhe auf den Abstand zur vorherigen Schicht. Die eingetragenen Werte prüfen Warnungen. Eine Warnung ändert keine Zeiten, gibt keinen Monat frei und ersetzt keine fachliche Prüfung." />
     {row && <p>Die neue Version gilt erst bei ausdrücklicher Zuordnung. Vorhandene Zuordnungen behalten ihre Version.</p>}
   </>;
 }
@@ -107,6 +111,7 @@ export function WorkModelPanel({ company, employee, data, editable, busy, back, 
             <label>Ende ausschließlich<input type="date" name="untilExclusive" min="2000-01-02" max="2200-01-01"
               readOnly={busy} defaultValue={edit.original?.details.untilExclusive ?? ''} /></label>
           </div>
+          <ContextHelp topic="Modellversion und Gültigkeit" text="Die zugeordnete Version bleibt maßgeblich, auch wenn eine neuere existiert. Das Ende ist der erste nicht mehr gültige Berliner Kalendertag: endet die alte Zuordnung am 11. Januar, beginnt die neue frühestens am 11. Januar. Ein leeres Ende gilt unbefristet." />
           <p>Berliner Kalendertage. Ein leeres Ende gilt unbefristet. Für einen Wechsel den ersten Tag des
             neuen Modells als Ende der alten Zuordnung und als Beginn der neuen Zuordnung eintragen.</p>
           {edit.original && <p>Die Korrektur ersetzt den bisherigen Zeitraum in der Auswertung, auch für zurückliegende Tage.</p>}

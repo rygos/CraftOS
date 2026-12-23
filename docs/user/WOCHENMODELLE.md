@@ -2,6 +2,8 @@
 
 Mit einem Wochenmodell vergleichen Sie Ihre erfassten Zeiten mit dem im Betrieb vereinbarten Soll. Die Personalverwaltung legt das Modell und den Zeitraum für jede Person fest. Für die Auswertung Ihres eigenen Tages genügen die [persönlichen Leserechte](RECHTE.md#wochenmodelle) und die eindeutige aktive Kontoverknüpfung in der Gesellschaft.
 
+Die Fragezeichen bei Soll, anrechenbaren Zeitarten, Regelwarnungen und Zuordnung erklären die tatsächliche Wirkung der Eingaben mit kurzen Beispielen. Öffnen und schließen ohne Änderung des Entwurfs; das Speichern bleibt eine eigene Aktion.
+
 ## Ein Modell in der Personalverwaltung anlegen
 
 1. Öffnen Sie **Personal & Planung → Mitarbeitende** und wählen Sie die richtige Gesellschaft.

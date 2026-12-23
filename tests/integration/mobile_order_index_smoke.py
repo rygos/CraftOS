@@ -79,8 +79,10 @@ def verify_mobile_index(shop, user, person, mobile, read, send, command, require
         SELECT n, ('00000000-0000-4000-8100-' || lpad(n::text, 12, '0'))::uuid gid,
                gen_random_uuid() aid,
                CASE WHEN n <= 25 OR n > 106 THEN '{visible_id}'::uuid ELSE '{key}'::uuid END src,
-               timestamptz '2031-02-05 07:00:00+00' + (n-1)/16 * interval '1 day' + (n-1)%16 * interval '30 minutes' AS start
-        FROM generate_series(1,111) n;
+               CASE WHEN n=112 THEN date_trunc('minute', clock_timestamp()) - interval '31 minutes'
+                    ELSE timestamptz '2031-02-05 07:00:00+00' + (n-1)/16 * interval '1 day' + (n-1)%16 * interval '30 minutes'
+               END AS start
+        FROM generate_series(1,112) n;
         INSERT INTO scheduling.appointment
         SELECT (jsonb_populate_record(a, jsonb_build_object('id', f.aid, 'series_id', gen_random_uuid(),
                  'original_day', (f.start AT TIME ZONE 'Europe/Berlin')::date,
@@ -114,6 +116,16 @@ def verify_mobile_index(shop, user, person, mobile, read, send, command, require
                 'Gap suffix must remain reachable without duplicates')
 
     check_gap(expected)
+    # The extra synthetic copy pins the same valid current project/person but
+    # its actual PostgreSQL UTC booking end is already before the server now.
+    # It must never enter either the snapshot callback or the public cursor.
+    read(404, url=mobile + '/' + gap_id(112))
+    read(404, url=mobile + '?after=' + gap_id(112))
+    require(sql(f"""SELECT count(*) FROM scheduling.appointment a JOIN scheduling.mobile_order_assignment r
+        ON a.tenant_id=r.tenant_id AND a.company_id=r.company_id AND a.id=r.appointment_id
+        AND a.revision=r.allocation_revision WHERE r.tenant_id='{tenant}' AND r.id='{gap_id(112)}'
+        AND a.end_utc<clock_timestamp()""").stdout.strip() == '1',
+        'A real expired synthetic appointment cannot be selected as detail or cursor')
     stale = expected[24]
     appointment = sql(f"SELECT appointment_id FROM scheduling.mobile_order_assignment WHERE tenant_id='{tenant}' AND id='{stale}'").stdout.strip()
     project_id = sql(f"SELECT project_id FROM scheduling.mobile_order_assignment WHERE tenant_id='{tenant}' AND id='{stale}'").stdout.strip()

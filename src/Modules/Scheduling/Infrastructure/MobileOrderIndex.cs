@@ -37,7 +37,7 @@ public sealed partial class MobileOrders
             this.now = now.UtcDateTime;
         }
 
-        private MobileOrderDetail? Visible(IndexCandidate row)
+        private OwnMobileOrderCapture? Visible(IndexCandidate row)
         {
             var grant = row.Grant;
             var link = grant.Link;
@@ -51,6 +51,7 @@ public sealed partial class MobileOrders
             if (current.TenantId != actor.TenantId || current.CompanyId != company ||
                 grant.Appointment == Guid.Empty || grant.Appointment != current.Id ||
                 link.AllocationRevision <= 0 || link.AllocationRevision != current.Revision ||
+                current.StartUtc.Kind != DateTimeKind.Utc || current.EndUtc.Kind != DateTimeKind.Utc ||
                 current.EndUtc <= now || current.StartUtc >= current.EndUtc ||
                 !AppointmentCalendar.BookedFor(current, row.Booking, link.TeamId, person)) return null;
 
@@ -67,15 +68,45 @@ public sealed partial class MobileOrders
                 link.OrderId == Guid.Empty || link.SiteId == Guid.Empty ||
                 !Matches(release.Task, link.TaskId, link.PackageId, link.OrderId, link.SiteId, link.TeamId)) return null;
 
-            return new(release.Revision, new(grant.Id, grant.Revision, link.AllocationRevision, link.TaskId,
-                link.PackageId, link.OrderId, release.Task.OrderNumber, link.SiteId));
+            return new(grant.Tenant, grant.Company, actor.UserId, grant.Membership, grant.Branch, grant.Employee,
+                grant.EmployeeRevision, grant.Appointment, link.AllocationRevision, link.TeamId, grant.Id, grant.Revision,
+                link.CustomerId, link.ProjectId, release.Revision, link.TaskId, link.PackageId, link.OrderId,
+                release.Task.OrderNumber, link.SiteId, current.StartUtc, current.EndUtc, now);
         }
 
-        internal MobileOrderDetail Detail(Guid assignmentId, IndexCandidate? row)
+        internal OwnMobileOrderCapture Capture(Guid assignmentId, IndexCandidate? row)
         {
             if (assignmentId == Guid.Empty) throw Invalid();
             if (row == null || assignmentId != row.Grant.Id) throw Missing();
             return Visible(row) ?? throw Missing();
+        }
+
+        internal static MobileOrderDetail PublicDetail(OwnMobileOrderCapture capture) =>
+            new(capture.ProjectRevision, new(capture.AssignmentId, capture.AssignmentRevision,
+                capture.AllocationRevision, capture.TaskId, capture.PackageId, capture.OrderId,
+                capture.OrderNumber, capture.SiteId));
+
+        internal MobileOrderDetail Detail(Guid assignmentId, IndexCandidate? row) =>
+            PublicDetail(Capture(assignmentId, row));
+
+        // The enclosing adapter holds all actual source locks. This method
+        // composes data only; even a successful callback cannot extend an
+        // expired booking/session or convert the snapshot into authority.
+        internal async Task<T> WithCapture<T>(Guid assignmentId, IndexCandidate? row,
+            Func<OwnMobileOrderCapture, CancellationToken, Task<T>> read,
+            Func<CancellationToken, Task> checkSession, TimeProvider clock, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            var capture = Capture(assignmentId, row);
+            var before = clock.GetUtcNow().UtcDateTime;
+            if (before < capture.ObservedAtUtc || before >= capture.BookingEndUtc) throw Missing();
+            var result = await read(capture, ct);
+            ct.ThrowIfCancellationRequested();
+            await checkSession(ct);
+            ct.ThrowIfCancellationRequested();
+            var observed = clock.GetUtcNow().UtcDateTime;
+            if (observed < before || observed >= capture.BookingEndUtc) throw Missing();
+            return result;
         }
 
         // Input is ordered by assignment UUID. Seek inclusively so a stale cursor cannot authorize a new page.
@@ -98,7 +129,7 @@ public sealed partial class MobileOrders
                     cursor = null;
                     continue;
                 }
-                if (Visible(row) is not { Assignment: var item }) continue;
+                if (Visible(row) is not { } item) continue;
                 if (items.Count == limit) return new(items.ToArray(), items[^1].AssignmentId);
                 items.Add(new(item.AssignmentId, item.AssignmentRevision, item.OrderNumber));
             }

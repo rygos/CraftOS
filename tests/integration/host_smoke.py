@@ -130,6 +130,58 @@ def verify_migrated_browser(host, checkout, env, accounts, log):
         raise RuntimeError('Browser host did not become ready')
 
 
+def verify_account_preparation_host(host, checkout, env, accounts, sql, require, log):
+    """A distinct synthetic client fixture owns a fresh process-local sign-in budget.
+
+    The ordinary integration Host and browser suite retain their real independent
+    rate windows. Both Hosts use the same migrated disposable database and normal
+    runtime settings; no policy, quota, address header or authentication override.
+    """
+    from account_preparation_smoke import verify_account_preparation
+    from tenancy_smoke import client
+
+    port = str(free_ports(1)[0])
+    require(port != env['CRAFTOS_HTTP_TEST_PORT'], 'Separate onboarding Host has its own private loopback port')
+    origin = 'http://127.0.0.1:' + port
+    with browser_process(['dotnet', str(host), '--urls', origin], cwd=checkout,
+                         env=env | {'CRAFTOS_HTTP_TEST_PORT': port},
+                         stdout=log, stderr=subprocess.STDOUT, interrupt=signal.SIGTERM) as server:
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and server.poll() is None:
+            try:
+                ready = get(origin + '/health/ready') == (200, b'Healthy')
+            except OSError:
+                ready = False
+            if ready and server.poll() is None:
+                break
+            time.sleep(.2)
+        else:
+            raise RuntimeError('Onboarding Host did not become ready')
+        request = client(origin, accounts)
+        attempts = 0
+
+        def call(account, path='', **kwargs):
+            nonlocal attempts
+            if kwargs.get('collection') == 'auth' and kwargs.get('method') == 'POST' and path in ('/activate', '/login'):
+                attempts += 1
+            return request(account, path, **kwargs)
+
+        started = time.monotonic()
+        values = verify_account_preparation(call, sql, require)
+        require(attempts == 4, 'Onboarding fixture made exactly four personal sign-in policy requests')
+        # Exercise the unchanged real 20-per-minute combined login/activation
+        # limiter on this private process, without consuming another suite's budget.
+        # Reuse the already-consumed valid code and same synthetic password:
+        # this exact request was independently observed to return 401 above.
+        invalid = {'code': values[2], 'password': values[0], 'device': 'Montage'}
+        for _ in range(20 - attempts):
+            request(None, '/activate', collection='auth', method='POST', expected=401, body=invalid)
+        request(None, '/activate', collection='auth', method='POST', expected=429, body=invalid)
+        require(time.monotonic() - started < 60 and server.poll() is None,
+                'Real isolated onboarding Host enforces the unchanged 20-request sign-in window')
+        return values
+
+
 def verify_flutter(env):
     run(['flutter', '--suppress-analytics', 'test', '--no-pub',
          'test/system_connection_test.dart', '--plain-name', 'reads a running local host when explicitly enabled'],
@@ -510,7 +562,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                                          ('payroll', ['PayrollPeriodReceipts']),
                                          ('personnel', ['EmployeeDirectory', 'EmployeeQualifications', 'QualificationDirectory', 'AbsenceDirectory', 'WorkModels', 'WarningRules']),
                                          ('scheduling', ['AppointmentCalendar', 'ResourcePlanning', 'MobileOrderAssignments']),
-                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods', 'PeriodWithdrawal', 'CorrectionWithdrawal', 'WarningAcknowledgements', 'PeriodHandoffs', 'StampJournal', 'MobileAttendanceReceipts']),
+                                         ('time_tracking', ['InitialTimeTracking', 'OwnTimesheets', 'OwnAllocations', 'TimeCorrections', 'MonthlyPeriods', 'PeriodWithdrawal', 'CorrectionWithdrawal', 'WarningAcknowledgements', 'PeriodHandoffs', 'StampJournal', 'MobileAttendanceReceipts', 'PeriodTransferMetadataPins']),
                                          ('inventory', ['StockLevels', 'Warehouses', 'MaterialJournal', 'ReservationPicking', 'StockCounts']),
                                          ('purchasing', ['SupplierDirectory', 'PurchaseOrders', 'StockCoverage', 'GoodsReceipts',
                                                          'SupplierReturns', 'TradeReplySupplier', 'InvoiceMatching']),
@@ -641,6 +693,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                             holder.stdin.close()
 
                 login_values = verify_tenancy(base, accounts, sql, require, hold_writes)
+                login_values += verify_account_preparation_host(host, checkout, web_env, accounts, sql, require, log)
                 from settings_smoke import verify_settings
                 verify_settings(base, accounts, sql, require, host, web_env, checkout, get, browser_process, free_ports)
                 from setup_smoke import verify_setup
@@ -790,6 +843,12 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                                   'DELETE FROM time_tracking.period_projection',
                                   'UPDATE time_tracking.period_attempt SET expires_at = expires_at',
                                   'DELETE FROM time_tracking.period_ack',
+                                  'SELECT * FROM time_tracking.period_transfer_seal_pin',
+                                  'SELECT * FROM time_tracking.period_transfer_approval_pin',
+                                  'SELECT * FROM time_tracking.period_transfer_receipt_pin',
+                                  'UPDATE time_tracking.period_transfer_seal_pin SET payload_key=payload_key',
+                                  'DELETE FROM time_tracking.period_transfer_approval_pin',
+                                  'DELETE FROM time_tracking.period_transfer_receipt_pin',
                                   'DELETE FROM payroll.inbox_position',
                                   'UPDATE payroll.period_receipt SET work = work',
                                   'DELETE FROM projects.inbox_position',
@@ -1032,6 +1091,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                               'personnel.employee', 'personnel.employee_revision',
                               'time_tracking.period_projection', 'time_tracking.period_delivery',
                               'time_tracking.period_attempt', 'time_tracking.period_ack',
+                              'time_tracking.period_transfer_seal_pin', 'time_tracking.period_transfer_approval_pin', 'time_tracking.period_transfer_receipt_pin',
                               'payroll.inbox_position', 'payroll.period_receipt',
                               'projects.inbox_position', 'projects.period_receipt',
                               'scheduling.appointment', 'scheduling.test_envelope',

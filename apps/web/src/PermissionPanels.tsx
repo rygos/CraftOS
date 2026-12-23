@@ -2,6 +2,7 @@ import { Network, ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Launcher, Panel, useLauncherFocus } from './design';
 import type { ProtectedApi } from './SignInPanel';
+import { ContextHelp } from './ContextHelp';
 
 type Controls = {
   readonly api: ProtectedApi;
@@ -297,6 +298,7 @@ export function Permissions({ api, busy, run, tenantId }: Controls & { readonly 
   return <Panel focusOnOpen icon={ShieldCheck} titleId="permissions" title="Rollen und Rechte"
     actions={<button type="button" className="craft-link" disabled={busy} onClick={() => setView(undefined)}>Ansicht schließen</button>}>
     <p>Stand {view.revision} · Die Rechte gelten nur für diesen Mandanten. Eine persönliche Sperre hat Vorrang.</p>
+    <ContextHelp topic="Rollen und Rechte" text="Eine Rolle bündelt einzelne Rechte, beispielsweise für die Koordination. Mitgliedschaft und Rollen allein geben nicht automatisch Zugriff auf eine Gesellschaft; deren Lesefreigabe wird getrennt eingerichtet." />
     <ul>{view.roles.map(role => <li className="tenant-row" key={role.id}>
       <div className="org-unit"><strong>{role.name}</strong><small>{describe(role.permissions)}</small></div>
       <button type="button" className="craft-link" disabled={busy} aria-label={role.name + ' bearbeiten'}
@@ -305,6 +307,7 @@ export function Permissions({ api, busy, run, tenantId }: Controls & { readonly 
     {!edit ? <div><button type="button" className="craft-action" disabled={busy} onClick={() => setEdit('new')}>Neue Rolle</button></div> :
       <form className="permission-form" onSubmit={saveRole} key={selected?.id ?? 'new'}>
         <label>Rollenname<input name="name" disabled={busy} maxLength={80} required defaultValue={selected?.name} /></label>
+        <ContextHelp topic="Rolle bearbeiten" text="Eine neue Rolle wirkt erst nach ihrer Zuweisung zu einem Mitglied. Änderungen einer zugewiesenen Rolle wirken auf alle ihre Mitglieder in diesem Mandanten; prüfen Sie deshalb die vorhandenen Zuweisungen." />
         <PermissionFields>{a => <label className="permission-check">
           <input type="checkbox" name="permissions" value={a.id} disabled={busy}
             defaultChecked={selected?.permissions.includes(a.id)} />{a.title}
@@ -320,6 +323,7 @@ export function Permissions({ api, busy, run, tenantId }: Controls & { readonly 
         {view.members.map(member => <option key={member.userId}>{member.userId}</option>)}
       </select></label>
       <p id="selected-member">Konto-ID <code>{subject.userId}</code></p>
+      <ContextHelp topic="Persönliche Rechte" text="Aus Rollen übernehmen verwendet die ausgewählten Rollen. Persönlich erlauben ergänzt das einzelne Recht für dieses Mitglied; Sperren hat Vorrang auch gegenüber einer Rolle. Erst Rechte speichern ändert den wirksamen Stand. Prüfen Sie die Konto-ID." />
       <form className="permission-form" key={user + ':' + view.revision} onSubmit={assign}>
         {view.roles.map(role => <label key={role.id} className="permission-check">
           <input type="checkbox" name="role" value={role.id} disabled={busy}

@@ -6,6 +6,18 @@ namespace CraftOS.PostgreSql.Tests;
 
 internal static class TimeTrackingChecks
 {
+    // Explicit inventory, not merely a count: both the fresh upgrade and
+    // idempotent subsequent migration must retain these exact journals.
+    private static readonly string[] ExpectedMigrations =
+    [
+        "20261221212611_InitialTimeTracking", "20261222100712_OwnTimesheets",
+        "20261222135325_OwnAllocations", "20261222152228_TimeCorrections",
+        "20261222190159_MonthlyPeriods", "20261222195005_PeriodWithdrawal",
+        "20261222210223_CorrectionWithdrawal", "20261223062837_WarningAcknowledgements",
+        "20261223075139_PeriodHandoffs", "20261223114500_StampJournal",
+        "20261223123740_MobileAttendanceReceipts", "20261223150156_PeriodTransferMetadataPins"
+    ];
+
     public static async Task VerifyAsync(string connectionString, CancellationToken cancellation)
     {
         var options = TimeTrackingDbContext.Configure(connectionString);
@@ -13,7 +25,7 @@ internal static class TimeTrackingChecks
         {
             Assert.False(db.Database.HasPendingModelChanges());
             await OwnTimesheetChecks.MigrateAsync(db, cancellation);
-            Assert.Equal(11, (await db.Database.GetAppliedMigrationsAsync(cancellation)).Count());
+            Assert.Equal(ExpectedMigrations, (await db.Database.GetAppliedMigrationsAsync(cancellation)).ToArray());
         }
 
         var key = new TimesheetKey(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
@@ -41,7 +53,7 @@ internal static class TimeTrackingChecks
         await using (var db = new TimeTrackingDbContext(options))
         {
             await db.Database.MigrateAsync(cancellation);
-            Assert.Equal(11, (await db.Database.GetAppliedMigrationsAsync(cancellation)).Count());
+            Assert.Equal(ExpectedMigrations, (await db.Database.GetAppliedMigrationsAsync(cancellation)).ToArray());
             Assert.Empty(await db.Database.GetPendingMigrationsAsync(cancellation));
 
             // Reuse the sheet ID in independent scopes, each with different data.

@@ -122,3 +122,31 @@ Instanz-/Versionsbindung bereitstellen, bevor dieses Modul im Anwendungshost
 eingeschaltet werden kann. Eine real nutzbare deutsche OSM-Region mit
 Attribution, Referenzrouten und Betriebsfreigabe bleibt ausdrücklich offen.
 P05-11/M10 L599 nicht als vollständig ausweisen.
+
+## Private Status- und exakte Lookup-Verträge (Folgeschritt #320)
+
+`RegionalRuntime.status()` beschreibt ausschließlich die gerade aktive und lebende
+Instanz mit dem genauen Profil-/Manifest-/Instanzbezug und den validierten
+Quellmetadaten (Name, Version, Lizenz). Kein Index, Adressbestand, Pfad, keine
+Koordinate und kein Aktionsrecht wird ausgegeben. Ein fehlender oder gestoppter
+Router liefert neutral `unavailable`. `lookup(handle, address)` prüft denselben
+aktuellen, exakt adressierten Instanzbezug und genau einen vierteiligen Schlüssel.
+Nur Zustand und bei aktuell bestätigter Instanz der angefragte Bezug werden
+zurückgegeben (`complete`, `missing`, `ambiguous`, `invalid`, `stale`,
+`unavailable`); kein Trefferpunkt oder alternativer Vorschlag. Ein Wechsel
+widerruft in Bearbeitung befindliche Abfragen; Rückwechsel erzeugt eine neue
+Instanzkennung. Der Index und die Quellmetadaten stammen aus demselben bereits
+validierten privaten Snapshot wie der Router. Das bestehende Matrix-Verhalten
+und der Monaco-Vertrag bleiben unverändert.
+
+Die ergänzten deterministischen Tests verwenden synthetische Paketdateien und
+simulieren nur den Routerprozess; sie beanspruchen keinen neuen OSRM-, Container-
+oder Betriebsnachweis. Ein späterer Host-Adapter muss jeden Zugriff mit dem
+bestehenden Mandant-/Gesellschaftsrecht autorisieren und vor Rückgabe erneut
+prüfen, den privaten Betreiberprozess über eine kausal gebundene, feste und
+begrenzte IPC-Schnittstelle erreichen (kein frei wählbarer Dateipfad, URL oder
+Aktivierungsaufruf) und geänderte Instanzen verwerfen. Ein isolierter lokaler
+Unix-Socket mit minimalen Eigentümer-/Mount-Rechten, ohne Netzfreigabe,
+getrennt geprüftes Runtime-Image und echte Docker-/Podman-Laufzeitnachweise sind
+noch nicht implementiert. Keine Änderung des Standardprofils, keine neuen Rechte,
+keine Buchung und kein öffentlicher Endpunkt in diesem Schritt.

@@ -52,6 +52,7 @@ public sealed class MobileOrderIndexTests
     {
         Assert.Empty(index.List([row]).Items);
         Fails(Failure.NotFound, () => index.Detail(row.Grant.Id, row));
+        Fails(Failure.NotFound, () => index.Capture(row.Grant.Id, row));
         Fails(Failure.NotFound, () => index.List([row], row.Grant.Id));
     }
 
@@ -89,6 +90,87 @@ public sealed class MobileOrderIndexTests
         Fields(detail, "projectRevision", "assignment");
         Fields(detail.Assignment, "assignmentId", "assignmentRevision", "allocationRevision",
             "taskId", "packageId", "orderId", "orderNumber", "siteId");
+    }
+
+    [Fact]
+    public void ExactCaptureIncludesEveryPinnedScopeNotAReconstructedPublicDetail()
+    {
+        var index = Open();
+        foreach (var row in new[] { Create(), Create(2, team: true) })
+        {
+            var g = row.Grant; var link = g.Link;
+            var capture = index.Capture(g.Id, row);
+            Assert.Equal(new OwnMobileOrderCapture(tenant, company, account, worker.MembershipId,
+                worker.BranchId, worker.EmployeeId, worker.Revision, g.Appointment, link.AllocationRevision,
+                link.TeamId, g.Id, g.Revision, link.CustomerId, link.ProjectId, link.ProjectRevision,
+                link.TaskId, link.PackageId, link.OrderId, row.Release!.Task.OrderNumber, link.SiteId,
+                row.Current.StartUtc, row.Current.EndUtc, Now.UtcDateTime), capture);
+            Assert.Equal(index.Detail(g.Id, row), OrderIndex.PublicDetail(capture));
+        }
+        var a = Create(); var b = Create(2);
+        Fails(Failure.NotFound, () => index.Capture(a.Grant.Id, b));
+        Fails(Failure.NotFound, () => index.Capture(a.Grant.Id, null));
+        Hidden(index, a with { Current = a.Current with { EndUtc = DateTime.SpecifyKind(a.Current.EndUtc, DateTimeKind.Unspecified) } });
+    }
+
+    private sealed class CaptureClock(DateTimeOffset now) : TimeProvider
+    {
+        internal DateTimeOffset Current { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => Current;
+    }
+
+    [Fact]
+    public async Task CaptureCallbackCannotEscapeKnownExpiryOrRevocationDuringAnAwait()
+    {
+        var index = Open(); var row = Create();
+        foreach (var mode in new[] { "valid", "end", "clock-rollback", "session-revoked", "cancelled" })
+        {
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var clock = new CaptureClock(Now.AddTicks(1));
+            using var cancel = new CancellationTokenSource();
+            var callbacks = 0; var checks = 0;
+            var result = index.WithCapture(row.Grant.Id, row, async (capture, token) =>
+            {
+                Assert.Equal(cancel.Token, token);
+                Assert.Equal(index.Capture(row.Grant.Id, row), capture);
+                callbacks++;
+                entered.TrySetResult();
+                await release.Task;
+                return OrderIndex.PublicDetail(capture);
+            }, _ =>
+            {
+                checks++;
+                return mode == "session-revoked" ? Task.FromException(ModuleException.Forbidden()) : Task.CompletedTask;
+            }, clock, cancel.Token);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Assert.False(result.IsCompleted);
+            if (mode == "end") clock.Current = Now.AddHours(1);
+            if (mode == "clock-rollback") clock.Current = Now;
+            if (mode == "cancelled") cancel.Cancel();
+            release.TrySetResult();
+            if (mode == "valid") Assert.Equal(index.Detail(row.Grant.Id, row), await result);
+            else if (mode == "cancelled") await Assert.ThrowsAnyAsync<OperationCanceledException>(() => result);
+            else Assert.Equal(mode == "session-revoked" ? Failure.Forbidden : Failure.NotFound,
+                (await Assert.ThrowsAsync<ModuleException>(() => result)).Failure);
+            Assert.Equal(1, callbacks);
+            Assert.Equal(mode == "cancelled" ? 0 : 1, checks);
+        }
+    }
+
+    [Fact]
+    public async Task CaptureNeverInvokesCallbackForHiddenOrAlreadyExpiredAssignment()
+    {
+        var index = Open(); var row = Create(); var callbacks = 0;
+        Task<int> Read(OwnMobileOrderCapture _, CancellationToken token) { callbacks++; return Task.FromResult(1); }
+        foreach (var candidate in new[] { row with { Grant = row.Grant with { Withdrawn = true } },
+            row with { Grant = row.Grant with { Branch = Guid.NewGuid() } }, row with { Release = null }, row })
+        {
+            var clock = new CaptureClock(candidate == row ? Now.AddHours(1) : Now);
+            Assert.Equal(Failure.NotFound, (await Assert.ThrowsAsync<ModuleException>(() => index.WithCapture(
+                row.Grant.Id, candidate, Read, _ => Task.CompletedTask, clock, CancellationToken.None))).Failure);
+        }
+        Assert.Equal(0, callbacks);
     }
 
     [Fact]
