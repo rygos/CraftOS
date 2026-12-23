@@ -8,14 +8,55 @@
 
 Begrenzte Vorbereitung für die spätere typisierte mobile Zustellung:
 Die tatsächlich ausstellende persönliche Session wird im vorhandenen
-verschlüsselten Geräteprofil dauerhaft gebunden. **Keine produktive
-Verbindung mit der separaten PersonalOnlineSession, kein nativer
-Anwesenheitssigner, keine neue Queue-/Quittungssemantik, keine
-Geräte- oder 72-Stunden-Abnahme.** Die bestehende persönliche
-`OfflineLogin`-HTTPS-Autorität bleibt unverändert; eine separate enge
-Integration beider Session-Pfade ist nach #359 erforderlich. Es wird
+verschlüsselten Geräteprofil dauerhaft gebunden. Die Gerätefreigabe
+und die bisherigen Online-Ansichten verwenden jetzt denselben
+`PersonalOnlineSession`-Eigentümer. Der getrennte generische
+`OfflineLogin`-Transport ist entfernt. **Keine produktive UI-Anbindung
+des Gerätemenüs, kein nativer Anwesenheitssigner, keine neue Queue-/
+Quittungssemantik, keine Geräte- oder 72-Stunden-Abnahme.** Es wird
 kein Bearer exportiert, gespeichert oder aus einer anderen Anmeldung
 übernommen.
+
+## Eine persönliche Autorität
+
+Die Gerätefreigabe bindet nur die tatsächlich ausgewählte Gesellschaft
+und den mandantenbezogenen Directory-Scope der laufenden persönlichen
+HTTPS-Sitzung: Mandant, Gesellschaft, User, Mitgliedschaft, Session
+und Geräte-ID. Der enge, nur durch diese Session erstellbare Adapter
+kennt ausschließlich die paginierte Geräteübersicht (GET) und die
+eigene Gerätefreigabe (POST mit der bisherigen festen P-256-Domäne).
+Keine generische URL, kein generischer POST und kein Token-Export.
+Strikte MIME-/JSON-Dekodierung, exakte Feldmengen, UUID, 25er-Grenze,
+Cursor, Status und Zeitwerte; fremde oder nichtkanonische Antworten
+sind keine Autorisierung.
+
+Eine neue Gerätefreigabe bindet die echte Serveridentität vor der
+nativen Schlüssel-/Witness-/Signaturanforderung. Ein Replay prüft zuerst
+den bereits gespeicherten Session-/Request-/Revisionsbezug unter dem
+vorhandenen Schlüssel, ohne neuen Proof, und bindet anschließend den
+Server-Scope vor dem eigentlichen Signieren; dadurch kann bei Replay
+ein zusätzlicher lokaler Bestätigungsvorgang erforderlich sein. Keine
+fremde Anmeldung wird als Beweis der gespeicherten Session verwendet.
+Die explizite Erneuerung sperrt zunächst die alte lokale Freigabe und
+meldet sich dann genau einmal mit der normalen persönlichen Session an.
+Sie wählt nur den vorhandenen Mandanten und die vorhandene Gesellschaft,
+prüft den aktuellen Serverstand und gibt denselben neuen Session-Eigentümer
+nach der belegten lokalen Installation zurück. Ein vorheriger Login wird
+lokal stillgelegt, nicht allein wegen Erneuerung serverseitig widerrufen.
+Historische Captures oder alte Queue-Einträge werden nicht umgedeutet.
+
+Die Online-Sitzung verwirft nach normalem Ablauf (maximal 30 Minuten)
+ihren Bearer; ein Kontextwechsel beendet nur die laufenden Online-Aufrufe.
+Beides ist kein bestätigter Geräte-/Sessionwiderruf und verkürzt nicht
+die bereits belegte, boot- und zeitgebundene Offline-Freigabe. Ein tatsächlich
+beobachtetes HTTP 401 oder bewusstes Abmelden sperrt dagegen die exakt
+noch an diesen Eigentümer gebundene Freigabe, entwertet den unabhängigen
+Continuity-Witness und/oder persistiert die bestehende Datenbank-Sperre.
+Das Gerät bleibt bei unbestätigter Sperre verweigert; ein späterer
+Autoritätsverlust des alten Eigentümers sperrt nicht den neuen Grant.
+Der aktive Vorgang gibt seine Sperre frei, bevor er auf den Abschluss
+der dauerhaften Verlustbehandlung wartet; kein Selbst-Warten und
+kein zurückgegebenes erfolgreiches Ergebnis nach erkanntem Verlust.
 
 ## Bindung und Schemaübergang
 
@@ -89,8 +130,24 @@ Grant und prüft die Session-/Request-Bindung des neuen Belegs. Sie
 verwendet unveränderte reale Serververträge und keine neuen Rechte,
 Endpunkte oder Migrationen auf dem Server.
 
+Für die gemeinsame Session-Autorität ergänzen die synthetischen
+TLS-/SQLCipher-Tests die echte Scope-Bindung vor nativen Aufrufen,
+25+1 Paging und falschen Cursor, fremde/zusätzliche Scope-Felder,
+einen tatsächlich ablaufenden persönlichen Login ohne Offline-Widerruf,
+einen während GET beobachteten HTTP 401, Kontextwechsel während GET
+ohne Widerruf, erfolgreiches explizites Abmelden und den Schutz der
+erneuerten Freigabe vor verspätetem Verlust des alten Eigentümers.
+Der vorhandene Drei-Prozess-Witness-Test bleibt auf der neuen
+tatsächlichen Session-Autorität. Die optionale reale Kestrel-TLS-
+Integration in `own_attendance_live_test.dart` prüft die feste
+typisierte Gerätefreigabe, exakten Replay, neue persönliche Session,
+unveränderte Pending-Queue und tatsächlichen serverseitigen Widerruf
+einer aktiven Sitzung per separater synthetischer Teststeuerung.
+Der Test verwendet einen flüchtigen P-256-Testschlüssel; keine
+physische/nativ-hardwaregeschützte Geräteabnahme.
+
 Die neuen Testfälle müssen in der regulären exakten CI (Flutter und
-Backend/Host-Integration) tatsächlich erfolgreich ausgeführt werden.
-Lokale Flutter- oder reale Serverausführung wird für diesen Arbeitsstand
-noch nicht als bestanden behauptet. Keine physischen Geräte oder
-produktiven Zugangsdaten verwendet.
+Backend/Host-Integration) und die optionale reale Kestrel-Integration
+in einer geeigneten autorisierten Testumgebung tatsächlich laufen.
+Für diesen neuen Arbeitsstand wird keine Ausführung als bestanden
+behauptet. Keine physischen Geräte oder produktiven Zugangsdaten verwendet.
