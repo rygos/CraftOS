@@ -68,7 +68,8 @@ test('new tenant invitation, saved draft, real checklist, resume and restricted 
   await navigate(page, 'Mandantenverwaltung');
   await page.getByLabel('Konto-ID des neuen Mitglieds').fill(member);
   await button(page, 'Mitglied hinzufügen').click();
-  await expect(page.getByRole('button', { name: 'Entfernen: ' + member })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ has: page.getByText(member, { exact: true }) })
+    .getByRole('button', { name: /^Entfernen:/ })).toBeVisible();
   await navigate(page, 'Einrichtungsassistent');
   await expect(step('Benutzer, Mitglieder und Zugriffsrechte')).toContainText('2 Mitglied(er)');
   await navigate(page, 'Abmelden');
