@@ -32,7 +32,7 @@ export function AccountPreparation({ platform, busy, start }: {
 export function AccountPreparationSteps({ tenant, busy, openTenant }: {
   tenant?: MembershipTarget; busy: boolean; openTenant: () => void;
 }) {
-  return <Panel titleId="account-preparation-steps" title="Anmeldekonto, Aktivierung und Mitgliedschaft">
+  return <Panel titleId="account-preparation-steps" title="Anmeldekonto, Mitgliedschaft und Aktivierung">
     <ol>
       <li><strong>Benutzerkonto anlegen.</strong> Benutzername und Anzeigename wählen.
         Das Konto hat dadurch noch kein Passwort und keine Mitgliedschaft.</li>

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState, type FormEvent } from 'react';
+import { Fragment, lazy, Suspense, useRef, useState, type FormEvent } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Feedback } from './design';
 import { AccessPage } from './AccessPage';
@@ -30,7 +30,9 @@ import { DevicePanel } from './AccessPanels';
 import { NetworkRules } from './PermissionPanels';
 import { AuditPanel } from './AuditPanel';
 import { CompanySettingsPanel, type CompanySetup } from './CompanySettingsPanel';
+import { NumberSeriesOverview } from './NumberSeriesOverview';
 import { SetupWizard, type SetupPage } from './SetupWizard';
+import { SetupChecklist, TenantOnboardingInvitation } from './TenantOnboarding';
 import { PrivacyPanel } from './PrivacyPanel';
 import type { CostWorkspace } from './calculations';
 import type { CompanyMatches } from './templates';
@@ -88,6 +90,7 @@ export function TenantPage() {
   const [rights, setRights] = useState<Access>();
   const [choices, setChoices] = useState<Choices>({ items: [], next: null });
   const [tenant, setTenant] = useState<Tenant>();
+  const [newTenantPrompt, setNewTenantPrompt] = useState<string>();
   const [place, setPlace] = useState<Place>({ id: 'tenants' });
   const [busy, setBusy] = useState(false);
   const [activity, setActivity] = useState<string>();
@@ -104,6 +107,7 @@ export function TenantPage() {
     setPlace({ id: 'tenants' });
     setRights(undefined);
     setTenant(undefined);
+    setNewTenantPrompt(undefined);
   }
 
   function clear() { setNotice(''); setError(''); }
@@ -396,6 +400,7 @@ export function TenantPage() {
     setAccount(current => current && { ...current, tenantIds: [...new Set([...current.tenantIds, view.id])] });
     show(view);
     setRights(await api<Access>('/' + view.id + '/workspace'));
+    setNewTenantPrompt(view.canManage ? view.id : undefined);
   }
 
   async function enter(current: Session) {
@@ -451,6 +456,18 @@ export function TenantPage() {
     }, 'Unternehmenskonfiguration geladen.');
   }
 
+  function openWizardCompany(companyId: string, configuration = false) {
+    if (!tenant?.canManage || busy) return;
+    void perform(async () => {
+      const path = '/' + tenant.id + '/organization/companies/' + companyId;
+      const view = await api<Organization>(path);
+      if (view.selected?.id !== companyId) throw 404;
+      const setup = configuration ? await api<CompanySetup>(path + '/configuration') : undefined;
+      if (setup && setup.companyId !== companyId) throw 404;
+      setPlace({ id: 'organization', view, setup });
+    }, 'Gesellschaft geladen.');
+  }
+
   async function scoped<T>(path: string, method = 'GET', body?: object, signal?: AbortSignal): Promise<T> {
     if (!tenant) throw 404;
     return send('/tenants/' + tenant.id + path, method, body, signal);
@@ -459,6 +476,12 @@ export function TenantPage() {
   async function file(path: string) {
     if (!tenant) throw 404;
     return (await requestData('/tenants/' + tenant.id + path, 'GET')).blob();
+  }
+
+  function prepareUser() {
+    if (busy || profileBusy || changingTheme || !profile?.canManageUsers) return;
+    clear();
+    setPlace({ id: 'profile', prepareUser: true });
   }
 
   function open(id: Destination, jump?: Jump) {
@@ -473,6 +496,7 @@ export function TenantPage() {
         structure({ path: '', method: 'GET', notice: 'Unternehmensstruktur geladen.' });
         break;
       case 'wizard':
+        setNewTenantPrompt(undefined);
         if (tenant.canManage) void perform(async () => {
           const view = await scoped<SetupPage>('/setup');
           setPlace({ id, view, load: ++wizardLoad.current });
@@ -681,25 +705,35 @@ export function TenantPage() {
         <AuditPanel api={send} run={perform} busy={busy} />
       </div>}
     </>}
+    {(id === 'tenants' || id === 'dashboard') && tenant?.canManage &&
+      <TenantOnboardingInvitation tenant={tenant} justCreated={id === 'tenants' && newTenantPrompt === tenant.id}
+        busy={busy} start={() => open('wizard')} later={() => setNewTenantPrompt(undefined)} />}
     {id === 'tenants' && <TenantAdministration account={account} displayName={profile.account.displayName}
       tenant={tenant} revision={accessRevision} choices={choices} created={created} update={show}
-      platformUsers={profile.canManageUsers} prepareUser={() => {
-        if (!busy && !profileBusy && profile.canManageUsers) { clear(); setPlace({ id: 'profile', prepareUser: true }); }
-      }}
+      platformUsers={profile.canManageUsers} prepareUser={prepareUser}
       refresh={() => refresh(tenant?.id)} select={select} more={more} send={send} api={api} run={perform} busy={busy} />}
     {tenant && <Suspense fallback={<p>Bereich wird geladen …</p>}>
       {id === 'dashboard' && rights && <Dashboard key={tenant.id} tenant={tenant} access={rights} busy={busy}
         user={profile.account.displayName} open={open} read={readScoped} unavailable={unavailable} />}
       {session && id === 'privacy' && <PrivacyPanel run={perform} busy={busy}
         api={(path, method, data) => scoped('/privacy' + path, method, data)} />}
-      {place.id === 'wizard' && <SetupWizard key={place.load} view={place.view}
-        setView={view => setPlace({ ...place, view })} run={perform} busy={busy}
+      {place.id === 'wizard' && <Fragment key={'wizard:' + place.load}><SetupWizard view={place.view}
+        setView={view => setPlace({ ...place, view })} run={perform} busy={busy} leave={() => open('dashboard')}
         api={(path, method, data) => scoped('/setup' + path, method, data)}
         open={company => structure({ path: company ? '/companies/' + company : '', method: 'GET',
-          notice: 'Unternehmensstruktur geladen.' })} />}
+          notice: 'Unternehmensstruktur geladen.' })} />
+        {(place.view.step === 'completed' || place.view.step === 'existing') && tenant.canManage &&
+          <SetupChecklist tenant={tenant} view={place.view} busy={busy}
+            platformUsers={profile.canManageUsers} prepareUser={prepareUser} read={readScoped} unavailable={unavailable} updateAccess={setRights}
+            openArea={open} openCompany={openWizardCompany} leave={() => open('dashboard')} />}
+      </Fragment>}
       {place.id === 'organization' && (place.setup && companyId
-        ? <CompanySettingsPanel view={place.setup} setView={view => setPlace({ ...place, setup: view })} run={perform}
+        ? <>
+          {tenant.canManage && place.view.selected && <NumberSeriesOverview key={tenant.id + ':' + companyId + ':' + place.setup.revision + ':' + accessRevision}
+            view={place.setup} company={place.view.selected} access={rights} api={scoped} run={perform} busy={busy} />}
+          <CompanySettingsPanel view={place.setup} setView={view => setPlace({ ...place, setup: view })} run={perform}
             busy={busy} api={(path, method, data) => scoped('/organization/companies/' + companyId + '/configuration' + path, method, data)} />
+          </>
         : <OrganizationPanel key={place.view.revision + ':' + (companyId ?? '')}
             view={place.view} canManage={tenant.canManage} canEditGroups={tenant.canEditGroups} openSettings={openSettings}
             api={(path, method, data) => scoped('/organization' + path, method, data)} run={perform}

@@ -51,6 +51,14 @@ def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
 
     a, b = create('a'), create('b')
     pa, pb = '/' + a['id'], '/' + b['id']
+    owner = call('a', '/me', collection='users')['account']
+    second = call('b', '/me', collection='users')['account']
+
+    def label(account):
+        return {key: account[key] for key in ('id', 'displayName', 'handle')}
+
+    require(a['memberIdentities'] == [label(owner)] and b['memberIdentities'] == [label(second)],
+            'Creation returns only the named owner of each distinct tenant, with immutable handle')
     require(pa != pb and call('a', pa) == a and call('b', pb) == b,
             'Two independent tenants may have the same name')
     require(call('a')['tenantIds'] == [a['id']] and call('b')['tenantIds'] == [b['id']],
@@ -75,9 +83,26 @@ def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
     path = pa + '/members/' + member
     call('a', pa + '/members/' + str(uuid4()) + '?revision=2', method='PUT', expected=400)
     call('b', path + '?revision=2', method='PUT', expected=404)
-    call('a', path + '?revision=2', method='PUT')
+    added = call('a', path + '?revision=2', method='PUT')
+    require({row['id']: row for row in added['memberIdentities']} == {owner['id']: label(owner), member: label(second)},
+            'Owner receives only active exact members with minimal label fields')
+    duplicate = call('a', '/' + member, collection='users', method='PUT', body={
+        'revision': second['revision'], 'displayName': owner['displayName'], 'enabled': True})
+    current = call('a', pa)
+    require(current['revision'] == added['revision'] and
+            {row['id']: row for row in current['memberIdentities']} == {owner['id']: label(owner), member: label(duplicate)},
+            'Same-name members retain distinct stable handles and IDs; current name refreshes without tenant revision')
+    disabled = call('a', '/' + member, collection='users', method='PUT', body={
+        'revision': duplicate['revision'], 'displayName': duplicate['displayName'], 'enabled': False})
+    require(call('a', pa)['memberIdentities'] == [label(owner)] and member in call('a', pa)['members'],
+            'Suspension omits identity label without discarding the membership ID')
+    call('b', pa, expected=401)
+    restored = call('a', '/' + member, collection='users', method='PUT', body={
+        'revision': disabled['revision'], 'displayName': second['displayName'], 'enabled': True})
+    require({row['id']: row for row in call('a', pa)['memberIdentities']} == {
+        owner['id']: label(owner), member: label(restored)}, 'Reactivation uses current name with unchanged identity')
     other = call('b', pa)
-    require(not other['canManage'] and other['members'] == [] and other['name'] == 'Betrieb a',
+    require(not other['canManage'] and other['members'] == [] and other['memberIdentities'] == [] and other['name'] == 'Betrieb a',
             'A second membership allows switching but does not confer management rights')
     require(not any(call('b', pa + '/workspace').values()) and len(call('b', '/choices')['items']) == 2,
             'Membership alone exposes neither business shortcuts nor dashboard resources')
@@ -103,7 +128,7 @@ def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
             wait_for_queued(1)
             reader = pool.submit(call, 'b', pa, expected=None)
             wait_for_queued(2)
-        removal.result()
+        require(removal.result()['memberIdentities'] == [label(owner)], 'Removal response excludes the withdrawn member label')
         require(reader.result() == 404, 'Waiting reader rechecks membership after concurrent withdrawal')
     call('b', pa, expected=404)
     require(call('b')['tenantIds'] == [b['id']] and call('b', pb)['name'] == 'Betrieb b',

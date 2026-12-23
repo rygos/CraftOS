@@ -42,9 +42,9 @@ def free_ports(count):
         return ports
 
 
-def get(url):
+def get(url, *, timeout=3):
     try:
-        with OPENER.open(url, timeout=3) as response:
+        with OPENER.open(url, timeout=timeout) as response:
             return response.status, response.read()
     except HTTPError as error:
         with error:
@@ -220,7 +220,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 require(get(base + '/health/ready') == (503, b'Unhealthy'), 'Unmigrated database is not ready and error response is minimal')
                 require(sql("SELECT to_regclass('craftos_host.capability') IS NULL").stdout.strip() == 't', 'Starting the host never migrates automatically')
                 require(json.loads(get(base + '/api/v1/system/info')[1]) == {'product': 'CraftOS', 'apiVersion': 'v1'}, 'Versioned system API responds over HTTP')
-                spec = json.loads(get(base + '/openapi/v1.json')[1])
+                # The first document is generated cold from the full route graph.
+                # A separate bounded wait avoids conflating that work with health/API readiness.
+                spec = json.loads(get(base + '/openapi/v1.json', timeout=10)[1])
                 require(spec['openapi'].startswith('3.1.') and '/api/v1/system/info' in spec['paths'], 'OpenAPI v1 documents system API')
                 crm = '/api/v1/tenants/{tenantId}/crm/'
                 require(all(crm + route in spec['paths'] for route in (
@@ -487,7 +489,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                         and all(entry in first.stdout for entry in journal),
                         'Tenancy migration has its own idempotent journal')
                 users = sql('SELECT "MigrationId" FROM identity.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies', 'LoginFactors', 'IdentityAuditView', 'PersonalPrivacy', 'OfflineDevices']
+                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies', 'LoginFactors', 'IdentityAuditView', 'PersonalPrivacy', 'OfflineDevices', 'AdministrativeDisplayNames']
                         and all(entry in first.stdout for entry in users), 'Identity has its own idempotent journal')
                 require(sql("""SELECT count(*) FROM pg_class WHERE relnamespace = 'identity'::regnamespace
                             AND relname IN ('account','account_audit') AND relrowsecurity
@@ -585,6 +587,22 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 sql('ALTER TABLE identity.account NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness detects missing account row security')
                 sql('ALTER TABLE identity.account FORCE ROW LEVEL SECURITY')
+                for table, trigger in (('identity.account', 'account_display_name_guard'),
+                        ('identity.privacy_receipt', 'privacy_receipt_stamp'),
+                        ('identity.privacy_receipt', 'privacy_profile_reset')):
+                    sql(f'ALTER TABLE {table} DISABLE TRIGGER {trigger}')
+                    try:
+                        require(get(base + '/health/ready')[0] == 503, 'Readiness rejects disabled identity name/receipt guard')
+                    finally:
+                        sql(f'ALTER TABLE {table} ENABLE TRIGGER {trigger}')
+                require(get(base + '/health/ready')[0] == 200, 'Identity guard readiness recovers without restart')
+                sql('GRANT DELETE ON identity.privacy_receipt TO craftos_host_runtime')
+                try:
+                    require(get(base + '/health/ready')[0] == 503, 'Readiness rejects broadened privacy receipt grants')
+                finally:
+                    sql('REVOKE DELETE ON identity.privacy_receipt FROM craftos_host_runtime')
+                require(get(base + '/health/ready')[0] == 200, 'Privacy receipt grant readiness recovers')
+
                 require(get(base + '/api/v1/tenants')[0] == 401, 'No tenant data without an authenticated account')
                 sql('ALTER TABLE tenancy.membership NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Tenancy requires forced RLS even on the module owner')

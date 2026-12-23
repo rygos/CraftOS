@@ -52,8 +52,13 @@ test('resumes setup after signing out and opens exactly one configured company a
   })).violations.map(v => v.id))).toEqual([]);
   await button('Einrichtung abschließen').click();
   await expect(page.getByRole('heading', { name: 'Einrichtung abgeschlossen' })).toBeVisible();
+  const refreshed = page.waitForResponse(response => response.request().method() === 'GET' &&
+    new URL(response.url()).pathname.endsWith('/setup'));
   await button('Aktualisieren').click();
+  expect((await refreshed).status()).toBe(200);
   await expect(button('Einrichtung abschließen')).toHaveCount(0);
+  await expect(button('Gesellschaft öffnen')).toHaveCount(1);
+  await expect(button('Gesellschaft öffnen')).toBeEnabled();
   await button('Gesellschaft öffnen').click();
   await expect(page.locator('#company-profile')).toHaveText('Weserlicht GmbH');
   await expect(page.getByText('Verden', { exact: true })).toBeVisible();

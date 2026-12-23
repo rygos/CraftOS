@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../orders/assigned_orders.dart';
+import '../offline/own_attendance.dart';
 
 enum PersonalFailure { invalid, unauthorized, forbidden, unavailable }
 
@@ -107,6 +108,7 @@ Future<OrderHttpReply> _send(
   String? access,
   Map<String, Object?>? body,
   int limit = assignedOrderBodyLimit,
+  bool readCreated = false,
   void Function(int)? statusObserved,
 }) async {
   if (!personalHttpsOrigin(origin) ||
@@ -139,7 +141,8 @@ Future<OrderHttpReply> _send(
     // if cancellation or a context switch arrived before its body.
     statusObserved?.call(response.statusCode);
     if (cancellation.isCancelled) _unavailable();
-    if (response.statusCode != 200) {
+    if (response.statusCode != 200 &&
+        !(readCreated && response.statusCode == 201)) {
       return OrderHttpReply(response.statusCode, '', '');
     }
     final rawTypes = response.headers[HttpHeaders.contentTypeHeader];
@@ -418,6 +421,102 @@ final class PersonalOnlineSession {
     _tenant = tenant;
     _companies.addAll(seen);
     return List.unmodifiable(choices);
+  }
+
+  /// Narrow personal HTTPS delivery path. No access token or generic POST is
+  /// exposed. The supplied capture, current exact grant and signer must come
+  /// from the future protected DeviceQueue adapter: the native method for
+  /// this different proof domain is intentionally not implemented here.
+  /// A verified receipt is only a typed plan input; this method never closes
+  /// the encrypted local queue or reinterprets a generic old time row.
+  Future<AttendanceReceipt> deliverOwnAttendance({
+    required AttendanceCaptureBinding capture,
+    required AttendanceGrantContext? Function() currentGrant,
+    required AttendanceSigner signer,
+    required OrderRequest cancellation,
+  }) async {
+    _requireActive();
+    final generation = _generation;
+    final selection = _orders;
+    final scope = capture.operation.scope.profile;
+    if (selection == null ||
+        !selection.isValid ||
+        _tenant != scope.tenant ||
+        selection.tenantId != scope.tenant ||
+        selection.companyId != scope.company ||
+        origin.origin != capture.origin ||
+        cancellation.isCancelled ||
+        _requests.contains(cancellation)) {
+      _invalid();
+    }
+    AttendanceGrantContext check([AttendanceGrantContext? expected]) {
+      _requireActive();
+      if (generation != _generation ||
+          !identical(selection, _orders) ||
+          !selection.isValid ||
+          cancellation.isCancelled) {
+        _unavailable();
+      }
+      final AttendanceGrantContext? actual;
+      try {
+        actual = currentGrant();
+      } catch (_) {
+        _unavailable();
+      }
+      if (actual == null ||
+          !actual.matches(
+            capture,
+            origin.origin,
+            sessionId,
+            DateTime.now().toUtc(),
+          ) ||
+          (expected != null && !actual.same(expected))) {
+        throw const PersonalSessionException(PersonalFailure.forbidden);
+      }
+      return actual;
+    }
+
+    final grant = check();
+    _requests.add(cancellation);
+    try {
+      final AttendanceDelivery delivery;
+      try {
+        delivery = await AttendanceDelivery.prepare(capture, grant, signer);
+      } catch (_) {
+        _unavailable();
+      }
+      check(grant);
+      final body = delivery.body;
+      if (utf8.encode(jsonEncode(body)).length > 65536) _invalid();
+      final reply = await _send(
+        origin,
+        delivery.path,
+        cancellation,
+        method: 'POST',
+        access: _access!,
+        body: body,
+        limit: 4096,
+        readCreated: true,
+        statusObserved: (status) {
+          if (status == 401) invalidate();
+        },
+      );
+      check(grant);
+      if (reply.status == 403 || reply.status == 404) {
+        throw const PersonalSessionException(PersonalFailure.forbidden);
+      }
+      if (reply.status != 200 && reply.status != 201) _unavailable();
+      final AttendanceReceipt receipt;
+      try {
+        receipt = AttendanceReceipt.verify(capture, reply);
+      } on FormatException {
+        _invalid();
+      }
+      check(grant);
+      return receipt;
+    } finally {
+      _requests.remove(cancellation);
+    }
   }
 
   AssignedOrderSession selectCompany(String companyId) {

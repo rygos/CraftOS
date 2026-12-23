@@ -26,11 +26,14 @@ test('direct account preparation keeps activation and selected tenant membership
     await connect(page, 'a');
     await field(page, 'Neuer Mandantenname').fill(tenantName);
     await button(page, 'Mandant anlegen').click();
+    await expect(page.getByRole('status')).toHaveText('Mandant angelegt.');
     await expect(page.getByTestId('tenant-id')).toBeVisible();
     const tenantId = await page.getByTestId('tenant-id').innerText();
     await button(page, 'Neues Anmeldekonto vorbereiten').focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { name: 'Benutzer anlegen' })).toBeVisible();
+    await expect(page.locator('main#inhalt')).toBeFocused();
+    await field(page, 'Benutzername').focus();
     await expect(field(page, 'Benutzername')).toBeFocused();
     await button(page, 'Abbrechen').click();
     await expect(field(page, 'Benutzername')).toHaveCount(0);
@@ -100,6 +103,7 @@ test('direct account preparation keeps activation and selected tenant membership
     await connect(reader, 'b');
     await field(reader, 'Neuer Mandantenname').fill('Eigene Werkstatt ' + randomUUID().slice(0, 8));
     await button(reader, 'Mandant anlegen').click();
+    await expect(reader.getByRole('status')).toHaveText('Mandant angelegt.');
     await expect(reader.getByText(/Neue Konten und Aktivierungscodes stellt ausschließlich/)).toBeVisible();
     await expect(button(reader, 'Neues Anmeldekonto vorbereiten')).toHaveCount(0);
     await reader.getByRole('button', { name: /^Mein Profil\b/ }).click();
