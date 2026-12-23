@@ -1,0 +1,97 @@
+name: P05-11 Routing im Testlabor
+on:
+  push:
+    branches: [test/p05-11-routing-d07dbc12e2]
+permissions:
+  contents: read
+
+jobs:
+  routing:
+    name: ${{ matrix.engine }}-lab
+    if: github.repository == 'rygos/CraftOS' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [docker, podman]
+    env:
+      ENGINE: ${{ matrix.engine }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: d07dbc12e2d50691689621ae3967710f3951718c
+          persist-credentials: false
+      - name: Exakten Produktstand und lokale Engine prüfen
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = d07dbc12e2d50691689621ae3967710f3951718c
+          test "$(git rev-parse HEAD^{tree})" = 5040083b2daadb114621bbdfbc7ecf226451fdde
+          test -z "$(git status --porcelain)"
+          echo "product_sha=$(git rev-parse HEAD)"
+          echo "product_tree=$(git rev-parse HEAD^{tree})"
+          registry=$(mktemp -d "$RUNNER_TEMP/craftos-registry.XXXXXXXX")
+          printf '%s\n' '{"auths":{}}' > "$registry/config.json"
+          printf 'REGISTRY_AUTH_FILE=%s/config.json\nDOCKER_CONFIG=%s\n' "$registry" "$registry" >> "$GITHUB_ENV"
+          if [[ $ENGINE == docker ]]; then
+            test -S /var/run/docker.sock
+            test ! -S "/run/user/$UID/docker.sock"
+            export DOCKER_HOST=unix:///var/run/docker.sock
+            echo "DOCKER_HOST=$DOCKER_HOST" >> "$GITHUB_ENV"
+            docker version --format 'client={{.Client.Version}} server={{.Server.Version}}'
+            docker buildx version
+            docker info --format 'storage_driver={{.Driver}}'
+            [[ $(docker info --format '{{json .SecurityOptions}}') != *rootless* ]]
+            echo 'daemon_mode=standard'
+          else
+            podman --remote=false --version
+            podman --remote=false info --format '{{.Host.Security.Rootless}}' | grep -Fx true
+            echo 'daemon_mode=rootless'
+          fi
+          containers=$("$ENGINE" ps -aq --filter label=org.craftos.lab)
+          networks=$("$ENGINE" network ls -q --filter label=org.craftos.lab)
+          test -z "$containers" && test -z "$networks" || exit 1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - name: Chromium aus dem gesperrten Projekt installieren
+        working-directory: tests/e2e
+        run: |
+          npm ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org
+          npm exec --no -- playwright install --with-deps --only-shell chromium
+      - name: Zwei echte Starts mit Browser, OSRM-Ausfall und frischem Labor
+        run: |
+          set -euo pipefail
+          export CRAFTOS_ROUTING_IMAGE_RECORD="$RUNNER_TEMP/craftos-routing.json"
+          python3 -B tests/integration/local_lab_smoke.py --engine "$ENGINE" --browser
+          git diff --exit-code --quiet
+      - name: Nur Ressourcen dieses frischen Labor-Runners auf Rückstände prüfen
+        if: always()
+        run: |
+          set -euo pipefail
+          containers=$("$ENGINE" ps -aq --filter label=org.craftos.lab)
+          networks=$("$ENGINE" network ls -q --filter label=org.craftos.lab)
+          test -z "$containers" && test -z "$networks" || exit 1
+          echo 'remaining_lab_containers=0 remaining_lab_networks=0'
+      - name: Gepinnte Basis und tatsächlich gestartetes Routing-Image prüfen
+        run: |
+          set -euo pipefail
+          bash tools/ci_install.sh trivy "$RUNNER_TEMP/ci-bin"
+          export PATH="$RUNNER_TEMP/ci-bin:$PATH"
+          reports="$RUNNER_TEMP/routing-reports"
+          bash tools/ci_scan.sh routing-images "$reports" "$ENGINE" "$RUNNER_TEMP/craftos-routing.json"
+          cat "$reports/trivy-version.json"
+          (cd "$reports" && sha256sum -- *.json)
+          python3 - "$reports" <<'PY'
+          import collections, json, pathlib, sys
+          for path in sorted(pathlib.Path(sys.argv[1]).glob('*.scan.json')):
+              report = json.loads(path.read_text())
+              counts = collections.Counter(v['Severity'] for result in report['Results']
+                                           for v in result.get('Vulnerabilities', []))
+              licenses = sum(len(result.get('Licenses', [])) for result in report['Results'])
+              print(path.name, report['Metadata']['ImageID'], dict(counts), 'licenses', licenses)
+          PY
