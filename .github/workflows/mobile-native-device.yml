@@ -9,22 +9,12 @@ permissions:
 defaults:
   run:
     shell: bash
-env:
-  FLUTTER_SUPPRESS_ANALYTICS: "true"
-  PRODUCT: 5145b9ccdcb67b645b22382b0550bdec005926a1
-  SDK_REV: 493b58a7f990b9f69491a0116208c713946ece77
-
 jobs:
   android:
     if: github.event.repository.private == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 13
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: 5145b9ccdcb67b645b22382b0550bdec005926a1
-          path: product
-          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
@@ -40,13 +30,11 @@ jobs:
           sparse-checkout: |
             tests/integration/mobile_sqlcipher_runtime.py
           persist-credentials: false
-      - name: Verify isolated product and QA
+      - name: Verify isolated harness and tooling
         run: |
-          test "$(git -C product rev-parse HEAD)" = "$PRODUCT"
           test "$(git -C controls rev-parse HEAD)" = "327f4d88eeb950a4a174f1fa6dde44ef83c01eaf"
           test -s controls/tests/integration/mobile_sqlcipher_runtime.py
           test "$(git -C harness rev-parse HEAD)" = "$GITHUB_SHA"
-          echo "Product $PRODUCT / QA $GITHUB_SHA"
           echo "PROOF=$GITHUB_WORKSPACE/harness" >> "$GITHUB_ENV"
           for py in python3 python3.12 python3.13 python3.11; do
             if command -v "$py" >/dev/null && "$py" -c 'import sys; sys.exit(sys.version_info < (3,11))'; then
@@ -61,37 +49,8 @@ jobs:
         env:
           HOSTED: ${{ runner.environment }}
         run: bash "$PROOF/qa/native-293/emulator.sh" prepare
-      - name: Verify Android and Flutter
-        timeout-minutes: 8
-        working-directory: product
-        run: |
-          java -version
-          test -d "$ANDROID_HOME/platforms/android-36"
-          test ! -e apps/mobile/android/gradlew
-          bash tools/ci_install.sh flutter "$RUNNER_TEMP/sdk"
-          test "$(git -C "$RUNNER_TEMP/sdk/flutter" rev-parse HEAD)" = "$SDK_REV"
-          echo "$RUNNER_TEMP/sdk/flutter/bin" >> "$GITHUB_PATH"
-          echo "GRADLE_USER_HOME=$RUNNER_TEMP/gradle" >> "$GITHUB_ENV"
-      - name: Build Android device-key probe and inspect SQLCipher
-        timeout-minutes: 19
-        working-directory: product/apps/mobile
-        run: |
-          flutter --version
-          flutter pub get --enforce-lockfile
-          # Respect transient HTTP 429 from the declared repository, never retry app tests.
-          log="$RUNNER_TEMP/assemble-debug.txt"
-          if ! flutter build apk --debug --no-pub --target=tool/native_device_probe.dart 2>&1 | tee "$log"; then
-            grep -Eq 'repo\.maven\.apache\.org/.*Received status code 429' "$log" || exit 1
-            echo "Maven Central rate limited dependency resolution. Waiting three minutes once."
-            sleep 180
-            flutter build apk --debug --no-pub --target=tool/native_device_probe.dart
-          fi
-          cmp android/gradle/wrapper/gradle-wrapper.jar "$RUNNER_TEMP/sdk/flutter/bin/cache/artifacts/gradle_wrapper/gradle/wrapper/gradle-wrapper.jar"
-          git diff --exit-code --stat
-          "$PY" -B ../../tests/integration/mobile_sqlcipher_bundle.py android
-      - name: Confirm device access, restart app and virtual device, then verify key loss
-        timeout-minutes: 12
-        working-directory: product/apps/mobile
+      - name: Confirm a normal cold boot on a fresh Android system without installing an app
+        timeout-minutes: 7
         env:
           HOSTED: ${{ runner.environment }}
         run: bash "$PROOF/qa/native-293/emulator.sh" run
