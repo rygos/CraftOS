@@ -198,6 +198,10 @@ Nach Wiederanlauf einen verschobenen Termin über die aktuelle Fassung nachschla
 
 Nach Wiederanlauf die aktuelle Terminrevision, die festgehaltene Besetzung und die Mengen je Einheit abgleichen. Auch im Bestand der verleihenden Gesellschaft die freie Kapazität kontrollieren. Private Einzeltermine bleiben vom Mandantentransfer ausgeschlossen.
 
+## P06-02 · Mobile Aufträge
+
+Der Gesamtsatz umfasst `scheduling.mobile_order_assignment` mit sämtlichen Freigaben und Entzügen, die Besetzungs- und Terminfassungen, Personal- und Abwesenheitsstände, Konten, Mitgliedschaften, Rechte, CRM und Projektjournal. Die separate Mandantenübergabe überträgt diese persönlichen Freigaben nicht. Nach einem [isolierten Restore](../testing/P06-02-MOBILE-AUFTRAEGE.md) Prüfsummen, Bereitschaft und die persönliche Auswahl gegen den Sicherungsstand prüfen. Keine einzelne Freigabe zurückspielen. Vor erneuter Öffnung insbesondere nach der Sicherung erfasste Entzüge, Wechsel und Umbuchungen abgleichen. Bei ungeklärten Abweichungen den mobilen Zugriff gesperrt halten.
+
 ## P05-05
 
 [Pflichtqualifikation](../testing/P05-05-QUALIFIKATION.md)

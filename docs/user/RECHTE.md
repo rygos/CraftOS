@@ -60,6 +60,15 @@ Unter **Rollen und Rechte** nach „Abwesenheiten“ filtern. Nur fachlich zust�
 
 Der Mandanteneigentümer behält den bisherigen Zugriff. Die Standardrollen und ihre Zuweisungen bleiben unverändert. Für die [Planung](RESSOURCEN.md#verfügbarkeit-erneut-prüfen) sind diese beiden Fachrechte nicht erforderlich.
 
+## Mobile Aufträge
+
+Unter **Rollen und Rechte** nach „mobile Aufträge“ filtern. Die beiden Rechte für die [serverseitige Zuordnung](../api/MOBILE-AUFTRAEGE-V1.md) lassen sich einzeln vergeben. Keine Standardrolle erhält sie automatisch. Der bisherige Eigentümerzugriff bleibt bestehen.
+
+- **Eigene mobile Aufträge lesen** verlangt auch **Eigenen Kalender ansehen** und eine aktive Mitarbeiterbindung mit Niederlassung. Selbst bei Teamaufträgen muss die Person ausdrücklich für den gebuchten Einsatz freigegeben sein.
+- **Mobile Aufträge zuweisen und entziehen** verlangt zusätzlich **Projekte anlegen und planen**, **Teamkalender einsehen**, **Einsätze disponieren**, **Ressourcen und Auslastung lesen** und **Teams und Ressourcen buchen**. Eine örtliche Disposition bleibt auf die eigene Niederlassung beschränkt.
+
+Beide Wege brauchen **Kunden lesen**, **Immobilien lesen**, **Projektstamm lesen** und **Aufträge lesen**. Diese bisherigen Fachrechte können in den allgemeinen Ansichten mehr Daten zeigen als die mobile Auswahl. Vor einer Vergabe auch diesen Umfang prüfen. Die mobile Bedienung und Geräteabnahme stehen noch aus.
+
 ## Qualifikationen
 
 Nach „Qualifikation“ filtern und die Aufgaben je Rolle gezielt auswählen. Bestehende Rollen erhalten keine neuen Häkchen. Der bisherige Eigentümerzugriff bleibt bestehen.
