@@ -48,7 +48,11 @@ internal readonly record struct TerminalConflictReceipt(Guid ReceiptId, Conflict
         State == ConflictReceiptState.Conflict && Operation.Valid && ConflictServer.For(Operation);
 }
 
-internal sealed record ManualConflictAccess(ConflictWorkScope Scope, bool PersonalSessionActive, bool DeviceAuthorized,
+// Exact per-attempt authority for this terminal receipt, operation, kind and
+// resource (including the original immutable hashes). A grant for another
+// material or money target in the same assignment is never interchangeable.
+internal sealed record ManualConflictAccess(ConflictWorkScope Scope, TerminalConflictReceipt For,
+    bool PersonalSessionActive, bool DeviceAuthorized,
     bool Assigned, bool MayCompare, bool MayDecide, bool MayPrepareNew);
 internal readonly record struct ManualConflictBasis(TerminalConflictReceipt Original, ConflictServerState Server);
 internal readonly record struct ManualConflictRequest(Guid DecisionId, ManualConflictBasis Basis, ManualConflictChoice Choice,
@@ -58,7 +62,7 @@ internal sealed record ManualConflictDecision(ManualConflictRequest Request, Con
 // A persisted ledger must reserve both decision and new operation IDs under
 // the same transaction. This pure snapshot does not confer concurrency safety.
 internal sealed record ManualConflictLedger(ConflictProfileScope Profile, ImmutableArray<ManualConflictDecision> Decisions,
-    ImmutableHashSet<Guid> KnownOperationIds);
+    ImmutableHashSet<Guid> KnownOperationIds, ImmutableHashSet<Guid> KnownReceiptIds);
 
 internal sealed record ManualConflictResult(ConflictDecisionStatus Status,
     ManualConflictDecision? Decision = null, ConflictOperation? NewlyPrepared = null);
@@ -68,7 +72,7 @@ internal static class MobileConflictReview
     internal static bool ValidDigest(string? digest) => digest is { Length: 64 } && digest.All(char.IsAsciiHexDigitLower);
 
     private static bool MayCompare(ManualConflictAccess? current, TerminalConflictReceipt original) =>
-        current is { PersonalSessionActive: true, DeviceAuthorized: true, Assigned: true, MayCompare: true } && original.Operation.Scope.Valid && current.Scope == original.Operation.Scope;
+        current is { PersonalSessionActive: true, DeviceAuthorized: true, Assigned: true, MayCompare: true } && original.Operation.Scope.Valid && current.Scope == original.Operation.Scope && current.For == original;
 
     private static bool CurrentState(TerminalConflictReceipt original, ConflictServerState server) =>
         server.For(original.Operation) && server.Revision >= original.ConflictServer.Revision &&
@@ -89,6 +93,8 @@ internal static class MobileConflictReview
         if (!original.Valid || !CurrentState(original, server) || request.Basis.Original != original ||
             !CurrentState(original, request.Basis.Server) || ledger is null || ledger.Profile != original.Operation.Scope.Profile || ledger.Decisions.IsDefault ||
             ledger.KnownOperationIds is null || !ledger.KnownOperationIds.Contains(original.Operation.OperationId) ||
+            ledger.KnownReceiptIds is null || !ledger.KnownReceiptIds.Contains(original.ReceiptId) ||
+            ledger.KnownReceiptIds.Contains(request.DecisionId) ||
             request.DecisionId == Guid.Empty || ledger.KnownOperationIds.Contains(request.DecisionId) ||
             request.DecisionId == original.ReceiptId || request.DecisionId == original.Operation.OperationId ||
             !Enum.IsDefined(request.Choice))
@@ -120,6 +126,8 @@ internal static class MobileConflictReview
         // that profile, not just the current order.
         if (ledger.Decisions.Any(d => d.Request.Basis.Original.Operation.Scope.Profile != ledger.Profile))
             return new(ConflictDecisionStatus.Denied);
+        if (ledger.Decisions.Any(d => d.Request.Basis.Original.ReceiptId == request.DecisionId))
+            return new(ConflictDecisionStatus.Invalid);
         // Check the decision ID across the entire trusted ledger, separately
         // from the single allowed decision for the original operation/receipt.
         var byDecision = ledger.Decisions.Where(d => d.Request.DecisionId == request.DecisionId).Take(2).ToArray();
@@ -131,7 +139,9 @@ internal static class MobileConflictReview
         {
             var prior = byDecision[0];
             if (byOriginal.Length != 1 || byOriginal[0] != prior || prior.Request != request || prior.PreparedOperation != prepared ||
-                (prepared is ConflictOperation former && !ledger.KnownOperationIds.Contains(former.OperationId)))
+                (prepared is ConflictOperation former && (!ledger.KnownOperationIds.Contains(former.OperationId) ||
+                    ledger.KnownReceiptIds.Contains(former.OperationId) ||
+                    ledger.Decisions.Any(d => d.Request.Basis.Original.ReceiptId == former.OperationId))))
                 return new(ConflictDecisionStatus.AlreadyDecided);
             // Historical exact retry is a receipt only. Newer current state
             // may exist; rollback or different content at the same revision
@@ -147,8 +157,10 @@ internal static class MobileConflictReview
             return new(ConflictDecisionStatus.Stale);
         if (prepared is ConflictOperation candidate &&
             (ledger.KnownOperationIds.Contains(candidate.OperationId) ||
+             ledger.KnownReceiptIds.Contains(candidate.OperationId) ||
              ledger.Decisions.Any(d => d.PreparedOperation?.OperationId == candidate.OperationId ||
                  d.Request.Basis.Original.Operation.OperationId == candidate.OperationId ||
+                 d.Request.Basis.Original.ReceiptId == candidate.OperationId ||
                  d.Request.DecisionId == candidate.OperationId)))
             return new(ConflictDecisionStatus.AlreadyDecided);
 

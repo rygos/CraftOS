@@ -25,8 +25,8 @@ public sealed class MobileConflictReviewTests
             var operation = new ConflictOperation(Scope, kind, Id(), Id(), 7, Digest("lokale Absicht"));
             Server = new(Scope, kind, operation.TargetId, 8, Digest("Serverstand"));
             Original = new(Id(), operation, ConflictReceiptState.Conflict, Server);
-            Access = new(Scope, true, true, true, true, true, true);
-            Ledger = new(Scope.Profile, [], ImmutableHashSet.Create(operation.OperationId));
+            Access = new(Scope, Original, true, true, true, true, true, true);
+            Ledger = new(Scope.Profile, [], ImmutableHashSet.Create(operation.OperationId), ImmutableHashSet.Create(Original.ReceiptId));
         }
 
         internal ManualConflictBasis Basis => MobileConflictReview.Compare(Original, Server, Access)!.Value;
@@ -170,6 +170,65 @@ public sealed class MobileConflictReviewTests
     }
 
     [Fact]
+    public void AuthorityForOneReceiptCannotCompareOrDecideAnotherTargetKindOrOperationInSameAssignment()
+    {
+        var f = new Fixture();
+        var request = f.Retry();
+        var booked = f.Recorded(f.Decide(request).Decision!);
+        var anotherKind = f.Original.Operation with { Kind = CriticalOperationKind.Money };
+        var anotherTarget = f.Original.Operation with { TargetId = Id() };
+        var alternatives = new[] {
+            f.Original with { Operation = anotherKind, ConflictServer = f.Server with { Kind = anotherKind.Kind } },
+            f.Original with { Operation = anotherTarget, ConflictServer = f.Server with { TargetId = anotherTarget.TargetId } },
+            f.Original with { ReceiptId = Id() },
+            f.Original with { Operation = f.Original.Operation with { OperationId = Id() } },
+            f.Original with { Operation = f.Original.Operation with { PayloadDigest = Digest("changed bytes") } },
+            f.Original with { ConflictServer = f.Server with { Revision = 9 } }
+        };
+        foreach (var other in alternatives)
+        {
+            Assert.Null(MobileConflictReview.Compare(other, other.ConflictServer, f.Access));
+            var otherRequest = new ManualConflictRequest(Id(), new(other, other.ConflictServer), ManualConflictChoice.Abandon);
+            Rejected(MobileConflictReview.Decide(other, other.ConflictServer, f.Access, f.Ledger, otherRequest),
+                ConflictDecisionStatus.Denied);
+            // Even the exact historical replay of the original is denied when
+            // the trusted current grant was obtained for a different receipt.
+            var wrong = f.Access with { For = other };
+            Assert.Null(MobileConflictReview.Compare(f.Original, f.Server, wrong));
+            Rejected(f.Decide(request, booked, current: wrong), ConflictDecisionStatus.Denied);
+        }
+    }
+
+    [Fact]
+    public void HistoricalReceiptIdentifiersAreReservedEvenBeforeThoseConflictsAreDecided()
+    {
+        var f = new Fixture();
+        var request = f.Retry();
+        Rejected(f.Decide(request, f.Ledger with { KnownReceiptIds = ImmutableHashSet<Guid>.Empty }),
+            ConflictDecisionStatus.Invalid);
+        Rejected(f.Decide(request, f.Ledger with { KnownReceiptIds = f.Ledger.KnownReceiptIds.Add(request.DecisionId) }),
+            ConflictDecisionStatus.Invalid);
+        var oldReceipt = request.NewOperationId!.Value;
+        Rejected(f.Decide(request, f.Ledger with { KnownReceiptIds = f.Ledger.KnownReceiptIds.Add(oldReceipt) }),
+            ConflictDecisionStatus.AlreadyDecided);
+        var prior = f.Recorded(f.Decide(request).Decision!);
+        Rejected(f.Decide(request, prior with { KnownReceiptIds = prior.KnownReceiptIds.Add(oldReceipt) }),
+            ConflictDecisionStatus.AlreadyDecided);
+
+        var formerScope = f.Scope with { Work = f.Scope.Work with { BranchId = Id(), OrderId = Id() } };
+        var former = f.Original with { ReceiptId = oldReceipt,
+            Operation = f.Original.Operation with { Scope = formerScope, OperationId = Id() },
+            ConflictServer = f.Server with { Scope = formerScope } };
+        var formerDecision = new ManualConflictDecision(
+            new(Id(), new(former, former.ConflictServer), ManualConflictChoice.Abandon), null);
+        // Corrupt/incomplete known-set input must not allow collision either.
+        Rejected(f.Decide(request, f.Ledger with { Decisions = [formerDecision] }),
+            ConflictDecisionStatus.AlreadyDecided);
+        Rejected(f.Decide(request with { DecisionId = oldReceipt, NewOperationId = Id() },
+            f.Ledger with { Decisions = [formerDecision] }), ConflictDecisionStatus.Invalid);
+    }
+
+    [Fact]
     public void OnlyTerminalMatchingCriticalReceiptAndCoherentSnapshotAreComparable()
     {
         var f = new Fixture();
@@ -180,7 +239,7 @@ public sealed class MobileConflictReviewTests
             f.Original with { Operation = f.Original.Operation with { Kind = (CriticalOperationKind)0 } },
             f.Original with { Operation = f.Original.Operation with { PayloadDigest = "fake" } },
             f.Original with { ConflictServer = f.Server with { TargetId = Id() } }
-        }) Assert.Null(MobileConflictReview.Compare(original, f.Server, f.Access));
+        }) Assert.Null(MobileConflictReview.Compare(original, f.Server, f.Access with { For = original }));
         foreach (var server in new[] {
             f.Server with { Revision = 7 },
             f.Server with { PayloadDigest = Digest("different same revision") },

@@ -31,7 +31,12 @@ bindet Mandant, Gesellschaft **und** Niederlassung, Konto, Mitgliedschaft,
 Person, Gerät, Auftrags-/Projekt-/Task-/Baustellenbezug, Termin,
 Zuordnungs-/Ressourcenrevisionen und den bestehenden opaken HR-
 Arbeitsplatzstempel (auch bei Transfer zurück). Der aktuelle Kontext muss
-exakt übereinstimmen. Andere Entscheider, gemeinsam bearbeitete Konflikte
+exakt übereinstimmen. Die vertrauenswürdige per-attempt Zugangsentscheidung
+ist zusätzlich an **diese** vollständige Original-Konfliktquittung
+gebunden: Art (Material/Geld), Ziel-ID, Original-Operations-ID,
+Quittungs-ID und ihre unveränderlichen Fingerprints. Ein Zugang für eine
+andere Ressource der selben Zuordnung gilt nicht, auch nicht bei Replay.
+Andere Entscheider, gemeinsam bearbeitete Konflikte
 und geänderte historisch zugeordnete Arbeitsplätze sind nicht enthalten.
 
 ## Manuelle Entscheidungen
@@ -51,7 +56,13 @@ historische Entscheidung, auch wenn der Serverstand inzwischen fortgeschritten
 ist; keine weitere neu vorbereitete Absicht. Rücksprung oder anderer Inhalt
 bei gleicher Revision wird abgewiesen. Dieselbe Konfliktquittung/Original-ID
 kann nur einmal entschieden werden. Anders belegte Entscheidungs- oder
-Operations-IDs werden nicht wiederverwendet.
+Operations-IDs werden nicht wiederverwendet. Neue Entscheidungs- oder
+Operations-IDs dürfen auch nicht mit einer bereits bekannten historischen
+Quittungs-ID kollidieren, selbst wenn deren Konflikt noch nicht entschieden
+ist. Die vertrauenswürdige Ledger-Ansicht umfasst passende Reservierungen
+für Operationen und Quittungen einschließlich der Original-ID; bereits
+gespeicherte Entscheidungen werden ebenfalls auf solche ID-Kollisionen
+geprüft.
 
 Die Identitätsmenge im Journal gilt für das bestehende lokale Profil
 (Mandant/Gesellschaft/Konto/Gerät) über alle Aufträge und historischen
@@ -87,7 +98,7 @@ Exakter Ausgangsstand `02e1237e5c16081e4762906a52f734c424df355a`
 (alle 2.070 vorhandenen Dateiblobs/Modi überprüft). .NET SDK 10.0.405:
 FieldService-Restore mit `--locked-mode`, Release-Build ohne Warnungen
 oder Fehler. Derselbe neue Testquelltext gegen das echte FieldService-Projekt
-im fokussierten xUnit-v3.4.0.4-Runner: **8/8** bestanden, 0 Fehler,
+im fokussierten xUnit-v3.4.0.4-Runner: **10/10** bestanden, 0 Fehler,
 0 übersprungen; 17 Paketversionen und Inhaltshashes entsprechen dem
 Host-Test-Lockfile. Beide Release-Builds ohne Warnungen/Fehler.
 Projektbaseline, Tracked-Secret-Scan und Diff-Whitespace erfolgreich.
