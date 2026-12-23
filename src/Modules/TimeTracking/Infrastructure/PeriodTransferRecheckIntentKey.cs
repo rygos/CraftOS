@@ -48,9 +48,12 @@ internal sealed record TransferRecheckIntentKey(TransferRecheckIntentPurpose Pur
 
 internal static class PeriodTransferRecheckIntentKey
 {
-    private static bool KnownPrior(IReadOnlySet<Guid>? knownIds, PeriodTransferDecision? prior) =>
-        knownIds is not null && prior is { Request: { Valid: true } request } && knownIds.Contains(prior.Id) &&
-        knownIds.Contains(request.Id);
+    private static bool KnownPrior(PeriodTransferJournal? journal, PeriodTransferDecision? prior,
+        DateTime serverNow) =>
+        prior is { Request: { Valid: true } request } &&
+        journal is { Authorization: null, CompetingAuthorization: false } &&
+        PeriodResponsibilityTransfer.ValidHistoricalJournal(request, journal, serverNow) &&
+        journal.Decisions.Contains(prior);
 
     // Reconstruction is only of immutable intended material. The actual
     // prior proof state, journal, current caller, right, and live session
@@ -99,22 +102,22 @@ internal static class PeriodTransferRecheckIntentKey
     }
 
     internal static TransferRecheckIntentPurpose? Prepare(Guid intentId, PeriodTransferDecision? prior,
-        TransferVoteProofKey? pendingKey, TransferProofRecheckState state, IReadOnlySet<Guid>? knownIds,
+        TransferVoteProofKey? pendingKey, TransferProofRecheckState state, PeriodTransferJournal? journal,
         TransferProofRecheckAccess? access, DateTime serverNow)
     {
-        if (state != TransferProofRecheckState.Pending || !KnownPrior(knownIds, prior) ||
-            knownIds!.Contains(intentId))
+        if (state != TransferProofRecheckState.Pending || !KnownPrior(journal, prior, serverNow) ||
+            journal!.KnownIds.Contains(intentId))
             return null;
         return Build(intentId, prior, pendingKey, access, serverNow.Ticks, serverNow);
     }
 
     internal static TransferRecheckIntentKey? Bind(Guid intentId, PeriodTransferDecision? prior,
-        TransferVoteProofKey? pendingKey, TransferProofRecheckState state, IReadOnlySet<Guid>? knownIds,
+        TransferVoteProofKey? pendingKey, TransferProofRecheckState state, PeriodTransferJournal? journal,
         TransferProofRecheckAccess? access, string? actorProtectedWitness, DateTime serverNow)
     {
         var key = PeriodTransferVoteProofKey.ProtectedKey(actorProtectedWitness);
         if (key is null || key == pendingKey?.ProtectedWitnessKey) return null;
-        var purpose = Prepare(intentId, prior, pendingKey, state, knownIds, access, serverNow);
+        var purpose = Prepare(intentId, prior, pendingKey, state, journal, access, serverNow);
         return purpose is null ? null : new(purpose, key);
     }
 
@@ -125,13 +128,13 @@ internal static class PeriodTransferRecheckIntentKey
     // Busy replay permit only the same neutral result, not a fresh lookup.
     internal static TransferProofRecheckReplay Replay(TransferRecheckIntentKey? existing,
         PeriodTransferDecision? prior, TransferVoteProofKey? priorKey, TransferProofRecheckState state,
-        IReadOnlySet<Guid>? knownIds, TransferProofRecheckAccess? access,
+        PeriodTransferJournal? journal, TransferProofRecheckAccess? access,
         bool exactBoundActorSessionVerified, DateTime serverNow)
     {
         if (!exactBoundActorSessionVerified || existing is not { Purpose.Valid: true } ||
             !PeriodResponsibilityTransfer.Digest(existing.ActorProtectedWitnessKey) ||
             existing.ActorProtectedWitnessKey == existing.Purpose.PriorWitnessKey ||
-            !KnownPrior(knownIds, prior) || !knownIds!.Contains(existing.Purpose.IntentId) ||
+            !KnownPrior(journal, prior, serverNow) || !journal!.KnownIds.Contains(existing.Purpose.IntentId) ||
             Build(existing.Purpose.IntentId, prior, priorKey, access, existing.Purpose.RequestedAtUtcTicks,
                 serverNow) != existing.Purpose)
             return TransferProofRecheckReplay.Denied;

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using CraftOS.TimeTracking;
 using Xunit;
@@ -20,6 +21,7 @@ public sealed class PeriodTransferRecheckIntentKeyTests
         internal readonly TransferProofRecheckAccess Access;
         internal readonly Guid Intent = Id();
         internal readonly HashSet<Guid> Known;
+        internal PeriodTransferJournal Journal => new(Request,[Prior],null,Known.ToImmutableHashSet(),false);
 
         internal Fixture(PeriodRecipient recipient = PeriodRecipient.Payroll, TransferSide priorSide = TransferSide.Original)
         {
@@ -49,17 +51,17 @@ public sealed class PeriodTransferRecheckIntentKeyTests
 
         internal TransferRecheckIntentPurpose? Prepare(TransferProofRecheckState state = TransferProofRecheckState.Pending,
             TransferProofRecheckAccess? access = null, TransferVoteProofKey? priorKey = null,
-            PeriodTransferDecision? prior = null, Guid? id = null, DateTime? now = null) =>
-            PeriodTransferRecheckIntentKey.Prepare(id ?? Intent,prior ?? Prior,priorKey ?? PriorKey,state,Known,
+            PeriodTransferDecision? prior = null, Guid? id = null, DateTime? now = null, PeriodTransferJournal? journal = null) =>
+            PeriodTransferRecheckIntentKey.Prepare(id ?? Intent,prior ?? Prior,priorKey ?? PriorKey,state,journal ?? Journal,
                 access ?? Access,now ?? Now.AddSeconds(2));
 
         internal TransferRecheckIntentKey Key(string witness = ActorWitness) =>
             Assert.IsType<TransferRecheckIntentKey>(PeriodTransferRecheckIntentKey.Bind(Intent,Prior,PriorKey,
-                TransferProofRecheckState.Pending,Known,Access,witness,Now.AddSeconds(2)));
+                TransferProofRecheckState.Pending,Journal,Access,witness,Now.AddSeconds(2)));
 
         internal TransferProofRecheckReplay Replay(TransferRecheckIntentKey key, TransferProofRecheckState state,
-            TransferProofRecheckAccess? access = null,bool exactSession = true) =>
-            PeriodTransferRecheckIntentKey.Replay(key,Prior,PriorKey,state,Known,access ?? Access,
+            TransferProofRecheckAccess? access = null,bool exactSession = true,PeriodTransferJournal? journal = null) =>
+            PeriodTransferRecheckIntentKey.Replay(key,Prior,PriorKey,state,journal ?? Journal,access ?? Access,
                 exactSession,Now.AddSeconds(3));
     }
 
@@ -89,7 +91,7 @@ public sealed class PeriodTransferRecheckIntentKeyTests
         Assert.NotEqual(key.ActorProtectedWitnessKey,f.Key(ActorWitness+"1").ActorProtectedWitnessKey);
         Assert.Equal(key.Purpose,f.Key(ActorWitness+"1").Purpose);
         Assert.Null(PeriodTransferRecheckIntentKey.Bind(f.Intent,f.Prior,f.PriorKey,
-            TransferProofRecheckState.Pending,f.Known,f.Access,PriorWitness,Now.AddSeconds(2)));
+            TransferProofRecheckState.Pending,f.Journal,f.Access,PriorWitness,Now.AddSeconds(2)));
         var culture=CultureInfo.CurrentCulture;
         try
         {
@@ -135,6 +137,35 @@ public sealed class PeriodTransferRecheckIntentKeyTests
         Assert.Null(f.Prepare(prior:f.Prior with { DecidedAt=f.Prior.DecidedAt.AddTicks(1) }));
         Assert.Null(f.Prepare(priorKey:f.PriorKey with { Purpose=f.PriorKey.Purpose with { BasisKey=Digest('F') } }));
         Assert.Null(f.Prepare(priorKey:f.PriorKey with { Purpose=f.PriorKey.Purpose with { WorkplaceRevision=1 } }));
+    }
+
+    [Fact]
+    public void ExactPriorMustBelongToActualNonterminalCommittedJournal()
+    {
+        var f=new Fixture();
+        var reserved=f.Journal with { Decisions=[] };
+        Assert.Null(f.Prepare(journal:reserved)); // ID reservation is not a committed vote
+        Assert.Null(f.Prepare(journal:f.Journal with { Decisions=[f.Prior with
+            { DecidedAt=f.Prior.DecidedAt.AddTicks(1) }] }));
+        Assert.Null(f.Prepare(journal:f.Journal with { CompetingAuthorization=true }));
+        Assert.Null(PeriodTransferRecheckIntentKey.Prepare(f.Intent,f.Prior,f.PriorKey,
+            TransferProofRecheckState.Pending,null,f.Access,Now.AddSeconds(2)));
+
+        // A structurally valid terminal authorization is not a pending
+        // proof recheck candidate, even if a caller claims Pending.
+        var second=new PeriodTransferDecision(Id(),f.Request,f.Access.Side,f.Access.Signer,
+            TransferVote.Approve,Now.AddTicks(20));
+        var authorized=new PeriodTransferAuthorization(Id(),f.Request,f.Prior.Id,second.Id,Now.AddTicks(30));
+        var terminal=f.Journal with { Decisions=[f.Prior,second],Authorization=authorized,
+            KnownIds=f.Journal.KnownIds.Add(second.Id).Add(authorized.Id) };
+        Assert.True(PeriodResponsibilityTransfer.ValidHistoricalJournal(f.Request,terminal,Now.AddSeconds(2)));
+        Assert.Null(f.Prepare(journal:terminal));
+        var key=f.Key();
+        f.Known.Add(f.Intent);
+        Assert.Equal(TransferProofRecheckReplay.Denied,f.Replay(key,TransferProofRecheckState.Confirmed,
+            journal:terminal with { KnownIds=terminal.KnownIds.Add(f.Intent) }));
+        Assert.Equal(TransferProofRecheckReplay.Denied,f.Replay(key,TransferProofRecheckState.Pending,
+            journal:f.Journal with { Decisions=[] }));
     }
 
     [Fact]
