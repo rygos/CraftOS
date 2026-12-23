@@ -71,7 +71,12 @@ Niederlassung und ursprüngliches Konto/Mitgliedschaft. Einzig der beschriebene
 eigene Rückzug ohne Zeitbuchung darf die historische Niederlassung behalten.
 Die Monatsprüfung sieht nur die offene Fallgrenze im bisherigen persönlichen
 Monatskontext. Readiness und Rollenbootstrap prüfen den vollständigen
-Spaltenvertrag und erzwungene Zeilenisolierung. Eine vollständige Sicherung
+Spaltenvertrag, erzwungene Zeilenisolierung und genau drei RLS-Regeln je
+Tabelle. Namen, Rolle, Befehlsart, permissive/restriktive Kombination und
+vollständige normalisierte USING-/WITH-CHECK-Ausdrücke werden beim Anlegen
+der vertrauenswürdigen Migration in die Readiness-Funktion fest eingebaut.
+Die Prüfung übernimmt keine später geänderten Ist-Regeln als Sollstand.
+Rollen werden dabei unabhängig von internen OIDs geprüft. Eine vollständige Sicherung
 muss alle drei Tabellen führen; der selektive Mandantenexport lässt wie
 bisher alle `time_tracking`-Tabellen aus.
 
@@ -104,7 +109,12 @@ nachweise sind kontrollierte synthetische Fixtures. Prüfungen:
   veraltet; Freigabe scheitert, auch ein Rückzug macht die veraltete Version
   nicht wieder freigabefähig;
 - erzwungene SQL-Zeilenisolierung, kein ungescopter Zugriff, keine Löschung,
-  exakte Zahl unveränderlicher Ereignisse, Belege und Schichten.
+  abgewiesene direkte Einfügeversuche und exakte Zahl unveränderlicher
+  Ereignisse, Belege, Fälle und Schichten. Eine doppelt verwendete
+  Anforderungs-ID rollt eine konkurrierende neue Schicht vollständig zurück;
+- Readiness verweigert veränderte, fehlende oder zusätzliche Regeln der
+  tatsächlich migrierten Tabellen. Jede Änderung wird im isolierten
+  Prüfbestand zurückgerollt und die ursprüngliche Readiness erneut geprüft.
 
 Der eigentliche PostgreSQL-/Container-Test ist vor Integration in CI
 tatsächlich auszuführen. Diese Stufe allein belegt weder eine getestete

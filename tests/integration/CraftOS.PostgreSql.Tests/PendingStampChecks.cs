@@ -97,6 +97,28 @@ internal static class PendingStampChecks
         Assert.Single(admissions, created => created);
         Assert.Single(admissions, created => !created);
         Assert.False(await journal.Admit(tenant, company, @case, end, ct));
+        // Test actual RLS inserts while the case is still OPEN, so rejection
+        // cannot be explained by the later completion guard.
+        Task BadEvent(Guid caseId, Guid eventBranch, Guid user, Guid member, Guid currentBranch) =>
+            RawRefused(db, tenant, company, employee.Employee, user, member, currentBranch, $"""
+                INSERT INTO time_tracking.stamp_event(tenant_id,company_id,employee_id,case_id,branch_id,id,
+                    action,utc_ticks,channel,source_id,source_revision,card_assignment_id,card_revision)
+                VALUES ({tenant},{company},{employee.Employee},{caseId},{eventBranch},{Guid.NewGuid()},
+                    4,{end.At.UtcTicks},2,{authority.Terminal},1,{authority.Card},1)
+                """, ct);
+        await BadEvent(@case, branch, Guid.NewGuid(), employee.Actor.MembershipId, branch);
+        await BadEvent(@case, branch, employee.Actor.UserId, Guid.NewGuid(), branch);
+        var wrongBranch = Guid.NewGuid();
+        await BadEvent(@case, wrongBranch, employee.Actor.UserId, employee.Actor.MembershipId, wrongBranch);
+        await BadEvent(Guid.NewGuid(), branch, employee.Actor.UserId, employee.Actor.MembershipId, branch);
+        Task BadCase(Guid headerBranch, Guid user, Guid member) =>
+            RawRefused(db, tenant, company, employee.Employee, employee.Actor.UserId, employee.Actor.MembershipId, branch, $"""
+                INSERT INTO time_tracking.stamp_case(tenant_id,company_id,employee_id,id,branch_id,actor_id,membership_id)
+                VALUES ({tenant},{company},{employee.Employee},{Guid.NewGuid()},{headerBranch},{user},{member})
+                """, ct);
+        await BadCase(branch, Guid.NewGuid(), employee.Actor.MembershipId);
+        await BadCase(branch, employee.Actor.UserId, Guid.NewGuid());
+        await BadCase(wrongBranch, employee.Actor.UserId, employee.Actor.MembershipId);
         authority.Revoked = true;
         await Refused(Failure.Forbidden, () => journal.Admit(tenant, company, @case, end, ct));
         authority.Revoked = false;
@@ -126,6 +148,9 @@ internal static class PendingStampChecks
         var receipt = receipts[0];
         Assert.Equal(receipt, receipts[1]);
         Assert.NotNull(receipt.ShiftId);
+        // Same actor, membership, branch and scope, but no new event may be
+        // appended through the raw runtime role once the case is closed.
+        await BadEvent(@case, branch, employee.Actor.UserId, employee.Actor.MembershipId, branch);
         Assert.Equal(receipt, await journal.Reconcile(tenant, company, @case, request, ct));
         await Refused(Failure.Conflict, () => journal.Reconcile(tenant, company, @case, Guid.NewGuid(), ct));
         var sheet = await own.Read(tenant, company, receipt.ShiftId!.Value, ct);
@@ -182,15 +207,89 @@ internal static class PendingStampChecks
         await journal.Withdraw(tenant, company, last, Guid.NewGuid(), ct);
         Assert.True(Assert.Single((await periods.Read(tenant, company, jan.Month, ct)).Items).Submission.Stale);
 
+        // The reused request ID is a database uniqueness violation after the
+        // attempted time insert; RunScoped must roll back the whole transaction
+        // and expose Conflict, not a provider exception or duplicate timesheet.
+        var reused = Guid.NewGuid();
+        start = authority.At(StampAction.Start, midnight.AddDays(5));
+        end = authority.At(StampAction.End, start.At.AddMinutes(10), true);
+        authority.Manifest = [start.Id, end.Id];
+        await journal.Admit(tenant, company, reused, start, ct);
+        await journal.Admit(tenant, company, reused, end, ct);
+        await Refused(Failure.Conflict, () => journal.Reconcile(tenant, company, reused, request, ct));
+        Assert.Single((await periods.Read(tenant, company, "2027-01", ct)).Current.Intervals);
+        Assert.Equal("Stamp", (await periods.Read(tenant, company, "2027-01", ct)).Blocked);
+        await Refused(Failure.Conflict, () => journal.Withdraw(tenant, company, reused, request, ct));
+        var lastReceipt = await journal.Withdraw(tenant, company, reused, Guid.NewGuid(), ct);
+        Assert.Null(lastReceipt.ShiftId);
+
         // Runtime privileges are append-only and the unscoped connection sees
         // no rows. Inspect only from the isolated fixture's bootstrap role.
         await Assert.ThrowsAsync<PostgresException>(() =>
             db.Database.ExecuteSqlRawAsync("DELETE FROM time_tracking.stamp_event", ct));
         Assert.Equal(0, await db.Database.SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM time_tracking.stamp_event").SingleAsync(ct));
         await db.Database.ExecuteSqlRawAsync("RESET ROLE", ct);
-        Assert.Equal(7, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM time_tracking.stamp_event WHERE tenant_id={tenant}").SingleAsync(ct));
-        Assert.Equal(3, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM time_tracking.stamp_resolution WHERE tenant_id={tenant}").SingleAsync(ct));
+        Assert.Equal(9, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM time_tracking.stamp_event WHERE tenant_id={tenant}").SingleAsync(ct));
+        Assert.Equal(4, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM time_tracking.stamp_resolution WHERE tenant_id={tenant}").SingleAsync(ct));
         Assert.Equal(2, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM time_tracking.timesheet WHERE tenant_id={tenant}").SingleAsync(ct));
+        Assert.Equal(4, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM time_tracking.stamp_case WHERE tenant_id={tenant}").SingleAsync(ct));
+        await VerifyPolicyDrift(db, ct);
+    }
+
+    private static async Task RawRefused(TimeTrackingDbContext db, Guid tenant, Guid company,
+        Guid employee, Guid actor, Guid member, Guid branch, FormattableString insert, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlAsync($"""
+            SELECT set_config('craftos.tenant_id',{tenant.ToString()},true),
+                   set_config('craftos.company_id',{company.ToString()},true),
+                   set_config('craftos.employee_id',{employee.ToString()},true),
+                   set_config('craftos.actor_id',{actor.ToString()},true),
+                   set_config('craftos.membership_id',{member.ToString()},true),
+                   set_config('craftos.branch_id',{branch.ToString()},true),
+                   set_config('craftos.operation','time_tracking.stamp',true)
+            """, ct);
+        var failure = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlAsync(insert, ct));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, failure.SqlState);
+        await tx.RollbackAsync(ct);
+    }
+
+    private static async Task VerifyPolicyDrift(TimeTrackingDbContext db, CancellationToken ct)
+    {
+        // Each mutation is in a disposable owner transaction. The runtime
+        // readiness function must reject the changed catalog and accept the
+        // original after rollback; no altered policy survives the test.
+        string[] mutations =
+        [
+            "ALTER POLICY own_stamp_read ON time_tracking.stamp_event USING (true)",
+            "ALTER POLICY own_stamp_append ON time_tracking.stamp_resolution WITH CHECK (true)",
+            "ALTER POLICY own_stamp_read ON time_tracking.stamp_case TO PUBLIC",
+            "DROP POLICY stamp_case_actor ON time_tracking.stamp_case; CREATE POLICY stamp_case_actor ON time_tracking.stamp_case AS PERMISSIVE FOR INSERT TO craftos_host_runtime WITH CHECK (true)",
+            "DROP POLICY own_stamp_read ON time_tracking.stamp_event; CREATE POLICY own_stamp_read ON time_tracking.stamp_event FOR INSERT TO craftos_host_runtime WITH CHECK (true)",
+            "DROP POLICY own_stamp_read ON time_tracking.stamp_resolution",
+            "CREATE POLICY extra_stamp_read ON time_tracking.stamp_case FOR SELECT TO craftos_host_runtime USING (false)",
+            "ALTER TABLE time_tracking.stamp_event NO FORCE ROW LEVEL SECURITY"
+        ];
+        foreach (var mutation in mutations)
+        {
+            await using (var tx = await db.Database.BeginTransactionAsync(ct))
+            {
+                await db.Database.ExecuteSqlRawAsync("SET LOCAL ROLE craftos_time_tracking_owner", ct);
+                await db.Database.ExecuteSqlRawAsync(mutation, ct);
+                await db.Database.ExecuteSqlRawAsync("SET LOCAL ROLE craftos_host_runtime", ct);
+                Assert.False(await db.Database.SqlQueryRaw<bool>("SELECT time_tracking.stamp_grants_ok() AS \"Value\"").SingleAsync(ct));
+                await tx.RollbackAsync(ct);
+            }
+            await db.Database.ExecuteSqlRawAsync("SET ROLE craftos_host_runtime", ct);
+            try
+            {
+                Assert.True(await db.Database.SqlQueryRaw<bool>("SELECT time_tracking.stamp_grants_ok() AS \"Value\"").SingleAsync(ct));
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync("RESET ROLE", ct);
+            }
+        }
     }
 
     private static async Task Refused(Failure failure, Func<Task> action) =>

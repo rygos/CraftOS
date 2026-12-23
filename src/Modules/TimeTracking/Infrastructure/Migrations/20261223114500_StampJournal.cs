@@ -124,8 +124,51 @@ public sealed class StampJournal : Migration
                   AND c.branch_id=stamp_resolution.branch_id
                   AND c.actor_id=nullif(current_setting('craftos.actor_id',true),'')::uuid
                   AND c.membership_id=nullif(current_setting('craftos.membership_id',true),'')::uuid));
-        CREATE FUNCTION time_tracking.stamp_grants_ok() RETURNS boolean
-        LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog
+        -- Normalize with the PostgreSQL deparser in one fixed search path.
+        -- Bake the nine exact policy definitions just installed by this trusted
+        -- migration into the function body, not into mutable data or a live
+        -- baseline. Role names survive dump/restore where OIDs can differ.
+        DO $stamp_contract$
+        DECLARE
+            old_path text := current_setting('search_path');
+            expected jsonb;
+            policy_query text := $policy_snapshot$
+                SELECT jsonb_agg(jsonb_build_object(
+                    'table',c.relname,'name',p.polname,'command',p.polcmd::text,
+                    'permissive',p.polpermissive,'roles',(
+                        SELECT jsonb_agg(CASE WHEN r=0 THEN 'PUBLIC' ELSE pg_get_userbyid(r)::text END
+                            ORDER BY CASE WHEN r=0 THEN 'PUBLIC' ELSE pg_get_userbyid(r)::text END COLLATE "C")
+                        FROM unnest(p.polroles) AS role_ids(r)),
+                    'using',pg_get_expr(p.polqual,p.polrelid,false),
+                    'with_check',pg_get_expr(p.polwithcheck,p.polrelid,false))
+                    ORDER BY c.relname COLLATE "C",p.polname COLLATE "C")
+                FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid
+                WHERE c.relnamespace='time_tracking'::regnamespace
+                    AND c.relname IN ('stamp_case','stamp_event','stamp_resolution')
+            $policy_snapshot$;
+        BEGIN
+            PERFORM set_config('search_path','pg_catalog',true);
+            -- Validate the known shape before pinning the full expressions.
+            -- One permissive read, one permissive insert and one restrictive
+            -- insert per table, exclusively for the runtime role.
+            IF NOT coalesce((
+                SELECT count(*)=9 AND bool_and(p.polroles=ARRAY[to_regrole('craftos_host_runtime')::oid]
+                    AND CASE p.polname
+                        WHEN 'own_stamp_read' THEN p.polcmd='r' AND p.polpermissive
+                            AND p.polqual IS NOT NULL AND p.polwithcheck IS NULL
+                        WHEN 'own_stamp_append' THEN p.polcmd='a' AND p.polpermissive
+                            AND p.polqual IS NULL AND p.polwithcheck IS NOT NULL
+                        ELSE p.polname=c.relname || '_actor' AND p.polcmd='a' AND NOT p.polpermissive
+                            AND p.polqual IS NULL AND p.polwithcheck IS NOT NULL END)
+                    AND count(DISTINCT (c.relname,p.polname))=9
+                FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid
+                WHERE c.relnamespace='time_tracking'::regnamespace
+                    AND c.relname IN ('stamp_case','stamp_event','stamp_resolution')),false)
+            THEN RAISE EXCEPTION 'Invalid stamp journal policy contract'; END IF;
+            EXECUTE policy_query INTO STRICT expected;
+            EXECUTE format($readiness$
+                CREATE FUNCTION time_tracking.stamp_grants_ok() RETURNS boolean
+                LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog
         RETURN (
             SELECT count(*)=29 AND bool_and(
                 c.relowner=to_regrole('craftos_time_tracking_owner') AND c.relrowsecurity AND c.relforcerowsecurity
@@ -146,7 +189,12 @@ public sealed class StampJournal : Migration
             FROM pg_class c JOIN pg_attribute a ON c.oid=a.attrelid
             WHERE c.relnamespace='time_tracking'::regnamespace
                 AND c.relname IN ('stamp_case','stamp_event','stamp_resolution')
-                AND a.attnum>0 AND NOT a.attisdropped);
+                AND a.attnum>0 AND NOT a.attisdropped)
+
+                AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
+            $readiness$,policy_query,expected::text);
+            PERFORM set_config('search_path',old_path,true);
+        END $stamp_contract$;
         REVOKE ALL ON FUNCTION time_tracking.stamp_grants_ok() FROM PUBLIC;
         GRANT EXECUTE ON FUNCTION time_tracking.stamp_grants_ok() TO craftos_host_runtime;
         """);
