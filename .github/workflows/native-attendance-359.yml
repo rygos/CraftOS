@@ -1,7 +1,7 @@
 name: native-attendance-359
 on:
   push:
-    branches: [test/p06-03-native-attendance]
+    branches: [test/p06-03-native-attendance-ios]
 
 permissions:
   contents: read
@@ -17,7 +17,7 @@ env:
 
 jobs:
   android:
-    if: github.event.repository.private == false
+    if: github.event.repository.private == false && github.ref == 'refs/heads/test/p06-03-native-attendance'
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
@@ -100,9 +100,9 @@ jobs:
         run: bash "$PROOF/qa/native-359/emulator.sh" run
 
   ios:
-    if: github.event.repository.private == false
+    if: github.event.repository.private == false && github.ref == 'refs/heads/test/p06-03-native-attendance-ios'
     runs-on: macos-15-intel
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -149,7 +149,7 @@ jobs:
           test -s build/ios/iphonesimulator/Runner.app/Runner
           git diff --exit-code --stat -- pubspec.lock pubspec.yaml lib ios
       - name: Native codec and failclosed unavailable-key proof
-        timeout-minutes: 10
+        timeout-minutes: 20
         working-directory: product/apps/mobile
         env:
           HOSTED: ${{ runner.environment }}

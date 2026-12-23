@@ -60,4 +60,11 @@ they are not an app UI entrypoint or bypass in product. No real data,
 credentials, identity, network login or external recipient. No artifacts
 containing credentials or key material are published.
 
-Status: **source-only QA harness; no execution yet.**
+Actual prior exact-product run [51451034766](https://github.com/rygos/CraftOS/actions/runs/51451034766):
+Android passed; iOS built and booted but its outer 10-minute step timed out
+before any test verdicts (7m07s left for xcodebuild; prior Intel test
+invocation alone took 7m42s). This separate iOS-only branch runs the same
+ten selectors with a 20-minute step and 45-minute job, phase timestamps,
+and fixed sanitized status diagnostics. Android is not rerun and its
+existing result remains separate. No positive iOS test or physical
+device result is claimed yet; one bounded follow-up only.
