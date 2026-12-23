@@ -292,7 +292,9 @@ Vor der Freigabe des Hosts `/health/ready` prüfen. `time_tracking.own_grants_ok
 
 Vor dem Wechsel den [Gesamtstand sichern](RECOVERY.md#p05-06--wochenmodelle) und alte Hosts anhalten. Nach dem Rollenbootstrap den Migrator mit der additiven [HR-Migration WorkModels](../../src/Modules/HumanResources/Infrastructure/Migrations/20261222223502_WorkModels.cs) ausführen. Die bestehende Zeiterfassung bleibt unverändert. Die Migration legt keine Profile oder Zuordnungen an.
 
-Nach zweitem Migratorlauf und erneutem Bootstrap die Bereitschaft unter `/health/ready` prüfen. `personnel.work_model_grants_ok()` prüft Eigentümer, Spaltenrechte, erzwungene Zeilenisolation und Richtlinienstruktur. Für die [Abnahme](../testing/P05-06-WOCHENMODELL.md) die [drei Fachrechte](../user/RECHTE.md#wochenmodelle) getrennt und ausschließlich synthetischen Konten zuweisen.
+Für die [Kenntnisnahme](../api/WOCHENMODELLE-V1.md#warnungen-prüfen) beide Modulstände gemeinsam aktualisieren. [WarningRules](../../src/Modules/HumanResources/Infrastructure/Migrations/20261223062841_WarningRules.cs) ergänzt im HR-Journal als sechste Migration die begrenzte Regelabfrage. [WarningAcknowledgements](../../src/Modules/TimeTracking/Infrastructure/Migrations/20261223062837_WarningAcknowledgements.cs) ergänzt als achte Migration der Zeiterfassung die Protokolltabelle. Es werden keine älteren Warnungen pauschal als bestätigt übernommen.
+
+Nach zweitem Migratorlauf und erneutem Bootstrap die Bereitschaft unter `/health/ready` prüfen. `personnel.work_model_grants_ok()`, `personnel.warning_rules_ok()` und `time_tracking.warning_grants_ok()` prüfen zusammen Eigentümer, Spaltenrechte, erzwungene Zeilenisolation und Richtlinien. Bei einem unvollständigen Stand den Host noch nicht freigeben. Für die [Abnahme](../testing/P05-06-WOCHENMODELL.md) die [Fachrechte](../user/RECHTE.md#wochenmodelle) getrennt und ausschließlich synthetischen Konten zuweisen.
 
 ## P05-07 · Auftragszeiten
 

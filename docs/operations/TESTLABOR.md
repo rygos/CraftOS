@@ -16,7 +16,7 @@ Bei einem Netzwerk mit eigenem HTTPS-Proxy kann `CRAFTOS_LAB_CA` auf eine öffen
 
 1. Die ausgegebene Adresse `http://127.0.0.1:…/mandanten` auf demselben Rechner öffnen. Der Web-Port wird bei jedem Lauf neu vergeben.
 2. Den ersten vollständigen Befehl ab `env -i` mit `--show-access` in einem zweiten Terminal mit Bash ausführen. So nutzen Sie dieselbe lokale Engine und dasselbe temporäre Profil wie der Starter. Den angezeigten Wert nur unter **Testkonto verbinden → Lokaler Zugang** einfügen und **Verbinden** wählen. Der Zugang gilt eine Stunde ab Ausstellung. Den Wert privat halten und die Instanz nicht weiterleiten.
-3. Einen der fünf Betriebe wählen. Über **Aktiver Mandant** oben im Fenster können Sie später den Betrieb wechseln.
+3. Einen Betrieb wählen. Über **Aktiver Mandant** oben im Fenster können Sie später den Betrieb wechseln.
 
 | Betrieb | Zum Ausprobieren |
 | --- | --- |
@@ -25,6 +25,7 @@ Bei einem Netzwerk mit eigenem HTTPS-Proxy kann `CRAFTOS_LAB_CA` auf eine öffen
 | Zeitwerk · Vier Augen | [Offenen Antrag auf ein früheres Arbeitsende prüfen](#zeitwerk--vier-augen) und die wirksame Zeit mit dem Original vergleichen |
 | Monatswerk · Monatsfreigabe | [Den Vormonat einreichen und mit dem zweiten Konto genehmigen](#monatswerk--monatsfreigabe) |
 | Wochenwerk · Wochenmodell | [Mit zwei Konten die Anrechnung ändern und denselben Montag erneut auswerten](#wochenwerk--wochenmodell) |
+| Warnwerk · Arbeitszeitwarnungen | [Einen Hinweis bestätigen und mit geänderter Höchstzeit erneut prüfen](#warnwerk--arbeitszeitwarnungen) |
 
 Die Beispieldaten entstehen über die lokale API. Die Anwendung enthält die im Checkout verfügbaren Oberflächen. Es gibt keine zusätzlichen Funktionen für noch offene Arbeitspakete. Externe Anbindungen, Dokumentenspeicher und Scanner werden nicht eingerichtet.
 
@@ -87,6 +88,18 @@ Der Starter zeigt den letzten beim Anlegen vollständig abgeschlossenen Berliner
 
 Das Beispiel prüft [tatsächliche Monatszeiten](../user/MONATSZEITEN.md). Es setzt keine Sollzeit und löst keine Lohn-, Rechnungs- oder Projektbuchung aus.
 
+## Warnwerk · Arbeitszeitwarnungen
+
+Öffnen Sie die Laboradresse in zwei getrennten Browserprofilen. Verwenden Sie im ersten den Zugang aus `--show-access` für **Eli Beispiel (WA-01)**, im zweiten den aus `--show-review-access` für **Noa Beispiel (WA-02)**. Wählen Sie jeweils **Warnwerk · Arbeitszeitwarnungen → Personal & Planung**.
+
+1. **Eli** öffnet **Eigene Zeiten → Tagesauswertung**, wählt den Berliner **03.02.2025** und klickt auf **Tag auswerten**. Von 09:00 bis 11:00 Uhr sind **120 Minuten Arbeit** erfasst. Die Höchstzeit von **110 Minuten** ist überschritten. Merken Sie sich die Hinweisnummer neben **Kenntnisnahme offen**.
+2. **Noa** öffnet **Eigene Zeiten → Arbeitszeitwarnungen prüfen**, wählt denselben Tag und klickt auf **Warnungen laden**. Die Hinweisnummer vergleichen und **Kenntnisnahme bestätigen**.
+3. **Eli** wählt erneut **Tag auswerten**. Nun steht dort **Zur Kenntnis genommen**. Über **Zur Übersicht → Eigene Monatszeiten → Februar 2025 → Monatsstand laden** sehen Sie die bereits genehmigte Version 1 mit denselben zwei Stunden.
+4. **Noa** öffnet **Mitarbeitende** und bei **Eli Beispiel** das **Wochenmodell**. Unter **Korrigieren → Modellversion** die vorbereitete **Montagewoche · Version 2** wählen, die Gültigkeit so lassen und **Speichern**. Die neue Höchstzeit beträgt **115 Minuten**.
+5. **Eli** wertet den Tag erneut aus, **Noa** lädt die Warnungen neu. Beide sehen eine **neue offene Warnung** mit anderer Hinweisnummer. Die Arbeit, das Soll von 110 Minuten und die genehmigte Monatsversion bleiben gleich.
+
+Die [Warnungsgrenzen](../user/WOCHENMODELLE.md#arbeitszeitwarnungen-prüfen) sind reine Beispielwerte. Mit **Strg+C** und `./test.sh` starten Sie wieder mit der offenen Warnung zu Version 1.
+
 ## Zugang ohne Neustart erneuern
 
 Lassen Sie das Labor laufen. Speichern Sie offene Eingaben und wählen Sie **Abmelden**, falls Sie noch verbunden sind. Führen Sie im zweiten Terminal einmal den vollständigen **optionalen** Befehl mit `--renew-access` aus der Ausgabe dieses Laborstarts aus. Verbinden Sie sich mit dem neuen Wert wieder über **Testkonto verbinden → Lokaler Zugang**.
@@ -140,7 +153,9 @@ In Monatswerk gehören beide aktiven Testpersonen zur Gesellschaft Monatswerk Mo
 
 In Wochenwerk verwaltet das erste Konto als Eigentümer das Modell. Es hat dort keine eigene Personalzuordnung. Nur das zweite Konto ist mit Kim verknüpft. Für die Aufzeichnung erhält es kurz das eigene Schreibrecht. Bei Bereitschaft hat es ausschließlich `timetracking.self.read` und `timetracking.self.evaluate`. Der Test prüft die abgewiesenen Zugriffe auf HR-Daten und auf eine Tagesauswertung ohne Personalzuordnung.
 
-Im ersten Lauf ergänzt der Test eine Zuordnung und einen sechsten Mandanten. Er erneuert beide Zugänge und prüft die Identitäten. Der Host-Test mit `--browser` prüft [getrennte Chromium-Anmeldungen](../../tests/e2e/lab-corrections.ts), Korrektur, Monatsfreigabe und Modellwechsel. Die Einzelprüfung ohne `--browser` verwendet dieselben fachlichen Schritte über die API. Nach dem Neustart sind wieder genau fünf Betriebe und nur die erste Modellversion vorhanden. Die Zeitwerk-Korrektur ist offen und der Monatswerk-Monat noch nicht eingereicht. Nach jedem Abbruch prüft der Test, ob beide Container und ihr Netzwerk entfernt wurden.
+In Warnwerk sind beide Testpersonen aktiv und eindeutig derselben Gesellschaft Warnwerk Montage und der Niederlassung Hamburg zugeordnet. Ein separates synthetisches Einrichtungskonto legt den Betrieb über die lokale API an und wird vor der Bereitschaft deaktiviert. Die beiden zugänglichen Konten sind keine Eigentümer. Es gibt keine zusätzliche Zugangsdatei oder Rollenzuweisung. Das erste Konto erhält nur eigene Lese-, Auswertungs- und Monatseinreichungsrechte, das zweite eigene Leserechte, Warnungsprüfung einschließlich Kenntnisnahme sowie die für den Modellwechsel erforderlichen Personal- und Modellrechte. Das Schreibrecht für die Aufzeichnung und die Rechte zur Monatsprüfung gelten jeweils nur beim Einrichten.
+
+Im ersten Lauf ergänzt der Test eine Zuordnung und einen zusätzlichen Mandanten. Er erneuert beide Zugänge und prüft die Identitäten. Der Host-Test mit `--browser` prüft [Korrektur, Monatsfreigabe und Modellwechsel](../../tests/e2e/lab-corrections.ts) sowie [die Warnung in zwei Browserprofilen](../../tests/e2e/lab-warning-review.ts). Die Einzelprüfung ohne `--browser` verwendet dieselben fachlichen Schritte über die API. Nach dem Neustart sind wieder genau die sechs Beispielbetriebe vorhanden. Wochenwerk und Warnwerk verwenden wieder die erste Modellversion. Die Warnwerk-Warnung und die Zeitwerk-Korrektur sind offen, der Monatswerk-Monat ist noch nicht eingereicht. Nach jedem Abbruch prüft der Test, ob die Container des jeweiligen Laufs und ihr Netzwerk entfernt wurden.
 
 ## Laufzeiten
 

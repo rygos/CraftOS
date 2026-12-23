@@ -37,6 +37,10 @@ def verify(stage, image, diagnostics):
     print("App verified: SQLCipher 4.21.0 community, cipher_status=1, encrypted file,")
     print("wrong key + foreign tenant/company/user/device refused, reopened at 29 min,")
     print("expired at 30 min, no extension on rollback; captured output check passed.")
+    check_stock_sqlite(image)
+
+
+def check_stock_sqlite(image):
     with tempfile.TemporaryDirectory() as directory:
         file = Path(directory) / "probe.db"
         file.write_bytes(image)

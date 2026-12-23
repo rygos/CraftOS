@@ -44,13 +44,15 @@ public class OwnWorkDayTests
         var end = Start.AddHours(2);
         var original = new RecordedShift(key, Start, end, [new(TimeKind.Work, Start, end)]);
         var corrected = CorrectionRules.Apply(original, Start.AddMinutes(90).AddTicks(-1).UtcTicks);
-        var before = OwnWorkDay.View(Day, [Model], [new(original, original, 0)], Start.AddHours(-10), DateTime.UnixEpoch);
+        var prior = new PreviousEnd(new(key with { Id = Guid.NewGuid() }, 0, null), Start.AddHours(-10));
+        var before = OwnWorkDay.Project(Day, [Model], [new(original, original, 0)], prior, DateTime.UnixEpoch).View;
         Assert.Equal("72000000000", before.TotalsTicks.Work);
         Assert.Equal("6000000000", before.DifferenceTicks);
         Assert.Equal("MaximumPerShift", Assert.Single(Assert.Single(before.Shifts).Warnings).Kind);
 
-        var after = OwnWorkDay.View(Day, [Model], [new(original, corrected, 1)], Start.AddHours(-10).AddTicks(1),
-            DateTime.UnixEpoch);
+        var after = OwnWorkDay.Project(Day, [Model], [new(original, corrected, 1, Guid.NewGuid())],
+            new(prior.Shift with { Version = 1, CorrectionId = Guid.NewGuid() }, prior.End.AddTicks(1)),
+            DateTime.UnixEpoch).View;
         Assert.Equal("Available", after.Status);
         Assert.Equal("53999999999", after.CreditedTicks);
         Assert.Equal("-12000000001", after.DifferenceTicks);
@@ -72,12 +74,12 @@ public class OwnWorkDayTests
     [Fact]
     public void IndeterminateDaysDoNotPublishAnArbitrarilySelectedProfile()
     {
-        var day = OwnWorkDay.View(Day, [Model, Model], [], null, DateTime.UnixEpoch);
+        var day = OwnWorkDay.Project(Day, [Model, Model], [], null, DateTime.UnixEpoch).View;
         Assert.Equal("AmbiguousModel", day.Status);
         Assert.Null(day.Model);
         Assert.Null(day.TargetTicks);
         Assert.Null(day.DifferenceTicks);
-        var missing = OwnWorkDay.View(Day, [], [], null, DateTime.UnixEpoch);
+        var missing = OwnWorkDay.Project(Day, [], [], null, DateTime.UnixEpoch).View;
         Assert.Equal("MissingModel", missing.Status);
         Assert.Null(missing.CreditedTicks);
     }

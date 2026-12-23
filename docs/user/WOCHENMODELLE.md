@@ -32,3 +32,13 @@ Schichtlücken zählen nie zum Ist. Die Ruhezeit läuft vom Ende der vorherigen 
 **Offen** bedeutet, dass kein verlässlicher Vergleich möglich ist. Prüfen Sie die [erfassten Zeiten](EIGENE-ZEITEN.md) und die Modellzuordnung. Auch ein Soll, das länger als der kurze Tag der Zeitumstellung ist, ergibt keinen Saldo. Ein belegter Wert von null bleibt sichtbar.
 
 Die Anzeige rechnet weder Abwesenheiten noch Urlaubstage ein. Rechnerische Überstunden sind der positive Teil der Differenz. Der Vergleich löst keine Zeitkontobuchung oder Entgeltabrechnung aus und ändert keine [bestätigten Monatszeiten](MONATSZEITEN.md). Die betrieblichen Vorgaben und Warnungen müssen fachlich geprüft werden.
+
+## Arbeitszeitwarnungen prüfen
+
+**Höchstzeit überschritten** bezieht sich auf die angerechnete Dauer der ganzen Schicht. **Mindestruhe unterschritten** vergleicht die tatsächliche Zeit seit dem Ende der vorherigen Schicht mit der Vorgabe. Sehen Sie in der Tagesauswertung **Kenntnisnahme offen**, steht die Bestätigung durch eine zweite HR-Person aus.
+
+1. Öffnen Sie als [berechtigte HR-Person](RECHTE.md#wochenmodelle) **Personal & Planung → Eigene Zeiten**. Wählen Sie bei mehreren Gesellschaften die passende Gesellschaft und dann **Arbeitszeitwarnungen prüfen**.
+2. Stellen Sie **Kalendertag in Berlin** ein und wählen Sie **Warnungen laden**. Prüfen Sie Zeitraum, Messwert und Grenze. Die kurze Hinweisnummer finden Sie auch in der zugehörigen Tagesauswertung. Mit **Weitere prüfen** gelangen Sie zur nächsten Auswahl, auch wenn die aktuelle Seite leer ist.
+3. Wählen Sie bei dem geprüften Hinweis **Kenntnisnahme bestätigen**. Danach steht dort **Zur Kenntnis genommen**. Die betroffene Person sieht denselben Status nach erneutem **Tag auswerten**. Eine Nachtschicht muss nur einmal je Warnung bestätigt werden.
+
+Die Liste enthält nur Hinweise anderer aktiver Personen derselben Gesellschaft und Niederlassung. Die Kenntnisnahme ändert keine Zeiten und gibt keinen Monat frei. Bei einer geänderten Grundlage, etwa nach einer genehmigten Zeitkorrektur, kann ein neuer offener Hinweis entstehen. Laden Sie nach einer zwischenzeitlichen Änderung oder einer fehlenden Antwort die Warnungen neu und prüfen Sie den angezeigten Stand.

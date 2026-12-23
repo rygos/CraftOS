@@ -691,6 +691,89 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CraftOS.TimeTracking.WarningAcknowledgement", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_id");
+
+                    b.Property<string>("BasisKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("basis_key");
+
+                    b.Property<DateTime>("AcknowledgedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("acknowledged_at");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("basis");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.Property<DateOnly>("ReportDay")
+                        .HasColumnType("date")
+                        .HasColumnName("report_day");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<Guid>("ReviewerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewer_id");
+
+                    b.Property<Guid>("SubjectMembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_membership_id");
+
+                    b.Property<Guid>("SubjectUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_user_id");
+
+                    b.Property<Guid>("TimesheetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("timesheet_id");
+
+                    b.HasKey("TenantId", "CompanyId", "EmployeeId", "BasisKey")
+                        .HasName("pk_warning_ack");
+
+                    b.HasIndex("TenantId", "CompanyId", "ActorId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_warning_request");
+
+                    b.HasIndex("TenantId", "CompanyId", "EmployeeId", "TimesheetId");
+
+                    b.ToTable("warning_acknowledgement", "time_tracking", t =>
+                        {
+                            t.HasCheckConstraint("ck_warning_basis", "basis_key ~ '^[A-F0-9]{64}$' AND jsonb_typeof(basis) = 'object' AND basis ?& ARRAY['Format','Kind','StartTicks','EndTicks','ActualTicks','LimitTicks','Current','Models']");
+
+                            t.HasCheckConstraint("ck_warning_ids", "'00000000-0000-0000-0000-000000000000'::uuid NOT IN (branch_id, subject_user_id, subject_membership_id, reviewer_id, actor_id, membership_id, request_id)");
+
+                            t.HasCheckConstraint("ck_warning_peer", "employee_id <> reviewer_id AND subject_user_id <> actor_id AND subject_membership_id <> membership_id");
+                        });
+                });
+
             modelBuilder.Entity("CraftOS.TimeTracking.Allocation", b =>
                 {
                     b.HasOne("CraftOS.TimeTracking.Timesheet", null)
@@ -798,6 +881,16 @@ namespace CraftOS.TimeTracking.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_time_entry_timesheet");
+                });
+
+            modelBuilder.Entity("CraftOS.TimeTracking.WarningAcknowledgement", b =>
+                {
+                    b.HasOne("CraftOS.TimeTracking.Timesheet", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId", "EmployeeId", "TimesheetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_warning_sheet");
                 });
 
             modelBuilder.Entity("CraftOS.TimeTracking.Timesheet", b =>

@@ -72,6 +72,7 @@ public sealed partial class TimeTrackingDbContext(DbContextOptions<TimeTrackingD
         ConfigureAllocations(builder);
         ConfigureCorrections(builder);
         ConfigurePeriods(builder);
+        ConfigureWarnings(builder);
         builder.Entity<Timesheet>(row =>
         {
             row.ToTable("timesheet", t =>

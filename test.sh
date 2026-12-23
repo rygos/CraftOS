@@ -79,7 +79,7 @@ fi
 # Only build inputs, never .env, normal dev state, caches or credentials.
 sources() {
     printf '%s\0' global.json Directory.Build.props infrastructure/docker/{Lab.Containerfile,host-roles.sql} \
-        tools/{test_lab,bootstrap_host_db,dev,dev_accounts}.py \
+        tools/{test_lab,lab_warning_review,bootstrap_host_db,dev,dev_accounts}.py \
         tests/integration/{tenancy_smoke,goods_fixture,movement_fixture,staffing_fixture,schedule_fixture,resource_fixture}.py
     printf '%s\0' src/Modules/Scheduling/Infrastructure/Routing/monaco.osm.gz
     find src apps/web \( -name bin -o -name obj -o -name node_modules -o -name dist -o -name '.*' \) -prune -o \
@@ -192,8 +192,9 @@ Prüfeinsatz Nordhafen · $review_day · 11:00–12:00 Uhr in Berlin (Ressourcen
    Monatswerk · Monatsfreigabe   – Eigene Zeiten → Eigene Monatszeiten → $month
                                   Monatsstand laden → Monat einreichen
    Wochenwerk · Wochenmodell     – Erstes Konto: Mitarbeitende → Wochenmodelle (Montagsmodell)
+   Warnwerk · Arbeitszeitwarnungen – Eigene Zeiten → Tagesauswertung → 03.02.2025 (120 Minuten, Grenze 110)
 
-Für Zeitwerk, Monatswerk und Wochenwerk im zweiten Browserprofil die gleiche Adresse öffnen.
+Für Zeitwerk, Monatswerk, Wochenwerk und Warnwerk im zweiten Browserprofil die gleiche Adresse öffnen.
 Diesen Befehl in Bash ausführen und mit dem angezeigten Prüfzugang verbinden:
    ${review_command% }
 Zeitwerk → Eigene Zeiten → Zeitkorrekturen prüfen. Im ersten Fenster „Verlauf neu laden“.
@@ -203,6 +204,9 @@ Wochenwerk im zweiten Fenster → Eigene Zeiten → Tagesauswertung → 18.01.20
 Im ersten Fenster „Neue Version“ mit Fahrt Nein und Pause Ja speichern.
 Zum Verzeichnis → Kim Beispiel (WW-01) → Wochenmodell → Korrigieren → Version 2 speichern.
 Im zweiten Fenster erneut auswerten: 105 statt 120 Minuten Ist, −5 statt +10 Minuten.
+Warnwerk → Eigene Zeiten → Arbeitszeitwarnungen prüfen → 03.02.2025 → Warnungen laden.
+Kenntnisnahme bestätigen und im ersten Fenster den Tag erneut auswerten.
+Neue Warnung mit 115 Minuten Grenze ausprobieren → docs/operations/TESTLABOR.md
 
 Optional beide Zugänge für eine Stunde erneuern. Nur der erste neue Wert wird angezeigt.
 Den Prüfzugang danach erneut abrufen. Alte Werte verfallen, die Daten bleiben erhalten.
