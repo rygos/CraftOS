@@ -2,26 +2,25 @@
 
 [Auftrag #294](https://github.com/rygos/CraftOS/issues/294) · [Bestehende Freigabe](../api/MOBILE-AUFTRAEGE-V1.md) · [M13](../project/feature-backlog/M13.json)
 
-Der [Fachkern](../../src/Modules/Scheduling/Infrastructure/MobileOrderIndex.cs) verarbeitet ausschließlich Nachweise aus geschützten Serverabfragen. Dieser Zwischenstand hat keine neue HTTP-Route, Datenbankabfrage, Berechtigung oder Clientfunktion. Er setzt den geprüften Stand von [#303](https://github.com/rygos/CraftOS/pull/303) voraus. Er trifft keine Aussage zur Geräte- oder Offline-Abnahme.
+Der [Fachkern](../../src/Modules/Scheduling/Infrastructure/MobileOrderIndex.cs) verarbeitet ausschließlich Nachweise aus geschützten Serverabfragen. Liste und Detail ergänzen den projektbezogenen Abruf aus [#303](https://github.com/rygos/CraftOS/pull/303). Es gelten die bisherigen Rollen, Rechte, Datenbankrichtlinien und Revisionen.
 
-## Vorgeschlagene Leseverträge
+## Leseverträge
 
 Basis ist `/api/v1/tenants/{tenantId}/scheduling/companies/{companyId}/mobile-orders`. Die neuen Wege verwenden dieselben sechs Leserechte und die persönliche Sitzung aus #303. Der Client darf weder eine Zielperson noch eine Niederlassung oder eine Projektliste vorgeben.
 
-| Vorgeschlagener Abruf | Ausgabe |
+| Abruf | Ausgabe |
 | --- | --- |
 | `GET` auf dem Basispfad, optional `?after={assignmentId}` | Bis zu 25 Einträge mit `assignmentId`, `assignmentRevision`, `orderNumber`. Dazu `next` mit der Kennung der letzten sichtbaren Fassung, falls eine weitere sichtbar ist. |
 | `GET /{assignmentId:guid}` | `projectRevision` der einzelnen Aufgabe und unter `assignment` genau die Felder des bisherigen persönlichen Eintrags aus #303. |
 
 Jede Zuordnungsfassung hat eine eigene zufällige Kennung. Dieselbe Auftragsnummer kann in mehreren Einsätzen vorkommen. Nur die Kennung der Fassung darf als Auswahl und Seitenzeiger dienen. Ein veralteter Zeiger oder eine unzugängliche Detailkennung ergibt 404. Eine leere UUID ergibt 400. Eine leere erste Seite hat weder Zeiger noch Projektstand. Der Abruf enthält keine Gesamtzahl, Kunden- oder Projektkennung, Titel, Adressen, Kontakt-, Personal-, Kalender- oder Historiendaten. Antworten dürfen nicht zwischengespeichert werden.
 
-## Reihenfolge der Serverintegration
+## Schutz der gemeinsamen Seite
 
-1. Zuerst den Detailabruf mit der bestehenden Prüfung für eine Projektakte anbinden. Über [TenantGate](../../src/Host/Web/TenantGate.cs) und den persönlichen [Scheduling-Kontext](../../src/Modules/Scheduling/Infrastructure/MobileOrderPage.cs) die aktuelle Person und ihre Niederlassung aus der Sitzung bestimmen. Unter `mobile_self` nur den eigenen Zuordnungsstrom lesen. Vor dem Filtern nach Kennung, Projekt oder Entzug den letzten Stand je Termin bestimmen. Nur die bereits lesbaren Spalten projizieren. Die erste kurze Scheduling-Transaktion liefert intern die Suchschlüssel und endet vor dem Zugriff auf CRM.
-2. Mit diesen Schlüsseln [WithActiveSites](../../src/Modules/CRM/Infrastructure/PropertyService.cs), [WithCurrentPlan](../../src/Modules/Projects/Infrastructure/ProjectActivities.cs) und [WithReleasedTasks](../../src/Modules/Projects/Infrastructure/DispatchTasks.cs) im vorhandenen Nutzerkontext anwenden. Dabei müssen Kunde und Standort aktiv, Projekt, Paket und Aufgabe offen sowie Konto und Mitgliedschaft für den Standort zugelassen sein. Die vollständige Akte verbleibt in Projects. Für eine Einzelbuchung muss die gebuchte Person selbst verantwortlich sein. Für eine Gruppe muss sie im konkreten Besetzungsstand und weiterhin im selben Team derselben Niederlassung stehen.
-3. Die CRM- und Projektsperren bis zur abschließenden Prüfung halten. Danach Scheduling und Personal wie in [#303](../../src/Modules/Scheduling/Infrastructure/MobileOrders.cs) gemeinsam sperren. Nach dem Warten Sitzung, aktuelle Mitgliedschaft, Betrieb, Niederlassung, Personalrevision, jüngste Zuordnung und Termin einschließlich Besetzung erneut prüfen. Erst jetzt den Zeitpunkt für die verbleibende Einsatzzeit bestimmen und wirksame Abwesenheiten lesen. Alle Eingaben des Fachkerns entstehen im Server. Ein fehlender Nachweis sperrt den Eintrag. Technische Fehler und fehlende Rechte dürfen nicht als erfolgreiche leere Liste erscheinen.
-4. Erst anschließend die Liste ergänzen. Eigene Kandidaten in aufsteigender UUID-Reihenfolge in begrenzten Blöcken lesen, den Seitenzeiger einschließen und unzugängliche Einträge aussortieren. Nach 26 sichtbaren Treffern endet die Suche. Die ersten 25 werden ausgegeben. Bei zu wenigen Treffern intern weiterlesen. Keine versteckte Zuordnung als öffentlichen Zeiger verwenden.
-5. **Offener Integrationspunkt** ist die gemeinsame Schlussprüfung einer Seite. Die vorhandenen Einzelrückrufe geben die Lesesperren nach jeder Akte frei. Eine bloße Verkettung kann daher einen inzwischen entzogenen ersten Treffer ausliefern. Für höchstens 25 Treffer, den weiteren Treffer und gegebenenfalls den Zeiger einen schmalen Lesevertrag für mehrere Akten vorsehen. Erst die betroffenen Kunden und Standorte in stabiler Reihenfolge durch CRM schützen, dann die Projektpläne durch Projects, anschließend die persönliche Scheduling- und Personalprüfung aus Schritt 3 für den gesamten Satz durchführen. Die Module behalten ihre eigenen Transaktionen und RLS-Kontexte. Keine verschachtelten Transaktionen desselben DbContext und keine SQL-Verknüpfungen über Modulgrenzen. Bei zwischenzeitlicher Änderung den Satz erneut bilden oder den Abruf mit 409 beenden. Ein nicht mehr sichtbarer Zeiger bleibt 404.
+1. [Scheduling](../../src/Modules/Scheduling/Infrastructure/MobileOrderSelection.cs) ermittelt unter der persönlichen RLS-Richtlinie die letzten Zuordnungen je Buchung und die aktuellen Termine. Diese kurze Transaktion endet vor dem CRM-Zugriff. Sie liefert nur interne Suchschlüssel und erteilt keine Freigabe.
+2. [CRM](../../src/Modules/CRM/Infrastructure/ActiveSiteSets.cs) hält aktive Kunden und ihre Standorte in stabiler Reihenfolge gesperrt. [Projects](../../src/Modules/Projects/Infrastructure/SelectedTasks.cs) schützt die betroffenen Projektpläne ebenfalls in stabiler Reihenfolge. Es prüft die Gesellschaft, den Leserkreis des Standorts einschließlich Mitgliedschaft und die offene Aufgabe mit Paket und Auftrag. Die vollständige Akte bleibt in Projects.
+3. Bei weiterhin geschützten Quellen prüft Scheduling erneut den persönlichen Zugang, die Niederlassung, die Personalrevision, die jüngste Zuordnung, den Termin und seine tatsächliche Besetzung. Die Sitzung wird nach dem Warten nochmals geprüft. Nur wer die Aufgabe selbst verantwortet oder für das zugehörige Team gebucht wurde und weiterhin dazu gehört, kann den Eintrag sehen. Überlappende wirksame Abwesenheiten im verbleibenden Einsatzzeitraum sperren ihn.
+4. Jede Runde prüft höchstens 27 Zuordnungen gemeinsam. Dazu zählen der optionale Zeiger, 25 Treffer und ein möglicher weiterer Treffer. Bei ausgeblendeten Zeilen sucht der Server weiter und prüft die bisher sichtbaren Schlüssel samt Zeiger erneut. Ein inzwischen entzogener Treffer entfällt. Ein entzogener Zeiger führt zu 404. Es gibt keinen unveränderlichen Datenstand über mehrere HTTP-Aufrufe.
 
 ## Client und weitergehende Daten
 
@@ -37,9 +36,10 @@ Die [Unit-Tests](../../tests/unit/CraftOS.Host.Tests/MobileOrderIndexTests.cs) p
 dotnet tests/unit/CraftOS.Host.Tests/bin/Release/net10.0/CraftOS.Host.Tests.dll -class CraftOS.Host.Tests.MobileOrderIndexTests
 ```
 
-Vor der API-Freigabe sind folgende Prüfungen am echten PostgreSQL- und HTTP-Pfad noch offen.
+Die [HTTP-Prüfung](../../tests/integration/mobile_orders_smoke.py) läuft im Host-Test mit echten Sitzungen und migriertem PostgreSQL. Sie prüft die sechs Einzelrechte, API-Token, fremde Mandanten und Gesellschaften, andere Personen, Teamaufnahme, Abwesenheit, Entzug, Wechsel der Niederlassung und Umbuchung. Für verborgene Zuordnungen müssen auch Detail und Zeiger gesperrt sein.
 
-- Zwei Kunden und zwei unterschiedlich versionierte Projekte, eine direkte Freigabe und eine gebuchte Teamfreigabe, unsichtbare dritte Aufgabe. Antwortfelder, Seitengrenzen, `no-store`, leere und fremde Zeiger, gültige Übergänge zwischen Projekten sowie gleiche Auftragsnummern prüfen.
-- Andere Gesellschaft, andere Niederlassung, neue Mitgliedschaft, fehlendes Einzelrecht, falscher Sitzungszugang, spätere Teamaufnahme, Wechsel und Rückkehr. Sichtbare Details dürfen keine alte Fassung wiederbeleben.
-- Während die letzte Akte einer Seite wartet, die erste Freigabe entziehen, die Person versetzen, den Termin umbuchen oder ein Objekt archivieren. Die Seite und der Detailabruf müssen den gewinnenden Stand berücksichtigen. Zusätzlich einen ungültig gewordenen Zeiger, eine wirksame Abwesenheit und den Ablauf des Termins während der Wartezeit prüfen.
-- Datenbank nach Sicherung wiederherstellen, identische Auswahl und Entzüge prüfen. Im Client eine verspätete Detailantwort nach einem Profilwechsel verwerfen. Die getrennten Offline- und Gerätefälle in [#267](https://github.com/rygos/CraftOS/issues/267) bleiben offen.
+Der [Test über zwei Kunden](../../tests/integration/mobile_order_index_smoke.py) erzeugt 28 Buchungen mit verschiedenen Projektständen. Er erwartet 25 und 3 eindeutige Zuordnungen, prüft die exakten Detailfelder und blendet 27 Buchungen durch Standortarchivierung aus. Der erste Kunde bleibt sichtbar. Nach Wiederherstellung des Standorts und Änderung des Projektplans muss die frühere Freigabe erneut entfallen.
+
+Für eine zusätzliche Prüfung mit parallelen Sitzungen die Projektsperre exklusiv halten, bis Liste, Detail und Zeiger nach ihrer ersten Suche dort warten. Anschließend die angefragte Fassung per HTTP entziehen und erst danach die Sperre lösen. Liste ohne den entzogenen Eintrag sowie zweimal 404 erwarten. Nach Sicherung und Wiederherstellung dieselben Antworten und unveränderte Zuordnungsrevisionen prüfen. Keine echten Nutzerdaten verwenden.
+
+Die mobile Darstellung, verspätete Antworten nach Profilwechsel sowie die getrennten Offline- und Gerätefälle in [#267](https://github.com/rygos/CraftOS/issues/267) bleiben offen.

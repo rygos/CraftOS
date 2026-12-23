@@ -13,16 +13,8 @@ public sealed partial class MobileOrders
         Guid Membership, Guid Appointment, Guid Id, long Revision, long LatestRevision, bool Withdrawn,
         MobileOrderLink Link);
 
-    // Only a currently open task from WithReleasedTasks for this exact user and membership qualifies.
-    internal sealed record IndexTask(Guid Tenant, Guid Company, Guid User, Guid Membership, Guid Customer,
-        Guid Project, long Revision, ReleasedTask Task);
-
     internal sealed record IndexCandidate(IndexGrant Grant, Appointment Current, Allocation Booking,
-        IndexTask? Release, PlanningBlock[] Absences);
-
-    internal sealed record IndexItem(Guid AssignmentId, long AssignmentRevision, string OrderNumber);
-    internal sealed record IndexPage(IndexItem[] Items, Guid? Next);
-    internal sealed record IndexDetail(long ProjectRevision, MobileOrderItem Assignment);
+        MobileTaskRelease? Release, PlanningBlock[] Absences);
 
     internal sealed class OrderIndex
     {
@@ -45,7 +37,7 @@ public sealed partial class MobileOrders
             this.now = now.UtcDateTime;
         }
 
-        private IndexDetail? Visible(IndexCandidate row)
+        private MobileOrderDetail? Visible(IndexCandidate row)
         {
             var grant = row.Grant;
             var link = grant.Link;
@@ -79,7 +71,7 @@ public sealed partial class MobileOrders
                 link.PackageId, link.OrderId, release.Task.OrderNumber, link.SiteId));
         }
 
-        internal IndexDetail Detail(Guid assignmentId, IndexCandidate? row)
+        internal MobileOrderDetail Detail(Guid assignmentId, IndexCandidate? row)
         {
             if (assignmentId == Guid.Empty) throw Invalid();
             if (row == null || assignmentId != row.Grant.Id) throw Missing();
@@ -87,11 +79,11 @@ public sealed partial class MobileOrders
         }
 
         // Input is ordered by assignment UUID. Seek inclusively so a stale cursor cannot authorize a new page.
-        internal IndexPage List(IEnumerable<IndexCandidate> ordered, Guid? after = null)
+        internal MobileOrderList List(IEnumerable<IndexCandidate> ordered, Guid? after = null)
         {
             if (after == Guid.Empty) throw Invalid();
             const int limit = 25;
-            var items = new List<IndexItem>(limit);
+            var items = new List<MobileOrderSummary>(limit);
             var cursor = after;
             Guid? previous = null;
             foreach (var row in ordered)

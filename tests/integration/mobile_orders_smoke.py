@@ -5,6 +5,7 @@ import time
 from uuid import UUID, uuid4
 
 from absence_smoke import absence
+from mobile_order_index_smoke import verify_mobile_index
 from resource_fixture import ResourceLab
 from time_periods_smoke import queued
 
@@ -157,9 +158,24 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     read(404, url=path + '?after=' + uid())
     require(read(url=path + '?after=' + page['items'][0]['assignmentId'])['items'] == page['items'][1:],
             'The opaque cursor must still belong to a released assignment')
+    empty = {'items': [], 'next': None}
+    detail = mobile + '/' + page['items'][0]['assignmentId']
+    summaries = [{k: r[k] for k in ('assignmentId', 'assignmentRevision', 'orderNumber')} for r in page['items']]
+    require(read(url=mobile) == {'items': summaries, 'next': None} and
+            read(url=detail) == {'projectRevision': state['revision'], 'assignment': page['items'][0]},
+            'Index and detail expose only the approved fields and the current project revision')
+    for url in (mobile, detail):
+        read(401, '', url)
+        read(403, api_token, url)
+        read(403, manager, url)
+    for prefix in ('/', '?after='):
+        read(404, url=mobile + prefix + uid())
+        read(400, url=mobile + prefix + str(UUID(int=0)))
     for right in READ:
         allow(user, [r for r in READ if r != right])
         read(403)
+        read(403, url=mobile)
+        read(403, url=detail)
     allow(user, READ)
     for right in ASSIGN:
         allow(dispatcher, [r for r in ASSIGN if r != right])
@@ -168,12 +184,17 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     company_grant = shop.organization + '/members/' + user
     removed = call('a', company_grant, method='DELETE', body={'revision': call('a', shop.organization)['revision']})
     read(403)
+    read(403, url=mobile)
+    read(403, url=detail)
     send(one, grant, 404)
     call('a', company_grant, method='PUT', body={'revision': removed['revision']})
     shop.partner()
     read(403, url=path.replace(shop.company, shop.partner_id))
     send(one, grant, 403, url=mobile.replace(shop.company, shop.partner_id))
     outsider = post('', {'name': 'Fremder Betrieb', 'requestId': uid()}, 201)
+    for url in (mobile, detail):
+        read(403, url=url.replace(shop.company, shop.partner_id))
+        read(404, url=url.replace(shop.root, '/' + outsider['id']))
     read(404, url=path.replace(shop.root, '/' + outsider['id']))
     send(one, grant, 404, url=mobile.replace(shop.root, '/' + outsider['id']))
     require(read() == page, 'Each right, membership and company is independently rechecked on reads and retries')
@@ -184,10 +205,16 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     send(crew, command(crew, foreign, team=shop.team, account=newcomer), 404, employee=colleague['id'])
     require(read(token=other_access) == EMPTY and numbers() == ['A-01', 'A-02', 'A-03'],
             'A named team member can see the booked task but a later joiner cannot acquire it from the roster')
+    team = next(i['assignmentId'] for i in read(url=mobile)['items'] if i['orderNumber'] == 'A-03')
+    require(read(token=other_access, url=mobile) == empty, 'No roster inheritance in the index')
+    read(404, other_access, mobile + '/' + team)
+    read(404, other_access, mobile + '?after=' + team)
     periods = shop.staff + '/' + person['id'] + '/absences'
     busy = post(periods, absence(day, 'school', '10:00', '11:00'))
     send(crew, group, 409)
     require(numbers() == ['A-01', 'A-02'], 'Current personal unavailability hides only the overlapping booking')
+    read(404, url=mobile + '/' + team)
+    require(read(url=mobile)['items'] == summaries, 'Absent team member sees only other bookings')
     post(periods + '/' + busy['id'] + '/revoke', {'revision': 1})
     require(numbers() == ['A-01', 'A-02', 'A-03'], 'The effective absence revision, not the historical interval, applies')
 
@@ -244,9 +271,14 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     send(crew, group | {'revision': 2}, 409)
     require(numbers() == ['A-01', 'A-02'] and visible() == 4,
             'No replay or obsolete head reopens the withdrawn order, both revisions remain')
+    read(404, url=mobile + '/' + team)
+    read(404, url=mobile + '?after=' + team)
+    require(read(url=mobile)['items'] == summaries, 'A withdrawn team assignment disappears immediately')
     renewed = command(crew, foreign, 2, shop.team)
     send(crew, renewed)
     send(crew, revoked, 409)
+    read(404, url=mobile + '/' + team)
+    read(404, url=mobile + '?after=' + team)
 
     def revise(row, **changes):
         details = {k: row[k] for k in ('name', 'job', 'branchId', 'teamId', 'active')}
@@ -264,6 +296,8 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
 
     person, waiting = queued(shop, None, sql, hold_writes, lambda: revise(person, teamId=None), read)
     require(waiting == EMPTY and read() == EMPTY, 'A waiting mobile read observes the committed staff transfer')
+    require(read(url=mobile) == empty, 'Staff transfer invalidates all prior assignments in the index')
+    read(404, url=detail)
     send(crew, renewed, 404)
     person = revise(person, teamId=shop.team)
     require(read() == EMPTY, 'Team re-entry cannot resurrect an old assignment')
@@ -272,12 +306,17 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     send(one, regrant)
     person = revise(person, teamId=None, branchId=shop.other)
     require(read() == EMPTY, 'The same account in another valid branch sees no old orders')
+    require(read(url=mobile) == empty, 'No cross-branch assignments')
     send(one, regrant, 404)
     person = revise(person, teamId=shop.team, branchId=shop.branch)
     require(read() == EMPTY, 'A return to the former branch still requires a new assignment')
     send(one, command(one, first, 2))
+    old = read(url=mobile)['items'][0]['assignmentId']
     moved = shop.move(one, day, '13:00')
     require(read() == EMPTY, 'A later booking revision immediately invalidates the previous grant')
+    read(404, url=mobile + '/' + old)
+    read(404, url=mobile + '?after=' + old)
+    require(read(url=mobile) == empty, 'A moved booking requires a new allocation link')
     send(one, command(one, first, 3), 409)
     send(moved, command(moved, first, 3))
     require(numbers() == ['A-01'], 'Only the explicitly relinked booking revision is released')
@@ -310,6 +349,7 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     person = revise(person, changeAccount=True, membershipId=members[user])
     require(read() == EMPTY, 'Withdrawal after deactivation persists across a new personnel link')
     send(two, command(two, second, 4))
+    verify_mobile_index(shop, user, person, mobile, read, send, command, require)
     key = UUID(tenant).hex + '/' + UUID(shop.company).hex
     with ThreadPoolExecutor(1) as pool:
         with hold_writes(key):
@@ -327,6 +367,8 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
                  body={'displayName': 'Test ME-1', 'enabled': False, 'revision': 1})
         waiting.result()
     read(401)
+    read(401, url=mobile)
+    read(401, url=detail)
     send(two, command(two, second, 5), 404)
     require(sql(f"SELECT count(*) FROM {table} WHERE tenant_id='{tenant}' AND withdrawn").stdout.strip() == '3',
             'Three explicit withdrawals are durable without overwriting earlier releases')

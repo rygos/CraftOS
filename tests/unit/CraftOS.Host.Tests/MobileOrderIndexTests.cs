@@ -33,7 +33,7 @@ public sealed class MobileOrderIndexTests
             Now.AddHours(-1).UtcDateTime, Now.AddHours(1).UtcDateTime, false, JsonSerializer.Serialize(plan),
             Guid.NewGuid(), Now.AddDays(-1).UtcDateTime);
         var task = new ReleasedTask(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), $"A-{number}", Guid.NewGuid(), !team);
-        var release = new IndexTask(tenant, company, account, worker.MembershipId, Guid.NewGuid(), Guid.NewGuid(),
+        var release = new MobileTaskRelease(tenant, company, account, worker.MembershipId, Guid.NewGuid(), Guid.NewGuid(),
             10 + number, task);
         var link = new MobileOrderLink(3, team ? worker.TeamId : null, account, release.Customer, release.Project,
             release.Revision, task.TaskId, task.PackageId, task.OrderId, task.SiteId);
