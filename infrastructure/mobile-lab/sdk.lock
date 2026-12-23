@@ -1,0 +1,7 @@
+004febf4fc1c08a429c3a8bb9811ce5b48c69652 172115615 cmdline-tools/24.0 commandlinetools-linux-17093898_latest.zip 24.0
+2c1a80dd4d9f7d0e6dd336ec603d9b5c55a6f576 65878410 platforms/android-36 platform-36_r02.zip 2
+b0b6376977657e8ad9b969bacf4093601da2c6fb 63737259 build-tools/36.0.0 build-tools_r36_linux.zip 36.0.0
+a7b54a5de87fecd125a17d54f73c446199e72a64 722261334 ndk/28.2.13676358 android-ndk-r28c-linux.zip 28.2.13676358
+e1579b288a7ae4e9bc28dedec6a154d78b3c04ed 9571024 platform-tools platform-tools_r37.0.3-linux.zip 37.0.3
+5f7314368fc6c05c937f6991bb4106214dc389e7 350068887 emulator emulator-linux_x64-16970787.zip 37.3.10
+5f6a249f9bc3b1b4c459b13ce2eb646c9680bed1 720747116 system-images/android-34/default/x86_64 sys-img/android/x86_64-34_r04.zip 2

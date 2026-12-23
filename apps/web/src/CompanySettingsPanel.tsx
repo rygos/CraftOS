@@ -2,6 +2,7 @@ import { Blocks, FileText, ListOrdered, ReceiptText } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { Panel, Tag } from './design';
 import type { ProtectedApi } from './SignInPanel';
+import { ContextHelp } from './ContextHelp';
 
 type Profile = {
   country: string; version: string; from: string; until: string; currency: string; purpose: string;
@@ -128,6 +129,7 @@ export function CompanySettingsPanel({ api, setView, view, run, busy }: Props) {
   return <>
     <div className="work-pair">
       <Panel focusOnOpen icon={Blocks} titleId="company-modules" title="Module der Gesellschaft">
+        <ContextHelp topic="Module der Gesellschaft" text="Eine Aktivierung steht nur bei vorhandener Freischaltung zur Verfügung. Beim Deaktivieren bleiben die gespeicherten Daten erhalten. Nummernkreise und Rechenbelege in dieser Ansicht dienen der internen Prüfung, nicht der Rechnungsstellung." />
         <ul>{view.modules.map(m => <li className="tenant-row" key={m.code}>
           <div className="org-unit"><strong>{titles[m.code]}</strong>
             <div><Tag tone={!m.licensed ? 'warning' : m.enabled ? 'success' : 'neutral'}>
@@ -142,6 +144,7 @@ export function CompanySettingsPanel({ api, setView, view, run, busy }: Props) {
         </li>)}</ul>
       </Panel>
       {enabled('M36') && <Panel icon={FileText} titleId="letterheads" title="Briefköpfe">
+        <ContextHelp topic="Briefköpfe" text="Ein Briefkopf ist die gespeicherte Firmenangabe für die zugehörigen internen Rechenbelege. Legen Sie eine neue Fassung an, wenn Angaben geändert werden sollen; bestehende Belege bleiben unverändert." />
         <p>Neue Fassungen ändern bereits ausgestellte Belege nicht.</p>
         <ul>{view.letterheads.map((h, index) => <li key={h.id}>
           <strong>Briefkopf {index + 1}</strong><p className="settings-lines">{h.lines}</p>
@@ -159,6 +162,7 @@ export function CompanySettingsPanel({ api, setView, view, run, busy }: Props) {
     </div>
     {enabled('M36') && <>
       {view.letterheads.length > 0 && <Panel icon={ListOrdered} titleId="series" title="Nummernkreise">
+        <ContextHelp topic="Nummernkreise" text="Ein Nummernkreis kombiniert ein festes Präfix mit der nächsten fortlaufenden Nummer. Nach dem Anlegen bleibt das Präfix fest. Erhöhen Sie die nächste Nummer nur bewusst: übersprungene Nummern werden anschließend nicht mehr vergeben." />
         <label>Nummernkreis auswählen<select disabled={busy} value={current?.id ?? ''}
           onChange={event => choose(event.target.value)}>
           <option value="">Neuer Nummernkreis</option>

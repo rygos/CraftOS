@@ -6,7 +6,7 @@ using Npgsql;
 namespace CraftOS.Tenancy;
 
 public sealed partial class TenantService(TenancyDbContext db, ITenantActor actor, ICompanyFeatures features,
-    INumberRules numbering, CompanyExportQueue exports) : ITenants, IOrganizations
+    INumberRules numbering, CompanyExportQueue exports, ITenantMemberLabels labels) : ITenants, IOrganizations
 {
     public Task<AccountTenants> List(CancellationToken ct) => InTransaction(async () =>
     {
@@ -59,7 +59,7 @@ public sealed partial class TenantService(TenancyDbContext db, ITenantActor acto
             correlationId = Guid.CreateVersion7(), payload = new { }
         })));
         await db.SaveChangesAsync(ct);
-        return new TenantView(tenant.Id, tenant.Name, tenant.Revision, true, [actor.UserId], true, true);
+        return await View(tenant, ct);
     }
 
     public Task<Guid> MembershipId(Guid id, CancellationToken ct) => InTransaction(async () =>
@@ -178,7 +178,11 @@ public sealed partial class TenantService(TenancyDbContext db, ITenantActor acto
         Guid[] members = manages ? await db.Set<Membership>().Where(m => m.TenantId == tenant.Id)
             .OrderBy(m => m.UserId).Select(m => m.UserId).ToArrayAsync(ct) : [];
         var rights = manages ? new TenantPermissions(true, true) : await Delegated(tenant.Id, ct);
-        return new(tenant.Id, tenant.Name, tenant.Revision, manages, members, rights.Rename, rights.EditGroups);
+        var currentLabels = manages ? await labels.Read(members, ct) : [];
+        return new(tenant.Id, tenant.Name, tenant.Revision, manages, members, rights.Rename, rights.EditGroups)
+        {
+            MemberIdentities = currentLabels.Where(label => members.Contains(label.Id)).ToArray()
+        };
     }
 
     private void Record(Tenant tenant, string action, Guid? subject, Guid? companyId = null) =>

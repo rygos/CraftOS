@@ -90,12 +90,15 @@ def verify_users(call, sql, require):
                 'Concurrent platform updates advance the revision only once')
     current = users('a', '?search=service.west')['accounts'][0]
     require(current['revision'] == 2, 'The account revision is independent of tenant state')
-    sql("ALTER TABLE identity.account_audit ADD CONSTRAINT test_rollback CHECK (action <> 'account.suspended')")
+    # Earlier fixtures may have valid suspension history. Reject only a future audit insert.
+    suspension_count = sql("SELECT count(*) FROM identity.account_audit WHERE action = 'account.suspended'").stdout
+    sql("ALTER TABLE identity.account_audit ADD CONSTRAINT test_rollback CHECK (action <> 'account.suspended') NOT VALID")
     try:
         users('a', '/' + current['id'], method='PUT', expected=503,
               body={'displayName': current['displayName'], 'revision': current['revision'], 'enabled': False})
-        require(users('a', '?search=service.west')['accounts'] == [current],
-                'An audit failure rolls back the suspension and revision')
+        require(users('a', '?search=service.west')['accounts'] == [current]
+                and sql("SELECT count(*) FROM identity.account_audit WHERE action = 'account.suspended'").stdout == suspension_count,
+                'An audit failure rolls back the suspension, revision and new audit entry')
     finally:
         sql('ALTER TABLE identity.account_audit DROP CONSTRAINT test_rollback')
     tenant = call('a', method='POST', body={'name': 'Innenhof', 'requestId': str(uuid4())}, expected=201)
