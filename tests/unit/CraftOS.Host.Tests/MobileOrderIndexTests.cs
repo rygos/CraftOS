@@ -143,7 +143,7 @@ public sealed class MobileOrderIndexTests
                 checks++;
                 return mode == "session-revoked" ? Task.FromException(ModuleException.Forbidden()) : Task.CompletedTask;
             }, clock, cancel.Token);
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Assert.False(result.IsCompleted);
             if (mode == "end") clock.Current = Now.AddHours(1);
             if (mode == "clock-rollback") clock.Current = Now;
