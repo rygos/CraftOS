@@ -26,3 +26,13 @@ validate_source() {
   done
   [[ -n $rest && $rest != . && $rest != .. && -f $path && ! -L $path ]]
 }
+# A private configuration and empty auth file, never host registry tokens,
+# Docker contexts/builders, proxy values or container-client config overrides.
+make_profile() {
+  mkdir "$scratch/docker" "$scratch/config"
+  printf '{"auths":{}}\n' > "$scratch/docker/config.json"
+  printf '{"auths":{}}\n' > "$scratch/auth.json"
+  profile=(env -i "PATH=$PATH" "HOME=$HOME" "XDG_RUNTIME_DIR=/run/user/$EUID"
+           "XDG_CONFIG_HOME=$scratch/config" "DOCKER_CONFIG=$scratch/docker"
+           "REGISTRY_AUTH_FILE=$scratch/auth.json")
+}

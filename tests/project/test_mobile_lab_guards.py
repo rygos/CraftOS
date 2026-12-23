@@ -33,6 +33,23 @@ class MobileLabGuards(unittest.TestCase):
                 self.assertEqual(proc.returncode, 1)
                 self.assertRegex(proc.stderr, "custom Docker context/builder|known local Docker sockets")
 
+    def test_private_cli_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.shell("""
+                scratch=$PWD
+                export HTTP_PROXY=synthetic HTTPS_PROXY=synthetic ALL_PROXY=synthetic
+                export http_proxy=synthetic https_proxy=synthetic all_proxy=synthetic
+                export NO_PROXY=synthetic no_proxy=synthetic
+                export DOCKER_AUTH_CONFIG=synthetic REGISTRY_AUTH_FILE=synthetic
+                export CONTAINERS_CONF=synthetic
+                make_profile
+                [[ $(cat "$scratch/auth.json") == '{"auths":{}}' ]]
+                [[ $(cat "$scratch/docker/config.json") == '{"auths":{}}' ]]
+                ! "${profile[@]}" env | grep -Eq '(^|_)PROXY=|(^|_)proxy=|DOCKER_AUTH_CONFIG=|CONTAINERS_CONF='
+                [[ $("${profile[@]}" printenv REGISTRY_AUTH_FILE) == "$scratch/auth.json" ]]
+                [[ $("${profile[@]}" printenv XDG_CONFIG_HOME) == "$scratch/config" ]]
+                """, Path(tmp))
+
     def test_source_ancestor_and_final_symlinks(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -67,10 +67,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
-mkdir "$scratch/docker"
-printf '{}\n' > "$scratch/auth.json"
-profile=(env -i "PATH=$PATH" "HOME=$HOME" "XDG_RUNTIME_DIR=/run/user/$EUID"
-         "DOCKER_CONFIG=$scratch/docker" "REGISTRY_AUTH_FILE=$scratch/auth.json")
+make_profile
 build=(build)
 if [[ $engine == docker ]]; then
   endpoint=
@@ -88,6 +85,8 @@ if [[ $engine == docker ]]; then
   device_args+=(--group-add "$(stat -c %g /dev/kvm)")
 else
   cli=("${profile[@]}" podman --remote=false)
+  build+=(--http-proxy=false)
+  safe+=(--http-proxy=false)
   [[ $( "${cli[@]}" info --format '{{.Host.Security.Rootless}}') == true ]] || die 'rootless Podman required'
   user_args+=(--userns=keep-id:uid=1654,gid=1654)
   device_args+=(--group-add keep-groups)

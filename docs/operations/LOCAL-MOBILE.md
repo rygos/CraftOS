@@ -157,3 +157,11 @@ muss vorab durch die reguläre Hostkonfiguration möglich sein; der Starter
 ändert keine Hostrechte und nutzt weder privilegierte Container noch
 Host-Netzwerk. Die tatsächliche Docker-/Podman-GUI-Ausführung ist ein
 separater Abnahmetest, nicht durch einen Syntaxcheck nachgewiesen.
+
+Der Starter übergibt nur eine festgelegte Liste regulärer Quelldateien aus
+der Arbeitskopie (Dart, Android-Kotlin/XML/Bildressourcen, gesperrte
+Paketdateien und Buildskripte). Symlink-Pfade, lokale SDK-Pfade, Registry-
+Anmeldungen und Proxy-Einstellungen des Hosts werden nicht übernommen.
+Bei neuen Asset-Typen muss die Quellliste im Starter bewusst erweitert
+und überprüft werden. Maßgeschneiderte Remote-Contexts/Builder sind nicht
+unterstützt.
