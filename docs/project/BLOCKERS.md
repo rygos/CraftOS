@@ -18,7 +18,7 @@ BL-002 bleibt offen, bis die wirksamen Regeln für PRs, Review, Pflichtchecks, F
 
 - **Linux:** Rootless Podman ist gemäß [ADR-0006](../adr/0006-podman-dev-compose.md) der abgenommene Standard. Flutter 3.50.3 und Dart 3.14.3 laufen aus dem geprüften SDK-Archiv. Eine systemweite Installation ist nicht erforderlich.
 - **Optionale Docker-Alternative:** Das lokale `docker` startet Podman. Für einen separaten Nachweis auf einem geeigneten Linux-Rechner mit nativer Docker Engine ab 28.0.0, Compose-Plugin, Python, `psql` und `curl` im Repository-Root `python3 -B tests/integration/dev_compose_smoke.py --engine docker` ausführen. Versionen, Commit und Ergebnis protokollieren. [Voraussetzungen](../operations/INSTALLATION.md).
-- **Android/iOS:** `apps/mobile` enthält bisher nur das Linux-Ziel. Lokal ist ADB vorhanden, aber Flutter erkennt kein vollständiges Android-SDK und ADB meldet kein Gerät. Für P06 muss die Entwicklung die Plattformprojekte ergänzen und testen. Dafür ein vollständiges Android-SDK und ein Android-Testgerät sowie einen Mac mit Xcode und ein iOS-Testgerät bereitstellen. Emulatoren ersetzen die [Geräteabnahme P06-17](BACKLOG.md#p06-17) nicht. Die [Produktfreigabe P19-16](BACKLOG.md#p19-16) ist separat.
+- **Android/iOS:** Die [Plattformprojekte](../operations/LOCAL-MOBILE.md) liegen vor. Native Builds, Signierung und reale Geräteprüfungen bleiben offen. Erforderlich sind Android-SDK, Mac und Xcode sowie Testtelefone und Tablets beider Plattformen. Emulatoren ersetzen die [Geräteabnahme P06-17](BACKLOG.md#p06-17) nicht. Die [Produktfreigabe P19-16](BACKLOG.md#p19-16) ist separat.
 
 ## BL-004 – Container-Images (Produktionssperre bleibt bestehen)
 

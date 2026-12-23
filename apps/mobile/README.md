@@ -1,3 +1,4 @@
 # craftos_mobile
 
-Linux-Grundanwendung für CraftOS. Start und Grenzen: [../../docs/operations/LOCAL-MOBILE.md](../../docs/operations/LOCAL-MOBILE.md).
+Flutter-Statusansicht für Linux mit Android- und iOS-Projekten für die Geräteprüfung.
+[Start, Toolchain und Abnahmegrenzen](../../docs/operations/LOCAL-MOBILE.md).
