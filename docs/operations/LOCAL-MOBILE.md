@@ -116,3 +116,126 @@ beginnen. Ein [Apple Personal Team](https://developer.apple.com/help/account/bas
 kann zeitlich begrenzte lokale Tests ermöglichen. Verfügbarkeit und Profilablauf
 sind am Gerät zu prüfen. Für diese Stufe wurden weder Geräte eingerichtet noch
 Zertifikate, Mitgliedschaften oder Verteilungszugänge beschafft.
+
+## Container-Android-Testlabor (Linux x86_64)
+
+Der neue, getrennte Starter baut die **aktuelle lokale Arbeitskopie** als
+Android-Debug-APK. Er setzt keinen installierten Android-SDK, Java, Flutter
+oder Android Studio auf dem Host voraus. Docker (lokaler Unix-Socket, Server
+mindestens 28) oder Rootless-Podman **ab 5.7.0** und ein für den Benutzer zugängliches
+`/dev/kvm` sind Voraussetzung. Der Prozessor muss Hardwarevirtualisierung
+unterstützen. Die normale Web-/Datenbank-Testumgebung `./test.sh` bleibt
+unverändert. Der Starter installiert oder aktualisiert keine Container-Engine.
+Bei automatischer Auswahl wird ein unterstütztes Podman bevorzugt; wenn
+dieses zu alt und Docker vorhanden ist, wird Docker ausgewählt. Eine
+ausdrücklich gewählte Engine wird nie automatisch gewechselt.
+
+Mit Podman 4.9.3 blieb im isolierten, minimalen GitHub-Test selbst bei
+erfolgreicher Entfernung aller eigenen Container, Volumes und Netze ein
+Netzwerk-Namespace wegen „device or resource busy“ zurück. Das gleiche
+Testverfahren mit dem offiziellen Ubuntu-26.04-Paket Podman 5.7.0 stellte
+bei zwei Neustarts die genaue Namespace-Ausgangslage wieder her. Deshalb
+ist 5.7.0 die niedrigste freigegebene Version für diesen Starter. Diese
+Probe verwendet keine Android-App; der vollständige Android-Nachweis
+wird separat durchgeführt.
+
+```bash
+./test-mobile.sh --engine podman
+# alternativ:
+./test-mobile.sh --engine docker --port 6081
+```
+
+Der erste Build lädt mehrere GB. Vor dem Download werden die Android-SDK-
+Lizenzbedingungen abgefragt. Für nichtinteraktive Aufrufe erst die Bedingungen
+unter https://developer.android.com/studio/terms prüfen und
+`--accept-android-sdk-license` verwenden. Flutter, Gradle und Android-SDK-
+Archive sind festgelegt; die exakten Archivgrößen und vom Android-Hersteller
+veröffentlichten SHA-1-Prüfsummen stehen in
+`infrastructure/mobile-lab/sdk.lock` (HTTPS, nicht SHA-256). Das Herstellermetadatum für das API-34-Systemimage nennt Revision 4;
+das exakt per Hersteller-Prüfsumme verifizierte Archiv r04 meldet in
+source.properties Revision 2 (Diagnoselauf 51323530709). Die Sperrdatei
+vermerkt die eingebettete Revision; API, ABI und Tag werden zusätzlich geprüft.
+Ubuntu-
+Basisimage per Digest; Betriebssystempakete aus dessen signierten Paketquellen.
+
+Nach dem Start den ausgegebenen Localhost-Link im Browser öffnen und das
+einmalige VNC-Passwort eingeben. Die App startet ohne produktive Anmeldung
+oder Daten; Statusseite, Dark Mode und die lokale manuelle Vermessung sind
+zum Ausprobieren vorgesehen. Die App läuft ohne Netzwerk; der separate
+Browser-Viewer kann weder ADB noch den Emulator über TCP erreichen. Keine
+Hostverzeichnisse, USB-Geräte, produktiven Konten oder Daten werden übernommen.
+Keine Weiterleitung des Viewer-Ports ins LAN/Internet einrichten.
+
+Ctrl+C entfernt ausschließlich die Container, das Netzwerk und das Volume
+dieses Labors. Emulator und App-Daten werden pro Start neu erstellt; Images
+und Build-Cache bleiben für schnellere nächste Builds erhalten. KVM-Zugriff
+muss vorab durch die reguläre Hostkonfiguration möglich sein; der Starter
+ändert keine Hostrechte und nutzt weder privilegierte Container noch
+Host-Netzwerk. Die tatsächliche Docker-/Podman-GUI-Ausführung ist ein
+separater Abnahmetest, nicht durch einen Syntaxcheck nachgewiesen.
+
+Der Starter übergibt nur eine festgelegte Liste regulärer Quelldateien aus
+der Arbeitskopie (Dart, Android-Kotlin/XML/Bildressourcen, gesperrte
+Paketdateien und Buildskripte). Symlink-Pfade, lokale SDK-Pfade, Registry-
+Anmeldungen und Proxy-Einstellungen des Hosts werden nicht übernommen.
+Bei neuen Asset-Typen muss die Quellliste im Starter bewusst erweitert
+und überprüft werden. Maßgeschneiderte Remote-Contexts/Builder sind nicht
+unterstützt.
+
+Die Quellprüfung setzt eine vertrauenswürdige lokale Arbeitskopie voraus:
+gleichzeitige absichtliche Dateiersetzung durch denselben Hostbenutzer
+während des Packens wird nicht atomar abgewehrt. Systemweite Registry-
+Sicherheitsregeln bleiben aktiv; fremde Credential-Helper werden nicht
+verwendet, sondern führen zum Abbruch. Rootless Docker/KVM ist erst nach
+einem tatsächlichen Lauf in dieser Betriebsart als unterstützt anzusehen.
+Podman-Systemkonfigurationen mit automatischen zusätzlichen Host-Mounts,
+Geräten, Umgebungswerten oder OCI-Hooks werden konservativ abgelehnt,
+statt administrative Sicherheitsvorgaben zu überschreiben.
+
+Die ZIP-Archive enthalten teilweise keine für den AVD-Manager ausreichenden
+lokalen SDK-Paketbeschreibungen. Der Starter erzeugt deshalb ausschließlich
+fehlende `package.xml`-Dateien aus den exakt zu den gesperrten Linux-Archiven
+gehörenden, archivierten Hersteller-Metadaten (`sdk-metadata.json`).
+Vorhandene Herstellerdateien bleiben erhalten; Pfad, Version und Archiv-
+Prüfsumme müssen übereinstimmen. Die Lizenzreferenz und der Herstellertext
+werden unverändert übernommen, nicht als Lizenzannahme gespeichert.
+Ein AVD-Erstellungstest im Image-Build ohne Netzwerk überprüft die
+Paketbeschreibungen; das eigentliche Lab-Gerät wird erst beim Start frisch
+angelegt. Keine ungesperrten SDK-Pakete werden nachinstalliert.
+
+Für das unveränderte API-34-Systemimage r04 wird der exakte Hersteller-
+Metadatensatz `sys-img/android/sys-img2-5.xml` verwendet. Er enthält für
+dieselbe Archiv-Prüfsumme und Größe die neuere Schema-05-Typbeschreibung
+(einschließlich ABI-Liste). Der ältere Schema-01-Datensatz führte mit
+SDK-CLI 24.0 bei der AVD-Erstellung nachweislich zu einem Null-Tag-Fehler;
+das echte Tool konnte mit der Schema-05-Beschreibung das Gerät lokal
+anlegen und löschen. Ein eigentlicher KVM-/Browser-Lauf ist davon getrennt.
+
+Der Browser-Viewer läuft ebenfalls ohne Linux-Capabilities. Docker benötigt
+für die Localhost-Portfreigabe ein eigenes IPv4-Bridge-Netz im NAT-Modus
+ausschließlich für den Viewer (kein IP-Masquerading, keine Kommunikation
+zwischen Containern, kein IPv6); Podman behält sein internes Viewer-Netz. Die App
+selbst bleibt in beiden Fällen in einem Netzwerk-Namespace ohne Netzwerk.
+Vor jeder Viewer-Eingabe erzeugt ein unprivilegierter Prozess genau einen
+IPv4-Listener und installiert einen nicht rücknehmbaren Seccomp-Filter,
+der neue Netzwerk-Sockets, einschließlich TCP/UDP/Raw/Netlink/VSOCK,
+verbietet. Landlock sperrt zusätzlich **alle aktiven TCP-Verbindungen
+und neuen TCP-Bindings**, auch wenn ein bereits vorhandener TCP-
+Dateideskriptor zuvor getrennt wurde. Der Seccomp-Filter sperrt zudem
+TCP Fast Open über sendto/send. Dafür sind Linux-Kernel ab 6.7 und
+aktiviertes Landlock ABI mindestens 4 erforderlich; der Starter prüft
+dies im Viewer-Container vor dem großen SDK-Build. Es gibt keinen
+ungeschützten Fallback. Der Proxy akzeptiert ausschließlich auf dem vorhandenen
+Listener und verbindet sich mit dem festen privaten Unix-VNC-Socket.
+Es werden keine zusätzlichen Capabilities oder Hostberechtigungen
+verwendet. Der Schutz gilt für den Viewer-Prozess und seine Nachkommen,
+nicht für beliebige durch den lokalen, vertrauenswürdigen Engine-Betreiber
+gestartete Exec-Prozesse. Bei fehlender Filterunterstützung, unerwarteten
+Capabilities oder falscher Portfreigabe bricht das Labor ab. Erst nach
+nachgewiesenem lokalem HTTP-Abruf und exaktem Loopback-Port wird das
+einmalige Passwort ausgegeben.
+
+Docker-Konfigurationen mit explizit aktiviertem direktem Routing zu
+Container-IP-Adressen, abweichenden Firewallregeln oder vertrauenswürdigen
+externen Bridge-Interfaces werden nicht unterstützt. Der Starter ändert
+keine Daemon-, Kernel- oder Host-Firewall-Einstellungen.

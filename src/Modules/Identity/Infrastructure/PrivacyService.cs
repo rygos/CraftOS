@@ -44,6 +44,26 @@ public sealed class PrivacyService(IdentityDbContext db, ILoginActor actor, Fact
                 await db.Set<PrivacyReceipt>().AnyAsync(r => r.CaseId == request.Id && r.Action == "erase", ct))
                 throw new AccountException(AccountError.Conflict);
 
+            // A short-lived disclosure from before deployment, a database
+            // restart or supported restore needs to be requested again. The
+            // receipt trigger repeats this exact predicate during the commit.
+            if (copy.Profile is not null && !await db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (
+                    SELECT 1 FROM identity.privacy_receipt d
+                    WHERE d.case_id = {request.Id} AND d.action = 'disclose'
+                      AND d.user_id = {account.Id} AND d.tenant_id = {member.TenantId}
+                      AND d.membership_id = {member.MembershipId} AND d.scope = 'tenant-and-profile'
+                      AND d.occurred_at <= clock_timestamp()
+                      AND d.occurred_at > clock_timestamp() - interval '5 minutes'
+                      AND CASE WHEN d.receipt_transaction <> pg_current_xact_id()
+                        AND (d.receipt_postmaster_started, d.receipt_database_oid, d.receipt_system_identifier) =
+                            (pg_postmaster_start_time(), (SELECT oid FROM pg_database WHERE datname = current_database()),
+                             (SELECT system_identifier FROM pg_control_system()))
+                        THEN pg_xact_status(d.receipt_transaction) = 'committed' ELSE false END
+                ) AS "Value"
+                """).SingleAsync(ct))
+                throw new AccountException(AccountError.Conflict);
+
             var ids = copy.Tokens.Where(t => t.Hold is null).Select(t => t.Id).ToArray();
             var now = DateTime.UtcNow;
             await Tokens(member).Where(g => g.RevokedAt == null)
@@ -52,15 +72,9 @@ public sealed class PrivacyService(IdentityDbContext db, ILoginActor actor, Fact
                 SELECT identity.purge_revoked({request.Id}, {ids}) AS "Value"
                 """).SingleAsync(ct);
             if (removed != ids.Length) throw new AccountException(AccountError.Conflict);
-            if (copy.Profile is not null)
-            {
-                var next = account with
-                {
-                    DisplayName = "Persönliches Konto", Theme = "system", Density = "standard", Revision = checked(account.Revision + 1)
-                };
-                db.Entry(account).CurrentValues.SetValues(next);
-                db.Add(new UserChange(account.Id, next.Revision, account.Id, "account.privacy", now));
-            }
+            // The exact single-use erase receipt now performs the fixed
+            // profile reset and its account audit in the same transaction.
+            // No direct self-name update or detached privacy override.
             await Record(request.Id, "erase", copy, removed, ct);
             return new(request.Id, removed, copy.Tokens.Length - removed, copy.Profile is not null, copy.Retained);
         }, ct);

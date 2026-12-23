@@ -87,6 +87,22 @@ public sealed class AccountRegistry(IdentityDbContext db) : IAccountRegistry
             return result;
         }, ct);
 
+    public Task<IReadOnlyDictionary<Guid, MemberAccountLabel>> ActiveMemberLabels(Guid actorId, Guid[] members, CancellationToken ct) =>
+        db.Run<IReadOnlyDictionary<Guid, MemberAccountLabel>>(actorId, false, async () =>
+        {
+            // No directory query or platform administration: exact, already-authorized membership IDs only.
+            var result = new Dictionary<Guid, MemberAccountLabel>();
+            foreach (var id in members.Distinct())
+            {
+                await db.Database.ExecuteSqlAsync(
+                    $"SELECT pg_catalog.set_config('craftos.account_lookup_id', {id.ToString()}, true)", ct);
+                var label = await db.Set<UserAccount>().Where(u => u.Id == id && u.Enabled)
+                    .Select(u => new MemberAccountLabel(u.DisplayName, u.Handle)).SingleOrDefaultAsync(ct);
+                if (label != null) result.Add(id, label);
+            }
+            return result;
+        }, ct);
+
     public Task<bool> IsEnabled(Guid actorId, Guid id, CancellationToken ct) =>
         db.Run(actorId, false, async () =>
         {

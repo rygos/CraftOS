@@ -19,7 +19,10 @@ async function connect(page: Page, account: 'a' | 'b') {
 test('retains a personal theme without granting directory access after migration', async ({ page }) => {
   await connect(page, 'b');
   await expect(button(page, 'Benutzerverwaltung')).toHaveCount(0);
-  await page.getByLabel('Mein Anzeigename').fill('Alex Nord');
+  const name = page.getByLabel('Mein Anzeigename');
+  const originalName = await name.inputValue();
+  await expect(name).not.toBeEditable();
+  await expect(page.getByText('Der Anzeigename kann nur durch die Plattform-Benutzerverwaltung geändert werden.')).toBeVisible();
   await page.getByLabel('Farbschema').selectOption('dark');
   await page.getByLabel('Abstände').selectOption('compact');
   await button(page, 'Profil speichern').click();
@@ -28,7 +31,8 @@ test('retains a personal theme without granting directory access after migration
   await navigate(page, 'Abmelden');
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
   await connect(page, 'b');
-  await expect(page.getByLabel('Mein Anzeigename')).toHaveValue('Alex Nord');
+  await expect(page.getByLabel('Mein Anzeigename')).toHaveValue(originalName);
+  await expect(page.getByLabel('Mein Anzeigename')).not.toBeEditable();
   await expect(page.getByLabel('Farbschema')).toHaveValue('dark');
   await expect(page.getByLabel('Abstände')).toHaveValue('compact');
   await expect(page.locator('html')).toHaveAttribute('data-density', 'compact');
@@ -47,6 +51,8 @@ test('manages a user independently of tenant membership after migration', async 
   await connect(page, 'a');
   await expect(page.getByLabel('Abstände')).toHaveValue('standard');
   await expect(page.getByLabel('Farbschema')).toHaveValue('light');
+  await expect(page.getByLabel('Mein Anzeigename')).not.toBeEditable();
+  await expect(page.getByText('Den Anzeigenamen ändern Sie in der Benutzerverwaltung.')).toBeVisible();
   await button(page, 'Benutzerverwaltung').click();
   await button(page, 'Neuer Benutzer').click();
   const accounts = page.getByRole('table', { name: 'Benutzerkonten' });
@@ -62,6 +68,11 @@ test('manages a user independently of tenant membership after migration', async 
   await expect(entry.getByText('Gesperrt', { exact: true })).toBeVisible();
   await button(page, 'Alle anzeigen').click();
   await expect(page.getByText('Mein Konto')).toBeVisible();
+  const own = accounts.getByRole('row').filter({ hasText: 'Mein Konto' });
+  await own.getByRole('button', { name: / bearbeiten$/ }).click();
+  await expect(page.getByLabel('Anzeigename')).toBeEditable();
+  await expect(page.getByLabel('Kontostatus')).toBeDisabled();
+  await button(page, 'Abbrechen').click();
   await page.getByLabel('Name oder Benutzername').fill('Leitung Nord');
   await button(page, 'Suchen').click();
   await expect(accounts.getByRole('rowheader')).toHaveCount(1);
