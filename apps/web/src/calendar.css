@@ -53,3 +53,25 @@
 @media (max-width: 30rem) {
   .calendar-day h3 { font-size: 1.0625rem; }
 }
+
+.test-calendar {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--craft-space-3);
+  border-block-start: 1px solid var(--craft-border);
+  padding-block-start: var(--craft-space-3);
+}
+.test-calendar h3, .test-calendar h4, .test-calendar p { margin: 0; }
+.test-calendar > .org-actions { justify-content: start; }
+.test-calendar > ul { display: grid; gap: var(--craft-space-2); padding: 0; margin: 0; list-style: none; }
+.calendar-transfers li {
+  display: flex;
+  gap: var(--craft-space-2);
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--craft-space-3);
+  border: 1px solid var(--craft-border);
+  border-radius: var(--craft-radius);
+}
+.calendar-transfers .org-actions { justify-content: start; }

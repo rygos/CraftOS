@@ -256,6 +256,34 @@ Die drei Rechte zum Lesen, Ändern und Verknüpfen getrennt zuweisen. Im Testsys
 
 Der Migrator führt die eigene Versionshistorie im Schema `scheduling`. Nach Änderung der Rollen und Migration muss `/health/ready` auch die Tabellen für Termine und Kanalnachweise bestätigen. Die Datenbank braucht keine Mail-Verbindung. Das lokale Postfach speichert nur den geprüften Testtext. Fehlerfälle über den Status am Termin prüfen. Keine echten Adressen für Tests hinterlegen.
 
+## P05-12 · Dedizierte Testkalender
+
+Voraussetzung ist ein isolierter Linux-Host im Entwicklungsmodus mit synthetischen Testdaten. Die Rollen und [Sicherung](RECOVERY.md#p05-12--kalenderverbindungen) vor der Migration prüfen. `20261223071500_DedicatedCalendars` folgt auf `MobileOrderAssignments`. Nach der Migration Rollenbootstrap, `scheduling.calendar_grants_ok()` und `/health/ready` erneut prüfen. Der Host benötigt keine weitere Dienstregistrierung. Ohne Einrichtung erfolgt kein Kalenderverkehr.
+
+Die [Integrationsprüfung](../testing/P05-12-KALENDERABGLEICH.md) erstellt mit Laufzeitwerten zwei kurzlebige TLS-Anbieter auf Loopback. Die privaten Dateien liegen ausschließlich im temporären Verzeichnis des Tests. Die normale Laborinstallation liefert keine echten Konten, Autorisierungsdaten oder App-Schlüssel aus.
+
+### Voraussetzungen für eine später gesondert freigegebene Anbieterprobe
+
+Vor einem externen Versuch sind je Anbieter Testkonto, Testkalender, App-Registrierung, Rechte, Rücksprungadresse und Entfernung der Freigabe separat zu bestätigen. Weder persönliche noch gemeinsam verwendete Kalender zulassen. Das delegierte Outlook-Recht kann technisch mehr Kalender bearbeiten. Das Konto darf deshalb ausschließlich synthetische Testinhalte besitzen. Ein Google-Kalender muss zuvor von derselben App erzeugt worden sein. Das Testprofil legt keine Kalender an und sucht nicht im Kontobestand.
+
+`DOTNET_ENVIRONMENT` und `ASPNETCORE_ENVIRONMENT` müssen beide `Development` sein. `CRAFTOS_DEDICATED_CALENDARS_FILE` benennt eine absolute reguläre JSON-Datei außerhalb von Repository, Webroot, Protokoll- und Exportverzeichnissen, ohne symbolischen Link. Das private Verzeichnis gehört dem Dienstkonto (0700), die Datei hat Modus 0400 oder 0600. Bei Änderungen eine vollständig vorbereitete Datei atomar ersetzen. Keine Zugangsdaten über Shellargumente, Telemetrie, Bildschirmaufnahmen oder Fehlerberichte weitergeben.
+
+Die Datei enthält ein Array mit höchstens einem Eintrag je Anbieter. Je Eintrag gelten diese Felder.
+
+| Feld | Inhalt |
+| --- | --- |
+| `tenant`, `company`, `owner` | UUIDs des Mandanten, der Gesellschaft und des ausdrücklich autorisierten Inhaberkontos |
+| `connection`, `provider` | Bleibende zufällige UUID je Verbindung und `google` oder `outlook` |
+| `calendarId` | Feste sekundäre Google-ID mit Endung `@group.calendar.google.com` und Kalenderzeitzone UTC oder die ID eines bearbeitbaren, nicht als Standard verwendeten Outlook-Kalenders. Name in beiden Fällen genau `CraftOS Test`. |
+| `clientId`, `clientSecret` | Kennung und vertraulicher Wert der eigenen Web-App. Google-ID endet auf `.apps.googleusercontent.com`, Outlook-ID ist eine UUID. Getrennte App-Geheimnisse. |
+| `directory` | Nur Outlook, feste UUID des Microsoft-Verzeichnisses |
+| `origin` | Eigener HTTPS-Ursprung ohne Pfad und abschließenden Schrägstrich. Rückgabe genau `/calendar-google.html` bzw. `/calendar-outlook.html` am Ursprung registrieren. |
+| `key`, optional `previousKey` | Jeweils 32 zufällige Bytes in Base64, für jede Verbindung unabhängig aus geschützter Ablage bereitgestellt. Separat von Datenbank und Backups verwalten. |
+
+Das zusätzliche Feld `syntheticPort` wird ausschließlich vom lokalen HTTPS-Test verwendet. Die lokalen Entwicklungszugänge sind nur für diesen synthetischen Modus zulässig. Eine externe Anbieterprobe erfordert eine regulär angemeldete persönliche Sitzung, deren Gültigkeit vor jedem Anbieteraufruf und dem lokalen Ergebnis erneut geprüft wird. Es lässt nur einen nicht privilegierten Port an 127.0.0.1 und eine separate Loopback-Weboberfläche zu. Für eine externe Testeinrichtung muss es fehlen. Keine Weiterleitung an private Proxys oder alternative Endpunkte. Ausgehende Ziele sind je nach Freigabe ausschließlich `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com` oder `login.microsoftonline.com`, `graph.microsoft.com`, jeweils über HTTPS. Bei der Rückgabe Abfrageparameter aus Zugriffsprotokollen ausschließen, Antworten nicht zwischenspeichern und keine Analyse-Skripte einfügen. Die Rückgabeseiten entfernen die URL-Parameter und übergeben einen kurzlebigen Code an das ursprüngliche Fenster.
+
+Zur Schlüsselrotation den bisherigen Schlüssel in `previousKey` übernehmen, einen neuen `key` setzen, jede Verbindung erfolgreich prüfen und danach den alten Schlüssel entfernen. Die Anwendung versiegelt die Zugangsdaten bei Erfolg erneut. Bei Entzug zuerst lokal trennen und die App-Einwilligung im jeweiligen Testkonto aufheben. Das Entfernen der Datei sperrt weitere Vorgänge, löscht aber keinen bestehenden verschlüsselten Datensatz. Bei vermutetem Abfluss auch das App-Geheimnis beim Anbieter ersetzen. [Betriebsgrenzen und Wiederanlauf](../testing/P05-12-KALENDERABGLEICH.md) beachten.
+
 ## P05-03
 
 [Plantafel](../api/PLANTAFEL-V1.md)

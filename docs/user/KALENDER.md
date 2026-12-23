@@ -26,3 +26,14 @@ Wer das Versandrecht und Zugriff auf Kunden und Kontakte hat, kann beim Anlegen 
 Die Nachricht nennt nur Vorgang, Datum, Uhrzeit und Zeitzone. Der Testkanal nimmt nur aktuelle Adressen unter `.test` an. Ein deaktivierter Kanal, fehlende Adresse, archivierter Kunde oder veralteter Kontaktstand erzeugt keine ausgehende Nachricht. Die Endung `@unavailable.test` simuliert einen Ausfall. Das Ergebnis steht direkt am Termin. Bei einer fehlenden Antwort zuerst den Kalender neu laden und den Stand prüfen.
 
 [Technischer Vertrag](../api/KALENDER-V1.md) · [Prüfprotokoll](../testing/P05-02-ACCEPTANCE.md)
+
+## Dedizierte Testkalender
+
+Die [Testeinrichtung](../testing/P05-12-KALENDERABGLEICH.md) ist standardmäßig ausgeschaltet. Nur die eingetragene Person mit Inhaberzugang sieht unter der Terminübersicht **Testkalender**. Für echte Konten ist eine gesonderte Freigabe erforderlich. Ausschließlich ein separates Testkonto und den freigegebenen Kalender **CraftOS Test** verwenden.
+
+1. **Verbindungen anzeigen** und den vorgesehenen Anbieter verbinden. Das neue Fenster dient der Einwilligung. Beide Anbieter werden einzeln verbunden und getrennt.
+2. Einen einzelnen bestätigten Betriebstermin ohne Person, Ressourcenbuchung oder Kundenkontakt wählen. Den Eintrag für das Ziel freigeben. Erst **Neutralen Termin senden** überträgt die Uhrzeit und den festen Titel „CraftOS Test“. Der örtliche Titel bleibt in CraftOS. Es gibt keine Einladung.
+3. Bei **Anlage ungeklärt** nur **Zuordnung nachprüfen** verwenden. Ein erfolgloses Nachsehen kann auch einen verschobenen Termin bedeuten. Keine zweite Kopie von Hand anlegen. Änderungen am lokalen Termin erfordern eine neue fachliche Prüfung.
+4. Über **Ab dem** und **Zeitraum anzeigen** den Beginn wählen. **Sieben Tage prüfen** liest eine Woche ab Mitternacht UTC. Die Anzeige verwendet Berliner Ortszeit. Externe Belegungen sind höchstens 15 Minuten gültige Planungshinweise. Sie sperren oder buchen keinen Termin.
+5. Bei einer Abweichung die beiden Stände vergleichen. **CraftOS-Termin beibehalten** bestätigt nur die geprüfte Fassung. Der externe Stand bleibt unverändert. Eine weitere Änderung öffnet eine neue Prüfung.
+6. Bei abgelaufener Einwilligung dasselbe Testkonto erneut verbinden. Die Zuordnungen bleiben bestehen. Zum Beenden **lokal trennen** und im Testkonto die App-Freigabe entfernen. Bereits angelegte Einträge bleiben dort erhalten.

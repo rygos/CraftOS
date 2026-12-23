@@ -38,10 +38,34 @@ internal static class CalendarSync
     internal static CalendarSyncResult Run(CalendarTarget target, CalendarSlot slot,
         CalendarRelease release, ICalendarSyncAdapter adapter)
     {
+        var rejected = Prepare(target, slot, release, adapter.Target, out var transfer);
+        if (rejected.HasValue) return rejected.Value;
+        CalendarAck? ack;
+        try
+        {
+            ack = adapter.Exchange(transfer);
+        }
+        catch (TimeoutException)
+        {
+            return new(CalendarSyncState.Unavailable);
+        }
+
+        if (ack is null) return new(CalendarSyncState.Unavailable);
+        if (ack.Target != target || ack.Transfer != transfer ||
+            ack.Transfer.StartUtc.Kind != DateTimeKind.Utc || ack.Transfer.EndUtc.Kind != DateTimeKind.Utc ||
+            string.IsNullOrWhiteSpace(ack.ExternalId) || ack.ExternalId.Any(char.IsControl))
+            return new(CalendarSyncState.InvalidReceipt);
+        return new(CalendarSyncState.Synchronized, ack.ExternalId);
+    }
+
+    internal static CalendarSyncResult? Prepare(CalendarTarget target, CalendarSlot slot,
+        CalendarRelease release, CalendarTarget adapter, out CalendarTransfer transfer)
+    {
+        transfer = default;
         if (target.Tenant == Guid.Empty || target.Company == Guid.Empty || target.Connection == Guid.Empty ||
             target.Calendar == Guid.Empty || target.Provider is not (CalendarProvider.Outlook or CalendarProvider.Google))
             return new(CalendarSyncState.Invalid);
-        if (target != release.Target || target != adapter.Target) return new(CalendarSyncState.OutOfScope);
+        if (target != release.Target || target != adapter) return new(CalendarSyncState.OutOfScope);
         if (release.Access == ConnectionAccess.Revoked) return new(CalendarSyncState.Revoked);
         if (release.Access != ConnectionAccess.Authorized) return new(CalendarSyncState.Unauthorized);
         if (!release.CalendarReleased) return new(CalendarSyncState.CalendarNotReleased);
@@ -59,23 +83,8 @@ internal static class CalendarSync
             return new(CalendarSyncState.Invalid);
         }
 
-        var transfer = new CalendarTransfer(slot.Appointment, slot.Revision, start,
+        transfer = new CalendarTransfer(slot.Appointment, slot.Revision, start,
             start.AddMinutes(slot.Minutes), slot.Zone);
-        CalendarAck? ack;
-        try
-        {
-            ack = adapter.Exchange(transfer);
-        }
-        catch (TimeoutException)
-        {
-            return new(CalendarSyncState.Unavailable);
-        }
-
-        if (ack is null) return new(CalendarSyncState.Unavailable);
-        if (ack.Target != target || ack.Transfer != transfer ||
-            ack.Transfer.StartUtc.Kind != DateTimeKind.Utc || ack.Transfer.EndUtc.Kind != DateTimeKind.Utc ||
-            string.IsNullOrWhiteSpace(ack.ExternalId) || ack.ExternalId.Any(char.IsControl))
-            return new(CalendarSyncState.InvalidReceipt);
-        return new(CalendarSyncState.Synchronized, ack.ExternalId);
+        return null;
     }
 }
