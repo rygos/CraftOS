@@ -33,6 +33,9 @@ jobs:
           test -z "$(git status --porcelain)"
           echo "product_sha=$(git rev-parse HEAD)"
           echo "product_tree=$(git rev-parse HEAD^{tree})"
+          uname -m | grep -Fx x86_64
+          echo "test_profile=monaco-2026-01"
+          sha256sum infrastructure/routing/Containerfile src/Modules/Scheduling/Infrastructure/Routing/monaco.osm.gz
           registry=$(mktemp -d "$RUNNER_TEMP/craftos-registry.XXXXXXXX")
           printf '%s\n' '{"auths":{}}' > "$registry/config.json"
           printf 'REGISTRY_AUTH_FILE=%s/config.json\nDOCKER_CONFIG=%s\n' "$registry" "$registry" >> "$GITHUB_ENV"
