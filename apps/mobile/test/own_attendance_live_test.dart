@@ -1,10 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:craftos_mobile/auth/personal_session.dart';
-import 'package:craftos_mobile/offline/device_access.dart';
 import 'package:flutter/services.dart';
 import 'package:craftos_mobile/offline/own_attendance.dart';
 import 'package:craftos_mobile/offline/profile_store.dart';
@@ -379,8 +377,10 @@ void main() {
     final messenger=TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     const channel=MethodChannel('de.craftos/offline-device/v1');
     messenger.setMockMethodCallHandler(channel,(call) async {
-      if(call.method=='clock') return {'utc':DateTime.now().toUtc().microsecondsSinceEpoch,
-        'uptime':elapsed.elapsedMicroseconds,'boot':'synthetic-live-boot'};
+      if(call.method=='clock') {
+        return {'utc':DateTime.now().toUtc().microsecondsSinceEpoch,
+          'uptime':elapsed.elapsedMicroseconds,'boot':'synthetic-live-boot'};
+      }
       final args=call.arguments as Map;
       expect(args['profile'],[scope.profile.tenant,scope.profile.company,scope.profile.user,scope.membership,scope.profile.device]);
       if(call.method=='continuity') return witness ?? (throw PlatformException(code:'missing'));
