@@ -1,0 +1,29 @@
+name: P05-11 OSRM aus Quellen
+on:
+  push:
+    branches: [test/p05-11-routing-source-d07dbc12e2]
+permissions:
+  contents: read
+
+jobs:
+  source-build:
+    if: github.repository == 'rygos/CraftOS' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: PBF-Werkzeuge und Router aus den gepinnten Quellen erstellen
+        run: |
+          set -euo pipefail
+          registry=$(mktemp -d "$RUNNER_TEMP/craftos-registry.XXXXXXXX")
+          printf '%s\n' '{"auths":{}}' > "$registry/config.json"
+          export DOCKER_CONFIG="$registry" DOCKER_HOST=unix:///var/run/docker.sock
+          docker version --format 'client={{.Client.Version}} server={{.Server.Version}}'
+          tar -cf - infrastructure/routing/{Containerfile,sources.lock,prepare.sh,build.sh} \
+            | docker build --progress=plain --iidfile "$RUNNER_TEMP/native.id" -f infrastructure/routing/Containerfile -
+          cat "$RUNNER_TEMP/native.id"
