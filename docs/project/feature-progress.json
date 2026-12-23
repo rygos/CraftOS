@@ -2596,7 +2596,7 @@
         {
           "path": "docs/testing/P05-07-ACCEPTANCE.md",
           "result": "Arbeitszeit und Auftragszeit trennen",
-          "limits": "Eigene gespeicherte Arbeit und sichtbare Teilaufträge. Nur diese Anforderung von P05-06 ist technisch abgenommen."
+          "limits": "Eigene gespeicherte Arbeit und sichtbare Teilaufträge. Die getrennte Auswertung belegt einen Teil von P05-06."
         }
       ]
     },
@@ -2616,6 +2616,38 @@
         }
       ]
     },
+    "REQ-M12-L670": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/TimeTracking/Domain/WorkingTimeDay.cs",
+        "src/Modules/TimeTracking/Infrastructure/OwnWorkDay.cs",
+        "apps/web/src/OwnWorkDayPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-06-ACCEPTANCE.md",
+          "result": "Fahrt und Pause getrennt ausweisen",
+          "limits": "Eigene Tagesauswertung mit getrennter Anrechnung. Keine mobile oder stationäre Stempelung."
+        }
+      ]
+    },
+    "REQ-M12-L671": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/HumanResources/Infrastructure/WorkModelDirectory.cs",
+        "src/Modules/TimeTracking/Domain/WorkingTimeDay.cs",
+        "src/Modules/TimeTracking/Infrastructure/OwnWorkDay.cs",
+        "apps/web/src/WorkModelPanel.tsx",
+        "apps/web/src/OwnWorkDayPanel.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-06-ACCEPTANCE.md",
+          "result": "Überstunden mit gültigem Modell berechnen",
+          "limits": "Positiver Tagesunterschied zum zugeordneten Wochenmodell. Kein Zeitkonto und keine Fachfreigabe."
+        }
+      ]
+    },
     "REQ-M12-L672": {
       "status": "TECHNICALLY_COMPLETE",
       "implementations": [
@@ -2629,6 +2661,21 @@
           "path": "docs/testing/P05-07-ACCEPTANCE.md",
           "result": "Abrechenbarkeit getrennt ausweisen",
           "limits": "Die Abrechenbarkeit wird bei der Anlage ausdrücklich gesetzt. Die Zuordnungen bleiben ungeprüft. Keine Freigabe, Rechnung oder Lohnbuchung."
+        }
+      ]
+    },
+    "REQ-M12-L676": {
+      "status": "TECHNICALLY_COMPLETE",
+      "implementations": [
+        "src/Modules/TimeTracking/Infrastructure/TimeCorrections.cs",
+        "src/Modules/TimeTracking/Infrastructure/CorrectionReview.cs",
+        "apps/web/src/TimeCorrectionPanels.tsx"
+      ],
+      "executedEvidence": [
+        {
+          "path": "docs/testing/P05-09-ACCEPTANCE.md",
+          "result": "Arbeitsende mit Freigabehistorie korrigieren",
+          "limits": "Ende des letzten Arbeitsabschnitts im Vier-Augen-Prinzip. Keine Übergabe an Lohn oder Projekt."
         }
       ]
     },
