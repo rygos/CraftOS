@@ -179,6 +179,24 @@ internal static class TransferWorkplaceHeadChecks
         await Execute(owner, "RESET ROLE", ct);
         await Compare();
 
+        // Simulate a missing mirror inside a transaction, never as a repair.
+        // The attempted next append must fail, and rollback restores both.
+        await using (var mutation = await owner.BeginTransactionAsync(ct))
+        {
+            await Execute(owner, $"DELETE FROM personnel.transfer_workplace_head WHERE employee_id='{person.Id:D}'", ct);
+            await Execute(owner, $"""
+                SET LOCAL ROLE craftos_host_runtime;
+                SELECT set_config('craftos.tenant_id','{tenant:D}',true),
+                    set_config('craftos.company_id','{company:D}',true),
+                    set_config('craftos.actor_id','{actor.UserId:D}',true),
+                    set_config('craftos.membership_id','{actor.MembershipId:D}',true),
+                    set_config('craftos.operation','personnel.edit',true)
+                """, ct);
+            Assert.Equal("23514", (await Assert.ThrowsAsync<PostgresException>(() => Execute(owner, Source(6), ct))).SqlState);
+            await mutation.RollbackAsync(ct);
+        }
+        await Compare();
+
         async Task Drift(string change, string restore)
         {
             await Execute(owner, change, ct);
@@ -192,6 +210,10 @@ internal static class TransferWorkplaceHeadChecks
             "REVOKE SELECT (membership_id) ON personnel.transfer_workplace_head FROM craftos_host_runtime");
         await Drift("GRANT SELECT (revision) ON personnel.transfer_workplace_head TO qa_transfer_workplace_other",
             "REVOKE SELECT (revision) ON personnel.transfer_workplace_head FROM qa_transfer_workplace_other");
+        await Drift("GRANT SELECT ON personnel.employee_revision TO qa_transfer_workplace_other",
+            "REVOKE SELECT ON personnel.employee_revision FROM qa_transfer_workplace_other");
+        await Drift("ALTER TABLE personnel.employee_revision DROP CONSTRAINT fk_employee_revision_home",
+            "ALTER TABLE personnel.employee_revision ADD CONSTRAINT fk_employee_revision_home FOREIGN KEY (tenant_id,company_id,employee_id) REFERENCES personnel.employee(tenant_id,company_id,id) ON DELETE RESTRICT");
         await Drift("ALTER POLICY authorized_read ON personnel.employee_revision USING (true)",
             "ALTER POLICY authorized_read ON personnel.employee_revision USING (current_setting('craftos.operation', true) IN ('personnel.read','personnel.edit'))");
 

@@ -98,7 +98,37 @@ public sealed class TransferWorkplaceHead : Migration
                     AND (a.grantee<>c.relowner OR a.grantor<>c.relowner)))
         """;
 
-    protected override void Up(MigrationBuilder migrationBuilder) => migrationBuilder.Sql($$"""
+    // Known source keys, not a catalog snapshot of an already drifted
+    // authoritative history. The mirror has its own exact two FKs as well.
+    private const string SourceKeys = """
+        EXISTS (SELECT 1 FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
+            WHERE c.conrelid='personnel.employee_revision'::regclass AND c.conname='pk_employee_revision'
+                AND c.contype='p' AND c.convalidated AND c.conenforced AND NOT c.condeferrable AND NOT c.condeferred
+                AND i.indisvalid AND i.indisready AND i.indislive AND i.indisunique AND i.indisprimary
+                AND ARRAY(SELECT a.attname::text FROM unnest(c.conkey) WITH ORDINALITY k(n,ord)
+                    JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=k.n ORDER BY k.ord)
+                    =ARRAY['tenant_id','employee_id','revision'])
+        AND EXISTS (SELECT 1 FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
+            WHERE c.conrelid='personnel.employee'::regclass AND c.conname='uq_employee_home'
+                AND c.contype='u' AND c.convalidated AND c.conenforced AND NOT c.condeferrable AND NOT c.condeferred
+                AND i.indisvalid AND i.indisready AND i.indislive AND i.indisunique
+                AND ARRAY(SELECT a.attname::text FROM unnest(c.conkey) WITH ORDINALITY k(n,ord)
+                    JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=k.n ORDER BY k.ord)
+                    =ARRAY['tenant_id','company_id','id'])
+        AND EXISTS (SELECT 1 FROM pg_constraint c JOIN pg_constraint home ON home.conrelid=c.confrelid
+                AND home.conname='uq_employee_home' AND home.conindid=c.conindid
+            WHERE c.conrelid='personnel.employee_revision'::regclass AND c.conname='fk_employee_revision_home'
+                AND c.contype='f' AND c.convalidated AND c.conenforced AND NOT c.condeferrable AND NOT c.condeferred
+                AND c.confrelid='personnel.employee'::regclass AND c.confdeltype='r' AND c.confupdtype='a' AND c.confmatchtype='s'
+                AND ARRAY(SELECT a.attname::text FROM unnest(c.conkey) WITH ORDINALITY k(n,ord)
+                    JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=k.n ORDER BY k.ord)
+                    =ARRAY['tenant_id','company_id','employee_id']
+                AND ARRAY(SELECT a.attname::text FROM unnest(c.confkey) WITH ORDINALITY k(n,ord)
+                    JOIN pg_attribute a ON a.attrelid=c.confrelid AND a.attnum=k.n ORDER BY k.ord)
+                    =ARRAY['tenant_id','company_id','id'])
+        """;
+
+    protected override void Up(MigrationBuilder migrationBuilder) => migrationBuilder.Sql($"""
         -- Compare the original known policies before taking a trusted snapshot.
         -- The empty reference table never survives this migration transaction.
         CREATE TABLE personnel.transfer_workplace_source_contract (
@@ -130,7 +160,7 @@ public sealed class TransferWorkplaceHead : Migration
         BEGIN
             EXECUTE statement INTO STRICT actual USING 'personnel.employee_revision'::regclass;
             EXECUTE statement INTO STRICT expected USING 'personnel.transfer_workplace_source_contract'::regclass;
-            IF actual IS NULL OR actual IS DISTINCT FROM expected OR NOT ({{SourceAcl}})
+            IF actual IS NULL OR actual IS DISTINCT FROM expected OR NOT ({{SourceAcl}}) OR NOT ({{SourceKeys}})
                 OR EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid='personnel.employee_revision'::regclass AND NOT t.tgisinternal)
                 OR NOT personnel.directory_grants_ok()
             THEN RAISE EXCEPTION 'Invalid workplace neutral source contract'; END IF;
@@ -251,7 +281,7 @@ public sealed class TransferWorkplaceHead : Migration
             EXECUTE format($readiness$
                 CREATE FUNCTION personnel.transfer_workplace_head_grants_ok() RETURNS boolean
                 LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog
-                RETURN personnel.directory_grants_ok() AND ({{SourceAcl}}) AND (
+                RETURN personnel.directory_grants_ok() AND ({{SourceAcl}}) AND ({{SourceKeys}}) AND (
                     SELECT count(*)=8 AND coalesce(bool_and(
                         c.relkind='r' AND c.relowner=to_regrole('craftos_personnel_owner')
                         AND c.relrowsecurity AND c.relforcerowsecurity
