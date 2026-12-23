@@ -79,7 +79,8 @@ Vorgesehen sind additive, nicht überschreibbare fachliche Daten:
 3. Expliziter unveränderlicher Link/Empfangsbeleg mit eindeutiger
    Reservation sowie exakter gebundener freigegebener Version und SHA-256,
    atomar festgeschrieben. Composite FK/Constraints müssen den echten
-   Dokument-/Versions-/Linkbezug binden und den ursprünglichen Empfänger
+   Dokument-/Versions-/Linkbezug einschließlich des kanonischen privaten
+   Objektpfads `library/{tenant}/{document}/{version}` binden und den ursprünglichen Empfänger
    vor doppelter oder veränderter Zuordnung schützen. Die Eigenschaft
    `ready` alleine darf kein Linkrecht begründen. Keine Update/Delete-
    Freigabe am unveränderlichen Ledger. Erzwungene RLS, minimale
@@ -171,3 +172,13 @@ keine Warnungen/Fehler). 44 Architektur- und 168 Projektprüfungen
 Keine reale S3-, ClamAV-, PostgreSQL-, HTTP- oder
 Geräteabnahme in diesem Teil. Die vorgeschlagenen RLS/DB-Transaktionen,
 Crash-/Race-/Restore-Tests und native Verbindung bleiben erforderlich.
+
+Die interne Linkproposal-/Committed-Link-/Receipt-Version enthält zusätzlich
+den kanonischen Objektpfad, der ausschließlich aus den reservierten typisierten
+IDs abgeleitet wird. Die bestehende Host-Objektpfadbildung verwendet dieselbe
+UUID-Darstellung. Gleiche IDs und SHA-256 bei abweichendem gespeicherten Pfad
+sind kein gültiger Empfangsbeleg; falsche Readback-Adresse und falscher
+Beleg-Pfad werden vor Link, wiederholter Quittung und Recovery abgewiesen.
+Die fokussierte tatsächliche Release-Kompilierung und alle 20 xUnit-Fälle
+(einschließlich dieser negativen Fälle) bestanden. Noch kein DB-FK,
+Host-Adapter oder produktiver Pfad aktiviert.

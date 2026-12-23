@@ -65,8 +65,7 @@ internal sealed class MediaDocumentReview
             return new(Reservation, verdict, null);
         if (verdict != ScanOutcome.Clean) throw Conflict();
 
-        var address = new StorageAddress(Reservation.Capture.Original.Order.TenantId,
-            Reservation.DocumentId, Reservation.VersionId);
+        var address = Reservation.Address;
         try
         {
             var objectInput = original.ToArray();

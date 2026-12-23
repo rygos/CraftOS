@@ -122,7 +122,7 @@ public sealed class MediaDocumentReviewTests
         // A scanned, read-back document is still not an explicit link or a receipt.
         Assert.Throws<ModuleException>(() => ready.ReplayLink(f.Permit(MediaAcceptanceAction.Replay), Now,
             f.Released, result.Stored, new(f.Binding, new(f.Binding.DocumentId, f.Binding.VersionId, 1,
-                f.Binding.Capture.Original.Digest), Now)));
+                f.Binding.Capture.Original.Digest, f.Binding.ObjectPath), Now)));
     }
 
     [Theory]
