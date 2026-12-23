@@ -168,13 +168,18 @@ Prüfeinsatz Nordhafen · $review_day · 11:00–12:00 Uhr in Berlin (Ressourcen
    Zeitwerk · Vier Augen         – Eigene Zeiten am 04.05.2027 → Zeitkorrekturen (120 auf 90 Minuten)
    Monatswerk · Monatsfreigabe   – Eigene Zeiten → Eigene Monatszeiten → $month
                                   Monatsstand laden → Monat einreichen
+   Wochenwerk · Wochenmodell     – Erstes Konto: Mitarbeitende → Wochenmodelle (Montagsmodell)
 
-Optional für Zeitwerk oder Monatswerk im zweiten Browserprofil die gleiche Adresse öffnen.
+Für Zeitwerk, Monatswerk und Wochenwerk im zweiten Browserprofil die gleiche Adresse öffnen.
 Diesen Befehl in Bash ausführen und mit dem angezeigten Prüfzugang verbinden:
    ${review_command% }
 Zeitwerk → Eigene Zeiten → Zeitkorrekturen prüfen. Im ersten Fenster „Verlauf neu laden“.
 Monatswerk → Eigene Zeiten → Monatszeiten prüfen → Genehmigen → Entscheidung speichern.
 Im ersten Fenster „Monatsstand laden“ und die Referenz vergleichen.
+Wochenwerk im zweiten Fenster → Eigene Zeiten → Tagesauswertung → 18.01.2027 → Tag auswerten.
+Im ersten Fenster „Neue Version“ mit Fahrt Nein und Pause Ja speichern.
+Zum Verzeichnis → Kim Beispiel (WW-01) → Wochenmodell → Korrigieren → Version 2 speichern.
+Im zweiten Fenster erneut auswerten: 105 statt 120 Minuten Ist, −5 statt +10 Minuten.
 
 Optional beide Zugänge für eine Stunde erneuern. Nur der erste neue Wert wird angezeigt.
 Den Prüfzugang danach erneut abrufen. Alte Werte verfallen, die Daten bleiben erhalten.

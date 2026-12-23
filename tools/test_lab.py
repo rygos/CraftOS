@@ -269,6 +269,37 @@ def seed_period(lab, now):
     return period['month']
 
 
+def seed_week(lab):
+    owner_membership(lab)  # Only the two lab accounts, and only the member has a personal record.
+    person = lab.add('WW-01', 'Kim Beispiel', 'Montage', membershipId=lab.member, changeAccount=True)
+    models = lab.staff.removesuffix('/employees') + '/work-models'
+    model = lab.post(models, {
+        'name': 'Montagsmodell',
+        'targets': dict(monday=110, tuesday=0, wednesday=0, thursday=0, friday=0, saturday=0, sunday=0),
+        'creditWork': True, 'creditTravel': True, 'creditBreak': False,
+        'maximumShiftMinutes': 110, 'minimumRestMinutes': 600})
+    lab.post(f"{lab.staff}/{person['id']}/work-assignments", {
+        'modelId': model['id'], 'modelRevision': model['revision'],
+        'from': '2027-01-18', 'untilExclusive': '2027-01-19'})
+
+    def at(hhmm):
+        return '2027-01-18T' + hhmm + ':00+01:00'
+
+    own = f'{lab.root}/time-tracking/companies/{lab.company}/me'
+    lab.allow('timetracking.self.read', 'timetracking.self.write')
+    try:
+        lab.post(own + '/timesheets', {
+            'requestId': str(uuid4()), 'start': at('08:00'), 'end': at('11:00'),
+            'intervals': [{'kind': kind, 'start': at(start), 'end': at(end)} for kind, start, end in (
+                ('Work', '08:00', '09:30'), ('Break', '09:30', '09:45'), ('Travel', '10:30', '11:00'))]},
+            201, account='b')
+    finally:
+        lab.allow('timetracking.self.read', 'timetracking.self.evaluate')
+    day = lab.call('b', own + '/work-days/2027-01-18')
+    if day['status'] != 'Available' or day['creditedTicks'] != '72000000000' or day['differenceTicks'] != '6000000000':
+        raise LabError('Das Montagsmodell ist nicht auswertbar.')
+
+
 def seed_corrections(lab):
     owner = owner_membership(lab)
     lab.add('ZW-01', 'Robin Beispiel', 'Montage', membershipId=owner, changeAccount=True)
@@ -311,6 +342,7 @@ def seed(base, accounts):
     seed_corrections(Staffing(base, accounts, 'Zeitwerk · Vier Augen', company_name='Zeitwerk Montage'))
     month = seed_period(Staffing(base, accounts, 'Monatswerk · Monatsfreigabe', company_name='Monatswerk Montage'),
                         datetime.now(ZoneInfo('Europe/Berlin')))
+    seed_week(Staffing(base, accounts, 'Wochenwerk · Wochenmodell', company_name='Wochenwerk Montage'))
     return review_day, month
 
 

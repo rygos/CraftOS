@@ -26,6 +26,12 @@ Alle Werte in Minuten und Sekunden beruhen auf den Start- und Endzeiten von GitH
 
 In PR #247 begann der Job um 18:21:38 UTC und der Hosttest um 18:50:21 UTC. Kombiniert man diese 28:43 Vorlauf mit den 20:44 für den Hosttest und 01:22 für die restlichen Schritte des erfolgreichen `main`-Laufs vor #244, ergeben sich rechnerisch 50:49 Minuten. 45 Minuten reichen für dieses Szenario nicht aus. 60 Minuten lassen 09:11 Reserve. Die tatsächliche Restlaufzeit der abgebrochenen Jobs ist unbekannt.
 
+### Browserlauf nach der Migration
+
+In [PR #262](https://github.com/rygos/CraftOS/actions/runs/51195754007/job/158126270992) dauerten 82 Chromium-Fälle bereits 5,9 Minuten. Auf [`main` nach #263](https://github.com/rygos/CraftOS/actions/runs/51207844634/job/158167023940) endete die Suite nach 360 Sekunden mit 81 bestandenen Fällen. Ein Fall lief nicht mehr an und auch der Abschluss überschritt das Limit. Der Lauf gilt als fehlgeschlagen.
+
+Für `after` begrenzt [Playwright](../../tests/e2e/playwright.config.ts) die gesamte Suite auf 480 Sekunden. Das gibt ihr gegenüber dem abgebrochenen Lauf zwei Minuten Reserve. Der [Hosttest](../../tests/integration/host_smoke.py) wartet höchstens 510 Sekunden auf den Prozess, damit für dessen Abschluss weitere 30 Sekunden bleiben. Für `before` und `providers` gelten weiterhin 60 und 90 Sekunden. Einzeltests, ein Worker, null Wiederholungen und das 60-Minuten-Limit des Backend-Jobs bleiben unverändert.
+
 ## Sicherheits- und Lizenznachweise
 
 - Vor dem Compose-Start setzt der Backend-Job `REGISTRY_AUTH_FILE` und `DOCKER_CONFIG` auf eine leere Registry-Konfiguration im privaten temporären Verzeichnis des Jobs. Damit greifen Compose, Image-Build und Scanner für öffentliche Images nicht auf eine vorbelegte Docker-Anmeldung des Runners zurück. Der frühere Testcontainers-Schritt verwendet ein eigenes Wegwerfprofil. Registry-Ausfälle und Abruflimits bleiben Fehler; es gibt keinen Fallback auf Repository-Secrets.

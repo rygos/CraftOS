@@ -14,7 +14,7 @@ Bei einem Netzwerk mit eigenem HTTPS-Proxy kann `CRAFTOS_LAB_CA` auf eine öffen
 
 1. Die ausgegebene Adresse `http://127.0.0.1:…/mandanten` auf demselben Rechner öffnen. Der Web-Port wird bei jedem Lauf neu vergeben.
 2. Den ersten vollständigen Befehl ab `env -i` mit `--show-access` in einem zweiten Terminal mit Bash ausführen. So nutzen Sie dieselbe lokale Engine und dasselbe temporäre Profil wie der Starter. Den angezeigten Wert nur unter **Testkonto verbinden → Lokaler Zugang** einfügen und **Verbinden** wählen. Der Zugang gilt eine Stunde ab Ausstellung. Den Wert privat halten und die Instanz nicht weiterleiten.
-3. Einen der vier Betriebe wählen. Über **Aktiver Mandant** oben im Fenster können Sie später den Betrieb wechseln.
+3. Einen der fünf Betriebe wählen. Über **Aktiver Mandant** oben im Fenster können Sie später den Betrieb wechseln.
 
 | Betrieb | Zum Ausprobieren |
 | --- | --- |
@@ -22,6 +22,7 @@ Bei einem Netzwerk mit eigenem HTTPS-Proxy kann `CRAFTOS_LAB_CA` auf eine öffen
 | Nordhafen · Einsatzplanung | Elbbogen Wohnen mit Kontakten, vier Beschäftigte, Team Montage Nord, heute um 09:00 Uhr ein Einsatz mit Fahrzeug und Werkzeug, um 14:00 Uhr Wartung in Kiel (Europe/Berlin), eigene Zeiten vom 15.01.2026, [Auftragszeiten](#nordhafen--auftragszeiten) vom 16.01.2026 und [Prüfeinsatz](#nordhafen--prüfeinsatz) in einer Woche |
 | Zeitwerk · Vier Augen | [Offenen Antrag auf ein früheres Arbeitsende prüfen](#zeitwerk--vier-augen) und die wirksame Zeit mit dem Original vergleichen |
 | Monatswerk · Monatsfreigabe | [Den Vormonat einreichen und mit dem zweiten Konto genehmigen](#monatswerk--monatsfreigabe) |
+| Wochenwerk · Wochenmodell | [Mit zwei Konten die Anrechnung ändern und denselben Montag erneut auswerten](#wochenwerk--wochenmodell) |
 
 Die Beispieldaten entstehen über die lokale API. Die Anwendung enthält die im Checkout verfügbaren Oberflächen. Es gibt keine zusätzlichen Funktionen für noch offene Arbeitspakete. Externe Anbindungen, Dokumentenspeicher und Scanner werden nicht eingerichtet.
 
@@ -61,6 +62,17 @@ Direkt unter der Webadresse im Startterminal steht das gebuchte Datum für **Pr�
 4. Im ersten Fenster **Verlauf neu laden**. Das Original bleibt bei **2 Std.**, wirksam sind **1 Std. 30 Min.** Auch nach erneuter Anmeldung steht im Verlauf **Genehmigt**.
 
 Optional im ersten Fenster **09:45** mit der Begründung „Ende erneut prüfen“ beantragen. Im zweiten Fenster **Liste neu laden → Ablehnen → Entscheidung speichern** wählen. Nach **Verlauf neu laden** bleiben 90 Minuten wirksam und beide Entscheidungen sichtbar. Weitere Hinweise stehen in der [Anleitung zu Zeitkorrekturen](../user/ZEITKORREKTUREN.md).
+
+## Wochenwerk · Wochenmodell
+
+Öffnen Sie die Laboradresse in **zwei getrennten Browserprofilen**. Verwenden Sie im ersten den Zugang aus `--show-access` und im zweiten den aus `--show-review-access`. Wählen Sie jeweils **Wochenwerk · Wochenmodell → Personal & Planung**.
+
+1. **Zweites Fenster** — Unter **Eigene Zeiten → Tagesauswertung** den Berliner Montag **18.01.2027** eingeben und **Tag auswerten** wählen. Kim Beispiel hat von 08:00 bis 09:30 gearbeitet, von 09:30 bis 09:45 pausiert und von 10:30 bis 11:00 eine Fahrt erfasst. Die Lücke von 45 Minuten zählt nie zum Ist. Version 1 zählt Arbeit und Fahrt. Bei 110 Minuten Soll und 110 Minuten Höchstzeit ergeben sich **120 Minuten Ist, +10 Minuten und „Höchstzeit überschritten“**.
+2. **Erstes Fenster** — Unter **Mitarbeitende → Wochenmodelle → Neue Version · Montagsmodell** für **Fahrt anrechnen** Nein und für **Pause anrechnen** Ja wählen. Arbeit bleibt auf Ja. **Speichern**. Die bisherige Zuordnung verwendet weiterhin Version 1.
+3. **Erstes Fenster** — Über **Zum Verzeichnis** bei **Kim Beispiel (WW-01)** das **Wochenmodell** öffnen. **Korrigieren → Modellversion → Montagsmodell · Version 2 → Speichern** wählen. Den Zeitraum unverändert lassen. Die Zuordnung gilt nur für diesen Montag.
+4. **Zweites Fenster** — Erneut **Tag auswerten**. Profil und Zuordnung zeigen Version 2. Arbeit und Pause ergeben **105 Minuten Ist, −5 Minuten und keine Höchstzeitwarnung**. Arbeit, Fahrt, Pause und Lücke bleiben bei 90, 30, 15 und 45 Minuten.
+
+Die [Modellwerte](../user/WOCHENMODELLE.md) sind synthetisch und keine gesetzlichen Vorgaben. Ohne vorherige Schicht bleibt die Ruhezeit ungeprüft. Monatswerk bleibt unverändert. **Strg+C** und ein erneuter Start mit `./test.sh` stellen Version 1 wieder her.
 
 ## Monatswerk · Monatsfreigabe
 
@@ -124,7 +136,9 @@ In Zeitwerk gehören beide aktiven Testpersonen zur Gesellschaft Zeitwerk Montag
 
 In Monatswerk gehören beide aktiven Testpersonen zur Gesellschaft Monatswerk Montage und zur Niederlassung Hamburg. Das zweite Konto erhält ausschließlich `timetracking.self.read`, `timetracking.periods.read` und `timetracking.periods.decide` als Einzelrechte.
 
-Im ersten Lauf ergänzt der Test eine Zuordnung und einen fünften Mandanten. Er erneuert beide Zugänge und prüft die Identitäten. Der Host-Test mit `--browser` prüft [getrennte Chromium-Anmeldungen](../../tests/e2e/lab-corrections.ts), Korrektur und Monatsfreigabe. Die Einzelprüfung ohne `--browser` genehmigt über die API. Nach dem Neustart sind wieder genau vier Betriebe vorhanden. Die Zeitwerk-Korrektur ist offen und der Monatswerk-Monat noch nicht eingereicht. Nach jedem Abbruch prüft der Test, ob beide Container und ihr Netzwerk entfernt wurden.
+In Wochenwerk verwaltet das erste Konto als Eigentümer das Modell. Es hat dort keine eigene Personalzuordnung. Nur das zweite Konto ist mit Kim verknüpft. Für die Aufzeichnung erhält es kurz das eigene Schreibrecht. Bei Bereitschaft hat es ausschließlich `timetracking.self.read` und `timetracking.self.evaluate`. Der Test prüft die abgewiesenen Zugriffe auf HR-Daten und auf eine Tagesauswertung ohne Personalzuordnung.
+
+Im ersten Lauf ergänzt der Test eine Zuordnung und einen sechsten Mandanten. Er erneuert beide Zugänge und prüft die Identitäten. Der Host-Test mit `--browser` prüft [getrennte Chromium-Anmeldungen](../../tests/e2e/lab-corrections.ts), Korrektur, Monatsfreigabe und Modellwechsel. Die Einzelprüfung ohne `--browser` verwendet dieselben fachlichen Schritte über die API. Nach dem Neustart sind wieder genau fünf Betriebe und nur die erste Modellversion vorhanden. Die Zeitwerk-Korrektur ist offen und der Monatswerk-Monat noch nicht eingereicht. Nach jedem Abbruch prüft der Test, ob beide Container und ihr Netzwerk entfernt wurden.
 
 ## Laufzeiten
 
