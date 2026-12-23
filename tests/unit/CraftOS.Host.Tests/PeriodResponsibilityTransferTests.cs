@@ -128,7 +128,8 @@ public sealed class PeriodResponsibilityTransferTests
         Assert.Same(grant, authorizationReplay.Authorization);
         Assert.Null(authorizationReplay.NewlyAuthorized);
         NoGrant(f.Authorize(stored, Id()), PeriodTransferStatus.AlreadyDecided);
-        NoVote(f.Decide(TransferSide.New, Id(), ledger: stored), PeriodTransferStatus.AlreadyDecided);
+        NoVote(PeriodResponsibilityTransfer.Decide(f.Request, f.State, stored, TransferSide.New, Id(),
+            TransferVote.Approve, f.New, Now.AddSeconds(2)), PeriodTransferStatus.AlreadyDecided);
         Assert.Null(second.Authorization); // immutable prior ledger
     }
 
@@ -202,6 +203,68 @@ public sealed class PeriodResponsibilityTransferTests
         }
         var root = new Fixture();
         Assert.False((root.Basis with { Head = head }).Valid);
+    }
+
+    [Fact]
+    public void CyclicPredecessorOrHeadIdentifyingUnreceivedSuccessorIsNeverValid()
+    {
+        var f = new Fixture(PeriodRecipient.Projects, hasPredecessor: true);
+        var successorId = f.Basis.Successor.Delivery.PeriodId;
+        // Apparent version order and all scope pins can be valid while the
+        // IDs form a two-node cycle; the alleged head would be the very
+        // successor still declared unreceived.
+        var cycle = f.Basis with {
+            Original = f.Basis.Original with { Delivery = f.Basis.Original.Delivery with { PreviousId = successorId } },
+            Head = f.Basis.Head!.Value with { PeriodId = successorId }
+        };
+        Assert.True(cycle.Original.Valid);
+        Assert.True(cycle.Successor.Valid);
+        Assert.False(cycle.Valid);
+        var erroneousHead = f.Basis with { Head = f.Basis.Head.Value with { PeriodId = successorId } };
+        Assert.False(erroneousHead.Valid);
+        foreach (var corrupt in new[] { cycle, erroneousHead })
+        {
+            var current = f.State with { Basis = corrupt };
+            Assert.False(current.Ready);
+            NoVote(f.Decide(TransferSide.Original, Id(), current: current), PeriodTransferStatus.Stale);
+            NoGrant(f.Authorize(f.Both(), Id(), current: current), PeriodTransferStatus.Stale);
+        }
+        var invalidRequest = f.Request with { Basis = cycle };
+        var invalidAccess = f.Old with { For = invalidRequest };
+        NoVote(PeriodResponsibilityTransfer.Decide(invalidRequest, f.State with { Basis = cycle },
+            f.Empty with { Request = invalidRequest }, TransferSide.Original, Id(), TransferVote.Approve,
+            invalidAccess, Now.AddSeconds(1)), PeriodTransferStatus.Denied);
+    }
+
+    [Fact]
+    public void FutureDatedPersistedVoteOrAuthorizationCannotReplayDuringServerClockRollback()
+    {
+        var f = new Fixture();
+        var id = Id();
+        var first = Fixture.Recorded(f.Empty, f.Decide(TransferSide.Original, id));
+        // At request time, the persisted first decision is still in the future.
+        NoVote(PeriodResponsibilityTransfer.Decide(f.Request, f.State, first, TransferSide.Original, id,
+            TransferVote.Approve, f.Old, Now), PeriodTransferStatus.Invalid);
+        NoVote(PeriodResponsibilityTransfer.Decide(f.Request, f.State, first, TransferSide.New, Id(),
+            TransferVote.Approve, f.New, Now), PeriodTransferStatus.Invalid);
+        var voteReplay = PeriodResponsibilityTransfer.Decide(f.Request, f.State, first, TransferSide.Original, id,
+            TransferVote.Approve, f.Old, Now.AddSeconds(1));
+        Assert.Equal(PeriodTransferStatus.Replay, voteReplay.Status);
+        Assert.Null(voteReplay.NewlyRecorded);
+
+        var both = Fixture.Recorded(first, f.Decide(TransferSide.New, Id(), ledger: first));
+        var authorityId = Id();
+        var issued = f.Authorize(both, authorityId).NewlyAuthorized!;
+        var stored = both with { Authorization = issued, KnownIds = both.KnownIds.Add(authorityId) };
+        NoGrant(PeriodResponsibilityTransfer.Authorize(f.Request, f.State, stored, authorityId,
+            f.Old, f.New with { IsCaller = false }, Now.AddSeconds(1)), PeriodTransferStatus.Invalid);
+        NoVote(PeriodResponsibilityTransfer.Decide(f.Request, f.State, stored, TransferSide.Original, id,
+            TransferVote.Approve, f.Old, Now.AddSeconds(1)), PeriodTransferStatus.Invalid);
+        var replay = PeriodResponsibilityTransfer.Authorize(f.Request, f.State, stored, authorityId,
+            f.Old, f.New with { IsCaller = false }, Now.AddSeconds(2));
+        Assert.Equal(PeriodTransferStatus.Replay, replay.Status);
+        Assert.Same(issued, replay.Authorization);
+        Assert.Null(replay.NewlyAuthorized);
     }
 
     [Fact]

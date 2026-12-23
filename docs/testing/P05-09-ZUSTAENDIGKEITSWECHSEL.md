@@ -43,7 +43,10 @@ Stands repräsentieren; bei einem ersten bestätigten Stand darf kein
 Empfängerkopf existieren. Es wird kein numerischer Versionsschritt
 erfunden (abgelehnte Fassungen können Nummern verbrauchen). Kein
 Überspringen älterer fehlender Belege und keine bereits erledigte
-Zustellung nochmals autorisieren.
+Zustellung nochmals autorisieren. Ein widersprüchlicher zyklischer
+Vorgängerbezug oder ein angeblich vorhandener Empfängerkopf mit der ID
+des noch ausstehenden Nachfolgers wird unabhängig vom Versionswert
+abgewiesen.
 
 Aktueller aktiver eigener Arbeitsplatz der betroffenen Person,
 unveränderte bestätigte Freigaben und Projektionsprüfsummen, beide noch
@@ -95,7 +98,10 @@ Wechsel auf einen neuen Stand.
   freigegeben. Die anderen Empfängerdaten werden nicht autorisiert.
   Wiederholung der gleichlautenden bereits gespeicherten
   Autorisierungs-ID liefert nur dieselbe historische Referenz, keinen
-  zweiten neuen Auftrag. Bereits anderweitig reservierte Schlüssel,
+  zweiten neuen Auftrag. Liegt die aktuelle vertrauenswürdige Serverzeit
+  vor einer gespeicherten Stimme oder Autorisierung, wird der Replay
+  wie eine neue Entscheidung abgewiesen; erst ab dem gespeicherten
+  Zeitpunkt ist der unveränderte historische Abruf wieder möglich. Bereits anderweitig reservierte Schlüssel,
   konkurrierend autorisierte Anträge zum selben Original/Ziel und
   bereits empfangene Stände sperren jede neue Autorisierung.
 
@@ -153,7 +159,7 @@ ohne Warnungen/Fehler. Der gezielte xUnit-v3.4.0.4-Lauf kompilierte den
 unveränderten tatsächlichen Testquelltext gegen die echte
 TimeTracking-Infrastructure-Projektreferenz in einem vorübergehenden,
 nicht eingecheckten Testprojekt mit derselben Assembly-Kennung.
-**13/13** Tests bestanden, keine Fehler/übersprungenen Tests,
+**15/15** Tests bestanden, keine Fehler/übersprungenen Tests,
 Release-Build ohne Warnungen/Fehler; 32 Paketversionen und Inhaltshashes
 entsprechen dem Host-Test-Lockfile. Die vollständige lokale
 Projekt-Python-Suite bestand mit 160/160 Tests und echter Ruby 3.3.8 /

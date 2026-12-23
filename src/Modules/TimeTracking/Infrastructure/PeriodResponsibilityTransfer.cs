@@ -89,6 +89,7 @@ internal sealed record PeriodTransferBasis(TransferDeliveryPin Original, Transfe
                 old.ApplicantMembershipId == next.ApplicantMembershipId && old.Month == next.Month &&
                 Original.SeriesId == Successor.SeriesId && Original.ApprovalRequestId != Successor.ApprovalRequestId &&
                 next.PreviousId == old.PeriodId && next.Version > old.Version &&
+                old.PreviousId != next.PeriodId && Head?.PeriodId != next.PeriodId &&
                 (CurrentApplicant.TenantId, CurrentApplicant.CompanyId, CurrentApplicant.BranchId,
                  CurrentApplicant.AccountId, CurrentApplicant.MembershipId, CurrentApplicant.EmployeeId) ==
                 (next.TenantId, next.CompanyId, next.BranchId, next.ApplicantId, next.ApplicantMembershipId, next.EmployeeId) &&
@@ -206,6 +207,13 @@ internal static class PeriodResponsibilityTransfer
             authorization.AuthorizedAt >= old.DecidedAt && authorization.AuthorizedAt >= next.DecidedAt;
     }
 
+    // A trusted server-clock rollback cannot turn a future-dated vote or
+    // authorization into a currently valid decision/replay. Exact replay at
+    // or after the recorded instant remains valid.
+    private static bool JournalAt(PeriodTransferJournal journal, DateTime serverNow) =>
+        journal.Decisions.All(d => d.DecidedAt <= serverNow) &&
+        (journal.Authorization is null || journal.Authorization.AuthorizedAt <= serverNow);
+
     // The adapter stores a new vote once under a unique request+side lock.
     // This computation never overwrites a decision, approves implicitly or
     // returns evidence to an unauthorized actor.
@@ -220,6 +228,7 @@ internal static class PeriodResponsibilityTransfer
             return new(PeriodTransferStatus.Invalid);
         if (!SameBasis(request, current)) return new(PeriodTransferStatus.Stale);
         var trusted = journal!;
+        if (!JournalAt(trusted, serverNow)) return new(PeriodTransferStatus.Invalid);
         if (trusted.CompetingAuthorization) return new(PeriodTransferStatus.AlreadyDecided);
 
         var prior = trusted.Decisions.SingleOrDefault(d => d.Id == decisionId);
@@ -261,6 +270,7 @@ internal static class PeriodResponsibilityTransfer
             return new(PeriodTransferStatus.Invalid);
         if (!SameBasis(request, current)) return new(PeriodTransferStatus.Stale);
         var trusted = journal!;
+        if (!JournalAt(trusted, serverNow)) return new(PeriodTransferStatus.Invalid);
         if (trusted.CompetingAuthorization) return new(PeriodTransferStatus.AlreadyDecided);
         if (trusted.Decisions.Any(d => d.Vote == TransferVote.Reject))
             return new(PeriodTransferStatus.Rejected);
