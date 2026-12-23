@@ -17,7 +17,7 @@ def uid():
     return str(uuid4())
 
 
-def verify_handoffs(base, accounts, sql, require, hold_writes):
+def verify_handoffs(base, accounts, sql, require, hold_writes) -> tuple[str, tuple[str, ...]]:
     shop = Staffing(base, accounts, 'Monatsübergabe · Werkstatt')
     shop.crew()
     call, post = shop.call, shop.post
@@ -325,4 +325,4 @@ def verify_handoffs(base, accounts, sql, require, hold_writes):
     rights = call('b', shop.root + '/workspace')
     require(rights['payrollPeriods'] and rights['projectPeriods'] and not rights['ownTimes'],
             'The signed-in browser can receive both destinations without personal time rights')
-    return scope, sensitive
+    return scope, tuple(sensitive)
