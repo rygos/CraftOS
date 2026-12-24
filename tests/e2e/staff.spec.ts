@@ -53,7 +53,7 @@ test('maintains staff separately from sign-in accounts after migration', async (
   await expect(branchHelp).toBeFocused();
   await expect(branchExplanation).toBeHidden();
 
-  const account = page.locator('#staff-editor select[name="account"]');
+  const account = page.locator('section[aria-labelledby="staff-editor"] select[name="account"]');
   const accountHelp = button('Hilfe: Zugangskonto');
   const accountExplanation = main.getByText('Hier verknüpfen Sie ein bestehendes Mitgliedskonto;', { exact: false });
   await expect(account).toHaveValue('');
