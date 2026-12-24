@@ -85,7 +85,7 @@ try {
       if(r<=l||b<=t)return null;
       return {l,t,r,b,x:(l+r)/2,y:(t+b)/2,kind:n.getAttribute('class'),
         text:(n.getAttribute('text')||'').trim(),desc:(n.getAttribute('content-desc')||'').trim(),
-        hint:(n.getAttribute('hint')||'').trim(),pkg:n.getAttribute('package'),
+        hint:(n.getAttribute('hint')||'').trim(),resourceId:(n.getAttribute('resource-id')||'').trim(),pkg:n.getAttribute('package'),
         focused:n.getAttribute('focused')==='true',enabled:n.getAttribute('enabled')==='true',
         checked:n.getAttribute('checked')==='true'};
     }).filter(n=>n&&n.pkg==='de.craftos.craftos_mobile');

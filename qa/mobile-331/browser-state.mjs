@@ -12,35 +12,33 @@ export function uniqueTarget(nodes,label,kind=null) {
   return matches.length===1 ? matches[0] : null;
 }
 
-// Legacy native XML does not expose edit labels. Only the complete,
-// vertically disjoint, aligned triplet on the verified metre form permits
-// identity by the source-defined order. Never infer identity from a partial list.
+// Current product #419 exposes stable native IDs even when UIAutomator XML
+// omits HintText. Only a complete, aligned, uniquely identified triplet on
+// the metre form is accepted; no legacy position-only fallback.
+const fieldIds=['craftos.measurement.length','craftos.measurement.width','craftos.measurement.height'];
 export function orderedFields(nodes) {
   if(!metreForm(nodes))return null;
   const fields=nodes.filter(n=>n.enabled&&n.kind==='android.widget.EditText').sort((a,b)=>a.t-b.t);
   if(fields.length!==3||fields[0].b>fields[1].t||fields[1].b>fields[2].t||
       fields.some(f=>Math.abs(f.l-fields[0].l)>=20||Math.abs(f.r-fields[0].r)>=20))return null;
+  for(let i=0;i<fields.length;i++){
+    const field=fields[i],label=dimensions[i];
+    if(field.resourceId!==fieldIds[i]||nodes.filter(n=>n.resourceId===fieldIds[i]).length!==1)return null;
+    if([field.desc,field.hint].some(v=>v&&![label,label+', Meter',label+' Meter'].includes(v)))return null;
+  }
   return fields;
 }
 export function exactField(nodes,label) {
   const i=dimensions.indexOf(label);
-  if(i<0||!metreForm(nodes))return null;
-  const names=n=>dimensions.filter(name=>[n.desc,n.hint].some(v=>[name,name+', Meter',name+' Meter'].includes(v)));
-  const direct=nodes.filter(n=>n.enabled&&n.kind==='android.widget.EditText'&&names(n).includes(label));
-  if(direct.length>1)return null;
-  const ordered=orderedFields(nodes);
-  if(direct.length===1)return names(direct[0]).length!==1 || (ordered && ordered[i]!==direct[0]) ? null : direct[0];
-  // Legacy order is used only when every field is fully unlabeled. A
-  // mixture of direct and missing/contradictory hints is not legacy proof.
-  if(!ordered||ordered.some(n=>n.desc||n.hint))return null;
-  return ordered[i];
+  if(i<0)return null;
+  return orderedFields(nodes)?.[i]??null;
 }
 export const fieldState = (nodes,label,expected) => {
   const field=exactField(nodes,label);
   return Boolean(field&&field.focused&&(field.text||'').trim().replace(',','.')===expected&&
     nodes.filter(n=>n.kind==='android.widget.EditText'&&n.focused).length===1);
 };
-export const sameTarget = (a,b) => Boolean(a&&b&&['l','t','r','b','kind','text','desc','hint','enabled','focused','checked','pkg'].every(k=>a[k]===b[k]));
+export const sameTarget = (a,b) => Boolean(a&&b&&['l','t','r','b','kind','text','desc','hint','resourceId','enabled','focused','checked','pkg'].every(k=>a[k]===b[k]));
 export async function clickUntil({read,locate,click,expected,pause,attempts=8}) {
   for(let clickNumber=0;clickNumber<2;clickNumber++){
     const current=await read();

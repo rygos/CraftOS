@@ -20,13 +20,14 @@ mit dem geprüften QA-Runner vorgesehen; keine Anleitung für Kundensysteme.
 * Nach Navigation und Meter-Klick wird der aktuelle native Aufmaßzustand
   geprüft. Nur bei nicht erreichtem Zustand nach begrenztem Polling ist
   genau ein weiterer, neu kalibrierter Klick zulässig.
-* Editierfelder werden anhand des exakten nativen Labels identifiziert oder,
-  für den bisherigen Stand ohne Label, ausschließlich anhand aller drei
-  gleichzeitig beobachteten, ausgerichteten, nicht überlappenden Felder
-  im verifizierten Meterformular in Quellreihenfolge. Dieser Rückweg gilt nur
-  für vollständig unbeschriftete Felder; gemischte oder widersprüchliche
-  Bezeichnungen sind kein Ordnungsnachweis. Keine Vermutung aus
-  einem Teil der sichtbaren Felder, kein Tab-/Enter-Fokuswechsel auf Verdacht.
+* Der aktuelle Produktstand #419 verlangt im vollständigen, ausgerichteten,
+  nicht überlappenden Meterformular genau die drei eindeutigen nativen
+  Ressourcenkennungen `craftos.measurement.length`, `craftos.measurement.width`
+  und `craftos.measurement.height` in sichtbarer Quellreihenfolge. Fehlende,
+  teilweise, doppelte, vertauschte oder widersprüchlich beschriftete Kennungen
+  werden abgelehnt; kein Rückweg über bloße Reihenfolge oder vermuteten Fokus.
+  UIAutomator-XML muss HintText nicht abbilden; die getrennte native Prüfung
+  #355 hat die Feldnamen und Hints am aktuellen Produktstand nachgewiesen.
 * Die tatsächliche native Identität, eindeutige Fokuszuordnung und das leere
   Feld müssen unmittelbar vor jeder Benutzereingabe feststehen. Danach werden
   der fokussierte tatsächliche Wert und die unveränderten zuvor eingegebenen

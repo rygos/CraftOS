@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {metreForm,orderedFields,exactField,fieldState,sameTarget,uniqueTarget,clickUntil,locateFramebuffer} from '../../qa/mobile-331/browser-state.mjs';
-const node=(props={})=>({kind:'label',text:'',desc:'',hint:'',l:10,t:0,r:200,b:30,enabled:true,focused:false,checked:false,pkg:'de.craftos.craftos_mobile',...props});
-const form=()=>[node({text:'Aufmaß'}),node({text:'0,001 bis 999,999 m · max. 3 Nachkommastellen'}),...Array.from({length:3},(_,i)=>node({kind:'android.widget.EditText',t:100+i*50,b:140+i*50}))];
-test('exact legacy identity needs complete aligned metre triplet',()=>{
+const node=(props={})=>({kind:'label',text:'',desc:'',hint:'',resourceId:'',l:10,t:0,r:200,b:30,enabled:true,focused:false,checked:false,pkg:'de.craftos.craftos_mobile',...props});
+const form=()=>[node({text:'Aufmaß'}),node({text:'0,001 bis 999,999 m · max. 3 Nachkommastellen'}),...Array.from({length:3},(_,i)=>node({kind:'android.widget.EditText',resourceId:'craftos.measurement.'+['length','width','height'][i],t:100+i*50,b:140+i*50}))];
+test('current identity needs complete aligned metre triplet',()=>{
  const nodes=form();
  assert(metreForm(nodes));
  assert.equal(exactField(nodes,'Breite'),nodes[3]);
@@ -12,7 +12,7 @@ test('exact legacy identity needs complete aligned metre triplet',()=>{
  assert.equal(orderedFields(nodes),null);
  assert.equal(exactField(nodes,'Breite'),null);
 });
-test('native label identity rejects conflicting order and duplicates',()=>{
+test('native ID identity rejects conflicting labels and duplicates',()=>{
  const nodes=form();
  nodes[3].hint='Breite, Meter';
  assert.equal(exactField(nodes,'Breite'),nodes[3]);
@@ -37,6 +37,7 @@ test('unique exact enabled target and geometry changes',()=>{
  assert.equal(uniqueTarget([{...a,enabled:false}],'Meter'),null);
  assert(sameTarget(a,{...a}));
  assert(!sameTarget(a,{...a,t:1}));
+ assert(!sameTarget(a,{...a,resourceId:'craftos.measurement.width'}));
 });
 test('single retry only after bounded state polling',async()=>{
  let clicks=0,pauses=0;
@@ -53,14 +54,30 @@ test('already reached no toggle; absent state stops after two clicks',async()=>{
  assert.equal(clicks,2);
 });
 
-test('legacy fallback rejects mixed or contradictory native names',()=>{
+test('reject all legacy unlabeled fields, partial, duplicate or contradictory IDs',()=>{
  const nodes=form();
- nodes[2].hint='Breite, Meter';
- assert.equal(exactField(nodes,'Höhe'),null);
+ for(const field of nodes.slice(2))field.resourceId='';
  assert.equal(exactField(nodes,'Breite'),null);
+ nodes[2].resourceId='craftos.measurement.length';
+ assert.equal(exactField(nodes,'Länge'),null);
+ nodes[3].resourceId='craftos.measurement.width';
+ nodes[4].resourceId='craftos.measurement.width';
+ assert.equal(exactField(nodes,'Breite'),null);
+ nodes[4].resourceId='craftos.measurement.height';
+ assert.equal(exactField(nodes,'Breite'),nodes[3]);
+ // A duplicate identifier outside the editable triplet also invalidates the proof.
+ nodes[0].resourceId='craftos.measurement.width';
+ assert.equal(exactField(nodes,'Breite'),null);
+ nodes[0].resourceId='';
+ nodes[3].resourceId='craftos.measurement.height';
+ nodes[4].resourceId='craftos.measurement.width';
+ assert.equal(exactField(nodes,'Höhe'),null);
+ nodes[3].resourceId='craftos.measurement.width';
+ nodes[4].resourceId='craftos.measurement.height';
+ nodes[2].hint='Breite, Meter';
+ assert.equal(exactField(nodes,'Länge'),null);
  nodes[2].hint='Länge, Meter';
  assert.equal(exactField(nodes,'Länge'),nodes[2]);
- assert.equal(exactField(nodes,'Breite'),null);
  nodes[2].desc='Breite, Meter';
  assert.equal(exactField(nodes,'Länge'),null);
  nodes[2].desc='';
