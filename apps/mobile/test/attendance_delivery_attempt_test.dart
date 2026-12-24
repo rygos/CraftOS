@@ -630,7 +630,7 @@ void main() {
     final writer=sqlite3.open('${f.directory.path}/offline.db');
     try {
       final hex=f.key.map((b)=>b.toRadixString(16).padLeft(2,'0')).join();
-      writer.execute('PRAGMA key = "x\'${hex}\'"');
+      writer.execute('PRAGMA key = "x\'$hex\'"');
       writer.execute('BEGIN IMMEDIATE');
       expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
       writer.execute('ROLLBACK');

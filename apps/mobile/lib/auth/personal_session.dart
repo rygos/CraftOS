@@ -913,7 +913,7 @@ final class OwnDeviceProfilePage {
 /// diagnostic only. It is not a grant and is never returned to the UI.
 final class OwnDeviceInspection {
   OwnDeviceInspection._(this._page, this._head, this._cancellation,
-      {bool activate = false}) : _activate = activate;
+      {this._activate = false});
   final bool _activate;
   bool _used = false;
   bool _knownLoss = false;
