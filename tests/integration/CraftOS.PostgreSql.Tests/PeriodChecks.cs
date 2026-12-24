@@ -39,6 +39,167 @@ internal static class PeriodChecks
         foreach (var extend in new[] { true, false })
         foreach (var outcome in Enum.GetValues<Outcome>())
             await AcrossBoundary(db, extend, outcome, ct);
+        await MobileAfterApprovedMonth(db, "2025-03", "2025-03-30T01:59:59.9999999+01:00",
+            "2025-03-30T03:00:00+02:00", 1, ct);
+        await MobileAfterApprovedMonth(db, "2025-10", "2025-10-26T02:30:00+02:00",
+            "2025-10-26T02:30:00.0000001+01:00", TimeSpan.TicksPerHour + 1, ct);
+    }
+
+    // The existing tenant/actor/employee and correction-scope directory, and
+    // the mobile grant/signature guard, are synthetic fixtures. The actual
+    // database, runtime RLS, receipt/shift writer, person lock and persisted
+    // period submissions and independent decisions are exercised. Historical
+    // inputs are not claims of a real grant or sign-in in 2025.
+    private sealed class HistoricalServiceGuard(Access access, Guid company,
+        Guid device, OwnAttendanceOperation operation) : IOwnAttendanceGuard
+    {
+        internal int Calls { get; private set; }
+        internal int Rechecks { get; private set; }
+
+        public Task<T> WithDelivery<T>(OwnAttendanceDeliveryCheck check,
+            Func<OwnAttendanceAuthority, Task<T>> apply, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            ++Calls;
+            Assert.Equal(access.Actor.TenantId, check.TenantId);
+            Assert.Equal(company, check.CompanyId);
+            Assert.Equal(access.Actor.UserId, check.UserId);
+            Assert.Equal(access.Actor.MembershipId, check.MembershipId);
+            Assert.Equal(device, check.DeviceId);
+            Assert.Equal(1, check.CaptureRevision);
+            Assert.Equal(1, check.CurrentRevision);
+            Assert.Equal(operation.Start.UtcTicks, check.Start.UtcTicks);
+            Assert.Equal(operation.End.UtcTicks, check.End.UtcTicks);
+            Assert.Equal(operation.CapturedAt.UtcTicks, check.CapturedAt.UtcTicks);
+            Assert.Equal(operation.Digest(), check.Digest);
+            // Deliberately inert bytes: this guard does not validate any key or
+            // signature, and is never registered in a real Host.
+            Assert.Equal(new byte[91], check.PublicKey);
+            Assert.Equal(new byte[8], check.Signature);
+            return apply(new(access.Employee, access.Actor.UserId, access.Actor.MembershipId, token =>
+            {
+                token.ThrowIfCancellationRequested();
+                ++Rechecks;
+                return Task.CompletedTask;
+            }));
+        }
+    }
+
+    private static async Task MobileAfterApprovedMonth(TimeTrackingDbContext db, string month,
+        string start, string end, long expectedTicks, CancellationToken ct)
+    {
+        var tenant = Guid.NewGuid();
+        var company = Guid.NewGuid();
+        var branch = Guid.NewGuid();
+        var branches = new Dictionary<Guid, Guid>();
+        Access Member(params string[] rights) => new(new(tenant, Guid.NewGuid(), Guid.NewGuid(), false,
+            new HashSet<string>(rights) { "timetracking.self.read" }, [new(company, "Prüfwerk")]), Guid.NewGuid(), branches);
+        var employee = Member("timetracking.self.write", "timetracking.self.submit");
+        var reviewer = Member("timetracking.periods.read", "timetracking.periods.decide");
+        branches[employee.Employee] = branches[reviewer.Employee] = branch;
+        var own = new OwnTimesheets(db, employee, employee);
+        var other = new OwnTimesheets(db, reviewer, reviewer);
+        // Both calendar months are historically complete. Use the actual clock;
+        // never change the system clock or fabricate a historical issued grant.
+        var periods = new TimePeriods(db, own, employee, TimeProvider.System);
+        var reviews = new TimePeriods(db, other, reviewer, TimeProvider.System);
+        var seedStart = month + "-01T08:00:00Z";
+        var seedEnd = month + "-01T08:10:00Z";
+        var seed = await own.Record(tenant, company, new(Guid.NewGuid(), seedStart, seedEnd,
+            [new("Work", seedStart, seedEnd)]), ct);
+        Assert.True(seed.Created);
+        var originalTotals = new PeriodDurations("6000000000", "0", "0", "0");
+        var initial = await periods.Read(tenant, company, month, ct);
+        Assert.Equal(originalTotals, initial.Current.TotalsTicks);
+        Assert.NotNull(initial.Preview);
+        Assert.Empty(initial.Items);
+
+        async Task<PeriodReceipt> Approve(OwnPeriod candidate, long version)
+        {
+            Assert.Null(candidate.Blocked);
+            Assert.NotNull(candidate.Preview);
+            var submit = await periods.Submit(tenant, company, month, new(Guid.NewGuid(), candidate.Preview), ct);
+            Assert.True(submit.Created);
+            Assert.Equal(version, submit.Receipt.Version);
+            var queued = Assert.Single((await reviews.Queue(tenant, company, null, ct)).Items);
+            Assert.Equal(submit.Receipt.Id, queued.Id);
+            Assert.Equal(candidate.Current.TotalsTicks, queued.Report.TotalsTicks);
+            await reviews.Decide(tenant, company, queued.Id, new(Guid.NewGuid(), true), ct);
+            return submit.Receipt;
+        }
+
+        var first = await Approve(initial, 1);
+        var approved = await periods.Read(tenant, company, month, ct);
+        Assert.Equal("Unchanged", approved.Blocked);
+        Assert.Null(approved.Preview);
+        var historical = Assert.Single(approved.Items);
+        Assert.Equal(first.Id, historical.Submission.Id);
+        Assert.True(historical.Decision?.Approved);
+        Assert.Equal(originalTotals, historical.Submission.Report.TotalsTicks);
+        var immutable = System.Text.Json.JsonSerializer.Serialize(historical);
+
+        var begin = DateTimeOffset.Parse(start, System.Globalization.CultureInfo.InvariantCulture);
+        var finish = DateTimeOffset.Parse(end, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(expectedTicks, finish.UtcTicks - begin.UtcTicks);
+        var capture = finish.AddTicks(1);
+        var device = Guid.NewGuid();
+        var operation = new OwnAttendanceOperation(new(tenant, company, employee.Actor.UserId,
+            employee.Actor.MembershipId, device), Guid.NewGuid(), 1, 0, capture, begin, finish,
+            [new(TimeKind.Work, begin, finish)]);
+        var guard = new HistoricalServiceGuard(employee, company, device, operation);
+        var mobile = new OwnAttendanceReceipts(db, employee, guard);
+        var input = new DeliverOwnAttendance(employee.Actor.UserId, employee.Actor.MembershipId, device,
+            1, 1, 0, capture.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+            new(operation.OperationId, start, end, [new("Work", start, end)]), new byte[91], new byte[8]);
+        var applied = await mobile.Deliver(tenant, company, input, ct);
+        Assert.True(applied.Created);
+        Assert.Equal("applied", applied.Receipt.State);
+        Assert.Equal(operation.OperationId, applied.Receipt.OperationId);
+        Assert.Equal(Convert.ToHexString(operation.Digest()), applied.Receipt.Digest);
+        Assert.NotNull(applied.Receipt.TimesheetId);
+        var saved = await own.Read(tenant, company, applied.Receipt.TimesheetId.Value, ct);
+        Assert.Equal(begin.UtcTicks, saved.Start.Ticks);
+        Assert.Equal(finish.UtcTicks, saved.End.Ticks);
+        var interval = Assert.Single(saved.Intervals);
+        Assert.Equal(new RecordedInterval("Work", begin.UtcDateTime, finish.UtcDateTime), interval);
+        Assert.Equal(new DurationTicks(expectedTicks.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "0", "0"), saved.TotalsTicks);
+
+        var replay = await mobile.Deliver(tenant, company, input, ct);
+        Assert.False(replay.Created);
+        Assert.Equal(applied.Receipt, replay.Receipt);
+        Assert.Equal(2, guard.Calls);
+        Assert.Equal(4, guard.Rechecks);
+        Assert.Equal(2, (await own.List(tenant, company, null, ct)).Items.Length);
+
+        // A newly received historical time does not auto-approve, alter or
+        // invalidate the immutable already-approved snapshot. It requires a
+        // new explicit submission and independent approval of the successor.
+        var changed = await periods.Read(tenant, company, month, ct);
+        var updatedTotals = new PeriodDurations((6_000_000_000L + expectedTicks).ToString(
+            System.Globalization.CultureInfo.InvariantCulture), "0", "0", "0");
+        Assert.Equal(updatedTotals, changed.Current.TotalsTicks);
+        Assert.Equal(2, changed.Current.Intervals.Length);
+        Assert.Equal(interval, changed.Current.Intervals[1]);
+        Assert.Null(changed.Blocked);
+        Assert.NotNull(changed.Preview);
+        Assert.Equal(immutable, System.Text.Json.JsonSerializer.Serialize(Assert.Single(changed.Items)));
+        Assert.Empty((await reviews.Queue(tenant, company, null, ct)).Items);
+        var second = await Approve(changed, 2);
+        Assert.NotEqual(first.Id, second.Id);
+        var final = await periods.Read(tenant, company, month, ct);
+        Assert.Equal("Unchanged", final.Blocked);
+        Assert.Null(final.Preview);
+        Assert.Equal(2, final.Items.Length);
+        var successor = final.Items[0];
+        Assert.Equal(second.Id, successor.Submission.Id);
+        Assert.Equal(first.Id, successor.Submission.PreviousId);
+        Assert.Equal(2, successor.Submission.Version);
+        Assert.True(successor.Decision?.Approved);
+        Assert.Equal(updatedTotals, successor.Submission.Report.TotalsTicks);
+        Assert.Equal(interval, successor.Submission.Report.Intervals[1]);
+        Assert.Equal(immutable, System.Text.Json.JsonSerializer.Serialize(final.Items[1]));
+        Assert.Empty((await reviews.Queue(tenant, company, null, ct)).Items);
     }
 
     private static async Task AcrossBoundary(TimeTrackingDbContext db, bool extend, Outcome outcome, CancellationToken ct)
