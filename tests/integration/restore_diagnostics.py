@@ -105,6 +105,152 @@ def _categories(value):
         result[fields[0]] = fields[1]
     return result if set(result) == set(_CATEGORIES) else {}
 
+# Fixed public identifiers from the migration, including PG18's generated
+# names for explicitly NOT NULL columns. No unexpected database name is printed.
+_CONSTRAINT_KEYS = (
+    'assembly_number_edition/assembly_number_edition_tenant_id_not_null',
+    'assembly_number_edition/assembly_number_edition_revision_not_null',
+    'assembly_number_edition/assembly_number_edition_mode_not_null',
+    'assembly_number_edition/assembly_number_edition_pattern_not_null',
+    'assembly_number_edition/assembly_number_edition_digits_not_null',
+    'assembly_number_edition/assembly_number_edition_prior_fence_not_null',
+    'assembly_number_edition/assembly_number_edition_fence_revision_not_null',
+    'assembly_number_edition/assembly_number_edition_prior_floor_not_null',
+    'assembly_number_edition/assembly_number_edition_next_floor_not_null',
+    'assembly_number_edition/assembly_number_edition_actor_id_not_null',
+    'assembly_number_edition/assembly_number_edition_membership_id_not_null',
+    'assembly_number_edition/assembly_number_edition_reason_not_null',
+    'assembly_number_edition/assembly_number_edition_occurred_at_not_null',
+    'assembly_number_edition/assembly_number_edition_pk',
+    'assembly_number_edition/assembly_number_edition_fence',
+    'assembly_number_edition/assembly_number_edition_prior_fk',
+    'assembly_number_edition/assembly_number_edition_chain',
+    'assembly_number_edition/assembly_number_edition_mode',
+    'assembly_number_edition/assembly_number_edition_reason',
+    'assembly_number_edition/assembly_number_edition_pattern',
+    'assembly_number_edition/assembly_number_edition_range',
+    'assembly_number_edition/assembly_number_edition_scope',
+    'assembly_number_floor/assembly_number_floor_tenant_id_not_null',
+    'assembly_number_floor/assembly_number_floor_fence_revision_not_null',
+    'assembly_number_floor/assembly_number_floor_next_value_not_null',
+    'assembly_number_floor/assembly_number_floor_pk',
+    'assembly_number_floor/assembly_number_floor_edition_fk',
+    'assembly_number_floor/assembly_number_floor_range',
+    'assembly_number_claim/assembly_number_claim_tenant_id_not_null',
+    'assembly_number_claim/assembly_number_claim_id_not_null',
+    'assembly_number_claim/assembly_number_claim_head_id_not_null',
+    'assembly_number_claim/assembly_number_claim_number_not_null',
+    'assembly_number_claim/assembly_number_claim_kind_not_null',
+    'assembly_number_claim/assembly_number_claim_actor_id_not_null',
+    'assembly_number_claim/assembly_number_claim_membership_id_not_null',
+    'assembly_number_claim/assembly_number_claim_first_version_id_not_null',
+    'assembly_number_claim/assembly_number_claim_first_revision_not_null',
+    'assembly_number_claim/assembly_number_claim_origin_not_null',
+    'assembly_number_claim/assembly_number_claim_prior_fence_not_null',
+    'assembly_number_claim/assembly_number_claim_fence_revision_not_null',
+    'assembly_number_claim/assembly_number_claim_prior_floor_not_null',
+    'assembly_number_claim/assembly_number_claim_next_floor_not_null',
+    'assembly_number_claim/assembly_number_claim_occurred_at_not_null',
+    'assembly_number_claim/assembly_number_claim_pk',
+    'assembly_number_claim/assembly_number_claim_head_unique',
+    'assembly_number_claim/assembly_number_claim_number_unique',
+    'assembly_number_claim/assembly_number_claim_fence',
+    'assembly_number_claim/assembly_number_claim_auto_sequence',
+    'assembly_number_claim/assembly_number_claim_head_pin',
+    'assembly_number_claim/assembly_number_claim_receipt_pin',
+    'assembly_number_claim/assembly_number_claim_head_fk',
+    'assembly_number_claim/assembly_number_claim_first_fk',
+    'assembly_number_claim/assembly_number_claim_edition_fk',
+    'assembly_number_claim/assembly_number_claim_kind',
+    'assembly_number_claim/assembly_number_claim_first',
+    'assembly_number_claim/assembly_number_claim_origin',
+    'assembly_number_claim/assembly_number_claim_range',
+    'assembly_number_claim/assembly_number_claim_scope',
+    'assembly_create_receipt/assembly_create_receipt_tenant_id_not_null',
+    'assembly_create_receipt/assembly_create_receipt_actor_id_not_null',
+    'assembly_create_receipt/assembly_create_receipt_membership_id_not_null',
+    'assembly_create_receipt/assembly_create_receipt_request_id_not_null',
+    'assembly_create_receipt/assembly_create_receipt_claim_id_not_null',
+    'assembly_create_receipt/assembly_create_receipt_head_id_not_null',
+    'assembly_create_receipt/assembly_create_receipt_first_version_id_not_null',
+    'assembly_create_receipt/assembly_create_receipt_kind_not_null',
+    'assembly_create_receipt/assembly_create_receipt_digest_not_null',
+    'assembly_create_receipt/assembly_number_receipt_pk',
+    'assembly_create_receipt/assembly_number_receipt_exact',
+    'assembly_create_receipt/assembly_number_receipt_claim_fk',
+    'assembly_create_receipt/assembly_number_receipt_digest',
+    'assembly_number_claim/assembly_number_claim_receipt_fk',
+    'assembly_head/assembly_number_head_marker',
+    'assembly_head/assembly_number_head_pin',
+    'assembly_head/assembly_number_head_claim_fk',
+    'assembly_version/assembly_number_version_pin',
+)
+_CONSTRAINT_FIELDS = ('definition', 'flags', 'keys', 'actions')
+_CONSTRAINT_SQL = """WITH constraints AS (
+    SELECT c.relname || '/' || q.conname AS k,
+        jsonb_build_array(pg_get_constraintdef(q.oid,false)) AS definition,
+        jsonb_build_array(q.contype,q.convalidated,q.condeferrable,q.condeferred,q.conenforced,
+                          q.connoinherit,q.conislocal,q.coninhcount) AS flags,
+        jsonb_build_array(q.conkey,q.confrelid::regclass::text,q.confkey) AS keys,
+        jsonb_build_array(q.confupdtype,q.confdeltype,q.confmatchtype,q.confdelsetcols) AS actions
+    FROM pg_constraint q JOIN pg_class c ON c.oid=q.conrelid
+    WHERE c.relnamespace='catalog'::regnamespace
+      AND (c.relname IN ('assembly_number_edition','assembly_number_floor',
+                         'assembly_number_claim','assembly_create_receipt')
+           OR (c.relname IN ('assembly_head','assembly_version') AND q.conname LIKE 'assembly_number_%'))
+), known AS (
+    SELECT * FROM constraints WHERE k IN (""" + ','.join("'" + key + "'" for key in _CONSTRAINT_KEYS) + """)
+)
+SELECT k, encode(sha256(convert_to(definition::text,'UTF8')),'hex'),
+          encode(sha256(convert_to(flags::text,'UTF8')),'hex'),
+          encode(sha256(convert_to(keys::text,'UTF8')),'hex'),
+          encode(sha256(convert_to(actions::text,'UTF8')),'hex')
+FROM known
+UNION ALL
+SELECT 'unknown', count(*)::text, '-', '-', '-'
+FROM constraints WHERE k NOT IN (SELECT k FROM known)"""
+
+
+def _constraint_rows(value):
+    if not isinstance(value, str) or len(value) > 40000:
+        return None
+    known, unknown = {}, None
+    for row in value.splitlines():
+        parts = row.split('|')
+        if len(parts) != 5:
+            return None
+        key, *values = parts
+        if key == 'unknown':
+            if unknown is not None or not re.fullmatch(r'[0-9]{1,9}', values[0]) or values[1:] != ['-'] * 3:
+                return None
+            unknown = int(values[0])
+        elif key in _CONSTRAINT_KEYS and key not in known and all(_HEX.fullmatch(v) for v in values):
+            known[key] = values
+        else:
+            return None
+    return (known, unknown) if unknown is not None else None
+
+
+def _constraint_differences(query, source, restored):
+    left, right = (_constraint_rows(_query(query, name, _RUNTIME + _CONSTRAINT_SQL))
+                   for name in (source, restored))
+    if left is None or right is None:
+        return ['constraint-details=error']
+    before, after = left[0], right[0]
+    fields = [f'constraint-unknown-count={left[1]}/{right[1]}']
+    for key in _CONSTRAINT_KEYS:
+        if key not in before and key not in after:
+            continue
+        if key not in before:
+            fields.append(f'constraint:{key}=extra')
+        elif key not in after:
+            fields.append(f'constraint:{key}=missing')
+        else:
+            differences = [field for field, a, b in zip(_CONSTRAINT_FIELDS, before[key], after[key]) if a != b]
+            if differences:
+                fields.append(f'constraint:{key}=' + ','.join(differences))
+    return fields
+
 
 def assembly_restore_diagnostic(query, source, restored):
     fields = []
@@ -121,4 +267,6 @@ def assembly_restore_diagnostic(query, source, restored):
     left, right = (_categories(_query(query, name, _RUNTIME + _CATEGORY_SQL)) for name in (source, restored))
     for label in _CATEGORIES:
         fields.append(f'digest-{label}=' + _compare_hashes(left.get(label), right.get(label)))
+    if _compare_hashes(left.get('constraint'), right.get('constraint')) == 'different':
+        fields.extend(_constraint_differences(query, source, restored))
     return ' '.join(fields)

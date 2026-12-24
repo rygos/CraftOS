@@ -24,6 +24,26 @@ class RestoreDiagnosticTests(unittest.TestCase):
         self.assertNotIn('a' * 64, result)
         self.assertNotIn('b' * 64, result)
 
+    def test_exact_public_constraint_identity_and_field_comparison(self):
+        from tests.integration.restore_diagnostics import _CONSTRAINT_KEYS, _constraint_differences
+        one, two, three = _CONSTRAINT_KEYS[:3]
+
+        def query(name, statement):
+            if name == 'source':
+                return f'{one}|' + '|'.join(['a' * 64] * 4) + f'\n{two}|' + '|'.join(['a' * 64] * 4) + '\nunknown|1|-|-|-'
+            return (f'{one}|' + '|'.join(['b' * 64, 'a' * 64, 'b' * 64, 'a' * 64])
+                    + f'\n{three}|' + '|'.join(['a' * 64] * 4) + '\nunknown|2|-|-|-')
+
+        result = ' '.join(_constraint_differences(query, 'source', 'copy'))
+        self.assertIn(f'constraint:{one}=definition,keys', result)
+        self.assertIn(f'constraint:{two}=missing', result)
+        self.assertIn(f'constraint:{three}=extra', result)
+        self.assertIn('constraint-unknown-count=1/2', result)
+        self.assertNotIn('a' * 64, result)
+        self.assertNotIn('b' * 64, result)
+        self.assertEqual(_constraint_differences(lambda *_: 'private|unknown|data|raw|value', 'source', 'copy'),
+                         ['constraint-details=error'])
+
     def test_errors_and_unexpected_values_never_escape(self):
         def query(name, statement):
             if name == 'copy':
