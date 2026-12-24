@@ -127,6 +127,15 @@ def verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports,
         def shipments():
             return sql("SELECT delivery::text FROM scheduling.calendar_outbox ORDER BY ticket").stdout
 
+        def link_rows(provider=None):
+            # Private synthetic fixture only: compare exact rows including
+            # encrypted vault and generation, never print their contents.
+            scope = f" WHERE tenant_id='{shop.root[1:]}' AND company_id='{shop.company}'"
+            if provider is not None:
+                scope += f" AND connection_id='{provider.profile['connection']}' AND provider='{provider.name}'"
+            return sql("SELECT to_jsonb(t)::text FROM scheduling.calendar_link t" + scope +
+                       " ORDER BY connection_id").stdout
+
         def local():
             return sql(f"""SELECT id, revision, start_utc, end_utc, cancelled
                 FROM scheduling.appointment WHERE tenant_id='{shop.root[1:]}' ORDER BY id, revision""").stdout
@@ -179,6 +188,16 @@ def verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports,
             with start():
                 assert saved == shipments()
                 assert sql("SELECT encode(vault,'hex') FROM scheduling.calendar_link ORDER BY provider").stdout == seals
+                # Both exact tickets are genuine, but belong to different
+                # scoped connections. No lookup or retry crosses that boundary.
+                links_before = link_rows()
+                calls_before = [p.calls for p in providers]
+                for p, other in ((google, outlook), (outlook, google)):
+                    assert tickets[p.name]['ticket'] != tickets[other.name]['ticket']
+                    send(p, tickets[other.name], 404)
+                require(saved == shipments() and link_rows() == links_before and
+                        [p.calls for p in providers] == calls_before and local() == before,
+                        'An exact foreign-provider uncertain ticket never causes a remote lookup or changes either ledger')
                 first_event = next(iter(google.events.values()))
                 del google.events[first_event['id']]
                 unavailable = send(google, tickets['google'])
@@ -219,6 +238,18 @@ def verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports,
                     p.mode = ''
                     assert find(poll(p), first) == changed
                     release(p, pending)
+                # The two conflicts now also have genuine review observations.
+                # Neither connection may review the other's exact ticket and observation.
+                cross_state = shipments()
+                links_before = link_rows()
+                calls_before = [p.calls for p in providers]
+                for p, other in ((google, outlook), (outlook, google)):
+                    foreign = find(get(other), first)
+                    assert foreign['status'] == 'conflict' and foreign['observation']
+                    post(p, 'review', {'ticket': foreign['ticket'], 'observation': foreign['observation']}, 404)
+                require(shipments() == cross_state and link_rows() == links_before and
+                        [p.calls for p in providers] == calls_before and local() == before,
+                        'A genuine foreign-provider conflict cannot be acknowledged or alter either connection')
                 # Let the real HttpClient time out on page two. Its caller must outlive the four-second limit.
                 google.mode = 'stall'
                 try:
@@ -236,6 +267,10 @@ def verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports,
                     google.finish.set()
                     google.mode = ''
                 state = shipments()
+                outlook_before = get(outlook)
+                outlook_link = link_rows(outlook)
+                outlook_calls = outlook.calls
+                outlook_posts = outlook.posts
                 post(google, 'revoke')
                 google.mode = 'short'
                 consent(google)
@@ -245,11 +280,32 @@ def verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports,
                 assert denied['status'] == 'revoked' and not denied['busy'] and not denied['deliveries']
                 assert google.refreshes == refreshes + 1 and state == shipments()
                 poll(google, 403)
+                require(outlook_before['status'] == 'connected' and outlook_before['busy'] and
+                        link_rows(outlook) == outlook_link and get(outlook) == outlook_before and
+                        outlook.calls == outlook_calls and outlook.posts == outlook_posts,
+                        'Google disconnect and rejected refresh do not touch the separate Outlook vault or view')
+                google_calls = google.calls
+                # Actually use Outlook while Google is still revoked; an
+                # unchanged stored view alone would not prove independence.
+                outlook_after = poll(outlook)
+                google_revoked = get(google)
+                require(outlook_after['status'] == 'connected' and outlook_after['busy'] == outlook_before['busy'] and
+                        outlook_after['deliveries'] == outlook_before['deliveries'] and
+                        outlook.calls > outlook_calls and outlook.posts == outlook_posts and
+                        google_revoked['status'] == 'revoked' and not google_revoked['busy'] and
+                        not google_revoked['deliveries'] and google.calls == google_calls and
+                        shipments() == state and local() == before,
+                        'Outlook still polls its own calendar while Google is revoked, with no Google traffic or rescheduling')
+                outlook_link = link_rows(outlook)
+                outlook_calls = outlook.calls
                 google.mode = ''
                 result = consent(google)
                 require(shipments() == state and google.posts == 1 and find(result, pending)['status'] == 'pending'
                         and find(result, first)['status'] == 'conflict',
                         'Rejected Google test refresh requires consent again and preserves pending, mapping and conflict')
+                require(link_rows(outlook) == outlook_link and get(outlook) == outlook_after and
+                        outlook.calls == outlook_calls and outlook.posts == outlook_posts,
+                        'Google reconnect preserves the independent Outlook credentials and result')
                 for p in providers:
                     old = find(get(p), first)
                     check = {'ticket': old['ticket'], 'observation': old['observation']}
