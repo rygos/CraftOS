@@ -182,6 +182,17 @@ def verify_ledger(sql):
     denied(sql, LEGACY_TENANT, create(LEGACY_TENANT,30,'BG/13','automatic',2,13,ident(33),3,13,14,receipt=False),
         'Automatic claim without matching receipt rolls back', 'assembly_number_claim_receipt_fk')
     floor_is(sql, LEGACY_TENANT, 2, 3, 13, 'Missing receipt and invalid claims leave floor unchanged')
+    # Fence 3 is occupied by a configuration edition, not a claim. Use the
+    # current revision/sequence/floor so only the stale prior fence differs.
+    # This reaches the AFTER INSERT state guard, not claim's immediate UNIQUE.
+    denied(sql, LEGACY_TENANT, create(LEGACY_TENANT,30,'BG/13','automatic',2,13,ident(33),2,13,14),
+        'Stale prior fence cannot publish through floor transition', 'assembly number state changed')
+    floor_is(sql, LEGACY_TENANT, 2, 3, 13, 'Stale prior fence leaves current floor unchanged')
+    check(sql, LEGACY_TENANT, f"""NOT EXISTS(SELECT 1 FROM catalog.assembly_head WHERE id={uuid(ident(30))})
+        AND NOT EXISTS(SELECT 1 FROM catalog.assembly_version WHERE id={uuid(ident(31))})
+        AND NOT EXISTS(SELECT 1 FROM catalog.assembly_number_claim WHERE id={uuid(ident(32))})
+        AND NOT EXISTS(SELECT 1 FROM catalog.assembly_create_receipt WHERE request_id={uuid(ident(33))})""",
+        'Stale prior fence leaves no head, edition, claim or receipt')
     valid(sql, LEGACY_TENANT, create(LEGACY_TENANT,30,'BG/13','automatic',2,13,ident(33),3,13,14),
         'Exact automatic claim and original version receipt commit atomically')
     floor_is(sql, LEGACY_TENANT, 2, 4, 14, 'Automatic claim advances fence and floor once')
@@ -204,7 +215,13 @@ def verify_ledger(sql):
     check(sql, OTHER_TENANT, 'NOT EXISTS(SELECT 1 FROM catalog.assembly_number_claim)',
         'Different tenant cannot read claims')
     denied(sql, LEGACY_TENANT, create(LEGACY_TENANT,40,'BG/14','automatic',2,14,ident(43),3,13,15),
-        'Stale prior fence cannot publish', 'assembly number state changed')
+        'Previously used claim fence cannot publish', 'assembly_number_claim_fence')
+    floor_is(sql, LEGACY_TENANT, 2, 4, 14, 'Duplicate claim fence leaves current floor unchanged')
+    check(sql, LEGACY_TENANT, f"""NOT EXISTS(SELECT 1 FROM catalog.assembly_head WHERE id={uuid(ident(40))})
+        AND NOT EXISTS(SELECT 1 FROM catalog.assembly_version WHERE id={uuid(ident(41))})
+        AND NOT EXISTS(SELECT 1 FROM catalog.assembly_number_claim WHERE id={uuid(ident(42))})
+        AND NOT EXISTS(SELECT 1 FROM catalog.assembly_create_receipt WHERE request_id={uuid(ident(43))})""",
+        'Duplicate claim fence leaves no head, edition, claim or receipt')
     denied(sql, LEGACY_TENANT, create(LEGACY_TENANT,40,'BG/14','automatic',2,14,ident(43),4,14,15),
         'Compose scope cannot create service head', 'row-level security', scope='compose')
     denied(sql, LEGACY_TENANT, head(LEGACY_TENANT,ident(40),ident(41),'BG/14',ident(42)),
