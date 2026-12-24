@@ -637,6 +637,17 @@ final class PersonalOnlineSession {
       }
       after = previous._next;
     }
+    return _ownDevicePage(selected, generation, cancellation, after,
+        previous?._scope);
+  }
+
+  Future<OwnDeviceProfilePage> _ownDevicePage(
+    AssignedOrderSession selected,
+    int generation,
+    OrderRequest cancellation,
+    String? after,
+    _OwnDirectoryScope? expectedScope,
+  ) async {
     final reply = await _get(
       Uri(
         path: '/api/v1/tenants/${selected.tenantId}/identity/companies/${selected.companyId}/offline-access',
@@ -660,7 +671,7 @@ final class PersonalOnlineSession {
     if (scope.tenant != selected.tenantId ||
         scope.company != selected.companyId ||
         scope.session != sessionId ||
-        (previous != null && previous._scope != scope)) {
+        (expectedScope != null && expectedScope != scope)) {
       _invalid();
     }
     final hours = raw['hours'];
@@ -694,8 +705,41 @@ final class PersonalOnlineSession {
       _unavailable();
     }
     return OwnDeviceProfilePage._(
-      this, selected, generation, cancellation, scope, heads, next, observedAt,
+      this, selected, generation, cancellation, scope, heads, next, observedAt, after,
     );
+  }
+
+  /// Unregistered read-only diagnostic: no queue ownership or grant is
+  /// established, and the result is never usable as an authorization.
+  Future<bool> inspectOwnDeviceProfile(
+    OwnDeviceProfilePage page,
+    int index, {
+    required OrderRequest cancellation,
+  }) async {
+    if (!identical(page._owner, this) || !page.isCurrent ||
+        cancellation.isCancelled || index < 0 || index >= page._heads.length) {
+      return false;
+    }
+    final head = page._heads[index];
+    if (head.state != 'active' || head.expires == null ||
+        !head.expires!.isAfter(page._observedAt) ||
+        page._observedAt.isBefore(head.issued)) {
+      return false;
+    }
+    final choice = OwnDeviceInspection._(page, head, cancellation);
+    final identity = page._scope;
+    final queue = DeviceQueue((
+      profile: (tenant: identity.tenant, company: identity.company,
+          user: identity.account, device: head.device),
+      membership: identity.membership,
+    ), origin);
+    try {
+      final result = await queue.inspectExistingSelection(choice);
+      choice.requireCurrent(queue);
+      return result;
+    } catch (_) {
+      return false;
+    }
   }
 
   AssignedOrderSession selectCompany(String companyId) {
@@ -797,6 +841,7 @@ final class OwnDeviceProfilePage {
   OwnDeviceProfilePage._(
     this._owner, this._selection, this._generation, this._cancellation,
     this._scope, List<PersonalDeviceHead> heads, this._next, this._observedAt,
+    this._after,
   ) : _heads = List.unmodifiable(heads);
 
   final PersonalOnlineSession _owner;
@@ -807,6 +852,7 @@ final class OwnDeviceProfilePage {
   final List<PersonalDeviceHead> _heads;
   final String? _next;
   final DateTime _observedAt;
+  final String? _after;
 
   bool get isCurrent => _owner.isValid &&
       identical(_owner._orders, _selection) &&
@@ -823,6 +869,54 @@ final class OwnDeviceProfilePage {
     if (!isCurrent || index < 0 || index >= _heads.length) return null;
     final head = _heads[index];
     return (device: head.device, state: head.state, expires: head.expires);
+  }
+}
+
+/// Private-construction, exact-row capability for the protected storage
+/// diagnostic only. It is not a grant and is never returned to the UI.
+final class OwnDeviceInspection {
+  OwnDeviceInspection._(this._page, this._head, this._cancellation);
+  final OwnDeviceProfilePage _page;
+  final PersonalDeviceHead _head;
+  final OrderRequest _cancellation;
+
+  String get session => _page._scope.session;
+
+  bool allowsOwner(PersonalOnlineSession? owner) =>
+      owner == null || identical(owner, _page._owner);
+
+  void requireCurrent(DeviceQueue queue) {
+    final s = _page._scope;
+    final p = queue.scope.profile;
+    if (!_page.isCurrent || _cancellation.isCancelled ||
+        _page._owner.origin.origin != queue.origin.origin ||
+        p.tenant != s.tenant || p.company != s.company ||
+        p.user != s.account || queue.scope.membership != s.membership ||
+        p.device != _head.device) {
+      throw const OfflineUnavailable();
+    }
+  }
+
+  bool matchesHead(int revision, int issued, int expires) =>
+      revision == _head.revision &&
+      issued == _head.issued.microsecondsSinceEpoch &&
+      expires == _head.expires?.microsecondsSinceEpoch;
+
+  Future<Duration> freshRemaining(DeviceQueue queue) async {
+    requireCurrent(queue);
+    final page = await _page._owner._ownDevicePage(
+      _page._selection, _page._generation, _cancellation,
+      _page._after, _page._scope,
+    );
+    requireCurrent(queue);
+    final matches = page._heads.where((head) => head.device == _head.device);
+    if (matches.length != 1 || matches.single != _head ||
+        page._observedAt.isBefore(_head.issued)) {
+      throw const OfflineUnavailable();
+    }
+    final remaining = _head.expires!.difference(page._observedAt);
+    if (remaining <= Duration.zero) throw const OfflineUnavailable();
+    return remaining;
   }
 }
 

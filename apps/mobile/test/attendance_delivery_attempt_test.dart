@@ -49,6 +49,10 @@ final class _DeliveryFixture {
   int? holdClockAt;
   Completer<void>? signArrived,signRelease,signFinished,responseArrived,responseRelease,clockArrived,clockRelease;
   Completer<void>? invalidateArrived,invalidateRelease;
+  Completer<void>? accessArrived,accessRelease;
+  bool missingInspectionKey=false;
+  final inspectionCalls=<String>[];
+  final inspectionAccess=<Map<Object?,Object?>>[];
   late DeviceQueue queue;
   late PersonalOnlineSession owner;
   Uri get origin=>Uri.parse('https://127.0.0.1:${server.port}');
@@ -100,6 +104,7 @@ final class _DeliveryFixture {
   }
 
   Future<Object?> _native(MethodCall call) async {
+    inspectionCalls.add(call.method);
     if(call.method=='clock') {
       clockCount++;
       if(clockCount==holdClockAt) {
@@ -121,6 +126,12 @@ final class _DeliveryFixture {
       return true;
     }
     if(call.method=='access') {
+      inspectionAccess.add(Map<Object?,Object?>.of(args));
+      if(accessArrived case final arrived? when !arrived.isCompleted) {
+        arrived.complete();
+        await accessRelease!.future;
+      }
+      if(missingInspectionKey) throw PlatformException(code:'missing');
       final result=<String,Object>{'directory':directory.path,'key':key};
       final challenge=args['challenge'];
       if(challenge is List) {
@@ -348,7 +359,7 @@ final class _DeliveryFixture {
     });
   }
   Future<void> close() async {
-    for(final release in [signRelease,responseRelease,clockRelease,invalidateRelease]) {
+    for(final release in [signRelease,responseRelease,clockRelease,invalidateRelease,accessRelease]) {
       if(release!=null&&!release.isCompleted) release.complete();
     }
     if(signFinished case final done? when !done.isCompleted) {
@@ -374,6 +385,71 @@ void main() {
     expect(f.row()['status'],'pending');
     expect(f.row()['server_payload'],isNull);
   }
+
+  test('exact same-session device inspection is read-only and never grants or signs', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    final pendingRow=f.row(), pendingMarker=f.marker();
+    final auth=f.authorizationPosts, reads=f.directoryReads;
+    f.inspectionCalls.clear();
+    f.inspectionAccess.clear();
+    expect(await f.owner.inspectOwnDeviceProfile(page,0,cancellation:OrderRequest()),isTrue);
+    expect(f.inspectionAccess.single,{'profile':f.profile,'create':false});
+    expect(f.inspectionCalls, ['access','continuity','clock','continuity',
+      'continuity','clock','continuity']);
+    expect(f.authorizationPosts,auth);
+    expect(f.directoryReads,reads+1);
+    expect(f.posts,0);
+    expect(f.signs,0);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+    pending(f,pendingRow,pendingMarker);
+    expect(await f.owner.inspectOwnDeviceProfile(page,1,cancellation:OrderRequest()),isFalse);
+    f.missingInspectionKey=true;
+    expect(await f.owner.inspectOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    f.missingInspectionKey=false;
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+  }));
+
+  test('held key result after same-company reselection cannot inspect or bind', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    final reads=f.directoryReads;
+    f.inspectionCalls.clear();
+    f.accessArrived=Completer<void>();
+    f.accessRelease=Completer<void>();
+    final checking=f.owner.inspectOwnDeviceProfile(page,0,cancellation:OrderRequest());
+    await f.accessArrived!.future.timeout(const Duration(seconds:5));
+    f.owner.selectCompany(scope.profile.company);
+    f.accessRelease!.complete();
+    expect(await checking,isFalse);
+    expect(f.inspectionCalls,['access']);
+    expect(f.directoryReads,reads);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+  }));
+
+  test('local inspection refuses wrong issuer and changed remote head without writing', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    f.state='revoked';
+    expect(await f.owner.inspectOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+    f.state='active';
+    f.inspect((db)=>db.execute('UPDATE offline_binding SET grant_session=? WHERE id=1',[id(999)]));
+    final wrongIssuer=File('${f.directory.path}/offline.db').readAsBytesSync();
+    expect(await f.owner.inspectOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),wrongIssuer);
+    f.inspect((db)=>db.execute('UPDATE offline_binding SET grant_session=? WHERE id=1',[f.owner.sessionId]));
+    final restored=File('${f.directory.path}/offline.db').readAsBytesSync();
+    final other=await f.login();
+    final otherPage=await other.ownDeviceProfiles(cancellation:OrderRequest());
+    expect(await other.inspectOwnDeviceProfile(otherPage,0,cancellation:OrderRequest()),isFalse);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),restored);
+    expect(f.posts,0);
+    expect(f.signs,0);
+  }));
 
   test('one-operation screen readback rejects unmarked generic row and stale selection', ()=>scenario((f) async {
     await f.prepare(historical:false);

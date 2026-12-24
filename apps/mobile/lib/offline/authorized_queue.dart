@@ -490,6 +490,132 @@ final class DeviceQueue {
     }
   });
 
+  /// Diagnostic only. No queue registration, clock advancement, migration,
+  /// renewal or business-data access. Existing owner loss is still handled
+  /// by the ordinary gate/session machinery.
+  Future<bool> inspectExistingSelection(OwnDeviceInspection choice) =>
+      _run((gate) async {
+    void current() {
+      choice.requireCurrent(this);
+      if (gate.pending || !choice.allowsOwner(gate.onlineOwner)) {
+        throw const OfflineUnavailable();
+      }
+    }
+
+    current();
+    return _device.withKey(scope, (directory, key, proof) async {
+      current();
+      if (proof != null) throw const OfflineUnavailable();
+      final store = ProfileStore(directory);
+
+      Map<String, Object?> snapshot() {
+        current();
+        return store._inspectReadOnly(key, (db) {
+          const bindingColumns = {
+            'id', 'membership', 'origin', 'revision', 'request', 'issued',
+            'expires', 'grant_session', 'lock_epoch', 'intent_request',
+            'intent_session', 'intent_expected', 'intent_epoch',
+            'continuity', 'intent_witness',
+          };
+          const grantColumns = {
+            'id', 'tenant', 'company', 'account', 'device', 'boot',
+            'last_utc', 'last_uptime', 'remaining',
+          };
+          bool exact(String table, Set<String> expected) {
+            final names = db.select('PRAGMA table_info($table)')
+                .map((row) => row['name']).toSet();
+            return names.length == expected.length &&
+                expected.every(names.contains) &&
+                db.select('SELECT count(*) AS n FROM $table').single['n'] == 1;
+          }
+          if (!exact('offline_binding', bindingColumns) ||
+              !exact('grant_state', grantColumns)) {
+            throw const OfflineUnavailable();
+          }
+          final binding = _binding(db);
+          final clock = db.select(
+            'SELECT boot,last_utc,last_uptime,remaining FROM grant_state WHERE id=1',
+          ).single;
+          final revision = binding['revision'];
+          final issued = binding['issued'];
+          final expires = binding['expires'];
+          final request = binding['request'];
+          final witness = binding['continuity'];
+          final epoch = binding['lock_epoch'];
+          final remaining = clock['remaining'];
+          final lastUtc = clock['last_utc'];
+          final lastUptime = clock['last_uptime'];
+          final boot = clock['boot'];
+          if (binding['grant_session'] != choice.session ||
+              revision is! int || revision <= 0 ||
+              issued is! int || expires is! int || expires <= issued ||
+              !choice.matchesHead(revision, issued, expires) ||
+              request is! String || !validOfflineId(request) ||
+              witness is! String || witness.length != 64 ||
+              !RegExp(r'^[0-9a-f]{64}$').hasMatch(witness) ||
+              epoch is! int || epoch < 0 ||
+              remaining is! int || remaining <= 0 ||
+              remaining > const Duration(hours: 720).inMicroseconds ||
+              remaining > expires - issued ||
+              lastUtc is! int || lastUptime is! int || lastUptime < 0 ||
+              boot is! String || boot.trim().isEmpty ||
+              ['intent_request','intent_session','intent_expected',
+                'intent_epoch','intent_witness'].any((name) => binding[name] != null)) {
+            throw const OfflineUnavailable();
+          }
+          return {...binding, ...clock};
+        });
+      }
+
+      final initial = snapshot();
+      final witness = initial['continuity'] as String;
+      Future<void> matchWitness() async {
+        current();
+        final actual = await _witness();
+        current();
+        if (actual != witness) throw const OfflineUnavailable();
+      }
+
+      Future<OfflineClock> sample() async {
+        await matchWitness();
+        final clock = await _device.clock();
+        current();
+        await matchWitness();
+        return clock;
+      }
+
+      int remaining(OfflineClock now) {
+        final wall = now.utc.microsecondsSinceEpoch - (initial['last_utc'] as int);
+        final elapsed = now.uptime.inMicroseconds - (initial['last_uptime'] as int);
+        if (!ProfileStore._valid(now) || initial['boot'] != now.boot ||
+            wall < 0 || elapsed < 0) {
+          return 0;
+        }
+        return (initial['remaining'] as int) - (wall > elapsed ? wall : elapsed);
+      }
+
+      final before = await sample();
+      if (remaining(before) <= 0) throw const OfflineUnavailable();
+      final serverBudget = await choice.freshRemaining(this);
+      current();
+      final after = await sample();
+      current();
+      final wall = after.utc.difference(before.utc);
+      final elapsed = after.uptime - before.uptime;
+      if (before.boot != after.boot || wall.isNegative || elapsed.isNegative ||
+          remaining(after) <= 0 || serverBudget <= (wall > elapsed ? wall : elapsed)) {
+        throw const OfflineUnavailable();
+      }
+      final finalSnapshot = snapshot();
+      if (initial.length != finalSnapshot.length ||
+          !initial.entries.every((entry) => finalSnapshot[entry.key] == entry.value)) {
+        throw const OfflineUnavailable();
+      }
+      current();
+      return true;
+    }, create: false);
+  });
+
   Future<void> recheck(PersonalOnlineSession login) => _run((gate) async {
     if (login.origin.origin != origin.origin) throw const OfflineUnavailable();
     await _withStore(gate, (store, key, _) async {
