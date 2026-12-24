@@ -12,7 +12,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-from tests.integration.local_lab_smoke import lab_phase, lab_start_failure, lab_timing, stop_lab, verify_lab
+from tests.integration.local_lab_smoke import LabReadinessBudget, lab_phase, lab_start_failure, lab_timing, stop_lab, verify_lab
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -195,6 +195,37 @@ class LabShutdownTests(unittest.TestCase):
             finally:
                 if process.poll() is None:
                     os.killpg(process.pid, signal.SIGKILL)
+
+    def test_routing_budget_extension_is_fixed_and_startup_is_independently_bounded(self):
+        budget = LabReadinessBudget(100, True)
+        budget.observe(180, 'application-build')
+        self.assertEqual(budget.deadline, 1300)
+        budget.observe(200, 'routing-build')
+        self.assertEqual(budget.deadline, 1900)
+        budget.observe(1100, 'routing-build')
+        self.assertEqual(budget.deadline, 1900)
+        budget.observe(1250, 'database-image')
+        self.assertEqual(budget.deadline, 1850)
+        budget.observe(1700, 'test-seed')
+        budget.observe(1800, 'routing-build')
+        self.assertEqual(budget.deadline, 1850)
+
+    def test_routing_budget_never_extends_other_runs_or_expired_and_total_cap(self):
+        ordinary = LabReadinessBudget(0, False)
+        ordinary.observe(100, 'routing-build')
+        ordinary.observe(200, 'database-image')
+        self.assertEqual(ordinary.deadline, 1200)
+        expired = LabReadinessBudget(0, True)
+        expired.observe(1200, 'routing-build')
+        self.assertEqual(expired.deadline, 1200)
+        late = LabReadinessBudget(0, True)
+        late.observe(100, 'routing-build')
+        late.observe(1700, 'database-image')
+        self.assertEqual(late.deadline, 1800)
+        early = LabReadinessBudget(0, True)
+        early.observe(200, 'database-image')
+        early.observe(300, 'routing-build')
+        self.assertEqual(early.deadline, 800)
 
     def test_original_startup_timeout_survives_cleanup_timeout(self):
         process = Mock()

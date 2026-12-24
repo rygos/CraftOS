@@ -514,6 +514,31 @@ def inspect_lab(output, engine, first, browser):
     return name
 
 
+# The first rootless routing build includes signed snapshot package fetches
+# and native compilation. CI measured prepare alone at 1074 s, versus
+# previous successful 369–522 s, before compile (~225–254 s).
+# Extend only the observed first Podman routing-build phase, not other
+# build phases, the second run, or actual service readiness.
+class LabReadinessBudget:
+    def __init__(self, started, first_routing):
+        self.started = started
+        self.first_routing = first_routing
+        self.deadline = started + 1200
+        self.routing_seen = False
+        self.startup_seen = False
+
+    def observe(self, now, phase):
+        if not self.first_routing or now >= self.deadline:
+            return
+        if phase == 'routing-build' and not self.routing_seen and not self.startup_seen:
+            self.routing_seen = True
+            self.deadline = self.started + 1800
+        elif phase in {'database-image', 'database-start', 'routing-start', 'application-start',
+                       'routing-readiness', 'database-setup', 'test-seed', 'test-metadata'} and not self.startup_seen:
+            self.startup_seen = True
+            self.deadline = min(self.deadline, now + 600)
+
+
 def verify_lab(engine_name='podman', *, browser=True):
     if engine_name == 'podman':
         if __package__:
@@ -535,14 +560,15 @@ def verify_lab(engine_name='podman', *, browser=True):
             failure = None
             ready = False
             try:
-                deadline = time.monotonic() + 1200
-                while time.monotonic() < deadline:
+                budget = LabReadinessBudget(time.monotonic(), first and engine_name == 'podman')
+                while (now := time.monotonic()) < budget.deadline:
                     output = os.pread(log.fileno(), 65536, 0).decode(errors='replace')
                     code = process.poll()
                     if code is not None:
                         # Re-read a bounded tail after exit; the fixed fatal
                         # marker may have arrived after the preceding poll.
                         raise RuntimeError(lab_start_failure(lab_tail(log), code))
+                    budget.observe(now, lab_phase(output))
                     if observation:
                         observation.poll(output)
                     if routing_observation:
