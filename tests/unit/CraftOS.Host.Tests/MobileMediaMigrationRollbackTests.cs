@@ -73,7 +73,7 @@ public sealed class MobileMediaMigrationRollbackTests
             Assert.Equal(migrations, await History());
             Assert.True(await Guard());
             // Each deliberate mutation is synthetic, private and rolled back.
-            // Verify catalog pins and owner-only ACL, including generic child
+            // Verify catalog pins and exact function ACL, including generic child
             // policy drift and additional inbound references never re-pinned.
             foreach (var statement in new[]
             {
@@ -82,7 +82,12 @@ public sealed class MobileMediaMigrationRollbackTests
                 "ALTER TABLE documents.mobile_media_receipt DROP CONSTRAINT ck_mobile_media_receipt_time",
                 "ALTER TABLE documents.mobile_media_receipt DISABLE TRIGGER mobile_media_receipt_released",
                 "GRANT SELECT (tenant_id) ON documents.mobile_media_reservation TO craftos_host_runtime",
-                "GRANT EXECUTE ON FUNCTION documents.mobile_media_private_ok() TO craftos_host_runtime",
+                "REVOKE EXECUTE ON FUNCTION documents.mobile_media_private_ok() FROM craftos_host_runtime",
+                "GRANT EXECUTE ON FUNCTION documents.mobile_media_private_ok() TO craftos_host_runtime WITH GRANT OPTION",
+                "GRANT EXECUTE ON FUNCTION documents.mobile_media_private_ok() TO PUBLIC",
+                "GRANT EXECUTE ON FUNCTION documents.check_mobile_media_receipt() TO craftos_host_runtime",
+                "ALTER TABLE documents.mobile_media_receipt ADD COLUMN drift boolean",
+                "REVOKE USAGE ON SCHEMA documents FROM craftos_host_runtime",
                 "CREATE TABLE documents.private_extra_fk (tenant_id uuid,link_id uuid,FOREIGN KEY (tenant_id,link_id) REFERENCES documents.mobile_media_reservation (tenant_id,link_id))"
             })
             {

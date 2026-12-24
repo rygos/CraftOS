@@ -469,7 +469,8 @@ public sealed class MobileMediaPrivateLedger : Migration
                     FROM pg_class c WHERE c.relnamespace='documents'::regnamespace AND c.relname IN
                         ('document_record','file_version','quarantine','file_index','review_notice',
                          'recognized_text','search_segment','mobile_media_reservation','mobile_media_receipt')
-                ) AND documents.runtime_grants_ok() AND documents.storage_grants_ok()
+                ) AND has_schema_privilege('craftos_host_runtime','documents','USAGE')
+                  AND documents.runtime_grants_ok() AND documents.storage_grants_ok()
                   AND documents.versions_grants_ok() AND documents.search_grants_ok()
                   AND NOT has_column_privilege('craftos_host_runtime','documents.document_record','mobile_reservation_id','UPDATE')
                   AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
@@ -484,14 +485,21 @@ public sealed class MobileMediaPrivateLedger : Migration
                         ('documents.mobile_media_reservation'::regclass,'documents.mobile_media_receipt'::regclass))
                   AND (SELECT count(*)=2 AND coalesce(bool_and(p.proowner=to_regrole('craftos_documents_owner')
                         AND NOT p.prosecdef AND p.pronargs=0
-                        AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE') AND
-                        ((p.proname='check_mobile_media_receipt' AND p.provolatile='v'
+                        AND ((p.proname='check_mobile_media_receipt' AND p.provolatile='v'
                             AND p.prorettype='trigger'::regtype AND p.prosrc=%L
-                            AND p.proconfig=ARRAY['search_path=pg_catalog, documents'])
+                            AND p.proconfig=ARRAY['search_path=pg_catalog, documents']
+                            AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE'))
                          OR (p.proname='mobile_media_private_ok' AND p.provolatile='s'
-                            AND p.prorettype='boolean'::regtype AND p.proconfig=ARRAY['search_path=pg_catalog']))
+                            AND p.prorettype='boolean'::regtype AND p.proconfig=ARRAY['search_path=pg_catalog']
+                            AND has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE')
+                            AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE WITH GRANT OPTION')
+                            AND (SELECT count(*)=1 FROM aclexplode(p.proacl) x
+                                WHERE x.grantee=to_regrole('craftos_host_runtime') AND x.grantor=p.proowner
+                                AND x.privilege_type='EXECUTE' AND NOT x.is_grantable)))
                         AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) x
-                            WHERE x.grantee<>p.proowner OR x.grantor<>p.proowner)),false)
+                            WHERE x.grantor<>p.proowner OR x.privilege_type<>'EXECUTE'
+                                OR (x.grantee<>p.proowner AND (p.proname<>'mobile_media_private_ok'
+                                    OR x.grantee<>to_regrole('craftos_host_runtime') OR x.is_grantable)))),false)
                     FROM pg_proc p WHERE p.pronamespace='documents'::regnamespace
                         AND p.proname IN ('check_mobile_media_receipt','mobile_media_private_ok'))
                   AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname='craftos_documents_owner'
@@ -508,8 +516,11 @@ public sealed class MobileMediaPrivateLedger : Migration
         REVOKE ALL ON FUNCTION documents.mobile_media_private_ok() FROM PUBLIC;
         REVOKE ALL ON FUNCTION documents.check_mobile_media_receipt() FROM craftos_host_runtime;
         REVOKE ALL ON FUNCTION documents.mobile_media_private_ok() FROM craftos_host_runtime;
-        DO $$ BEGIN
-            IF current_user <> 'craftos_documents_owner' OR documents.mobile_media_private_ok() IS DISTINCT FROM true
+        GRANT EXECUTE ON FUNCTION documents.mobile_media_private_ok() TO craftos_host_runtime;
+        DO $ BEGIN
+            IF current_user <> 'craftos_documents_owner'
+                OR NOT has_schema_privilege('craftos_host_runtime','documents','USAGE')
+                OR documents.mobile_media_private_ok() IS DISTINCT FROM true
             THEN RAISE EXCEPTION 'Private media foundation is not inert'; END IF;
         END $$;
         """);

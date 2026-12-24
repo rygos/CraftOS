@@ -114,8 +114,24 @@ def private_hidden(sql, require, row):
                 'Runtime has no direct private media ledger privilege')
 
 
+def verify_media_readiness(sql, require):
+    # The caller may use the existing runtime connection on fresh, upgraded,
+    # or independently restored disposable databases. No business scope is set.
+    require(sql('SELECT documents.mobile_media_private_ok()', role=RUNTIME).stdout.strip() == 't',
+            'Runtime can execute only the approved catalog-only private media readiness check')
+    require(sql("""
+        SELECT has_schema_privilege('craftos_host_runtime','documents','USAGE')
+            AND has_function_privilege('craftos_host_runtime','documents.mobile_media_private_ok()','EXECUTE')
+            AND NOT has_function_privilege('craftos_host_runtime','documents.mobile_media_private_ok()','EXECUTE WITH GRANT OPTION')
+            AND NOT has_function_privilege('craftos_host_runtime','documents.check_mobile_media_receipt()','EXECUTE')
+            AND NOT has_function_privilege('craftos_host_migrator','documents.mobile_media_private_ok()','EXECUTE')
+            AND NOT has_function_privilege('craftos_host_migrator','documents.check_mobile_media_receipt()','EXECUTE')
+    """).stdout.strip() == 't', 'Exact runtime metadata privilege is non-grantable; trigger and unrelated direct role denied')
+
+
 def verify_private_media(sql, require, generic):
-    require(sql('SET ROLE craftos_documents_owner; SELECT documents.mobile_media_private_ok(); RESET ROLE;').stdout.splitlines().count('t') == 1, 'Inert ledger readiness owns forced RLS, marker policy, no runtime grants')
+    verify_media_readiness(sql, require)
+    require(sql('SET ROLE craftos_documents_owner; SELECT documents.mobile_media_private_ok(); RESET ROLE;').stdout.splitlines().count('t') == 1, 'Inert ledger readiness owns forced RLS and marker policy, no runtime data grants')
     generic_visible(sql, require, generic)
     ready, pending = ids(), ids()
     sql(private_seed_sql(ready)); sql(private_seed_sql(pending, ready=False))
@@ -235,6 +251,7 @@ def verify_media_rollback(sql, run, root, state, db_port, bootstrap_password, ru
 
                 if scenario == 'fresh':
                     phase('fresh')
+                    verify_media_readiness(execute, require)
                     continue
                 phase('legacy')
                 generic = generic_seed(execute)
