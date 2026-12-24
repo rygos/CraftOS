@@ -1,0 +1,163 @@
+# One isolated actual PG test for #328 historical service layer only.
+name: qa-p06-mobile-history-328
+
+on:
+  push:
+    branches: ['test/p06-mobile-history-328']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-p06-mobile-history-328
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  postgres-history:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact source checkpoint and sole QA overlay
+        run: |
+          test "$GITHUB_REF" = refs/heads/test/p06-mobile-history-328
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 93ccdf47b3c1eee71e90b7bd6384f0217cc15832
+          test "$(git rev-list --parents -n1 HEAD | wc -w)" -eq 2
+          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-p06-mobile-history-328.yml'
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Install existing CI rootless PostgreSQL test prerequisites only
+        run: |
+          test "$(dotnet --version)" = 10.0.405
+          sudo apt-get update
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            podman postgresql-client uidmap slirp4netns passt fuse-overlayfs acl
+          podman info --format '{{.Host.Security.Rootless}}' | grep -Fx true
+      - name: Verify launcher fixtures and audit the unchanged locked test graph
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          test -d "$TMPDIR" && test -O "$TMPDIR" && test ! -L "$TMPDIR"
+          umask 077
+          directory=$(mktemp -d "$RUNNER_TEMP/craftos-history-build.XXXXXXXX")
+          trap 'rm -rf -- "$directory"' EXIT
+          suite=tests/integration/CraftOS.PostgreSql.Tests
+          project="$suite/CraftOS.PostgreSql.Tests.csproj"
+          if ! python3 -B "$suite/test_run_podman.py" > "$directory/launcher.log" 2>&1; then
+            echo 'Existing launcher fixtures failed (details kept private)'
+            exit 1
+          fi
+          echo 'Existing launcher fixtures passed'
+          if ! dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905 > "$directory/restore.log" 2>&1; then
+            echo 'Strict locked NuGet restore failed (details kept private)'
+            exit 1
+          fi
+          if ! { dotnet package list --project "$project" --include-transitive --vulnerable --format json --output-version 1 --no-restore |
+                 python3 tools/nuget_audit.py; } > "$directory/audit.log" 2>&1; then
+            echo 'Strict transitive NuGet vulnerable-package check failed (details kept private)'
+            exit 1
+          fi
+          if ! dotnet build "$project" --configuration Release --no-restore > "$directory/build.log" 2>&1; then
+            echo 'Release build failed (details kept private)'
+            exit 1
+          fi
+          echo 'Strict locked restore, transitive vulnerability check and Release build succeeded'
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - name: Execute exact native MTP PostgreSQL 18.7 reference Fact
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          umask 077
+          report=$(mktemp -d "$RUNNER_TEMP/craftos-mobile-history-report.XXXXXXXX")
+          trap 'rm -rf -- "$report"' EXIT
+          suite=tests/integration/CraftOS.PostgreSql.Tests
+          status=0
+          bash "$suite/run-podman.sh" \
+            --filter-method CraftOS.PostgreSql.Tests.ReferenceMigrationTests.TimeTrackingMigrationPreservesCompleteShifts \
+            --report-xunit-xml --report-xunit-xml-filename reference.xml \
+            --results-directory "$report" > "$report/runner.log" 2>&1 || status=$?
+          printf 'PostgreSQL launcher exit status: %d\n' "$status"
+          report_status=0
+          python3 -I - "$report/reference.xml" <<'PY' || report_status=$?
+          import pathlib
+          import re
+          import stat
+          import sys
+          import xml.etree.ElementTree as ET
+
+          cls = "CraftOS.PostgreSql.Tests.ReferenceMigrationTests"
+          method = "TimeTrackingMigrationPreservesCompleteShifts"
+          try:
+              report = pathlib.Path(sys.argv[1])
+              meta = report.lstat()
+              if (not stat.S_ISREG(meta.st_mode) or meta.st_size > 4 * 1024 * 1024
+                      or meta.st_mode & 0o077):
+                  raise ValueError()
+              raw = report.read_bytes()
+              if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
+                  raise ValueError()
+              root = ET.fromstring(raw)
+              assemblies = root.findall("assembly")
+              if root.tag != "assemblies" or len(assemblies) != 1:
+                  raise ValueError()
+              assembly = assemblies[0]
+              cases = assembly.findall("collection/test")
+              if len(cases) != 1 or len(root.findall(".//test")) != 1:
+                  raise ValueError()
+              case = cases[0]
+              result = case.get("result")
+              if (case.get("type") != cls or case.get("method") != method
+                      or result not in {"Pass", "Fail", "Skip", "NotRun"}):
+                  raise ValueError()
+              print(f"{method}: {result}")
+              counts = {key: int(assembly.attrib[key]) for key in
+                        ("total", "passed", "failed", "skipped", "not-run", "errors")}
+              if any(value < 0 for value in counts.values()):
+                  raise ValueError()
+              print(f"Results: {counts['passed']} passed, {counts['failed']} failed, "
+                    f"{counts['skipped']} skipped, {counts['not-run']} not run, "
+                    f"{counts['errors']} environment errors, {counts['total']} total")
+              if result == "Fail":
+                  # Fixed exception class and at most one known source line.
+                  # No raw messages, stack, fixture values or XML are emitted.
+                  failure = case.find("failure")
+                  if failure is not None:
+                      known = {"Xunit.Sdk.EqualException", "Xunit.Sdk.TrueException", "Xunit.Sdk.FalseException",
+                               "Xunit.Sdk.NotNullException", "Xunit.Sdk.SingleException", "Xunit.Sdk.EmptyException",
+                               "Npgsql.PostgresException", "Npgsql.NpgsqlException",
+                               "Microsoft.EntityFrameworkCore.DbUpdateException", "System.InvalidOperationException"}
+                      kind = failure.get("exception-type", "")
+                      print("Diagnostic: exception=" + (kind if kind in known else "other"))
+                      stack = failure.findtext("stack-trace") or ""
+                      pattern = r"(?m)\bin [^\r\n]*?tests/integration/CraftOS\.PostgreSql\.Tests/(PeriodChecks\.cs|TimeTrackingChecks\.cs):line ([1-9][0-9]{0,4})(?=\s|$)"
+                      match = re.search(pattern, stack)
+                      if match:
+                          name, number = match.group(1), int(match.group(2))
+                          source = pathlib.Path("tests/integration/CraftOS.PostgreSql.Tests") / name
+                          if source.is_file() and not source.is_symlink() and number <= len(source.read_bytes().splitlines()):
+                              print(f"Diagnostic: fixture={name} line={number}")
+              if (result != "Pass" or counts != {"total": 1, "passed": 1, "failed": 0,
+                                                "skipped": 0, "not-run": 0, "errors": 0}
+                      or root.findall(".//error") or case.find("failure") is not None
+                      or case.find("reason") is not None):
+                  raise ValueError()
+          except (OSError, ValueError, KeyError, ET.ParseError):
+              print("PostgreSQL report absent, invalid, incomplete or not entirely successful.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          if (( status != 0 || report_status != 0 )); then
+            exit 1
+          fi
+          echo 'Actual historical spring/fold tick mobile service and approved-period successor scenarios passed within the one reference Fact; synthetic authority only, no HTTPS/device or normal CI claim.'
