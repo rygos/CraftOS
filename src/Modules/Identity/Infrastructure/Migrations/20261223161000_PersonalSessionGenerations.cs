@@ -226,7 +226,7 @@ public sealed class PersonalSessionGenerations : Migration
                             'SELECT,INSERT,UPDATE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN,DELETE')
                         AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) acl
                             WHERE acl.grantee<>c.relowner OR acl.grantor<>c.relowner)
-                        AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(a.attacl,'{}'::aclitem[])) acl
+                        AND NOT EXISTS (SELECT 1 FROM aclexplode(CASE WHEN cardinality(a.attacl)>0 THEN a.attacl ELSE NULL::aclitem[] END) acl
                             WHERE (acl.grantee<>c.relowner AND acl.grantee<>to_regrole('craftos_host_runtime'))
                                OR acl.grantor<>c.relowner)),false)
                     FROM pg_class c JOIN pg_attribute a ON c.oid=a.attrelid

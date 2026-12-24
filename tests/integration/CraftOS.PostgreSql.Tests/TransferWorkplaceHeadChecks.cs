@@ -77,6 +77,18 @@ internal static class TransferWorkplaceHeadChecks
             ALTER POLICY authorized_read ON personnel.employee_revision
                 USING (current_setting('craftos.operation', true) IN ('personnel.read','personnel.edit'))
             """, ct);
+        // PostgreSQL 18 aclitem[] inputs with zero dimensions must not be
+        // passed directly to aclexplode. Both absence representations mean
+        // no column grants; the actual source catalog has absent column ACLs.
+        Assert.Equal(0L, await Scalar<long>(owner, """
+            SELECT count(*) FROM (VALUES (NULL::aclitem[]), ('{}'::aclitem[])) input(acl)
+            CROSS JOIN LATERAL aclexplode(CASE WHEN cardinality(input.acl)>0
+                THEN input.acl ELSE NULL::aclitem[] END)
+            """, ct));
+        Assert.True(await Scalar<bool>(owner, """
+            SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='personnel.employee_revision'::regclass
+                AND attnum>0 AND NOT attisdropped AND attacl IS NULL)
+            """, ct));
         await hr.Database.MigrateAsync(ct);
         Assert.False(hr.Database.HasPendingModelChanges());
         await Execute(owner, "RESET ROLE", ct);
@@ -208,6 +220,8 @@ internal static class TransferWorkplaceHeadChecks
             "ALTER TABLE personnel.employee_revision ENABLE TRIGGER transfer_workplace_head_sync");
         await Drift("GRANT SELECT (membership_id) ON personnel.transfer_workplace_head TO craftos_host_runtime",
             "REVOKE SELECT (membership_id) ON personnel.transfer_workplace_head FROM craftos_host_runtime");
+        await Drift("REVOKE SELECT (revision) ON personnel.transfer_workplace_head FROM craftos_host_runtime",
+            "GRANT SELECT (revision) ON personnel.transfer_workplace_head TO craftos_host_runtime");
         await Drift("GRANT SELECT (revision) ON personnel.transfer_workplace_head TO qa_transfer_workplace_other",
             "REVOKE SELECT (revision) ON personnel.transfer_workplace_head FROM qa_transfer_workplace_other");
         await Drift("GRANT SELECT ON personnel.employee_revision TO qa_transfer_workplace_other",

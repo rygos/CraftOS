@@ -53,7 +53,7 @@ public sealed class PeriodTransferProofReferences : Migration
                         AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) acl
                             WHERE acl.grantee<>c.relowner OR acl.grantor<>c.relowner)
                         AND NOT EXISTS (SELECT 1 FROM pg_attribute a CROSS JOIN LATERAL
-                            aclexplode(coalesce(a.attacl,'{}'::aclitem[])) acl WHERE a.attrelid=c.oid
+                            aclexplode(CASE WHEN cardinality(a.attacl)>0 THEN a.attacl ELSE NULL::aclitem[] END) acl WHERE a.attrelid=c.oid
                                 AND (acl.grantee<>c.relowner OR acl.grantor<>c.relowner)
                                 AND NOT (acl.grantee=to_regrole('craftos_identity_owner') AND acl.grantor=c.relowner
                                     AND acl.privilege_type='REFERENCES' AND NOT acl.is_grantable
@@ -64,7 +64,7 @@ public sealed class PeriodTransferProofReferences : Migration
                         AND (c.relname='period_transfer_id' OR c.relname='period_transfer_request' OR c.relname='period_transfer_vote' OR c.relname='period_transfer_recheck_intent'))
                 AND (
                     SELECT count(*)=28 FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid
-                    CROSS JOIN LATERAL aclexplode(coalesce(a.attacl,'{}'::aclitem[])) acl
+                    CROSS JOIN LATERAL aclexplode(CASE WHEN cardinality(a.attacl)>0 THEN a.attacl ELSE NULL::aclitem[] END) acl
                     WHERE c.relnamespace='time_tracking'::regnamespace
                         AND (c.relname='period_transfer_vote' OR c.relname='period_transfer_recheck_intent')
                         AND acl.grantee=to_regrole('craftos_identity_owner') AND acl.grantor=c.relowner
@@ -148,7 +148,7 @@ public sealed class PeriodTransferProofReferences : Migration
                         AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) acl
                             WHERE acl.grantee<>c.relowner OR acl.grantor<>c.relowner)
                         AND NOT EXISTS (SELECT 1 FROM pg_attribute a CROSS JOIN LATERAL
-                            aclexplode(coalesce(a.attacl,'{}'::aclitem[])) acl WHERE a.attrelid=c.oid
+                            aclexplode(CASE WHEN cardinality(a.attacl)>0 THEN a.attacl ELSE NULL::aclitem[] END) acl WHERE a.attrelid=c.oid
                                 AND (acl.grantee<>c.relowner OR acl.grantor<>c.relowner))
                     ),false)
                     FROM pg_class c WHERE c.relnamespace='time_tracking'::regnamespace
