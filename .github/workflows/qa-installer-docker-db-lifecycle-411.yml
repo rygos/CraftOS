@@ -1,0 +1,265 @@
+# One isolated DB-only persistent lifecycle QA for #411.
+# Existing non-rootless Docker daemon synthetic lifecycle only; no production installation.
+name: qa-installer-docker-db-lifecycle-411-pg-digest
+
+on:
+  push:
+    branches: ['test/installer-docker-db-lifecycle-411-pg-digest']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-installer-docker-db-lifecycle-411-pg-digest
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  db-lifecycle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact source checkpoint and dedicated QA overlay
+        run: |
+          test "$GITHUB_REF" = refs/heads/test/installer-docker-db-lifecycle-411-pg-digest
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA 35d40b68385efb0889159c4dde17e20e6a6026dc"
+          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-installer-docker-db-lifecycle-411.yml\nA\tdocs/operations/INSTALLER-DOCKER-DB-LIFECYCLE-QA.md\nA\ttests/integration/installer_docker_archive.py\nA\ttests/integration/installer_docker_db_lifecycle_qa.py\nA\ttests/integration/test_installer_docker_archive.py'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Build and scan genuine backend, then exercise isolated DB-only lifecycle
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" != 0
+          test -d "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          umask 077
+          root="$RUNNER_TEMP/craftos-installer-docker-db-lifecycle-qa"
+          if ! mkdir -m 700 -- "$root" 2>/dev/null; then
+            printf '%s\n' 'Private DB lifecycle QA root unavailable.' >&2
+            exit 1
+          fi
+          identity=$(stat -c '%d:%i' -- "$root")
+          tag="localhost/craftos-host:$GITHUB_SHA"
+          image_id=''
+          build_attempted=false
+          function cleanup() {
+            local status=$? current=''
+            trap - EXIT
+            if [[ -d "$root" && ! -L "$root" && $(stat -c '%d:%i' -- "$root") == "$identity" ]]; then
+              if [[ -n "$image_id" ]]; then
+                current=$(podman --remote=false image inspect --format '{{.Id}}' "$tag" 2>"$root/logs/cleanup-image.log") || status=1
+                if [[ "$current" != "$image_id" ]] ||
+                  ! podman --remote=false image rm --no-prune "$tag" >>"$root/logs/cleanup-image.log" 2>&1; then
+                  printf '%s\n' 'Exact candidate image cleanup failed or identity changed.' >&2
+                  status=1
+                fi
+              elif $build_attempted; then
+                printf '%s\n' 'Candidate build incomplete; no unidentified image removed.' >&2
+                status=1
+              fi
+              if ! rm -rf -- "$root" 2>/dev/null; then
+                printf '%s\n' 'Private DB lifecycle QA cleanup failed.' >&2
+                status=1
+              fi
+            else
+              printf '%s\n' 'Private DB lifecycle QA root identity changed; cleanup refused.' >&2
+              status=1
+            fi
+            if (( status == 0 )); then
+              printf '%s\n' 'Isolated local non-rootless Docker DB-only lifecycle QA passed; full encrypted recovery, rootless Docker and installation acceptance remain separate.'
+            fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+          mkdir -m 700 -- "$root/logs" "$root/tmp" "$root/engine" "$root/engine/docker" "$root/backend"
+          export TMPDIR="$root/tmp"
+          unset DOCKER_HOST DOCKER_CONTEXT CONTAINER_HOST CONTAINER_CONNECTION CONTAINER_SSHKEY
+          export XDG_RUNTIME_DIR="/run/user/$EUID"
+          export DOCKER_CONFIG="$root/engine/docker"
+          export REGISTRY_AUTH_FILE="$root/engine/auth.json"
+          printf '%s\n' '{"auths":{}}' > "$REGISTRY_AUTH_FILE"
+          function logged() {
+            local label=$1 status=0
+            shift
+            "$@" > "$root/logs/$label.log" 2>&1 || status=$?
+            printf '%s: exit %d\n' "$label" "$status"
+            if (( status != 0 )); then return "$status"; fi
+          }
+          # No package/daemon/network/permission setup on the runner.
+          logged existing-rootless-netavark bash -c 'test "$(podman --remote=false info --format "{{.Host.Security.Rootless}} {{.Host.NetworkBackend}} {{.Host.ServiceIsRemote}}")" = "true netavark false"'
+          logged podman-build-context bash -c 'test "$(podman info --format "{{.Host.Security.Rootless}} {{.Host.OS}} {{.Host.Arch}} {{.Host.ServiceIsRemote}}")" = "true linux amd64 false"'
+          logged existing-recovery-python /usr/bin/python3 -B -c 'import cryptography'
+          logged pinned-podman-archive-writer bash -c 'test "$(podman --version)" = "podman version 4.9.3"'
+          logged archive-projection-compile /usr/bin/python3 -B -c 'import pathlib; files = [pathlib.Path("tests/integration") / name for name in ("installer_docker_archive.py", "test_installer_docker_archive.py", "installer_docker_db_lifecycle_qa.py")]; [compile(path.read_bytes(), str(path), "exec") for path in files]'
+          logged archive-projection-import /usr/bin/python3 -B -c 'import sys; sys.path.insert(0, "tests/integration"); import installer_docker_db_lifecycle_qa'
+          logged archive-projection-fixtures /usr/bin/python3 -B tests/integration/test_installer_docker_archive.py
+          test "$(grep -Fxc 'Docker archive projection fixtures: exactly 30 passed.' "$root/logs/archive-projection-fixtures.log")" = 1
+          printf '%s\n' 'Docker archive projection fixtures: exactly 30 passed.'
+          logged existing-synthetic-cert-tool openssl version
+          logged existing-https-probe-tool curl --version
+          for private in "$root" "$root/tmp" "$root/backend"; do
+            [[ -d "$private" && ! -L "$private" && $(stat -c '%u:%a' -- "$private") == "$EUID:700" ]]
+          done
+          # Original proven backend bundle mode: normal 022 only in Release
+          # build/publish children, private 077 outer state and logs.
+          host=src/Host/Web/CraftOS.Host.csproj
+          migrator=src/Host/Migrator/CraftOS.Host.Migrator.csproj
+          for type in host migrator; do
+            if [[ $type == host ]]; then project=$host; else project=$migrator; fi
+            logged "$type-restore" bash -c 'umask 022; exec dotnet restore "$1" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905' _ "$project"
+            logged "$type-vulnerabilities" bash -c 'set -euo pipefail; dotnet package list --project "$1" --include-transitive --vulnerable --format json --output-version 1 --no-restore | python3 tools/nuget_audit.py' _ "$project"
+            logged "$type-release-build" bash -c 'umask 022; exec dotnet build "$1" --configuration Release --no-restore' _ "$project"
+          done
+          logged podman-build-context-recheck bash -c 'test "$(podman info --format "{{.Host.Security.Rootless}} {{.Host.OS}} {{.Host.Arch}} {{.Host.ServiceIsRemote}}")" = "true linux amd64 false"'
+          existing=0
+          podman --remote=false image exists "$tag" > "$root/logs/existing-tag.log" 2>&1 || existing=$?
+          if (( existing != 1 )); then
+            printf '%s\n' 'Unique candidate tag not confirmed absent; build refused.' >&2
+            exit 1
+          fi
+          build_attempted=true
+          logged original-backend-bundle bash -c 'umask 022; exec bash tools/ci_bundle.sh backend-linux-amd64 "$1"' _ "$root/backend"
+          image_id=$(podman --remote=false image inspect --format '{{.Id}}' "$tag" 2>"$root/logs/candidate-image.log")
+          if [[ ! "$image_id" =~ ^(sha256:)?[a-f0-9]{64}$ ]]; then
+            image_id=''
+            printf '%s\n' 'New candidate image identity not established.' >&2
+            exit 1
+          fi
+          logged trivy-install bash tools/ci_install.sh trivy "$root/ci-bin"
+          logged backend-trivy env PATH="$root/ci-bin:$PATH" bash tools/ci_scan.sh backend "$root/backend-scan" \
+            "$root/backend/craftos-backend-linux-amd64-$GITHUB_SHA.oci.tar"
+
+          # Exact original own OCI and same-run Docker derivative. No registry
+          # tag publication, cross-job provenance or independent authenticity.
+          logged own-docker-archive-derivative podman --remote=false save --format docker-archive --output "$root/backend-docker.tar" "$tag"
+          derivative_sha=$(sha256sum -- "$root/backend-docker.tar")
+          derivative_sha=${derivative_sha%% *}
+          [[ "$derivative_sha" =~ ^[a-f0-9]{64}$ ]]
+          # The harness alone uses an existing local Docker daemon and pulls
+          # the same pinned synthetic development PG image if needed.
+          pg=docker.io/library/postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+          test "$(awk '/^  postgres:$/ {getline; print $2}' infrastructure/docker/compose.dev.yaml)" = "$pg"
+          status=0
+          timeout --signal=TERM --kill-after=120s 1200s /usr/bin/python3 -u -B tests/integration/installer_docker_db_lifecycle_qa.py \
+            --root "$root" --revision "$GITHUB_SHA" --backend-id "$image_id" --derivative-sha "$derivative_sha" \
+            >"$root/logs/lifecycle.log" 2>&1 || status=$?
+          printf 'Actual DB lifecycle runner exit: %d\n' "$status"
+          # Only approved fixed evidence; no raw artifact/SQL/credential/log
+          # or exception content is published. Unknown diagnostics stay private.
+          report_status=0
+          /usr/bin/python3 -I - "$root/logs/lifecycle.log" "$status" <<'PY' || report_status=$?
+          import pathlib
+          import sys
+          expected = (
+              "Genuine own OCI candidate and exact local backend image identity verified.",
+              "Exact Podman legacy metadata and physical layer hashes verified; link-free Docker projection prepared.",
+              "Exact own OCI-to-Docker derivative loaded on existing non-rootless local Docker daemon.",
+              "Actual verified PostgreSQL TLS, wrong CA denial, repeat migration and direct HTTPS readiness passed.",
+              "Actual same-volume PostgreSQL/Host recreation and identity keyring equality passed.",
+              "Actual DB-only pg_dump/pg_restore into separate isolated target, equality and HTTPS readiness passed; not encrypted full recovery.",
+              "Run-owned synthetic lifecycle cleanup passed. No admin, installation or production approval.",
+              "Exact Docker synthetic resource and candidate cleanup passed.",
+          )
+          # Bounded fixed diagnostic categories from the reviewed harness.
+          stages = {
+              "exact isolated QA root and revision", "private QA umask", "Linux amd64 nonroot exact revision",
+              "private run directory", "private regular generated file", "exact local image identity",
+              "exact own backend bundle set", "exact own backend checksums", "bounded own OCI structure",
+              "bounded own OCI metadata", "own OCI metadata integrity", "single own OCI manifest",
+              "OCI manifest digest format", "OCI config digest format", "OCI exact revision and platform",
+              "private Docker projection root", "owned regular Docker archive", "Docker archive identity stable",
+              "complete bounded Docker archive bytes", "canonical Docker archive header", "bounded Docker archive length",
+              "complete Docker archive terminator", "canonical Docker archive terminator", "only canonical Docker USTAR member headers",
+              "canonical unique Docker archive member", "only exact Podman legacy leaf link", "only exact Docker regular members",
+              "complete bounded Docker archive member", "canonical Docker archive member padding",
+              "bounded regular Docker metadata", "unique Docker JSON properties", "valid Docker metadata JSON",
+              "regular physical Docker layer", "exact single modern Docker manifest", "exact modern Docker config and tag",
+              "exact original OCI config digest", "exact original OCI platform and revision", "exact OCI rootfs format",
+              "exact bounded ordered OCI diff IDs", "exact ordered physical Docker layers", "exact physical Docker layer diff ID",
+              "unique Podman legacy layer alias", "complete Podman legacy layer aliases", "exact Podman legacy VERSION",
+              "exact Podman legacy JSON parent chain", "exact Podman legacy repository tag", "exact Podman archive member set",
+              "exact Docker projection expectations", "only modern regular projection members",
+              "exact link-free Docker projection member set", "exact link-free Docker projection identity",
+              "exact link-free Docker projection independent verification", "exact link-free Docker load bytes",
+              "bounded own Docker derivative structure", "bounded own Docker derivative metadata",
+              "exact Docker derivative metadata length", "exact single own Docker derivative tag", "exact Docker config path",
+              "exact derivative revision and platform", "exact derivative rootfs layer set",
+              "load exact owned Docker derivative", "pinned actual synthetic PostgreSQL digest",
+              "pinned actual synthetic PostgreSQL digest metadata", "exact official PostgreSQL reference",
+              "pinned actual synthetic PostgreSQL platform",
+              "pinned synthetic PostgreSQL pull", "Docker resource inspect", "unique Docker resource",
+              "daemon security", "daemon identity", "exact new Docker container ID", "exact unprivileged created Docker container",
+              "exact local volume", "exact volume name", "actual PostgreSQL UID/GID", "nonroot Docker identity probe isolation",
+              "actual one-shot Docker exit", "one-shot internal network only", "no configured host ports",
+              "existing non-rootless local Docker daemon", "existing ordinary Docker UID mapping", "actual internal IPv4 Docker bridge",
+              "exact producer Docker derivative SHA", "exact OCI to Docker config identity", "exact loaded Docker image revision and rootfs",
+              "new Docker resource absent", "exact per-service mounted volume boundary",
+              "actual seal-data", "actual seal-keys", "actual seal-pg-secrets", "actual seal-pg-init",
+              "actual seal-host-secrets", "actual seal-migrator-secrets", "actual seal-wrong-ca-secrets",
+              "exact configured loopback-only port boundary", "exact local Docker socket", "same local Docker daemon",
+              "exact one internal Docker network", "internal network without default IPv4 route",
+              "exact per-service mounted file and volume boundary", "actual PG18.7 TLS startup",
+              "unchanged existing role bootstrap", "actual wrong-ca", "wrong CA did not migrate",
+              "fresh business schema catalog empty", "wrong CA left exact unmigrated catalog unchanged",
+              "actual migrator-first", "actual migrator-repeat", "repeat migration preserved database",
+              "actual Production Host HTTPS readiness", "actual HTTPS system info",
+              "actual pooled runtime connections use TLS", "actual loopback-only HTTPS bind",
+              "no database host ports", "actual persisted identity keyring",
+              "database persisted across stop and recreate", "Host keyring and database persisted across restart",
+              "bounded DB-only PostgreSQL backup", "separate restored DB exact fingerprints",
+              "source and separate restored DB remain equal", "exact owned QA resource cleanup",
+              "synthetic TLS SAN", "local backend identity and revision", "OCI config identifies exact local backend",
+          }
+          try:
+              log = pathlib.Path(sys.argv[1])
+              if not log.is_file() or log.is_symlink() or log.stat().st_size > 65536:
+                  raise ValueError()
+              status = int(sys.argv[2])
+              lines = log.read_text(encoding="utf-8").splitlines()
+              if status == 0:
+                  if tuple(lines) != expected:
+                      raise ValueError()
+                  for line in expected:
+                      print(line)
+              else:
+                  for index, line in enumerate(lines):
+                      if index < len(expected) and line == expected[index]:
+                          print(line)
+                      elif line in {"DB lifecycle QA failed at fixed stage: " + stage for stage in stages}:
+                          print(line)
+                          break
+                      elif line in ("Pinned PostgreSQL digest under nonaccepted name: yes",
+                                     "Pinned PostgreSQL digest under nonaccepted name: no"):
+                          print(line)
+                          continue
+                      elif line == "No unidentified Docker image removed.":
+                          print(line)
+                          # Fixed cleanup refusal; following classified error may still be useful.
+                          continue
+                      elif line == "DB lifecycle QA failed: local operation or evidence invalid.":
+                          print(line)
+                          break
+                      else:
+                          break
+                  print("DB lifecycle incomplete; no installation acceptance.", file=sys.stderr)
+          except (OSError, ValueError, UnicodeError):
+              print("DB lifecycle evidence invalid or incomplete.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          if (( status != 0 || report_status != 0 )); then
+            exit 1
+          fi
