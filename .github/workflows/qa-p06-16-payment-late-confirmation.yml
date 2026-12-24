@@ -1,0 +1,123 @@
+name: qa-p06-16-payment-late-confirmation
+# Isolated synthetic HTTP/PostgreSQL evidence, not full CI or deployment.
+on:
+  push:
+    branches: [test/p06-16-payment-late-confirmation]
+permissions:
+  contents: read
+concurrency:
+  group: qa-p06-16-payment-late-confirmation
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  payment-http:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact reviewed product and only QA additions
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/test/p06-16-payment-late-confirmation
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA 5731be628bc69c9c1c7fe2ee8a67428977ac7768"
+          test "$(git rev-parse HEAD^^{tree})" = c81e75842361f2e3a15a6bc529481f5f99fbf6e1
+          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-p06-16-payment-late-confirmation.yml\nA\ttests/integration/payment_late_confirmation_diagnostic.py'
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Locked audited builds and actual billing and payment HTTP/PostgreSQL smoke
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" != 0
+          umask 077
+          root=$(mktemp -d "$RUNNER_TEMP/craftos-p06-16-payment-late-confirmation.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$root")
+          profile_root=/usr/local/lib/craftos-ci
+          bwrap="$profile_root/bin/bwrap"
+          profile_file="$root/bwrap.profile"
+          profile_loaded=0
+          profile_owned=0
+          bwrap_identity=
+          cleanup() {
+            local status=$?
+            trap - EXIT
+            if (( profile_loaded )); then
+              sudo apparmor_parser --remove "$profile_file" >> "$root/profile-cleanup.log" 2>&1 || status=1
+            fi
+            if (( profile_owned )); then
+              if [[ -f "$bwrap" && ! -L "$bwrap" && $(stat -c '%d:%i' -- "$bwrap") == "$bwrap_identity" ]]; then
+                sudo rm -- "$bwrap" >> "$root/profile-cleanup.log" 2>&1 || status=1
+                sudo rmdir -- "$profile_root/bin" "$profile_root" >> "$root/profile-cleanup.log" 2>&1 || status=1
+              else
+                status=1
+              fi
+            fi
+            if [[ -d "$root" && ! -L "$root" && $(stat -c '%d:%i' -- "$root") == "$identity" ]]; then
+              rm -rf -- "$root" || status=1
+            else
+              status=1
+            fi
+            if (( status == 0 )); then
+              printf '%s\n' 'Isolated synthetic billing/payment diagnostic passed; full CI remains separate.'
+            fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+          logged() {
+            local label=$1 status=0
+            shift
+            "$@" > "$root/$label.log" 2>&1 || status=$?
+            printf '%s: exit %d\n' "$label" "$status"
+            if (( status != 0 )); then return "$status"; fi
+          }
+          for role in host migrator; do
+            if [[ "$role" == host ]]; then project=src/Host/Web/CraftOS.Host.csproj; else project=src/Host/Migrator/CraftOS.Host.Migrator.csproj; fi
+            logged "$role-restore" dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+            logged "$role-vulnerabilities" bash -c 'set -euo pipefail; dotnet package list --project "$1" --include-transitive --vulnerable --format json --output-version 1 --no-restore | python3 tools/nuget_audit.py' _ "$project"
+            logged "$role-build" dotnet build "$project" --configuration Release --no-restore
+          done
+          # Exact subset of the existing CI package setup, not an engine,
+          # scanner or provider authorization change. All output stays private.
+          logged fixture-packages-update sudo apt-get update
+          logged fixture-packages sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            python3-lxml python3-cryptography bubblewrap clamav-daemon apparmor \
+            poppler-utils qpdf zbar-tools ghostscript fonts-urw-base35 fonts-dejavu-core
+          # Identical narrowly scoped bwrap user-namespace profile from normal CI.
+          # Refuse to overwrite any existing path or profile in this runner.
+          test ! -e "$profile_root" && test ! -L "$profile_root"
+          logged profile-list sudo cat /sys/kernel/security/apparmor/profiles
+          if grep -Eq '^craftos-ci-bwrap([[:space:]]|$)' "$root/profile-list.log"; then exit 1; fi
+          logged bwrap-copy sudo install -D -m 0755 /usr/bin/bwrap "$bwrap"
+          bwrap_identity=$(stat -c '%d:%i' -- "$bwrap")
+          profile_owned=1
+          printf '%s\n' 'abi <abi/4.0>,' \
+            'include <tunables/global>' \
+            'profile craftos-ci-bwrap /usr/local/lib/craftos-ci/bin/bwrap flags=(unconfined) {' \
+            '  userns,' \
+            '}' > "$profile_file"
+          logged profile-load sudo apparmor_parser --add "$profile_file"
+          profile_loaded=1
+          export PATH="$profile_root/bin:$PATH"
+          logged sandbox-capability-check "$bwrap" --unshare-all --die-with-parent --new-session --cap-drop ALL \
+            --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc \
+            /usr/bin/grep -Eq '^CapEff:[[:space:]]+0+$' /proc/self/status
+          # Existing sources and child tools may write raw output: private file.
+          # Only fixed diagnostic records written to FD 3 reach job logs.
+          status=0
+          env -i PATH="$PATH" HOME="$HOME" DOTNET_ROOT="$DOTNET_ROOT" DOTNET_CLI_HOME="$root" \
+            TMPDIR="$root" LANG=C.UTF-8 CI=true DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+            /usr/bin/python3 -B tests/integration/payment_late_confirmation_diagnostic.py "$root" \
+            3>&1 > "$root/actual.log" 2>&1 || status=$?
+          printf 'Actual billing/payment fixture exit: %d\n' "$status"
+          test "$status" = 0
