@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { MapPin, ShieldCheck, Users, Warehouse } from 'lucide-react';
 import { ActionButton, EmptyState, Panel, Tag } from './design';
 import { RecordTable } from './RecordTable';
+import { ContextHelp } from './ContextHelp';
 import { field } from './sales';
 import { evidenceTime } from './suppliers';
 import { accessNames, branchName, placeName, warehouseTypes, type Permit, type Place,
@@ -44,9 +45,12 @@ export function WarehouseForm({ busy, path, save, company, existing, index, done
               <option value="">Niederlassung wählen…</option>
               {index.branches.map(b => <option key={b.id} value={b.id}>{branchName(b)}</option>)}
             </select></label>
-            <label>Lagertyp<select disabled={busy} value={kind} onChange={event => { clear(); setKind(event.currentTarget.value); }}>
-              {Object.entries(warehouseTypes).map(([id, title]) => <option key={id} value={id}>{title}</option>)}
-            </select></label>
+            <div className="context-help-field-heading">
+              <label>Lagertyp<select disabled={busy} value={kind} onChange={event => { clear(); setKind(event.currentTarget.value); }}>
+                {Object.entries(warehouseTypes).map(([id, title]) => <option key={id} value={id}>{title}</option>)}
+              </select></label>
+              <ContextHelp topic="Lagertyp" text="Wählen Sie, wo der Bestand geführt wird: im Haupt- oder Außenlager, im Fahrzeug oder auf der Baustelle. Die Fahrzeug- oder Baustellenangabe bezeichnet nur den Standort; sie löst keine Fahrzeugdisposition oder Auftragsbuchung aus." />
+            </div>
           </div>
           <div className="stock-fields">
             <label>Lagerkürzel<input {...code} placeholder="HH-01" autoComplete="off" list="available-warehouse-codes"
@@ -65,6 +69,7 @@ export function WarehouseForm({ busy, path, save, company, existing, index, done
           {[...known].map(([key, title]) => <option key={key} value={key}>{key} · {title}</option>)}
           <option value="">Neuen Lagerort anlegen</option>
         </select></label>}
+        <ContextHelp topic="Lagerort und Lagerplatz" text="Ein Ort kann eine Halle sein, ein Platz beispielsweise ein Regal. Halle A und Regal 01 ergeben A / 01. Dasselbe Platzkürzel darf in Halle B erneut vorkommen. Für ein neues Lager ist mindestens ein Ort mit einem Platz erforderlich." />
         {!current && <div className="stock-fields">
           <label>Ortskürzel<input {...code} name="location" readOnly={busy} placeholder="A" /></label>
           <label>Bezeichnung des Ortes<input name="locationName" readOnly={busy} maxLength={120} required placeholder="Halle A" /></label>
@@ -91,6 +96,7 @@ export function WarehouseAccess({ busy, path, save, caption, people, cancel, don
       actions={!person && <ActionButton disabled={busy} onClick={cancel}>Zurück zum Lager</ActionButton>}>
       <p className="crm-muted">Die Zuordnung gilt für dieses Lager. Für Buchungen sind zusätzlich die entsprechenden
         Rollenrechte nötig. Die Lagerverwaltung hat Zugriff auf alle Lager der Gesellschaft.</p>
+      <ContextHelp topic="Lagerzugriff" text="Nur lesen erlaubt die Einsicht in dieses Lager. Lesen und buchen ergänzt die bestehenden Rollenrechte: Ohne das entsprechende Buchungsrecht kann eine Person auch mit dieser Zuordnung nicht buchen." />
       {people.length ? <RecordTable entries={people} caption="Zugriff der Gesellschaftsmitglieder" rowKey={p => p.member.membershipId}
         columns={[
           { label: 'Person', render: p => <button className="record-link" aria-disabled={busy} onClick={busy ? undefined :
@@ -130,6 +136,7 @@ export function PermitForm({ busy, path, save, place, permits, canRelease, cance
       actions={<Tag tone={allowed ? 'success' : 'neutral'}>{allowed ? 'Gefahrstoffe freigegeben' : 'Für Gefahrstoffe gesperrt'}</Tag>}>
       <p>Die Entscheidung betrifft die Einlagerung gekennzeichneter Artikel auf diesem Platz.
         Für jeden Gefahrstoff ist zusätzlich eine freigegebene Sicherheitsinformation erforderlich.</p>
+      <ContextHelp topic="Platzfreigabe für Gefahrstoffe" text="Ohne Freigabe bleiben neue Einlagerungen gekennzeichneter Artikel gesperrt. Die Entscheidung dokumentiert Ihre betriebliche Prüfung; CraftOS beurteilt nicht die tatsächliche Eignung des Platzes. Vorhandene Bestände und frühere Entscheidungen bleiben sichtbar." />
       {canRelease ? <form className="stock-form" onSubmit={event => event.preventDefault()}>
         <label>Begründung<input name="reason" required maxLength={300} readOnly={busy} /></label>
         <div className="org-actions">
