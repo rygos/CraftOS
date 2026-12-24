@@ -22,11 +22,34 @@ Im Projektverzeichnis (Beispielwerte ersetzen; vollständige Commit-SHA **unabh�
   --https-port 8443 --min-free-mib 10240
 ```
 
-Alternativ `--engine docker`. Keine anderen Optionen bzw. keine automatische Engine-Auswahl: eine Entscheidung für die vorhandene lokale Engine treffen. Hilfe: `./install.sh --help`. Ein Fehlschlag verhindert die positive Abschlussmeldung; kein `install`-, `start`-, `reset`- oder `update`-Befehl ist umgesetzt.
+Alternativ `--engine docker`. Keine automatische Engine-Auswahl: eine Entscheidung für die vorhandene lokale Engine treffen. Hilfe: `./install.sh --help`. Ein Fehlschlag verhindert die positive Abschlussmeldung; kein `install`-, `start`-, `reset`- oder `update`-Befehl ist umgesetzt.
+
+### Zusätzlicher unabhängig gepinnter Kandidatenindex
+
+Für eine zusammengehörige Kandidatenpaarung kann der Betreiber die
+beiden Optionen `--index /home/operator/candidates.index` und
+`--expected-index-sha256 <64-kleine-hex-Zeichen>` gemeinsam ergänzen.
+Der erwartete Digest muss **unabhängig** von den heruntergeladenen
+Dateien und dem Index bezogen werden (wie die erwartete Commit-SHA).
+Das [Build-seitige Indexformat](SELF-HOSTING-BUNDLE.md) wird bytegenau
+aus den tatsächlich geprüften sechs Dateien rekonstruiert: feste
+Reihenfolge, logische Pfade backend/web, Größen, SHA-256, Revision und
+Kandidatenprofil; keine aus Eingaben abgeleiteten Dateipfade. Die zwei
+explizit übergebenen Kandidatenverzeichnisse entsprechen dabei den
+logischen Labels backend und web. Index und Metadaten sind auf je 4096
+Bytes beschränkt, Archive auf je 8 GiB. Ein optionaler Index darf nicht
+einzeln oder mit fehlendem Digest übergeben werden. Ohne beide Optionen
+bleibt der ursprüngliche Modus nur eine lokale Konsistenzprüfung; er
+belegt ausdrücklich keinen unabhängig gepinnten Index.
+
+Der Betreiber muss Index und Kandidatendateien während der Prüfung
+vor konkurrierenden Veränderungen schützen. Diese Vorprüfung ist weder
+Signaturprüfung noch Installationsfreigabe. Ein späterer Installer muss
+die unveränderlichen tatsächlich verwendeten Daten erneut prüfen.
 
 ## Prüfgrenze
 
-- Zu beiden Kandidaten wird der jeweils exakte Dateiname mit der erwarteten Revision gebildet. Die exakt erwarteten BUILD-INFO- und SHA256SUMS-Zeilen werden verglichen. Es werden nur die zwei jeweils benötigten Dateien gehasht, **keine Pfade aus einem gelieferten Prüfsummenmanifest ausgeführt oder geöffnet**. Archive werden weder ausgepackt, geladen noch ausgeführt. Links, nichtreguläre oder leere Dateien und zusätzliche Manifesteingaben sind Fehler. Interne Prüfsummen belegen nur Konsistenz/Integrität innerhalb des Kandidaten, nicht Herkunft, Signatur oder Freigabe. Ein späterer Installer muss zusätzlich das freigegebene, authentifizierte Distributionsmanifest und die Artefakte vor tatsächlicher Verwendung geschützt prüfen; die Prüfung dieses Skripts ist kein Installations- oder Image-Scan.
+- Zu beiden Kandidaten wird der jeweils exakte Dateiname mit der erwarteten Revision gebildet. Die exakt erwarteten BUILD-INFO- und SHA256SUMS-Zeilen werden verglichen. Ohne Index werden pro Kandidat nur die beiden benötigten Dateien gehasht; mit Index wird auch SHA256SUMS gehasht, **keine Pfade aus einem gelieferten Prüfsummenmanifest ausgeführt oder geöffnet**. Archive werden weder ausgepackt, geladen noch ausgeführt. Links, nichtreguläre oder leere Dateien und zusätzliche Manifesteingaben sind Fehler. Interne Prüfsummen belegen nur Konsistenz/Integrität innerhalb des Kandidaten, nicht Herkunft, Signatur oder Freigabe. Ein späterer Installer muss zusätzlich das freigegebene, authentifizierte Distributionsmanifest und die Artefakte vor tatsächlicher Verwendung geschützt prüfen; die Prüfung dieses Skripts ist kein Installations- oder Image-Scan.
 - Portprüfung betrachtet IPv4- und IPv6-TCP-Tabellen des lokalen Netz-Namespace. Ein vorhandener Eintrag zum Port (auch kein Listener) gilt vorsichtshalber als belegt. Der Port bleibt unreserviert; fehlende oder nicht eindeutig lesbare Informationen führen zum Fehler. Ein späterer Start muss die tatsächlichen Bindungen separat kontrollieren.
 - Datenpfad und freier Platz sind Momentaufnahmen. Der Check erstellt bzw. verändert keine Datenordner und lässt bestehende Daten nicht zu. Er prüft weder die tatsächliche Container-Storage-Kapazität noch UID-/SELinux-/Dateisystemverhalten. Ein Upgrade ist **nicht** Teil dieser Erstinstallationsprüfung.
 - Der Check fragt nur die lokale Engineversion und Host-/Serverinformationen ab. Kein Pull, Build, Load, Run, Compose, Port-Bind oder Download, keine Registry-/Remote-/Compose-Kontexte aus der aufrufenden Umgebung. Für die Abfragen wird eine kurzlebige private, leere Client-Konfiguration unter /tmp verwendet und danach entfernt. Podman nutzt die vorhandene lokale Rootless-Engine und deren Betriebskonfiguration; Docker nur die üblichen lokalen Unix-Sockets. Die Engine selbst kann bei einer ersten Leseabfrage lokale interne Betriebsmetadaten initialisieren. Der Check erstellt keine Anwendungs- oder Dienstressourcen und erzwingt keine Hoständerung. Er bringt keine Engine, keine Engine-Berechtigungen und keinen Netzwerkdienst mit.

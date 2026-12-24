@@ -10,6 +10,11 @@ usage() {
 Aufruf: ./install.sh check --engine podman|docker --revision COMMIT
         --backend-dir ABSOLUT --web-dir ABSOLUT --state-dir ABSOLUT
         --https-port PORT --min-free-mib MIB
+        [--index ABSOLUT --expected-index-sha256 SHA256]
+
+Beide Indexoptionen gemeinsam aktivieren die zusätzliche Prüfung gegen
+einen unabhängig vertrauenswürdig erhaltenen erwarteten Index-Digest.
+Ohne sie wird nur die bisherige lokale Kandidatenkonsistenz geprüft.
 
 Nur Vorprüfung für eine leere Installation; kein Start, keine Datenänderung,
 keine Produktionsfreigabe. Linux x86_64, normaler Benutzer.
@@ -23,7 +28,7 @@ count=0
 while (( $# )); do
     (( $# >= 2 )) || fail 'Fehlender Optionswert.'
     case "$1" in
-        --engine|--revision|--backend-dir|--web-dir|--state-dir|--https-port|--min-free-mib) ;;
+        --engine|--revision|--backend-dir|--web-dir|--state-dir|--https-port|--min-free-mib|--index|--expected-index-sha256) ;;
         *) fail 'Unbekannte Option.' ;;
     esac
     [[ -z ${args[$1]+defined} && -n $2 && $2 != --* ]] || fail 'Doppelte Option oder fehlender Wert.'
@@ -31,7 +36,16 @@ while (( $# )); do
     count=$((count + 1))
     shift 2
 done
-(( count == 7 )) || fail 'Alle sieben Optionen sind erforderlich.'
+for key in --engine --revision --backend-dir --web-dir --state-dir --https-port --min-free-mib; do
+    [[ -v args[$key] ]] || fail 'Alle sieben Basisoptionen sind erforderlich.'
+done
+indexed=false
+if [[ -v args[--index] || -v args[--expected-index-sha256] ]]; then
+    (( count == 9 )) || fail 'Beide Indexoptionen müssen zusammen angegeben werden.'
+    indexed=true
+    [[ ${args[--expected-index-sha256]} =~ ^[0-9a-f]{64}$ ]] ||
+        fail 'Vollständiger erwarteter Index-SHA256 erforderlich.'
+fi
 engine_choice=${args[--engine]}
 revision=${args[--revision]}
 port=${args[--https-port]}
@@ -71,8 +85,28 @@ digest() {
 }
 
 shopt -s dotglob nullglob
+# Derive the exact index bytes ourselves. Never parse names or sizes from the
+# supplied candidate index, nor grant authenticity from a sibling checksum.
+index_lines=()
+if $indexed; then
+    index=${args[--index]}
+    [[ $index == /* && $index != *$'\n'* && $index != *$'\r'* && $index != *$'\t'* ]] &&
+        check_file "$index" &&
+        [[ $(realpath -e -- "$index" 2>/dev/null) == "$index" ]] ||
+        fail 'Index muss eine absolute kanonische reguläre Datei ohne Verknüpfungen sein.'
+    size=$(stat -c '%s' -- "$index" 2>/dev/null) || fail 'Indexgröße nicht prüfbar.'
+    [[ $size =~ ^[1-9][0-9]{0,3}$ ]] && (( size <= 4096 )) ||
+        fail 'Indexgröße außerhalb der Kandidatengrenze.'
+    hash=$(digest "$index" 2>/dev/null) || fail 'Index konnte nicht gehasht werden.'
+    [[ $hash == "${args[--expected-index-sha256]}" ]] ||
+        fail 'Index stimmt nicht mit unabhängig vorgegebenem Digest überein.'
+    index_lines=('format=craftos-install-index-v1' 'profile=candidate-only'
+                 "revision=$revision" 'platform=linux/amd64')
+fi
+
 verify_bundle() {
-    local kind=$1 dir=$2 suffix=$3 archive file actual_hash info_hash
+    local kind=$1 dir=$2 suffix=$3 folder=$4 archive file actual_hash info_hash size hashes
+    local -a sizes=()
     local -a contents
     check_dir "$dir" || fail "$kind: absolutes lesbares Paketverzeichnis ohne Verknüpfungen erforderlich."
     contents=("$dir"/*)
@@ -80,6 +114,17 @@ verify_bundle() {
     archive="craftos-$kind-$revision.$suffix"
     for file in "$archive" BUILD-INFO.txt SHA256SUMS; do
         check_file "$dir/$file" || fail "$kind: erwartete reguläre Kandidatendatei fehlt oder ist ungeeignet."
+        if $indexed; then
+            size=$(stat -c '%s' -- "$dir/$file" 2>/dev/null) || fail "$kind: Dateigröße nicht prüfbar."
+            [[ $size =~ ^[1-9][0-9]{0,9}$ ]] ||
+                fail "$kind: Dateigröße außerhalb der Kandidatengrenze."
+            if [[ $file == "$archive" ]]; then
+                (( size <= 8589934592 )) || fail "$kind: Archiv zu groß."
+            else
+                (( size <= 4096 )) || fail "$kind: Metadaten zu groß."
+            fi
+            sizes+=("$size")
+        fi
     done
     # Compare exact expected format instead of evaluating paths from a manifest.
     cmp -s -- "$dir/BUILD-INFO.txt" <(
@@ -90,10 +135,29 @@ verify_bundle() {
     cmp -s -- "$dir/SHA256SUMS" <(
         printf '%s  %s\n%s  BUILD-INFO.txt\n' "$actual_hash" "$archive" "$info_hash"
     ) || fail "$kind: Prüfsumme oder exaktes Manifest stimmt nicht."
+    if $indexed; then
+        hashes=$(digest "$dir/SHA256SUMS" 2>/dev/null) || fail "$kind: Manifest konnte nicht gehasht werden."
+        index_lines+=("$(printf 'member=%s/%s\t%s\t%s' "$folder" "$archive" "${sizes[0]}" "$actual_hash")"
+                      "$(printf 'member=%s/BUILD-INFO.txt\t%s\t%s' "$folder" "${sizes[1]}" "$info_hash")"
+                      "$(printf 'member=%s/SHA256SUMS\t%s\t%s' "$folder" "${sizes[2]}" "$hashes")")
+    fi
 }
 
-verify_bundle backend-linux-amd64 "${args[--backend-dir]}" oci.tar
-verify_bundle web "${args[--web-dir]}" tar.gz
+verify_bundle backend-linux-amd64 "${args[--backend-dir]}" oci.tar backend
+verify_bundle web "${args[--web-dir]}" tar.gz web
+if $indexed; then
+    cmp -s -- "$index" <(printf '%s\n' "${index_lines[@]}") ||
+        fail 'Index ist nicht der exakte kanonische Kandidatenindex.'
+    # Verify the same exact expected bytes against the trusted digest as well.
+    # This avoids trusting a different manifest substituted between checks.
+    expected=$(printf '%s\n' "${index_lines[@]}" | sha256sum) ||
+        fail 'Erwarteter Index konnte nicht gehasht werden.'
+    [[ $expected == "${args[--expected-index-sha256]}  -" ]] ||
+        fail 'Kanonischer Index stimmt nicht mit unabhängig vorgegebenem Digest überein.'
+    printf '%s\n' 'Kandidatenindex: sechs Dateien, Revision, Größen und unabhängiger Digest geprüft.'
+else
+    printf '%s\n' 'Nur lokale Kandidatenkonsistenz geprüft (kein unabhängiger Index-Digest).'
+fi
 printf '%s\n' 'Host/Migrator- und Web-Kandidat: erwartete Revision und Prüfsummen stimmen.'
 
 state=${args[--state-dir]}
