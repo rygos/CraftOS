@@ -1,0 +1,374 @@
+# One isolated same-job genuine artifact preflight for #411.
+# Not cross-job release authenticity, normal CI, installation or deployment.
+name: qa-installer-artifact-preflight-411-modefix
+
+on:
+  push:
+    branches: ['test/installer-artifact-preflight-411-modefix']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-installer-artifact-preflight-411-modefix
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  actual-artifacts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact source checkpoint and sole QA overlay
+        run: |
+          test "$GITHUB_REF" = refs/heads/test/installer-artifact-preflight-411-modefix
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA fc30741c44a937b4d1d3f717a60d87f98f57ec7b"
+          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-installer-artifact-preflight-411-modefix.yml'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Build, scan and preflight genuine backend and Web candidates on both local engines
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = v24.24.0
+          test "$(dotnet --version)" = 10.0.405
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" != 0
+          test -d "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          umask 077
+          root="$RUNNER_TEMP/craftos-installer-artifact-preflight-qa"
+          if ! mkdir -m 700 -- "$root" 2>/dev/null; then
+            printf '%s\n' 'Private artifact QA root unavailable.' >&2
+            exit 1
+          fi
+          identity=$(stat -c '%d:%i' -- "$root")
+          tag="localhost/craftos-host:$GITHUB_SHA"
+          image_id=''
+          build_attempted=false
+          function cleanup() {
+            local status=$? current=''
+            trap - EXIT
+            # Only the exact newly built candidate tag, never other images,
+            # force, dangling parents, containers, or any engine-wide prune.
+            if [[ -d "$root" && ! -L "$root" && $(stat -c '%d:%i' -- "$root") == "$identity" ]]; then
+              if [[ -n "$image_id" ]]; then
+                current=$(podman --remote=false image inspect --format '{{.Id}}' "$tag" 2>"$root/logs/cleanup-image.log") || status=1
+                if [[ "$current" != "$image_id" ]] ||
+                  ! podman --remote=false image rm --no-prune "$tag" >>"$root/logs/cleanup-image.log" 2>&1; then
+                  printf '%s\n' 'Exact candidate image cleanup failed or identity changed.' >&2
+                  status=1
+                fi
+              elif $build_attempted; then
+                # A failed build might have left an unverified tag. Do not
+                # delete an image whose exact identity was not established.
+                printf '%s\n' 'Candidate build incomplete; no unidentified image removed.' >&2
+                status=1
+              fi
+              if ! rm -rf -- "$root" 2>/dev/null; then
+                printf '%s\n' 'Private artifact QA cleanup failed.' >&2
+                status=1
+              fi
+            else
+              printf '%s\n' 'Private artifact QA root identity changed; cleanup refused.' >&2
+              status=1
+            fi
+            if (( status == 0 )); then
+              printf '%s\n' 'Isolated same-job genuine artifact preflight passed on both local engines; installation, cross-job trust and normal CI remain separate.'
+            fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+          mkdir -m 700 -- "$root/logs" "$root/tmp" "$root/engine" "$root/engine/docker" \
+            "$root/producer" "$root/producer/backend" "$root/producer/web" \
+            "$root/staged" "$root/staged/backend" "$root/staged/web"
+          export TMPDIR="$root/tmp"
+          # Existing local engines only. No package installation, daemon start,
+          # socket/group permission change, remote context or registry login.
+          unset DOCKER_HOST DOCKER_CONTEXT CONTAINER_HOST CONTAINER_CONNECTION CONTAINER_SSHKEY
+          export XDG_RUNTIME_DIR="/run/user/$EUID"
+          export DOCKER_CONFIG="$root/engine/docker"
+          export REGISTRY_AUTH_FILE="$root/engine/auth.json"
+          printf '%s\n' '{"auths":{}}' > "$REGISTRY_AUTH_FILE"
+
+          function logged() {
+            local label=$1 status=0
+            shift
+            "$@" > "$root/logs/$label.log" 2>&1 || status=$?
+            printf '%s: exit %d\n' "$label" "$status"
+            if (( status != 0 )); then return "$status"; fi
+          }
+
+          # Detect unavailable existing engines before expensive compilation.
+          # The unchanged harness rechecks both and verifies actual install.sh
+          # outputs after staging. Early probe cannot count as preflight.
+          logged existing-local-engines python3 -B - "$root/engine" <<'PY'
+          import pathlib
+          import runpy
+          import sys
+
+          try:
+              harness = runpy.run_path("tests/integration/installer_artifact_preflight.py")
+              env = harness["clean_env"](pathlib.Path(sys.argv[1]))
+              # Check both explicit-local and the unqualified Podman used by
+              # the unchanged genuine backend bundle recipe.
+              expected = "true linux amd64 false"
+              fmt = "{{.Host.Security.Rootless}} {{.Host.OS}} {{.Host.Arch}} {{.Host.ServiceIsRemote}}"
+              if (harness["read_cli"](["podman", "--remote=false", "info", "--format", fmt], env) != expected
+                      or harness["read_cli"](["podman", "info", "--format", fmt], env) != expected):
+                  raise ValueError()
+              harness["docker_identity"](env)
+          except Exception:
+              print("Required existing local engine unavailable.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          # Also pin the unqualified recipe command's effective current
+          # environment, not only the harness's clean observation environment.
+          logged podman-build-context bash -c 'test "$(podman info --format "{{.Host.Security.Rootless}} {{.Host.OS}} {{.Host.Arch}} {{.Host.ServiceIsRemote}}")" = "true linux amd64 false"'
+          existing=0
+          podman --remote=false image exists "$tag" > "$root/logs/existing-tag.log" 2>&1 || existing=$?
+          if (( existing != 1 )); then
+            printf '%s\n' 'Unique candidate tag not confirmed absent; build refused.' >&2
+            exit 1
+          fi
+
+          # Only focused synthetic fixtures. A successful command with zero
+          # test discovery or skipped cases is not accepted.
+          for fixture in test_installer_artifact_preflight test_installer_index test_install_preflight test_web_candidate; do
+            logged "$fixture" python3 -B -m unittest discover -s tests/project -p "$fixture.py"
+          done
+          python3 -I - "$root/logs" <<'PY'
+          import pathlib
+          import re
+          import sys
+          expected = {"test_installer_artifact_preflight": 12, "test_installer_index": 8,
+                      "test_install_preflight": 23, "test_web_candidate": 9}
+          failed = False
+          for name, count in expected.items():
+              try:
+                  file = pathlib.Path(sys.argv[1]) / (name + ".log")
+                  if not file.is_file() or file.is_symlink() or file.stat().st_size > 1024 * 1024:
+                      raise ValueError()
+                  text = file.read_text(encoding="utf-8")
+                  matches = re.findall(r"^Ran ([0-9]+) tests in [0-9.]+s$", text, re.MULTILINE)
+                  if matches != [str(count)] or text.splitlines()[-1] != "OK":
+                      raise ValueError()
+                  print(f"{name}: {count} passed")
+              except (OSError, ValueError, UnicodeError, IndexError):
+                  print(f"{name}: exact no-skip fixture count not established.", file=sys.stderr)
+                  failed = True
+          sys.exit(1 if failed else 0)
+          PY
+
+          # Locked restore and vulnerable-package audit only for the actual
+          # backend candidate's Host and Migrator transitive projects.
+          # Diagnostic 51662791443 proved the private 077 build umask left the
+          # copied entry DLLs unreadable under the image's UID1654. Use the
+          # ordinary CI build umask in just the backend build commands. The
+          # outer shell, logs, private staging and all other gates stay 077.
+          for private in "$root" "$root/tmp" "$root/producer" "$root/producer/backend"; do
+            [[ -d "$private" && ! -L "$private" ]]
+            [[ $(stat -c '%u:%a' -- "$private") == "$EUID:700" ]]
+          done
+          host=src/Host/Web/CraftOS.Host.csproj
+          migrator=src/Host/Migrator/CraftOS.Host.Migrator.csproj
+          for type in host migrator; do
+            if [[ $type == host ]]; then project=$host; else project=$migrator; fi
+            logged "$type-restore" bash -c 'umask 022; exec dotnet restore "$1" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905' _ "$project"
+            logged "$type-vulnerabilities" bash -c 'set -euo pipefail; dotnet package list --project "$1" --include-transitive --vulnerable --format json --output-version 1 --no-restore | python3 tools/nuget_audit.py' _ "$project"
+            logged "$type-release-build" bash -c 'umask 022; exec dotnet build "$1" --configuration Release --no-restore' _ "$project"
+          done
+
+          logged npm-lock bash -c 'cd apps/web && npm ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org'
+          logged web-tests bash -c 'cd apps/web && npm test'
+          logged web-typecheck bash -c 'cd apps/web && npm run typecheck'
+          logged vite-build bash -c 'cd apps/web && npm run build'
+          logged npm-audit bash -c 'cd apps/web && npm audit --registry=https://registry.npmjs.org --audit-level=moderate'
+          logged trivy-install bash tools/ci_install.sh trivy "$root/ci-bin"
+          logged web-trivy env PATH="$root/ci-bin:$PATH" bash tools/ci_scan.sh web "$root/web-scan"
+          logged original-web-bundle bash tools/ci_bundle.sh web "$root/producer/web"
+
+          # Unchanged backend recipe: builds the candidate on the existing
+          # local rootless engine, runs only its isolated --network none
+          # identity and expected refusal-without-DB tests, and saves OCI.
+          # It does not configure or start a working CraftOS installation.
+          logged podman-build-context-recheck bash -c 'test "$(podman info --format "{{.Host.Security.Rootless}} {{.Host.OS}} {{.Host.Arch}} {{.Host.ServiceIsRemote}}")" = "true linux amd64 false"'
+          existing=0
+          podman --remote=false image exists "$tag" > "$root/logs/existing-tag-recheck.log" 2>&1 || existing=$?
+          if (( existing != 1 )); then
+            printf '%s\n' 'Unique candidate tag not confirmed absent; build refused.' >&2
+            exit 1
+          fi
+          # Context and producer directory stay owned 0700; normal build
+          # modes apply only inside this child. The unchanged copy stage below
+          # opens each exact candidate member exclusively as 0600, so no
+          # chmod or broader permission change on producer/engine/Host is needed.
+          for private in "$root" "$root/tmp" "$root/producer" "$root/producer/backend"; do
+            [[ -d "$private" && ! -L "$private" ]]
+            [[ $(stat -c '%u:%a' -- "$private") == "$EUID:700" ]]
+          done
+          build_attempted=true
+          logged original-backend-bundle bash -c 'umask 022; exec bash tools/ci_bundle.sh backend-linux-amd64 "$1"' _ "$root/producer/backend"
+          image_id=$(podman --remote=false image inspect --format '{{.Id}}' "$tag" 2>"$root/logs/candidate-image.log")
+          if [[ ! "$image_id" =~ ^(sha256:)?[a-f0-9]{64}$ ]]; then
+            image_id=''
+            printf '%s\n' 'New candidate image identity not established.' >&2
+            exit 1
+          fi
+          logged backend-trivy env PATH="$root/ci-bin:$PATH" bash tools/ci_scan.sh backend "$root/backend-scan" \
+            "$root/producer/backend/craftos-backend-linux-amd64-$GITHUB_SHA.oci.tar"
+
+          # Canonical index from actual producer bytes, before copying.
+          # The expected digest is acquired from this producer index, not
+          # from the staged index given to the installer harness.
+          logged producer-index bash -c 'python3 -B tools/installer_index.py generate --root "$1" --revision "$2" > "$3"' \
+            _ "$root/producer" "$GITHUB_SHA" "$root/producer.index"
+          read -r expected unused < <(sha256sum < "$root/producer.index")
+          [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+          logged producer-index-verified python3 -B tools/installer_index.py verify \
+            --root "$root/producer" --revision "$GITHUB_SHA" --index "$root/producer.index" \
+            --expected-index-sha256 "$expected"
+
+          # Privately copy only the six fixed regular members and the index.
+          # This is same-job consistency, not a cross-job trust/signing proof.
+          logged stage-candidates python3 -I - "$root" "$GITHUB_SHA" "$expected" <<'PY'
+          import hashlib
+          import os
+          import re
+          import stat
+          import sys
+
+          uid = os.getuid()
+          flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+          read_flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+
+          def require(value):
+              if not value:
+                  raise ValueError()
+
+          def identity(st):
+              return (st.st_dev, st.st_ino, st.st_mode, st.st_uid,
+                      st.st_gid, st.st_nlink, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+          def directory(name, parent=None):
+              fd = os.open(name, flags, dir_fd=parent)
+              st = os.fstat(fd)
+              require(stat.S_ISDIR(st.st_mode) and st.st_uid == uid
+                      and stat.S_IMODE(st.st_mode) == 0o700)
+              return fd
+
+          def copy(source, destination, name, target, maximum):
+              src = dst = None
+              try:
+                  src = os.open(name, read_flags, dir_fd=source)
+                  before = os.fstat(src)
+                  require(stat.S_ISREG(before.st_mode) and before.st_uid == uid
+                          and before.st_nlink == 1 and not before.st_mode & 0o022
+                          and 0 < before.st_size <= maximum)
+                  dst = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                                0o600, dir_fd=destination)
+                  digest = hashlib.sha256()
+                  length = 0
+                  while True:
+                      data = os.read(src, 1024 * 1024)
+                      if not data:
+                          break
+                      length += len(data)
+                      require(length <= before.st_size)
+                      digest.update(data)
+                      view = memoryview(data)
+                      while view:
+                          written = os.write(dst, view)
+                          require(written > 0)
+                          view = view[written:]
+                  after = os.fstat(dst)
+                  require(length == before.st_size and identity(os.fstat(src)) == identity(before)
+                          and identity(os.stat(name, dir_fd=source, follow_symlinks=False)) == identity(before)
+                          and stat.S_ISREG(after.st_mode) and after.st_uid == uid and after.st_nlink == 1
+                          and stat.S_IMODE(after.st_mode) == 0o600 and after.st_size == length
+                          and identity(os.stat(target, dir_fd=destination, follow_symlinks=False)) == identity(after))
+                  return digest.hexdigest()
+              finally:
+                  for fd in (dst, src):
+                      if fd is not None:
+                          os.close(fd)
+
+          root = producer = staged = None
+          try:
+              path, revision, expected = sys.argv[1:]
+              require(re.fullmatch(r"[a-f0-9]{40}", revision)
+                      and revision == os.environ.get("GITHUB_SHA")
+                      and re.fullmatch(r"[a-f0-9]{64}", expected))
+              root = directory(path)
+              producer = directory("producer", root)
+              staged = directory("staged", root)
+              require(set(os.listdir(producer)) == set(os.listdir(staged)) == {"backend", "web"})
+              for folder, kind, extension in (("backend", "backend-linux-amd64", "oci.tar"),
+                                               ("web", "web", "tar.gz")):
+                  source = destination = None
+                  try:
+                      source = directory(folder, producer)
+                      destination = directory(folder, staged)
+                      name = f"craftos-{kind}-{revision}.{extension}"
+                      names = {name, "BUILD-INFO.txt", "SHA256SUMS"}
+                      require(set(os.listdir(source)) == names and not os.listdir(destination))
+                      for member in (name, "BUILD-INFO.txt", "SHA256SUMS"):
+                          copy(source, destination, member, member,
+                               8 * 1024**3 if member == name else 4096)
+                      require(set(os.listdir(source)) == set(os.listdir(destination)) == names)
+                  finally:
+                      for fd in (destination, source):
+                          if fd is not None:
+                              os.close(fd)
+              require(copy(root, root, "producer.index", "staged.index", 4096) == expected)
+          except (OSError, ValueError):
+              print("Private candidate staging invalid.", file=sys.stderr)
+              sys.exit(1)
+          finally:
+              for fd in (staged, producer, root):
+                  if fd is not None:
+                      os.close(fd)
+          PY
+
+          # The unchanged actual harness verifies candidate bytes, exact
+          # installer markers, private disposable state, engine identity and
+          # cleanup. No missing-engine skip, no installer load or start.
+          logged actual-preflight timeout --signal=TERM --kill-after=20s 660s \
+            python3 -B tests/integration/installer_artifact_preflight.py \
+            --root "$root/staged" --revision "$GITHUB_SHA" --index "$root/staged.index" \
+            --expected-index-sha256 "$expected" --min-free-mib 64
+          python3 -I - "$root/logs/actual-preflight.log" <<'PY'
+          import pathlib
+          import sys
+          try:
+              report = pathlib.Path(sys.argv[1])
+              if not report.is_file() or report.is_symlink() or report.stat().st_size > 4096:
+                  raise ValueError()
+              lines = report.read_text(encoding="utf-8").splitlines()
+              if (len(lines) != 3
+                      or lines[0] != "Actual candidate preflight passed: rootless Podman."
+                      or lines[1] not in {"Actual candidate preflight passed: rootless Docker.",
+                                          "Actual candidate preflight passed: local Docker (daemon not rootless)."}
+                      or lines[2] != "Both local checks passed: no application installed, started or approved."):
+                  raise ValueError()
+              for line in lines:
+                  print(line)
+          except (OSError, ValueError):
+              print("Both exact local engine preflight markers not established.", file=sys.stderr)
+              sys.exit(1)
+          PY
