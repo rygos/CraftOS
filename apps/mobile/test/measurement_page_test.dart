@@ -197,8 +197,26 @@ void main() {
     expectNames(null, ['', '', '']);
     await tap(tester, button('m'));
     expectNames('Meter', ['', '', '']);
-    await fill(tester, ['4', '3', '2,5']);
-    expectNames('Meter', ['4', '3', '2,5']);
+    final measured = ['4', '3', '2,5'];
+    for (var i = 0; i < fields.length; i++) {
+      final (id, name) = fields[i];
+      await tester.enterText(field(i), measured[i]);
+      await tester.pumpAndSettle();
+      // The pinned EditableText only offers set-text on the focused field.
+      // Verify that the identifier/name live on that same actionable node.
+      expect(
+        tester.getSemantics(namedField(id)),
+        isSemantics(
+          isTextField: true,
+          isFocused: true,
+          hasSetTextAction: true,
+          hasSetSelectionAction: true,
+          label: '$name, Meter',
+          value: measured[i],
+        ),
+      );
+    }
+    expectNames('Meter', measured);
     await tap(tester, button('cm'));
     expectNames('Zentimeter', ['400', '300', '250']);
     await tester.enterText(field(2), '250,01');
@@ -207,7 +225,19 @@ void main() {
     expect(invalid.value, '250,01');
     expect(invalid.label, contains('Höhe, Zentimeter'));
     expect(RegExp('Höhe, Zentimeter').allMatches(invalid.label), hasLength(1));
-    expect(find.text('Maß und Nachkommastellen prüfen.'), findsOneWidget);
+    const error = 'Maß und Nachkommastellen prüfen.';
+    expect(find.text(error), findsOneWidget);
+    // Material may merge its live-region error into the editable label,
+    // or expose it separately. Require it in the accessible tree either way.
+    expect(
+      invalid.label.contains(error) ||
+          invalid.hint.contains(error) ||
+          find
+              .bySemanticsLabel(RegExp(RegExp.escape(error)))
+              .evaluate()
+              .isNotEmpty,
+      isTrue,
+    );
     expect(tester.widget<OutlinedButton>(button('mm')).onPressed, isNull);
     await tester.enterText(field(2), '250');
     await tester.pumpAndSettle();
