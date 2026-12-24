@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import shlex
+import re
 import select
 import signal
 import subprocess
@@ -101,6 +102,33 @@ class LabStartFailureTests(unittest.TestCase):
                          'Lab stopped before readiness (exit=unknown, stage=routing-build)')
         self.assertEqual(lab_start_failure(fixed, None),
                          'Lab stopped before readiness (exit=unknown, stage=routing-build)')
+
+    def test_routing_cause_is_exact_unique_and_bound_to_routing_failure(self):
+        fixed = 'CraftOS: OSRM-Build fehlgeschlagen.'
+        marker = 'CraftOS-Lab-RoutingCause: prepare.download'
+        self.assertEqual(lab_start_failure(marker + '\nprivate\n' + fixed, 1),
+                         'Lab stopped before readiness (exit=1, stage=routing-build, routing_phase=prepare.download)')
+        for candidate in (marker + ' secret', marker + '\n' + marker, marker + '\nCraftOS-Lab-RoutingCause: private',
+                          'CraftOS-Routing-Failure: prepare.download'):
+            self.assertEqual(lab_start_failure(candidate + '\n' + fixed, 1),
+                             'Lab stopped before readiness (exit=1, stage=routing-build)')
+
+    def test_shell_failure_markers_and_normalization_preserve_status(self):
+        for name, phase in [('prepare', 'prepare.download'), ('build', 'compile.ninja')]:
+            source = (ROOT / 'infrastructure/routing' / f'{name}.sh').read_text()
+            hook = '\n'.join(source.splitlines()[:5]) + f'\nrouting_phase={phase}\nexit 17\n'
+            result = subprocess.run(['bash'], input=hook, text=True, capture_output=True)
+            self.assertEqual((result.returncode, result.stderr),
+                             (17, f'CraftOS-Routing-Failure: {phase}\n'))
+        source = (ROOT / 'test.sh').read_text()
+        program = re.search(r"tail -c 65536 .*? \| awk '([\s\S]*?)' >&2", source)[1]
+        for output, expected in [('private\nCraftOS-Routing-Failure: prepare.download\n',
+                                  'CraftOS-Lab-RoutingCause: prepare.download\n'),
+                                 ('CraftOS-Routing-Failure: prepare.download\n' * 2, ''),
+                                 ('CraftOS-Routing-Failure: private\n', '')]:
+            result = subprocess.run(['awk', program], input=output, text=True,
+                                    capture_output=True, check=True)
+            self.assertEqual(result.stdout, expected)
 
     def test_only_bounded_tail_is_classified(self):
         fixed = 'CraftOS: OSRM-Build fehlgeschlagen.'
@@ -226,6 +254,23 @@ class LabShutdownTests(unittest.TestCase):
         early.observe(200, 'database-image')
         early.observe(300, 'routing-build')
         self.assertEqual(early.deadline, 800)
+
+    def test_nonzero_exit_reports_last_observation_and_fixed_cause(self):
+        process = Mock()
+        process.poll.return_value = 1
+        tail = 'CraftOS-Lab-RoutingCause: prepare.index\nCraftOS: OSRM-Build fehlgeschlagen.'
+        with patch('tests.integration.local_lab_smoke.subprocess.run'), \
+             patch('tests.integration.local_lab_smoke.subprocess.Popen', return_value=process), \
+             patch('tests.integration.local_lab_smoke.tempfile.TemporaryFile'), \
+             patch('tests.integration.local_lab_smoke.os.pread', return_value=b''), \
+             patch('tests.integration.local_lab_smoke.lab_tail', return_value=tail), \
+             patch('tests.integration.lab_build.BuildObservation.report') as build, \
+             patch('tests.integration.routing_build.RoutingObservation.failure_report') as routing, \
+             patch('tests.integration.local_lab_smoke.stop_lab'):
+            with self.assertRaisesRegex(RuntimeError, r'routing_phase=prepare.index'):
+                verify_lab('podman')
+        build.assert_called_once_with(True)
+        routing.assert_called_once_with()
 
     def test_original_startup_timeout_survives_cleanup_timeout(self):
         process = Mock()

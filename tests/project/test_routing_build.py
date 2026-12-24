@@ -36,6 +36,19 @@ class RoutingBuildTests(unittest.TestCase):
         self.addCleanup(self.folder.rmdir)
         self.addCleanup(self.log.unlink, missing_ok=True)
 
+    def test_failure_report_preserves_only_active_fixed_label(self):
+        observer = RoutingObservation()
+        observer.observe(PREPARE.rstrip(), 1)
+        stream = StringIO()
+        with redirect_stdout(stream):
+            observer.failure_report()
+        self.assertEqual(stream.getvalue().splitlines()[0], 'routing_build active=prepare')
+        observer.stop()
+        stream = StringIO()
+        with redirect_stdout(stream):
+            observer.failure_report()
+        self.assertEqual(stream.getvalue().splitlines()[0], 'routing_build active=unknown')
+
     def test_exact_recipe_positions(self):
         recipe = Path(__file__).resolve().parents[2] / 'infrastructure/routing/Containerfile'
         stages = []

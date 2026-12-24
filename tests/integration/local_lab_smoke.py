@@ -66,7 +66,19 @@ def lab_start_failure(output, returncode):
             stages.add({'pg': 'database-start', 'app': 'application-start', 'osrm': 'routing-start'}[service[1]])
     stage = next(iter(stages)) if len(stages) == 1 else 'unknown'
     code = returncode if type(returncode) is int and -255 <= returncode <= 255 else 'unknown'
-    return f'Lab stopped before readiness (exit={code}, stage={stage})'
+    cause = routing_failure_cause(output) if stage == 'routing-build' else None
+    suffix = f', routing_phase={cause}' if cause else ''
+    return f'Lab stopped before readiness (exit={code}, stage={stage}{suffix})'
+
+
+def routing_failure_cause(output):
+    # Only the launcher-normalized marker is considered; never report raw logs.
+    candidates = [line for line in output[-65536:].splitlines()
+                  if line.startswith('CraftOS-Lab-RoutingCause:')]
+    if len(candidates) != 1:
+        return None
+    match = re.fullmatch(r'CraftOS-Lab-RoutingCause: (prepare\.(?:setup|index|install|sources|download|verify|headers)|compile\.(?:extract|configure|ninja|verify))', candidates[0])
+    return match[1] if match else None
 
 
 # Only exact, fixed launcher phases; no captured output, arguments or paths.
@@ -567,6 +579,12 @@ def verify_lab(engine_name='podman', *, browser=True):
                     if code is not None:
                         # Re-read a bounded tail after exit; the fixed fatal
                         # marker may have arrived after the preceding poll.
+                        # Do not poll after exit: cleanup may have removed the
+                        # private log. Preserve the last successful observation.
+                        if observation:
+                            observation.report(first)
+                        if routing_observation:
+                            routing_observation.failure_report()
                         raise RuntimeError(lab_start_failure(lab_tail(log), code))
                     budget.observe(now, lab_phase(output))
                     if observation:
@@ -584,7 +602,7 @@ def verify_lab(engine_name='podman', *, browser=True):
                     if observation:
                         observation.report(first)
                     if routing_observation:
-                        routing_observation.report()
+                        routing_observation.failure_report()
                     raise RuntimeError(f'Lab startup timed out (stage={stage})')
                 name = inspect_lab(output, engine, first, browser)
                 build, startup = lab_timing(output)

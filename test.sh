@@ -118,7 +118,15 @@ if $routing; then
     tar -cf - infrastructure/routing/{Containerfile,sources.lock,prepare.sh,build.sh,package.sh,OSRM-LICENSE.txt,NOTICE.txt,monaco.osm.pbf} \
         infrastructure/routing/region-proof/{SHA256SUMS,prove.sh,verify_table.cpp,covered.osm.pbf,clipped.osm.pbf,covered.addresses.json,clipped.addresses.json} \
         | cli "${build[@]}" --iidfile "$scratch/router" -f infrastructure/routing/Containerfile - \
-            > "$scratch/router.log" 2>&1 || { tail -15 "$scratch/router.log" >&2; fail 'OSRM-Build fehlgeschlagen.'; }
+            > "$scratch/router.log" 2>&1 || {
+                # Preserve only a single exact phase marker in the bounded final
+                # log window, even if cleanup removes the private build log.
+                tail -c 65536 "$scratch/router.log" | awk '
+                    /^CraftOS-Routing-Failure: (prepare\.(setup|index|install|sources|download|verify|headers)|compile\.(extract|configure|ninja|verify))$/ { marker=$2; count++ }
+                    END { if (count == 1) print "CraftOS-Lab-RoutingCause: " marker }' >&2 || true
+                tail -15 "$scratch/router.log" >&2
+                fail 'OSRM-Build fehlgeschlagen.'
+            }
 fi
 startup_started=$SECONDS
 printf '%s\n' 'CraftOS-Lab-Phase: database-image'
