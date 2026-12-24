@@ -92,6 +92,14 @@ def lab_tail(log):
 
 
 def stop_lab(process, *, startup_failed, timeout=60):
+    try:
+        _stop_lab(process, startup_failed=startup_failed, timeout=timeout)
+    except OSError:
+        # Keep the original error and avoid OS-dependent paths/arguments in CI.
+        raise RuntimeError('Lab shutdown failed; graceful cleanup not verified') from None
+
+
+def _stop_lab(process, *, startup_failed, timeout):
     # The launcher has its own new session, never the CI runner's process
     # group. During startup Bash may be waiting for an engine child; interrupt
     # that child too to allow the existing label-checked EXIT trap to run.

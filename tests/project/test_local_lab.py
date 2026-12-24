@@ -3,8 +3,10 @@
 import os
 from pathlib import Path
 import shlex
+import select
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -144,10 +146,58 @@ class LabShutdownTests(unittest.TestCase):
         self.assertEqual([call.kwargs for call in process.wait.call_args_list],
                          [{'timeout': 60}, {'timeout': 5}])
 
+    def test_os_error_is_sanitized(self):
+        process = Mock(pid=4711)
+        process.poll.return_value = None
+        with patch('tests.integration.local_lab_smoke.os.killpg', side_effect=PermissionError('private path')):
+            with self.assertRaisesRegex(RuntimeError, '^Lab shutdown failed; graceful cleanup not verified$'):
+                stop_lab(process, startup_failed=True)
+
+    def test_actual_startup_session_interrupts_blocked_child_and_reaps_launcher(self):
+        # Both processes have an explicit handler. The child alone announces
+        # readiness, after its handler is installed and it shares our test
+        # launcher's new session. The launcher waits for the child to end;
+        # signalling only the launcher cannot make the test pass.
+        child = ("import signal, sys; "
+                 "signal.signal(signal.SIGINT, lambda *_: sys.exit(0)); "
+                 "print('child-ready', flush=True); signal.pause()")
+        launcher = ("import signal, subprocess, sys; "
+                    "signal.signal(signal.SIGINT, lambda *_: None); "
+                    "p = subprocess.Popen([sys.executable, '-c', sys.argv[1]]); "
+                    "sys.exit(p.wait())")
+        with subprocess.Popen([sys.executable, '-c', launcher, child], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, start_new_session=True, text=True) as process:
+            try:
+                self.assertTrue(select.select([process.stdout], [], [], 5)[0],
+                                'Synthetic child did not install its handler')
+                self.assertEqual(process.stdout.readline().strip(), 'child-ready')
+                stop_lab(process, startup_failed=True, timeout=5)
+                self.assertEqual(process.returncode, 0)
+                output, error = process.communicate(timeout=5)
+                self.assertEqual((output, error), ('', ''))
+            finally:
+                # The process group is owned by this test. Never signal others.
+                if process.poll() is None:
+                    os.killpg(process.pid, signal.SIGKILL)
+
+    def test_actual_unresponsive_launcher_is_bounded(self):
+        launcher = ("import signal; signal.signal(signal.SIGINT, signal.SIG_IGN); "
+                    "print('ready', flush=True); signal.pause()")
+        with subprocess.Popen([sys.executable, '-c', launcher], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, start_new_session=True, text=True) as process:
+            try:
+                self.assertTrue(select.select([process.stdout], [], [], 5)[0])
+                self.assertEqual(process.stdout.readline().strip(), 'ready')
+                with self.assertRaisesRegex(RuntimeError, '^Lab shutdown timed out; graceful cleanup not verified$'):
+                    stop_lab(process, startup_failed=True, timeout=.2)
+                self.assertEqual(process.returncode, -signal.SIGKILL)
+                self.assertEqual(process.communicate(timeout=5), ('', ''))
+            finally:
+                if process.poll() is None:
+                    os.killpg(process.pid, signal.SIGKILL)
+
     def test_original_startup_timeout_survives_cleanup_timeout(self):
         process = Mock()
-        process.__enter__ = Mock(return_value=process)
-        process.__exit__ = Mock(return_value=False)
         with patch('tests.integration.local_lab_smoke.subprocess.run'), \
              patch('tests.integration.local_lab_smoke.subprocess.Popen', return_value=process), \
              patch('tests.integration.local_lab_smoke.time.monotonic', side_effect=[0, 1201]), \
