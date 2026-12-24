@@ -2,6 +2,8 @@
 
 Öffnen Sie **Personal & Planung → Eigene Zeiten** im richtigen Betrieb. Wählen Sie bei mehreren Gesellschaften die passende Gesellschaft. Für beide Arbeitsschritte brauchen Sie eine eindeutige aktive Personalzuordnung mit Niederlassung und die passenden [Rechte](RECHTE.md#monatszeiten).
 
+Die Fragezeichen beim Monatsstand und bei der Entscheidung erklären den abgeschlossenen Berliner Kalendermonat, offene Korrekturen, den Versionsbezug und den Unterschied zwischen Laden, Einreichen und Entscheiden. Die Entscheidungshilfe erscheint nur bei vorhandener Entscheidungsberechtigung. Öffnen und schließen der Hinweise ändert keine Zeiten und speichert keinen Antrag.
+
 ## Eigenen Monat einreichen
 
 1. Wählen Sie **Eigene Monatszeiten**, einen abgeschlossenen Kalendermonat und **Monatsstand laden**. Vorgeschlagen wird der letzte vollständige Monat in Berlin.
