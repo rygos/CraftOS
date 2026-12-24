@@ -136,7 +136,7 @@ public sealed class ReferenceMigrationTests
         var before = await PeriodTransferProofBridgeChecks.SnapshotAsync(connection.ConnectionString, ct);
         var journal = await PeriodTransferVoteJournalChecks.SnapshotAsync(connection.ConnectionString, ct);
         var generations = await IdentityGenerationChecks.SnapshotAsync(connection.ConnectionString, ct);
-        Assert.True(before.StartsWith("2|", StringComparison.Ordinal));
+        Assert.StartsWith("2|", before, StringComparison.Ordinal);
         Assert.All(journal, value => Assert.True(int.Parse(value.Split('|')[0],
             System.Globalization.CultureInfo.InvariantCulture) > 0));
         const string archive = "/tmp/craftos-transfer-bridge.dump";
