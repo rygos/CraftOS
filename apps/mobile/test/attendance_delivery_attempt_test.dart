@@ -6,6 +6,8 @@ import 'dart:math';
 
 import 'package:craftos_mobile/auth/personal_session.dart';
 import 'package:craftos_mobile/offline/own_attendance.dart';
+import 'package:craftos_mobile/offline/own_attendance_page.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:craftos_mobile/offline/profile_store.dart';
 import 'package:craftos_mobile/orders/assigned_orders.dart';
 import 'package:flutter/services.dart';
@@ -372,6 +374,156 @@ void main() {
     expect(f.row()['status'],'pending');
     expect(f.row()['server_payload'],isNull);
   }
+
+  test('one-operation screen readback rejects unmarked generic row and stale selection', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final generation=f.owner.offlineSelectionGeneration(f.queue)!;
+    Future<OwnAttendanceReadback> read(String operationId, [int? selected]) =>
+      f.queue.readOwnAttendance(login:f.owner,generation:selected??generation,
+        cancellation:OrderRequest(),operationId:operationId);
+    final exact=await read(id(60));
+    expect(exact.status,QueueStatus.pending);
+    expect(exact.operationId,id(60));
+    final generic=OfflineOperation(id(61),0,OperationKind.time,
+      jsonEncode({'kind':'time','status':'acknowledged'}));
+    await f.queue.enqueue(generic);
+    await expectLater(read(id(61)),denied);
+    f.owner.clearSelection();
+    await expectLater(read(id(60)),denied);
+    expect(f.posts,0);
+  }));
+
+  Future<void> waitText(WidgetTester tester, String label) async {
+    final deadline=DateTime.now().add(const Duration(seconds:8));
+    while (find.text(label).evaluate().isEmpty) {
+      if(DateTime.now().isAfter(deadline)) throw StateError('Expected visible status: $label');
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds:20));
+      });
+      await tester.pump();
+    }
+  }
+
+  testWidgets('own attendance screen reads exact pending, lost response and committed receipt', (tester) async {
+    final f=(await tester.runAsync(_DeliveryFixture.create))!;
+    try {
+      await f.trusted(() async {
+        await tester.runAsync(() => f.prepare());
+        final generation=f.owner.offlineSelectionGeneration(f.queue)!;
+        Widget view({bool visible=true}) => MaterialApp(home:OwnAttendancePage(
+          owner:f.owner,queue:f.queue,selectionGeneration:generation,
+          operationId:id(60),visible:visible));
+        await tester.pumpWidget(view());
+        await tester.runAsync(() async {await tester.tap(find.text('Vorgang prüfen'));});
+        const waiting='Auf diesem Gerät gespeichert. Übertragung/Prüfung ausstehend.';
+        const confirmed='Im Büro angekommen (bestätigte Quittung).';
+        const uncertain='Aktueller Status nicht bestätigt. Vorgang erneut prüfen.';
+        await waitText(tester,waiting);
+        final original=f.row(),marker=f.marker();
+        f.dropReply=true;
+        await tester.runAsync(() async {await tester.tap(find.text('Vorgang übertragen'));});
+        await waitText(tester,uncertain);
+        expect(find.text(confirmed),findsNothing);
+        pending(f,original,marker);
+        expect(f.posts,1);expect(f.remote,hasLength(1));
+        await tester.runAsync(() async {await tester.tap(find.text('Vorgang prüfen'));});
+        await waitText(tester,waiting);
+        f.status=200;
+        await tester.runAsync(() async {await tester.tap(find.text('Vorgang übertragen'));});
+        await waitText(tester,confirmed);
+        expect(f.posts,2);expect(f.remote,hasLength(1));
+        expect(f.row()['status'],'acknowledged');
+        expect(f.marker(),marker);
+        await tester.pumpWidget(view(visible:false));
+        await tester.pump();
+        expect(find.text(confirmed),findsNothing);
+        expect(find.text('Ansicht gesperrt. Persönliche Auswahl erforderlich.'),findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    } finally {await tester.runAsync(f.close);}
+  });
+
+  testWidgets('held delivery response cannot publish status after hiding the screen', (tester) async {
+    final f=(await tester.runAsync(_DeliveryFixture.create))!;
+    try {
+      await f.trusted(() async {
+        await tester.runAsync(() => f.prepare());
+        final generation=f.owner.offlineSelectionGeneration(f.queue)!;
+        Widget view(bool visible) => MaterialApp(home:OwnAttendancePage(
+          owner:f.owner,queue:f.queue,selectionGeneration:generation,
+          operationId:id(60),visible:visible));
+        await tester.pumpWidget(view(true));
+        await tester.runAsync(() async {await tester.tap(find.text('Vorgang prüfen'));});
+        await waitText(tester,'Auf diesem Gerät gespeichert. Übertragung/Prüfung ausstehend.');
+        final original=f.row(),marker=f.marker();
+        await tester.runAsync(() async {
+          f.responseArrived=Completer<void>();
+          f.responseRelease=Completer<void>();
+          await tester.tap(find.text('Vorgang übertragen'));
+          await f.responseArrived!.future.timeout(const Duration(seconds:5));
+        });
+        expect(f.responseArrived!.isCompleted,isTrue);
+        expect(f.responseRelease!.isCompleted,isFalse);
+        expect(f.posts,1);expect(f.remote,hasLength(1));
+        await tester.pumpWidget(view(false));
+        await tester.pump();
+        expect(find.text('Ansicht gesperrt. Persönliche Auswahl erforderlich.'),findsOneWidget);
+        await tester.runAsync(() async {
+          f.responseRelease!.complete();
+          await Future<void>.delayed(const Duration(milliseconds:20));
+        });
+        await tester.pump();
+        expect(find.text('Im Büro angekommen (bestätigte Quittung).'),findsNothing);
+        pending(f,original,marker);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    } finally {await tester.runAsync(f.close);}
+  });
+
+  testWidgets('own attendance screen captures one stable draft and shows conflict only after receipt', (tester) async {
+    final f=(await tester.runAsync(_DeliveryFixture.create))!;
+    try {
+      await f.trusted(() async {
+        await tester.runAsync(() => f.prepare(historical:false));
+        final generation=f.owner.offlineSelectionGeneration(f.queue)!;
+        await tester.pumpWidget(MaterialApp(home:OwnAttendancePage(
+          owner:f.owner,queue:f.queue,selectionGeneration:generation)));
+        await tester.enterText(find.byType(TextField).at(0),'invalid');
+        await tester.enterText(find.byType(TextField).at(1),'invalid');
+        await tester.ensureVisible(find.text('Auf diesem Gerät speichern'));
+        await tester.tap(find.text('Auf diesem Gerät speichern'));
+        await tester.pump();
+        expect(find.text('Bitte gültigen Beginn und Ende in UTC eingeben.'),findsOneWidget);
+        final start=AttendanceInstant.utc(f.time.subtract(const Duration(minutes:4)));
+        final end=AttendanceInstant.utc(f.time.subtract(const Duration(minutes:2)));
+        await tester.enterText(find.byType(TextField).at(0),start.wire);
+        await tester.enterText(find.byType(TextField).at(1),end.wire);
+        await tester.ensureVisible(find.text('Auf diesem Gerät speichern'));
+        await tester.runAsync(() async {await tester.tap(find.text('Auf diesem Gerät speichern'));});
+        await waitText(tester,'Auf diesem Gerät gespeichert. Übertragung/Prüfung ausstehend.');
+        // Inspect only this synthetic database to check the immutable ID
+        // and to arm the fixture's real signature verifier for this capture.
+        final capturedId=f.inspect((db)=>db.select(
+          "SELECT operation_id FROM attendance_capture WHERE operation_id<>?",[id(60)]).single['operation_id'] as String);
+        final operation=OwnAttendanceOperation(
+          scope:scope,operationId:capturedId,captureRevision:f.revision,
+          capturedAt:AttendanceInstant.utc(f.time),start:start,end:end,
+          intervals:[AttendanceInterval(AttendanceKind.work,start,end)]);
+        f.captured[capturedId]=AttendanceCaptureBinding(operation:operation,
+          origin:f.origin.origin,captureSession:f.owner.sessionId,captureRequest:f.grantRequest!,
+          issued:AttendanceInstant.utc(f.grantIssued!),expires:AttendanceInstant.utc(f.grantExpires!));
+        expect(f.row(capturedId)['payload'],f.captured[capturedId]!.queueOriginal.payload);
+        expect(f.posts,0);
+        f.conflict=true;
+        await tester.runAsync(() async {await tester.tap(find.text('Vorgang übertragen'));});
+        await waitText(tester,'Klärung nötig. Ursprünglicher Vorgang bleibt erhalten.');
+        expect(f.posts,1);expect(f.row(capturedId)['status'],'conflict');
+        expect(find.text('Im Büro angekommen (bestätigte Quittung).'),findsNothing);
+        expect(find.text('Vorgang übertragen'),findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    } finally {await tester.runAsync(f.close);}
+  });
 
   test('actual TLS loss, exact replay and local terminal idempotence; real typed signature and atomic SQLCipher receipt', ()=>scenario((f) async {
     await f.prepare();

@@ -12,6 +12,19 @@ final class _ProfileGate {
   PersonalOnlineSession? onlineOwner;
 }
 
+/// One exact, previously admitted typed attendance operation. No generic
+/// queue row or caller-created acknowledgement can construct this view.
+final class OwnAttendanceReadback {
+  OwnAttendanceReadback._(this.operationId, this.start, this.end,
+      List<AttendanceInterval> intervals, this.status)
+      : intervals = List<AttendanceInterval>.unmodifiable(intervals);
+
+  final String operationId;
+  final AttendanceInstant start, end;
+  final List<AttendanceInterval> intervals;
+  final QueueStatus status;
+}
+
 /// The resulting receipt is local access only; never server write permission.
 final class DeviceQueue {
   DeviceQueue(this.scope, this.origin);
@@ -799,6 +812,74 @@ final class DeviceQueue {
       }
     });
   });
+
+  // The online screen must prove the same bound session and selection both
+  // before unlocking the profile and immediately before the local commit.
+  // This is a stricter caller of the existing capture kernel, not new authority.
+  Future<OwnAttendanceReadback> _selectedAttendance({
+    required PersonalOnlineSession login,
+    required int generation,
+    required OrderRequest cancellation,
+    required String operationId,
+    AttendanceInstant? start,
+    AttendanceInstant? end,
+    List<AttendanceInterval>? intervals,
+  }) => _run((gate) async {
+    if (!validOfflineId(operationId)) throw const OfflineUnavailable();
+    _requireDeliveryOwner(this, gate, login, cancellation, generation);
+    return _withStore(gate, (store, key, _) =>
+        _shortTransaction(gate, store, key, (db, sampled) {
+          _requireDeliveryOwner(this, gate, login, cancellation, generation);
+          final binding = _binding(db);
+          if (binding['grant_session'] != login.sessionId) {
+            throw const OfflineUnavailable();
+          }
+          if (start != null && end != null && intervals != null) {
+            _AttendanceCaptureStore.admit(
+              db, scope, origin, binding, sampled,
+              operationId, start, end, intervals,
+            );
+          }
+          final observed = _observeAttendance(
+            this, gate, login, cancellation, generation, db, sampled, operationId,
+          );
+          final original = observed.stored.capture.operation;
+          return OwnAttendanceReadback._(
+            original.operationId, original.start, original.end,
+            original.intervals, observed.stored.item.status,
+          );
+        }, beforeCommit: () =>
+          _requireDeliveryOwner(this, gate, login, cancellation, generation)));
+  });
+
+  /// Read exactly one typed capture for the already bound personal selection.
+  /// The independent marker, original bytes and canonical receipt must agree.
+  Future<OwnAttendanceReadback> readOwnAttendance({
+    required PersonalOnlineSession login,
+    required int generation,
+    required OrderRequest cancellation,
+    required String operationId,
+  }) => _selectedAttendance(login: login, generation: generation,
+      cancellation: cancellation, operationId: operationId);
+
+  /// Restricted screen entry: same immutable admission as offline capture,
+  /// with additional bound-owner/selection checks. No generic queue operation.
+  Future<OwnAttendanceReadback> captureOwnAttendanceForSelection({
+    required PersonalOnlineSession login,
+    required int generation,
+    required OrderRequest cancellation,
+    required String operationId,
+    required AttendanceInstant start,
+    required AttendanceInstant end,
+    required List<AttendanceInterval> intervals,
+  }) {
+    if (intervals.isEmpty || intervals.length > 128) {
+      throw const OfflineUnavailable();
+    }
+    return _selectedAttendance(login: login, generation: generation,
+      cancellation: cancellation, operationId: operationId, start: start,
+      end: end, intervals: List<AttendanceInterval>.unmodifiable(intervals));
+  }
 
   Future<List<QueueItem>> entries() => _use((db) =>
       _AttendanceCaptureStore.entries(db,scope,origin));
