@@ -88,8 +88,12 @@ public sealed class PeriodTransferProofReferences : Migration
                         OR has_any_column_privilege('craftos_identity_owner',c.oid,'SELECT,INSERT,UPDATE')
                         OR (c.relname NOT IN ('period_transfer_vote','period_transfer_recheck_intent')
                             AND has_any_column_privilege('craftos_identity_owner',c.oid,'REFERENCES'))))
+                -- SQL predicates can be reordered; the type-specific function
+                -- must never evaluate a non-sequence oid (SQLSTATE 42809).
                 AND NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace='time_tracking'::regnamespace
-                    AND c.relkind='S' AND has_sequence_privilege('craftos_identity_owner',c.oid,'SELECT,UPDATE,USAGE'))
+                    AND CASE WHEN c.relkind='S'
+                        THEN has_sequence_privilege('craftos_identity_owner',c.oid,'SELECT,UPDATE,USAGE')
+                        ELSE false END)
                 AND NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace='time_tracking'::regnamespace
                     AND has_function_privilege('craftos_identity_owner',p.oid,'EXECUTE'))
                 AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname='craftos_identity_owner'

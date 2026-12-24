@@ -261,6 +261,18 @@ internal static class PeriodTransferProofBridgeChecks
             finally { await Exec(c,"SET ROLE craftos_time_tracking_owner; "+undo+"; RESET ROLE",ct); }
             Assert.True(await Scalar<bool>(c,TTReady,ct));
         }
+        // An actual sequence does not broaden access by merely existing;
+        // granting its usage must still make the exact cross-schema guard unhealthy.
+        await Exec(c,"BEGIN; SET LOCAL ROLE craftos_time_tracking_owner; CREATE SEQUENCE time_tracking.qa_transfer_sequence",ct);
+        try
+        {
+            Assert.True(await Scalar<bool>(c,TTReady,ct));
+            await Exec(c,"GRANT USAGE ON SEQUENCE time_tracking.qa_transfer_sequence TO craftos_identity_owner",ct);
+            Assert.False(await Scalar<bool>(c,TTReady,ct));
+            Assert.True(await Scalar<bool>(c,Structure,ct));
+        }
+        finally { await Exec(c,"ROLLBACK",ct); }
+        Assert.True(await Scalar<bool>(c,TTReady,ct));
         await Exec(c,"SET ROLE craftos_identity_owner; GRANT SELECT (vote_id) ON identity.period_transfer_vote_proof TO craftos_host_runtime; RESET ROLE",ct);
         try { Assert.False(await Scalar<bool>(c,IdReady,ct)); }
         finally { await Exec(c,"SET ROLE craftos_identity_owner; REVOKE SELECT (vote_id) ON identity.period_transfer_vote_proof FROM craftos_host_runtime; RESET ROLE",ct); }
