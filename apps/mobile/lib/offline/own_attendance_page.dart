@@ -51,6 +51,9 @@ class _OwnAttendancePageState extends State<OwnAttendancePage>
   ({AttendanceInstant start, AttendanceInstant end, AttendanceKind kind})? _draft;
   OrderRequest? _request;
   StreamSubscription<void>? _invalidations;
+  StreamSubscription<void>? _selectionChanges;
+  StreamSubscription<void>? _viewInvalidations;
+  Timer? _viewTimer;
   int _epoch = 0;
   bool _active = true;
   bool _busy = false;
@@ -71,9 +74,35 @@ class _OwnAttendancePageState extends State<OwnAttendancePage>
   }
 
   void _listen() {
-    _invalidations = widget.owner.invalidations.listen((_) {
-      if (mounted) setState(_hide);
+    void selectionLost() {
+      if (!mounted) return;
+      setState(() {
+        _hide();
+        _draft = null;
+        _kind = AttendanceKind.work;
+        _id = widget.operationId;
+      });
+    }
+    _invalidations = widget.owner.invalidations.listen((_) => selectionLost());
+    _selectionChanges = widget.owner.selectionChanges.listen((_) {
+      if (!_eligible) selectionLost();
     });
+    _viewInvalidations = widget.queue.attendanceViewInvalidations.listen((_) {
+      if (mounted) setState(_forgetView);
+    });
+  }
+
+  void _detach() {
+    for (final subscription in [_invalidations, _selectionChanges, _viewInvalidations]) {
+      if (subscription != null) unawaited(subscription.cancel());
+    }
+  }
+
+  void _forgetView() {
+    _viewTimer?.cancel();
+    _viewTimer = null;
+    _value = null;
+    _notice = null;
   }
 
   // The exact operation ID and frozen draft remain on this same page after
@@ -84,8 +113,7 @@ class _OwnAttendancePageState extends State<OwnAttendancePage>
     _request?.cancel();
     _request = null;
     _busy = false;
-    _value = null;
-    _notice = null;
+    _forgetView();
     _start.clear();
     _end.clear();
   }
@@ -97,8 +125,7 @@ class _OwnAttendancePageState extends State<OwnAttendancePage>
         !identical(oldWidget.queue, widget.queue) ||
         oldWidget.selectionGeneration != widget.selectionGeneration ||
         oldWidget.operationId != widget.operationId) {
-      final subscription = _invalidations;
-      if (subscription != null) unawaited(subscription.cancel());
+      _detach();
       _hide();
       _draft = null;
       _kind = AttendanceKind.work;
@@ -124,8 +151,8 @@ class _OwnAttendancePageState extends State<OwnAttendancePage>
     WidgetsBinding.instance.removeObserver(this);
     ++_epoch;
     _request?.cancel();
-    final subscription = _invalidations;
-    if (subscription != null) unawaited(subscription.cancel());
+    _detach();
+    _viewTimer?.cancel();
     _start.dispose();
     _end.dispose();
     super.dispose();
@@ -140,13 +167,20 @@ class _OwnAttendancePageState extends State<OwnAttendancePage>
     _request = request;
     setState(() {
       _busy = true;
-      _value = null;
-      _notice = null;
+      _forgetView();
     });
     try {
       final value = await operation(request);
       if (_eligible && epoch == _epoch && !request.isCancelled) {
-        setState(() => _value = value);
+        final remaining = value.remainingViewTime;
+        if (remaining > Duration.zero) {
+          setState(() => _value = value);
+          _viewTimer = Timer(remaining, () {
+            if (mounted && identical(_value, value)) setState(_forgetView);
+          });
+        } else {
+          setState(() => _notice = 'Vorgang erneut prüfen.');
+        }
       }
     } catch (_) {
       if (_eligible && epoch == _epoch && !request.isCancelled) {
@@ -207,7 +241,8 @@ class _OwnAttendancePageState extends State<OwnAttendancePage>
 
   Future<void> _deliver() async {
     final value = _value;
-    if (value == null || value.status != QueueStatus.pending) return;
+    if (value == null || value.remainingViewTime <= Duration.zero ||
+        value.status != QueueStatus.pending) return;
     final queue = widget.queue;
     final owner = widget.owner;
     final generation = widget.selectionGeneration;
@@ -230,7 +265,10 @@ class _OwnAttendancePageState extends State<OwnAttendancePage>
   @override
   Widget build(BuildContext context) {
     final eligible = _eligible;
-    final value = _value;
+    final retained = _value;
+    final value = retained != null && retained.remainingViewTime > Duration.zero
+        ? retained : null;
+    final status = value?.status;
     final draft = _draft;
     return Scaffold(
       body: SafeArea(
@@ -240,7 +278,7 @@ class _OwnAttendancePageState extends State<OwnAttendancePage>
             const Semantics(header: true, child: Text('Eigene Anwesenheitszeit')),
             if (!eligible) const Text('Ansicht gesperrt. Persönliche Auswahl erforderlich.')
             else ...[
-              const Text('Ein bereits freigegebenes Gerät ist erforderlich.'),
+              const Text('Ein bereits freigegebenes Gerät ist erforderlich. Status wird nur kurz angezeigt.'),
               if (widget.operationId == null && draft == null) ...[
                 const Text('Abgeschlossenen Zeitraum in UTC (z. B. 2026-01-15T08:00:00Z) eingeben.'),
                 TextField(controller: _start, enabled: !_busy,
@@ -267,16 +305,13 @@ class _OwnAttendancePageState extends State<OwnAttendancePage>
                 const Semantics(liveRegion: true, child: Text('Vorgang wird geprüft.')),
               if (_notice case final notice?)
                 Semantics(liveRegion: true, child: Text(notice)),
-              if (value != null) ...[
-                Text('${value.start.wire} bis ${value.end.wire}'),
-                for (final interval in value.intervals)
-                  Text('${_kindLabel(interval.kind)}: ${interval.start.wire} bis ${interval.end.wire}'),
-                Semantics(liveRegion: true, child: Text(switch (value.status) {
+              if (value != null && status != null) ...[
+                Semantics(liveRegion: true, child: Text(switch (status) {
                   QueueStatus.pending => 'Auf diesem Gerät gespeichert. Übertragung/Prüfung ausstehend.',
                   QueueStatus.acknowledged => 'Im Büro angekommen (bestätigte Quittung).',
                   QueueStatus.conflict => 'Klärung nötig. Ursprünglicher Vorgang bleibt erhalten.',
                 })),
-                if (value.status == QueueStatus.pending)
+                if (status == QueueStatus.pending)
                   OutlinedButton(onPressed: _busy ? null : _deliver,
                     child: const Text('Vorgang übertragen')),
               ],

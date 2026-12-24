@@ -210,6 +210,9 @@ final class PersonalOnlineSession {
   final _requests = <OrderRequest>{};
   final _events = StreamController<void>.broadcast(sync: true);
   Stream<void> get invalidations => _events.stream;
+  final _selectionEvents = StreamController<void>.broadcast(sync: true);
+  /// Cancellation notification only: no scope, token or authority is exposed.
+  Stream<void> get selectionChanges => _selectionEvents.stream;
   bool get isValid =>
       _access != null &&
       _elapsed.elapsed < _lifetime &&
@@ -299,6 +302,7 @@ final class PersonalOnlineSession {
     _tenant = null;
     _companies.clear();
     _choices.clear();
+    if (!_selectionEvents.isClosed) _selectionEvents.add(null);
   }
 
   void invalidate() {
@@ -309,6 +313,7 @@ final class PersonalOnlineSession {
     clearSelection();
     _events.add(null);
     unawaited(_events.close());
+    unawaited(_selectionEvents.close());
   }
 
   // A local timer or navigation cancellation is not a server revocation.
@@ -437,6 +442,7 @@ final class PersonalOnlineSession {
     _orders = null;
     _tenant = null;
     _companies.clear();
+    if (!_selectionEvents.isClosed) _selectionEvents.add(null);
     final generation = _generation;
     final reply = await _get(
       Uri(path: '/api/v1/tenants/$tenant/organization'),
@@ -615,11 +621,13 @@ final class PersonalOnlineSession {
     _cancelRequests();
     _orders?.invalidate();
     final transport = _ScopedOrders(this, tenant, company, _generation);
-    return _orders = AssignedOrderSession(
+    final selected = _orders = AssignedOrderSession(
       tenantId: tenant,
       companyId: company,
       transport: transport,
     );
+    if (!_selectionEvents.isClosed) _selectionEvents.add(null);
+    return selected;
   }
 }
 

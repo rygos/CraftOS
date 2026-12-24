@@ -16,7 +16,17 @@ Nur ein tatsächlich geschützter, unveränderlicher Originalmarker und die
 genau passenden Queue-Daten erlauben die Anzeige. Eine generische Zeit- oder
 Legacy-Queue-Zeile ist keine neue eigene Anwesenheit. Die geschützte
 Einzelabfrage prüft zusätzlich die tatsächliche Sitzungsbindung und
-Auswahlgeneration vor lokaler Entschlüsselung und vor Commit.
+Auswahlgeneration vor lokaler Entschlüsselung und vor Commit. Der Status
+enthält keine Zeitpunkte, personenbezogenen Identifikatoren oder Belegdetails.
+Jede geschützte Queue-Operation oder bekannte Sperre invalidiert einen
+früheren Status, ebenso die Auswahländerung (auch ohne Parent-Rebuild).
+Die Anzeige ist höchstens fünf Sekunden sichtbar, zusätzlich begrenzt durch
+den letzten tatsächlich geprüften verbleibenden Zeitrahmen minus die gesamte
+monotone Operationsdauer. Diese Anzeigegrenze ist kein kontinuierlicher
+nativer Autorisierungsnachweis; externe unbekannte Locks oder Änderungen
+können nicht als beobachtet gelten. Eine neue Anzeige verlangt wieder
+die geschützte Einzelabfrage; keine Abfrage in Schleifen und keine
+Produktivroute.
 
 - **Auf diesem Gerät gespeichert. Übertragung/Prüfung ausstehend:** exakt
   gelesenes wartendes Original.
@@ -37,6 +47,7 @@ Daten und ausschließlich testseitig emuliertem Geräteschlüssel/Clock.
 Geprüft werden sollen ungültige UTC-Eingaben, unveränderlicher Originalmarker,
 Ausschluss generischer Queue-Einträge, alte Auswahlgeneration, Antwortverlust
 und exakte Wiederholung, bestätigte Quittung, terminaler Konflikt, Verbergen
-der Oberfläche während gehaltener Antwort. Tatsächliche Flutter-CI steht
+der Oberfläche während gehaltener Antwort, Auswahländerung ohne Parent-Rebuild,
+kurze geprüfte Anzeigegrenze und sofortige Statusinvalidierung bei lokaler Sperre. Tatsächliche Flutter-CI steht
 aus; kein Nachweis nativer bzw. physischer Geräte, produktiver Profile,
 vollständiger Offline-Drei-Tage-Ablauf oder Fachabnahme.

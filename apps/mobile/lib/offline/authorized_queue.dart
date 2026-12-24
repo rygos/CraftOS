@@ -10,19 +10,34 @@ final class _ProfileGate {
   bool persisted = false;
   void Function()? seal;
   PersonalOnlineSession? onlineOwner;
+  int attendanceViewEpoch = 0;
+  final attendanceViewEvents = StreamController<void>.broadcast(sync: true);
+
+  void hideAttendanceView() {
+    attendanceViewEpoch++;
+    attendanceViewEvents.add(null);
+  }
 }
 
 /// One exact, previously admitted typed attendance operation. No generic
 /// queue row or caller-created acknowledgement can construct this view.
 final class OwnAttendanceReadback {
-  OwnAttendanceReadback._(this.operationId, this.start, this.end,
-      List<AttendanceInterval> intervals, this.status)
-      : intervals = List<AttendanceInterval>.unmodifiable(intervals);
+  OwnAttendanceReadback._(this.operationId, this._status, this._gate,
+      this._epoch, this._elapsed, this._lifetime);
 
   final String operationId;
-  final AttendanceInstant start, end;
-  final List<AttendanceInterval> intervals;
-  final QueueStatus status;
+  final QueueStatus _status;
+  final _ProfileGate _gate;
+  final int _epoch;
+  final Stopwatch _elapsed;
+  final Duration _lifetime;
+
+  // A short conservative presentation bound, not a local grant or proof of
+  // a continuously observed device clock. No timestamps or receipt data.
+  Duration get remainingViewTime => _gate.attendanceViewEpoch == _epoch
+      ? _lifetime - _elapsed.elapsed : Duration.zero;
+
+  QueueStatus? get status => remainingViewTime > Duration.zero ? _status : null;
 }
 
 /// The resulting receipt is local access only; never server write permission.
@@ -34,6 +49,10 @@ final class DeviceQueue {
   static final _gates = <DeviceProfile, _ProfileGate>{};
   _ProfileGate get _gate => _gates.putIfAbsent(scope, _ProfileGate.new);
 
+  /// A no-data invalidation signal for a short-lived attendance display.
+  /// Every operation (including recheck/renew) invalidates earlier views.
+  Stream<void> get attendanceViewInvalidations => _gate.attendanceViewEvents.stream;
+
   Future<T> _run<T>(Future<T> Function(_ProfileGate) action) async {
     final gate = _gate;
     if (gate.active != null || gate.pending || !validOfflineOrigin(origin)) {
@@ -41,6 +60,7 @@ final class DeviceQueue {
     }
     final done = Completer<void>();
     gate.active = done.future;
+    gate.hideAttendanceView();
     try {
       final result = await action(gate);
       _checkPending(gate);
@@ -657,6 +677,7 @@ final class DeviceQueue {
     final existing = gate.locking;
     if (existing != null) return existing;
     gate.pending = true;
+    gate.hideAttendanceView();
     gate.persisted = false;
     final task = _finishLock(gate);
     gate.locking = task;
@@ -824,33 +845,47 @@ final class DeviceQueue {
     AttendanceInstant? start,
     AttendanceInstant? end,
     List<AttendanceInterval>? intervals,
-  }) => _run((gate) async {
-    if (!validOfflineId(operationId)) throw const OfflineUnavailable();
-    _requireDeliveryOwner(this, gate, login, cancellation, generation);
-    return _withStore(gate, (store, key, _) =>
-        _shortTransaction(gate, store, key, (db, sampled) {
-          _requireDeliveryOwner(this, gate, login, cancellation, generation);
-          final binding = _binding(db);
-          if (binding['grant_session'] != login.sessionId) {
-            throw const OfflineUnavailable();
-          }
-          if (start != null && end != null && intervals != null) {
-            _AttendanceCaptureStore.admit(
-              db, scope, origin, binding, sampled,
-              operationId, start, end, intervals,
-            );
-          }
-          final observed = _observeAttendance(
-            this, gate, login, cancellation, generation, db, sampled, operationId,
-          );
-          final original = observed.stored.capture.operation;
-          return OwnAttendanceReadback._(
-            original.operationId, original.start, original.end,
-            original.intervals, observed.stored.item.status,
-          );
-        }, beforeCommit: () =>
-          _requireDeliveryOwner(this, gate, login, cancellation, generation)));
-  });
+  }) {
+    final elapsed = Stopwatch()..start();
+    return _run((gate) async {
+      if (!validOfflineId(operationId)) throw const OfflineUnavailable();
+      _requireDeliveryOwner(this, gate, login, cancellation, generation);
+      final epoch = gate.attendanceViewEpoch;
+      var lifetime = Duration.zero;
+      final stored = await _withStore(gate, (store, key, _) =>
+          _shortTransaction(gate, store, key, (db, sampled) {
+            _requireDeliveryOwner(this, gate, login, cancellation, generation);
+            final binding = _binding(db);
+            if (binding['grant_session'] != login.sessionId) {
+              throw const OfflineUnavailable();
+            }
+            if (start != null && end != null && intervals != null) {
+              _AttendanceCaptureStore.admit(
+                db, scope, origin, binding, sampled,
+                operationId, start, end, intervals,
+              );
+            }
+            return _observeAttendance(
+              this, gate, login, cancellation, generation, db, sampled, operationId,
+            ).stored;
+          }, beforeCommit: () {
+            _requireDeliveryOwner(this, gate, login, cancellation, generation);
+            final remaining = db.select(
+              'SELECT remaining FROM grant_state WHERE id=1',
+            ).single['remaining'];
+            if (remaining is! int || remaining <= 0) {
+              throw const OfflineUnavailable();
+            }
+            // Final protected clock sample already advanced the grant state.
+            // Subtract the entire operation's monotonic elapsed time via the
+            // readback getter and cap presentation to five seconds.
+            lifetime = Duration(microseconds:
+                remaining < 5000000 ? remaining : 5000000);
+          }));
+      return OwnAttendanceReadback._(stored.capture.operation.operationId,
+          stored.item.status, gate, epoch, elapsed, lifetime);
+    });
+  }
 
   /// Read exactly one typed capture for the already bound personal selection.
   /// The independent marker, original bytes and canonical receipt must agree.

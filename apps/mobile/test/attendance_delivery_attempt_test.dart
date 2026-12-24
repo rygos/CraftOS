@@ -384,9 +384,12 @@ void main() {
     final exact=await read(id(60));
     expect(exact.status,QueueStatus.pending);
     expect(exact.operationId,id(60));
+    expect(exact.remainingViewTime,greaterThan(Duration.zero));
+    expect(exact.remainingViewTime,lessThanOrEqualTo(const Duration(seconds:5)));
     final generic=OfflineOperation(id(61),0,OperationKind.time,
       jsonEncode({'kind':'time','status':'acknowledged'}));
     await f.queue.enqueue(generic);
+    expect(exact.remainingViewTime,Duration.zero);
     await expectLater(read(id(61)),denied);
     f.owner.clearSelection();
     await expectLater(read(id(60)),denied);
@@ -434,10 +437,56 @@ void main() {
         expect(f.posts,2);expect(f.remote,hasLength(1));
         expect(f.row()['status'],'acknowledged');
         expect(f.marker(),marker);
-        await tester.pumpWidget(view(visible:false));
+        // Change the real personal selection without rebuilding the parent.
+        f.owner.clearSelection();
         await tester.pump();
         expect(find.text(confirmed),findsNothing);
         expect(find.text('Ansicht gesperrt. Persönliche Auswahl erforderlich.'),findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    } finally {await tester.runAsync(f.close);}
+  });
+
+  testWidgets('short trusted view expires and a new local lock hides status immediately', (tester) async {
+    final f=(await tester.runAsync(_DeliveryFixture.create))!;
+    try {
+      await f.trusted(() async {
+        await tester.runAsync(() => f.prepare());
+        final generation=f.owner.offlineSelectionGeneration(f.queue)!;
+        // Exact last two seconds of the already granted synthetic device time.
+        f.advance(f.grantExpires!.difference(f.time)-const Duration(seconds:2));
+        await tester.pumpWidget(MaterialApp(home:OwnAttendancePage(
+          owner:f.owner,queue:f.queue,selectionGeneration:generation,
+          operationId:id(60))));
+        await tester.runAsync(() async {await tester.tap(find.text('Vorgang prüfen'));});
+        const waiting='Auf diesem Gerät gespeichert. Übertragung/Prüfung ausstehend.';
+        await waitText(tester,waiting);
+        // No parent rebuild/click, no network or new key prompt.
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds:2100));
+        });
+        await tester.pump(const Duration(milliseconds:2100));
+        expect(find.text(waiting),findsNothing);
+        expect(find.text('Im Büro angekommen (bestätigte Quittung).'),findsNothing);
+        // Synthetic native clock intentionally stayed unchanged; an explicit
+        // new protected read may show the result, never extend the view lease.
+        await tester.runAsync(() async {await tester.tap(find.text('Vorgang prüfen'));});
+        await waitText(tester,waiting);
+        Future<void>? locking;
+        await tester.runAsync(() async {
+          f.invalidateArrived=Completer<void>();
+          f.invalidateRelease=Completer<void>();
+          locking=f.queue.lockForReauthorization();
+          await f.invalidateArrived!.future.timeout(const Duration(seconds:5));
+        });
+        await tester.pump();
+        expect(f.invalidateRelease!.isCompleted,isFalse);
+        expect(find.text(waiting),findsNothing);
+        await tester.runAsync(() async {
+          f.invalidateRelease!.complete();
+          await locking;
+        });
+        expect(f.posts,0);
         await tester.pumpWidget(const SizedBox.shrink());
       });
     } finally {await tester.runAsync(f.close);}
