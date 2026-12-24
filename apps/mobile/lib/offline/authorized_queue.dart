@@ -23,7 +23,8 @@ final class _ProfileGate {
 /// queue row or caller-created acknowledgement can construct this view.
 final class OwnAttendanceReadback {
   OwnAttendanceReadback._(this.operationId, this._status, this._gate,
-      this._epoch, this._elapsed, this._lifetime);
+      this._epoch, this._elapsed, this._lifetime, this._queue, this._owner,
+      this._generation, this._cancellation);
 
   final String operationId;
   final QueueStatus _status;
@@ -31,10 +32,17 @@ final class OwnAttendanceReadback {
   final int _epoch;
   final Stopwatch _elapsed;
   final Duration _lifetime;
+  final DeviceQueue _queue;
+  final PersonalOnlineSession _owner;
+  final int _generation;
+  final OrderRequest _cancellation;
 
   // A short conservative presentation bound, not a local grant or proof of
   // a continuously observed device clock. No timestamps or receipt data.
-  Duration get remainingViewTime => _gate.attendanceViewEpoch == _epoch
+  Duration get remainingViewTime => _gate.attendanceViewEpoch == _epoch &&
+      !_gate.pending && identical(_gate.onlineOwner, _owner) &&
+      _owner.offlineSelectionGeneration(_queue) == _generation &&
+      !_cancellation.isCancelled
       ? _lifetime - _elapsed.elapsed : Duration.zero;
 
   QueueStatus? get status => remainingViewTime > Duration.zero ? _status : null;
@@ -727,6 +735,7 @@ final class DeviceQueue {
     _ProfileGate gate, ProfileStore store, Uint8List key,
     T Function(Database, OfflineClock) operation, {
     void Function()? beforeCommit,
+    void Function(Database)? inspectBeforeCommit,
   }) async {
     _checkPending(gate);
     final outerSeal = gate.seal;
@@ -772,6 +781,7 @@ final class DeviceQueue {
         undoChange: true,
       );
       beforeCommit?.call();
+      inspectBeforeCommit?.call(db);
       db.execute('COMMIT');
       return result;
     } finally {
@@ -868,7 +878,7 @@ final class DeviceQueue {
             return _observeAttendance(
               this, gate, login, cancellation, generation, db, sampled, operationId,
             ).stored;
-          }, beforeCommit: () {
+          }, inspectBeforeCommit: (db) {
             _requireDeliveryOwner(this, gate, login, cancellation, generation);
             final remaining = db.select(
               'SELECT remaining FROM grant_state WHERE id=1',
@@ -883,7 +893,8 @@ final class DeviceQueue {
                 remaining < 5000000 ? remaining : 5000000);
           }));
       return OwnAttendanceReadback._(stored.capture.operation.operationId,
-          stored.item.status, gate, epoch, elapsed, lifetime);
+          stored.item.status, gate, epoch, elapsed, lifetime,
+          this, login, generation, cancellation);
     });
   }
 

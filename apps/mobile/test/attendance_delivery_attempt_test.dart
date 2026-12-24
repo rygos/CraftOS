@@ -391,7 +391,12 @@ void main() {
     await f.queue.enqueue(generic);
     expect(exact.remainingViewTime,Duration.zero);
     await expectLater(read(id(61)),denied);
+    final beforeSelectionChange=await read(id(60));
+    expect(beforeSelectionChange.status,QueueStatus.pending);
     f.owner.clearSelection();
+    // Direct readback is also revoked before any subsequent queue operation.
+    expect(beforeSelectionChange.remainingViewTime,Duration.zero);
+    expect(beforeSelectionChange.status,isNull);
     await expectLater(read(id(60)),denied);
     expect(f.posts,0);
   }));
@@ -484,7 +489,7 @@ void main() {
         expect(find.text(waiting),findsNothing);
         await tester.runAsync(() async {
           f.invalidateRelease!.complete();
-          await locking;
+          await locking!;
         });
         expect(f.posts,0);
         await tester.pumpWidget(const SizedBox.shrink());
