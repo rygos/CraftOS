@@ -57,3 +57,32 @@ class RestoreDiagnosticTests(unittest.TestCase):
         self.assertIn('assembly-digest=error', result)
         self.assertIn('digest-constraint=error', result)
         self.assertNotIn('private', result)
+
+    def test_public_range_shape_is_bounded_and_never_approves_restore(self):
+        from tests.integration.restore_diagnostics import _RANGE_KEY, _range_shape, _constraint_differences
+        definition = ("CHECK (((prior_floor >= 1) AND (prior_floor <= '1000000000000'::bigint)) AND "
+                      "((next_floor >= prior_floor) AND (next_floor <= '1000000000000'::bigint)) AND "
+                      "((requested_first IS NULL) OR ((requested_first >= prior_floor) AND "
+                      "(requested_first <= '999999999999'::bigint))) AND ((historical_maximum IS NULL) OR "
+                      "((historical_maximum >= 1) AND (historical_maximum <= '999999999999'::bigint))))")
+        self.assertNotEqual(_range_shape(definition), 'unexpected')
+        regrouped = definition.replace("(((prior_floor >= 1) AND (prior_floor <= '1000000000000'::bigint)) AND ",
+                                       "((prior_floor >= 1) AND (prior_floor <= '1000000000000'::bigint) AND ")
+        self.assertNotEqual(_range_shape(regrouped), 'unexpected')
+        self.assertNotEqual(_range_shape(definition), _range_shape(regrouped))
+        for bad in (definition + ' private', definition.replace('prior_floor', 'private'),
+                    definition.replace('999999999999', '999999999998'), '(' + definition,
+                    definition.replace("::bigint", "::private"), 'x' * 1025):
+            self.assertEqual(_range_shape(bad), 'unexpected')
+
+        def query(name, statement):
+            if 'WITH constraints AS' in statement:
+                return f'{_RANGE_KEY}|' + '|'.join([('a' if name == 'source' else 'b') * 64] +
+                        ['a' * 64] * 3) + '\nunknown|0|-|-|-'
+            return definition if name == 'source' else 'private raw data'
+
+        result = ' '.join(_constraint_differences(query, 'source', 'copy'))
+        self.assertIn(f'constraint:{_RANGE_KEY}=definition', result)
+        self.assertIn('edition-range-source=[CHECK', result)
+        self.assertIn('edition-range-restored=[unexpected]', result)
+        self.assertNotIn('private', result)

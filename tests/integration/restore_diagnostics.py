@@ -231,6 +231,54 @@ def _constraint_rows(value):
     return (known, unknown) if unknown is not None else None
 
 
+# One fixed, public CHECK from the migration. Display only reconstructed tokens
+# if the complete expression matches the known public predicate. Parentheses
+# and casts are retained for diagnosis, never used to approve readiness.
+_RANGE_KEY = 'assembly_number_edition/assembly_number_edition_range'
+_RANGE_SQL = """SELECT pg_get_constraintdef(q.oid,false)
+FROM pg_constraint q JOIN pg_class c ON c.oid=q.conrelid
+WHERE c.relnamespace='catalog'::regnamespace
+  AND c.relname='assembly_number_edition'
+  AND q.conname='assembly_number_edition_range' AND q.contype='c'"""
+_RANGE_TOKEN = re.compile(r"\s*(CHECK|prior_floor|next_floor|requested_first|historical_maximum|AND|OR|IS|NULL|>=|<=|\(|\)|::(?:bigint|integer|numeric)|'?(?:1000000000000|999999999999|1)'?)")
+_RANGE_EXPECTED = (
+    "CHECK prior_floor >= 1 AND prior_floor <= 1000000000000 AND "
+    "next_floor >= prior_floor AND next_floor <= 1000000000000 AND "
+    "requested_first IS NULL OR requested_first >= prior_floor AND requested_first <= 999999999999 AND "
+    "historical_maximum IS NULL OR historical_maximum >= 1 AND historical_maximum <= 999999999999"
+).split()
+
+
+def _range_shape(value):
+    if not isinstance(value, str) or not 1 <= len(value) <= 1024:
+        return 'unexpected'
+    tokens, flat, depth, position = [], [], 0, 0
+    while position < len(value):
+        match = _RANGE_TOKEN.match(value, position)
+        if not match:
+            return 'unexpected'
+        token = match.group(1)
+        position = match.end()
+        if token.startswith("'") != token.endswith("'"):
+            return 'unexpected'
+        tokens.append(token)
+        if token == '(':
+            depth += 1
+        elif token == ')':
+            depth -= 1
+            if depth < 0:
+                return 'unexpected'
+        elif token.startswith('::'):
+            # No casts on column names or other expressions.
+            if not flat or flat[-1] not in ('1', '999999999999', '1000000000000'):
+                return 'unexpected'
+        else:
+            flat.append(token.strip("'"))
+    if depth or flat != _RANGE_EXPECTED or tokens[:2] != ['CHECK', '('] or tokens[-1] != ')':
+        return 'unexpected'
+    return ' '.join(tokens)
+
+
 def _constraint_differences(query, source, restored):
     left, right = (_constraint_rows(_query(query, name, _RUNTIME + _CONSTRAINT_SQL))
                    for name in (source, restored))
@@ -249,6 +297,10 @@ def _constraint_differences(query, source, restored):
             differences = [field for field, a, b in zip(_CONSTRAINT_FIELDS, before[key], after[key]) if a != b]
             if differences:
                 fields.append(f'constraint:{key}=' + ','.join(differences))
+                if key == _RANGE_KEY and 'definition' in differences:
+                    for label, name in (('source', source), ('restored', restored)):
+                        shape = _range_shape(_query(query, name, _RUNTIME + _RANGE_SQL))
+                        fields.append(f'edition-range-{label}=[{shape}]')
     return fields
 
 
