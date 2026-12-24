@@ -1,0 +1,88 @@
+name: qa-staff-context-help-364-diagnostic
+# Isolated synthetic browser evidence, not full CI or deployment.
+on:
+  push:
+    branches: [test/staff-context-help-364-diagnostic]
+permissions:
+  contents: read
+concurrency:
+  group: qa-staff-context-help-364-diagnostic
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  staff-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact reviewed product and only QA additions
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/test/staff-context-help-364-diagnostic
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA 511fe7981928d0a4b3f05a2d8722bb0eaecfff70"
+          test "$(git rev-parse HEAD^^{tree})" = 3d6360b0bae60464a7e1f736f4f96df485cd546d
+          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-staff-context-help-364.yml\nA\ttests/integration/staff_context_help_diagnostic.py'
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - name: Locked audited builds and actual targeted Chromium test
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = v24.24.0
+          test "$(dotnet --version)" = 10.0.405
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" != 0
+          umask 077
+          root=$(mktemp -d "$RUNNER_TEMP/craftos-staff-help.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$root")
+          cleanup() {
+            local status=$?
+            trap - EXIT
+            if [[ -d "$root" && ! -L "$root" && $(stat -c '%d:%i' -- "$root") == "$identity" ]]; then
+              rm -rf -- "$root" || status=1
+            else
+              status=1
+            fi
+            if (( status == 0 )); then
+              printf '%s\n' 'Isolated staff help diagnostic passed; full CI remains separate.'
+            fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+          logged() {
+            local label=$1 status=0
+            shift
+            "$@" > "$root/$label.log" 2>&1 || status=$?
+            printf '%s: exit %d\n' "$label" "$status"
+            if (( status != 0 )); then return "$status"; fi
+          }
+          for role in host migrator; do
+            if [[ "$role" == host ]]; then project=src/Host/Web/CraftOS.Host.csproj; else project=src/Host/Migrator/CraftOS.Host.Migrator.csproj; fi
+            logged "$role-restore" dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+            logged "$role-vulnerabilities" bash -c 'set -euo pipefail; dotnet package list --project "$1" --include-transitive --vulnerable --format json --output-version 1 --no-restore | python3 tools/nuget_audit.py' _ "$project"
+            logged "$role-build" dotnet build "$project" --configuration Release --no-restore
+          done
+          logged web-lock bash -c 'cd apps/web && npm ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org'
+          logged web-audit bash -c 'cd apps/web && npm audit --registry=https://registry.npmjs.org --audit-level=moderate'
+          logged web-unit bash -c 'cd apps/web && npm test'
+          logged web-typecheck bash -c 'cd apps/web && npm run typecheck'
+          logged web-build bash -c 'cd apps/web && npm run build'
+          logged browser-lock bash -c 'cd tests/e2e && npm ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org'
+          logged browser-audit bash -c 'cd tests/e2e && npm audit --registry=https://registry.npmjs.org --audit-level=moderate'
+          logged browser-typecheck bash -c 'cd tests/e2e && npm run typecheck'
+          logged browser-install bash -c 'cd tests/e2e && npm exec --no -- playwright install --only-shell chromium'
+          # Harness prints fixed stages and exact JUnit verification only.
+          python3 -B tests/integration/staff_context_help_diagnostic.py "$root"
