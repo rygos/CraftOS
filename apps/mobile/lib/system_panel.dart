@@ -1,5 +1,4 @@
 import 'package:craftos_mobile/craft_bar.dart';
-import 'package:craftos_mobile/auth/personal_online_page.dart';
 import 'package:craftos_mobile/design_system.dart';
 import 'package:craftos_mobile/measurement/measurement_page.dart';
 import 'package:craftos_mobile/system_connection.dart';
@@ -11,6 +10,8 @@ class SystemPanel extends StatelessWidget {
     this.onRetry,
     this.onModeChange,
     this.personalOrigin,
+    this.onPersonalOpen,
+    this.visible = true,
     super.key,
   });
 
@@ -18,6 +19,8 @@ class SystemPanel extends StatelessWidget {
   final VoidCallback? onRetry;
   final VoidCallback? onModeChange;
   final Uri? personalOrigin;
+  final VoidCallback? onPersonalOpen;
+  final bool visible;
 
   @override
   Widget build(BuildContext context) {
@@ -93,25 +96,18 @@ class SystemPanel extends StatelessWidget {
         OutlinedButton.icon(
           icon: const Icon(Icons.square_foot_outlined, size: 22),
           label: const Text('Manuelles Aufmaß'),
-          onPressed: () => Navigator.of(context).push(
+          onPressed: !visible ? null : () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => MeasurementPage(onModeChange: onModeChange),
             ),
           ),
         ),
-        if (personalOrigin case final origin?) ...[
+        if (personalOrigin != null && onPersonalOpen != null) ...[
           const SizedBox(height: CraftDesign.space4),
           OutlinedButton.icon(
             icon: const Icon(Icons.person_outline, size: 22),
             label: const Text('Persönlich anmelden'),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => PersonalOnlinePage(
-                  origin: origin,
-                  onModeChange: onModeChange,
-                ),
-              ),
-            ),
+            onPressed: onPersonalOpen,
           ),
         ],
       ],

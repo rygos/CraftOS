@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:sqlite3/sqlite3.dart';
+
+part 'order_package_storage.dart';
 
 /// The exact trusted assignment and device-profile snapshot, not an authority.
 /// The future adapter must derive it under the existing personal scope locks.
@@ -177,55 +180,51 @@ final class OfflineOrderManifest {
 
   /// Fixed encoding of canonical typed fields. The manifest digest describes
   /// the generation, not an authenticity signature or a server permission.
-  late final String digest = sha256
-      .convert(
-        utf8.encode(
-          jsonEncode([
-            'CraftOS offline order package v1',
-            [
-              scope.origin,
-              scope.tenant,
-              scope.company,
-              scope.user,
-              scope.membership,
-              scope.device,
-              scope.branch,
-              scope.employee,
-              scope.employeeRevision,
-              scope.appointment,
-              scope.allocationRevision,
-              scope.team,
-              scope.assignment,
-              scope.assignmentRevision,
-              scope.customer,
-              scope.project,
-              scope.projectRevision,
-              scope.task,
-              scope.package,
-              scope.order,
-              scope.site,
-            ],
-            [generation, downloadGrantRevision],
-            [
-              checklist.list,
-              checklist.revision,
-              checklist.template,
-              checklist.templateRevision,
-            ],
-            [orderContent.size, orderContent.digest],
-            [checklistContent.size, checklistContent.digest],
-            for (final doc in documents)
-              [
-                doc.document,
-                doc.versionId,
-                doc.version,
-                doc.content.size,
-                doc.content.digest,
-              ],
-          ]),
-        ),
-      )
-      .toString();
+  late final String _identity = jsonEncode([
+    'CraftOS offline order package v1',
+    [
+      scope.origin,
+      scope.tenant,
+      scope.company,
+      scope.user,
+      scope.membership,
+      scope.device,
+      scope.branch,
+      scope.employee,
+      scope.employeeRevision,
+      scope.appointment,
+      scope.allocationRevision,
+      scope.team,
+      scope.assignment,
+      scope.assignmentRevision,
+      scope.customer,
+      scope.project,
+      scope.projectRevision,
+      scope.task,
+      scope.package,
+      scope.order,
+      scope.site,
+    ],
+    [generation, downloadGrantRevision],
+    [
+      checklist.list,
+      checklist.revision,
+      checklist.template,
+      checklist.templateRevision,
+    ],
+    [orderContent.size, orderContent.digest],
+    [checklistContent.size, checklistContent.digest],
+    for (final doc in documents)
+      [
+        doc.document,
+        doc.versionId,
+        doc.version,
+        doc.content.size,
+        doc.content.digest,
+      ],
+  ]);
+
+  late final String digest = sha256.convert(utf8.encode(_identity)).toString();
 
   Map<String, OfflineContentReference> get _expected => {
     'order': orderContent,
