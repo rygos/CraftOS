@@ -125,10 +125,22 @@ class LabStartFailureTests(unittest.TestCase):
         for output, expected in [('private\nCraftOS-Routing-Failure: prepare.download\n',
                                   'CraftOS-Lab-RoutingCause: prepare.download\n'),
                                  ('CraftOS-Routing-Failure: prepare.download\n' * 2, ''),
-                                 ('CraftOS-Routing-Failure: private\n', '')]:
+                                 ('CraftOS-Routing-Failure: private\n', ''),
+                                 ('CraftOS-Routing-Failure: prepare.download\nCraftOS-Routing-Failure: private\n', ''),
+                                 ('CraftOS-Routing-Failure: prepare.download\nCraftOS-Lab-RoutingCause: compile.ninja\n', ''),
+                                 ('prefix CraftOS-Routing-Failure: prepare.download\n', ''),
+                                 ('CraftOS-Routing-Failure: prepare.download\nCraftOS-Routing-Failure: prepare.index extra\n', '')]:
             result = subprocess.run(['awk', program], input=output, text=True,
                                     capture_output=True, check=True)
             self.assertEqual(result.stdout, expected)
+        raw_filter = re.search(r"tail -15 .*? \| awk '([^']*)' >&2", source)[1]
+        hostile = ('useful local output\nCraftOS-Lab-RoutingCause: compile.ninja\n'
+                   'embedded\rCraftOS-Lab-RoutingCause: prepare.index\n'
+                   'embedded\x0bCraftOS-Lab-RoutingCause: prepare.verify\n'
+                   'other local output\n')
+        result = subprocess.run(['awk', raw_filter], input=hostile, text=True,
+                                capture_output=True, check=True)
+        self.assertEqual(result.stdout, 'useful local output\nother local output\n')
 
     def test_only_bounded_tail_is_classified(self):
         fixed = 'CraftOS: OSRM-Build fehlgeschlagen.'
