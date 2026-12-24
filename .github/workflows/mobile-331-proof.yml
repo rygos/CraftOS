@@ -1,11 +1,11 @@
-name: android-browser-current-384
+name: android-browser-current-384-diag1
 on:
   push:
-    branches: ['test/android-browser-current-384']
+    branches: ['test/android-browser-current-384-diag1']
 permissions:
   contents: read
 concurrency:
-  group: android-browser-current-384-${{ github.ref }}
+  group: android-browser-current-384-diag1-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   emulator:
@@ -24,8 +24,8 @@ jobs:
           fetch-depth: 2
       - name: Verify the exact reviewed QA parent and changed paths
         run: |
-          test "$(git rev-parse HEAD^)" = d3ff526bd864fe9c5bdca46215055403f58e22a8
-          expected=$(printf '%s\n' '.github/workflows/mobile-331-proof.yml' 'qa/mobile-331/browser.mjs' 'qa/mobile-331/run.sh' | sort)
+          test "$(git rev-parse HEAD^)" = a13b2b470149f6e9e4e9354b96866a5546a06ce7
+          expected=$(printf '%s\n' '.github/workflows/mobile-331-proof.yml' 'qa/mobile-331/browser.mjs' | sort)
           observed=$(git diff --name-only HEAD^ HEAD | sort)
           test "$observed" = "$expected"
           echo 'Exact reviewed QA parent and isolated overlay verified'
