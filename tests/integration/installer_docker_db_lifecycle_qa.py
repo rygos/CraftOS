@@ -1,0 +1,703 @@
+#!/usr/bin/env python3
+"""Isolated QA on an existing non-rootless Docker daemon; not an installer."""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+import tempfile
+import uuid
+import signal
+import platform
+import argparse
+import tarfile
+
+import installer_db_lifecycle_qa as q
+import installer_artifact_preflight as pre
+
+require, run, image_id, QaError = q.require, q.run, q.image_id, q.QaError
+recovery, write_private = q.recovery, q.write_private
+
+
+def diagnostic_phase(label):
+    print("Docker QA diagnostic phase: " + label, flush=True)
+
+
+def diagnostic_bool(label, value):
+    print("Docker derivative evidence: " + label + "=" + ("1" if value else "0"), flush=True)
+
+
+class Docker:
+    def __init__(self, root):
+        self.env = pre.clean_env(root / "engine")
+        self.endpoint, self.version, rootless, self.stamp, self.daemon = pre.docker_identity(self.env)
+        require(not rootless, "existing non-rootless local Docker daemon")
+        self.cli = ["docker", "--host", "unix://" + str(self.endpoint)]
+        # Never change daemon settings, including user namespace configuration.
+        options = json.loads(self.call(["info", "--format", "{{json .SecurityOptions}}"], "daemon security"))
+        require(not any("name=userns" in item.split(",") for item in options), "existing ordinary Docker UID mapping")
+
+    def guard(self):
+        require(pre.socket_stamp(self.endpoint) == self.stamp, "exact local Docker socket")
+
+    def call(self, args, stage, *, data=None, expected=0, timeout=90):
+        self.guard()
+        result = subprocess.run([*self.cli, *args], input=data, capture_output=True, timeout=timeout, env=self.env)
+        self.guard()
+        require(result.returncode == expected, stage)
+        return result.stdout
+
+    def identity(self):
+        require(self.call(["info", "--format", "{{.ID}}"], "daemon identity").decode().strip() == self.daemon,
+                "same local Docker daemon")
+
+    def inspect(self, kind, value):
+        data = json.loads(self.call([kind, "inspect", value], "Docker resource inspect"))
+        require(isinstance(data, list) and len(data) == 1, "unique Docker resource")
+        return data[0]
+
+    def absent(self, kind, value):
+        self.guard()
+        result = subprocess.run([*self.cli, kind, "inspect", value], capture_output=True, env=self.env, timeout=15)
+        self.guard()
+        # A transport/permission failure is not absence.
+        errors = {"container": "No such container", "volume": "no such volume",
+                  "network": "network " + value + " not found", "image": "No such image"}
+        require(result.returncode == 1 and result.stdout.strip() in (b"", b"[]")
+                and errors[kind] in result.stderr.decode(errors="strict"), "new Docker resource absent")
+
+
+class DockerSite(q.Site):
+    def __init__(self, path, backend, pg, pg_uid, pg_gid, docker):
+        super().__init__(path, backend, pg, pg_uid, pg_gid)
+        self.docker = docker
+        self.secrets = {role: self.prefix + "-" + role for role in
+                        ("pg-secrets", "pg-init", "host-secrets", "migrator-secrets", "wrong-ca-secrets")}
+
+    def e(self, args, stage, **kwargs):
+        return self.docker.call(args, stage, **kwargs)
+
+    def options(self, name, uid, gid, network):
+        return ["--name", name, "--label", self.label, "--pull", "never",
+                "--user", f"{uid}:{gid}", "--cap-drop", "ALL",
+                "--security-opt", "no-new-privileges", "--network", network,
+                "--log-driver", "none"]
+
+    def tmp_pg(self):
+        return ["--tmpfs", f"/var/lib/postgresql:rw,noexec,nosuid,nodev,size=16m,mode=0700,uid={self.uid},gid={self.gid}"]
+
+    def mount(self, volume, target, ro=False, seed=False):
+        require(volume in self.volumes, "exact owned mount")
+        return ["--mount", f"type=volume,source={volume},target={target}"
+                + ("" if seed else ",volume-nocopy") + (",readonly" if ro else "")]
+
+    def create(self, suffix, options, image, command=()):
+        name = self.prefix + "-" + suffix
+        self.docker.absent("container", name)
+        instance = self.e(["create", *options, image, *command], "create " + suffix).decode().strip()
+        require(re.fullmatch(r"[a-f0-9]{64}", instance), "exact new Docker container ID")
+        self.containers[name] = instance
+        actual = self.docker.inspect("container", instance)
+        host = actual["HostConfig"]
+        require(actual["Id"] == instance and actual["Name"] == "/" + name
+                and self.resource_label(actual["Config"]) and image_id(actual["Image"]) == image
+                and actual["Config"]["User"] == options[options.index("--user") + 1]
+                and host["Privileged"] is False and host["CapDrop"] == ["ALL"]
+                and not host.get("CapAdd") and "no-new-privileges" in host["SecurityOpt"]
+                and host["NetworkMode"] == options[options.index("--network") + 1]
+                and host["LogConfig"]["Type"] == "none"
+                and host["ReadonlyRootfs"] == ("--read-only" in options)
+                and actual["State"]["Status"] == "created", "exact unprivileged created Docker container")
+        expected, tmpfs, no_copy = {}, {}, {}
+        for i, option in enumerate(options):
+            if option == "--mount":
+                fields = dict(item.split("=", 1) for item in options[i+1].split(",") if "=" in item)
+                require(fields["target"] not in expected, "unique fixed mount target")
+                expected[fields["target"]] = (fields["source"], "readonly" not in options[i+1].split(","))
+                no_copy[fields["target"]] = "volume-nocopy" in options[i+1].split(",")
+            elif option == "--tmpfs":
+                target, flags = options[i+1].split(":", 1)
+                tmpfs[target] = flags
+        observed = {}
+        for entry in actual["Mounts"]:
+            if entry["Type"] == "tmpfs" and entry["Destination"] in tmpfs:
+                continue
+            require(entry["Type"] == "volume" and entry["Destination"] not in observed, "only exact named volumes")
+            observed[entry["Destination"]] = (entry["Name"], entry["RW"])
+        actual_copy = {entry["Target"]: bool((entry.get("VolumeOptions") or {}).get("NoCopy"))
+                       for entry in (host.get("Mounts") or []) if entry["Type"] == "volume"}
+        require(observed == expected and actual_copy == no_copy and (host.get("Tmpfs") or {}) == tmpfs,
+                "exact per-service mounted volume boundary")
+        bindings = host.get("PortBindings") or {}
+        if "--publish" in options:
+            require(set(bindings) == {"8443/tcp"} and len(bindings["8443/tcp"]) == 1
+                    and bindings["8443/tcp"][0]["HostIp"] == "127.0.0.1"
+                    and bindings["8443/tcp"][0]["HostPort"] in ("", "0"), "exact configured loopback-only port boundary")
+        else:
+            require(not bindings, "no configured host ports")
+        return instance
+
+    def remove(self, instance):
+        name = next((name for name, value in self.containers.items() if value == instance), None)
+        require(name is not None, "cleanup Docker container owned")
+        actual = self.docker.inspect("container", instance)
+        require(actual["Id"] == instance and actual["Name"] == "/" + name and self.resource_label(actual["Config"]),
+                "cleanup exact labeled Docker container")
+        if actual["State"]["Running"]:
+            self.e(["stop", "-t", "10", instance], "stop owned Docker container", timeout=20)
+        self.e(["rm", instance], "remove owned Docker container", timeout=20)
+        self.docker.absent("container", instance)
+        del self.containers[name]
+
+    def cleanup(self):
+        self.docker.identity()
+        failed = False
+        for instance in tuple(reversed(tuple(self.containers.values()))):
+            try:
+                self.remove(instance)
+            except Exception:
+                failed = True
+        for name in reversed(tuple(self.volumes)):
+            try:
+                actual = self.docker.inspect("volume", name)
+                require(self.resource_label(actual) and self.volume_identity(actual) == self.volumes[name],
+                        "cleanup exact labeled Docker volume")
+                self.e(["volume", "rm", name], "remove owned Docker volume", timeout=20)
+                self.docker.absent("volume", name)
+                del self.volumes[name]
+            except Exception:
+                failed = True
+        if self.network:
+            try:
+                actual = self.docker.inspect("network", self.network)
+                require(self.resource_label(actual) and actual["Id"] == self.network and actual["Name"] == self.net,
+                        "cleanup exact labeled Docker network")
+                self.e(["network", "rm", self.network], "remove owned Docker network", timeout=20)
+                self.docker.absent("network", self.network)
+                self.network = None
+            except Exception:
+                failed = True
+        require(not failed, "exact owned QA resource cleanup")
+
+    def one_shot(self, suffix, options, image, command, expected=0, data=None):
+        instance = self.create(suffix, options + (["-i"] if data is not None else []), image, command)
+        try:
+            result = self.e(["start", "--attach", *(["--interactive"] if data is not None else []), instance],
+                            "actual " + suffix, expected=expected, timeout=180, data=data)
+            actual = self.docker.inspect("container", instance)
+            require(actual["State"]["Status"] == "exited" and actual["State"]["ExitCode"] == expected,
+                    "actual one-shot Docker exit")
+            if options[options.index("--network")+1] == self.net:
+                require(set(actual["NetworkSettings"]["Networks"]) == {self.net}, "one-shot internal network only")
+            return result
+        finally:
+            self.remove(instance)
+
+    def volume(self, name, suffix, owner, mode, image, target, files, subdir=False):
+        self.docker.absent("volume", name)
+        require(self.e(["volume", "create", "--driver", "local", "--label", self.label, name],
+                       "new labeled Docker volume").decode().strip() == name, "exact volume name")
+        actual = self.docker.inspect("volume", name)
+        require(self.resource_label(actual) and actual["Name"] == name and actual["Driver"] == "local"
+                and actual["Scope"] == "local" and not actual.get("Options"), "exact local volume")
+        self.volumes[name] = self.volume_identity(actual)
+        uid, gid = owner
+        # Standard Docker create-time copy-up only; no running root helper.
+        seed = self.options(self.prefix + "-seed-" + suffix, uid, gid, "none")
+        seed += self.mount(name, target, seed=True)
+        if image == self.pg and target != "/var/lib/postgresql":
+            seed += self.tmp_pg()
+        instance = self.create("seed-" + suffix, seed, image)
+        self.remove(instance)
+        # Actual nonroot owner, exact initial metadata and empty content. If
+        # copy-up behavior or image metadata differs, stop rather than repair.
+        options = self.options(self.prefix + "-seal-" + suffix, uid, gid, "none")
+        options += ["--read-only", *self.tmp_pg(), *self.mount(name, "/qa"), "--entrypoint", "bash"]
+        script = [
+            f'test "$(id -u):$(id -g)" = "{uid}:{gid}"',
+            f'test "$(stat -c "%u:%g:%a" /qa)" = "{uid}:{gid}:{mode}"',
+            'test -z "$(find /qa -mindepth 1 -maxdepth 1 -print -quit)"',
+            'chmod 00700 /qa',
+            f'test "$(stat -c "%u:%g:%a" /qa)" = "{uid}:{gid}:700"',
+            'umask 077; set -o noclobber',
+        ]
+        for filename, blob in files.items():
+            require(re.fullmatch(r"[a-z][a-z0-9.-]{1,39}", filename) and 0 < len(blob) <= 16384, "fixed secret stream file")
+            script += [f'IFS= read -r line; printf "%s" "$line" | base64 --decode > /qa/{filename}',
+                       f'test -f /qa/{filename} && test ! -L /qa/{filename} && test -s /qa/{filename}',
+                       f'test "$(stat -c "%u:%g:%a:%h" /qa/{filename})" = "{uid}:{gid}:600:1"']
+        if subdir:
+            script += ['mkdir -m 700 /qa/identity-keys']
+        script += ['! IFS= read -r extra']
+        data = b"".join(base64.b64encode(blob) + b"\n" for blob in files.values())
+        self.one_shot("seal-" + suffix, options, self.pg, ["-euo", "pipefail", "-c", "; ".join(script)], data=data)
+
+    def prepare(self):
+        self.docker.identity()
+        self.docker.absent("network", self.net)
+        self.network = self.e(["network", "create", "--driver", "bridge", "--internal", "--label", self.label, self.net],
+                              "new internal Docker network").decode().strip()
+        require(re.fullmatch(r"[a-f0-9]{64}", self.network), "exact network ID")
+        actual = self.docker.inspect("network", self.network)
+        require(self.resource_label(actual) and actual["Id"] == self.network and actual["Name"] == self.net
+                and actual["Internal"] is True and actual["EnableIPv6"] is False and actual["Driver"] == "bridge",
+                "actual internal IPv4 Docker bridge")
+        pgowner, appowner = (self.uid, self.gid), (1654, 1654)
+        self.volume(self.data, "data", pgowner, "1777", self.pg, "/var/lib/postgresql", {})
+        self.volume(self.keys, "keys", appowner, "755", self.backend, "/home/app", {})
+        self.volume(self.secrets["pg-secrets"], "pg-secrets", pgowner, "3777", self.pg, "/run/postgresql",
+                    {"server.crt": self.db_cert.read_bytes(), "server.key": self.db_key.read_bytes(), "pg_hba.conf": self.hba.read_bytes()})
+        self.volume(self.secrets["pg-init"], "pg-init", pgowner, "3777", self.pg, "/run/postgresql",
+                    {"postgres-password": self.admin.read_bytes()})
+        def connection(path, role):
+            return path.read_bytes().replace(b"/run/craftos/ca/", f"/run/craftos/{role}/".encode())
+        self.volume(self.secrets["host-secrets"], "host-secrets", appowner, "755", self.backend, "/home/app",
+                    {"runtime.conn": connection(self.runtime, "host"), "postgres-ca.crt": self.db_ca.read_bytes(),
+                     "https.crt": self.web_cert.read_bytes(), "https.key": self.web_key.read_bytes()}, subdir=True)
+        for role, ca in (("migrator-secrets", self.db_ca), ("wrong-ca-secrets", self.web_ca)):
+            self.volume(self.secrets[role], role, appowner, "755", self.backend, "/home/app",
+                        {"migration.conn": connection(self.migration, "migrator"), "postgres-ca.crt": ca.read_bytes()})
+
+    def boundary(self, instance, published):
+        self.docker.identity()
+        actual = self.docker.inspect("container", instance)
+        require(actual["Id"] == instance and self.resource_label(actual["Config"]) and actual["State"]["Running"]
+                and set(actual["NetworkSettings"]["Networks"]) == {self.net}, "exact one internal Docker network")
+        # Scoped nonroot probe shares only this owned synthetic namespace.
+        options = self.options(self.prefix + "-route-probe", self.uid, self.gid, "container:" + instance)
+        options += ["--read-only", *self.tmp_pg(), "--entrypoint", "cat"]
+        data = self.one_shot("route-probe", options, self.pg, ["/proc/net/route"])
+        require(len(data) <= 65536, "bounded route evidence")
+        routes = data.decode("ascii").splitlines()
+        require(len(routes) > 1 and all(len(line.split()) >= 2 and line.split()[1] != "00000000" for line in routes[1:]),
+                "internal network without default IPv4 route")
+        again = self.docker.inspect("container", instance)
+        require(again["State"]["Running"] and again["State"]["Pid"] == actual["State"]["Pid"]
+                and set(again["NetworkSettings"]["Networks"]) == {self.net}, "same running Docker network")
+        ports = self.e(["port", instance], "actual Docker port binding").decode().splitlines()
+        if not published:
+            require(not ports and not again["HostConfig"].get("PortBindings"), "no database host ports")
+            return None
+        require(len(ports) == 1, "sole Host published port")
+        match = re.fullmatch(r"8443/tcp -> 127\.0\.0\.1:([0-9]{1,5})", ports[0])
+        require(match and 1024 <= int(match.group(1)) <= 65535, "actual loopback-only HTTPS bind")
+        return int(match.group(1))
+
+    def db_command(self):
+        self.docker.guard()
+        require(self.db is not None, "owned PostgreSQL required")
+        return [*self.docker.cli, "exec", "-i", "--user", f"{self.uid}:{self.gid}", self.db]
+
+    def sql(self, text):
+        try:
+            return super().sql(text)
+        finally:
+            self.docker.guard()
+
+    def fingerprints(self):
+        try:
+            return super().fingerprints()
+        finally:
+            self.docker.guard()
+
+    def postgres(self, fresh):
+        suffix = "pg-initial" if fresh else "pg-restart"
+        name = self.prefix + "-" + suffix
+        options = self.options(name, self.uid, self.gid, self.net)
+        options += ["--network-alias", "postgres", 
+                    "-e", "POSTGRES_DB=craftos", "-e", "POSTGRES_USER=postgres",
+                    "-e", "PGDATA=/var/lib/postgresql/18/docker",
+                    "-e", "POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=peer"]
+        options += self.mount(self.data, "/var/lib/postgresql")
+        options += self.mount(self.secrets["pg-secrets"], "/run/craftos/postgres", ro=True)
+        if fresh:
+            options += self.mount(self.secrets["pg-init"], "/run/craftos/db-bootstrap", ro=True)
+            options += ["-e", "POSTGRES_PASSWORD_FILE=/run/craftos/db-bootstrap/postgres-password"]
+        self.db = self.create(suffix, options, self.pg, [
+            "postgres", "-c", "listen_addresses=*", "-c", "ssl=on",
+            "-c", "ssl_cert_file=/run/craftos/postgres/server.crt",
+            "-c", "ssl_key_file=/run/craftos/postgres/server.key",
+            "-c", "hba_file=/run/craftos/postgres/pg_hba.conf",
+        ])
+        self.e(["start", self.db], "start persistent PostgreSQL")
+        self.boundary(self.db, False)
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            try:
+                if self.sql("SELECT current_setting('server_version_num')||'|'||current_setting('ssl')||'|'||current_setting('listen_addresses');") == "180007|on|*":
+                    break
+            except Exception:
+                pass
+            time.sleep(1)
+        else:
+            raise QaError("actual PG18.7 TLS startup")
+        if fresh:
+            run([*self.db_command(), "psql", "-X", "-q", "-w", "--single-transaction", "-v", "ON_ERROR_STOP=1",
+                 "-U", "postgres", "-d", "craftos", "-f", "-"], "unchanged existing role bootstrap", data=self.provision)
+            self.docker.guard()
+        else:
+            mounts = {entry["Destination"] for entry in self.docker.inspect("container", self.db)["Mounts"]}
+            require("/run/craftos/db-bootstrap" not in mounts, "restart without DB initialization secret")
+
+    def migrate(self, suffix, bad_ca=False):
+        name = self.prefix + "-" + suffix
+        options = self.options(name, 1654, 1654, self.net)
+        options += ["--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev,size=128m,mode=1777",
+                    "-e", "CRAFTOS_DB_MIGRATION_FILE=/run/craftos/migrator/migration.conn"]
+        options += self.mount(self.secrets["wrong-ca-secrets" if bad_ca else "migrator-secrets"], "/run/craftos/migrator", ro=True)
+        self.one_shot(suffix, options, self.backend, ["/app/migrator/CraftOS.Host.Migrator.dll"],
+                      expected=1 if bad_ca else 0)
+
+    def start_host(self, suffix):
+        name = self.prefix + "-" + suffix
+        options = self.options(name, 1654, 1654, self.net)
+        options += ["--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev,size=128m,mode=1777",
+                    "--publish", "127.0.0.1::8443",
+                    "-e", "ASPNETCORE_ENVIRONMENT=Production", "-e", "DOTNET_ENVIRONMENT=Production",
+                    "-e", "ASPNETCORE_URLS=https://0.0.0.0:8443",
+                    "-e", "CRAFTOS_DB_RUNTIME_FILE=/run/craftos/host/runtime.conn",
+                    "-e", "ASPNETCORE_Kestrel__Certificates__Default__Path=/run/craftos/host/https.crt",
+                    "-e", "ASPNETCORE_Kestrel__Certificates__Default__KeyPath=/run/craftos/host/https.key"]
+        options += self.mount(self.secrets["host-secrets"], "/run/craftos/host", ro=True)
+        options += self.mount(self.keys, "/run/craftos/host/identity-keys")
+        self.web = self.create(suffix, options, self.backend)
+        self.e(["start", self.web], "start actual Production Host")
+        port = self.boundary(self.web, True)
+        curl = ["curl", "-q", "--proto", "=https", "--noproxy", "*", "--cacert", str(self.web_ca),
+                "--capath", str(self.empty_ca_path), "--resolve", f"craftos.test:{port}:127.0.0.1", "--silent", "--show-error", "--fail", "--max-time", "3"]
+        origin = f"https://craftos.test:{port}"
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            try:
+                if run([*curl, origin + "/health/ready"], "actual HTTPS readiness", timeout=5) == b"Healthy":
+                    break
+            except QaError:
+                pass
+            time.sleep(1)
+        else:
+            raise QaError("actual Production Host HTTPS readiness")
+        require(json.loads(run([*curl, origin + "/api/v1/system/info"], "actual HTTPS system info", timeout=5)) ==
+                {"product": "CraftOS", "apiVersion": "v1"}, "actual HTTPS system info")
+        require(self.sql("""SELECT count(*) > 0 AND bool_and(s.ssl)
+          FROM pg_stat_activity a JOIN pg_stat_ssl s USING (pid)
+          WHERE a.usename = 'craftos_host_runtime';""") == "t", "actual pooled runtime connections use TLS")
+        self.no_accounts()
+
+    def key_fingerprint(self, suffix):
+        # The existing generated test key XML stays private. A no-network,
+        # exact read-only volume probe runs as the same mapped UID; no bytes
+        # or filenames are reported, only equality in the lifecycle.
+        name = self.prefix + "-" + suffix
+        options = self.options(name, 1654, 1654, "none")
+        options += ["--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev,size=128m,mode=1777",
+                    *self.tmp_pg(), *self.mount(self.keys, "/keys", ro=True), "--entrypoint", "bash"]
+        data = self.one_shot(suffix, options, self.pg, ["-euo", "pipefail", "-c",
+            "test -z \"$(find /keys -mindepth 1 -maxdepth 1 \\( ! -type f -o ! -name 'key-*.xml' \\) -print -quit)\"; "
+            "find /keys -maxdepth 1 -type f -name 'key-*.xml' -print0 | sort -z | xargs -0 -r sha256sum"])
+        lines = data.decode().splitlines()
+        require(0 < len(lines) <= 64 and all(re.fullmatch(r"[a-f0-9]{64}  /keys/key-[a-f0-9-]{36}\.xml", line) for line in lines),
+                "actual persisted identity keyring")
+        return lines
+
+
+def pg_identity(docker, pg):
+    token = uuid.uuid4().hex
+    name = "craftos-db-qa-" + token + "-identity-probe"
+    label = "org.craftos.db-lifecycle-qa=" + token
+    docker.absent("container", name)
+    instance = docker.call(["create", "--name", name, "--label", label, "--pull", "never",
+                            "--network", "none", "--user", "postgres", "--cap-drop", "ALL",
+                            "--security-opt", "no-new-privileges", "--log-driver", "none", "--read-only",
+                            "--tmpfs", "/var/lib/postgresql:rw,noexec,nosuid,nodev,size=16m",
+                            "--entrypoint", "sh", pg, "-ec", "id -u; id -g"], "create Docker identity probe").decode().strip()
+    require(re.fullmatch(r"[a-f0-9]{64}", instance), "exact Docker identity probe ID")
+    def checked():
+        actual = docker.inspect("container", instance)
+        require(actual["Id"] == instance and actual["Name"] == "/" + name
+                and image_id(actual["Image"]) == pg and actual["Config"]["User"] == "postgres"
+                and actual["Config"]["Labels"]["org.craftos.db-lifecycle-qa"] == token,
+                "exact owned Docker identity probe")
+        return actual
+    try:
+        actual = checked()
+        host = actual["HostConfig"]
+        require(host["NetworkMode"] == "none" and host["Privileged"] is False
+                and host["CapDrop"] == ["ALL"] and not host.get("CapAdd") and host["ReadonlyRootfs"]
+                and "no-new-privileges" in host["SecurityOpt"]
+                and host["Tmpfs"] == {"/var/lib/postgresql": "rw,noexec,nosuid,nodev,size=16m"}
+                and all(item["Type"] == "tmpfs" and item["Destination"] == "/var/lib/postgresql"
+                        for item in actual["Mounts"]), "nonroot Docker identity probe isolation")
+        numbers = docker.call(["start", "--attach", instance], "actual PostgreSQL numeric UID/GID").decode().splitlines()
+        require(len(numbers) == 2 and all(re.fullmatch(r"[0-9]{1,5}", value) for value in numbers)
+                and checked()["State"]["ExitCode"] == 0, "actual PostgreSQL UID/GID")
+        uid, gid = map(int, numbers)
+        require(0 < uid < 65536 and 0 < gid < 65536, "nonroot PostgreSQL numeric identity")
+        return uid, gid
+    finally:
+        if checked()["State"]["Running"]:
+            docker.call(["stop", "-t", "10", instance], "stop owned identity probe", timeout=20)
+        docker.call(["rm", instance], "remove owned identity probe", timeout=20)
+        docker.absent("container", instance)
+
+
+def verify_derivative(path, expected, backend, revision, tag):
+    diagnostic_phase("derivative-private-file")
+    q.private_file(path, 8 * 1024**3)
+    digest_matches = q.sha_file(path) == expected
+    diagnostic_bool("producer-digest-equal", digest_matches)
+    require(digest_matches, "exact producer Docker derivative SHA")
+    with tarfile.open(path, "r:") as archive:
+        entries = {}
+        for member in archive:
+            count_ok = len(entries) < 512
+            unique_ok = member.name not in entries
+            type_ok = member.isfile() or member.isdir()
+            canonical_ok = not member.name.startswith("/") and all(part not in ("", ".", "..") for part in member.name.split("/"))
+            if not (count_ok and unique_ok and type_ok and canonical_ok):
+                diagnostic_bool("entry-count-bounded", count_ok)
+                diagnostic_bool("entry-unique", unique_ok)
+                diagnostic_bool("entry-type-allowed", type_ok)
+                diagnostic_bool("entry-canonical", canonical_ok)
+                diagnostic_bool("entry-root-dot", member.name == ".")
+                diagnostic_bool("entry-dot-prefix", member.name.startswith("./"))
+                diagnostic_bool("entry-absolute", member.name.startswith("/"))
+                diagnostic_bool("entry-dotdot-component", ".." in member.name.split("/"))
+                diagnostic_bool("entry-empty-component", "" in member.name.split("/"))
+            require(len(entries) < 512 and member.name not in entries and (member.isfile() or member.isdir())
+                    and not member.name.startswith("/") and all(part not in ("", ".", "..") for part in member.name.split("/")),
+                    "bounded own Docker derivative structure")
+            entries[member.name] = member
+        diagnostic_bool("archive-entries-safe", True)
+        def read(name):
+            item = entries.get(name)
+            diagnostic_bool("metadata-member-bounded", item is not None and item.isfile() and 0 < item.size <= 4 * 1024**2)
+            require(item is not None and item.isfile() and 0 < item.size <= 4 * 1024**2,
+                    "bounded own Docker derivative metadata")
+            with archive.extractfile(item) as stream:
+                raw = stream.read(item.size + 1)
+            require(len(raw) == item.size, "exact Docker derivative metadata length")
+            return raw
+        manifest = json.loads(read("manifest.json"))
+        single = isinstance(manifest, list) and len(manifest) == 1 and isinstance(manifest[0], dict)
+        diagnostic_bool("manifest-single-object", single)
+        diagnostic_bool("manifest-exact-tag", single and manifest[0].get("RepoTags") == [tag])
+        require(isinstance(manifest, list) and len(manifest) == 1 and manifest[0]["RepoTags"] == [tag],
+                "exact single own Docker derivative tag")
+        configname = manifest[0]["Config"]
+        diagnostic_bool("config-path-allowed", configname in (backend + ".json", "blobs/sha256/" + backend))
+        if isinstance(configname, str) and configname not in (backend + ".json", "blobs/sha256/" + backend):
+            # Diagnostic only: a fixed digest-addressed candidate layout may
+            # be inspected in-memory, never extracted or accepted on mismatch.
+            shape = re.fullmatch(r"(?:([a-f0-9]{64})\.json|blobs/sha256/([a-f0-9]{64}))", configname)
+            diagnostic_bool("config-path-digest-shaped", shape is not None)
+            candidate = entries.get(configname) if shape else None
+            bounded = candidate is not None and candidate.isfile() and 0 < candidate.size <= 4 * 1024**2
+            diagnostic_bool("config-path-candidate-bounded", bounded)
+            if bounded:
+                with archive.extractfile(candidate) as stream:
+                    candidate_bytes = stream.read(candidate.size + 1)
+                candidate_digest = hashlib.sha256(candidate_bytes).hexdigest()
+                diagnostic_bool("config-candidate-own-digest-equal", len(candidate_bytes) == candidate.size and candidate_digest == (shape.group(1) or shape.group(2)))
+                diagnostic_bool("config-candidate-original-digest-equal", len(candidate_bytes) == candidate.size and candidate_digest == backend)
+        require(configname in (backend + ".json", "blobs/sha256/" + backend), "exact Docker config path")
+        raw = read(configname)
+        diagnostic_bool("config-digest-equal", hashlib.sha256(raw).hexdigest() == backend)
+        require(hashlib.sha256(raw).hexdigest() == backend, "exact OCI to Docker config identity")
+        config = json.loads(raw)
+        diagnostic_bool("config-platform-equal", isinstance(config, dict) and config.get("architecture") == "amd64" and config.get("os") == "linux")
+        diagnostic_phase("derivative-revision-check")
+        require(config["architecture"] == "amd64" and config["os"] == "linux"
+                and config["config"]["Labels"]["org.opencontainers.image.revision"] == revision,
+                "exact derivative revision and platform")
+        diagnostic_phase("derivative-layer-check")
+        layers = config["rootfs"]["diff_ids"]
+        require(0 < len(layers) <= 64 and all(re.fullmatch(r"sha256:[a-f0-9]{64}", x) for x in layers)
+                and len(manifest[0]["Layers"]) == len(layers)
+                and len(set(manifest[0]["Layers"])) == len(layers)
+                and all(layer in entries and entries[layer].isfile() for layer in manifest[0]["Layers"]),
+                "exact derivative rootfs layer set")
+    return layers
+
+
+def check_run(root, revision, backend, expected):
+    diagnostic_phase("private-root")
+    q.private_directory(root)
+    require(platform.system() == "Linux" and platform.machine() == "x86_64" and os.geteuid() != 0
+            and q.REVISION.fullmatch(revision) and re.fullmatch(r"[a-f0-9]{64}", expected), "Linux amd64 nonroot exact revision")
+    backend = image_id(backend)
+    diagnostic_phase("original-oci-verification")
+    q.verify_backend(root, revision, backend)
+    tag = "localhost/craftos-host:" + revision
+    derivative = root / "backend-docker.tar"
+    layers = verify_derivative(derivative, expected, backend, revision, tag)
+    diagnostic_phase("docker-local-daemon")
+    docker = Docker(root)
+    docker.identity()
+    diagnostic_phase("docker-candidate-absence")
+    docker.absent("image", tag)
+    docker.absent("image", backend)
+    loaded = False
+    try:
+        diagnostic_phase("docker-candidate-load")
+        docker.call(["load", "--input", str(derivative)], "load exact owned Docker derivative", timeout=180)
+        actual = docker.inspect("image", tag)
+        diagnostic_phase("docker-loaded-image-verification")
+        if not (image_id(actual["Id"]) == backend and actual["Architecture"] == "amd64" and actual["Os"] == "linux"
+                and actual["Config"]["Labels"]["org.opencontainers.image.revision"] == revision
+                and actual["RootFS"]["Layers"] == layers and actual["RepoTags"] == [tag]
+                and q.sha_file(derivative) == expected):
+            diagnostic_bool("loaded-image-id-equal", image_id(actual["Id"]) == backend)
+            diagnostic_bool("loaded-image-platform-equal", actual["Architecture"] == "amd64" and actual["Os"] == "linux")
+            diagnostic_bool("loaded-image-revision-equal", actual["Config"]["Labels"]["org.opencontainers.image.revision"] == revision)
+            diagnostic_bool("loaded-image-rootfs-equal", actual["RootFS"]["Layers"] == layers)
+            diagnostic_bool("loaded-image-tag-equal", actual["RepoTags"] == [tag])
+            diagnostic_bool("loaded-derivative-digest-equal", q.sha_file(derivative) == expected)
+        require(image_id(actual["Id"]) == backend and actual["Architecture"] == "amd64" and actual["Os"] == "linux"
+                and actual["Config"]["Labels"]["org.opencontainers.image.revision"] == revision
+                and actual["RootFS"]["Layers"] == layers and actual["RepoTags"] == [tag]
+                and q.sha_file(derivative) == expected, "exact loaded Docker image revision and rootfs")
+        loaded = True
+        print("Exact own OCI-to-Docker derivative loaded on existing non-rootless local Docker daemon.")
+        # Pinned public synthetic PG only; no auth or daemon setup.
+        diagnostic_phase("pinned-postgres-image")
+        try:
+            actual_pg = docker.inspect("image", q.PG_IMAGE)
+        except QaError:
+            docker.absent("image", q.PG_IMAGE)
+            docker.call(["pull", q.PG_IMAGE], "pinned synthetic PostgreSQL pull", timeout=240)
+            actual_pg = docker.inspect("image", q.PG_IMAGE)
+        require(q.PG_IMAGE.removeprefix("docker.io/") in actual_pg["RepoDigests"] or q.PG_IMAGE in actual_pg["RepoDigests"],
+                "pinned actual synthetic PostgreSQL digest")
+        pg = image_id(actual_pg["Id"])
+        diagnostic_phase("postgres-numeric-identity")
+        uid, gid = pg_identity(docker, pg)
+        diagnostic_phase("synthetic-lifecycle")
+        lifecycle(root, revision, backend, docker, pg, uid, gid)
+    finally:
+        docker.identity()
+        if loaded:
+            actual = docker.inspect("image", tag)
+            require(image_id(actual["Id"]) == backend and actual["RepoTags"] == [tag], "cleanup exact owned Docker image")
+            docker.call(["image", "rm", "--no-prune", tag], "remove exact owned Docker image", timeout=30)
+            docker.absent("image", tag)
+            docker.absent("image", backend)
+        else:
+            print("No unidentified Docker image removed.", file=sys.stderr)
+    print("Exact Docker synthetic resource and candidate cleanup passed.")
+
+
+def lifecycle(root, revision, backend, docker, pg, uid, gid):
+    with tempfile.TemporaryDirectory(prefix="db-lifecycle-", dir=root) as work:
+        source = DockerSite(Path(work) / "source", backend, pg, uid, gid, docker)
+        target = None
+        try:
+            source.prepare()
+            source.postgres(True)
+            require(source.sql("SELECT to_regclass('craftos_host.capability') IS NULL;") == "t", "new empty schema")
+            before_bad_ca = source.unmigrated_catalog()
+            source.migrate("wrong-ca", bad_ca=True)
+            require(source.sql("SELECT to_regclass('craftos_host.capability') IS NULL;") == "t", "wrong CA did not migrate")
+            require(source.unmigrated_catalog() == before_bad_ca, "wrong CA left exact unmigrated catalog unchanged")
+            source.migrate("migrator-first")
+            initial = source.fingerprints()
+            source.migrate("migrator-repeat")
+            require(source.fingerprints() == initial, "repeat migration preserved database")
+            source.start_host("host-first")
+            print("Actual verified PostgreSQL TLS, wrong CA denial, repeat migration and direct HTTPS readiness passed.")
+            source.stop_host()
+            keys = source.key_fingerprint("keys-first")
+            source.stop_postgres()
+            source.postgres(False)
+            require(source.fingerprints() == initial, "database persisted across stop and recreate")
+            source.start_host("host-restart")
+            source.stop_host()
+            require(source.key_fingerprint("keys-restart") == keys and source.fingerprints() == initial,
+                    "Host keyring and database persisted across restart")
+            print("Actual same-volume PostgreSQL/Host recreation and identity keyring equality passed.")
+
+            # Exact documented DB-only component of recovery.capture/drill:
+            # no encrypted-vault/S3/tenant-anchor or full recovery claim.
+            docker.identity()
+            db = source.db_command()
+            tables = recovery.tables(db)
+            with recovery.barrier(db, tables):
+                rows = recovery.fingerprints(db, tables)
+                dump = recovery.command([*db, "pg_dump", "-Fc", "--lock-wait-timeout=5000", "-w", "-U", "postgres",
+                                         "-d", "craftos", *["--schema=" + schema for schema in recovery.SCHEMAS]])
+                require(dump.startswith(b"PGDMP") and len(dump) <= 64 * 1024**2 and recovery.tables(db) == tables,
+                        "bounded DB-only PostgreSQL backup")
+            docker.guard()
+            require(rows == initial, "backup fingerprint matches persisted database")
+            backup = source.root / "database.dump"
+            write_private(backup, dump)
+            checksum = hashlib.sha256(dump).hexdigest()
+            target = DockerSite(Path(work) / "restored", backend, pg, uid, gid, docker)
+            require(target.net != source.net and target.data != source.data and target.keys != source.keys,
+                    "distinct isolated restore target resources")
+            target.prepare()
+            target.postgres(True)
+            require(target.sql("SELECT to_regclass('craftos_host.capability') IS NULL;") == "t", "fresh isolated restore target")
+            # RESTRICT is the original recovery drill guard; new run-owned
+            # target only; cannot delete populated schemas.
+            target.sql("BEGIN; DROP SCHEMA " + ", ".join(recovery.SCHEMAS) + " RESTRICT; COMMIT;")
+            supplied = backup.read_bytes()
+            require(hashlib.sha256(supplied).hexdigest() == checksum, "DB-only backup bytes unchanged")
+            recovery.command([*target.db_command(), "pg_restore", "-w", "-U", "postgres", "-d", "craftos",
+                              "--single-transaction", "--exit-on-error"], data=supplied)
+            docker.guard()
+            require(target.fingerprints() == rows, "separate restored DB exact fingerprints")
+            target.start_host("host-restored")
+            target.stop_host()
+            require(source.fingerprints() == initial and target.fingerprints() == rows,
+                    "source and separate restored DB remain equal")
+            print("Actual DB-only pg_dump/pg_restore into separate isolated target, equality and HTTPS readiness passed; not encrypted full recovery.")
+        finally:
+            try:
+                if target is not None:
+                    target.cleanup()
+            finally:
+                source.cleanup()
+    print("Run-owned synthetic lifecycle cleanup passed. No admin, installation or production approval.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--backend-id", required=True)
+    parser.add_argument("--derivative-sha", required=True)
+    args = parser.parse_args()
+    try:
+        # Workflow fixes the QA root and explicit local anonymous profile.
+        diagnostic_phase("fixed-run-arguments")
+        runner_temp = os.environ.get("RUNNER_TEMP", "")
+        require(bool(runner_temp) and args.root == Path(runner_temp) / "craftos-installer-docker-db-lifecycle-qa"
+                and args.revision == os.environ.get("GITHUB_SHA"),
+                "exact isolated QA root and revision")
+        require(os.umask(0o077) == 0o077, "private QA umask")
+        def interrupted(_signum, _frame):
+            raise QaError("interrupted synthetic run")
+        signal.signal(signal.SIGTERM, interrupted)
+        signal.signal(signal.SIGINT, interrupted)
+        check_run(args.root, args.revision, args.backend_id, args.derivative_sha)
+    except QaError as error:
+        print("DB lifecycle QA failed at fixed stage: " + str(error), file=sys.stderr)
+        return 1
+    except Exception as error:
+        # Never disclose exception text or raw artifact/daemon content.
+        kind = next((name for cls, name in ((pre.PreflightError, "local-daemon"),
+                    (OSError, "local-os"), (subprocess.SubprocessError, "subprocess"),
+                    (KeyError, "metadata-key"), (TypeError, "metadata-type"),
+                    (ValueError, "metadata-value")) if isinstance(error, cls)), "other")
+        print("DB lifecycle QA failed: local operation or evidence invalid.", file=sys.stderr)
+        print("Docker QA diagnostic exception: " + kind, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
