@@ -1,8 +1,8 @@
 # Aktueller Projektstatus
 
-Stand: 2026-12-23 · P00 technisch abgenommen auf `4abb335`, integriert über `cd88938` · P01 technisch geprüft auf `3ef9fe5` · P02 technisch geprüft auf `9aba0ae` · [P03 technisch geprüft](../testing/P03-ACCEPTANCE.md) · [P04 technisch geprüft](../testing/P04-ACCEPTANCE.md) · P05 und P06 in Arbeit · [Abnahmematrix](../testing/ACCEPTANCE-MATRIX.md)
+Stand: 2026-12-24 · P00 technisch abgenommen auf `4abb335`, integriert über `cd88938` · P01 technisch geprüft auf `3ef9fe5` · P02 technisch geprüft auf `9aba0ae` · [P03 technisch geprüft](../testing/P03-ACCEPTANCE.md) · [P04 technisch geprüft](../testing/P04-ACCEPTANCE.md) · P05 und P06 in Arbeit · [Abnahmematrix](../testing/ACCEPTANCE-MATRIX.md)
 
-Das [Repository](https://github.com/rygos/CraftOS) ist heute öffentlich. Bei der Prüfung zu P00-02 war es noch privat ([BL-002](BLOCKERS.md#bl-002--manueller-pr-prozess-bestätigt-branchschutz-technisch-offen)).
+Das [Repository](https://github.com/rygos/CraftOS) ist öffentlich. Bei der Prüfung zu P00-02 war es noch privat ([BL-002](BLOCKERS.md#bl-002--manueller-pr-prozess-bestätigt-branchschutz-technisch-offen)).
 
 | Paket | Status | Nachweis bzw. Voraussetzung |
 | --- | --- | --- |
@@ -109,7 +109,11 @@ Die folgenden Teilnachweise sind in `main` integriert. Alle vier CI-Jobs bestand
 
 ## Integrierte Teilnachweise für P06
 
-Der [Meilensteinplan](P06-MEILENSTEIN.md#integrierte-teilnachweise-keine-paketabnahme) verzeichnet die integrierten technischen Teilnachweise und offenen Gates. P06-17 und ein Paralleltest sind nicht abgenommen.
+Der [Meilensteinplan](P06-MEILENSTEIN.md#integrierte-teilnachweise-keine-paketabnahme) verzeichnet die integrierten technischen Teilnachweise und offenen Gates. P06-17 und ein Paralleltest sind nicht abgenommen. [#406](https://github.com/rygos/CraftOS/pull/406) ergänzt die geschützte eigene Zeitzustellung mit atomarer Quittierung ([CI](https://github.com/rygos/CraftOS/actions/runs/51448238173), native Emulator-/Simulator-Teilnachweise); [#408](https://github.com/rygos/CraftOS/pull/408) die synthetische Material-Vorschau ([CI](https://github.com/rygos/CraftOS/actions/runs/51445919591)); [#410](https://github.com/rygos/CraftOS/pull/410) den isolierten verschlüsselten Auftrags-Paketspeicherkern ([CI](https://github.com/rygos/CraftOS/actions/runs/51503201916)); [#417](https://github.com/rygos/CraftOS/pull/417) den Erhalt der persönlichen Sitzung bei normaler Navigation ([CI](https://github.com/rygos/CraftOS/actions/runs/51512179448)). Vollständiger mobiler Auftrag, autorisierter Download, echte Scanner-/Lager-/Medien-/Berichts-/Abnahmeintegration sowie drei Tage tatsächlicher Offlinebetrieb mit Android und iOS bleiben offen.
+
+Der separate [Installer-Auftrag #411](https://github.com/rygos/CraftOS/issues/411) ist noch nicht fertig: Die [Vorprüfung](https://github.com/rygos/CraftOS/pull/412), der [Kandidatenindex](https://github.com/rygos/CraftOS/pull/414) und dessen [Prüfung](https://github.com/rygos/CraftOS/pull/418) sind integriert. Alle vier CI-Jobs waren je PR erfolgreich. Tatsächliche Kundeninstallation, Erstkonfiguration, dauerhafte Daten, Update und Backup/Restore sind vor dem Feldtest mit P19 nachzuweisen; `test.sh` bleibt ausschließlich löschbares Testlabor.
+
+[#416](https://github.com/rygos/CraftOS/pull/416) ([CI](https://github.com/rygos/CraftOS/actions/runs/51486092513)) verbessert die Diagnose und begrenzte Zeitsteuerung des Routing-Builds; der [integrierte Kontrollstand `46513a36`](https://github.com/rygos/CraftOS/actions/runs/51525028609) bestand alle vier CI-Jobs. Keine Produkt- oder Geräteabnahme damit behauptet.
 
 Geschützte Kunden- und Objektnummern wurden mit [#396](https://github.com/rygos/CraftOS/pull/396) ([CI](https://github.com/rygos/CraftOS/actions/runs/51421826694)) umgesetzt; [#367](https://github.com/rygos/CraftOS/issues/367) ist geschlossen, weitere Nummernkreise ([#365](https://github.com/rygos/CraftOS/issues/365), [#368](https://github.com/rygos/CraftOS/issues/368)) bleiben offen. [#399](https://github.com/rygos/CraftOS/pull/399) ([CI](https://github.com/rygos/CraftOS/actions/runs/51419182716)) und [#404](https://github.com/rygos/CraftOS/pull/404) ([CI](https://github.com/rygos/CraftOS/actions/runs/51430289278)) verbessern Kontexthilfen bzw. die Verlinkung der echten Screenshot-Galerie und des Container-Testlabors, ohne fachliche P05/P06- oder Geräteabnahme.
 
