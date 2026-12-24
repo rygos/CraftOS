@@ -1,0 +1,163 @@
+# One isolated lock regeneration for #421; not regular CI or merge approval.
+name: qa-p05-09-period-foundation-348-lockregen
+
+on:
+  push:
+    branches: ['test/p05-09-period-foundation-348-lockregen']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-p05-09-period-foundation-348-lockregen
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact reviewed parent and sole QA overlay
+        run: |
+          test "$GITHUB_REF" = refs/heads/test/p05-09-period-foundation-348-lockregen
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 6b48c216cc45532011f5222cab3dd20ead4891d1
+          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-p05-09-period-foundation-348-lockregen.yml'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Generate and verify the exact patched test lock
+        run: |
+          test "$(dotnet --version)" = 10.0.405
+          umask 077
+          scratch=$(mktemp -d "$RUNNER_TEMP/craftos-lockregen.XXXXXXXX")
+          trap 'rm -rf -- "$scratch"' EXIT
+          export NUGET_PACKAGES="$scratch/packages"
+          export NUGET_HTTP_CACHE_PATH="$scratch/http-cache"
+          config="$scratch/NuGet.Config"
+          cat > "$config" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <auditSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </auditSources>
+          </configuration>
+          XML
+          suite=tests/integration/CraftOS.PostgreSql.Tests
+          project="$suite/CraftOS.PostgreSql.Tests.csproj"
+          lock="$suite/packages.lock.json"
+          audit=(-p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905)
+          # Only lock generation intentionally leaves locked mode. All NuGet
+          # security checks stay mandatory; the exact locked restore follows.
+          if ! dotnet restore "$project" --configfile "$config" --use-lock-file --force-evaluate "${audit[@]}" > "$scratch/regen.log" 2>&1; then
+            echo 'Audited lock regeneration failed; raw diagnostics withheld.' >&2
+            exit 1
+          fi
+          echo 'Audited NuGet lock regeneration succeeded.'
+          test "$(git status --porcelain --untracked-files=normal)" = " M $lock"
+          git show "HEAD:$lock" > "$scratch/old-lock.json"
+          git show HEAD:src/Host/Migrator/packages.lock.json > "$scratch/trusted-lock.json"
+          # The same two independently pinned package records already exist in
+          # the production Migrator lock. Every other lock value must be equal.
+          python3 -I - "$lock" "$scratch/old-lock.json" "$scratch/trusted-lock.json" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          def read(name):
+              path = pathlib.Path(name)
+              if not path.is_file() or path.is_symlink() or path.stat().st_size > 65536:
+                  raise ValueError()
+              def unique(pairs):
+                  result = {}
+                  for key, value in pairs:
+                      if key in result:
+                          raise ValueError()
+                      result[key] = value
+                  return result
+              return json.loads(path.read_bytes(), object_pairs_hook=unique)
+
+          try:
+              actual, original, trusted = map(read, sys.argv[1:])
+              new = actual["dependencies"]["net10.0"]
+              old = original["dependencies"]["net10.0"]
+              known = trusted["dependencies"]["net10.0"]
+              xml = "System.Security.Cryptography.Xml"
+              pkcs = "System.Security.Cryptography.Pkcs"
+              for name in (xml, pkcs):
+                  if old[name]["resolved"] != "10.0.12" or old[name]["type"] != "Transitive":
+                      raise ValueError()
+                  if known[name]["resolved"] != "10.0.16":
+                      raise ValueError()
+                  if new[name] != known[name]:
+                      raise ValueError()
+                  old[name] = known[name]
+              if (known[xml]["type"] != "Direct"
+                      or known[xml]["requested"] != "[10.0.16, )"
+                      or known[xml]["dependencies"] != {pkcs: "10.0.16"}
+                      or known[pkcs]["type"] != "Transitive"
+                      or actual != original):
+                  raise ValueError()
+          except (OSError, ValueError, KeyError, TypeError):
+              print("Generated dependency graph differs from exact approved patch.", file=sys.stderr)
+              sys.exit(1)
+          print("Exact dependency graph and existing trusted lock content hashes verified.")
+          PY
+          # Verify the signatures of the actual packages fetched from the
+          # official source; never print raw package/restore diagnostics.
+          pkcs="$NUGET_PACKAGES/system.security.cryptography.pkcs/10.0.16/system.security.cryptography.pkcs.10.0.16.nupkg"
+          xml="$NUGET_PACKAGES/system.security.cryptography.xml/10.0.16/system.security.cryptography.xml.10.0.16.nupkg"
+          test -f "$pkcs" && test ! -L "$pkcs" && test -f "$xml" && test ! -L "$xml"
+          if ! dotnet nuget verify --all --configfile "$config" "$pkcs" "$xml" > "$scratch/signatures.log" 2>&1; then
+            echo 'Package signature verification failed; raw diagnostics withheld.' >&2
+            exit 1
+          fi
+          if grep -Eiq '(^|[[:space:]])(warn(ing)?|error)([[:space:]:]|$)|NU[0-9]{4}' "$scratch/signatures.log"; then
+            echo 'Package signature verification produced a warning or error.' >&2
+            exit 1
+          fi
+          echo 'Official Xml and Pkcs 10.0.16 package signature verification succeeded.'
+          cp -- "$lock" "$scratch/generated-lock.json"
+          if ! dotnet restore "$project" --configfile "$config" --locked-mode --force "${audit[@]}" > "$scratch/locked.log" 2>&1; then
+            echo 'Audited locked restore failed; raw diagnostics withheld.' >&2
+            exit 1
+          fi
+          cmp -s -- "$lock" "$scratch/generated-lock.json"
+          echo 'Audited locked restore passed without changing lock bytes.'
+          if ! dotnet package list --project "$project" --source https://api.nuget.org/v3/index.json --include-transitive --vulnerable --format json --output-version 1 --no-restore > "$scratch/vulnerabilities.json" 2> "$scratch/list.log"; then
+            echo 'Vulnerable package listing failed; raw diagnostics withheld.' >&2
+            exit 1
+          fi
+          if ! python3 -I tools/nuget_audit.py < "$scratch/vulnerabilities.json" > "$scratch/audit.log" 2>&1; then
+            echo 'Vulnerable dependency graph audit failed; raw diagnostics withheld.' >&2
+            exit 1
+          fi
+          echo 'No vulnerable packages reported in restored test project graph.'
+          test "$(git status --porcelain --untracked-files=normal)" = " M $lock"
+          # Only the already reviewed public lock bytes are emitted. Never emit
+          # the logs, private paths, cache files, credentials, or environment.
+          python3 -I - "$lock" <<'PY'
+          import base64
+          import hashlib
+          import pathlib
+          import sys
+
+          content = pathlib.Path(sys.argv[1]).read_bytes()
+          if not 0 < len(content) <= 32768:
+              sys.exit("Generated lock outside expected size bound.")
+          print("CRAFTOS_421_LOCK_SHA256=" + hashlib.sha256(content).hexdigest())
+          print("CRAFTOS_421_LOCK_BASE64=" + base64.b64encode(content).decode("ascii"))
+          PY
