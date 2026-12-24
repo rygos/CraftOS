@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import '../orders/assigned_orders.dart';
 import '../offline/own_attendance.dart';
@@ -225,6 +226,8 @@ final class PersonalOnlineSession {
   int _generation = 0;
   final _offlineQueues = <DeviceProfile,DeviceQueue>{};
   Future<bool>? _knownLossTask;
+  OwnDeviceEnrollmentIntent? _enrollmentIntent;
+  bool _enrollmentPreparationUsed = false;
 
   static Future<PersonalOnlineSession> signIn(
     Uri origin, {
@@ -710,6 +713,33 @@ final class PersonalOnlineSession {
     );
   }
 
+  /// Prepare exactly one explicit first-use intent for this personal login.
+  /// This is deliberately not registration: no native access, queue binding,
+  /// signing, POST, or grant is attempted. A later reviewed implementation
+  /// must consume this same immutable intent through the protected core.
+  OwnDeviceEnrollmentIntent? prepareOwnDeviceEnrollment(
+    OwnDeviceProfilePage page, {
+    required OrderRequest cancellation,
+  }) {
+    if (_enrollmentPreparationUsed || !identical(page._owner, this) ||
+        !page.isCurrent || page._after != null ||
+        cancellation.isCancelled || _requests.contains(cancellation)) {
+      return null;
+    }
+    _enrollmentPreparationUsed = true;
+    try {
+      final random = Random.secure();
+      final device = _enrollmentUuid(random);
+      final request = _enrollmentUuid(random);
+      if (device == request) return null;
+      return _enrollmentIntent = OwnDeviceEnrollmentIntent._(
+        page, cancellation, device, request,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Unregistered read-only diagnostic: no queue ownership or grant is
   /// established, and the result is never usable as an authorization.
   Future<bool> inspectOwnDeviceProfile(
@@ -907,6 +937,34 @@ final class OwnDeviceProfilePage {
     final head = _heads[index];
     return (device: head.device, state: head.state, expires: head.expires);
   }
+}
+
+String _enrollmentUuid(Random random) {
+  final bytes = List.generate(16, (_) => random.nextInt(256));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  final hex = bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+      '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
+/// In-memory preparation only. The exact server-returned identity and request
+/// ID never leave this library. This object cannot authorize a grant or
+/// execute enrollment. No replacement is generated when it becomes stale.
+final class OwnDeviceEnrollmentIntent {
+  OwnDeviceEnrollmentIntent._(
+    this._page, this._cancellation, this._device, this._request,
+  );
+  final OwnDeviceProfilePage _page;
+  final OrderRequest _cancellation;
+  final String _device;
+  final String _request;
+
+  bool get isCurrent => identical(_page._owner._enrollmentIntent, this) &&
+      _page.isCurrent && !_cancellation.isCancelled && _device != _request;
+
+  // A candidate identifier only, never evidence of a registered device.
+  String? get candidateDeviceId => isCurrent ? _device : null;
 }
 
 /// Private-construction, exact-row capability for the protected storage

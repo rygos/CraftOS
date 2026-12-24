@@ -257,6 +257,85 @@ Map<String, Object?> deviceReply(List<int> devices, {String? next,
 };
 
 void main() {
+  test('first-use intent is explicit, stable, one per current personal session and does nothing else', () async {
+    final fixture = await Fixture.create();
+    try {
+      await fixture.trusted(() async {
+        final session = await fixture.login();
+        try {
+          await session.tenants();
+          await session.companies(id(4));
+          session.selectCompany(id(6));
+          fixture.devicesReply = deviceReply([]);
+          final page = await session.ownDeviceProfiles(cancellation: OrderRequest());
+          final canceled = OrderRequest()..cancel();
+          expect(session.prepareOwnDeviceEnrollment(page, cancellation: canceled), isNull);
+          final request = OrderRequest();
+          final before = List<String>.of(fixture.paths);
+          final intent = session.prepareOwnDeviceEnrollment(page, cancellation: request)!;
+          final candidate = intent.candidateDeviceId;
+          expect(candidate, matches(RegExp(
+            r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+          )));
+          expect(intent.isCurrent, isTrue);
+          expect(intent.candidateDeviceId, candidate);
+          expect(session.prepareOwnDeviceEnrollment(page, cancellation: OrderRequest()), isNull);
+          expect(fixture.paths, before);
+          expect(fixture.deviceMethods, ['GET']);
+          request.cancel();
+          expect(intent.isCurrent, isFalse);
+          expect(intent.candidateDeviceId, isNull);
+          expect(session.prepareOwnDeviceEnrollment(page, cancellation: OrderRequest()), isNull);
+          expect(fixture.paths, before);
+        } finally {
+          await session.logout();
+        }
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test('enrollment preparation rejects foreign page, continuation, stale generation and replacement', () async {
+    final fixture = await Fixture.create();
+    try {
+      await fixture.trusted(() async {
+        final session = await fixture.login();
+        final other = await fixture.login();
+        try {
+          for (final owner in [session, other]) {
+            await owner.tenants();
+            await owner.companies(id(4));
+            owner.selectCompany(id(6));
+          }
+          fixture.devicesReply = deviceReply(List.generate(25,(i)=>i+20),next:id(44));
+          final first = await session.ownDeviceProfiles(cancellation: OrderRequest());
+          fixture.devicesReply = deviceReply([45]);
+          final next = await session.ownDeviceProfiles(previous:first,cancellation:OrderRequest());
+          expect(session.prepareOwnDeviceEnrollment(next,cancellation:OrderRequest()),isNull);
+          expect(other.prepareOwnDeviceEnrollment(first,cancellation:OrderRequest()),isNull);
+          final before = List<String>.of(fixture.paths);
+          final intent = session.prepareOwnDeviceEnrollment(first,cancellation:OrderRequest())!;
+          expect(intent.isCurrent,isTrue);
+          session.selectCompany(id(6));
+          expect(intent.isCurrent,isFalse);
+          expect(intent.candidateDeviceId,isNull);
+          expect(session.prepareOwnDeviceEnrollment(first,cancellation:OrderRequest()),isNull);
+          expect(fixture.paths,before);
+          fixture.devicesReply = deviceReply([]);
+          final fresh = await session.ownDeviceProfiles(cancellation:OrderRequest());
+          expect(session.prepareOwnDeviceEnrollment(fresh,cancellation:OrderRequest()),isNull);
+          expect(fixture.deviceMethods,everyElement('GET'));
+        } finally {
+          await session.logout();
+          await other.logout();
+        }
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
   test('own device directory is GET only, exact selected scope and bounded cursor', () async {
     final fixture = await Fixture.create();
     try {
