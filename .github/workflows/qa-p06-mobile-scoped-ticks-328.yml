@@ -1,0 +1,127 @@
+name: qa-p06-mobile-scoped-ticks-328
+on:
+  push:
+    branches: ['test/p06-mobile-scoped-ticks-328']
+permissions:
+  contents: read
+jobs:
+  exact-http:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact candidate and QA-only additions
+        run: |
+          test "$GITHUB_REF" = refs/heads/test/p06-mobile-scoped-ticks-328
+          test "$(git rev-parse HEAD^)" = 0fcd49f77877ab15d75d0b24e28eb0bbe5022939
+          test "$(git rev-list --parents -n1 HEAD | wc -w)" -eq 2
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-p06-mobile-scoped-ticks-328.yml\nA\ttests/integration/qa_mobile_scoped_ticks_328.py')"
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Install exact real PostgreSQL 18.7 and synthetic test dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=2 update
+          sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends python3-cryptography
+          key="$RUNNER_TEMP/postgresql-archive.asc"
+          curl --proto '=https' --tlsv1.2 -fsS --retry 2 --max-time 60 https://www.postgresql.org/media/keys/ACCC4CF8.asc -o "$key"
+          fingerprint=B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          gpg --no-options --batch --show-keys --with-colons --with-fingerprint --with-subkey-fingerprint "$key" |
+            awk -F: -v expected="$fingerprint" '
+              function reject() { invalid=1; exit 1 }
+              NF < 10 || $NF != "" { reject() }
+              $1=="pub" {
+                if (NR!=1 || ++primary!=1 || pending!="") reject()
+                pending="pub"; next
+              }
+              $1=="fpr" {
+                if (length($10)!=40 || $10 ~ /[^0-9A-F]/ || seen[$10]++) reject()
+                if (pending=="pub") {
+                  if ($10!=expected || primary!=1 || ready) reject()
+                  ready=1
+                } else if (pending=="sub") {
+                  if (!ready || !subkeys) reject()
+                  ++subfingerprints
+                } else reject()
+                pending=""; next
+              }
+              $1=="uid" {
+                if (!ready || pending!="" || subkeys || $10=="") reject()
+                ++uids; next
+              }
+              $1=="sub" {
+                if (!ready || pending!="") reject()
+                ++subkeys; pending="sub"; next
+              }
+              { reject() }
+              END {
+                if (invalid || primary!=1 || !ready || !uids || pending!="" || subkeys!=subfingerprints) exit 1
+              }'
+          # Only the verified primary fingerprint and subkeys certified by that
+          # same key are valid apt signers, even if a keyring were replaced.
+          # Fetch these exact server/client packages only through a dedicated
+          # vendor-signed apt source, regardless of runner preconfiguration.
+          sudo install -d -m 0755 /etc/apt/keyrings
+          sudo install -m 0644 "$key" /etc/apt/keyrings/craftos-pgdg-328.asc
+          directory=$(mktemp -d "$RUNNER_TEMP/craftos-pgdg-328.XXXXXXXX")
+          trap 'rm -rf -- "$directory"' EXIT
+          printf '%s\n' 'deb [signed-by=/etc/apt/keyrings/craftos-pgdg-328.asc,B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' > "$directory/vendor.list"
+          chmod 0755 "$directory"
+          options=(-o "Dir::Etc::sourcelist=$directory/vendor.list" -o 'Dir::Etc::sourceparts=-' -o 'Acquire::Retries=2' -o 'APT::Get::List-Cleanup=0')
+          sudo apt-get "${options[@]}" update
+          version=$(apt-cache "${options[@]}" madison postgresql-18 | awk '$3 ~ /^18\.7-1\.pgdg24\.04\+/ && $5 ~ /apt\.postgresql\.org/{print $3;exit}')
+          test -n "$version"
+          apt-cache "${options[@]}" madison postgresql-client-18 | awk -v v="$version" '$3==v && $5 ~ /apt\.postgresql\.org/{found=1} END{exit !found}'
+          (
+            cd "$directory"
+            apt-get "${options[@]}" download "postgresql-18=$version" "postgresql-client-18=$version"
+            shopt -s nullglob
+            server=(postgresql-18_*.deb)
+            client=(postgresql-client-18_*.deb)
+            test "${#server[@]}" -eq 1
+            test "${#client[@]}" -eq 1
+            test "$(dpkg-deb -f "${server[0]}" Package)" = postgresql-18
+            test "$(dpkg-deb -f "${client[0]}" Package)" = postgresql-client-18
+            test "$(dpkg-deb -f "${server[0]}" Version)" = "$version"
+            test "$(dpkg-deb -f "${client[0]}" Version)" = "$version"
+            sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends "./${server[0]}" "./${client[0]}"
+          )
+          test "$(dpkg-query -W -f='${Version}' postgresql-18)" = "$version"
+          test "$(dpkg-query -W -f='${Version}' postgresql-client-18)" = "$version"
+          /usr/lib/postgresql/18/bin/postgres --version | grep -E '^postgres \(PostgreSQL\) 18\.7([[:space:]]|$)'
+          /usr/lib/postgresql/18/bin/psql --version | grep -E '^psql \(PostgreSQL\) 18\.7([[:space:]]|$)'
+      - name: Strict locked audited Release build of Host and Migrator
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          umask 077
+          directory=$(mktemp -d "$RUNNER_TEMP/craftos-audited-build-328.XXXXXXXX")
+          trap 'rm -rf -- "$directory"' EXIT
+          for project in src/Host/Web/CraftOS.Host.csproj src/Host/Migrator/CraftOS.Host.Migrator.csproj; do
+            if ! dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905 >"$directory/restore.log" 2>&1; then
+              echo 'Strict locked NuGet restore failed (details kept private)'
+              exit 1
+            fi
+            if ! { dotnet package list --project "$project" --include-transitive --vulnerable --format json --output-version 1 --no-restore |
+                   python3 tools/nuget_audit.py; } >"$directory/audit.log" 2>&1; then
+              echo 'Strict transitive NuGet vulnerable-package check failed (details kept private)'
+              exit 1
+            fi
+            if ! dotnet build "$project" --configuration Release --no-restore >"$directory/build.log" 2>&1; then
+              echo 'Release build failed (details kept private)'
+              exit 1
+            fi
+            echo 'Strict locked restore, transitive vulnerability check and Release build succeeded'
+          done
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - name: Real private PostgreSQL and loopback Development HTTP (not device or HTTPS proof)
+        run: |
+          /usr/bin/python3 -B tests/integration/qa_mobile_scoped_ticks_328.py \
+            --pg-bin /usr/lib/postgresql/18/bin --pg-share /usr/share/postgresql/18
