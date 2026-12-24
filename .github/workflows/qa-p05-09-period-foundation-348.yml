@@ -1,0 +1,224 @@
+# One isolated QA run for #348 only. Not normal CI, deploy, or merge approval.
+name: qa-p05-09-period-foundation-348-fixtureaclfix
+
+on:
+  push:
+    branches: ['test/p05-09-period-foundation-348-fixtureaclfix']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-p05-09-period-foundation-348-fixtureaclfix
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  postgres-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact source checkpoint and sole QA overlay
+        run: |
+          test "$GITHUB_REF" = refs/heads/test/p05-09-period-foundation-348-fixtureaclfix
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = e4be2934cc28877c4dfc61bafbb1dd2fb982a80f
+          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-p05-09-period-foundation-348.yml'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Install existing CI rootless PostgreSQL test prerequisites only
+        run: |
+          test "$(dotnet --version)" = 10.0.405
+          sudo apt-get update
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            podman postgresql-client uidmap slirp4netns passt fuse-overlayfs acl
+          podman info --format '{{.Host.Security.Rootless}}' | grep -Fx true
+      - name: Verify launcher fixtures and audit the locked test project
+        # Match the regular CI PostgreSQL test step. Each fixture creates and
+        # cleans up its own private TemporaryDirectory below this scratch root.
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          test -d "$TMPDIR" && test -O "$TMPDIR" && test ! -L "$TMPDIR"
+          suite=tests/integration/CraftOS.PostgreSql.Tests
+          python3 -B "$suite/test_run_podman.py"
+          project="$suite/CraftOS.PostgreSql.Tests.csproj"
+          dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+          dotnet package list --project "$project" --include-transitive --vulnerable --format json --output-version 1 --no-restore \
+            | python3 tools/nuget_audit.py
+          dotnet build "$project" --configuration Release --no-restore
+      - name: Execute all nine actual PostgreSQL 18.7 reference migration Facts
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          # The unchanged launcher verifies rootless private storage and performs
+          # run-scoped cleanup; the unchanged test asserts the pinned image's real server version.
+          # Never publish raw test output, exception messages or XML contents.
+          umask 077
+          report=$(mktemp -d "$RUNNER_TEMP/craftos-period-report.XXXXXXXX")
+          trap 'rm -rf -- "$report"' EXIT
+          suite=tests/integration/CraftOS.PostgreSql.Tests
+          status=0
+          bash "$suite/run-podman.sh" --report-xunit-xml --report-xunit-xml-filename reference.xml \
+            --results-directory "$report" > "$report/runner.log" 2>&1 || status=$?
+          printf 'PostgreSQL launcher exit status: %d\n' "$status"
+          report_status=0
+          python3 -I - "$report/reference.xml" <<'PY' || report_status=$?
+          import pathlib
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+          from collections import Counter
+
+          expected = (
+              "AppliedReferenceMigrationsEnforceTenantAndCompanyIsolation",
+              "RejectedReferenceMigrationRollsBackItsDdlWithoutUndoingCommittedMigrations",
+              "PersonalSessionGenerationsFollowActualIdentityWritersAndSurviveRestore",
+              "NeutralWorkplaceHeadFollowsActualDirectoryAndSurvivesRestore",
+              "InertTransferJournalAndProofReferencesBindExactHistoricalRowsAndSurviveRestore",
+              "TimeTrackingMigrationPreservesCompleteShifts",
+              "PeriodReceiptsAreAtomicScopedAndRepeatable",
+              "PeriodUpgradeAndInterruptedDeliveryPreserveOneReceipt",
+              "PeriodTransferMetadataBackfillsOnlyExistingSealsApprovalsAndReceipts",
+          )
+          cls = "CraftOS.PostgreSql.Tests.ReferenceMigrationTests"
+          # Failed-result diagnostics are closed categories, exact SQLSTATE
+          # from a known PostgresException prefix, and allowlisted fixture
+          # basename + bounded source line. Never print raw messages or stack.
+          diagnose = {
+              "InertTransferJournalAndProofReferencesBindExactHistoricalRowsAndSurviveRestore",
+              "NeutralWorkplaceHeadFollowsActualDirectoryAndSurvivesRestore",
+          }
+          types = {
+              "Npgsql.PostgresException": "postgres",
+              "Npgsql.NpgsqlException": "database",
+              "Microsoft.EntityFrameworkCore.DbUpdateException": "database-update",
+              "Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException": "database-update",
+              "System.InvalidOperationException": "operation",
+              "System.ArgumentException": "operation",
+              "System.ArgumentOutOfRangeException": "operation",
+              "System.TimeoutException": "timeout",
+              "System.OperationCanceledException": "cancelled",
+              "System.Threading.Tasks.TaskCanceledException": "cancelled",
+              "Xunit.Sdk.TrueException": "assertion",
+              "Xunit.Sdk.FalseException": "assertion",
+              "Xunit.Sdk.EqualException": "assertion",
+              "Xunit.Sdk.ThrowsException": "assertion",
+              "Xunit.Sdk.ThrowsAnyException": "assertion",
+              "Xunit.Sdk.IsTypeException": "assertion",
+              "Xunit.Sdk.StartsWithException": "assertion",
+              "Xunit.Sdk.ContainsException": "assertion",
+              "Xunit.Sdk.NotNullException": "assertion",
+              "Xunit.Sdk.EmptyException": "assertion",
+              "Xunit.Sdk.SingleException": "assertion",
+              "Xunit.Sdk.AllException": "assertion",
+          }
+          fixtures = (
+              "ReferenceMigrationTests.cs", "IdentityGenerationChecks.cs",
+              "TransferWorkplaceHeadChecks.cs", "PeriodTransferProofBridgeChecks.cs",
+              "PeriodTransferVoteJournalChecks.cs", "PeriodDeliveryChecks.cs",
+              "PeriodChecks.cs", "PeriodReceiverChecks.cs", "TimeTrackingChecks.cs",
+              "OwnTimesheetChecks.cs", "WorkWarningChecks.cs", "PendingStampChecks.cs",
+              "MobileAttendanceBindingChecks.cs",
+          )
+          fixture_dir = pathlib.Path("tests/integration/CraftOS.PostgreSql.Tests")
+          frame_pattern = re.compile(
+              r"(?m)\bin [^\r\n]*?tests/integration/CraftOS\.PostgreSql\.Tests/"
+              r"(" + "|".join(re.escape(name) for name in fixtures) + r"):line ([1-9][0-9]{0,4})(?=\s|$)")
+          def failure_diagnostic(case):
+              failure = case.find("failure")
+              if failure is None:
+                  print("Diagnostic: failure record missing")
+                  return
+              kind = failure.get("exception-type", "")
+              if kind in types:
+                  print("Diagnostic: exception=" + kind + " category=" + types[kind])
+              else:
+                  print("Diagnostic: exception=other category=other")
+              message = failure.findtext("message") or ""
+              # Accept only a 5-character uppercase alphanumeric SQLSTATE
+              # immediately after a known Npgsql exception prefix, or at the
+              # start of the message when the report type is PostgresException.
+              pattern = r"(?m)^[ \t-]*Npgsql\.PostgresException[ \t]*:[ \t]*([A-Z0-9]{5}):[ \t]"
+              codes = set(re.findall(pattern, message, flags=re.ASCII))
+              if kind == "Npgsql.PostgresException":
+                  prefix = re.match(r"^([A-Z0-9]{5}):[ \t]", message, flags=re.ASCII)
+                  if prefix:
+                      codes.add(prefix.group(1))
+              if len(codes) == 1:
+                  print("Diagnostic: SQLSTATE=" + next(iter(codes)))
+              else:
+                  print("Diagnostic: SQLSTATE=unavailable-or-ambiguous")
+              stack = failure.findtext("stack-trace") or ""
+              seen = set()
+              for basename, line_text in frame_pattern.findall(stack):
+                  line = int(line_text)
+                  frame = (basename, line)
+                  if frame in seen:
+                      continue
+                  # Limit locations to actual fixture files/line ranges.
+                  path = fixture_dir / basename
+                  if not path.is_file() or path.is_symlink() or line > len(path.read_bytes().splitlines()):
+                      continue
+                  seen.add(frame)
+                  print(f"Diagnostic: fixture={basename} line={line}")
+                  if len(seen) == 8:
+                      break
+              if not seen:
+                  print("Diagnostic: fixture location unavailable")
+          try:
+              report = pathlib.Path(sys.argv[1])
+              if not report.is_file() or report.is_symlink() or report.stat().st_size > 4 * 1024 * 1024:
+                  raise ValueError()
+              raw = report.read_bytes()
+              if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
+                  raise ValueError()
+              root = ET.fromstring(raw)
+              assemblies = root.findall("assembly")
+              if root.tag != "assemblies" or len(assemblies) != 1:
+                  raise ValueError()
+              assembly = assemblies[0]
+              methods = Counter()
+              results = Counter()
+              for case in assembly.findall("collection/test"):
+                  method = case.get("method")
+                  result = case.get("result")
+                  if (case.get("type") != cls or method not in expected
+                          or result not in {"Pass", "Fail", "Skip", "NotRun"}):
+                      raise ValueError()
+                  methods[method] += 1
+                  results[result] += 1
+                  # Both fields now come only from the fixed allowlists above.
+                  print(f"{method}: {result}")
+                  if result == "Fail" and method in diagnose:
+                      failure_diagnostic(case)
+              counts = {key: int(assembly.attrib[key]) for key in
+                        ("total", "passed", "failed", "skipped", "not-run", "errors")}
+              if any(value < 0 for value in counts.values()):
+                  raise ValueError()
+              print(f"Results: {counts['passed']} passed, {counts['failed']} failed, "
+                    f"{counts['skipped']} skipped, {counts['not-run']} not run, "
+                    f"{counts['errors']} environment errors, {counts['total']} total")
+              if (methods != Counter(expected) or results != Counter({"Pass": len(expected)})
+                      or counts != {"total": len(expected), "passed": len(expected), "failed": 0,
+                                    "skipped": 0, "not-run": 0, "errors": 0}
+                      or assembly.findall("errors/error")):
+                  raise ValueError()
+          except (OSError, ValueError, KeyError, ET.ParseError):
+              print("PostgreSQL report absent, invalid, incomplete or not entirely successful.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          # The report cannot turn a failed launcher (including failed cleanup)
+          # into success, nor can a zero exit status hide missing/skipped Facts.
+          if (( status != 0 || report_status != 0 )); then
+            exit 1
+          fi
+          printf '%s\n' 'Isolated PostgreSQL reference QA passed; regular CI and #420 remain separate.'
