@@ -75,8 +75,17 @@ try
     var identityOptions = new DbContextOptionsBuilder<IdentityDbContext>();
     IdentityDbContext.Configure(identityOptions, database.Database.GetDbConnection());
     await using var identity = new IdentityDbContext(identityOptions.Options);
-    var identityPending = await identity.Database.GetPendingMigrationsAsync();
-    await identity.Database.MigrateAsync();
+    // Identity's historical proof binding depends on the later TimeTracking
+    // journal and its exact column REFERENCES grant. Never downgrade an
+    // already-applied post-TimeTracking migration on a subsequent invocation.
+    const string identityGeneration = "20261223161000_PersonalSessionGenerations";
+    const string identityTransferProof = "20261223211000_PeriodTransferVoteProof";
+    var identityPending = (await identity.Database.GetPendingMigrationsAsync()).ToArray();
+    var identityApplied = (await identity.Database.GetAppliedMigrationsAsync()).ToArray();
+    var identityEarly = identityApplied.Contains(identityTransferProof)
+        ? Array.Empty<string>() : identityPending.TakeWhile(id => id != identityTransferProof).ToArray();
+    if (!identityApplied.Contains(identityTransferProof))
+        await identity.Database.MigrateAsync(identityGeneration);
     await database.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_crm_owner;");
     var crmOptions = new DbContextOptionsBuilder<CrmDbContext>();
     CrmDbContext.Configure(crmOptions, database.Database.GetDbConnection());
@@ -160,19 +169,34 @@ try
     TimeTrackingDbContext.Configure(timeTrackingOptions, database.Database.GetDbConnection());
     await using var timeTracking = new TimeTrackingDbContext(timeTrackingOptions.Options);
     var timeTrackingPending = await timeTracking.Database.GetPendingMigrationsAsync();
-    await timeTracking.Database.MigrateAsync();
+    const string transferMetadata = "20261223150156_PeriodTransferMetadataPins";
+    const string transferJournal = "20261223191000_PeriodTransferVoteJournal";
+    if (!(await timeTracking.Database.GetAppliedMigrationsAsync()).Contains(transferJournal))
+        await timeTracking.Database.MigrateAsync(transferMetadata);
     await PeriodProjectionUpgrade.Complete(timeTracking);
+    await timeTracking.Database.MigrateAsync();
+    if (!await timeTracking.Database.SqlQueryRaw<bool>(
+        "SELECT time_tracking.period_transfer_vote_journal_grants_ok() AS \"Value\"").SingleAsync())
+        throw new InvalidOperationException("The TimeTracking transfer journal contract differs.");
+
+    // Distinct module-owned EF migration transaction, after the exact
+    // TimeTracking reference grant. No cross-module transaction or runtime role.
+    await database.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_identity_owner;");
+    await identity.Database.MigrateAsync();
+    if (!await identity.Database.SqlQueryRaw<bool>(
+        "SELECT identity.period_transfer_vote_proof_grants_ok() AS \"Value\"").SingleAsync())
+        throw new InvalidOperationException("The Identity transfer proof contract differs.");
     await database.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_payroll_owner;");
     var payrollOptions = new DbContextOptionsBuilder<PayrollDbContext>();
     PayrollDbContext.Configure(payrollOptions, database.Database.GetDbConnection());
     await using var payroll = new PayrollDbContext(payrollOptions.Options);
     var payrollPending = await payroll.Database.GetPendingMigrationsAsync();
     await payroll.Database.MigrateAsync();
-    var applied = pending.Concat(modulePending).Concat(identityPending).Concat(crmPending)
+    var applied = pending.Concat(modulePending).Concat(identityEarly).Concat(crmPending)
         .Concat(catalogPending).Concat(documentsPending).Concat(assetsPending)
         .Concat(projectsPending).Concat(salesPending).Concat(communicationPending).Concat(portalPending).Concat(billingPending)
         .Concat(inventoryPending).Concat(purchasingPending).Concat(humanResourcesPending).Concat(schedulingPending)
-        .Concat(timeTrackingPending).Concat(payrollPending).ToArray();
+        .Concat(timeTrackingPending).Concat(identityPending.Except(identityEarly)).Concat(payrollPending).ToArray();
     Console.WriteLine(applied.Length == 0 ? "CraftOS Migrator: schema current." : $"CraftOS Migrator: applied {string.Join(", ", applied)}.");
     return 0;
 }

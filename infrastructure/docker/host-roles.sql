@@ -321,6 +321,18 @@ END $$;
 SET LOCAL ROLE craftos_host_runtime;
 DO $$
 BEGIN
+    IF to_regclass('identity.personal_session_generation') IS NOT NULL
+       OR to_regprocedure('identity.personal_session_generation_grants_ok()') IS NOT NULL THEN
+        IF identity.personal_session_generation_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing personal session generation grants differ from the module contract';
+        END IF;
+    END IF;
+    IF to_regclass('personnel.transfer_workplace_head') IS NOT NULL
+       OR to_regprocedure('personnel.transfer_workplace_head_grants_ok()') IS NOT NULL THEN
+        IF personnel.transfer_workplace_head_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing transfer workplace head grants differ from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('identity.offline_grants_ok()') IS NOT NULL THEN
         IF identity.offline_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing offline grants differ from the module contract';
@@ -719,6 +731,102 @@ BEGIN
     IF to_regprocedure('tenancy.organization_grants_ok()') IS NOT NULL THEN
         IF tenancy.organization_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing organization runtime grants differ from the module contract';
+        END IF;
+    END IF;
+END $$;
+RESET ROLE;
+
+-- A fresh or genuinely pre-migration installation has neither its new
+-- objects nor their recorded migration. A damaged installed schema may be
+-- missing BOTH the watched table and guard; history and related objects must
+-- still require the exact module guard. Read EF history only as its owner.
+-- Read migration history only as each owner. The three exact runtime-callable
+-- boolean checks are validated by their existing owner-scoped contracts.
+SET LOCAL ROLE craftos_time_tracking_owner;
+DO $$
+DECLARE
+    recorded boolean := false;
+BEGIN
+    IF to_regclass('time_tracking.__ef_migrations_history') IS NOT NULL THEN
+        SELECT EXISTS (SELECT 1 FROM time_tracking.__ef_migrations_history
+            WHERE "MigrationId" IN ('20261223191000_PeriodTransferVoteJournal',
+                '20261223210500_PeriodTransferProofReferences')) INTO recorded;
+    END IF;
+    IF recorded OR to_regclass('time_tracking.period_transfer_id') IS NOT NULL
+       OR to_regclass('time_tracking.period_transfer_request') IS NOT NULL
+       OR to_regclass('time_tracking.period_transfer_vote') IS NOT NULL
+       OR to_regclass('time_tracking.period_transfer_recheck_intent') IS NOT NULL
+       OR to_regprocedure('time_tracking.period_transfer_vote_journal_structure_ok()') IS NOT NULL
+       OR to_regprocedure('time_tracking.period_transfer_vote_journal_grants_ok()') IS NOT NULL THEN
+        IF to_regprocedure('time_tracking.period_transfer_vote_journal_grants_ok()') IS NULL
+           OR to_regprocedure('time_tracking.period_transfer_vote_journal_structure_ok()') IS NULL THEN
+            RAISE EXCEPTION 'Existing inert transfer journal differs from the module contract';
+        ELSIF time_tracking.period_transfer_vote_journal_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing inert transfer journal differs from the module contract';
+        END IF;
+    END IF;
+END $$;
+RESET ROLE;
+
+SET LOCAL ROLE craftos_personnel_owner;
+DO $$
+DECLARE
+    recorded boolean := false;
+BEGIN
+    IF to_regclass('personnel.__ef_migrations_history') IS NOT NULL THEN
+        SELECT EXISTS (SELECT 1 FROM personnel.__ef_migrations_history
+            WHERE "MigrationId" = '20261223173000_TransferWorkplaceHead') INTO recorded;
+    END IF;
+    IF to_regclass('personnel.transfer_workplace_source_contract') IS NOT NULL THEN
+        RAISE EXCEPTION 'Existing transfer workplace head grants differ from the module contract';
+    END IF;
+    IF recorded OR to_regclass('personnel.transfer_workplace_head') IS NOT NULL
+       OR to_regprocedure('personnel.sync_transfer_workplace_head()') IS NOT NULL
+       OR to_regprocedure('personnel.transfer_workplace_head_grants_ok()') IS NOT NULL
+       OR EXISTS (SELECT 1 FROM pg_trigger
+            WHERE tgrelid=to_regclass('personnel.employee_revision') AND tgname='transfer_workplace_head_sync') THEN
+        IF to_regprocedure('personnel.transfer_workplace_head_grants_ok()') IS NULL THEN
+            RAISE EXCEPTION 'Existing transfer workplace head grants differ from the module contract';
+        ELSIF personnel.transfer_workplace_head_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing transfer workplace head grants differ from the module contract';
+        END IF;
+    END IF;
+END $$;
+RESET ROLE;
+
+SET LOCAL ROLE craftos_identity_owner;
+DO $$
+DECLARE
+    generation_recorded boolean := false;
+    proof_recorded boolean := false;
+BEGIN
+    IF to_regclass('identity.__ef_migrations_history') IS NOT NULL THEN
+        SELECT EXISTS (SELECT 1 FROM identity.__ef_migrations_history
+                    WHERE "MigrationId" = '20261223161000_PersonalSessionGenerations'),
+               EXISTS (SELECT 1 FROM identity.__ef_migrations_history
+                    WHERE "MigrationId" = '20261223211000_PeriodTransferVoteProof')
+        INTO generation_recorded, proof_recorded;
+    END IF;
+    IF generation_recorded OR proof_recorded OR to_regclass('identity.personal_session_generation') IS NOT NULL
+       OR to_regprocedure('identity.sync_personal_session_generation()') IS NOT NULL
+       OR to_regprocedure('identity.personal_session_generation_grants_ok()') IS NOT NULL
+       OR EXISTS (SELECT 1 FROM pg_trigger
+            WHERE tgrelid=to_regclass('identity.access_grant') AND tgname='personal_session_generation_sync') THEN
+        IF to_regprocedure('identity.personal_session_generation_grants_ok()') IS NULL THEN
+            RAISE EXCEPTION 'Existing personal session generation grants differ from the module contract';
+        ELSIF identity.personal_session_generation_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing personal session generation grants differ from the module contract';
+        END IF;
+    END IF;
+    -- The TimeTracking REFERENCES migration may already be committed after
+    -- an interrupted run. Until the Identity proof migration itself exists,
+    -- bootstrap must permit the migrator to finish that genuine later phase.
+    IF proof_recorded OR to_regclass('identity.period_transfer_vote_proof') IS NOT NULL
+       OR to_regprocedure('identity.period_transfer_vote_proof_grants_ok()') IS NOT NULL THEN
+        IF to_regprocedure('identity.period_transfer_vote_proof_grants_ok()') IS NULL THEN
+            RAISE EXCEPTION 'Existing inert transfer proof differs from the module contract';
+        ELSIF identity.period_transfer_vote_proof_grants_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing inert transfer proof differs from the module contract';
         END IF;
     END IF;
 END $$;
