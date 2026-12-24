@@ -347,7 +347,8 @@ internal static class IdentityGenerationChecks
         await db.Database.MigrateAsync("20261223161000_PersonalSessionGenerations", ct);
         await db.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_host_runtime", ct);
         var admin = Guid.NewGuid();
-        Assert.True(await new AccountRegistry(db).AcceptDevelopmentAccount(admin, [admin], ct));
+        var peer = Guid.NewGuid();
+        Assert.True(await new AccountRegistry(db).AcceptDevelopmentAccount(admin, [admin, peer], ct));
         var adminActor = new Actor(admin, true, AccessKind.Development, Guid.Empty, null);
         var users = new UserService(db, adminActor);
         var sessions = new SessionService(db, adminActor);
