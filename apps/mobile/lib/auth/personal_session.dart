@@ -671,8 +671,9 @@ final class PersonalOnlineSession {
     }
     final heads = <PersonalDeviceHead>[];
     String? last = after;
+    final DateTime observedAt;
     try {
-      offlineUtc(raw['serverTime']);
+      observedAt = offlineUtc(raw['serverTime']);
       for (final item in devices) {
         final head = _deviceHead(item);
         if (last != null && head.device.compareTo(last) <= 0) _invalid();
@@ -693,7 +694,7 @@ final class PersonalOnlineSession {
       _unavailable();
     }
     return OwnDeviceProfilePage._(
-      this, selected, generation, cancellation, scope, heads, next,
+      this, selected, generation, cancellation, scope, heads, next, observedAt,
     );
   }
 
@@ -795,7 +796,7 @@ typedef _OwnDirectoryScope = ({
 final class OwnDeviceProfilePage {
   OwnDeviceProfilePage._(
     this._owner, this._selection, this._generation, this._cancellation,
-    this._scope, List<PersonalDeviceHead> heads, this._next,
+    this._scope, List<PersonalDeviceHead> heads, this._next, this._observedAt,
   ) : _heads = List.unmodifiable(heads);
 
   final PersonalOnlineSession _owner;
@@ -805,6 +806,7 @@ final class OwnDeviceProfilePage {
   final _OwnDirectoryScope _scope;
   final List<PersonalDeviceHead> _heads;
   final String? _next;
+  final DateTime _observedAt;
 
   bool get isCurrent => _owner.isValid &&
       identical(_owner._orders, _selection) &&
@@ -813,6 +815,7 @@ final class OwnDeviceProfilePage {
 
   int get count => isCurrent ? _heads.length : 0;
   bool get hasNext => isCurrent && _next != null;
+  DateTime? get observedAt => isCurrent ? _observedAt : null;
 
   // Full device ID is necessary for disambiguation: the existing directory
   // has no name or current-device marker. It is not a local vault locator.

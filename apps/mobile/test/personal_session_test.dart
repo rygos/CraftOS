@@ -202,7 +202,7 @@ class Fixture {
             'selected': null,
           }),
         );
-      } else if (path.endsWith('/offline-access')) {
+      } else if (path == '/api/v1/tenants/${id(4)}/identity/companies/${id(6)}/offline-access') {
         deviceMethods.add(request.method);
         deviceQueries.add(request.uri.queryParameters['after']);
         arrived?.complete();
@@ -271,6 +271,7 @@ void main() {
           );
           final first = await session.ownDeviceProfiles(cancellation: OrderRequest());
           expect(first.count, 25);
+          expect(first.observedAt, DateTime.utc(2026, 12, 1, 10));
           expect(first.displayAt(0)?.device, id(20));
           expect(first.hasNext, isTrue);
           fixture.devicesReply = deviceReply([45], account: 12);
@@ -288,6 +289,7 @@ void main() {
           expect(fixture.deviceQueries, [null, id(44), id(44), id(44)]);
           session.selectCompany(id(6));
           expect(first.count, 0);
+          expect(first.observedAt, isNull);
           expect(second.displayAt(0), isNull);
           await expectLater(session.ownDeviceProfiles(previous: first,
               cancellation: OrderRequest()), throwsA(isA<PersonalSessionException>()));
@@ -345,6 +347,36 @@ void main() {
     }
   });
 
+  test('observed device page is invalidated on actual 401', () async {
+    final fixture = await Fixture.create();
+    try {
+      await fixture.trusted(() async {
+        final session = await fixture.login();
+        try {
+          await session.tenants();
+          await session.companies(id(4));
+          session.selectCompany(id(6));
+          fixture.devicesReply = deviceReply([20]);
+          final observed = await session.ownDeviceProfiles(cancellation: OrderRequest());
+          expect(observed.displayAt(0)?.device, id(20));
+          fixture.unauthorized = true;
+          await expectLater(session.ownDeviceProfiles(cancellation: OrderRequest()),
+              throwsA(isA<PersonalSessionException>()));
+          expect(session.isValid, isFalse);
+          expect(observed.displayAt(0), isNull);
+          expect(observed.observedAt, isNull);
+          expect(observed.count, 0);
+          expect(fixture.paths.last,
+              '/api/v1/tenants/${id(4)}/identity/companies/${id(6)}/offline-access');
+        } finally {
+          await session.logout();
+        }
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
   testWidgets('explicit device row selection is only a server observation', (tester) async {
     final fixture = (await tester.runAsync(Fixture.create))!;
     try {
@@ -379,10 +411,14 @@ void main() {
           await tester.tap(row);
           await tester.pump();
           expect(find.textContaining('Lokaler Schlüssel nicht geprüft'), findsOneWidget);
+          expect(find.textContaining('Beim Laden serverseitig aktiv'), findsOneWidget);
+          expect(find.textContaining('Serverstand (UTC): 2026-12-01T10:00:00.000Z'), findsOneWidget);
+          expect(find.textContaining('Gemeldeter Ablauf (UTC): 2026-12-04T09:00:00.000Z'), findsOneWidget);
           expect(fixture.deviceMethods, ['GET']);
           session.selectCompany(id(6));
           await tester.pump();
           expect(find.textContaining(id(20)), findsNothing);
+          expect(find.textContaining('Serverstand (UTC)'), findsNothing);
           expect(find.text('Geräteauswahl geschlossen.'), findsOneWidget);
           await tester.pumpWidget(const SizedBox.shrink());
         } finally {

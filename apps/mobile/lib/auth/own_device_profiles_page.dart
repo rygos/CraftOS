@@ -97,10 +97,10 @@ class _OwnDeviceProfilesPageState extends State<OwnDeviceProfilesPage> {
   }
 
   String _state(String state) => switch (state) {
-    'active' => 'Serverseitig aktiv',
-    'expired' => 'Abgelaufen',
-    'reauthorization-required' => 'Erneute Freigabe erforderlich',
-    _ => 'Widerrufen',
+    'active' => 'Beim Laden serverseitig aktiv',
+    'expired' => 'Beim Laden abgelaufen',
+    'reauthorization-required' => 'Beim Laden erneute Freigabe erforderlich',
+    _ => 'Beim Laden widerrufen',
   };
 
   @override
@@ -116,7 +116,8 @@ class _OwnDeviceProfilesPageState extends State<OwnDeviceProfilesPage> {
           child: Text('Eigene Geräteprofile',
               style: Theme.of(context).textTheme.titleLarge),
         ),
-        const Text('Die Liste zeigt nur serverseitige Profile. '
+        const Text('Die Liste zeigt nur eine frühere Serverbeobachtung. '
+            'Der aktuelle Status kann sich geändert haben. '
             'Sie bestätigt nicht, dass dieses Gerät den passenden lokalen '
             'Schlüssel oder eine gültige Offline-Freigabe besitzt.'),
         if (_closed)
@@ -131,7 +132,9 @@ class _OwnDeviceProfilesPageState extends State<OwnDeviceProfilesPage> {
           else if (_failed)
             Semantics(liveRegion: true, child: const Text('Geräteprofile nicht verfügbar.'))
           else if (page != null && page.isCurrent) ...[
-            if (page.count == 0) const Text('Keine Geräteprofile vorhanden.'),
+            if (page.observedAt case final observed?)
+              Text('Serverstand (UTC): ${observed.toIso8601String()}'),
+            if (page.count == 0) const Text('Beim Laden keine Geräteprofile vorhanden.'),
             for (var index = 0; index < page.count; index++)
               if (page.displayAt(index) case final row?)
                 OutlinedButton(
@@ -141,7 +144,7 @@ class _OwnDeviceProfilesPageState extends State<OwnDeviceProfilesPage> {
                     }
                   },
                   child: Text('${row.device}\n${_state(row.state)}'
-                      '${row.expires == null ? '' : '\nBis ${row.expires!.toIso8601String()}'}'),
+                      '${row.expires == null ? '' : '\nGemeldeter Ablauf (UTC): ${row.expires!.toIso8601String()}'}'),
                 ),
             if (selected != null)
               Semantics(
