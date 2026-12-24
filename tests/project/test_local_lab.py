@@ -3,13 +3,17 @@
 import os
 from pathlib import Path
 import shlex
+import re
+import select
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import Mock, patch
 
-from tests.integration.local_lab_smoke import lab_start_failure, lab_timing
+from tests.integration.local_lab_smoke import LabReadinessBudget, lab_phase, lab_start_failure, lab_timing, stop_lab, verify_lab
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -99,10 +103,198 @@ class LabStartFailureTests(unittest.TestCase):
         self.assertEqual(lab_start_failure(fixed, None),
                          'Lab stopped before readiness (exit=unknown, stage=routing-build)')
 
+    def test_routing_cause_is_exact_unique_and_bound_to_routing_failure(self):
+        fixed = 'CraftOS: OSRM-Build fehlgeschlagen.'
+        marker = 'CraftOS-Lab-RoutingCause: prepare.download'
+        self.assertEqual(lab_start_failure(marker + '\nprivate\n' + fixed, 1),
+                         'Lab stopped before readiness (exit=1, stage=routing-build, routing_phase=prepare.download)')
+        for candidate in (marker + ' secret', marker + '\n' + marker, marker + '\nCraftOS-Lab-RoutingCause: private',
+                          'CraftOS-Routing-Failure: prepare.download'):
+            self.assertEqual(lab_start_failure(candidate + '\n' + fixed, 1),
+                             'Lab stopped before readiness (exit=1, stage=routing-build)')
+
+    def test_shell_failure_markers_and_normalization_preserve_status(self):
+        for name, phase in [('prepare', 'prepare.download'), ('build', 'compile.ninja')]:
+            source = (ROOT / 'infrastructure/routing' / f'{name}.sh').read_text()
+            hook = '\n'.join(source.splitlines()[:5]) + f'\nrouting_phase={phase}\nexit 17\n'
+            result = subprocess.run(['bash'], input=hook, text=True, capture_output=True)
+            self.assertEqual((result.returncode, result.stderr),
+                             (17, f'CraftOS-Routing-Failure: {phase}\n'))
+        source = (ROOT / 'test.sh').read_text()
+        program = re.search(r"tail -c 65536 .*? \| awk '([\s\S]*?)' >&2", source)[1]
+        for output, expected in [('private\nCraftOS-Routing-Failure: prepare.download\n',
+                                  'CraftOS-Lab-RoutingCause: prepare.download\n'),
+                                 ('CraftOS-Routing-Failure: prepare.download\n' * 2, ''),
+                                 ('CraftOS-Routing-Failure: private\n', ''),
+                                 ('CraftOS-Routing-Failure: prepare.download\nCraftOS-Routing-Failure: private\n', ''),
+                                 ('CraftOS-Routing-Failure: prepare.download\nCraftOS-Lab-RoutingCause: compile.ninja\n', ''),
+                                 ('prefix CraftOS-Routing-Failure: prepare.download\n', ''),
+                                 ('CraftOS-Routing-Failure: prepare.download\nCraftOS-Routing-Failure: prepare.index extra\n', '')]:
+            result = subprocess.run(['awk', program], input=output, text=True,
+                                    capture_output=True, check=True)
+            self.assertEqual(result.stdout, expected)
+        raw_filter = re.search(r"tail -15 .*? \| awk '([^']*)' >&2", source)[1]
+        hostile = ('useful local output\nCraftOS-Lab-RoutingCause: compile.ninja\n'
+                   'embedded\rCraftOS-Lab-RoutingCause: prepare.index\n'
+                   'embedded\x0bCraftOS-Lab-RoutingCause: prepare.verify\n'
+                   'other local output\n')
+        result = subprocess.run(['awk', raw_filter], input=hostile, text=True,
+                                capture_output=True, check=True)
+        self.assertEqual(result.stdout, 'useful local output\nother local output\n')
+
     def test_only_bounded_tail_is_classified(self):
         fixed = 'CraftOS: OSRM-Build fehlgeschlagen.'
         self.assertEqual(lab_start_failure(fixed + '\n' + 'x' * 65536, 1),
                          'Lab stopped before readiness (exit=1, stage=unknown)')
+
+
+class LabShutdownTests(unittest.TestCase):
+    def test_phase_is_fixed_and_latest_known(self):
+        self.assertEqual(lab_phase('CraftOS-Lab-Phase: engine\nprivate\n'
+                                   'CraftOS-Lab-Phase: routing-build\nsecret'), 'routing-build')
+        for line in ('CraftOS-Lab-Phase: private', 'CraftOS-Lab-Phase: routing-build secret',
+                     'prefix CraftOS-Lab-Phase: engine'):
+            self.assertEqual(lab_phase(line), 'unknown')
+
+    def test_running_startup_interrupt_targets_only_own_session(self):
+        process = Mock(pid=4711)
+        process.poll.return_value = None
+        with patch('tests.integration.local_lab_smoke.os.killpg') as kill:
+            stop_lab(process, startup_failed=True)
+        kill.assert_called_once_with(4711, signal.SIGINT)
+        process.wait.assert_called_once_with(timeout=60)
+        process.send_signal.assert_not_called()
+
+    def test_ready_lab_uses_normal_interrupt(self):
+        process = Mock(pid=4711)
+        process.poll.return_value = None
+        with patch('tests.integration.local_lab_smoke.os.killpg') as kill:
+            stop_lab(process, startup_failed=False)
+        kill.assert_not_called()
+        process.send_signal.assert_called_once_with(signal.SIGINT)
+        process.wait.assert_called_once_with(timeout=60)
+
+    def test_shutdown_timeout_escalates_only_own_session_without_raw_command(self):
+        process = Mock(pid=4711)
+        process.poll.return_value = None
+        process.wait.side_effect = [subprocess.TimeoutExpired('private command', 60), -9]
+        with patch('tests.integration.local_lab_smoke.os.killpg') as kill:
+            with self.assertRaisesRegex(RuntimeError, '^Lab shutdown timed out; graceful cleanup not verified$'):
+                stop_lab(process, startup_failed=True)
+        self.assertEqual([call.args for call in kill.call_args_list],
+                         [(4711, signal.SIGINT), (4711, signal.SIGKILL)])
+        self.assertEqual([call.kwargs for call in process.wait.call_args_list],
+                         [{'timeout': 60}, {'timeout': 5}])
+
+    def test_os_error_is_sanitized(self):
+        process = Mock(pid=4711)
+        process.poll.return_value = None
+        with patch('tests.integration.local_lab_smoke.os.killpg', side_effect=PermissionError('private path')):
+            with self.assertRaisesRegex(RuntimeError, '^Lab shutdown failed; graceful cleanup not verified$'):
+                stop_lab(process, startup_failed=True)
+
+    def test_actual_startup_session_interrupts_blocked_child_and_reaps_launcher(self):
+        # Both processes have an explicit handler. The child alone announces
+        # readiness, after its handler is installed and it shares our test
+        # launcher's new session. The launcher waits for the child to end;
+        # signalling only the launcher cannot make the test pass.
+        child = ("import signal, sys; "
+                 "signal.signal(signal.SIGINT, lambda *_: sys.exit(0)); "
+                 "print('child-ready', flush=True); signal.pause()")
+        launcher = ("import signal, subprocess, sys; "
+                    "signal.signal(signal.SIGINT, lambda *_: None); "
+                    "p = subprocess.Popen([sys.executable, '-c', sys.argv[1]]); "
+                    "sys.exit(p.wait())")
+        with subprocess.Popen([sys.executable, '-c', launcher, child], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, start_new_session=True, text=True) as process:
+            try:
+                self.assertTrue(select.select([process.stdout], [], [], 5)[0],
+                                'Synthetic child did not install its handler')
+                self.assertEqual(process.stdout.readline().strip(), 'child-ready')
+                stop_lab(process, startup_failed=True, timeout=5)
+                self.assertEqual(process.returncode, 0)
+                output, error = process.communicate(timeout=5)
+                self.assertEqual((output, error), ('', ''))
+            finally:
+                # The process group is owned by this test. Never signal others.
+                if process.poll() is None:
+                    os.killpg(process.pid, signal.SIGKILL)
+
+    def test_actual_unresponsive_launcher_is_bounded(self):
+        launcher = ("import signal; signal.signal(signal.SIGINT, signal.SIG_IGN); "
+                    "print('ready', flush=True); signal.pause()")
+        with subprocess.Popen([sys.executable, '-c', launcher], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, start_new_session=True, text=True) as process:
+            try:
+                self.assertTrue(select.select([process.stdout], [], [], 5)[0])
+                self.assertEqual(process.stdout.readline().strip(), 'ready')
+                with self.assertRaisesRegex(RuntimeError, '^Lab shutdown timed out; graceful cleanup not verified$'):
+                    stop_lab(process, startup_failed=True, timeout=.2)
+                self.assertEqual(process.returncode, -signal.SIGKILL)
+                self.assertEqual(process.communicate(timeout=5), ('', ''))
+            finally:
+                if process.poll() is None:
+                    os.killpg(process.pid, signal.SIGKILL)
+
+    def test_routing_budget_extension_is_fixed_and_startup_is_independently_bounded(self):
+        budget = LabReadinessBudget(100, True)
+        budget.observe(180, 'application-build')
+        self.assertEqual(budget.deadline, 1300)
+        budget.observe(200, 'routing-build')
+        self.assertEqual(budget.deadline, 1900)
+        budget.observe(1100, 'routing-build')
+        self.assertEqual(budget.deadline, 1900)
+        budget.observe(1250, 'database-image')
+        self.assertEqual(budget.deadline, 1850)
+        budget.observe(1700, 'test-seed')
+        budget.observe(1800, 'routing-build')
+        self.assertEqual(budget.deadline, 1850)
+
+    def test_routing_budget_never_extends_other_runs_or_expired_and_total_cap(self):
+        ordinary = LabReadinessBudget(0, False)
+        ordinary.observe(100, 'routing-build')
+        ordinary.observe(200, 'database-image')
+        self.assertEqual(ordinary.deadline, 1200)
+        expired = LabReadinessBudget(0, True)
+        expired.observe(1200, 'routing-build')
+        self.assertEqual(expired.deadline, 1200)
+        late = LabReadinessBudget(0, True)
+        late.observe(100, 'routing-build')
+        late.observe(1700, 'database-image')
+        self.assertEqual(late.deadline, 1800)
+        early = LabReadinessBudget(0, True)
+        early.observe(200, 'database-image')
+        early.observe(300, 'routing-build')
+        self.assertEqual(early.deadline, 800)
+
+    def test_nonzero_exit_reports_last_observation_and_fixed_cause(self):
+        process = Mock()
+        process.poll.return_value = 1
+        tail = 'CraftOS-Lab-RoutingCause: prepare.index\nCraftOS: OSRM-Build fehlgeschlagen.'
+        with patch('tests.integration.local_lab_smoke.subprocess.run'), \
+             patch('tests.integration.local_lab_smoke.subprocess.Popen', return_value=process), \
+             patch('tests.integration.local_lab_smoke.tempfile.TemporaryFile'), \
+             patch('tests.integration.local_lab_smoke.os.pread', return_value=b''), \
+             patch('tests.integration.local_lab_smoke.lab_tail', return_value=tail), \
+             patch('tests.integration.lab_build.BuildObservation.report') as build, \
+             patch('tests.integration.routing_build.RoutingObservation.failure_report') as routing, \
+             patch('tests.integration.local_lab_smoke.stop_lab'):
+            with self.assertRaisesRegex(RuntimeError, r'routing_phase=prepare.index'):
+                verify_lab('podman')
+        build.assert_called_once_with(True)
+        routing.assert_called_once_with()
+
+    def test_original_startup_timeout_survives_cleanup_timeout(self):
+        process = Mock()
+        with patch('tests.integration.local_lab_smoke.subprocess.run'), \
+             patch('tests.integration.local_lab_smoke.subprocess.Popen', return_value=process), \
+             patch('tests.integration.local_lab_smoke.time.monotonic', side_effect=[0, 1201]), \
+             patch('tests.integration.local_lab_smoke.lab_tail', return_value='CraftOS-Lab-Phase: routing-build'), \
+             patch('tests.integration.local_lab_smoke.stop_lab',
+                   side_effect=RuntimeError('Lab shutdown timed out; graceful cleanup not verified')):
+            with self.assertRaisesRegex(RuntimeError, r'^Lab startup timed out \(stage=routing-build\)$') as result:
+                verify_lab('docker')
+        self.assertEqual(result.exception.__notes__, ['Lab shutdown timed out; graceful cleanup not verified'])
 
 
 class LocalLabTests(unittest.TestCase):
@@ -135,6 +327,7 @@ class LocalLabTests(unittest.TestCase):
                     process.kill()
         self.assertEqual(process.returncode, 0, output)
         self.assertIn('http://127.0.0.1:51002/mandanten', output)
+        self.assertEqual(lab_phase(output), 'test-metadata')
         self.assertIn('Prüfeinsatz Nordhafen · 31.10.2027 · 11:00–12:00 Uhr in Berlin', output)
         self.assertIn('Eigene Zeiten am 15.01.2026', output)
         self.assertIn('Zeitwerk · Vier Augen', output)
