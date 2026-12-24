@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {dimensions,has,metreForm,orderedFields,exactField,fieldState,uniqueTarget,sameTarget,clickUntil,locateFramebuffer} from './browser-state.mjs';
 
+async function main() {
 const [engine, name, url, log] = process.argv.slice(2);
 assert(['docker','podman'].includes(engine),'Invalid QA engine');
 assert(/^craftos-mobile-[A-Za-z0-9]+-emulator$/.test(name),'Invalid scoped emulator name');
@@ -158,4 +159,13 @@ try {
   console.log('Browser input verified: 4 × 3 × 2.5 m, checked contour and exact visible totals.');
 } finally {
   await browser.close();
+}
+}
+try {
+  await main();
+} catch {
+  // Playwright and child-process error objects can include credentials,
+  // paths or UI content. Never emit their message, stack or actual values.
+  console.error('Browser QA failed (details kept private).');
+  process.exitCode = 1;
 }

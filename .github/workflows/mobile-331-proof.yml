@@ -1,0 +1,95 @@
+name: android-browser-current-384
+on:
+  push:
+    branches: ['test/android-browser-current-384']
+permissions:
+  contents: read
+concurrency:
+  group: android-browser-current-384-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  emulator:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: podman
+            runner: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact reviewed QA parent and changed paths
+        run: |
+          test "$(git rev-parse HEAD^)" = d3ff526bd864fe9c5bdca46215055403f58e22a8
+          expected=$(printf '%s\n' '.github/workflows/mobile-331-proof.yml' 'qa/mobile-331/browser.mjs' 'qa/mobile-331/run.sh' | sort)
+          observed=$(git diff --name-only HEAD^ HEAD | sort)
+          test "$observed" = "$expected"
+          echo 'Exact reviewed QA parent and isolated overlay verified'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - name: Enable KVM access on this disposable hosted runner
+        run: |
+          test -c /dev/kvm
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends acl
+          stat -Lc '%d:%i:%t:%T:%F:%u:%g' /dev/kvm > "$RUNNER_TEMP/kvm-identity"
+          getfacl -p /dev/kvm > "$RUNNER_TEMP/kvm-before"
+          sudo setfacl -m "u:$(id -u):rw" /dev/kvm
+          # Docker maps its own nonroot container group directly.
+          sudo setfacl -m "g:$(stat -c %g /dev/kvm):rw" /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Install rootless Podman on the hosted runner
+        if: matrix.engine == 'podman'
+        run: |
+          sudo apt-get install -y --no-install-recommends podman crun uidmap slirp4netns passt fuse-overlayfs
+          podman --version | grep -Fx 'podman version 5.7.0'
+          podman info --format '{{.Host.Security.Rootless}}' | grep -Fx true
+      - name: Install the pinned browser tooling
+        working-directory: tests/e2e
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - name: Install synthetic credential-helper tripwires
+        run: |
+          mkdir -p "$RUNNER_TEMP/credential-tripwires"
+          for name in pass docker-credential-pass docker-credential-secretservice; do
+            printf '#!/usr/bin/env bash\ntouch %q\nexit 97\n' "$RUNNER_TEMP/unexpected-credential-helper" > "$RUNNER_TEMP/credential-tripwires/$name"
+            chmod +x "$RUNNER_TEMP/credential-tripwires/$name"
+          done
+          echo "$RUNNER_TEMP/credential-tripwires" >> "$GITHUB_PATH"
+      - name: Prove actual lab browser interaction and scoped cleanup
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          snapshot() {
+            local access=no
+            [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]] && access=yes
+            printf 'KVM snapshot %s access=%s\n' "$1" "$access"
+            test "$(stat -Lc '%d:%i:%t:%T:%F:%u:%g' /dev/kvm)" = "$(cat "$RUNNER_TEMP/kvm-identity")"
+            getfacl -cn /dev/kvm >/dev/null
+          }
+          # Earlier exact launcher bytes already passed two fresh starts on
+          # both engines. Recheck a single fully fresh run of the latest app.
+          snapshot before-latest-app
+          test -r /dev/kvm && test -w /dev/kvm
+          latest_status=0
+          bash qa/mobile-331/run.sh "$ENGINE" || latest_status=$?
+          snapshot after-latest-app
+          test "$latest_status" = 0
+          test ! -e "$RUNNER_TEMP/unexpected-credential-helper"
+      - name: Verify no credential helper was invoked
+        if: always()
+        run: test ! -e "$RUNNER_TEMP/unexpected-credential-helper"
+      - name: Restore hosted runner KVM ACL
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/kvm-before"; then
+            test "$(stat -Lc '%d:%i:%t:%T:%F:%u:%g' /dev/kvm)" = "$(cat "$RUNNER_TEMP/kvm-identity")"
+            sudo setfacl --restore="$RUNNER_TEMP/kvm-before"
+          fi
