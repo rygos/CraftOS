@@ -10,7 +10,7 @@ namespace CraftOS.PostgreSql.Tests;
 
 // Real migrated tables, runtime role and transaction boundaries. The future
 // terminal/mobile authentication and proof registry are synthetic fixtures.
-internal static class PendingStampChecks
+internal static partial class PendingStampChecks
 {
     private sealed class Clock(DateTimeOffset now) : TimeProvider
     {
@@ -234,6 +234,7 @@ internal static class PendingStampChecks
         Assert.Equal(2, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM time_tracking.timesheet WHERE tenant_id={tenant}").SingleAsync(ct));
         Assert.Equal(4, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM time_tracking.stamp_case WHERE tenant_id={tenant}").SingleAsync(ct));
         await VerifyPolicyDrift(db, ct);
+        await VerifyPlannedMobileSequence(db, ct);
     }
 
     private static async Task RawRefused(TimeTrackingDbContext db, Guid tenant, Guid company,
