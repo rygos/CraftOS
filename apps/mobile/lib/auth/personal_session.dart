@@ -648,6 +648,7 @@ final class PersonalOnlineSession {
     String? after,
     _OwnDirectoryScope? expectedScope,
   ) async {
+    if (_requests.contains(cancellation)) _invalid();
     final reply = await _get(
       Uri(
         path: '/api/v1/tenants/${selected.tenantId}/identity/companies/${selected.companyId}/offline-access',
@@ -717,7 +718,8 @@ final class PersonalOnlineSession {
     required OrderRequest cancellation,
   }) async {
     if (!identical(page._owner, this) || !page.isCurrent ||
-        cancellation.isCancelled || index < 0 || index >= page._heads.length) {
+        cancellation.isCancelled || _requests.contains(cancellation) ||
+        index < 0 || index >= page._heads.length) {
       return false;
     }
     final head = page._heads[index];
@@ -911,7 +913,8 @@ final class OwnDeviceInspection {
     requireCurrent(queue);
     final matches = page._heads.where((head) => head.device == _head.device);
     if (matches.length != 1 || matches.single != _head ||
-        page._observedAt.isBefore(_head.issued)) {
+        (page._observedAt.isBefore(_head.issued) ||
+            page._observedAt.isBefore(_page._observedAt))) {
       throw const OfflineUnavailable();
     }
     final remaining = _head.expires!.difference(page._observedAt);

@@ -49,7 +49,8 @@ final class _DeliveryFixture {
   int? holdClockAt;
   Completer<void>? signArrived,signRelease,signFinished,responseArrived,responseRelease,clockArrived,clockRelease;
   Completer<void>? invalidateArrived,invalidateRelease;
-  Completer<void>? accessArrived,accessRelease;
+  Completer<void>? accessArrived,accessRelease,directoryArrived,directoryRelease;
+  DateTime? directoryServerTime;
   bool missingInspectionKey=false;
   final inspectionCalls=<String>[];
   final inspectionAccess=<Map<Object?,Object?>>[];
@@ -200,12 +201,16 @@ final class _DeliveryFixture {
           response.write(jsonEncode({'revision':1,'groups':[],'companies':[{'id':id(2),'name':'Synthetic','groupId':null}],'selected':null}));
         } else if(path==prefix && request.method=='GET') {
           directoryReads++;
+          if(directoryArrived case final arrived? when !arrived.isCompleted) {
+            arrived.complete();
+            await directoryRelease!.future;
+          }
           if(dropDirectoryReply) {
             dropDirectoryReply=false;
             final socket=await response.detachSocket(writeHeaders:false);
             socket.destroy();return;
           }
-          response.write(jsonEncode({'scope':identity,'hours':72,'serverTime':time.toIso8601String(),
+          response.write(jsonEncode({'scope':identity,'hours':72,'serverTime':(directoryServerTime??time).toIso8601String(),
             'devices':[if(revision>0) head],'next':null}));
         } else if(path=='$prefix/${id(5)}/authorizations' && request.method=='POST') {
           authorizationPosts++;
@@ -359,7 +364,7 @@ final class _DeliveryFixture {
     });
   }
   Future<void> close() async {
-    for(final release in [signRelease,responseRelease,clockRelease,invalidateRelease,accessRelease]) {
+    for(final release in [signRelease,responseRelease,clockRelease,invalidateRelease,accessRelease,directoryRelease]) {
       if(release!=null&&!release.isCompleted) release.complete();
     }
     if(signFinished case final done? when !done.isCompleted) {
@@ -449,6 +454,78 @@ void main() {
     expect(File('${f.directory.path}/offline.db').readAsBytesSync(),restored);
     expect(f.posts,0);
     expect(f.signs,0);
+  }));
+
+  test('inspection refuses duplicate in-flight request both before and after native access', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    f.inspectionCalls.clear();
+    final request=OrderRequest();
+    f.directoryArrived=Completer<void>();
+    f.directoryRelease=Completer<void>();
+    final loading=f.owner.ownDeviceProfiles(cancellation:request);
+    await f.directoryArrived!.future.timeout(const Duration(seconds:5));
+    expect(await f.owner.inspectOwnDeviceProfile(page,0,cancellation:request),isFalse);
+    expect(f.inspectionCalls,isEmpty);
+    f.directoryRelease!.complete();
+    await loading;
+
+    f.accessArrived=Completer<void>();
+    f.accessRelease=Completer<void>();
+    f.directoryArrived=Completer<void>();
+    f.directoryRelease=Completer<void>();
+    final inspecting=f.owner.inspectOwnDeviceProfile(page,0,cancellation:request);
+    await f.accessArrived!.future.timeout(const Duration(seconds:5));
+    final competing=f.owner.ownDeviceProfiles(cancellation:request);
+    await f.directoryArrived!.future.timeout(const Duration(seconds:5));
+    final reads=f.directoryReads;
+    f.accessRelease!.complete();
+    expect(await inspecting,isFalse);
+    expect(f.directoryReads,reads);
+    f.directoryRelease!.complete();
+    await competing;
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+  }));
+
+  test('inspection rejects a matching-name view and virtual metadata table', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    f.inspect((db) {
+      db.execute('ALTER TABLE offline_binding RENAME TO original_binding');
+      db.execute('CREATE VIEW offline_binding AS SELECT * FROM original_binding');
+    });
+    final viewBytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    final reads=f.directoryReads;
+    expect(await f.owner.inspectOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(f.directoryReads,reads);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),viewBytes);
+    f.inspect((db) {
+      db.execute('DROP VIEW offline_binding');
+      db.execute('''CREATE VIRTUAL TABLE offline_binding USING fts5(
+        id,membership,origin,revision,request,issued,expires,grant_session,
+        lock_epoch,intent_request,intent_session,intent_expected,intent_epoch,
+        continuity,intent_witness)''');
+    });
+    final virtualBytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    expect(await f.owner.inspectOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(f.directoryReads,reads);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),virtualBytes);
+    f.inspect((db) {
+      db.execute('DROP TABLE offline_binding');
+      db.execute('ALTER TABLE original_binding RENAME TO offline_binding');
+    });
+  }));
+
+  test('inspection refuses a fresh server timestamp older than initial observation', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    final reads=f.directoryReads;
+    f.directoryServerTime=f.time.subtract(const Duration(seconds:1));
+    expect(await f.owner.inspectOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(f.directoryReads,reads+1);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
   }));
 
   test('one-operation screen readback rejects unmarked generic row and stale selection', ()=>scenario((f) async {

@@ -521,12 +521,30 @@ final class DeviceQueue {
             'id', 'tenant', 'company', 'account', 'device', 'boot',
             'last_utc', 'last_uptime', 'remaining',
           };
+          // Check both actual main-schema objects before any data-table
+          // count or projection. A view or virtual/shadow table can advertise
+          // familiar column names but is not our ordinary STRICT table.
+          final objects = db.select('PRAGMA main.table_list');
+          bool ordinary(String table) {
+            final master = db.select(
+              'SELECT type FROM main.sqlite_master WHERE name = ? COLLATE BINARY',
+              [table],
+            );
+            final matches = objects.where((row) =>
+                row['schema'] == 'main' && row['name'] == table);
+            return master.length == 1 && master.single['type'] == 'table' &&
+                matches.length == 1 && matches.single['type'] == 'table' &&
+                matches.single['strict'] == 1 && matches.single['wr'] == 0;
+          }
+          if (!ordinary('offline_binding') || !ordinary('grant_state')) {
+            throw const OfflineUnavailable();
+          }
           bool exact(String table, Set<String> expected) {
-            final names = db.select('PRAGMA table_info($table)')
+            final names = db.select('PRAGMA main.table_info($table)')
                 .map((row) => row['name']).toSet();
             return names.length == expected.length &&
                 expected.every(names.contains) &&
-                db.select('SELECT count(*) AS n FROM $table').single['n'] == 1;
+                db.select('SELECT count(*) AS n FROM main.$table').single['n'] == 1;
           }
           if (!exact('offline_binding', bindingColumns) ||
               !exact('grant_state', grantColumns)) {
@@ -578,9 +596,11 @@ final class DeviceQueue {
 
       Future<OfflineClock> sample() async {
         await matchWitness();
+        current();
         final clock = await _device.clock();
         current();
         await matchWitness();
+        current();
         return clock;
       }
 
@@ -595,6 +615,7 @@ final class DeviceQueue {
       }
 
       final before = await sample();
+      current();
       if (remaining(before) <= 0) throw const OfflineUnavailable();
       final serverBudget = await choice.freshRemaining(this);
       current();
