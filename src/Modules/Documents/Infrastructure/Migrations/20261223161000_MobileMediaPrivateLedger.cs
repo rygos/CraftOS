@@ -517,7 +517,7 @@ public sealed class MobileMediaPrivateLedger : Migration
         REVOKE ALL ON FUNCTION documents.check_mobile_media_receipt() FROM craftos_host_runtime;
         REVOKE ALL ON FUNCTION documents.mobile_media_private_ok() FROM craftos_host_runtime;
         GRANT EXECUTE ON FUNCTION documents.mobile_media_private_ok() TO craftos_host_runtime;
-        DO $ BEGIN
+        DO $$ BEGIN
             IF current_user <> 'craftos_documents_owner'
                 OR NOT has_schema_privilege('craftos_host_runtime','documents','USAGE')
                 OR documents.mobile_media_private_ok() IS DISTINCT FROM true
