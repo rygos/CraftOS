@@ -1,0 +1,74 @@
+name: qa-catalog-material-read-423
+# Isolated actual synthetic PostgreSQL evidence, not full CI or deployment.
+on:
+  push:
+    branches: [test/catalog-material-read-423]
+permissions:
+  contents: read
+concurrency:
+  group: qa-catalog-material-read-423
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  catalog-pg:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact reviewed product and only QA additions
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/test/catalog-material-read-423
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA fea0b5f240f97ecf69c68afe46e37b44c9d0b72e"
+          test "$(git rev-parse HEAD^^{tree})" = 65066880a59d142c5131002263f6a6c03c57061f
+          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-catalog-material-read-423.yml\nA\ttests/integration/catalog_material_read_diagnostic.py\nA\ttests/unit/CraftOS.Host.Tests/CatalogMaterialLookupPgDiagnostic.cs'
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Locked audited builds and actual catalog/PG cases
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" != 0
+          umask 077
+          root=$(mktemp -d "$RUNNER_TEMP/craftos-catalog-read.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$root")
+          cleanup() {
+            local status=$?
+            trap - EXIT
+            if [[ -d "$root" && ! -L "$root" && $(stat -c '%d:%i' -- "$root") == "$identity" ]]; then
+              rm -rf -- "$root" || status=1
+            else
+              status=1
+            fi
+            if (( status == 0 )); then
+              printf '%s\n' 'Isolated catalog material read diagnostic passed; full CI remains separate.'
+            fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+          logged() {
+            local label=$1 status=0
+            shift
+            "$@" > "$root/$label.log" 2>&1 || status=$?
+            printf '%s: exit %d\n' "$label" "$status"
+            if (( status != 0 )); then return "$status"; fi
+          }
+          for role in migrator tests; do
+            if [[ "$role" == migrator ]]; then project=src/Host/Migrator/CraftOS.Host.Migrator.csproj; else project=tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj; fi
+            logged "$role-restore" dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+            logged "$role-vulnerabilities" bash -c 'set -euo pipefail; dotnet package list --project "$1" --include-transitive --vulnerable --format json --output-version 1 --no-restore | python3 tools/nuget_audit.py' _ "$project"
+            logged "$role-build" dotnet build "$project" --configuration Release --no-restore
+          done
+          # Harness prints fixed stages and exact per-method results only.
+          python3 -B tests/integration/catalog_material_read_diagnostic.py "$root"
