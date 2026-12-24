@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace CraftOS.TimeTracking.Infrastructure.Migrations;
 
-// Source-only paired prerequisite. No SELECT, new role or runtime grant.
+// Source-only paired prerequisite. No SELECT, new roles or additional runtime grant.
 // The Identity-owned FK migration MUST run afterward in its own transaction.
 [DbContext(typeof(TimeTrackingDbContext))]
 [Migration("20261223210500_PeriodTransferProofReferences")]
@@ -99,9 +99,17 @@ public sealed class PeriodTransferProofReferences : Migration
                     SELECT count(*)=1 AND coalesce(bool_and(p.proowner=to_regrole('craftos_time_tracking_owner')
                         AND NOT p.prosecdef AND p.provolatile='s' AND p.prorettype='boolean'::regtype
                         AND p.pronargs=0 AND p.proconfig=ARRAY['search_path=pg_catalog']
-                        AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE')
+                        AND has_schema_privilege('craftos_host_runtime','time_tracking','USAGE')
+                        AND NOT has_schema_privilege('craftos_host_runtime','time_tracking','CREATE,USAGE WITH GRANT OPTION')
+                        AND has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE')
+                        AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE WITH GRANT OPTION')
+                        AND (SELECT count(*)=1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+                            WHERE acl.grantee=to_regrole('craftos_host_runtime') AND acl.grantor=p.proowner
+                                AND acl.privilege_type='EXECUTE' AND NOT acl.is_grantable)
                         AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
-                            WHERE acl.grantee<>p.proowner OR acl.grantor<>p.proowner)),false)
+                            WHERE NOT (acl.grantee=p.proowner AND acl.grantor=p.proowner)
+                                AND NOT (acl.grantee=to_regrole('craftos_host_runtime') AND acl.grantor=p.proowner
+                                    AND acl.privilege_type='EXECUTE' AND NOT acl.is_grantable))),false)
                     FROM pg_proc p WHERE p.oid=to_regprocedure('time_tracking.period_transfer_vote_journal_grants_ok()'));
         DO $bridge_verify$
         BEGIN
@@ -149,9 +157,17 @@ public sealed class PeriodTransferProofReferences : Migration
                     SELECT count(*)=1 AND coalesce(bool_and(p.proowner=to_regrole('craftos_time_tracking_owner')
                         AND NOT p.prosecdef AND p.provolatile='s' AND p.prorettype='boolean'::regtype
                         AND p.pronargs=0 AND p.proconfig=ARRAY['search_path=pg_catalog']
-                        AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE')
+                        AND has_schema_privilege('craftos_host_runtime','time_tracking','USAGE')
+                        AND NOT has_schema_privilege('craftos_host_runtime','time_tracking','CREATE,USAGE WITH GRANT OPTION')
+                        AND has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE')
+                        AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE WITH GRANT OPTION')
+                        AND (SELECT count(*)=1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+                            WHERE acl.grantee=to_regrole('craftos_host_runtime') AND acl.grantor=p.proowner
+                                AND acl.privilege_type='EXECUTE' AND NOT acl.is_grantable)
                         AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
-                            WHERE acl.grantee<>p.proowner OR acl.grantor<>p.proowner)),false)
+                            WHERE NOT (acl.grantee=p.proowner AND acl.grantor=p.proowner)
+                                AND NOT (acl.grantee=to_regrole('craftos_host_runtime') AND acl.grantor=p.proowner
+                                    AND acl.privilege_type='EXECUTE' AND NOT acl.is_grantable))),false)
                     FROM pg_proc p WHERE p.oid=to_regprocedure('time_tracking.period_transfer_vote_journal_grants_ok()'));
         DO $bridge_verify$
         BEGIN

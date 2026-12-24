@@ -15,6 +15,7 @@ internal static class PeriodTransferVoteJournalChecks
 {
     private const string PreviousMigration = "20261223150156_PeriodTransferMetadataPins";
     private const string Ready = "SELECT time_tracking.period_transfer_vote_journal_grants_ok()";
+    private const string Structure = "SELECT time_tracking.period_transfer_vote_journal_structure_ok()";
     private const string PinReady = "SELECT time_tracking.period_transfer_metadata_grants_ok()";
 
     private static Guid Id() => Guid.NewGuid();
@@ -46,6 +47,7 @@ internal static class PeriodTransferVoteJournalChecks
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(ct);
         Assert.True(await Scalar<bool>(connection, Ready, ct));
+        await VerifyRuntimeReadinessAsync(connection, ct);
         var snapshots = new List<string>();
         foreach (var table in new[] { "period_transfer_id", "period_transfer_request", "period_transfer_vote", "period_transfer_recheck_intent" })
             snapshots.Add(await Scalar<string>(connection, $"""
@@ -54,6 +56,18 @@ internal static class PeriodTransferVoteJournalChecks
                 FROM time_tracking.{table} r
                 """, ct));
         return snapshots.ToArray();
+    }
+
+    internal static async Task VerifyRuntimeReadinessAsync(NpgsqlConnection connection, CancellationToken ct)
+    {
+        await Execute(connection, "SET ROLE craftos_host_runtime", ct);
+        try
+        {
+            Assert.True(await Scalar<bool>(connection, Structure, ct));
+            Assert.True(await Scalar<bool>(connection, Ready, ct));
+            await Refused(connection, "42501", "SELECT vote_id FROM time_tracking.period_transfer_vote", ct);
+        }
+        finally { await Execute(connection, "RESET ROLE", ct); }
     }
 
     internal sealed record BridgeFixture(Guid Tenant, Guid Company, Guid Request, string Recipient, Guid VoteA, Guid VoteB,
@@ -150,9 +164,8 @@ internal static class PeriodTransferVoteJournalChecks
         await Refused(connection, "42501", "SELECT vote_id FROM time_tracking.period_transfer_vote", ct);
         await Refused(connection, "42501", "SELECT intent_id FROM time_tracking.period_transfer_recheck_intent", ct);
         await Refused(connection, "42501", Reserve(request, request, "Request", recipient), ct);
-        Assert.False(await Scalar<bool>(connection, """
-            SELECT has_function_privilege(current_user,'time_tracking.period_transfer_vote_journal_grants_ok()','EXECUTE')
-            """, ct));
+        Assert.True(await Scalar<bool>(connection, Structure, ct));
+        Assert.True(await Scalar<bool>(connection, Ready, ct));
         await Execute(connection, "RESET ROLE; SET ROLE craftos_time_tracking_owner", ct);
         await Refused(connection, "42501", Reserve(request, request, "Request", recipient), ct);
         Assert.Equal(0L, await Scalar<long>(connection, "SELECT count(*) FROM time_tracking.period_transfer_vote", ct));
@@ -259,12 +272,41 @@ internal static class PeriodTransferVoteJournalChecks
         try { Assert.False(await Scalar<bool>(connection, Ready, ct)); }
         finally { await Execute(connection, "DROP POLICY inert_probe ON time_tracking.period_transfer_vote", ct); }
         Assert.True(await Scalar<bool>(connection, Ready, ct));
-        foreach (var role in new[] { "craftos_host_runtime", "craftos_payroll_owner" })
+        // The only runtime additions are the two exact, owner-issued boolean EXECUTE entries.
+        foreach (var name in new[] { "period_transfer_vote_journal_structure_ok", "period_transfer_vote_journal_grants_ok" })
         {
-            await Execute(connection, $"GRANT EXECUTE ON FUNCTION time_tracking.period_transfer_vote_journal_grants_ok() TO {role}", ct);
-            try { Assert.False(await Scalar<bool>(connection, Ready, ct)); }
-            finally { await Execute(connection, $"REVOKE EXECUTE ON FUNCTION time_tracking.period_transfer_vote_journal_grants_ok() FROM {role}", ct); }
-            Assert.True(await Scalar<bool>(connection, Ready, ct));
+            var function = $"time_tracking.{name}()";
+            foreach (var alter in new[] {
+                $"REVOKE EXECUTE ON FUNCTION {function} FROM craftos_host_runtime",
+                $"GRANT EXECUTE ON FUNCTION {function} TO craftos_host_runtime WITH GRANT OPTION",
+                $"GRANT EXECUTE ON FUNCTION {function} TO PUBLIC",
+                $"GRANT EXECUTE ON FUNCTION {function} TO craftos_payroll_owner" })
+            {
+                await Execute(connection, "BEGIN", ct);
+                try
+                {
+                    await Execute(connection, "SET LOCAL ROLE craftos_time_tracking_owner; " + alter, ct);
+                    Assert.False(await Scalar<bool>(connection, Ready, ct));
+                }
+                finally { await Execute(connection, "ROLLBACK", ct); }
+                await VerifyRuntimeReadinessAsync(connection, ct);
+            }
+            Assert.False(await Scalar<bool>(connection, $"SELECT has_function_privilege('craftos_payroll_owner','{function}','EXECUTE')", ct));
+        }
+        foreach (var alter in new[] {
+            "REVOKE USAGE ON SCHEMA time_tracking FROM craftos_host_runtime",
+            "ALTER TABLE time_tracking.period_transfer_vote ADD CONSTRAINT inert_probe CHECK (true)",
+            "CREATE POLICY inert_probe ON time_tracking.period_transfer_vote FOR SELECT TO craftos_host_runtime USING (false)",
+            "CREATE FUNCTION time_tracking.inert_probe_trigger() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END;'; CREATE TRIGGER inert_probe BEFORE INSERT ON time_tracking.period_transfer_vote FOR EACH ROW EXECUTE FUNCTION time_tracking.inert_probe_trigger()" })
+        {
+            await Execute(connection, "BEGIN", ct);
+            try
+            {
+                await Execute(connection, "SET LOCAL ROLE craftos_time_tracking_owner; " + alter, ct);
+                Assert.False(await Scalar<bool>(connection, Ready, ct));
+            }
+            finally { await Execute(connection, "ROLLBACK", ct); }
+            await VerifyRuntimeReadinessAsync(connection, ct);
         }
         Assert.True(await Scalar<bool>(connection, PinReady, ct));
 

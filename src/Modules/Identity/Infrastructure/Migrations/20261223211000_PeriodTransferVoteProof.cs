@@ -6,7 +6,7 @@ namespace CraftOS.Identity.Migrations;
 
 // Inert, Identity-owned historical proof binding only. This migration must
 // run AFTER TimeTracking's exact approved REFERENCES migration in a DISTINCT
-// module-owned transaction. No runtime policy, credential or authority grant.
+// module-owned transaction. No runtime data policy, credential or authority grant.
 [DbContext(typeof(IdentityDbContext))]
 [Migration("20261223211000_PeriodTransferVoteProof")]
 public sealed class PeriodTransferVoteProof : Migration
@@ -172,15 +172,24 @@ public sealed class PeriodTransferVoteProof : Migration
                     SELECT count(*)=1 AND coalesce(bool_and(p.proowner=to_regrole('craftos_identity_owner')
                         AND NOT p.prosecdef AND p.provolatile='s' AND p.prorettype='boolean'::regtype
                         AND p.pronargs=0 AND p.proconfig=ARRAY['search_path=pg_catalog']
-                        AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE')
+                        AND has_schema_privilege('craftos_host_runtime','identity','USAGE')
+                        AND NOT has_schema_privilege('craftos_host_runtime','identity','CREATE,USAGE WITH GRANT OPTION')
+                        AND has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE')
+                        AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE WITH GRANT OPTION')
+                        AND (SELECT count(*)=1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+                            WHERE acl.grantee=to_regrole('craftos_host_runtime') AND acl.grantor=p.proowner
+                                AND acl.privilege_type='EXECUTE' AND NOT acl.is_grantable)
                         AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
-                            WHERE acl.grantee<>p.proowner OR acl.grantor<>p.proowner)),false)
+                            WHERE NOT (acl.grantee=p.proowner AND acl.grantor=p.proowner)
+                                AND NOT (acl.grantee=to_regrole('craftos_host_runtime') AND acl.grantor=p.proowner
+                                    AND acl.privilege_type='EXECUTE' AND NOT acl.is_grantable))),false)
                     FROM pg_proc p WHERE p.oid=to_regprocedure('identity.period_transfer_vote_proof_grants_ok()'))
             $readiness$,column_query,expected_columns::text,constraint_query,expected_constraints::text,
                 index_query,expected_indexes::text);
             PERFORM set_config('search_path',old_path,true);
         END $contract$;
         REVOKE ALL ON FUNCTION identity.period_transfer_vote_proof_grants_ok() FROM PUBLIC,craftos_host_runtime;
+        GRANT EXECUTE ON FUNCTION identity.period_transfer_vote_proof_grants_ok() TO craftos_host_runtime;
         DO $verified$
         BEGIN
             IF identity.period_transfer_vote_proof_grants_ok() IS NOT TRUE THEN

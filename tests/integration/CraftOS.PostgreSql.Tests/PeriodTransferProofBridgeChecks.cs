@@ -58,11 +58,26 @@ internal static class PeriodTransferProofBridgeChecks
         await c.OpenAsync(ct);
         Assert.True(await Scalar<bool>(c,TTReady,ct));
         Assert.True(await Scalar<bool>(c,IdReady,ct));
+        await VerifyRuntimeReadinessAsync(c,ct);
         return await Scalar<string>(c,"""
             SELECT count(*)::text || '|' || coalesce(encode(sha256(convert_to(
                 string_agg(to_jsonb(r)::text,'' ORDER BY to_jsonb(r)::text),'UTF8')),'hex'),'')
             FROM identity.period_transfer_vote_proof r
             """,ct);
+    }
+
+    private static async Task VerifyRuntimeReadinessAsync(NpgsqlConnection c,CancellationToken ct)
+    {
+        await Exec(c,"SET ROLE craftos_host_runtime",ct);
+        try
+        {
+            Assert.True(await Scalar<bool>(c,Structure,ct));
+            Assert.True(await Scalar<bool>(c,TTReady,ct));
+            Assert.True(await Scalar<bool>(c,IdReady,ct));
+            await Denied(c,"42501","SELECT vote_id FROM identity.period_transfer_vote_proof",ct);
+            await Denied(c,"42501","SELECT vote_id FROM time_tracking.period_transfer_vote",ct);
+        }
+        finally { await Exec(c,"RESET ROLE",ct); }
     }
 
     internal static async Task VerifyAfterPrerequisitesAsync(string connectionString,Generation prior,Generation actor,CancellationToken ct)
@@ -153,7 +168,9 @@ internal static class PeriodTransferProofBridgeChecks
         Assert.Equal(0L,await Scalar<long>(c,"SELECT count(*) FROM identity.period_transfer_vote_proof",ct));
         await Exec(c,"RESET ROLE; SET ROLE craftos_host_runtime",ct);
         await Denied(c,"42501","SELECT vote_id FROM identity.period_transfer_vote_proof",ct);
-        await Denied(c,"42501","SELECT identity.period_transfer_vote_proof_grants_ok()",ct);
+        Assert.True(await Scalar<bool>(c,IdReady,ct));
+        Assert.True(await Scalar<bool>(c,Structure,ct));
+        Assert.True(await Scalar<bool>(c,TTReady,ct));
         await Exec(c,"RESET ROLE",ct);
         Assert.False(await Scalar<bool>(c,"""
             SELECT has_any_column_privilege('craftos_host_runtime','time_tracking.period_transfer_vote','REFERENCES')
@@ -247,6 +264,27 @@ internal static class PeriodTransferProofBridgeChecks
         await Exec(c,"SET ROLE craftos_identity_owner; GRANT SELECT (vote_id) ON identity.period_transfer_vote_proof TO craftos_host_runtime; RESET ROLE",ct);
         try { Assert.False(await Scalar<bool>(c,IdReady,ct)); }
         finally { await Exec(c,"SET ROLE craftos_identity_owner; REVOKE SELECT (vote_id) ON identity.period_transfer_vote_proof FROM craftos_host_runtime; RESET ROLE",ct); }
+        // Only the exact owner-issued, non-grantable runtime boolean EXECUTE is valid.
+        foreach (var alter in new[] {
+            "REVOKE EXECUTE ON FUNCTION identity.period_transfer_vote_proof_grants_ok() FROM craftos_host_runtime",
+            "GRANT EXECUTE ON FUNCTION identity.period_transfer_vote_proof_grants_ok() TO craftos_host_runtime WITH GRANT OPTION",
+            "GRANT EXECUTE ON FUNCTION identity.period_transfer_vote_proof_grants_ok() TO PUBLIC",
+            "GRANT EXECUTE ON FUNCTION identity.period_transfer_vote_proof_grants_ok() TO craftos_payroll_owner",
+            "REVOKE USAGE ON SCHEMA identity FROM craftos_host_runtime",
+            "ALTER TABLE identity.period_transfer_vote_proof ADD CONSTRAINT inert_probe CHECK (true)",
+            "CREATE POLICY inert_probe ON identity.period_transfer_vote_proof FOR SELECT TO craftos_host_runtime USING (false)",
+            "CREATE FUNCTION identity.inert_probe_trigger() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END;'; CREATE TRIGGER inert_probe BEFORE INSERT ON identity.period_transfer_vote_proof FOR EACH ROW EXECUTE FUNCTION identity.inert_probe_trigger()" })
+        {
+            await Exec(c,"BEGIN",ct);
+            try
+            {
+                await Exec(c,"SET LOCAL ROLE craftos_identity_owner; "+alter,ct);
+                Assert.False(await Scalar<bool>(c,IdReady,ct));
+            }
+            finally { await Exec(c,"ROLLBACK",ct); }
+            await VerifyRuntimeReadinessAsync(c,ct);
+        }
+        Assert.False(await Scalar<bool>(c,"SELECT has_function_privilege('craftos_payroll_owner','identity.period_transfer_vote_proof_grants_ok()','EXECUTE')",ct));
         // Exact final inventory must reject even a second FK created by
         // the approved owner using only its approved column privileges.
         await Exec(c,"BEGIN; SET LOCAL ROLE craftos_identity_owner;",ct);

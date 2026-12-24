@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace CraftOS.TimeTracking.Infrastructure.Migrations;
 
-// Inert module-local journal. No runtime policy, grant, receipt integration,
+// Inert module-local journal. No runtime data policy, receipt integration,
 // reconciliation intent or cross-module write. No vote can yet be recorded
 // by an application or counted as authorization.
 [DbContext(typeof(TimeTrackingDbContext))]
@@ -314,9 +314,17 @@ public sealed class PeriodTransferVoteJournal : Migration
                     SELECT count(*)=1 AND coalesce(bool_and(p.proowner=to_regrole('craftos_time_tracking_owner')
                         AND NOT p.prosecdef AND p.provolatile='s' AND p.prorettype='boolean'::regtype
                         AND p.pronargs=0 AND p.proconfig=ARRAY['search_path=pg_catalog']
-                        AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE')
+                        AND has_schema_privilege('craftos_host_runtime','time_tracking','USAGE')
+                        AND NOT has_schema_privilege('craftos_host_runtime','time_tracking','CREATE,USAGE WITH GRANT OPTION')
+                        AND has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE')
+                        AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE WITH GRANT OPTION')
+                        AND (SELECT count(*)=1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+                            WHERE acl.grantee=to_regrole('craftos_host_runtime') AND acl.grantor=p.proowner
+                                AND acl.privilege_type='EXECUTE' AND NOT acl.is_grantable)
                         AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
-                            WHERE acl.grantee<>p.proowner OR acl.grantor<>p.proowner)),false)
+                            WHERE NOT (acl.grantee=p.proowner AND acl.grantor=p.proowner)
+                                AND NOT (acl.grantee=to_regrole('craftos_host_runtime') AND acl.grantor=p.proowner
+                                    AND acl.privilege_type='EXECUTE' AND NOT acl.is_grantable))),false)
                     FROM pg_proc p WHERE p.oid=to_regprocedure('time_tracking.period_transfer_vote_journal_structure_ok()'))
             $readiness$,column_query,expected_columns::text,constraint_query,expected_constraints::text,
                 index_query,expected_indexes::text);
@@ -341,15 +349,25 @@ public sealed class PeriodTransferVoteJournal : Migration
                     SELECT count(*)=1 AND coalesce(bool_and(p.proowner=to_regrole('craftos_time_tracking_owner')
                         AND NOT p.prosecdef AND p.provolatile='s' AND p.prorettype='boolean'::regtype
                         AND p.pronargs=0 AND p.proconfig=ARRAY['search_path=pg_catalog']
-                        AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE')
+                        AND has_schema_privilege('craftos_host_runtime','time_tracking','USAGE')
+                        AND NOT has_schema_privilege('craftos_host_runtime','time_tracking','CREATE,USAGE WITH GRANT OPTION')
+                        AND has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE')
+                        AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE WITH GRANT OPTION')
+                        AND (SELECT count(*)=1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+                            WHERE acl.grantee=to_regrole('craftos_host_runtime') AND acl.grantor=p.proowner
+                                AND acl.privilege_type='EXECUTE' AND NOT acl.is_grantable)
                         AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
-                            WHERE acl.grantee<>p.proowner OR acl.grantor<>p.proowner)),false)
+                            WHERE NOT (acl.grantee=p.proowner AND acl.grantor=p.proowner)
+                                AND NOT (acl.grantee=to_regrole('craftos_host_runtime') AND acl.grantor=p.proowner
+                                    AND acl.privilege_type='EXECUTE' AND NOT acl.is_grantable))),false)
                     FROM pg_proc p WHERE p.oid=to_regprocedure('time_tracking.period_transfer_vote_journal_grants_ok()'));
-        -- Not yet a Host readiness path. Runtime execute is not granted.
+        -- Only these existing catalog-only boolean checks are callable by runtime.
         REVOKE ALL ON FUNCTION time_tracking.period_transfer_vote_journal_structure_ok()
             FROM PUBLIC,craftos_host_runtime;
         REVOKE ALL ON FUNCTION time_tracking.period_transfer_vote_journal_grants_ok()
             FROM PUBLIC,craftos_host_runtime;
+        GRANT EXECUTE ON FUNCTION time_tracking.period_transfer_vote_journal_structure_ok() TO craftos_host_runtime;
+        GRANT EXECUTE ON FUNCTION time_tracking.period_transfer_vote_journal_grants_ok() TO craftos_host_runtime;
         DO $journal_verify$
         BEGIN
             IF time_tracking.period_transfer_vote_journal_grants_ok() IS NOT TRUE THEN
