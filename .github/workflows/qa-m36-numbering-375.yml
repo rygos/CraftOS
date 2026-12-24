@@ -1,0 +1,74 @@
+name: qa-m36-numbering-375
+# Isolated synthetic HTTP/PostgreSQL evidence, not full CI or deployment.
+on:
+  push:
+    branches: [test/m36-numbering-375-fix1]
+permissions:
+  contents: read
+concurrency:
+  group: qa-m36-numbering-375
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  numbering-http:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact reviewed product and only QA additions
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/test/m36-numbering-375-fix1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA 1e1f623fcd4bb11be995f8c45dbd5ad003bbc420"
+          test "$(git rev-parse HEAD^^{tree})" = 6805b1a2185b03db28a33118c276df08e4d783b7
+          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-m36-numbering-375.yml\nA\ttests/integration/m36_numbering_diagnostic.py'
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Locked audited builds and actual settings HTTP/PostgreSQL smoke
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" != 0
+          umask 077
+          root=$(mktemp -d "$RUNNER_TEMP/craftos-m36-numbering-375.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$root")
+          cleanup() {
+            local status=$?
+            trap - EXIT
+            if [[ -d "$root" && ! -L "$root" && $(stat -c '%d:%i' -- "$root") == "$identity" ]]; then
+              rm -rf -- "$root" || status=1
+            else
+              status=1
+            fi
+            if (( status == 0 )); then
+              printf '%s\n' 'Isolated M36 numbering diagnostic passed; full CI remains separate.'
+            fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+          logged() {
+            local label=$1 status=0
+            shift
+            "$@" > "$root/$label.log" 2>&1 || status=$?
+            printf '%s: exit %d\n' "$label" "$status"
+            if (( status != 0 )); then return "$status"; fi
+          }
+          for role in host migrator; do
+            if [[ "$role" == host ]]; then project=src/Host/Web/CraftOS.Host.csproj; else project=src/Host/Migrator/CraftOS.Host.Migrator.csproj; fi
+            logged "$role-restore" dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+            logged "$role-vulnerabilities" bash -c 'set -euo pipefail; dotnet package list --project "$1" --include-transitive --vulnerable --format json --output-version 1 --no-restore | python3 tools/nuget_audit.py' _ "$project"
+            logged "$role-build" dotnet build "$project" --configuration Release --no-restore
+          done
+          # Fixed private stages only. Exact existing settings smoke must return successfully.
+          python3 -B tests/integration/m36_numbering_diagnostic.py "$root"
