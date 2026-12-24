@@ -210,9 +210,9 @@ def verify_mobile_attendance(base, accounts, sql, require, hold_writes):
         private_values.append(session['access'])
         return session
 
-    def visit(session, suffix='', body=None, status=200, route=path):
+    def visit(session, suffix='', body=None, status=200, route=path, timeout=5):
         return call(None, route + suffix, access=session['access'], expected=status,
-                    method='POST' if body is not None else 'GET', body=body)
+                    method='POST' if body is not None else 'GET', body=body, timeout=timeout)
 
     first = signin()
     scope = visit(first)['scope']
@@ -225,8 +225,8 @@ def verify_mobile_attendance(base, accounts, sql, require, hold_writes):
         private_values.extend([command['publicKey'], command['signature']])
         return visit(session, issue, command)['grant']
 
-    def deliver(session, body, status):
-        return visit(session, route=route, body=body, status=status)
+    def deliver(session, body, status, *, timeout=5):
+        return visit(session, route=route, body=body, status=status, timeout=timeout)
 
     def raw(text, media):
         if isinstance(media, tuple):
@@ -349,6 +349,7 @@ def verify_mobile_attendance(base, accounts, sql, require, hold_writes):
             'Exactly four original applied receipts and two terminal claims; denied operations never create receipts')
     private_values.extend(verify_scoped_ticks(shop, signin, visit, deliver, sql, require, person))
     private_values.extend(verify_expiry_after_wait(person, signin, visit, deliver, next_time, sql, require, hold_writes))
+    private_values.extend(verify_role_withdrawal_order(shop, person, signin, visit, deliver, next_time, sql, require, hold_writes))
     return tuple(private_values)
 
 
@@ -580,4 +581,174 @@ def verify_expiry_after_wait(person, signin, visit, deliver, next_time, sql, req
             and receipt['captureRevision'] == 1 and receipt['timesheetId'] is not None
             and deliver(second, retry, 200) == receipt and counts() == '1|0|1',
             'Original capture applies exactly once after fresh authorization and replays the same actual receipt')
+    return private_values
+
+
+def verify_role_withdrawal_order(shop, person, signin, visit, deliver, next_time, sql, require, hold_writes):
+    """Owner permission removal and mobile delivery serialize on one actual tenant row.
+
+    The test uses normal owner/member APIs. If delivery already holds the
+    shared tenant authority, withdrawal cannot retroactively abort that
+    authorized write. If withdrawal is queued first, delivery must see the
+    reduced permissions and reject without creating any business record.
+    """
+    call = shop.call
+    private_values = []
+    tenant = str(UUID(shop.root[1:]))
+    company = str(UUID(shop.company))
+    employee = str(UUID(person['id']))
+    person_key = '/'.join(UUID(value).hex for value in (tenant, company, employee))
+    rights = (*OFFLINE_RIGHTS, *OWN_RIGHTS)
+    reduced = tuple(right for right in rights if right != 'timetracking.self.write')
+    permissions_path = shop.permissions + '/members/' + shop.peer
+
+    def has_permissions(view, expected):
+        member = next(row for row in view['members'] if row['membershipId'] == shop.member and row['userId'] == shop.peer)
+        return (set(member['allow']) == set(expected) and not member['roleIds'] and not member['deny']
+                and set(member['effective']) == set(expected))
+
+    def permission_command():
+        current = call('a', shop.permissions)
+        # Exact existing synthetic direct allow-list, no roles or broad grants.
+        if not has_permissions(current, rights):
+            raise RuntimeError('Unexpected prior synthetic permission binding')
+        return {'membershipId': shop.member, 'revision': current['revision'], 'roleIds': [],
+                'allow': list(reduced), 'deny': []}
+
+    def withdraw(command):
+        return call('a', permissions_path, method='PUT', body=command, timeout=12)
+
+    def removed(view):
+        return has_permissions(view, reduced)
+
+    def provision():
+        session = signin()
+        scope = visit(session)['scope']
+        if (scope['tenantId'] != tenant or scope['companyId'] != company
+                or scope['membershipId'] != shop.member or scope['userId'] != shop.peer):
+            raise RuntimeError('Unexpected synthetic mobile scope')
+        device = str(uuid4())
+        key = ec.generate_private_key(ec.SECP256R1())
+        command = authorize(key, scope, device)
+        private_values.extend([command['publicKey'], command['signature']])
+        grant = visit(session, '/' + device + '/authorizations', command)['grant']
+        require(grant['revision'] == 1, 'Fresh role-ordering device has an original grant')
+        return session, scope, device, key, grant
+
+    def capture(profile):
+        session, scope, device, key, grant = profile
+        time, captured = next_time(session, grant)
+        payload, digest = _signed(scope, device, grant, key, time, captured)
+        private_values.extend([payload['publicKey'], payload['signature']])
+        return payload, digest
+
+    def counts(payload):
+        operation = str(UUID(payload['time']['requestId']))
+        bound = f"tenant_id='{tenant}' AND company_id='{company}' AND employee_id='{employee}'"
+        return sql(f"""SELECT
+            (SELECT count(*) FROM time_tracking.mobile_attendance_receipt WHERE {bound} AND operation_id='{operation}'),
+            (SELECT count(*) FROM time_tracking.mobile_attendance_conflict_claim WHERE {bound} AND operation_id='{operation}'),
+            (SELECT count(*) FROM time_tracking.timesheet WHERE {bound} AND request_id='{operation}')""").stdout.strip()
+
+    def persisted(payload, receipt):
+        operation = str(UUID(payload['time']['requestId']))
+        return (sql(f"""SELECT digest, timesheet_id FROM time_tracking.mobile_attendance_receipt
+            WHERE tenant_id='{tenant}' AND company_id='{company}' AND employee_id='{employee}'
+                AND operation_id='{operation}'""").stdout.strip() == f"{receipt['digest']}|{receipt['timesheetId']}")
+
+    def person_waiting():
+        return sql(f"""SELECT count(*) FROM pg_catalog.pg_locks w
+            JOIN pg_catalog.pg_locks h ON h.locktype=w.locktype AND h.database=w.database
+                AND h.classid=w.classid AND h.objid=w.objid AND h.objsubid=w.objsubid
+                AND h.granted AND h.pid=ANY(pg_catalog.pg_blocking_pids(w.pid))
+            WHERE w.locktype='advisory' AND NOT w.granted AND w.objsubid=2
+                AND w.database=(SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database())
+                AND w.classid=hashtext('craftos.time_tracking')::oid
+                AND w.objid=hashtext('{person_key}')::oid""").stdout.strip() == '1'
+
+    def tenant_waiting(*, both=False):
+        # Observe heavyweight tuple locks for this exact existing tenant row,
+        # not query text or arbitrary activity. PostgreSQL maps FOR UPDATE to
+        # AccessExclusiveLock and FOR SHARE to RowShareLock at tuple scope (PG18.7).
+        # Reverse ordering additionally requires the reader to be blocked by
+        # the already-observed exclusive waiter itself, not just the holder.
+        reader = """ AND EXISTS (SELECT FROM waiters reader
+                        WHERE reader.mode='RowShareLock' AND owner.pid=ANY(reader.blockers))""" if both else ""
+        return sql(f"""WITH target AS (
+                SELECT split_part(trim(both '()' FROM ctid::text), ',', 1)::int AS page,
+                       split_part(trim(both '()' FROM ctid::text), ',', 2)::int AS tuple
+                FROM tenancy.tenant WHERE id='{tenant}'
+            ), waiters AS (
+                SELECT DISTINCT l.pid, l.mode, pg_catalog.pg_blocking_pids(l.pid) AS blockers
+                FROM pg_catalog.pg_locks l JOIN target t ON t.page=l.page AND t.tuple=l.tuple
+                WHERE l.locktype='tuple' AND l.relation='tenancy.tenant'::regclass
+                    AND l.database=(SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database())
+                    AND l.pid IS NOT NULL AND cardinality(pg_catalog.pg_blocking_pids(l.pid))>0
+            )
+            SELECT count(*) FROM waiters owner WHERE owner.mode='AccessExclusiveLock'{reader}""").stdout.strip() == '1'
+
+    def until(predicate, *futures):
+        deadline = clock.monotonic() + 3
+        while not predicate():
+            if any(future.done() for future in futures) or clock.monotonic() >= deadline:
+                raise RuntimeError('Expected observed lock ordering in the synthetic role fixture')
+            clock.sleep(.02)
+        if any(future.done() for future in futures):
+            raise RuntimeError('Synthetic role fixture request finished before lock observation')
+
+    # Delivery first: it holds the shared tenant row while blocked on its
+    # own person lock. The ordinary owner PUT cannot overtake that authority.
+    first = provision()
+    original, digest = capture(first)
+    pending, _ = capture(first)
+    request = permission_command()  # Read revision before either waiter starts.
+    with ThreadPoolExecutor(2) as pool:
+        with hold_writes(person_key):
+            delivery = pool.submit(deliver, first[0], original, 201, timeout=12)
+            until(person_waiting, delivery)
+            require(counts(original) == '0|0|0',
+                    'Authorized signed delivery actually waits on its own person lock without effects')
+            withdrawal = pool.submit(withdraw, request)
+            until(tenant_waiting, delivery, withdrawal)
+            require(person_waiting() and counts(original) == '0|0|0',
+                    'Owner withdrawal is actually blocked on the same tenant tuple while delivery holds authority')
+        receipt = delivery.result(timeout=12)
+        removed_view = withdrawal.result(timeout=12)
+    require(removed(removed_view) and receipt['state'] == 'applied' and receipt['version'] == 1
+            and receipt['operationId'] == original['time']['requestId'] and receipt['digest'] == digest
+            and receipt['deviceId'] == first[2] and receipt['userId'] == shop.peer
+            and receipt['membershipId'] == shop.member and receipt['tenantId'] == tenant
+            and receipt['companyId'] == company and receipt['captureRevision'] == 1
+            and receipt['timesheetId'] is not None and counts(original) == '1|0|1' and persisted(original, receipt),
+            'Already authorized delivery serializes first and the real owner withdrawal commits afterward')
+    deliver(first[0], original, 403)
+    deliver(first[0], pending, 403)
+    require(counts(original) == '1|0|1' and persisted(original, receipt) and counts(pending) == '0|0|0',
+            'After withdrawal the original receipt is retained but replay and new pending delivery are denied')
+
+    # Reverse ordering: restore only the original synthetic allow-list, then
+    # arrange a new actual grant and signed capture while still authorized.
+    # An external disposable transaction holds the exact tenant row; observe
+    # the owner permission change queued FIRST and the mobile reader behind it.
+    shop.allow(*rights)
+    require(has_permissions(call('a', shop.permissions), rights),
+            'Owner restores only the original synthetic direct permissions for reverse ordering')
+    later = provision()
+    denied, _ = capture(later)
+    request = permission_command()
+    with ThreadPoolExecutor(2) as pool:
+        with hold_writes(tenant=tenant):
+            withdrawal = pool.submit(withdraw, request)
+            until(tenant_waiting, withdrawal)
+            require(counts(denied) == '0|0|0',
+                    'Owner withdrawal first is actually waiting on the exact tenant tuple')
+            delivery = pool.submit(deliver, later[0], denied, 403, timeout=12)
+            until(lambda: tenant_waiting(both=True), withdrawal, delivery)
+            require(counts(denied) == '0|0|0',
+                    'Mobile shared tenant waiter is actually blocked by the earlier owner exclusive waiter')
+        removed_view = withdrawal.result(timeout=12)
+        delivery.result(timeout=12)
+    require(removed(removed_view) and counts(denied) == '0|0|0' and counts(pending) == '0|0|0'
+            and counts(original) == '1|0|1' and persisted(original, receipt),
+            'Withdrawal first wins before delivery scope and commits no new receipt, claim or timesheet')
     return private_values
