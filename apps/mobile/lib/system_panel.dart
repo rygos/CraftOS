@@ -11,6 +11,7 @@ class SystemPanel extends StatelessWidget {
     this.onModeChange,
     this.personalOrigin,
     this.onPersonalOpen,
+    this.visible = true,
     super.key,
   });
 
@@ -19,6 +20,7 @@ class SystemPanel extends StatelessWidget {
   final VoidCallback? onModeChange;
   final Uri? personalOrigin;
   final VoidCallback? onPersonalOpen;
+  final bool visible;
 
   @override
   Widget build(BuildContext context) {
@@ -94,7 +96,7 @@ class SystemPanel extends StatelessWidget {
         OutlinedButton.icon(
           icon: const Icon(Icons.square_foot_outlined, size: 22),
           label: const Text('Manuelles Aufmaß'),
-          onPressed: () => Navigator.of(context).push(
+          onPressed: !visible ? null : () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => MeasurementPage(onModeChange: onModeChange),
             ),

@@ -7,6 +7,8 @@ import 'package:craftos_mobile/auth/personal_online_page.dart';
 import 'package:craftos_mobile/auth/personal_session.dart';
 import 'package:craftos_mobile/main.dart';
 import 'package:craftos_mobile/system_connection.dart';
+import 'package:craftos_mobile/system_panel.dart';
+import 'package:flutter/services.dart';
 import 'package:craftos_mobile/orders/assigned_orders.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,6 +38,8 @@ class Fixture {
   String? orderNumber;
   Duration lifetime = const Duration(minutes: 30);
   Completer<void>? arrived, release;
+  Completer<void>? logoutArrived, logoutRelease;
+  int logoutStatus = 204;
   Uri get origin => Uri.parse('https://127.0.0.1:${server.port}');
   static Future<Fixture> create() async {
     final directory = Directory.systemTemp.createTempSync(
@@ -83,6 +87,8 @@ class Fixture {
   Future<void> close() async {
     final pending = release;
     if (pending != null && !pending.isCompleted) pending.complete();
+    final pendingLogout = logoutRelease;
+    if (pendingLogout != null && !pendingLogout.isCompleted) pendingLogout.complete();
     await server.close(force: true);
     directory.deleteSync(recursive: true);
   }
@@ -161,7 +167,9 @@ class Fixture {
         'Bearer $access',
       );
       if (path == '/api/v1/sessions/${id(8)}' && request.method == 'DELETE') {
-        response.statusCode = 204;
+        logoutArrived?.complete();
+        await logoutRelease?.future;
+        response.statusCode = logoutStatus;
       } else if (unauthorized) {
         response.statusCode = 401;
       } else if (path == '/api/v1/tenants/choices') {
@@ -614,7 +622,7 @@ void main() {
       }
     },
   );
-  testWidgets('application navigation retains one personal session; explicit logout revokes', (tester) async {
+  testWidgets('application navigation retains one session; hidden requests cancel and logout warning persists', (tester) async {
     final fixture = (await tester.runAsync(Fixture.create))!;
     const loginPath = '/api/v1/auth/login';
     const choicesPath = '/api/v1/tenants/choices';
@@ -650,12 +658,40 @@ void main() {
           await tester.tap(find.text('Persönlich anmelden'));
         });
         await waitResult(find.text('Mandant wählen'), choicesPath, 1);
+        // The offstage home cannot receive focus or start its routes.
+        final hiddenHome = find.byType(SystemPanel, skipOffstage: false);
+        expect(tester.widget<SystemPanel>(hiddenHome).visible, isFalse);
+        final hiddenMeasure = find.widgetWithText(OutlinedButton, 'Manuelles Aufmaß', skipOffstage: false);
+        expect(tester.widget<OutlinedButton>(hiddenMeasure).onPressed, isNull);
+        for (var i = 0; i < 8; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          expect(FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<SystemPanel>(), isNull);
+        }
+        // Hold an actual scoped order query across the navigation transition.
+        final companyPath = '/api/v1/tenants/${id(4)}/organization';
+        await tester.runAsync(() async {
+          await tester.tap(find.text('Nord'));
+        });
+        await waitResult(find.text('Gesellschaft wählen'), companyPath, 1);
+        fixture.orderNumber = 'STALE';
+        fixture.arrived = Completer<void>();
+        fixture.release = Completer<void>();
+        await tester.runAsync(() async {
+          await tester.tap(find.text('Werkstatt'));
+          await tester.pump();
+          await fixture.arrived!.future.timeout(const Duration(seconds: 5));
+        });
         // Actual application back, not a second independent login page.
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         expect(find.text('Systemstatus'), findsOneWidget);
         expect(find.text('Abmelden'), findsNothing);
         expect(count(logoutPath), 0);
+        fixture.release!.complete();
+        fixture.release = null;
+        fixture.arrived = null;
         await tester.tap(find.text('Manuelles Aufmaß'));
         await tester.pumpAndSettle();
         await tester.binding.handlePopRoute();
@@ -668,12 +704,81 @@ void main() {
         await waitResult(find.text('Mandant wählen'), choicesPath, 2);
         expect(count(loginPath), 1);
         expect(count(logoutPath), 0);
+        expect(find.text('Auftrag STALE'), findsNothing);
+        // Existing app-background lock still clears previously authorized view.
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        await tester.pump();
+        expect(find.text('Online-Ansicht im Hintergrund gesperrt.'), findsOneWidget);
+        expect(find.text('Nord'), findsNothing);
+        await tester.runAsync(() async {
+          tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        });
+        await waitResult(find.text('Mandant wählen'), choicesPath, 3);
+
+        // A logout response can arrive while the user is on the home screen.
+        fixture.logoutStatus = 503;
+        fixture.logoutArrived = Completer<void>();
+        fixture.logoutRelease = Completer<void>();
         await tester.runAsync(() async {
           await tester.tap(find.text('Abmelden'));
+          await fixture.logoutArrived!.future.timeout(const Duration(seconds: 5));
         });
-        await waitResult(find.text('Lokal abgemeldet.'), logoutPath, 1);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Systemstatus'), findsOneWidget);
+        fixture.logoutRelease!.complete();
+        await tester.tap(find.text('Persönlich anmelden'));
+        await tester.pump();
+        await waitResult(find.text('Lokal abgemeldet. Server-Widerruf nicht bestätigt.'), logoutPath, 1);
         expect(count(logoutPath), 1);
         expect(find.byType(TextField), findsNWidgets(3));
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    } finally {
+      await tester.runAsync(fixture.close);
+    }
+  });
+
+  testWidgets('origin replacement disposes old workspace and requires a fresh login', (tester) async {
+    final fixture = (await tester.runAsync(Fixture.create))!;
+    final logoutPath = '/api/v1/sessions/${id(8)}';
+    Future<void> waitFor(String path, Finder result) async {
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (!fixture.completedPaths.contains(path) || result.evaluate().isEmpty) {
+        if (DateTime.now().isAfter(deadline)) throw StateError('Expected test result: $path');
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        });
+        await tester.pump();
+      }
+    }
+    try {
+      await fixture.trusted(() async {
+        Future<SystemConnection> connection() async => const SystemConnection.ready();
+        await tester.pumpWidget(MainApp(connection: connection, apiOrigin: fixture.origin));
+        await tester.pump();
+        await tester.tap(find.text('Persönlich anmelden'));
+        await tester.pump();
+        await tester.enterText(find.byType(TextField).at(0), 'synthetic');
+        await tester.enterText(find.byType(TextField).at(1), 'synthetic-password');
+        await tester.runAsync(() async {
+          await tester.tap(find.text('Persönlich anmelden'));
+        });
+        await waitFor('/api/v1/tenants/choices', find.text('Mandant wählen'));
+        // Replace configured origin while the old personal workspace is live.
+        // No network request is made to the replacement unless explicitly signed in.
+        await tester.runAsync(() async {
+          await tester.pumpWidget(MainApp(
+            connection: connection,
+            apiOrigin: fixture.origin.replace(port: 1),
+          ));
+          await tester.pump();
+        });
+        await waitFor(logoutPath, find.text('Persönliche Anmeldung'));
+        expect(find.text('Nord'), findsNothing);
+        expect(find.byType(TextField), findsNWidgets(3));
+        expect(fixture.paths.where((p) => p == '/api/v1/auth/login'), hasLength(1));
+        expect(fixture.paths.where((p) => p == logoutPath), hasLength(1));
         await tester.pumpWidget(const SizedBox.shrink());
       });
     } finally {

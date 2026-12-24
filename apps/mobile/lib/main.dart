@@ -80,15 +80,19 @@ class _MainAppState extends State<MainApp> {
         child: IndexedStack(
           index: personalVisible ? 1 : 0,
           children: [
-            SystemPanel(
-              status: _status,
-              personalOrigin: origin,
-              onPersonalOpen: () => setState(() {
-                _personalOpened = true;
-                _personalVisible = true;
-              }),
-              onRetry: _retry,
-              onModeChange: _toggleMode,
+            ExcludeFocus(
+              excluding: personalVisible,
+              child: SystemPanel(
+                status: _status,
+                visible: !personalVisible,
+                personalOrigin: origin,
+                onPersonalOpen: personalVisible ? null : () => setState(() {
+                  _personalOpened = true;
+                  _personalVisible = true;
+                }),
+                onRetry: personalVisible ? null : _retry,
+                onModeChange: personalVisible ? null : _toggleMode,
+              ),
             ),
             if (_personalOpened && origin != null)
               ExcludeFocus(

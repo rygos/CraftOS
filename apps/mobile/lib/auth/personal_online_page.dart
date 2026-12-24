@@ -38,6 +38,7 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
   AssignedOrderSession? _orders;
   OrderRequest? _login;
   int _epoch = 0;
+  int _authAttempt = 0;
   bool _busy = false;
   bool _foreground = true;
   String? _notice;
@@ -67,7 +68,6 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
       _session?.clearSelection();
       _busy = false;
       _clearChoices();
-      _notice = null;
     } else if (_foreground && _session?.isValid == true) {
       unawaited(_loadTenants());
     } else if (_session != null && _session?.isValid != true) {
@@ -151,6 +151,7 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
     _password.clear();
     _code.clear();
     final request = OrderRequest();
+    ++_authAttempt;
     final epoch = ++_epoch;
     _login = request;
     setState(() {
@@ -279,7 +280,8 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
   Future<void> _logout() async {
     final session = _session;
     if (session == null) return;
-    final epoch = ++_epoch;
+    ++_epoch;
+    final authAttempt = ++_authAttempt;
     _detach();
     setState(() {
       _session = null;
@@ -288,7 +290,7 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
       _notice = 'Lokal abgemeldet.';
     });
     final revoked = await session.logout();
-    if (mounted && epoch == _epoch && _session == null && !revoked) {
+    if (mounted && authAttempt == _authAttempt && _session == null && !revoked) {
       setState(
         () => _notice = 'Lokal abgemeldet. Server-Widerruf nicht bestätigt.',
       );
