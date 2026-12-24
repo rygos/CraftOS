@@ -223,7 +223,7 @@ def verify_settings(base, accounts, sql, require, host, env, checkout, get, brow
     continued_series = next(row for row in call('a', b)['series'] if row['id'] == item_b['id'])
     skipped = sql(f"""SELECT count(*) FROM tenancy.company_document WHERE tenant_id='{tid}'
                         AND company_id='{south}' AND series_id='{item_b['id']}'
-                        AND sequence >= {previous_south['next']} AND sequence < {jump}""").stdout.strip()
+                        AND sequence_number >= {previous_south['next']} AND sequence_number < {jump}""").stdout.strip()
     require(continued_series['next'] == jump + 1 and skipped == '0',
             'Skipped values cannot be reclaimed by rewinding the existing internal series')
 
