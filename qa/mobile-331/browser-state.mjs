@@ -55,7 +55,12 @@ export async function clickUntil({read,locate,click,expected,pause,attempts=8}) 
 }
 
 // Standalone function passed to Playwright page.evaluate; no ambient closures.
-export async function locateFramebuffer({reference,fixture=null}) {
+export async function locateFramebuffer({reference,fixture=null,diagnostic=false}) {
+  // For the isolated browser probe, carry only fixed boolean gate outcomes.
+  // Normal callers still receive exactly the previous map-or-null contract.
+  const checks={dimensions:null,lengths:null,samples:null,columns:null,rows:null,colors:null,
+    edgeEvidence:null,searchDomain:null,best:null,error:null,competitor:null,margin:null};
+  const finish=(map,reason)=>diagnostic?{map,reason,checks}:map;
   let data,pixels,rw,rh,tw,th;
   if(fixture){
     ({data,pixels,rw,rh,tw,th}=fixture);
@@ -71,7 +76,10 @@ export async function locateFramebuffer({reference,fixture=null}) {
     ctx.drawImage(bitmap, 0, 0);
     data = ctx.getImageData(0, 0, rw, rh).data;
   }
-  if(![rw,rh,tw,th].every(n=>Number.isSafeInteger(n)&&n>=80&&n<=2048)||data.length!==rw*rh*4||pixels.length!==tw*th*4)return null;
+  checks.dimensions=[rw,rh,tw,th].every(n=>Number.isSafeInteger(n)&&n>=80&&n<=2048);
+  if(!checks.dimensions)return finish(null,'dimensions');
+  checks.lengths=data.length===rw*rh*4&&pixels.length===tw*th*4;
+  if(!checks.lengths)return finish(null,'lengths');
     const color = (x, y) => Array.from(data.slice((y * rw + x) * 4, (y * rw + x) * 4 + 3));
     const dist = (a,b) => Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1])+Math.abs(a[2]-b[2]);
     const background = color(Math.floor(rw*.1), Math.floor(rh*.5));
@@ -90,7 +98,11 @@ export async function locateFramebuffer({reference,fixture=null}) {
       }
       if (best && best.weight>=45) samples.push({...best,gx,gy});
     }
-    if(samples.length<12||new Set(samples.map(p=>p.gx)).size<4||new Set(samples.map(p=>p.gy)).size<4||new Set(samples.map(p=>p.c.map(v=>Math.floor(v/32)).join(','))).size<3)return null;
+    checks.samples=samples.length>=12;
+    checks.columns=new Set(samples.map(p=>p.gx)).size>=4;
+    checks.rows=new Set(samples.map(p=>p.gy)).size>=4;
+    checks.colors=new Set(samples.map(p=>p.c.map(v=>Math.floor(v/32)).join(','))).size>=3;
+    if(!checks.samples||!checks.columns||!checks.rows||!checks.colors)return finish(null,'distribution');
     const selected=samples.sort((a,b)=>b.weight-a.weight).slice(0,42);
     // Keep uniform/background points as geometric constraints as well.
     for (let gy=1; gy<10; gy+=2) for (let gx=1; gx<7; gx+=2) {
@@ -104,6 +116,30 @@ export async function locateFramebuffer({reference,fixture=null}) {
       const x=Math.floor((gx+(gy%2===0?.73:.29))*rw/7),y=Math.floor((gy+(gx%2===0?.77:.31))*rh/9);
       selected.push({x,y,c:color(x,y),weight:0});
     }
+    const beforeEdges=selected.length;
+    // Independent high-contrast edge-pair evidence augments broad stable
+    // regions; each side is itself locally stable. Keep spatial distribution
+    // and cap to two strongest directional edges per cell.
+    for(let gy=0;gy<12;gy++)for(let gx=0;gx<8;gx++){
+      const candidates=[null,null];
+      for(let y=Math.max(8,Math.floor(gy*rh/12)+5);y<Math.min(rh-8,(gy+1)*rh/12);y+=3){
+        for(let x=Math.max(8,Math.floor(gx*rw/8)+5);x<Math.min(rw-8,(gx+1)*rw/8);x+=3){
+          for(let axis=0;axis<2;axis++){
+            const dx=axis===0?3:0,dy=axis===1?3:0;
+            const a=color(x-dx,y-dy),b=color(x+dx,y+dy);
+            const contrast=dist(a,b);
+            if(contrast<120||candidates[axis]?.contrast>=contrast)continue;
+            const stable=dist(a,color(x-dx*2,y-dy*2))+dist(b,color(x+dx*2,y+dy*2))+
+              dist(a,color(x-dx+dy,y-dy+dx))+dist(a,color(x-dx-dy,y-dy-dx))+
+              dist(b,color(x+dx+dy,y+dy+dx))+dist(b,color(x+dx-dy,y+dy-dx));
+            if(stable>60)continue;
+            candidates[axis]={contrast,points:[{x:x-dx,y:y-dy,c:a},{x:x+dx,y:y+dy,c:b}]};
+          }
+        }
+      }
+      for(const edge of candidates)if(edge)selected.push(...edge.points);
+    }
+    checks.edgeEvidence=selected.length>beforeEdges;
     const score=(left,top,width,limit=Infinity)=>{
       const scale=width/rw, height=rh*scale;
       if(width<=0||left<0||top<0||left+width>tw||top+height>th)return Infinity;
@@ -117,6 +153,8 @@ export async function locateFramebuffer({reference,fixture=null}) {
       return error;
     };
     const minWidth=Math.floor(rw*.38),maxWidth=Math.min(tw,Math.floor(th*rw/rh),Math.floor(rw*1.25));
+    checks.searchDomain=minWidth<=maxWidth;
+    if(!checks.searchDomain)return finish(null,'search-domain');
     // Keep distinct candidate positions across widths, not just the single
     // best per scale. The best separated competitor receives its own search.
     const distinct=(a,b)=>Math.max(Math.abs(a.left-b.left),Math.abs(a.top-b.top),
@@ -153,13 +191,16 @@ export async function locateFramebuffer({reference,fixture=null}) {
       return best;
     };
     const best=search();
-    if(!Number.isFinite(best.error))return null;
+    checks.best=Number.isFinite(best.error);
+    if(!checks.best)return finish(null,'no-best');
     const alternative=search(best);
     const divisor=selected.length*3;
+    checks.error=best.error/divisor<45;
+    checks.competitor=Number.isFinite(alternative.error);
+    checks.margin=checks.competitor?(alternative.error-best.error)/divisor>=12:null;
     // This is a conservative observational match, not a proof of every
     // possible transform. Decline low-contrast or competing positions.
-    if(best.error/divisor>=45 || !Number.isFinite(alternative.error) ||
-       (alternative.error-best.error)/divisor<12)return null;
-    return {...best, referenceWidth:rw, referenceHeight:rh, canvasWidth:tw, canvasHeight:th,
-      meanError:best.error/divisor, margin:(alternative.error-best.error)/divisor};
+    if(!checks.error||!checks.competitor||!checks.margin)return finish(null,'match-rejected');
+    return finish({...best, referenceWidth:rw, referenceHeight:rh, canvasWidth:tw, canvasHeight:th,
+      meanError:best.error/divisor, margin:(alternative.error-best.error)/divisor},'match');
 }

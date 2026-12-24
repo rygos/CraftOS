@@ -14,9 +14,19 @@ const steps = new Set(['arguments','credential-file','network-check','browser-la
   'native-recheck','canvas-recheck','hit-test','browser-click','focus','keyboard','value',
   'triplet','dismiss-keyboard','closure','results','scroll-target','scroll-geometry','drag',
   'visual-change','browser-close']);
-let phase='startup', step='arguments', fieldEvidence=null;
-const mark = (nextPhase,nextStep) => { phase=nextPhase; step=nextStep; fieldEvidence=null; };
+let phase='startup', step='arguments', fieldEvidence=null, calibrationEvidence=null;
+const mark = (nextPhase,nextStep) => { phase=nextPhase; step=nextStep; fieldEvidence=null; calibrationEvidence=null; };
 const markStep = nextStep => { step=nextStep; };
+function safeCalibration(attempt) {
+  const reasons=new Set(['dimensions','lengths','distribution','search-domain','no-best','match-rejected','match']);
+  const names=['dimensions','lengths','samples','columns','rows','colors',
+    'edgeEvidence','searchDomain','best','error','competitor','margin'];
+  const reason=reasons.has(attempt?.reason)?attempt.reason:'unknown';
+  return 'calibration='+reason+names.map(name=>{
+    const value=attempt?.checks?.[name];
+    return ' '+name+'='+(value===true?'yes':value===false?'no':'unknown');
+  }).join('');
+}
 function safeFailure(error) {
   const category = error instanceof assert.AssertionError ? 'assertion' :
     error?.name === 'TimeoutError' ? 'timeout' : 'operation';
@@ -24,7 +34,8 @@ function safeFailure(error) {
     ' step='+ (steps.has(step)?step:'unknown')+' category='+category+
     (fieldEvidence===null?'': ' lastFieldObservation metre='+fieldEvidence.metre+
       ' ids='+fieldEvidence.ids+' triplet='+fieldEvidence.triplet+
-      ' focus='+fieldEvidence.focus+' value='+fieldEvidence.value);
+      ' focus='+fieldEvidence.focus+' value='+fieldEvidence.value)+
+    (step==='calibrate'&&calibrationEvidence!==null?' '+calibrationEvidence:'');
 }
 
 async function main() {
@@ -90,7 +101,10 @@ try {
     markStep('screenshot');
     const reference=screenshot();
     markStep('calibrate');
-    const map = await page.evaluate(locateFramebuffer,{reference});
+    calibrationEvidence=null;
+    const attempt=await page.evaluate(locateFramebuffer,{reference,diagnostic:true});
+    calibrationEvidence=safeCalibration(attempt);
+    const map=attempt?.map;
   assert(map && map.meanError < 45 && map.margin>=12 && map.width > 0, 'Could not verify Android framebuffer location');
   markStep('canvas-box');
   const box = await canvas.boundingBox();

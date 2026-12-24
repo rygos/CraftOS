@@ -105,3 +105,88 @@ test('distinct unique framebuffer calibrated; repeating and uniform rejected',as
  assert.equal(await locateFramebuffer({fixture:frame({repeat:true})}),null);
  assert.equal(await locateFramebuffer({fixture:frame({uniform:true})}),null);
 });
+
+test('calibration diagnostic reports fixed gate evidence without changing map acceptance',async()=>{
+ const unique=await locateFramebuffer({fixture:frame(),diagnostic:true});
+ assert(unique.map&&unique.reason==='match');
+ assert(Object.values(unique.checks).every(v=>v===true));
+ const repeat=await locateFramebuffer({fixture:frame({repeat:true}),diagnostic:true});
+ assert.equal(repeat.map,null);
+ assert.equal(repeat.reason,'match-rejected');
+ assert.equal(repeat.checks.error,true);
+ assert.equal(repeat.checks.competitor,true);
+ assert.equal(repeat.checks.margin,false);
+ const uniform=await locateFramebuffer({fixture:frame({uniform:true}),diagnostic:true});
+ assert.equal(uniform.map,null);
+ assert.equal(uniform.reason,'distribution');
+ assert.equal(uniform.checks.samples,false);
+ assert.equal(uniform.checks.best,null);
+ const invalid=await locateFramebuffer({fixture:{...frame(),rw:79},diagnostic:true});
+ assert.equal(invalid.map,null);
+ assert.equal(invalid.reason,'dimensions');
+ assert.equal(invalid.checks.dimensions,false);
+ assert.equal(invalid.checks.lengths,null);
+ const wrongLength=await locateFramebuffer({fixture:{...frame(),data:new Uint8ClampedArray(0)},diagnostic:true});
+ assert.equal(wrongLength.map,null);
+ assert.equal(wrongLength.reason,'lengths');
+ assert.equal(wrongLength.checks.lengths,false);
+});
+
+// Synthetic sparse mobile UI, no captured image bytes. Earlier broad stable
+// sampling could not distinguish the unique ideal placement. Distinct local
+// contrast evidence must improve the margin, never relax the rejection gate.
+function sparseFrame({repeat=false,uniform=false,scale=1}={}){
+ const rw=360,rh=640,tw=repeat?760:512,th=720;
+ const data=new Uint8ClampedArray(rw*rh*4),pixels=new Uint8ClampedArray(tw*th*4);
+ const rect=(l,t,r,b,c)=>{
+   for(let y=t;y<b;y++)for(let x=l;x<r;x++)data.set([...c,255],(y*rw+x)*4);
+ };
+ rect(0,0,rw,rh,[247,249,250]);
+ if(!uniform){
+   rect(0,0,rw,30,[20,38,47]);
+   rect(14,47,45,75,[12,98,120]);
+   rect(15,91,157,101,[25,40,47]);rect(15,110,220,117,[54,60,67]);
+   rect(12,143,348,386,[226,232,234]);
+   rect(18,150,342,380,[255,255,255]);
+   rect(26,158,174,168,[25,40,47]);
+   rect(25,182,335,242,[246,231,211]);
+   rect(31,191,53,211,[180,78,33]);
+   rect(62,190,228,199,[50,37,29]);rect(62,208,295,216,[66,52,47]);
+   rect(26,264,334,309,[12,98,120]);
+   rect(83,282,260,291,[255,255,255]);
+   rect(12,400,348,446,[20,38,47]);
+   rect(17,403,343,443,[247,249,250]);
+   rect(36,420,58,429,[12,98,120]);rect(71,418,231,430,[25,40,47]);
+   rect(12,462,348,508,[20,38,47]);
+   rect(17,465,343,505,[247,249,250]);
+   rect(76,483,260,493,[25,40,47]);
+ }
+ const width=Math.round(rw*scale),height=Math.round(rh*scale);
+ pixels.fill(18);
+ for(const left of repeat?[16,tw-width-16]:[76])for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const i=(Math.min(rh-1,Math.round(y*rh/height))*rw+Math.min(rw-1,Math.round(x*rw/width)))*4;
+  pixels.set(data.subarray(i,i+4),((y+40)*tw+left+x)*4);
+ }
+ return {data,pixels,rw,rh,tw,th};
+}
+
+test('sparse UI needs distinctive edge evidence; repeated and uniform remain rejected',async()=>{
+ for(const scale of [1,.75]){
+   const result=await locateFramebuffer({fixture:sparseFrame({scale}),diagnostic:true});
+   const map=result.map;
+   assert(map&&result.reason==='match'&&result.checks.edgeEvidence&&map.meanError<45&&map.margin>=12);
+   const width=Math.round(360*scale),height=640*width/360;
+   // The original material-distinct criterion uses opposite corners. Require
+   // substantially smaller (<=3 px) geometric error for this sparse fixture.
+   assert(Math.max(Math.abs(map.left-76),Math.abs(map.top-40),
+     Math.abs(map.left+map.width-76-width),
+     Math.abs(map.top+map.width*640/360-40-height))<=3);
+ }
+ const repeat=await locateFramebuffer({fixture:sparseFrame({repeat:true}),diagnostic:true});
+ assert.equal(repeat.map,null);
+ assert.equal(repeat.reason,'match-rejected');
+ assert.equal(repeat.checks.margin,false);
+ const uniform=await locateFramebuffer({fixture:sparseFrame({uniform:true}),diagnostic:true});
+ assert.equal(uniform.map,null);
+ assert.equal(uniform.reason,'distribution');
+});
