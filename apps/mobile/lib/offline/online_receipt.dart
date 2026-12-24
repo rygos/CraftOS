@@ -1,4 +1,5 @@
 import '../auth/personal_session.dart';
+import '../orders/assigned_orders.dart';
 
 import 'unavailable_device.dart' if (dart.library.ui) 'device_access.dart';
 import 'offline_identity.dart';
@@ -103,12 +104,12 @@ Future<
     DateTime server,
   })
 >
-readDeviceHead(PersonalOfflineGrantAuthority login, DeviceProfile scope) async {
+readDeviceHead(PersonalOfflineGrantAuthority login, DeviceProfile scope, {OrderRequest? cancellation}) async {
   if (login.scope != scope) throw const OfflineUnavailable();
   final p = scope.profile;
   String? after;
   for (var page = 0; page < 64; page++) {
-    final body = await login.directory(after);
+    final body = await login.directory(after, cancellation:cancellation);
     login.requireCurrent();
     for (final item in body.devices) {
       if (item.device == p.device) {
@@ -142,9 +143,10 @@ recheckOnlineReceipt(
   PersonalOfflineGrantAuthority login,
   DeviceProfile scope,
   OfflineDevice device,
-  OfflineClock before,
-) async {
-  final head = await readDeviceHead(login, scope);
+  OfflineClock before, {
+  OrderRequest? cancellation,
+}) async {
+  final head = await readDeviceHead(login, scope, cancellation:cancellation);
   final observed = await device.clock();
   login.requireCurrent();
   final wall = observed.utc.difference(before.utc);

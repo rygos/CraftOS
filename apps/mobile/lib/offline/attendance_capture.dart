@@ -1,5 +1,11 @@
 part of 'profile_store.dart';
 
+typedef _StoredAttendance = ({
+  AttendanceCaptureBinding capture,
+  QueueItem item,
+  Map<String, Object?> marker,
+});
+
 /// Separate admission evidence for new typed attendance rows. Generic queue
 /// JSON (including identical-looking historical JSON) is never this evidence.
 /// The only creation path is DeviceQueue's existing protected writer gate.
@@ -129,7 +135,6 @@ BEGIN SELECT RAISE(ABORT, 'immutable attendance capture'); END''';
     final boot = _text(marker['boot']);
     final witnessHash = _text(marker['witness_hash']);
     if (item.profile != scope.profile ||
-        item.status != QueueStatus.pending || item.server != null ||
         original.id != id || original.kind != OperationKind.time ||
         original.version != OwnAttendanceOperation.expectedVersion ||
         !validOfflineId(id) || !validOfflineId(session) ||
@@ -191,7 +196,68 @@ BEGIN SELECT RAISE(ABORT, 'immutable attendance capture'); END''';
         !binding.queueOriginal._matches(original)) {
       throw const OfflineUnavailable();
     }
+    // A terminal row is valid only when its exact local canonical typed
+    // receipt independently reconstructs against the immutable capture.
+    // This is a read of previously committed evidence, not a fresh server
+    // response or a way to turn an arbitrary generic row into a receipt.
+    if (item.status == QueueStatus.pending) {
+      if (item.server != null) throw const OfflineUnavailable();
+    } else {
+      final server = item.server;
+      if (server == null) throw const OfflineUnavailable();
+      final receipt = AttendanceReceipt.verify(
+        binding, OrderHttpReply(200, 'application/json', server.payload),
+      );
+      if (receipt.state != item.status || receipt.version != server.version ||
+          receipt.canonicalReceipt != server.payload) {
+        throw const OfflineUnavailable();
+      }
+    }
     return binding;
+  }
+
+  static _StoredAttendance read(
+    Database db, DeviceProfile scope, Uri origin, String id,
+  ) {
+    if (!validOfflineId(id) || !_schema(db, create: false, verifyRelations: true)) {
+      throw const OfflineUnavailable();
+    }
+    final rows = db.select(
+      'SELECT * FROM offline_queue WHERE operation_id=?', [id],
+    );
+    final markers = db.select(
+      'SELECT * FROM attendance_capture WHERE operation_id=?', [id],
+    );
+    if (rows.length != 1 || markers.length != 1) {
+      throw const OfflineUnavailable();
+    }
+    final item = OfflineQueue._item(scope.profile, rows.single);
+    final marker = markers.single;
+    return (
+      capture: _load(scope, origin, marker, item),
+      item: item,
+      marker: Map<String,Object?>.unmodifiable(Map<String,Object?>.of(marker)),
+    );
+  }
+
+  static List<QueueItem> entries(Database db, DeviceProfile scope, Uri origin) {
+    OfflineQueue._ensureQueue(db);
+    final rows = db.select('SELECT * FROM offline_queue ORDER BY sequence');
+    if (!_schema(db, create:false, verifyRelations:true)) {
+      return rows.map((row)=>OfflineQueue._item(scope.profile,row)).toList(growable:false);
+    }
+    final markers = {
+      for (final row in db.select('SELECT * FROM attendance_capture'))
+        _text(row['operation_id']):row,
+    };
+    return rows.map((row) {
+      final item = OfflineQueue._item(scope.profile,row);
+      final marker = markers[item.operation.id];
+      // Generic records stay generic. A protected terminal status is not
+      // exposed as valid merely because a JSON/text row says acknowledged.
+      if (marker != null) _load(scope,origin,marker,item);
+      return item;
+    }).toList(growable:false);
   }
 
   static bool _sameInput(

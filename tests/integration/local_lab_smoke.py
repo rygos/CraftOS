@@ -66,7 +66,78 @@ def lab_start_failure(output, returncode):
             stages.add({'pg': 'database-start', 'app': 'application-start', 'osrm': 'routing-start'}[service[1]])
     stage = next(iter(stages)) if len(stages) == 1 else 'unknown'
     code = returncode if type(returncode) is int and -255 <= returncode <= 255 else 'unknown'
-    return f'Lab stopped before readiness (exit={code}, stage={stage})'
+    cause = routing_failure_cause(output) if stage == 'routing-build' else None
+    suffix = f', routing_phase={cause}' if cause else ''
+    return f'Lab stopped before readiness (exit={code}, stage={stage}{suffix})'
+
+
+def routing_failure_cause(output):
+    # Only the launcher-normalized marker is considered; never report raw logs.
+    candidates = [line for line in output[-65536:].splitlines()
+                  if line.startswith('CraftOS-Lab-RoutingCause:')]
+    if len(candidates) != 1:
+        return None
+    match = re.fullmatch(r'CraftOS-Lab-RoutingCause: (prepare\.(?:setup|index|install|sources|download|verify|headers)|compile\.(?:extract|configure|ninja|verify))', candidates[0])
+    return match[1] if match else None
+
+
+# Only exact, fixed launcher phases; no captured output, arguments or paths.
+LAB_PHASES = frozenset({
+    'engine', 'application-build', 'routing-integrity', 'routing-build',
+    'database-image', 'database-start', 'routing-start', 'application-start',
+    'routing-readiness', 'database-setup', 'test-seed', 'test-metadata',
+})
+
+
+def lab_phase(output):
+    for line in reversed(output.splitlines()):
+        if line.startswith('CraftOS-Lab-Phase: '):
+            phase = line.removeprefix('CraftOS-Lab-Phase: ')
+            if phase in LAB_PHASES:
+                return phase
+    return 'unknown'
+
+
+def lab_tail(log):
+    size = os.fstat(log.fileno()).st_size
+    return os.pread(log.fileno(), min(size, 65536), max(0, size - 65536)).decode(errors='replace')
+
+
+def stop_lab(process, *, startup_failed, timeout=60):
+    try:
+        _stop_lab(process, startup_failed=startup_failed, timeout=timeout)
+    except OSError:
+        # Keep the original error and avoid OS-dependent paths/arguments in CI.
+        raise RuntimeError('Lab shutdown failed; graceful cleanup not verified') from None
+
+
+def _stop_lab(process, *, startup_failed, timeout):
+    # The launcher has its own new session, never the CI runner's process
+    # group. During startup Bash may be waiting for an engine child; interrupt
+    # that child too to allow the existing label-checked EXIT trap to run.
+    if process.poll() is not None:
+        return
+    try:
+        if startup_failed:
+            os.killpg(process.pid, signal.SIGINT)
+        else:
+            process.send_signal(signal.SIGINT)
+    except ProcessLookupError:
+        pass
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        # A wedged engine may prevent graceful cleanup. Stop only the own
+        # session's process group; never prune containers or unrelated state.
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError('Lab shutdown timed out; own process could not be reaped') from None
+        raise RuntimeError('Lab shutdown timed out; graceful cleanup not verified') from None
 
 
 def inspect_project_times(call, access, tenant):
@@ -455,6 +526,31 @@ def inspect_lab(output, engine, first, browser):
     return name
 
 
+# The first rootless routing build includes signed snapshot package fetches
+# and native compilation. CI measured prepare alone at 1074 s, versus
+# previous successful 369–522 s, before compile (~225–254 s).
+# Extend only the observed first Podman routing-build phase, not other
+# build phases, the second run, or actual service readiness.
+class LabReadinessBudget:
+    def __init__(self, started, first_routing):
+        self.started = started
+        self.first_routing = first_routing
+        self.deadline = started + 1200
+        self.routing_seen = False
+        self.startup_seen = False
+
+    def observe(self, now, phase):
+        if not self.first_routing or now >= self.deadline:
+            return
+        if phase == 'routing-build' and not self.routing_seen and not self.startup_seen:
+            self.routing_seen = True
+            self.deadline = self.started + 1800
+        elif phase in {'database-image', 'database-start', 'routing-start', 'application-start',
+                       'routing-readiness', 'database-setup', 'test-seed', 'test-metadata'} and not self.startup_seen:
+            self.startup_seen = True
+            self.deadline = min(self.deadline, now + 600)
+
+
 def verify_lab(engine_name='podman', *, browser=True):
     if engine_name == 'podman':
         if __package__:
@@ -469,34 +565,57 @@ def verify_lab(engine_name='podman', *, browser=True):
     for first in (True, False):
         observation = BuildObservation() if engine_name == 'podman' else None
         routing_observation = RoutingObservation() if first and engine_name == 'podman' else None
-        with tempfile.TemporaryFile() as log, subprocess.Popen(
+        with tempfile.TemporaryFile() as log:
+            process = subprocess.Popen(
                 ['./test.sh', *(['--routing'] if first else []), '--engine', engine_name], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
-                start_new_session=True) as process:
+                start_new_session=True)
+            failure = None
+            ready = False
             try:
-                deadline = time.monotonic() + 1200
-                while time.monotonic() < deadline:
+                budget = LabReadinessBudget(time.monotonic(), first and engine_name == 'podman')
+                while (now := time.monotonic()) < budget.deadline:
                     output = os.pread(log.fileno(), 65536, 0).decode(errors='replace')
                     code = process.poll()
                     if code is not None:
                         # Re-read a bounded tail after exit; the fixed fatal
                         # marker may have arrived after the preceding poll.
-                        size = os.fstat(log.fileno()).st_size
-                        tail = os.pread(log.fileno(), min(size, 65536), max(0, size - 65536))
-                        raise RuntimeError(lab_start_failure(tail.decode(errors='replace'), code))
+                        # Do not poll after exit: cleanup may have removed the
+                        # private log. Preserve the last successful observation.
+                        if observation:
+                            observation.report(first)
+                        if routing_observation:
+                            routing_observation.failure_report()
+                        raise RuntimeError(lab_start_failure(lab_tail(log), code))
+                    budget.observe(now, lab_phase(output))
                     if observation:
                         observation.poll(output)
                     if routing_observation:
                         routing_observation.poll(output)
                     if 'Zugang privat halten' in output:
+                        ready = True
                         break
                     time.sleep(1)
                 else:
-                    raise RuntimeError('Lab startup timed out')
+                    stage = lab_phase(lab_tail(log))
+                    # Existing observers emit only allowlisted step labels and
+                    # durations; reports are useful even before successful readiness.
+                    if observation:
+                        observation.report(first)
+                    if routing_observation:
+                        routing_observation.failure_report()
+                    raise RuntimeError(f'Lab startup timed out (stage={stage})')
                 name = inspect_lab(output, engine, first, browser)
                 build, startup = lab_timing(output)
+            except BaseException as exc:
+                failure = exc
+                raise
             finally:
-                process.send_signal(signal.SIGINT)
-                process.wait(timeout=60)
+                try:
+                    stop_lab(process, startup_failed=not ready)
+                except RuntimeError as cleanup_error:
+                    if failure is None:
+                        raise
+                    failure.add_note(str(cleanup_error))
         if process.returncode:
             raise RuntimeError('Unexpected lab exit')
         for command, field, names in [

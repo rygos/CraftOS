@@ -36,6 +36,19 @@ class RoutingBuildTests(unittest.TestCase):
         self.addCleanup(self.folder.rmdir)
         self.addCleanup(self.log.unlink, missing_ok=True)
 
+    def test_failure_report_preserves_only_active_fixed_label(self):
+        observer = RoutingObservation()
+        observer.observe(PREPARE.rstrip(), 1)
+        stream = StringIO()
+        with redirect_stdout(stream):
+            observer.failure_report()
+        self.assertEqual(stream.getvalue().splitlines()[0], 'routing_build active=prepare')
+        observer.stop()
+        stream = StringIO()
+        with redirect_stdout(stream):
+            observer.failure_report()
+        self.assertEqual(stream.getvalue().splitlines()[0], 'routing_build active=unknown')
+
     def test_exact_recipe_positions(self):
         recipe = Path(__file__).resolve().parents[2] / 'infrastructure/routing/Containerfile'
         stages = []
@@ -173,7 +186,7 @@ class RoutingBuildTests(unittest.TestCase):
             with (patch.object(smoke, 'subprocess') as commands, patch.object(smoke, 'inspect_lab', return_value='lab'),
                   patch.object(smoke.os, 'pread', return_value=output), patch.object(BuildObservation, 'poll'),
                   patch.object(RoutingObservation, 'poll') as poll, redirect_stdout(stream)):
-                process = commands.Popen.return_value.__enter__.return_value
+                process = commands.Popen.return_value
                 process.poll.return_value = None
                 process.returncode = 0
                 commands.check_output.return_value = ''

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../orders/assigned_orders.dart';
 import 'profile_store.dart';
 
 typedef DeviceProfile = ({OfflineProfile profile, String membership});
@@ -24,4 +25,8 @@ final class OfflineDevice {
     DeviceChallenge? challenge,
     bool create = false,
   }) async => throw const OfflineUnavailable();
+  Future<DeviceProof> signAttendanceDelivery(
+    AttendanceNativeSignInput input, OrderRequest cancellation,
+  ) async => throw const OfflineUnavailable();
+
 }
