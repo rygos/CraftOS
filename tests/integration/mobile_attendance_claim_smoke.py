@@ -8,6 +8,7 @@ from base64 import b64encode
 from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import json
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
@@ -16,7 +17,7 @@ import time as clock
 from urllib.error import HTTPError
 from urllib.request import build_opener, ProxyHandler, Request
 from urllib.parse import urlsplit
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -30,8 +31,14 @@ _EPOCH = datetime(1, 1, 1, tzinfo=timezone.utc)
 
 
 def _ticks(value):
+    # Python datetime retains only six fractional digits; preserve the seventh
+    # separately to sign and verify the exact .NET 100ns UTC timestamp.
+    match = re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.([0-9]{1,7}))?(?:Z|[+-][0-9]{2}:[0-9]{2})', value)
+    if match is None:
+        raise ValueError('Noncanonical attendance instant')
+    fraction = (match.group(1) or '').ljust(7, '0')
     delta = datetime.fromisoformat(value).astimezone(timezone.utc) - _EPOCH
-    return delta.days * 864_000_000_000 + delta.seconds * 10_000_000 + delta.microseconds * 10
+    return delta.days * 864_000_000_000 + delta.seconds * 10_000_000 + delta.microseconds * 10 + int(fraction[-1])
 
 
 def _work(operation, start, end):
@@ -340,4 +347,145 @@ def verify_mobile_attendance(base, accounts, sql, require):
     require(counts == '6|4|2' and
             sql(f"SELECT count(*) FROM time_tracking.mobile_attendance_conflict_claim WHERE tenant_id='{scope['tenantId']}' AND company_id='{scope['companyId']}'").stdout.strip() == '2',
             'Exactly four original applied receipts and two terminal claims; denied operations never create receipts')
+    private_values.extend(verify_scoped_ticks(shop, signin, visit, deliver, sql, require, person))
     return tuple(private_values)
+
+
+def verify_scoped_ticks(shop, signin, visit, deliver, sql, require, primary_person):
+    """Two genuine personal accounts, two fresh devices of the first account.
+    This proof is deliberately after the original fixture's exact counts and
+    workplace/revocation checks. Only ordinary synthetic API setup is used.
+    """
+    call = shop.call
+    handle = 'anwesenheit.zweit.' + uuid4().hex[:12]
+    peer = call('a', collection='users', method='POST', expected=201,
+                body={'handle': handle, 'displayName': 'Test Anwesenheit Zweit'})['id']
+    code = call('a', '/' + peer + '/activation', collection='users', method='POST')['code']
+    phrase = secrets.token_urlsafe(28)
+    login = {'password': phrase, 'device': 'Lokale Zweitprobe'}
+    activation = call(None, '/activate', collection='auth', method='POST', body=login | {'code': code})
+    private_values = [phrase, code, activation['access']]
+    revision = call('a', shop.root)['revision']
+    call('a', shop.root + '/members/' + peer + f'?revision={revision}', method='PUT')
+    member = next(m['membershipId'] for m in call('a', shop.permissions)['members'] if m['userId'] == peer)
+    call('a', shop.organization + '/members/' + peer, method='PUT',
+         body={'revision': call('a', shop.organization)['revision']})
+    call('a', shop.permissions + '/members/' + peer, method='PUT', body={
+        'membershipId': member, 'revision': call('a', shop.permissions)['revision'],
+        'roleIds': [], 'allow': [*OFFLINE_RIGHTS, *OWN_RIGHTS], 'deny': []})
+    secondary_person = shop.add('MA-329', 'Test Anwesenheit Zweit', 'Montage',
+                                changeAccount=True, membershipId=member)
+    secondary_session = call(None, '/login', collection='auth', method='POST', body=login | {'handle': handle})
+    private_values.append(secondary_session['access'])
+
+    def provision(session):
+        scope = visit(session)['scope']
+        device = str(uuid4())
+        key = ec.generate_private_key(ec.SECP256R1())
+        command = authorize(key, scope, device)
+        private_values.extend([command['publicKey'], command['signature']])
+        grant = visit(session, '/' + device + '/authorizations', command)['grant']
+        require(grant['revision'] == 1, 'Fresh synthetic device grants have original revision one')
+        return session, scope, device, grant, key
+
+    first = provision(signin())
+    second = provision(signin())
+    other = provision(secondary_session)
+    require(first[1]['userId'] == second[1]['userId'] != other[1]['userId']
+            and first[1]['membershipId'] == second[1]['membershipId'] != other[1]['membershipId']
+            and first[1]['tenantId'] == second[1]['tenantId'] == other[1]['tenantId']
+            and first[1]['companyId'] == second[1]['companyId'] == other[1]['companyId']
+            and len({row[1]['sessionId'] for row in (first, second, other)}) == 3
+            and len({row[2] for row in (first, second, other)}) == 3,
+            'Two independent permitted personal accounts and three distinct fresh device histories')
+    # Both accounts and both primary devices already have real grants. This
+    # short future window is passed by the real server clock before delivery.
+    anchor = max(datetime.fromisoformat(row[3]['recordedAt']) for row in (first, second, other))
+    anchor = max(anchor, datetime.fromisoformat(visit(first[0])['serverTime'])) + timedelta(milliseconds=1)
+    anchor = anchor.astimezone(timezone.utc)
+    prefix, offset = anchor.isoformat(timespec='microseconds').rsplit('+', 1)
+    start, middle, end = (prefix + str(tick) + '+' + offset for tick in (0, 1, 2))
+    capture = anchor + timedelta(milliseconds=1)
+    deadline = clock.monotonic() + 3
+    while datetime.fromisoformat(visit(first[0])['serverTime']) <= capture:
+        if clock.monotonic() >= deadline:
+            raise RuntimeError('Real server clock did not pass the scoped tick interval')
+        clock.sleep(.02)
+    require(_ticks(middle) - _ticks(start) == _ticks(end) - _ticks(middle) == 1,
+            'Exact canonical adjacent nonzero 100ns UTC intervals')
+
+    def body(operation, begin, finish):
+        return {'requestId': operation, 'start': begin, 'end': finish,
+                'intervals': [{'kind': 'Work', 'start': begin, 'end': finish}]}
+
+    def sign(profile, time):
+        session, scope, device, grant, key = profile
+        payload, digest = _signed(scope, device, grant, key, time, capture)
+        private_values.extend([payload['publicKey'], payload['signature']])
+        return payload, digest
+
+    shared = body(str(uuid4()), start, middle)
+    adjacent = body(str(uuid4()), middle, end)
+    original, digest = sign(first, shared)
+    receipt = deliver(first[0], original, 201)
+    require(receipt['state'] == 'applied' and receipt['digest'] == digest
+            and receipt['operationId'] == shared['requestId'] and receipt['deviceId'] == first[2]
+            and receipt['userId'] == first[1]['userId'] and receipt['membershipId'] == first[1]['membershipId']
+            and receipt['captureRevision'] == 1 and receipt['version'] == 1 and receipt['timesheetId'] is not None,
+            'First own 100ns mobile operation applies with exact account/device binding')
+
+    # A foreign transport proof cannot replay the first device's receipt.
+    deliver(second[0], original, 403)
+    deliver(other[0], original, 403)
+    same_person_collision, _ = sign(second, shared)
+    denied = deliver(second[0], same_person_collision, 409)
+    require(not isinstance(denied, dict) or not {'operationId', 'timesheetId', 'state', 'digest'}.intersection(denied),
+            'Same person second device cannot adopt or disclose the first device receipt')
+    own = shop.root + '/time-tracking/companies/' + shop.company + '/me/timesheets'
+    visit(other[0], route=own + '/' + receipt['timesheetId'], status=404)
+    require(not visit(other[0], route=own)['items'], 'Second account has no foreign own-time rows')
+
+    second_body, second_digest = sign(second, adjacent)
+    second_receipt = deliver(second[0], second_body, 201)
+    require(second_receipt['state'] == 'applied' and second_receipt['digest'] == second_digest
+            and second_receipt['deviceId'] == second[2] and second_receipt['operationId'] == adjacent['requestId']
+            and second_receipt['timesheetId'] != receipt['timesheetId'],
+            'Second device applies exactly adjacent 100ns interval without overlap')
+
+    # Operation IDs are employee-scoped, not globally reserved. A separately
+    # authorized other account may create its OWN operation under the same UUID.
+    foreign_body, foreign_digest = sign(other, shared)
+    foreign = deliver(other[0], foreign_body, 201)
+    require(foreign['state'] == 'applied' and foreign['digest'] == foreign_digest != digest
+            and foreign['operationId'] == shared['requestId'] and foreign['deviceId'] == other[2]
+            and foreign['userId'] == other[1]['userId'] and foreign['membershipId'] == other[1]['membershipId']
+            and foreign['timesheetId'] not in (receipt['timesheetId'], second_receipt['timesheetId']),
+            'Same operation UUID across two permitted employees creates independent receipts')
+    require(deliver(first[0], original, 200) == receipt
+            and deliver(second[0], second_body, 200) == second_receipt
+            and deliver(other[0], foreign_body, 200) == foreign,
+            'Exact own replay from each independent device returns only its original receipt')
+    visit(first[0], route=own + '/' + foreign['timesheetId'], status=404)
+
+    for profile, result, time in ((first, receipt, shared), (second, second_receipt, adjacent), (other, foreign, shared)):
+        sheet = visit(profile[0], route=own + '/' + result['timesheetId'])
+        require(_ticks(sheet['start']) == _ticks(time['start']) and _ticks(sheet['end']) == _ticks(time['end'])
+                and sheet['totalsTicks'] == {'work': '1', 'travel': '0', 'break': '0'}
+                and len(sheet['intervals']) == 1 and sheet['intervals'][0]['kind'] == 'Work'
+                and _ticks(sheet['intervals'][0]['start']) == _ticks(time['start'])
+                and _ticks(sheet['intervals'][0]['end']) == _ticks(time['end']),
+                'Actual own HTTP readback preserves the exact single 100ns work tick')
+    tenant, company = (str(UUID(first[1][name])) for name in ('tenantId', 'companyId'))
+    operation, next_operation = (str(UUID(row['requestId'])) for row in (shared, adjacent))
+    people = [str(UUID(row['id'])) for row in (primary_person, secondary_person)]
+    scope_filter = f"tenant_id='{tenant}' AND company_id='{company}' AND operation_id IN ('{operation}', '{next_operation}')"
+    expected = {(people[0], operation, first[2], receipt['timesheetId']),
+                (people[0], next_operation, second[2], second_receipt['timesheetId']),
+                (people[1], operation, other[2], foreign['timesheetId'])}
+    actual = sql(f"""SELECT employee_id, operation_id, device_id, timesheet_id
+        FROM time_tracking.mobile_attendance_receipt WHERE {scope_filter}""").stdout.strip()
+    require(set(tuple(line.split('|')) for line in actual.splitlines()) == expected
+            and len(actual.splitlines()) == 3
+            and sql(f"SELECT count(*) FROM time_tracking.mobile_attendance_conflict_claim WHERE {scope_filter}").stdout.strip() == '0',
+            'Exactly three independently bound persisted receipts and zero claims for these two operation IDs')
+    return private_values
