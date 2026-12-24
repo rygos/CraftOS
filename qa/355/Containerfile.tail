@@ -1,0 +1,8 @@
+# QA-only APK instrumentation, no application overlay.
+FROM app AS native_hint_current
+COPY --chown=1654:1654 qa/355/HintProbe.java qa/355/AndroidManifest.xml qa/355/build-probe.sh /workspace/native-probe/
+RUN --network=none bash /workspace/native-probe/build-probe.sh /workspace/native-probe-out
+FROM emulator AS native_hint_probe
+COPY --from=native_hint_current /workspace/native-probe-out/probe.apk /opt/probe.apk
+COPY qa/355/run-native.sh /opt/run-native.sh
+ENTRYPOINT ["bash","/opt/run-native.sh"]

@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="de.craftos.qa.hintprobe" android:versionCode="1" android:versionName="1.0">
+  <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36" />
+  <application android:label="CraftOS synthetic hint probe" android:debuggable="true" android:hasCode="true" />
+  <instrumentation android:name=".HintProbe" android:targetPackage="de.craftos.qa.hintprobe" android:functionalTest="true" />
+</manifest>

@@ -1,0 +1,108 @@
+name: qa-355-native-current
+on:
+  push:
+    branches: ['test/p06-14-native-current-419']
+permissions:
+  contents: read
+concurrency:
+  group: qa-355-native-current-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-hints:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - name: Verify exact candidate and QA-only additions
+        run: |
+          set -euo pipefail
+          candidate=59b23e754768a53ee829195aa0bba2e21074ab80
+          test "$(git rev-parse HEAD^)" = "$candidate"
+          test "$(git rev-parse "$candidate^{tree}")" = 0dabb7ac988039e7805ee8bcdc397eda35b30078
+          test "$(git hash-object apps/mobile/lib/measurement/measurement_page.dart)" = 57c73ba7e3b84f1abf7597e3aa70a2234cca131b
+          test "$(git hash-object infrastructure/mobile-lab/Containerfile)" = f37b000eb12568eb6c0491bdda69a92a3414d70f
+          changed=$(git diff --name-only "$candidate" HEAD)
+          test "$(printf '%s\n' "$changed" | wc -l)" = 6
+          if grep -Ev '^(qa/355/[^/]+|\.github/workflows/qa-355-native-current\.yml)$' <<< "$changed"; then exit 1; fi
+          echo 'Exact #419 candidate tree; QA additions only.'
+      - name: Scope KVM permissions to disposable hosted runner
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends acl
+          stat -Lc '%d:%i:%t:%T:%F:%u:%g' /dev/kvm > "$RUNNER_TEMP/qa355-kvm-identity"
+          getfacl -p /dev/kvm > "$RUNNER_TEMP/qa355-kvm-before"
+          sudo setfacl -m "u:$(id -u):rw" /dev/kvm
+          sudo setfacl -m "g:$(stat -c %g /dev/kvm):rw" /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Single pinned SDK build plus exact candidate APK and native probe
+        run: |
+          set -euo pipefail
+          umask 077
+          scope=$(mktemp -d "$RUNNER_TEMP/qa355.XXXXXXXX")
+          image="craftos-qa355-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          export DOCKER_CONFIG="$scope/docker"
+          export DOCKER_HOST=unix:///var/run/docker.sock
+          unset DOCKER_CONTEXT BUILDX_BUILDER
+          mkdir -p "$DOCKER_CONFIG" "$scope/context"
+          printf '{"auths":{"https://index.docker.io/v1/":{}}}\n' > "$DOCKER_CONFIG/config.json"
+          cleanup() {
+            local rc=$?
+            trap - EXIT
+            if [[ -f "$scope/image-id" ]]; then
+              local id
+              id=$(cat "$scope/image-id")
+              if [[ $id =~ ^sha256:[0-9a-f]{64}$ ]] && [[ $(docker image inspect --format '{{.Id}}' "$image") == "$id" ]]; then
+                docker image rm "$image" >/dev/null || rc=1
+              else
+                rc=1
+              fi
+            fi
+            rm -rf -- "$scope"
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          version=$(docker version --format '{{.Server.Version}}')
+          [[ $version =~ ^([0-9]+)\.[0-9]+\.[0-9]+$ ]]
+          (( BASH_REMATCH[1] >= 28 ))
+          echo "Docker server $version"
+          if docker image inspect "$image" >/dev/null 2>&1; then exit 1; fi
+          # Parent scope stays 0700, but extracting under umask 077 without
+          # same-permissions stripped the Git archive's read/execute bits in
+          # the first QA attempt. Docker COPY must keep the original modes.
+          git archive --format=tar HEAD > "$scope/context.tar"
+          tar --same-permissions --no-same-owner -xf "$scope/context.tar" -C "$scope/context"
+          python3 -B - "$scope/context.tar" "$scope/context" <<'PY'
+          import pathlib, stat, sys, tarfile
+          archive, context = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+          regular = 0
+          with tarfile.open(archive, "r:") as entries:
+              for item in entries:
+                  if not item.isfile():
+                      continue
+                  mode = stat.S_IMODE((context / item.name).lstat().st_mode)
+                  if mode != item.mode & 0o777 or not mode & 0o004 or mode & 0o7000:
+                      raise SystemExit("Git archive regular-file mode mismatch")
+                  regular += 1
+          assert regular > 0
+          assert stat.S_IMODE((context / "tools/ci_install.sh").stat().st_mode) & 0o004
+          assert stat.S_IMODE((context / "test-mobile.sh").stat().st_mode) & 0o111 == 0o111
+          print("Actual original Git archive regular-file modes verified:", regular)
+          PY
+          cat "$scope/context/infrastructure/mobile-lab/Containerfile" "$scope/context/qa/355/Containerfile.tail" > "$scope/Containerfile"
+          docker build --target native_hint_probe --build-arg ACCEPT_ANDROID_SDK_LICENSE=yes --iidfile "$scope/image-id" -t "$image" -f "$scope/Containerfile" "$scope/context"
+          id=$(cat "$scope/image-id")
+          [[ $id =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "Native QA image $id"
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --device /dev/kvm:/dev/kvm:rw --group-add "$(stat -c %g /dev/kvm)" --user 1654:1654 "$id"
+      - name: Restore hosted runner KVM ACL
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/qa355-kvm-before"; then
+            test "$(stat -Lc '%d:%i:%t:%T:%F:%u:%g' /dev/kvm)" = "$(cat "$RUNNER_TEMP/qa355-kvm-identity")"
+            sudo setfacl --restore="$RUNNER_TEMP/qa355-kvm-before"
+          fi
