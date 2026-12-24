@@ -77,3 +77,78 @@ Authentifizierungswege sind nicht Bestandteil dieses Bausteins.
 
 Der Quellstand allein behauptet weder einen erfolgreichen .NET-Test noch
 eine echte Artefaktabnahme, Kundeninstallation oder Produktionsfreigabe.
+
+
+## Isolierte tatsächliche Web-Artefakt-QA (Quellvorbereitung)
+
+Für die spätere isolierte QA ist ein echter Linux-x86_64-Runner vorgesehen,
+kein Host-/Kundeninstallationslauf. Es gibt noch keinen registrierten oder
+gestarteten Workflow in diesem Quellstand. Die QA soll einen festen,
+genehmigten Testbranch und exakte Commit-/Parent-Prüfung haben;
+`contents: read`, gepinnte Checkout/Setup-Actions und
+`persist-credentials: false`, keine Secrets, keine Uploads, keine
+zusätzlichen Container-/DB-/Routing-/Host-Starts. Normale Haupt-CI bleibt
+ein eigenes Prüftor.
+
+1. Exaktes Checkout; Node 24.24.0 und .NET-SDK 10.0.405 aus dem bestehenden
+   Workflow/global.json; kein Versionsfallback. Web-Kommandos im vorhandenen
+   `apps/web`: `npm ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org`,
+   `npm test`, `npm run typecheck`, `npm run build`,
+   `npm audit --registry=https://registry.npmjs.org --audit-level=moderate`;
+   bestehender Web-Trivy-Scan über `tools/ci_install.sh trivy` und
+   `tools/ci_scan.sh web` mit privater temporärer Ausgabe, tatsächlicher
+   Scan-/Audit-Erfolg erforderlich.
+2. `umask 077`. Neu anlegen (nicht vorhandenen Pfad übernehmen):
+   `$RUNNER_TEMP/craftos-installer-web-qa` als 0700 und zwei 0700-Kinder
+   `original` und `staged`. Ausschließlich
+   `bash tools/ci_bundle.sh web "$RUNNER_TEMP/craftos-installer-web-qa/original"`
+   verwenden: originales Vite-`dist`, GNU USTAR + gzip -n, tatsächlicher
+   Python-Validator. Kein generiertes Ersatzartefakt. Vor dem Kopieren
+   Revision = vollständiges `git rev-parse HEAD` = `GITHUB_SHA` prüfen;
+   exakten Dateinamen, Länge, SHA256, BUILD-INFO und SHA256SUMS des
+   Originalbundles prüfen und unabhängig vom nachfolgenden staged Reader
+   die drei Werte fixieren. Nur Archivbytes in den festen staged-Pfad
+   `craftos-web-<revision>.tar.gz` kopieren, Datei 0600; Besitzer, Typ,
+   Linkzahl und Modus des privaten Bereichs prüfen. Bei bestehendem oder
+   falschem Ziel sicher abbrechen. Keine Digest-Ermittlung aus dem
+   staged Kandidaten für seine eigene Erwartung. Das ist ein
+   Integritätsnachweis zwischen zwei Testschritten, keine Release-Signatur.
+3. Das Host-Testprojekt allein mit den bestehenden Vorgaben wiederherstellen
+   (`dotnet restore tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905`),
+   bauen und die Vulnerability-Liste über `tools/nuget_audit.py` prüfen.
+   Synthetische `VerifiedWebArchiveTests` und `StaticWebCandidateTests`
+   laufen ohne Opt-in; die beiden tatsächlichen Benchmark-Facts werden
+   dabei explizit übersprungen (keine Änderung der normalen Testumgebung).
+4. Für den tatsächlichen Lauf nur die QA-Umgebung setzen:
+   `CRAFTOS_QA_WEB_ARCHIVE=1`,
+   `CRAFTOS_QA_WEB_REVISION`,
+   `CRAFTOS_QA_WEB_LENGTH`,
+   `CRAFTOS_QA_WEB_SHA256` aus Schritt 2; Standardrunner-
+   `RUNNER_TEMP` und `GITHUB_SHA` sind zwingend. Keine frei wählbare
+   Archivpfadvariable. Die zwei exakten Facts sind
+   `CraftOS.Host.Tests.VerifiedWebArchiveArtifactTests.OriginalViteArchiveLoadsAndServesVerifiedEntrypoints`
+   und `CraftOS.Host.Tests.VerifiedWebArchiveArtifactTests.BoundedEightMiBIncompressibleFixtureStillLoads`.
+   Empfehlenswert: je Fact ein separater .NET-MTP-Prozess
+   (`dotnet test --project tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj --configuration Release --no-build --filter-method <vollständiger Name> --report-xunit-xml --report-xunit-xml-filename <fester Dateiname> --results-directory <privater Ordner>`);
+   eine vollständige exakte Pass-Prüfung des privaten XML-Berichts ist
+   Pflicht: je Aufruf genau ein erwarteter Test, Pass=1, zero fail,
+   skip, error, not-run. Keine Ausgabe des rohen Berichts oder der
+   unbekannten Diagnostik; fehlender Report, Null Tests, Skip oder
+   falscher Testname sind ein Fehlschlag. Gleiches exaktes
+   Vollständigkeitsprinzip für die synthetischen Testklassen.
+5. Die beiden Facts berichten jeweils nur `WEB_QA original` bzw.
+   `WEB_QA synthetic8MiB` mit compressed_bytes, wall_ms, cpu_ms und
+   process_peak_rss_bytes. Die 8-MiB-Fixture ist begrenzt, deterministisch
+   pseudorandom und rein synthetisch; `.js` wird nur als Byteinhalt im
+   Responder geprüft, niemals ausgeführt. Die Größe des komprimierten
+   Stressarchivs wird auf 8–9 MiB begrenzt. Die gemeldete Peak-RSS
+   ist der Höchstwert des Testprozesses, einschließlich vorbereitender
+   Allokationen und Testframework; keine reine Loader-Messung, kein
+   Durchsatzversprechen und keine Produktionskapazität.
+   Die 128/256-MiB-Maximalgrenzen und Containerkapazität bleiben ein
+   späteres echtes Prüftor, nicht Bestandteil dieses 8-MiB-Smoketests.
+6. Job- und Testzeitlimits, Cleanup nur des von diesem Job neu angelegten
+   privaten QA-Bereichs, kein persistenter Testzustand. Normale CI,
+   Browser-/TLS-Abnahme, IDS-Entscheidung und Installation sind weiterhin
+   getrennt. Es wurden noch keine dieser .NET- oder Vite-Prüfungen
+   ausgeführt.

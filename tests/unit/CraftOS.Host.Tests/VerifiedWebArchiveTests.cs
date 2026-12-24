@@ -117,6 +117,14 @@ public sealed class VerifiedWebArchiveTests
         return output.ToArray();
     }
 
+    internal static byte[] BoundedStressArchive()
+    {
+        // Used only by the separately opted-in QA Fact. Bounded and synthetic.
+        var payload = new byte[8 * 1024 * 1024];
+        new Random(411).NextBytes(payload);
+        return Gzip(Tar(stream => Entry(stream, "./assets/stress.js", (byte)'0', payload)));
+    }
+
     private static string Digest(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
     private static StaticWebCandidate Load(byte[] bytes) => VerifiedWebArchive.Load(bytes, Revision, bytes.Length, Digest(bytes));
 
