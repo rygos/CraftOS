@@ -1,11 +1,11 @@
-name: android-browser-current-384-diag2
+name: android-browser-current-384-diag3
 on:
   push:
-    branches: ['test/android-browser-current-384-diag2']
+    branches: ['test/android-browser-current-384-diag3']
 permissions:
   contents: read
 concurrency:
-  group: android-browser-current-384-diag2-${{ github.ref }}
+  group: android-browser-current-384-diag3-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   emulator:
@@ -24,7 +24,7 @@ jobs:
           fetch-depth: 2
       - name: Verify the exact reviewed QA parent and changed paths
         run: |
-          test "$(git rev-parse HEAD^)" = a4c89f60bd4d8b74bcbae58f64e59b84095f08ad
+          test "$(git rev-parse HEAD^)" = 725770a3d5afcf64051e09280834cb82f854b61e
           expected=$(printf '%s\n' '.github/workflows/mobile-331-proof.yml' 'qa/mobile-331/browser-state.mjs' 'qa/mobile-331/browser.mjs' 'tests/qa/android-browser-state.test.mjs' | sort)
           observed=$(git diff --name-only HEAD^ HEAD | sort)
           test "$observed" = "$expected"

@@ -109,7 +109,10 @@ test('distinct unique framebuffer calibrated; repeating and uniform rejected',as
 test('calibration diagnostic reports fixed gate evidence without changing map acceptance',async()=>{
  const unique=await locateFramebuffer({fixture:frame(),diagnostic:true});
  assert(unique.map&&unique.reason==='match');
- assert(Object.values(unique.checks).every(v=>v===true));
+ assert(Object.entries(unique.checks).filter(([k])=>!['reducedPalette','singleDistinctive','edgeGridA','edgeGridB'].includes(k)).every(([,v])=>v===true));
+ assert.equal(unique.checks.reducedPalette,false);
+ assert.equal(unique.checks.singleDistinctive,false);
+ assert.equal(unique.checks.edgeGridA,null);assert.equal(unique.checks.edgeGridB,null);
  const repeat=await locateFramebuffer({fixture:frame({repeat:true}),diagnostic:true});
  assert.equal(repeat.map,null);
  assert.equal(repeat.reason,'match-rejected');
@@ -189,4 +192,88 @@ test('sparse UI needs distinctive edge evidence; repeated and uniform remain rej
  const uniform=await locateFramebuffer({fixture:sparseFrame({uniform:true}),diagnostic:true});
  assert.equal(uniform.map,null);
  assert.equal(uniform.reason,'distribution');
+});
+
+// Reduced-palette synthetic metre form: no screenshots or captured UI data.
+// Both exact foreground/background and two distinctive foreground colours
+// need independently distributed directional evidence to qualify.
+function reducedFrame({secondColor=false,repeat=false,scale=1,pattern='form'}={}){
+ const rw=360,rh=640,tw=repeat?760:512,th=720;
+ const data=new Uint8ClampedArray(rw*rh*4),pixels=new Uint8ClampedArray(tw*th*4);
+ const rect=(l,t,r,b,gray)=>{
+   for(let y=t;y<b;y++)for(let x=l;x<r;x++)data.set([gray,gray,gray,255],(y*rw+x)*4);
+ };
+ rect(0,0,rw,rh,248);
+ if(pattern==='form'){
+   rect(0,0,rw,30,18);
+   rect(13,46,45,77,18);rect(67,49,208,61,18);
+   rect(18,96,201,105,18);rect(24,118,280,130,18);
+   for(const [i,t] of [158,251,349].entries()){
+     rect(14,t,346,t+64,18);rect(19,t+5,341,t+59,248);
+     rect(31,t+17,126+i*29,t+29,18);
+     rect(32,t+37,186-i*31,t+46,secondColor?86:18);
+   }
+   rect(14,439,346,485,18);rect(19,444,341,480,248);
+   rect(29,453,54,473,18);rect(80,455,278,467,18);
+   rect(15,515,345,556,secondColor?86:18);rect(96,529,249,542,248);
+   rect(22,580,172,590,18);rect(205,601,316,613,18);
+ }else if(pattern==='horizontal'){
+   for(let y=0;y<rh;y+=64)rect(0,y+8,rw,Math.min(y+32,rh),18);
+ }else if(pattern==='bands'){
+   rect(0,0,180,rh,18);rect(180,0,rw,320,18);
+ }else if(pattern==='periodic'){
+   for(let y=0;y<rh;y+=40)for(let x=0;x<rw;x+=40)rect(x+8,y+8,Math.min(x+24,rw),Math.min(y+24,rh),18);
+ }
+ const width=Math.round(rw*scale),height=Math.round(rh*scale);
+ pixels.fill(18);
+ for(const left of repeat?[16,tw-width-16]:[76])for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const i=(Math.min(rh-1,Math.round(y*rh/height))*rw+Math.min(rw-1,Math.round(x*rw/width)))*4;
+  pixels.set(data.subarray(i,i+4),((y+40)*tw+left+x)*4);
+ }
+ return {data,pixels,rw,rh,tw,th};
+}
+
+test('reduced palette requires independent distributed edge grids and unchanged match thresholds',async()=>{
+ for(const secondColor of [false,true])for(const scale of [1,.75]){
+   const result=await locateFramebuffer({fixture:reducedFrame({secondColor,scale}),diagnostic:true});
+   const map=result.map;
+   assert(map&&result.reason==='match'&&!result.checks.colors&&result.checks.reducedPalette&&
+     result.checks.edgeGridA&&result.checks.edgeGridB&&map.meanError<45&&map.margin>=12);
+   assert.equal(result.checks.singleDistinctive,!secondColor);
+   const width=Math.round(360*scale),height=640*width/360;
+   assert(Math.max(Math.abs(map.left-76),Math.abs(map.top-40),
+     Math.abs(map.left+map.width-76-width),
+     Math.abs(map.top+map.width*640/360-40-height))<=3);
+ }
+});
+
+test('reduced palette rejects duplicate frames, periodic ambiguity, uniform and insufficient directional coverage',async()=>{
+ for(const pattern of ['form','periodic']){
+   const repeated=await locateFramebuffer({fixture:reducedFrame({repeat:true,pattern}),diagnostic:true});
+   assert.equal(repeated.map,null);
+   assert.equal(repeated.reason,'match-rejected');
+   assert.equal(repeated.checks.margin,false);
+ }
+ for(const pattern of ['horizontal','bands','uniform']){
+   const insufficient=await locateFramebuffer({fixture:reducedFrame({pattern}),diagnostic:true});
+   assert.equal(insufficient.map,null);
+   assert.equal(insufficient.reason,'distribution');
+   if(pattern!=='uniform'){
+     assert.equal(insufficient.checks.reducedPalette,true);
+     assert(insufficient.checks.edgeGridA===false||insufficient.checks.edgeGridB===false);
+   }
+ }
+});
+
+test('unbounded periodic two-tone canvas cannot establish unique transform',async()=>{
+ const fixture=reducedFrame({pattern:'periodic'});
+ for(let y=0;y<fixture.th;y++)for(let x=0;x<fixture.tw;x++){
+   const gx=x%40,gy=y%40;
+   const shade=gx>=8&&gx<24&&gy>=8&&gy<24?18:248;
+   fixture.pixels.set([shade,shade,shade,255],(y*fixture.tw+x)*4);
+ }
+ const result=await locateFramebuffer({fixture,diagnostic:true});
+ assert.equal(result.map,null);
+ assert.equal(result.reason,'match-rejected');
+ assert.equal(result.checks.margin,false);
 });

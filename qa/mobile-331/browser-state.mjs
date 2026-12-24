@@ -59,7 +59,7 @@ export async function locateFramebuffer({reference,fixture=null,diagnostic=false
   // For the isolated browser probe, carry only fixed boolean gate outcomes.
   // Normal callers still receive exactly the previous map-or-null contract.
   const checks={dimensions:null,lengths:null,samples:null,columns:null,rows:null,colors:null,
-    edgeEvidence:null,searchDomain:null,best:null,error:null,competitor:null,margin:null};
+    edgeEvidence:null,reducedPalette:null,singleDistinctive:null,edgeGridA:null,edgeGridB:null,searchDomain:null,best:null,error:null,competitor:null,margin:null};
   const finish=(map,reason)=>diagnostic?{map,reason,checks}:map;
   let data,pixels,rw,rh,tw,th;
   if(fixture){
@@ -101,8 +101,19 @@ export async function locateFramebuffer({reference,fixture=null,diagnostic=false
     checks.samples=samples.length>=12;
     checks.columns=new Set(samples.map(p=>p.gx)).size>=4;
     checks.rows=new Set(samples.map(p=>p.gy)).size>=4;
-    checks.colors=new Set(samples.map(p=>p.c.map(v=>Math.floor(v/32)).join(','))).size>=3;
-    if(!checks.samples||!checks.columns||!checks.rows||!checks.colors)return finish(null,'distribution');
+    const bucket=c=>c.map(v=>Math.floor(v/32)).join(',');
+    const distinctive=new Set(samples.map(p=>bucket(p.c)));
+    const colorCount=distinctive.size;
+    checks.colors=colorCount>=3;
+    checks.singleDistinctive=colorCount===1;
+    const bx=Math.floor(rw*.1),by=Math.floor(rh*.5);
+    const backgroundStable=dist(background,color(bx-3,by))+dist(background,color(bx+3,by))+
+      dist(background,color(bx,by-3))+dist(background,color(bx,by+3))<=60;
+    const totalColors=new Set([...distinctive,bucket(background)]).size;
+    // The ordinary palette test counts distinctive samples only; a truly
+    // binary screen may have a single distinctive bucket plus background.
+    checks.reducedPalette=(colorCount===1||colorCount===2)&&backgroundStable&&totalColors>=2&&totalColors<=3;
+    if(!checks.samples||!checks.columns||!checks.rows||(!checks.colors&&!checks.reducedPalette))return finish(null,'distribution');
     const selected=samples.sort((a,b)=>b.weight-a.weight).slice(0,42);
     // Keep uniform/background points as geometric constraints as well.
     for (let gy=1; gy<10; gy+=2) for (let gx=1; gx<7; gx+=2) {
@@ -120,24 +131,51 @@ export async function locateFramebuffer({reference,fixture=null,diagnostic=false
     // Independent high-contrast edge-pair evidence augments broad stable
     // regions; each side is itself locally stable. Keep spatial distribution
     // and cap to two strongest directional edges per cell.
-    for(let gy=0;gy<12;gy++)for(let gx=0;gx<8;gx++){
-      const candidates=[null,null];
-      for(let y=Math.max(8,Math.floor(gy*rh/12)+5);y<Math.min(rh-8,(gy+1)*rh/12);y+=3){
-        for(let x=Math.max(8,Math.floor(gx*rw/8)+5);x<Math.min(rw-8,(gx+1)*rw/8);x+=3){
-          for(let axis=0;axis<2;axis++){
-            const dx=axis===0?3:0,dy=axis===1?3:0;
-            const a=color(x-dx,y-dy),b=color(x+dx,y+dy);
-            const contrast=dist(a,b);
-            if(contrast<120||candidates[axis]?.contrast>=contrast)continue;
-            const stable=dist(a,color(x-dx*2,y-dy*2))+dist(b,color(x+dx*2,y+dy*2))+
-              dist(a,color(x-dx+dy,y-dy+dx))+dist(a,color(x-dx-dy,y-dy-dx))+
-              dist(b,color(x+dx+dy,y+dy+dx))+dist(b,color(x+dx-dy,y+dy-dx));
-            if(stable>60)continue;
-            candidates[axis]={contrast,points:[{x:x-dx,y:y-dy,c:a},{x:x+dx,y:y+dy,c:b}]};
+    const used=new Set();
+    function edgeGrid(shifted) {
+      const edges=[];
+      for(let gy=0;gy<(shifted?11:12);gy++)for(let gx=0;gx<(shifted?7:8);gx++){
+        const candidates=[null,null];
+        for(let y=Math.max(8,Math.floor((gy+(shifted?.5:0))*rh/12)+5);y<Math.min(rh-8,(gy+1+(shifted?.5:0))*rh/12);y+=3){
+          for(let x=Math.max(8,Math.floor((gx+(shifted?.5:0))*rw/8)+5);x<Math.min(rw-8,(gx+1+(shifted?.5:0))*rw/8);x+=3){
+            for(let axis=0;axis<2;axis++){
+              const dx=axis===0?3:0,dy=axis===1?3:0;
+              const keyA=(y-dy)*rw+x-dx,keyB=(y+dy)*rw+x+dx;
+              if(shifted&&(used.has(keyA)||used.has(keyB)))continue;
+              const a=color(x-dx,y-dy),b=color(x+dx,y+dy);
+              const contrast=dist(a,b);
+              if(contrast<120||candidates[axis]?.contrast>=contrast)continue;
+              const stable=dist(a,color(x-dx*2,y-dy*2))+dist(b,color(x+dx*2,y+dy*2))+
+                dist(a,color(x-dx+dy,y-dy+dx))+dist(a,color(x-dx-dy,y-dy-dx))+
+                dist(b,color(x+dx+dy,y+dy+dx))+dist(b,color(x+dx-dy,y+dy-dx));
+              if(stable>60)continue;
+              candidates[axis]={gx,gy,axis,contrast,points:[{x:x-dx,y:y-dy,c:a},{x:x+dx,y:y+dy,c:b}]};
+            }
           }
         }
+        for(const edge of candidates)if(edge){
+          edges.push(edge);selected.push(...edge.points);
+          if(!shifted)for(const p of edge.points)used.add(p.y*rw+p.x);
+        }
       }
-      for(const edge of candidates)if(edge)selected.push(...edge.points);
+      return edges;
+    }
+    const primaryEdges=edgeGrid(false);
+    // A reduced-palette screen cannot rely on palette diversity. Require spatially
+    // distributed, directional, locally stable contrast from TWO independently
+    // shifted reference grids, with no shared edge sample pixels. The search
+    // and acceptance thresholds below are identical for either palette path.
+    if(!checks.colors){
+      const distributed=edges=>new Set(edges.map(e=>e.gx+','+e.gy)).size>=12&&
+        new Set(edges.map(e=>e.gx)).size>=4&&new Set(edges.map(e=>e.gy)).size>=4&&
+        [0,1].every(axis=>{
+          const directional=edges.filter(e=>e.axis===axis);
+          return directional.length>=4&&new Set(directional.map(e=>e.gx)).size>=3&&
+            new Set(directional.map(e=>e.gy)).size>=3;
+        });
+      checks.edgeGridA=distributed(primaryEdges);
+      checks.edgeGridB=distributed(edgeGrid(true));
+      if(!checks.edgeGridA||!checks.edgeGridB)return finish(null,'distribution');
     }
     checks.edgeEvidence=selected.length>beforeEdges;
     const score=(left,top,width,limit=Infinity)=>{

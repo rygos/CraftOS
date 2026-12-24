@@ -20,7 +20,7 @@ const markStep = nextStep => { step=nextStep; };
 function safeCalibration(attempt) {
   const reasons=new Set(['dimensions','lengths','distribution','search-domain','no-best','match-rejected','match']);
   const names=['dimensions','lengths','samples','columns','rows','colors',
-    'edgeEvidence','searchDomain','best','error','competitor','margin'];
+    'edgeEvidence','reducedPalette','singleDistinctive','edgeGridA','edgeGridB','searchDomain','best','error','competitor','margin'];
   const reason=reasons.has(attempt?.reason)?attempt.reason:'unknown';
   return 'calibration='+reason+names.map(name=>{
     const value=attempt?.checks?.[name];
