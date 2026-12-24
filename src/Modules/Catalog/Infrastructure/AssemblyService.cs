@@ -85,10 +85,7 @@ public sealed partial class CatalogService : IAssemblies
         {
             var kind = input.Kind ?? throw Invalid();
             await AuthorizeAssembly(actor, kind, ct);
-            var head = new AssemblyHead(tenantId, Guid.CreateVersion7(), CatalogRules.Number(input.Number),
-                PricingRules.Code(input.Unit), kind, input.VariantId, actor.UserId, DateTime.UtcNow);
-            db.Add(head);
-            return await WriteVersion(head, 1, input.Contents, actor, ct);
+            return await CreateNumberedAssembly(tenantId, input, actor, ct);
         }, ct);
 
     public Task<AssemblyView> Revise(Guid tenantId, Guid id, ReviseAssembly input, CancellationToken ct) =>
@@ -101,20 +98,25 @@ public sealed partial class CatalogService : IAssemblies
             return await WriteVersion(head, checked(previous.Revision + 1), input.Contents, actor, ct);
         }, ct);
 
-    private async Task<AssemblyView> WriteVersion(AssemblyHead head, long revision, AssemblyInput? input,
-        ModuleActor actor, CancellationToken ct)
+    private async Task ValidateAssemblyVariant(Guid tenantId, Guid? variant, string unit, CancellationToken ct)
     {
-        if (input is null) throw Invalid();
-        var tenantId = actor.TenantId;
-        if (head.VariantId is Guid variantId)
+        if (variant is Guid variantId)
         {
             await PriceVariant(tenantId, variantId, true, ct);
             var basis = await Basis(tenantId, variantId, ct) ?? throw Missing();
-            if (basis.Unit != head.Unit) throw Invalid();
+            if (basis.Unit != unit) throw Invalid();
         }
+    }
+
+    private async Task<AssemblyView> WriteVersion(AssemblyHead head, long revision, AssemblyInput? input,
+        ModuleActor actor, CancellationToken ct, DateTime? occurredAt = null)
+    {
+        if (input is null) throw Invalid();
+        var tenantId = actor.TenantId;
+        await ValidateAssemblyVariant(tenantId, head.VariantId, head.Unit, ct);
         var version = new AssemblyVersion(tenantId, Guid.CreateVersion7(), head.Id, revision,
             CatalogRules.Text(input.Name, 160), CatalogRules.Text(input.Reason, 160), AssemblyRules.Rule,
-            actor.UserId, DateTime.UtcNow);
+            actor.UserId, occurredAt ?? DateTime.UtcNow);
         db.Add(version);
         var parts = input.Parts ?? [];
         var samples = input.Samples ?? [];

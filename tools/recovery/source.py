@@ -83,6 +83,7 @@ def tables(db):
            'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
            'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
            'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
+           'catalog.assembly_number_edition', 'catalog.assembly_number_floor', 'catalog.assembly_number_claim', 'catalog.assembly_create_receipt',
            'projects.project', 'projects.project_revision', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice', 'documents.recognized_text',
            'documents.form_edition', 'documents.form_field', 'documents.search_segment',
            'assets.equipment', 'assets.spare_position', 'assets.component_change',

@@ -138,6 +138,7 @@ builder.Services.AddDbContext<CatalogDbContext>(options => CatalogDbContext.Conf
 builder.Services.AddScoped<IProductCatalog, CatalogService>();
 builder.Services.AddScoped<ICatalogPricing, CatalogService>();
 builder.Services.AddScoped<IAssemblies, CatalogService>();
+builder.Services.AddScoped<IAssemblyNumberSeries, CatalogService>();
 builder.Services.AddScoped<ICatalogAssignments, CatalogAssignments>();
 builder.Services.AddDbContext<DocumentsDbContext>(options => DocumentsDbContext.Configure(options, sourceConnection));
 builder.Services.AddScoped<IVariantMedia, MediaService>();
@@ -405,6 +406,7 @@ app.MapIds();
 app.MapTrade();
 app.MapPricing();
 app.MapAssemblies();
+app.MapAssemblyNumberSeries();
 app.MapDocuments();
 app.MapTemplates();
 app.MapSearch();
@@ -452,6 +454,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND catalog.runtime_grants_ok()
                     AND catalog.pricing_grants_ok()
                     AND catalog.assemblies_grants_ok()
+                    AND catalog.assembly_number_ledger_ok()
                     AND documents.runtime_grants_ok()
                     AND documents.storage_grants_ok()
                     AND documents.versions_grants_ok()
