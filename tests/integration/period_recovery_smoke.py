@@ -42,15 +42,26 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
             with browser_process(['dotnet', str(app / 'CraftOS.Host.dll'), '--urls', base], cwd=work, env=env,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, interrupt=signal.SIGTERM) as host:
                 deadline = time.monotonic() + 30
+                readiness = 'no-response'
                 while time.monotonic() < deadline and host.poll() is None:
                     try:
-                        if get(base + '/health/ready') == (200, b'Healthy'):
+                        status, body = get(base + '/health/ready')
+                        readiness = 'unhealthy' if status == 503 else 'unexpected-response'
+                        if (status, body) == (200, b'Healthy'):
                             break
                     except OSError:
                         pass
                     time.sleep(.15)
                 else:
-                    raise RuntimeError('Restored receipt host did not become ready')
+                    process = 'running' if host.poll() is None else 'exited'
+                    if assembly_number_scope is not None:
+                        from restore_diagnostics import assembly_restore_diagnostic
+                        def diagnostic_query(database, statement):
+                            return command([*psql(database), '-c', statement], timeout=3).decode().strip()
+
+                        print('Restore readiness diagnostic:',
+                              assembly_restore_diagnostic(diagnostic_query, 'craftos', name))
+                    raise RuntimeError(f'Restored receipt host did not become ready (process={process}, probe={readiness})')
                 yield name, host, client(base, accounts), base
         finally:
             query('postgres', 'DROP DATABASE ' + name)
