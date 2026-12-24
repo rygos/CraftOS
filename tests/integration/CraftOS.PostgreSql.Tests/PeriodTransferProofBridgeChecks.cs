@@ -156,7 +156,7 @@ internal static class PeriodTransferProofBridgeChecks
         // nonlogin owner sees zero own proof rows under FORCE RLS.
         Assert.Equal(28L,await Scalar<long>(c,"""
             SELECT count(*) FROM pg_class r JOIN pg_attribute a ON a.attrelid=r.oid
-            CROSS JOIN LATERAL aclexplode(coalesce(a.attacl,'{}'::aclitem[])) x
+            CROSS JOIN LATERAL aclexplode(CASE WHEN cardinality(a.attacl)>0 THEN a.attacl ELSE NULL::aclitem[] END) x
             WHERE r.relnamespace='time_tracking'::regnamespace
                 AND x.grantee=to_regrole('craftos_identity_owner') AND x.privilege_type='REFERENCES'
                 AND NOT x.is_grantable
