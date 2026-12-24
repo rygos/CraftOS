@@ -85,6 +85,29 @@ class WebCandidateTests(unittest.TestCase):
         result = subprocess.run(command + ["rejected"], cwd=repo, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(list((repo / "rejected").iterdir()), [])
+        (dist / "assets/link.js").unlink()
+        # A previous directory or symlink to one must never become a nested target.
+        blocked = repo / "blocked"
+        blocked.mkdir()
+        target = blocked / f"craftos-web-{revision}.tar.gz"
+        target.mkdir()
+        sentinel = target / "sentinel"
+        sentinel.write_bytes(b"untouched")
+        result = subprocess.run(command + ["blocked"], cwd=repo, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(list(blocked.iterdir()), [target])
+        self.assertEqual(list(target.iterdir()), [sentinel])
+        self.assertEqual(sentinel.read_bytes(), b"untouched")
+        elsewhere = repo / "existing-dir"
+        target.rename(elsewhere)
+        target.symlink_to(elsewhere, target_is_directory=True)
+        result = subprocess.run(command + ["blocked"], cwd=repo, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(target.is_symlink())
+        self.assertEqual(target.readlink(), elsewhere)
+        self.assertEqual(list(blocked.iterdir()), [target])
+        self.assertEqual(list(elsewhere.iterdir()), [elsewhere / "sentinel"])
+        self.assertEqual((elsewhere / "sentinel").read_bytes(), b"untouched")
 
     def test_valid(self):
         self.fixture()
