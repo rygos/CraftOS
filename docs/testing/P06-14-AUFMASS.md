@@ -46,4 +46,17 @@ flutter --suppress-analytics build linux --release --no-pub
 
 Die [Rechentests](../../apps/mobile/test/rectangle_sketch_test.dart) prüfen Einheiten, Grenzwerte, offene Konturen, fehlende und ungültige Maße. Die [Widgettests](../../apps/mobile/test/measurement_page_test.dart) gehen über die Statusseite, prüfen die Rechenwege, den Einheitenwechsel, die Tastatureingabe, beschriftete Felder, die Ergebnisansage im Semantikbaum sowie die Bedienung mit 320 logischen Pixeln Breite bei 200 Prozent Schriftgröße.
 
+### Android-Feldbeschriftung (#355)
+
+Die Editierfelder erhalten eine feste Semantik-ID (`craftos.measurement.length`, `craftos.measurement.width`, `craftos.measurement.height`) und einen Namen auf demselben Semantikknoten wie Wert und Eingabeaktionen. Die sichtbare Beschriftung wird nicht zusätzlich als zweiter Name angesagt.
+
+Für den noch ausstehenden nativen Nachweis auf API 34 den exakten App-Commit im isolierten Android-Testlabor installieren. Das UIAutomator-XML anhand der drei IDs (Attribut `resource-id`) prüfen, nie anhand der Reihenfolge oder Koordinaten drei unbeschrifteter EditText-Knoten. Zusätzlich im Instrumentation-Probe über `Instrumentation.getUiAutomation().getRootInActiveWindow()` und `AccessibilityNodeInfo.getViewIdResourceName()` genau einen Knoten pro ID ermitteln; direkt `getHintText()`, `getText()`, `getClassName()`, `isEnabled()`, `isEditable()` und nach Fokuswechsel `isFocused()` abfragen. Das XML allein kann das Android-Hint-Attribut nicht zuverlässig zeigen. Flutter 3.50.3, Revision 493b58a7, überträgt für Textfelder den Wert als Android-Text und Label/Hinweis zusammen als natives HintText, nicht als ContentDescription.
+
+- Vor Einheitenwahl sind die Felder deaktiviert. Nach Wahl von m sind sie leer und aktiv; die Namen lauten Länge, Meter / Breite, Meter / Höhe, Meter.
+- Dieselben IDs für die Eingabe 4 / 3 / 2,5 verwenden. Name und Wert müssen getrennt erhalten bleiben. Fokuswechsel und exakte Rechenwerte prüfen.
+- Nach Wechsel zu cm und mm bleiben die IDs, die Namen enthalten die neue Einheit, die Werte werden exakt umgerechnet. In cm Höhe 250,01 eingeben: keine Ergebnisse, keine Umrechnung, Fehlermeldung im zugänglichen Baum und der Feldname genau einmal. Anschließend korrigieren.
+- Native Namen und Werte über den direkten AccessibilityNodeInfo-Probe nachweisen; TalkBack-Ansagen zusätzlich auf einem physischen Gerät auf doppelte, fehlende oder irreführende Ansagen prüfen.
+
+Der Flutter-Widgettest prüft den Semantikvertrag, ersetzt aber weder den nativen Android-Probe noch die physische TalkBack-Prüfung. Diese Prüfungen sind offen, bis sie für den exakten Commit tatsächlich protokolliert sind.
+
 Die [Ansicht](../../apps/mobile/lib/measurement/measurement_page.dart) verwendet ausschließlich temporäre Eingaben ohne Projekt- oder Personenbezug. Keine Speicherung, Dateiübernahme, Geräteanbindung, Auftragszuordnung oder Übertragung an Belege. Kein Heizlast- oder Normnachweis. Kalibrierter Grundrissimport, IFC/BIM, Projekt- und Belegrevisionen, echte Geräte und Screenreader sind getrennt zu prüfen. P06-14 und der [Meilenstein #267](https://github.com/rygos/CraftOS/issues/267) bleiben offen.
