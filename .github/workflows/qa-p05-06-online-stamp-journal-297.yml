@@ -1,0 +1,129 @@
+# Isolated test of the existing PostgreSQL TimeTracking chain, not normal CI.
+name: qa-p05-06-online-stamp-journal-297
+on:
+  push:
+    branches: [test/p05-06-online-stamp-journal-297]
+permissions:
+  contents: read
+concurrency:
+  group: qa-p05-06-online-stamp-journal-297
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  postgres-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact reviewed fixture and sole QA overlay
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/test/p05-06-online-stamp-journal-297
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA 6caa0cfc5df9ec1c9bedd75d5706050f8f20bf63"
+          test "$(git rev-parse HEAD^^{tree})" = 63d5f8241d7ce1460b4293e2e8a000bed955b567
+          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-p05-06-online-stamp-journal-297.yml'
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Install existing CI rootless PostgreSQL test prerequisites only
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(id -u)" != 0
+          sudo apt-get update
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            podman postgresql-client uidmap slirp4netns passt fuse-overlayfs acl
+          podman info --format '{{.Host.Security.Rootless}}' | grep -Fx true
+      - name: Verify launcher fixtures, audited locked build and exact PG Fact
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          test -d "$TMPDIR" && test -O "$TMPDIR" && test ! -L "$TMPDIR"
+          umask 077
+          report=$(mktemp -d "$RUNNER_TEMP/craftos-stamp-report.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$report")
+          cleanup() {
+            local status=$?
+            trap - EXIT
+            if [[ -d "$report" && ! -L "$report" && $(stat -c '%d:%i' -- "$report") == "$identity" ]]; then
+              rm -rf -- "$report" || status=1
+            else
+              status=1
+            fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+          logged() {
+            local label=$1 status=0
+            shift
+            "$@" > "$report/$label.log" 2>&1 || status=$?
+            printf '%s: exit %d\n' "$label" "$status"
+            return "$status"
+          }
+          suite=tests/integration/CraftOS.PostgreSql.Tests
+          project="$suite/CraftOS.PostgreSql.Tests.csproj"
+          logged launcher-fixtures python3 -B "$suite/test_run_podman.py"
+          logged restore dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+          logged vulnerabilities bash -c 'set -euo pipefail; dotnet package list --project "$1" --include-transitive --vulnerable --format json --output-version 1 --no-restore | python3 tools/nuget_audit.py' _ "$project"
+          logged release-build dotnet build "$project" --configuration Release --no-restore
+          # The unchanged rootless launcher uses native MTP, a private
+          # engine/store and exact run-scoped cleanup. The single Fact calls
+          # TimeTrackingChecks -> PendingStampChecks -> new mixed-plan check.
+          status=0
+          bash "$suite/run-podman.sh" \
+            --filter-method CraftOS.PostgreSql.Tests.ReferenceMigrationTests.TimeTrackingMigrationPreservesCompleteShifts \
+            --report-xunit-xml --report-xunit-xml-filename reference.xml \
+            --results-directory "$report" > "$report/runner.log" 2>&1 || status=$?
+          printf 'PostgreSQL launcher exit status: %d\n' "$status"
+          report_status=0
+          python3 -I - "$report/reference.xml" <<'PY' || report_status=$?
+          import pathlib
+          import sys
+          import xml.etree.ElementTree as ET
+
+          cls = "CraftOS.PostgreSql.Tests.ReferenceMigrationTests"
+          method = "TimeTrackingMigrationPreservesCompleteShifts"
+          try:
+              report = pathlib.Path(sys.argv[1])
+              if not report.is_file() or report.is_symlink() or not 0 < report.stat().st_size <= 4 * 1024 * 1024:
+                  raise ValueError()
+              raw = report.read_bytes()
+              if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw or b"\x00" in raw:
+                  raise ValueError()
+              root = ET.fromstring(raw)
+              assemblies = root.findall("assembly")
+              if root.tag != "assemblies" or len(assemblies) != 1:
+                  raise ValueError()
+              assembly = assemblies[0]
+              cases = assembly.findall("collection/test")
+              if len(cases) != 1 or len(root.findall(".//test")) != 1:
+                  raise ValueError()
+              case = cases[0]
+              if (case.get("type") != cls or case.get("method") != method
+                      or case.get("result") != "Pass"):
+                  raise ValueError()
+              counts = {key: int(assembly.attrib[key]) for key in
+                        ("total", "passed", "failed", "skipped", "not-run", "errors")}
+              if (counts != {"total": 1, "passed": 1, "failed": 0,
+                            "skipped": 0, "not-run": 0, "errors": 0}
+                      or root.findall(".//failure") or root.findall(".//error")
+                      or root.findall(".//reason")):
+                  raise ValueError()
+              print(f"{method}: Pass (exact one Fact, no failures, skips, not-run or environment errors)")
+          except (OSError, ValueError, KeyError, ET.ParseError):
+              print("PostgreSQL report absent, invalid, incomplete or not entirely successful.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          if (( status != 0 || report_status != 0 )); then
+            exit 1
+          fi
+          printf '%s\n' 'Isolated mixed stamp journal PG QA passed; full CI and actual device authority remain separate.'
