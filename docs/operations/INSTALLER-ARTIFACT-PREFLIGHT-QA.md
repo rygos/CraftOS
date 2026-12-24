@@ -16,7 +16,10 @@ aus **demselben erfolgreichen Workflow-Lauf**, ohne erneuten Build:
 1. Ein kleiner Indexjob nach Backend und Web lädt beide exakten Artefakte
    `craftos-backend-linux-amd64-<GITHUB_SHA>` und
    `craftos-web-<GITHUB_SHA>` nach `candidate/backend` und
-   `candidate/web` in ein eigenes privates Prüfverzeichnis.
+   `candidate/web` in ein eigenes privates Prüfverzeichnis. Kandidatenwurzel und beide
+   Teilverzeichnisse müssen dem nicht privilegierten Prüfnutzer gehören
+   und Modus 0700 besitzen; Kandidatendateien und Index müssen regulär,
+   eindeutig verknüpft, eigentümergebunden und nicht gruppen-/weltbeschreibbar sein.
 2. Er erzeugt den kanonischen Index außerhalb des Kandidatenbaums
    (`python3 tools/installer_index.py generate --root "$candidate" --revision "$GITHUB_SHA" > "$index"`).
    Den SHA-256-Wert des fertig erzeugten Index liefert er getrennt als
@@ -48,20 +51,29 @@ python3 -B tests/integration/installer_artifact_preflight.py \
 
 Der Hilfseinstieg verlangt Linux x86_64, Nichtroot, exakte Kandidatenstruktur
 und unabhängig erhaltenen Index-Digest, prüft die tatsächlichen Archivbytes
-vor den Engines sowie nach beiden Vorprüfungen. Es akzeptiert **keinen**
+vor den Engines sowie nach beiden Vorprüfungen. Feste Dateinamen,
+Verzeichnis-Deskriptoren ohne Symlink-Folgen und beobachtete Dateisystemidentität
+(inklusive Schreibzeitstempel, ohne Zugriffszeit) begrenzen die Prüfung. Es akzeptiert **keinen**
 fehlenden Engine-Nachweis als Erfolg. Je Engine wird ein eigener leerer
 privater Datenpfad erstellt und nach dem Test ausschließlich der eigene
-temporäre Pfad entfernt (auch bei Fehler). Die lokale Portauswahl verwendet
+temporäre Pfad entfernt (auch bei Fehler). Der private Datenpfad wird
+vor und nach jeder erfolgreichen Vorprüfung auf dieselbe Identität, Modus,
+Besitzer, Zeitstempel und Leere geprüft. Die lokale Portauswahl verwendet
 nur eine kurzlebige Loopback-Kernelzuordnung ohne Listener; nach Freigabe
 beobachtet `install.sh` wie gewohnt nur den momentanen Portstatus.
 
 Der bestehende `install.sh check` fragt die lokale Rootless-Podman-Engine
 bzw. den lokalen Docker-Daemon ab. Der CI-Hilfseinstieg prüft die
 Docker-Daemon-Sicherheitsoptionen zusätzlich am exakt ausgewählten lokalen
-Socket; ein zugänglicher **rootful** Docker-Daemon wird als solcher gemeldet,
+Socket, dessen Identität während jeder Leseabfrage kontrolliert wird;
+die lokale Daemon-ID wird intern verglichen, nie ausgegeben. Ein zugänglicher
+**rootful** Docker-Daemon wird als solcher gemeldet,
 nicht als Rootless-Docker-Nachweis. Weder Engine-Start/Provisionierung noch
 neue Gruppenrechte, öffentliche Bindung, Load/Pull oder Kundendaten.
-Fehlende lokale Voraussetzungen führen zu einem Fehler, nicht zu einem
+Die CLI-Aufrufe sind nur lesend; die Engine selbst kann bei erstmaligem
+Abruf interne Betriebsmetadaten initialisieren. Die beobachteten Identitäten
+sind keine atomare Sicherung gegen einen beliebigen gleichzeitig schreibenden
+Hostakteur. Fehlende lokale Voraussetzungen führen zu einem Fehler, nicht zu einem
 Skip-/Mock-Ergebnis. Der Mechanismus belegt lediglich Vorprüfung gegenüber
 einem unabhängig erhaltenen erwarteten Digest im selben Lauf. Eine
 Distributionssignatur, reale Installation, persistenter Neustart,
