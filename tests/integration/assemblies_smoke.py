@@ -72,6 +72,7 @@ def verify_assemblies(base, accounts, sql, require):
 
     require(ledger_counts() == '0|0|0|0|0', 'Fresh synthetic tenants have no assembly allocation')
     post(assemblies, service | {'unit': 'STK'}, 400)
+    post(assemblies, service | {'variantId': str(uuid4())}, 404)
     for absent in (str(uuid4()), foreign_variant, unconfigured):
         post(assemblies, service | {'variantId': absent, 'requestId': str(uuid4())}, 404)
     require(ledger_counts() == '0|0|0|0|0',
