@@ -9,15 +9,23 @@ ausschließlich für den bereits isoliert gestarteten synthetischen Testemulator
 mit dem geprüften QA-Runner vorgesehen; keine Anleitung für Kundensysteme.
 
 * Vor jeder Browseraktion wird der sichtbare Android-Framebuffer erneut gegen
-  den noVNC-Canvas kalibriert. Native Zielgrenzen und die Browser-Viewport-Geometrie
-  werden erneut überprüft. Bei Abweichung keine Eingabe.
+  den noVNC-Canvas kalibriert. Verteilte kontrastreiche stabile Stichproben,
+  eine zweite versetzte Stichprobenmatrix und eine getrennte Suche nach einem
+  geometrisch abweichenden Konkurrenztreffer müssen ausreichende Evidenz
+  liefern; kontrastarme und mehrdeutige Zuordnungen werden abgelehnt. Der
+  Stichprobenvergleich ist eine konservative Beobachtung, kein vollständiger
+  mathematischer Transformationsbeweis. Native Zielgrenzen, aktueller Canvas,
+  CSS-Rechteck, Viewport und tatsächlich getroffenes DOM-Element werden
+  vor Browseraktionen erneut geprüft. Bei Abweichung keine Eingabe.
 * Nach Navigation und Meter-Klick wird der aktuelle native Aufmaßzustand
   geprüft. Nur bei nicht erreichtem Zustand nach begrenztem Polling ist
   genau ein weiterer, neu kalibrierter Klick zulässig.
 * Editierfelder werden anhand des exakten nativen Labels identifiziert oder,
   für den bisherigen Stand ohne Label, ausschließlich anhand aller drei
   gleichzeitig beobachteten, ausgerichteten, nicht überlappenden Felder
-  im verifizierten Meterformular in Quellreihenfolge. Keine Vermutung aus
+  im verifizierten Meterformular in Quellreihenfolge. Dieser Rückweg gilt nur
+  für vollständig unbeschriftete Felder; gemischte oder widersprüchliche
+  Bezeichnungen sind kein Ordnungsnachweis. Keine Vermutung aus
   einem Teil der sichtbaren Felder, kein Tab-/Enter-Fokuswechsel auf Verdacht.
 * Die tatsächliche native Identität, eindeutige Fokuszuordnung und das leere
   Feld müssen unmittelbar vor jeder Benutzereingabe feststehen. Danach werden

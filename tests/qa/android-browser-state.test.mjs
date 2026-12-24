@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {metreForm,orderedFields,exactField,fieldState,sameTarget,uniqueTarget,clickUntil} from '../../qa/mobile-331/browser-state.mjs';
+import {metreForm,orderedFields,exactField,fieldState,sameTarget,uniqueTarget,clickUntil,locateFramebuffer} from '../../qa/mobile-331/browser-state.mjs';
 const node=(props={})=>({kind:'label',text:'',desc:'',hint:'',l:10,t:0,r:200,b:30,enabled:true,focused:false,checked:false,pkg:'de.craftos.craftos_mobile',...props});
 const form=()=>[node({text:'Aufmaß'}),node({text:'0,001 bis 999,999 m · max. 3 Nachkommastellen'}),...Array.from({length:3},(_,i)=>node({kind:'android.widget.EditText',t:100+i*50,b:140+i*50}))];
 test('exact legacy identity needs complete aligned metre triplet',()=>{
@@ -51,4 +51,40 @@ test('already reached no toggle; absent state stops after two clicks',async()=>{
  assert.equal(clicks,0);
  await assert.rejects(clickUntil({...common,expected:()=>false}),/bounded browser click retry/);
  assert.equal(clicks,2);
+});
+
+test('legacy fallback rejects mixed or contradictory native names',()=>{
+ const nodes=form();
+ nodes[2].hint='Breite, Meter';
+ assert.equal(exactField(nodes,'Höhe'),null);
+ assert.equal(exactField(nodes,'Breite'),null);
+ nodes[2].hint='Länge, Meter';
+ assert.equal(exactField(nodes,'Länge'),nodes[2]);
+ assert.equal(exactField(nodes,'Breite'),null);
+ nodes[2].desc='Breite, Meter';
+ assert.equal(exactField(nodes,'Länge'),null);
+ nodes[2].desc='';
+ nodes[2].hint='arbitrary';
+ assert.equal(exactField(nodes,'Breite'),null);
+});
+function frame({repeat=false,uniform=false}={}){
+ const rw=192,rh=240,tw=repeat?432:240,th=288;
+ const data=new Uint8ClampedArray(rw*rh*4),pixels=new Uint8ClampedArray(tw*th*4);
+ // Stable distinct cells, asymmetric deterministic pattern, contrasting surround.
+ for(let y=0;y<rh;y++)for(let x=0;x<rw;x++){
+   const k=Math.floor(x/24)+8*Math.floor(y/20);
+   const v=uniform?[70,70,70]:[(k*73+17)%256,(k*37+81)%256,(k*113+53)%256];
+   data.set([...v,255],(y*rw+x)*4);
+ }
+ pixels.fill(7);
+ for(const left of repeat?[16,224]:[16])for(let y=0;y<rh;y++){
+   pixels.set(data.subarray(y*rw*4,(y+1)*rw*4),((y+24)*tw+left)*4);
+ }
+ return {data,pixels,rw,rh,tw,th};
+}
+test('distinct unique framebuffer calibrated; repeating and uniform rejected',async()=>{
+ const map=await locateFramebuffer({fixture:frame()});
+ assert(map&&map.left===16&&map.top===24&&map.width===192&&map.margin>=12);
+ assert.equal(await locateFramebuffer({fixture:frame({repeat:true})}),null);
+ assert.equal(await locateFramebuffer({fixture:frame({uniform:true})}),null);
 });
