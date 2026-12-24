@@ -7,6 +7,7 @@ import 'package:craftos_mobile/orders/assigned_orders_page.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'personal_session.dart';
+import 'own_device_profiles_page.dart';
 
 /// Personal online work only. Offline grants are not implied by this login.
 class PersonalOnlinePage extends StatefulWidget {
@@ -40,6 +41,7 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
   int _epoch = 0;
   int _authAttempt = 0;
   bool _busy = false;
+  bool _showDevices = false;
   bool _foreground = true;
   String? _notice;
 
@@ -85,6 +87,7 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
     _tenants = null;
     _companies = null;
     _orders = null;
+    _showDevices = false;
   }
 
   bool _current(int epoch, PersonalOnlineSession session) =>
@@ -265,6 +268,7 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
       final orders = session.selectCompany(choice.id);
       setState(() {
         _orders = orders;
+        _showDevices = false;
         _notice = null;
       });
     } catch (_) {
@@ -408,11 +412,16 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
               onPressed: _loadTenants,
               child: const Text('Mandanten laden'),
             ),
-        ] else
+        ] else ...[
           OutlinedButton(
             onPressed: _loadTenants,
             child: const Text('Mandant / Gesellschaft wechseln'),
           ),
+          OutlinedButton(
+            onPressed: () => setState(() => _showDevices = !_showDevices),
+            child: Text(_showDevices ? 'Eigene Aufträge' : 'Eigene Geräteprofile'),
+          ),
+        ],
       ],
     ];
     return Scaffold(
@@ -432,7 +441,11 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
                   children: children,
                 ),
               ),
-              Expanded(child: AssignedOrdersPage(session: orders)),
+              Expanded(
+                child: _showDevices
+                    ? OwnDeviceProfilesPage(key: ObjectKey(orders), session: session)
+                    : AssignedOrdersPage(session: orders),
+              ),
             ] else
               Expanded(
                 child: ListView(
