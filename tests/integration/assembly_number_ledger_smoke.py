@@ -135,6 +135,59 @@ def verify_ledger(sql):
     denied(sql, LEGACY_TENANT, claim(LEGACY_TENANT, LEGACY_HEAD, LEGACY_VERSION, ident(0), 'BG/12',
         'manual', None, None, None, 0, 1, 1), 'Cannot retroactively claim legacy markerless root', 'assembly_number_claim_head_fk')
 
+    # Exercise exact range CHECK boundaries using a separate synthetic tenant.
+    # Bad inputs must reach the named constraint, not a later state trigger.
+    boundary_tenant = ident(90)
+    maximum = 999999999999
+    exhausted = maximum + 1
+    for label, first, history, prior, next_value in (
+        ('prior below minimum', None, None, 0, 1),
+        ('prior above exhausted', None, None, exhausted + 1, exhausted + 1),
+        ('next below prior', None, None, 1, 0),
+        ('next above exhausted', None, None, 1, exhausted + 1),
+        ('requested below prior', 0, None, 1, 1),
+        ('requested above maximum', exhausted, None, 1, exhausted),
+        ('history below minimum', None, 0, 1, 1),
+        ('history above maximum', None, exhausted, 1, 1),
+    ):
+        denied(sql, boundary_tenant, edition(boundary_tenant, 1, None, 'automatic',
+            first, history, 0, prior, next_value),
+            'Edition rejects ' + label, 'assembly_number_edition_range',
+            mode='config', scope='read')
+
+    # Accept both outer floor limits and the largest requested/history number.
+    # Keep the boundary rehearsal private to this transaction; no extra fixtures
+    # or changes to the populated ledger enter the later full backup.
+    boundary = valid(sql, boundary_tenant, f"""
+        SAVEPOINT edition_boundary;
+        {edition(boundary_tenant, 1, None, 'automatic', maximum, None, 0, 1, maximum)}
+        SET LOCAL craftos.assembly_numbers='allocate';
+        SET LOCAL craftos.assembly_scope='measure';
+        {create(boundary_tenant, 91, 'BG/999999999999', 'automatic', 1, maximum, ident(94), 1, maximum, exhausted)}
+        SET CONSTRAINTS ALL IMMEDIATE;
+        SET LOCAL craftos.assembly_numbers='config';
+        SET LOCAL craftos.assembly_scope='read';
+        {edition(boundary_tenant, 2, 1, 'manual', None, maximum, 2, exhausted, exhausted)}
+        SET CONSTRAINTS ALL IMMEDIATE;
+        SELECT EXISTS(SELECT 1 FROM catalog.assembly_number_edition
+            WHERE tenant_id={uuid(boundary_tenant)} AND revision=2
+                AND prior_floor={exhausted} AND next_floor={exhausted}
+                AND requested_first IS NULL AND historical_maximum={maximum});
+        ROLLBACK TO SAVEPOINT edition_boundary;
+        RELEASE SAVEPOINT edition_boundary;
+    """, 'Edition accepts exact floor limits and maximum sequence without persistent fixtures',
+        mode='config', scope='read')
+    if 't' not in boundary:
+        raise RuntimeError('Expected accepted exact range boundaries')
+    check(sql, boundary_tenant, 'NOT EXISTS(SELECT 1 FROM catalog.assembly_number_edition) '
+        'AND NOT EXISTS(SELECT 1 FROM catalog.assembly_number_floor)',
+        'Boundary rehearsal rolls back editions and floor', mode='read', scope='read')
+    check(sql, boundary_tenant, 'NOT EXISTS(SELECT 1 FROM catalog.assembly_number_claim) '
+        'AND NOT EXISTS(SELECT 1 FROM catalog.assembly_create_receipt) '
+        'AND NOT EXISTS(SELECT 1 FROM catalog.assembly_head) '
+        'AND NOT EXISTS(SELECT 1 FROM catalog.assembly_version)',
+        'Boundary rehearsal rolls back claim, receipt, head and version')
+
     # SQL grammar parity with the canonical pure rules, including adjacent digit literals.
     check(sql, LEGACY_TENANT, """(
         SELECT count(*)=480 AND bool_and(catalog.assembly_number_exact(p,d,catalog.assembly_number_format(p,d,n))=n)

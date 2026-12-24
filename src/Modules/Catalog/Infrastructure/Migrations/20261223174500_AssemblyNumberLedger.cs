@@ -66,7 +66,8 @@ public sealed class AssemblyNumberLedger : Migration
             CONSTRAINT assembly_number_edition_reason CHECK (length(reason)>0 AND btrim(reason)=reason
                 AND reason COLLATE "C" !~ '[[:cntrl:]]'),
             CONSTRAINT assembly_number_edition_pattern CHECK (catalog.assembly_number_pattern_ok(pattern,digits)),
-            CONSTRAINT assembly_number_edition_range CHECK (prior_floor BETWEEN 1 AND 1000000000000
+            -- Explicit first two comparisons match pg_dump's left AND flattening before the digest is pinned.
+            CONSTRAINT assembly_number_edition_range CHECK (prior_floor >= 1 AND prior_floor <= 1000000000000
                 AND next_floor BETWEEN prior_floor AND 1000000000000
                 AND (requested_first IS NULL OR requested_first BETWEEN prior_floor AND 999999999999)
                 AND (historical_maximum IS NULL OR historical_maximum BETWEEN 1 AND 999999999999)),
