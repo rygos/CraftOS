@@ -98,17 +98,22 @@ public sealed partial class CatalogService : IAssemblies
             return await WriteVersion(head, checked(previous.Revision + 1), input.Contents, actor, ct);
         }, ct);
 
+    private async Task ValidateAssemblyVariant(Guid tenantId, Guid? variant, string unit, CancellationToken ct)
+    {
+        if (variant is Guid variantId)
+        {
+            await PriceVariant(tenantId, variantId, true, ct);
+            var basis = await Basis(tenantId, variantId, ct) ?? throw Missing();
+            if (basis.Unit != unit) throw Invalid();
+        }
+    }
+
     private async Task<AssemblyView> WriteVersion(AssemblyHead head, long revision, AssemblyInput? input,
         ModuleActor actor, CancellationToken ct, DateTime? occurredAt = null)
     {
         if (input is null) throw Invalid();
         var tenantId = actor.TenantId;
-        if (head.VariantId is Guid variantId)
-        {
-            await PriceVariant(tenantId, variantId, true, ct);
-            var basis = await Basis(tenantId, variantId, ct) ?? throw Missing();
-            if (basis.Unit != head.Unit) throw Invalid();
-        }
+        await ValidateAssemblyVariant(tenantId, head.VariantId, head.Unit, ct);
         var version = new AssemblyVersion(tenantId, Guid.CreateVersion7(), head.Id, revision,
             CatalogRules.Text(input.Name, 160), CatalogRules.Text(input.Reason, 160), AssemblyRules.Rule,
             actor.UserId, occurredAt ?? DateTime.UtcNow);

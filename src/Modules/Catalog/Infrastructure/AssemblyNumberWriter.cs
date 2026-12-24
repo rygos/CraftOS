@@ -98,6 +98,10 @@ public sealed partial class CatalogService
         var plan = AssemblyNumberSeriesRules.Preview(revision, mode, pattern, current.Floor, intent.Number, intent.RequestId);
         if (await Heads(tenant).AnyAsync(h => h.Number == plan.Number, ct)) throw Conflict();
 
+        // The raw head INSERT checks the immediate composite PriceBasis FK.
+        // Preserve the scoped missing/retired/unit responses before any write.
+        await ValidateAssemblyVariant(tenant, intent.VariantId, intent.Unit, ct);
+
         var claim = Guid.CreateVersion7();
         // Pin original chronology to the database clock used by the ledger
         // guard, not a potentially skewed separate web-host clock. Revise
