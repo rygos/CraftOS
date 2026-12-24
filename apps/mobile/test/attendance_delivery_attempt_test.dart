@@ -568,6 +568,109 @@ void main() {
     expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
   }));
 
+  test('already-bound exact activation only shortens clock budget and preserves typed queue', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final original=f.row(),marker=f.marker();
+    final binding=f.inspect((db)=>Map<String,Object?>.of(db.select('SELECT * FROM offline_binding').single));
+    final prior=f.remaining(), auth=f.authorizationPosts, signs=f.signs;
+    f.advance(const Duration(seconds:2));
+    f.inspectionAccess.clear();
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isTrue);
+    expect(f.remaining(),lessThan(prior));
+    expect(f.inspect((db)=>Map<String,Object?>.of(db.select('SELECT * FROM offline_binding').single)),binding);
+    expect(f.inspectionAccess.single,{'profile':f.profile,'create':false});
+    expect(f.authorizationPosts,auth);
+    expect(f.signs,signs);
+    expect(f.posts,0);
+    pending(f,original,marker);
+    final read=await f.queue.readOwnAttendance(login:f.owner,
+        generation:f.owner.offlineSelectionGeneration(f.queue)!,
+        cancellation:OrderRequest(),operationId:id(60));
+    expect(read.status,QueueStatus.pending);
+  }));
+
+  test('activation final held clock cancels and duplicate is rejected without a write', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    f.holdClockAt=f.clockCount+3;
+    f.clockArrived=Completer<void>();
+    f.clockRelease=Completer<void>();
+    final running=f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest());
+    await f.clockArrived!.future.timeout(const Duration(seconds:5));
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    f.owner.selectCompany(scope.profile.company);
+    f.clockRelease!.complete();
+    expect(await running,isFalse);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+    expect(f.posts,0);
+    expect(f.signs,0);
+  }));
+
+  test('activation denies trigger/index lookalikes and competing writer without changes', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    f.inspect((db)=>db.execute('''CREATE TRIGGER wrong_clock_trigger AFTER UPDATE ON grant_state
+      BEGIN UPDATE offline_binding SET lock_epoch=lock_epoch+1; END'''));
+    final triggerBytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),triggerBytes);
+    f.inspect((db) {
+      db.execute('DROP TRIGGER wrong_clock_trigger');
+      db.execute('CREATE INDEX unexpected_clock_index ON grant_state(remaining)');
+    });
+    final indexBytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),indexBytes);
+    f.inspect((db)=>db.execute('DROP INDEX unexpected_clock_index'));
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    // A real independent writer holds RESERVED lock, without modifying
+    // anything or creating a journal. The activation must not wait/retry.
+    final writer=sqlite3.open('${f.directory.path}/offline.db');
+    try {
+      final hex=f.key.map((b)=>b.toRadixString(16).padLeft(2,'0')).join();
+      writer.execute('PRAGMA key = "x\'${hex}\'"');
+      writer.execute('BEGIN IMMEDIATE');
+      expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+      writer.execute('ROLLBACK');
+    } finally {writer.close();}
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+    // Deliberate retry after the contention cleared; no new grant/POST.
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isTrue);
+    expect(f.posts,0);
+    expect(f.signs,0);
+  }));
+
+  test('activation rejects clock rollback and ordinary fresh login without opening vault', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    f.advance(const Duration(seconds:-1));
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    f.advance(const Duration(seconds:1));
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+    final other=await f.login();
+    final otherPage=await other.ownDeviceProfiles(cancellation:OrderRequest());
+    f.inspectionCalls.clear();
+    expect(await other.activateBoundOwnDeviceProfile(otherPage,0,cancellation:OrderRequest()),isFalse);
+    expect(f.inspectionCalls,isEmpty);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+  }));
+
+  test('activation exact server revocation keeps registered durable loss semantics', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final original=f.row(),marker=f.marker();
+    f.state='revoked';
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(f.remaining(),0);
+    expect(f.witness,isNull);
+    pending(f,original,marker);
+    expect(f.posts,0);
+    expect(f.signs,0);
+  }));
+
   test('one-operation screen readback rejects unmarked generic row and stale selection', ()=>scenario((f) async {
     await f.prepare(historical:false);
     final generation=f.owner.offlineSelectionGeneration(f.queue)!;

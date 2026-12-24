@@ -744,6 +744,41 @@ final class PersonalOnlineSession {
     }
   }
 
+  /// Revalidates an exact *already bound* same-session queue only.
+  /// No new queue is created or published, including on fresh login.
+  Future<bool> activateBoundOwnDeviceProfile(
+    OwnDeviceProfilePage page,
+    int index, {
+    required OrderRequest cancellation,
+  }) async {
+    if (!identical(page._owner, this) || !page.isCurrent ||
+        cancellation.isCancelled || _requests.contains(cancellation) ||
+        index < 0 || index >= page._heads.length) {
+      return false;
+    }
+    final head = page._heads[index];
+    if (head.state != 'active' || head.expires == null ||
+        !head.expires!.isAfter(page._observedAt) ||
+        page._observedAt.isBefore(head.issued)) {
+      return false;
+    }
+    final identity = page._scope;
+    final queue = _offlineQueues[(
+      profile: (tenant: identity.tenant, company: identity.company,
+          user: identity.account, device: head.device),
+      membership: identity.membership,
+    )];
+    if (queue == null) return false;
+    final choice = OwnDeviceInspection._(page, head, cancellation, activate: true);
+    try {
+      final result = await queue.activateBoundSelection(choice);
+      choice.requireCurrent(queue);
+      return result;
+    } catch (_) {
+      return false;
+    }
+  }
+
   AssignedOrderSession selectCompany(String companyId) {
     _requireActive();
     final company = _uuid(companyId);
@@ -877,7 +912,26 @@ final class OwnDeviceProfilePage {
 /// Private-construction, exact-row capability for the protected storage
 /// diagnostic only. It is not a grant and is never returned to the UI.
 final class OwnDeviceInspection {
-  OwnDeviceInspection._(this._page, this._head, this._cancellation);
+  OwnDeviceInspection._(this._page, this._head, this._cancellation,
+      {bool activate = false}) : _activate = activate;
+  final bool _activate;
+  bool _used = false;
+  bool _knownLoss = false;
+  bool get observedKnownLoss => _activate && _knownLoss;
+
+  void consumeActivation(DeviceQueue queue) {
+    requireCurrent(queue);
+    if (!_activate || _used || !isBoundQueue(queue)) {
+      throw const OfflineUnavailable();
+    }
+    _used = true;
+  }
+
+  bool isBoundQueue(DeviceQueue queue) => _activate &&
+      identical(_page._owner._offlineQueues[queue.scope], queue);
+
+  bool isBoundOwner(PersonalOnlineSession? owner) =>
+      identical(owner, _page._owner);
   final OwnDeviceProfilePage _page;
   final PersonalDeviceHead _head;
   final OrderRequest _cancellation;
@@ -912,6 +966,13 @@ final class OwnDeviceInspection {
     );
     requireCurrent(queue);
     final matches = page._heads.where((head) => head.device == _head.device);
+    if (matches.length == 1 && _activate &&
+        matches.single.revision >= _head.revision &&
+        !page._observedAt.isBefore(matches.single.issued) &&
+        !page._observedAt.isBefore(_page._observedAt) &&
+        ['revoked','expired','reauthorization-required'].contains(matches.single.state)) {
+      _knownLoss = true;
+    }
     if (matches.length != 1 || matches.single != _head ||
         (page._observedAt.isBefore(_head.issued) ||
             page._observedAt.isBefore(_page._observedAt))) {

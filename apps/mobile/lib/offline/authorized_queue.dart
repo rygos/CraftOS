@@ -494,23 +494,33 @@ final class DeviceQueue {
   /// renewal or business-data access. Existing owner loss is still handled
   /// by the ordinary gate/session machinery.
   Future<bool> inspectExistingSelection(OwnDeviceInspection choice) =>
-      _run((gate) async {
+      _inspectExistingSelection(choice, activate: false);
+
+  /// Only the one-shot capability for an already registered exact owner
+  /// can enter the guarded, nonextending clock-budget transaction.
+  Future<bool> activateBoundSelection(OwnDeviceInspection choice) =>
+      _inspectExistingSelection(choice, activate: true);
+
+  Future<bool> _inspectExistingSelection(OwnDeviceInspection choice,
+      {required bool activate}) => _run((gate) async {
     void current() {
       choice.requireCurrent(this);
-      if (gate.pending || !choice.allowsOwner(gate.onlineOwner)) {
+      if (gate.pending || !choice.allowsOwner(gate.onlineOwner) ||
+          (activate && (!choice.isBoundQueue(this) ||
+              !choice.isBoundOwner(gate.onlineOwner)))) {
         throw const OfflineUnavailable();
       }
     }
 
     current();
+    if (activate) choice.consumeActivation(this);
     return _device.withKey(scope, (directory, key, proof) async {
       current();
       if (proof != null) throw const OfflineUnavailable();
       final store = ProfileStore(directory);
 
-      Map<String, Object?> snapshot() {
+      Map<String, Object?> metadata(Database db) {
         current();
-        return store._inspectReadOnly(key, (db) {
           const bindingColumns = {
             'id', 'membership', 'origin', 'revision', 'request', 'issued',
             'expires', 'grant_session', 'lock_epoch', 'intent_request',
@@ -584,8 +594,16 @@ final class DeviceQueue {
             throw const OfflineUnavailable();
           }
           return {...binding, ...clock};
-        });
       }
+
+      Map<String, Object?> snapshot() {
+        current();
+        return store._inspectReadOnly(key, metadata);
+      }
+
+      bool same(Map<String, Object?> left, Map<String, Object?> right) =>
+          left.length == right.length &&
+          left.entries.every((entry) => right[entry.key] == entry.value);
 
       final initial = snapshot();
       final witness = initial['continuity'] as String;
@@ -619,7 +637,18 @@ final class DeviceQueue {
       final before = await sample();
       current();
       if (remaining(before) <= 0) throw const OfflineUnavailable();
-      final serverBudget = await choice.freshRemaining(this);
+      final Duration serverBudget;
+      try {
+        serverBudget = await choice.freshRemaining(this);
+      } catch (_) {
+        // An explicitly observed current denial is not a navigation failure.
+        // Preserve the registered gate's ordinary durable loss handling.
+        if (activate && choice.observedKnownLoss &&
+            choice.isBoundQueue(this) && choice.isBoundOwner(gate.onlineOwner)) {
+          _startProfileLoss();
+        }
+        rethrow;
+      }
       current();
       final after = await sample();
       current();
@@ -630,12 +659,82 @@ final class DeviceQueue {
         throw const OfflineUnavailable();
       }
       final finalSnapshot = snapshot();
-      if (initial.length != finalSnapshot.length ||
-          !initial.entries.every((entry) => finalSnapshot[entry.key] == entry.value)) {
+      if (!same(initial, finalSnapshot)) {
         throw const OfflineUnavailable();
       }
       current();
-      return true;
+      if (!activate) return true;
+
+      // No new grant or queue publication. Only the exact existing clock
+      // state may be shortened after fresh server and native proof.
+      store._requireRegularWithoutSidecars();
+      final db = store._open(scope.profile, key, create: false);
+      try {
+        db.execute('PRAGMA busy_timeout = 0');
+        db.execute('BEGIN IMMEDIATE');
+        current();
+        store._requireRegularWithoutSidecars();
+        bool exactWriterSchema() {
+          final objects = db.select(
+            "SELECT type,name,sql FROM main.sqlite_master WHERE tbl_name='grant_state' COLLATE NOCASE",
+          );
+          if (objects.length != 1 || objects.single['type'] != 'table' ||
+              objects.single['name'] != 'grant_state') {
+            return false;
+          }
+          final sql = objects.single['sql'];
+          String normalized(String ddl) =>
+              ddl.trim().replaceAll(RegExp(r'\s+'), ' ');
+          return sql is String &&
+              normalized(sql) == normalized(_grantStateSchema) &&
+              db.select('PRAGMA main.index_list(grant_state)').isEmpty &&
+              db.select('PRAGMA main.foreign_key_list(grant_state)').isEmpty;
+        }
+
+        if (!exactWriterSchema() || !same(initial, metadata(db))) {
+          throw const OfflineUnavailable();
+        }
+        final finalClock = await sample();
+        current();
+        final finalWall = finalClock.utc.difference(before.utc);
+        final finalElapsed = finalClock.uptime - before.uptime;
+        if (finalClock.boot != after.boot || finalClock.utc.isBefore(after.utc) ||
+            finalClock.uptime < after.uptime ||
+            finalWall.isNegative || finalElapsed.isNegative) {
+          throw const OfflineUnavailable();
+        }
+        final local = remaining(finalClock);
+        final remote = (serverBudget -
+            (finalWall > finalElapsed ? finalWall : finalElapsed)).inMicroseconds;
+        final budget = local < remote ? local : remote;
+        if (budget <= 0 || !exactWriterSchema() || !same(initial, metadata(db))) {
+          throw const OfflineUnavailable();
+        }
+        current();
+        db.execute(
+          'UPDATE main.grant_state SET last_utc=?,last_uptime=?,remaining=? WHERE id=1',
+          [finalClock.utc.microsecondsSinceEpoch, finalClock.uptime.inMicroseconds,
+            budget],
+        );
+        final expected = <String,Object?>{
+          ...initial,
+          'last_utc': finalClock.utc.microsecondsSinceEpoch,
+          'last_uptime': finalClock.uptime.inMicroseconds,
+          'remaining': budget,
+        };
+        if (db.select('SELECT changes() AS n').single['n'] != 1 ||
+            !same(expected, metadata(db))) {
+          throw const OfflineUnavailable();
+        }
+        current();
+        db.execute('COMMIT');
+        return true;
+      } finally {
+        // Any denial before COMMIT rolls back when the connection closes.
+        // Existing known-loss locking waits for the gate and retains its
+        // normal durable seal path; this code never installs a new owner.
+        db.close();
+      }
     }, create: false);
   });
 
@@ -691,8 +790,7 @@ final class DeviceQueue {
     });
   });
 
-  void _create(Database db, OnlineReceipt receipt,String witness) {
-    db.execute('''
+  static const _grantStateSchema = '''
       CREATE TABLE grant_state (
         id INTEGER PRIMARY KEY CHECK(id = 1),
         tenant TEXT NOT NULL, company TEXT NOT NULL,
@@ -700,7 +798,10 @@ final class DeviceQueue {
         boot TEXT NOT NULL, last_utc INTEGER NOT NULL,
         last_uptime INTEGER NOT NULL, remaining INTEGER NOT NULL
       ) STRICT
-    ''');
+    ''';
+
+  void _create(Database db, OnlineReceipt receipt,String witness) {
+    db.execute(_grantStateSchema);
     final p = scope.profile;
     db.execute('INSERT INTO grant_state VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)', [
       p.tenant,

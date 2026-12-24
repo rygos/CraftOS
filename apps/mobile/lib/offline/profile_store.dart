@@ -244,23 +244,25 @@ final class ProfileStore {
     }
   }
 
+  void _requireRegularWithoutSidecars() {
+    if (FileSystemEntity.typeSync(_file.path, followLinks: false) !=
+        FileSystemEntityType.file ||
+        ['-journal', '-wal', '-shm'].any((suffix) =>
+            FileSystemEntity.typeSync('${_file.path}$suffix',
+                followLinks: false) != FileSystemEntityType.notFound)) {
+      throw const OfflineUnavailable();
+    }
+  }
+
   // Inspection only: never open readWrite, create a file, recover a journal,
   // upgrade a schema, or access business data. PRAGMA key configures only
   // this SQLCipher connection.
   T _inspectReadOnly<T>(Uint8List key, T Function(Database) use) {
     Database? db;
-    void regularFileWithoutSidecars() {
-      if (FileSystemEntity.typeSync(_file.path, followLinks: false) !=
-          FileSystemEntityType.file ||
-          ['-journal', '-wal', '-shm'].any((suffix) =>
-              FileSystemEntity.typeSync('${_file.path}$suffix',
-                  followLinks: false) != FileSystemEntityType.notFound)) {
-        throw const OfflineUnavailable();
-      }
-    }
+
 
     try {
-      regularFileWithoutSidecars();
+      _requireRegularWithoutSidecars();
       if (key.length != 32) throw const OfflineUnavailable();
       final connection = sqlite3.open(_file.path, mode: OpenMode.readOnly);
       db = connection;
@@ -275,7 +277,7 @@ final class ProfileStore {
       connection.execute('BEGIN');
       final result = use(connection);
       connection.execute('ROLLBACK');
-      regularFileWithoutSidecars();
+      _requireRegularWithoutSidecars();
       return result;
     } catch (_) {
       throw const OfflineUnavailable();
