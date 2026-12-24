@@ -12,6 +12,7 @@
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Compile Include="../../../src/Host/Web/StaticWebCandidate.cs" Link="StaticWebCandidate.cs" />
+    <Compile Include="../../../src/Host/Web/VerifiedWebArchive.cs" Link="VerifiedWebArchive.cs" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
     <ProjectReference Include="../../../src/Modules/Billing/Application/CraftOS.Billing.csproj" />
     <ProjectReference Include="../../../src/Modules/Inventory/Application/CraftOS.Inventory.csproj" />
