@@ -140,10 +140,12 @@ class _OwnAttendancePageState extends State<OwnAttendancePage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final active = state == AppLifecycleState.resumed;
     if (active == _active) return;
-    if (mounted) setState(() {
-      _active = active;
-      if (!active) _hide();
-    });
+    if (mounted) {
+      setState(() {
+        _active = active;
+        if (!active) _hide();
+      });
+    }
   }
 
   @override
@@ -242,7 +244,9 @@ class _OwnAttendancePageState extends State<OwnAttendancePage>
   Future<void> _deliver() async {
     final value = _value;
     if (value == null || value.remainingViewTime <= Duration.zero ||
-        value.status != QueueStatus.pending) return;
+        value.status != QueueStatus.pending) {
+      return;
+    }
     final queue = widget.queue;
     final owner = widget.owner;
     final generation = widget.selectionGeneration;
@@ -275,7 +279,7 @@ class _OwnAttendancePageState extends State<OwnAttendancePage>
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const Semantics(header: true, child: Text('Eigene Anwesenheitszeit')),
+            Semantics(header: true, child: const Text('Eigene Anwesenheitszeit')),
             if (!eligible) const Text('Ansicht gesperrt. Persönliche Auswahl erforderlich.')
             else ...[
               const Text('Ein bereits freigegebenes Gerät ist erforderlich. Status wird nur kurz angezeigt.'),
@@ -288,8 +292,9 @@ class _OwnAttendancePageState extends State<OwnAttendancePage>
                 Wrap(spacing: 8, children: [
                   for (final kind in AttendanceKind.values)
                     Semantics(selected: _kind == kind,
-                      child: OutlinedButton(child: Text(_kindLabel(kind)),
-                        onPressed: _busy ? null : () => setState(() => _kind = kind))),
+                      child: OutlinedButton(
+                        onPressed: _busy ? null : () => setState(() => _kind = kind),
+                        child: Text(_kindLabel(kind)))),
                 ]),
               ],
               if (draft != null && value == null)
@@ -302,7 +307,7 @@ class _OwnAttendancePageState extends State<OwnAttendancePage>
                 OutlinedButton(onPressed: _busy ? null : _read,
                   child: const Text('Vorgang prüfen')),
               if (_busy)
-                const Semantics(liveRegion: true, child: Text('Vorgang wird geprüft.')),
+                Semantics(liveRegion: true, child: const Text('Vorgang wird geprüft.')),
               if (_notice case final notice?)
                 Semantics(liveRegion: true, child: Text(notice)),
               if (value != null && status != null) ...[
