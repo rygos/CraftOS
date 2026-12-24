@@ -682,13 +682,17 @@ void main() {
         });
         await waitResult(find.text('Gesellschaft wählen'), companyPath, 1);
         fixture.orderNumber = 'STALE';
-        fixture.arrived = Completer<void>();
-        fixture.release = Completer<void>();
         await tester.runAsync(() async {
+          // Keep the TLS barrier futures in the real async zone, as in the
+          // standalone held-order test. Fake-async futures do not drain here.
+          fixture.arrived = Completer<void>();
+          fixture.release = Completer<void>();
           await tester.tap(find.text('Werkstatt'));
           await tester.pump();
           await fixture.arrived!.future.timeout(const Duration(seconds: 5));
         });
+        expect(fixture.arrived!.isCompleted, isTrue);
+        expect(fixture.release!.isCompleted, isFalse);
         // Actual application back, not a second independent login page.
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
@@ -723,12 +727,14 @@ void main() {
 
         // A logout response can arrive while the user is on the home screen.
         fixture.logoutStatus = 503;
-        fixture.logoutArrived = Completer<void>();
-        fixture.logoutRelease = Completer<void>();
         await tester.runAsync(() async {
+          fixture.logoutArrived = Completer<void>();
+          fixture.logoutRelease = Completer<void>();
           await tester.tap(find.text('Abmelden'));
           await fixture.logoutArrived!.future.timeout(const Duration(seconds: 5));
         });
+        expect(fixture.logoutArrived!.isCompleted, isTrue);
+        expect(fixture.logoutRelease!.isCompleted, isFalse);
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         expect(find.text('Systemstatus'), findsOneWidget);
