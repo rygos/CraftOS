@@ -6,6 +6,7 @@ import platform
 import shlex
 import socket
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -315,7 +316,7 @@ class InstallerPreflightTests(unittest.TestCase):
             for path in source.iterdir():
                 (target / path.name).write_bytes(path.read_bytes())
         result = subprocess.run(
-            [os.sys.executable, str(ROOT / "tools/installer_index.py"), "generate",
+            [sys.executable, str(ROOT / "tools/installer_index.py"), "generate",
              "--root", str(bundle), "--revision", REVISION],
             capture_output=True, check=True, timeout=5,
         )
@@ -382,6 +383,19 @@ class InstallerPreflightTests(unittest.TestCase):
         index.write_bytes(b"x" * 4097)
         self.assert_refused(self.invoke(index=index, **{"expected-index-sha256": sha(index.read_bytes())}),
                             "Indexgröße")
+        self.assert_before_engine()
+
+    def test_indexed_archive_and_metadata_size_limits_before_hash(self):
+        options = self.indexed_options()
+        archive = self.backend / self.backend_archive
+        original = archive.read_bytes()
+        with archive.open("r+b") as output:
+            output.truncate(8 * 1024**3 + 1)
+        self.assert_refused(self.invoke(**options), "Archiv zu groß")
+        self.assert_before_engine()
+        archive.write_bytes(original)
+        (self.backend / "BUILD-INFO.txt").write_bytes(b"x" * 4097)
+        self.assert_refused(self.invoke(**options), "Metadaten zu groß")
         self.assert_before_engine()
 
     def test_invalid_revision_port_and_storage_bounds(self):
