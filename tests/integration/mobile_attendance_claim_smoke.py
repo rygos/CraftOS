@@ -181,7 +181,7 @@ def verify_mobile_claims(shop, session, scope, device, grant, key, visit, delive
                                              for field in ('publicKey', 'signature')]
 
 
-def verify_mobile_attendance(base, accounts, sql, require):
+def verify_mobile_attendance(base, accounts, sql, require, hold_writes):
     shop = Staffing(base, accounts, 'Montage · Offline-Anwesenheit')
     call = shop.call
     # Staffing starts with exactly the owner and dev peer. Capture the owner
@@ -348,6 +348,7 @@ def verify_mobile_attendance(base, accounts, sql, require):
             sql(f"SELECT count(*) FROM time_tracking.mobile_attendance_conflict_claim WHERE tenant_id='{scope['tenantId']}' AND company_id='{scope['companyId']}'").stdout.strip() == '2',
             'Exactly four original applied receipts and two terminal claims; denied operations never create receipts')
     private_values.extend(verify_scoped_ticks(shop, signin, visit, deliver, sql, require, person))
+    private_values.extend(verify_expiry_after_wait(person, signin, visit, deliver, next_time, sql, require, hold_writes))
     return tuple(private_values)
 
 
@@ -488,4 +489,95 @@ def verify_scoped_ticks(shop, signin, visit, deliver, sql, require, primary_pers
             and len(actual.splitlines()) == 3
             and sql(f"SELECT count(*) FROM time_tracking.mobile_attendance_conflict_claim WHERE {scope_filter}").stdout.strip() == '0',
             'Exactly three independently bound persisted receipts and zero claims for these two operation IDs')
+    return private_values
+
+
+def verify_expiry_after_wait(person, signin, visit, deliver, next_time, sql, require, hold_writes):
+    """Actual ordinary session expiry after the real person-lock wait.
+
+    The synthetic database fixture shortens only the actual personal session
+    expiry exactly as the earlier ordinary-expiry test does. No revocation,
+    permission change, backdated grant or system clock change is simulated.
+    """
+    first = signin()
+    scope = visit(first)['scope']
+    device = str(uuid4())
+    key = ec.generate_private_key(ec.SECP256R1())
+    private_values = []
+
+    def authorize_device(session, current_scope, expected):
+        command = authorize(key, current_scope, device, expected)
+        private_values.extend([command['publicKey'], command['signature']])
+        return visit(session, '/' + device + '/authorizations', command)['grant']
+
+    grant = authorize_device(first, scope, 0)
+    require(grant['revision'] == 1, 'Fresh expiry-wait device has an original grant')
+    time, captured = next_time(first, grant)
+    body, digest = _signed(scope, device, grant, key, time, captured)
+    private_values.extend([body['publicKey'], body['signature']])
+    tenant, company, employee = (UUID(value) for value in (scope['tenantId'], scope['companyId'], person['id']))
+    operation = str(UUID(time['requestId']))
+    session_id = str(UUID(first['sessionId']))
+    lock_key = f'{tenant.hex}/{company.hex}/{employee.hex}'
+
+    def waiting():
+        # A waiter is counted only if the matching two-int advisory lock
+        # actually has a granted holder in this disposable database and
+        # PostgreSQL itself says that holder blocks this specific waiter.
+        return sql(f"""SELECT count(*) FROM pg_catalog.pg_locks w
+            JOIN pg_catalog.pg_locks h ON h.locktype=w.locktype AND h.database=w.database
+                AND h.classid=w.classid AND h.objid=w.objid AND h.objsubid=w.objsubid
+                AND h.granted AND h.pid=ANY(pg_catalog.pg_blocking_pids(w.pid))
+            WHERE w.locktype='advisory' AND NOT w.granted AND w.objsubid=2
+                AND w.database=(SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database())
+                AND w.classid=hashtext('craftos.time_tracking')::oid
+                AND w.objid=hashtext('{lock_key}')::oid""").stdout.strip()
+
+    def counts():
+        bound = f"tenant_id='{tenant}' AND company_id='{company}' AND employee_id='{employee}'"
+        return sql(f"""SELECT
+            (SELECT count(*) FROM time_tracking.mobile_attendance_receipt WHERE {bound} AND operation_id='{operation}'),
+            (SELECT count(*) FROM time_tracking.mobile_attendance_conflict_claim WHERE {bound} AND operation_id='{operation}'),
+            (SELECT count(*) FROM time_tracking.timesheet WHERE {bound} AND request_id='{operation}')""").stdout.strip()
+
+    # The existing helper owns a bounded independent disposable lock holder;
+    # always exit its context before waiting for the HTTP future to finish.
+    # No sleep is used as evidence: PostgreSQL reports the exact blocker.
+    with ThreadPoolExecutor(1) as pool:
+        with hold_writes(lock_key):
+            future = pool.submit(deliver, first, body, 401)
+            deadline = clock.monotonic() + 3
+            while waiting() != '1':
+                if future.done() or clock.monotonic() >= deadline:
+                    raise RuntimeError('Expected an actual blocked mobile person-lock waiter')
+                clock.sleep(.02)
+            require(not future.done() and counts() == '0|0|0',
+                    'Actual signed delivery is waiting on its own person lock before any receipt or time write')
+            sql(f"UPDATE identity.access_grant SET expires_at=clock_timestamp() WHERE id='{session_id}' AND revoked_at IS NULL AND expires_at>clock_timestamp()")
+            require(sql(f"SELECT count(*) FROM identity.access_grant WHERE id='{session_id}' AND expires_at<=clock_timestamp() AND revoked_at IS NULL").stdout.strip() == '1'
+                    and waiting() == '1' and not future.done(),
+                    'Original personal session actually expires while the signed delivery remains blocked')
+        future.result(timeout=6)  # Actual HTTP must have returned exactly 401.
+    require(counts() == '0|0|0', 'Post-wait 401 leaves no receipt, conflict claim or timesheet for the operation')
+
+    # The original capture is unchanged. Ordinary expiry does not revoke it;
+    # a real same-key fresh login and next grant must authorize delivery.
+    second = signin()
+    next_scope = visit(second)['scope']
+    require(all(next_scope[field] == scope[field] for field in ('tenantId', 'companyId', 'userId', 'membershipId'))
+            and next_scope['sessionId'] != scope['sessionId'],
+            'Fresh personal login retains exact scope without reusing the expired session')
+    renewed = authorize_device(second, next_scope, 1)
+    require(renewed['revision'] == 2, 'Same existing device and key receive a fresh second grant')
+    retry, retry_digest = _signed(next_scope, device, grant, key, time, captured,
+                                  current_revision=renewed['revision'])
+    private_values.extend([retry['publicKey'], retry['signature']])
+    require(retry_digest == digest and retry['captureRevision'] == 1 and retry['currentRevision'] == 2,
+            'Renewal changes only transport authorization; the original capture digest remains immutable')
+    receipt = deliver(second, retry, 201)
+    require(receipt['state'] == 'applied' and receipt['version'] == 1 and receipt['digest'] == digest
+            and receipt['operationId'] == operation and receipt['deviceId'] == device
+            and receipt['captureRevision'] == 1 and receipt['timesheetId'] is not None
+            and deliver(second, retry, 200) == receipt and counts() == '1|0|1',
+            'Original capture applies exactly once after fresh authorization and replays the same actual receipt')
     return private_values

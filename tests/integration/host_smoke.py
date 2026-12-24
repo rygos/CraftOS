@@ -816,7 +816,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 from offline_access_smoke import verify_offline_access
                 login_values += verify_offline_access(base, accounts, sql, require, hold_writes)
                 from mobile_attendance_claim_smoke import verify_mobile_attendance
-                login_values += verify_mobile_attendance(base, accounts, sql, require)
+                login_values += verify_mobile_attendance(base, accounts, sql, require, hold_writes)
                 from versions_smoke import verify_versions
                 verify_versions(base, accounts, sql, require, web_env['CRAFTOS_DOCUMENT_PROCESSOR_SOCKET'],
                                 web_env['CRAFTOS_CLAMD_SOCKET'])
