@@ -65,9 +65,11 @@ Generationen verhindern alte Actions, einen alten Barcode-Callback nach
 Barcode–QR–Barcode und die Bestätigung eines inzwischen geänderten Entwurfs. Rückkehr erfordert eine frisch
 bereitgestellte Vorlage. Eingaben werden nicht still abgeschnitten.
 
-## Geplante tatsächliche Prüfung
+## Tatsächliche Prüfung des isolierten Prüfentwurfs
 
-Gepinnter Flutter-SDK gemäß [LOCAL-MOBILE](../operations/LOCAL-MOBILE.md):
+Fokussierter lokaler Prüfweg mit gepinntem Flutter-SDK gemäß
+[LOCAL-MOBILE](../operations/LOCAL-MOBILE.md) (CI führte die vollständige
+Test-Suite aus):
 
     cd apps/mobile
     flutter --suppress-analytics pub get --enforce-lockfile
@@ -79,8 +81,18 @@ Niederlassung/revidierter Auftrag/mehrdeutiger oder entzogener Treffer,
 getrennte Rechte, Serien-/Chargen- und Einheitenprüfung, unveränderlicher
 lokaler Kandidat, Zurücksetzen/Freigabewechsel, Hintergrund mit Zwischenwechsel auf null/andere oder frühere Vorlage, alte
 Feld-/Aktions-/Bestätigungs-Callbacks, 390 px/150%-Textgröße, Semantik und Tastaturbedienung.
-**Neuer Quellenstand, noch nicht ausgeführt.** Keine erfolgreiche
-Ausführung dieser neuen Tests behauptet. Reale Scanner-/Lageradapter,
+Der genaue Prüfentwurf `e5e6cd3bec4339ea784aaa983f752e50a4a66f56`
+wurde mit [PR #408](https://github.com/rygos/CraftOS/pull/408) integriert.
+Der [reguläre CI-Lauf 51445919591](https://github.com/rygos/CraftOS/actions/runs/51445919591)
+war in allen vier Jobs erfolgreich. Der [Flutter-Job 158975428339](https://github.com/rygos/CraftOS/actions/runs/51445919591/job/158975428339)
+führte den gesperrten Abhängigkeitsbezug, Analyzer, die vollständige Flutter-
+Test-Suite (182 erfolgreich, fünf ausdrücklich opt-in und übersprungen;
+darunter alle neun fokussierten Fälle, vier Domain- und fünf Widget-Tests
+dieser Vorschau), Linux-Release-Build und Scan/Bündelung erfolgreich aus. Die
+Material-Quellen und die beiden Testdateien sind auf dem überprüften
+Hauptstand `0cc7ce4a46b26e8aee937101504e9422c8cbd5dd` unverändert.
+Der Nachweis gilt für diesen synthetischen Teilstand, nicht für einen
+produktiven Materialscan oder eine Gerätefreigabe. Reale Scanner-/Lageradapter,
 tatsächliche Autorität und separate Fehlmengen-/Lagerrechte, Konflikte,
 SQLCipher-Warteschlange und idempotente Serverquittungen, Wiederanlauf
 und tatsächliche Geräte-/Ende-zu-Ende-Abnahme bleiben offen. P06-07 und
