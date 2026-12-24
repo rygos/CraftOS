@@ -8,8 +8,9 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest.mock import Mock, patch
 
-from tests.integration.local_lab_smoke import lab_start_failure, lab_timing
+from tests.integration.local_lab_smoke import lab_phase, lab_start_failure, lab_timing, stop_lab, verify_lab
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -105,6 +106,59 @@ class LabStartFailureTests(unittest.TestCase):
                          'Lab stopped before readiness (exit=1, stage=unknown)')
 
 
+class LabShutdownTests(unittest.TestCase):
+    def test_phase_is_fixed_and_latest_known(self):
+        self.assertEqual(lab_phase('CraftOS-Lab-Phase: engine\nprivate\n'
+                                   'CraftOS-Lab-Phase: routing-build\nsecret'), 'routing-build')
+        for line in ('CraftOS-Lab-Phase: private', 'CraftOS-Lab-Phase: routing-build secret',
+                     'prefix CraftOS-Lab-Phase: engine'):
+            self.assertEqual(lab_phase(line), 'unknown')
+
+    def test_running_startup_interrupt_targets_only_own_session(self):
+        process = Mock(pid=4711)
+        process.poll.return_value = None
+        with patch('tests.integration.local_lab_smoke.os.killpg') as kill:
+            stop_lab(process, startup_failed=True)
+        kill.assert_called_once_with(4711, signal.SIGINT)
+        process.wait.assert_called_once_with(timeout=60)
+        process.send_signal.assert_not_called()
+
+    def test_ready_lab_uses_normal_interrupt(self):
+        process = Mock(pid=4711)
+        process.poll.return_value = None
+        with patch('tests.integration.local_lab_smoke.os.killpg') as kill:
+            stop_lab(process, startup_failed=False)
+        kill.assert_not_called()
+        process.send_signal.assert_called_once_with(signal.SIGINT)
+        process.wait.assert_called_once_with(timeout=60)
+
+    def test_shutdown_timeout_escalates_only_own_session_without_raw_command(self):
+        process = Mock(pid=4711)
+        process.poll.return_value = None
+        process.wait.side_effect = [subprocess.TimeoutExpired('private command', 60), -9]
+        with patch('tests.integration.local_lab_smoke.os.killpg') as kill:
+            with self.assertRaisesRegex(RuntimeError, '^Lab shutdown timed out; graceful cleanup not verified$'):
+                stop_lab(process, startup_failed=True)
+        self.assertEqual([call.args for call in kill.call_args_list],
+                         [(4711, signal.SIGINT), (4711, signal.SIGKILL)])
+        self.assertEqual([call.kwargs for call in process.wait.call_args_list],
+                         [{'timeout': 60}, {'timeout': 5}])
+
+    def test_original_startup_timeout_survives_cleanup_timeout(self):
+        process = Mock()
+        process.__enter__ = Mock(return_value=process)
+        process.__exit__ = Mock(return_value=False)
+        with patch('tests.integration.local_lab_smoke.subprocess.run'), \
+             patch('tests.integration.local_lab_smoke.subprocess.Popen', return_value=process), \
+             patch('tests.integration.local_lab_smoke.time.monotonic', side_effect=[0, 1201]), \
+             patch('tests.integration.local_lab_smoke.lab_tail', return_value='CraftOS-Lab-Phase: routing-build'), \
+             patch('tests.integration.local_lab_smoke.stop_lab',
+                   side_effect=RuntimeError('Lab shutdown timed out; graceful cleanup not verified')):
+            with self.assertRaisesRegex(RuntimeError, r'^Lab startup timed out \(stage=routing-build\)$') as result:
+                verify_lab('docker')
+        self.assertEqual(result.exception.__notes__, ['Lab shutdown timed out; graceful cleanup not verified'])
+
+
 class LocalLabTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory(prefix='craftos lab ')
@@ -135,6 +189,7 @@ class LocalLabTests(unittest.TestCase):
                     process.kill()
         self.assertEqual(process.returncode, 0, output)
         self.assertIn('http://127.0.0.1:51002/mandanten', output)
+        self.assertEqual(lab_phase(output), 'test-metadata')
         self.assertIn('Prüfeinsatz Nordhafen · 31.10.2027 · 11:00–12:00 Uhr in Berlin', output)
         self.assertIn('Eigene Zeiten am 15.01.2026', output)
         self.assertIn('Zeitwerk · Vier Augen', output)

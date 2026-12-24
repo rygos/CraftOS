@@ -55,6 +55,7 @@ trap cleanup EXIT
 trap 'exit 0' INT
 trap 'exit 143' TERM HUP
 
+printf '%s\n' 'CraftOS-Lab-Phase: engine'
 # No remote engine, inherited registry credentials or Compose project.
 profile=(env -i "PATH=$PATH" "HOME=$HOME" "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$EUID}"
          "DOCKER_CONFIG=$scratch/docker" "REGISTRY_AUTH_FILE=$scratch/auth.json")
@@ -97,6 +98,7 @@ for key in http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; do
     if [[ ${!key:-} =~ ^https?://[a-zA-Z0-9.-]+(:[0-9]+)?/?$ ]]; then build+=(--build-arg "$key=${!key}"); fi
 done
 
+printf '%s\n' 'CraftOS-Lab-Phase: application-build'
 echo 'Web und Backend im Container bauen. Der erste Start kann mehrere Minuten dauern.'
 echo "Build-Fortschritt in einem zweiten Terminal: tail -f $scratch/build.log"
 build_started=$SECONDS
@@ -104,11 +106,13 @@ sources | tar -cf - --null -T - | cli "${build[@]}" --iidfile "$scratch/image" -
     { tail -15 "$scratch/build.log" >&2; fail 'Container-Build fehlgeschlagen. Paketquellen und Speicherplatz prüfen.'; }
 image=$(<"$scratch/image")
 if $routing; then
+    printf '%s\n' 'CraftOS-Lab-Phase: routing-integrity'
     fixture=src/Modules/Scheduling/Infrastructure/Routing/monaco.osm.gz
     printf '%s  %s\n' fd6ffdb9864af38dae1126246647f93716a7f013b1364186982b820600e12f62 "$fixture" \
         | sha256sum --check --status - || fail 'Prüfsumme der lokalen Karte stimmt nicht.'
     printf '%s  %s\n' 337f78a5e5192f58e87bdf2b80aa506e4e874ffe8455cb8bceff05aeadc41895 infrastructure/routing/monaco.osm.pbf \
         | sha256sum --check --status - || fail 'Prüfsumme der OSRM-Karte stimmt nicht.'
+    printf '%s\n' 'CraftOS-Lab-Phase: routing-build'
     echo 'OSRM aus Quellen bauen. Der erste Build kann länger dauern. Kartendaten © OpenStreetMap-Mitwirkende, ODbL 1.0.'
     echo "OSRM-Fortschritt: tail -f $scratch/router.log"
     tar -cf - infrastructure/routing/{Containerfile,sources.lock,prepare.sh,build.sh,package.sh,OSRM-LICENSE.txt,NOTICE.txt,monaco.osm.pbf} \
@@ -117,12 +121,14 @@ if $routing; then
             > "$scratch/router.log" 2>&1 || { tail -15 "$scratch/router.log" >&2; fail 'OSRM-Build fehlgeschlagen.'; }
 fi
 startup_started=$SECONDS
+printf '%s\n' 'CraftOS-Lab-Phase: database-image'
 postgres=$(awk '/^  postgres:$/ {getline; print $2}' infrastructure/docker/compose.dev.yaml)
 [[ $postgres =~ ^docker.io/library/postgres@sha256:[0-9a-f]{64}$ ]] || fail 'PostgreSQL-Image prüfen.'
 if ! cli image inspect "$postgres" >/dev/null 2>&1; then
     cli pull "$postgres" >/dev/null 2>&1 ||
         fail 'Das PostgreSQL-Image konnte nicht geladen werden. Bitte Netzwerk, Zugriff auf Docker Hub und freien Speicherplatz prüfen.'
 fi
+printf '%s\n' 'CraftOS-Lab-Phase: database-start'
 echo 'Frische Testdatenbank starten …'
 started=1
 cli network create --label "$label" "$run" >/dev/null
@@ -151,23 +157,29 @@ wait_for() {
 wait_for "$pg" 90 pg_isready -q -h 127.0.0.1 -U postgres -d craftos
 profile_args=()
 if $routing; then
+    printf '%s\n' 'CraftOS-Lab-Phase: routing-start'
     cli run "${options[@]}" --name "$router" --network "container:$pg" --read-only \
         --pids-limit 64 "$(<"$scratch/router")" >/dev/null
     profile_args=(-e Routing__Profile=monaco-2026-01)
 fi
+printf '%s\n' 'CraftOS-Lab-Phase: application-start'
 cli run "${options[@]}" "${profile_args[@]}" --name "$app" --network "container:$pg" --read-only -e "CRAFTOS_LAB_RUN=$run" \
     --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 "$image" >/dev/null
 wait_for "$app" 60 test -f /tmp/lab/prepared
 if $routing; then
+    printf '%s\n' 'CraftOS-Lab-Phase: routing-readiness'
     wait_for "$app" 30 python3 -Ic 'import socket; socket.create_connection(("127.0.0.1",5318),1).close()'
     echo 'Lokale Pkw-Fahrzeiten ohne Live-Verkehr unter Nordhafen → Plantafel → Routenfolge prüfen.'
 fi
+printf '%s\n' 'CraftOS-Lab-Phase: database-setup'
 cli exec "$app" cat /tmp/lab/roles.sql | cli exec -i --user postgres "$pg" psql -X -q -w \
     --single-transaction -v ON_ERROR_STOP=1 -U postgres -d craftos -f - >/dev/null 2>&1 ||
     fail 'Datenbankeinrichtung fehlgeschlagen.'
+printf '%s\n' 'CraftOS-Lab-Phase: test-seed'
 echo 'Migrationen und Beispieldaten einspielen …'
 cli exec "$app" touch /tmp/lab/start
 wait_for "$app" 360 test -f /tmp/lab/ready
+printf '%s\n' 'CraftOS-Lab-Phase: test-metadata'
 review_day=$(cli exec "$app" cat /tmp/lab/review-day)
 [[ $review_day =~ ^[0-9]{2}\.[0-9]{2}\.[0-9]{4}$ ]] || fail 'Datum des Prüfeinsatzes fehlt.'
 month=$(cli exec "$app" cat /tmp/lab/period-month)
