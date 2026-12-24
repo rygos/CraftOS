@@ -661,7 +661,13 @@ void main() {
         // The offstage home cannot receive focus or start its routes.
         final hiddenHome = find.byType(SystemPanel, skipOffstage: false);
         expect(tester.widget<SystemPanel>(hiddenHome).visible, isFalse);
-        final hiddenMeasure = find.widgetWithText(OutlinedButton, 'Manuelles Aufmaß', skipOffstage: false);
+        final hiddenMeasure = find.ancestor(
+          of: find.text('Manuelles Aufmaß', skipOffstage: false),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is OutlinedButton,
+            skipOffstage: false,
+          ),
+        );
         expect(tester.widget<OutlinedButton>(hiddenMeasure).onPressed, isNull);
         for (var i = 0; i < 8; i++) {
           await tester.sendKeyEvent(LogicalKeyboardKey.tab);
