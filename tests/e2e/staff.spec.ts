@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { checkPlanning, openPlanning } from './planning';
 
+test.use({ hasTouch: true });
+
 test('maintains staff separately from sign-in accounts after migration', async ({ page }) => {
   const button = await openPlanning(page, 'Einsatzplanung · Nordhafen', 'Mitarbeitende');
   await page.getByRole('combobox', { name: 'Gesellschaft', exact: true }).selectOption({ label: 'Nordhafen Gebäudetechnik' });
@@ -30,14 +32,62 @@ test('maintains staff separately from sign-in accounts after migration', async (
   await team.selectOption({ label: 'Montage Nord' });
   await branch.selectOption({ label: 'Kiel · KI' });
   await expect(team).toHaveValue('');
+  const staffWrites: string[] = [];
+  page.on('request', request => {
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method()) &&
+        /\/personnel\/companies\/[^/]+\/employees(?:\/[^/]+)?$/.test(new URL(request.url()).pathname)) {
+      staffWrites.push(request.url());
+    }
+  });
+  const main = page.getByRole('main');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const branchHelp = button('Hilfe: Niederlassung und Team');
+  const branchExplanation = main.getByText('Übergreifend lässt die Niederlassung offen.', { exact: false });
+  await expect(branchHelp).toHaveAttribute('aria-expanded', 'false');
+  await expect(branchExplanation).toBeHidden();
+  await branchHelp.focus();
+  await page.keyboard.press('Enter');
+  await expect(branchExplanation).toBeVisible();
+  await expect(branchHelp).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(branchHelp).toBeFocused();
+  await expect(branchExplanation).toBeHidden();
+
+  const account = page.locator('#staff-editor select[name="account"]');
+  const accountHelp = button('Hilfe: Zugangskonto');
+  const accountExplanation = main.getByText('Hier verknüpfen Sie ein bestehendes Mitgliedskonto;', { exact: false });
+  await expect(account).toHaveValue('');
+  await expect(accountExplanation).toBeHidden();
+  await accountHelp.tap();
+  await expect(accountExplanation).toBeVisible();
+  await expect(accountHelp).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByLabel('Vor- und Nachname')).toHaveValue('Sina Vogt');
+  await expect(branch.locator('option:checked')).toHaveText('Kiel · KI');
+  await expect(team).toHaveValue('');
+  await expect(account).toHaveValue('');
+  expect(staffWrites).toEqual([]);
+  expect(await main.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 360, height: 800 });
   await checkPlanning(page);
+  await accountHelp.tap();
+  await expect(accountExplanation).toBeHidden();
   await button('Person speichern').click();
   await expect(page.locator('#staff-confirmed')).toBeFocused();
   await button('Zum Verzeichnis').click();
   await button('Sina Vogt bearbeiten').click();
-  await page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('inactive');
+  expect(staffWrites).toHaveLength(1);
+  const status = page.getByRole('combobox', { name: 'Status', exact: true });
+  const statusHelp = button('Hilfe: Status der Person');
+  await expect(status).toHaveValue('active');
+  await statusHelp.tap();
+  await expect(main.getByText('Einen Anmeldezugang sperren Sie bei Bedarf separat', { exact: false })).toBeVisible();
+  await expect(status).toHaveValue('active');
+  expect(staffWrites).toHaveLength(1);
+  await statusHelp.tap();
+  await status.selectOption('inactive');
   await button('Änderungen speichern').click();
   await button('Zum Verzeichnis').click();
+  expect(staffWrites).toHaveLength(2);
   await page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('false');
   await button('Filtern').click();
   await expect(button('Sina Vogt bearbeiten')).toBeVisible();
