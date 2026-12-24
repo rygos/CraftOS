@@ -108,7 +108,7 @@ class LabBuildTests(unittest.TestCase):
             with (patch.object(smoke, 'subprocess') as commands, patch.object(smoke, 'inspect_lab', return_value='lab'),
                   patch.object(smoke.os, 'pread', return_value=output), patch.object(BuildObservation, 'poll') as poll,
                   redirect_stdout(stream)):
-                process = commands.Popen.return_value.__enter__.return_value
+                process = commands.Popen.return_value
                 process.poll.return_value = None
                 process.returncode = 0
                 commands.check_output.return_value = ''

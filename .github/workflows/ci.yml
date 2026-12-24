@@ -47,7 +47,9 @@ jobs:
   backend:
     needs: source
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Routing snapshot preparation has exceeded 17 minutes, before native compile.
+    # Allow the bounded first routing laboratory's extra 10 minutes.
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
