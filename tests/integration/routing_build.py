@@ -121,6 +121,14 @@ class RoutingObservation:
             else:
                 self.stop()
 
+    def failure_report(self):
+        # Active instruction is observational, not proof of the failing command.
+        step = self.active[4] if not self.stopped and self.active else None
+        if step not in STEPS.values():
+            step = 'unknown'
+        print(f'routing_build active={step}', flush=True)
+        self.report()
+
     def report(self):
         for step in STEPS.values():
             signal, seconds = self.results.get(step, ('unknown', 'unknown'))

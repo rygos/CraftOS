@@ -13,10 +13,14 @@ class PersonalOnlinePage extends StatefulWidget {
   const PersonalOnlinePage({
     required this.origin,
     this.onModeChange,
+    this.onBack,
+    this.visible = true,
     super.key,
   });
   final Uri origin;
   final VoidCallback? onModeChange;
+  final VoidCallback? onBack;
+  final bool visible;
 
   @override
   State<PersonalOnlinePage> createState() => _PersonalOnlinePageState();
@@ -34,6 +38,7 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
   AssignedOrderSession? _orders;
   OrderRequest? _login;
   int _epoch = 0;
+  int _authAttempt = 0;
   bool _busy = false;
   bool _foreground = true;
   String? _notice;
@@ -44,6 +49,30 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
     WidgetsBinding.instance.addObserver(this);
     final state = WidgetsBinding.instance.lifecycleState;
     _foreground = state == null || state == AppLifecycleState.resumed;
+  }
+
+  // The application shell owns this persistent workspace. Hiding it only
+  // cancels online view work and clears credentials/selection; explicit
+  // logout and actual disposal retain their existing session-loss semantics.
+  @override
+  void didUpdateWidget(covariant PersonalOnlinePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.visible == oldWidget.visible) return;
+    if (!widget.visible) {
+      _epoch++;
+      _login?.cancel();
+      _login = null;
+      _handle.clear();
+      _password.clear();
+      _code.clear();
+      _session?.clearSelection();
+      _busy = false;
+      _clearChoices();
+    } else if (_foreground && _session?.isValid == true) {
+      unawaited(_loadTenants());
+    } else if (_session != null && _session?.isValid != true) {
+      _session!.invalidate();
+    }
   }
 
   void _detach() {
@@ -61,6 +90,7 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
   bool _current(int epoch, PersonalOnlineSession session) =>
       mounted &&
       _foreground &&
+      widget.visible &&
       _epoch == epoch &&
       identical(_session, session) &&
       session.isValid;
@@ -85,9 +115,9 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
       }
     } else {
       setState(() => _foreground = true);
-      if (_session?.isValid == true) {
+      if (_session?.isValid == true && widget.visible) {
         unawaited(_loadTenants());
-      } else if (_session != null) {
+      } else if (_session != null && _session?.isValid != true) {
         _session!.invalidate();
       }
     }
@@ -109,13 +139,19 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
   }
 
   Future<void> _signIn() async {
-    if (_busy || !_foreground || !personalHttpsOrigin(widget.origin)) return;
+    if (_busy ||
+        !_foreground ||
+        !widget.visible ||
+        !personalHttpsOrigin(widget.origin)) {
+      return;
+    }
     final handle = _handle.text;
     final password = _password.text;
     final code = _code.text.isEmpty ? null : _code.text;
     _password.clear();
     _code.clear();
     final request = OrderRequest();
+    ++_authAttempt;
     final epoch = ++_epoch;
     _login = request;
     setState(() {
@@ -130,7 +166,11 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
         code: code,
         cancellation: request,
       );
-      if (!mounted || !_foreground || epoch != _epoch || request.isCancelled) {
+      if (!mounted ||
+          !_foreground ||
+          !widget.visible ||
+          epoch != _epoch ||
+          request.isCancelled) {
         unawaited(session.logout());
         return;
       }
@@ -152,7 +192,7 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
       });
       await _loadTenants();
     } catch (_) {
-      if (mounted && _foreground && epoch == _epoch) {
+      if (mounted && _foreground && widget.visible && epoch == _epoch) {
         setState(() {
           _busy = false;
           _notice = 'Anmeldung nicht möglich. Prüfe Anmeldedaten, Authenticator-Code und Verbindung.';
@@ -165,7 +205,7 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
 
   Future<void> _loadTenants({String? after}) async {
     final session = _session;
-    if (session == null || !_foreground) return;
+    if (session == null || !_foreground || !widget.visible) return;
     final epoch = ++_epoch;
     setState(() {
       _busy = true;
@@ -192,7 +232,7 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
 
   Future<void> _loadCompanies(OnlineChoice tenant) async {
     final session = _session;
-    if (session == null || !_foreground) return;
+    if (session == null || !_foreground || !widget.visible) return;
     final epoch = ++_epoch;
     setState(() {
       _busy = true;
@@ -220,7 +260,7 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
 
   void _selectCompany(OnlineChoice choice) {
     final session = _session;
-    if (session == null || !_foreground) return;
+    if (session == null || !_foreground || !widget.visible) return;
     try {
       final orders = session.selectCompany(choice.id);
       setState(() {
@@ -240,7 +280,8 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
   Future<void> _logout() async {
     final session = _session;
     if (session == null) return;
-    final epoch = ++_epoch;
+    ++_epoch;
+    final authAttempt = ++_authAttempt;
     _detach();
     setState(() {
       _session = null;
@@ -249,7 +290,7 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
       _notice = 'Lokal abgemeldet.';
     });
     final revoked = await session.logout();
-    if (mounted && epoch == _epoch && _session == null && !revoked) {
+    if (mounted && authAttempt == _authAttempt && _session == null && !revoked) {
       setState(
         () => _notice = 'Lokal abgemeldet. Server-Widerruf nicht bestätigt.',
       );
@@ -381,7 +422,7 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
             CraftBar(
               title: 'CraftOS',
               onModeChange: widget.onModeChange,
-              onBack: () => Navigator.of(context).pop(),
+              onBack: widget.onBack ?? () => Navigator.of(context).pop(),
             ),
             if (orders != null && _foreground && session != null) ...[
               Padding(

@@ -155,6 +155,101 @@ void main() {
     },
   );
 
+  testWidgets('native field identity and name stay on the editable node', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        MainApp(connection: () async => const SystemConnection.unreachable()),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, button('Manuelles Aufmaß'));
+
+      final fields = <(String, String)>[
+        ('length', 'Länge'),
+        ('width', 'Breite'),
+        ('height', 'Höhe'),
+      ];
+      Finder namedField(String id) =>
+          find.bySemanticsIdentifier('craftos.measurement.$id');
+
+      void expectNames(String? unit, List<String> values) {
+        for (var i = 0; i < fields.length; i++) {
+          final (id, name) = fields[i];
+          final label = unit == null ? name : '$name, $unit';
+          final target = namedField(id);
+          expect(target, findsOneWidget);
+          expect(
+            tester.getSemantics(target),
+            isSemantics(
+              identifier: 'craftos.measurement.$id',
+              isTextField: true,
+              isEnabled: unit != null,
+              label: label,
+              value: values[i],
+            ),
+          );
+          expect(find.bySemanticsLabel(label), findsOneWidget);
+        }
+      }
+
+      expectNames(null, ['', '', '']);
+      await tap(tester, button('m'));
+      expectNames('Meter', ['', '', '']);
+      final measured = ['4', '3', '2,5'];
+      for (var i = 0; i < fields.length; i++) {
+        final (id, name) = fields[i];
+        await tester.enterText(field(i), measured[i]);
+        await tester.pumpAndSettle();
+        // The pinned EditableText only offers set-text on the focused field.
+        // Verify that the identifier/name live on that same actionable node.
+        expect(
+          tester.getSemantics(namedField(id)),
+          isSemantics(
+            isTextField: true,
+            isFocused: true,
+            hasSetTextAction: true,
+            hasSetSelectionAction: true,
+            label: '$name, Meter',
+            value: measured[i],
+          ),
+        );
+      }
+      expectNames('Meter', measured);
+      await tap(tester, button('cm'));
+      expectNames('Zentimeter', ['400', '300', '250']);
+      await tester.enterText(field(2), '250,01');
+      await tester.pumpAndSettle();
+      final invalid = tester.getSemantics(namedField('height')).getSemanticsData();
+      expect(invalid.value, '250,01');
+      expect(invalid.label, contains('Höhe, Zentimeter'));
+      expect(RegExp('Höhe, Zentimeter').allMatches(invalid.label), hasLength(1));
+      const error = 'Maß und Nachkommastellen prüfen.';
+      expect(find.text(error), findsOneWidget);
+      // Material may merge its live-region error into the editable label,
+      // or expose it separately. Require it in the accessible tree either way.
+      expect(
+        invalid.label.contains(error) ||
+            invalid.hint.contains(error) ||
+            find
+                .bySemanticsLabel(RegExp(RegExp.escape(error)))
+                .evaluate()
+                .isNotEmpty,
+        isTrue,
+      );
+      expect(tester.widget<OutlinedButton>(button('mm')).onPressed, isNull);
+      await tester.enterText(field(2), '250');
+      await tester.pumpAndSettle();
+      await tap(tester, button('mm'));
+      expectNames('Millimeter', ['4000', '3000', '2500']);
+      await tap(tester, button('Zurücksetzen'));
+      expectNames(null, ['', '', '']);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
   testWidgets('keyboard from the status page to calculation and back', (
     tester,
   ) async {

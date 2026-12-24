@@ -187,9 +187,9 @@ class _MeasurementPageState extends State<MeasurementPage> {
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-        _input('Länge', _length, sketch.lengthMm),
-        _input('Breite', _width, sketch.widthMm),
-        _input('Höhe', _height, sketch.heightMm),
+        _input('length', 'Länge', _length, sketch.lengthMm),
+        _input('width', 'Breite', _width, sketch.widthMm),
+        _input('height', 'Höhe', _height, sketch.heightMm),
         Material(
           type: MaterialType.transparency,
           child: CheckboxListTile(
@@ -209,43 +209,53 @@ class _MeasurementPageState extends State<MeasurementPage> {
     );
   }
 
-  Widget _input(String label, TextEditingController field, BigInt? mm) {
+  Widget _input(
+    String id,
+    String label,
+    TextEditingController field,
+    BigInt? mm,
+  ) {
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(CraftDesign.radius),
     );
     return Padding(
       padding: const EdgeInsets.only(top: CraftDesign.space4),
-      child: TextField(
-        controller: field,
-        enabled: _unit != null,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        textInputAction: field == _height
-            ? TextInputAction.done
-            : TextInputAction.next,
-        autocorrect: false,
-        enableSuggestions: false,
-        enableIMEPersonalizedLearning: false,
-        autofillHints: null,
-        onChanged: (_) => setState(() {}),
-        decoration: InputDecoration(
-          label: Text(
-            label,
-            semanticsLabel: _unit == null ? label : '$label, ${_unit!.label}',
-          ),
-          suffix: _unit == null
-              ? null
-              : ExcludeSemantics(child: Text(_unit!.symbol)),
-          border: border,
-          focusedBorder: border.copyWith(
-            borderSide: BorderSide(
-              color: Theme.of(context).focusColor,
-              width: 3,
+      // Keep the editable node, its actions and value, but bind a stable
+      // native identifier and exactly one spoken field name to that node.
+      child: MergeSemantics(
+        child: Semantics(
+          identifier: 'craftos.measurement.$id',
+          label: _unit == null ? label : '$label, ${_unit!.label}',
+          child: TextField(
+            controller: field,
+            enabled: _unit != null,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            textInputAction: field == _height
+                ? TextInputAction.done
+                : TextInputAction.next,
+            autocorrect: false,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
+            autofillHints: null,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              label: ExcludeSemantics(child: Text(label)),
+              suffix: _unit == null
+                  ? null
+                  : ExcludeSemantics(child: Text(_unit!.symbol)),
+              border: border,
+              focusedBorder: border.copyWith(
+                borderSide: BorderSide(
+                  color: Theme.of(context).focusColor,
+                  width: 3,
+                ),
+              ),
+              errorMaxLines: 4,
+              errorText: field.text.isNotEmpty && mm == null
+                  ? 'Maß und Nachkommastellen prüfen.'
+                  : null,
             ),
           ),
-          errorMaxLines: 4,
-          errorText: field.text.isNotEmpty && mm == null
-              ? 'Maß und Nachkommastellen prüfen.'
-              : null,
         ),
       ),
     );
