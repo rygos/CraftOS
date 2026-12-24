@@ -40,8 +40,9 @@ class IdentityTests(unittest.TestCase):
         for when in (now - timedelta(hours=1), now + timedelta(seconds=1)):
             with patch.object(tls, "_now", return_value=when):
                 bundle = tls.generate(RUN)
-            with self.assertRaises(tls.FixtureError):
-                tls.verify(RUN, bundle, tls.ca_digest(bundle[0]))
+            with patch.object(tls, "_now", return_value=now):
+                with self.assertRaises(tls.FixtureError):
+                    tls.verify(RUN, bundle, tls.ca_digest(bundle[0]))
 
     def test_actual_tls_handshake_without_network(self):
         def handshake(parent, trusted, host):
@@ -81,7 +82,7 @@ class IdentityTests(unittest.TestCase):
                     handshake(parent, trusted, host)
 
     def test_bad_identity(self):
-        for run in ("../escape", RUN.upper() + "A", "a" * 31, "a" * 33,
+        for run in ("../escape", "A" * 32, "a" * 31, "a" * 33,
                     "x" * 32, RUN + "\n"):
             with self.assertRaises(tls.FixtureError):
                 tls.hostname(run)
