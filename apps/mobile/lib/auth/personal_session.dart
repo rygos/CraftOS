@@ -966,12 +966,25 @@ final class OwnDeviceInspection {
     );
     requireCurrent(queue);
     final matches = page._heads.where((head) => head.device == _head.device);
-    if (matches.length == 1 && _activate &&
-        matches.single.revision >= _head.revision &&
-        !page._observedAt.isBefore(matches.single.issued) &&
-        !page._observedAt.isBefore(_page._observedAt) &&
-        ['revoked','expired','reauthorization-required'].contains(matches.single.state)) {
-      _knownLoss = true;
+    if (matches.length == 1 && _activate) {
+      final actual = matches.single;
+      final observed = page._observedAt;
+      final newer = actual.revision > _head.revision &&
+          !actual.issued.isBefore(_head.issued);
+      final same = actual.revision == _head.revision &&
+          actual.issued == _head.issued && actual.expires == _head.expires;
+      final expires = actual.expires;
+      // Match the server View contract: revocation is a new revision
+      // without expiry, while an expired/reauthorization head has an
+      // original expiry and a state consistent with server time.
+      final denied = (newer && actual.state == 'revoked' && expires == null) ||
+          ((newer || same) && expires != null &&
+              ((actual.state == 'expired' && !observed.isBefore(expires)) ||
+               (actual.state == 'reauthorization-required' && observed.isBefore(expires))));
+      if (denied && !observed.isBefore(actual.issued) &&
+          !observed.isBefore(_page._observedAt)) {
+        _knownLoss = true;
+      }
     }
     if (matches.length != 1 || matches.single != _head ||
         (page._observedAt.isBefore(_head.issued) ||

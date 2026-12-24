@@ -26,8 +26,13 @@ hostile-filesystem lock. No claim is made against an external malicious
 process that can replace the app-private vault itself.
 
 An exact freshly observed explicit server revocation, expired/re-authorization
-state of the same device (nonbackward revision and time) after local proof
-uses the existing registered durable loss path. Actual 401/logout remains
+state of the same device (higher nonbackward revision for revoked, exact
+same-revision issuance/expiry or newer nonbackward recording for other denial
+states, consistent with the server observation time) after local proof
+uses the existing registered durable loss path. Only an exact already-bound
+activation installs the existing active-key seal fallback; on a held writer,
+rollback/close precedes the fallback seal and the key is not retained. The
+pure read-only diagnostic does not install this callback. Actual 401/logout remains
 handled by the existing session/gate mechanism. Missing/moved/ambiguous row,
 stale selection, transport failure, or changed active head does not establish
 revocation or access. No key creation, challenge/signature, enrollment,
@@ -38,5 +43,6 @@ activation and subsequent exact typed attendance readback, preserved original
 pending operation/marker and binding, held final native clock + selection
 change, duplicate operation rejection, trigger/index lookalikes, competing
 writer and deliberate retry, rollback clock, fresh login no native opening,
-and exact revoked registered loss. Real devices, customer data, 72-hour test
+inconsistent denied-head negatives, exact revoked registered loss and held
+writer logout rollback/seal. Real devices, customer data, 72-hour test
 and normal product navigation/CI are not claimed.

@@ -658,11 +658,62 @@ void main() {
     expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
   }));
 
+  test('activation inconsistent denied head is not durable loss evidence', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    final issued=f.grantIssued!, expires=f.grantExpires!, rev=f.revision;
+    final witness=Uint8List.fromList(f.witness!);
+    // Revocation must create a higher revision.
+    f.state='revoked';
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    // A same-revision denied head cannot rewrite the original grant times.
+    f.state='reauthorization-required';
+    f.grantIssued=issued.add(const Duration(seconds:1));
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    f.grantIssued=issued;
+    f.grantExpires=expires;
+    // A reported expiry before its exact expiry time is inconsistent.
+    f.state='expired';
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    // Even a higher revocation revision must have nonbackward recordedAt.
+    f.state='revoked';
+    f.revision=rev+1;
+    f.grantIssued=issued.subtract(const Duration(seconds:1));
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(f.witness,witness);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+  }));
+
+  test('activation active writer rolls back before ordinary logout seal', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final original=f.row(),marker=f.marker();
+    f.holdClockAt=f.clockCount+3;
+    f.clockArrived=Completer<void>();
+    f.clockRelease=Completer<void>();
+    f.invalidateArrived=Completer<void>();
+    f.invalidateRelease=Completer<void>();
+    final running=f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest());
+    await f.clockArrived!.future.timeout(const Duration(seconds:5));
+    final logout=f.owner.logout();
+    await f.invalidateArrived!.future.timeout(const Duration(seconds:5));
+    f.invalidateRelease!.complete();
+    f.clockRelease!.complete();
+    expect(await running,isFalse);
+    expect(await logout,isTrue);
+    expect(f.remaining(),0);
+    expect(f.witness,isNull);
+    pending(f,original,marker);
+  }));
+
   test('activation exact server revocation keeps registered durable loss semantics', ()=>scenario((f) async {
     await f.prepare(historical:false);
     final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
     final original=f.row(),marker=f.marker();
     f.state='revoked';
+    f.revision++;
+    f.grantIssued=f.time;
     expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
     expect(f.remaining(),0);
     expect(f.witness,isNull);

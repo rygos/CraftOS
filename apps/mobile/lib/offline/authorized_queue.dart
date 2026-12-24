@@ -596,9 +596,31 @@ final class DeviceQueue {
           return {...binding, ...clock};
       }
 
+      bool exactWriterSchema(Database db) {
+        final objects = db.select(
+          "SELECT type,name,sql FROM main.sqlite_master WHERE tbl_name='grant_state' COLLATE NOCASE",
+        );
+        if (objects.length != 1 || objects.single['type'] != 'table' ||
+            objects.single['name'] != 'grant_state') {
+          return false;
+        }
+        final sql = objects.single['sql'];
+        String normalized(String ddl) =>
+            ddl.trim().replaceAll(RegExp(r'\s+'), ' ');
+        return sql is String &&
+            normalized(sql) == normalized(_grantStateSchema) &&
+            db.select('PRAGMA main.index_list(grant_state)').isEmpty &&
+            db.select('PRAGMA main.foreign_key_list(grant_state)').isEmpty;
+      }
+
       Map<String, Object?> snapshot() {
         current();
-        return store._inspectReadOnly(key, metadata);
+        return store._inspectReadOnly(key, (db) {
+          if (activate && !exactWriterSchema(db)) {
+            throw const OfflineUnavailable();
+          }
+          return metadata(db);
+        });
       }
 
       bool same(Map<String, Object?> left, Map<String, Object?> right) =>
@@ -606,6 +628,12 @@ final class DeviceQueue {
           left.entries.every((entry) => right[entry.key] == entry.value);
 
       final initial = snapshot();
+      current();
+      // Only a proven exact already-bound activation may install the
+      // existing active-key known-loss fallback. Read-only inspection never
+      // installs it; stale navigation alone does not set pending.
+      if (activate) gate.seal = () => _lock(store, key);
+      try {
       final witness = initial['continuity'] as String;
       Future<void> matchWitness() async {
         current();
@@ -669,29 +697,17 @@ final class DeviceQueue {
       // state may be shortened after fresh server and native proof.
       store._requireRegularWithoutSidecars();
       final db = store._open(scope.profile, key, create: false);
+      final outerSeal = gate.seal;
+      // A concurrent known loss must wait for this writer to roll back;
+      // do not open a second writer on the same connection's held lock.
+      gate.seal = null;
       try {
         db.execute('PRAGMA busy_timeout = 0');
         db.execute('BEGIN IMMEDIATE');
         current();
         store._requireRegularWithoutSidecars();
-        bool exactWriterSchema() {
-          final objects = db.select(
-            "SELECT type,name,sql FROM main.sqlite_master WHERE tbl_name='grant_state' COLLATE NOCASE",
-          );
-          if (objects.length != 1 || objects.single['type'] != 'table' ||
-              objects.single['name'] != 'grant_state') {
-            return false;
-          }
-          final sql = objects.single['sql'];
-          String normalized(String ddl) =>
-              ddl.trim().replaceAll(RegExp(r'\s+'), ' ');
-          return sql is String &&
-              normalized(sql) == normalized(_grantStateSchema) &&
-              db.select('PRAGMA main.index_list(grant_state)').isEmpty &&
-              db.select('PRAGMA main.foreign_key_list(grant_state)').isEmpty;
-        }
 
-        if (!exactWriterSchema() || !same(initial, metadata(db))) {
+        if (!exactWriterSchema(db) || !same(initial, metadata(db))) {
           throw const OfflineUnavailable();
         }
         final finalClock = await sample();
@@ -707,7 +723,7 @@ final class DeviceQueue {
         final remote = (serverBudget -
             (finalWall > finalElapsed ? finalWall : finalElapsed)).inMicroseconds;
         final budget = local < remote ? local : remote;
-        if (budget <= 0 || !exactWriterSchema() || !same(initial, metadata(db))) {
+        if (budget <= 0 || !exactWriterSchema(db) || !same(initial, metadata(db))) {
           throw const OfflineUnavailable();
         }
         current();
@@ -733,7 +749,23 @@ final class DeviceQueue {
         // Any denial before COMMIT rolls back when the connection closes.
         // Existing known-loss locking waits for the gate and retains its
         // normal durable seal path; this code never installs a new owner.
-        db.close();
+        try {
+          db.close();
+        } finally {
+          gate.seal = outerSeal;
+        }
+      }
+      } finally {
+        if (activate) {
+          try {
+            _persistPending(gate);
+          } catch (_) {
+            // Same existing fallback contract as _withStore: native loss
+            // remains pending and _finishLock can use its encrypted path.
+          } finally {
+            gate.seal = null;
+          }
+        }
       }
     }, create: false);
   });
