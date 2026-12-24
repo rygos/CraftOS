@@ -12,6 +12,20 @@ innerhalb desselben Laufs auf lokalem Rootless-Podman und einer lokalen
 Docker Engine (Daemon nicht rootless) geprüft. Diese Läufe ersetzen weder
 reguläre CI noch Herkunfts-, Persistenz-, Bootstrap- oder Installationsabnahme.
 
+## Hostseitige Vorprüfung und Planübersicht
+
+`install.sh plan` ist der read-only Einstieg in diese Planung für den
+späteren Kundenhost. Die vorhandenen `check`-Prüfungen werden mit
+zwingend unabhängig erwartetem Index und einer expliziten kanonischen
+UUIDv4 wiederverwendet; zusätzlich werden die beobachteten festen
+Kandidaten-/Zustandsidentitäten vor und nach der Prüfung verglichen.
+Der Betreiber erhält nur eine nicht ausführbare Übersicht über die unten
+beschriebene feste Kandidatenstruktur. Kein Python auf dem Host, keine
+Provisionierung, keine Ressourcenverfügbarkeits- oder produktive
+Mount-/UID-Zusage. Der bestehende Python-Zustandsplan bleibt ein separates
+Entwicklungs-/CI-Werkzeug, keine versteckte Hostabhängigkeit.
+Beispiel und Grenzen: [Kandidatenindex und hostseitiger Plan](SELF-HOSTING-BUNDLE.md#lesen-und-installationsplan-auf-dem-späteren-kundenhost).
+
 ## Nur CI-/Entwicklungsplanung: fester Zustandsplan
 
 `tools/installer_state_plan.py` beschreibt genau eine **neue synthetische**

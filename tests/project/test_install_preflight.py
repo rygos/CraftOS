@@ -40,13 +40,14 @@ def free_port():
 
 
 class HelpTests(unittest.TestCase):
-    def test_only_check_command_is_exposed(self):
+    def test_only_read_only_check_and_plan_commands_are_exposed(self):
         help_result = subprocess.run(
             [str(INSTALL), "--help"], capture_output=True, text=True, timeout=5,
             check=False,
         )
         self.assertEqual(help_result.returncode, 0)
         self.assertIn("check --engine", help_result.stdout)
+        self.assertIn("plan --engine", help_result.stdout)
         refused = subprocess.run(
             [str(INSTALL), "install"], capture_output=True, text=True, timeout=5,
             check=False,
@@ -115,7 +116,7 @@ class InstallerPreflightTests(unittest.TestCase):
         )
         mock.chmod(0o700)
 
-    def invoke(self, **overrides):
+    def invoke(self, *, command="check", extra_args=(), **overrides):
         options = {
             "engine": "podman",
             "revision": REVISION,
@@ -126,9 +127,10 @@ class InstallerPreflightTests(unittest.TestCase):
             "min-free-mib": 1,
         }
         options.update(overrides)
-        argv = [str(INSTALL), "check"]
+        argv = [str(INSTALL), command]
         for key, value in options.items():
             argv += [f"--{key}", str(value)]
+        argv.extend(extra_args)
         return subprocess.run(
             argv, env=self.env, cwd=self.root, capture_output=True, text=True,
             timeout=40, check=False,
@@ -411,6 +413,151 @@ class InstallerPreflightTests(unittest.TestCase):
             with self.subTest(overrides=overrides):
                 self.assert_refused(self.invoke(**overrides), hint)
         self.assert_before_engine()
+
+    def plan_options(self):
+        return {**self.indexed_options(), "installation": "09f34ea9-9508-45e8-946f-f5ffbf8f6df5"}
+
+    def assert_plan_refused(self, result, detail):
+        self.assert_refused(result, detail)
+        self.assertNotIn("Installationsplan (Kandidat", result.stdout)
+        self.assertNotIn("Plan erstellt", result.stdout)
+
+    def test_plan_exact_candidate_layout_is_read_only(self):
+        options = self.plan_options()
+        before = self.snapshot()
+        result = self.invoke(command="plan", **options)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Installationsplan (Kandidat, nicht ausführbar, noch nicht installiert)", result.stdout)
+        self.assertIn("Plan erstellt – nicht installiert", result.stdout)
+        self.assertIn("Namen/Labels nicht in der Engine überprüft", result.stdout)
+        self.assertIn("kein Dienst gestartet, keine Produktionsfreigabe", result.stdout)
+        self.assertIn("keine Signatur", result.stdout)
+        self.assertIn(options["installation"], result.stdout)
+        prefix = "craftos-" + options["installation"].replace("-", "")
+        for suffix in ("private", "postgres", "migrator", "host", "pgdata", "identity-keys"):
+            self.assertIn(prefix + "-" + suffix, result.stdout)
+        self.assertIn("/var/lib/postgresql", result.stdout)
+        self.assertIn("/run/craftos/host/identity-keys", result.stdout)
+        self.assertIn("secrets/migrator/migration.conn", result.stdout)
+        self.assertIn("secrets/host/runtime.conn", result.stdout)
+        self.assertIn("VerifyFull", result.stdout)
+        self.assertIn("127.0.0.1:", result.stdout)
+        self.assertIn("geprüfte Images (BL-004)", result.stdout)
+        self.assertIn(options["expected-index-sha256"], result.stdout)
+        self.assertIn("persistent\\ state", result.stdout)
+        self.assertNotIn("REMOTE_SENTINEL", result.stdout + result.stderr)
+        self.assertEqual(before, self.snapshot())
+        calls = self.log.read_text().splitlines()
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(calls[0], "--remote=false --version ")
+        self.assertTrue(calls[2].startswith("--remote=false info --format "))
+        self.assertEqual(calls[1], calls[3])
+        self.assertFalse(Path(calls[1].removeprefix("profile=")).exists())
+
+    def test_plan_requires_explicit_uuid_and_independent_index(self):
+        options = self.plan_options()
+        for missing in ("installation", "index", "expected-index-sha256"):
+            supplied = {key: value for key, value in options.items() if key != missing}
+            self.assert_plan_refused(self.invoke(command="plan", **supplied),
+                                     "UUIDv4" if missing == "installation" else "Indexoptionen")
+        self.assert_before_engine()
+
+    def test_plan_rejects_noncanonical_uuid(self):
+        options = self.plan_options()
+        for value in ("09F34EA9-9508-45E8-946F-F5FFBF8F6DF5",
+                      "09f34ea9-9508-15e8-946f-f5ffbf8f6df5",
+                      "09f34ea9-9508-45e8-046f-f5ffbf8f6df5",
+                      "09f34ea9950845e8946ff5ffbf8f6df5", "not-a-uuid"):
+            self.assert_plan_refused(self.invoke(command="plan", **{**options, "installation": value}), "UUIDv4")
+        self.assert_before_engine()
+
+    def test_installation_option_is_plan_only_and_not_repeatable(self):
+        options = self.plan_options()
+        self.assert_refused(self.invoke(**options), "Unbekannte Option")
+        self.assert_plan_refused(self.invoke(command="plan", extra_args=("--installation", options["installation"]),
+                                             **options), "Doppelte Option")
+        self.assert_before_engine()
+
+    def test_plan_rejects_wrong_pinned_index(self):
+        options = self.plan_options()
+        self.assert_plan_refused(self.invoke(command="plan", **{**options, "expected-index-sha256": "b" * 64}),
+                                 "unabhängig vorgegebenem Digest")
+        self.assert_before_engine()
+
+    def test_plan_rejects_private_state_violations(self):
+        options = self.plan_options()
+        self.state.chmod(0o755)
+        self.assert_plan_refused(self.invoke(command="plan", **options), "leerem privatem Zustand")
+        self.state.chmod(0o700)
+        marker = self.state / ".existing"
+        marker.write_bytes(b"untouched")
+        self.assert_plan_refused(self.invoke(command="plan", **options), "leerem privatem Zustand")
+        self.assertEqual(marker.read_bytes(), b"untouched")
+        marker.unlink()
+        alias = self.root / "state alias"
+        alias.symlink_to(self.state, target_is_directory=True)
+        self.assert_plan_refused(self.invoke(command="plan", **{**options, "state-dir": alias}), "leerem privatem Zustand")
+        control = self.root / "state\033control"
+        control.mkdir(mode=0o700)
+        self.assert_plan_refused(self.invoke(command="plan", **{**options, "state-dir": control}), "leerem privatem Zustand")
+        self.assertNotIn("\033", self.invoke(command="plan", **{**options, "state-dir": control}).stderr)
+        self.assert_before_engine()
+
+    def test_plan_rejects_linked_index_and_archive(self):
+        options = self.plan_options()
+        alias = self.root / "index alias"
+        alias.symlink_to(options["index"])
+        self.assert_plan_refused(self.invoke(command="plan", **{**options, "index": alias}), "kanonischen Kandidatendateien")
+        path = self.backend / self.backend_archive
+        other = self.root / "external"
+        path.rename(other)
+        os.link(other, path)
+        self.assert_plan_refused(self.invoke(command="plan", **options), "kanonischen Kandidatendateien")
+        self.assert_before_engine()
+
+    def test_plan_refuses_wrong_engine(self):
+        options = self.plan_options()
+        self.mock_podman(info="false linux amd64 false")
+        self.assert_plan_refused(self.invoke(command="plan", **options), "Rootless-Podman")
+        self.assertEqual(list(self.state.iterdir()), [])
+
+    def mutate_on_mock_info(self, shell):
+        mock = self.bin / "podman"
+        content = mock.read_text()
+        # The synthetic fixture simulates a concurrent writer during the
+        # otherwise-read-only engine observation. No real engine is contacted.
+        marker = "elif [[ $# == 3 && $1 == info"
+        self.assertEqual(content.count(marker), 1)
+        position = content.index("\n", content.index(marker)) + 1
+        mock.write_text(content[:position] + "  " + shell + "\n" + content[position:])
+
+    def test_plan_detects_state_change_after_preflight(self):
+        options = self.plan_options()
+        marker = self.state / ".concurrent"
+        self.mutate_on_mock_info("printf '%s' concurrent > " + shlex.quote(str(marker)))
+        self.assert_plan_refused(self.invoke(command="plan", **options), "während der Prüfung geändert")
+        self.assertEqual(marker.read_bytes(), b"concurrent")
+
+    def test_plan_detects_state_replacement_after_preflight(self):
+        options = self.plan_options()
+        previous = self.root / "previous"
+        self.mutate_on_mock_info("mv -- " + shlex.quote(str(self.state)) + " " + shlex.quote(str(previous))
+                                 + "; mkdir -m 700 -- " + shlex.quote(str(self.state)))
+        self.assert_plan_refused(self.invoke(command="plan", **options), "während der Prüfung geändert")
+        self.assertTrue(previous.is_dir() and self.state.is_dir())
+
+    def test_plan_detects_candidate_change_after_preflight(self):
+        options = self.plan_options()
+        path = self.backend / self.backend_archive
+        self.mutate_on_mock_info("printf '%s' changed > " + shlex.quote(str(path)))
+        self.assert_plan_refused(self.invoke(command="plan", **options), "während der Prüfung geändert")
+        self.assertEqual(path.read_bytes(), b"changed")
+
+    def test_plan_detects_index_change_after_preflight(self):
+        options = self.plan_options()
+        self.mutate_on_mock_info("printf '%s' changed > " + shlex.quote(str(options["index"])))
+        self.assert_plan_refused(self.invoke(command="plan", **options), "während der Prüfung geändert")
+        self.assertEqual(options["index"].read_bytes(), b"changed")
 
 
 if __name__ == "__main__":
