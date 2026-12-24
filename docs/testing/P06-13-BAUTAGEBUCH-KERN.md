@@ -27,7 +27,7 @@ Gezielter Testlauf in der vorgesehenen .NET-Entwicklungsumgebung:
 ```sh
 dotnet restore CraftOS.slnx --locked-mode
 dotnet build CraftOS.slnx --configuration Release --no-restore
-dotnet test --project tests/unit/CraftOS.Host.Tests --configuration Release --no-build -- --filter-class CraftOS.Host.Tests.ConstructionDiaryTests
+dotnet test --project tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj --configuration Release --no-build --no-restore --filter-class CraftOS.Host.Tests.ConstructionDiaryTests
 ```
 
 Der Befehl muss in einer geeigneten autorisierten Build-Umgebung ausgeführt werden, nicht als zusätzliche Installation auf dem Kunden-/Testlaborhost. Tatsächlicher C#-Build und Testlauf sowie unabhängiges Review sind vor Integration nachzuweisen. Das spätere Produkt benötigt zusätzlich serverseitige Autorität und Historien-/Transaktionssicherung, Mobile-Offline-Sync mit Wiederholung/Entzug/Konflikt, Baustellen-/DMS-Zuordnung und Feldabnahme; kein Nachweis davon durch diesen reinen Entwurf.
