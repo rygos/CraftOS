@@ -5,6 +5,8 @@ import 'dart:math';
 
 import 'package:craftos_mobile/auth/personal_online_page.dart';
 import 'package:craftos_mobile/auth/personal_session.dart';
+import 'package:craftos_mobile/main.dart';
+import 'package:craftos_mobile/system_connection.dart';
 import 'package:craftos_mobile/orders/assigned_orders.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -612,6 +614,73 @@ void main() {
       }
     },
   );
+  testWidgets('application navigation retains one personal session; explicit logout revokes', (tester) async {
+    final fixture = (await tester.runAsync(Fixture.create))!;
+    const loginPath = '/api/v1/auth/login';
+    const choicesPath = '/api/v1/tenants/choices';
+    final logoutPath = '/api/v1/sessions/${id(8)}';
+    int count(String path) => fixture.paths.where((p) => p == path).length;
+
+    Future<void> waitResult(Finder result, String path, int expected) async {
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (result.evaluate().isEmpty ||
+          fixture.completedPaths.where((p) => p == path).length < expected) {
+        if (DateTime.now().isAfter(deadline)) {
+          throw StateError('Expected response and rendered result: $path');
+        }
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        });
+        await tester.pump();
+      }
+    }
+
+    try {
+      await fixture.trusted(() async {
+        await tester.pumpWidget(MainApp(
+          connection: () async => const SystemConnection.ready(),
+          apiOrigin: fixture.origin,
+        ));
+        await tester.pump();
+        await tester.tap(find.text('Persönlich anmelden'));
+        await tester.pump();
+        await tester.enterText(find.byType(TextField).at(0), 'synthetic');
+        await tester.enterText(find.byType(TextField).at(1), 'synthetic-password');
+        await tester.runAsync(() async {
+          await tester.tap(find.text('Persönlich anmelden'));
+        });
+        await waitResult(find.text('Mandant wählen'), choicesPath, 1);
+        // Actual application back, not a second independent login page.
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Systemstatus'), findsOneWidget);
+        expect(find.text('Abmelden'), findsNothing);
+        expect(count(logoutPath), 0);
+        await tester.tap(find.text('Manuelles Aufmaß'));
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Systemstatus'), findsOneWidget);
+        await tester.runAsync(() async {
+          await tester.tap(find.text('Persönlich anmelden'));
+          await tester.pump();
+        });
+        await waitResult(find.text('Mandant wählen'), choicesPath, 2);
+        expect(count(loginPath), 1);
+        expect(count(logoutPath), 0);
+        await tester.runAsync(() async {
+          await tester.tap(find.text('Abmelden'));
+        });
+        await waitResult(find.text('Lokal abgemeldet.'), logoutPath, 1);
+        expect(count(logoutPath), 1);
+        expect(find.byType(TextField), findsNWidgets(3));
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    } finally {
+      await tester.runAsync(fixture.close);
+    }
+  });
+
   test('logout cancels a held order request before server revoke; foreign URI never sent', () async {
     final fixture = await Fixture.create();
     try {

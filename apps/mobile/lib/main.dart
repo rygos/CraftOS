@@ -1,3 +1,4 @@
+import 'package:craftos_mobile/auth/personal_online_page.dart';
 import 'package:craftos_mobile/design_system.dart';
 import 'package:craftos_mobile/system_connection.dart';
 import 'package:craftos_mobile/system_panel.dart';
@@ -20,6 +21,8 @@ class MainApp extends StatefulWidget {
 class _MainAppState extends State<MainApp> {
   SystemConnection? _status;
   ThemeMode _mode = ThemeMode.light;
+  bool _personalVisible = false;
+  bool _personalOpened = false;
 
   @override
   void initState() {
@@ -61,21 +64,60 @@ class _MainAppState extends State<MainApp> {
 
   @override
   Widget build(BuildContext context) {
+    final origin = _origin();
+    final personalVisible = _personalVisible && origin != null;
     return MaterialApp(
       title: 'CraftOS',
       debugShowCheckedModeBanner: false,
       theme: CraftDesign.theme(Brightness.light),
       darkTheme: CraftDesign.theme(Brightness.dark),
       themeMode: _mode,
-      home: SystemPanel(
-        status: _status,
-        personalOrigin: _origin(),
-        onRetry: _retry,
-        onModeChange: () => setState(() {
-          _mode = _mode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
-        }),
+      home: PopScope(
+        canPop: !personalVisible,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && personalVisible) _hidePersonal();
+        },
+        child: IndexedStack(
+          index: personalVisible ? 1 : 0,
+          children: [
+            SystemPanel(
+              status: _status,
+              personalOrigin: origin,
+              onPersonalOpen: () => setState(() {
+                _personalOpened = true;
+                _personalVisible = true;
+              }),
+              onRetry: _retry,
+              onModeChange: _toggleMode,
+            ),
+            if (_personalOpened && origin != null)
+              ExcludeFocus(
+                excluding: !personalVisible,
+                child: PersonalOnlinePage(
+                  key: ValueKey(origin),
+                  origin: origin,
+                  visible: personalVisible,
+                  onBack: _hidePersonal,
+                  onModeChange: _toggleMode,
+                ),
+              )
+            else
+              const SizedBox.shrink(),
+          ],
+        ),
       ),
     );
+  }
+
+  void _hidePersonal() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _personalVisible = false);
+  }
+
+  void _toggleMode() {
+    setState(() {
+      _mode = _mode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+    });
   }
 
   void _retry() {
