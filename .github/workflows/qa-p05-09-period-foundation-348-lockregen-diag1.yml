@@ -1,0 +1,305 @@
+# One isolated lock regeneration for #421; not regular CI or merge approval.
+name: qa-p05-09-period-foundation-348-lockregen-diag1
+
+on:
+  push:
+    branches: ['test/p05-09-period-foundation-348-lockregen-diag1']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-p05-09-period-foundation-348-lockregen-diag1
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact reviewed parent and sole QA overlay
+        run: |
+          test "$GITHUB_REF" = refs/heads/test/p05-09-period-foundation-348-lockregen-diag1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 6b48c216cc45532011f5222cab3dd20ead4891d1
+          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-p05-09-period-foundation-348-lockregen-diag1.yml'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Generate and verify the exact patched test lock
+        run: |
+          test "$(dotnet --version)" = 10.0.405
+          umask 077
+          scratch=$(mktemp -d "$RUNNER_TEMP/craftos-lockregen.XXXXXXXX")
+          trap 'rm -rf -- "$scratch"' EXIT
+          export NUGET_PACKAGES="$scratch/packages"
+          export NUGET_HTTP_CACHE_PATH="$scratch/http-cache"
+          config="$scratch/NuGet.Config"
+          cat > "$config" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <auditSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </auditSources>
+          </configuration>
+          XML
+          suite=tests/integration/CraftOS.PostgreSql.Tests
+          project="$suite/CraftOS.PostgreSql.Tests.csproj"
+          lock="$suite/packages.lock.json"
+          audit=(-p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905)
+          # Only lock generation intentionally leaves locked mode. All NuGet
+          # security checks stay mandatory; the exact locked restore follows.
+          if ! dotnet restore "$project" --configfile "$config" --use-lock-file --force-evaluate "${audit[@]}" > "$scratch/regen.log" 2>&1; then
+            echo 'Audited lock regeneration failed; raw diagnostics withheld.' >&2
+            exit 1
+          fi
+          echo 'Audited NuGet lock regeneration succeeded.'
+          # --force-evaluate may rewrite referenced projects' lock formatting.
+          # Diagnose only exact allowlisted tracked locks. Restore original
+          # bytes only after proving semantic equality for every extra change;
+          # any real graph drift or non-lock change blocks lock emission.
+          python3 -I - "$lock" <<'PY'
+          import json
+          import pathlib
+          import subprocess
+          import sys
+
+          allowed = set((
+              "src/Api/packages.lock.json",
+              "src/BuildingBlocks/Contracts/packages.lock.json",
+              "src/BuildingBlocks/Persistence/packages.lock.json",
+              "src/Host/Migrator/packages.lock.json",
+              "src/Host/Persistence/packages.lock.json",
+              "src/Host/Web/packages.lock.json",
+              "src/Integrations/Tabular/packages.lock.json",
+              "src/Modules/AssetManagement/Contracts/packages.lock.json",
+              "src/Modules/AssetManagement/Infrastructure/packages.lock.json",
+              "src/Modules/Automation/Domain/packages.lock.json",
+              "src/Modules/Billing/Application/packages.lock.json",
+              "src/Modules/Billing/Contracts/packages.lock.json",
+              "src/Modules/Billing/Infrastructure/packages.lock.json",
+              "src/Modules/CRM/Contracts/packages.lock.json",
+              "src/Modules/CRM/Infrastructure/packages.lock.json",
+              "src/Modules/Catalog/Contracts/packages.lock.json",
+              "src/Modules/Catalog/Infrastructure/packages.lock.json",
+              "src/Modules/Communication/Contracts/packages.lock.json",
+              "src/Modules/Communication/Infrastructure/packages.lock.json",
+              "src/Modules/CustomerPortal/Contracts/packages.lock.json",
+              "src/Modules/CustomerPortal/Infrastructure/packages.lock.json",
+              "src/Modules/Documents/Contracts/packages.lock.json",
+              "src/Modules/Documents/Infrastructure/packages.lock.json",
+              "src/Modules/FieldService/Application/packages.lock.json",
+              "src/Modules/HumanResources/Contracts/packages.lock.json",
+              "src/Modules/HumanResources/Infrastructure/packages.lock.json",
+              "src/Modules/Identity/Contracts/packages.lock.json",
+              "src/Modules/Identity/Infrastructure/packages.lock.json",
+              "src/Modules/Inventory/Application/packages.lock.json",
+              "src/Modules/Inventory/Contracts/packages.lock.json",
+              "src/Modules/Inventory/Infrastructure/packages.lock.json",
+              "src/Modules/Licensing/Domain/packages.lock.json",
+              "src/Modules/Payroll/Contracts/packages.lock.json",
+              "src/Modules/Payroll/Infrastructure/packages.lock.json",
+              "src/Modules/Projects/Contracts/packages.lock.json",
+              "src/Modules/Projects/Infrastructure/packages.lock.json",
+              "src/Modules/Purchasing/Application/packages.lock.json",
+              "src/Modules/Purchasing/Contracts/packages.lock.json",
+              "src/Modules/Purchasing/Infrastructure/packages.lock.json",
+              "src/Modules/Sales/Application/packages.lock.json",
+              "src/Modules/Sales/Contracts/packages.lock.json",
+              "src/Modules/Sales/Infrastructure/packages.lock.json",
+              "src/Modules/Scheduling/Contracts/packages.lock.json",
+              "src/Modules/Scheduling/Infrastructure/packages.lock.json",
+              "src/Modules/Tenancy/Contracts/packages.lock.json",
+              "src/Modules/Tenancy/Infrastructure/packages.lock.json",
+              "src/Modules/TimeTracking/Contracts/packages.lock.json",
+              "src/Modules/TimeTracking/Domain/packages.lock.json",
+              "src/Modules/TimeTracking/Infrastructure/packages.lock.json",
+              "tests/integration/CraftOS.PostgreSql.Tests/packages.lock.json",
+              "tests/unit/CraftOS.Host.Tests/packages.lock.json",
+              "tools/probes/p00-03/dotnet/packages.lock.json",
+          ))
+          target = sys.argv[1]
+          def unique(pairs):
+              result = {}
+              for key, value in pairs:
+                  if key in result:
+                      raise ValueError()
+                  result[key] = value
+              return result
+          def canonical(data):
+              if not 0 < len(data) <= 1024 * 1024:
+                  raise ValueError()
+              return json.dumps(json.loads(data, object_pairs_hook=unique), sort_keys=True,
+                                separators=(",", ":"), allow_nan=False)
+          def original(name):
+              return subprocess.check_output(["git", "show", "HEAD:" + name],
+                                             stderr=subprocess.DEVNULL)
+          def safe_path(name):
+              path = pathlib.Path(name)
+              if not path.is_file() or path.is_symlink() or any(
+                      parent.is_symlink() for parent in path.parents):
+                  raise ValueError()
+              return path
+
+          try:
+              entries = subprocess.check_output(["git", "status", "--porcelain=v1", "-z",
+                                                "--untracked-files=all", "--no-renames"],
+                                               stderr=subprocess.DEVNULL).split(b"\0")
+              if entries[-1] != b"":
+                  raise ValueError()
+              known = {}
+              unknown = 0
+              invalid = 0
+              for entry in entries[:-1]:
+                  if len(entry) < 4 or entry[2:3] != b" ":
+                      invalid += 1
+                      continue
+                  try:
+                      name = entry[3:].decode("utf-8", errors="strict")
+                  except UnicodeDecodeError:
+                      unknown += 1
+                      continue
+                  if name not in allowed:
+                      unknown += 1
+                      continue
+                  if entry[:2] != b" M" or name in known:
+                      invalid += 1
+                      print(name + ": unexpected status or duplicate")
+                      continue
+                  known[name] = entry[:2]
+              print(f"Changed known locks={len(known)} unknown paths={unknown} invalid statuses={invalid}")
+              if unknown or invalid or target not in known:
+                  raise ValueError()
+              restore = {}
+              drift = False
+              for name in sorted(known):
+                  path = safe_path(name)
+                  before = original(name)
+                  after = path.read_bytes()
+                  if name == target:
+                      print(name + ": expected target, graph verification follows")
+                  elif canonical(before) == canonical(after):
+                      print(name + ": semantic equality verified")
+                      restore[name] = before
+                  else:
+                      print(name + ": real graph drift")
+                      drift = True
+              if drift:
+                  raise ValueError()
+              for name, before in restore.items():
+                  path = safe_path(name)
+                  path.write_bytes(before)
+                  if path.read_bytes() != before:
+                      raise ValueError()
+              print(f"Restored exact original bytes of semantically unchanged locks={len(restore)}")
+          except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+              print("Lock regeneration changed paths or graph outside the accepted contract.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          test "$(git status --porcelain --untracked-files=normal)" = " M $lock"
+          git show "HEAD:$lock" > "$scratch/old-lock.json"
+          git show HEAD:src/Host/Migrator/packages.lock.json > "$scratch/trusted-lock.json"
+          # The same two independently pinned package records already exist in
+          # the production Migrator lock. Every other lock value must be equal.
+          python3 -I - "$lock" "$scratch/old-lock.json" "$scratch/trusted-lock.json" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          def read(name):
+              path = pathlib.Path(name)
+              if not path.is_file() or path.is_symlink() or path.stat().st_size > 65536:
+                  raise ValueError()
+              def unique(pairs):
+                  result = {}
+                  for key, value in pairs:
+                      if key in result:
+                          raise ValueError()
+                      result[key] = value
+                  return result
+              return json.loads(path.read_bytes(), object_pairs_hook=unique)
+
+          try:
+              actual, original, trusted = map(read, sys.argv[1:])
+              new = actual["dependencies"]["net10.0"]
+              old = original["dependencies"]["net10.0"]
+              known = trusted["dependencies"]["net10.0"]
+              xml = "System.Security.Cryptography.Xml"
+              pkcs = "System.Security.Cryptography.Pkcs"
+              for name in (xml, pkcs):
+                  if old[name]["resolved"] != "10.0.12" or old[name]["type"] != "Transitive":
+                      raise ValueError()
+                  if known[name]["resolved"] != "10.0.16":
+                      raise ValueError()
+                  if new[name] != known[name]:
+                      raise ValueError()
+                  old[name] = known[name]
+              if (known[xml]["type"] != "Direct"
+                      or known[xml]["requested"] != "[10.0.16, )"
+                      or known[xml]["dependencies"] != {pkcs: "10.0.16"}
+                      or known[pkcs]["type"] != "Transitive"
+                      or actual != original):
+                  raise ValueError()
+          except (OSError, ValueError, KeyError, TypeError):
+              print("Generated dependency graph differs from exact approved patch.", file=sys.stderr)
+              sys.exit(1)
+          print("Exact dependency graph and existing trusted lock content hashes verified.")
+          PY
+          # Verify the signatures of the actual packages fetched from the
+          # official source; never print raw package/restore diagnostics.
+          pkcs="$NUGET_PACKAGES/system.security.cryptography.pkcs/10.0.16/system.security.cryptography.pkcs.10.0.16.nupkg"
+          xml="$NUGET_PACKAGES/system.security.cryptography.xml/10.0.16/system.security.cryptography.xml.10.0.16.nupkg"
+          test -f "$pkcs" && test ! -L "$pkcs" && test -f "$xml" && test ! -L "$xml"
+          if ! dotnet nuget verify --all --configfile "$config" "$pkcs" "$xml" > "$scratch/signatures.log" 2>&1; then
+            echo 'Package signature verification failed; raw diagnostics withheld.' >&2
+            exit 1
+          fi
+          if grep -Eiq '(^|[[:space:]])(warn(ing)?|error)([[:space:]:]|$)|NU[0-9]{4}' "$scratch/signatures.log"; then
+            echo 'Package signature verification produced a warning or error.' >&2
+            exit 1
+          fi
+          echo 'Official Xml and Pkcs 10.0.16 package signature verification succeeded.'
+          cp -- "$lock" "$scratch/generated-lock.json"
+          if ! dotnet restore "$project" --configfile "$config" --locked-mode --force "${audit[@]}" > "$scratch/locked.log" 2>&1; then
+            echo 'Audited locked restore failed; raw diagnostics withheld.' >&2
+            exit 1
+          fi
+          cmp -s -- "$lock" "$scratch/generated-lock.json"
+          echo 'Audited locked restore passed without changing lock bytes.'
+          if ! dotnet package list --project "$project" --source https://api.nuget.org/v3/index.json --include-transitive --vulnerable --format json --output-version 1 --no-restore > "$scratch/vulnerabilities.json" 2> "$scratch/list.log"; then
+            echo 'Vulnerable package listing failed; raw diagnostics withheld.' >&2
+            exit 1
+          fi
+          if ! python3 -I tools/nuget_audit.py < "$scratch/vulnerabilities.json" > "$scratch/audit.log" 2>&1; then
+            echo 'Vulnerable dependency graph audit failed; raw diagnostics withheld.' >&2
+            exit 1
+          fi
+          echo 'No vulnerable packages reported in restored test project graph.'
+          test "$(git status --porcelain --untracked-files=normal)" = " M $lock"
+          # Only the already reviewed public lock bytes are emitted. Never emit
+          # the logs, private paths, cache files, credentials, or environment.
+          python3 -I - "$lock" <<'PY'
+          import base64
+          import hashlib
+          import pathlib
+          import sys
+
+          content = pathlib.Path(sys.argv[1]).read_bytes()
+          if not 0 < len(content) <= 32768:
+              sys.exit("Generated lock outside expected size bound.")
+          print("CRAFTOS_421_LOCK_SHA256=" + hashlib.sha256(content).hexdigest())
+          print("CRAFTOS_421_LOCK_BASE64=" + base64.b64encode(content).decode("ascii"))
+          PY
