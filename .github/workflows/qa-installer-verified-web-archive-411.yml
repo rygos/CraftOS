@@ -1,0 +1,350 @@
+# One isolated Web archive QA run for #411. Not regular CI, deployment or merge approval.
+name: qa-installer-verified-web-archive-411
+
+on:
+  push:
+    branches: ['test/installer-verified-web-archive-411']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-installer-verified-web-archive-411
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  web-archive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact source checkpoint and sole QA overlay
+        run: |
+          test "$GITHUB_REF" = refs/heads/test/installer-verified-web-archive-411
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA c74ceab18bd91f38eaf4a3ba130298899f64f973"
+          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-installer-verified-web-archive-411.yml'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Build, scan and verify the original Web candidate and actual loader tests
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = v24.24.0
+          test "$(dotnet --version)" = 10.0.405
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" != 0
+          test -d "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          umask 077
+          root="$RUNNER_TEMP/craftos-installer-web-qa"
+          # Never remove or reuse a pre-existing directory.
+          if ! mkdir -m 700 -- "$root" 2>/dev/null; then
+            printf '%s\n' 'Private Web QA root unavailable.' >&2
+            exit 1
+          fi
+          identity=$(stat -c '%d:%i' -- "$root")
+          cleanup() {
+            local status=$?
+            trap - EXIT
+            if [[ -d "$root" && ! -L "$root" && $(stat -c '%d:%i' -- "$root") == "$identity" ]]; then
+              if ! rm -rf -- "$root" 2>/dev/null; then
+                printf '%s\n' 'Private Web QA cleanup failed.' >&2
+                status=1
+              fi
+            else
+              printf '%s\n' 'Private Web QA root identity changed; cleanup refused.' >&2
+              status=1
+            fi
+            if (( status == 0 )); then
+              printf '%s\n' 'Isolated Web archive QA passed (63 tests); regular CI, release trust and installation remain separate.'
+            fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+          mkdir -m 700 -- "$root/original" "$root/staged" "$root/reports" "$root/logs"
+          # Commands retain raw diagnostics only within the newly owned root.
+          function logged() {
+            local label=$1 status=0
+            shift
+            "$@" > "$root/logs/$label.log" 2>&1 || status=$?
+            printf '%s: exit %d\n' "$label" "$status"
+            if (( status != 0 )); then
+              return "$status"
+            fi
+          }
+          logged python-web-fixtures python3 -B tests/project/test_web_candidate.py
+          logged npm-lock bash -c 'cd apps/web && npm ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org'
+          logged web-tests bash -c 'cd apps/web && npm test'
+          logged web-typecheck bash -c 'cd apps/web && npm run typecheck'
+          logged vite-build bash -c 'cd apps/web && npm run build'
+          logged npm-audit bash -c 'cd apps/web && npm audit --registry=https://registry.npmjs.org --audit-level=moderate'
+          logged trivy-install bash tools/ci_install.sh trivy "$root/ci-bin"
+          logged web-trivy env PATH="$root/ci-bin:$PATH" bash tools/ci_scan.sh web "$root/web-scan"
+          logged original-web-bundle bash tools/ci_bundle.sh web "$root/original"
+
+          # Independently pin actual original archive bytes and the exact
+          # same-run metadata before staging. Capture no arbitrary file names,
+          # raw digest or paths in the public CI log.
+          logged stage-original python3 -I - "$root" "$GITHUB_SHA" <<'PY'
+          import hashlib
+          import os
+          import re
+          import stat
+          import sys
+
+          MAX = 128 * 1024 * 1024
+          uid = os.getuid()
+          directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+          read_flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+
+          def require(value):
+              if not value:
+                  raise ValueError()
+
+          def identity(st):
+              return (st.st_dev, st.st_ino, st.st_mode, st.st_uid,
+                      st.st_nlink, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+          def directory(name, parent=None):
+              fd = os.open(name, directory_flags, dir_fd=parent)
+              st = os.fstat(fd)
+              require(stat.S_ISDIR(st.st_mode) and st.st_uid == uid
+                      and stat.S_IMODE(st.st_mode) == 0o700)
+              return fd
+
+          def member(parent, name, maximum):
+              fd = os.open(name, read_flags, dir_fd=parent)
+              st = os.fstat(fd)
+              require(stat.S_ISREG(st.st_mode) and st.st_uid == uid and st.st_nlink == 1
+                      and stat.S_IMODE(st.st_mode) == 0o600 and 0 < st.st_size <= maximum)
+              return fd, st
+
+          def write_all(fd, data):
+              view = memoryview(data)
+              while view:
+                  count = os.write(fd, view)
+                  require(count > 0)
+                  view = view[count:]
+
+          def measure(fd, first, destination=None, capture=False):
+              os.lseek(fd, 0, os.SEEK_SET)
+              digest = hashlib.sha256()
+              length = 0
+              data = bytearray() if capture else None
+              while True:
+                  chunk = os.read(fd, 1024 * 1024)
+                  if not chunk:
+                      break
+                  length += len(chunk)
+                  require(length <= first.st_size)
+                  digest.update(chunk)
+                  if data is not None:
+                      data.extend(chunk)
+                  if destination is not None:
+                      write_all(destination, chunk)
+              require(length == first.st_size and identity(os.fstat(fd)) == identity(first))
+              return length, digest.hexdigest(), bytes(data) if data is not None else None
+
+          def metadata(parent, name):
+              fd, first = member(parent, name, 4096)
+              try:
+                  return measure(fd, first, capture=True)
+              finally:
+                  os.close(fd)
+
+          root = original = staged = archive = target = expect = None
+          try:
+              root_name, revision = sys.argv[1:]
+              require(re.fullmatch(r"[a-f0-9]{40}", revision)
+                      and revision == os.environ.get("GITHUB_SHA"))
+              root = directory(root_name)
+              original = directory("original", root)
+              staged = directory("staged", root)
+              name = "craftos-web-" + revision + ".tar.gz"
+              require(set(os.listdir(original)) == {name, "BUILD-INFO.txt", "SHA256SUMS"}
+                      and not os.listdir(staged))
+              archive, first = member(original, name, MAX)
+              length, digest, _ = measure(archive, first)
+              _, info_digest, info = metadata(original, "BUILD-INFO.txt")
+              _, _, sums = metadata(original, "SHA256SUMS")
+              require(info == f"version={revision}\ncommit={revision}\nartifact={name}\n".encode("ascii")
+                      and sums == f"{digest}  {name}\n{info_digest}  BUILD-INFO.txt\n".encode("ascii"))
+              # Copy the same pinned open original (no pathname reopen), and
+              # demand the same independently measured digest a second time.
+              target = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                               0o600, dir_fd=staged)
+              require(measure(archive, first, destination=target) == (length, digest, None))
+              st = os.fstat(target)
+              require(stat.S_ISREG(st.st_mode) and st.st_uid == uid and st.st_nlink == 1
+                      and stat.S_IMODE(st.st_mode) == 0o600 and st.st_size == length
+                      and os.listdir(staged) == [name]
+                      and set(os.listdir(original)) == {name, "BUILD-INFO.txt", "SHA256SUMS"})
+              expect = os.open("expectation", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                               0o600, dir_fd=root)
+              write_all(expect, f"{revision} {length} {digest}\n".encode("ascii"))
+          except (OSError, ValueError):
+              print("Original Web archive or private staging invalid.", file=sys.stderr)
+              sys.exit(1)
+          finally:
+              for fd in (expect, target, archive, staged, original, root):
+                  if fd is not None:
+                      os.close(fd)
+          PY
+
+          project=tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj
+          logged nuget-restore dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+          logged nuget-vulnerabilities bash -c 'set -euo pipefail; dotnet package list --project "$1" --include-transitive --vulnerable --format json --output-version 1 --no-restore | python3 tools/nuget_audit.py' _ "$project"
+          logged release-build dotnet build "$project" --configuration Release --no-restore
+
+          # Each suite runs in its own actual MTP process. Raw output and XML
+          # stay private even if a test fails. Check each exit and each report.
+          status=0
+          function suite() {
+            local label=$1 filter=$2 target=$3 result=0
+            timeout --signal=TERM --kill-after=20s 300s dotnet test --project "$project" \
+              --configuration Release --no-build "$filter" "$target" \
+              --report-xunit-xml --report-xunit-xml-filename "$label.xml" \
+              --results-directory "$root/reports" > "$root/logs/$label.log" 2>&1 || result=$?
+            printf '%s runner exit: %d\n' "$label" "$result"
+            if (( result != 0 )); then status=1; fi
+          }
+
+          unset CRAFTOS_QA_WEB_ARCHIVE CRAFTOS_QA_WEB_REVISION CRAFTOS_QA_WEB_LENGTH CRAFTOS_QA_WEB_SHA256
+          suite static --filter-class CraftOS.Host.Tests.StaticWebCandidateTests
+          suite verified --filter-class CraftOS.Host.Tests.VerifiedWebArchiveTests
+          read -r CRAFTOS_QA_WEB_REVISION CRAFTOS_QA_WEB_LENGTH CRAFTOS_QA_WEB_SHA256 < "$root/expectation"
+          export CRAFTOS_QA_WEB_REVISION CRAFTOS_QA_WEB_LENGTH CRAFTOS_QA_WEB_SHA256
+          export CRAFTOS_QA_WEB_ARCHIVE=1
+          suite original --filter-method CraftOS.Host.Tests.VerifiedWebArchiveArtifactTests.OriginalViteArchiveLoadsAndServesVerifiedEntrypoints
+          suite synthetic8MiB --filter-method CraftOS.Host.Tests.VerifiedWebArchiveArtifactTests.BoundedEightMiBIncompressibleFixtureStillLoads
+
+          report_status=0
+          python3 -I - "$root/reports" "$CRAFTOS_QA_WEB_LENGTH" <<'PY' || report_status=$?
+          import pathlib
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+          from collections import Counter
+
+          prefix = "CraftOS.Host.Tests."
+          expectations = {
+              "static": ("StaticWebCandidateTests", {
+                  "KnownRoutesAndAssetsUseFixedTypes": 7,
+                  "UnknownNoncanonicalAndNonreadRequestsAreNotHandled": 16,
+                  "HttpsAndRegisteredEndpointsRemainAuthoritative": 1,
+                  "HeadHasIdenticalHeadersAndNoBodyAndSnapshotDoesNotAliasCaller": 1,
+                  "UnexpectedSnapshotMembersFailClosed": 5,
+                  "MissingDuplicateEmptyAndOversizedIndexFailClosed": 1,
+              }),
+              "verified": ("VerifiedWebArchiveTests", {
+                  "VerifiedSnapshotServesExactOwnedBytesAndKeepsStrictResponder": 1,
+                  "ExpectedRevisionLengthAndDigestAreMandatory": 1,
+                  "MalformedTruncatedOrConcatenatedGzipFailsEvenWithMatchingDigest": 1,
+                  "NoncanonicalMembersAndUnsupportedTypesAreRejected": 19,
+                  "TarChecksumMetadataPaddingAndBoundsFailClosed": 1,
+                  "LongCanonicalUstarPrefixIsSupportedWithoutAlias": 1,
+                  "IndexMustMatchNarrowTemplateAndRealContainedEntrypoints": 5,
+                  "InvalidUtf8MissingPublicFileAndOversizeIndexFailClosed": 1,
+              }),
+              "original": ("VerifiedWebArchiveArtifactTests", {
+                  "OriginalViteArchiveLoadsAndServesVerifiedEntrypoints": 1,
+              }),
+              "synthetic8MiB": ("VerifiedWebArchiveArtifactTests", {
+                  "BoundedEightMiBIncompressibleFixtureStillLoads": 1,
+              }),
+          }
+
+          def require(value):
+              if not value:
+                  raise ValueError()
+
+          def check(label, cls, expected, report_root, original_length):
+              report = report_root / (label + ".xml")
+              require(report.is_file() and not report.is_symlink()
+                      and 0 < report.stat().st_size <= 4 * 1024 * 1024)
+              text = report.read_bytes().decode("utf-8", errors="strict")
+              require("\0" not in text and "<!DOCTYPE" not in text and "<!ENTITY" not in text)
+              root = ET.fromstring(text)
+              assemblies = root.findall("assembly")
+              require(root.tag == "assemblies" and len(assemblies) == 1 and len(root) == 1)
+              assembly = assemblies[0]
+              methods, results, names = Counter(), Counter(), set()
+              metrics = None
+              cases = assembly.findall("collection/test")
+              require(len(cases) == len(assembly.findall(".//test")) <= sum(expected.values()))
+              for case in cases:
+                  method = case.get("method")
+                  result = case.get("result")
+                  name = case.get("name")
+                  require(case.get("type") == prefix + cls and method in expected
+                          and result in {"Pass", "Fail", "Skip", "NotRun"}
+                          and name and name not in names)
+                  names.add(name)
+                  methods[method] += 1
+                  require(methods[method] <= expected[method])
+                  results[result] += 1
+                  if label in {"original", "synthetic8MiB"} and result == "Pass":
+                      output = case.findtext("output", "")
+                      lines = [line.strip() for line in output.splitlines()
+                               if line.strip().startswith("WEB_QA ")]
+                      require(len(lines) == 1)
+                      matched = re.fullmatch(
+                          r"WEB_QA " + re.escape(label)
+                          + r" compressed_bytes=([0-9]{1,12}) wall_ms=([0-9]{1,12})"
+                            r" cpu_ms=([0-9]{1,12}) process_peak_rss_bytes=([0-9]{1,13})",
+                          lines[0])
+                      require(matched and metrics is None)
+                      size, wall, cpu, rss = map(int, matched.groups())
+                      require(0 <= wall <= 1_800_000 and 0 <= cpu <= 1_000_000_000
+                              and 0 < rss <= 1 << 40)
+                      require(size == original_length if label == "original"
+                              else 8 * 1024**2 <= size <= 9 * 1024**2)
+                      metrics = (size, wall, cpu, rss)
+              total = sum(expected.values())
+              counts = {key: int(assembly.attrib[key]) for key in
+                        ("total", "passed", "failed", "skipped", "not-run", "errors")}
+              require(all(0 <= value <= total for value in counts.values()))
+              # Only fixed method names, bounded counts and numeric metrics.
+              for method in expected:
+                  print(f"{label} {method}: {methods[method]} observed, {expected[method]} required")
+              print(f"{label}: {counts['passed']} passed, {counts['failed']} failed, "
+                    f"{counts['skipped']} skipped, {counts['not-run']} not run, "
+                    f"{counts['errors']} environment errors, {counts['total']} total")
+              require(methods == Counter(expected) and results == Counter({"Pass": total})
+                      and counts == {"total": total, "passed": total, "failed": 0,
+                                    "skipped": 0, "not-run": 0, "errors": 0}
+                      and not assembly.findall("errors/error"))
+              if label in {"original", "synthetic8MiB"}:
+                  require(metrics is not None)
+                  size, wall, cpu, rss = metrics
+                  print(f"WEB_QA {label} compressed_bytes={size} wall_ms={wall} "
+                        f"cpu_ms={cpu} process_peak_rss_bytes={rss}")
+
+          failed = False
+          for label, (cls, expected) in expectations.items():
+              try:
+                  length = int(sys.argv[2])
+                  require(20 <= length <= 128 * 1024**2)
+                  check(label, cls, expected, pathlib.Path(sys.argv[1]), length)
+              except (OSError, UnicodeError, ValueError, KeyError, ET.ParseError):
+                  print(f"{label}: report absent, invalid, incomplete or not entirely successful.", file=sys.stderr)
+                  failed = True
+          sys.exit(1 if failed else 0)
+          PY
+          if (( status != 0 || report_status != 0 )); then
+            exit 1
+          fi
