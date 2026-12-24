@@ -155,6 +155,68 @@ void main() {
     },
   );
 
+  testWidgets('native field identity and name stay on the editable node', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    addTearDown(semantics.dispose);
+    await tester.pumpWidget(
+      MainApp(connection: () async => const SystemConnection.unreachable()),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, button('Manuelles Aufmaß'));
+
+    final fields = <(String, String)>[
+      ('length', 'Länge'),
+      ('width', 'Breite'),
+      ('height', 'Höhe'),
+    ];
+    Finder namedField(String id) =>
+        find.bySemanticsIdentifier('craftos.measurement.$id');
+
+    void expectNames(String? unit, List<String> values) {
+      for (var i = 0; i < fields.length; i++) {
+        final (id, name) = fields[i];
+        final label = unit == null ? name : '$name, $unit';
+        final target = namedField(id);
+        expect(target, findsOneWidget);
+        expect(
+          tester.getSemantics(target),
+          isSemantics(
+            identifier: 'craftos.measurement.$id',
+            isTextField: true,
+            isEnabled: unit != null,
+            label: label,
+            value: values[i],
+          ),
+        );
+        expect(find.bySemanticsLabel(label), findsOneWidget);
+      }
+    }
+
+    expectNames(null, ['', '', '']);
+    await tap(tester, button('m'));
+    expectNames('Meter', ['', '', '']);
+    await fill(tester, ['4', '3', '2,5']);
+    expectNames('Meter', ['4', '3', '2,5']);
+    await tap(tester, button('cm'));
+    expectNames('Zentimeter', ['400', '300', '250']);
+    await tester.enterText(field(2), '250,01');
+    await tester.pumpAndSettle();
+    final invalid = tester.getSemantics(namedField('height')).getSemanticsData();
+    expect(invalid.value, '250,01');
+    expect(invalid.label, contains('Höhe, Zentimeter'));
+    expect(RegExp('Höhe, Zentimeter').allMatches(invalid.label), hasLength(1));
+    expect(find.text('Maß und Nachkommastellen prüfen.'), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(button('mm')).onPressed, isNull);
+    await tester.enterText(field(2), '250');
+    await tester.pumpAndSettle();
+    await tap(tester, button('mm'));
+    expectNames('Millimeter', ['4000', '3000', '2500']);
+    await tap(tester, button('Zurücksetzen'));
+    expectNames(null, ['', '', '']);
+  });
+
   testWidgets('keyboard from the status page to calculation and back', (
     tester,
   ) async {
