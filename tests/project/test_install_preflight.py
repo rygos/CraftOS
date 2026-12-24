@@ -6,6 +6,7 @@ import platform
 import shlex
 import socket
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -303,6 +304,98 @@ class InstallerPreflightTests(unittest.TestCase):
         mock.write_text("#!/bin/sh\nprintf 'podman version 6.2.1\\n'\n", encoding="ascii")
         mock.chmod(0o700)
         self.assert_refused(self.invoke(engine="docker"), "Echte lokale Docker Engine >=28")
+        self.assert_before_engine()
+
+    def indexed_options(self):
+        # Exercise the actual build-side generator and host-side shell check.
+        bundle = self.root / "candidate bundle"
+        bundle.mkdir(exist_ok=True)
+        for folder, source in (("backend", self.backend), ("web", self.web)):
+            target = bundle / folder
+            target.mkdir(exist_ok=True)
+            for path in source.iterdir():
+                (target / path.name).write_bytes(path.read_bytes())
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "tools/installer_index.py"), "generate",
+             "--root", str(bundle), "--revision", REVISION],
+            capture_output=True, check=True, timeout=5,
+        )
+        index = self.root / "candidate.index"
+        index.write_bytes(result.stdout)
+        return {"index": index, "expected-index-sha256": sha(result.stdout)}
+
+    def test_independently_pinned_index_matches_generator(self):
+        options = self.indexed_options()
+        before = self.snapshot()
+        result = self.invoke(**options)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("sechs Dateien, Revision, Größen und unabhängiger Digest", result.stdout)
+        self.assertEqual(before, self.snapshot())
+
+    def test_index_requires_both_options_and_exact_digest(self):
+        options = self.indexed_options()
+        for bad in ({"index": options["index"]},
+                    {"expected-index-sha256": options["expected-index-sha256"]},
+                    {**options, "expected-index-sha256": "B" * 64},
+                    {**options, "expected-index-sha256": "b" * 64}):
+            self.assert_refused(self.invoke(**bad), "Index")
+            self.assert_before_engine()
+
+    def test_locally_rehashed_archive_does_not_match_pinned_index(self):
+        options = self.indexed_options()
+        archive = self.backend / self.backend_archive
+        archive.write_bytes(b"locally modified candidate")
+        info = self.backend / "BUILD-INFO.txt"
+        (self.backend / "SHA256SUMS").write_text(
+            f"{sha(archive.read_bytes())}  {archive.name}\n{sha(info.read_bytes())}  BUILD-INFO.txt\n",
+            encoding="ascii",
+        )
+        self.assert_refused(self.invoke(**options), "kanonische Kandidatenindex")
+        self.assert_before_engine()
+
+    def test_rehashed_noncanonical_index_refused(self):
+        options = self.indexed_options()
+        index = options["index"]
+        original = index.read_bytes()
+        rows = original.splitlines(keepends=True)
+        for bad in (original + rows[-1], original[:-1], original.replace(b"candidate-only", b"production"),
+                    original.replace(b"member=backend/", b"member=../backend/"),
+                    original.replace(b"\t", b" ", 1),
+                    original.replace(b"revision=" + REVISION.encode(), b"revision=" + b"b" * 40),
+                    b"".join(rows[:-2] + [rows[-1], rows[-2]]),
+                    original + b"unknown=field\n"):
+            with self.subTest(bad=bad):
+                index.write_bytes(bad)
+                self.assert_refused(self.invoke(index=index, **{"expected-index-sha256": sha(bad)}),
+                                    "kanonische Kandidatenindex")
+                self.assert_before_engine()
+
+    def test_index_rejects_noncanonical_linked_or_oversized_file(self):
+        options = self.indexed_options()
+        index = options["index"]
+        link = self.root / "index-link"
+        link.symlink_to(index)
+        self.assert_refused(self.invoke(**{**options, "index": link}), "kanonische reguläre Datei")
+        link.unlink()
+        os.link(index, link)
+        self.assert_refused(self.invoke(**options), "kanonische reguläre Datei")
+        link.unlink()
+        index.write_bytes(b"x" * 4097)
+        self.assert_refused(self.invoke(index=index, **{"expected-index-sha256": sha(index.read_bytes())}),
+                            "Indexgröße")
+        self.assert_before_engine()
+
+    def test_indexed_archive_and_metadata_size_limits_before_hash(self):
+        options = self.indexed_options()
+        archive = self.backend / self.backend_archive
+        original = archive.read_bytes()
+        with archive.open("r+b") as output:
+            output.truncate(8 * 1024**3 + 1)
+        self.assert_refused(self.invoke(**options), "Archiv zu groß")
+        self.assert_before_engine()
+        archive.write_bytes(original)
+        (self.backend / "BUILD-INFO.txt").write_bytes(b"x" * 4097)
+        self.assert_refused(self.invoke(**options), "Metadaten zu groß")
         self.assert_before_engine()
 
     def test_invalid_revision_port_and_storage_bounds(self):
