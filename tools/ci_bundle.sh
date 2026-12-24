@@ -52,8 +52,17 @@ case "$kind" in
       test -s "$bundle/lib/libflutter_linux_gtk.so"
     fi
     filename="$base.tar.gz"
-    tar --sort=name --mtime="@$stamp" --owner=0 --group=0 --numeric-owner -C "$bundle" -cf - . \
-      | gzip -n > "$output/$filename"
+    if [[ "$kind" == web ]]; then
+      context=$(mktemp -d "$output/.craftos-web.XXXXXXXX")
+      trap 'rm -rf -- "$context"' EXIT
+      tar --format=ustar --sort=name --mtime="@$stamp" --owner=0 --group=0 --numeric-owner -C "$bundle" -cf - . \
+        | gzip -n > "$context/$filename"
+      python3 tools/web_candidate.py "$context/$filename" "$revision"
+      mv -- "$context/$filename" "$output/$filename"
+    else
+      tar --sort=name --mtime="@$stamp" --owner=0 --group=0 --numeric-owner -C "$bundle" -cf - . \
+        | gzip -n > "$output/$filename"
+    fi
     ;;
   *) printf 'unknown candidate kind: %s\n' "$kind" >&2; exit 2 ;;
 esac
