@@ -377,7 +377,7 @@ final class PersonalOnlineSession {
     _requireActive();
     if (generation != _generation || cancellation.isCancelled) _unavailable();
     final access = _access!;
-    _requests.add(cancellation);
+    if (!_requests.add(cancellation)) _invalid();
     try {
       final reply = await _send(
         origin,

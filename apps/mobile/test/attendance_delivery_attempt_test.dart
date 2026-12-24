@@ -39,6 +39,7 @@ final class _DeliveryFixture {
   Duration uptime=const Duration(hours:1);
   String boot='synthetic-boot';
   int account=6,revision=0,signs=0,posts=0,clockCount=0,directoryReads=0,authorizationPosts=0;
+  int orderReads=0;
   bool dropDirectoryReply=false;
   String? grantRequest;
   DateTime? grantIssued,grantExpires;
@@ -199,6 +200,9 @@ final class _DeliveryFixture {
           response.write(jsonEncode({'items':[{'id':id(1),'name':'Synthetic'}],'next':null}));
         } else if(path=='/api/v1/tenants/${id(1)}/organization') {
           response.write(jsonEncode({'revision':1,'groups':[],'companies':[{'id':id(2),'name':'Synthetic','groupId':null}],'selected':null}));
+        } else if(path=='/api/v1/tenants/${id(1)}/scheduling/companies/${id(2)}/mobile-orders') {
+          orderReads++;
+          response.write(jsonEncode({'items':[],'next':null}));
         } else if(path==prefix && request.method=='GET') {
           directoryReads++;
           if(directoryArrived case final arrived? when !arrived.isCompleted) {
@@ -454,6 +458,42 @@ void main() {
     expect(File('${f.directory.path}/offline.db').readAsBytesSync(),restored);
     expect(f.posts,0);
     expect(f.signs,0);
+  }));
+
+  test('central GET refuses a competing order read using the active directory request', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final orders=f.owner.selectCompany(scope.profile.company);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    final request=OrderRequest();
+    f.directoryArrived=Completer<void>();
+    f.directoryRelease=Completer<void>();
+    final inspecting=f.owner.inspectOwnDeviceProfile(page,0,cancellation:request);
+    await f.directoryArrived!.future.timeout(const Duration(seconds:5));
+    await expectLater(orders.transport.get(orders.list(),request),
+        throwsA(isA<PersonalSessionException>()));
+    expect(f.orderReads,0);
+    f.directoryRelease!.complete();
+    expect(await inspecting,isTrue);
+    expect(f.orderReads,0);
+    // A completed request can be reused normally; no add/remove collision.
+    await orders.transport.get(orders.list(),request);
+    expect(f.orderReads,1);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+  }));
+
+  test('inspection rejects STRICT metadata table with extra generated column', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    f.inspect((db) => db.execute(
+      'ALTER TABLE offline_binding ADD COLUMN generated TEXT GENERATED ALWAYS AS (request) VIRTUAL',
+    ));
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    final reads=f.directoryReads;
+    expect(await f.owner.inspectOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(f.directoryReads,reads);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+    f.inspect((db)=>db.execute('ALTER TABLE offline_binding DROP COLUMN generated'));
   }));
 
   test('inspection refuses duplicate in-flight request both before and after native access', ()=>scenario((f) async {

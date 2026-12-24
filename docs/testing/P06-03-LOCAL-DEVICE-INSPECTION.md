@@ -9,7 +9,8 @@ Nothing is invoked by viewing or clicking the directory's existing rows.
 The diagnostic invokes existing native access with create:false and no
 challenge, then opens the existing SQLCipher database in read-only mode.
 It refuses nonregular files, journal sidecars and unexpected metadata schema,
-and rejects views, virtual/shadow and non-STRICT lookalike metadata objects
+and rejects views, virtual/shadow, non-STRICT lookalike metadata objects,
+extra generated/hidden columns
 before reading rows. It queries only the exact existing binding and clock metadata. It rejects
 a different origin/issuer, invalid witness, pending renewal intent, or
 expired/invalid local clock budget. The exact same directory page is freshly
@@ -36,7 +37,7 @@ attributes, so this is not a claim of zero native filesystem metadata changes.
 Tests use the existing actual TLS/SQLCipher fixture and synthetic mocked
 native clock/key/witness. They compare database bytes, original pending row
 and marker, exact no-create/no-challenge native arguments, no POST/sign/rotate,
-held-key selection cancellation, duplicate shared in-flight cancellation,
+held-key selection cancellation, duplicate shared in-flight cancellation (including order GET collision),
 view/virtual metadata lookalikes, backwards server observation and changed
 server/local issuing session.
 No physical-device, actual iOS Keychain, Android Keystore or 72-hour test

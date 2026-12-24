@@ -540,9 +540,11 @@ final class DeviceQueue {
             throw const OfflineUnavailable();
           }
           bool exact(String table, Set<String> expected) {
-            final names = db.select('PRAGMA main.table_info($table)')
-                .map((row) => row['name']).toSet();
-            return names.length == expected.length &&
+            final columns = db.select('PRAGMA main.table_xinfo($table)');
+            final names = columns.map((row) => row['name']).toSet();
+            return columns.length == expected.length &&
+                columns.every((row) => row['hidden'] == 0) &&
+                names.length == expected.length &&
                 expected.every(names.contains) &&
                 db.select('SELECT count(*) AS n FROM main.$table').single['n'] == 1;
           }
