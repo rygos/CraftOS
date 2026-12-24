@@ -1,0 +1,137 @@
+# One isolated QA run for #348 only. Not normal CI, deploy, or merge approval.
+name: qa-p05-09-period-foundation-348-fix1
+
+on:
+  push:
+    branches: ['test/p05-09-period-foundation-348-fix1']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-p05-09-period-foundation-348-fix1
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  postgres-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact source checkpoint and sole QA overlay
+        run: |
+          test "$GITHUB_REF" = refs/heads/test/p05-09-period-foundation-348-fix1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 6653b83e04a0eab4153e6753f8155e7bcd586399
+          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-p05-09-period-foundation-348.yml'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Install existing CI rootless PostgreSQL test prerequisites only
+        run: |
+          test "$(dotnet --version)" = 10.0.405
+          sudo apt-get update
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            podman postgresql-client uidmap slirp4netns passt fuse-overlayfs acl
+          podman info --format '{{.Host.Security.Rootless}}' | grep -Fx true
+      - name: Verify launcher fixtures and audit the locked test project
+        # Match the regular CI PostgreSQL test step. Each fixture creates and
+        # cleans up its own private TemporaryDirectory below this scratch root.
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          test -d "$TMPDIR" && test -O "$TMPDIR" && test ! -L "$TMPDIR"
+          suite=tests/integration/CraftOS.PostgreSql.Tests
+          python3 -B "$suite/test_run_podman.py"
+          project="$suite/CraftOS.PostgreSql.Tests.csproj"
+          dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+          dotnet package list --project "$project" --include-transitive --vulnerable --format json --output-version 1 --no-restore \
+            | python3 tools/nuget_audit.py
+          dotnet build "$project" --configuration Release --no-restore
+      - name: Execute all nine actual PostgreSQL 18.7 reference migration Facts
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          # The unchanged launcher verifies rootless private storage and performs
+          # run-scoped cleanup; the unchanged test asserts the pinned image's real server version.
+          # Never publish raw test output, exception messages or XML contents.
+          umask 077
+          report=$(mktemp -d "$RUNNER_TEMP/craftos-period-report.XXXXXXXX")
+          trap 'rm -rf -- "$report"' EXIT
+          suite=tests/integration/CraftOS.PostgreSql.Tests
+          status=0
+          bash "$suite/run-podman.sh" --report-xunit-xml --report-xunit-xml-filename reference.xml \
+            --results-directory "$report" > "$report/runner.log" 2>&1 || status=$?
+          printf 'PostgreSQL launcher exit status: %d\n' "$status"
+          report_status=0
+          python3 -I - "$report/reference.xml" <<'PY' || report_status=$?
+          import pathlib
+          import sys
+          import xml.etree.ElementTree as ET
+          from collections import Counter
+
+          expected = (
+              "AppliedReferenceMigrationsEnforceTenantAndCompanyIsolation",
+              "RejectedReferenceMigrationRollsBackItsDdlWithoutUndoingCommittedMigrations",
+              "PersonalSessionGenerationsFollowActualIdentityWritersAndSurviveRestore",
+              "NeutralWorkplaceHeadFollowsActualDirectoryAndSurvivesRestore",
+              "InertTransferJournalAndProofReferencesBindExactHistoricalRowsAndSurviveRestore",
+              "TimeTrackingMigrationPreservesCompleteShifts",
+              "PeriodReceiptsAreAtomicScopedAndRepeatable",
+              "PeriodUpgradeAndInterruptedDeliveryPreserveOneReceipt",
+              "PeriodTransferMetadataBackfillsOnlyExistingSealsApprovalsAndReceipts",
+          )
+          cls = "CraftOS.PostgreSql.Tests.ReferenceMigrationTests"
+          try:
+              report = pathlib.Path(sys.argv[1])
+              if not report.is_file() or report.is_symlink() or report.stat().st_size > 4 * 1024 * 1024:
+                  raise ValueError()
+              raw = report.read_bytes()
+              if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
+                  raise ValueError()
+              root = ET.fromstring(raw)
+              assemblies = root.findall("assembly")
+              if root.tag != "assemblies" or len(assemblies) != 1:
+                  raise ValueError()
+              assembly = assemblies[0]
+              methods = Counter()
+              results = Counter()
+              for case in assembly.findall("collection/test"):
+                  method = case.get("method")
+                  result = case.get("result")
+                  if (case.get("type") != cls or method not in expected
+                          or result not in {"Pass", "Fail", "Skip", "NotRun"}):
+                      raise ValueError()
+                  methods[method] += 1
+                  results[result] += 1
+                  # Both fields now come only from the fixed allowlists above.
+                  print(f"{method}: {result}")
+              counts = {key: int(assembly.attrib[key]) for key in
+                        ("total", "passed", "failed", "skipped", "not-run", "errors")}
+              if any(value < 0 for value in counts.values()):
+                  raise ValueError()
+              print(f"Results: {counts['passed']} passed, {counts['failed']} failed, "
+                    f"{counts['skipped']} skipped, {counts['not-run']} not run, "
+                    f"{counts['errors']} environment errors, {counts['total']} total")
+              if (methods != Counter(expected) or results != Counter({"Pass": len(expected)})
+                      or counts != {"total": len(expected), "passed": len(expected), "failed": 0,
+                                    "skipped": 0, "not-run": 0, "errors": 0}
+                      or assembly.findall("errors/error")):
+                  raise ValueError()
+          except (OSError, ValueError, KeyError, ET.ParseError):
+              print("PostgreSQL report absent, invalid, incomplete or not entirely successful.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          # The report cannot turn a failed launcher (including failed cleanup)
+          # into success, nor can a zero exit status hide missing/skipped Facts.
+          if (( status != 0 || report_status != 0 )); then
+            exit 1
+          fi
+          printf '%s\n' 'Isolated PostgreSQL reference QA passed; regular CI and #420 remain separate.'
