@@ -186,3 +186,60 @@ def verify_settings(base, accounts, sql, require, host, env, checkout, get, brow
                      WHERE tenant_id='{tid}' AND company_id='{south}' AND id='{maximum["id"]}'""").stdout.strip()
     require(maximum['grossCents'] == 118_999_999_999 and values == '999999999.99|190000000.00|1189999999.99|EUR',
             'Upper bound is preserved exactly in numeric columns and integer-cent transport')
+
+    # A deliberate forward-only continuation is already supported for
+    # internal M36 documents. This is not an import or a fiscal number series.
+    north_history = call('a', docs_a)
+    north_series = call('a', a)['series']
+    south_history = call('a', docs_b)
+    previous_south = next(row for row in call('a', b)['series'] if row['id'] == item_b['id'])
+    require(previous_south['next'] == maximum['sequence'] + 1,
+            'The existing internal series continues from the committed document')
+    jump = previous_south['next'] + 5
+    forward = series | {'prefix': 'SO', 'letterheadId': headers[1], 'next': jump}
+    advanced = change(path_b, forward, 'PUT')
+    advanced_series = next(row for row in advanced['series'] if row['id'] == item_b['id'])
+    require(advanced_series['next'] == jump and advanced_series['edition'] != editions[docs_b]
+            and call('a', docs_b) == south_history,
+            'An explicit higher start changes the edition without issuing or renumbering documents')
+    for _ in range(2):
+        require(next(row for row in call('a', b)['series'] if row['id'] == item_b['id']) == advanced_series,
+                'Reading the configured next value never consumes a number')
+
+    forward_request = input_for()
+    issue(docs_b, forward_request, 409)
+    require(issue(docs_b, midpoint)['document'] == doc
+            and call('a', docs_b) == south_history,
+            'Old edition rejects new work but retains the exact previously issued document')
+    editions[docs_b] = advanced_series['edition']
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        forward_replies = list(pool.map(lambda _: issue(docs_b, forward_request), range(2)))
+    continued = forward_replies[0]['document']
+    require(forward_replies[0] == forward_replies[1]
+            and continued['number'] == f'SO-{jump:06}' and continued['sequence'] == jump
+            and call('a', docs_b) == [continued] + south_history,
+            'The same deliberate request commits exactly one document at the higher value')
+    change(path_b, forward | {'next': jump - 1}, 'PUT', 409)
+    continued_series = next(row for row in call('a', b)['series'] if row['id'] == item_b['id'])
+    skipped = sql(f"""SELECT count(*) FROM tenancy.company_document WHERE tenant_id='{tid}'
+                        AND company_id='{south}' AND series_id='{item_b['id']}'
+                        AND sequence >= {previous_south['next']} AND sequence < {jump}""").stdout.strip()
+    require(continued_series['next'] == jump + 1 and skipped == '0',
+            'Skipped values cannot be reclaimed by rewinding the existing internal series')
+
+    # A separately configured prefix is a separate internal series in the
+    # same company; its start does not move the previous prefix's counter.
+    alternate = change(b + '/series', forward | {'prefix': 'ALT'})
+    alt = next(row for row in alternate['series'] if row['prefix'] == 'ALT')
+    alt_docs = b + '/series/' + alt['id'] + '/documents'
+    editions[alt_docs] = alt['edition']
+    require(alt['next'] == jump and not call('a', alt_docs),
+            'A new prefix at an explicit start has no issued document until requested')
+    alt_document = issue(alt_docs, input_for())['document']
+    require(alt_document['number'] == f'ALT-{jump:06}'
+            and alt_document['sequence'] == jump
+            and call('a', alt_docs) == [alt_document]
+            and next(row for row in call('a', b)['series'] if row['id'] == item_b['id']) == continued_series
+            and call('a', docs_b) == [continued] + south_history
+            and call('a', docs_a) == north_history and call('a', a)['series'] == north_series,
+            'A distinct prefix stays independent of the existing series and other company')
