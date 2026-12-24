@@ -36,6 +36,32 @@ Ein [vorheriger Lauf](https://github.com/rygos/CraftOS/actions/runs/51277769254)
 
 Der [erste Test des korrigierten Puffers](https://github.com/rygos/CraftOS/actions/runs/51279621607/job/158403815089) erreichte nach dem Android-Neustart das Zeitlimit der Teststeuerung. Die [isolierte Kaltstartprobe ohne App](https://github.com/rygos/CraftOS/actions/runs/51281508010/job/158410091205) bestätigte, dass der Benutzerstatus schon „gesperrt“ meldete, bevor die Systemoberfläche bereit war. Die Steuerung wartet jetzt auf die sichtbare Systemoberfläche, bevor sie wischt. Sie gibt den eigenen temporären Gerätecode nur im erkannten Systemdialog ein. Der erfolgreiche Gesamtlauf verwendete denselben Produktstand.
 
+### Android-Sicherungs- und Transferregression (Quellprüfung)
+
+Der interne [Projekt-Regressionstest](../../tests/project/test_android_backup_contract.py) prüft
+den bestehenden Manifest-Vertrag (`allowBackup=false`, `fullBackupContent=false`,
+`dataExtractionRules=@xml/data_extraction_rules`) sowie Cloud-Sicherung und
+Gerätetransfer mit jeweils acht vollständigen Domänen-Ausschlüssen einschließlich
+der gerätegeschützten Bereiche. Fehlende/abweichende Flags, teilweise Pfade,
+Includes, doppelte/fremde Domänen, alternative Manifest-Quellsätze und
+gleichnamige Ressourcen-Overrides führen zu einem Testfehler. Neue
+Backup-Agenten oder Manifest-Merge-Ausnahmen sind gesondert zu prüfen.
+
+`python3 -B -m unittest discover -s tests/project -p test_android_backup_contract.py`
+lief am 24.12.2026 auf einer temporären Kopie der beiden exakten XML-Dateien
+und der relevanten Quellverzeichnisstruktur von main `0cc7ce4a`:
+13 Tests bestanden (einschließlich 58 negativer Varianten).
+Keine Änderung der Plattformkonfiguration und keine zusätzliche Voraussetzung
+für den Testlabor-Host. Die reguläre Projektprüfung in CI entdeckt den
+Test über die vorhandene unittest-Suite; deren Ausführung am kombinierten
+Stand ist noch offen.
+
+Dieser Test sichert nur den eingecheckten Android-Quellvertrag ab. Er prüft
+weder das zusammengeführte Manifest eines konkreten APK noch einen tatsächlichen
+Sicherungs-, Wiederherstellungs- oder Gerätetransfervorgang, insbesondere
+keinen Hersteller-spezifischen Transfer. Die physische Geräteprüfung und
+die separate iOS-Abnahme bleiben erforderlich.
+
 ## Abnahmegrenzen
 
 Für [P06-17](https://github.com/rygos/CraftOS/issues/267#issuecomment-7982048887) sind nach der [Startprobe](https://github.com/rygos/CraftOS/issues/267#issuecomment-7983688361) drei getrennte Szenarien mit einem synthetischen Heizungseinsatz im Keller erforderlich.
