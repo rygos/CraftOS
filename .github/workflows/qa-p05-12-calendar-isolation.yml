@@ -1,0 +1,88 @@
+name: qa-p05-12-calendar-isolation
+# Isolated synthetic HTTP/PostgreSQL evidence, not full CI or deployment.
+on:
+  push:
+    branches: [test/p05-12-calendar-isolation]
+permissions:
+  contents: read
+concurrency:
+  group: qa-p05-12-calendar-isolation
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  calendar-http:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact reviewed product and only QA additions
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/test/p05-12-calendar-isolation
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA 486bd31479a0df840abc2e646059aa81a47eb69b"
+          test "$(git rev-parse HEAD^^{tree})" = 4af01560c87a04e39e8336af62bf124c1d9954b6
+          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-p05-12-calendar-isolation.yml\nA\ttests/integration/calendar_isolation_diagnostic.py'
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Locked audited builds and actual dedicated calendar HTTP/PostgreSQL/TLS smoke
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" != 0
+          umask 077
+          root=$(mktemp -d "$RUNNER_TEMP/craftos-p05-12-calendar-isolation.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$root")
+          cleanup() {
+            local status=$?
+            trap - EXIT
+            if [[ -d "$root" && ! -L "$root" && $(stat -c '%d:%i' -- "$root") == "$identity" ]]; then
+              rm -rf -- "$root" || status=1
+            else
+              status=1
+            fi
+            if (( status == 0 )); then
+              printf '%s\n' 'Isolated synthetic calendar diagnostic passed; full CI remains separate.'
+            fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+          logged() {
+            local label=$1 status=0
+            shift
+            "$@" > "$root/$label.log" 2>&1 || status=$?
+            printf '%s: exit %d\n' "$label" "$status"
+            if (( status != 0 )); then return "$status"; fi
+          }
+          for role in host migrator; do
+            if [[ "$role" == host ]]; then project=src/Host/Web/CraftOS.Host.csproj; else project=src/Host/Migrator/CraftOS.Host.Migrator.csproj; fi
+            logged "$role-restore" dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+            logged "$role-vulnerabilities" bash -c 'set -euo pipefail; dotnet package list --project "$1" --include-transitive --vulnerable --format json --output-version 1 --no-restore | python3 tools/nuget_audit.py' _ "$project"
+            logged "$role-build" dotnet build "$project" --configuration Release --no-restore
+          done
+          # Only the existing normal CI certificate-fixture dependency.
+          # No global CA or credential setup, no external provider accounts.
+          if ! /usr/bin/python3 -c 'from cryptography import x509' > "$root/crypto-check.log" 2>&1; then
+            logged fixture-packages-update sudo apt-get update
+            logged fixture-package sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3-cryptography
+          fi
+          logged fixture-crypto /usr/bin/python3 -c 'from cryptography import x509'
+          # Raw provider/credential/HTTP diagnostics stay private. Only fixed
+          # stage and assertion records on FD 3 reach job logs.
+          status=0
+          env -i PATH="$PATH" HOME="$HOME" DOTNET_ROOT="$DOTNET_ROOT" DOTNET_CLI_HOME="$root" \
+            TMPDIR="$root" LANG=C.UTF-8 CI=true DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+            /usr/bin/python3 -B tests/integration/calendar_isolation_diagnostic.py "$root" \
+            3>&1 > "$root/actual.log" 2>&1 || status=$?
+          printf 'Actual calendar fixture exit: %d\n' "$status"
+          test "$status" = 0
