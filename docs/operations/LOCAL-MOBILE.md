@@ -166,6 +166,13 @@ Browser-Viewer kann weder ADB noch den Emulator über TCP erreichen. Keine
 Hostverzeichnisse, USB-Geräte, produktiven Konten oder Daten werden übernommen.
 Keine Weiterleitung des Viewer-Ports ins LAN/Internet einrichten.
 
+### Tatsächliche Testläufe und verbleibende Grenzen (24.12.2026)
+
+- [#332](https://github.com/rygos/CraftOS/pull/332): Auf dem damaligen Produktstand `f81ad5e8` bestanden [je zwei frische echte Starts](https://github.com/rygos/CraftOS/actions/runs/51361634097) mit Docker 28 und Rootless-Podman 5.7, vollständigem Browser-Maus-/Tastatur-Aufmaß 4 × 3 × 2,5 m → 14 m / 12 m² / 30 m³ und scoped Ressourcen-/Namespace-Bereinigung. Die zwölf Launcher-Dateien blieben bis main `0cc7ce4a` inhaltlich unverändert; die App selbst wurde weiterentwickelt. Der Launcher ändert keine KVM-Berechtigungen.
+- Der spätere exakte Produktstand `7f0bc7cd` bestand den [vollständigen Docker-Browserlauf](https://github.com/rygos/CraftOS/actions/runs/51366083757/job/158698527340); Podman wurde ebenfalls real gebaut, gebootet und bereinigt, der vollständige Eingabeablauf blieb aber offen. Deshalb Docker für einen ersten Versuch bevorzugen, wenn beide unterstützten Engines bereits verfügbar sind. Der explizite Befehl für Podman bleibt unverändert nutzbar; kein neuer Host-Installationsschritt.
+- Auf aktueller Basis `0cc7ce4a` erreichte der letzte [Podman/KVM-Browserlauf](https://github.com/rygos/CraftOS/actions/runs/51661771648/job/159692526685) das Aufmaß-Arbeitsblatt tatsächlich per Browserklick. Die Meter-Einheit wurde nicht bestätigt, da die sichere Kalibrierung keine hinreichende Farbverteilung nachweisen konnte. Keine Eingabewerte nachgewiesen; APK-Build, Boot, Isolierung und vollständige Bereinigung waren positiv. Das ist kein nachgewiesener App-Rechenfehler, aber auch kein vollständiger aktueller Browser-Eingabenachweis ([#384](https://github.com/rygos/CraftOS/issues/384)). Keine weitere ungezielte Wiederholung ohne neue Evidenz.
+- Die [native Android-Feldsemantik](../testing/P06-14-AUFMASS.md#android-feldbeschriftung-355) wurde separat tatsächlich geprüft, nicht über die Browser-Eingabekette. Die physische TalkBack-Abnahme und die vollständige P06-Geräteprüfung bleiben offen. Der Starter prüft das les-/schreibbare KVM-Gerät sowohl am Host als auch durch einen echten Öffnungsversuch im Container; ein separat protokollierter realer Negativstart ohne zugelassenen KVM-Zugriff ist in den genannten Läufen nicht belegt. Ein Fehler dort darf nicht zur Lockerung der Hostrechte führen.
+
 Ctrl+C entfernt ausschließlich die Container, das Netzwerk und das Volume
 dieses Labors. Emulator und App-Daten werden pro Start neu erstellt; Images
 und Build-Cache bleiben für schnellere nächste Builds erhalten. KVM-Zugriff
