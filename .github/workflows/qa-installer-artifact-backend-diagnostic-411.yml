@@ -1,0 +1,247 @@
+# Backend-only diagnostic for the failed isolated #411 actual-artifact run.
+# No permission, engine setup, package/production activation or normal CI change.
+name: qa-installer-artifact-backend-diagnostic-411
+
+on:
+  push:
+    branches: ['test/installer-artifact-backend-diagnostic-411']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-installer-artifact-backend-diagnostic-411
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  backend-bundle-diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact failed source checkpoint and diagnostic-only overlay
+        run: |
+          test "$GITHUB_REF" = refs/heads/test/installer-artifact-backend-diagnostic-411
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA c31857bdeb264d56dabd11fc8662bc831e41298e"
+          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-installer-artifact-backend-diagnostic-411.yml\nM\ttools/ci_bundle.sh\nM\ttools/ci_identity.c'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Observe the unchanged backend bundle recipe under the failed QA private profile
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" != 0
+          test -d "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          # Preserve the failed QA profile, including umask during restore,
+          # Release build and publish. Do not repair a speculative cause.
+          umask 077
+          root="$RUNNER_TEMP/craftos-installer-artifact-preflight-qa"
+          if ! mkdir -m 700 -- "$root" 2>/dev/null; then
+            printf '%s\n' 'Private diagnostic root unavailable.' >&2
+            exit 1
+          fi
+          identity=$(stat -c '%d:%i' -- "$root")
+          tag="localhost/craftos-host:$GITHUB_SHA"
+          image_id=''
+          build_attempted=false
+          function cleanup() {
+            local status=$? current=''
+            trap - EXIT
+            if [[ -d "$root" && ! -L "$root" && $(stat -c '%d:%i' -- "$root") == "$identity" ]]; then
+              if [[ -n "$image_id" ]]; then
+                current=$(podman --remote=false image inspect --format '{{.Id}}' "$tag" 2>"$root/logs/cleanup-image.log") || status=1
+                if [[ "$current" != "$image_id" ]] ||
+                  ! podman --remote=false image rm --no-prune "$tag" >>"$root/logs/cleanup-image.log" 2>&1; then
+                  printf '%s\n' 'Exact candidate image cleanup failed or identity changed.' >&2
+                  status=1
+                fi
+              elif $build_attempted; then
+                printf '%s\n' 'Candidate build incomplete; no unidentified image removed.' >&2
+                status=1
+              fi
+              if ! rm -rf -- "$root" 2>/dev/null; then
+                printf '%s\n' 'Private diagnostic cleanup failed.' >&2
+                status=1
+              fi
+            else
+              printf '%s\n' 'Private diagnostic root identity changed; cleanup refused.' >&2
+              status=1
+            fi
+            if (( status == 0 )); then
+              printf '%s\n' 'Backend diagnostic recipe completed; no actual artifact preflight, security scan or installation acceptance claimed.'
+            fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+          mkdir -m 700 -- "$root/logs" "$root/tmp" "$root/engine" "$root/engine/docker" \
+            "$root/producer" "$root/producer/backend" "$root/producer/web" \
+            "$root/staged" "$root/staged/backend" "$root/staged/web"
+          export TMPDIR="$root/tmp"
+          unset DOCKER_HOST DOCKER_CONTEXT CONTAINER_HOST CONTAINER_CONNECTION CONTAINER_SSHKEY
+          export XDG_RUNTIME_DIR="/run/user/$EUID"
+          export DOCKER_CONFIG="$root/engine/docker"
+          export REGISTRY_AUTH_FILE="$root/engine/auth.json"
+          printf '%s\n' '{"auths":{}}' > "$REGISTRY_AUTH_FILE"
+
+          function logged() {
+            local label=$1 status=0
+            shift
+            "$@" > "$root/logs/$label.log" 2>&1 || status=$?
+            printf '%s: exit %d\n' "$label" "$status"
+            if (( status != 0 )); then return "$status"; fi
+          }
+          # No install or repair of engine prerequisites. The original bundle
+          # must still observe the existing local rootless configuration.
+          logged podman-existing-local bash -c 'test "$(podman --remote=false info --format "{{.Host.Security.Rootless}} {{.Host.OS}} {{.Host.Arch}} {{.Host.ServiceIsRemote}}")" = "true linux amd64 false"'
+          logged podman-build-context bash -c 'test "$(podman info --format "{{.Host.Security.Rootless}} {{.Host.OS}} {{.Host.Arch}} {{.Host.ServiceIsRemote}}")" = "true linux amd64 false"'
+          host=src/Host/Web/CraftOS.Host.csproj
+          migrator=src/Host/Migrator/CraftOS.Host.Migrator.csproj
+          for type in host migrator; do
+            if [[ $type == host ]]; then project=$host; else project=$migrator; fi
+            logged "$type-restore" dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+            logged "$type-vulnerabilities" bash -c 'set -euo pipefail; dotnet package list --project "$1" --include-transitive --vulnerable --format json --output-version 1 --no-restore | python3 tools/nuget_audit.py' _ "$project"
+            logged "$type-release-build" dotnet build "$project" --configuration Release --no-restore
+          done
+
+          logged podman-build-context-recheck bash -c 'test "$(podman info --format "{{.Host.Security.Rootless}} {{.Host.OS}} {{.Host.Arch}} {{.Host.ServiceIsRemote}}")" = "true linux amd64 false"'
+          existing=0
+          podman --remote=false image exists "$tag" > "$root/logs/existing-tag.log" 2>&1 || existing=$?
+          if (( existing != 1 )); then
+            printf '%s\n' 'Unique candidate tag not confirmed absent; build refused.' >&2
+            exit 1
+          fi
+
+          build_attempted=true
+          status=0
+          CRAFTOS_QA_BUNDLE_DIAGNOSTICS=1 bash tools/ci_bundle.sh backend-linux-amd64 "$root/producer/backend" \
+            3>"$root/logs/bundle-status" >"$root/logs/bundle-raw" 2>&1 || status=$?
+          printf 'Original backend bundle diagnostic exit: %d\n' "$status"
+          if (( status == 0 )); then
+            image_id=$(podman --remote=false image inspect --format '{{.Id}}' "$tag" 2>"$root/logs/candidate-image.log")
+            if [[ ! "$image_id" =~ ^(sha256:)?[a-f0-9]{64}$ ]]; then
+              image_id=''
+              printf '%s\n' 'Candidate image identity not established.' >&2
+              exit 1
+            fi
+          fi
+
+          report_status=0
+          python3 -I - "$root/logs/bundle-status" "$root/logs/bundle-raw" "$status" <<'PY' || report_status=$?
+          import pathlib
+          import re
+          import sys
+
+          stages = ("initialization", "context", "publish-host", "publish-migrator",
+                    "source-modes", "image-build", "identity-compile", "identity-mode",
+                    "identity-run", "start-host", "start-migrator", "oci-save",
+                    "metadata", "checksums")
+
+          def require(value):
+              if not value:
+                  raise ValueError()
+
+          def private_text(path, maximum):
+              file = pathlib.Path(path)
+              require(file.is_file() and not file.is_symlink() and file.stat().st_size <= maximum)
+              return file.read_text(encoding="utf-8", errors="strict")
+
+          try:
+              actual = int(sys.argv[3])
+              require(0 <= actual <= 255)
+              records = private_text(sys.argv[1], 16384).splitlines()
+              raw = private_text(sys.argv[2], 8 * 1024 * 1024)
+              identity_lines = [line for line in raw.splitlines() if line.startswith("BUNDLE_IDENTITY_ACCESS ")]
+              stage_index = 0
+              active = None
+              terminal = None
+              source_modes = []
+              startup = None
+              identity_passed = False
+              safe = []
+              for record in records:
+                  require(terminal is None)
+                  match = re.fullmatch(r"BUNDLE_DIAG ([a-z-]+) (begin|pass|fail)(?: exit=([0-9]{1,3}))?", record)
+                  if match:
+                      stage, state, exit_text = match.groups()
+                      require(stage_index < len(stages) and stage == stages[stage_index])
+                      if state == "begin":
+                          require(active is None and exit_text is None)
+                          active = stage
+                          startup = None
+                      else:
+                          require(active == stage)
+                          if state == "pass":
+                              require(exit_text is None)
+                              if stage == "source-modes":
+                                  require(source_modes == ["host", "migrator"])
+                              if stage in {"start-host", "start-migrator"}:
+                                  require(startup == (1, "yes", "craftos-prefix"))
+                              if stage == "identity-run":
+                                  identity_passed = True
+                                  require(len(identity_lines) == 1)
+                                  access = re.fullmatch(
+                                      r"BUNDLE_IDENTITY_ACCESS host_dir=([01]) host_dll=([01])"
+                                      r" migrator_dir=([01]) migrator_dll=([01])", identity_lines[0])
+                                  require(access)
+                                  safe.append("BUNDLE_IDENTITY_ACCESS " + " ".join(
+                                      key + "=" + value for key, value in zip(
+                                          ("host_dir", "host_dll", "migrator_dir", "migrator_dll"),
+                                          access.groups())))
+                              stage_index += 1
+                              active = None
+                          else:
+                              require(exit_text is not None and 1 <= int(exit_text) <= 255)
+                              terminal = int(exit_text)
+                              if stage in {"start-host", "start-migrator"} and startup is not None:
+                                  require(startup != (1, "yes", "craftos-prefix"))
+                      safe.append(record)
+                      continue
+                  modes = re.fullmatch(
+                      r"BUNDLE_MODE (host|migrator) no_other_read_files=([0-9]{1,7})"
+                      r" no_other_traverse_dirs=([0-9]{1,7}) entry_mode=([0-7]{1,4})"
+                      r" directory_mode=([0-7]{1,4})", record)
+                  if modes:
+                      label = modes.group(1)
+                      require(active == "source-modes" and source_modes == ([] if label == "host" else ["host"]))
+                      require(int(modes.group(2)) <= 1000000 and int(modes.group(3)) <= 1000000)
+                      source_modes.append(label)
+                      safe.append(record)
+                      continue
+                  start = re.fullmatch(r"BUNDLE_START (host|migrator) exit=([0-9]{1,3})"
+                                       r" craftos_prefix=(yes|no) category=(craftos-prefix|empty|permission-denied|dotnet-entry-unavailable|other)", record)
+                  require(start and active == "start-" + start.group(1) and startup is None)
+                  code, pref, category = int(start.group(2)), start.group(3), start.group(4)
+                  require(0 <= code <= 255 and (pref == "yes") == (category == "craftos-prefix"))
+                  startup = (code, pref, category)
+                  safe.append(record)
+              # Only fixed validated categories, modes, flags and counts.
+              # Even incomplete diagnostics can safely label the last observed stage.
+              for line in safe:
+                  print(line)
+              if not identity_passed:
+                  print("Identity-run access observation not established.")
+              if actual == 0:
+                  require(stage_index == len(stages) and active is None and terminal is None)
+              else:
+                  require(terminal == actual and active is not None)
+          except (OSError, UnicodeError, ValueError):
+              print("Backend diagnostic missing, incomplete or invalid.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          if (( status != 0 || report_status != 0 )); then
+            exit 1
+          fi
