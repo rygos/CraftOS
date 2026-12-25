@@ -48,7 +48,184 @@ def sql(db, text):
                     '-d', 'craftos', '-f', '-'], data=text.encode()).decode().strip()
 
 
-def tables(db):
+FEEDBACK_TABLES = frozenset('portal.' + name for name in (
+    'feedback_invitation', 'feedback_receipt', 'feedback_revocation'))
+PORTAL_LEGACY = 'portal-before-feedback'
+PORTAL_INERT = 'portal-inert-feedback'
+PORTAL_MIGRATIONS = ('20261217041948_ReleasedCases', '20261217144052_OrderPost')
+
+
+def restore_profile(manifest, app):
+    # Call only on a manifest returned by Vault.load. The application hash
+    # binds the exact supplied historical binaries, not a guessed version.
+    check(application_id(app) == manifest['application'], 'Hostversion stimmt nicht.')
+    rows = manifest.get('rows')
+    check(isinstance(rows, dict), 'Sicherungsinventar fehlt.')
+    present = FEEDBACK_TABLES.intersection(rows)
+    check(not present or present == FEEDBACK_TABLES, 'Unvollständiges Feedback-Schema im Sicherungsinventar.')
+    return PORTAL_INERT if present else PORTAL_LEGACY
+
+
+def verify_feedback_history(db, profile):
+    # Existing operator-side database connection only. Never grant the
+    # application runtime access to these tables or to this catalog probe.
+    names = sql(db, 'SELECT "MigrationId" FROM portal.__ef_migrations_history ORDER BY "MigrationId";').splitlines()
+    expected = list(PORTAL_MIGRATIONS)
+    if profile == PORTAL_LEGACY:
+        check(names == expected and sql(db, """
+            SELECT NOT EXISTS(SELECT FROM pg_catalog.pg_class c
+              WHERE c.relnamespace='portal'::regnamespace
+                AND c.relname IN ('feedback_invitation','feedback_receipt','feedback_revocation'))
+              AND NOT EXISTS(SELECT FROM pg_catalog.pg_attribute a
+                WHERE a.attrelid='portal.case_rating'::regclass AND a.attnum>0 AND NOT a.attisdropped
+                  AND a.attname NOT IN ('tenant_id','grant_id','score','comment','submitted_at'))
+              AND (SELECT count(*) FROM pg_catalog.pg_attribute a
+                WHERE a.attrelid='portal.case_rating'::regclass AND a.attnum>0 AND NOT a.attisdropped)=5
+              AND portal.runtime_grants_ok() AND portal.confirmation_grants_ok()
+        """) == 't', 'Historisches Portal-Schema stimmt nicht mit dem Vorgängerprofil überein.')
+        return
+    check(profile == PORTAL_INERT and names == [*expected, '20261225120000_FeedbackLinkHistory'],
+          'Feedback-Migrationsstand stimmt nicht.')
+    check(sql(db, """
+        WITH expected_columns(rel, col, typ, required, generated) AS (VALUES
+            ('feedback_invitation','tenant_id','uuid',true,''),('feedback_invitation','grant_id','uuid',true,''),
+            ('feedback_invitation','invitation_id','uuid',true,''),('feedback_invitation','company_id','uuid',true,''),
+            ('feedback_invitation','customer_id','uuid',true,''),('feedback_invitation','order_id','uuid',true,''),
+            ('feedback_invitation','issued_by','uuid',true,''),('feedback_invitation','issuer_membership_id','uuid',true,''),
+            ('feedback_invitation','issued_at','timestamptz',true,''),('feedback_invitation','expires_at','timestamptz',true,''),
+            ('feedback_invitation','digest','bytea',true,''),
+            ('feedback_receipt','tenant_id','uuid',true,''),('feedback_receipt','grant_id','uuid',true,''),
+            ('feedback_receipt','invitation_id','uuid',true,''),('feedback_receipt','request_id','uuid',true,''),
+            ('feedback_receipt','fingerprint','bytea',true,''),('feedback_receipt','issued_at','timestamptz',true,''),
+            ('feedback_receipt','expires_at','timestamptz',true,''),('feedback_receipt','recorded_at','timestamptz',true,''),
+            ('feedback_receipt','outcome','text',true,''),('feedback_receipt','rating_origin','text',false,'s'),
+            ('feedback_revocation','tenant_id','uuid',true,''),('feedback_revocation','grant_id','uuid',true,''),
+            ('feedback_revocation','invitation_id','uuid',true,''),('feedback_revocation','issued_at','timestamptz',true,''),
+            ('feedback_revocation','expires_at','timestamptz',true,''),('feedback_revocation','revoked_by','uuid',true,''),
+            ('feedback_revocation','revoker_membership_id','uuid',true,''),('feedback_revocation','revoked_at','timestamptz',true,'')),
+        private_tables AS (SELECT * FROM pg_catalog.pg_class c WHERE c.relnamespace='portal'::regnamespace
+            AND c.relname IN ('feedback_invitation','feedback_receipt','feedback_revocation')),
+        actual_columns AS (SELECT c.relname::text rel,a.attname::text col,a.atttypid typ,a.attnotnull required,
+             a.attgenerated::text generated FROM private_tables c JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid
+             WHERE a.attnum>0 AND NOT a.attisdropped),
+        expected_fks(rel, name, target, cols, target_cols, deferred) AS (VALUES
+            ('feedback_invitation','fk_feedback_invitation_release','case_grant',
+             ARRAY['tenant_id','grant_id','company_id','customer_id','order_id'],
+             ARRAY['tenant_id','id','company_id','customer_id','order_id'],false),
+            ('feedback_receipt','fk_feedback_receipt_invitation','feedback_invitation',
+             ARRAY['tenant_id','grant_id','invitation_id','issued_at','expires_at'],
+             ARRAY['tenant_id','grant_id','invitation_id','issued_at','expires_at'],false),
+            ('feedback_revocation','fk_feedback_revocation_invitation','feedback_invitation',
+             ARRAY['tenant_id','grant_id','invitation_id','issued_at','expires_at'],
+             ARRAY['tenant_id','grant_id','invitation_id','issued_at','expires_at'],false),
+            ('feedback_receipt','fk_feedback_receipt_rating','case_rating',
+             ARRAY['tenant_id','grant_id','rating_origin','recorded_at'],
+             ARRAY['tenant_id','grant_id','feedback_origin','submitted_at'],true)),
+        keys AS (SELECT k.*,c.relname::text rel,r.relname::text target,
+             ARRAY(SELECT a.attname::text FROM unnest(k.conkey) WITH ORDINALITY AS u(n,o)
+                   JOIN pg_catalog.pg_attribute a ON a.attrelid=k.conrelid AND a.attnum=u.n ORDER BY u.o) cols,
+             ARRAY(SELECT a.attname::text FROM unnest(k.confkey) WITH ORDINALITY AS u(n,o)
+                   JOIN pg_catalog.pg_attribute a ON a.attrelid=k.confrelid AND a.attnum=u.n ORDER BY u.o) target_cols
+             FROM pg_catalog.pg_constraint k JOIN pg_catalog.pg_class c ON c.oid=k.conrelid
+             LEFT JOIN pg_catalog.pg_class r ON r.oid=k.confrelid
+             WHERE c.relnamespace='portal'::regnamespace),
+        expected_unique(rel,name,cols,kind) AS (VALUES
+            ('case_grant','ak_feedback_release_scope',ARRAY['tenant_id','id','company_id','customer_id','order_id'],'u'),
+            ('case_rating','ak_rating_feedback_origin',ARRAY['tenant_id','grant_id','feedback_origin','submitted_at'],'u'),
+            ('feedback_invitation','feedback_invitation_pkey',ARRAY['tenant_id','grant_id','invitation_id'],'p'),
+            ('feedback_invitation','uq_feedback_invitation_release',ARRAY['tenant_id','grant_id'],'u'),
+            ('feedback_invitation','uq_feedback_invitation_digest',ARRAY['digest'],'u'),
+            ('feedback_invitation','ak_feedback_invitation_period',ARRAY['tenant_id','grant_id','invitation_id','issued_at','expires_at'],'u'),
+            ('feedback_receipt','feedback_receipt_pkey',ARRAY['tenant_id','grant_id','invitation_id'],'p'),
+            ('feedback_receipt','ak_feedback_receipt_origin',ARRAY['tenant_id','grant_id','rating_origin','recorded_at'],'u'),
+            ('feedback_revocation','feedback_revocation_pkey',ARRAY['tenant_id','grant_id','invitation_id'],'p'))
+        SELECT (SELECT count(*) FROM private_tables c WHERE c.relkind='r'
+          AND c.relowner='craftos_portal_owner'::regrole AND c.relrowsecurity AND c.relforcerowsecurity
+          AND NOT pg_catalog.has_any_column_privilege('craftos_host_runtime',c.oid,'SELECT,INSERT,UPDATE,REFERENCES')
+          AND NOT pg_catalog.has_table_privilege('craftos_host_runtime',c.oid,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+          AND NOT EXISTS (SELECT FROM pg_catalog.pg_policy p WHERE p.polrelid=c.oid)
+          AND NOT EXISTS (SELECT FROM pg_catalog.aclexplode(
+            CASE WHEN cardinality(c.relacl)>0 THEN c.relacl ELSE NULL::aclitem[] END) a
+            WHERE a.grantee<>c.relowner OR a.grantor<>c.relowner)
+          AND NOT EXISTS (SELECT FROM pg_catalog.pg_attribute a
+            CROSS JOIN LATERAL pg_catalog.aclexplode(
+              CASE WHEN cardinality(a.attacl)>0 THEN a.attacl ELSE NULL::aclitem[] END) x
+            WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
+              AND (x.grantee<>c.relowner OR x.grantor<>c.relowner)))=3
+          AND (SELECT count(*) FROM actual_columns)=(SELECT count(*) FROM expected_columns)
+          AND NOT EXISTS (SELECT FROM expected_columns e WHERE NOT EXISTS(
+              SELECT FROM actual_columns a WHERE a.rel=e.rel AND a.col=e.col AND a.typ=e.typ::regtype
+                 AND a.required=e.required AND a.generated=e.generated))
+          AND (SELECT count(*) FROM keys WHERE rel IN ('feedback_invitation','feedback_receipt','feedback_revocation')
+              AND contype='c')=5
+          AND NOT EXISTS (SELECT FROM (VALUES
+            ('feedback_invitation','ck_feedback_invitation_ids',ARRAY['tenant_id','grant_id','invitation_id','company_id','customer_id','order_id','issued_by','issuer_membership_id']),
+            ('feedback_invitation','ck_feedback_invitation_digest',ARRAY['digest']),
+            ('feedback_invitation','ck_feedback_invitation_validity',ARRAY['issued_at','expires_at']),
+            ('feedback_receipt','ck_feedback_receipt_payload',ARRAY['request_id','fingerprint','recorded_at','issued_at','expires_at','outcome']),
+            ('feedback_revocation','ck_feedback_revocation_payload',ARRAY['revoked_by','revoker_membership_id','revoked_at','issued_at'])
+          ) e(rel,name,cols) WHERE NOT EXISTS (SELECT FROM keys k WHERE k.rel=e.rel AND k.conname=e.name
+            AND k.contype='c' AND k.convalidated AND k.conenforced AND k.cols @> e.cols AND k.cols <@ e.cols))
+          AND NOT EXISTS (SELECT FROM private_tables c JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid
+            WHERE a.attnum>0 AND NOT a.attisdropped AND (a.attidentity<>'' OR
+              (a.atthasdef <> (c.relname='feedback_receipt' AND a.attname='rating_origin'))))
+          AND NOT EXISTS (SELECT FROM keys k WHERE k.rel IN ('feedback_invitation','feedback_receipt','feedback_revocation')
+            AND k.contype='c' AND pg_catalog.pg_get_expr(k.conbin,k.conrelid) IS DISTINCT FROM
+              CASE k.conname
+                WHEN 'ck_feedback_invitation_ids' THEN '((invitation_id <> ''00000000-0000-0000-0000-000000000000''::uuid) AND (issued_by <> ''00000000-0000-0000-0000-000000000000''::uuid) AND (issuer_membership_id <> ''00000000-0000-0000-0000-000000000000''::uuid) AND (tenant_id <> ''00000000-0000-0000-0000-000000000000''::uuid) AND (grant_id <> ''00000000-0000-0000-0000-000000000000''::uuid) AND (company_id <> ''00000000-0000-0000-0000-000000000000''::uuid) AND (customer_id <> ''00000000-0000-0000-0000-000000000000''::uuid) AND (order_id <> ''00000000-0000-0000-0000-000000000000''::uuid))'
+                WHEN 'ck_feedback_invitation_digest' THEN '(octet_length(digest) = 32)'
+                WHEN 'ck_feedback_invitation_validity' THEN '(isfinite(issued_at) AND isfinite(expires_at) AND (expires_at = (issued_at + ''168:00:00''::interval)))'
+                WHEN 'ck_feedback_receipt_payload' THEN '((request_id <> ''00000000-0000-0000-0000-000000000000''::uuid) AND (octet_length(fingerprint) = 32) AND isfinite(recorded_at) AND (recorded_at >= issued_at) AND (recorded_at < expires_at) AND (outcome = ANY (ARRAY[''stars''::text, ''skip''::text])))'
+                WHEN 'ck_feedback_revocation_payload' THEN '((revoked_by <> ''00000000-0000-0000-0000-000000000000''::uuid) AND (revoker_membership_id <> ''00000000-0000-0000-0000-000000000000''::uuid) AND isfinite(revoked_at) AND (revoked_at >= issued_at))'
+              END)
+          AND (SELECT count(*) FROM keys WHERE rel IN ('feedback_invitation','feedback_receipt','feedback_revocation')
+              AND contype='f')=4
+          AND NOT EXISTS (SELECT FROM expected_fks e WHERE NOT EXISTS(
+              SELECT FROM keys k WHERE k.rel=e.rel AND k.conname=e.name AND k.target=e.target
+               AND k.contype='f' AND k.convalidated AND k.conenforced AND k.conparentid=0
+               AND k.confrelid=to_regclass('portal.'||e.target)
+               AND k.cols=e.cols AND k.target_cols=e.target_cols AND k.confdeltype='r'
+               AND k.confupdtype='a' AND k.confmatchtype='s'
+               AND k.condeferrable=e.deferred AND k.condeferred=e.deferred))
+          AND (SELECT count(*) FROM keys WHERE rel IN ('feedback_invitation','feedback_receipt','feedback_revocation')
+              AND contype IN ('p','u'))=7
+          AND NOT EXISTS (SELECT FROM expected_unique e WHERE NOT EXISTS(
+              SELECT FROM keys k JOIN pg_catalog.pg_index i ON i.indexrelid=k.conindid
+                WHERE k.rel=e.rel AND k.conname=e.name AND k.cols=e.cols AND k.contype::text=e.kind
+                AND k.convalidated AND k.conenforced AND NOT k.condeferrable
+                AND i.indisvalid AND i.indisunique AND i.indpred IS NULL AND i.indexprs IS NULL))
+          AND NOT EXISTS(SELECT FROM portal.feedback_invitation)
+          AND NOT EXISTS(SELECT FROM portal.feedback_receipt)
+          AND NOT EXISTS(SELECT FROM portal.feedback_revocation)
+          AND NOT EXISTS(SELECT FROM portal.case_rating WHERE feedback_origin <> 'account-session')
+          AND EXISTS (SELECT FROM keys k WHERE k.rel='case_rating' AND k.conname='ck_rating_feedback_origin'
+            AND k.contype='c' AND k.convalidated AND k.conenforced
+            AND pg_catalog.pg_get_expr(k.conbin,k.conrelid)='(feedback_origin = ''account-session''::text)')
+          AND EXISTS (SELECT FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_attrdef d
+            ON d.adrelid=a.attrelid AND d.adnum=a.attnum
+            WHERE a.attrelid='portal.case_rating'::regclass AND a.attname='feedback_origin'
+              AND a.attnotnull AND a.atttypid='text'::regtype
+              AND pg_catalog.pg_get_expr(d.adbin,d.adrelid)='''account-session''::text')
+          AND (SELECT count(*) FROM pg_catalog.pg_attribute a
+            WHERE a.attrelid='portal.case_rating'::regclass AND a.attnum>0 AND NOT a.attisdropped)=6
+          AND NOT EXISTS (SELECT FROM pg_catalog.pg_attribute a
+            WHERE a.attrelid='portal.case_rating'::regclass AND a.attnum>0 AND NOT a.attisdropped
+              AND a.attname NOT IN ('tenant_id','grant_id','score','comment','submitted_at','feedback_origin'))
+          AND EXISTS (SELECT FROM pg_catalog.pg_policy p WHERE p.polrelid='portal.case_rating'::regclass
+            AND p.polname='feedback_account_origin' AND NOT p.polpermissive AND p.polcmd='a'
+            AND p.polroles=ARRAY['craftos_host_runtime'::regrole::oid] AND p.polqual IS NULL
+            AND pg_catalog.pg_get_expr(p.polwithcheck,p.polrelid)='(feedback_origin = ''account-session''::text)')
+          AND EXISTS (SELECT FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_attrdef d
+            ON d.adrelid=a.attrelid AND d.adnum=a.attnum
+            WHERE a.attrelid='portal.feedback_receipt'::regclass AND a.attname='rating_origin'
+              AND a.attgenerated='s'
+              AND regexp_replace(pg_catalog.pg_get_expr(d.adbin,d.adrelid), '[[:space:]]+', ' ', 'g')
+                = 'CASE WHEN (outcome = ''stars''::text) THEN ''feedback-link''::text ELSE NULL::text END')
+          AND portal.runtime_grants_ok() AND portal.confirmation_grants_ok()
+    """) == 't', 'Inaktive Feedback-Historie fehlt oder ist nicht geschützt.')
+
+
+def tables(db, *, profile=PORTAL_INERT):
     schemas = ", ".join(f"'{schema}'" for schema in SCHEMAS)
     result = sql(db, f"""
         SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -90,6 +267,11 @@ def tables(db):
           and all(name.partition('.')[0] in SCHEMAS and re.fullmatch(r'[a-z_][a-z0-9_]*', name.partition('.')[2])
                   for name in result),
           'Unerwartetes oder unvollständiges Datenbankschema.')
+    check(profile in (PORTAL_INERT, PORTAL_LEGACY), 'Unbekanntes Portal-Profil.')
+    present = FEEDBACK_TABLES.intersection(result)
+    check(present == (FEEDBACK_TABLES if profile == PORTAL_INERT else frozenset()),
+          'Feedback-Tabellen entsprechen nicht dem Sicherungsprofil.')
+    verify_feedback_history(db, profile)
     return result
 
 

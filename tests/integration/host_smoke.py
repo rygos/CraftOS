@@ -568,7 +568,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                                                          'SupplierReturns', 'TradeReplySupplier', 'InvoiceMatching']),
                                          ('billing', ['InvoiceLedger', 'ProgressInvoices', 'ElectronicInvoices', 'InvoiceCorrections', 'InvoiceAccounts']),
                                          ('communication', ['CustomerMessages', 'InternalTasks']),
-                                         ('portal', ['ReleasedCases', 'OrderPost']),
+                                         ('portal', ['ReleasedCases', 'OrderPost', 'FeedbackLinkHistory']),
                                          ('documents', ['VariantMedia', 'DocumentStorage', 'DocumentVersions', 'DocumentTemplates', 'DocumentSearch', 'TemplateLogo']),
                                          ('assets', ['EquipmentComponents'])):
                     names = sql(f'SELECT "MigrationId" FROM {module}.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
@@ -581,6 +581,14 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                             'Calendar storage follows mobile assignments without granting access or queuing appointments')
                         expected = [*expected, calendar_id.split('_', 1)[1]]
                     require([m.split('_', 1)[1] for m in names] == expected, module + ' tracks its own schema')
+                    if module == 'portal':
+                        sys.path.insert(0, str(ROOT / 'tools'))
+                        try:
+                            from recovery.source import verify_feedback_history, PORTAL_INERT, database
+                            verify_feedback_history(database(checkout), PORTAL_INERT)
+                        finally:
+                            sys.path.pop(0)
+                        require(True, 'Feedback history is empty, owner-only and inert on fresh installation')
                 sql('ALTER TABLE crm.contact NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness rejects missing CRM contact isolation')
                 sql('ALTER TABLE crm.contact FORCE ROW LEVEL SECURITY')

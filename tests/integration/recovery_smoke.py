@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_scope):
     sys.path.insert(0, str(ROOT / 'tools'))
     try:
-        from recovery.source import Objects, command, database
-        from recovery.vault import Vault, encode, pack, write_file
+        from recovery.source import Objects, command, database, verify_feedback_history, PORTAL_INERT, PORTAL_LEGACY
+        from recovery.vault import Vault, RecoveryError, encode, pack, write_file
     finally:
         sys.path.pop(0)
     tenant = sites[0]['tenant']
@@ -81,6 +81,43 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
             require(not list(vault_path.glob('*.cob')), 'Changed document content cannot become a recovery set')
         finally:
             store.put(sample, library[sample])
+        # Real isolated predecessor profile rejection and same-name wrong
+        # FK drift, with the exact current fixture constraint restored.
+        def rejected_feedback(profile):
+            try:
+                verify_feedback_history(database(source), profile)
+            except RecoveryError:
+                return
+            raise RuntimeError('Feedback structural drift was accepted')
+        rejected_feedback(PORTAL_LEGACY)
+        def feedback_fk(action):
+            return """BEGIN; ALTER TABLE portal.feedback_receipt DROP CONSTRAINT fk_feedback_receipt_rating;
+                ALTER TABLE portal.feedback_receipt ADD CONSTRAINT fk_feedback_receipt_rating
+                    FOREIGN KEY (tenant_id, grant_id, rating_origin, recorded_at)
+                    REFERENCES portal.case_rating (tenant_id, grant_id, feedback_origin, submitted_at)
+                    ON DELETE """ + action + " DEFERRABLE INITIALLY DEFERRED; COMMIT;"
+        try:
+            sql(feedback_fk('CASCADE'))
+            rejected_feedback(PORTAL_INERT)
+        finally:
+            sql(feedback_fk('RESTRICT'))
+        # Exact safe reversible drift probes on this disposable database.
+        for change, reset in (
+            ('ALTER TABLE portal.feedback_invitation NO FORCE ROW LEVEL SECURITY',
+             'ALTER TABLE portal.feedback_invitation FORCE ROW LEVEL SECURITY'),
+            ("ALTER TABLE portal.case_rating ALTER COLUMN feedback_origin SET DEFAULT 'feedback-link'",
+             "ALTER TABLE portal.case_rating ALTER COLUMN feedback_origin SET DEFAULT 'account-session'"),
+            ('ALTER TABLE portal.feedback_receipt ADD COLUMN unexpected text',
+             'ALTER TABLE portal.feedback_receipt DROP COLUMN unexpected'),
+            ('ALTER TABLE portal.feedback_invitation DROP CONSTRAINT ck_feedback_invitation_digest',
+             'ALTER TABLE portal.feedback_invitation ADD CONSTRAINT ck_feedback_invitation_digest CHECK (octet_length(digest)=32)'),
+        ):
+            try:
+                sql(change)
+                rejected_feedback(PORTAL_INERT)
+            finally:
+                sql(reset)
+        verify_feedback_history(database(source), PORTAL_INERT)
         capture = operation('snapshot')
         identifier = capture['set']
         path = vault_path / identifier
@@ -99,6 +136,8 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
             require(int(manifest['rows'][calendar_table].split('|')[0]) == count, 'Recovery includes the exact row count for ' + calendar_table)
         require(files['objects/' + key] == attachment and files['config/extra/site.json'] == encode({'edition': 'local'})
                 and len(manifest['tenants']) >= 2 and 'identity.privacy_receipt' in manifest['rows']
+                and all(int(manifest['rows']['portal.' + table].split('|')[0]) == 0
+                        for table in ('feedback_invitation', 'feedback_receipt', 'feedback_revocation'))
                 and int(manifest['rows']['identity.offline_revision'].split('|')[0]) >= 3
                 and all('time_tracking.' + table in manifest['rows'] for table in ('stamp_case', 'stamp_event', 'stamp_resolution'))
                 and all(int(manifest['rows']['crm.' + table].split('|')[0]) > 0
@@ -152,6 +191,15 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
         write_file(path, raw, replace=True)
         vault.seal(identifier, pack(manifest, {k: v for k, v in files.items() if k != 'database.dump'}), replace=True)
         operation('drill', success=False)
+        write_file(path, raw, replace=True)
+        # A partial new schema in an authenticated manifest is never legacy;
+        # fail before creating even a new isolated target.
+        partial = dict(manifest, rows=dict(manifest['rows']))
+        del partial['rows']['portal.feedback_invitation']
+        vault.seal(identifier, pack(partial, files), replace=True)
+        partial_target = work / 'partial-profile'
+        operation('restore', '--destination', partial_target, success=False)
+        require(not partial_target.exists(), 'Partial feedback profile is rejected before target creation')
         write_file(path, raw, replace=True)
         foreign = work / 'foreign.json'
         write_file(foreign, encode(settings | {'anchor': str(uuid4())}))
