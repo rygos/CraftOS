@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import time
 import sys
@@ -14,8 +15,12 @@ ROOT = Path(__file__).resolve().parents[2]
 def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_scope):
     sys.path.insert(0, str(ROOT / 'tools'))
     try:
-        from recovery.source import Objects, command, database, verify_feedback_history, PORTAL_INERT, PORTAL_LEGACY
-        from recovery.vault import Vault, RecoveryError, encode, pack, write_file
+        from recovery.source import (Objects, command, database, verify_feedback_history, PORTAL_INERT, PORTAL_LEGACY,
+                                     FEEDBACK_TABLES, FEEDBACK_TABLES_GATE, FEEDBACK_TABLES_CURRENT, PORTAL_BASE_TABLES,
+                                     application_id, application_profile_marker, restore_profile)
+        from recovery.vault import (Vault, RecoveryError, digest, encode, pack, write_file, read_file,
+                                    PORTAL_PROFILE_CURRENT, PORTAL_MIGRATIONS_CURRENT,
+                                    PORTAL_PROFILE_MARKER, PORTAL_PROFILE_MARKER_BYTES)
     finally:
         sys.path.pop(0)
     tenant = sites[0]['tenant']
@@ -90,6 +95,7 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
                 return
             raise RuntimeError('Feedback structural drift was accepted')
         rejected_feedback(PORTAL_LEGACY)
+        rejected_feedback(PORTAL_INERT)
         def feedback_fk(action):
             return """BEGIN; ALTER TABLE portal.feedback_receipt DROP CONSTRAINT fk_feedback_receipt_rating;
                 ALTER TABLE portal.feedback_receipt ADD CONSTRAINT fk_feedback_receipt_rating
@@ -98,15 +104,33 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
                     ON DELETE """ + action + " DEFERRABLE INITIALLY DEFERRED; COMMIT;"
         try:
             sql(feedback_fk('CASCADE'))
-            rejected_feedback(PORTAL_INERT)
+            rejected_feedback(PORTAL_PROFILE_CURRENT)
         finally:
             sql(feedback_fk('RESTRICT'))
+        def gate_fk(action):
+            return """BEGIN; ALTER TABLE portal.feedback_release_gate DROP CONSTRAINT fk_feedback_gate_release;
+                ALTER TABLE portal.feedback_release_gate ADD CONSTRAINT fk_feedback_gate_release
+                    FOREIGN KEY (tenant_id, grant_id, company_id, customer_id, order_id, active)
+                    REFERENCES portal.case_grant (tenant_id, id, company_id, customer_id, order_id, feedback_release_active)
+                    ON UPDATE """ + action + " ON DELETE RESTRICT; COMMIT;"
+        try:
+            sql(gate_fk('NO ACTION'))
+            rejected_feedback(PORTAL_PROFILE_CURRENT)
+        finally:
+            sql(gate_fk('CASCADE'))
+        require(True, 'Release gate requires the exact canonical revocation cascade')
         # Exact safe reversible drift probes on this disposable database.
         for change, reset in (
             ('ALTER TABLE portal.feedback_receipt DISABLE TRIGGER ALL',
              'ALTER TABLE portal.feedback_receipt ENABLE TRIGGER ALL'),
             ('ALTER TABLE portal.feedback_invitation NO FORCE ROW LEVEL SECURITY',
              'ALTER TABLE portal.feedback_invitation FORCE ROW LEVEL SECURITY'),
+            ('ALTER TABLE portal.feedback_release_gate NO FORCE ROW LEVEL SECURITY',
+             'ALTER TABLE portal.feedback_release_gate FORCE ROW LEVEL SECURITY'),
+            ('ALTER TABLE portal.feedback_terminal_claim NO FORCE ROW LEVEL SECURITY',
+             'ALTER TABLE portal.feedback_terminal_claim FORCE ROW LEVEL SECURITY'),
+            ('ALTER TABLE portal.feedback_terminal_claim ALTER CONSTRAINT fk_feedback_terminal_successor DEFERRABLE INITIALLY IMMEDIATE',
+             'ALTER TABLE portal.feedback_terminal_claim ALTER CONSTRAINT fk_feedback_terminal_successor DEFERRABLE INITIALLY DEFERRED'),
             ("ALTER TABLE portal.case_rating ALTER COLUMN feedback_origin SET DEFAULT 'feedback-link'",
              "ALTER TABLE portal.case_rating ALTER COLUMN feedback_origin SET DEFAULT 'account-session'"),
             ('ALTER TABLE portal.feedback_receipt ADD COLUMN unexpected text',
@@ -116,23 +140,26 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
         ):
             try:
                 sql(change)
-                rejected_feedback(PORTAL_INERT)
+                rejected_feedback(PORTAL_PROFILE_CURRENT)
             finally:
                 sql(reset)
-        verify_feedback_history(database(source), PORTAL_INERT)
+        verify_feedback_history(database(source), PORTAL_PROFILE_CURRENT)
         # PostgreSQL may put whitespace at the edges of its deparsed CASE.
         # The exact expression is permitted; a different condition is not.
         original_expression = """ALTER TABLE portal.feedback_receipt ALTER COLUMN rating_origin
             SET EXPRESSION AS (CASE WHEN outcome = 'stars' THEN 'feedback-link'::text END)"""
         sql(original_expression)
-        verify_feedback_history(database(source), PORTAL_INERT)
+        verify_feedback_history(database(source), PORTAL_PROFILE_CURRENT)
         try:
             sql(original_expression.replace("outcome = 'stars'", "outcome = 'skip'"))
-            rejected_feedback(PORTAL_INERT)
+            rejected_feedback(PORTAL_PROFILE_CURRENT)
         finally:
             sql(original_expression)
-        verify_feedback_history(database(source), PORTAL_INERT)
+        verify_feedback_history(database(source), PORTAL_PROFILE_CURRENT)
         require(True, 'Exact generated receipt origin is accepted and altered expression rejected')
+        require(application_profile_marker(app)
+                and read_file(app / PORTAL_PROFILE_MARKER, limit=1024) == PORTAL_PROFILE_MARKER_BYTES,
+                'Actual built and copied Host carries the exact current recovery marker')
         capture = operation('snapshot')
         identifier = capture['set']
         path = vault_path / identifier
@@ -142,7 +169,15 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
                 and path.stat().st_mode & 0o777 == 0o600,
                 'Encrypted set is pending until an isolated restore has actually passed')
         vault = Vault(vault_path, key_path, settings)
-        manifest, files, _ = vault.load(identifier)
+        manifest, files, fingerprint = vault.load(identifier)
+        require(type(manifest['format']) is int and manifest['format'] == 2
+                and manifest['portal_profile'] == PORTAL_PROFILE_CURRENT
+                and manifest['portal_migrations'] == list(PORTAL_MIGRATIONS_CURRENT)
+                and manifest['application'] == application_id(app)
+                and restore_profile(manifest, app) == PORTAL_PROFILE_CURRENT
+                and {name for name in manifest['rows'] if name.startswith('portal.')} == PORTAL_BASE_TABLES | FEEDBACK_TABLES_CURRENT
+                and fingerprint == digest(raw),
+                'Genuine current encrypted snapshot binds the exact format-2 profile, five migrations, inventory and built Host')
         for calendar_table in ('scheduling.calendar_link', 'scheduling.calendar_outbox',
                                'time_tracking.mobile_attendance_conflict_claim', 'time_tracking.mobile_attendance_receipt',
                                'crm.number_series_edition', 'crm.number_series_floor', 'crm.customer_number_claim',
@@ -151,8 +186,7 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
             require(int(manifest['rows'][calendar_table].split('|')[0]) == count, 'Recovery includes the exact row count for ' + calendar_table)
         require(files['objects/' + key] == attachment and files['config/extra/site.json'] == encode({'edition': 'local'})
                 and len(manifest['tenants']) >= 2 and 'identity.privacy_receipt' in manifest['rows']
-                and all(int(manifest['rows']['portal.' + table].split('|')[0]) == 0
-                        for table in ('feedback_invitation', 'feedback_receipt', 'feedback_revocation'))
+                and all(manifest['rows'][table] == '0|' + digest(b'[]') for table in FEEDBACK_TABLES_CURRENT)
                 and int(manifest['rows']['identity.offline_revision'].split('|')[0]) >= 3
                 and all('time_tracking.' + table in manifest['rows'] for table in ('stamp_case', 'stamp_event', 'stamp_resolution'))
                 and all(int(manifest['rows']['crm.' + table].split('|')[0]) > 0
@@ -207,30 +241,106 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
         vault.seal(identifier, pack(manifest, {k: v for k, v in files.items() if k != 'database.dump'}), replace=True)
         operation('drill', success=False)
         write_file(path, raw, replace=True)
-        # A partial new schema in an authenticated manifest is never legacy;
-        # fail before creating even a new isolated target.
-        legacy_rows = {name: value for name, value in manifest['rows'].items()
-                       if name not in ('portal.feedback_invitation', 'portal.feedback_receipt', 'portal.feedback_revocation')}
+        # Authenticated malformed copies of this synthetic snapshot. Never
+        # re-tag the valid original archive or publish one of these as latest.
+        bad_path = work / 'invalid-profile-vault'
+        bad_path.mkdir(mode=0o700)
+        bad_vault = Vault(bad_path, key_path, settings)
+        legacy_rows = {name: value for name, value in manifest['rows'].items() if name not in FEEDBACK_TABLES_CURRENT}
+        prior_rows = legacy_rows | {name: manifest['rows'][name] for name in FEEDBACK_TABLES}
+        gate_rows = legacy_rows | {name: manifest['rows'][name] for name in FEEDBACK_TABLES_GATE}
+        invalid_inventory = 'Sicherungsinventar ist ungültig oder unvollständig.'
+        invalid_portal = 'Portal-Inventar entspricht nicht exakt dem Sicherungsprofil.'
+        nonempty = 'Inaktive Feedback-Historie im Sicherungsinventar ist nicht leer.'
+        invalid_manifest = 'Unbekanntes oder unvollständiges Portal-Sicherungsprofil.'
+        wrong_app = 'Hostversion stimmt nicht.'
+
+        def reject_original(kind, expected, application=app):
+            target = work / ('invalid-profile-' + kind)
+            error = operation('restore', '--application', application, '--destination', target, success=False)
+            require(error == expected and not target.exists() and not target.is_symlink(),
+                    'Invalid actual archive/application pair is rejected before target creation: ' + kind)
+
+        def reject_copy(kind, changes, expected, application=app):
+            target = work / ('invalid-profile-' + kind)
+            bad_identifier = f'{time.time_ns():020d}-{uuid4().hex}.cob'
+            # Every case is a separate intentionally invalid test archive.
+            # The original identifier, ciphertext and latest pointer are not touched.
+            bad_vault.seal(bad_identifier, pack(changes | {'set': bad_identifier}, files))
+            test_file = bad_path / bad_identifier
+            try:
+                error = operation('restore', '--vault', bad_path, '--archive', bad_identifier,
+                                  '--application', application, '--destination', target, success=False)
+                require(error == expected and not target.exists() and not target.is_symlink()
+                        and not (bad_path / (bad_identifier + '.ok')).exists(),
+                        'Invalid authenticated feedback profile is rejected before target creation: ' + kind)
+            finally:
+                test_file.unlink()
+
         malformed_profiles = {
-            'partial': {name: value for name, value in manifest['rows'].items()
-                        if name != 'portal.feedback_invitation'},
-            'empty': {},
-            'missing-predecessor': {name: value for name, value in legacy_rows.items() if name != 'portal.case_rating'},
-            'missing-current': {name: value for name, value in manifest['rows'].items() if name != 'portal.case_rating'},
-            'bogus-name': legacy_rows | {'outside.bad': '0|' + '0' * 64},
-            'malformed-name': legacy_rows | {'portal.bad.name': '0|' + '0' * 64},
-            'malformed-value': legacy_rows | {'portal.case_rating': '01|' + '0' * 64},
-            'wrong-fingerprint': legacy_rows | {'portal.case_rating': '0|' + 'g' * 64},
-            'nonstring-value': legacy_rows | {'portal.case_rating': 0},
-            'nonempty-private': manifest['rows'] | {'portal.feedback_receipt': '1|' + '0' * 64},
-            'wrong-empty-private': manifest['rows'] | {'portal.feedback_invitation': '0|' + '0' * 64},
+            'all-private-missing': (legacy_rows, invalid_portal),
+            'prior-three-only': (prior_rows, invalid_portal),
+            'gate-four-only': (gate_rows, invalid_portal),
+            'empty': ({}, invalid_inventory),
+            'missing-predecessor': ({name: value for name, value in legacy_rows.items() if name != 'portal.case_rating'}, invalid_inventory),
+            'missing-current': ({name: value for name, value in manifest['rows'].items() if name != 'portal.case_rating'}, invalid_inventory),
+            'bogus-name': (legacy_rows | {'outside.bad': '0|' + '0' * 64}, invalid_inventory),
+            'malformed-name': (legacy_rows | {'portal.bad.name': '0|' + '0' * 64}, invalid_inventory),
+            'malformed-value': (legacy_rows | {'portal.case_rating': '01|' + '0' * 64}, invalid_inventory),
+            'wrong-fingerprint': (legacy_rows | {'portal.case_rating': '0|' + 'g' * 64}, invalid_inventory),
+            'nonstring-value': (legacy_rows | {'portal.case_rating': 0}, invalid_inventory),
+            'unexpected-portal': (manifest['rows'] | {'portal.unexpected': '0|' + digest(b'[]')}, invalid_portal),
+            'nonempty-private-receipt': (manifest['rows'] | {'portal.feedback_receipt': '1|' + '0' * 64}, nonempty),
+            'wrong-empty-private-invitation': (manifest['rows'] | {'portal.feedback_invitation': '0|' + '0' * 64}, nonempty),
+            'nonempty-private-gate': (manifest['rows'] | {'portal.feedback_release_gate': '1|' + '0' * 64}, nonempty),
+            'nonempty-private-terminal': (manifest['rows'] | {'portal.feedback_terminal_claim': '1|' + '0' * 64}, nonempty),
         }
-        for kind, rows in malformed_profiles.items():
-            vault.seal(identifier, pack(dict(manifest, rows=rows), files), replace=True)
-            profile_target = work / ('invalid-profile-' + kind)
-            operation('restore', '--destination', profile_target, success=False)
-            require(not profile_target.exists(), 'Invalid feedback profile is rejected before target creation')
-        write_file(path, raw, replace=True)
+        for table in sorted(FEEDBACK_TABLES_CURRENT):
+            malformed_profiles['partial-' + table.removeprefix('portal.')] = (
+                {name: value for name, value in manifest['rows'].items() if name != table}, invalid_portal)
+        for kind, (rows, message) in malformed_profiles.items():
+            reject_copy(kind, manifest | {'rows': rows}, message)
+        reject_copy('missing-profile', {k: v for k, v in manifest.items() if k != 'portal_profile'}, invalid_manifest)
+        reject_copy('missing-migrations', {k: v for k, v in manifest.items() if k != 'portal_migrations'}, invalid_manifest)
+        reject_copy('wrong-profile', manifest | {'portal_profile': PORTAL_INERT}, invalid_manifest)
+        reject_copy('wrong-migrations', manifest | {'portal_migrations': list(reversed(PORTAL_MIGRATIONS_CURRENT))}, invalid_manifest)
+        reject_copy('short-migrations', manifest | {'portal_migrations': list(PORTAL_MIGRATIONS_CURRENT[:-1])}, invalid_manifest)
+        invalid_legacy = {k: v for k, v in manifest.items() if k not in ('portal_profile', 'portal_migrations')} | {'format': 1}
+        for kind, rows in (('current', manifest['rows']), ('no-private', legacy_rows), ('prior-three', prior_rows)):
+            reject_copy('format1-current-app-' + kind, invalid_legacy | {'rows': rows},
+                        'Eine neue Anwendung erfordert das authentifizierte Format 2.')
+
+        # Copy only the exact top-level application identity files. This is
+        # a private non-runnable hash fixture, not a rebuilt or substitute release.
+        app_copy = work / 'profile-artifact-copy'
+        app_copy.mkdir(mode=0o700)
+        for artifact in app.iterdir():
+            if artifact.suffix in ('.dll', '.json'):
+                shutil.copyfile(artifact, app_copy / artifact.name)
+        marker = app_copy / PORTAL_PROFILE_MARKER
+        require(application_id(app_copy) == manifest['application']
+                and read_file(marker, limit=1024) == PORTAL_PROFILE_MARKER_BYTES,
+                'Private identity-file copy binds the exact actual built Host and profile bytes')
+        marker.unlink()
+        missing_hash = application_id(app_copy)
+        require(missing_hash != manifest['application'], 'Removing the sole marker changes application identity')
+        reject_original('removed-marker-hash', wrong_app, app_copy)
+        reject_copy('removed-marker-matching-hash', manifest | {'application': missing_hash},
+                    'Anwendungsmarkierung und Format-2-Profil stimmen nicht.', app_copy)
+        reject_copy('unsupported-four-table-format1', invalid_legacy | {'rows': gate_rows, 'application': missing_hash},
+                    'Unbekanntes oder unvollständiges historisches Feedback-Inventar.', app_copy)
+        write_file(marker, PORTAL_PROFILE_MARKER_BYTES + b' ')
+        changed_hash = application_id(app_copy)
+        require(changed_hash not in (manifest['application'], missing_hash),
+                'Changing only the marker bytes changes application identity')
+        reject_original('changed-marker-hash', wrong_app, app_copy)
+        reject_copy('changed-marker-matching-hash', manifest | {'application': changed_hash},
+                    'Anwendungsprofilmarkierung ist ungültig.', app_copy)
+        write_file(marker, PORTAL_PROFILE_MARKER_BYTES, replace=True)
+        require(application_id(app_copy) == manifest['application']
+                and application_id(app) == manifest['application'] and application_profile_marker(app)
+                and path.read_bytes() == raw and vault.latest() == identifier and not list(bad_path.iterdir()),
+                'All deliberately malformed copies are isolated and cleaned; original application and archive remain byte-exact')
         foreign = work / 'foreign.json'
         write_file(foreign, encode(settings | {'anchor': str(uuid4())}))
         operation('drill', '--policy', foreign, success=False)
@@ -300,6 +410,7 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
                 and not (staged / 'identity.access_grant.json').exists()
                 and not (staged / 'identity.offline_revision.json').exists()
                 and not (staged / 'identity.account.json').exists() and not (staged / 'keys').exists()
+                and not list(staged.glob('portal.*.json'))
                 and all((staged / ('crm.' + name + '.json')).exists() for name in ('number_series_edition', 'number_series_floor', 'customer_number_claim', 'property_number_claim'))
                 and not (staged / 'crm.property_create_receipt.json').exists(),
                 'Staging restores only scoped business rows and files, excluding credentials and platform accounts')
@@ -328,6 +439,7 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
                 and any('HALLE' in r['content'] for r in ocr) and len(expected) >= 5 and len(expected) < len(library)
                 and exported == expected and not (second_stage / 'documents.quarantine.json').exists()
                 and not (second_stage / 'documents.search_segment.json').exists()
+                and not list(second_stage.glob('portal.*.json'))
                 and all(v['state'] == 'ready' for v in json.loads((second_stage / 'documents.file_version.json').read_bytes())),
                 'The document tenant receives its exact ready versions without quarantine bytes')
         operation('stage', *args, '--tenant', tenant, success=False)

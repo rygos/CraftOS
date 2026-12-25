@@ -568,7 +568,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                                                          'SupplierReturns', 'TradeReplySupplier', 'InvoiceMatching']),
                                          ('billing', ['InvoiceLedger', 'ProgressInvoices', 'ElectronicInvoices', 'InvoiceCorrections', 'InvoiceAccounts']),
                                          ('communication', ['CustomerMessages', 'InternalTasks']),
-                                         ('portal', ['ReleasedCases', 'OrderPost', 'FeedbackLinkHistory']),
+                                         ('portal', ['ReleasedCases', 'OrderPost', 'FeedbackLinkHistory', 'FeedbackDerivedReleaseGate', 'FeedbackInvitationRevisions']),
                                          ('documents', ['VariantMedia', 'DocumentStorage', 'DocumentVersions', 'DocumentTemplates', 'DocumentSearch', 'TemplateLogo']),
                                          ('assets', ['EquipmentComponents'])):
                     names = sql(f'SELECT "MigrationId" FROM {module}.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
@@ -584,11 +584,13 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                     if module == 'portal':
                         sys.path.insert(0, str(ROOT / 'tools'))
                         try:
-                            from recovery.source import verify_feedback_history, PORTAL_INERT, database
-                            verify_feedback_history(database(checkout), PORTAL_INERT)
+                            from recovery.source import verify_feedback_history, database
+                            from recovery.vault import PORTAL_PROFILE_CURRENT, PORTAL_MIGRATIONS_CURRENT
+                            require(names == list(PORTAL_MIGRATIONS_CURRENT), 'Portal records the exact current migration IDs')
+                            verify_feedback_history(database(checkout), PORTAL_PROFILE_CURRENT)
                         finally:
                             sys.path.pop(0)
-                        require(True, 'Feedback history is empty, owner-only and inert on fresh installation')
+                        require(True, 'Five private feedback tables are empty, owner-only and inert on fresh installation')
                 sql('ALTER TABLE crm.contact NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness rejects missing CRM contact isolation')
                 sql('ALTER TABLE crm.contact FORCE ROW LEVEL SECURITY')
