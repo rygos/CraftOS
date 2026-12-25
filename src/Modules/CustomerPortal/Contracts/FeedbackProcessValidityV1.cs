@@ -31,16 +31,22 @@ public sealed class FeedbackProcessValidityV1
 
     public enum Disposition { Stars = 1, Skip = 2 }
 
-    private enum State { Pending, Attempted, Invalid }
-    private sealed class Entry(Binding binding, byte[] digest, DateTimeOffset now, long stamp)
+    // Identity-only handle: no binding, digest or serialization contract.
+    public sealed class Reservation
+    {
+        internal Reservation() { }
+        public override string ToString() => nameof(Reservation);
+    }
+
+    private enum State { Reserved, Pending, Attempted, Invalid }
+    private sealed class Entry(Binding binding, byte[] digest, DateTimeOffset now, long stamp, Reservation reservation)
     {
         internal readonly Binding Binding = binding;
         internal readonly byte[] Digest = digest;
         internal readonly long Started = stamp;
         internal readonly TimeSpan Remaining = binding.ExpiresAtUtc - now;
-        internal DateTimeOffset LastUtc = now;
-        internal long LastStamp = stamp;
-        internal State Status;
+        internal readonly Reservation Reservation = reservation;
+        internal State Status = State.Reserved;
         internal Guid RequestId;
         internal byte[]? Fingerprint;
         internal Disposition Outcome;
@@ -50,50 +56,90 @@ public sealed class FeedbackProcessValidityV1
     private readonly object gate = new();
     private readonly Dictionary<Guid, Entry> entries = new();
     private readonly HashSet<string> issuedDigests = new(StringComparer.Ordinal);
+    private readonly HashSet<(Guid Tenant, Guid Grant)> retiredReleases = new();
     private readonly TimeProvider clock;
     private readonly int capacity;
+    private readonly long frequency;
+    private bool sealedProcess;
+    private bool observedClock;
+    private DateTimeOffset lastUtc;
+    private long lastStamp;
 
     public FeedbackProcessValidityV1(TimeProvider clock, int capacity = MaximumEntries)
     {
         ArgumentNullException.ThrowIfNull(clock);
-        if (capacity is < 1 or > MaximumEntries || clock.TimestampFrequency <= 0)
+        if (capacity is < 1 or > MaximumEntries)
             throw new ArgumentOutOfRangeException(nameof(capacity));
         this.clock = clock;
         this.capacity = capacity;
+        try
+        {
+            frequency = clock.TimestampFrequency;
+            sealedProcess = frequency <= 0;
+        }
+        catch (Exception)
+        {
+            sealedProcess = true;
+        }
     }
 
-    // Call only AFTER confirming a freshly authored durable issuance under the
-    // exact current release/actor checks, before returning its bearer to staff.
-    // Unknown commit, restored rows, and ordinary reads never register a link.
-    // A restart constructs a new, empty instance; do not hydrate from storage.
-    public bool RegisterCommittedFresh(Binding? binding, ReadOnlySpan<byte> digest, bool confirmedFreshIssuance)
+    // Reserve capacity BEFORE trying the fresh durable issuance, under the
+    // exact current release/actor checks and parent/invitation lock order.
+    // Reservation itself grants no use. Its exact ID/digest is never reusable,
+    // including failed or uncertain issuance. Do not hydrate from storage.
+    public Reservation? ReserveFresh(Binding? binding, ReadOnlySpan<byte> digest, bool currentAuthorized)
     {
-        if (!confirmedFreshIssuance || binding is not { Valid: true } || digest.Length != DigestBytes)
-            return false;
+        if (!currentAuthorized || binding is not { Valid: true } || digest.Length != DigestBytes)
+            return null;
+        var snapshot = digest.ToArray();
         lock (gate)
         {
-            if (entries.Count >= capacity || entries.ContainsKey(binding.InvitationId))
-                return false;
-            var digestKey = Convert.ToHexString(digest);
-            if (issuedDigests.Contains(digestKey) || !TryReadClock(out var now, out var stamp) ||
-                now < binding.IssuedAtUtc || now >= binding.ExpiresAtUtc)
-                return false;
-
-            // Do not admit a second live invitation for the same release.
-            // Replacement after retirement still requires a separately checked
-            // fresh durable issuance and immutable historical policy.
+            if (!TryReadClock(out var now, out var stamp) || entries.Count >= capacity ||
+                entries.ContainsKey(binding.InvitationId) || now < binding.IssuedAtUtc ||
+                now >= binding.ExpiresAtUtc)
+                return null;
+            var digestKey = Convert.ToHexString(snapshot);
             var release = binding.ReleaseScope!;
+            if (issuedDigests.Contains(digestKey) || retiredReleases.Contains((release.TenantId, release.GrantId)))
+                return null;
+
+            // Reserved invitations and attempted first uses also occupy the
+            // exact release. No conflicting tuple under the same grant.
             foreach (var existing in entries.Values)
             {
                 var previous = existing.Binding.ReleaseScope!;
                 if (previous.TenantId == release.TenantId && previous.GrantId == release.GrantId &&
-                    (previous != release || (existing.Status != State.Invalid && IsCurrent(existing, now, stamp))))
-                    return false;
+                    (previous != release || IsCurrent(existing, now, stamp)))
+                    return null;
             }
 
-            var entry = new Entry(binding, digest.ToArray(), now, stamp);
-            entries.Add(binding.InvitationId, entry);
+            var reservation = new Reservation();
+            entries.Add(binding.InvitationId, new Entry(binding, snapshot, now, stamp, reservation));
             issuedDigests.Add(digestKey);
+            return reservation;
+        }
+    }
+
+    // Only the exact process-local reservation can be confirmed once, after
+    // the adapter has verified this precise newly committed durable issuance.
+    // Rejected or unknown commit must call with false and burn the reservation.
+    // Never return the bearer without true; no retry or restoration of a handle.
+    public bool ConfirmCommittedFresh(Reservation? reservation, Binding? binding,
+        ReadOnlySpan<byte> digest, bool confirmedFreshIssuance)
+    {
+        if (reservation is null || digest.Length != DigestBytes) return false;
+        var snapshot = digest.ToArray();
+        lock (gate)
+        {
+            if (!TryFind(binding, snapshot, out var entry) ||
+                !ReferenceEquals(entry.Reservation, reservation) || entry.Status != State.Reserved)
+                return false;
+            if (!confirmedFreshIssuance || !ReadCurrent(entry, out _))
+            {
+                entry.Status = State.Invalid;
+                return false;
+            }
+            entry.Status = State.Pending;
             return true;
         }
     }
@@ -106,15 +152,17 @@ public sealed class FeedbackProcessValidityV1
         ReadOnlySpan<byte> fingerprint, Disposition outcome, DateTimeOffset recordedAtUtc,
         bool currentAuthorizedPending)
     {
-        if (!currentAuthorizedPending || !ValidReceipt(requestId, fingerprint, outcome, recordedAtUtc))
+        if (!currentAuthorizedPending || digest.Length != DigestBytes ||
+            !ValidReceipt(requestId, fingerprint, outcome, recordedAtUtc))
             return false;
+        var digestCopy = digest.ToArray();
+        var copy = fingerprint.ToArray();
         lock (gate)
         {
-            if (!TryFind(binding, digest, out var entry) || entry.Status != State.Pending ||
+            if (!TryFind(binding, digestCopy, out var entry) || entry.Status != State.Pending ||
                 !ReadCurrent(entry, out var now) || recordedAtUtc < entry.Binding.IssuedAtUtc ||
                 recordedAtUtc > now || recordedAtUtc >= entry.Binding.ExpiresAtUtc)
                 return false;
-            var copy = fingerprint.ToArray();
             entry.Status = State.Attempted;
             entry.RequestId = requestId;
             entry.Fingerprint = copy;
@@ -134,18 +182,21 @@ public sealed class FeedbackProcessValidityV1
         Guid durableRequestId, ReadOnlySpan<byte> durableFingerprint, Disposition durableOutcome,
         DateTimeOffset durableRecordedAtUtc, bool currentReceiptVerified)
     {
-        if (!currentReceiptVerified ||
+        if (!currentReceiptVerified || digest.Length != DigestBytes ||
             !ValidReceipt(durableRequestId, durableFingerprint, durableOutcome, durableRecordedAtUtc) ||
             requestId != durableRequestId || requestedOutcome != durableOutcome ||
-            requestedFingerprint.Length != DigestBytes ||
-            !CryptographicOperations.FixedTimeEquals(requestedFingerprint, durableFingerprint))
+            requestedFingerprint.Length != DigestBytes)
             return false;
+        var digestCopy = digest.ToArray();
+        var requested = requestedFingerprint.ToArray();
+        var durable = durableFingerprint.ToArray();
+        if (!CryptographicOperations.FixedTimeEquals(requested, durable)) return false;
         lock (gate)
         {
-            if (!TryFind(binding, digest, out var entry) || entry.Status != State.Attempted ||
+            if (!TryFind(binding, digestCopy, out var entry) || entry.Status != State.Attempted ||
                 !ReadCurrent(entry, out _) || entry.RequestId != durableRequestId ||
                 entry.Outcome != durableOutcome || entry.RecordedAt != durableRecordedAtUtc ||
-                !CryptographicOperations.FixedTimeEquals(entry.Fingerprint!, durableFingerprint))
+                !CryptographicOperations.FixedTimeEquals(entry.Fingerprint!, durable))
                 return false;
             return true;
         }
@@ -156,23 +207,36 @@ public sealed class FeedbackProcessValidityV1
     // durable result leaves the local attempt invalid, not re-opened.
     public bool RetireForRevocation(Binding? binding, ReadOnlySpan<byte> digest, bool currentAuthorized)
     {
-        if (!currentAuthorized) return false;
+        if (!currentAuthorized || digest.Length != DigestBytes) return false;
+        var snapshot = digest.ToArray();
         lock (gate)
         {
-            if (!TryFind(binding, digest, out var entry) || entry.Status == State.Invalid)
+            if (!TryFind(binding, snapshot, out var entry) || entry.Status == State.Invalid)
                 return false;
             entry.Status = State.Invalid;
             return true;
         }
     }
 
+    // Withdrawal of the parent release generation is permanent, even before
+    // any invitation exists. If the bounded tombstone budget cannot represent
+    // another grant, seal the entire process rather than forgetting history.
     public void RetireRelease(Release? release, bool currentAuthorized)
     {
         if (!currentAuthorized || release is not { Valid: true }) return;
         lock (gate)
+        {
+            var key = (Tenant: release.TenantId, Grant: release.GrantId);
+            if (!retiredReleases.Contains(key))
+            {
+                if (retiredReleases.Count >= capacity) sealedProcess = true;
+                else retiredReleases.Add(key);
+            }
             foreach (var entry in entries.Values)
-                if (entry.Binding.ReleaseScope == release)
+                if (entry.Binding.ReleaseScope is { } previous &&
+                    previous.TenantId == key.Tenant && previous.GrantId == key.Grant)
                     entry.Status = State.Invalid;
+        }
     }
 
     private bool TryFind(Binding? binding, ReadOnlySpan<byte> digest, out Entry entry)
@@ -196,46 +260,48 @@ public sealed class FeedbackProcessValidityV1
 
     private bool IsCurrent(Entry entry, DateTimeOffset now, long stamp)
     {
-        // Both elapsed duration and UTC must remain inside the original
-        // half-open window; a backwards observation or expiry seals forever.
-        if (entry.Status == State.Invalid || now < entry.LastUtc || now >= entry.Binding.ExpiresAtUtc ||
-            stamp < entry.LastStamp)
+        // Exact integer comparison avoids elapsed-duration floating point
+        // rounding or overflowing a long timestamp subtraction.
+        var elapsed = (Int128)stamp - entry.Started;
+        if (sealedProcess || entry.Status == State.Invalid || now >= entry.Binding.ExpiresAtUtc ||
+            elapsed < 0 || elapsed * TimeSpan.TicksPerSecond >= (Int128)entry.Remaining.Ticks * frequency)
         {
             entry.Status = State.Invalid;
             return false;
         }
-        try
-        {
-            var elapsed = clock.GetElapsedTime(entry.Started, stamp);
-            if (elapsed < TimeSpan.Zero || elapsed >= entry.Remaining)
-            {
-                entry.Status = State.Invalid;
-                return false;
-            }
-        }
-        catch (OverflowException)
-        {
-            entry.Status = State.Invalid;
-            return false;
-        }
-        entry.LastUtc = now;
-        entry.LastStamp = stamp;
         return true;
     }
 
+    // Global process observation: uncertainty seen during a different valid
+    // registration must never be forgotten when an older link is later used.
     private bool TryReadClock(out DateTimeOffset now, out long stamp)
     {
         now = default;
         stamp = default;
+        if (sealedProcess) return false;
         try
         {
+            if (clock.TimestampFrequency != frequency)
+            {
+                sealedProcess = true;
+                return false;
+            }
             stamp = clock.GetTimestamp();
             now = clock.GetUtcNow();
-            return ValidUtc(now);
+            if (!ValidUtc(now) || (observedClock && (now < lastUtc || stamp < lastStamp)))
+            {
+                sealedProcess = true;
+                return false;
+            }
+            observedClock = true;
+            lastUtc = now;
+            lastStamp = stamp;
+            return true;
         }
         catch (Exception)
         {
-            // Clock unavailability never extends a link's life.
+            // Clock unavailability never extends any registered link's life.
+            sealedProcess = true;
             return false;
         }
     }

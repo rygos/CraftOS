@@ -15,28 +15,49 @@ unveränderliche private Freigabe-/Einladungsbindung (Mandant, Gesellschaft, Kun
 Auftrag, Freigabe, Einladung, Aussteller und Mitgliedschaft, genaue UTC-Zeiten).
 Weder der Registereintrag noch seine Digest-Werte werden als DTO bereitgestellt.
 
-- Nur ein nachweislich neu und dauerhaft angelegter Vorgang darf nach bestätigtem
-  Commit und vor einmaliger Linkausgabe bewusst eingetragen werden. Unbekanntes
-  Commit-Ergebnis oder historische Daten aus einer Sicherung dürfen das Register
-  niemals initialisieren. Eine neue Instanz startet leer.
+- Vor dem dauerhaften Neuanlegen muss der Adapter die exakte Bindung samt
+  Digest und einem Platz im Register reservieren. Die Reservierung allein
+  berechtigt zu keiner Nutzung. Erst nach positiv bestätigtem Commit exakt
+  dieser neuen Einladung und vor einmaliger Linkausgabe darf der Adapter den
+  identitätsgebundenen, nicht serialisierten lokalen Reservierungsbeleg genau
+  einmal bestätigen. Bei Ablehnung, unbekanntem Ergebnis oder Abbruch muss der
+  Adapter die genaue Reservierung negativ bestätigen und dauerhaft verbrennen.
+  Selbst wenn dieser Abbruch nicht gemeldet wird, bleibt die Reservierung
+  unbenutzbar; sie kann keinen wiederholten Datenbankversuch legitimieren.
+  Keine Wiederverwendung des Digests oder Belegs. Historische Daten aus
+  einer Sicherung dürfen das Register niemals initialisieren. Eine neue
+  Instanz startet leer; alte Belege gelten nicht in der neuen Instanz.
 - UTC und monotone seit Registrierung verstrichene Zeit müssen beide innerhalb
   der exakten halboffenen ursprünglichen Gültigkeit liegen. Verzögerte Registrierung
-  erhält ausschließlich die verbleibende Zeit. Eine beobachtete rückläufige Uhr,
-  eine nicht verfügbare Uhr oder das erreichte Ende schließen den Eintrag dauerhaft.
+  erhält ausschließlich die verbleibende Zeit ab Reservierung. Ein exakt
+  erreichter Ablauf schließt den betreffenden Eintrag dauerhaft. Eine im
+  Prozess beobachtete rückläufige oder nicht verfügbare Uhr, oder eine
+  Änderung/Fehlfunktion der Monoton-Uhrfrequenz, sperrt den gesamten
+  Prozessstatus bis zum Neustart; auch eine andere Registrierung darf
+  diese Unsicherheit nicht für ältere Links vergessen.
 - Ein ausdrücklich versuchter Erstabschluss wird im Register unwiderruflich
   verbraucht, bevor eine spätere dauerhafte Änderung ausgeführt wird. Ein
   ungewisses Ergebnis bietet keinen zweiten Schreibversuch. Nur eine exakt
   passende, aktuell überprüfte und schon vorhandene unveränderliche Quittung
   kann eine neutrale Wiederholung erlauben. Keine neue Ausgabe oder Bewertung.
   Widerruf bzw. Rücknahme der Freigabe schließt auch einen verbrauchten
-  Eintrag unwiderruflich. Keine automatische Reservierung durch Lesen/Öffnen.
-- Kapazität maximal 4096 Einträge je Instanz, einschließlich verbrauchter oder
-  ungültiger Einträge. Keine Räumung, keine Wiederaufnahme derselben ID oder
-  desselben Digests, keine zweite gleichzeitig gültige Einladung derselben
-  Freigabe; Kapazitätsende verweigert Neuausstellung. Eine bewusst neu
-  ausgestellte, eindeutig andere Einladung erfordert später erneut vollständige
-  Freigabe- und Historienprüfung (keine zweite kanonische Kundenbewertung).
-  Eine solche dauerhafte Wieder-Ausstellung ist noch nicht umgesetzt.
+  Eintrag unwiderruflich. Rücknahme der Freigabe sperrt zudem dauerhaft
+  den exakten Mandanten/Freigabe-Schlüssel (auch wenn keine Einladung
+  registriert ist); keine spätere Ausstellung für diese Freigabegeneration.
+  Keine automatische Reservierung durch Lesen/Öffnen.
+- Kapazität maximal 4096 Einträge je Instanz, einschließlich reservierter,
+  verbrauchter oder ungültiger Einträge, plus ein ebenso begrenztes Register
+  widerrufener Freigabeschlüssel. Keine Räumung, keine Wiederaufnahme
+  derselben ID oder desselben Digests, keine zweite gleichzeitig reservierte
+  oder gültige Einladung derselben Freigabe; Kapazitätsende verweigert
+  Neuausstellung. Ist eine weitere Freigaberücknahme wegen begrenzter
+  Kapazität nicht festzuhalten, sperrt der Kern den gesamten Prozessstatus,
+  statt einen alten Freigabeschlüssel zu vergessen. Nach Ablauf oder
+  einladungsspezifischem Widerruf erfordert eine bewusst neu ausgestellte,
+  eindeutig andere Einladung später erneut vollständige Freigabe- und
+  Historienprüfung (keine zweite kanonische Kundenbewertung); niemals nach
+  Rücknahme derselben Freigabegeneration. Eine solche dauerhafte
+  Wieder-Ausstellung ist noch nicht umgesetzt.
 
 Der Kern synchronisiert ausschließlich die lokalen Entscheidungen. Er
 ist **kein** Nachweis für eine Datenbanktransaktion, Rollenprüfung oder
@@ -56,9 +77,11 @@ Vor Wiederherstellen müssen alte Schreiber gestoppt sein. Kein in-place
 laufender Datenbank-Klon/Restore, Mehrinstanzbetrieb oder Failover-Vertrag.
 
 Synthetische Unit-Tests mit kontrollierter UTC-/Monoton-Uhr decken lokale
-Konkurrenz, Ablauf, Rücklauf, Kapazität, exakte Bindung, neue Instanz, dauerhafte
-lokale Invalidierung, unbekannte Ergebnisse, bewusste Wiederholung und Skip
-ab. Sie ersetzen nicht die noch erforderlichen tatsächlichen atomaren DB-,
+Konkurrenz um den letzten Platz bereits vor dauerhafter Ausstellung,
+unbekannte Ausstellungs- und Verbrauchsergebnisse, einmalige Bestätigung,
+Ablauf, prozessweiten Rücklauf/Uhrenunsicherheit, Kapazität der Einträge und
+Freigabesperren, exakte Bindung, neue Instanz, dauerhafte lokale Invalidierung,
+bewusste Wiederholung und Skip ab. Sie ersetzen nicht die noch erforderlichen tatsächlichen atomaren DB-,
 HTTP-/TLS-, Browser-, Neustart-, Update- und Restore-Tests. Diese müssen
 u.a. ein älteres vor Widerruf/Verbrauch aufgenommenes Backup prüfen,
 während tatsächlich erhaltene historische Bewertungen unverändert bleiben.
