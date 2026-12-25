@@ -1,0 +1,125 @@
+name: qa-feedback-derived-gate-431
+on:
+  push:
+    branches: [test/feedback-derived-gate-431]
+permissions:
+  contents: read
+concurrency:
+  group: qa-feedback-derived-gate-431
+  cancel-in-progress: false
+jobs:
+  isolated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify isolated QA-only source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/test/feedback-derived-gate-431
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA c194ba0ea21ee077fc7cd89332bded2fb646be2a"
+          test "$(git rev-parse 'HEAD^1^{tree}')" = b052476739990715cedb20922a4be75bb08e577f
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-feedback-derived-gate-431.yml\nA\ttests/integration/feedback_derived_gate_qa.sql')"
+          test "$(git rev-parse HEAD:tests/integration/feedback_derived_gate_qa.sql)" = 1ec5c714a4d91b7f33abbc20603937b4abe1da16
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - name: Exact PG18.7 derived gate feasibility only
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset DOCKER_HOST DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH
+          test "$(docker context show)" = default
+          test "$(docker context inspect default --format '{{.Endpoints.docker.Host}}')" = unix:///var/run/docker.sock
+          umask 077
+          root=$(mktemp -d "$RUNNER_TEMP/craftos-derived-gate-431.XXXXXXXX")
+          identity=$(stat -c '%d:%i' "$root")
+          image=docker.io/library/postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+          nonce=$(basename "$root")
+          cid=''
+          inventory() {
+            {
+              docker ps -aq | sed 's/^/container:/'
+              docker volume ls -q | sed 's/^/volume:/'
+              docker network ls --format '{{.ID}}' | sed 's/^/network:/'
+            } | sort
+          }
+          before=$(inventory)
+          cleanup() {
+            local rc=$?
+            trap - EXIT INT TERM
+            if [[ -n "$cid" ]]; then
+              if [[ "$cid" =~ ^[a-f0-9]{64}$ ]] &&
+                 [[ "$(docker inspect --format '{{.Id}} {{index .Config.Labels "org.craftos.qa"}}' "$cid")" = "$cid $nonce" ]] &&
+                 docker rm -fv "$cid" >/dev/null 2>&1 &&
+                 ! docker inspect "$cid" >/dev/null 2>&1; then
+                echo 'Disposable PG container and anonymous data-volume cleanup passed'
+              else
+                echo 'Disposable PG cleanup failed'
+                rc=1
+              fi
+            fi
+            if [[ "$(inventory)" = "$before" ]]; then
+              echo 'Local container/volume/network inventory unchanged'
+            else
+              echo 'Local resource inventory changed'
+              rc=1
+            fi
+            if [[ "$root" == "$RUNNER_TEMP"/craftos-derived-gate-431.* && -d "$root" && ! -L "$root" && -O "$root" && "$(stat -c '%d:%i' "$root")" = "$identity" ]] &&
+               rm -rf -- "$root" && [[ ! -e "$root" && ! -L "$root" ]]; then
+              echo 'Private derived gate QA cleanup passed'
+            else
+              echo 'Private cleanup failed'
+              rc=1
+            fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          test "$(stat -c '%a' "$root")" = 700
+          openssl rand -hex 32 > "$root/password"
+          chmod 644 "$root/password"
+          if ! timeout 180 docker pull "$image" > "$root/pull.log" 2>&1; then
+            echo 'Pinned image pull failed'
+            exit 1
+          fi
+          cid=$(docker create --network none --security-opt no-new-privileges:true --label "org.craftos.qa=$nonce" \
+            --mount "type=bind,source=$root/password,target=/run/qa-password,readonly" \
+            -e POSTGRES_DB=qa_feedback_gate -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD_FILE=/run/qa-password \
+            -e 'POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=peer' "$image")
+          test "$cid" != ''
+          test "$(docker inspect --format '{{.Id}} {{index .Config.Labels "org.craftos.qa"}}' "$cid")" = "$cid $nonce"
+          test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$cid")" = none
+          test "$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$cid")" = 0
+          docker start "$cid" >/dev/null
+          ready=false
+          for _ in $(seq 1 90); do
+            if [[ "$(docker exec "$cid" cat /proc/1/comm 2>/dev/null || true)" = postgres ]] &&
+               [[ "$(docker exec --user postgres "$cid" psql -X -w -d qa_feedback_gate -Atc 'SHOW server_version_num' 2>/dev/null || true)" = 180007 ]]; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+          echo 'Pinned final PostgreSQL 18.7 private network-none server observed'
+          rc=0
+          timeout 90 docker exec --user postgres -i "$cid" psql -X -w -d qa_feedback_gate -v ON_ERROR_STOP=1 \
+            < tests/integration/feedback_derived_gate_qa.sql > "$root/test.log" 2>&1 || rc=$?
+          test "$(stat -c '%s' "$root/test.log")" -le 1048576
+          expected=$(printf '%s\n' QA_SCHEMA_PASS QA_CAPABILITY_PASS QA_REVOKE_PASS QA_CASCADE_PASS QA_ATOMIC_PASS QA_HISTORY_PASS QA_CATALOG_PASS)
+          observed=$(grep -E '^QA_[A-Z_]+_PASS$' "$root/test.log" || true)
+          printf '%s\n' "$observed"
+          if (( rc != 0 )); then
+            echo "Actual synthetic SQL exit $rc"
+            grep -Eo 'ERROR:  [0-9A-Z]{5}([[:space:]]|$)' "$root/test.log" | sed -E 's/[[:space:]]+$//' | sort -u || true
+            exit 1
+          fi
+          test "$observed" = "$expected"
+          echo 'Derived current gate feasibility passed; no product migration, activation, real login or backup/restore claim'
