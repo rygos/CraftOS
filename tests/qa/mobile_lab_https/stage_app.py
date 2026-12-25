@@ -167,12 +167,17 @@ def _write(parent, relative, data):
             os.fchmod(stream.fileno(), 0o600)
 
 
-MANIFEST = """<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+MANIFEST = """<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
     <application android:label="CraftOS HTTPS-Testkanal (QA)"
         android:allowBackup="false" android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:usesCleartextTraffic="false" android:name="${applicationName}">
+        <!-- The inherited AndroidX profiling receiver is not needed by this
+             one-use synthetic status probe; keep the merged QA target minimal. -->
+        <receiver android:name="androidx.profileinstaller.ProfileInstallReceiver"
+            tools:node="remove"/>
         <activity android:name=".MainActivity" android:exported="true"
             android:launchMode="singleTop" android:taskAffinity=""
             android:theme="@style/LaunchTheme"
