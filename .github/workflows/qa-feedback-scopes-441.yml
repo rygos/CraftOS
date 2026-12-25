@@ -1,0 +1,174 @@
+name: qa-feedback-scopes-441
+on:
+  push:
+    branches: ['test/feedback-scopes-441']
+permissions:
+  contents: read
+concurrency:
+  group: qa-feedback-scopes-441
+  cancel-in-progress: false
+jobs:
+  exact-feedback-web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Verify the exact reviewed candidate and QA-only addition
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$GITHUB_REF" = refs/heads/test/feedback-scopes-441
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA 0488cc9c064f46937477a26d4f70d853fa853892"
+          test "$(git rev-list --parents -n1 HEAD^)" = "0488cc9c064f46937477a26d4f70d853fa853892 0cc7ce4a46b26e8aee937101504e9422c8cbd5dd"
+          test "$(git rev-parse 'HEAD~1^{tree}')" = ab8ed3cfce7880eae8b7800185062684fe90dc1f
+          test "$(git rev-parse 'HEAD~2^{tree}')" = 0dabb7ac988039e7805ee8bcdc397eda35b30078
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-feedback-scopes-441.yml')"
+          test "$(git diff --name-status HEAD^^ HEAD^)" = "$(printf 'A\tapps/web/src/FeedbackPanel.test.tsx\nM\tapps/web/src/FeedbackPanel.tsx\nM\tdocs/user/VERTRIEB.md\nM\ttests/e2e/activities.spec.ts')"
+          test "$(git rev-parse 'HEAD^:apps/web/src/FeedbackPanel.tsx')" = dfe829cdacf520dc6e0b29cc2f09a65dbce91ed8
+          test "$(git rev-parse 'HEAD^:apps/web/src/FeedbackPanel.test.tsx')" = 17ab6c9b1b3f53bc928575ee4720b90fce0e2bd2
+          test "$(git rev-parse 'HEAD^:docs/user/VERTRIEB.md')" = 8d1122c8914049c4d272ea0db5e964110d2c0029
+          test "$(git rev-parse 'HEAD^:tests/e2e/activities.spec.ts')" = ad1190aa21d4bee3890d3a860c7e735c7571935a
+          test "$(git rev-parse 'HEAD^:apps/web/package.json')" = 7b179853373157d3e8332af94ae7f8c9048422ff
+          test "$(git rev-parse 'HEAD^:apps/web/package-lock.json')" = d0715af0f4429404eb6e0b19e3549378b900cfce
+          test "$(git rev-parse 'HEAD^:apps/web/vite.config.ts')" = d35830cafcbfc220590c5c5df228a4e409f9d382
+          test "$(git rev-parse 'HEAD^:tools/ci_install.sh')" = 8fa9dac9a99536844063d3e25ee3c7914a9050f6
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - name: Locked audited web build and exact four synthetic component tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = v24.24.0
+          test "$(npm --version)" = 11.21.3
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" != 0
+          test -n "$RUNNER_TEMP"
+          test -d "$RUNNER_TEMP"
+          test -O "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          umask 077
+          private=$(mktemp -d "$RUNNER_TEMP/craftos-feedback-scopes-441.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$private")
+          cleanup() {
+            local rc=$?
+            trap - EXIT INT TERM
+            if [[ "$private" == "$RUNNER_TEMP"/craftos-feedback-scopes-441.* && -d "$private" &&
+                  ! -L "$private" && -O "$private" && $(stat -c '%d:%i' -- "$private") == "$identity" ]] &&
+               rm -rf -- "$private" && [[ ! -e "$private" && ! -L "$private" ]]; then
+              echo 'Private report cleanup passed'
+            else
+              echo 'Private report cleanup failed'
+              rc=1
+            fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          test -O "$private"
+          test "$(stat -c %a "$private")" = 700
+          mkdir -m 700 -- "$private/npm-cache" "$private/tmp"
+          export npm_config_cache="$private/npm-cache"
+          export TMPDIR="$private/tmp"
+          printf '%s\n' 'registry=https://registry.npmjs.org' > "$private/npmrc"
+          export npm_config_userconfig="$private/npmrc"
+          logged() {
+            local label=$1 status=0
+            shift
+            "$@" > "$private/$label.log" 2>&1 || status=$?
+            printf '%s: exit %d\n' "$label" "$status"
+            return "$status"
+          }
+          cd apps/web
+          logged web-lock npm ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org
+          logged web-audit npm audit --registry=https://registry.npmjs.org --audit-level=moderate
+          logged web-typecheck npm run typecheck
+          logged web-build npm run build
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          test ! -e "$private/vitest.json"
+          test ! -L "$private/vitest.json"
+          status=0
+          npm test -- src/FeedbackPanel.test.tsx --reporter=json --outputFile="$private/vitest.json" \
+            > "$private/test.log" 2>&1 || status=$?
+          printf 'Vitest exit status: %d\n' "$status"
+          if (( status != 0 )); then exit 1; fi
+          python3 -I - "$private/vitest.json" "$(pwd -P)/src/FeedbackPanel.test.tsx" <<'PY'
+          import json
+          import os
+          import stat
+          import sys
+
+          expected = (
+              "direct and portal scopes use separate server totals and means rather than loaded row scores",
+              "missing portal remains unavailable, not zero or a fabricated portal panel",
+              "actual empty visible scopes are zero without a mean and show zero loaded entries",
+              "loaded plural remains separate and existing edit, archived and busy controls are unchanged",
+          )
+          limit = 4 * 1024 * 1024
+
+          def require(value):
+              if not value:
+                  raise ValueError()
+
+          def unique_object(pairs):
+              result = {}
+              for key, value in pairs:
+                  require(key not in result)
+                  result[key] = value
+              return result
+
+          def invalid_constant(_):
+              raise ValueError()
+
+          try:
+              with os.fdopen(os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                  before = os.fstat(stream.fileno())
+                  require(stat.S_ISREG(before.st_mode) and before.st_uid == os.getuid()
+                          and before.st_nlink == 1 and not (before.st_mode & 0o077)
+                          and 0 < before.st_size <= limit)
+                  raw = stream.read(limit + 1)
+                  after = os.fstat(stream.fileno())
+                  require(len(raw) == before.st_size == after.st_size
+                          and before.st_dev == after.st_dev and before.st_ino == after.st_ino
+                          and before.st_mtime_ns == after.st_mtime_ns
+                          and before.st_ctime_ns == after.st_ctime_ns)
+              data = json.loads(raw.decode("utf-8", "strict"), object_pairs_hook=unique_object,
+                                parse_constant=invalid_constant)
+              require(isinstance(data, dict) and data.get("success") is True)
+              for key, value in {"numTotalTests": 4, "numPassedTests": 4, "numFailedTests": 0,
+                                 "numPendingTests": 0, "numTodoTests": 0}.items():
+                  require(type(data.get(key)) is int and data[key] == value)
+              suites = data.get("testResults")
+              require(isinstance(suites, list) and len(suites) == 1)
+              suite = suites[0]
+              require(isinstance(suite, dict) and suite.get("name") == sys.argv[2]
+                      and suite.get("status") == "passed")
+              cases = suite.get("assertionResults")
+              require(isinstance(cases, list) and len(cases) == len(expected))
+              observed = set()
+              for case in cases:
+                  require(isinstance(case, dict) and case.get("status") == "passed")
+                  name = case.get("title")
+                  require(isinstance(name, str) and name in expected and name not in observed
+                          and case.get("failureMessages") == [])
+                  observed.add(name)
+              require(observed == set(expected))
+              for name in expected:
+                  print(f"{name}: passed")
+              print("Results: 4 passed, 0 failed, 0 pending, 0 todo, 4 total; one exact suite.")
+          except (OSError, UnicodeError, ValueError, KeyError, TypeError, RecursionError):
+              print("Vitest report absent, invalid, incomplete or not entirely successful.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          echo 'Four synthetic feedback component tests passed; browser, server and normal CI remain separate.'
