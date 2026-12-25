@@ -96,7 +96,16 @@ internal static class FeedbackLinkHistoryChecks
         await Exec(connection, Invitation("004", "004", "001", "001"), ct);
         await Exec(connection, Invitation("005", "005", "001", "001"), ct);
 
-        await Denied("23503", () => Atomic(connection, Receipt("003", "stars"), ct));
+        // The orphan stars row is syntactically valid and the FK is deferred:
+        // insertion must succeed, and precisely COMMIT must reject it.
+        await using (var tx = await connection.BeginTransactionAsync(ct))
+        {
+            await Exec(connection, Receipt("003", "stars"), ct, tx);
+            await Denied("23503", () => tx.CommitAsync(ct));
+        }
+        // Direct read on the same connection proves disposal/rollback did not
+        // mask the server error or leave a receipt behind.
+        Assert.Equal(0L, await Count(connection, "SELECT count(*) FROM portal.feedback_receipt", ct));
         await Denied("23514", () => Atomic(connection, LinkRating("003"), ct));
         await Denied("23514", () => Atomic(connection, Receipt("004", "skip") + LinkRating("004"), ct));
         await Atomic(connection, Receipt("004", "skip"), ct);
@@ -192,17 +201,12 @@ internal static class FeedbackLinkHistoryChecks
 
     private static async Task Atomic(NpgsqlConnection connection, string sql, CancellationToken ct)
     {
+        // Npgsql 10.0.4 DisposeAsync rolls back a pending transaction and
+        // leaves an already completed transaction alone. Connection being
+        // non-null does not mean RollbackAsync is still valid after COMMIT fails.
         await using var tx = await connection.BeginTransactionAsync(ct);
-        try
-        {
-            await Exec(connection, sql, ct, tx);
-            await tx.CommitAsync(ct);
-        }
-        catch
-        {
-            if (tx.Connection is not null) await tx.RollbackAsync(ct);
-            throw;
-        }
+        await Exec(connection, sql, ct, tx);
+        await tx.CommitAsync(ct);
     }
 
     private static async Task Runtime(NpgsqlConnection connection, string sql, CancellationToken ct)
