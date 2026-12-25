@@ -161,6 +161,38 @@ class HostGuardSourceTests(unittest.TestCase):
             ["bash", "-c", 'set -euo pipefail; source "$1"; shift; ' + script, "bash", str(self.guard), *args],
             capture_output=True, text=True, timeout=5, check=False)
 
+    podman_caps = '["CAP_CHOWN","CAP_DAC_OVERRIDE","CAP_FOWNER","CAP_FSETID","CAP_KILL","CAP_NET_BIND_SERVICE","CAP_SETFCAP","CAP_SETGID","CAP_SETPCAP","CAP_SETUID","CAP_SYS_CHROOT"]'
+
+    def test_exact_podman_capability_representation(self):
+        for empty in ("[]", "null"):
+            for nnp in ('["no-new-privileges"]', '["no-new-privileges=true"]'):
+                result = self.shell('qa_podman_capability_metadata "$@"',
+                                    "podman version 5.7.0", empty, self.podman_caps, nnp, empty, empty)
+                self.assertEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+
+    def test_capability_metadata_rejects_unproven_engine_or_drop_set(self):
+        good = ["podman version 5.7.0", "[]", self.podman_caps, '["no-new-privileges"]', "[]", "[]"]
+        for index, value in ((0, "podman version 5.7.1"), (0, "Docker version 28.0.4"),
+                             (2, '["ALL"]'), (2, "[]"), (2, "null"),
+                             (2, self.podman_caps.replace('"CAP_CHOWN",', "")),
+                             (2, self.podman_caps.replace('"CAP_CHOWN"', '"CAP_SYS_ADMIN"')),
+                             (2, self.podman_caps.replace('"CAP_CHOWN"', '"CAP_CHOWN","CAP_CHOWN"'))):
+            candidate = good.copy()
+            candidate[index] = value
+            self.assertNotEqual(self.shell('qa_podman_capability_metadata "$@"', *candidate).returncode, 0)
+        self.assertNotEqual(self.shell('qa_podman_capability_metadata "$@"', *good[:-1]).returncode, 0)
+
+    def test_capability_metadata_rejects_added_bounding_effective_or_nnp_drift(self):
+        good = ["podman version 5.7.0", "[]", self.podman_caps, '["no-new-privileges"]', "[]", "[]"]
+        for index, value in ((1, '["CAP_CHOWN"]'), (4, '["CAP_CHOWN"]'), (5, '["CAP_CHOWN"]'),
+                             (3, "[]"), (3, '["no-new-privileges=false"]'),
+                             (3, '["no-new-privileges","seccomp=unconfined"]'),
+                             (1, ""), (4, ""), (5, "")):
+            candidate = good.copy()
+            candidate[index] = value
+            self.assertNotEqual(self.shell('qa_podman_capability_metadata "$@"', *candidate).returncode, 0)
+
     def test_guest_exact_ipv4_listener(self):
         for value in (self.header + self.local, (self.header + self.local).rstrip("\n")):
             self.assertEqual(self.shell('qa_guest_listener active "$1"', value).returncode, 0)

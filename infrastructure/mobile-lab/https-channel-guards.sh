@@ -56,23 +56,43 @@ qa_mount_set() {
   [[ $count == 1 && $kvm_count -le 1 ]]
 }
 
+# Engine-specific inspection representation, verified by real inert QA
+# 51704730724. Podman 5.7.0 reports the sorted default-minus-bounding
+# capability list (not the CLI token ALL). Do not accept another version,
+# an arbitrary list, or Docker's distinct representation on this path.
+qa_podman_capability_metadata() {
+  [[ $# == 6 ]] || return 1
+  local version=$1 added=$2 dropped=$3 security=$4 bounding=$5 effective=$6
+  local expected_drop='["CAP_CHOWN","CAP_DAC_OVERRIDE","CAP_FOWNER","CAP_FSETID","CAP_KILL","CAP_NET_BIND_SERVICE","CAP_SETFCAP","CAP_SETGID","CAP_SETPCAP","CAP_SETUID","CAP_SYS_CHROOT"]'
+  [[ $version == 'podman version 5.7.0' &&
+     ( $added == null || $added == '[]' ) &&
+     $dropped == "$expected_drop" &&
+     ( $security == '["no-new-privileges"]' || $security == '["no-new-privileges=true"]' ) &&
+     ( $bounding == null || $bounding == '[]' ) &&
+     ( $effective == null || $effective == '[]' ) ]]
+}
+
 qa_verify_container() {
-  local role=$1 id image actual name observed_id actual_image user running mode privileged added dropped security mounts ports devices
+  local role=$1 id image actual name observed_id actual_image user running mode privileged added dropped security bounding effective version rootless mounts ports devices
   qa_run_context || return 1
   case "$role" in
     backend) id=$qa_backend_id; image=$qa_backend_image ;;
     emulator) id=$qa_emulator_id; image=$qa_emulator_image ;;
     *) return 1 ;;
   esac
-  actual=$("${cli[@]}" container inspect --format '{{.Id}}|{{.Name}}|{{.Image}}|{{.Config.User}}|{{.State.Running}}|{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{json .HostConfig.CapAdd}}|{{json .HostConfig.CapDrop}}|{{json .HostConfig.SecurityOpt}}' "$id" 2>/dev/null) || return 1
+  # Only the actually proven engine representation is accepted. A
+  # separately reviewed Docker path is required before Docker activation.
+  version=$("${cli[@]}" --version 2>/dev/null) || return 1
+  [[ $version == 'podman version 5.7.0' ]] || return 1
+  rootless=$("${cli[@]}" info --format '{{.Host.Security.Rootless}}' 2>/dev/null) || return 1
+  [[ $rootless == true ]] || return 1
+  actual=$("${cli[@]}" container inspect --format '{{.Id}}|{{.Name}}|{{.Image}}|{{.Config.User}}|{{.State.Running}}|{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{json .HostConfig.CapAdd}}|{{json .HostConfig.CapDrop}}|{{json .HostConfig.SecurityOpt}}|{{json .BoundingCaps}}|{{json .EffectiveCaps}}' "$id" 2>/dev/null) || return 1
   [[ ${#actual} -le 4096 && $actual != *$'\n'* ]] || return 1
-  IFS='|' read -r observed_id name actual_image user running mode privileged added dropped security <<< "$actual" || return 1
+  IFS='|' read -r observed_id name actual_image user running mode privileged added dropped security bounding effective <<< "$actual" || return 1
   [[ $observed_id == "$id" && ${name#/} == "$run-$role" &&
      ${actual_image#sha256:} == "${image#sha256:}" && $user == 1654:1654 &&
-     $running == true && $mode == none && $privileged == false &&
-     ( $added == null || $added == '[]' ) &&
-     $dropped == '["ALL"]' &&
-     ( $security == '["no-new-privileges"]' || $security == '["no-new-privileges=true"]' ) ]] || return 1
+     $running == true && $mode == none && $privileged == false ]] || return 1
+  qa_podman_capability_metadata "$version" "$added" "$dropped" "$security" "$bounding" "$effective" || return 1
   # Only fixed volume information; suppress unrelated raw engine output.
   mounts=$("${cli[@]}" container inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{printf "%s|%s|%s|%t\n" .Type .Name .Destination .RW}}{{else}}{{printf "%s|%s|%s|%t\n" .Type .Source .Destination .RW}}{{end}}{{end}}' "$id" 2>/dev/null) || return 1
   qa_mount_set "$role" "$mounts" || return 1
@@ -86,6 +106,11 @@ qa_verify_container() {
     shopt -s nullglob
     interfaces=(/sys/class/net/*)
     [[ ${#interfaces[@]} == 1 && ${interfaces[0]} == /sys/class/net/lo ]]
+    [[ $(id -u):$(id -g) == 1654:1654 ]]
+    for cap in CapEff CapPrm CapBnd CapInh CapAmb; do
+      grep -Eq "^$cap:[[:space:]]+0+$" /proc/1/status
+    done
+    grep -Eq "^NoNewPrivs:[[:space:]]+1$" /proc/1/status
   ' >/dev/null 2>&1 || return 1
   qa_run_context
 }

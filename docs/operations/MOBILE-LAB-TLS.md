@@ -70,6 +70,28 @@ Anmelde- oder P06-Paket.
 - Die getrennte QA-App wird ausschließlich aus ihrer eigenen geprüften
   Test-Quelle im privaten Weg gebaut, niemals die normale APK geändert.
 
+### Tatsächlich geprüfte Vorstufe: Volume und Capability-Metadaten
+
+Der isolierte Inert-Test [51704730724](https://github.com/rygos/CraftOS/actions/runs/51704730724) hat unter bereits vorhandenem Rootless-Podman **5.7.0** zwei eigene,
+unprivilegierte Container mit identischer leerer 0700-Verzeichnis-Inode,
+tatsächlicher UID/GID-Abbildung und genau RW/RO-Mountflags nachgewiesen.
+Nur Loopback, keine veröffentlichten Ports oder Geräte, keine
+Kernel-Socket-Einträge; vollständige eigene Ressourcen- und
+Namespace-Bereinigung. Kein KVM, ADB, TLS oder aktiver Kanal.
+
+Podman 5.7.0 stellt CapDrop als sortierte Differenz seines Standard-
+Capability-Satzes zum OCI-Bounding-Satz dar, nicht als CLI-Literal
+`ALL` ([Upstream](https://github.com/containers/podman/blob/v5.7.0/libpod/container_inspect_linux.go#L130-L171)).
+Die noch nicht aktivierte Kanalprüfung fordert genau die elf im
+gepinnten Upstream vorgegebenen Namen, leere CapAdd-, Bounding- und
+Effective-Sätze sowie zusätzlich alle fünf tatsächlichen Kernel-
+Capability-Felder null und NoNewPrivs=1 am Container-Prozess.
+Der Start bleibt `--cap-drop ALL`, keine neue Capability oder
+Berechtigung. Andere Engine-Versionen, abweichende Listen und Docker
+werden hier nicht akzeptiert; deren Abnahme benötigt einen separat
+geprüften Pfad. Der konkrete Kanal-, Socket-Peer- und KVM-Nachweis
+bleibt offen.
+
 ### Fester Transport, keine alternative Route
 
 Nur der eigene, disposable Backend-Container und der eigene headless
@@ -169,7 +191,7 @@ entsorgen und Lauf als fehlgeschlagen werten.
    mit tatsächlichem Nachweis; kein 72h-/echter Geräte-/P06-
    oder Produktivtest-Haken aus diesem Transportnachweis.
 
-Reine 24 Source-Fixtures (noch nicht tatsächlich ausgeführt):
+27 reine Source-Fixtures (die ursprünglichen 24 wurden in [51701603551](https://github.com/rygos/CraftOS/actions/runs/51701603551) tatsächlich erfolgreich ausgeführt; die drei neuen Engine-Metadaten-Fixtures sind noch nicht ausgeführt):
 `bash -n infrastructure/mobile-lab/https-channel-guards.sh` und
 `python3 -B tests/qa/test_mobile_lab_https_channel.py`.
 Die Socket-Objekte in diesen Fixtures sind ausschließlich Mocks;
