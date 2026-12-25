@@ -383,5 +383,138 @@ with sqlite3.connect(sys.argv[1] + "?mode=ro&immutable=1", uri=True) as db:
         build.deleteSync(recursive: true);
       }
     }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('actual competing media workers deny while held and retry only after commit', () async {
+      final build = Directory.systemTemp.createTempSync(
+        'craftos-media-contention-',
+      );
+      const deadline = Duration(seconds: 20);
+      final children = <Process, Future<List<bool>>>{};
+
+      Future<Process> start(String action, Directory control) async {
+        final process = await Process.start(
+          '${build.path}/bundle/bin/media_worker',
+          [directory.path, action, control.path],
+        );
+        children[process] = Future.wait([
+          process.stdout.isEmpty,
+          process.stderr.isEmpty,
+        ]);
+        process.stdin.writeln(base64Encode(key));
+        await process.stdin.flush().timeout(deadline);
+        return process;
+      }
+
+      Future<void> waitMarker(Directory control, String name) async {
+        final marker = File('${control.path}/$name');
+        final watch = Stopwatch()..start();
+        while (!marker.existsSync() && watch.elapsed < deadline) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        // Polling observes an atomic marker; elapsed time does not establish
+        // overlap or success. No release without actual protocol evidence.
+        expect(marker.existsSync(), isTrue, reason: 'Missing fixed marker');
+        expect(marker.readAsStringSync() == name, isTrue);
+      }
+
+      Future<void> release(Process process, String command) async {
+        process.stdin.writeln(command);
+        await process.stdin.flush().timeout(deadline);
+        await process.stdin.close().timeout(deadline);
+      }
+
+      Future<void> finish(
+        Process process,
+        int expected, {
+        Duration limit = const Duration(seconds: 20),
+      }) async {
+        final status = await process.exitCode.timeout(limit);
+        final quiet = children.remove(process)!;
+        expect(await quiet.timeout(deadline), everyElement(isTrue));
+        expect(status, expected);
+      }
+
+      Future<void> stop(Process process) async {
+        process.kill(ProcessSignal.sigkill);
+        await process.exitCode.timeout(deadline);
+        await children[process]!.timeout(deadline);
+      }
+
+      void checkOriginal(MediaReference source) {
+        final original = pending().where(
+          (item) => item.manifest.reference == source,
+        ).single;
+        expect(original.state, MediaState.local);
+        expect(original.manifest.digest == fixture.digest, isTrue);
+        expect(original.manifest.size, fixture.png().length);
+        expect(read(original.manifest), orderedEquals(fixture.png()));
+      }
+
+      Future<void> scenario({required bool conflict}) async {
+        final suffix = conflict ? 'conflict' : 'same';
+        final source = fixture.reference(number: conflict ? 17 : 16);
+        final control = Directory('${build.path}/$suffix')..createSync();
+        final holder = await start('holder-$suffix', control);
+        await waitMarker(control, 'held');
+        final contender = await start('contender-$suffix', control);
+        // Holder cannot commit until release; contender has independently
+        // attempted the original API and been denied before its first sample.
+        await waitMarker(control, 'contended');
+        await release(holder, 'release');
+        await finish(holder, 0);
+        checkOriginal(source);
+        expect(pending().length, conflict ? 2 : 1);
+        await release(contender, 'retry');
+        await finish(contender, conflict ? 3 : 0);
+        await waitMarker(control, conflict ? 'conflict' : 'repeat');
+        checkOriginal(source);
+        expect(pending().length, conflict ? 2 : 1);
+        expect(directory.listSync().length, 1);
+        checkFiles();
+      }
+
+      try {
+        final compiler = await Process.start('dart', [
+          'build',
+          'cli',
+          '--target=test/fixtures/media_worker.dart',
+          '--output=${build.path}',
+          '--verbosity=error',
+        ]);
+        // Drain compiler diagnostics privately; never print them.
+        children[compiler] = Future.wait([
+          compiler.stdout.drain<void>().then((_) => true),
+          compiler.stderr.drain<void>().then((_) => true),
+        ]);
+        await compiler.stdin.close().timeout(deadline);
+        await finish(compiler, 0, limit: const Duration(seconds: 90));
+        await scenario(conflict: false);
+        await scenario(conflict: true);
+
+        // The rejected conflicting content is a usable distinct PNG, not a
+        // malformed-image denial. Neither failed attempt consumed a slot.
+        final distinct = fixture.reference(number: 18);
+        final accepted = put(source: distinct, bytes: fixture.otherPng());
+        expect(accepted.manifest.digest == fixture.digest, isFalse);
+        expect(read(accepted.manifest), orderedEquals(fixture.otherPng()));
+        for (var index = 3; index < MediaSpool.maxItems; index++) {
+          put(source: fixture.reference(number: 16 + index));
+        }
+        expect(pending().length, MediaSpool.maxItems);
+        expect(() => put(source: fixture.reference(number: 99)), denied);
+        checkOriginal(fixture.reference());
+        checkOriginal(fixture.reference(number: 17));
+        expect(put().manifest.digest == fixture.digest, isTrue);
+        expect(pending().length, MediaSpool.maxItems);
+        expect(directory.listSync().length, 1);
+        checkFiles();
+      } finally {
+        try {
+          await Future.wait(children.keys.map(stop).toList());
+        } finally {
+          build.deleteSync(recursive: true);
+        }
+      }
+    }, timeout: const Timeout(Duration(minutes: 3)));
   }
 }

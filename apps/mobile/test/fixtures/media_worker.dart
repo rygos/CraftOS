@@ -1,4 +1,4 @@
-// Disposable process for SQLCipher restart tests. Only synthetic inputs.
+// Disposable process for SQLCipher restart and contention tests. Only synthetic inputs.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -63,6 +63,81 @@ Uint8List png() => base64Decode(
 const digest =
     '2edf03c18bf7cea68013344285b1d7fc80559fa6f2fb63aac657d25907f7427a';
 
+// Distinct synthetic 1x1 PNG, already used by the sequential conflict test.
+Uint8List otherPng() => base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAAG3RFWHROb3RlAHN5bnRoZXRpYy1zcG9vbC1tYXJrZXJEiFL8AAAACklEQVR4nGOoAAAAegB5s2G1ewAAAABJRU5ErkJggg==',
+);
+
+void marker(Directory control, String name) {
+  // Only fixed markers, atomically published outside the profile directory.
+  File('${control.path}/$name.tmp')
+    ..writeAsStringSync(name, flush: true)
+    ..renameSync('${control.path}/$name');
+}
+
+void requireCommand(String command) {
+  if (stdin.readLineSync() != command) throw const OfflineUnavailable();
+}
+
+void contend(
+  ProfileStore store,
+  Uint8List key,
+  String action,
+  Directory control,
+) {
+  final conflict = action.endsWith('conflict');
+  final ref = reference(number: conflict ? 17 : 16);
+  var samples = 0;
+  if (action.startsWith('holder-')) {
+    store.ingestPng(ref, key, () {
+      if (++samples == 2) {
+        // ProfileStore has acquired BEGIN IMMEDIATE and inserted the original.
+        // Do not release that transaction until the actual contender has failed.
+        marker(control, 'held');
+        requireCommand('release');
+      }
+      return clock();
+    }, png());
+    if (samples != 2) throw const OfflineUnavailable();
+    return;
+  }
+  final bytes = conflict ? otherPng() : png();
+  OfflineClock sample() {
+    samples++;
+    return clock();
+  }
+
+  // The holder is still blocked inside its write transaction. The real bounded
+  // SQLite busy timeout must deny before the first authorized clock sample.
+  var blocked = false;
+  try {
+    store.ingestPng(ref, key, sample, bytes);
+  } on OfflineUnavailable {
+    blocked = true;
+  }
+  if (!blocked || samples != 0) throw const OfflineUnavailable();
+  marker(control, 'contended');
+  requireCommand('retry');
+
+  // Only a deliberate retry after the parent has observed holder commit.
+  var denied = false;
+  try {
+    store.ingestPng(ref, key, sample, bytes);
+  } on OfflineUnavailable {
+    denied = true;
+  }
+  if (conflict) {
+    // The writer lock was now obtained; the existing immutable original
+    // caused rejection before the second clock/commit sample.
+    if (!denied || samples != 1) throw const OfflineUnavailable();
+    marker(control, 'conflict');
+    exitCode = 3;
+  } else {
+    if (denied || samples != 2) throw const OfflineUnavailable();
+    marker(control, 'repeat');
+  }
+}
+
 Never abort() {
   Process.killPid(pid, ProcessSignal.sigkill);
   exit(90);
@@ -78,6 +153,16 @@ void main(List<String> args) {
   }
 
   try {
+    if (args.length == 3 &&
+        const {
+          'holder-same',
+          'holder-conflict',
+          'contender-same',
+          'contender-conflict',
+        }.contains(args[1])) {
+      contend(store, key, args[1], Directory(args[2]));
+      return;
+    }
     store.ingestPng(reference(), key, sample, png());
     if (args[1] == 'after') abort();
   } on OfflineUnavailable {
