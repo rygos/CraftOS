@@ -4,7 +4,7 @@ CraftOS ist ein modulares ERP-System für Handwerksbetriebe.
 
 ## Lokales Testlabor
 
-Unter Linux mit rootlosem Podman oder Docker ab 28 mit BuildKit im Projektverzeichnis `./test.sh` starten. Das Skript baut den lokalen Checkout und startet mit einer frischen Testdatenbank. **Strg+C** verwirft die Labordaten.
+Unter Linux mit Bash, üblichen GNU/Linux-Systemwerkzeugen sowie entweder rootlosem Podman oder Docker ab 28 mit BuildKit im Projektverzeichnis `./test.sh` starten. Das Skript baut den lokalen Checkout und startet mit einer frischen synthetischen Testdatenbank. **Strg+C** verwirft die Labordaten. Python, .NET, Node und Compose sind dafür auf dem Host nicht erforderlich.
 
 [Anmelden](docs/operations/TESTLABOR.md) · [Wochenmodell und Tagesauswertung vergleichen](docs/operations/TESTLABOR.md#wochenwerk--wochenmodell) · [Monatszeiten mit zwei Testkonten einreichen und genehmigen](docs/operations/TESTLABOR.md#monatswerk--monatsfreigabe) · [Dienstplan, Projektzeiten und Routenvorschau ausprobieren](docs/operations/TESTLABOR.md#drei-beispiele)
 
@@ -49,7 +49,11 @@ Leere Bereiche sind mit `.gitkeep` gekennzeichnet. Backend, Web und die Linux-Fl
 
 ## Lokale Entwicklungsumgebung
 
+Dieser getrennte, dauerhafte Entwicklungsweg benötigt zusätzlich Python 3 ab 3.10 und Compose. Er ist für das einfache Testlabor oben nicht erforderlich und nicht für Kunden- oder Feldtestbetrieb bestimmt.
+
 Mit rootlosem Podman und `podman-compose`: `python3 tools/dev.py up`. Status: `python3 tools/dev.py ps`. Stoppen ohne Datenverlust in PostgreSQL und S3: `python3 tools/dev.py down`. Docker ist nicht nötig. [Voraussetzungen, Ports und Docker-Alternative](docs/operations/INSTALLATION.md).
+
+Eine Kundeninstallation ist noch nicht freigegeben. Bisher ist nur die [Installations-Vorprüfung](docs/operations/SELF-HOSTING-PREFLIGHT.md) mit `./install.sh check` für bereits vorliegende zusammengehörige CI-Build-Kandidaten und ein leeres Datenverzeichnis umgesetzt. Sie installiert oder startet CraftOS nicht und ist keine Feldtestfreigabe. Verwenden Sie weder die Entwicklungsumgebung noch das Testlabor für Kundendaten.
 
 [ASP.NET-Core-Host und PostgreSQL-Migration lokal starten](docs/operations/LOCAL-BACKEND.md) · [System-API v1](docs/api/SYSTEM-V1.md) · [React-Grundanwendung](docs/operations/LOCAL-WEB.md) · [Flutter-Grundanwendung](docs/operations/LOCAL-MOBILE.md)
 
