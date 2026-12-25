@@ -40,15 +40,36 @@ internal sealed class NativeReviewCursor
     public override string ToString() => nameof(NativeReviewCursor);
 }
 
+// The canonical transfer channel is not evidence of the natural person's identity.
+// FeedbackLink is reserved for a separately approved activation; no current
+// read accepts it and neither value proves the author.
+internal enum NativeReviewOrigin
+{
+    AccountSession = 1,
+    FeedbackLink = 2,
+}
+
+internal static class NativeReviewOriginRules
+{
+    internal static NativeReviewOrigin FromInertStorage(string? value) =>
+        value == "account-session" ? NativeReviewOrigin.AccountSession :
+            throw new CustomerException(CustomerError.Conflict);
+}
+
 // Internal properties only: never used as public response DTOs.
 internal sealed class NativeReviewRow
 {
-    internal NativeReviewRow(NativeReviewKey key, Guid orderId, int score, DateTime submittedAtUtc) =>
-        (Key, OrderId, Score, SubmittedAtUtc) = (key, orderId, score, submittedAtUtc);
+    internal NativeReviewRow(NativeReviewKey key, Guid orderId, int score, DateTime submittedAtUtc,
+        NativeReviewOrigin origin)
+    {
+        if (origin != NativeReviewOrigin.AccountSession) throw new CustomerException(CustomerError.Conflict);
+        (Key, OrderId, Score, SubmittedAtUtc, Origin) = (key, orderId, score, submittedAtUtc, origin);
+    }
     internal NativeReviewKey Key { get; }
     internal Guid OrderId { get; }
     internal int Score { get; }
     internal DateTime SubmittedAtUtc { get; }
+    internal NativeReviewOrigin Origin { get; }
     public override string ToString() => nameof(NativeReviewRow);
 }
 

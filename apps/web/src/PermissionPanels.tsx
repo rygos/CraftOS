@@ -44,6 +44,7 @@ export const actions = [
   { id: 'crm.feedback.read', title: 'Kundenfeedback lesen' },
   { id: 'crm.feedback.edit', title: 'Kundenfeedback erfassen' },
   { id: 'portal.cases.share', title: 'Vorgänge im Portal freigeben' },
+  { id: 'portal.feedback.invite', title: 'Bewertungslink für freigegebene Aufträge manuell ausstellen und widerrufen (Vorbereitung – noch keine aktive Linkfunktion)' },
   { id: 'catalog.products.read', title: 'Artikel lesen' },
   { id: 'catalog.products.edit', title: 'Artikel verwalten' },
   { id: 'projects.orders.configure', title: 'Auftragsnummern einrichten' },

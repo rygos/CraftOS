@@ -70,6 +70,7 @@ public static class PermissionNames
     public const string ReadFeedback = "crm.feedback.read";
     public const string EditFeedback = "crm.feedback.edit";
     public const string ShareCase = "portal.cases.share";
+    public const string InviteFeedback = "portal.feedback.invite";
     public const string ReadCatalog = "catalog.products.read";
     public const string EditCatalog = "catalog.products.edit";
     public const string ReadCosts = "sales.costs.read";
@@ -212,7 +213,7 @@ public static class PermissionNames
         or ReadTenantMessages or EditTenantMessages
         or ReadNotes or EditNotes or ReadPrices or EditPrices
         or ReadPipeline or EditPipeline or CheckCredit
-        or ReadFeedback or EditFeedback or ShareCase
+        or ReadFeedback or EditFeedback or ShareCase or InviteFeedback
         or ReadCatalog or EditCatalog or ApproveSubstitute
         or ReadAssemblies or EditAssemblies or EditLabor
         or ReadCosts or CalculateCosts or ConfigureCosts or ReadEstimates

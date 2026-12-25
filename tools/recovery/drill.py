@@ -15,7 +15,7 @@ import time
 from urllib.error import HTTPError
 from urllib.request import build_opener, ProxyHandler
 
-from .source import Objects, PODMAN, SCHEMAS, application_id, command, database, fingerprints, project, sql, tables, verify_library
+from .source import Objects, PODMAN, SCHEMAS, application_id, command, database, fingerprints, project, sql, tables, verify_library, restore_profile
 from .tenant import tenant_data
 from .vault import RecoveryError, check, encode, private_directory, read_file, scope, write_file
 
@@ -82,13 +82,13 @@ def check_tenants(db, tenants):
     check(result == ['0', *tenants], 'Mandantentrennung der Laufzeitrolle fehlgeschlagen.')
 
 
-def restore_contents(root, app, manifest, files):
+def restore_contents(root, app, manifest, files, profile):
     db = database(root)
     # Bootstrap created roles and empty schemas. RESTRICT refuses to touch a non-empty schema.
     sql(db, 'BEGIN; DROP SCHEMA ' + ', '.join(SCHEMAS) + ' RESTRICT; COMMIT;')
     command([*db, 'pg_restore', '-w', '-U', 'postgres', '-d', 'craftos', '--single-transaction', '--exit-on-error'],
             data=files['database.dump'])
-    check(fingerprints(db, tables(db)) == manifest['rows'], 'Abweichung bei Datenbankzeilen oder Prüfsummen.')
+    check(fingerprints(db, tables(db, profile=profile)) == manifest['rows'], 'Abweichung bei Datenbankzeilen oder Prüfsummen.')
     check_tenants(db, manifest['tenants'])
     verify_library(db, files)
     store = Objects(root)
@@ -115,6 +115,7 @@ def restore_contents(root, app, manifest, files):
 
 
 def isolated(root, app, manifest, files, temporary, transfer=None):
+    profile = restore_profile(manifest, app)
     check(root.absolute() == root.resolve() and not root.exists() and not root.is_symlink(), 'Das Wiederherstellungsziel muss neu sein.')
     root.mkdir(mode=0o700)
     private_directory(root)
@@ -138,7 +139,7 @@ def isolated(root, app, manifest, files, temporary, transfer=None):
     try:
         command([*cli, 'up'], env=environment, timeout=130)
         command([sys.executable, '-B', str(root / 'tools/bootstrap_host_db.py')], env=environment)
-        count = restore_contents(root, app, manifest, files)
+        count = restore_contents(root, app, manifest, files, profile)
         if transfer:
             return tenant_data(database(root), manifest, files, transfer)
         return count
