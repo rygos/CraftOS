@@ -1,0 +1,129 @@
+# One isolated existing synthetic browser case; no regular CI or deployment.
+name: qa-feedback-browser-441
+on:
+  push:
+    branches: ['test/feedback-browser-441']
+permissions:
+  contents: read
+concurrency:
+  group: qa-feedback-browser-441
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  exact-feedback-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Verify the exact reviewed candidate and QA-only additions
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$GITHUB_REF" = refs/heads/test/feedback-browser-441
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA 0488cc9c064f46937477a26d4f70d853fa853892"
+          test "$(git rev-list --parents -n1 HEAD^)" = "0488cc9c064f46937477a26d4f70d853fa853892 0cc7ce4a46b26e8aee937101504e9422c8cbd5dd"
+          test "$(git rev-parse 'HEAD~1^{tree}')" = ab8ed3cfce7880eae8b7800185062684fe90dc1f
+          test "$(git rev-parse 'HEAD~2^{tree}')" = 0dabb7ac988039e7805ee8bcdc397eda35b30078
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-feedback-browser-441.yml\nA\ttests/integration/feedback_scopes_browser_qa.py')"
+          test "$(git diff --name-status HEAD^^ HEAD^)" = "$(printf 'A\tapps/web/src/FeedbackPanel.test.tsx\nM\tapps/web/src/FeedbackPanel.tsx\nM\tdocs/user/VERTRIEB.md\nM\ttests/e2e/activities.spec.ts')"
+          test "$(git rev-parse 'HEAD^:apps/web/src/FeedbackPanel.tsx')" = dfe829cdacf520dc6e0b29cc2f09a65dbce91ed8
+          test "$(git rev-parse 'HEAD^:apps/web/src/FeedbackPanel.test.tsx')" = 17ab6c9b1b3f53bc928575ee4720b90fce0e2bd2
+          test "$(git rev-parse 'HEAD^:docs/user/VERTRIEB.md')" = 8d1122c8914049c4d272ea0db5e964110d2c0029
+          test "$(git rev-parse 'HEAD^:tests/e2e/activities.spec.ts')" = ad1190aa21d4bee3890d3a860c7e735c7571935a
+          test "$(git rev-parse 'HEAD^:apps/web/package-lock.json')" = d0715af0f4429404eb6e0b19e3549378b900cfce
+          test "$(git rev-parse 'HEAD^:apps/web/package.json')" = 7b179853373157d3e8332af94ae7f8c9048422ff
+          test "$(git rev-parse 'HEAD^:apps/web/vite.config.ts')" = d35830cafcbfc220590c5c5df228a4e409f9d382
+          test "$(git rev-parse 'HEAD^:global.json')" = 710fb8981551e7188ea5b0e4e731616a2b1e8ff4
+          test "$(git rev-parse 'HEAD^:infrastructure/docker/compose.dev.yaml')" = 8e0a37c4548586dc26d45245e624b4eb62abf8ad
+          test "$(git rev-parse 'HEAD^:tests/e2e/contracts.ts')" = 63d52968f4953e13841cf8fc0a8e1f8103ce118c
+          test "$(git rev-parse 'HEAD^:tests/e2e/navigation.ts')" = 3bf348ebe191cbb1acba5b9b19303260bf54a2d7
+          test "$(git rev-parse 'HEAD^:tests/e2e/package-lock.json')" = 68983d368ecfe6b04b22523018cf29f8455907c9
+          test "$(git rev-parse 'HEAD^:tests/e2e/package.json')" = a4f47198e8b30d075262be04f6fbe128f0b2f1e2
+          test "$(git rev-parse 'HEAD^:tests/e2e/playwright.config.ts')" = 6557aa05267353cf3d5945cb414f53c29ee71cf1
+          test "$(git rev-parse 'HEAD^:tests/integration/host_smoke.py')" = 12f1b57aaa42180a6dbe1726c2a81161a8728f59
+          test "$(git rev-parse 'HEAD^:tools/bootstrap_host_db.py')" = d69bfd671f9ad34ac25118c7556c7a5ceba21f4b
+          test "$(git rev-parse 'HEAD^:tools/dev_accounts.py')" = 44c65cae9c8f786cfe802eecf70cf0159676d96d
+          test "$(git rev-parse 'HEAD^:tools/nuget_audit.py')" = 0ec144b4d4272a04a4019d75383acec6dcb0bd2d
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - name: Locked audited builds and actual targeted Chromium test
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = v24.24.0
+          test "$(npm --version)" = 11.21.3
+          test "$(dotnet --version)" = 10.0.405
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" != 0
+          test -n "$RUNNER_TEMP"
+          test -d "$RUNNER_TEMP"
+          test -O "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          umask 077
+          root=$(mktemp -d "$RUNNER_TEMP/craftos-feedback-browser-441.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$root")
+          cleanup() {
+            local rc=$?
+            trap - EXIT INT TERM
+            if [[ "$root" == "$RUNNER_TEMP"/craftos-feedback-browser-441.* && -d "$root" &&
+                  ! -L "$root" && -O "$root" && $(stat -c '%d:%i' -- "$root") == "$identity" ]] &&
+               rm -rf -- "$root" && [[ ! -e "$root" && ! -L "$root" ]]; then
+              echo 'Private browser report cleanup passed'
+            else
+              echo 'Private browser report cleanup failed'
+              rc=1
+            fi
+            if (( rc == 0 )); then
+              echo 'Isolated synthetic feedback browser QA passed; full CI remains separate.'
+            fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          test -O "$root"
+          test "$(stat -c %a "$root")" = 700
+          mkdir -m 700 -- "$root/npm-cache" "$root/tmp" "$root/playwright"
+          export npm_config_cache="$root/npm-cache"
+          export PLAYWRIGHT_BROWSERS_PATH="$root/playwright"
+          export TMPDIR="$root/tmp"
+          printf '%s\n' 'registry=https://registry.npmjs.org' > "$root/npmrc"
+          export npm_config_userconfig="$root/npmrc"
+          logged() {
+            local label=$1 status=0
+            shift
+            "$@" > "$root/$label.log" 2>&1 || status=$?
+            printf '%s: exit %d\n' "$label" "$status"
+            return "$status"
+          }
+          for role in host migrator; do
+            if [[ "$role" == host ]]; then project=src/Host/Web/CraftOS.Host.csproj; else project=src/Host/Migrator/CraftOS.Host.Migrator.csproj; fi
+            logged "$role-restore" dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+            logged "$role-vulnerabilities" bash -c 'set -euo pipefail; dotnet package list --project "$1" --include-transitive --vulnerable --format json --output-version 1 --no-restore | python3 tools/nuget_audit.py' _ "$project"
+            logged "$role-build" dotnet build "$project" --configuration Release --no-restore
+          done
+          logged web-lock bash -c 'cd apps/web && npm ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org'
+          logged web-audit bash -c 'cd apps/web && npm audit --registry=https://registry.npmjs.org --audit-level=moderate'
+          logged web-typecheck bash -c 'cd apps/web && npm run typecheck'
+          logged web-build bash -c 'cd apps/web && npm run build'
+          logged browser-lock bash -c 'cd tests/e2e && npm ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org'
+          logged browser-audit bash -c 'cd tests/e2e && npm audit --registry=https://registry.npmjs.org --audit-level=moderate'
+          logged browser-typecheck bash -c 'cd tests/e2e && npm run typecheck'
+          logged browser-install bash -c 'cd tests/e2e && npm exec --no -- playwright install --only-shell chromium'
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          python3 -B tests/integration/feedback_scopes_browser_qa.py "$root"
+          test "$(git status --porcelain --untracked-files=all)" = ''
