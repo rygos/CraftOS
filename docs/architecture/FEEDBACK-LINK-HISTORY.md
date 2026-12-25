@@ -72,7 +72,7 @@ keine neue Laufzeitfreigabe und kein neues zuweisbares Recht.
 
 Nachweisziel: PostgreSQL 18.7, echter Upgradepfad mit vorhandener
 Kontobewertung, unveränderte Kontoeinfügung, direkte Negativtests der
-Laufzeitrechte und Quellenbindung, atomare wechselseitige Fremdschlüssel,
+Laufzeitrechte und Quellenbindung, den atomaren Fremdschlüssel vom Sternbeleg zur kanonischen Bewertung,
 Quellenunterscheidung, Überspringen ohne zweite Bewertungswahrheit.
 Fresh-/Upgrade-/Restore-Tests, die exakte Bootstrap-/Bereitschaftsprüfung
 aller neuen privaten Strukturen und konkurrierende produktive Ausstellungs-,
