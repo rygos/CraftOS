@@ -152,21 +152,26 @@ public sealed class ReferenceMigrationTests
             Host = Loopback,
             Pooling = false
         };
-        await FeedbackDerivedReleaseGateChecks.VerifyAsync(connection.ConnectionString, ct, populatedPredecessor: false);
+        await FeedbackDerivedReleaseGateChecks.VerifyAsync(connection.ConnectionString, ct, populatedPredecessor: null);
     }
 
     [Fact]
     public async Task FeedbackDerivedReleaseGateRejectsUnexpectedPopulatedInertPredecessor()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var database = CreateContainer();
-        await StartAsync(database, ct);
-        var connection = new Npgsql.NpgsqlConnectionStringBuilder(database.GetConnectionString())
+        // Never clear or reuse a predecessor containing synthetic history.
+        // Each control owns a fresh independently disposable database.
+        foreach (var contents in new[] { "invitation", "receipt", "revocation" })
         {
-            Host = Loopback,
-            Pooling = false
-        };
-        await FeedbackDerivedReleaseGateChecks.VerifyAsync(connection.ConnectionString, ct, populatedPredecessor: true);
+            await using var database = CreateContainer();
+            await StartAsync(database, ct);
+            var connection = new Npgsql.NpgsqlConnectionStringBuilder(database.GetConnectionString())
+            {
+                Host = Loopback,
+                Pooling = false
+            };
+            await FeedbackDerivedReleaseGateChecks.VerifyAsync(connection.ConnectionString, ct, populatedPredecessor: contents);
+        }
     }
 
     private static (Uri Endpoint, string Run) PodmanEndpoint()

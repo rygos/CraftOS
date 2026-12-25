@@ -12,7 +12,7 @@ internal static class FeedbackDerivedReleaseGateChecks
 
     // All roles and rows here exist only in the independently disposable test DB.
     // SET ROLE exercises the actual policies, not a TCP login or a feedback route.
-    internal static async Task VerifyAsync(string connectionString, CancellationToken ct, bool populatedPredecessor)
+    internal static async Task VerifyAsync(string connectionString, CancellationToken ct, string? populatedPredecessor)
     {
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(ct);
@@ -56,14 +56,50 @@ internal static class FeedbackDerivedReleaseGateChecks
         await db.Database.MigrateAsync(Old, ct);
         await Exec(connection, "RESET ROLE", ct);
 
-        if (populatedPredecessor)
+        if (populatedPredecessor is not null)
         {
-            // Deliberately nonempty synthetic predecessor is not the supported
-            // empty inert profile. The new validated FK must refuse it without
-            // inventing a marker or rewriting even this fixture invitation.
+            // Each independently fresh predecessor contains precisely the
+            // targeted physical row(s), hidden from its FORCE-RLS owner.
+            // ADD CHECK(false) must fail before any new schema or backfill.
             await Exec(connection, Invitation("003", "003"), ct);
+            switch (populatedPredecessor)
+            {
+                case "invitation":
+                    break;
+                case "receipt":
+                    await Exec(connection, """
+                        INSERT INTO portal.feedback_receipt (tenant_id,grant_id,invitation_id,request_id,fingerprint,
+                            issued_at,expires_at,recorded_at,outcome)
+                        VALUES ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003',
+                            '30000000-0000-0000-0000-000000000003','a0000000-0000-0000-0000-000000000003',
+                            decode(repeat('ab',32),'hex'),'2026-01-02T00:00:00Z','2026-01-09T00:00:00Z',
+                            '2026-01-03T03:04:05Z','skip')
+                        """, ct);
+                    break;
+                case "revocation":
+                    await Exec(connection, """
+                        INSERT INTO portal.feedback_revocation (tenant_id,grant_id,invitation_id,issued_at,expires_at,
+                            revoked_by,revoker_membership_id,revoked_at)
+                        VALUES ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003',
+                            '30000000-0000-0000-0000-000000000003','2026-01-02T00:00:00Z','2026-01-09T00:00:00Z',
+                            '80000000-0000-0000-0000-000000000001','90000000-0000-0000-0000-000000000001',
+                            '2026-01-04T00:00:00Z')
+                        """, ct);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(populatedPredecessor));
+            }
             await Exec(connection, "SET ROLE craftos_portal_owner", ct);
-            await Denied("23503", () => db.Database.MigrateAsync(Current, ct));
+            Assert.Equal(0L, await Count(connection, "SELECT count(*) FROM portal.feedback_invitation", ct));
+            Assert.Equal(0L, await Count(connection, "SELECT count(*) FROM portal.feedback_receipt", ct));
+            Assert.Equal(0L, await Count(connection, "SELECT count(*) FROM portal.feedback_revocation", ct));
+            var exception = await Record.ExceptionAsync(() => db.Database.MigrateAsync(Current, ct));
+            Assert.NotNull(exception);
+            var postgres = Assert.IsType<PostgresException>(exception.GetBaseException());
+            Assert.Equal("23514", postgres.SqlState);
+            Assert.Equal("portal", postgres.SchemaName);
+            Assert.Equal("feedback_" + populatedPredecessor, postgres.TableName);
+            Assert.Equal("ck_feedback_gate_predecessor_" + populatedPredecessor + "_empty", postgres.ConstraintName);
             await Exec(connection, "RESET ROLE", ct);
             await VerifyRolledBack(connection, ct);
             Assert.Equal(1L, await Count(connection, """
@@ -74,7 +110,33 @@ internal static class FeedbackDerivedReleaseGateChecks
                   AND issued_at='2026-01-02T00:00:00Z' AND expires_at='2026-01-09T00:00:00Z'
                   AND digest=decode(repeat('03',32),'hex')
                 """, ct));
+            Assert.Equal(1L, await Count(connection, "SELECT count(*) FROM portal.feedback_invitation", ct));
+            Assert.Equal(populatedPredecessor == "receipt" ? 1L : 0L,
+                await Count(connection, "SELECT count(*) FROM portal.feedback_receipt", ct));
+            Assert.Equal(populatedPredecessor == "receipt" ? 1L : 0L, await Count(connection, """
+                SELECT count(*) FROM portal.feedback_receipt
+                WHERE tenant_id='10000000-0000-0000-0000-000000000001'
+                  AND grant_id='20000000-0000-0000-0000-000000000003'
+                  AND invitation_id='30000000-0000-0000-0000-000000000003'
+                  AND request_id='a0000000-0000-0000-0000-000000000003'
+                  AND issued_at='2026-01-02T00:00:00Z' AND expires_at='2026-01-09T00:00:00Z'
+                  AND recorded_at='2026-01-03T03:04:05Z' AND outcome='skip'
+                  AND fingerprint=decode(repeat('ab',32),'hex') AND rating_origin IS NULL
+                """, ct));
+            Assert.Equal(populatedPredecessor == "revocation" ? 1L : 0L,
+                await Count(connection, "SELECT count(*) FROM portal.feedback_revocation", ct));
+            Assert.Equal(populatedPredecessor == "revocation" ? 1L : 0L, await Count(connection, """
+                SELECT count(*) FROM portal.feedback_revocation
+                WHERE tenant_id='10000000-0000-0000-0000-000000000001'
+                  AND grant_id='20000000-0000-0000-0000-000000000003'
+                  AND invitation_id='30000000-0000-0000-0000-000000000003'
+                  AND issued_at='2026-01-02T00:00:00Z' AND expires_at='2026-01-09T00:00:00Z'
+                  AND revoked_at='2026-01-04T00:00:00Z'
+                  AND revoked_by='80000000-0000-0000-0000-000000000001'
+                  AND revoker_membership_id='90000000-0000-0000-0000-000000000001'
+                """, ct));
             await OriginalRating(connection, ct);
+            Assert.Equal(1L, await Count(connection, "SELECT count(*) FROM portal.case_rating", ct));
             return;
         }
 
@@ -223,10 +285,24 @@ internal static class FeedbackDerivedReleaseGateChecks
             SELECT count(*) FROM portal.__ef_migrations_history
             WHERE "MigrationId"='20261226001000_FeedbackDerivedReleaseGate'
             """, 0, ct);
+        await ExactCount(c, "SELECT count(*) FROM portal.__ef_migrations_history", 3, ct);
+        await ExactCount(c, """
+            SELECT count(*) FROM portal.__ef_migrations_history WHERE "MigrationId" IN
+              ('20261217041948_ReleasedCases','20261217144052_OrderPost','20261225120000_FeedbackLinkHistory')
+            """, 3, ct);
+        await VerifyNoTemporaryChecks(c, ct);
     }
+
+    private static Task VerifyNoTemporaryChecks(NpgsqlConnection c, CancellationToken ct) => ExactCount(c, """
+        SELECT count(*) FROM pg_catalog.pg_constraint
+        WHERE conrelid IN ('portal.feedback_invitation'::regclass,'portal.feedback_receipt'::regclass,'portal.feedback_revocation'::regclass)
+          AND conname IN ('ck_feedback_gate_predecessor_invitation_empty','ck_feedback_gate_predecessor_receipt_empty',
+                          'ck_feedback_gate_predecessor_revocation_empty')
+        """, 0, ct);
 
     private static async Task VerifyStructure(NpgsqlConnection c, CancellationToken ct)
     {
+        await VerifyNoTemporaryChecks(c, ct);
         await ExactCount(c, """
             SELECT count(*) FROM pg_catalog.pg_class x
             WHERE x.oid='portal.feedback_release_gate'::regclass AND x.relkind='r'

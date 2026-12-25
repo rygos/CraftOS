@@ -13,6 +13,17 @@ public sealed class FeedbackDerivedReleaseGate : Migration
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("""
+            -- Validate physical emptiness, not role-visible SELECT counts.
+            -- Separate ALTER statements force each enforced CHECK to scan;
+            -- do not combine ADD and DROP or use NOT VALID. All DDL remains
+            -- transactionally locked and a nonempty predecessor is preserved.
+            ALTER TABLE portal.feedback_receipt ADD CONSTRAINT ck_feedback_gate_predecessor_receipt_empty CHECK (false);
+            ALTER TABLE portal.feedback_revocation ADD CONSTRAINT ck_feedback_gate_predecessor_revocation_empty CHECK (false);
+            ALTER TABLE portal.feedback_invitation ADD CONSTRAINT ck_feedback_gate_predecessor_invitation_empty CHECK (false);
+            ALTER TABLE portal.feedback_receipt DROP CONSTRAINT ck_feedback_gate_predecessor_receipt_empty;
+            ALTER TABLE portal.feedback_revocation DROP CONSTRAINT ck_feedback_gate_predecessor_revocation_empty;
+            ALTER TABLE portal.feedback_invitation DROP CONSTRAINT ck_feedback_gate_predecessor_invitation_empty;
+
             ALTER TABLE portal.case_grant
                 ADD COLUMN feedback_release_active boolean
                     GENERATED ALWAYS AS (revoked_at IS NULL) STORED NOT NULL,
@@ -30,9 +41,8 @@ public sealed class FeedbackDerivedReleaseGate : Migration
                     ON UPDATE CASCADE ON DELETE RESTRICT
             );
 
-            -- Normal predecessor profile requires empty private feedback tables.
-            -- A validated constraint refuses an unexpected populated predecessor;
-            -- do not infer/backfill gate state or rewrite invitation history.
+            -- The predecessor was physically checked empty above. The new
+            -- stable FK stays validated; no marker is inferred or backfilled.
             -- The original exact grant FK remains. Gate history binding excludes
             -- the derived active bit so a revoke does not rewrite an invitation.
             ALTER TABLE portal.feedback_invitation ADD CONSTRAINT fk_feedback_invitation_gate

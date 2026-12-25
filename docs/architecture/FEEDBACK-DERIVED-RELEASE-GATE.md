@@ -35,9 +35,17 @@ bestehenden Portal-Richtlinien und keine Aktivierung einer neuen Herkunft.
   Runtime-Freigabeoperation wird in einem isolierten Produkt-Schematest
   unter der vorhandenen Role-Richtlinie geprüft; kein echter Link.
 - Normaler inaktiver Vorgänger hat leere private Feedbacktabellen.
-  Unerwartete bereits befüllte Einladungen ohne Gate lassen die neue
-  validierte FK-Migration atomar scheitern; es gibt keine Rückdatierung,
-  Markererfindung, Löschung oder Überschreibung dieser Historie.
+  Jede der drei früheren privaten Tabellen wird vor der neuen Struktur
+  durch eine separat hinzugefügte, validierte CHECK(false)-Bedingung
+  physisch auf Leere geprüft (kein unter FORCE RLS gefiltertes SELECT).
+  Die temporären Bedingungen werden erst nach erfolgreicher Prüfung
+  getrennt entfernt; die Transaktionssperren bleiben bis Commit.
+  Ein unerwartet befüllter Vorgänger wird atomar abgewiesen, auch
+  wenn der Eigentümer seine Zeilen unter FORCE RLS nicht sieht.
+  Kein Rückdatieren, Erfinden von Markern, Löschen oder Überschreiben
+  dieser Historie. Drei separate frische Negativ-Fixtures prüfen
+  Einladung, Überspringbeleg und Widerruf mit exaktem SQLSTATE und
+  Constraint-Namen sowie unverändertem Vorgängerzustand.
   Der Rückbau ist kein stiller Datenverlust.
 
 ## Strikte spätere Integration
