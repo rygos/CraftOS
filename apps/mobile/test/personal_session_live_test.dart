@@ -79,6 +79,36 @@ void main() {
             OrderRequest(),
           );
           expect(foreign.status, 404);
+          final labels = AssignedOrderLabels.fromReply(
+            await orders.transport.get(
+              orders.labels(item.assignmentId),
+              OrderRequest(),
+            ),
+            item,
+          );
+          expect(labels.detail.projectRevision, own.projectRevision);
+          expect(labels.detail.allocationRevision, own.allocationRevision);
+          expect(labels.detail.taskId, own.taskId);
+          expect(labels.detail.packageId, own.packageId);
+          expect(labels.detail.orderId, own.orderId);
+          expect(labels.detail.siteId, own.siteId);
+          expect(labels.detail.assignment.assignmentId, item.assignmentId);
+          expect(
+            labels.detail.assignment.assignmentRevision,
+            item.assignmentRevision,
+          );
+          expect(labels.detail.assignment.orderNumber, item.orderNumber);
+          expect(labels.customer.name, 'Synthetischer Montagebetrieb');
+          expect(labels.customer.revision, 1);
+          expect(labels.site.name, 'Testhalle OWN');
+          expect(labels.site.revision, 1);
+          final foreignLabels = await orders.transport.get(
+            orders.labels(data['foreignAssignment'] as String),
+            OrderRequest(),
+          );
+          expect(foreignLabels.status, 404);
+          expect(foreignLabels.body, isEmpty);
+          await step('labels-own');
           await step('withdraw');
           expect((await list()).items, isEmpty);
           final withdrawn = await orders.transport.get(
@@ -86,6 +116,13 @@ void main() {
             OrderRequest(),
           );
           expect(withdrawn.status, 404);
+          final withdrawnLabels = await orders.transport.get(
+            orders.labels(item.assignmentId),
+            OrderRequest(),
+          );
+          expect(withdrawnLabels.status, 404);
+          expect(withdrawnLabels.body, isEmpty);
+          await step('labels-withdrawn');
           expect(session.isValid, isTrue);
           final logout = session.logout();
           expect(session.isValid, isFalse);
@@ -126,6 +163,26 @@ void main() {
             await orders.transport.get(orders.list(), OrderRequest()),
           );
           expect(page.items.map((row) => row.orderNumber), ['A-LIVE-FOREIGN']);
+          final item = page.items.single;
+          final labels = AssignedOrderLabels.fromReply(
+            await orders.transport.get(
+              orders.labels(item.assignmentId),
+              OrderRequest(),
+            ),
+            item,
+          );
+          expect(item.assignmentId, data['foreignAssignment']);
+          expect(labels.detail.assignment.assignmentId, item.assignmentId);
+          expect(
+            labels.detail.assignment.assignmentRevision,
+            item.assignmentRevision,
+          );
+          expect(labels.detail.assignment.orderNumber, item.orderNumber);
+          expect(labels.customer.name, 'Synthetischer Montagebetrieb');
+          expect(labels.customer.revision, 1);
+          expect(labels.site.name, 'Testhalle FOREIGN');
+          expect(labels.site.revision, 1);
+          await step('labels-mfa');
           await expectLater(mfaLogin(code), denied);
           expect(await mfa.logout(), isTrue);
         } finally {

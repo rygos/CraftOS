@@ -147,7 +147,7 @@ def seed(base, accounts):
     change(phase={'title': 'Montage'})
 
     def task(number, responsible):
-        site = post(customers + '/' + customer + '/properties', {'number': number, 'name': 'Testhalle'})['property']['id']
+        site = post(customers + '/' + customer + '/properties', {'number': number, 'name': 'Testhalle ' + number})['property']['id']
         order = post(prefix + '/orders', {'companyId': shop.company, 'number': 'A-LIVE-' + number,
                                         'title': 'Montage'})['id']
         change(order={'orderId': order, 'responsibleId': owner})
@@ -306,12 +306,25 @@ def main():
                         'test/personal_session_live_test.dart'], cwd=ROOT/'apps/mobile', env=flutterenv,
                         stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
                     try:
-                        end = time.monotonic()+120; pending = {'withdraw','logout','expire','mfa'}
+                        end = time.monotonic()+120; pending = {'withdraw','logout','expire','mfa',
+                                                             'labels-own','labels-withdrawn','labels-mfa'}
                         while process.poll() is None and time.monotonic()<end:
                             for name in sorted(pending):
                                 request = work/(name+'.request')
                                 if not request.exists(): continue
-                                if name=='withdraw':
+                                if name in ('labels-own', 'labels-withdrawn', 'labels-mfa'):
+                                    # Fixed, empty proof markers only. Original
+                                    # live fixture actions and trust are unchanged.
+                                    correct_order = (name == 'labels-own' and 'withdraw' in pending or
+                                        name == 'labels-withdrawn' and 'withdraw' not in pending and 'logout' in pending or
+                                        name == 'labels-mfa' and 'mfa' not in pending and 'logout' not in pending
+                                        and 'expire' not in pending)
+                                    require(correct_order and request.read_bytes() == b'', {
+                                        'labels-own': 'Actual scoped TLS label detail and foreign denial verified',
+                                        'labels-withdrawn': 'Actual withdrawn assignment label denial verified',
+                                        'labels-mfa': 'Actual second personal TLS assignment labels verified',
+                                    }[name])
+                                elif name=='withdraw':
                                     result = client(None, withdraw_url, access=dispatch, method='POST', body={
                                         'requestId': str(uuid4()), 'revision':1,'branchId':branch,'withdraw':True})
                                     require(result=={'revision':2,'withdrawn':True},'Actual server-side assignment withdrawal')
