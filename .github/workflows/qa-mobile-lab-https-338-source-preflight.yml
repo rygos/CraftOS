@@ -1,0 +1,231 @@
+# Source-only desktop QA preflight for #338. No Android, listener, TLS trust or connection.
+name: qa-mobile-lab-https-338-source-preflight-analyzer-diagnostic
+
+on:
+  push:
+    branches: ['test/mobile-lab-https-338-source-preflight-analyzer-diagnostic']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-mobile-lab-https-338-source-preflight-analyzer-diagnostic
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  desktop-stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      FLUTTER_SUPPRESS_ANALYTICS: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact reviewed candidate and three QA additions
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/test/mobile-lab-https-338-source-preflight-analyzer-diagnostic
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA 5d4271b65a2e727944c084ddae77057b639629f3"
+          test "$(git rev-parse HEAD^^{tree})" = 1defb852be071bafe25874d8bf7121fee7c9464e
+          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-mobile-lab-https-338-source-preflight.yml\nA\ttests/qa/mobile_lab_https/preflight_dart_report.py\nA\ttests/qa/mobile_lab_https/preflight_runner.py'
+          git diff --quiet HEAD --
+          git diff --cached --quiet
+      - name: Exact inert staging tests, pinned SDK, locked stage analyzer and desktop unit tests
+        run: |
+          set -euo pipefail
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" != 0
+          test -d "$RUNNER_TEMP"
+          test -O "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          umask 077
+          if ! root=$(mktemp -d "$RUNNER_TEMP/craftos-https-inert-preflight.XXXXXXXX" 2>/dev/null); then
+            printf '%s\n' 'Private Flutter QA root unavailable.' >&2
+            exit 1
+          fi
+          if ! identity=$(stat -c '%d:%i' -- "$root" 2>/dev/null); then
+            printf '%s\n' 'Private Flutter QA root identity unavailable; cleanup refused.' >&2
+            exit 1
+          fi
+          cleanup() {
+            local status=$?
+            trap - EXIT
+            if [[ -d "$root" && ! -L "$root" && $(stat -c '%d:%i' -- "$root" 2>/dev/null) == "$identity" ]]; then
+              if ! rm -rf -- "$root" 2>/dev/null || [[ -e "$root" || -L "$root" ]]; then
+                printf '%s\n' 'Private Flutter QA cleanup failed.' >&2
+                status=1
+              fi
+            else
+              printf '%s\n' 'Private Flutter QA root identity changed; cleanup refused.' >&2
+              status=1
+            fi
+            if (( status == 0 )); then
+              printf '%s\n' 'Isolated inert source preflight passed: five Python and three desktop Dart tests, analyzer green. No Android build, TLS handshake or connection.'
+            fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+          test -O "$root"
+          test "$(stat -c '%a' -- "$root")" = 700
+          mkdir -m 700 -- "$root/logs" "$root/tmp" "$root/pub-cache"
+          export TMPDIR="$root/tmp"
+          export PUB_CACHE="$root/pub-cache"
+          export PUB_HOSTED_URL=https://pub.dev
+          export FLUTTER_STORAGE_BASE_URL=https://storage.googleapis.com
+          # Never opt into any actual host, credential or native-device test.
+          unset CRAFTOS_CONTINUITY_PHASE CRAFTOS_CONTINUITY_DIRECTORY CRAFTOS_LIVE_ATTENDANCE_FILE CRAFTOS_LIVE_MOBILE_FILE CRAFTOS_LIVE_API CRAFTOS_LIVE_API_PORT
+          logged() {
+            local label=$1 status=0
+            shift
+            "$@" > "$root/logs/$label.log" 2>&1 || status=$?
+            printf '%s: exit %d\n' "$label" "$status"
+            return "$status"
+          }
+          unset CRAFTOS_QA_RUN CRAFTOS_QA_CA_PEM_B64 CRAFTOS_QA_CA_SHA256
+          # Before SDK setup, execute all five actual existing source-stage tests.
+          python3 -B tests/qa/mobile_lab_https/preflight_runner.py python
+          logged apt-update sudo apt-get update
+          logged linux-test-prerequisites sudo apt-get install -y --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev
+          logged locked-sdk bash tools/ci_install.sh flutter "$root/flutter-sdk"
+          export PATH="$root/flutter-sdk/flutter/bin:$PATH"
+          test "$(command -v flutter)" = "$root/flutter-sdk/flutter/bin/flutter"
+          logged initialize-sdk flutter --suppress-analytics --version
+          version_status=0
+          flutter --suppress-analytics --version --machine > "$root/logs/version.json" 2> "$root/logs/version-stderr.log" || version_status=$?
+          printf 'Flutter machine version exit: %d\n' "$version_status"
+          test "$version_status" = 0
+          if ! python3 -I - "$root/logs/version.json" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          try:
+              report = pathlib.Path(sys.argv[1])
+              if not report.is_file() or report.is_symlink() or report.stat().st_size > 65536:
+                  raise ValueError()
+              version = json.loads(report.read_text(encoding="utf-8"))
+              if (version.get("frameworkVersion"), version.get("dartSdkVersion"), version.get("channel")) != ("3.50.3", "3.14.3", "stable"):
+                  raise ValueError()
+          except (OSError, UnicodeError, ValueError, AttributeError):
+              sys.exit(1)
+          PY
+          then
+            printf '%s\n' 'Pinned Flutter/Dart version could not be verified.' >&2
+            exit 1
+          fi
+          printf '%s\n' 'Pinned Flutter 3.50.3 / Dart 3.14.3 stable verified.'
+          # Separate staged application from exactly the corrected pinned source.
+          # The inert fixture is not a CA and is never imported as trust.
+          python3 -B tests/qa/mobile_lab_https/preflight_runner.py stage "$root"
+          cd "$root/stage/app"
+          locked_stage() {
+            cmp -s pubspec.yaml "$GITHUB_WORKSPACE/apps/mobile/pubspec.yaml" &&
+            cmp -s pubspec.lock "$GITHUB_WORKSPACE/apps/mobile/pubspec.lock" &&
+            cmp -s analysis_options.yaml "$GITHUB_WORKSPACE/apps/mobile/analysis_options.yaml" &&
+            cmp -s lib/lab_channel.dart "$GITHUB_WORKSPACE/tests/qa/mobile_lab_https/lib/lab_channel.dart" &&
+            cmp -s lib/main.dart "$GITHUB_WORKSPACE/tests/qa/mobile_lab_https/lib/main.dart" &&
+            cmp -s test/lab_channel_test.dart "$GITHUB_WORKSPACE/tests/qa/mobile_lab_https/test/lab_channel_test.dart"
+          }
+          locked_stage
+          logged locked-pub-get flutter --suppress-analytics pub get --enforce-lockfile
+          locked_stage
+          analyzer_status=0
+          logged analyzer flutter --suppress-analytics analyze --no-pub || analyzer_status=$?
+          if (( analyzer_status != 0 )); then
+            # Keep the original strict Flutter analyzer failure authoritative.
+            # One readonly machine-format invocation of the same pinned Dart
+            # SDK obtains only bounded diagnostic identifiers, not raw output.
+            test "$(command -v dart)" = "$root/flutter-sdk/flutter/bin/dart"
+            diagnostic_status=0
+            timeout --signal=TERM --kill-after=20s 180s dart analyze --format machine --fatal-infos --fatal-warnings . \
+              > "$root/logs/analyzer-machine.txt" 2> "$root/logs/analyzer-machine-stderr.log" || diagnostic_status=$?
+            printf 'Pinned Dart machine diagnostic exit: %d\n' "$diagnostic_status"
+            python3 -I - "$root/logs/analyzer-machine.txt" "$(pwd -P)" "$diagnostic_status" <<'PY'
+          import os
+          import re
+          import stat
+          import sys
+
+          # Machine-format fields from the actual pinned Dart SDK.
+          # Never display arbitrary type/message text,
+          # raw paths, source content or details of non-allowlisted files.
+          paths = ("lib/main.dart", "lib/lab_channel.dart",
+                   "test/lab_channel_test.dart", "analysis_options.yaml", "pubspec.yaml")
+          allowed = {p: p for p in paths}
+          allowed.update({os.path.join(sys.argv[2], p): p for p in paths})
+          try:
+              with os.fdopen(os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                  before = os.fstat(stream.fileno())
+                  if (not stat.S_ISREG(before.st_mode) or before.st_uid != os.getuid() or
+                          before.st_nlink != 1 or before.st_mode & 0o077 or before.st_size > 1024 * 1024):
+                      raise ValueError()
+                  raw = stream.read(1024 * 1024 + 1)
+                  after = os.fstat(stream.fileno())
+                  if (len(raw) != before.st_size or before.st_size != after.st_size or
+                          before.st_ino != after.st_ino or before.st_dev != after.st_dev or
+                          before.st_mtime_ns != after.st_mtime_ns or before.st_ctime_ns != after.st_ctime_ns):
+                      raise ValueError()
+              lines = raw.decode("utf-8").splitlines()
+              if len(lines) > 1024:
+                  raise ValueError()
+              codes = set()
+              omitted = 0
+              for line in lines:
+                  fields = line.split("|", 7)
+                  if len(fields) != 8:
+                      omitted += 1
+                      continue
+                  severity, kind, code, file, row, column, length, message = fields
+                  if (severity not in ("ERROR", "WARNING", "INFO") or file not in allowed or
+                          not re.fullmatch(r"[A-Z][A-Z0-9_]{0,99}", code) or
+                          not re.fullmatch(r"[1-9][0-9]{0,3}", row) or
+                          not re.fullmatch(r"(?:[A-Za-z][A-Za-z0-9_]{0,99})?", kind) or
+                          not re.fullmatch(r"[1-9][0-9]{0,5}", column) or
+                          not re.fullmatch(r"0|[1-9][0-9]{0,6}", length)):
+                      omitted += 1
+                      continue
+                  codes.add((allowed[file], int(row), severity, code))
+              # A complete, agreeing diagnostic is required to identify a
+              # cause. Unknown or malformed fields never become public output.
+              rank = {"INFO": 1, "WARNING": 2, "ERROR": 3}
+              if (not codes or len(codes) > 100 or omitted or
+                      max(rank[severity] for _, _, severity, _ in codes) != int(sys.argv[3])):
+                  print(f"Analyzer machine diagnostic incomplete or inconsistent; allowlisted records: {len(codes)}, omitted raw lines: {omitted}.")
+                  raise SystemExit(0)
+              for file, row, severity, code in sorted(codes):
+                  print(f"Analyzer {severity} {code}: {file}:{row}")
+              print(f"Allowlisted analyzer diagnostics: {len(codes)}; omitted raw lines: {omitted}")
+          except (OSError, UnicodeError, ValueError):
+              print("Analyzer machine diagnostic unavailable; raw output omitted.")
+          PY
+            locked_stage
+            exit "$analyzer_status"
+          fi
+          # The sole three desktop tests explicitly require Platform.isAndroid=false.
+          # No dart defines, Android build, adb, emulator or connection.
+          test ! -e "$root/logs/machine.json"
+          test ! -L "$root/logs/machine.json"
+          status=0
+          timeout --signal=TERM --kill-after=20s 900s flutter --suppress-analytics test --no-pub \
+            --reporter silent --file-reporter "json:$root/logs/machine.json" test/lab_channel_test.dart \
+            > "$root/logs/test-stdout.log" 2> "$root/logs/test-stderr.log" || status=$?
+          printf 'Desktop Dart test runner exit: %d\n' "$status"
+          report_status=0
+          python3 -I "$GITHUB_WORKSPACE/tests/qa/mobile_lab_https/preflight_dart_report.py" \
+            "$root/logs/machine.json" "$(pwd -P)" || report_status=$?
+          if (( status != 0 || report_status != 0 )); then
+            exit 1
+          fi
+          locked_stage
+          git -C "$GITHUB_WORKSPACE" diff --quiet HEAD --
+          git -C "$GITHUB_WORKSPACE" diff --cached --quiet
