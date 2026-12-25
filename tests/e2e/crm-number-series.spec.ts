@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { navigate } from './navigation';
 
 declare const axe: typeof axeCore;
+test.use({ hasTouch: true });
 test('configures tenant-wide CRM numbers and creates immutable automatic customers and properties after migration', async ({ page }) => {
   const button = (name: string) => page.getByRole('button', { name, exact:true });
   const click = (name:string) => button(name).click();
@@ -20,10 +21,52 @@ test('configures tenant-wide CRM numbers and creates immutable automatic custome
   await page.getByLabel('Sitz').fill('Bremen');
   await click('Gesellschaft speichern');
   await click('Unternehmenskonfiguration');
+  let writes = 0, previews = 0, saves = 0;
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (path.startsWith('/api/v1/') && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) writes++;
+    if (method === 'POST' && /\/crm\/number-series\/(customer|property)\/preview$/.test(path)) previews++;
+    if (method === 'PUT' && /\/crm\/number-series\/(customer|property)$/.test(path)) saves++;
+  });
   async function configure(kind:string, pattern:string, start:string, expected:string) {
     await click(kind+'nummernkreis öffnen');
     const panel = page.getByRole('region',{name:kind+'nummernkreis',exact:true});
     await expect(panel).toContainText('Mandantenweit · alle Gesellschaften');
+    const before = { writes, previews, saves };
+    const fields = ['Vergabemodus', 'Nummernformat', 'Mindeststellen', 'Gewünschter nächster Zähler', 'Grund der Änderung']
+      .map(name => panel.getByLabel(name, { exact: name !== 'Gewünschter nächster Zähler' }));
+    const values = await Promise.all(fields.map(field => field.inputValue()));
+    const save = panel.getByRole('button', { name: 'CRM-Nummernkreis speichern', exact: true });
+    await expect(save).toBeDisabled();
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.addScriptTag({ content: axeCore.source });
+    for (const [topic, explanation] of [
+      ['Geltungsbereich der CRM-Nummernkreise', 'Jeder Kreis gilt für alle Gesellschaften dieses Mandanten'],
+      ['Sicherer nächster CRM-Zähler', 'Übernehmen Sie die Untergrenze oder ändern Sie Eingaben, prüfen Sie erneut'],
+    ]) {
+      const help = panel.getByRole('button', { name: 'Hilfe: ' + topic, exact: true });
+      const text = panel.getByText(explanation, { exact: false });
+      await expect(help).toHaveAttribute('aria-expanded', 'false');
+      await expect(text).toBeHidden();
+      await help.focus();
+      await page.keyboard.press('Enter');
+      await expect(help).toHaveAttribute('aria-expanded', 'true');
+      await expect(text).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(help).toBeFocused();
+      await expect(text).toBeHidden();
+      await help.tap();
+      await expect(text).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+      expect(await page.evaluate(async () => (await axe.run({ runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] })).violations.map(v => v.id))).toEqual([]);
+      await help.tap();
+      await expect(help).toHaveAttribute('aria-expanded', 'false');
+      await expect(text).toBeHidden();
+    }
+    expect(await Promise.all(fields.map(field => field.inputValue()))).toEqual(values);
+    await expect(save).toBeDisabled();
+    expect({ writes, previews, saves }).toEqual(before);
     await panel.getByLabel('Vergabemodus').selectOption('automatic');
     await panel.getByLabel('Nummernformat').fill(pattern);
     await panel.getByLabel('Mindeststellen').fill('4');
@@ -31,6 +74,7 @@ test('configures tenant-wide CRM numbers and creates immutable automatic custome
     await panel.getByLabel('Grund der Änderung').fill('Synthetische Prüfung');
     await panel.getByRole('button',{name:'Sicheren Zähler prüfen'}).click();
     await expect(panel.getByRole('status')).toContainText(expected);
+    expect({ writes, previews, saves }).toEqual({ writes: before.writes + 1, previews: before.previews + 1, saves: before.saves });
     await page.setViewportSize({width:320,height:720});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320);
     await page.addScriptTag({content:axeCore.source});
@@ -38,6 +82,7 @@ test('configures tenant-wide CRM numbers and creates immutable automatic custome
     await panel.getByRole('button',{name:'CRM-Nummernkreis speichern'}).click();
     await expect(panel).toContainText('Aktueller Modus: Automatisch');
     await expect(panel).toContainText(expected);
+    expect({ writes, previews, saves }).toEqual({ writes: before.writes + 2, previews: before.previews + 1, saves: before.saves + 1 });
     await click('Zur Nummernkreisübersicht');
   }
   await configure('Kunden','KD-{NR}','5','KD-0005');
