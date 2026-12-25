@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
+    <Content Update="portal-recovery-profile.json" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
     <ProjectReference Include="../../Modules/Payroll/Infrastructure/CraftOS.Payroll.csproj" />
     <ProjectReference Include="../../Modules/Payroll/Contracts/CraftOS.Payroll.Contracts.csproj" />
     <ProjectReference Include="../../Modules/TimeTracking/Contracts/CraftOS.TimeTracking.Contracts.csproj" />
