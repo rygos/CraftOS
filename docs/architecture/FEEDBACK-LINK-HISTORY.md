@@ -88,14 +88,18 @@ Die neue Quellprüfung verlangt die vollständige inaktive Struktur und leere
 private Feedbacktabellen. Ein über `Vault.load` authentifiziertes Altarchiv
 ohne **alle drei** Feedbacktabellen darf ausschließlich als ausdrückliches
 Wiederherstellungsprofil des unmittelbaren Portalvorgängers geprüft werden:
-identische historische Anwendungsdateien (bisheriger Anwendungs-Hash),
-vollständiger ursprünglicher Tabellenbestand, exakt die beiden früheren
+die im authentifizierten Manifest gebundenen mitgelieferten Anwendungsdateien
+(bisheriger Anwendungs-Hash; kein Nachweis einer historisch freigegebenen Release),
+vollständiger ursprünglicher Tabellenbestand mit syntaktisch exakten Namen und Fingerabdrücken, exakt die beiden früheren
 Portalmigrationen und keine neue Herkunftsspalte oder Feedbacktabellen.
 Teilprofile werden vor Anlage eines Wiederherstellungsziels abgelehnt;
 eine fehlgeschlagene aktuelle Prüfung darf niemals auf das Altprofil
 zurückfallen. Neue Sicherungen verwenden stets das aktuelle Profil.
 Die genaue Portalmigrationsliste wird nach dem Restore im isolierten Ziel
 geprüft; der bestehende Manifest-Hash enthält keine Migrationsliste.
-Andere historische Kombinationen sind damit nicht nachgewiesen. Die
+Ein erfolgreicher Test mit einem echten Vorgängerarchiv und den tatsächlich
+zugehörigen Vorgänger-Anwendungsdateien steht noch aus. Die Negativtests
+beweisen keine historische Wiederherstellung. Andere historische Kombinationen
+sind damit nicht nachgewiesen. Die
 gemeinsamen Baselines mit #413, #348 und #344 müssen vor einer regulären
 Integration ausdrücklich zusammengeführt und getrennt geprüft werden.

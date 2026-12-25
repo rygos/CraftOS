@@ -53,6 +53,44 @@ FEEDBACK_TABLES = frozenset('portal.' + name for name in (
 PORTAL_LEGACY = 'portal-before-feedback'
 PORTAL_INERT = 'portal-inert-feedback'
 PORTAL_MIGRATIONS = ('20261217041948_ReleasedCases', '20261217144052_OrderPost')
+REQUIRED_TABLES = frozenset({'tenancy.tenant', 'tenancy.company_document', 'identity.account', 'identity.privacy_receipt',
+    'identity.offline_revision',
+    'crm.customer', 'crm.contact', 'crm.customer_contact', 'crm.customer_merge', 'crm.import_link', 'crm.change_log',
+    'crm.address', 'crm.selected_address', 'crm.customer_party',
+    'crm.property', 'crm.structure_node', 'crm.property_assignment',
+    'crm.number_series_edition', 'crm.number_series_floor', 'crm.customer_number_claim', 'crm.property_number_claim', 'crm.property_create_receipt',
+    'crm.conversation_note', 'crm.price_group', 'crm.group_selection', 'crm.customer_rate',
+    'crm.opportunity', 'crm.customer_rating', 'crm.credit_permission', 'inventory.stock_account', 'inventory.stock_policy', 'inventory.stock_entry',
+    'inventory.warehouse', 'inventory.storage_location', 'inventory.storage_bin', 'inventory.warehouse_grant', 'inventory.bin_permit', 'inventory.material_safety',
+    'inventory.tracking_rule', 'inventory.entry_price', 'inventory.material_order', 'inventory.material_return', 'inventory.material_hold', 'inventory.stock_count',
+    'personnel.employee', 'personnel.employee_revision',
+    'time_tracking.timesheet', 'time_tracking.time_entry', 'time_tracking.stamp_case',
+    'time_tracking.stamp_event', 'time_tracking.stamp_resolution',
+    'time_tracking.mobile_attendance_conflict_claim', 'time_tracking.mobile_attendance_receipt',
+    'time_tracking.period_submission', 'time_tracking.period_source', 'time_tracking.period_decision',
+    'time_tracking.period_projection', 'time_tracking.period_delivery', 'time_tracking.period_attempt',
+    'time_tracking.period_ack', 'time_tracking.period_transfer_seal_pin',
+    'time_tracking.period_transfer_approval_pin', 'time_tracking.period_transfer_receipt_pin', 'payroll.inbox_position', 'payroll.period_receipt',
+    'projects.inbox_position', 'projects.period_receipt',
+    'scheduling.appointment', 'scheduling.test_envelope',
+    'scheduling.resource_pool', 'scheduling.allocation', 'scheduling.resource_use', 'scheduling.weather_report',
+    'scheduling.mobile_order_assignment', 'scheduling.calendar_link', 'scheduling.calendar_outbox',
+    'purchasing.supplier', 'purchasing.supplier_revision', 'purchasing.supplier_review', 'purchasing.supplier_contract', 'purchasing.authority_level', 'purchasing.purchase_demand', 'purchasing.purchase_order', 'purchasing.purchase_origin', 'purchasing.purchase_step', 'purchasing.purchase_envelope', 'purchasing.delivery_promise', 'purchasing.goods_receipt', 'purchasing.goods_decision', 'purchasing.supplier_claim', 'purchasing.claim_step', 'purchasing.invoice_match', 'billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'billing.payment_entry', 'billing.electronic_copy', 'billing.incoming_invoice', 'billing.purchase_handoff', 'billing.payment_activity', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'sales.gaeb_draft', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed',
+    'communication.customer_message', 'communication.internal_task', 'communication.task_completion', 'portal.case_grant', 'portal.case_rating', 'portal.order_confirmation',
+    'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
+    'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',
+    'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
+    'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
+    'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
+    'projects.project', 'projects.project_revision', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice', 'documents.recognized_text',
+    'documents.form_edition', 'documents.form_field', 'documents.search_segment',
+    'assets.equipment', 'assets.spare_position', 'assets.component_change',
+    'craftos_host.capability'})
+
+
+def valid_table_name(name):
+    return (isinstance(name, str) and name.partition('.')[0] in SCHEMAS
+            and re.fullmatch(r'[a-z_][a-z0-9_]*', name.partition('.')[2]) is not None)
 
 
 def restore_profile(manifest, app):
@@ -61,6 +99,10 @@ def restore_profile(manifest, app):
     check(application_id(app) == manifest['application'], 'Hostversion stimmt nicht.')
     rows = manifest.get('rows')
     check(isinstance(rows, dict), 'Sicherungsinventar fehlt.')
+    check(REQUIRED_TABLES <= rows.keys() and all(
+          valid_table_name(name) and isinstance(value, str)
+          and re.fullmatch(r'(?:0|[1-9][0-9]*)\|[a-f0-9]{64}', value)
+          for name, value in rows.items()), 'Sicherungsinventar ist ungültig oder unvollständig.')
     present = FEEDBACK_TABLES.intersection(rows)
     check(not present or present == FEEDBACK_TABLES, 'Unvollständiges Feedback-Schema im Sicherungsinventar.')
     return PORTAL_INERT if present else PORTAL_LEGACY
@@ -129,6 +171,11 @@ def verify_feedback_history(db, profile):
              FROM pg_catalog.pg_constraint k JOIN pg_catalog.pg_class c ON c.oid=k.conrelid
              LEFT JOIN pg_catalog.pg_class r ON r.oid=k.confrelid
              WHERE c.relnamespace='portal'::regnamespace),
+        expected_ri(function_name, event, referenced, can_defer) AS (VALUES
+            ('RI_FKey_check_ins',5,false,true),('RI_FKey_check_upd',17,false,true),
+            ('RI_FKey_restrict_del',9,true,false),('RI_FKey_noaction_upd',17,true,true)),
+        private_fks AS (SELECT k.* FROM keys k JOIN expected_fks e
+            ON k.rel=e.rel AND k.conname=e.name AND k.contype='f'),
         expected_unique(rel,name,cols,kind) AS (VALUES
             ('case_grant','ak_feedback_release_scope',ARRAY['tenant_id','id','company_id','customer_id','order_id'],'u'),
             ('case_rating','ak_rating_feedback_origin',ARRAY['tenant_id','grant_id','feedback_origin','submitted_at'],'u'),
@@ -187,6 +234,27 @@ def verify_feedback_history(db, profile):
                AND k.cols=e.cols AND k.target_cols=e.target_cols AND k.confdeltype='r'
                AND k.confupdtype='a' AND k.confmatchtype='s'
                AND k.condeferrable=e.deferred AND k.condeferred=e.deferred))
+          AND NOT EXISTS (SELECT FROM private_fks k WHERE
+            (SELECT count(*) FROM pg_catalog.pg_trigger t WHERE t.tgconstraint=k.oid)<>4
+            OR EXISTS (SELECT FROM expected_ri e WHERE NOT EXISTS(
+              SELECT FROM pg_catalog.pg_trigger t JOIN pg_catalog.pg_proc f ON f.oid=t.tgfoid
+              WHERE t.tgconstraint=k.oid AND t.tgisinternal AND t.tgenabled='O'
+                AND t.tgparentid=0 AND t.tgtype=e.event AND t.tgnargs=0
+                AND t.tgqual IS NULL AND cardinality(t.tgattr::smallint[])=0
+                AND f.pronamespace='pg_catalog'::regnamespace AND f.proname=e.function_name
+                AND t.tgrelid=CASE WHEN e.referenced THEN k.confrelid ELSE k.conrelid END
+                AND t.tgconstrrelid=CASE WHEN e.referenced THEN k.conrelid ELSE k.confrelid END
+                AND t.tgdeferrable=(e.can_defer AND k.condeferrable)
+                AND t.tginitdeferred=(e.can_defer AND k.condeferred))))
+          AND NOT EXISTS (SELECT FROM private_tables c JOIN pg_catalog.pg_trigger t ON t.tgrelid=c.oid
+            WHERE NOT t.tgisinternal OR NOT EXISTS(SELECT FROM private_fks k WHERE k.oid=t.tgconstraint))
+          AND NOT EXISTS (SELECT FROM keys k WHERE k.rel IN ('feedback_invitation','feedback_receipt','feedback_revocation')
+            AND k.contype NOT IN ('c','f','p','u','n'))
+          AND (SELECT count(*) FROM keys k WHERE k.rel IN ('feedback_invitation','feedback_receipt','feedback_revocation')
+            AND k.contype='n')=(SELECT count(*) FROM expected_columns WHERE required)
+          AND NOT EXISTS (SELECT FROM expected_columns e WHERE e.required AND NOT EXISTS(
+            SELECT FROM keys k WHERE k.rel=e.rel AND k.contype='n' AND k.cols=ARRAY[e.col]
+              AND k.convalidated AND k.conenforced AND NOT k.condeferrable))
           AND (SELECT count(*) FROM keys WHERE rel IN ('feedback_invitation','feedback_receipt','feedback_revocation')
               AND contype IN ('p','u'))=7
           AND NOT EXISTS (SELECT FROM expected_unique e WHERE NOT EXISTS(
@@ -231,41 +299,7 @@ def tables(db, *, profile=PORTAL_INERT):
         SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
         WHERE n.nspname IN ({schemas}) AND c.relkind='r' ORDER BY 1;
     """).splitlines()
-    check({'tenancy.tenant', 'tenancy.company_document', 'identity.account', 'identity.privacy_receipt',
-           'identity.offline_revision',
-           'crm.customer', 'crm.contact', 'crm.customer_contact', 'crm.customer_merge', 'crm.import_link', 'crm.change_log',
-           'crm.address', 'crm.selected_address', 'crm.customer_party',
-           'crm.property', 'crm.structure_node', 'crm.property_assignment',
-           'crm.number_series_edition', 'crm.number_series_floor', 'crm.customer_number_claim', 'crm.property_number_claim', 'crm.property_create_receipt',
-           'crm.conversation_note', 'crm.price_group', 'crm.group_selection', 'crm.customer_rate',
-           'crm.opportunity', 'crm.customer_rating', 'crm.credit_permission', 'inventory.stock_account', 'inventory.stock_policy', 'inventory.stock_entry',
-           'inventory.warehouse', 'inventory.storage_location', 'inventory.storage_bin', 'inventory.warehouse_grant', 'inventory.bin_permit', 'inventory.material_safety',
-           'inventory.tracking_rule', 'inventory.entry_price', 'inventory.material_order', 'inventory.material_return', 'inventory.material_hold', 'inventory.stock_count',
-           'personnel.employee', 'personnel.employee_revision',
-           'time_tracking.timesheet', 'time_tracking.time_entry', 'time_tracking.stamp_case',
-           'time_tracking.stamp_event', 'time_tracking.stamp_resolution',
-           'time_tracking.mobile_attendance_conflict_claim', 'time_tracking.mobile_attendance_receipt',
-           'time_tracking.period_submission', 'time_tracking.period_source', 'time_tracking.period_decision',
-           'time_tracking.period_projection', 'time_tracking.period_delivery', 'time_tracking.period_attempt',
-           'time_tracking.period_ack', 'time_tracking.period_transfer_seal_pin',
-           'time_tracking.period_transfer_approval_pin', 'time_tracking.period_transfer_receipt_pin', 'payroll.inbox_position', 'payroll.period_receipt',
-           'projects.inbox_position', 'projects.period_receipt',
-           'scheduling.appointment', 'scheduling.test_envelope',
-           'scheduling.resource_pool', 'scheduling.allocation', 'scheduling.resource_use', 'scheduling.weather_report',
-           'scheduling.mobile_order_assignment', 'scheduling.calendar_link', 'scheduling.calendar_outbox',
-           'purchasing.supplier', 'purchasing.supplier_revision', 'purchasing.supplier_review', 'purchasing.supplier_contract', 'purchasing.authority_level', 'purchasing.purchase_demand', 'purchasing.purchase_order', 'purchasing.purchase_origin', 'purchasing.purchase_step', 'purchasing.purchase_envelope', 'purchasing.delivery_promise', 'purchasing.goods_receipt', 'purchasing.goods_decision', 'purchasing.supplier_claim', 'purchasing.claim_step', 'purchasing.invoice_match', 'billing.company_rule', 'billing.recipient_route', 'billing.invoice_step', 'billing.issued_invoice', 'billing.dispatch_attempt', 'billing.test_envelope', 'billing.payment_entry', 'billing.electronic_copy', 'billing.incoming_invoice', 'billing.purchase_handoff', 'billing.payment_activity', 'sales.cost_policy', 'sales.calculation', 'sales.estimate', 'sales.quote_revision', 'sales.quote_release', 'sales.quote_decision', 'sales.gaeb_draft', 'projects.customer_order', 'projects.order_origin', 'projects.order_series', 'projects.number_assignment', 'projects.order_letter', 'projects.contract_entry', 'projects.order_deed',
-           'communication.customer_message', 'communication.internal_task', 'communication.task_completion', 'portal.case_grant', 'portal.case_rating', 'portal.order_confirmation',
-           'catalog.manufacturer', 'catalog.article_group', 'catalog.feature', 'catalog.product',
-           'catalog.feature_value', 'catalog.supplier_number', 'catalog.variant', 'catalog.substitute',
-           'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
-           'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
-           'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
-           'projects.project', 'projects.project_revision', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice', 'documents.recognized_text',
-           'documents.form_edition', 'documents.form_field', 'documents.search_segment',
-           'assets.equipment', 'assets.spare_position', 'assets.component_change',
-           'craftos_host.capability'} <= set(result)
-          and all(name.partition('.')[0] in SCHEMAS and re.fullmatch(r'[a-z_][a-z0-9_]*', name.partition('.')[2])
-                  for name in result),
+    check(REQUIRED_TABLES <= set(result) and all(valid_table_name(name) for name in result),
           'Unerwartetes oder unvollständiges Datenbankschema.')
     check(profile in (PORTAL_INERT, PORTAL_LEGACY), 'Unbekanntes Portal-Profil.')
     present = FEEDBACK_TABLES.intersection(result)

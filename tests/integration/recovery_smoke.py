@@ -103,6 +103,8 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
             sql(feedback_fk('RESTRICT'))
         # Exact safe reversible drift probes on this disposable database.
         for change, reset in (
+            ('ALTER TABLE portal.feedback_receipt DISABLE TRIGGER ALL',
+             'ALTER TABLE portal.feedback_receipt ENABLE TRIGGER ALL'),
             ('ALTER TABLE portal.feedback_invitation NO FORCE ROW LEVEL SECURITY',
              'ALTER TABLE portal.feedback_invitation FORCE ROW LEVEL SECURITY'),
             ("ALTER TABLE portal.case_rating ALTER COLUMN feedback_origin SET DEFAULT 'feedback-link'",
@@ -194,12 +196,25 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
         write_file(path, raw, replace=True)
         # A partial new schema in an authenticated manifest is never legacy;
         # fail before creating even a new isolated target.
-        partial = dict(manifest, rows=dict(manifest['rows']))
-        del partial['rows']['portal.feedback_invitation']
-        vault.seal(identifier, pack(partial, files), replace=True)
-        partial_target = work / 'partial-profile'
-        operation('restore', '--destination', partial_target, success=False)
-        require(not partial_target.exists(), 'Partial feedback profile is rejected before target creation')
+        legacy_rows = {name: value for name, value in manifest['rows'].items()
+                       if name not in ('portal.feedback_invitation', 'portal.feedback_receipt', 'portal.feedback_revocation')}
+        malformed_profiles = {
+            'partial': {name: value for name, value in manifest['rows'].items()
+                        if name != 'portal.feedback_invitation'},
+            'empty': {},
+            'missing-predecessor': {name: value for name, value in legacy_rows.items() if name != 'portal.case_rating'},
+            'missing-current': {name: value for name, value in manifest['rows'].items() if name != 'portal.case_rating'},
+            'bogus-name': legacy_rows | {'outside.bad': '0|' + '0' * 64},
+            'malformed-name': legacy_rows | {'portal.bad.name': '0|' + '0' * 64},
+            'malformed-value': legacy_rows | {'portal.case_rating': '01|' + '0' * 64},
+            'wrong-fingerprint': legacy_rows | {'portal.case_rating': '0|' + 'g' * 64},
+            'nonstring-value': legacy_rows | {'portal.case_rating': 0},
+        }
+        for kind, rows in malformed_profiles.items():
+            vault.seal(identifier, pack(dict(manifest, rows=rows), files), replace=True)
+            profile_target = work / ('invalid-profile-' + kind)
+            operation('restore', '--destination', profile_target, success=False)
+            require(not profile_target.exists(), 'Invalid feedback profile is rejected before target creation')
         write_file(path, raw, replace=True)
         foreign = work / 'foreign.json'
         write_file(foreign, encode(settings | {'anchor': str(uuid4())}))
