@@ -174,6 +174,38 @@ public sealed class ReferenceMigrationTests
         }
     }
 
+    [Fact]
+    public async Task FeedbackInvitationRevisionsAreInertImmutableAndReciprocal()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var database = CreateContainer();
+        await StartAsync(database, ct);
+        var connection = new Npgsql.NpgsqlConnectionStringBuilder(database.GetConnectionString())
+        {
+            Host = Loopback,
+            Pooling = false
+        };
+        await FeedbackInvitationRevisionChecks.VerifyAsync(connection.ConnectionString, ct, populatedPredecessor: null);
+    }
+
+    [Theory]
+    [InlineData("gate")]
+    [InlineData("invitation")]
+    [InlineData("receipt")]
+    [InlineData("revocation")]
+    public async Task FeedbackInvitationRevisionsRejectUnexpectedPopulatedInertPredecessor(string contents)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var database = CreateContainer();
+        await StartAsync(database, ct);
+        var connection = new Npgsql.NpgsqlConnectionStringBuilder(database.GetConnectionString())
+        {
+            Host = Loopback,
+            Pooling = false
+        };
+        await FeedbackInvitationRevisionChecks.VerifyAsync(connection.ConnectionString, ct, populatedPredecessor: contents);
+    }
+
     private static (Uri Endpoint, string Run) PodmanEndpoint()
     {
         const string message = "Start these integration tests with run-podman.sh.";
