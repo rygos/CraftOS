@@ -30,7 +30,7 @@ export function OrderSettings({ api, busy, run, company, first, back, backLabel 
         actions={<Tag>{settings.revision ? 'Stand ' + settings.revision : 'Standard'}</Tag>}>
         <div className="context-help-field-heading">
           <p>Die nächste freie Nummer ist <strong>{settings.example}</strong>. Bereits vergebene Nummern bleiben erhalten.</p>
-          <ContextHelp topic="Auftragsnummern und eigener Nummernkreis" text="Auftragsnummern gelten je Gesellschaft. Ohne eigenen Kreis vergibt CraftOS beim Speichern automatisch AU-Nummern. Eigene Formate benötigen aktives und lizenziertes M36 sowie die bestehende Änderungsberechtigung. Wird M36 nach Einrichtung eines eigenen Kreises deaktiviert, können für diese Gesellschaft keine neuen Aufträge angelegt werden; CraftOS wechselt nicht still zum Standard. Die Vorschau reserviert keine Nummer; der Zähler läuft auch bei einem Format- oder Jahreswechsel weiter." />
+          <ContextHelp topic="Auftragsnummern und eigener Nummernkreis" text="Auftragsnummern gelten je Gesellschaft. Bei automatischer Anlage ohne eigenen Kreis vergibt CraftOS AU-Nummern. Eine neue manuelle Auftragsnummer in der Kundenakte ist nur vor der ersten eigenen Konfiguration möglich. Eigene Formate benötigen aktives und lizenziertes M36 sowie die bestehende Änderungsberechtigung. Wird M36 nach Einrichtung eines eigenen Kreises deaktiviert, können für diese Gesellschaft keine neuen Aufträge angelegt werden; CraftOS wechselt nicht still zum Standard. Die Vorschau reserviert keine Nummer; der Zähler läuft auch bei einem Format- oder Jahreswechsel weiter." />
         </div>
         {settings.canChange ? <form key={settings.revision} className="crm-stack" autoComplete="off" onSubmit={event => {
           event.preventDefault();
