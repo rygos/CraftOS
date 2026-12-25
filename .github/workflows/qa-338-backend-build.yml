@@ -1,0 +1,145 @@
+name: QA 338 - synthetic backend only, no peer
+
+on:
+  push:
+    branches: [test/mobile-https-backend-runtime-338]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-338-backend-runtime
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  backend-build:
+    if: github.repository == 'rygos/CraftOS' && github.ref == 'refs/heads/test/mobile-https-backend-runtime-338' && github.event_name == 'push'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify reviewed parent and exact build-only QA files
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA 3111fb882d1756338ae4f1092af3bd4f435d7237"
+          test "$(git rev-parse HEAD^^{tree})" = d0106ecd85305ad32fa9f9f97c53840b0911fde9
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-338-backend-build.yml\nA\ttests/qa/mobile_lab_backend_build.py\nA\ttests/qa/mobile_lab_backend_build.sh\nA\ttests/qa/mobile_lab_backend_runtime.sh\nA\ttests/qa/mobile_lab_backend_runtime_probe.py\nA\ttests/qa/mobile_lab_backend_scan_diagnostic.py\nA\ttests/qa/mobile_lab_https_backend/packages.lock.json\nA\ttests/qa/test_mobile_lab_backend_tar.py')"
+          test -z "$(git status --porcelain --untracked-files=normal)"
+          printf '%s\n' 'Exact reviewed synthetic backend source plus zero-peer QA'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Build and scan sealed synthetic candidate, then backend-only zero-peer preflight
+        run: |
+          set -euo pipefail
+          umask 077
+          private="$(mktemp -d "$RUNNER_TEMP/qa-338-backend-report.XXXXXXXX")"
+          test -d "$private" && test ! -L "$private"
+          test "$(stat -c '%u:%a' "$private")" = "$(id -u):700"
+          stamp="$(stat -c '%d:%i:%u:%a' "$private")"
+          cleanup() {
+            local rc=$? clean=0
+            trap - EXIT
+            if [[ -d "$private" && ! -L "$private" && $(stat -c '%d:%i:%u:%a' "$private") == "$stamp" ]]; then
+              rm -rf -- "$private" >/dev/null 2>&1 || clean=1
+              test ! -e "$private" && test ! -L "$private" || clean=1
+            else clean=1; fi
+            if [[ $clean == 0 ]]; then printf '%s\n' 'PASS private report cleanup'; else printf '%s\n' 'FAIL private report cleanup'; rc=1; fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          if ! { bash -n tests/qa/mobile_lab_backend_build.sh && bash -n tests/qa/mobile_lab_backend_runtime.sh; } >"$private/syntax.log" 2>&1; then
+            printf '%s\n' 'FAIL Bash syntax'
+            exit 1
+          fi
+          printf '%s\n' 'PASS Bash syntax'
+          # Cheap raw physical grammar regression before any heavy image build.
+          if ! /usr/bin/python3 -I -B - >"$private/tar-tests.txt" 2>&1 <<'PY'
+          import runpy, sys
+          def prohibit_runtime(event, args):
+              if event.startswith("socket.") or event.startswith("subprocess.") or event in ("os.system", "os.posix_spawn", "os.fork", "os.forkpty", "os.exec"):
+                  raise AssertionError("Unexpected actual runtime operation")
+          sys.addaudithook(prohibit_runtime)
+          sys.argv = ["tests/qa/test_mobile_lab_backend_tar.py", "-v"]
+          runpy.run_path(sys.argv[0], run_name="__main__")
+          PY
+          then printf '%s\n' 'FAIL physical tar fixtures'; exit 1; fi
+          if ! /usr/bin/python3 -I -B - "$private/tar-tests.txt" >"$private/tar-summary.log" 2>&1 <<'PY'
+          import ast, pathlib, re, sys
+          report=[line for line in pathlib.Path(sys.argv[1]).read_text().splitlines() if line]
+          tree=ast.parse(pathlib.Path("tests/qa/test_mobile_lab_backend_tar.py").read_text())
+          cls=[item for item in tree.body if isinstance(item, ast.ClassDef) and item.name=="PhysicalTarTests"]
+          assert len(cls)==1
+          names={item.name for item in cls[0].body if isinstance(item, ast.FunctionDef) and item.name.startswith("test_")}
+          expected={f"{name} (__main__.PhysicalTarTests.{name}) ... ok" for name in names}
+          assert len(names)==9 and len(report)==12 and len(set(report[:9]))==9 and set(report[:9])==expected
+          assert report[9]=="-"*70 and re.fullmatch(r"Ran 9 tests in [0-9.]+s",report[10]) and report[11]=="OK"
+          PY
+          then printf '%s\n' 'FAIL exact physical tar fixture summary'; exit 1; fi
+          printf '%s\n' 'PASS 9/9 physical outer-tar fixtures (no extraction or engine)'
+          if ! /usr/bin/python3 -I -B tests/qa/mobile_lab_backend_scan_diagnostic.py --self-test >"$private/scan-diagnostic-fixture.log" 2>&1 ||
+             [[ $(grep -Fxc 'PASS bounded scan diagnostic fixture' "$private/scan-diagnostic-fixture.log" || true) != 1 ]]; then
+            printf '%s\n' 'FAIL bounded scan diagnostic fixture'
+            exit 1
+          fi
+          printf '%s\n' 'PASS bounded scan diagnostic fixture'
+          if ! /usr/bin/python3 -I -B - >"$private/runtime-compile.log" 2>&1 <<'PY'
+          import pathlib
+          name="tests/qa/mobile_lab_backend_runtime_probe.py"
+          compile(pathlib.Path(name).read_bytes(), name, "exec")
+          PY
+          then printf '%s\n' 'FAIL runtime probe source compile'; exit 1; fi
+          printf '%s\n' 'PASS runtime probe source compile'
+          status=0
+          bash tests/qa/mobile_lab_backend_build.sh >"$private/result.log" 2>&1 || status=$?
+          markers=(
+            'PASS existing rootless Podman 5.7.0/private profile'
+            'PASS locked-package-free-restore'
+            'PASS zero-external-packages'
+            'PASS transitive-audit'
+            'PASS standalone-release-publish'
+            'PASS producer-stage'
+            'PASS pinned-noble-pull'
+            'PASS pinned-aspnet-pull'
+            'PASS prebuild-producer-digests'
+            'PASS inert-image-build'
+            'PASS exact fixed Noble login/passwd versions'
+            'PASS exact own nonroot inert image metadata'
+            'PASS own-oci-save'
+            'PASS own-oci-digest-chain'
+            'PASS pinned-trivy'
+            'PASS own-backend-security-scan'
+            'PASS final-producer-digests'
+            'PASS synthetic backend build/scan before any runtime or CA'
+            'PASS exact own backend inert mapping and empty private state'
+            'PASS backend sole local TLS listener and sole private Unix endpoint; no peer'
+            'PASS backend exact TERM, zero-peer exit and internal listener/socket cleanup'
+            'PASS backend-only preflight; no external client, CA export or emulator channel'
+            'PASS owned build cleanup and namespace baseline'
+          )
+          for marker in "${markers[@]}"; do
+            if [[ $(grep -Fxc -- "$marker" "$private/result.log" || true) == 1 ]]; then
+              printf '%s\n' "$marker"
+            else
+              status=1
+            fi
+          done
+          # Never publish tool output, paths, digests, scanner finding details
+          # or raw environment data. Fixed stage categories only.
+          grep -Ex 'FAIL (locked-package-free-restore|zero-external-packages|transitive-audit|standalone-release-publish|producer-stage|pinned-noble-pull|pinned-aspnet-pull|prebuild-producer-digests|inert-image-build|own-oci-save|own-oci-digest-chain|pinned-trivy|own-backend-security-scan|final-producer-digests|scoped build cleanup)|FAIL synthetic backend build: (custom engine selection|preinstalled Podman unavailable|exact installed engine unavailable|installed engine verification|exact engine version|configured OCI hooks|configured mounts|configured defaults|configured registry helper|private hosted scratch|private scratch ownership|rootless engine unavailable|namespace baseline unavailable|run identity|invalid standalone source path|standalone locked publish|exact context stage|pinned Noble acquisition|pinned ASP.NET acquisition|context identity changed|inert image build|exact image ownership|patched shadow package evidence|image metadata unavailable|inert image metadata|own OCI save|own OCI identity|pinned scan tool unavailable|own backend security gate|archive or image identity changed|backend-only contained runtime preflight)|FAIL backend (inert metadata/mapping|inert private directory/network|one-use start marker|exact listener/socket readiness|exact graceful zero-peer exit)|Cleanup passed; namespace baseline not established' "$private/result.log" || true
+          if [[ $status != 0 ]]; then
+            grep -Ex 'DIAG scan stage (inventory-or-severity-gate|secret-scan-failed-or-error|after-digest-unclassified|digest-or-version|version-or-conversion|conversion-or-report|extract-or-report-unclassified)|DIAG scan artifacts report=[01] cdx=[01] version=[01] digest=[01] ubuntu=[01] dotnet=[01] secret-failed=[01] inventory-gate=[01] severe-gate=[01]|DIAG scan diagnostic unavailable|DIAG public severe output bounded' "$private/result.log" || true
+            advisory='(CVE-[0-9]{4}-[0-9]{4,8}|GHSA-[23456789cfghjmpqrvwx]{4}-[23456789cfghjmpqrvwx]{4}-[23456789cfghjmpqrvwx]{4}|USN-[0-9]{1,7}-[0-9]{1,3})'
+            grep -Ex "DIAG public severe (ubuntu $advisory [a-z0-9][a-z0-9+.-]{0,79}|dotnet-core $advisory (Microsoft|System)\\.[A-Za-z0-9._-]{1,79}|advisory (ubuntu|dotnet-core) $advisory)" "$private/result.log" | head -n 16 || true
+          fi
+          test "$status" == 0
+          printf '%s\n' 'PASS backend-only contained runtime, no peer or emulator channel'
