@@ -154,6 +154,7 @@ async function preparePortal(page: Page, customer: Page) {
 }
 
 test('accepts a portal review on one released order and returns it to CRM after migration', async ({ page, browser }) => {
+  test.setTimeout(60_000);
   const customer = await browser.newPage({ baseURL: test.info().project.use.baseURL });
   try {
     const person = await preparePortal(page, customer);
@@ -170,9 +171,45 @@ test('accepts a portal review on one released order and returns it to CRM after 
     await button(page, 'Vorgang freigeben').click();
     await expect(page.getByText('Anschluss im Haus', { exact: true })).toBeVisible();
     await navigate(customer, 'Kundenportal');
-    await input(customer, 'Mandanten-ID des Betriebs').fill(tenant);
+    const casesPath = '/api/v1/portal/' + tenant + '/cases';
+    const tenantInput = input(customer, 'Mandanten-ID des Betriebs');
+    await tenantInput.fill(tenant);
+    let releaseRead!: () => void;
+    let observeRead!: () => void;
+    const heldRead = new Promise<void>(resolve => { observeRead = resolve; });
+    const resumeRead = new Promise<void>(resolve => { releaseRead = resolve; });
+    await customer.route(url => url.pathname === casesPath && !url.search, async route => {
+      observeRead();
+      await resumeRead;
+      await route.continue();
+    }, { times: 1 });
+    try {
+      await button(customer, 'Meine Vorgänge anzeigen').click();
+      await heldRead;
+      await expect(tenantInput).toBeDisabled();
+      await expect(button(customer, 'Bewerten: Anschluss im Haus')).toHaveCount(0);
+    } finally { releaseRead(); }
+    await expect(customer.getByText('Anschluss im Haus')).toBeVisible();
+    await expect(tenantInput).toBeEnabled();
+
+    // Editing the current input must immediately remove previously read
+    // grants. No request for the synthetic other input is made.
+    const otherInput = '10000000-0000-4000-8000-000000000001';
+    expect(otherInput).not.toBe(tenant);
+    let otherReads = 0;
+    await customer.route(url => url.pathname === '/api/v1/portal/' + otherInput + '/cases', route => {
+      otherReads++;
+      return route.abort('failed');
+    });
+    await tenantInput.fill(otherInput);
+    await expect(tenantInput).toHaveValue(otherInput);
+    await expect(customer.getByText('Anschluss im Haus')).toHaveCount(0);
+    await expect(button(customer, 'Bewerten: Anschluss im Haus')).toHaveCount(0);
+    await tenantInput.fill(tenant);
+    await expect(customer.getByText('Anschluss im Haus')).toHaveCount(0);
     await button(customer, 'Meine Vorgänge anzeigen').click();
     await expect(customer.getByText('Anschluss im Haus')).toBeVisible();
+    expect(otherReads).toBe(0);
     await expect(button(customer, 'Auftragsbestätigung als PDF')).toHaveCount(0);
     await button(page, 'Auftragsbestätigung').click();
     await expect(page.locator('#order-letter')).toContainText('A-42');
@@ -191,8 +228,49 @@ test('accepts a portal review on one released order and returns it to CRM after 
     await customer.getByRole('combobox', { name: 'Zufriedenheit' }).selectOption('5');
     await input(customer, 'Kommentar (optional)').fill('Alles sauber');
     await audit(customer);
+    const ratingUrl = (url: URL) => url.pathname.startsWith(casesPath + '/') && url.pathname.endsWith('/rating');
+    let posts = 0;
+    let reads = 0;
+    customer.on('request', request => {
+      const url = new URL(request.url());
+      if (request.method() === 'POST' && ratingUrl(url)) posts++;
+      if (request.method() === 'GET' && url.pathname === casesPath && !url.search) reads++;
+    });
+
+    // An uncertain response requires a deliberate current list read, not
+    // an optimistic rating or another POST. This request is locally aborted.
+    await customer.route(ratingUrl, route => route.abort('failed'), { times: 1 });
     await button(customer, 'Bewertung abgeben').click();
+    await expect(customer.getByRole('status').filter({ hasText: 'Abgabe nicht bestätigt.' })).toBeVisible();
+    await expect(button(customer, 'Bewertung abgeben')).toHaveCount(0);
+    await expect(customer.getByText('Bewertung abgegeben', { exact: true })).toHaveCount(0);
+    expect(posts).toBe(1);
+    expect(reads).toBe(0);
+    await button(customer, 'Meine Vorgänge anzeigen').click();
+    await expect(button(customer, 'Bewerten: Anschluss im Haus')).toBeVisible();
+    expect(posts).toBe(1);
+    expect(reads).toBe(1);
+
+    // A real acknowledged POST and a separate failed list refresh must
+    // preserve a confirmed save without inventing a rated row.
+    await button(customer, 'Bewerten: Anschluss im Haus').click();
+    await customer.getByRole('combobox', { name: 'Zufriedenheit' }).selectOption('5');
+    await input(customer, 'Kommentar (optional)').fill('Alles sauber');
+    await customer.route(url => url.pathname === casesPath && !url.search,
+      route => route.abort('failed'), { times: 1 });
+    const acknowledged = customer.waitForResponse(response =>
+      response.request().method() === 'POST' && ratingUrl(new URL(response.url())));
+    await button(customer, 'Bewertung abgeben').click();
+    expect((await acknowledged).status()).toBe(204);
+    await expect(customer.getByRole('status').filter({ hasText: 'Bewertung gespeichert. Die Vorgänge konnten nicht aktualisiert werden.' })).toBeVisible();
+    await expect(button(customer, 'Bewertung abgeben')).toHaveCount(0);
+    await expect(customer.getByText('Bewertung abgegeben', { exact: true })).toHaveCount(0);
+    expect(posts).toBe(2);
+    expect(reads).toBe(2);
+    await button(customer, 'Meine Vorgänge anzeigen').click();
     await expect(customer.getByText('Bewertung abgegeben', { exact: true })).toBeVisible();
+    expect(posts).toBe(2);
+    expect(reads).toBe(3);
     await button(page, 'Bewertungen').click();
     await expect(page.getByText('Alles sauber', { exact: true })).toBeVisible();
     await button(page, 'Auftrag anzeigen für Bewertung 1').click();

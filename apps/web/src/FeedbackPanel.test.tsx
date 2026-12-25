@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test, vi } from 'vitest';
 import { beginPortalOrder, beginPortalPage, currentPortalTransition, finishPortalOrder, finishPortalPage,
-  initialPortalRatings, PortalRatingsView, runPortalRead, Satisfaction, type PortalRatingState } from './FeedbackPanel';
+  initialPortalRatings, PortalRatingsView, runPortalRead, Satisfaction, type PortalRatingState,
+  PortalRatingSubmissionNotice, runPortalRatingSubmission, type PortalRatingNotice, portalCasesReadPath, runPortalCasesRead } from './FeedbackPanel';
 import type { ActivityRights, Feedback, InternalRating, PortalRating, Results, SalesProps } from './sales';
 
 const direct: InternalRating = { id: 'synthetic-rating', score: 2, occurredAt: '2026-03-01T10:00:00Z', comment: 'Direkter Test' };
@@ -345,5 +346,212 @@ test('a superseded order 401 is ignored while a current order 401 is still forwa
   await expect(runPortalRead<typeof oldOrder>(run, () => order => finish(request, order), async () => { throw 401; })).rejects.toBe(401);
   expect(current).toEqual({ kind: 'ready', page: newPage });
   expect(portalMarkup(current)).not.toContain('Vorheriger Auftrag');
+  expect(run.mock.calls.map(call => call[1])).toEqual(['', '']);
+});
+
+function submissionFixture() {
+  const run = vi.fn(async (action: () => Promise<void>, _success: string, _invalid?: string) => action());
+  const post = vi.fn(async (): Promise<unknown> => undefined);
+  const read = vi.fn(async () => ({ items: [{ rated: true }], next: null }));
+  const close = vi.fn((_notice?: PortalRatingNotice) => {});
+  const loaded = vi.fn((_page: Awaited<ReturnType<typeof read>>) => {});
+  let current = true;
+  return { run, post, read, close, loaded, retire: () => { current = false; },
+    submit: () => runPortalRatingSubmission(run, () => current, post, read, close, loaded) };
+}
+
+test('confirmed portal POST closes the form before an independent current GET supplies the rated row', async () => {
+  const fixture = submissionFixture();
+  const post = deferred<void>();
+  const page = deferred<Awaited<ReturnType<typeof fixture.read>>>();
+  fixture.post.mockImplementationOnce(() => post.promise);
+  fixture.read.mockImplementationOnce(() => page.promise);
+  const pending = fixture.submit();
+  expect(fixture.post).toHaveBeenCalledTimes(1);
+  expect(fixture.read).not.toHaveBeenCalled();
+  expect(fixture.close).not.toHaveBeenCalled();
+  post.resolve(undefined);
+  await Promise.resolve();
+  expect(fixture.close.mock.calls).toEqual([['saved-refreshing']]);
+  expect(fixture.read).toHaveBeenCalledTimes(1);
+  expect(fixture.loaded).not.toHaveBeenCalled();
+  const actualPage = { items: [{ rated: true }], next: null };
+  page.resolve(actualPage);
+  await pending;
+  expect(fixture.loaded.mock.calls).toEqual([[actualPage]]);
+  expect(fixture.run.mock.calls[0][1]).toBe('');
+});
+
+test('confirmed portal POST and failed refresh retain a saved notice without retry or optimistic row', async () => {
+  const fixture = submissionFixture();
+  fixture.read.mockRejectedValueOnce(new Error('synthetic unavailable'));
+  await expect(fixture.submit()).resolves.toBeUndefined();
+  expect(fixture.post).toHaveBeenCalledTimes(1);
+  expect(fixture.read).toHaveBeenCalledTimes(1);
+  expect(fixture.close.mock.calls).toEqual([['saved-refreshing'], ['saved-unavailable']]);
+  expect(fixture.loaded).not.toHaveBeenCalled();
+  expect(fixture.run.mock.calls[0][1]).toBe('');
+});
+
+test('current list session and access errors after acknowledged POST retain saved outcome and reach existing handler', async () => {
+  for (const reason of [401, 403, 404, 409]) {
+    const fixture = submissionFixture();
+    fixture.read.mockRejectedValueOnce(reason);
+    await expect(fixture.submit()).rejects.toBe(reason);
+    expect(fixture.close.mock.calls).toEqual([['saved-refreshing'], ['saved-unavailable']]);
+    expect(fixture.loaded).not.toHaveBeenCalled();
+    expect(fixture.post).toHaveBeenCalledTimes(1);
+    expect(fixture.read).toHaveBeenCalledTimes(1);
+  }
+});
+
+test('unconfirmed portal POST closes the form for explicit reload and never starts a GET or retries', async () => {
+  for (const reason of [409, 500, new Error('synthetic missing response')]) {
+    const fixture = submissionFixture();
+    fixture.post.mockRejectedValueOnce(reason);
+    await expect(fixture.submit()).rejects.toBe(reason);
+    expect(fixture.close.mock.calls).toEqual([['unconfirmed']]);
+    expect(fixture.post).toHaveBeenCalledTimes(1);
+    expect(fixture.read).not.toHaveBeenCalled();
+    expect(fixture.loaded).not.toHaveBeenCalled();
+  }
+});
+
+test('current portal POST validation can be corrected while session and missing access close without a receipt', async () => {
+  const invalid = submissionFixture();
+  invalid.post.mockRejectedValueOnce(400);
+  await expect(invalid.submit()).rejects.toBe(400);
+  expect(invalid.close).not.toHaveBeenCalled();
+  expect(invalid.read).not.toHaveBeenCalled();
+  for (const reason of [401, 403, 404]) {
+    const fixture = submissionFixture();
+    fixture.post.mockRejectedValueOnce(reason);
+    await expect(fixture.submit()).rejects.toBe(reason);
+    expect(fixture.close.mock.calls).toEqual([[undefined]]);
+    expect(fixture.read).not.toHaveBeenCalled();
+    expect(fixture.loaded).not.toHaveBeenCalled();
+  }
+});
+
+test('retired portal submission never starts and stale POST success or 401 cannot affect a newer lifetime', async () => {
+  const retired = submissionFixture();
+  retired.retire();
+  await retired.submit();
+  expect(retired.post).not.toHaveBeenCalled();
+  for (const failed of [false, true]) {
+    const fixture = submissionFixture();
+    const response = deferred<void>();
+    fixture.post.mockImplementationOnce(() => response.promise);
+    const pending = fixture.submit();
+    fixture.retire();
+    if (failed) response.reject(401); else response.resolve(undefined);
+    await expect(pending).resolves.toBeUndefined();
+    expect(fixture.close).not.toHaveBeenCalled();
+    expect(fixture.read).not.toHaveBeenCalled();
+    expect(fixture.loaded).not.toHaveBeenCalled();
+  }
+});
+
+test('retired list success or session failure cannot restore rows or change a newer submission notice', async () => {
+  for (const failed of [false, true]) {
+    const fixture = submissionFixture();
+    const response = deferred<Awaited<ReturnType<typeof fixture.read>>>();
+    fixture.read.mockImplementationOnce(() => response.promise);
+    const pending = fixture.submit();
+    await Promise.resolve();
+    expect(fixture.close.mock.calls).toEqual([['saved-refreshing']]);
+    fixture.retire();
+    if (failed) response.reject(401); else response.resolve({ items: [{ rated: true }], next: null });
+    await expect(pending).resolves.toBeUndefined();
+    expect(fixture.close).toHaveBeenCalledTimes(1);
+    expect(fixture.loaded).not.toHaveBeenCalled();
+  }
+});
+
+test('portal submission notices distinguish confirmed save from uncertainty without an optimistic rating', () => {
+  const saved = renderToStaticMarkup(<PortalRatingSubmissionNotice notice="saved-unavailable" />);
+  expect(saved).toContain('Bewertung gespeichert.');
+  expect(saved).toContain('Bitte laden Sie die Liste erneut.');
+  const unknown = renderToStaticMarkup(<PortalRatingSubmissionNotice notice="unconfirmed" />);
+  expect(unknown).toContain('Abgabe nicht bestätigt.');
+  expect(unknown).not.toContain('Bewertung gespeichert.');
+  expect(unknown).not.toContain('Bewertung abgegeben');
+  expect(unknown).toContain('role="status"');
+  expect(renderToStaticMarkup(<PortalRatingSubmissionNotice />)).toBe('');
+});
+
+test('unexpected resolved portal POST body remains unconfirmed and never starts a list read', async () => {
+  for (const body of [null, {}, { rated: true }]) {
+    const fixture = submissionFixture();
+    fixture.post.mockResolvedValueOnce(body);
+    await expect(fixture.submit()).resolves.toBeUndefined();
+    expect(fixture.close.mock.calls).toEqual([['unconfirmed']]);
+    expect(fixture.post).toHaveBeenCalledTimes(1);
+    expect(fixture.read).not.toHaveBeenCalled();
+    expect(fixture.loaded).not.toHaveBeenCalled();
+  }
+});
+
+test('customer portal first and next page paths require exact current input tenant and current cursor', () => {
+  const tenant = '10000000-0000-4000-8000-000000000001';
+  const other = '20000000-0000-4000-8000-000000000002';
+  const cursor = '30000000-0000-4000-8000-000000000003';
+  const first = '/portal/' + tenant + '/cases';
+  expect(portalCasesReadPath(tenant, tenant, other, null, null)).toBe(first);
+  expect(portalCasesReadPath(tenant, other, tenant, cursor, null)).toBeUndefined();
+  expect(portalCasesReadPath('invalid', 'invalid', '', null, null)).toBeUndefined();
+  expect(portalCasesReadPath(tenant, tenant, tenant, cursor, cursor)).toBe(first + '?after=' + cursor);
+  expect(portalCasesReadPath(tenant, tenant, other, cursor, cursor)).toBeUndefined();
+  expect(portalCasesReadPath(tenant, tenant, tenant, cursor, other)).toBeUndefined();
+  expect(portalCasesReadPath(tenant, tenant, tenant, null, cursor)).toBeUndefined();
+  expect(portalCasesReadPath(tenant, tenant, tenant, 'invalid', 'invalid')).toBeUndefined();
+});
+
+test('current customer next page replaces earlier grants and failure leaves no usable earlier rows', async () => {
+  const run = vi.fn(async (action: () => Promise<void>, _success: string) => action());
+  const first = { items: ['previous grant'], next: 'current-cursor' };
+  const second = { items: ['current grant'], next: null };
+  let shown: { items: string[]; next: string | null } | undefined = first;
+  const show = (page?: typeof shown) => { shown = page; };
+  const response = deferred<typeof second>();
+  const pending = runPortalCasesRead(run, () => true, () => response.promise, show);
+  expect(shown).toBeUndefined();
+  response.resolve(second);
+  await pending;
+  expect(shown).toBe(second);
+
+  shown = first;
+  const failed = deferred<typeof first>();
+  const later = runPortalCasesRead(run, () => true, () => failed.promise, show);
+  expect(shown).toBeUndefined();
+  failed.reject(401);
+  await expect(later).rejects.toBe(401);
+  expect(shown).toBeUndefined();
+  expect(run.mock.calls.map(call => call[1])).toEqual(['', '']);
+});
+
+test('retired or superseded customer list read cannot restore old rows or forward stale 401', async () => {
+  const run = vi.fn(async (action: () => Promise<void>, _success: string) => action());
+  let lifetime: symbol | undefined = Symbol();
+  let active: symbol | undefined = Symbol();
+  let input = 'old';
+  let shown: string | undefined = 'old page';
+  const show = (page?: string) => { shown = page; };
+  for (const failed of [false, true]) {
+    const owner = lifetime;
+    const request = active;
+    const tenantInput = input;
+    const response = deferred<string>();
+    const earlier = runPortalCasesRead(run,
+      () => lifetime === owner && active === request && input === tenantInput, () => response.promise, show);
+    expect(shown).toBeUndefined();
+    active = Symbol();
+    input = 'new';
+    lifetime = Symbol();
+    shown = 'new page';
+    if (failed) response.reject(401); else response.resolve('stale page');
+    await expect(earlier).resolves.toBeUndefined();
+    expect(shown).toBe('new page');
+  }
   expect(run.mock.calls.map(call => call[1])).toEqual(['', '']);
 });

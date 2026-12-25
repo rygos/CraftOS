@@ -26,6 +26,85 @@ function RatingForm({ save, busy }: { readonly save: (rating: Rating, form: HTML
 }
 
 type MyCase = { id: string; label: string; sharedAt: string; rated: boolean; confirmation?: boolean };
+
+export type PortalRatingNotice = 'saved-refreshing' | 'saved' | 'saved-unavailable' | 'unconfirmed';
+
+// Separate the POST acknowledgement from the independent list read. The
+// caller owns the current view lifetime; nothing here retries or commits twice.
+export function runPortalRatingSubmission<T>(run: CrmControls['run'], current: () => boolean,
+  post: () => Promise<unknown>, read: () => Promise<T>,
+  close: (notice?: PortalRatingNotice) => void, loaded: (page: T) => void): Promise<void> {
+  return run(async () => {
+    if (!current()) return;
+    try {
+      const acknowledgement = await post();
+      if (!current()) return;
+      if (acknowledgement !== undefined) {
+        close('unconfirmed');
+        return;
+      }
+    } catch (reason) {
+      if (!current()) return;
+      // A definite validation error can be corrected in the same form.
+      // All other failures require a separate current list read before
+      // any new submission. Do not retain potentially unavailable rows.
+      if (reason !== 400)
+        close(reason === 401 || reason === 403 || reason === 404 ? undefined : 'unconfirmed');
+      throw reason;
+    }
+    if (!current()) return;
+    // The existing server acknowledged the POST. Never infer a rated row
+    // locally; only the following independently authorized GET can show it.
+    close('saved-refreshing');
+    try {
+      const page = await read();
+      if (current()) loaded(page);
+    } catch (reason) {
+      if (!current()) return;
+      close('saved-unavailable');
+      // Keep current session/access failures with the existing handler.
+      // Other read failures are explained by the local confirmed-save notice.
+      if (reason === 401 || reason === 403 || reason === 404 || reason === 409) throw reason;
+    }
+  }, '', 'Bitte wählen Sie eine Bewertung von 1 bis 5.');
+}
+
+// A first-page read may only use the exact current input. A next-page
+// read must additionally use the current server page's exact cursor.
+export function portalCasesReadPath(id: string, input: string, tenant: string,
+  next: string | null, after: string | null): string | undefined {
+  const identifier = /^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/;
+  if (id !== input || !identifier.test(id) ||
+    (after !== null && (id !== tenant || !identifier.test(after) || after !== next))) return undefined;
+  return '/portal/' + id + '/cases' + (after === null ? '' : '?after=' + after);
+}
+
+// The same current-view gate applies to first and subsequent customer pages.
+// Clearing at the start ensures a failed read cannot leave old grants usable.
+export function runPortalCasesRead<T>(run: CrmControls['run'], current: () => boolean,
+  read: () => Promise<T>, show: (page?: T) => void): Promise<void> {
+  return runPortalRead<T>(run, () => {
+    if (!current()) return;
+    show(undefined);
+    return page => {
+      if (!current()) return false;
+      show(page);
+      return true;
+    };
+  }, read);
+}
+
+export function PortalRatingSubmissionNotice({ notice }: { readonly notice?: PortalRatingNotice }) {
+  if (!notice) return null;
+  const message = {
+    'saved-refreshing': 'Bewertung gespeichert. Die Vorgänge werden aktualisiert …',
+    saved: 'Bewertung gespeichert.',
+    'saved-unavailable': 'Bewertung gespeichert. Die Vorgänge konnten nicht aktualisiert werden. Bitte laden Sie die Liste erneut.',
+    unconfirmed: 'Abgabe nicht bestätigt. Bitte laden Sie Ihre Vorgänge erneut, bevor Sie eine Bewertung abgeben.'
+  }[notice];
+  return <p role="status">{message}</p>;
+}
+
 const PortalChanges = lazy(() => import('./PortalChanges').then(module => ({ default: module.PortalChanges })));
 const PortalQuotes = lazy(() => import('./PortalQuotes').then(module => ({ default: module.PortalQuotes })));
 
@@ -47,75 +126,139 @@ export function PortalPanel(controls: CrmControls & { file: (path: string) => Pr
 function PortalCases({ api, busy, run, file }: CrmControls & { file: (path: string) => Promise<Blob> }) {
   const [cases, setCases] = useState<Page<MyCase>>();
   const [tenant, setTenant] = useState('');
+  const [tenantInput, setTenantInput] = useState('');
+  const currentInput = useRef('');
+  const currentPage = useRef<Page<MyCase> | undefined>(undefined);
   const [selection, setSelection] = useState<MyCase>();
   const [changes, setChanges] = useState<{ path: string; label: string; first: Notice[] }>();
+  const [notice, setNotice] = useState<PortalRatingNotice>();
+  const lifetime = useRef<symbol | undefined>(undefined);
+  const submission = useRef<symbol | undefined>(undefined);
+  const listRequest = useRef<symbol | undefined>(undefined);
+  useLayoutEffect(() => {
+    const owner = Symbol();
+    lifetime.current = owner;
+    return () => {
+      if (lifetime.current === owner) {
+        lifetime.current = undefined;
+        submission.current = undefined;
+        listRequest.current = undefined;
+      }
+    };
+  }, []);
 
-  async function load(id: string, more = false) {
-    const page = await api<Page<MyCase>>('/portal/' + id + '/cases' + (more && cases?.next ? '?after=' + cases.next : ''));
-    setCases(more && cases ? { ...page, items: cases.items.concat(page.items) } : page);
-    setTenant(id);
-    setSelection(undefined);
+  function setPage(page?: Page<MyCase>) {
+    currentPage.current = page;
+    setCases(page);
+  }
+
+  function currentCase(row: MyCase) {
+    return !busy && !listRequest.current && !submission.current &&
+      currentInput.current === tenant && currentPage.current === cases && cases?.items.includes(row) === true;
+  }
+
+  function clearNotice() {
+    submission.current = undefined;
+    listRequest.current = undefined;
+    setNotice(undefined);
+  }
+
+  function submit(rating: Rating) {
+    const owner = lifetime.current;
+    if (!owner || !selection || !currentCase(selection)) return;
+    const request = Symbol();
+    const tenantId = tenant;
+    const grantId = selection.id;
+    submission.current = request;
+    const current = () => lifetime.current === owner && submission.current === request && currentInput.current === tenantId;
+    void runPortalRatingSubmission<Page<MyCase>>(run, current,
+      () => api('/portal/' + tenantId + '/cases/' + grantId + '/rating', 'POST', rating),
+      () => api<Page<MyCase>>('/portal/' + tenantId + '/cases'),
+      next => {
+        setSelection(undefined);
+        setPage(undefined);
+        setNotice(next);
+      }, page => {
+        setPage(page);
+        setTenant(tenantId);
+        setNotice('saved');
+      }).finally(() => { if (current()) submission.current = undefined; });
+  }
+
+  function load(id: string, after: string | null = null) {
+    const owner = lifetime.current;
+    const path = portalCasesReadPath(id, currentInput.current, tenant, currentPage.current?.next ?? null, after);
+    if (busy || !owner || !path || submission.current || listRequest.current) return;
+    const request = Symbol();
+    listRequest.current = request;
+    const current = () => lifetime.current === owner && listRequest.current === request && currentInput.current === id;
+    void runPortalCasesRead<Page<MyCase>>(run, current, () => api<Page<MyCase>>(path), page => {
+      // A successful current page replaces the prior page. Do not retain
+      // earlier grants after a new authorized response.
+      setPage(page);
+      setSelection(undefined);
+      setNotice(undefined);
+      if (page) setTenant(id);
+    }).finally(() => { if (current()) listRequest.current = undefined; });
   }
   if (changes) return <Suspense fallback={<p role="status">Nachträge werden geladen …</p>}>
     <PortalChanges {...changes} api={api} run={run} busy={busy} back={() => setChanges(undefined)}
-      close={() => { setChanges(undefined); setCases(undefined); }} />
+      close={() => { setChanges(undefined); setPage(undefined); }} />
   </Suspense>;
   if (selection) return <Panel icon={Star} titleId="my-review" title={selection.label}>
     <p>Nur berechtigte Mitarbeiter sehen die Bewertung. Pro Freigabe ist eine Abgabe möglich.</p>
-    <RatingForm busy={busy} save={rating => void run(async () => {
-      try {
-        await api('/portal/' + tenant + '/cases/' + selection.id + '/rating', 'POST', rating);
-        await load(tenant);
-      } catch (reason) {
-        if (reason === 403 || reason === 404 || reason === 409) {
-          setSelection(undefined);
-          setCases(undefined);
-        }
-        throw reason;
-      }
-    }, 'Vielen Dank für Ihre Bewertung.', 'Bitte wählen Sie eine Bewertung von 1 bis 5.')}/>
-    <div><button className="craft-link" disabled={busy} onClick={() => setSelection(undefined)}>Zurück zu meinen Vorgängen</button></div>
+    <RatingForm busy={busy} save={submit}/>
+    <div><button className="craft-link" disabled={busy} onClick={() => { clearNotice(); setSelection(undefined); }}>Zurück zu meinen Vorgängen</button></div>
   </Panel>;
   return <Panel icon={ClipboardList} titleId="my-portal" title="Freigegebene Vorgänge">
     <p>Geben Sie die Mandanten-ID aus der Freigabe Ihres Handwerksbetriebs ein.</p>
+    <PortalRatingSubmissionNotice notice={notice} />
     <form onSubmit={event => {
       event.preventDefault();
+      if (busy) return;
       const id = field(new FormData(event.currentTarget), 'tenant');
-      setCases(undefined);
-      void run(() => load(id), 'Freigegebene Vorgänge geladen.');
+      load(id);
     }}>
       <label>Mandanten-ID des Betriebs<input name="tenant" required maxLength={36} autoComplete="off"
-        defaultValue={tenant} onChange={() => setCases(undefined)}
+        value={tenantInput} disabled={busy} onChange={event => {
+          if (busy || listRequest.current || submission.current) return;
+          const id = event.currentTarget.value;
+          currentInput.current = id;
+          setTenantInput(id);
+          clearNotice();
+          setPage(undefined);
+          setSelection(undefined);
+        }}
         pattern="[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}" /></label>
       <button className="craft-action" disabled={busy}>Meine Vorgänge anzeigen</button>
     </form>
     {cases && (!cases.items.length ? <p>Keine Vorgänge für dieses Konto freigegeben.</p> :
       <ul>{cases.items.map(c => <li className="tenant-row" key={c.id}>
         <div className="org-unit"><strong>{c.label}</strong><small>Freigegeben am {when(c.sharedAt)}</small></div>
-        <button className="craft-action" disabled={busy} aria-label={'Nachträge ' + c.label} onClick={() => void run(async () => {
+        <button className="craft-action" disabled={busy} aria-label={'Nachträge ' + c.label} onClick={() => { if (!currentCase(c)) return; void run(async () => {
           const path = '/portal/' + tenant + '/cases/' + c.id + '/changes';
           try {
             const response = await api<{ items: Notice[] }>(path);
             setChanges({ path, label: c.label, first: response.items });
           } catch (reason) {
-            if (reason === 403 || reason === 404) setCases(undefined);
+            if (reason === 403 || reason === 404) setPage(undefined);
             throw reason;
           }
-        }, 'Nachträge geladen.')}>Nachträge</button>
-        {c.confirmation && <button className="craft-action" disabled={busy} onClick={() => void run(async () => {
+        }, 'Nachträge geladen.'); }}>Nachträge</button>
+        {c.confirmation && <button className="craft-action" disabled={busy} onClick={() => { if (!currentCase(c)) return; void run(async () => {
           try {
             saveFile(await file('/portal/' + tenant + '/cases/' + c.id + '/confirmation/pdf'),
               'Auftragsbestaetigung-' + c.id + '.pdf');
           } catch (reason) {
-            if (reason === 403 || reason === 404) setCases(undefined);
+            if (reason === 403 || reason === 404) setPage(undefined);
             throw reason;
           }
-        }, 'Bestätigung heruntergeladen.')}>Auftragsbestätigung als PDF</button>}
+        }, 'Bestätigung heruntergeladen.'); }}>Auftragsbestätigung als PDF</button>}
         {c.rated ? <span>Bewertung abgegeben</span> : <button className="craft-action" disabled={busy}
-          aria-label={'Bewerten: ' + c.label} onClick={() => setSelection(c)}>Bewerten</button>}
+          aria-label={'Bewerten: ' + c.label} onClick={() => { if (currentCase(c)) { clearNotice(); setSelection(c); } }}>Bewerten</button>}
       </li>)}</ul>)}
     {cases?.next && <button className="craft-action" disabled={busy}
-      onClick={() => void run(() => load(tenant, true), 'Weitere Vorgänge geladen.')}>Weitere Vorgänge</button>}
+      onClick={() => load(tenant, cases.next)}>Nächste Seite</button>}
   </Panel>;
 }
 
