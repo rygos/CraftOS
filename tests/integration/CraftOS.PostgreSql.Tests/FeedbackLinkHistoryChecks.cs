@@ -37,7 +37,7 @@ internal static class FeedbackLinkHistoryChecks
         await Exec(connection, """
             ALTER DEFAULT PRIVILEGES IN SCHEMA portal GRANT SELECT ON TABLES TO craftos_feedback_test_peer
             """, ct);
-        await Denied("P0001", () => db.Database.MigrateAsync(ct));
+        await Denied("P0001", () => db.Database.MigrateAsync("20261225120000_FeedbackLinkHistory", ct));
         Assert.Equal(0L, await Count(connection, """
             SELECT count(*) FROM pg_catalog.pg_class WHERE relnamespace='portal'::regnamespace
               AND relname IN ('feedback_invitation','feedback_receipt','feedback_revocation')
@@ -45,8 +45,8 @@ internal static class FeedbackLinkHistoryChecks
         await Exec(connection, """
             ALTER DEFAULT PRIVILEGES IN SCHEMA portal REVOKE SELECT ON TABLES FROM craftos_feedback_test_peer
             """, ct);
-        await db.Database.MigrateAsync(ct);
-        await db.Database.MigrateAsync(ct);
+        await db.Database.MigrateAsync("20261225120000_FeedbackLinkHistory", ct);
+        await db.Database.MigrateAsync("20261225120000_FeedbackLinkHistory", ct);
         await Exec(connection, "RESET ROLE", ct);
 
         Assert.Equal(1L, await Count(connection, """
