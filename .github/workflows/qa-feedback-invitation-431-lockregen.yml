@@ -1,0 +1,251 @@
+# One isolated test-lock regeneration for #431. Not regular CI or merge approval.
+name: qa-feedback-invitation-431-lockregen
+on:
+  push:
+    branches: ['test/feedback-invitation-431-lockregen']
+permissions:
+  contents: read
+concurrency:
+  group: qa-feedback-invitation-431-lockregen
+  cancel-in-progress: false
+jobs:
+  regenerate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Verify reviewed sources and sole QA workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/test/feedback-invitation-431-lockregen
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA 3b1dd38e319bf671c94265260d8dfc645486182b"
+          test "$(git rev-list --parents -n1 HEAD^)" = "3b1dd38e319bf671c94265260d8dfc645486182b 0cc7ce4a46b26e8aee937101504e9422c8cbd5dd"
+          test "$(git rev-parse 'HEAD~1^{tree}')" = 2b01337b78e84320ca9a6ac2f198230ce706ef27
+          test "$(git rev-parse 'HEAD~2^{tree}')" = 0dabb7ac988039e7805ee8bcdc397eda35b30078
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-feedback-invitation-431-lockregen.yml')"
+          test "$(git diff --name-status HEAD^^ HEAD^)" = "$(printf 'A\tsrc/Modules/CustomerPortal/Contracts/FeedbackInvitationV1.cs\nM\ttests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj\nA\ttests/unit/CraftOS.Host.Tests/FeedbackInvitationV1Tests.cs')"
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Contracts/FeedbackInvitationV1.cs')" = 8df1800d429a29c37c925005fae4050f181c6963
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/FeedbackInvitationV1Tests.cs')" = 58b5fa112c71ea3bcf7c271fe9b02f74f094d9af
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj')" = 50436a1d296c052618cfcc9c31a95118107ee019
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Contracts/CraftOS.CustomerPortal.Contracts.csproj')" = 6b512ec9245ec39fc1b7b533a704aa5d6434ca52
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Contracts/packages.lock.json')" = b9dcfe10e383ea12f3e6db7629982cf0a533c7ea
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/packages.lock.json')" = c149c1916985e6778025eef12e7697b2c186d058
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Regenerate only the test project edge and verify audited locked restore
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(id -u)" != 0
+          test -d "$RUNNER_TEMP" && test -O "$RUNNER_TEMP" && test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          umask 077
+          scratch=$(mktemp -d "$RUNNER_TEMP/craftos-feedback-lock.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$scratch")
+          cleanup() {
+            local rc=$?
+            trap - EXIT INT TERM
+            if [[ -d "$scratch" && ! -L "$scratch" && -O "$scratch" &&
+                  $(stat -c '%d:%i' -- "$scratch") == "$identity" ]] &&
+               rm -rf -- "$scratch" && [[ ! -e "$scratch" && ! -L "$scratch" ]]; then
+              echo 'Private lock regeneration cleanup passed.'
+            else
+              echo 'Private lock regeneration cleanup failed.'
+              rc=1
+            fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          test "$(stat -c %a "$scratch")" = 700
+          export DOTNET_CLI_TELEMETRY_OPTOUT=1
+          export NUGET_PACKAGES="$scratch/packages"
+          export NUGET_HTTP_CACHE_PATH="$scratch/http-cache"
+          config="$scratch/NuGet.Config"
+          cat > "$config" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <auditSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </auditSources>
+          </configuration>
+          XML
+          project=tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj
+          lock=tests/unit/CraftOS.Host.Tests/packages.lock.json
+          audit=(-p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905)
+          if ! dotnet restore "$project" --configfile "$config" --use-lock-file --force-evaluate "${audit[@]}" > "$scratch/regen.log" 2>&1; then
+            echo 'Audited lock regeneration failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          echo 'Audited lock regeneration passed.'
+          # Only known tracked locks may be formatted anew. Restore other
+          # files' exact bytes only after proving their parsed graph equality.
+          # The test lock may gain only one dependency-free project node.
+          python3 -I - "$lock" <<'PY'
+          import json
+          import os
+          import pathlib
+          import stat
+          import subprocess
+          import sys
+
+          allowed = set((
+              "src/Api/packages.lock.json",
+              "src/BuildingBlocks/Contracts/packages.lock.json",
+              "src/BuildingBlocks/Persistence/packages.lock.json",
+              "src/Host/Migrator/packages.lock.json",
+              "src/Host/Persistence/packages.lock.json",
+              "src/Host/Web/packages.lock.json",
+              "src/Integrations/Tabular/packages.lock.json",
+              "src/Modules/AssetManagement/Contracts/packages.lock.json",
+              "src/Modules/AssetManagement/Infrastructure/packages.lock.json",
+              "src/Modules/Automation/Domain/packages.lock.json",
+              "src/Modules/Billing/Application/packages.lock.json",
+              "src/Modules/Billing/Contracts/packages.lock.json",
+              "src/Modules/Billing/Infrastructure/packages.lock.json",
+              "src/Modules/CRM/Contracts/packages.lock.json",
+              "src/Modules/CRM/Infrastructure/packages.lock.json",
+              "src/Modules/Catalog/Contracts/packages.lock.json",
+              "src/Modules/Catalog/Infrastructure/packages.lock.json",
+              "src/Modules/Communication/Contracts/packages.lock.json",
+              "src/Modules/Communication/Infrastructure/packages.lock.json",
+              "src/Modules/CustomerPortal/Contracts/packages.lock.json",
+              "src/Modules/CustomerPortal/Infrastructure/packages.lock.json",
+              "src/Modules/Documents/Contracts/packages.lock.json",
+              "src/Modules/Documents/Infrastructure/packages.lock.json",
+              "src/Modules/FieldService/Application/packages.lock.json",
+              "src/Modules/HumanResources/Contracts/packages.lock.json",
+              "src/Modules/HumanResources/Infrastructure/packages.lock.json",
+              "src/Modules/Identity/Contracts/packages.lock.json",
+              "src/Modules/Identity/Infrastructure/packages.lock.json",
+              "src/Modules/Inventory/Application/packages.lock.json",
+              "src/Modules/Inventory/Contracts/packages.lock.json",
+              "src/Modules/Inventory/Infrastructure/packages.lock.json",
+              "src/Modules/Licensing/Domain/packages.lock.json",
+              "src/Modules/Payroll/Contracts/packages.lock.json",
+              "src/Modules/Payroll/Infrastructure/packages.lock.json",
+              "src/Modules/Projects/Contracts/packages.lock.json",
+              "src/Modules/Projects/Infrastructure/packages.lock.json",
+              "src/Modules/Purchasing/Application/packages.lock.json",
+              "src/Modules/Purchasing/Contracts/packages.lock.json",
+              "src/Modules/Purchasing/Infrastructure/packages.lock.json",
+              "src/Modules/Sales/Application/packages.lock.json",
+              "src/Modules/Sales/Contracts/packages.lock.json",
+              "src/Modules/Sales/Infrastructure/packages.lock.json",
+              "src/Modules/Scheduling/Contracts/packages.lock.json",
+              "src/Modules/Scheduling/Infrastructure/packages.lock.json",
+              "src/Modules/Tenancy/Contracts/packages.lock.json",
+              "src/Modules/Tenancy/Infrastructure/packages.lock.json",
+              "src/Modules/TimeTracking/Contracts/packages.lock.json",
+              "src/Modules/TimeTracking/Domain/packages.lock.json",
+              "src/Modules/TimeTracking/Infrastructure/packages.lock.json",
+              "tests/integration/CraftOS.PostgreSql.Tests/packages.lock.json",
+              "tests/unit/CraftOS.Host.Tests/packages.lock.json",
+              "tools/probes/p00-03/dotnet/packages.lock.json",
+          ))
+          target = sys.argv[1]
+          def require(value):
+              if not value:
+                  raise ValueError()
+          def unique(pairs):
+              result = {}
+              for key, value in pairs:
+                  require(key not in result)
+                  result[key] = value
+              return result
+          def bad_constant(_):
+              raise ValueError()
+          def parse(raw):
+              require(0 < len(raw) <= 1024 * 1024)
+              return json.loads(raw.decode("utf-8-sig", "strict"), object_pairs_hook=unique, parse_constant=bad_constant)
+          def canonical(value):
+              return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+          def original(name):
+              return subprocess.check_output(["git", "show", "HEAD:" + name], stderr=subprocess.DEVNULL)
+          def safe(name):
+              path = pathlib.Path(name)
+              info = path.lstat()
+              require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and
+                      info.st_uid == os.getuid() and 0 < info.st_size <= 1024 * 1024 and
+                      not any(parent.is_symlink() for parent in path.parents))
+              return path
+          try:
+              entries = subprocess.check_output(["git", "status", "--porcelain=v1", "-z",
+                                                 "--untracked-files=all", "--no-renames"],
+                                                stderr=subprocess.DEVNULL).split(b"\0")
+              require(entries[-1] == b"")
+              known = set()
+              for entry in entries[:-1]:
+                  require(entry[:3] == b" M ")
+                  name = entry[3:].decode("utf-8", "strict")
+                  require(name in allowed and name not in known)
+                  known.add(name)
+              require(target in known)
+              old = parse(original(target))
+              new = parse(safe(target).read_bytes())
+              empty = parse(original("src/Modules/CustomerPortal/Contracts/packages.lock.json"))
+              require(empty == {"version": 1, "dependencies": {"net10.0": {}}})
+              node = "craftos.customerportal.contracts"
+              require(node not in old["dependencies"]["net10.0"])
+              old["dependencies"]["net10.0"][node] = {"type": "Project"}
+              require(canonical(new) == canonical(old))
+              restore = {}
+              for name in known - {target}:
+                  prior = original(name)
+                  require(canonical(parse(prior)) == canonical(parse(safe(name).read_bytes())))
+                  restore[name] = prior
+              for name, prior in restore.items():
+                  path = safe(name)
+                  path.write_bytes(prior)
+                  require(path.read_bytes() == prior)
+              print(f"Exact dependency-free project node only; {len(restore)} semantically unchanged locks restored.")
+          except (OSError, ValueError, UnicodeError, KeyError, TypeError, subprocess.SubprocessError):
+              print("Unexpected lock path or graph drift; lock bytes withheld.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          test "$(git status --porcelain --untracked-files=all)" = " M $lock"
+          cp -- "$lock" "$scratch/generated-lock.json"
+          if ! dotnet restore "$project" --configfile "$config" --locked-mode --force "${audit[@]}" > "$scratch/locked.log" 2>&1; then
+            echo 'Audited locked restore failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          cmp -s -- "$lock" "$scratch/generated-lock.json"
+          echo 'Audited locked restore passed without changing lock bytes.'
+          if ! dotnet package list --project "$project" --source https://api.nuget.org/v3/index.json --include-transitive --vulnerable --format json --output-version 1 --no-restore > "$scratch/vulnerabilities.json" 2> "$scratch/list.log"; then
+            echo 'Vulnerable package listing failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          if ! python3 -I tools/nuget_audit.py < "$scratch/vulnerabilities.json" > "$scratch/audit.log" 2>&1; then
+            echo 'Vulnerable dependency graph audit failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          echo 'No vulnerable packages reported in restored test project graph.'
+          test "$(git status --porcelain --untracked-files=all)" = " M $lock"
+          # The emitted bytes are the actual NuGet-generated public lock, not
+          # a hand-edited graph. Nothing else is exported or uploaded.
+          python3 -I - "$lock" <<'PY'
+          import base64
+          import hashlib
+          import pathlib
+          import sys
+          content = pathlib.Path(sys.argv[1]).read_bytes()
+          if not 0 < len(content) <= 32768:
+              sys.exit("Generated lock outside expected size bound.")
+          print("CRAFTOS_431_LOCK_SHA256=" + hashlib.sha256(content).hexdigest())
+          print("CRAFTOS_431_LOCK_BASE64=" + base64.b64encode(content).decode("ascii"))
+          PY
