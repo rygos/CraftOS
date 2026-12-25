@@ -45,6 +45,11 @@ Future<void> answer(
   OrderHttpReply reply,
 ) async {
   pending.reply.complete(reply);
+  // AutomatedTestWidgetsFlutterBinding.pump may flush response microtasks
+  // only at the end when no frame was scheduled on entry. Render any frame
+  // scheduled by those microtasks before checking the actual UI. Neither
+  // pump advances the fake clock or waits out a request deadline.
+  await tester.pump();
   await tester.pump();
 }
 
@@ -483,6 +488,8 @@ void main() {
     expect(pending.request.isCancelled, isTrue);
     expect(transport.calls.last.uri.path, endsWith('/mobile-orders'));
     await answer(tester, transport.calls.last, page([summary(4, number: 'NEW')]));
+    expect(find.text('Auftrag NEW'), findsOneWidget);
+    expect(transport.calls, hasLength(3));
     await tester.tap(find.text('Auftrag NEW'));
     await tester.pump();
     final selected = transport.calls.last;
@@ -514,8 +521,12 @@ void main() {
     await tester.pump();
     expect(transport.calls.last.uri.path, endsWith('/mobile-orders'));
     await answer(tester, transport.calls.last, page([summary(4)]));
+    expect(find.text('Auftrag A-01'), findsOneWidget);
+    expect(transport.calls, hasLength(3));
     await tester.tap(find.text('Auftrag A-01'));
     await tester.pump();
+    expect(transport.calls.last.uri.path, endsWith('/mobile-orders/${id(4)}/labels-v1'));
+    expect(transport.calls, hasLength(4));
     await answer(tester, transport.calls.last, orderLabels(4, customer: 'Neu'));
     expect(find.text('Kunde: Neu'), findsOneWidget);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -525,9 +536,13 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
     await answer(tester, transport.calls.last, page([summary(5)]));
+    expect(find.text('Auftrag A-01'), findsOneWidget);
+    expect(transport.calls, hasLength(5));
     await tester.tap(find.text('Auftrag A-01'));
     await tester.pump();
     final logoutPending = transport.calls.last;
+    expect(logoutPending.uri.path, endsWith('/mobile-orders/${id(5)}/labels-v1'));
+    expect(transport.calls, hasLength(6));
     await tester.pumpWidget(view(null));
     expect(logoutPending.request.isCancelled, isTrue);
     await answer(tester, logoutPending, orderLabels(5, customer: 'ABGEMELDET'));
