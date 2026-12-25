@@ -1,0 +1,152 @@
+# One isolated full Flutter unit/widget run for #425. Not normal CI, release or device proof.
+name: qa-p06-02-online-order-labels-425
+
+on:
+  push:
+    branches: ['test/p06-02-online-order-labels-425']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-p06-02-online-order-labels-425
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  flutter-order-labels:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      FLUTTER_SUPPRESS_ANALYTICS: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact reviewed candidate and two QA additions
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/test/p06-02-online-order-labels-425
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA bddf185a1e0a9f3fd18569bf097500085248903b"
+          test "$(git rev-parse HEAD^^{tree})" = cbbe048bc60d1483d9bd45a5dc1adfe776237bd8
+          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-p06-02-online-order-labels-425.yml\nA\ttests/integration/mobile_order_labels_report_425.py'
+          git diff --quiet HEAD --
+          git diff --cached --quiet
+      - name: Checksum-pinned Flutter, locked packages, analyzer and full machine-reported test suite
+        run: |
+          set -euo pipefail
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" != 0
+          test -d "$RUNNER_TEMP"
+          test -O "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          umask 077
+          if ! root=$(mktemp -d "$RUNNER_TEMP/craftos-order-labels-flutter-qa.XXXXXXXX" 2>/dev/null); then
+            printf '%s\n' 'Private Flutter QA root unavailable.' >&2
+            exit 1
+          fi
+          if ! identity=$(stat -c '%d:%i' -- "$root" 2>/dev/null); then
+            printf '%s\n' 'Private Flutter QA root identity unavailable; cleanup refused.' >&2
+            exit 1
+          fi
+          cleanup() {
+            local status=$?
+            trap - EXIT
+            if [[ -d "$root" && ! -L "$root" && $(stat -c '%d:%i' -- "$root" 2>/dev/null) == "$identity" ]]; then
+              if ! rm -rf -- "$root" 2>/dev/null || [[ -e "$root" || -L "$root" ]]; then
+                printf '%s\n' 'Private Flutter QA cleanup failed.' >&2
+                status=1
+              fi
+            else
+              printf '%s\n' 'Private Flutter QA root identity changed; cleanup refused.' >&2
+              status=1
+            fi
+            if (( status == 0 )); then
+              printf '%s\n' 'Isolated Flutter unit/widget QA passed: 224 passed, 5 unrelated opt-in skips, 48 exact focused cases including 11 new labels cases. Regular CI, actual Kestrel/device/product integration remain separate.'
+            fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+          test -O "$root"
+          test "$(stat -c '%a' -- "$root")" = 700
+          mkdir -m 700 -- "$root/logs" "$root/tmp" "$root/pub-cache"
+          export TMPDIR="$root/tmp"
+          export PUB_CACHE="$root/pub-cache"
+          export PUB_HOSTED_URL=https://pub.dev
+          export FLUTTER_STORAGE_BASE_URL=https://storage.googleapis.com
+          # Never opt into any actual host, credential or native-device test.
+          unset CRAFTOS_CONTINUITY_PHASE CRAFTOS_CONTINUITY_DIRECTORY CRAFTOS_LIVE_ATTENDANCE_FILE CRAFTOS_LIVE_MOBILE_FILE CRAFTOS_LIVE_API CRAFTOS_LIVE_API_PORT
+          logged() {
+            local label=$1 status=0
+            shift
+            "$@" > "$root/logs/$label.log" 2>&1 || status=$?
+            printf '%s: exit %d\n' "$label" "$status"
+            return "$status"
+          }
+          logged apt-update sudo apt-get update
+          logged linux-test-prerequisites sudo apt-get install -y --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev
+          logged fixture-openssl openssl version
+          logged locked-sdk bash tools/ci_install.sh flutter "$root/flutter-sdk"
+          export PATH="$root/flutter-sdk/flutter/bin:$PATH"
+          test "$(command -v flutter)" = "$root/flutter-sdk/flutter/bin/flutter"
+          logged initialize-sdk flutter --suppress-analytics --version
+          version_status=0
+          flutter --suppress-analytics --version --machine > "$root/logs/version.json" 2> "$root/logs/version-stderr.log" || version_status=$?
+          printf 'Flutter machine version exit: %d\n' "$version_status"
+          test "$version_status" = 0
+          if ! python3 -I - "$root/logs/version.json" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          try:
+              report = pathlib.Path(sys.argv[1])
+              if not report.is_file() or report.is_symlink() or report.stat().st_size > 65536:
+                  raise ValueError()
+              version = json.loads(report.read_text(encoding="utf-8"))
+              if (version.get("frameworkVersion"), version.get("dartSdkVersion"), version.get("channel")) != ("3.50.3", "3.14.3", "stable"):
+                  raise ValueError()
+          except (OSError, UnicodeError, ValueError, AttributeError):
+              sys.exit(1)
+          PY
+          then
+            printf '%s\n' 'Pinned Flutter/Dart version could not be verified.' >&2
+            exit 1
+          fi
+          printf '%s\n' 'Pinned Flutter 3.50.3 / Dart 3.14.3 stable verified.'
+          cd apps/mobile
+          logged locked-pub-get flutter --suppress-analytics pub get --enforce-lockfile
+          git diff --quiet HEAD --
+          git diff --cached --quiet
+          logged analyzer flutter --suppress-analytics analyze --no-pub
+          # No filter: execute the entire original package's Flutter test suite.
+          # Flutter 3.50.3 --machine mixes EventPrinter test.startedProcess JSON
+          # arrays into stdout. Its supported dedicated package:test JSON file
+          # reporter separates the actual test protocol without filtering events.
+          test ! -e "$root/logs/machine.json"
+          test ! -L "$root/logs/machine.json"
+          status=0
+          timeout --signal=TERM --kill-after=20s 900s flutter --suppress-analytics test --no-pub \
+            --reporter silent --file-reporter "json:$root/logs/machine.json" \
+            > "$root/logs/test-stdout.log" 2> "$root/logs/test-stderr.log" || status=$?
+          printf 'Full Flutter test runner exit: %d\n' "$status"
+          report_status=0
+          python3 -I ../../tests/integration/mobile_order_labels_report_425.py \
+            "$root/logs/machine.json" "$(pwd -P)" || report_status=$?
+          if (( status != 0 || report_status != 0 )); then
+            exit 1
+          fi
+          git diff --quiet HEAD --
+          git diff --cached --quiet
+          # Each unconditional real HTTPS fixture generates its own cert/key
+          # in this private system-temp root and closes/removes it on teardown.
+          test -z "$(find "$root/tmp" -maxdepth 1 -name 'craftos-online-test-*' -print -quit 2>/dev/null)"
+          printf '%s\n' 'Private loopback HTTPS fixture directories removed.'
