@@ -14,7 +14,7 @@
 | Grundfläche | 4 m × 3 m | 12 m² |
 | Volumen | 12 m² × 2,5 m | 30 m³ |
 
-Beim Wechsel zu **cm** erscheinen 400, 300 und 250. Bei **mm** erscheinen 4000, 3000 und 2500. Die Ergebnisse bleiben gleich. Sobald ein Maß fehlt oder ungültig wird oder die Kontur wieder offen ist, verschwinden alle drei Ergebnisse. Falsche Eingaben vor dem Einheitenwechsel berichtigen oder leeren. **Zurücksetzen** leert den Entwurf. **Zurück** verwirft ihn und führt zum Systemstatus.
+Beim Wechsel zu **cm** erscheinen 400, 300 und 250. Bei **mm** erscheinen 4000, 3000 und 2500. Die Ergebnisse bleiben gleich. Bei geschlossener Kontur genügen gültige Länge und Breite für Umfang und Grundfläche. Das Höhenfeld darf leer sein; dann zeigt die Ansicht ausdrücklich **Ohne Höhe kein Volumenergebnis.** Erst eine gültig eingetragene Höhe ergänzt das Volumen. Eine ungültig eingetragene Höhe, eine fehlende oder ungültige Länge oder Breite oder eine wieder offene Kontur unterdrückt alle Ergebnisse. Diese Regel gilt für Rechteck und L-Form gleichermaßen. Falsche Eingaben vor dem Einheitenwechsel berichtigen oder leeren. **Zurücksetzen** leert den Entwurf. **Zurück** verwirft ihn und führt zum Systemstatus.
 
 Die Schaltflächen lassen sich antippen oder mit Tab und Umschalt-Tab erreichen. Eingabe oder Leertaste aktiviert eine Schaltfläche. Die Leertaste schaltet die Kontur um. Auf schmalen Bildschirmen folgt die Skizze unter den Eingaben. Ein Wechsel zwischen Hell und Dunkel erhält alle Maße.
 
@@ -44,7 +44,7 @@ flutter --suppress-analytics test --no-pub
 flutter --suppress-analytics build linux --release --no-pub
 ```
 
-Die [Rechentests](../../apps/mobile/test/rectangle_sketch_test.dart) prüfen Einheiten, Grenzwerte, offene Konturen, fehlende und ungültige Maße. Die [Widgettests](../../apps/mobile/test/measurement_page_test.dart) gehen über die Statusseite, prüfen die Rechenwege, den Einheitenwechsel, die Tastatureingabe, beschriftete Felder, die Ergebnisansage im Semantikbaum sowie die Bedienung mit 320 logischen Pixeln Breite bei 200 Prozent Schriftgröße.
+Die [Rechentests](../../apps/mobile/test/rectangle_sketch_test.dart) prüfen Einheiten, Grenzwerte, offene Konturen, fehlende und ungültige Maße sowie den geschlossenen Grundriss ohne Höhe in allen drei Einheiten. Die [Widgettests](../../apps/mobile/test/measurement_page_test.dart) gehen über die Statusseite, prüfen die Rechenwege, den Einheitenwechsel, die Tastatureingabe, beschriftete Felder, die Ergebnisansage im Semantikbaum sowie die Bedienung mit 320 logischen Pixeln Breite bei 200 Prozent Schriftgröße. Die gezielte Rechteckprüfung durchläuft zusätzlich die Wechsel zwischen leerer, gültiger und ungültiger Höhe, exakte Einheitenwechsel und den unveränderten Höhen-Semantikknoten.
 
 ### Android-Feldbeschriftung (#355)
 

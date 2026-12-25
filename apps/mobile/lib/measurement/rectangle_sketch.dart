@@ -43,21 +43,25 @@ final class RectangleSketch {
     required this.closed,
   }) : lengthMm = unit?.parse(length),
        widthMm = unit?.parse(width),
-       heightMm = unit?.parse(height);
+       heightMm = unit?.parse(height),
+       heightProvided = height.isNotEmpty;
 
   final BigInt? lengthMm;
   final BigInt? widthMm;
   final BigInt? heightMm;
+  final bool heightProvided;
   final bool closed;
 
-  ({String perimeter, String area, String volume})? get totals {
+  ({String perimeter, String area, String? volume})? get totals {
     final a = lengthMm, b = widthMm, h = heightMm;
-    if (!closed || a == null || b == null || h == null) return null;
+    if (!closed || a == null || b == null || (heightProvided && h == null)) {
+      return null;
+    }
     final area = a * b;
     return (
       perimeter: _decimal((a + b) * BigInt.two, 3),
       area: _decimal(area, 6),
-      volume: _decimal(area * h, 9),
+      volume: h == null ? null : _decimal(area * h, 9),
     );
   }
 }

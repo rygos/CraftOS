@@ -157,7 +157,7 @@ class _MeasurementPageState extends State<MeasurementPage> {
       title: 'Rechteck ausmessen',
       children: [
         Text(
-          'Gemessene Längen eingeben. Komma und Punkt sind Dezimalzeichen. Beim Verlassen werden die Eingaben verworfen.',
+          'Gemessene Längen eingeben. Komma und Punkt sind Dezimalzeichen. Die Höhe ist nur für das Volumen erforderlich. Beim Verlassen werden die Eingaben verworfen.',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
