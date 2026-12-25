@@ -1,0 +1,117 @@
+name: QA 338 - exact dedicated SDK image build and scan only
+
+on:
+  push:
+    branches: [test/mobile-https-sdk-scan-338-diagnostic]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-338-sdk-scan-diagnostic
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  inert-mapping:
+    if: github.repository == 'rygos/CraftOS' && github.ref == 'refs/heads/test/mobile-https-sdk-scan-338-diagnostic' && github.event_name == 'push'
+    # Earlier #329/#411 actual QA used existing local Docker on this runner.
+    # The current exact client+daemon versions are checked; never installed.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact reviewed parent and QA-only workflow
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA 3111fb882d1756338ae4f1092af3bd4f435d7237"
+          test "$(git rev-parse HEAD^^{tree})" = d0106ecd85305ad32fa9f9f97c53840b0911fde9
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-338-sdk-scan.yml\nA\ttests/qa/mobile_lab_sdk_scan.sh')"
+          test -z "$(git status --porcelain --untracked-files=normal)"
+          printf '%s\n' 'Exact reviewed SDK-only build and scan candidate'
+      - name: Build and scan exact SDK target without runtime
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(id -u)" -ne 0
+          private="$(mktemp -d "$RUNNER_TEMP/qa-338-sdk-scan-report.XXXXXXXX")"
+          test -d "$private" && test ! -L "$private"
+          test "$(stat -c '%u:%a' "$private")" = "$(id -u):700"
+          stamp="$(stat -c '%d:%i:%u:%a' "$private")"
+          cleanup() {
+            local rc=$? clean=0
+            trap - EXIT
+            if [[ -d "$private" && ! -L "$private" && $(stat -c '%d:%i:%u:%a' "$private") == "$stamp" ]]; then
+              rm -rf -- "$private" >/dev/null 2>&1 || clean=1
+              test ! -e "$private" && test ! -L "$private" || clean=1
+            else clean=1; fi
+            if [[ $clean == 0 ]]; then printf '%s\n' 'PASS private report cleanup'; else printf '%s\n' 'FAIL private report cleanup'; rc=1; fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          # Refuse changed runner inventory; never install/upgrade anything.
+          engine_present() {
+            test "$(command -v docker)" = /usr/bin/docker || return 1
+            test "$(/usr/bin/docker --version)" = 'Docker version 28.0.4, build b8034c0'
+          }
+          if ! engine_present >"$private/engine.log" 2>&1; then
+            printf '%s\n' 'FAIL exact existing Docker client prerequisite; no installation attempted'
+            exit 1
+          fi
+          printf '%s\n' 'PASS exact existing Docker client prerequisite'
+          if ! bash -n tests/qa/mobile_lab_sdk_scan.sh >"$private/syntax.log" 2>&1; then
+            printf '%s\n' 'FAIL Bash syntax'
+            exit 1
+          fi
+          printf '%s\n' 'PASS Bash syntax'
+          status=0
+          bash tests/qa/mobile_lab_sdk_scan.sh >"$private/result.log" 2>&1 || status=$?
+          # Only fixed safe synthetic stage markers; no engine output, paths,
+          # IDs, host UID/GID, map rows, or environment contents are published.
+          markers=(
+            'PASS existing ordinary local Docker 28.0.4 client/server and private profile'
+            'PASS exact-sdk-context'
+            'PASS pinned-base-pull'
+            'PASS sdk-image-build'
+            'PASS exact own SDK image metadata; no runtime'
+            'PASS pinned-trivy'
+            'PASS sdk-vulnerability-license'
+            'PASS exact-sdk-scan-identity'
+            'PASS sdk-cyclonedx'
+            'PASS sdk-trivy-version'
+            'PASS sdk-secret-summary-fixtures'
+            'PASS sdk-secret-config'
+            'PASS sdk-security-gate'
+            'PASS final-sdk-context'
+            'PASS exact SDK build and full scan only; no runtime, device, APK or CA'
+            'PASS own SDK image cleanup and engine network baseline'
+          )
+          for marker in "${markers[@]}"; do
+            if [[ $(grep -Fxc -- "$marker" "$private/result.log" || true) == 1 ]]; then
+              printf '%s\n' "$marker"
+            else
+              status=1
+            fi
+          done
+          # Fixed failure taxonomy only. Source-level shell/engine failures
+          # outside this taxonomy remain private and the run stays failed.
+          grep -Ex 'FAIL (exact-sdk-context|pinned-base-pull|sdk-image-build|pinned-trivy|sdk-vulnerability-license|exact-sdk-scan-identity|sdk-cyclonedx|sdk-trivy-version|sdk-secret-summary-fixtures|sdk-secret-config|sdk-security-gate|final-sdk-context|scoped cleanup)|FAIL synthetic SDK build: (custom engine selection|already-present Docker unavailable|custom Docker endpoint|existing local Docker socket unavailable|private hosted scratch unavailable|private scratch ownership|existing socket identity|ordinary socket metadata|existing daemon identity|engine version unavailable|exact existing client and server 28.0.4 required|daemon security metadata|ordinary daemon required|local default buildx driver|network baseline unavailable|run identity|exact SDK context|pinned base acquisition|exact SDK build|exact SDK image identity|SDK image metadata|SDK image config|pinned scan tool unavailable|SDK vulnerability/license report|SDK scan image identity|SDK CycloneDX|SDK scanner version|SDK secret summary fixtures|SDK secret scan|SDK inventory/severity gate|SDK context changed|SDK image identity changed)|Cleanup passed; engine network baseline not established' "$private/result.log" || true
+          # Only fixed diagnostic grammar; no raw JSON/report, finding values,
+          # paths, environment or unknown scanner rule strings.
+          observation="$(grep -Ex 'SDK secret observation exit=(zero|one|other) (report=unavailable-or-invalid|report=identity-validated total=[0-9]{1,5} private-key=[0-9]{1,5} github-app-token=[0-9]{1,5} github-fine-grained-pat=[0-9]{1,5} gcp-service-account=[0-9]{1,5} other=[0-9]{1,5})' "$private/result.log" || true)"
+          if [[ -n $observation && $observation != *$'\n'* ]]; then
+            printf '%s\n' "$observation"
+          else
+            printf '%s\n' 'SDK secret observation unavailable'
+            status=1
+          fi
+          test "$status" == 0
+          printf '%s\n' 'PASS SDK image build and security scan only; no activation'
