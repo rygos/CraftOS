@@ -120,6 +120,19 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
             finally:
                 sql(reset)
         verify_feedback_history(database(source), PORTAL_INERT)
+        # PostgreSQL may put whitespace at the edges of its deparsed CASE.
+        # The exact expression is permitted; a different condition is not.
+        original_expression = """ALTER TABLE portal.feedback_receipt ALTER COLUMN rating_origin
+            SET EXPRESSION AS (CASE WHEN outcome = 'stars' THEN 'feedback-link'::text END)"""
+        sql(original_expression)
+        verify_feedback_history(database(source), PORTAL_INERT)
+        try:
+            sql(original_expression.replace("outcome = 'stars'", "outcome = 'skip'"))
+            rejected_feedback(PORTAL_INERT)
+        finally:
+            sql(original_expression)
+        verify_feedback_history(database(source), PORTAL_INERT)
+        require(True, 'Exact generated receipt origin is accepted and altered expression rejected')
         capture = operation('snapshot')
         identifier = capture['set']
         path = vault_path / identifier

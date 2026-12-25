@@ -291,7 +291,7 @@ def verify_feedback_history(db, profile):
             ON d.adrelid=a.attrelid AND d.adnum=a.attnum
             WHERE a.attrelid='portal.feedback_receipt'::regclass AND a.attname='rating_origin'
               AND a.attgenerated='s'
-              AND regexp_replace(pg_catalog.pg_get_expr(d.adbin,d.adrelid), '[[:space:]]+', ' ', 'g')
+              AND btrim(regexp_replace(pg_catalog.pg_get_expr(d.adbin,d.adrelid), '[[:space:]]+', ' ', 'g'))
                 = 'CASE WHEN (outcome = ''stars''::text) THEN ''feedback-link''::text ELSE NULL::text END')
           AND portal.runtime_grants_ok() AND portal.confirmation_grants_ok()
     """) == 't', 'Inaktive Feedback-Historie fehlt oder ist nicht geschützt.')
