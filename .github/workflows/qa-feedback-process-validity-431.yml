@@ -1,0 +1,210 @@
+name: qa-feedback-process-validity-431
+on:
+  push:
+    branches: ['test/feedback-process-validity-431']
+permissions:
+  contents: read
+concurrency:
+  group: qa-feedback-process-validity-431
+  cancel-in-progress: false
+jobs:
+  exact-feedback-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - name: Verify the exact reviewed candidate and QA-only addition
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$GITHUB_REF" = refs/heads/test/feedback-process-validity-431
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA 1a67ec10ebf606e184e4e40554598a97a63a81b2"
+          test "$(git rev-list --parents -n1 HEAD^)" = "1a67ec10ebf606e184e4e40554598a97a63a81b2 bd575d9c6f612ddeba20dba2678076904935ddd0"
+          test "$(git rev-list --parents -n1 HEAD^^)" = "bd575d9c6f612ddeba20dba2678076904935ddd0 c194ba0ea21ee077fc7cd89332bded2fb646be2a"
+          test "$(git rev-parse 'HEAD~1^{tree}')" = 78109a66e090ed145b0fc1e7d5accbcb7208c047
+          test "$(git rev-parse 'HEAD~2^{tree}')" = 4a400556e989df8731db5362fb75993d7d974452
+          test "$(git rev-parse 'HEAD~3^{tree}')" = b052476739990715cedb20922a4be75bb08e577f
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-feedback-process-validity-431.yml')"
+          test "$(git diff --name-status HEAD^^ HEAD^)" = "$(printf 'M\tdocs/architecture/FEEDBACK-PROCESS-VALIDITY.md\nM\tsrc/Modules/CustomerPortal/Contracts/FeedbackProcessValidityV1.cs\nM\ttests/unit/CraftOS.Host.Tests/FeedbackProcessValidityV1Tests.cs')"
+          test "$(git diff --name-status HEAD^^^ HEAD^^)" = "$(printf 'A\tdocs/architecture/FEEDBACK-PROCESS-VALIDITY.md\nA\tsrc/Modules/CustomerPortal/Contracts/FeedbackProcessValidityV1.cs\nA\ttests/unit/CraftOS.Host.Tests/FeedbackProcessValidityV1Tests.cs')"
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Contracts/FeedbackProcessValidityV1.cs')" = deab34f9dc52a0088b8547297a146e35edb64702
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/FeedbackProcessValidityV1Tests.cs')" = 97593640198df71dc215a92ca537a3b6fa2fd98e
+          test "$(git rev-parse 'HEAD^:docs/architecture/FEEDBACK-PROCESS-VALIDITY.md')" = 768fac4d529e651e71be2e307f2d22d944d804b2
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Contracts/FeedbackInvitationV1.cs')" = 8df1800d429a29c37c925005fae4050f181c6963
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/FeedbackInvitationV1Tests.cs')" = 58b5fa112c71ea3bcf7c271fe9b02f74f094d9af
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj')" = 0fbff19eba6b7e542cad8fb1c7b1f1efd5bdbbe1
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/packages.lock.json')" = 144fb4d30f1eec9145564fa724256eaa371f9f5f
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Contracts/CraftOS.CustomerPortal.Contracts.csproj')" = 6b512ec9245ec39fc1b7b533a704aa5d6434ca52
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Contracts/packages.lock.json')" = b9dcfe10e383ea12f3e6db7629982cf0a533c7ea
+          test "$(git rev-parse 'HEAD^:global.json')" = 710fb8981551e7188ea5b0e4e731616a2b1e8ff4
+          test "$(git rev-parse 'HEAD^:Directory.Build.props')" = f61dbd5d273ba300c8d15a5eff5c0dd4f804de7f
+          test "$(git rev-parse 'HEAD^:tools/nuget_audit.py')" = 0ec144b4d4272a04a4019d75383acec6dcb0bd2d
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Strict locked audited Release build and exact 18 plus 35 native MTP source cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(id -u)" != 0
+          umask 077
+          test -n "$RUNNER_TEMP"
+          test -d "$RUNNER_TEMP" && test -O "$RUNNER_TEMP" && test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          private=$(mktemp -d "$RUNNER_TEMP/craftos-feedback-431.XXXXXXXX")
+          identity=$(stat -c "%d:%i" -- "$private")
+          cleanup() {
+            local rc=$?
+            trap - EXIT INT TERM
+            if [[ "$private" == "$RUNNER_TEMP"/craftos-feedback-431.* && -d "$private" &&
+                  ! -L "$private" && -O "$private" && $(stat -c "%d:%i" -- "$private") == "$identity" ]] &&
+               rm -rf -- "$private" && [[ ! -e "$private" && ! -L "$private" ]]; then
+              echo 'Private report cleanup passed'
+            else
+              echo 'Private report cleanup failed'
+              rc=1
+            fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          test "$(stat -c %a "$private")" = 700
+          project=tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj
+          if ! dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all \
+                -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905 > "$private/restore.log" 2>&1; then
+            echo 'Strict locked NuGet restore failed (details kept private)'
+            exit 1
+          fi
+          echo 'Strict locked NuGet restore passed'
+          if ! { dotnet package list --project "$project" --include-transitive --vulnerable \
+                   --format json --output-version 1 --no-restore | python3 tools/nuget_audit.py; } \
+                   > "$private/audit.log" 2>&1; then
+            echo 'Strict transitive vulnerability check failed (details kept private)'
+            exit 1
+          fi
+          echo 'Strict transitive vulnerability check passed'
+          if ! dotnet build "$project" --configuration Release --no-restore > "$private/build.log" 2>&1; then
+            echo 'Release build failed (details kept private)'
+            exit 1
+          fi
+          echo 'Release build passed'
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          for suite in FeedbackProcessValidityV1Tests FeedbackInvitationV1Tests; do
+            status=0
+            dotnet test --project "$project" --configuration Release --no-build --no-restore \
+              --filter-class "CraftOS.Host.Tests.$suite" \
+              --report-xunit-xml --report-xunit-xml-filename "$suite.xml" \
+              --results-directory "$private" > "$private/$suite.log" 2>&1 || status=$?
+            printf '%s native MTP exit status: %d\n' "$suite" "$status"
+            if (( status != 0 )); then exit 1; fi
+          done
+          python3 -I - "$private" <<'PY'
+          import os
+          import stat
+          import sys
+          import xml.etree.ElementTree as ET
+          from collections import Counter
+
+          invitation = Counter({
+              "ExactScopePurposeVersionAndUtcBoundsArePreserved": 1,
+              "InvalidScopeAndMissingObjectsAreRejected": 1,
+              "ContractAndPurposeNeverNegotiate": 8,
+              "InvalidValidityAndSentinelsAreRejected": 1,
+              "EveryScoreFieldRejectsOutOfRangeValues": 4,
+              "InvalidOrAmbiguousTextIsRejected": 7,
+              "TextUtf16AndUtf8LimitsAreStrictAndAcceptedTextIsNotRewritten": 1,
+              "EveryScoreKeepsTheSameVoluntaryExternalOption": 5,
+              "SkipHasNoInventedScoreOrTextAndKeepsTheSamePublicOption": 1,
+              "RepeatRequiresExactRequestPayloadAndCurrentObservation": 1,
+              "ExactSkippedRequestRepeatNeverCreatesARating": 1,
+              "EveryScopeDimensionAndActionMustBeCurrent": 1,
+              "ExpiryAndClockBoundariesFailClosedWithoutDisclosure": 1,
+              "SerializedOrderSimulationIsPureAndRevocationPreservesOriginal": 1,
+              "DiagnosticsNeverEchoScopeOrSensitiveTextAndPolicyIsNotAValidityOracle": 1,
+          })
+          process = Counter({
+              "FreshInstanceCannotReadmitOrUseHistoricalDurableRow": 1,
+              "ExactPrivateBindingAndAllCurrentObservationsAreRequired": 1,
+              "UnknownCommitCannotReopenAndOnlyExactCurrentReceiptCanRepeat": 1,
+              "DeliberateSkipCanOnlyRepeatTheSameSkip": 1,
+              "BothHalfOpenClockLimitsAndBackwardsObservationsSealPermanently": 1,
+              "DelayedRegistrationAndClockFailureNeverExtendValidity": 1,
+              "CapacityAndDigestTombstonesDoNotEvictEarlierAdmissions": 1,
+              "ReleaseRetirementCannotTouchAnotherScope": 1,
+              "ConcurrentFirstUseRetiresAtMostOnceAndRevocationIsTerminal": 1,
+              "DefensiveDigestAndFingerprintCopiesAndOpaqueDiagnostics": 1,
+              "ReservationDoesNotAdmitBeforeCommitAndUnknownCommitBurnsEverything": 1,
+              "ExactReservationHasSingleWinnerForLastSlotBeforeDurableWork": 1,
+              "ReservationCannotCrossExpiryOrProcessInstance": 1,
+              "ParentRevocationBeforeRegistrationNeverPermitsFreshInvitation": 1,
+              "RetiredReleaseCapacityExhaustionSealsAllOldAndNewUse": 1,
+              "ClockUncertaintyObservedByUnrelatedRegistrationSealsProcess": 1,
+              "ExactMonotonicFractionWithNonTickFrequencyNeverExtendsLifetime": 1,
+              "ClockUnavailableAtConstructionCannotLaterResumeIssuance": 1,
+          })
+          limit = 4 * 1024 * 1024
+          def verify(suite, expected, required):
+              cls = "CraftOS.Host.Tests." + suite
+              total = sum(expected.values())
+              with os.fdopen(os.open(os.path.join(sys.argv[1], suite + ".xml"), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                  meta = os.fstat(stream.fileno())
+                  if (not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.getuid()
+                          or meta.st_nlink != 1 or meta.st_mode & 0o077
+                          or not 1 <= meta.st_size <= limit):
+                      raise ValueError()
+                  raw = stream.read(limit + 1)
+                  after = os.fstat(stream.fileno())
+                  if (len(raw) != meta.st_size or len(raw) > limit
+                          or (meta.st_dev, meta.st_ino, meta.st_size, meta.st_mtime_ns, meta.st_ctime_ns)
+                          != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns)):
+                      raise ValueError()
+              xml = raw.decode("utf-8-sig", "strict")
+              if "<!DOCTYPE" in xml or "<!ENTITY" in xml:
+                  raise ValueError()
+              root = ET.fromstring(xml)
+              assemblies = root.findall("assembly")
+              if root.tag != "assemblies" or len(assemblies) != 1 or total != required:
+                  raise ValueError()
+              assembly = assemblies[0]
+              cases = assembly.findall("collection/test")
+              if len(cases) != total or len(root.findall(".//test")) != total:
+                  raise ValueError()
+              methods, names = Counter(), set()
+              for case in cases:
+                  method, name = case.get("method"), case.get("name")
+                  if (case.get("type") != cls or method not in expected or case.get("result") != "Pass"
+                          or not name or len(name) > 1024 or name in names
+                          or case.find("failure") is not None or case.find("reason") is not None):
+                      raise ValueError()
+                  methods[method] += 1
+                  names.add(name)
+              counts = {key: int(assembly.attrib[key]) for key in
+                        ("total", "passed", "failed", "skipped", "not-run", "errors")}
+              if (methods != expected or len(names) != total
+                      or counts != {"total": total, "passed": total, "failed": 0,
+                                    "skipped": 0, "not-run": 0, "errors": 0}
+                      or root.findall(".//error")):
+                  raise ValueError()
+              for method, count in expected.items():
+                  print(f"{method}: {count}/{count} passed")
+              print(f"{suite}: {total} passed, 0 failed, 0 skipped, 0 not run, 0 environment errors, {total} total")
+          try:
+              verify("FeedbackProcessValidityV1Tests", process, 18)
+              verify("FeedbackInvitationV1Tests", invitation, 35)
+              print("Results: 53 passed, 0 failed, 0 skipped, 0 not run, 0 environment errors, 53 total")
+          except (OSError, ValueError, KeyError, ET.ParseError):
+              print("Native MTP report absent, invalid, incomplete or not entirely successful.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          echo 'All 53 exact process-validity and invitation-contract cases passed; no token issuance, anonymous authority, database, integration, or transport exercised.'
