@@ -1,0 +1,210 @@
+# Isolated feedback staff permission preparation only. No link route, direct adapter invocation, browser or normal CI.
+name: qa-feedback-staff-permission-431
+on:
+  push:
+    branches: ['test/feedback-staff-permission-431']
+permissions:
+  contents: read
+concurrency:
+  group: qa-feedback-staff-permission-431
+  cancel-in-progress: false
+jobs:
+  staff-permission:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Confirm exact reviewed source and sole QA additions
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$GITHUB_REF" = refs/heads/test/feedback-staff-permission-431
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA da9e9e3bec21a9a609cebc6777b0446e58ba4ed5"
+          test "$(git rev-list --parents -n1 HEAD^)" = "da9e9e3bec21a9a609cebc6777b0446e58ba4ed5 ce5893e8a643c4c3f9675808148b29c1ab15f37a"
+          test "$(git rev-parse 'HEAD^1^{tree}')" = 4eb5af109081e5ea7192ce008cc27314ef6be03b
+          test "$(git rev-parse 'HEAD~2^{tree}')" = 98fb2543cd1cdec2641b8269aaaea3e7827cc2c0
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-feedback-staff-permission-431.yml\nA\ttests/integration/feedback_staff_permission_qa.py')"
+          test "$(git diff --name-status HEAD~2 HEAD^)" = "$(printf 'M\tapps/web/src/PermissionPanels.tsx\nA\tdocs/architecture/FEEDBACK-INVITE-STAFF.md\nA\tsrc/Host/Web/FeedbackInviteEligibility.cs\nM\tsrc/Modules/Identity/Contracts/Permissions.cs\nM\ttests/integration/permissions_smoke.py')"
+          while read -r sha name; do
+            test "$(git rev-parse "HEAD:$name")" = "$sha"
+          done <<'PINS'
+          7bf70b1d7ac939f0eec2b0bd8e9b1106878728bd src/Modules/Identity/Contracts/Permissions.cs
+          3c81b721f7b278e49fbbc535420f931d7b3c6c09 apps/web/src/PermissionPanels.tsx
+          7527d8b7a5bf21308aeead819ede9c55ea240fbf tests/integration/permissions_smoke.py
+          54d726ccfc592ec8d84fbb1fd89f2325ae407113 src/Host/Web/FeedbackInviteEligibility.cs
+          f66d1a1ba6c9f48b3e12c378a5ec47c143fedcab docs/architecture/FEEDBACK-INVITE-STAFF.md
+          12f1b57aaa42180a6dbe1726c2a81161a8728f59 tests/integration/host_smoke.py
+          1c1fec78484c7d12dc16e4323702bd0e6c75ee32 tests/integration/tenancy_smoke.py
+          44c65cae9c8f786cfe802eecf70cf0159676d96d tools/dev_accounts.py
+          d69bfd671f9ad34ac25118c7556c7a5ceba21f4b tools/bootstrap_host_db.py
+          8e0a37c4548586dc26d45245e624b4eb62abf8ad infrastructure/docker/compose.dev.yaml
+          0ec144b4d4272a04a4019d75383acec6dcb0bd2d tools/nuget_audit.py
+          710fb8981551e7188ea5b0e4e731616a2b1e8ff4 global.json
+          f61dbd5d273ba300c8d15a5eff5c0dd4f804de7f Directory.Build.props
+          760dc4d59528ed9e2d0e8b3db728de8f91390399 src/Host/Web/CraftOS.Host.csproj
+          5b9809a12cac5dff9768fe08613f183a6f772b46 src/Host/Web/packages.lock.json
+          5fcd8f551404f5c6eaa9bc0aaf9bd647753c0054 src/Host/Migrator/CraftOS.Host.Migrator.csproj
+          e190829cb5bbf30fdff8ff25347ee9eef666f348 src/Host/Migrator/packages.lock.json
+          e1d91fd0d7cd2638dfe6c4796064b2cec6ec9e6e src/Host/Web/Program.cs
+          0e0ea4ed94e286225b817b994f51c64263e84bcd src/Host/Web/TenantGate.cs
+          bb29b4f875942f78188f9de6a69432c1aa97d1b5 src/Host/Web/CustomerAccess.cs
+          b1318851605994771960c1f8f3e40dcf959c1076 src/Host/Web/LocalTenantAccess.cs
+          326773e368cdc913ae9226cd3b29b1103d92c0f5 src/Modules/Tenancy/Infrastructure/PersonalMembership.cs
+          a6687a22acde04d0907ae7e21d85abe6ae5989a1 src/Modules/Tenancy/Infrastructure/TenantService.cs
+          959ee0260e437d8a9ae168755b737956733af042 src/Modules/Identity/Infrastructure/PermissionService.cs
+          6098adc1ebb3c378f783f8f64e00c44ffcc9e6d2 src/Modules/Projects/Infrastructure/OrderRegister.cs
+          bb76822588eccb1ee1f8c30ef18df442e72a62a2 src/Modules/Projects/Contracts/Orders.cs
+          f40fb240ff87d71a46bd78771d4c1d6594a27b4b src/BuildingBlocks/Contracts/Context.cs
+          dcdea6babd5a3d42549b16dc85076e62d3409d0b src/Modules/CRM/Contracts/Activity.cs
+          3a996c94df0da6eabdba5e069bc26a68a0019a10 src/Modules/CRM/Contracts/Customers.cs
+          df675e0833fd92196e5c86ea55c031d4962d6ca3 src/Modules/CustomerPortal/Infrastructure/Migrations/20261225120000_FeedbackLinkHistory.cs
+          7b179853373157d3e8332af94ae7f8c9048422ff apps/web/package.json
+          d0715af0f4429404eb6e0b19e3549378b900cfce apps/web/package-lock.json
+          45413b85e8b7a9c91686f2e2e57ff2e278e5e270 apps/web/tsconfig.json
+          PINS
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - name: Existing CI PostgreSQL client only, on disposable runner
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update
+            sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-client
+          fi
+          command -v psql >/dev/null
+      - name: Actual locked audited Release build, Web typecheck and existing permissions smoke
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(node --version)" = v24.24.0
+          test "$(npm --version)" = 11.21.3
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" != 0
+          test -d "$RUNNER_TEMP"
+          test -O "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          umask 077
+          root=$(mktemp -d "$RUNNER_TEMP/craftos-feedback-staff-qa.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$root")
+          cleanup() {
+            local rc=$?
+            trap - EXIT INT TERM
+            if [[ "$root" == "$RUNNER_TEMP"/craftos-feedback-staff-qa.* && -d "$root" &&
+                  ! -L "$root" && -O "$root" && $(stat -c '%d:%i' -- "$root") == "$identity" ]] &&
+               rm -rf -- "$root" && [[ ! -e "$root" && ! -L "$root" ]]; then
+              echo 'Private staff QA cleanup passed.'
+            else
+              echo 'Private staff QA cleanup failed.'
+              rc=1
+            fi
+            if (( rc == 0 )); then
+              echo 'Isolated permission preparation QA passed; eligibility callback, browser, full Host/recovery and regular CI remain separate.'
+            fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          test -O "$root"
+          test "$(stat -c %a "$root")" = 700
+          mkdir -m 700 -- "$root/npm-cache" "$root/tmp"
+          export DOTNET_CLI_TELEMETRY_OPTOUT=1
+          export NUGET_PACKAGES="$root/packages"
+          export NUGET_HTTP_CACHE_PATH="$root/http-cache"
+          export npm_config_cache="$root/npm-cache"
+          export TMPDIR="$root/tmp"
+          config="$root/NuGet.Config"
+          cat > "$config" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <auditSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </auditSources>
+          </configuration>
+          XML
+          printf '%s\n' 'registry=https://registry.npmjs.org' > "$root/npmrc"
+          export npm_config_userconfig="$root/npmrc"
+          logged() {
+            local label=$1 status=0
+            shift
+            "$@" > "$root/$label.log" 2>&1 || status=$?
+            printf '%s: exit %d\n' "$label" "$status"
+            return "$status"
+          }
+          audit=(-p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905)
+          for role in host migrator; do
+            if [[ "$role" == host ]]; then project=src/Host/Web/CraftOS.Host.csproj; else project=src/Host/Migrator/CraftOS.Host.Migrator.csproj; fi
+            lock="$(dirname -- "$project")/packages.lock.json"
+            cp -- "$lock" "$root/$role-lock.json"
+            logged "$role-restore" dotnet restore "$project" --configfile "$config" --locked-mode --force "${audit[@]}"
+            cmp -s -- "$lock" "$root/$role-lock.json"
+            if ! dotnet package list --project "$project" --source https://api.nuget.org/v3/index.json --include-transitive --vulnerable --format json --output-version 1 --no-restore > "$root/$role-vulnerabilities.json" 2> "$root/$role-list.log"; then
+              echo "$role vulnerable package listing failed; raw diagnostics withheld."
+              exit 1
+            fi
+            if ! python3 -I tools/nuget_audit.py < "$root/$role-vulnerabilities.json" > "$root/$role-audit.log" 2>&1; then
+              echo "$role vulnerable dependency graph audit failed; raw diagnostics withheld."
+              exit 1
+            fi
+            python3 -I - "$root/$role-vulnerabilities.json" "$project" <<'PY'
+          import json, os, pathlib, stat, sys
+          def require(value):
+              if not value:
+                  raise ValueError()
+          def unique(pairs):
+              result = {}
+              for key, value in pairs:
+                  require(key not in result)
+                  result[key] = value
+              return result
+          def bad_constant(_):
+              raise ValueError()
+          try:
+              with os.fdopen(os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                  before = os.fstat(stream.fileno())
+                  require(stat.S_ISREG(before.st_mode) and before.st_uid == os.getuid()
+                          and before.st_nlink == 1 and 0 < before.st_size <= 1024 * 1024)
+                  raw = stream.read(1024 * 1024 + 1)
+                  after = os.fstat(stream.fileno())
+                  require(len(raw) == before.st_size and
+                          (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+                          == (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns))
+              report = json.loads(raw.decode("utf-8-sig", "strict"), object_pairs_hook=unique, parse_constant=bad_constant)
+              require(type(report["version"]) is int and report["version"] == 1)
+              require(set(report) == {"version", "parameters", "sources", "projects"})
+              require(report["parameters"] == "--vulnerable --include-transitive")
+              require(report["sources"] == ["https://api.nuget.org/v3/index.json"])
+              require(len(report["projects"]) == 1)
+              entry = report["projects"][0]
+              require(set(entry) == {"path"} and pathlib.Path(entry["path"]).resolve() == pathlib.Path(sys.argv[2]).resolve())
+          except (OSError, ValueError, UnicodeError, KeyError, TypeError):
+              sys.exit("Unexpected audit report provenance or shape.")
+          PY
+            echo "$role restored graph has no reported vulnerable packages."
+            logged "$role-build" dotnet build "$project" --configuration Release --no-restore
+            cmp -s -- "$lock" "$root/$role-lock.json"
+          done
+          logged web-lock bash -c 'cd apps/web && npm ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org'
+          logged web-audit bash -c 'cd apps/web && npm audit --registry=https://registry.npmjs.org --audit-level=moderate'
+          logged web-typecheck bash -c 'cd apps/web && npm run typecheck'
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          python3 -B tests/integration/feedback_staff_permission_qa.py "$root"
+          test "$(git status --porcelain --untracked-files=all)" = ''
