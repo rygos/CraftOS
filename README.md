@@ -4,7 +4,7 @@ CraftOS ist ein modulares ERP-System für Handwerksbetriebe.
 
 ## Lokales Testlabor
 
-Unter Linux mit Bash, üblichen GNU/Linux-Systemwerkzeugen sowie entweder rootlosem Podman oder Docker ab 28 mit BuildKit im Projektverzeichnis `./test.sh` starten. Das Skript baut den lokalen Checkout und startet mit einer frischen synthetischen Testdatenbank. **Strg+C** verwirft die Labordaten. Python, .NET, Node und Compose sind dafür auf dem Host nicht erforderlich.
+Als normaler Linux-Benutzer (nicht als root oder mit `sudo`) mit Bash, üblichen GNU/Linux-Systemwerkzeugen sowie entweder lokalem rootlosem Podman oder lokaler Docker Engine ab 28 mit BuildKit im Projektverzeichnis `./test.sh` starten. Das Skript baut den lokalen Checkout und startet mit einer frischen synthetischen Testdatenbank. **Strg+C** verwirft die Labordaten. Python, .NET, Node und Compose sind dafür auf dem Host nicht erforderlich.
 
 [Anmelden](docs/operations/TESTLABOR.md) · [Wochenmodell und Tagesauswertung vergleichen](docs/operations/TESTLABOR.md#wochenwerk--wochenmodell) · [Monatszeiten mit zwei Testkonten einreichen und genehmigen](docs/operations/TESTLABOR.md#monatswerk--monatsfreigabe) · [Dienstplan, Projektzeiten und Routenvorschau ausprobieren](docs/operations/TESTLABOR.md#drei-beispiele)
 
