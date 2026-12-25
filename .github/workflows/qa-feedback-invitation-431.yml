@@ -1,0 +1,177 @@
+name: qa-feedback-invitation-431
+on:
+  push:
+    branches: ['test/feedback-invitation-431']
+permissions:
+  contents: read
+concurrency:
+  group: qa-feedback-invitation-431
+  cancel-in-progress: false
+jobs:
+  exact-feedback-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - name: Verify the exact reviewed candidate and QA-only addition
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/test/feedback-invitation-431
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA ec6cc2bebaa4842d19ee25264e2824ea76a37329"
+          test "$(git rev-list --parents -n1 HEAD^)" = "ec6cc2bebaa4842d19ee25264e2824ea76a37329 3b1dd38e319bf671c94265260d8dfc645486182b"
+          test "$(git rev-list --parents -n1 HEAD^^)" = "3b1dd38e319bf671c94265260d8dfc645486182b 0cc7ce4a46b26e8aee937101504e9422c8cbd5dd"
+          test "$(git rev-parse 'HEAD~1^{tree}')" = 97848beb2147a53b9e8ddb962a4b16d97b022bad
+          test "$(git rev-parse 'HEAD~2^{tree}')" = 2b01337b78e84320ca9a6ac2f198230ce706ef27
+          test "$(git rev-parse 'HEAD~3^{tree}')" = 0dabb7ac988039e7805ee8bcdc397eda35b30078
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-feedback-invitation-431.yml')"
+          test "$(git diff --name-status HEAD^^ HEAD^)" = "$(printf 'M\ttests/unit/CraftOS.Host.Tests/packages.lock.json')"
+          test "$(git diff --name-status HEAD^^^ HEAD^^)" = "$(printf 'A\tsrc/Modules/CustomerPortal/Contracts/FeedbackInvitationV1.cs\nM\ttests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj\nA\ttests/unit/CraftOS.Host.Tests/FeedbackInvitationV1Tests.cs')"
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Contracts/FeedbackInvitationV1.cs')" = 8df1800d429a29c37c925005fae4050f181c6963
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/FeedbackInvitationV1Tests.cs')" = 58b5fa112c71ea3bcf7c271fe9b02f74f094d9af
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj')" = 50436a1d296c052618cfcc9c31a95118107ee019
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/packages.lock.json')" = 7554b739a08cbcbf2845615dbb303d1e0e6f52a4
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Contracts/CraftOS.CustomerPortal.Contracts.csproj')" = 6b512ec9245ec39fc1b7b533a704aa5d6434ca52
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Contracts/packages.lock.json')" = b9dcfe10e383ea12f3e6db7629982cf0a533c7ea
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Strict locked audited Release build and all 35 native MTP source cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(id -u)" != 0
+          umask 077
+          test -n "$RUNNER_TEMP"
+          test -d "$RUNNER_TEMP" && test -O "$RUNNER_TEMP" && test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          private=$(mktemp -d "$RUNNER_TEMP/craftos-feedback-431.XXXXXXXX")
+          identity=$(stat -c "%d:%i" -- "$private")
+          cleanup() {
+            local rc=$?
+            trap - EXIT INT TERM
+            if [[ "$private" == "$RUNNER_TEMP"/craftos-feedback-431.* && -d "$private" &&
+                  ! -L "$private" && -O "$private" && $(stat -c "%d:%i" -- "$private") == "$identity" ]] &&
+               rm -rf -- "$private" && [[ ! -e "$private" && ! -L "$private" ]]; then
+              echo 'Private report cleanup passed'
+            else
+              echo 'Private report cleanup failed'
+              rc=1
+            fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          test "$(stat -c %a "$private")" = 700
+          project=tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj
+          if ! dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all \
+                -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905 > "$private/restore.log" 2>&1; then
+            echo 'Strict locked NuGet restore failed (details kept private)'
+            exit 1
+          fi
+          echo 'Strict locked NuGet restore passed'
+          if ! { dotnet package list --project "$project" --include-transitive --vulnerable \
+                   --format json --output-version 1 --no-restore | python3 tools/nuget_audit.py; } \
+                   > "$private/audit.log" 2>&1; then
+            echo 'Strict transitive vulnerability check failed (details kept private)'
+            exit 1
+          fi
+          echo 'Strict transitive vulnerability check passed'
+          if ! dotnet build "$project" --configuration Release --no-restore > "$private/build.log" 2>&1; then
+            echo 'Release build failed (details kept private)'
+            exit 1
+          fi
+          echo 'Release build passed'
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          status=0
+          dotnet test --project "$project" --configuration Release --no-build --no-restore \
+            --filter-class CraftOS.Host.Tests.FeedbackInvitationV1Tests \
+            --report-xunit-xml --report-xunit-xml-filename invitation.xml \
+            --results-directory "$private" > "$private/runner.log" 2>&1 || status=$?
+          printf 'Native MTP exit status: %d\n' "$status"
+          if (( status != 0 )); then exit 1; fi
+          python3 -I - "$private/invitation.xml" <<'PY'
+          import os
+          import stat
+          import sys
+          import xml.etree.ElementTree as ET
+          from collections import Counter
+
+          cls = "CraftOS.Host.Tests.FeedbackInvitationV1Tests"
+          expected = Counter({
+              "ExactScopePurposeVersionAndUtcBoundsArePreserved": 1,
+              "InvalidScopeAndMissingObjectsAreRejected": 1,
+              "ContractAndPurposeNeverNegotiate": 8,
+              "InvalidValidityAndSentinelsAreRejected": 1,
+              "EveryScoreFieldRejectsOutOfRangeValues": 4,
+              "InvalidOrAmbiguousTextIsRejected": 7,
+              "TextUtf16AndUtf8LimitsAreStrictAndAcceptedTextIsNotRewritten": 1,
+              "EveryScoreKeepsTheSameVoluntaryExternalOption": 5,
+              "SkipHasNoInventedScoreOrTextAndKeepsTheSamePublicOption": 1,
+              "RepeatRequiresExactRequestPayloadAndCurrentObservation": 1,
+              "ExactSkippedRequestRepeatNeverCreatesARating": 1,
+              "EveryScopeDimensionAndActionMustBeCurrent": 1,
+              "ExpiryAndClockBoundariesFailClosedWithoutDisclosure": 1,
+              "SerializedOrderSimulationIsPureAndRevocationPreservesOriginal": 1,
+              "DiagnosticsNeverEchoScopeOrSensitiveTextAndPolicyIsNotAValidityOracle": 1,
+          })
+          total = sum(expected.values())
+          limit = 4 * 1024 * 1024
+          try:
+              with os.fdopen(os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                  meta = os.fstat(stream.fileno())
+                  if (not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.getuid()
+                          or meta.st_nlink != 1 or meta.st_mode & 0o077
+                          or not 1 <= meta.st_size <= limit):
+                      raise ValueError()
+                  raw = stream.read(limit + 1)
+                  after = os.fstat(stream.fileno())
+                  if (len(raw) != meta.st_size or len(raw) > limit
+                          or (meta.st_dev, meta.st_ino, meta.st_size, meta.st_mtime_ns, meta.st_ctime_ns)
+                          != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns)):
+                      raise ValueError()
+              xml = raw.decode("utf-8-sig", "strict")
+              if "<!DOCTYPE" in xml or "<!ENTITY" in xml:
+                  raise ValueError()
+              root = ET.fromstring(xml)
+              assemblies = root.findall("assembly")
+              if root.tag != "assemblies" or len(assemblies) != 1 or total != 35:
+                  raise ValueError()
+              assembly = assemblies[0]
+              cases = assembly.findall("collection/test")
+              if len(cases) != total or len(root.findall(".//test")) != total:
+                  raise ValueError()
+              methods, names = Counter(), set()
+              for case in cases:
+                  method, name = case.get("method"), case.get("name")
+                  if (case.get("type") != cls or method not in expected or case.get("result") != "Pass"
+                          or not name or len(name) > 1024 or name in names
+                          or case.find("failure") is not None or case.find("reason") is not None):
+                      raise ValueError()
+                  methods[method] += 1
+                  names.add(name)
+              counts = {key: int(assembly.attrib[key]) for key in
+                        ("total", "passed", "failed", "skipped", "not-run", "errors")}
+              if (methods != expected or len(names) != total
+                      or counts != {"total": total, "passed": total, "failed": 0,
+                                    "skipped": 0, "not-run": 0, "errors": 0}
+                      or root.findall(".//error")):
+                  raise ValueError()
+              for method, count in expected.items():
+                  print(f"{method}: {count}/{count} passed")
+              print("Results: 35 passed, 0 failed, 0 skipped, 0 not run, 0 environment errors, 35 total")
+          except (OSError, ValueError, KeyError, ET.ParseError):
+              print("Native MTP report absent, invalid, incomplete or not entirely successful.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          echo 'All 35 exact invitation-contract cases passed; no token issuance, anonymous authority, database, integration, or transport exercised.'
