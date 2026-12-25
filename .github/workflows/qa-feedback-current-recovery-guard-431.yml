@@ -1,0 +1,157 @@
+# Isolated actual PostgreSQL operator-guard diagnostic only; not recovery or normal CI.
+name: qa-feedback-current-recovery-guard-431
+on:
+  push:
+    branches: ['test/feedback-current-recovery-guard-431']
+permissions:
+  contents: read
+concurrency:
+  group: qa-feedback-current-recovery-guard-431
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  current-guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - name: Verify the exact reviewed source and QA-only additions
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$GITHUB_REF" = refs/heads/test/feedback-current-recovery-guard-431
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA e72cd1ccfeb87bd9a4d043f1e5d94753e2330adc"
+          test "$(git rev-list --parents -n1 HEAD^)" = "e72cd1ccfeb87bd9a4d043f1e5d94753e2330adc f328717527b0d8295acb15deaf8d0cf5f275ee4f"
+          test "$(git rev-list --parents -n1 HEAD~2)" = "f328717527b0d8295acb15deaf8d0cf5f275ee4f 8be2162480220e9b29099692a397bccfe5b5c2a2"
+          test "$(git rev-parse 'HEAD^1^{tree}')" = 5eb4d75078df4ac8016f80350c74504694671839
+          test "$(git rev-parse 'HEAD~2^{tree}')" = f3d5465c181ea6acb726e7eac1322645c6f37096
+          test "$(git rev-parse 'HEAD~3^{tree}')" = c678ba58db9cbb9ab1022849a163a3451729e291
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-feedback-current-recovery-guard-431.yml\nA\ttests/integration/feedback_current_guard_diagnostic_qa.py\nA\ttests/integration/feedback_profile_artifact_qa.py')"
+          test "$(git rev-parse 'HEAD^:global.json')" = 710fb8981551e7188ea5b0e4e731616a2b1e8ff4
+          test "$(git rev-parse 'HEAD^:Directory.Build.props')" = f61dbd5d273ba300c8d15a5eff5c0dd4f804de7f
+          test "$(git rev-parse 'HEAD^:src/Host/Web/CraftOS.Host.csproj')" = bb8d2db3ff42abd5d76979e5acb2593fef896ffa
+          test "$(git rev-parse 'HEAD^:src/Host/Web/packages.lock.json')" = 5b9809a12cac5dff9768fe08613f183a6f772b46
+          test "$(git rev-parse 'HEAD^:src/Host/Migrator/CraftOS.Host.Migrator.csproj')" = 5fcd8f551404f5c6eaa9bc0aaf9bd647753c0054
+          test "$(git rev-parse 'HEAD^:src/Host/Migrator/packages.lock.json')" = e190829cb5bbf30fdff8ff25347ee9eef666f348
+          test "$(git rev-parse 'HEAD^:tools/nuget_audit.py')" = 0ec144b4d4272a04a4019d75383acec6dcb0bd2d
+          test "$(git rev-parse 'HEAD^:tools/backup.py')" = ffdd16fd4caa470157709467eb090fa00b4b1971
+          test "$(git rev-parse 'HEAD^:tools/dev.py')" = 4592de5daaa2c6735c5c712c25c57474ebf85d30
+          test "$(git rev-parse 'HEAD^:tools/dev_accounts.py')" = 44c65cae9c8f786cfe802eecf70cf0159676d96d
+          test "$(git rev-parse 'HEAD^:tools/bootstrap_host_db.py')" = d69bfd671f9ad34ac25118c7556c7a5ceba21f4b
+          test "$(git rev-parse 'HEAD^:infrastructure/docker/compose.dev.yaml')" = 8e0a37c4548586dc26d45245e624b4eb62abf8ad
+          test "$(git rev-parse 'HEAD^:infrastructure/docker/host-roles.sql')" = 4cefa9a440a97ff6fcec2c175c2e98a4eb55ddd7
+          test "$(git rev-parse 'HEAD^:tests/integration/requirements-podman-compose.txt')" = e0551af8d1cabf6fc00138811649e296c5c10421
+          test "$(git rev-parse 'HEAD^:tests/integration/document_scanner.py')" = fb00a1e15eef14de6896e05625ff06a6a2eb28ac
+          test "$(git rev-parse 'HEAD^:tests/integration/document_processor.py')" = dfc49a45a69deda3b75ce0e55874921275b98a99
+          test "$(git rev-parse 'HEAD^:tests/integration/host_smoke.py')" = 7ec41850a169c6eed6e4092a1988515a71627893
+          test "$(git rev-parse 'HEAD^:tests/integration/recovery_smoke.py')" = a8e45957b7cfddde7df8a0a9fad8b90a0236e7cf
+          test "$(git rev-parse 'HEAD^:tests/integration/period_recovery_smoke.py')" = e024386972ef48e307bd48ef58c60d12760fd167
+          test "$(git rev-parse 'HEAD^:tests/integration/route_preview_smoke.py')" = 2916f2c9754e6c3ae55693b92e1be75217a92774
+          test "$(git rev-parse 'HEAD^:tests/integration/activities_smoke.py')" = 53101b32cfe4e2c0c351a521604298600e58a753
+          test "$(git rev-parse 'HEAD^:tests/integration/assigned_orders/__init__.py')" = c9cbb2d6654a89f385a9899b1c975303da6f07f1
+          test "$(git rev-parse 'HEAD^:tests/integration/assigned_orders/Probe.cs')" = 78ca2ac389969a907f3a649c215e642b9d33f815
+          test "$(git rev-parse 'HEAD^:tests/integration/assigned_orders/verify.py')" = 35583c138739b4267b1f25a3b338220f09488e7e
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/Migrations/20261225120000_FeedbackLinkHistory.cs')" = df675e0833fd92196e5c86ea55c031d4962d6ca3
+          test "$(git rev-parse 'HEAD^:tools/recovery/source.py')" = 0c7de0128a2c68aac0a47efa6b6dd3cc3bb5eed4
+          test "$(git rev-parse 'HEAD^:tools/recovery/drill.py')" = 637c27a303d2d2b5ed7a418656fb24fc3d73d5f5
+          test "$(git rev-parse 'HEAD^:tools/recovery/vault.py')" = 830f34029c702b812e60682d79dc3da0084b13fc
+          test "$(git rev-parse 'HEAD^:tools/recovery/tenant.py')" = d57213048786775e6e8dd7d57dfd02cef62c061e
+          test "$(git rev-parse 'HEAD^:tools/recovery/__init__.py')" = 9c3913a1b07bf1a9df5b3bc384298854564732c9
+          test "$(git rev-parse 'HEAD^:docs/architecture/FEEDBACK-LINK-HISTORY.md')" = 400e0d285c972420d2e8ae57ccd25d68150c2b2d
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/Migrations/20261226001000_FeedbackDerivedReleaseGate.cs')" = 753cd643b9739532f76cd06ab753de7b640a75c7
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/Migrations/20261226002000_FeedbackInvitationRevisions.cs')" = 0fcdc6009070e9e6343d502e2cc3ae26961e5fbf
+          test "$(git rev-parse 'HEAD^:docs/architecture/FULL-BACKUP-FORMAT-2.md')" = c2f1a3b2a38c6e4423f313e6e1fea65d3aebbe6e
+          test "$(git rev-parse 'HEAD^:src/Host/Web/portal-recovery-profile.json')" = 27b9e91e5dccd20559d3d106a2f8c071461e0935
+          test "$(git rev-parse 'HEAD^:tests/integration/recovery_manifest_format_test.py')" = 6a488b1c0932ba032fa21b8a1f15ffd5341bf4e2
+          test "$(git rev-parse 'HEAD^:docs/architecture/FEEDBACK-RECOVERY-PROFILES.md')" = 1848a067f2adc97c90ad42a33da26895e2d3a43f
+          test "$(git rev-parse 'HEAD^:tools/recovery/feedback_current.py')" = a3d0373fca8060a5c868de9df67a6a9201dc298f
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Locked audited Host and Migrator, artifact classifier and actual isolated PG guard diagnostic
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" != 0
+          test -n "$RUNNER_TEMP"
+          test -d "$RUNNER_TEMP"
+          test -O "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          umask 077
+          root=$(mktemp -d "$RUNNER_TEMP/craftos-feedback-guard-431.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$root")
+          cleanup() {
+            local rc=$?
+            trap - EXIT INT TERM
+            if [[ "$root" == "$RUNNER_TEMP"/craftos-feedback-guard-431.* && -d "$root" &&
+                  ! -L "$root" && -O "$root" && $(stat -c '%d:%i' -- "$root") == "$identity" ]] &&
+               rm -rf -- "$root" && [[ ! -e "$root" && ! -L "$root" ]]; then
+              echo 'Private guard diagnostic cleanup passed'
+            else
+              echo 'Private guard diagnostic cleanup failed'
+              rc=1
+            fi
+            if (( rc == 0 )); then
+              echo 'Isolated current operator-guard diagnostic passed; artifact classifier only; full recovery, historical profile and normal CI remain separate.'
+            fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          test -O "$root"
+          test "$(stat -c %a "$root")" = 700
+          mkdir -m 700 -- "$root/tmp" "$root/registry"
+          export TMPDIR="$root/tmp"
+          export DOTNET_CLI_TELEMETRY_OPTOUT=1
+          export DOTNET_NOLOGO=1
+          unset CONTAINER_HOST CONTAINER_CONNECTION DOCKER_HOST
+          printf '%s\n' '{"auths":{"https://index.docker.io/v1/":{}}}' > "$root/registry/config.json"
+          export REGISTRY_AUTH_FILE="$root/registry/config.json"
+          export DOCKER_CONFIG="$root/registry"
+          logged() {
+            local label=$1 status=0
+            shift
+            timeout --kill-after=30s 600s "$@" > "$root/$label.log" 2>&1 || status=$?
+            test "$(stat -c %s -- "$root/$label.log")" -le 33554432
+            printf '%s: exit %d\n' "$label" "$status"
+            return "$status"
+          }
+          # Only the existing hosted rootless Podman/locked Compose prerequisites.
+          # No scanner, Host process, provider, browser, recovery target or routing image.
+          logged apt-index sudo apt-get update
+          logged hosted-tools sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            podman postgresql-client uidmap slirp4netns passt fuse-overlayfs python3-cryptography
+          test "$(podman --remote=false info --format '{{.Host.Security.Rootless}}')" = true
+          test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
+          logged compose-env python3.12 -m venv "$root/compose-venv"
+          logged compose-lock "$root/compose-venv/bin/python" -m pip --isolated --disable-pip-version-check install \
+            --index-url https://pypi.org/simple --require-hashes --only-binary=:all: \
+            -r tests/integration/requirements-podman-compose.txt
+          logged compose-version "$root/compose-venv/bin/podman-compose" --version
+          export PATH="$root/compose-venv/bin:$PATH"
+          host=src/Host/Web/CraftOS.Host.csproj
+          logged host-restore dotnet restore "$host" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+          logged host-vulnerabilities bash -c 'set -euo pipefail; dotnet package list --project "$1" --include-transitive --vulnerable --format json --output-version 1 --no-restore | python3 tools/nuget_audit.py' _ "$host"
+          logged host-build dotnet build "$host" --configuration Release --no-restore
+          logged host-publish dotnet publish "$host" --configuration Release --no-restore --no-build --output "$root/publish"
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          /usr/bin/python3 -B tests/integration/feedback_profile_artifact_qa.py "$PWD/src/Host/Web/bin/Release/net10.0" "$root/publish" "$root/tmp"
+          project=src/Host/Migrator/CraftOS.Host.Migrator.csproj
+          logged migrator-restore dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+          logged migrator-vulnerabilities bash -c 'set -euo pipefail; dotnet package list --project "$1" --include-transitive --vulnerable --format json --output-version 1 --no-restore | python3 tools/nuget_audit.py' _ "$project"
+          logged migrator-build dotnet build "$project" --configuration Release --no-restore
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          /usr/bin/python3 -B tests/integration/feedback_current_guard_diagnostic_qa.py
+          test "$(git status --porcelain --untracked-files=all)" = ''
