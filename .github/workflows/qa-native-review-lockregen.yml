@@ -1,0 +1,316 @@
+# One isolated PostgreSQL test-lock regeneration for #430. No database or behavioral test; not regular CI.
+name: qa-native-review-lockregen
+on:
+  push:
+    branches: ['test/native-review-lockregen-430']
+permissions:
+  contents: read
+concurrency:
+  group: qa-native-review-lockregen
+  cancel-in-progress: false
+jobs:
+  regenerate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Verify reviewed sources and sole QA workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$GITHUB_REF" = refs/heads/test/native-review-lockregen-430
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA f1c63fa1932e5e7b1adffb85fe9523fb8e80dfcc"
+          test "$(git rev-list --parents -n1 HEAD^)" = "f1c63fa1932e5e7b1adffb85fe9523fb8e80dfcc 7ce09e1b31ad11009709a37ce911bb5fe30ae9fc"
+          test "$(git rev-parse 'HEAD^1^{tree}')" = e02266a6e5f18497f3acf215a6b54b345a731ef7
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-native-review-lockregen.yml')"
+          test "$(git diff --name-status HEAD~2 HEAD^)" = "$(printf 'M\tsrc/Modules/CustomerPortal/Infrastructure/CaseService.cs\nM\tsrc/Modules/CustomerPortal/Infrastructure/CraftOS.CustomerPortal.csproj\nA\tsrc/Modules/CustomerPortal/Infrastructure/NativeReviewReadV1.cs\nM\ttests/integration/CraftOS.PostgreSql.Tests/CraftOS.PostgreSql.Tests.csproj\nA\ttests/integration/CraftOS.PostgreSql.Tests/NativeReviewChecks.cs\nM\ttests/integration/CraftOS.PostgreSql.Tests/ReferenceMigrationTests.cs')"
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/CaseService.cs')" = 3b57454499bbde7a4aacd1cead0afd515a5a20ef
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/NativeReviewReadV1.cs')" = 94f5c3791b669edcae161a8e750d7497cfa57d2b
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/CraftOS.CustomerPortal.csproj')" = f686c4a29805ab3cf41256407f041de777f0ef6e
+          test "$(git rev-parse 'HEAD^:tests/integration/CraftOS.PostgreSql.Tests/CraftOS.PostgreSql.Tests.csproj')" = 0d79c21de91a15b6e1e34e67ca5b3bf6fab8233c
+          test "$(git rev-parse 'HEAD^:tests/integration/CraftOS.PostgreSql.Tests/NativeReviewChecks.cs')" = 65db2b0a089ec133c726c571d34f1685c598e51e
+          test "$(git rev-parse 'HEAD^:tests/integration/CraftOS.PostgreSql.Tests/ReferenceMigrationTests.cs')" = b3dc97a15074691b74f91438e4e4da14400c01f7
+          test "$(git rev-parse 'HEAD^:tests/integration/CraftOS.PostgreSql.Tests/packages.lock.json')" = 911f6145e07d0d700abea2a26b6f0c472d573e6a
+          test "$(git rev-parse 'HEAD^:src/Modules/CRM/Infrastructure/packages.lock.json')" = 2274123cdc29fae571ed24be9d2991159c68b80a
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/packages.lock.json')" = 54081b22b0ec6ef143506f2847c22a252024487f
+          test "$(git rev-parse 'HEAD^:global.json')" = 710fb8981551e7188ea5b0e4e731616a2b1e8ff4
+          test "$(git rev-parse 'HEAD^:Directory.Build.props')" = f61dbd5d273ba300c8d15a5eff5c0dd4f804de7f
+          test "$(git rev-parse 'HEAD^:tools/nuget_audit.py')" = 0ec144b4d4272a04a4019d75383acec6dcb0bd2d
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Regenerate only the PostgreSQL test lock, audited locked restore, and Release compile
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(id -u)" != 0
+          test -n "$RUNNER_TEMP"
+          test -d "$RUNNER_TEMP"
+          test -O "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          umask 077
+          scratch=$(mktemp -d "$RUNNER_TEMP/craftos-native-review-lock.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$scratch")
+          cleanup() {
+            local rc=$?
+            trap - EXIT INT TERM
+            if [[ "$scratch" == "$RUNNER_TEMP"/craftos-native-review-lock.* && -d "$scratch" && ! -L "$scratch" && -O "$scratch" &&
+                  $(stat -c '%d:%i' -- "$scratch") == "$identity" ]] &&
+               rm -rf -- "$scratch" && [[ ! -e "$scratch" && ! -L "$scratch" ]]; then
+              echo 'Private lock regeneration cleanup passed.'
+            else
+              echo 'Private lock regeneration cleanup failed.'
+              rc=1
+            fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          test -O "$scratch"
+          test "$(stat -c %a "$scratch")" = 700
+          export DOTNET_CLI_TELEMETRY_OPTOUT=1
+          export NUGET_PACKAGES="$scratch/packages"
+          export NUGET_HTTP_CACHE_PATH="$scratch/http-cache"
+          config="$scratch/NuGet.Config"
+          cat > "$config" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <auditSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </auditSources>
+          </configuration>
+          XML
+          project=tests/integration/CraftOS.PostgreSql.Tests/CraftOS.PostgreSql.Tests.csproj
+          lock=tests/integration/CraftOS.PostgreSql.Tests/packages.lock.json
+          audit=(-p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905)
+          if ! dotnet restore "$project" --configfile "$config" --use-lock-file --force-evaluate "${audit[@]}" > "$scratch/regen.log" 2>&1; then
+            echo 'Audited lock regeneration failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          echo 'Audited lock regeneration passed.'
+          # Only known tracked locks may be formatted anew. Restore other
+          # files' exact bytes only after proving their parsed graph equality.
+          # The test lock may gain only the three exact existing project nodes.
+          python3 -I - "$lock" <<'PY'
+          import json
+          import os
+          import pathlib
+          import stat
+          import subprocess
+          import sys
+
+          allowed = set((
+              "src/BuildingBlocks/Contracts/packages.lock.json",
+              "src/BuildingBlocks/Persistence/packages.lock.json",
+              "src/Modules/CRM/Contracts/packages.lock.json",
+              "src/Modules/CRM/Infrastructure/packages.lock.json",
+              "src/Modules/CustomerPortal/Contracts/packages.lock.json",
+              "src/Modules/CustomerPortal/Infrastructure/packages.lock.json",
+              "src/Modules/HumanResources/Contracts/packages.lock.json",
+              "src/Modules/HumanResources/Infrastructure/packages.lock.json",
+              "src/Modules/Payroll/Contracts/packages.lock.json",
+              "src/Modules/Payroll/Infrastructure/packages.lock.json",
+              "src/Modules/Projects/Contracts/packages.lock.json",
+              "src/Modules/Projects/Infrastructure/packages.lock.json",
+              "src/Modules/Sales/Contracts/packages.lock.json",
+              "src/Modules/TimeTracking/Contracts/packages.lock.json",
+              "src/Modules/TimeTracking/Domain/packages.lock.json",
+              "src/Modules/TimeTracking/Infrastructure/packages.lock.json",
+              "tests/integration/CraftOS.PostgreSql.Tests/packages.lock.json",
+          ))
+          target = sys.argv[1]
+          def require(value):
+              if not value:
+                  raise ValueError()
+          def unique(pairs):
+              result = {}
+              for key, value in pairs:
+                  require(key not in result)
+                  result[key] = value
+              return result
+          def bad_constant(_):
+              raise ValueError()
+          def parse(raw):
+              require(0 < len(raw) <= 1024 * 1024)
+              return json.loads(raw.decode("utf-8-sig", "strict"), object_pairs_hook=unique, parse_constant=bad_constant)
+          def canonical(value):
+              return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+          def original(name):
+              return subprocess.check_output(["git", "show", "HEAD:" + name], stderr=subprocess.DEVNULL)
+          def safe(name):
+              path = pathlib.Path(name)
+              require(not any(parent.is_symlink() for parent in path.parents))
+              info = path.lstat()
+              require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and
+                      info.st_uid == os.getuid() and 0 < info.st_size <= 1024 * 1024)
+              return path
+          def read(name):
+              path = safe(name)
+              with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                  before = os.fstat(stream.fileno())
+                  require(stat.S_ISREG(before.st_mode) and before.st_nlink == 1 and
+                          before.st_uid == os.getuid() and 0 < before.st_size <= 1024 * 1024)
+                  raw = stream.read(1024 * 1024 + 1)
+                  after = os.fstat(stream.fileno())
+                  require(len(raw) == before.st_size and
+                          (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+                          == (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns))
+              return raw
+          try:
+              entries = subprocess.check_output(["git", "status", "--porcelain=v1", "-z",
+                                                 "--untracked-files=all", "--no-renames"],
+                                                stderr=subprocess.DEVNULL).split(b"\0")
+              require(entries[-1] == b"")
+              known = set()
+              for entry in entries[:-1]:
+                  require(entry[:3] == b" M ")
+                  name = entry[3:].decode("utf-8", "strict")
+                  require(name in allowed and name not in known)
+                  known.add(name)
+              require(target in known)
+              old = parse(original(target))
+              new = parse(read(target))
+              nodes = old["dependencies"]["net10.0"]
+              require(len(nodes) == 57)
+              require(old["version"] == 1 and set(old["dependencies"]) == {"net10.0"})
+              require(nodes["craftos.crm.contracts"] == {"type": "Project"})
+              require(nodes["craftos.projects.contracts"] == {"type": "Project"})
+              dependencies = {
+                  "CraftOS.CRM.Contracts": "[1.0.0, )",
+                  "Microsoft.EntityFrameworkCore": "[10.0.16, )",
+                  "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )",
+              }
+              additions = {
+                  "craftos.crm": {"type": "Project", "dependencies": dependencies},
+                  "craftos.customerportal": {"type": "Project", "dependencies": {
+                      **dependencies,
+                      "CraftOS.CustomerPortal.Contracts": "[1.0.0, )",
+                      "CraftOS.Projects.Contracts": "[1.0.0, )",
+                  }},
+                  "craftos.customerportal.contracts": {"type": "Project"},
+              }
+              for node, value in additions.items():
+                  require(node not in nodes)
+                  nodes[node] = value
+              require(len(nodes) == 60)
+              require(canonical(new) == canonical(old))
+              restore = {}
+              for name in known - {target}:
+                  prior = original(name)
+                  require(canonical(parse(prior)) == canonical(parse(read(name))))
+                  restore[name] = prior
+              for name, prior in restore.items():
+                  path = safe(name)
+                  with os.fdopen(os.open(path, os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "wb") as stream:
+                      info = os.fstat(stream.fileno())
+                      require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_uid == os.getuid())
+                      os.ftruncate(stream.fileno(), 0)
+                      stream.write(prior)
+                  require(read(name) == prior)
+              print(f"Exactly three expected existing project nodes; {len(restore)} semantically unchanged locks restored.")
+          except (OSError, ValueError, UnicodeError, KeyError, TypeError, subprocess.SubprocessError):
+              print("Unexpected lock path or graph drift; lock bytes withheld.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          test "$(git status --porcelain --untracked-files=all)" = " M $lock"
+          cp -- "$lock" "$scratch/generated-lock.json"
+          if ! dotnet restore "$project" --configfile "$config" --locked-mode --force "${audit[@]}" > "$scratch/locked.log" 2>&1; then
+            echo 'Audited locked restore failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          cmp -s -- "$lock" "$scratch/generated-lock.json"
+          echo 'Audited locked restore passed without changing lock bytes.'
+          if ! dotnet package list --project "$project" --source https://api.nuget.org/v3/index.json --include-transitive --vulnerable --format json --output-version 1 --no-restore > "$scratch/vulnerabilities.json" 2> "$scratch/list.log"; then
+            echo 'Vulnerable package listing failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          if ! python3 -I tools/nuget_audit.py < "$scratch/vulnerabilities.json" > "$scratch/audit.log" 2>&1; then
+            echo 'Vulnerable dependency graph audit failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          python3 -I - "$scratch/vulnerabilities.json" "$project" <<'PY'
+          import json
+          import os
+          import pathlib
+          import stat
+          import sys
+          def require(value):
+              if not value:
+                  raise ValueError()
+          def unique(pairs):
+              result = {}
+              for key, value in pairs:
+                  require(key not in result)
+                  result[key] = value
+              return result
+          def bad_constant(_):
+              raise ValueError()
+          try:
+              with os.fdopen(os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                  info = os.fstat(stream.fileno())
+                  require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                          and info.st_nlink == 1 and 0 < info.st_size <= 1024 * 1024)
+                  raw = stream.read(1024 * 1024 + 1)
+                  require(len(raw) == info.st_size)
+              report = json.loads(raw.decode("utf-8-sig", "strict"), object_pairs_hook=unique, parse_constant=bad_constant)
+              require(type(report["version"]) is int and report["version"] == 1)
+              require(set(report) == {"version", "parameters", "sources", "projects"})
+              require(report["parameters"] == "--vulnerable --include-transitive")
+              require(report["sources"] == ["https://api.nuget.org/v3/index.json"])
+              require(len(report["projects"]) == 1)
+              entry = report["projects"][0]
+              require(set(entry) == {"path"} and pathlib.Path(entry["path"]).resolve() == pathlib.Path(sys.argv[2]).resolve())
+          except (OSError, ValueError, UnicodeError, KeyError, TypeError):
+              sys.exit("Unexpected audit report provenance or shape.")
+          PY
+          echo 'No vulnerable packages reported in restored test project graph.'
+          test "$(git status --porcelain --untracked-files=all)" = " M $lock"
+          if ! dotnet build "$project" -c Release --no-restore > "$scratch/build.log" 2>&1; then
+            echo 'Release compile failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          cmp -s -- "$lock" "$scratch/generated-lock.json"
+          test "$(git status --porcelain --untracked-files=all)" = " M $lock"
+          echo 'Release compile passed; no database or test execution.'
+          # Emit only the independently regenerated public lock bytes after the
+          # actual audited locked restore, vulnerability listing and compile succeeded.
+          python3 -I - "$lock" <<'PY'
+          import base64
+          import hashlib
+          import os
+          import pathlib
+          import stat
+          import sys
+          for label, name in zip(("POSTGRESQL",), sys.argv[1:], strict=True):
+              path = pathlib.Path(name)
+              if any(parent.is_symlink() for parent in path.parents):
+                  sys.exit("Invalid generated lock path.")
+              with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                  before = os.fstat(stream.fileno())
+                  if (not stat.S_ISREG(before.st_mode) or before.st_uid != os.getuid()
+                          or before.st_nlink != 1 or not 0 < before.st_size <= 32768):
+                      sys.exit("Generated lock outside expected size or ownership bound.")
+                  content = stream.read(32769)
+                  after = os.fstat(stream.fileno())
+                  if (len(content) != before.st_size or
+                          (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+                          != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns)):
+                      sys.exit("Generated lock changed during verification.")
+              print("CRAFTOS_NATIVE_REVIEW_" + label + "_LOCK_SHA256=" + hashlib.sha256(content).hexdigest())
+              print("CRAFTOS_NATIVE_REVIEW_" + label + "_LOCK_BASE64=" + base64.b64encode(content).decode("ascii"))
+          PY
