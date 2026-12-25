@@ -71,6 +71,12 @@
     <Project Path="src/Modules/Projects/Contracts/CraftOS.Projects.Contracts.csproj" />
     <Project Path="src/Modules/Projects/Infrastructure/CraftOS.Projects.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Quality/">
+    <Project Path="src/Modules/Quality/Domain/CraftOS.Quality.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Reporting/">
+    <Project Path="src/Modules/Reporting/Domain/CraftOS.Reporting.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Communication/">
     <Project Path="src/Modules/Communication/Contracts/CraftOS.Communication.Contracts.csproj" />
     <Project Path="src/Modules/Communication/Infrastructure/CraftOS.Communication.csproj" />

@@ -1,5 +1,6 @@
 import { verifyContract } from './contracts';
 import { navigate } from './navigation';
+import { openPlanning } from './planning';
 import { expect, test, type Page } from '@playwright/test';
 import axeCore from 'axe-core';
 import { readFileSync } from 'node:fs';
@@ -197,9 +198,191 @@ test('accepts a portal review on one released order and returns it to CRM after 
     await button(page, 'Auftrag anzeigen für Bewertung 1').click();
     await expect(page.getByText('Auftrag A-42 · Neue Leitungen')).toBeVisible();
     await audit(page);
+    const direct = page.getByRole('region', { name: 'Direktes Kundenfeedback' });
+    const feedback = page.getByRole('region', { name: 'Bewertungen aus dem Portal' });
+    await expect(direct.getByText('Direkt im Kundenstamm erfasste Rückmeldungen dieses Kunden im Mandanten.')).toBeVisible();
+    await expect(direct.getByText(/0 Bewertungen · Kein Mittelwert/)).toBeVisible();
+    await expect(direct.getByText('0 Einträge geladen.')).toBeVisible();
+    await expect(feedback.getByText('Rückmeldungen zu Aufträgen dieses Kunden aus den beim Abruf berücksichtigten Gesellschaften.')).toBeVisible();
+    await expect(feedback.getByText(/5 von 5 Punkten im Mittel · 1 Bewertung/)).toBeVisible();
+    await expect(feedback.getByText('1 Eintrag geladen.')).toBeVisible();
     await verifyContract(page, customer, audit);
     await navigate(customer, 'Abmelden');
   } finally { await customer.close(); }
+});
+
+test('portal feedback navigation displays the current page and totals after migration', async ({ page, browser }) => {
+  test.setTimeout(60_000);
+  const directory = process.env.CRAFTOS_E2E_ACCOUNTS;
+  if (!directory) throw new Error('Expected development accounts');
+  const owner = readFileSync(join(directory, 'a'), 'utf8').trim();
+  const member = readFileSync(join(directory, 'b'), 'utf8').trim();
+  const reader = await browser.newPage({ baseURL: test.info().project.use.baseURL });
+  type Revision = { revision: number };
+  type Organization = Revision & { selected: { id: string } };
+  type RatingPage = { count: number; stars: number; next: string | null;
+    items: { orderId: string; companyId: string; score: number; comment: string; submittedAt: string }[] };
+  async function call<T>(access: string | undefined, path: string, method = 'GET', data?: object, status = 200): Promise<T> {
+    const response = await page.request.fetch(path, {
+      method, ...(access ? { headers: { Authorization: `Bearer ${access}` } } : {}), ...(data ? { data } : {})
+    });
+    expect(response.status(), 'Synthetic feedback fixture request').toBe(status);
+    return status === 204 ? undefined as T : await response.json() as T;
+  }
+  try {
+    const peer = await call<{ userId: string }>(member, '/api/v1/tenants');
+    const name = 'Bewertungsseiten ' + randomBytes(5).toString('hex');
+    const tenant = await call<Revision & { id: string }>(owner, '/api/v1/tenants', 'POST',
+      { requestId: crypto.randomUUID(), name }, 201);
+    const root = '/api/v1/tenants/' + tenant.id;
+    const membership = await call<Revision>(owner, root + '/members/' + peer.userId + '?revision=' + tenant.revision, 'PUT');
+    const companies = root + '/organization/companies';
+    const west = await call<Organization>(owner, companies, 'POST',
+      { name: 'West', legalForm: 'GmbH', seat: 'Eutin', revision: membership.revision });
+    const east = await call<Organization>(owner, companies, 'POST',
+      { name: 'Ost', legalForm: 'GmbH', seat: 'Eutin', revision: west.revision });
+    const grantedWest = await call<Organization>(owner, companies + '/' + west.selected.id + '/members/' + peer.userId,
+      'PUT', { revision: east.revision });
+    await call<Organization>(owner, companies + '/' + east.selected.id + '/members/' + peer.userId,
+      'PUT', { revision: grantedWest.revision });
+    const matrix = await call<Revision & { members: { userId: string; membershipId: string }[] }>(owner, root + '/permissions');
+    const binding = matrix.members.find(entry => entry.userId === peer.userId);
+    expect(binding).toBeDefined();
+    await call(owner, root + '/permissions/members/' + peer.userId, 'PUT', {
+      revision: matrix.revision, membershipId: binding!.membershipId, roleIds: [],
+      allow: ['crm.customers.read', 'crm.feedback.read', 'projects.orders.read'], deny: []
+    });
+    const { customer } = await call<{ customer: { id: string } }>(owner, root + '/crm/customers', 'POST',
+      { requestId: crypto.randomUUID(), customer: { number: 'K-1', kind: 'prospect', name: 'Seitenprobe' } }, 201);
+    const orders = root + '/projects/customers/' + customer.id + '/orders';
+    const releases = root + '/portal/customers/' + customer.id;
+    const ratings = releases + '/ratings';
+
+    const portalAccount = await call<{ id: string }>(owner, '/api/v1/users', 'POST',
+      { handle: 'feedback.' + randomBytes(5).toString('hex'), displayName: 'Portal-Testkonto' }, 201);
+    const activation = await call<{ code: string }>(owner, '/api/v1/users/' + portalAccount.id + '/activation', 'POST');
+    const session = await call<{ access: string }>(undefined, '/api/v1/auth/activate', 'POST',
+      { code: activation.code, password: randomBytes(28).toString('base64url'), device: 'Portal-Testgerät' });
+    const previews = new Map<string, string>();
+    const comments: string[] = [];
+    // Distinct orders and ordinary one-review-per-grant commands in the isolated lab.
+    for (let index = 1; index <= 26; index++) {
+      const companyId = index <= 13 ? west.selected.id : east.selected.id;
+      const number = 'P-' + index;
+      const title = 'Auftragstest ' + index;
+      const comment = 'Rückmeldung ' + String(index).padStart(2, '0');
+      comments.push(comment);
+      const order = await call<{ id: string }>(owner, orders, 'POST', { companyId, number, title });
+      previews.set(order.id, 'Auftrag ' + number + ' · ' + title);
+      const grant = await call<{ id: string }>(owner, releases + '/orders/' + order.id + '/grants', 'POST',
+        { userId: portalAccount.id, label: title });
+      await call<void>(session.access, '/api/v1/portal/' + tenant.id + '/cases/' + grant.id + '/rating', 'POST',
+        { score: index <= 13 ? 2 : 4, comment }, 204);
+    }
+    const first = await call<RatingPage>(member, ratings);
+    expect({ count: first.count, stars: first.stars, loaded: first.items.length }).toEqual({ count: 26, stars: 78, loaded: 25 });
+    expect(first.next).toBeTruthy();
+    const cursor = first.next!;
+    const last = await call<RatingPage>(member, ratings + '?after=' + cursor);
+    expect({ count: last.count, stars: last.stars, loaded: last.items.length, next: last.next })
+      .toEqual({ count: 26, stars: 78, loaded: 1, next: null });
+    expect(new Set([...first.items, ...last.items].map(row => row.comment))).toEqual(new Set(comments));
+    const remaining = last.items[0].companyId;
+    expect([west.selected.id, east.selected.id]).toContain(remaining);
+    const other = remaining === west.selected.id ? east.selected.id : west.selected.id;
+    const previewIndex = first.items.findIndex(row => row.companyId === other);
+    expect(previewIndex).toBeGreaterThanOrEqual(0);
+    const preview = previews.get(first.items[previewIndex].orderId);
+    expect(preview).toBeDefined();
+
+    await openPlanning(reader, name, 'Kundenstamm', 'b');
+    await button(reader, 'Seitenprobe').click();
+    function pageUrl(url: URL, after: string | null): boolean {
+      return url.pathname === ratings && (after === null ? url.search === '' : url.search === '?after=' + after);
+    }
+    function response(after: string | null) {
+      return reader.waitForResponse(item => item.request().method() === 'GET' && pageUrl(new URL(item.url()), after));
+    }
+    const startPage = response(null);
+    await button(reader, 'Aktivitäten und Vertrieb').click();
+    const region = reader.getByRole('region', { name: 'Bewertungen aus dem Portal' });
+    const summary = (result: RatingPage) => 'Zuletzt vom Server für diese Ansicht gelieferter Lesebereich: ' +
+      (result.stars / result.count).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' von 5 Punkten im Mittel · ' +
+      result.count + ' Bewertungen';
+    async function checkPage(pending: ReturnType<typeof response>, expected: RatingPage) {
+      const received = await pending;
+      expect(received.status()).toBe(200);
+      expect(await received.json()).toEqual(expected);
+      await expect(region.getByText(summary(expected), { exact: true })).toBeVisible();
+      await expect(region.getByText(expected.items.length + (expected.items.length === 1 ? ' Eintrag geladen.' : ' Einträge geladen.'),
+        { exact: true })).toBeVisible();
+      await expect(region.getByRole('listitem')).toHaveCount(expected.items.length);
+      const visible = new Set(expected.items.map(row => row.comment));
+      for (const comment of comments) {
+        const marker = region.getByText(comment, { exact: true });
+        if (visible.has(comment)) await expect(marker).toBeVisible();
+        else await expect(marker).toHaveCount(0);
+      }
+      await expect(button(reader, 'Erste Seite')).toBeEnabled();
+      if (expected.next) await expect(button(reader, 'Nächste Seite')).toBeEnabled();
+      else await expect(button(reader, 'Nächste Seite')).toHaveCount(0);
+    }
+    await checkPage(startPage, first);
+    const nextPage = response(cursor);
+    await button(reader, 'Nächste Seite').click();
+    await checkPage(nextPage, last);
+    const firstAgain = response(null);
+    await button(reader, 'Erste Seite').click();
+    await checkPage(firstAgain, first);
+    await button(reader, 'Auftrag anzeigen für Bewertung ' + (previewIndex + 1)).click();
+    await expect(region.getByText(preview!, { exact: true })).toBeVisible();
+    await expect(button(reader, 'Nächste Seite')).toBeEnabled();
+
+    // A normal company assignment change leaves the other company and member in place.
+    const currentTenant = await call<Revision>(owner, root);
+    await call(owner, companies + '/' + other + '/members/' + peer.userId,
+      'DELETE', { revision: currentTenant.revision });
+    const currentNext = await call<RatingPage>(member, ratings + '?after=' + cursor);
+    const currentFirst = await call<RatingPage>(member, ratings);
+    const stars = remaining === west.selected.id ? 26 : 52;
+    expect({ count: currentNext.count, stars: currentNext.stars, loaded: currentNext.items.length, next: currentNext.next })
+      .toEqual({ count: 13, stars, loaded: 1, next: null });
+    expect(currentNext.items).toEqual(last.items);
+    expect({ count: currentFirst.count, stars: currentFirst.stars, loaded: currentFirst.items.length, next: currentFirst.next })
+      .toEqual({ count: 13, stars, loaded: 13, next: null });
+    expect(currentFirst.items.every(row => row.companyId === remaining)).toBe(true);
+
+    // Hold only the explicit next-page request until the pending view has rendered.
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    await reader.route(url => pageUrl(url, cursor), async route => { await gate; await route.continue(); }, { times: 1 });
+    const afterChange = response(cursor);
+    try {
+      await button(reader, 'Nächste Seite').click();
+      await expect(region.getByRole('status')).toHaveText('Portalbewertungen werden geladen …');
+      await expect(region.getByRole('listitem')).toHaveCount(0);
+      await expect(region.getByText(preview!, { exact: true })).toHaveCount(0);
+      await expect(region.getByText(/Zuletzt vom Server für diese Ansicht gelieferter Lesebereich/)).toHaveCount(0);
+      await expect(region.getByText(/0 Bewertungen/)).toHaveCount(0);
+      await expect(button(reader, 'Erste Seite')).toBeDisabled();
+    } finally { release(); }
+    await checkPage(afterChange, currentNext);
+    await expect(region.getByText(preview!, { exact: true })).toHaveCount(0);
+
+    // An interrupted explicit first-page request is not an empty successful result.
+    await reader.route(url => pageUrl(url, null), route => route.abort('failed'), { times: 1 });
+    await button(reader, 'Erste Seite').click();
+    await expect(region.getByRole('status')).toHaveText('Portalbewertungen konnten nicht geladen werden.');
+    await expect(region.getByRole('listitem')).toHaveCount(0);
+    await expect(region.getByText(/Zuletzt vom Server für diese Ansicht gelieferter Lesebereich/)).toHaveCount(0);
+    await expect(region.getByText(/0 Bewertungen/)).toHaveCount(0);
+    await expect(button(reader, 'Erste Seite')).toBeEnabled();
+    await expect(button(reader, 'Nächste Seite')).toHaveCount(0);
+    const recovered = response(null);
+    await button(reader, 'Erste Seite').click();
+    await checkPage(recovered, currentFirst);
+    await audit(reader);
+  } finally { await reader.close(); }
 });
 
 test('links a scanned document to automatic folders and schedules one review after migration', async ({ page }) => {

@@ -345,6 +345,9 @@
       "craftos.crm.contracts": {
         "type": "Project"
       },
+      "craftos.customerportal.contracts": {
+        "type": "Project"
+      },
       "craftos.documents": {
         "type": "Project",
         "dependencies": {
@@ -488,6 +491,12 @@
           "Microsoft.EntityFrameworkCore": "[10.0.16, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
         }
+      },
+      "craftos.quality": {
+        "type": "Project"
+      },
+      "craftos.reporting": {
+        "type": "Project"
       },
       "craftos.sales": {
         "type": "Project",
