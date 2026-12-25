@@ -1,0 +1,265 @@
+# Bounded diagnostic only for isolated full-solution audit. No build, test, gate waiver or integration approval.
+name: qa-quality-reporting-audit-diagnostic
+on:
+  push:
+    branches: ['test/quality-reporting-audit-diagnostic']
+permissions:
+  contents: read
+concurrency:
+  group: qa-quality-reporting-audit-diagnostic
+  cancel-in-progress: false
+jobs:
+  exact-domain-foundations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 6
+      - name: Verify reviewed sources and sole QA workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$GITHUB_REF" = refs/heads/test/quality-reporting-audit-diagnostic
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA 1688f33d2924c4d4363072e576d106a0f0e1fc01"
+          test "$(git rev-list --parents -n1 HEAD^)" = "1688f33d2924c4d4363072e576d106a0f0e1fc01 22de1637495ada4d66f6fab61958420cc570f10e"
+          test "$(git rev-parse 'HEAD~1^{tree}')" = fe62a7d79d0073c8498d2db5b592d022d2f96c58
+          test "$(git rev-list --parents -n1 HEAD~2)" = "22de1637495ada4d66f6fab61958420cc570f10e ec6cc2bebaa4842d19ee25264e2824ea76a37329"
+          test "$(git rev-list --parents -n1 HEAD~3)" = "ec6cc2bebaa4842d19ee25264e2824ea76a37329 3b1dd38e319bf671c94265260d8dfc645486182b"
+          test "$(git rev-list --parents -n1 HEAD~4)" = "3b1dd38e319bf671c94265260d8dfc645486182b 0cc7ce4a46b26e8aee937101504e9422c8cbd5dd"
+          test "$(git rev-parse 'HEAD~2^{tree}')" = f6f755b2d14b35f2c64706f0c7f94c2e587cad1b
+          test "$(git rev-parse 'HEAD~3^{tree}')" = 97848beb2147a53b9e8ddb962a4b16d97b022bad
+          test "$(git rev-parse 'HEAD~4^{tree}')" = 2b01337b78e84320ca9a6ac2f198230ce706ef27
+          test "$(git rev-parse 'HEAD~5^{tree}')" = 0dabb7ac988039e7805ee8bcdc397eda35b30078
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-quality-reporting-audit-diagnostic.yml')"
+          test "$(git diff --name-status HEAD~2 HEAD^)" = "$(printf 'M\ttests/unit/CraftOS.Host.Tests/packages.lock.json')"
+          test "$(git diff --name-status HEAD~3 HEAD~2)" = "$(printf 'M\tCraftOS.slnx\nA\tsrc/Modules/Quality/Domain/CraftOS.Quality.csproj\nA\tsrc/Modules/Quality/Domain/QualityCaseV1.cs\nA\tsrc/Modules/Quality/Domain/packages.lock.json\nA\tsrc/Modules/Reporting/Domain/CraftOS.Reporting.csproj\nA\tsrc/Modules/Reporting/Domain/FeedbackQualityAggregateV1.cs\nA\tsrc/Modules/Reporting/Domain/packages.lock.json\nM\ttests/architecture/check_dotnet_boundaries.py\nM\ttests/architecture/compiled_dotnet_boundaries.py\nM\ttests/architecture/test_dotnet_boundaries.py\nM\ttests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj\nA\ttests/unit/CraftOS.Host.Tests/FeedbackQualityAggregateV1Tests.cs\nA\ttests/unit/CraftOS.Host.Tests/QualityCaseV1Tests.cs')"
+          test "$(git diff --name-status HEAD~4 HEAD~3)" = "$(printf 'M\ttests/unit/CraftOS.Host.Tests/packages.lock.json')"
+          test "$(git diff --name-status HEAD~5 HEAD~4)" = "$(printf 'A\tsrc/Modules/CustomerPortal/Contracts/FeedbackInvitationV1.cs\nM\ttests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj\nA\ttests/unit/CraftOS.Host.Tests/FeedbackInvitationV1Tests.cs')"
+          test "$(git rev-parse 'HEAD~2:src/Modules/Quality/Domain/QualityCaseV1.cs')" = 15cb0ba693c8c3f14457d4afe1275f563ba5b8a4
+          test "$(git rev-parse 'HEAD~2:src/Modules/Reporting/Domain/FeedbackQualityAggregateV1.cs')" = 7cfc9235172f196a546c33fad92c77578278060d
+          test "$(git rev-parse 'HEAD~2:src/Modules/Quality/Domain/CraftOS.Quality.csproj')" = 52beee61e35a12ce91a73e7c89a7be0a7978b7fd
+          test "$(git rev-parse 'HEAD~2:src/Modules/Quality/Domain/packages.lock.json')" = 4a91a8cd78fbfd79345585bb9bdbb8099ec40383
+          test "$(git rev-parse 'HEAD~2:src/Modules/Reporting/Domain/CraftOS.Reporting.csproj')" = 52beee61e35a12ce91a73e7c89a7be0a7978b7fd
+          test "$(git rev-parse 'HEAD~2:src/Modules/Reporting/Domain/packages.lock.json')" = 4a91a8cd78fbfd79345585bb9bdbb8099ec40383
+          test "$(git rev-parse 'HEAD~2:tests/unit/CraftOS.Host.Tests/QualityCaseV1Tests.cs')" = e9b32b605738473070a587d0ce3bac4f82f52726
+          test "$(git rev-parse 'HEAD~2:tests/unit/CraftOS.Host.Tests/FeedbackQualityAggregateV1Tests.cs')" = 70fa1c31a258d84f3cb9c8f045f764d98d751465
+          test "$(git rev-parse 'HEAD~2:CraftOS.slnx')" = e087d0f48185bb147a9641bba95daa4ff00b10d3
+          test "$(git rev-parse 'HEAD~2:tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj')" = 0fbff19eba6b7e542cad8fb1c7b1f1efd5bdbbe1
+          test "$(git rev-parse 'HEAD~2:tests/architecture/check_dotnet_boundaries.py')" = b2c3a8f64eff995ef9f2cb506543e4db8a4017c5
+          test "$(git rev-parse 'HEAD~2:tests/architecture/compiled_dotnet_boundaries.py')" = f5d33ab349bc0a2e96c73c0073b44df3e6d72c2d
+          test "$(git rev-parse 'HEAD~2:tests/architecture/test_dotnet_boundaries.py')" = f11e6714082f0667b7113b7a236e61f255926d94
+          test "$(git rev-parse 'HEAD~2:tests/unit/CraftOS.Host.Tests/packages.lock.json')" = 7554b739a08cbcbf2845615dbb303d1e0e6f52a4
+          test "$(git rev-parse 'HEAD~2:src/Modules/CustomerPortal/Contracts/FeedbackInvitationV1.cs')" = 8df1800d429a29c37c925005fae4050f181c6963
+          test "$(git rev-parse 'HEAD~2:tests/unit/CraftOS.Host.Tests/FeedbackInvitationV1Tests.cs')" = 58b5fa112c71ea3bcf7c271fe9b02f74f094d9af
+          test "$(git rev-parse 'HEAD~2:src/Modules/Automation/Domain/packages.lock.json')" = 4a91a8cd78fbfd79345585bb9bdbb8099ec40383
+          test "$(git rev-parse 'HEAD~2:src/Modules/Licensing/Domain/packages.lock.json')" = 4a91a8cd78fbfd79345585bb9bdbb8099ec40383
+          test "$(git rev-parse 'HEAD~2:tools/nuget_audit.py')" = 0ec144b4d4272a04a4019d75383acec6dcb0bd2d
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/packages.lock.json')" = 144fb4d30f1eec9145564fa724256eaa371f9f5f
+          test "$(git rev-parse 'HEAD^:global.json')" = 710fb8981551e7188ea5b0e4e731616a2b1e8ff4
+          test "$(git rev-parse 'HEAD^:Directory.Build.props')" = f61dbd5d273ba300c8d15a5eff5c0dd4f804de7f
+          test "$(git rev-parse 'HEAD^:tests/architecture/ReadAssemblyMetadata.cs')" = 070e611a54aba9092330857325d15eced2368088
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Strict full-solution audit diagnostic only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(id -u)" != 0
+          test -z "${CRAFTOS_ARCHITECTURE_OFFLINE_FEED:-}"
+          test -n "$RUNNER_TEMP"
+          test -d "$RUNNER_TEMP"
+          test -O "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          umask 077
+          private=$(mktemp -d "$RUNNER_TEMP/craftos-domains-proof.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$private")
+          cleanup() {
+            local rc=$?
+            trap - EXIT INT TERM
+            if [[ "$private" == "$RUNNER_TEMP"/craftos-domains-proof.* && -d "$private" &&
+                  ! -L "$private" && -O "$private" && $(stat -c '%d:%i' -- "$private") == "$identity" ]] &&
+               rm -rf -- "$private" && [[ ! -e "$private" && ! -L "$private" ]]; then
+              echo 'Private domain proof cleanup passed'
+            else
+              echo 'Private domain proof cleanup failed'
+              rc=1
+            fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          test -O "$private"
+          test "$(stat -c %a "$private")" = 700
+          mkdir -m 700 -- "$private/home" "$private/packages" "$private/http-cache" "$private/tmp"
+          export HOME="$private/home" DOTNET_CLI_HOME="$private/home"
+          export NUGET_PACKAGES="$private/packages" NUGET_HTTP_CACHE_PATH="$private/http-cache"
+          export TMPDIR="$private/tmp"
+          export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_GENERATE_ASPNET_CERTIFICATE=false
+          export WarningsAsErrors='NU1900;NU1901;NU1902;NU1903;NU1904;NU1905'
+          mkdir -p -- "$HOME/.nuget/NuGet"
+          config="$HOME/.nuget/NuGet/NuGet.Config"
+          cat >"$config" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <auditSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </auditSources>
+          </configuration>
+          XML
+          audit=(-p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905)
+          logged() {
+            local label=$1 status=0
+            shift
+            "$@" >"$private/$label.log" 2>&1 || status=$?
+            printf '%s: exit %d\n' "$label" "$status"
+            return "$status"
+          }
+          logged solution-locked dotnet restore CraftOS.slnx --configfile "$config" --locked-mode "${audit[@]}"
+          if ! dotnet package list --project CraftOS.slnx --source https://api.nuget.org/v3/index.json \
+              --include-transitive --vulnerable --format json --output-version 1 --no-restore \
+              >"$private/vulnerabilities.json" 2>"$private/list.log"; then
+            echo 'Full-solution vulnerability listing failed; details kept private.'
+            exit 1
+          fi
+          checker=0
+          python3 -I -B tools/nuget_audit.py <"$private/vulnerabilities.json" >"$private/audit.log" 2>&1 || checker=$?
+          printf 'Existing strict vulnerability checker exit: %d\n' "$checker"
+          diagnostic=0
+          python3 -I -B - "$private" "$GITHUB_WORKSPACE" <<'PY' || diagnostic=$?
+          import json, os, pathlib, stat, sys
+          import xml.etree.ElementTree as ET
+          from collections import Counter
+
+          def require(value):
+              if not value:
+                  raise ValueError()
+          def unique(pairs):
+              result = {}
+              for key, value in pairs:
+                  require(key not in result)
+                  result[key] = value
+              return result
+          def invalid(_):
+              raise ValueError()
+          try:
+              private, repo = map(pathlib.Path, sys.argv[1:])
+              require(private.is_absolute() and private.resolve() == private
+                      and repo.is_absolute() and repo.resolve() == repo)
+              info = private.lstat()
+              require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
+                      and stat.S_IMODE(info.st_mode) == 0o700)
+              directory = os.open(private, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+              try:
+                  fd = os.open("vulnerabilities.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+                  with os.fdopen(fd, "rb") as stream:
+                      before = os.fstat(stream.fileno())
+                      require(stat.S_ISREG(before.st_mode) and before.st_uid == os.getuid()
+                              and before.st_nlink == 1 and not (before.st_mode & 0o077)
+                              and 0 < before.st_size <= 4 * 1024 * 1024)
+                      raw = stream.read(4 * 1024 * 1024 + 1)
+                      after = os.fstat(stream.fileno())
+                      require(len(raw) == before.st_size and
+                              (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+                              == (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns))
+              finally:
+                  os.close(directory)
+              data = json.loads(raw.decode("utf-8", "strict"), object_pairs_hook=unique, parse_constant=invalid)
+              require(isinstance(data, dict) and isinstance(data.get("projects"), list))
+              expected = {(repo / node.attrib["Path"]).resolve(strict=True)
+                          for node in ET.parse(repo / "CraftOS.slnx").getroot().findall(".//Project")}
+              require(len(expected) == 52)
+              projects = data["projects"]
+              require(len(projects) <= 128)
+              groups, shapes, keys, severities = Counter(), Counter(), Counter(), Counter()
+              seen = set()
+              known = {
+                  repo / "src/Modules/Quality/Domain/CraftOS.Quality.csproj": "quality",
+                  repo / "src/Modules/Reporting/Domain/CraftOS.Reporting.csproj": "reporting",
+                  repo / "tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj": "host-tests",
+              }
+              def severity(value):
+                  return value.lower() if isinstance(value, str) and value.lower() in (
+                      "low", "moderate", "high", "critical") else "other"
+              for project in projects:
+                  if not isinstance(project, dict):
+                      shapes["non-object"] += 1
+                      continue
+                  extra = set(project) - {"path"}
+                  shapes["path-only" if set(project) == {"path"} else "not-path-only"] += 1
+                  for key in extra:
+                      keys[key if key in ("frameworks", "messages", "errors", "warnings") else "other"] += 1
+                  path = project.get("path")
+                  if not isinstance(path, str) or not path or len(path) > 1024:
+                      groups["invalid"] += 1
+                  else:
+                      leaf = pathlib.Path(path)
+                      leaf = (leaf if leaf.is_absolute() else repo / leaf).resolve()
+                      if leaf not in expected:
+                          groups["outside-known-inventory"] += 1
+                      elif leaf in seen:
+                          groups["duplicate"] += 1
+                      else:
+                          groups[known.get(leaf, "other-known")] += 1
+                          seen.add(leaf)
+                  frameworks = project.get("frameworks", [])
+                  if not isinstance(frameworks, list):
+                      shapes["invalid-frameworks"] += 1
+                      continue
+                  shapes["frameworks"] += len(frameworks)
+                  for framework in frameworks:
+                      if not isinstance(framework, dict):
+                          shapes["invalid-framework"] += 1
+                          continue
+                      for kind in ("topLevelPackages", "transitivePackages"):
+                          packages = framework.get(kind, [])
+                          if not isinstance(packages, list):
+                              shapes["invalid-package-list"] += 1
+                              continue
+                          shapes[kind] += len(packages)
+                          for package in packages:
+                              if not isinstance(package, dict):
+                                  shapes["invalid-package"] += 1
+                                  continue
+                              findings = package.get("vulnerabilities", [])
+                              if not isinstance(findings, list):
+                                  shapes["invalid-vulnerabilities"] += 1
+                                  continue
+                              for finding in findings:
+                                  severities[severity(finding.get("severity") if isinstance(finding, dict) else None)] += 1
+              print(f"Report project count: {len(projects)}; exact known matched: {len(seen)}")
+              for label in ("quality", "reporting", "host-tests", "other-known", "outside-known-inventory", "duplicate", "invalid"):
+                  print(f"Project class {label}: {groups[label]}")
+              for label in ("non-object", "path-only", "not-path-only", "frameworks", "invalid-frameworks",
+                            "invalid-framework", "topLevelPackages", "transitivePackages", "invalid-package-list",
+                            "invalid-package", "invalid-vulnerabilities"):
+                  print(f"Report shape {label}: {shapes[label]}")
+              for label in ("frameworks", "messages", "errors", "warnings", "other"):
+                  print(f"Extra project keys {label}: {keys[label]}")
+              for label in ("low", "moderate", "high", "critical", "other"):
+                  print(f"Vulnerability severity {label}: {severities[label]}")
+              print(f"Top-level report version is integer 1: {type(data.get('version')) is int and data['version'] == 1}")
+              require(len(projects) == 52 and seen == expected and shapes["path-only"] == 52
+                      and not severities and not (set(data) - {"version", "parameters", "sources", "projects"}))
+          except (OSError, ValueError, UnicodeError, KeyError, TypeError, AttributeError, RuntimeError, ET.ParseError):
+              print("Diagnostic report absent, non-exact or malformed; no raw details emitted.")
+              sys.exit(1)
+          PY
+          test "$checker" = 0
+          test "$diagnostic" = 0
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          echo 'Strict diagnostic-only full-solution audit passed; no build or tests executed.'
