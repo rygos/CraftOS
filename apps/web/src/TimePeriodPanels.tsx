@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { CalendarDays, ClipboardCheck, RefreshCw } from 'lucide-react';
 import { ActionButton, EmptyState, Panel } from './design';
 import { RecordTable } from './RecordTable';
+import { ContextHelp } from './ContextHelp';
 import { berlinLabel, durationLabel, timeKinds } from './ownTimes';
 import { blockReasons, lastClosedMonth, periodPath, withdrawalPath, type OwnPeriod, type PeriodQueue,
   type PeriodReport, type SubmittedPeriod } from './timePeriods';
@@ -85,8 +86,11 @@ export function OwnPeriodPanel({ company, back, api, busy, run, clear }: Props) 
     <p>Wählen Sie einen abgeschlossenen Monat. Genehmigte Korrekturen sind berücksichtigt.
       Auftragszeiten sind Teil der Arbeit. Die Freigabe löst keine Abrechnung aus.</p>
     <form className="own-time-form" onSubmit={event => { event.preventDefault(); if (!busy) load(); }}>
-      <label>Monat<input type="month" value={month} required disabled={busy}
-        onChange={event => { clear(); setMonth(event.currentTarget.value); setPage(undefined); }} /></label>
+      <div className="context-help-field-heading">
+        <label>Monat<input type="month" value={month} required disabled={busy}
+          onChange={event => { clear(); setMonth(event.currentTarget.value); setPage(undefined); }} /></label>
+        <ContextHelp topic="Monatsstand und Einreichung" text="Maßgeblich ist ein abgeschlossener Berliner Kalendermonat. Das Laden zeigt die tatsächlichen Zeiten mit genehmigten Korrekturen; offene Korrekturen sperren die betroffenen Monate. Erst die ausdrückliche Einreichung erzeugt einen Antrag. Ein geänderter Stand kann eine neue Version ergeben; frühere Genehmigungen bleiben erhalten." />
+      </div>
       <div className="org-actions"><button type="submit" className="craft-action" aria-disabled={busy}>
         Monatsstand laden</button></div>
     </form>
@@ -165,8 +169,11 @@ export function PeriodReviewPanel({ company, first, back, api, busy, run, clear 
   return <Panel titleId="period-review" title="Monatszeiten prüfen" icon={ClipboardCheck} focusOnOpen
     caption={company.name + ' · Eigene Niederlassung · Ortszeit Berlin'}
     actions={<ActionButton disabled={busy} onClick={back}>Zur Übersicht</ActionButton>}>
-    <p>{page.canDecide ? 'Die Entscheidung gilt endgültig für diese Version. Sie löst keine Abrechnung aus.' :
-      'Sie können die offenen Monatsanträge lesen.'}</p>
+    <div className="context-help-field-heading">
+      <p>{page.canDecide ? 'Die Entscheidung gilt endgültig für diese Version. Sie löst keine Abrechnung aus.' :
+        'Sie können die offenen Monatsanträge lesen.'}</p>
+      {page.canDecide && <ContextHelp topic="Entscheidung über Monatszeiten" text="Sie prüfen offene Anträge anderer Personen derselben Gesellschaft und Niederlassung. Die Entscheidung gilt endgültig für genau diese Version; bei einem überholten Stand ist nur eine Ablehnung möglich. Eine frühere Genehmigung bleibt erhalten. Es erfolgt keine Lohn-, Rechnungs- oder Projektbuchung." />}
+    </div>
     <ActionButton disabled={busy} onClick={() => load()}><RefreshCw aria-hidden="true" size={16} />Liste neu laden</ActionButton>
     {page.items.length ? <ol className="time-corrections time-periods">{page.items.map(item => <li key={item.id}>
       <h3>{monthLabel(item.month)} · Version {item.version}</h3>

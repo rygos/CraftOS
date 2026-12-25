@@ -8,6 +8,7 @@ Für die Einsatzplanung genügt ein Eintrag im Personalverzeichnis. Auch eine Pe
 2. **Person anlegen** wählen, die dauerhafte Personalnummer, Vor- und Nachnamen sowie die Tätigkeit eintragen. Im Mandanten darf jede Personalnummer nur einmal vorkommen. Kleinbuchstaben werden in Großbuchstaben umgewandelt.
 3. Die Niederlassung und bei Bedarf ein Team wählen. **Übergreifend** lässt die Niederlassung offen. Nach einem Wechsel prüft CraftOS, ob das Team weiter passt.
 4. Eine Kontoverknüpfung ist optional und nur mit einer eigenen Berechtigung möglich. Sie ersetzt keine Freigabe und ändert weder Passwort noch Zugriffsrechte.
+   Die Hilfe „Zugangskonto“ erläutert direkt im Formular den Unterschied zur [Benutzerverwaltung](BENUTZER.md). Auch „Niederlassung und Team“ und bei vorhandenen Personen „Status der Person“ bieten kurze Hinweise per Klick, Berührung oder Eingabetaste. Escape schließt die Hilfe; sie speichert nichts.
 5. Mit **Person speichern** abschließen. Unter **Zum Verzeichnis** den Eintrag prüfen.
 
 ## Suchen und ändern

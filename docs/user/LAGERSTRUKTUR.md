@@ -12,6 +12,8 @@ Wählen Sie den Artikelnamen, um die Mengen je Platz und das Buchungsjournal zu 
 
 ## Ein Lager einrichten
 
+Die Fragezeichen beim Lagertyp sowie bei Lagerort und Lagerplatz geben Beispiele zur Zuordnung. Öffnen und schließen Sie die Hilfe mit Klick, Berührung oder der Eingabetaste; Escape schließt sie ebenfalls. Die Hilfe speichert nichts. Auch beim Lagerzugriff und bei der Platzfreigabe können Sie die Auswirkungen direkt nachlesen.
+
 1. Prüfen Sie unter **Unternehmensstruktur**, ob die Niederlassung zur gewünschten Gesellschaft gehört.
 2. Öffnen Sie **Lager anlegen** und wählen Sie Niederlassung und Lagertyp. Ein Hauptlager oder Außenlager braucht ein Kürzel und einen Namen. Geben Sie beim Fahrzeuglager zusätzlich das Fahrzeug oder Kennzeichen an, beim Baustellenlager die Baustelle oder Auftragsnummer. Diese Angaben bezeichnen den Standort. Eine Fahrzeugdisposition oder Auftragsbuchung erfolgt dadurch nicht.
 3. Legen Sie den ersten Ort und Platz an. Für die Halle **A** und das Regal **01** lautet die Adresse **A / 01**. Ein Regal **01** ist auch in Halle **B** möglich. Vergeben Sie je Ort eindeutige Platzkürzel.

@@ -3,6 +3,7 @@ import { Building2, CirclePlus, ContactRound, Pencil, RefreshCw, Search, UsersRo
 import type { StockControls } from './stock';
 import { ActionButton, EmptyState, Panel, Tag } from './design';
 import { RecordTable } from './RecordTable';
+import { ContextHelp } from './ContextHelp';
 import { accountChange, allStaff, eligibleTeams, mergeStaff, staffPath, type Employee,
   type StaffAccess, type StaffFilter, type StaffPage, type Workplace } from './staff';
 import { AbsencePanel, type Absence } from './AbsencePanel';
@@ -246,26 +247,35 @@ function EmployeeEditor({ workplace, company, original, canLink, busy, save, can
         <label>Tätigkeit<input name="job" required maxLength={90} pattern=".*\S.*" defaultValue={original?.job} readOnly={busy} /></label>
       </div>
       <div className="crm-fields">
-        <label>Niederlassung<select value={branch} disabled={busy} onChange={event => {
-          const id = event.currentTarget.value;
-          setBranch(id);
-          if (!eligibleTeams(workplace.teams, id).some(t => t.id === team)) setTeam('');
-        }}>
-          <option value="">Übergreifend</option>
-          {workplace.branches.map(b => <option key={b.id} value={b.id}>{b.name} · {b.code}</option>)}
-        </select></label>
+        <div className="context-help-field-heading">
+          <label>Niederlassung<select value={branch} disabled={busy} onChange={event => {
+            const id = event.currentTarget.value;
+            setBranch(id);
+            if (!eligibleTeams(workplace.teams, id).some(t => t.id === team)) setTeam('');
+          }}>
+            <option value="">Übergreifend</option>
+            {workplace.branches.map(b => <option key={b.id} value={b.id}>{b.name} · {b.code}</option>)}
+          </select></label>
+          <ContextHelp topic="Niederlassung und Team" text="Übergreifend lässt die Niederlassung offen. Teams können übergreifend oder einer Niederlassung zugeordnet sein. Beim Wechsel wird ein unpassendes Team aus der Auswahl entfernt. Eigene Monatszeiten und mobile Aufträge benötigen eine eindeutige aktive Personalzuordnung mit Niederlassung." />
+        </div>
         <label>Team<select value={team} disabled={busy} onChange={event => setTeam(event.currentTarget.value)}>
           <option value="">Ohne Team</option>
           {eligibleTeams(workplace.teams, branch).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select></label>
-        {original && <label>Status<select name="status" disabled={busy} defaultValue={original.active ? 'active' : 'inactive'}>
-          <option value="active">Aktiv</option><option value="inactive">Inaktiv</option>
-        </select></label>}
-        {canLink && <label>Zugangskonto<select name="account" defaultValue={old ?? ''} disabled={busy}>
-          <option value="">Ohne Konto</option>
-          {!available && <option value={old ?? ''}>Bisherige Zuordnung (nicht verfügbar)</option>}
-          {workplace.accounts.map(a => <option key={a.membershipId} value={a.membershipId}>{a.name}</option>)}
-        </select><small>Die Zuordnung ändert keine Zugriffsrechte.</small></label>}
+        {original && <div className="context-help-field-heading">
+          <label>Status<select name="status" disabled={busy} defaultValue={original.active ? 'active' : 'inactive'}>
+            <option value="active">Aktiv</option><option value="inactive">Inaktiv</option>
+          </select></label>
+          <ContextHelp topic="Status der Person" text="Inaktiv bedeutet, dass die Person nicht mehr eingesetzt wird. Personalnummer und bisherige Zuordnung bleiben erhalten. Einen Anmeldezugang sperren Sie bei Bedarf separat in der Benutzerverwaltung." />
+        </div>}
+        {canLink && <div className="context-help-field-heading">
+          <label>Zugangskonto<select name="account" defaultValue={old ?? ''} disabled={busy}>
+            <option value="">Ohne Konto</option>
+            {!available && <option value={old ?? ''}>Bisherige Zuordnung (nicht verfügbar)</option>}
+            {workplace.accounts.map(a => <option key={a.membershipId} value={a.membershipId}>{a.name}</option>)}
+          </select><small>Die Zuordnung ändert keine Zugriffsrechte.</small></label>
+          <ContextHelp topic="Zugangskonto" text="Für die Einsatzplanung genügt der Mitarbeiterdatensatz. Für eine persönliche Anmeldung muss zuerst ein Anmeldekonto angelegt und dem Mandanten zugeordnet werden. Hier verknüpfen Sie ein bestehendes Mitgliedskonto; Aktivierung, Rollen und Gesellschaftszugriffe werden getrennt eingerichtet." />
+        </div>}
       </div>
       <div className="org-actions">
         <button className="craft-action primary" aria-disabled={busy}>{original ? 'Änderungen speichern' : 'Person speichern'}</button>

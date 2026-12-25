@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { checkPlanning, openPlanning } from './planning';
 
-test.use({ timezoneId: 'America/New_York' });
+test.use({ timezoneId: 'America/New_York', hasTouch: true });
 
 test('submits precise Berlin actuals and preserves another person’s monthly decision after migration', async ({ page }) => {
   const open = (account: string) => openPlanning(page, 'Monatsprüfung · Montage', 'Eigene Zeiten', account);
@@ -9,6 +9,13 @@ test('submits precise Berlin actuals and preserves another person’s monthly de
   const history = page.locator('.time-periods > li');
   const totals = page.locator('.own-time-totals').first().locator('dd');
   const actuals = ['1 Std. 0,0000001 Sek.', '10 Min.', '15 Min.', '5 Min.'];
+  let periodWrites = 0;
+  page.on('request', request => {
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method()) &&
+        /\/time-tracking\/companies\/[^/]+\/(?:me\/)?periods(?:\/|$)/.test(new URL(request.url()).pathname)) {
+      periodWrites++;
+    }
+  });
 
   async function applicant() {
     await open('a');
@@ -20,6 +27,7 @@ test('submits precise Berlin actuals and preserves another person’s monthly de
     await expect(page.getByText('Aktueller Stand · 10.2025')).toBeVisible();
   }
   async function submit(version: number) {
+    const before = periodWrites;
     const sent = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/me/periods/2025-10'));
     await button('Monat einreichen').press('Enter');
     const response = await sent;
@@ -30,6 +38,7 @@ test('submits precise Berlin actuals and preserves another person’s monthly de
     await expect(history.first()).toContainText('Version ' + version + ' · Offen');
     await expect(history.first()).toContainText(receipt.id);
     await expect(button('Monat einreichen')).toHaveCount(0);
+    expect(periodWrites).toBe(before + 1);
     return receipt.id;
   }
   async function review(id: string, approved: boolean) {
@@ -41,8 +50,30 @@ test('submits precise Berlin actuals and preserves another person’s monthly de
     await expect(history).toHaveCount(1);
     await expect(history).toContainText(id);
     await expect(button('Entscheidung speichern')).toBeDisabled();
-    await page.getByRole('combobox', { name: /Entscheidung für Monat 10.2025/ })
-      .selectOption({ label: approved ? 'Genehmigen' : 'Ablehnen' });
+    const before = periodWrites;
+    const choice = page.getByRole('combobox', { name: /Entscheidung für Monat 10.2025/ });
+    await choice.selectOption({ label: approved ? 'Genehmigen' : 'Ablehnen' });
+    if (approved) {
+      const viewport = page.viewportSize();
+      await page.setViewportSize({ width: 320, height: 900 });
+      const help = button('Hilfe: Entscheidung über Monatszeiten');
+      const explanation = page.getByText('Sie prüfen offene Anträge anderer Personen derselben Gesellschaft und Niederlassung.', { exact: false });
+      await expect(help).toHaveAttribute('aria-expanded', 'false');
+      await expect(explanation).toBeHidden();
+      await help.tap();
+      await expect(help).toHaveAttribute('aria-expanded', 'true');
+      await expect(explanation).toBeVisible();
+      await expect(choice).toHaveValue('approve');
+      await expect(history).toContainText(id);
+      await expect(button('Entscheidung speichern')).toBeEnabled();
+      expect(periodWrites).toBe(before);
+      await checkPlanning(page);
+      await help.tap();
+      await expect(explanation).toBeHidden();
+      await expect(choice).toHaveValue('approve');
+      expect(periodWrites).toBe(before);
+      if (viewport) await page.setViewportSize(viewport);
+    }
     await checkPlanning(page);
     const sent = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/' + id + '/decision'));
     await button('Entscheidung speichern').press('Enter');
@@ -50,10 +81,31 @@ test('submits precise Berlin actuals and preserves another person’s monthly de
     expect(response.status()).toBe(201);
     expect(response.request().postDataJSON()).toEqual({ requestId: expect.any(String), approved });
     await expect(page.getByText('Keine offenen Monatsanträge in Ihrer Niederlassung.')).toBeVisible();
+    expect(periodWrites).toBe(before + 1);
   }
 
   await applicant();
   await expect(totals).toHaveText(actuals);
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 900 });
+  const monthHelp = button('Hilfe: Monatsstand und Einreichung');
+  const explanation = page.getByText('Maßgeblich ist ein abgeschlossener Berliner Kalendermonat.', { exact: false });
+  await expect(monthHelp).toHaveAttribute('aria-expanded', 'false');
+  await expect(explanation).toBeHidden();
+  await monthHelp.focus();
+  await page.keyboard.press('Enter');
+  await expect(monthHelp).toHaveAttribute('aria-expanded', 'true');
+  await expect(explanation).toBeVisible();
+  await expect(page.getByLabel('Monat', { exact: true })).toHaveValue('2025-10');
+  await expect(totals).toHaveText(actuals);
+  await expect(button('Monat einreichen')).toBeVisible();
+  expect(periodWrites).toBe(0);
+  await checkPlanning(page);
+  await page.keyboard.press('Escape');
+  await expect(monthHelp).toBeFocused();
+  await expect(explanation).toBeHidden();
+  expect(periodWrites).toBe(0);
+  if (viewport) await page.setViewportSize(viewport);
   await page.getByText('Abschnitte ansehen', { exact: true }).click();
   const intervals = page.getByRole('table', { name: 'Monatsabschnitte in Berliner Ortszeit' });
   await expect(intervals).toContainText('02:30 UTC+02:00');
@@ -89,6 +141,7 @@ test('submits precise Berlin actuals and preserves another person’s monthly de
   await expect(history.first()).toContainText('Version 2 · Abgelehnt');
   await expect(history.last()).toContainText('Version 1 · Genehmigt');
   await expect(history.last().locator('dd')).toHaveText(actuals);
+  expect(periodWrites).toBe(4);
   await checkPlanning(page);
 });
 
