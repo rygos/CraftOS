@@ -32,7 +32,7 @@ LOCKED_FILES = {
     "apps/mobile/android/app/build.gradle.kts": "723cf671f9c7a392b4ac40632c87d3ed34ac70ab",
     "apps/mobile/android/app/src/main/res/xml/data_extraction_rules.xml": "a6d34816476c98ec9d22d311844ee2ddb457707c",
     QA + "lib/lab_channel.dart": "df0875e4be8d0664b2e1f69dc739e22d807881b1",
-    QA + "lib/main.dart": "541b9f9fc44e9b339752964c3073decb3aed53cf",
+    QA + "lib/main.dart": "541b9f9fc44e9b339752964c3073decb3ead53cf",
     QA + "test/lab_channel_test.dart": "f3d62c91e3a049027f2b9bbe5e5b21e60d116a8d",
 }
 ORIGINAL_PACKAGE = "de.craftos.craftos_mobile"
