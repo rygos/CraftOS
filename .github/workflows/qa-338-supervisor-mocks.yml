@@ -1,0 +1,147 @@
+name: QA 338 - supervisor and local identity fixtures (no channel)
+
+on:
+  push:
+    branches: [test/mobile-https-supervisor-mocks-338]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-338-supervisor-mocks
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  source-preflight:
+    if: github.repository == 'rygos/CraftOS' && github.ref == 'refs/heads/test/mobile-https-supervisor-mocks-338' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact reviewed parent and QA-only additions
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA 55279d144fce442a9327ea24f3716eb01b46e1a4"
+          test "$(git rev-parse HEAD^^{tree})" = 607e569d9f845ffc86e95e66c4e503c54b1b85f0
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-338-supervisor-mocks.yml')"
+          test -z "$(git status --porcelain --untracked-files=normal)"
+          printf '%s\n' 'Exact inert supervisor candidate plus one QA-only workflow'
+      - name: Mock supervisor and local TLS identity only
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(id -u)" -ne 0
+          private="$(mktemp -d "$RUNNER_TEMP/qa-338-supervisor.XXXXXXXX")"
+          test -d "$private" && test ! -L "$private"
+          test "$(stat -c '%u:%a' "$private")" = "$(id -u):700"
+          stamp="$(stat -c '%d:%i:%u:%a' "$private")"
+          cleanup() {
+            local rc=$? clean=0
+            trap - EXIT
+            if [[ -d "$private" && ! -L "$private" && $(stat -c '%d:%i:%u:%a' "$private") == "$stamp" ]]; then
+              rm -rf -- "$private" >/dev/null 2>&1 || clean=1
+              test ! -e "$private" && test ! -L "$private" || clean=1
+            else
+              clean=1
+            fi
+            if [[ $clean -eq 0 ]]; then printf '%s\n' 'Private scratch cleanup passed'; else printf '%s\n' 'Private scratch cleanup failed'; rc=1; fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          mkdir "$private/tmp" "$private/home"
+          export TMPDIR="$private/tmp"
+          export HOME="$private/home"
+          export LC_ALL=C.UTF-8
+          failures=0
+          step() {
+            local stage=$1
+            shift
+            if "$@" >"$private/$stage.log" 2>&1; then
+              printf 'PASS %s\n' "$stage"
+              return 0
+            fi
+            printf 'FAIL %s (private diagnostics not published)\n' "$stage"
+            return 1
+          }
+          # No acquisition or installation of Python packages. Require the exact
+          # already-present official Ubuntu noble security package. A different
+          # runner image/package inventory is a prerequisite failure, not a pass.
+          crypto_check() {
+            test "$(dpkg-query -W -f='${db:Status-Status}:${Version}:${Architecture}' python3-cryptography)" = 'installed:41.0.7-4ubuntu0.4:amd64' || return 1
+            /usr/bin/python3 -I -B - <<'PY' || return 1
+          import cryptography, pathlib, sys
+          import _cffi_backend
+          assert sys.version_info[:2] == (3, 12)
+          assert cryptography.__version__ == "41.0.7"
+          assert pathlib.Path(cryptography.__file__).resolve() == pathlib.Path("/usr/lib/python3/dist-packages/cryptography/__init__.py")
+          cffi = pathlib.Path(_cffi_backend.__file__).resolve()
+          assert cffi.parent == pathlib.Path("/usr/lib/python3/dist-packages")
+          PY
+            local owner verification
+            owner="$(dpkg-query -S /usr/lib/python3/dist-packages/cryptography/__init__.py)" || return 1
+            [[ $owner == 'python3-cryptography: /usr/lib/python3/dist-packages/cryptography/__init__.py' || $owner == 'python3-cryptography:amd64: /usr/lib/python3/dist-packages/cryptography/__init__.py' ]] || return 1
+            verification="$(dpkg --verify python3-cryptography)" || return 1
+            test -z "$verification" || return 1
+          }
+          # Both inputs are the exact reviewed source paths; no Bash,
+          # subprocess, real socket, engine, listener or app is invoked.
+          verify_fixtures() {
+            local kind=$1 script expected_class count
+            case "$kind" in
+              supervisor) script=tests/qa/test_mobile_lab_tls_supervisor.py; expected_class=SupervisorTests; count=10 ;;
+              identity) script=tests/qa/test_mobile_lab_tls_identity.py; expected_class=IdentityTests; count=6 ;;
+              *) return 1 ;;
+            esac
+            /usr/bin/python3 -I -B - "$script" >"$private/$kind-tests.txt" 2>&1 <<'PY' || return 1
+          import runpy, sys
+          def prohibit_runtime(event, args):
+              if (event.startswith("socket.") or event.startswith("subprocess.")
+                      or event in ("os.system", "os.posix_spawn", "os.fork", "os.forkpty", "os.exec")):
+                  raise AssertionError("Unexpected actual runtime operation")
+          sys.addaudithook(prohibit_runtime)
+          script = sys.argv[1]
+          sys.argv = [script, "-v"]
+          runpy.run_path(script, run_name="__main__")
+          PY
+            /usr/bin/python3 -I -B - "$private/$kind-tests.txt" "$script" "$expected_class" "$count" <<'PY'
+          import ast, pathlib, re, sys
+          report = [line for line in pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").splitlines() if line]
+          source = ast.parse(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
+          cls, count = sys.argv[3], int(sys.argv[4])
+          classes = [item for item in source.body if isinstance(item, ast.ClassDef) and item.name == cls]
+          assert len(classes) == 1
+          names = {item.name for item in classes[0].body if isinstance(item, ast.FunctionDef) and item.name.startswith("test_")}
+          expected = {f"{name} (__main__.{cls}.{name}) ... ok" for name in names}
+          assert len(names) == count and len(report) == count + 3
+          assert len(set(report[:count])) == count and set(report[:count]) == expected
+          assert report[count] == "-" * 70
+          assert re.fullmatch(rf"Ran {count} tests in [0-9.]+s", report[count+1])
+          assert report[count+2] == "OK"
+          PY
+          }
+          if step pinned-system-cryptography crypto_check; then
+            if step mocked-supervisor verify_fixtures supervisor; then
+              printf '%s\n' '10/10 named supervisor mocks passed (no actual process/socket)'
+            else
+              failures=1
+            fi
+            if step local-identity verify_fixtures identity; then
+              printf '%s\n' '6/6 named identity fixtures passed (local keys and SSL MemoryBIO only)'
+            else
+              failures=1
+            fi
+          else
+            printf '%s\n' 'Fixtures not executed: pinned dependency unavailable or not verified'
+            failures=1
+          fi
+          test "$failures" -eq 0
+          printf '%s\n' 'Non-channel supervisor and identity tests passed only'
