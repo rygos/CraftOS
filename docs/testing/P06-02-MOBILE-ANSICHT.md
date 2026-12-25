@@ -97,3 +97,46 @@ einschließlich absichtlich verspäteter Antworten, Zeitüberschreitung und
 Bedienung bei schmaler Anzeige mit größerer Schrift. Keine echte Server-,
 physische Geräte- oder vollständige Produktabnahme; diese bleibt nach
 Integration von #311 und der persönlichen Authentifizierung erforderlich.
+
+## Kandidat #425 – Online-Bezeichnungen der gewählten Zuordnung
+
+Diese additive **noch nicht integrierte und noch nicht ausgeführte**
+Clientstufe verwendet für die ausdrückliche Detailauswahl genau einen neuen
+GET unter `/api/v1/tenants/{tenantId}/scheduling/companies/{companyId}/mobile-orders/{assignmentId}/labels-v1`.
+Die bestehende Liste und der separate unveränderte Detailvertrag v1 bleiben
+für bisherige Aufrufer erhalten. Die Ansicht zeigt wie bisher Auftragsnummer,
+Zuordnungs-, Projekt- und Besetzungsstand; zusätzlich ausschließlich die
+autorisierten Anzeigenamen von Kunde und Baustelle. Keine Adresse,
+Kontaktdaten, neue Kennung oder Historie. Kein Abruf pro Listenzeile,
+kein Ersatz durch Rohkennungen oder Ausweichabruf auf einen alten Endpunkt.
+
+Der strikt gebundene Antwortvertrag enthält genau `schemaVersion=1`,
+`projectRevision`, die bisherigen acht Zuordnungsfelder und je
+`customer`/`site` mit `name` und positiver `revision`. Zuordnungs-ID,
+-Revision und Auftragsnummer müssen zur ausdrücklich ausgewählten Listenzeile
+passen. Beide Namen sind nicht leer oder ausschließlich Unicode-Whitespace,
+höchstens 160 UTF-16-Code-Einheiten lang, besitzen gültige Surrogatpaare und
+enthalten keine C0/C1-Steuerzeichen. Der validierte Wert wird nicht gekürzt,
+getrimmt oder umgeschrieben. Zusätzliche/fehlende/doppelte Schlüssel,
+ungültige Fassungen, fremde Zuordnung und ungültige Zeichen sperren die
+gesamte Detailanzeige. Die bestehende persönliche HTTPS-Sitzung erlaubt nur
+den exakten neuen Pfad für die aktuell ausgewählte Gesellschaft/Zuordnungs-ID
+ohne Query; bestehende Listen-/Detailpfade bleiben unverändert.
+
+Die Angaben sind ausdrücklich der Online-Stand **beim Laden**, keine
+behauptete spätere Aktualität, kein Offline- oder Schreibrecht. Ein Rückweg
+zur Liste auch während eines wartenden Detailabrufs verwirft den Abruf und
+lädt die Liste auf ausdrückliche Bedienung neu. Wechsel, Hintergrund,
+Abmeldung und der beobachtete 401 sperren die bisherige Ansicht; späte
+Antworten dürfen dieselbe oder eine andere Sitzung nicht neu befüllen.
+Es gibt keinen dauerhaften Speicher oder Cache für diese Namen.
+
+Neue Quelltests ergänzen die tatsächliche HTTPS-Testfixture für den exakt
+beschränkten Pfad und seine Negativfälle, strikte Antwort-/Unicode-Prüfung
+sowie die Widget-Fälle für wartende Detailantwort, Rücknavigation,
+Kontextwechsel, Hintergrund, Logout und 401; auch lange Namen bei 390
+logischen Pixeln und 150 Prozent Schriftgröße sind vorgesehen. Die Tests
+wurden für diesen Kandidaten noch nicht ausgeführt. Eine tatsächliche
+Server-/Client-Integration setzt den getrennt geprüften autorisierten
+Serververtrag, unabhängige Reviews und erfolgreiche reguläre CI voraus.
+Keine Geräte-, P06-02- oder Offline-Gesamtabnahme.
