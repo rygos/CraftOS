@@ -162,18 +162,21 @@ class HostGuardSourceTests(unittest.TestCase):
             capture_output=True, text=True, timeout=5, check=False)
 
     def test_guest_exact_ipv4_listener(self):
-        self.assertEqual(self.shell('qa_guest_listener active "$1"', self.header + self.local).returncode, 0)
-        self.assertEqual(self.shell('qa_guest_listener absent "$1"', self.header).returncode, 0)
+        for value in (self.header + self.local, (self.header + self.local).rstrip("\n")):
+            self.assertEqual(self.shell('qa_guest_listener active "$1"', value).returncode, 0)
+        for value in (self.header, self.header.rstrip("\n")):
+            self.assertEqual(self.shell('qa_guest_listener absent "$1"', value).returncode, 0)
 
     def test_guest_wildcard_ipv6_and_multiple_listeners_refused(self):
         for value in (self.header + self.local.replace("127.0.0.1", "0.0.0.0"),
                       self.header + self.local.replace("127.0.0.1", "[::]"),
                       self.header + self.local.replace("127.0.0.1", "*"),
-                      self.header + self.local + self.local, self.header):
+                      self.header + self.local + self.local, self.header + self.local + "\n",
+                      self.header + "\n" + self.local, self.header):
             self.assertNotEqual(self.shell('qa_guest_listener active "$1"', value).returncode, 0)
 
     def test_guest_absent_rejects_existing_listener_and_malformed_output(self):
-        for value in (self.header + self.local, "missing header", self.header + "bad\n"):
+        for value in (self.header + self.local, "missing header", self.header + "bad\n", self.header + "\n"):
             self.assertNotEqual(self.shell('qa_guest_listener absent "$1"', value).returncode, 0)
 
     def test_channel_mounts_only_fixed_rw_backend_ro_emulator(self):

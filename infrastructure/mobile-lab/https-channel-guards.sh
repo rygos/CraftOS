@@ -183,6 +183,9 @@ qa_verify_emulator_adb() {
 qa_guest_listener() {
   local mode=$1 evidence=$2
   [[ $mode == absent || $mode == active ]] && [[ ${#evidence} -le 65536 ]] || return 1
+  # Here-strings supply their own final LF. Accept one optional terminal
+  # newline, but preserve any additional blank line as malformed evidence.
+  evidence=${evidence%$'\n'}
   awk -v mode="$mode" '
     NR==1 {
       if ($1!="State" || $2!="Recv-Q" || $3!="Send-Q" || $4!="Local" || $5!="Address:Port") bad=1
