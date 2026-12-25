@@ -1,0 +1,97 @@
+name: QA 429 435 real isolated feedback preview
+on:
+  push:
+    branches: [test/feedback-preview-dual-engine-429-435]
+permissions:
+  contents: read
+jobs:
+  preview:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [podman, docker]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Confirm exact reviewed product and only two QA paths
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 02b2c4582042c4d6a106c6efb09d9a98374187f4
+          test "$(git rev-parse 'HEAD^^{tree}')" = d354305d1912b549644b6d1ba089deea2e9a6101
+          test "$(git rev-parse HEAD^^)" = 58b7473a5e33cbf27fbc296bcc4142df9cffff5b
+          test "$(git rev-parse 'HEAD^^^{tree}')" = 9e6d243afc8b18be1ce23f4f664cb427b9610b60
+          test "$(git diff --name-only HEAD^^ HEAD^)" = tools/probes/feedback-import/packages.lock.json
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/qa-feedback-preview-dual-engine-429-435.yml tests/integration/feedback_preview_runtime_qa.py)"
+          while read -r sha path; do
+            test "$(git rev-parse "HEAD:$path")" = "$sha"
+          done <<'PINS'
+          f61dbd5d273ba300c8d15a5eff5c0dd4f804de7f Directory.Build.props
+          710fb8981551e7188ea5b0e4e731616a2b1e8ff4 global.json
+          fad5a1b48fe1d3e4285919294a44a8576b071387 infrastructure/docker/FeedbackPreview.Containerfile
+          53ab1299b0095cdd18e5092d4aef94f0ba0001ec src/Integrations/Tabular/ConnectorCheckpointV1.cs
+          6b512ec9245ec39fc1b7b533a704aa5d6434ca52 src/Integrations/Tabular/CraftOS.Integrations.csproj
+          44beeeda3c77d922f2e4c032bbff881e5bbc3c1a src/Integrations/Tabular/DatanormFile.cs
+          c1b0f539c17cd849d7a6b462d77592b0dd148844 src/Integrations/Tabular/Edifact.cs
+          da1afcef4741ce82d8dbf5d3bb64c8e528523727 src/Integrations/Tabular/FeedbackCompletionCsvV1.cs
+          ff2ccd99ec795d90bd422a7c70f309088cbafb00 src/Integrations/Tabular/FeedbackCompletionReconciliationV1.cs
+          44f0689fabcc66ba9b4add64ab6c623a74484764 src/Integrations/Tabular/FeedbackSourceV1.cs
+          8f32ba82e53fcbfb2de6f04f41fdb6dcf7639201 src/Integrations/Tabular/IdsXml.cs
+          5262ca51a689b1c7a2379b23be5fd0dc95197fe0 src/Integrations/Tabular/SupplierCatalog.cs
+          087fc653ce6a8c4cd88174fbd834dc47fdfdd804 src/Integrations/Tabular/TabularFile.cs
+          0f33847488758add12d13afa1df5265c99bdc0cd src/Integrations/Tabular/TestTradePartner.cs
+          16b927f814f0a922fbc0ff3f4d476d94657344ae src/Integrations/Tabular/TradeAdapters.cs
+          73a4471ebe05313fc17c0815bc4522d6f492e597 src/Integrations/Tabular/TradeCarts.cs
+          d56125d6af6411ec4b102a78e2e11b0f16959302 src/Integrations/Tabular/TradeDocuments.cs
+          c1f035d79e72214f375b9823d5cd43ee84ed3aa8 src/Integrations/Tabular/TradeXml.cs
+          8d643194274c85db5d39f182fb0095ff961d9f80 src/Integrations/Tabular/WholesalePrices.cs
+          b522529a38ccf856e2f63b4216cf20f3ebb16486 src/Integrations/Tabular/Workbook.cs
+          b9dcfe10e383ea12f3e6db7629982cf0a533c7ea src/Integrations/Tabular/packages.lock.json
+          b83a93597893c167591b2bd4034241a1f9cf7298 test.sh
+          8fa9dac9a99536844063d3e25ee3c7914a9050f6 tools/ci_install.sh
+          a837ce82f3afac49bb9dc18e094d9738ea530361 tools/ci_scan.sh
+          3d4b772ec06af6c2d296e13abe27be40423a3312 tools/ci_scan_gate.py
+          3fa4ae33e981fae61ac45f94e7de098da025247e tools/probes/feedback-import/CraftOS.FeedbackPreview.csproj
+          f89268e7bb912a6b69c460c6c91b63e98fde3a8e tools/probes/feedback-import/Fixtures/clean.csv
+          4f09f4a2a009b46cc34f52bd2135496e22ad9acc tools/probes/feedback-import/Fixtures/conflict.csv
+          39ae78dd6a20bfb5bf6da8cfa007c9437e4b4168 tools/probes/feedback-import/Fixtures/invalid.csv
+          8278722af8a0f4e430a857b56e568da47c66bfc2 tools/probes/feedback-import/Fixtures/prior.csv
+          0bae321244a205cd1bb340cd7fff75d740717c88 tools/probes/feedback-import/Fixtures/repeats.csv
+          1e2e6448d9db21c2ada6d1aa5e1ac3af63164ee9 tools/probes/feedback-import/Program.cs
+          e97d08245c66565c1430400827eab9ea08d56db0 tools/probes/feedback-import/check-isolation.sh
+          097eb418b1f96d484cd48b9f48349fdf8a6e4864 tools/probes/feedback-import/packages.lock.json
+          PINS
+          test "$(sha256sum < tools/probes/feedback-import/packages.lock.json)" = 'd22bdaee85bee01b37e9048218feb98c3896babcfb091be0a4851194c8949e31  -'
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - name: Real engine preview with mandatory pre-runtime image scan
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$EUID" -ne 0
+          test -d "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test -O "$RUNNER_TEMP"
+          root=$(mktemp -d "$RUNNER_TEMP/craftos-feedback-preview-qa.XXXXXXXX")
+          owner=$(stat -c '%d:%i:%u:%a' -- "$root")
+          cleanup() {
+            status=$?
+            trap - EXIT
+            if [[ -d $root && ! -L $root && -O $root && $(stat -c '%d:%i:%u:%a' -- "$root") == "$owner" ]]; then
+              rm -rf -- "$root" || status=1
+              test ! -e "$root" || status=1
+            else
+              status=1
+            fi
+            if ((status == 0)); then echo 'PASS private QA cleanup; local image cache intentionally retained'; fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+          mkdir -m700 "$root/bin" "$root/scanner-home"
+          if ! bash tools/ci_install.sh trivy "$root/bin" >"$root/scanner-install.log" 2>&1; then echo 'FAIL pinned scanner acquisition'; exit 1; fi
+          /usr/bin/python3 -B tests/integration/feedback_preview_runtime_qa.py "$root" "$ENGINE"
+          test "$(git status --porcelain --untracked-files=all)" = ''
