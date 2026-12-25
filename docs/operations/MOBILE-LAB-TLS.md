@@ -163,6 +163,33 @@ eigenen Container/Volume entsorgen. Unbekannte Mapping-Formen
 werden nicht verändert; den exakt eigenen Emulator dann vollständig
 entsorgen und Lauf als fehlgeschlagen werten.
 
+### Inerte Backend-Supervisor-Vorstufe
+
+`tls_supervisor.py` ist weiterhin eine nicht eingebundene Bibliothek
+ohne ausführbaren Startpunkt. `prepare` erstellt ausschließlich die
+eigene feste private Run-Identität und gibt nur den unabhängig zu
+verwahrenden CA-Pin zurück; `public_ca` liefert nach erneuter exakter
+Verifikation nur die öffentliche CA. Kein Export privater Schlüssel.
+`serve` ist eine separate, explizite spätere Integrator-Aktion mit
+exklusivem Startmarker (auch Fehler versiegeln den Run), genau einem
+festen Kestrel-Prozess, bereinigter Prozessumgebung, begrenzter
+Bereitschaft, exakt bestehender TLS-Relay-Prüfung und ausschließlich
+eigenem Kindprozess-Cleanup. Der Integrator muss vorher tatsächliche
+Engine-, Mount-, Run- und Netz-Isolation sowie später die eigene
+Container-/Fixture-Entsorgung sicherstellen. Keine automatische
+Verlängerung, Wiederverwendung oder Ersatzroute.
+
+`HttpsProbe.Containerfile` beschreibt nur ein inertes QA-Image:
+gepinntes Noble + bestehende gepinnte ASP.NET-10.0.16-Runtime,
+exakte offizielle Python-cryptography-Version, feste drei separat
+geprüfte QA-Builddateien und drei feste Python-Quellen, UID/GID1654.
+Standard-Einstieg ist inertes `sleep`, nicht Kestrel/Relay.
+Ein separater Integrator muss den exakten Buildkontext, QA-Lock,
+Artefaktidentität und tatsächliche Image-Funktion zuerst nachweisen.
+Noch kein Image-Build oder Start erfolgt; die zehn neuen
+`tests/qa/test_mobile_lab_tls_supervisor.py`-Fixtures sind reine
+Mock-Tests ohne Socket oder Kindprozess und noch nicht ausgeführt.
+
 ### Bevor eine tatsächliche Ausführung möglich ist
 
 1. Unabhängige Source-/Security-Reviews; exakte disjunkte Vereinigung
@@ -191,7 +218,7 @@ entsorgen und Lauf als fehlgeschlagen werten.
    mit tatsächlichem Nachweis; kein 72h-/echter Geräte-/P06-
    oder Produktivtest-Haken aus diesem Transportnachweis.
 
-27 reine Source-Fixtures (die ursprünglichen 24 wurden in [51701603551](https://github.com/rygos/CraftOS/actions/runs/51701603551) tatsächlich erfolgreich ausgeführt; die drei neuen Engine-Metadaten-Fixtures sind noch nicht ausgeführt):
+27 reine Source-Fixtures (die ursprünglichen 24 wurden in [51701603551](https://github.com/rygos/CraftOS/actions/runs/51701603551) tatsächlich erfolgreich ausgeführt; alle 27 anschließend in [51708233378](https://github.com/rygos/CraftOS/actions/runs/51708233378) erfolgreich; kein echter Kanal):
 `bash -n infrastructure/mobile-lab/https-channel-guards.sh` und
 `python3 -B tests/qa/test_mobile_lab_https_channel.py`.
 Die Socket-Objekte in diesen Fixtures sind ausschließlich Mocks;

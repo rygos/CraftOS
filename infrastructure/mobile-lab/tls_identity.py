@@ -198,7 +198,7 @@ def write_fixture(parent, run):
     return pin
 
 
-def verify_fixture(parent, run, expected_ca_digest):
+def _read_verified_fixture(parent, run, expected_ca_digest):
     hostname(run)
     try:
         with _directory(parent) as fd:
@@ -223,7 +223,13 @@ def verify_fixture(parent, run, expected_ca_digest):
                             raise FixtureError("Invalid mobile lab fixture file")
                         bundle.append(value)
                 verify(run, bundle, expected_ca_digest)
+                return tuple(bundle)
             finally:
                 os.close(child)
     except OSError:
         raise FixtureError("Cannot verify mobile lab TLS fixture") from None
+
+
+def verify_fixture(parent, run, expected_ca_digest):
+    """Verify without exporting private fixture bytes to callers."""
+    _read_verified_fixture(parent, run, expected_ca_digest)
