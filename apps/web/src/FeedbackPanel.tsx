@@ -1,5 +1,5 @@
 import { ClipboardList, MessageCircle, Star } from 'lucide-react';
-import { lazy, Suspense, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import type { Notice } from './contracts';
 import { saveFile } from './files';
 import { Panel } from './design';
@@ -129,13 +129,146 @@ function Summary({ count, stars, loaded }: { readonly count: number; readonly st
   </>;
 }
 
+type PortalOrder = { readonly number: string; readonly title: string };
+type PortalRequest = symbol;
+
+// One displayed result at a time; tokens only identify local requests in this view.
+export type PortalRatingState =
+  | { readonly kind: 'ready'; readonly page: Results<PortalRating>; readonly order?: PortalOrder;
+      readonly orderRequest?: PortalRequest }
+  | { readonly kind: 'loading'; readonly request: PortalRequest }
+  | { readonly kind: 'unavailable' };
+
+export function initialPortalRatings(page: Results<PortalRating>): PortalRatingState {
+  return { kind: 'ready', page };
+}
+
+export function beginPortalPage(state: PortalRatingState, request: PortalRequest, after: string | null): PortalRatingState {
+  if (state.kind === 'loading' || (after !== null && (state.kind !== 'ready' || state.page.next !== after)))
+    return state;
+  return { kind: 'loading', request };
+}
+
+export function finishPortalPage(state: PortalRatingState, request: PortalRequest,
+  page?: Results<PortalRating>): PortalRatingState {
+  if (state.kind !== 'loading' || state.request !== request) return state;
+  return page ? initialPortalRatings(page) : { kind: 'unavailable' };
+}
+
+export function beginPortalOrder(state: PortalRatingState, request: PortalRequest, row: PortalRating): PortalRatingState {
+  if (state.kind !== 'ready' || !state.page.items.includes(row)) return state;
+  return { kind: 'ready', page: state.page, orderRequest: request };
+}
+
+export function finishPortalOrder(state: PortalRatingState, request: PortalRequest, order?: PortalOrder): PortalRatingState {
+  if (state.kind !== 'ready' || state.orderRequest !== request) return state;
+  return { kind: 'ready', page: state.page, ...(order ? { order } : {}) };
+}
+
+export function currentPortalTransition(state: PortalRatingState, lifetime: symbol | undefined, owner: symbol,
+  change: (previous: PortalRatingState) => PortalRatingState): PortalRatingState {
+  return lifetime === owner ? change(state) : state;
+}
+
+// The visible result is the feedback for a read. No global success notice is
+// necessary: a discarded completion must not announce that a result was loaded.
+export function runPortalRead<T>(run: SalesProps['run'],
+  begin: () => ((value?: T) => boolean) | undefined, read: () => Promise<T>): Promise<void> {
+  return run(async () => {
+    const finish = begin();
+    if (!finish) return;
+    try {
+      finish(await read());
+    } catch (reason) {
+      // Only a current request may hand an error to the existing shared handler.
+      if (finish()) throw reason;
+    }
+  }, '');
+}
+
+export function PortalRatingsView({ state, busy, load, open }: {
+  readonly state: PortalRatingState;
+  readonly busy: boolean;
+  readonly load: (after: string | null) => void;
+  readonly open: (row: PortalRating) => void;
+}) {
+  const page = state.kind === 'ready' ? state.page : undefined;
+  const order = state.kind === 'ready' ? state.order : undefined;
+  const waiting = state.kind === 'loading';
+  return <Panel icon={Star} titleId="portal-feedback" title="Bewertungen aus dem Portal"
+    caption="Rückmeldungen zu Aufträgen dieses Kunden aus den beim Abruf berücksichtigten Gesellschaften.">
+    {page ? <>
+      <Summary count={page.count} stars={page.stars} loaded={page.items.length} />
+      {order && <p>Auftrag {order.number} · {order.title}</p>}
+      {page.items.length === 0 && page.count > 0 && <p>Auf dieser Seite sind keine Bewertungen vorhanden.</p>}
+      <ul>{page.items.map((row, i) => <li key={row.orderId + row.submittedAt + i} className="tenant-row">
+        <div className="org-unit"><small>{when(row.submittedAt)}</small>
+          <strong>{row.score} von 5 Punkten</strong>{row.comment && <span>{row.comment}</span>}
+        </div>
+        <button type="button" className="craft-link" disabled={busy} aria-label={'Auftrag anzeigen für Bewertung ' + (i + 1)}
+          onClick={() => open(row)}>Auftrag anzeigen</button>
+      </li>)}</ul>
+    </> : <p role="status">{waiting ? 'Portalbewertungen werden geladen …' : 'Portalbewertungen konnten nicht geladen werden.'}</p>}
+    <div className="org-actions">
+      <button type="button" className="craft-action" disabled={busy || waiting}
+        onClick={() => load(null)}>Erste Seite</button>
+      {page?.next && <button type="button" className="craft-action" disabled={busy}
+        onClick={() => load(page.next)}>Nächste Seite</button>}
+    </div>
+  </Panel>;
+}
+
+function PortalRatings({ customerId, first, source, run, busy }: {
+  readonly customerId: string;
+  readonly first: Results<PortalRating>;
+  readonly source: SalesProps['source'];
+  readonly run: SalesProps['run'];
+  readonly busy: boolean;
+}) {
+  const [state, setState] = useState(() => initialPortalRatings(first));
+  const latest = useRef(state);
+  const lifetime = useRef<symbol | undefined>(undefined);
+  useLayoutEffect(() => {
+    const current = Symbol();
+    lifetime.current = current;
+    return () => { if (lifetime.current === current) lifetime.current = undefined; };
+  }, []);
+
+  function transition(owner: symbol, change: (previous: PortalRatingState) => PortalRatingState) {
+    const previous = latest.current;
+    const next = currentPortalTransition(previous, lifetime.current, owner, change);
+    if (next === previous) return false;
+    latest.current = next;
+    setState(next);
+    return true;
+  }
+
+  function load(after: string | null) {
+    void runPortalRead<Results<PortalRating>>(run, () => {
+      const owner = lifetime.current;
+      const request = Symbol();
+      if (!owner || !transition(owner, previous => beginPortalPage(previous, request, after))) return;
+      return page => transition(owner, previous => finishPortalPage(previous, request, page));
+    }, () => source<Results<PortalRating>>(portalCustomer(customerId) + '/ratings' +
+      (after === null ? '' : '?after=' + after)));
+  }
+
+  function open(row: PortalRating) {
+    void runPortalRead<PortalOrder>(run, () => {
+      const owner = lifetime.current;
+      const request = Symbol();
+      if (!owner || !transition(owner, previous => beginPortalOrder(previous, request, row))) return;
+      return order => transition(owner, previous => finishPortalOrder(previous, request, order));
+    }, () => source<PortalOrder>('/projects' + pathFor(customerId) + '/orders/' + row.orderId));
+  }
+
+  return <PortalRatingsView state={state} busy={busy} load={load} open={open} />;
+}
+
 export function Satisfaction({ customer, api, source, run, busy, first, rights }: SalesProps & { readonly first: Feedback }) {
   const [internal, setInternal] = useState(first.internal);
-  const [portal, setPortal] = useState(first.portal);
-  const [order, setOrder] = useState<{ number: string; title: string }>();
   const request = useRef<{ id: string; data: string } | undefined>(undefined);
   const ratings = pathFor(customer.id) + '/ratings';
-  const page = portalCustomer(customer.id) + '/ratings';
   return <div className="work-pair">
     <Panel icon={MessageCircle} titleId="crm-feedback" title="Direktes Kundenfeedback"
       caption="Direkt im Kundenstamm erfasste Rückmeldungen dieses Kunden im Mandanten.">
@@ -155,24 +288,9 @@ export function Satisfaction({ customer, api, source, run, busy, first, rights }
         const next = await api<Results<InternalRating>>(ratings + '?after=' + internal.next);
         setInternal({ ...next, items: internal.items.concat(next.items) });
       }, 'Weitere Rückmeldungen geladen.')}>Mehr direktes Feedback</button>}
-      {!portal && <p className="crm-muted">Portalbewertungen in dieser Ansicht nicht verfügbar.</p>}
+      {!first.portal && <p className="crm-muted">Portalbewertungen in dieser Ansicht nicht verfügbar.</p>}
     </Panel>
-    {portal && <Panel icon={Star} titleId="portal-feedback" title="Bewertungen aus dem Portal"
-      caption="Rückmeldungen zu Aufträgen dieses Kunden aus den beim Abruf berücksichtigten Gesellschaften.">
-      <Summary count={portal.count} stars={portal.stars} loaded={portal.items.length} />
-      {order && <p>Auftrag {order.number} · {order.title}</p>}
-      <ul>{portal.items.map((r, i) => <li key={r.orderId + r.submittedAt + i} className="tenant-row">
-        <div className="org-unit"><small>{when(r.submittedAt)}</small>
-          <strong>{r.score} von 5 Punkten</strong>{r.comment && <span>{r.comment}</span>}
-        </div>
-        <button className="craft-link" disabled={busy} aria-label={'Auftrag anzeigen für Bewertung ' + (i + 1)}
-          onClick={() => void run(async () => setOrder(await source<{ number: string; title: string }>(
-            '/projects' + pathFor(customer.id) + '/orders/' + r.orderId)), 'Auftrag abgerufen.')}>Auftrag anzeigen</button>
-      </li>)}</ul>
-      {portal.next && <button className="craft-action" disabled={busy} onClick={() => void run(async () => {
-        const next = await source<Results<PortalRating>>(page + '?after=' + portal.next);
-        setPortal({ ...next, items: portal.items.concat(next.items) });
-      }, 'Weitere Bewertungen geladen.')}>Mehr Portalbewertungen</button>}
-    </Panel>}
+    {first.portal && <PortalRatings key={customer.id} customerId={customer.id} first={first.portal}
+      source={source} run={run} busy={busy} />}
   </div>;
 }
