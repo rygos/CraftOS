@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="CraftOS.Host.Tests" />
+  </ItemGroup>
+</Project>

@@ -36,6 +36,8 @@
     <ProjectReference Include="../../../src/Modules/Catalog/Infrastructure/CraftOS.Catalog.csproj" />
     <ProjectReference Include="../../../src/Modules/FieldService/Application/CraftOS.FieldService.csproj" />
     <ProjectReference Include="../../../src/Modules/Projects/Infrastructure/CraftOS.Projects.csproj" />
+    <ProjectReference Include="../../../src/Modules/Quality/Domain/CraftOS.Quality.csproj" />
+    <ProjectReference Include="../../../src/Modules/Reporting/Domain/CraftOS.Reporting.csproj" />
     <ProjectReference Include="../../../src/Modules/Documents/Infrastructure/CraftOS.Documents.csproj" />
     <ProjectReference Include="../../../src/BuildingBlocks/Contracts/CraftOS.Context.csproj" />
   </ItemGroup>

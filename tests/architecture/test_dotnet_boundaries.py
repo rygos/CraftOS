@@ -59,6 +59,8 @@ FIELD_SERVICE = "src/Modules/FieldService/Application/CraftOS.FieldService.cspro
 INTEGRATIONS = "src/Integrations/Tabular/CraftOS.Integrations.csproj"
 AUTOMATION = "src/Modules/Automation/Domain/CraftOS.Automation.csproj"
 LICENSING = "src/Modules/Licensing/Domain/CraftOS.Licensing.csproj"
+QUALITY = "src/Modules/Quality/Domain/CraftOS.Quality.csproj"
+REPORTING = "src/Modules/Reporting/Domain/CraftOS.Reporting.csproj"
 TIME_TRACKING_CONTRACTS = "src/Modules/TimeTracking/Contracts/CraftOS.TimeTracking.Contracts.csproj"
 TIME_TRACKING = "src/Modules/TimeTracking/Domain/CraftOS.TimeTracking.csproj"
 TIME_TRACKING_STORE = "src/Modules/TimeTracking/Infrastructure/CraftOS.TimeTracking.Infrastructure.csproj"
@@ -94,6 +96,7 @@ class ProjectGraphTests(unittest.TestCase):
                       SALES_STORE: {SALES, SALES_CONTRACTS, CONTEXT, POSTGRES}, SALES_CONTRACTS: set(),
                       FIELD_SERVICE: {CRM_CONTRACTS},
                       INTEGRATIONS: set(), AUTOMATION: set(), LICENSING: set(),
+                      QUALITY: set(), REPORTING: set(),
                       TIME_TRACKING_CONTRACTS: set(),
                       TIME_TRACKING: set(),
                       TIME_TRACKING_STORE: {TIME_TRACKING, TIME_TRACKING_CONTRACTS, HUMAN_RESOURCES_CONTRACTS, CONTEXT, POSTGRES},
@@ -164,11 +167,22 @@ class ProjectGraphTests(unittest.TestCase):
             verify_project_graph(self.graph)
 
     def test_domain_rules_have_no_module_dependencies(self):
-        for module in (AUTOMATION, LICENSING, TIME_TRACKING, TIME_TRACKING_CONTRACTS):
+        for module in (AUTOMATION, LICENSING, QUALITY, REPORTING, TIME_TRACKING, TIME_TRACKING_CONTRACTS):
             self.graph[module].add(TENANCY)
             with self.assertRaisesRegex(BoundaryError, r"forbidden ProjectReference.*Tenancy"):
                 verify_project_graph(self.graph)
             self.graph[module].clear()
+
+    def test_quality_and_reporting_have_no_production_consumers(self):
+        for domain in (QUALITY, REPORTING):
+            for consumer in (WEB, API, MIGRATOR, QUALITY, REPORTING):
+                if consumer == domain:
+                    continue
+                with self.subTest(consumer=consumer, domain=domain):
+                    self.graph[consumer].add(domain)
+                    with self.assertRaisesRegex(BoundaryError, r"forbidden ProjectReference"):
+                        verify_project_graph(self.graph)
+                    self.graph[consumer].remove(domain)
 
     def test_api_cannot_use_tenancy_infrastructure(self):
         self.graph[API].add(TENANCY)
@@ -266,6 +280,7 @@ class AssemblyMetadataTests(unittest.TestCase):
             IDENTITY_CONTRACTS: self.report("CraftOS.Identity.Contracts"),
             INTEGRATIONS: self.report("CraftOS.Integrations"),
             AUTOMATION: self.report("CraftOS.Automation"), LICENSING: self.report("CraftOS.Licensing"),
+            QUALITY: self.report("CraftOS.Quality"), REPORTING: self.report("CraftOS.Reporting"),
             TIME_TRACKING_CONTRACTS: self.report("CraftOS.TimeTracking.Contracts"),
             TIME_TRACKING: self.report("CraftOS.TimeTracking"),
             TIME_TRACKING_STORE: self.report("CraftOS.TimeTracking.Infrastructure",
@@ -325,6 +340,38 @@ class AssemblyMetadataTests(unittest.TestCase):
                 with self.assertRaisesRegex(BoundaryError, module + r".*database AssemblyRef.*Npgsql"):
                     self.verify()
                 self.reports[project]['references'].pop()
+
+    def test_quality_and_reporting_assemblies_have_no_production_consumers(self):
+        for domain, name in ((QUALITY, "CraftOS.Quality"), (REPORTING, "CraftOS.Reporting")):
+            for consumer in (WEB, API, MIGRATOR, QUALITY, REPORTING):
+                if consumer == domain:
+                    continue
+                with self.subTest(consumer=consumer, domain=domain):
+                    self.reports[consumer]["references"].append(name)
+                    with self.assertRaisesRegex(BoundaryError, r"forbidden AssemblyRef"):
+                        self.verify()
+                    self.reports[consumer]["references"].pop()
+
+    def test_quality_and_reporting_assemblies_are_database_free(self):
+        for domain in (QUALITY, REPORTING):
+            for reference in ("Npgsql", "Microsoft.EntityFrameworkCore"):
+                with self.subTest(domain=domain, reference=reference):
+                    self.reports[domain]["references"].append(reference)
+                    with self.assertRaisesRegex(BoundaryError, r"database AssemblyRef"):
+                        self.verify()
+                    self.reports[domain]["references"].pop()
+
+    def test_quality_and_reporting_cannot_own_database_types_or_schema_operations(self):
+        for domain in (QUALITY, REPORTING):
+            with self.subTest(domain=domain):
+                self.reports[domain]["databaseTypes"].append("Migration")
+                with self.assertRaisesRegex(BoundaryError, r"must not own EF database types: Migration"):
+                    self.verify()
+                self.reports[domain]["databaseTypes"].pop()
+                self.reports[domain]["schemaOperations"].append("MigrateAsync")
+                with self.assertRaisesRegex(BoundaryError, r"forbidden EF schema operations: MigrateAsync"):
+                    self.verify()
+                self.reports[domain]["schemaOperations"].pop()
 
     def test_tabular_integration_cannot_reference_the_database(self):
         self.reports[INTEGRATIONS]['references'].append('Npgsql')
@@ -434,6 +481,24 @@ class EvaluationTests(unittest.TestCase):
             }
             with self.assertRaisesRegex(BoundaryError, r"Api.*database PackageReference.*Microsoft.EntityFrameworkCore"):
                 parse_evaluation(root, API, evidence)
+
+    def test_quality_and_reporting_reject_any_evaluated_package_reference(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            for project, name in ((QUALITY, "CraftOS.Quality"), (REPORTING, "CraftOS.Reporting")):
+                output = root / (name + ".dll")
+                evidence = {
+                    "Properties": {"AssemblyName": name, "TargetPath": str(output),
+                                   "TargetFramework": "net10.0", "TargetFrameworks": ""},
+                    "Items": {"ProjectReference": [], "PackageReference": []},
+                }
+                self.assertEqual(parse_evaluation(root, project, evidence), (set(), output))
+                for package in ("Synthetic.Package", "Npgsql"):
+                    with self.subTest(project=project, package=package):
+                        evidence["Items"]["PackageReference"] = [{"Identity": package}]
+                        with self.assertRaisesRegex(BoundaryError, r"forbidden PackageReference"):
+                            parse_evaluation(root, project, evidence)
+                        evidence["Items"]["PackageReference"] = []
 
     def test_cli_fails_closed_when_production_projects_are_missing(self):
         with tempfile.TemporaryDirectory() as directory:
