@@ -178,6 +178,11 @@ internal static class NativeReviewChecks
             var orderOtherCustomer = Order(_tenantA, otherCustomerA, _companyA);
             var orderOtherTenant = Order(_tenantB, customerB, _companyOtherTenant);
 
+            var empty = await _cases.ReadNativeReviewPage(_tenantA, customerA, _companyA, null, ct);
+            Assert.Equal(0L, empty.Count);
+            Assert.Empty(empty.Items);
+            Assert.Null(empty.Next);
+
             var original = await Submit(_tenantA, customerA, orderA, 5, ct);
             await _cases.Revoke(_tenantA, customerA, orderA, original.Id, ct);
             _sessionUser = original.UserId;
@@ -222,6 +227,23 @@ internal static class NativeReviewChecks
             Assert.Equal(26, rows.Select(row => row.Key).Distinct().Count());
             Assert.Equal(84, rows.Sum(row => row.Score));
             Assert.True(rows.All(row => row.OrderId == orderA || row.OrderId == orderA2));
+            Assert.All(rows, row => Assert.Equal(NativeReviewOrigin.AccountSession, row.Origin));
+            // The future channel is represented without author identity but is
+            // deliberately impossible in the inert reader. No database guard is
+            // disabled to fabricate a link rating in this fixture.
+            Assert.Equal(NativeReviewOrigin.AccountSession, NativeReviewOriginRules.FromInertStorage("account-session"));
+            Assert.NotEqual(NativeReviewOrigin.AccountSession, NativeReviewOrigin.FeedbackLink);
+            foreach (var invalid in new string?[] { null, "", "feedback-link", "ACCOUNT-SESSION", "account-session ", "unknown" })
+            {
+                var denied = Assert.Throws<CustomerException>(() => { _ = NativeReviewOriginRules.FromInertStorage(invalid); });
+                Assert.Equal(CustomerError.Conflict, denied.Error);
+            }
+            var invalidRow = Assert.Throws<CustomerException>(() =>
+            {
+                _ = new NativeReviewRow(rows[0].Key, rows[0].OrderId, rows[0].Score, rows[0].SubmittedAtUtc,
+                    NativeReviewOrigin.FeedbackLink);
+            });
+            Assert.Equal(CustomerError.Conflict, invalidRow.Error);
 
             // Historical revoked rating and re-share remain separate, even
             // the two rows with identical order, score and timestamp.
@@ -243,6 +265,12 @@ internal static class NativeReviewChecks
             Assert.Equal(first.Items.Select(row => row.Key), again.Items.Select(row => row.Key));
             Assert.Equal(first.Items.Select(row => row.Key.GetHashCode()), again.Items.Select(row => row.Key.GetHashCode()));
             Assert.True(first.Items.Select(row => row.SubmittedAtUtc).SequenceEqual(again.Items.Select(row => row.SubmittedAtUtc)));
+            Assert.Equal(first.Items.Select(row => row.Origin), again.Items.Select(row => row.Origin));
+            var publicJson = JsonSerializer.SerializeToElement(oldResults, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            Assert.Equal(new[] { "count", "items", "next", "stars" },
+                publicJson.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToArray());
+            Assert.Equal(new[] { "comment", "companyId", "orderId", "score", "submittedAt" },
+                publicJson.GetProperty("items")[0].EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToArray());
 
             // No regular JSON DTO/diagnostic exposes the internal source key,
             // cursor, scope, rating text or even the internal row.
@@ -258,12 +286,15 @@ internal static class NativeReviewChecks
             var companyB = await _cases.ReadNativeReviewPage(_tenantA, customerA, _companyB, null, ct);
             Assert.Equal(1L, companyB.Count);
             Assert.Equal(orderB, Assert.Single(companyB.Items).OrderId);
+            Assert.Equal(NativeReviewOrigin.AccountSession, companyB.Items[0].Origin);
             var otherCustomer = await _cases.ReadNativeReviewPage(_tenantA, otherCustomerA, _companyA, null, ct);
             Assert.Equal(1L, otherCustomer.Count);
             Assert.Equal(orderOtherCustomer, Assert.Single(otherCustomer.Items).OrderId);
+            Assert.Equal(NativeReviewOrigin.AccountSession, otherCustomer.Items[0].Origin);
             var otherTenant = await _cases.ReadNativeReviewPage(_tenantB, customerB, _companyOtherTenant, null, ct);
             Assert.Equal(1L, otherTenant.Count);
             Assert.Equal(orderOtherTenant, Assert.Single(otherTenant.Items).OrderId);
+            Assert.Equal(NativeReviewOrigin.AccountSession, otherTenant.Items[0].Origin);
             await Refused(CustomerError.Invalid, () => _cases.ReadNativeReviewPage(_tenantA, customerA, _companyB, cursor, ct));
             await Refused(CustomerError.Invalid, () => _cases.ReadNativeReviewPage(_tenantA, otherCustomerA, _companyA, cursor, ct));
             await Refused(CustomerError.Invalid, () => _cases.ReadNativeReviewPage(_tenantB, customerB, _companyOtherTenant, cursor, ct));
@@ -296,6 +327,7 @@ internal static class NativeReviewChecks
             await Refused(CustomerError.Invalid, () => _cases.ReadNativeReviewPage(_tenantA, customerA, _companyA, cursor, ct));
             var freshActor = await _cases.ReadNativeReviewPage(_tenantA, customerA, _companyA, null, ct);
             Assert.Equal(first.Items.Select(row => row.Key), freshActor.Items.Select(row => row.Key));
+            Assert.All(freshActor.Items, row => Assert.Equal(NativeReviewOrigin.AccountSession, row.Origin));
             _overrideActor = null;
             _overrideMember = Guid.NewGuid();
             await Refused(CustomerError.Invalid, () => _cases.ReadNativeReviewPage(_tenantA, customerA, _companyA, cursor, ct));
@@ -317,6 +349,7 @@ internal static class NativeReviewChecks
             var archived = await _cases.ReadNativeReviewPage(_tenantA, customerA, _companyA, null, ct);
             Assert.Equal(26L, archived.Count);
             Assert.Equal(first.Items.Select(row => row.Key), archived.Items.Select(row => row.Key));
+            Assert.All(archived.Items, row => Assert.Equal(NativeReviewOrigin.AccountSession, row.Origin));
         }
     }
 }

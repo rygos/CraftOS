@@ -93,6 +93,8 @@ public sealed partial class CaseService(CustomerPortalDbContext db, IPortalPrinc
             }, ct);
         }, ct);
 
+    private sealed record NativeReviewOriginObservation(Guid GrantId, string Origin);
+
     // Internal source projection only. The existing customer link establishes
     // ReadCustomers and the exact customer, then the existing Results rights
     // are rechecked with one explicit currently visible company. No new route,
@@ -126,10 +128,28 @@ public sealed partial class CaseService(CustomerPortalDbContext db, IPortalPrinc
                     r.SubmittedAt.Kind != DateTimeKind.Utc ||
                     r.SubmittedAt == DateTime.MinValue || r.SubmittedAt == DateTime.MaxValue))
                     throw Conflict();
+                // The origin is a SQL-only immutable column, not in the existing EF
+                // rating model. Read exactly this page's canonical grant identities
+                // inside the same results/RLS RepeatableRead transaction. No private
+                // invitation, receipt, recipient or free text is read.
+                var ids = rows.Select(r => r.Id).ToArray();
+                NativeReviewOriginObservation[] observed = ids.Length == 0 ? [] :
+                    await db.Database.SqlQuery<NativeReviewOriginObservation>($"""
+                        SELECT rating.grant_id AS "GrantId", rating.feedback_origin AS "Origin"
+                        FROM portal.case_rating rating
+                        JOIN portal.case_grant grant_row
+                          ON grant_row.tenant_id = rating.tenant_id AND grant_row.id = rating.grant_id
+                        WHERE rating.tenant_id = {tenantId} AND grant_row.customer_id = {customerId}
+                          AND grant_row.company_id = {companyId} AND rating.grant_id = ANY({ids})
+                        """).ToArrayAsync(ct);
+                if (observed.Length != ids.Length || observed.Select(o => o.GrantId).Distinct().Count() != ids.Length ||
+                    observed.Any(o => !ids.Contains(o.GrantId)))
+                    throw Conflict();
+                var origins = observed.ToDictionary(o => o.GrantId, o => NativeReviewOriginRules.FromInertStorage(o.Origin));
                 return new NativeReviewPage(count,
                     rows.Take(25).Select(r => new NativeReviewRow(
                         new NativeReviewKey(tenantId, customerId, companyId, r.Id),
-                        r.OrderId, r.Score, r.SubmittedAt)).ToImmutableArray(),
+                        r.OrderId, r.Score, r.SubmittedAt, origins[r.Id])).ToImmutableArray(),
                     rows.Length > 25
                         ? new NativeReviewCursor(tenantId, customerId, companyId, scope.ActorId, scope.MembershipId, rows[24].Id)
                         : null);
