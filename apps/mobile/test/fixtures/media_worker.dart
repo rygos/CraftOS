@@ -68,6 +68,26 @@ Uint8List otherPng() => base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAAG3RFWHROb3RlAHN5bnRoZXRpYy1zcG9vbC1tYXJrZXJEiFL8AAAACklEQVR4nGOoAAAAegB5s2G1ewAAAABJRU5ErkJggg==',
 );
 
+// Exact bounded 4 MiB PNG used by the existing sequential quota test.
+Uint8List fullPng() {
+  final full = Uint8List(MediaSpool.maxBytes)
+    ..fillRange(0, MediaSpool.maxBytes, 97);
+  full.setAll(
+    0,
+    base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAD//sXRFWHROb3RlAHN5bnRoZXRpYy1zcG9vbC1tYXJrZXI=',
+    ),
+  );
+  full.setAll(
+    full.length - 38,
+    base64Decode('roc8+wAAAApJREFUeJxjqAcAAIEAgNOUU0oAAAAASUVORK5CYII='),
+  );
+  return full;
+}
+
+const fullDigest =
+    '234ddc3af9434be44a6819bc2a5921cf9832d289cae8dad3a8321d0ea70119ff';
+
 void marker(Directory control, String name) {
   // Only fixed markers, atomically published outside the profile directory.
   File('${control.path}/$name.tmp')
@@ -86,9 +106,13 @@ void contend(
   Directory control,
 ) {
   final conflict = action.endsWith('conflict');
-  final ref = reference(number: conflict ? 17 : 16);
+  final quota = action.endsWith('quota');
+  final holder = action.startsWith('holder-');
+  final ref = reference(
+    number: quota ? (holder ? 19 : 20) : (conflict ? 17 : 16),
+  );
   var samples = 0;
-  if (action.startsWith('holder-')) {
+  if (holder) {
     store.ingestPng(ref, key, () {
       if (++samples == 2) {
         // ProfileStore has acquired BEGIN IMMEDIATE and inserted the original.
@@ -97,11 +121,11 @@ void contend(
         requireCommand('release');
       }
       return clock();
-    }, png());
+    }, quota ? fullPng() : png());
     if (samples != 2) throw const OfflineUnavailable();
     return;
   }
-  final bytes = conflict ? otherPng() : png();
+  final bytes = quota ? fullPng() : (conflict ? otherPng() : png());
   OfflineClock sample() {
     samples++;
     return clock();
@@ -126,11 +150,11 @@ void contend(
   } on OfflineUnavailable {
     denied = true;
   }
-  if (conflict) {
-    // The writer lock was now obtained; the existing immutable original
-    // caused rejection before the second clock/commit sample.
+  if (conflict || quota) {
+    // The writer lock was now obtained. The existing immutable original
+    // or the full byte quota causes rejection before the second clock.
     if (!denied || samples != 1) throw const OfflineUnavailable();
-    marker(control, 'conflict');
+    marker(control, quota ? 'quota' : 'conflict');
     exitCode = 3;
   } else {
     if (denied || samples != 2) throw const OfflineUnavailable();
@@ -159,6 +183,8 @@ void main(List<String> args) {
           'holder-conflict',
           'contender-same',
           'contender-conflict',
+          'holder-quota',
+          'contender-quota',
         }.contains(args[1])) {
       contend(store, key, args[1], Directory(args[2]));
       return;
