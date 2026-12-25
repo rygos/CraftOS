@@ -34,9 +34,20 @@ test('configures tenant-wide CRM numbers and creates immutable automatic custome
     const panel = page.getByRole('region',{name:kind+'nummernkreis',exact:true});
     await expect(panel).toContainText('Mandantenweit · alle Gesellschaften');
     const before = { writes, previews, saves };
+    // The existing labels contain option/help text; use the same scoped
+    // nonexact locators as the deliberate input actions below.
     const fields = ['Vergabemodus', 'Nummernformat', 'Mindeststellen', 'Gewünschter nächster Zähler', 'Grund der Änderung']
-      .map(name => panel.getByLabel(name, { exact: name !== 'Gewünschter nächster Zähler' }));
-    const values = await Promise.all(fields.map(field => field.inputValue()));
+      .map(name => panel.getByLabel(name));
+    async function snapshotFields() {
+      const current: string[] = [];
+      for (const field of fields) {
+        await expect(field).toHaveCount(1);
+        await expect(field).toBeVisible();
+        current.push(await field.inputValue());
+      }
+      return current;
+    }
+    const values = await snapshotFields();
     const save = panel.getByRole('button', { name: 'CRM-Nummernkreis speichern', exact: true });
     await expect(save).toBeDisabled();
     await page.setViewportSize({ width: 320, height: 720 });
@@ -64,7 +75,7 @@ test('configures tenant-wide CRM numbers and creates immutable automatic custome
       await expect(help).toHaveAttribute('aria-expanded', 'false');
       await expect(text).toBeHidden();
     }
-    expect(await Promise.all(fields.map(field => field.inputValue()))).toEqual(values);
+    expect(await snapshotFields()).toEqual(values);
     await expect(save).toBeDisabled();
     expect({ writes, previews, saves }).toEqual(before);
     await panel.getByLabel('Vergabemodus').selectOption('automatic');
