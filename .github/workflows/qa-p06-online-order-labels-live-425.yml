@@ -1,0 +1,238 @@
+name: qa-p06-online-order-labels-live-425
+on:
+  push:
+    branches: ['test/p06-online-order-labels-live-425']
+permissions:
+  contents: read
+jobs:
+  exact-live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact candidate and QA-only additions
+        run: |
+          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$GITHUB_REF" = refs/heads/test/p06-online-order-labels-live-425
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 139f00bf8be21edc147de6272c51e9d3e56cc388
+          test "$(git show -s --format=%T HEAD^)" = a3e09c513f0e919d50440b205221f06d8cecc786
+          test "$(git rev-list --parents -n1 HEAD | wc -w)" -eq 2
+          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-p06-online-order-labels-live-425.yml'
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Install exact real PostgreSQL 18.7 and synthetic test dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=2 update
+          sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends \
+            python3-cryptography clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev openssl
+          directory=$(mktemp -d "$RUNNER_TEMP/craftos-pgdg-328.XXXXXXXX")
+          trap 'rm -rf -- "$directory"' EXIT
+          # Never inspect or create the runner user's default GPG keyring.
+          mkdir -m 0700 "$directory/gnupg"
+          key="$directory/postgresql-archive.asc"
+          curl --proto '=https' --tlsv1.2 -fsS --retry 2 --max-time 60 https://www.postgresql.org/media/keys/ACCC4CF8.asc -o "$key"
+          fingerprint=B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          gpg --no-options --homedir "$directory/gnupg" --batch --show-keys --with-colons --with-fingerprint --with-subkey-fingerprint "$key" |
+            awk -F: -v expected="$fingerprint" '
+              function reject() { invalid=1; exit 1 }
+              NF < 10 || $NF != "" { reject() }
+              $1=="pub" {
+                if (NR!=1 || ++primary!=1 || pending!="") reject()
+                pending="pub"; next
+              }
+              $1=="fpr" {
+                if (length($10)!=40 || $10 ~ /[^0-9A-F]/ || seen[$10]++) reject()
+                if (pending=="pub") {
+                  if ($10!=expected || primary!=1 || ready) reject()
+                  ready=1
+                } else if (pending=="sub") {
+                  if (!ready || !subkeys) reject()
+                  ++subfingerprints
+                } else reject()
+                pending=""; next
+              }
+              $1=="uid" {
+                if (!ready || pending!="" || subkeys || $10=="") reject()
+                ++uids; next
+              }
+              $1=="sub" {
+                if (!ready || pending!="") reject()
+                ++subkeys; pending="sub"; next
+              }
+              { reject() }
+              END {
+                if (invalid || primary!=1 || !ready || !uids || pending!="" || subkeys!=subfingerprints) exit 1
+              }'
+          # Only the verified primary fingerprint and subkeys certified by that
+          # same key are valid apt signers, even if a keyring were replaced.
+          # Fetch these exact server/client packages only through a dedicated
+          # vendor-signed apt source, regardless of runner preconfiguration.
+          sudo install -d -m 0755 /etc/apt/keyrings
+          sudo install -m 0644 "$key" /etc/apt/keyrings/craftos-pgdg-328.asc
+          printf '%s\n' 'deb [signed-by=/etc/apt/keyrings/craftos-pgdg-328.asc,B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' > "$directory/vendor.list"
+          chmod 0755 "$directory"
+          options=(-o "Dir::Etc::sourcelist=$directory/vendor.list" -o 'Dir::Etc::sourceparts=-' -o 'Acquire::Retries=2' -o 'APT::Get::List-Cleanup=0')
+          sudo apt-get "${options[@]}" update
+          version=$(apt-cache "${options[@]}" madison postgresql-18 | awk '$3 ~ /^18\.7-1\.pgdg24\.04\+/ && $5 ~ /apt\.postgresql\.org/{print $3;exit}')
+          test -n "$version"
+          apt-cache "${options[@]}" madison postgresql-client-18 | awk -v v="$version" '$3==v && $5 ~ /apt\.postgresql\.org/{found=1} END{exit !found}'
+          (
+            cd "$directory"
+            apt-get "${options[@]}" download "postgresql-18=$version" "postgresql-client-18=$version"
+            shopt -s nullglob
+            server=(postgresql-18_*.deb)
+            client=(postgresql-client-18_*.deb)
+            test "${#server[@]}" -eq 1
+            test "${#client[@]}" -eq 1
+            test "$(dpkg-deb -f "${server[0]}" Package)" = postgresql-18
+            test "$(dpkg-deb -f "${client[0]}" Package)" = postgresql-client-18
+            test "$(dpkg-deb -f "${server[0]}" Version)" = "$version"
+            test "$(dpkg-deb -f "${client[0]}" Version)" = "$version"
+            sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends "./${server[0]}" "./${client[0]}"
+          )
+          test "$(dpkg-query -W -f='${Version}' postgresql-18)" = "$version"
+          test "$(dpkg-query -W -f='${Version}' postgresql-client-18)" = "$version"
+          /usr/lib/postgresql/18/bin/postgres --version | grep -E '^postgres \(PostgreSQL\) 18\.7([[:space:]]|$)'
+          /usr/lib/postgresql/18/bin/psql --version | grep -E '^psql \(PostgreSQL\) 18\.7([[:space:]]|$)'
+      - name: Strict locked audited Release build of Host and Migrator
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          umask 077
+          directory=$(mktemp -d "$RUNNER_TEMP/craftos-audited-build-328.XXXXXXXX")
+          trap 'rm -rf -- "$directory"' EXIT
+          for project in src/Host/Web/CraftOS.Host.csproj src/Host/Migrator/CraftOS.Host.Migrator.csproj; do
+            if ! dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905 >"$directory/restore.log" 2>&1; then
+              echo 'Strict locked NuGet restore failed (details kept private)'
+              exit 1
+            fi
+            if ! { dotnet package list --project "$project" --include-transitive --vulnerable --format json --output-version 1 --no-restore |
+                   python3 tools/nuget_audit.py; } >"$directory/audit.log" 2>&1; then
+              echo 'Strict transitive NuGet vulnerable-package check failed (details kept private)'
+              exit 1
+            fi
+            if ! dotnet build "$project" --configuration Release --no-restore >"$directory/build.log" 2>&1; then
+              echo 'Release build failed (details kept private)'
+              exit 1
+            fi
+            echo 'Strict locked restore, transitive vulnerability check and Release build succeeded'
+          done
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - name: Pinned checksum-verified Flutter and exact locked package/analyzer check
+        run: |
+          set -euo pipefail
+          umask 077
+          directory=$(mktemp -d "$RUNNER_TEMP/c425-sdk.XXXXXXXX")
+          trap 'rm -rf -- "$directory"' EXIT
+          if ! bash tools/ci_install.sh flutter "$RUNNER_TEMP/flutter-sdk" >"$directory/install.log" 2>&1; then
+            echo 'Pinned Flutter installation failed (details kept private)'
+            exit 1
+          fi
+          export PUB_CACHE="$RUNNER_TEMP/pub-cache"
+          export PATH="$RUNNER_TEMP/flutter-sdk/flutter/bin:$PATH"
+          if ! flutter --suppress-analytics --version >"$directory/initialize.log" 2>&1; then
+            echo 'Pinned Flutter initialization failed (details kept private)'
+            exit 1
+          fi
+          if ! flutter --suppress-analytics --version --machine >"$directory/version.json" 2>"$directory/version.log"; then
+            echo 'Flutter version check failed (details kept private)'
+            exit 1
+          fi
+          python3 -I - "$directory/version.json" <<'PY'
+          import json, pathlib, sys
+          try:
+              actual = json.loads(pathlib.Path(sys.argv[1]).read_text())
+              if (actual.get("frameworkVersion"), actual.get("dartSdkVersion"), actual.get("channel")) != ("3.50.3", "3.14.3", "stable"):
+                  raise ValueError()
+          except (OSError, ValueError, AttributeError):
+              print("Unexpected pinned Flutter/Dart version", file=sys.stderr)
+              sys.exit(1)
+          print("Pinned Flutter 3.50.3 / Dart 3.14.3 verified")
+          PY
+          if ! (cd apps/mobile && flutter --suppress-analytics pub get --enforce-lockfile) >"$directory/pub.log" 2>&1; then
+            echo 'Locked Flutter pub get failed (details kept private)'
+            exit 1
+          fi
+          if ! (cd apps/mobile && flutter --suppress-analytics analyze --no-pub) >"$directory/analyze.log" 2>&1; then
+            echo 'Flutter analyzer failed (details kept private)'
+            exit 1
+          fi
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          printf 'PUB_CACHE=%s\n' "$PUB_CACHE" >> "$GITHUB_ENV"
+          printf '%s\n' "$RUNNER_TEMP/flutter-sdk/flutter/bin" >> "$GITHUB_PATH"
+          echo 'Locked Flutter packages and analyzer passed'
+      - name: Actual combined scoped Flutter labels through Production-mode loopback Kestrel TLS and PG
+        run: |
+          set -euo pipefail
+          umask 077
+          directory=$(mktemp -d "$RUNNER_TEMP/c425-live.XXXXXXXX")
+          trap 'rm -rf -- "$directory"' EXIT
+          mkdir -m 0700 "$directory/tmp"
+          status=0
+          TMPDIR="$directory/tmp" /usr/bin/python3 -B tests/integration/mobile_personal_https_smoke.py \
+            --pg-bin /usr/lib/postgresql/18/bin --pg-share /usr/share/postgresql/18 >"$directory/driver.log" 2>&1 || status=$?
+          report_status=0
+          python3 -I - "$directory/driver.log" "$status" <<'PY' || report_status=$?
+          import pathlib, stat, sys
+          expected = (
+              "ok - Distinct disposable loopback ports",
+              "ok - Repository bootstrap and actual full migrations on private database",
+              "ok - Actual same-company and same-branch explicit assignment",
+              "ok - Actual same-company and same-branch explicit assignment",
+              "ok - Separate actual personal scopes",
+              "ok - Real synthetic account TOTP enrollment with valid prior-step proof",
+              "ok - Actual Production-mode Kestrel TLS host, no development-account configuration",
+              "ok - Local development token denied by production-mode host",
+              "ok - Actual scoped TLS label detail and foreign denial verified",
+              "ok - Actual server-side assignment withdrawal",
+              "ok - Actual withdrawn assignment label denial verified",
+              "ok - Actual server-side personal logout revocation",
+              "ok - Simulated server expiry of exactly one disposable real session",
+              "ok - Actual second personal TLS assignment labels verified",
+              "ok - Actual Flutter→Kestrel personal HTTPS, scope, TOTP, withdrawal, logout and simulated server expiry",
+              "ok - No known synthetic account passwords, access or activation values in test/server logs",
+              "ok - Disposable PostgreSQL cluster stopped",
+          )
+          # Never publish any driver output. It includes a legacy filtered
+          # failure diagnostic which may contain synthetic values.
+          prefix = 0
+          try:
+              report = pathlib.Path(sys.argv[1])
+              meta = report.lstat()
+              if (not stat.S_ISREG(meta.st_mode) or meta.st_size > 1024 * 1024
+                      or meta.st_mode & 0o077):
+                  raise ValueError()
+              raw = report.read_bytes().decode("utf-8", errors="strict").splitlines()
+              for observed, wanted in zip(raw, expected):
+                  if observed != wanted:
+                      break
+                  prefix += 1
+              if sys.argv[2] != "0" or tuple(raw) != expected or prefix != len(expected):
+                  raise ValueError()
+          except (OSError, ValueError, UnicodeError):
+              print(f"Live TLS fixture failed or incomplete: {prefix}/{len(expected)} fixed markers; details kept private")
+              sys.exit(1)
+          print("Actual live TLS fixture passed: 17/17 ordered markers, prior 4 and new 3 mandatory handshakes")
+          print("Actual personal scoped labels from both accounts, foreign and withdrawn denial, prior v1/TOTP/logout/expiry preserved")
+          PY
+          # The actual driver both validates the sole live test process exit
+          # and waits for every required handshake; its cleanup marker and
+          # private fixture removal are independently mandatory here.
+          if (( status != 0 || report_status != 0 )); then
+            exit 1
+          fi
+          if [[ -n "$(find "$directory/tmp" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
+            echo 'Private TLS fixture directory was not removed'
+            exit 1
+          fi
+          echo 'Actual sole opt-in live Fact executed, no skip, local PG/Host cleanup and private leak checks passed'
