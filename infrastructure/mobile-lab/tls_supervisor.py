@@ -80,7 +80,8 @@ def _spawn(run):
         [DOTNET, DLL], cwd="/app/https-probe",
         env={"PATH": "/usr/bin:/bin", "DOTNET_ROOT": "/usr/share/dotnet",
              "HOME": "/home/mobile", "CRAFTOS_QA_RUN": run,
-             "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1"},
+             "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1",
+             "DOTNET_EnableDiagnostics": "0"},
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         close_fds=True, shell=False,
     )

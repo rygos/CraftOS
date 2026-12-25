@@ -64,8 +64,9 @@ class SupervisorTests(unittest.TestCase):
             args, kw = popen.call_args
             self.assertEqual(args[0], [supervisor.DOTNET, supervisor.DLL])
             self.assertEqual(kw["env"]["CRAFTOS_QA_RUN"], RUN)
+            self.assertEqual(kw["env"]["DOTNET_EnableDiagnostics"], "0")
             self.assertEqual(set(kw["env"]), {"PATH", "DOTNET_ROOT", "HOME", "CRAFTOS_QA_RUN",
-                                             "DOTNET_CLI_TELEMETRY_OPTOUT", "DOTNET_NOLOGO"})
+                                             "DOTNET_CLI_TELEMETRY_OPTOUT", "DOTNET_NOLOGO", "DOTNET_EnableDiagnostics"})
             self.assertFalse(kw["shell"])
             self.assertTrue(kw["close_fds"])
             self.assertEqual(kw["stdout"], subprocess.DEVNULL)
