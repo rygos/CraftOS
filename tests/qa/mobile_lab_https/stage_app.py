@@ -26,7 +26,7 @@ LOCKED_FILES = {
     "apps/mobile/pubspec.yaml": "84952495fa901fea3b5916bb61f9c3ae2bbafe6e",
     "apps/mobile/pubspec.lock": "18b52e5e4d521779d5857c00252d6ec5bc90f95e",
     "apps/mobile/android/build.gradle.kts": "dbee657bb5b9158516486b3a1b47ef8b6fc72a2a",
-    "apps/mobile/android/settings.gradle.kts": "989ac5e463b472d59780570a3616e3a728f0",
+    "apps/mobile/android/settings.gradle.kts": "989ac5e463b472d59780570a3616e969e3a728f0",
     "apps/mobile/android/gradle.properties": "e96108cfe4c4d200adab58b532e95774c88e485b",
     "apps/mobile/android/gradle/wrapper/gradle-wrapper.properties": "d094e3c4a0e99950c0fd1b2ec484c9600ef78e87",
     "apps/mobile/android/app/build.gradle.kts": "723cf671f9c7a392b4ac40632c87d3ed34ac70ab",
