@@ -1,0 +1,228 @@
+name: qa-feedback-completion-reconciliation
+on:
+  push:
+    branches: ['test/feedback-completion-reconciliation']
+permissions:
+  contents: read
+concurrency:
+  group: qa-feedback-completion-reconciliation
+  cancel-in-progress: false
+jobs:
+  exact-feedback-reconciliation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 5
+      - name: Verify the exact reviewed candidate and QA-only addition
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/test/feedback-completion-reconciliation
+          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA 5c3eb4dec7739df69e59d475087818d8b176487f"
+          test "$(git rev-list --parents -n1 HEAD^)" = "5c3eb4dec7739df69e59d475087818d8b176487f df09d6d06249a0c61500e9be91824ce479160671"
+          test "$(git rev-list --parents -n1 HEAD~2)" = "df09d6d06249a0c61500e9be91824ce479160671 15da71ecc352895dff3a9d3f5bfab3cf55ce4c16"
+          test "$(git rev-list --parents -n1 HEAD~3)" = "15da71ecc352895dff3a9d3f5bfab3cf55ce4c16 0cc7ce4a46b26e8aee937101504e9422c8cbd5dd"
+          test "$(git rev-parse 'HEAD~1^{tree}')" = 9e02f65cc16a45ca8193575e5e24f2c55835fcec
+          test "$(git rev-parse 'HEAD~2^{tree}')" = 7166feb0f58269813c0ee00ea11d6212ff87d626
+          test "$(git rev-parse 'HEAD~3^{tree}')" = 347bf08ef32a05aa20d81943abce56287db30d1c
+          test "$(git rev-parse 'HEAD~4^{tree}')" = 0dabb7ac988039e7805ee8bcdc397eda35b30078
+          test "$(git diff --name-status HEAD~4 HEAD~3)" = "$(printf 'A\tsrc/Integrations/Tabular/FeedbackSourceV1.cs\nA\ttests/unit/CraftOS.Host.Tests/FeedbackSourceV1Tests.cs')"
+          test "$(git diff --name-status HEAD~3 HEAD~2)" = "$(printf 'A\tsrc/Integrations/Tabular/FeedbackCompletionCsvV1.cs\nA\ttests/unit/CraftOS.Host.Tests/FeedbackCompletionCsvV1Tests.cs')"
+          test "$(git diff --name-status HEAD~2 HEAD^)" = "$(printf 'A\tsrc/Integrations/Tabular/FeedbackCompletionReconciliationV1.cs\nA\ttests/unit/CraftOS.Host.Tests/FeedbackCompletionReconciliationV1Tests.cs')"
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/FeedbackCompletionReconciliationV1.cs')" = ff2ccd99ec795d90bd422a7c70f309088cbafb00
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/FeedbackCompletionReconciliationV1Tests.cs')" = fa1b69be1e20484f63c3ff68102b7e89a4429168
+          test "$(git rev-parse 'HEAD^:global.json')" = 710fb8981551e7188ea5b0e4e731616a2b1e8ff4
+          test "$(git rev-parse 'HEAD^:tools/nuget_audit.py')" = 0ec144b4d4272a04a4019d75383acec6dcb0bd2d
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/FeedbackSourceV1.cs')" = 44f0689fabcc66ba9b4add64ab6c623a74484764
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/FeedbackSourceV1Tests.cs')" = b8f2677af79f4b1887261a065c3fec5d4e3aad13
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/FeedbackCompletionCsvV1.cs')" = da1afcef4741ce82d8dbf5d3bb64c8e528523727
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/FeedbackCompletionCsvV1Tests.cs')" = cb5a757080633200083902f72d56aa9ea15c1e56
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/TabularFile.cs')" = 087fc653ce6a8c4cd88174fbd834dc47fdfdd804
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/Workbook.cs')" = b522529a38ccf856e2f63b4216cf20f3ebb16486
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/TabularFileTests.cs')" = cc5a4f480f04f01a73e5f184b3af5f9a2ffe7c1b
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-feedback-completion-reconciliation.yml')"
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Strict locked audited Release and 19 reconciliation, 70 CSV and 15 parser cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          umask 077
+          test "$(id -u)" != 0
+          test -n "$RUNNER_TEMP"
+          test -d "$RUNNER_TEMP"
+          test -O "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          private=$(mktemp -d "$RUNNER_TEMP/craftos-feedback-reconciliation.XXXXXXXX")
+          identity=$(stat -c "%d:%i" -- "$private")
+          cleanup() {
+            local rc=$?
+            trap - EXIT INT TERM
+            if [[ "$private" == "$RUNNER_TEMP"/craftos-feedback-reconciliation.* && -d "$private" &&
+                  ! -L "$private" && -O "$private" && $(stat -c "%d:%i" -- "$private") == "$identity" ]] &&
+               rm -rf -- "$private" && [[ ! -e "$private" && ! -L "$private" ]]; then
+              echo 'Private report cleanup passed'
+            else
+              echo 'Private report cleanup failed'
+              rc=1
+            fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          test "$(stat -c %a "$private")" = 700
+          project=tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj
+          if ! dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all \
+                -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905 > "$private/restore.log" 2>&1; then
+            echo 'Strict locked NuGet restore failed (details kept private)'
+            exit 1
+          fi
+          echo 'Strict locked NuGet restore passed'
+          if ! { dotnet package list --project "$project" --include-transitive --vulnerable \
+                   --format json --output-version 1 --no-restore | python3 tools/nuget_audit.py; } \
+                   > "$private/audit.log" 2>&1; then
+            echo 'Strict transitive vulnerability check failed (details kept private)'
+            exit 1
+          fi
+          echo 'Strict transitive vulnerability check passed'
+          if ! dotnet build "$project" --configuration Release --no-restore > "$private/build.log" 2>&1; then
+            echo 'Release build failed (details kept private)'
+            exit 1
+          fi
+          echo 'Release build passed'
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          for suite in reconciliation csv tabular; do
+            case "$suite" in
+              reconciliation) cls=CraftOS.Host.Tests.FeedbackCompletionReconciliationV1Tests ;;
+              csv) cls=CraftOS.Host.Tests.FeedbackCompletionCsvV1Tests ;;
+              tabular) cls=CraftOS.Host.Tests.TabularFileTests ;;
+            esac
+            status=0
+            dotnet test --project "$project" --configuration Release --no-build --no-restore \
+              --filter-class "$cls" \
+              --report-xunit-xml --report-xunit-xml-filename "$suite.xml" \
+              --results-directory "$private" > "$private/$suite-runner.log" 2>&1 || status=$?
+            printf 'Native MTP %s exit status: %d\n' "$suite" "$status"
+            if (( status != 0 )); then exit 1; fi
+          done
+          python3 -I - "$private" <<'PY'
+          import os
+          import stat
+          import sys
+          import xml.etree.ElementTree as ET
+          from collections import Counter
+
+          specs = {
+              "reconciliation": ("CraftOS.Host.Tests.FeedbackCompletionReconciliationV1Tests", 19, Counter({
+                  "UnknownHistoryIsNotAnEmptySnapshot": 1,
+                  "NewFactsPreserveFirstSeenExactSourceOrder": 1,
+                  "ExactPriorRepeatIsExcludedFromNewFacts": 1,
+                  "OnlyPriorRepeatsProduceCleanNoNewFacts": 1,
+                  "CrossFileExactRepeatAndNewAreComparedAgainstTypedSnapshot": 1,
+                  "PriorConflictWithholdsEveryCurrentGroupMemberAndAllNewFacts": 1,
+                  "PriorConflictIsIndependentOfCurrentOrdering": 1,
+                  "CurrentConflictRemainsUnresolvedEvenWhenOneMemberMatchesPrior": 1,
+                  "InvalidRowWithholdsOtherwiseValidNewFacts": 1,
+                  "MalformedFileDoesNotExposeAnyRowOrFact": 1,
+                  "UnsupportedProfileAndContractRemainParserFailures": 1,
+                  "ExactCaseRecordEventAndKindAreSeparateKeys": 1,
+                  "AnyForeignTenantCompanyOrConnectorDeniesEntireHistory": 1,
+                  "MissingSourceOrNullPriorFactDeniesWithoutPreview": 1,
+                  "DuplicatePriorIdentityEvenExactRepeatIsInvalid": 1,
+                  "PriorBoundIsExactAndNoTruncationIsPermitted": 1,
+                  "FileBoundRemainsTheExistingParserBound": 1,
+                  "ByteAndHistoryInputsCannotAlterCompletedResult": 1,
+                  "RowAndResultDiagnosticsDoNotContainOpaqueIdentities": 1,
+              })),
+              "csv": ("CraftOS.Host.Tests.FeedbackCompletionCsvV1Tests", 70, Counter({
+                  "ExactQuotedOpaqueValuesAndUtcTicksSurviveCsv": 2,
+                  "ExactDeclaredCompletionNamesMapToTheTypedContract": 7,
+                  "InvalidKindDoesNotBecomeACompletion": 4,
+                  "NonCanonicalOrSentinelTimeIsRejected": 10,
+                  "InvalidOpaqueIdentityRejectsEitherField": 5,
+                  "OpaqueUtf8ByteLimitIsPreservedByTheContract": 1,
+                  "RawTildeNeverReachesTheExistingEscapeDecoder": 5,
+                  "WhitespaceAndNoninitialBomCannotBeSilentlyDiscarded": 8,
+                  "FormulaPrefixNotRejectedByBaseParserIsRejectedPerRow": 6,
+                  "ExistingParserRejectsEqualsFormulaForWholeFile": 2,
+                  "OnlyTheExactOrderedHeadersAreAccepted": 5,
+                  "StructuralFailureNeverReturnsEarlierValidRows": 5,
+                  "QuotesMustOpenFieldsAndCloseBeforeDelimiterOrLineEnd": 4,
+                  "StrictUtf8BoundsAndPhysicalRowsFailClosed": 1,
+                  "UnknownProfileVersionAndScopeNeverFallBack": 1,
+                  "EveryMemberOfAnIdentityConflictIsUnresolvedRegardlessOfOrder": 2,
+                  "ScopeDimensionsAndTypedDelimiterIdentityDoNotCollide": 1,
+                  "MockUsesTheSameDeterministicPreviewAndDiagnosticsAreNeutral": 1,
+              })),
+              "tabular": ("CraftOS.Host.Tests.TabularFileTests", 15, Counter({
+                  "TextRemainsText": 3,
+                  "InvalidTablesFailClosed": 7,
+                  "ReadsReferencedSharedStrings": 1,
+                  "ActiveContentRejectsWholeWorkbook": 3,
+                  "RejectsUnusedPartsDuplicateCellsAndExcessiveExpansion": 1,
+              })),
+          }
+          limit = 4 * 1024 * 1024
+          try:
+              for suite, (cls, declared, expected) in specs.items():
+                  total = sum(expected.values())
+                  with os.fdopen(os.open(os.path.join(sys.argv[1], suite + ".xml"), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                      meta = os.fstat(stream.fileno())
+                      if (not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.getuid()
+                              or meta.st_nlink != 1 or meta.st_mode & 0o077
+                              or not 1 <= meta.st_size <= limit):
+                          raise ValueError()
+                      raw = stream.read(limit + 1)
+                      after = os.fstat(stream.fileno())
+                      if (len(raw) != meta.st_size or len(raw) > limit
+                              or (meta.st_dev, meta.st_ino, meta.st_size, meta.st_mtime_ns, meta.st_ctime_ns)
+                              != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns)):
+                          raise ValueError()
+                  xml = raw.decode("utf-8-sig", "strict")
+                  if "<!DOCTYPE" in xml or "<!ENTITY" in xml:
+                      raise ValueError()
+                  root = ET.fromstring(xml)
+                  assemblies = root.findall("assembly")
+                  if root.tag != "assemblies" or len(assemblies) != 1 or total != declared:
+                      raise ValueError()
+                  assembly = assemblies[0]
+                  cases = assembly.findall("collection/test")
+                  if len(cases) != total or len(root.findall(".//test")) != total:
+                      raise ValueError()
+                  methods, names = Counter(), set()
+                  for case in cases:
+                      method, name = case.get("method"), case.get("name")
+                      if (case.get("type") != cls or method not in expected or case.get("result") != "Pass"
+                              or not name or len(name) > 1024 or name in names
+                              or case.find("failure") is not None or case.find("reason") is not None):
+                          raise ValueError()
+                      methods[method] += 1
+                      names.add(name)
+                  counts = {key: int(assembly.attrib[key]) for key in
+                            ("total", "passed", "failed", "skipped", "not-run", "errors")}
+                  if (methods != expected or len(names) != total
+                          or counts != {"total": total, "passed": total, "failed": 0,
+                                        "skipped": 0, "not-run": 0, "errors": 0}
+                          or root.findall(".//error")):
+                      raise ValueError()
+                  for method, count in expected.items():
+                      print(f"{method}: {count}/{count} passed")
+                  print(f"{suite}: {total} passed, 0 failed, 0 skipped, 0 not run, 0 environment errors, {total} total")
+          except (OSError, ValueError, KeyError, ET.ParseError):
+              print("Native MTP report absent, invalid, incomplete or not entirely successful.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          echo 'All 19 reconciliation, 70 exact feedback CSV and 15 existing parser regression cases passed; no database, integration, or transport exercised.'
