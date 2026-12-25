@@ -1,0 +1,298 @@
+# One isolated native-review PostgreSQL regression for #430. Not regular CI, deployment or merge approval.
+name: qa-native-review-postgres-430
+on:
+  push:
+    branches: ['test/native-review-postgres-430']
+permissions:
+  contents: read
+concurrency:
+  group: qa-native-review-postgres-430
+  cancel-in-progress: false
+jobs:
+  postgres-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - name: Verify reviewed sources and sole QA workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$GITHUB_REF" = refs/heads/test/native-review-postgres-430
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA b56c5b0c44e5a94cc0c2fd732ffe233aba7a846f"
+          test "$(git rev-list --parents -n1 HEAD^)" = "b56c5b0c44e5a94cc0c2fd732ffe233aba7a846f f1c63fa1932e5e7b1adffb85fe9523fb8e80dfcc"
+          test "$(git rev-list --parents -n1 HEAD~2)" = "f1c63fa1932e5e7b1adffb85fe9523fb8e80dfcc 7ce09e1b31ad11009709a37ce911bb5fe30ae9fc"
+          test "$(git rev-parse 'HEAD^1^{tree}')" = 521cfe5d837a87045689f2e71d961bb7d846deff
+          test "$(git rev-parse 'HEAD~2^{tree}')" = e02266a6e5f18497f3acf215a6b54b345a731ef7
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-native-review-postgres-430.yml')"
+          test "$(git diff --name-status HEAD~2 HEAD^)" = "$(printf 'M\ttests/integration/CraftOS.PostgreSql.Tests/packages.lock.json')"
+          test "$(git diff --name-status HEAD~3 HEAD~2)" = "$(printf 'M\tsrc/Modules/CustomerPortal/Infrastructure/CaseService.cs\nM\tsrc/Modules/CustomerPortal/Infrastructure/CraftOS.CustomerPortal.csproj\nA\tsrc/Modules/CustomerPortal/Infrastructure/NativeReviewReadV1.cs\nM\ttests/integration/CraftOS.PostgreSql.Tests/CraftOS.PostgreSql.Tests.csproj\nA\ttests/integration/CraftOS.PostgreSql.Tests/NativeReviewChecks.cs\nM\ttests/integration/CraftOS.PostgreSql.Tests/ReferenceMigrationTests.cs')"
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/CaseService.cs')" = 3b57454499bbde7a4aacd1cead0afd515a5a20ef
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/NativeReviewReadV1.cs')" = 94f5c3791b669edcae161a8e750d7497cfa57d2b
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/CraftOS.CustomerPortal.csproj')" = f686c4a29805ab3cf41256407f041de777f0ef6e
+          test "$(git rev-parse 'HEAD^:tests/integration/CraftOS.PostgreSql.Tests/CraftOS.PostgreSql.Tests.csproj')" = 0d79c21de91a15b6e1e34e67ca5b3bf6fab8233c
+          test "$(git rev-parse 'HEAD^:tests/integration/CraftOS.PostgreSql.Tests/NativeReviewChecks.cs')" = 65db2b0a089ec133c726c571d34f1685c598e51e
+          test "$(git rev-parse 'HEAD^:tests/integration/CraftOS.PostgreSql.Tests/ReferenceMigrationTests.cs')" = b3dc97a15074691b74f91438e4e4da14400c01f7
+          test "$(git rev-parse 'HEAD^:tests/integration/CraftOS.PostgreSql.Tests/packages.lock.json')" = f347f68bdef5ea1b417eda7cae67c5aba55f6f19
+          test "$(git rev-parse 'HEAD^:src/Modules/CRM/Infrastructure/packages.lock.json')" = 2274123cdc29fae571ed24be9d2991159c68b80a
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/packages.lock.json')" = 54081b22b0ec6ef143506f2847c22a252024487f
+          test "$(git rev-parse 'HEAD^:global.json')" = 710fb8981551e7188ea5b0e4e731616a2b1e8ff4
+          test "$(git rev-parse 'HEAD^:Directory.Build.props')" = f61dbd5d273ba300c8d15a5eff5c0dd4f804de7f
+          test "$(git rev-parse 'HEAD^:tools/nuget_audit.py')" = 0ec144b4d4272a04a4019d75383acec6dcb0bd2d
+          test "$(git rev-parse 'HEAD^:tests/integration/CraftOS.PostgreSql.Tests/run-podman.sh')" = 3ca28078c9fc75778efadab116db85275831d83a
+          test "$(git rev-parse 'HEAD^:tests/integration/CraftOS.PostgreSql.Tests/test_run_podman.py')" = b974c45d457225b1604b4faad48d8e5e3bfc9e18
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Install existing CI rootless PostgreSQL test prerequisites only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          sudo apt-get update
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            podman postgresql-client uidmap slirp4netns passt fuse-overlayfs acl
+          podman info --format '{{.Host.Security.Rootless}}' | grep -Fx true
+      - name: Audited locked Release build and exact native-review PostgreSQL regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(id -u)" != 0
+          test -n "$RUNNER_TEMP"
+          test -d "$RUNNER_TEMP"
+          test -O "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          umask 077
+          scratch=$(mktemp -d "$RUNNER_TEMP/craftos-native-review-pg.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$scratch")
+          cleanup() {
+            local rc=$?
+            trap - EXIT INT TERM
+            if [[ "$scratch" == "$RUNNER_TEMP"/craftos-native-review-pg.* && -d "$scratch" && ! -L "$scratch" && -O "$scratch" &&
+                  $(stat -c '%d:%i' -- "$scratch") == "$identity" ]] &&
+               rm -rf -- "$scratch" && [[ ! -e "$scratch" && ! -L "$scratch" ]]; then
+              echo 'Private native review QA cleanup passed.'
+            else
+              echo 'Private native review QA cleanup failed.'
+              rc=1
+            fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          test -O "$scratch"
+          test "$(stat -c %a "$scratch")" = 700
+          export DOTNET_CLI_TELEMETRY_OPTOUT=1
+          export NUGET_PACKAGES="$scratch/packages"
+          export NUGET_HTTP_CACHE_PATH="$scratch/http-cache"
+          config="$scratch/NuGet.Config"
+          cat > "$config" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <auditSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </auditSources>
+          </configuration>
+          XML
+          project=tests/integration/CraftOS.PostgreSql.Tests/CraftOS.PostgreSql.Tests.csproj
+          lock=tests/integration/CraftOS.PostgreSql.Tests/packages.lock.json
+          audit=(-p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905)
+          cp -- "$lock" "$scratch/generated-lock.json"
+          if ! dotnet restore "$project" --configfile "$config" --locked-mode --force "${audit[@]}" > "$scratch/locked.log" 2>&1; then
+            echo 'Audited locked restore failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          cmp -s -- "$lock" "$scratch/generated-lock.json"
+          echo 'Audited locked restore passed without changing lock bytes.'
+          if ! dotnet package list --project "$project" --source https://api.nuget.org/v3/index.json --include-transitive --vulnerable --format json --output-version 1 --no-restore > "$scratch/vulnerabilities.json" 2> "$scratch/list.log"; then
+            echo 'Vulnerable package listing failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          if ! python3 -I tools/nuget_audit.py < "$scratch/vulnerabilities.json" > "$scratch/audit.log" 2>&1; then
+            echo 'Vulnerable dependency graph audit failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          python3 -I - "$scratch/vulnerabilities.json" "$project" <<'PY'
+          import json
+          import os
+          import pathlib
+          import stat
+          import sys
+          def require(value):
+              if not value:
+                  raise ValueError()
+          def unique(pairs):
+              result = {}
+              for key, value in pairs:
+                  require(key not in result)
+                  result[key] = value
+              return result
+          def bad_constant(_):
+              raise ValueError()
+          try:
+              with os.fdopen(os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                  info = os.fstat(stream.fileno())
+                  require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                          and info.st_nlink == 1 and 0 < info.st_size <= 1024 * 1024)
+                  raw = stream.read(1024 * 1024 + 1)
+                  require(len(raw) == info.st_size)
+              report = json.loads(raw.decode("utf-8-sig", "strict"), object_pairs_hook=unique, parse_constant=bad_constant)
+              require(type(report["version"]) is int and report["version"] == 1)
+              require(set(report) == {"version", "parameters", "sources", "projects"})
+              require(report["parameters"] == "--vulnerable --include-transitive")
+              require(report["sources"] == ["https://api.nuget.org/v3/index.json"])
+              require(len(report["projects"]) == 1)
+              entry = report["projects"][0]
+              require(set(entry) == {"path"} and pathlib.Path(entry["path"]).resolve() == pathlib.Path(sys.argv[2]).resolve())
+          except (OSError, ValueError, UnicodeError, KeyError, TypeError):
+              sys.exit("Unexpected audit report provenance or shape.")
+          PY
+          echo 'No vulnerable packages reported in restored test project graph.'
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          if ! dotnet build "$project" -c Release --no-restore > "$scratch/build.log" 2>&1; then
+            echo 'Release compile failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          cmp -s -- "$lock" "$scratch/generated-lock.json"
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          echo 'Release compile passed.'
+          suite=tests/integration/CraftOS.PostgreSql.Tests
+          export TMPDIR="$RUNNER_TEMP"
+          shopt -s nullglob
+          pg_work=("$TMPDIR"/craftos-pg.* "$TMPDIR"/pg-runner.*)
+          test "${#pg_work[@]}" = 0
+          if ! python3 -B "$suite/test_run_podman.py" > "$scratch/launcher-fixtures.log" 2>&1; then
+            echo 'Existing launcher synthetic fixtures failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          pg_work=("$TMPDIR"/craftos-pg.* "$TMPDIR"/pg-runner.*)
+          test "${#pg_work[@]}" = 0
+          echo 'Existing launcher synthetic fixtures passed.'
+          # The unchanged launcher proves private rootless storage, loopback only
+          # binding and owned cleanup. Its unchanged test verifies PG 18.7.
+          status=0
+          bash "$suite/run-podman.sh" \
+            --filter-method CraftOS.PostgreSql.Tests.ReferenceMigrationTests.NativePortalReviewReadIsExactlyScopedStableAndHistorical \
+            --report-xunit-xml --report-xunit-xml-filename reference.xml \
+            --results-directory "$scratch" > "$scratch/runner.log" 2>&1 || status=$?
+          printf 'PostgreSQL launcher exit status: %d\n' "$status"
+          pg_work=("$TMPDIR"/craftos-pg.* "$TMPDIR"/pg-runner.*)
+          if (( ${#pg_work[@]} != 0 )); then
+            echo 'PostgreSQL private engine or fixture directory cleanup incomplete.'
+            exit 1
+          fi
+          echo 'PostgreSQL launcher private engine directory cleanup passed.'
+          report_status=0
+          python3 -I - "$scratch/reference.xml" <<'PY' || report_status=$?
+          import os
+          import pathlib
+          import re
+          import stat
+          import sys
+          import xml.etree.ElementTree as ET
+
+          cls = "CraftOS.PostgreSql.Tests.ReferenceMigrationTests"
+          method = "NativePortalReviewReadIsExactlyScopedStableAndHistorical"
+          fixtures = ("NativeReviewChecks.cs", "ReferenceMigrationTests.cs")
+          def require(value):
+              if not value:
+                  raise ValueError()
+          def diagnostic(case):
+              failure = case.find("failure")
+              if failure is None:
+                  print("Diagnostic: failure record missing")
+                  return
+              kind = failure.get("exception-type", "")
+              allowed = {"Npgsql.PostgresException", "Npgsql.NpgsqlException",
+                         "Microsoft.EntityFrameworkCore.DbUpdateException",
+                         "Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException",
+                         "System.InvalidOperationException", "System.ArgumentException",
+                         "System.ArgumentOutOfRangeException", "System.TimeoutException",
+                         "System.OperationCanceledException",
+                         "Xunit.Sdk.TrueException", "Xunit.Sdk.FalseException",
+                         "Xunit.Sdk.EqualException", "Xunit.Sdk.ThrowsException",
+                         "Xunit.Sdk.ContainsException", "Xunit.Sdk.NotNullException",
+                         "Xunit.Sdk.EmptyException", "Xunit.Sdk.SingleException",
+                         "Xunit.Sdk.AllException", "Xunit.Sdk.NotEqualException"}
+              print("Diagnostic: exception=" + (kind if kind in allowed else "other"))
+              message = failure.findtext("message") or ""
+              codes = set(re.findall(r"(?m)^[ \t-]*Npgsql\.PostgresException[ \t]*:[ \t]*([A-Z0-9]{5}):[ \t]", message, flags=re.ASCII))
+              if kind == "Npgsql.PostgresException":
+                  prefix = re.match(r"^([A-Z0-9]{5}):[ \t]", message, flags=re.ASCII)
+                  if prefix:
+                      codes.add(prefix.group(1))
+              print("Diagnostic: SQLSTATE=" + (next(iter(codes)) if len(codes) == 1 else "unavailable-or-ambiguous"))
+              stack = failure.findtext("stack-trace") or ""
+              pattern = re.compile(r"(?m)\bin [^\r\n]*?tests/integration/CraftOS\.PostgreSql\.Tests/("
+                                   + "|".join(re.escape(name) for name in fixtures)
+                                   + r"):line ([1-9][0-9]{0,4})(?=\s|$)")
+              fixture_dir = pathlib.Path("tests/integration/CraftOS.PostgreSql.Tests")
+              seen = set()
+              for name, line_text in pattern.findall(stack):
+                  line = int(line_text)
+                  frame = name, line
+                  path = fixture_dir / name
+                  if frame in seen or not path.is_file() or path.is_symlink() or line > len(path.read_bytes().splitlines()):
+                      continue
+                  seen.add(frame)
+                  print(f"Diagnostic: fixture={name} line={line}")
+                  if len(seen) == 8:
+                      break
+          try:
+              with os.fdopen(os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                  before = os.fstat(stream.fileno())
+                  require(stat.S_ISREG(before.st_mode) and before.st_nlink == 1
+                          and before.st_uid == os.getuid() and 0 < before.st_size <= 1024 * 1024)
+                  raw = stream.read(1024 * 1024 + 1)
+                  after = os.fstat(stream.fileno())
+                  require(len(raw) == before.st_size and
+                          (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+                          == (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns))
+              xml = raw.decode("utf-8-sig", "strict")
+              require("\x00" not in xml and "<!DOCTYPE" not in xml.upper() and "<!ENTITY" not in xml.upper())
+              root = ET.fromstring(xml)
+              assemblies = root.findall("assembly")
+              require(root.tag == "assemblies" and len(assemblies) == 1)
+              assembly = assemblies[0]
+              cases = assembly.findall("collection/test")
+              require(len(cases) == 1 and len(root.findall(".//test")) == 1)
+              case = cases[0]
+              result = case.get("result")
+              require(case.get("type") == cls and case.get("method") == method
+                      and result in {"Pass", "Fail", "Skip", "NotRun"})
+              counts = {key: int(assembly.attrib[key]) for key in
+                        ("total", "passed", "failed", "skipped", "not-run", "errors")}
+              require(all(0 <= value <= 1 for value in counts.values()))
+              print(f"{method}: {result}")
+              if result == "Fail":
+                  diagnostic(case)
+              print(f"Results: {counts['passed']} passed, {counts['failed']} failed, "
+                    f"{counts['skipped']} skipped, {counts['not-run']} not run, "
+                    f"{counts['errors']} environment errors, {counts['total']} total")
+              require(result == "Pass" and counts == {"total": 1, "passed": 1, "failed": 0,
+                      "skipped": 0, "not-run": 0, "errors": 0}
+                      and not root.findall(".//error") and not root.findall(".//failure") and not root.findall(".//reason"))
+          except (OSError, ValueError, UnicodeError, KeyError, TypeError, ET.ParseError):
+              print("PostgreSQL report absent, invalid, incomplete or not entirely successful.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          if (( status != 0 || report_status != 0 )); then
+            exit 1
+          fi
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          printf '%s\n' 'Isolated native-review PostgreSQL QA passed; regular CI and #420 remain separate.'
