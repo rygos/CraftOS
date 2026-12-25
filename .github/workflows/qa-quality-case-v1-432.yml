@@ -1,0 +1,373 @@
+name: qa-quality-case-v1-432-diagnostic
+on:
+  push:
+    branches: ['test/quality-case-v1-432-diagnostic']
+permissions:
+  contents: read
+concurrency:
+  group: qa-quality-case-v1-432-diagnostic
+  cancel-in-progress: false
+jobs:
+  exact-quality-fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Verify the exact reviewed source and QA-only addition
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/test/quality-case-v1-432-diagnostic
+          test "$(git rev-parse HEAD^)" = bc3a87687ce6405e80db30483c81e0cf4a56c2cf
+          test "$(git rev-parse 'HEAD^^')" = 0cc7ce4a46b26e8aee937101504e9422c8cbd5dd
+          test "$(git rev-list --parents -n1 HEAD | wc -w)" -eq 2
+          test "$(git rev-list --parents -n1 HEAD^ | wc -w)" -eq 2
+          test "$(git rev-parse 'HEAD^{commit}')" = "$GITHUB_SHA"
+          test "$(git rev-parse 'HEAD~1^{tree}')" = 0ab8fe30082d243eee910d5ce3bbe5ebce4eedb6
+          test "$(git rev-parse 'HEAD~2^{tree}')" = 0dabb7ac988039e7805ee8bcdc397eda35b30078
+          test "$(git diff --name-status HEAD^^ HEAD^)" = "$(printf 'A\tsrc/Modules/Quality/Domain/QualityCaseV1.cs\nA\ttests/fixtures/quality/QualityCaseV1Fixture.cs')"
+          test "$(git rev-parse 'HEAD^:src/Modules/Quality/Domain/QualityCaseV1.cs')" = 578731950719be23fe2176d052ef9c3bc33a75e4
+          test "$(git rev-parse 'HEAD^:tests/fixtures/quality/QualityCaseV1Fixture.cs')" = 46b0f39ca77dc1a48a7a92684531652013d67a50
+          test "$(git rev-parse 'HEAD^:tools/nuget_audit.py')" = 0ec144b4d4272a04a4019d75383acec6dcb0bd2d
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-quality-case-v1-432.yml')"
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Strict package-free scratch build and exact 23 fixture cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          umask 077
+          test -n "$RUNNER_TEMP"
+          private=$(mktemp -d "$RUNNER_TEMP/craftos-quality-432.XXXXXXXX")
+          cleanup() {
+            local rc=$?
+            trap - EXIT INT TERM
+            if [[ "$private" == "$RUNNER_TEMP"/craftos-quality-432.* && -d "$private" &&
+                  ! -L "$private" && -O "$private" ]] &&
+               rm -rf -- "$private" && [[ ! -e "$private" && ! -L "$private" ]]; then
+              echo 'Private scratch cleanup passed'
+            else
+              echo 'Private scratch cleanup failed'
+              rc=1
+            fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          test "$(stat -c %a "$private")" = 700
+          mkdir -m 700 "$private/project" "$private/home" "$private/packages"
+          cat >"$private/guard.py" <<'PY'
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import stat
+          import sys
+
+          MODE = 0o600
+          LIMIT = 4 * 1024 * 1024
+          INPUTS = {
+              "src/Modules/Quality/Domain/QualityCaseV1.cs":
+                  ("QualityCaseV1.cs", "578731950719be23fe2176d052ef9c3bc33a75e4"),
+              "tests/fixtures/quality/QualityCaseV1Fixture.cs":
+                  ("QualityCaseV1Fixture.cs", "46b0f39ca77dc1a48a7a92684531652013d67a50"),
+          }
+          AUDIT = "tools/nuget_audit.py"
+          AUDIT_BLOB = "0ec144b4d4272a04a4019d75383acec6dcb0bd2d"
+          PROJECT = b"""<Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <OutputType>Exe</OutputType>
+              <TargetFramework>net10.0</TargetFramework>
+              <AssemblyName>QualityFixture</AssemblyName>
+              <ImplicitUsings>enable</ImplicitUsings>
+              <Nullable>enable</Nullable>
+              <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+              <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+              <NuGetAudit>true</NuGetAudit>
+              <NuGetAuditMode>all</NuGetAuditMode>
+              <EnableDefaultItems>false</EnableDefaultItems>
+              <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+              <UseAppHost>false</UseAppHost>
+            </PropertyGroup>
+            <ItemGroup>
+              <Compile Include="QualityCaseV1.cs" />
+              <Compile Include="QualityCaseV1Fixture.cs" />
+            </ItemGroup>
+          </Project>
+          """
+          LOCK = b'{\n  "version": 1,\n  "dependencies": {\n    "net10.0": {}\n  }\n}'
+          GLOBAL = b'{"sdk":{"version":"10.0.405","rollForward":"disable","allowPrerelease":false}}\n'
+          CONFIG = b"""<?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" />
+            </packageSources>
+          </configuration>
+          """
+          GENERATED = {
+              "QualityFixture.csproj": PROJECT,
+              "packages.lock.json": LOCK,
+              "global.json": GLOBAL,
+              "NuGet.Config": CONFIG,
+          }
+          NAMES = (
+              "FullLifecyclePreservesNeutralMarkerAndPriorHistory",
+              "ScopeAndSourceBindingMustBeCompleteAndExact",
+              "OpeningNeedsExactCurrentAuthorizedSourceObservation",
+              "ActorObservationBindsCurrentScopeRequestActionAndRevision",
+              "AssignmentNeedsExactEligibleTargetAndBoundedDueDate",
+              "AssignedActionsRequireTheExactCurrentlyAuthorizedMember",
+              "InvalidTransitionEdgesAndNoopFollowUpsDoNotApply",
+              "IrrelevantSourceOrTargetObservationIsRejected",
+              "ExactOpenReplayRequiresCurrentAuthorityAndReturnsOnlyRepeat",
+              "ExactAssignmentAndAcknowledgementReplayAreNeutral",
+              "SameRequestWithDifferentSemanticPayloadConflicts",
+              "ForeignOrDifferentActorReceiptIsDeniedWithoutAResult",
+              "RevokedActorOrTargetCannotUsePriorAssignmentReceipt",
+              "MissingReceiptOrStaleRevisionDoesNotClaimIdempotence",
+              "AllReceiptsBindImmutableCaseIdentityEvenAfterLaterRevisions",
+              "OldReceiptAfterReopenAndSameMemberReassignmentOnlyRepeats",
+              "InconsistentPriorReceiptCannotBeClassifiedAsRepeat",
+              "InvalidCurrentStateShapeCannotBeUsed",
+              "UtcMonotonicTimeAndRevisionLimitsFailClosed",
+              "NeutralPayloadCodesAndDatesCannotBeInvented",
+              "ReopenClearsCurrentAssignmentAndOldAssigneeReplayIsDenied",
+              "SeparateTenantCompanyCustomerAndCaseCannotShareReceipt",
+              "MinimalStateAndReceiptDiagnosticsAreRedacted",
+          )
+
+          def require(condition):
+              if not condition:
+                  raise ValueError()
+
+          def open_dir(path):
+              return os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+
+          def read(root, relative, limit=LIMIT, private=False):
+              parts = pathlib.PurePosixPath(relative).parts
+              require(parts and all(part not in ("", ".", "..", "/") for part in parts))
+              directory = open_dir(root)
+              try:
+                  for part in parts[:-1]:
+                      child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+                      os.close(directory)
+                      directory = child
+                  file = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+                  with os.fdopen(file, "rb") as stream:
+                      before = os.fstat(stream.fileno())
+                      require(stat.S_ISREG(before.st_mode) and before.st_uid == os.getuid()
+                              and before.st_nlink == 1 and 0 <= before.st_size <= limit)
+                      if private:
+                          require(not before.st_mode & 0o077)
+                      raw = stream.read(limit + 1)
+                      after = os.fstat(stream.fileno())
+                      require(len(raw) == before.st_size and
+                              (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+                              == (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns))
+                      return raw
+              finally:
+                  os.close(directory)
+
+          def git_blob(data):
+              return hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0" + data).hexdigest()
+
+          def pinned(root, relative, blob):
+              data = read(root, relative, 128 * 1024)
+              require(data and git_blob(data) == blob)
+              return data
+
+          def create(root, name, data):
+              fd = open_dir(root)
+              try:
+                  f = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, MODE, dir_fd=fd)
+                  with os.fdopen(f, "wb") as stream:
+                      stream.write(data)
+              finally:
+                  os.close(fd)
+              require(read(root, name, private=True) == data)
+
+          def stage(repo, private):
+              project = private / "project"
+              require(not os.listdir(project))
+              for relative, (name, blob) in INPUTS.items():
+                  create(project, name, pinned(repo, relative, blob))
+              for name, data in GENERATED.items():
+                  create(project, name, data)
+              create(private, "nuget_audit.py", pinned(repo, AUDIT, AUDIT_BLOB))
+              require(set(os.listdir(project)) == set(GENERATED) | {name for name, _ in INPUTS.values()})
+
+          def inputs_unchanged(private):
+              project = private / "project"
+              for name, blob in INPUTS.values():
+                  require(git_blob(read(project, name, 128 * 1024, private=True)) == blob)
+              for name, data in GENERATED.items():
+                  require(read(project, name, private=True) == data)
+              require(git_blob(read(private, "nuget_audit.py", 128 * 1024, private=True)) == AUDIT_BLOB)
+
+          def inspection(private):
+              inputs_unchanged(private)
+              read(private, "restore.log", private=True)
+              read(private, "evaluation.log", private=True)
+              project = private / "project"
+              lock = json.loads(read(project, "packages.lock.json", private=True))
+              require(lock == {"version": 1, "dependencies": {"net10.0": {}}})
+              assets = json.loads(read(project, "obj/project.assets.json", private=True))
+              require(assets["targets"] == {"net10.0": {}} and assets["libraries"] == {}
+                      and assets["projectFileDependencyGroups"] == {"net10.0": []})
+              framework = assets["project"]["frameworks"]["net10.0"]
+              require(set(framework["frameworkReferences"]) == {"Microsoft.NETCore.App"}
+                      and not framework.get("downloadDependencies") and not framework.get("dependencies"))
+              project_refs = assets["project"]["restore"]["frameworks"]["net10.0"].get("projectReferences")
+              require(not project_refs)
+              evaluation = json.loads(read(private, "evaluation.json", private=True))
+              props, items = evaluation["Properties"], evaluation["Items"]
+              required = {"TargetFramework": "net10.0", "OutputType": "Exe", "AssemblyName": "QualityFixture",
+                          "ImplicitUsings": "enable", "Nullable": "enable", "TreatWarningsAsErrors": "true",
+                          "RestorePackagesWithLockFile": "true", "NuGetAudit": "true", "NuGetAuditMode": "all",
+                          "EnableDefaultItems": "false", "EnableDefaultCompileItems": "false",
+                          "UseAppHost": "false"}
+              require(all(props[key].casefold() == value.casefold() for key, value in required.items()))
+              require(items["ProjectReference"] == [] and items["PackageReference"] == [])
+              require(len(items["Compile"]) == 2 and
+                      {item["FullPath"] for item in items["Compile"]} ==
+                      {str(project / name) for name, _ in INPUTS.values()})
+
+          def capture(private):
+              # Bound the redirected stream, not .NET's process-wide backing files.
+              limit = 64 * 1024
+              raw = sys.stdin.buffer.read(limit + 1)
+              create(private, "fixture.log", raw[:limit])
+              if len(raw) > limit:
+                  print("Fixture output exceeded private capture bound.", file=sys.stderr)
+                  sys.exit(1)
+
+          def diagnostic(private):
+              inputs_unchanged(private)
+              raw = read(private, "fixture.log", 64 * 1024, private=True)
+              lines = raw.split(b"\n")
+              passed = failed = 0
+              for index, name in enumerate(NAMES):
+                  if index >= len(lines):
+                      break
+                  if lines[index] == ("PASS " + name).encode("ascii"):
+                      passed += 1
+                      print("PASS " + name)
+                  elif lines[index] == ("FAIL " + name).encode("ascii"):
+                      failed += 1
+                      print("FAIL " + name)
+                  else:
+                      break
+              complete = (passed + failed == len(NAMES)
+                          and lines[len(NAMES):] == [f"Results: {passed}/{len(NAMES)} passed".encode("ascii"), b""])
+              print(f"Recognized ordered fixture markers: {passed} passed, {failed} failed, "
+                    f"{len(NAMES) - passed - failed} unconfirmed.")
+              print("Fixture diagnostic: " + ("exact complete report" if complete
+                                             else "missing or noncanonical report"))
+              # Entire raw output remains private. The caller must fail this run.
+
+          def result(private):
+              inputs_unchanged(private)
+              read(private, "audit.log", private=True)
+              read(private, "build.log", private=True)
+              require(len(NAMES) == 23 and len(set(NAMES)) == 23)
+              expected = ("\n".join("PASS " + name for name in NAMES) + "\nResults: 23/23 passed\n").encode("ascii")
+              require(read(private, "fixture.log", 64 * 1024, private=True) == expected)
+              for name in NAMES:
+                  print("PASS " + name)
+              print("Results: 23/23 passed")
+
+          try:
+              phase, repo_arg, private_arg = sys.argv[1:]
+              repo = pathlib.Path(repo_arg)
+              private = pathlib.Path(private_arg)
+              require(repo.is_absolute() and private.is_absolute() and repo.resolve() == repo
+                      and private.resolve() == private)
+              for path in (private, private / "project"):
+                  meta = path.lstat()
+                  require(stat.S_ISDIR(meta.st_mode) and meta.st_uid == os.getuid()
+                          and stat.S_IMODE(meta.st_mode) == 0o700)
+              if phase == "stage": stage(repo, private)
+              elif phase == "inspect": inspection(private)
+              elif phase == "capture": capture(private)
+              elif phase == "diagnostic": diagnostic(private)
+              elif phase == "result": result(private)
+              else: raise ValueError()
+          except (OSError, ValueError, KeyError, TypeError, AttributeError):
+              print("Exact scratch proof failed; details kept private.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          python3 -I -B "$private/guard.py" stage "$GITHUB_WORKSPACE" "$private"
+          echo 'PASS exact source-only scratch staging'
+          repo="$GITHUB_WORKSPACE"
+          (
+            cd "$private/project"
+            export HOME="$private/home" DOTNET_CLI_HOME="$private/home" NUGET_PACKAGES="$private/packages"
+            project=QualityFixture.csproj
+            properties=(-p:ImportDirectoryBuildProps=false -p:ImportDirectoryBuildTargets=false -p:ImportDirectoryPackagesProps=false)
+            test "$(dotnet --version)" = 10.0.405
+            if ! dotnet restore "$project" --configfile NuGet.Config --locked-mode -p:NuGetAudit=true \
+                -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905 \
+                "${properties[@]}" >"$private/restore.log" 2>&1; then
+              echo 'Strict package-free locked restore failed (details kept private)'
+              exit 1
+            fi
+            echo 'PASS strict package-free locked restore'
+            if ! dotnet msbuild "$project" -nologo -property:Configuration=Release "${properties[@]}" \
+                -getProperty:TargetFramework,OutputType,AssemblyName,ImplicitUsings,Nullable,TreatWarningsAsErrors,RestorePackagesWithLockFile,NuGetAudit,NuGetAuditMode,EnableDefaultItems,EnableDefaultCompileItems,UseAppHost \
+                -getItem:Compile,ProjectReference,PackageReference >"$private/evaluation.json" 2>"$private/evaluation.log"; then
+              echo 'Exact scratch evaluation failed (details kept private)'
+              exit 1
+            fi
+            python3 -I -B "$private/guard.py" inspect "$repo" "$private"
+            echo 'PASS zero external packages and exact two evaluated compile inputs'
+            if ! { dotnet package list --project "$project" --include-transitive --vulnerable \
+                    --format json --output-version 1 --no-restore | python3 -I -B "$private/nuget_audit.py"; } \
+                    >"$private/audit.log" 2>&1; then
+              echo 'Strict transitive vulnerability check failed (details kept private)'
+              exit 1
+            fi
+            echo 'PASS strict transitive vulnerability check'
+            if ! dotnet build "$project" --configuration Release --no-restore "${properties[@]}" \
+                   >"$private/build.log" 2>&1; then
+              echo 'Release build failed (details kept private)'
+              exit 1
+            fi
+            echo 'PASS Release build'
+            python3 -I -B "$private/guard.py" inspect "$repo" "$private"
+            # Execute exactly once; a bounded private pipe sink cannot impose a
+            # process-wide file-size limit on the managed runtime.
+            set +e
+            timeout --signal=TERM --kill-after=5s 30s \
+              dotnet bin/Release/net10.0/QualityFixture.dll 2>&1 |
+              python3 -I -B "$private/guard.py" capture "$repo" "$private"
+            statuses=("${PIPESTATUS[@]}")
+            set -e
+            test "${#statuses[@]}" -eq 2
+            printf 'Actual fixture exit status: %d\n' "${statuses[0]}"
+            printf 'Bounded fixture capture exit status: %d\n' "${statuses[1]}"
+            if (( statuses[1] != 0 )); then
+              echo 'Fixture capture failed; no report accepted'
+              exit 1
+            fi
+            if (( statuses[0] != 0 )); then
+              python3 -I -B "$private/guard.py" diagnostic "$repo" "$private"
+              exit 1
+            fi
+            if ! python3 -I -B "$private/guard.py" result "$repo" "$private"; then
+              python3 -I -B "$private/guard.py" diagnostic "$repo" "$private"
+              exit 1
+            fi
+            echo 'PASS isolated fixture only; no runtime integration'
+          )
+          test "$(git status --porcelain --untracked-files=all)" = ''
