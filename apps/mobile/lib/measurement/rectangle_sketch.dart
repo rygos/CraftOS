@@ -61,3 +61,57 @@ final class RectangleSketch {
     );
   }
 }
+
+/// Fixed orthogonal outline: remove the upper-right corner of a rectangle.
+/// Every input is a directly measured length in the same explicitly chosen unit.
+final class LShapeSketch {
+  LShapeSketch({
+    required LengthUnit? unit,
+    required String length,
+    required String width,
+    required String notchLength,
+    required String notchWidth,
+    required String height,
+    required this.closed,
+  }) : lengthMm = unit?.parse(length),
+       widthMm = unit?.parse(width),
+       notchLengthMm = unit?.parse(notchLength),
+       notchWidthMm = unit?.parse(notchWidth),
+       heightMm = unit?.parse(height),
+       heightProvided = height.isNotEmpty;
+
+  final BigInt? lengthMm;
+  final BigInt? widthMm;
+  final BigInt? notchLengthMm;
+  final BigInt? notchWidthMm;
+  final BigInt? heightMm;
+  final bool heightProvided;
+  final bool closed;
+
+  bool get validOutline {
+    final a = lengthMm, b = widthMm, x = notchLengthMm, y = notchWidthMm;
+    return a != null && b != null && x != null && y != null && x < a && y < b;
+  }
+
+  /// In traversal order, starting at the upper-left corner and moving right.
+  /// A valid open outline still has known dimensions, but is not a result.
+  List<BigInt>? get edgesMm {
+    if (!validOutline) return null;
+    final a = lengthMm!, b = widthMm!, x = notchLengthMm!, y = notchWidthMm!;
+    return List<BigInt>.unmodifiable([a - x, y, x, b - y, a, b]);
+  }
+
+  ({String perimeter, String area, String? volume})? get totals {
+    if (!closed || !validOutline || (heightProvided && heightMm == null)) {
+      return null;
+    }
+    final area = lengthMm! * widthMm! - notchLengthMm! * notchWidthMm!;
+    final perimeter = edgesMm!.fold(BigInt.zero, (sum, edge) => sum + edge);
+    final h = heightMm;
+    return (
+      perimeter: _decimal(perimeter, 3),
+      area: _decimal(area, 6),
+      volume: h == null ? null : _decimal(area * h, 9),
+    );
+  }
+}
