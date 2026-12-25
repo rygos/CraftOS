@@ -1,0 +1,164 @@
+name: QA 338 - isolated host preflight (no channel)
+
+on:
+  push:
+    branches: [test/mobile-https-host-preflight-338]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-338-host-preflight
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  source-preflight:
+    if: github.repository == 'rygos/CraftOS' && github.ref == 'refs/heads/test/mobile-https-host-preflight-338' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact reviewed parent and QA-only additions
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA 1e1d1528203a2af77dd32852c32a7237a0916ee5"
+          test "$(git rev-parse HEAD^^{tree})" = cccb883a47c494425a49e8c611a0fe75fdbd3a0f
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-338-host-preflight.yml\nA\ttests/qa/mobile_lab_https_backend/packages.lock.json')"
+          test -z "$(git status --porcelain --untracked-files=normal)"
+          printf '%s\n' 'Exact reviewed host candidate plus two QA-only paths'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Mocked host guards and package-free Kestrel compile only
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(id -u)" -ne 0
+          private="$(mktemp -d "$RUNNER_TEMP/qa-338-host.XXXXXXXX")"
+          test -d "$private" && test ! -L "$private"
+          test "$(stat -c '%u:%a' "$private")" = "$(id -u):700"
+          stamp="$(stat -c '%d:%i:%u:%a' "$private")"
+          cleanup() {
+            local rc=$? clean=0
+            trap - EXIT
+            if [[ -d "$private" && ! -L "$private" && $(stat -c '%d:%i:%u:%a' "$private") == "$stamp" ]]; then
+              rm -rf -- "$private" >/dev/null 2>&1 || clean=1
+              test ! -e "$private" && test ! -L "$private" || clean=1
+            else
+              clean=1
+            fi
+            if [[ $clean -eq 0 ]]; then printf '%s\n' 'Private scratch cleanup passed'; else printf '%s\n' 'Private scratch cleanup failed'; rc=1; fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          mkdir "$private/tmp" "$private/home" "$private/project"
+          export TMPDIR="$private/tmp"
+          export HOME="$private/home"
+          export DOTNET_CLI_HOME="$private/home"
+          export NUGET_PACKAGES="$private/packages"
+          export NUGET_HTTP_CACHE_PATH="$private/nuget-http"
+          export NUGET_PLUGINS_CACHE_PATH="$private/nuget-plugins"
+          export DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
+          export LC_ALL=C.UTF-8
+          failures=0
+          step() {
+            local stage=$1
+            shift
+            if "$@" >"$private/$stage.log" 2>&1; then
+              printf 'PASS %s\n' "$stage"
+              return 0
+            fi
+            printf 'FAIL %s (private diagnostics not published)\n' "$stage"
+            return 1
+          }
+          # No acquisition or installation of Python packages. Require the exact
+          # already-present official Ubuntu noble security package. A different
+          # runner image/package inventory is a prerequisite failure, not a pass.
+          crypto_check() {
+            test "$(dpkg-query -W -f='${db:Status-Status}:${Version}:${Architecture}' python3-cryptography)" = 'installed:41.0.7-4ubuntu0.4:amd64' || return 1
+            /usr/bin/python3 -I -B - <<'PY' || return 1
+          import cryptography, pathlib, sys
+          import _cffi_backend
+          assert sys.version_info[:2] == (3, 12)
+          assert cryptography.__version__ == "41.0.7"
+          assert pathlib.Path(cryptography.__file__).resolve() == pathlib.Path("/usr/lib/python3/dist-packages/cryptography/__init__.py")
+          cffi = pathlib.Path(_cffi_backend.__file__).resolve()
+          assert cffi.parent == pathlib.Path("/usr/lib/python3/dist-packages")
+          PY
+            local owner verification
+            owner="$(dpkg-query -S /usr/lib/python3/dist-packages/cryptography/__init__.py)" || return 1
+            [[ $owner == 'python3-cryptography: /usr/lib/python3/dist-packages/cryptography/__init__.py' || $owner == 'python3-cryptography:amd64: /usr/lib/python3/dist-packages/cryptography/__init__.py' ]] || return 1
+            verification="$(dpkg --verify python3-cryptography)" || return 1
+            test -z "$verification" || return 1
+          }
+          bash -n infrastructure/mobile-lab/https-channel-guards.sh >"$private/bash-syntax.log" 2>&1 && printf '%s\n' 'PASS Bash syntax' || { printf '%s\n' 'FAIL Bash syntax'; failures=1; }
+          # Unittest verbose output differs only in the blank line separators;
+          # the complete report must consist of exactly 24 successful named
+          # methods followed by the fixed summary, no skipped/extra results.
+          verify_fixtures() {
+            /usr/bin/python3 -I -B tests/qa/test_mobile_lab_https_channel.py -v >"$private/mock-tests.txt" 2>&1 || return 1
+            /usr/bin/python3 -I -B - "$private/mock-tests.txt" <<'PY'
+          import re, sys, pathlib
+          report = [line for line in pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").splitlines() if line]
+          passed = report[:24]
+          assert len(report) == 27 and len(set(passed)) == 24
+          assert all(re.fullmatch(r"test_[a-z0-9_]+ \(__main__\.(RelaySourceTests|HostGuardSourceTests)\.[a-z0-9_]+\) \.\.\. ok", line) for line in passed)
+          assert report[24] == "-" * 70
+          assert re.fullmatch(r"Ran 24 tests in [0-9.]+s", report[25])
+          assert report[26] == "OK"
+          PY
+          }
+          if step pinned-system-cryptography crypto_check; then
+            if step mocked-host-guards verify_fixtures; then
+              printf '%s\n' '24/24 named mock fixtures passed (no engine, ADB, listener or channel)'
+            else
+              failures=1
+            fi
+          else
+            printf '%s\n' 'Mock fixtures not executed: pinned dependency unavailable or not verified'
+            failures=1
+          fi
+          # Build only the disposable standalone QA project in private scratch.
+          # The added QA lock contains exactly one empty net10.0 target.
+          project='CraftOS.MobileLab.HttpsProbe.csproj'
+          qa='tests/qa/mobile_lab_https_backend'
+          cp -- "$qa/$project" "$qa/Program.cs" "$qa/packages.lock.json" "$private/project/"
+          cp -- global.json Directory.Build.props "$private/"
+          cp -- tools/nuget_audit.py "$private/nuget_audit.py"
+          (
+            cd "$private/project"
+            test "$(dotnet --version)" = 10.0.405 || exit 1
+            if ! step locked-package-free-restore dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905; then
+              exit 1
+            fi
+            cmp -s -- packages.lock.json "$GITHUB_WORKSPACE/$qa/packages.lock.json" || exit 1
+            if ! step zero-external-packages /usr/bin/python3 -I -B - <<'PY'
+          import json, pathlib
+          lock = json.loads(pathlib.Path("packages.lock.json").read_text())
+          assert lock == {"version":1,"dependencies":{"net10.0":{}}}
+          assets = json.loads(pathlib.Path("obj/project.assets.json").read_text())
+          assert assets["targets"] == {"net10.0":{}} and assets["libraries"] == {}
+          assert "Microsoft.AspNetCore.App" in assets["project"]["frameworks"]["net10.0"]["frameworkReferences"]
+          assert not assets["project"]["frameworks"]["net10.0"].get("downloadDependencies")
+          PY
+            then exit 1; fi
+            audit() {
+              dotnet package list --project "$project" --include-transitive --vulnerable --format json --output-version 1 --no-restore >"$private/nuget-audit.json" || return 1
+              /usr/bin/python3 -I -B "$private/nuget_audit.py" <"$private/nuget-audit.json"
+            }
+            step transitive-audit audit || exit 1
+            step release-compile dotnet build "$project" --configuration Release --no-restore || exit 1
+            test -s bin/Release/net10.0/CraftOS.MobileLab.HttpsProbe.dll || exit 1
+            printf '%s\n' 'Standalone synthetic Kestrel compile succeeded; not started'
+          ) || failures=1
+          test "$failures" -eq 0
+          printf '%s\n' 'Non-channel source preflight passed only'
