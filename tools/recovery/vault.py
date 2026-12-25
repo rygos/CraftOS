@@ -4,6 +4,7 @@ import fcntl
 import hashlib
 import io
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -19,6 +20,13 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 LIMIT = 256 * 1024 * 1024
 MAGIC = b'CraftOS-recovery-v1\0'
 SET_NAME = re.compile(r'[0-9]{20}-[0-9a-f]{32}\.cob')
+PORTAL_PROFILE_CURRENT = 'portal-inert-feedback-revisions-v1'
+PORTAL_MIGRATIONS_CURRENT = (
+    '20261217041948_ReleasedCases', '20261217144052_OrderPost',
+    '20261225120000_FeedbackLinkHistory', '20261226001000_FeedbackDerivedReleaseGate',
+    '20261226002000_FeedbackInvitationRevisions',
+)
+PORTAL_PROFILE_MARKER = 'portal-recovery-profile.json'
 
 
 class RecoveryError(Exception):
@@ -36,6 +44,38 @@ def digest(data):
 
 def encode(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
+
+
+PORTAL_PROFILE_MARKER_BYTES = encode({
+    'format': 2, 'portal_profile': PORTAL_PROFILE_CURRENT,
+    'portal_migrations': list(PORTAL_MIGRATIONS_CURRENT),
+}) + b'\n'
+
+
+def validate_full_manifest(manifest):
+    """Only full installation backups: shared pack/unpack also serve portable archives."""
+    check(type(manifest) is dict and type(manifest.get('format')) is int,
+          'Unbekanntes Vollsicherungsformat.')
+    legacy = {'format', 'set', 'snapshot', 'site', 'tenants', 'rows', 'application'}
+    check(legacy <= manifest.keys()
+          and type(manifest['set']) is str and SET_NAME.fullmatch(manifest['set'])
+          and (type(manifest['snapshot']) is int
+               or (type(manifest['snapshot']) is float and math.isfinite(manifest['snapshot'])))
+          and manifest['snapshot'] > 0 and type(manifest['site']) is str
+          and type(manifest['tenants']) is list and bool(manifest['tenants'])
+          and all(type(tenant) is str and tenant for tenant in manifest['tenants'])
+          and type(manifest['rows']) is dict and type(manifest['application']) is str
+          and re.fullmatch(r'[0-9a-f]{64}', manifest['application']),
+          'Ungültiges Vollsicherungsmanifest.')
+    if manifest['format'] == 1:
+        check(set(manifest) == legacy, 'Ungültiges historisches Vollsicherungsmanifest.')
+        return
+    check(manifest['format'] == 2, 'Unbekanntes Vollsicherungsformat.')
+    check(set(manifest) == legacy | {'portal_profile', 'portal_migrations'}
+          and manifest['portal_profile'] == PORTAL_PROFILE_CURRENT
+          and type(manifest['portal_migrations']) is list
+          and manifest['portal_migrations'] == list(PORTAL_MIGRATIONS_CURRENT),
+          'Unbekanntes oder unvollständiges Portal-Sicherungsprofil.')
 
 
 def scope(settings):
@@ -113,13 +153,39 @@ def pack(manifest, files):
     return output.getvalue()
 
 
-def unpack(data):
+def _strict_inventory(data):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            check(key not in result, 'Doppelter Schlüssel im Vollsicherungsmanifest.')
+            result[key] = value
+        return result
+
+    def reject_constant(_):
+        raise RecoveryError('Unzulässige Zahl im Vollsicherungsmanifest.')
+
+    def finite_float(value):
+        number = float(value)
+        check(math.isfinite(number), 'Unzulässige Zahl im Vollsicherungsmanifest.')
+        return number
+
+    try:
+        return json.loads(data, object_pairs_hook=unique, parse_constant=reject_constant, parse_float=finite_float)
+    except (ValueError, UnicodeError) as error:
+        raise RecoveryError('Ungültiges Vollsicherungsmanifest.') from error
+
+
+def unpack(data, *, strict_full_manifest=False):
     with zipfile.ZipFile(io.BytesIO(data)) as bundle:
         names = bundle.namelist()
         check(len(names) <= 10001 and len(set(names)) == len(names)
               and all(i.compress_type == zipfile.ZIP_STORED for i in bundle.infolist())
               and sum(i.file_size for i in bundle.infolist()) <= LIMIT, 'Archivverzeichnis ist ungültig.')
-        manifest = json.loads(bundle.read('inventory.json'))
+        inventory_bytes = bundle.read('inventory.json')
+        manifest = _strict_inventory(inventory_bytes) if strict_full_manifest else json.loads(inventory_bytes)
+        if strict_full_manifest:
+            check(type(manifest) is dict and type(manifest.get('files')) is dict,
+                  'Ungültiges Vollsicherungsmanifest oder Datei-Inventar.')
         inventory = manifest.pop('files')
         check(set(names) == set(inventory) | {'inventory.json'} and 'inventory.json' not in inventory,
               'Bestandteile fehlen oder sind nicht zugeordnet.')
@@ -183,9 +249,10 @@ class Vault:
     def load(self, name):
         check(SET_NAME.fullmatch(name), 'Ungültige Sicherungskennung.')
         data, fingerprint = self.open(name)
-        manifest, files = unpack(data)
+        manifest, files = unpack(data, strict_full_manifest=True)
+        validate_full_manifest(manifest)
         check(manifest['site'] == self.settings['installation'] and self.settings['anchor'] in manifest['tenants']
-              and manifest['set'] == name and manifest['format'] == 1, 'Installation oder Mandantenkontext stimmt nicht.')
+              and manifest['set'] == name, 'Installation oder Mandantenkontext stimmt nicht.')
         required = {'database.dump', 'config/appsettings.json', 'config/policy.json'}
         check(required <= files.keys() and all(files[x] for x in required)
               and any(key.startswith('keys/') for key in files), 'Datenbank, Konfiguration oder Schlüsselbund fehlt.')

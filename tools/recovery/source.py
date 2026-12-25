@@ -3,13 +3,17 @@ import contextlib
 import json
 import os
 import re
+import stat
 import subprocess
 import tempfile
 import time
 from urllib.parse import quote
 from xml.etree import ElementTree
 
-from .vault import LIMIT, check, digest, encode, pack, private_directory, read_file
+from .vault import (LIMIT, PORTAL_PROFILE_CURRENT, PORTAL_MIGRATIONS_CURRENT, PORTAL_PROFILE_MARKER,
+                    PORTAL_PROFILE_MARKER_BYTES, check, digest, encode, pack, private_directory, read_file,
+                    validate_full_manifest)
+from .feedback_current import verify_current_feedback_catalog
 
 PODMAN = ['podman', '--remote=false']
 SCHEMAS = ('craftos_host', 'tenancy', 'identity', 'crm', 'sales', 'billing', 'inventory', 'personnel', 'scheduling', 'time_tracking', 'payroll', 'purchasing', 'projects', 'communication', 'portal', 'catalog', 'documents', 'assets')
@@ -50,6 +54,10 @@ def sql(db, text):
 
 FEEDBACK_TABLES = frozenset('portal.' + name for name in (
     'feedback_invitation', 'feedback_receipt', 'feedback_revocation'))
+FEEDBACK_TABLES_GATE = FEEDBACK_TABLES | {'portal.feedback_release_gate'}
+FEEDBACK_TABLES_CURRENT = FEEDBACK_TABLES_GATE | {'portal.feedback_terminal_claim'}
+PORTAL_BASE_TABLES = frozenset('portal.' + name for name in (
+    '__ef_migrations_history', 'case_grant', 'case_rating', 'order_confirmation'))
 PORTAL_LEGACY = 'portal-before-feedback'
 PORTAL_INERT = 'portal-inert-feedback'
 PORTAL_MIGRATIONS = ('20261217041948_ReleasedCases', '20261217144052_OrderPost')
@@ -93,23 +101,63 @@ def valid_table_name(name):
             and re.fullmatch(r'[a-z_][a-z0-9_]*', name.partition('.')[2]) is not None)
 
 
+def application_profile_marker(app):
+    # application_id is checked FIRST by the caller. Never execute an app
+    # to ask its version, nor infer a profile from a directory name.
+    path = app / PORTAL_PROFILE_MARKER
+    if not os.path.lexists(path):
+        return False
+    info = app.lstat()
+    check(app.absolute() == app.resolve() and stat.S_ISDIR(info.st_mode)
+          and info.st_uid == os.getuid(), 'Anwendungsprofilverzeichnis ist ungültig.')
+    check(read_file(path, limit=1024) == PORTAL_PROFILE_MARKER_BYTES,
+          'Anwendungsprofilmarkierung ist ungültig.')
+    return True
+
+
+def portal_inventory(profile):
+    check(profile in (PORTAL_LEGACY, PORTAL_INERT, PORTAL_PROFILE_CURRENT), 'Unbekanntes Portal-Profil.')
+    if profile == PORTAL_PROFILE_CURRENT:
+        return PORTAL_BASE_TABLES | FEEDBACK_TABLES_CURRENT
+    if profile == PORTAL_INERT:
+        return PORTAL_BASE_TABLES | FEEDBACK_TABLES
+    return PORTAL_BASE_TABLES
+
+
+def check_portal_inventory(rows, profile):
+    check({name for name in rows if name.startswith('portal.')} == portal_inventory(profile),
+          'Portal-Inventar entspricht nicht exakt dem Sicherungsprofil.')
+
+
 def restore_profile(manifest, app):
-    # Call only on a manifest returned by Vault.load. The application hash
-    # binds the exact supplied historical binaries, not a guessed version.
+    # Call only on an authenticated manifest returned by Vault.load. The
+    # existing application hash binds the supplied binaries INCLUDING the
+    # marker JSON for a new application; no fallback to a guessed version.
     check(application_id(app) == manifest['application'], 'Hostversion stimmt nicht.')
+    marker = application_profile_marker(app)
+    validate_full_manifest(manifest)
     rows = manifest.get('rows')
     check(isinstance(rows, dict), 'Sicherungsinventar fehlt.')
     check(REQUIRED_TABLES <= rows.keys() and all(
           valid_table_name(name) and isinstance(value, str)
           and re.fullmatch(r'(?:0|[1-9][0-9]*)\|[a-f0-9]{64}', value)
           for name, value in rows.items()), 'Sicherungsinventar ist ungültig oder unvollständig.')
-    present = FEEDBACK_TABLES.intersection(rows)
-    check(not present or present == FEEDBACK_TABLES, 'Unvollständiges Feedback-Schema im Sicherungsinventar.')
-    if present:
-        empty = '0|' + digest(b'[]')
-        check(all(rows[name] == empty for name in FEEDBACK_TABLES),
-              'Inaktive Feedback-Historie im Sicherungsinventar ist nicht leer.')
-    return PORTAL_INERT if present else PORTAL_LEGACY
+    if manifest['format'] == 2:
+        check(marker and manifest['portal_profile'] == PORTAL_PROFILE_CURRENT
+              and manifest['portal_migrations'] == list(PORTAL_MIGRATIONS_CURRENT),
+              'Anwendungsmarkierung und Format-2-Profil stimmen nicht.')
+        profile = PORTAL_PROFILE_CURRENT
+    else:
+        check(not marker, 'Eine neue Anwendung erfordert das authentifizierte Format 2.')
+        present = FEEDBACK_TABLES_CURRENT.intersection(rows)
+        check(not present or present == FEEDBACK_TABLES,
+              'Unbekanntes oder unvollständiges historisches Feedback-Inventar.')
+        profile = PORTAL_INERT if present else PORTAL_LEGACY
+    check_portal_inventory(rows, profile)
+    empty = '0|' + digest(b'[]')
+    check(all(rows[name] == empty for name in FEEDBACK_TABLES_CURRENT.intersection(rows)),
+          'Inaktive Feedback-Historie im Sicherungsinventar ist nicht leer.')
+    return profile
 
 
 def verify_feedback_history(db, profile):
@@ -117,6 +165,19 @@ def verify_feedback_history(db, profile):
     # application runtime access to these tables or to this catalog probe.
     names = sql(db, 'SELECT "MigrationId" FROM portal.__ef_migrations_history ORDER BY "MigrationId";').splitlines()
     expected = list(PORTAL_MIGRATIONS)
+    if profile == PORTAL_PROFILE_CURRENT:
+        check(names == list(PORTAL_MIGRATIONS_CURRENT), 'Aktueller Feedback-Migrationsstand stimmt nicht.')
+        check(sql(db, verify_current_feedback_catalog()) == 't',
+              'Aktuelles inaktives Feedback-Schema fehlt oder ist nicht geschützt.')
+        return
+    # Later profile markers must not survive in an ostensibly historical
+    # schema, even if its authenticated inventory omits all newer tables.
+    check(sql(db, """
+        SELECT NOT EXISTS(SELECT FROM pg_catalog.pg_class c WHERE c.relnamespace='portal'::regnamespace
+                     AND c.relname IN ('feedback_release_gate','feedback_terminal_claim'))
+          AND NOT EXISTS(SELECT FROM pg_catalog.pg_attribute a WHERE a.attrelid='portal.case_grant'::regclass
+                     AND a.attnum>0 AND NOT a.attisdropped AND a.attname='feedback_release_active')
+        """) == 't', 'Historisches Portal-Schema enthält neuere Profilmarker.')
     if profile == PORTAL_LEGACY:
         check(names == expected and sql(db, """
             SELECT NOT EXISTS(SELECT FROM pg_catalog.pg_class c
@@ -297,7 +358,7 @@ def verify_feedback_history(db, profile):
     """) == 't', 'Inaktive Feedback-Historie fehlt oder ist nicht geschützt.')
 
 
-def tables(db, *, profile=PORTAL_INERT):
+def tables(db, *, profile=PORTAL_PROFILE_CURRENT):
     schemas = ", ".join(f"'{schema}'" for schema in SCHEMAS)
     result = sql(db, f"""
         SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -305,10 +366,7 @@ def tables(db, *, profile=PORTAL_INERT):
     """).splitlines()
     check(REQUIRED_TABLES <= set(result) and all(valid_table_name(name) for name in result),
           'Unerwartetes oder unvollständiges Datenbankschema.')
-    check(profile in (PORTAL_INERT, PORTAL_LEGACY), 'Unbekanntes Portal-Profil.')
-    present = FEEDBACK_TABLES.intersection(result)
-    check(present == (FEEDBACK_TABLES if profile == PORTAL_INERT else frozenset()),
-          'Feedback-Tabellen entsprechen nicht dem Sicherungsprofil.')
+    check_portal_inventory(result, profile)
     verify_feedback_history(db, profile)
     return result
 
@@ -432,14 +490,17 @@ def application_id(app):
 
 def capture(vault, root, app):
     settings = vault.settings
-    name = vault.start()
     release = application_id(app)
+    check(application_profile_marker(app), 'Aktuelle Anwendungsprofilmarkierung fehlt.')
     db = database(root)
     source = Objects(root)
-    names = tables(db)
+    names = tables(db, profile=PORTAL_PROFILE_CURRENT)
+    name = vault.start()
     with barrier(db, names):
         snapshot = time.time()
-        check(application_id(app) == release, 'Anwendungswechsel während der Sicherung.')
+        check(application_id(app) == release and application_profile_marker(app),
+              'Anwendungswechsel während der Sicherung.')
+        check(tables(db, profile=PORTAL_PROFILE_CURRENT) == names, 'Quellprofil hat sich geändert.')
         tenants = sql(db, 'SELECT id FROM tenancy.tenant ORDER BY id;').splitlines()
         check(settings['anchor'] in tenants, 'Ankermandant fehlt in der Quelle.')
         files = configuration(root, app, settings)
@@ -456,15 +517,19 @@ def capture(vault, root, app):
         rows = fingerprints(db, names)
         dump = command([*db, 'pg_dump', '-Fc', '--lock-wait-timeout=5000', '-w', '-U', 'postgres', '-d', 'craftos',
                         *['--schema=' + schema for schema in SCHEMAS]])
-        check(dump.startswith(b'PGDMP') and tables(db) == names, 'Datenbanksicherung unvollständig.')
+        check(dump.startswith(b'PGDMP') and tables(db, profile=PORTAL_PROFILE_CURRENT) == names,
+              'Datenbanksicherung unvollständig.')
         files['database.dump'] = dump
         check(source.list() == listing and all(source.get(key) == files['objects/' + key] for key in listing),
               'Objektbestand hat sich geändert.')
         check(configuration(root, app, settings) == {k: v for k, v in files.items() if k.startswith(('keys/', 'config/'))},
               'Konfiguration hat sich geändert.')
-    check(application_id(app) == release, 'Anwendungswechsel während der Sicherung.')
-    manifest = {'format': 1, 'set': name, 'snapshot': snapshot, 'site': settings['installation'],
-                'tenants': tenants, 'rows': rows, 'application': release}
+    check(application_id(app) == release and application_profile_marker(app),
+          'Anwendungswechsel während der Sicherung.')
+    manifest = {'format': 2, 'set': name, 'snapshot': snapshot, 'site': settings['installation'],
+                'tenants': tenants, 'rows': rows, 'application': release,
+                'portal_profile': PORTAL_PROFILE_CURRENT, 'portal_migrations': list(PORTAL_MIGRATIONS_CURRENT)}
+    restore_profile(manifest, app)
     vault.seal(name, pack(manifest, files))
     vault.load(name)
     return name

@@ -15,7 +15,7 @@ import time
 from urllib.error import HTTPError
 from urllib.request import build_opener, ProxyHandler
 
-from .source import Objects, PODMAN, SCHEMAS, application_id, command, database, fingerprints, project, sql, tables, verify_library, restore_profile
+from .source import Objects, PODMAN, SCHEMAS, command, database, fingerprints, project, sql, tables, verify_library, restore_profile
 from .tenant import tenant_data
 from .vault import RecoveryError, check, encode, private_directory, read_file, scope, write_file
 
@@ -110,6 +110,7 @@ def restore_contents(root, app, manifest, files, profile):
                 check(read_file(directory / name, private=True) == data, 'Konfiguration unvollständig.')
     write_file(root / 'recovery-policy.json', files['config/policy.json'])
     check(read_file(app / 'appsettings.json') == files['config/appsettings.json'], 'Anwendungseinstellungen weichen ab.')
+    check(restore_profile(manifest, app) == profile, 'Anwendungsprofil hat sich während der Wiederherstellung geändert.')
     run_host(root, app)
     return len(objects)
 
@@ -158,7 +159,10 @@ def rehearse(vault, name, app, destination=None):
     start = time.monotonic()
     vault.begin_drill(name)
     manifest, files, fingerprint = vault.load(name)
-    check(application_id(app) == manifest['application'], 'Hostversion stimmt nicht.')
+    # Before even creating a temporary drill destination, authenticate
+    # the exact application/profile/inventory combination. isolated() also
+    # checks immediately before creating its actual target.
+    restore_profile(manifest, app)
     saved_scope = scope(json.loads(files['config/policy.json']))
     check(saved_scope == scope(vault.settings), 'Angeforderter Sicherungsumfang stimmt nicht.')
     loss = incident - manifest['snapshot']
