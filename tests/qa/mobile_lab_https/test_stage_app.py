@@ -79,6 +79,13 @@ class StageTests(unittest.TestCase):
         self.assertEqual(application.get(ANDROID + "fullBackupContent"), "false")
         self.assertEqual(application.get(ANDROID + "usesCleartextTraffic"), "false")
         self.assertIsNone(application.get(ANDROID + "networkSecurityConfig"))
+        receivers = application.findall("receiver")
+        self.assertEqual(len(receivers), 1)
+        self.assertEqual(receivers[0].attrib, {
+            ANDROID + "name": "androidx.profileinstaller.ProfileInstallReceiver",
+            "{http://schemas.android.com/tools}node": "remove",
+        })
+        self.assertEqual(len(receivers[0]), 0)
         self.assertEqual(json.loads((self.destination / "qa-defines.json").read_text()), {
             "CRAFTOS_QA_RUN": RUN,
             "CRAFTOS_QA_CA_PEM_B64": base64.b64encode(CA).decode("ascii"),
