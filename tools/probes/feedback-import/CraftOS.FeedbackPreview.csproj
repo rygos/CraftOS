@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Integrations/Tabular/CraftOS.Integrations.csproj" />
+    <EmbeddedResource Include="Fixtures/prior.csv" LogicalName="FeedbackPreview.prior.csv" />
+    <EmbeddedResource Include="Fixtures/clean.csv" LogicalName="FeedbackPreview.clean.csv" />
+    <EmbeddedResource Include="Fixtures/repeats.csv" LogicalName="FeedbackPreview.repeats.csv" />
+    <EmbeddedResource Include="Fixtures/conflict.csv" LogicalName="FeedbackPreview.conflict.csv" />
+    <EmbeddedResource Include="Fixtures/invalid.csv" LogicalName="FeedbackPreview.invalid.csv" />
+  </ItemGroup>
+</Project>

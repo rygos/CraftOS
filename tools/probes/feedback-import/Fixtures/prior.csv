@@ -1,0 +1,3 @@
+CompletionKind;RecordId;EventId;OccurredAtUtc
+OrderCompleted;SYNTH-01;SYNTH-A;2026-01-02T03:04:05.1234567Z
+ProjectCompleted;SYNTH-02;SYNTH-B;2026-01-02T03:04:05.1234567Z
