@@ -184,17 +184,39 @@ verify_host_mapping() {
   [[ $before == "$after" && $observed == "$pid" ]] && owned_container "$id"
 }
 observe_role() {
-  local id=$1 role=$2 mode=$3 actual name observed_id actual_image user running net privileged added dropped security mounts devices ports expected_rw stamp
+  local id=$1 role=$2 mode=$3 actual name observed_id actual_image user running net privileged added dropped security bounding effective mounts devices ports expected_rw stamp
   owned_container "$id" && volume_same && image_owned || { echo 'FAIL role identity before observation' >&2; return 1; }
-  actual=$("${cli[@]}" container inspect --format '{{.Id}}|{{.Name}}|{{.Image}}|{{.Config.User}}|{{.State.Running}}|{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{json .HostConfig.CapAdd}}|{{json .HostConfig.CapDrop}}|{{json .HostConfig.SecurityOpt}}' "$id" 2>/dev/null) || { echo 'FAIL role inspect unavailable' >&2; return 1; }
+  actual=$("${cli[@]}" container inspect --format '{{.Id}}|{{.Name}}|{{.Image}}|{{.Config.User}}|{{.State.Running}}|{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{json .HostConfig.CapAdd}}|{{json .HostConfig.CapDrop}}|{{json .HostConfig.SecurityOpt}}|{{json .BoundingCaps}}|{{json .EffectiveCaps}}' "$id" 2>/dev/null) || { echo 'FAIL role inspect unavailable' >&2; return 1; }
   [[ ${#actual} -le 4096 && $actual != *$'\n'* ]] || return 1
-  IFS='|' read -r observed_id name actual_image user running net privileged added dropped security <<< "$actual" || return 1
-  [[ $observed_id == "$id" && ${name#/} == "$run-mapping-$role" &&
-     ${actual_image#sha256:} == "${image#sha256:}" && $user == 1654:1654 &&
-     $running == true && $net == none && $privileged == false &&
-     ( $added == null || $added == '[]' ) &&
-     $dropped == '["ALL"]' &&
-     ( $security == '["no-new-privileges"]' || $security == '["no-new-privileges=true"]' ) ]] || { echo 'FAIL role exact metadata/capability flags' >&2; return 1; }
+  IFS='|' read -r observed_id name actual_image user running net privileged added dropped security bounding effective <<< "$actual" || return 1
+  # Podman 5.7.0 reports CapDrop as the sorted difference between its
+  # configured default bounding capability set and the actual OCI bounding
+  # set, not the literal CLI ALL. Accept precisely the pinned upstream
+  # default list; a different distro/default set fails closed.
+  # Upstream: libpod/container_inspect_linux.go:130-171 and
+  # vendor/go.podman.io/common/pkg/config/default.go:100-113 (v5.7.0).
+  local expected_drop='["CAP_CHOWN","CAP_DAC_OVERRIDE","CAP_FOWNER","CAP_FSETID","CAP_KILL","CAP_NET_BIND_SERVICE","CAP_SETFCAP","CAP_SETGID","CAP_SETPCAP","CAP_SETUID","CAP_SYS_CHROOT"]'
+  local id_ok=0 name_ok=0 image_ok=0 user_ok=0 running_ok=0 net_ok=0 privileged_ok=0
+  local added_ok=0 drop_ok=0 security_ok=0 bounding_ok=0 effective_ok=0
+  [[ $observed_id == "$id" ]] && id_ok=1
+  [[ ${name#/} == "$run-mapping-$role" ]] && name_ok=1
+  [[ ${actual_image#sha256:} == "${image#sha256:}" ]] && image_ok=1
+  [[ $user == 1654:1654 ]] && user_ok=1
+  [[ $running == true ]] && running_ok=1
+  [[ $net == none ]] && net_ok=1
+  [[ $privileged == false ]] && privileged_ok=1
+  [[ $added == null || $added == '[]' ]] && added_ok=1
+  [[ $dropped == "$expected_drop" ]] && drop_ok=1
+  [[ $security == '["no-new-privileges"]' || $security == '["no-new-privileges=true"]' ]] && security_ok=1
+  [[ $bounding == null || $bounding == '[]' ]] && bounding_ok=1
+  [[ $effective == null || $effective == '[]' ]] && effective_ok=1
+  if [[ "$id_ok$name_ok$image_ok$user_ok$running_ok$net_ok$privileged_ok$added_ok$drop_ok$security_ok$bounding_ok$effective_ok" != 111111111111 ]]; then
+    # Fixed flags only; no observed capability names, identities or values.
+    printf 'DIAG metadata id=%s name=%s image=%s user=%s running=%s net=%s nonprivileged=%s add-empty=%s drop-exact=%s nnp=%s bounding-empty=%s effective-empty=%s\n' \
+      "$id_ok" "$name_ok" "$image_ok" "$user_ok" "$running_ok" "$net_ok" "$privileged_ok" "$added_ok" "$drop_ok" "$security_ok" "$bounding_ok" "$effective_ok" >&2
+    echo 'FAIL role exact metadata/capability flags' >&2
+    return 1
+  fi
   mounts=$("${cli[@]}" container inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{printf "%s|%s|%s|%t\n" .Type .Name .Destination .RW}}{{else}}{{printf "%s|%s|%s|%t\n" .Type .Source .Destination .RW}}{{end}}{{end}}' "$id" 2>/dev/null) || return 1
   if [[ $mode == rw ]]; then expected_rw=true; else expected_rw=false; fi
   [[ $mounts == "volume|$volume|$qa_channel_path|$expected_rw" ]] || { echo 'FAIL role exact sole volume metadata' >&2; return 1; }
