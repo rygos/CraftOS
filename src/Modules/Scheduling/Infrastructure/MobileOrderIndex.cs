@@ -1,3 +1,4 @@
+using System.Text;
 using CraftOS.Context;
 using CraftOS.HumanResources.Contracts.V1;
 using CraftOS.Scheduling.Contracts.V1;
@@ -85,6 +86,24 @@ public sealed partial class MobileOrders
             new(capture.ProjectRevision, new(capture.AssignmentId, capture.AssignmentRevision,
                 capture.AllocationRevision, capture.TaskId, capture.PackageId, capture.OrderId,
                 capture.OrderNumber, capture.SiteId));
+
+        internal static MobileOrderLabelsDetail PublicLabels(OwnMobileOrderCapture capture, MobileSiteLabels? labels)
+        {
+            if (labels is null || capture.CustomerId == Guid.Empty || capture.SiteId == Guid.Empty ||
+                labels.CustomerId != capture.CustomerId || labels.SiteId != capture.SiteId ||
+                labels.CustomerRevision <= 0 || labels.SiteRevision <= 0 ||
+                !ValidLabel(labels.CustomerName) || !ValidLabel(labels.SiteName)) throw Missing();
+            var detail = PublicDetail(capture);
+            return new(1, detail.ProjectRevision, detail.Assignment,
+                new(labels.CustomerName, labels.CustomerRevision), new(labels.SiteName, labels.SiteRevision));
+        }
+
+        private static bool ValidLabel(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value.Length > 160 || value.Any(char.IsControl)) return false;
+            try { _ = new UTF8Encoding(false, true).GetByteCount(value); return true; }
+            catch (EncoderFallbackException) { return false; }
+        }
 
         internal MobileOrderDetail Detail(Guid assignmentId, IndexCandidate? row) =>
             PublicDetail(Capture(assignmentId, row));

@@ -40,7 +40,7 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
         code = call('a', '/' + user + '/activation', collection='users', method='POST')['code']
         phrase = secrets.token_urlsafe(28)
         token = call(None, '/activate', collection='auth', method='POST',
-                     body={'code': code, 'password': phrase, 'device': 'Testgerät'})['access']
+                     body={'code': code, 'password': phrase, 'device': 'Testgerät ' + number})['access']
         sensitive.extend([phrase, code, token])
         revision = call('a', shop.root)['revision']
         call('a', shop.root + '/members/' + user + f'?revision={revision}', method='PUT')
@@ -68,7 +68,7 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     change(phase={'title': 'Montage'})
 
     def task(number, responsible):
-        site = post(customers + '/' + customer + '/properties', {'number': number, 'name': 'Halle'})['property']['id']
+        site = post(customers + '/' + customer + '/properties', {'number': number, 'name': 'Halle ' + number})['property']['id']
         order = post(prefix + '/orders', {'companyId': shop.company, 'number': 'A-' + number, 'title': 'Montage'})
         change(order={'orderId': order['id'], 'responsibleId': owner})
         change(site={'propertyId': site, 'readers': []})
@@ -164,10 +164,33 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     require(read(url=mobile) == {'items': summaries, 'next': None} and
             read(url=detail) == {'projectRevision': state['revision'], 'assignment': page['items'][0]},
             'Index and detail expose only the approved fields and the current project revision')
-    for url in (mobile, detail):
+    def labels_path(assignment):
+        return mobile + '/' + assignment + '/labels-v1'
+
+    for item in page['items']:
+        label = read(url=labels_path(item['assignmentId']))
+        require(label == {'schemaVersion': 1, 'projectRevision': state['revision'], 'assignment': item,
+                          'customer': {'name': 'Test Mobilbau', 'revision': 1},
+                          'site': {'name': 'Halle ' + item['orderNumber'][2:], 'revision': 1}},
+                'Exact assigned customer and object labels use only the separately versioned online detail')
+    first_item = next(item for item in page['items'] if item['orderNumber'] == 'A-01')
+    shop.call('a', shop.root + '/crm/properties/' + first['siteId'], method='PUT',
+              body={'revision': 1, 'name': 'Halle 01 neu'})
+    shop.call('a', customers + '/' + customer, method='PUT', body={'revision': 1, 'customer': {
+        'number': 'K-294', 'kind': 'business', 'name': 'Test Mobilbau neu'}})
+    renamed = read(url=labels_path(first_item['assignmentId']))
+    require(renamed == {'schemaVersion': 1, 'projectRevision': state['revision'], 'assignment': first_item,
+                        'customer': {'name': 'Test Mobilbau neu', 'revision': 2},
+                        'site': {'name': 'Halle 01 neu', 'revision': 2}} and
+            read(url=mobile + '/' + first_item['assignmentId']) == {'projectRevision': state['revision'], 'assignment': first_item},
+            'Customer and property renames return their exact names and revisions without changing the existing v1 detail')
+    for url in (mobile, detail, detail + '/labels-v1'):
         read(401, '', url)
         read(403, api_token, url)
         read(403, manager, url)
+    require(read(404, url=mobile + '/' + uid() + '/labels-v1') is None,
+            'Unknown assignment cannot be used to enumerate labels')
+    read(400, url=mobile + '/' + str(UUID(int=0)) + '/labels-v1')
     for prefix in ('/', '?after='):
         read(404, url=mobile + prefix + uid())
         read(400, url=mobile + prefix + str(UUID(int=0)))
@@ -176,6 +199,8 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
         read(403)
         read(403, url=mobile)
         read(403, url=detail)
+        require(read(403, url=detail + '/labels-v1') is None,
+                'Each independently required mobile or CRM permission denies labels without a response payload')
     allow(user, READ)
     for right in ASSIGN:
         allow(dispatcher, [r for r in ASSIGN if r != right])
@@ -186,13 +211,14 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     read(403)
     read(403, url=mobile)
     read(403, url=detail)
+    require(read(403, url=detail + '/labels-v1') is None, 'Removed company grant exposes no labels')
     send(one, grant, 404)
     call('a', company_grant, method='PUT', body={'revision': removed['revision']})
     shop.partner()
     read(403, url=path.replace(shop.company, shop.partner_id))
     send(one, grant, 403, url=mobile.replace(shop.company, shop.partner_id))
     outsider = post('', {'name': 'Fremder Betrieb', 'requestId': uid()}, 201)
-    for url in (mobile, detail):
+    for url in (mobile, detail, detail + '/labels-v1'):
         read(403, url=url.replace(shop.company, shop.partner_id))
         read(404, url=url.replace(shop.root, '/' + outsider['id']))
     read(404, url=path.replace(shop.root, '/' + outsider['id']))
@@ -208,6 +234,7 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     team = next(i['assignmentId'] for i in read(url=mobile)['items'] if i['orderNumber'] == 'A-03')
     require(read(token=other_access, url=mobile) == empty, 'No roster inheritance in the index')
     read(404, other_access, mobile + '/' + team)
+    require(read(404, other_access, labels_path(team)) is None, 'Foreign personal account cannot read labels of a team assignment')
     read(404, other_access, mobile + '?after=' + team)
     periods = shop.staff + '/' + person['id'] + '/absences'
     busy = post(periods, absence(day, 'school', '10:00', '11:00'))
@@ -298,6 +325,7 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     require(waiting == EMPTY and read() == EMPTY, 'A waiting mobile read observes the committed staff transfer')
     require(read(url=mobile) == empty, 'Staff transfer invalidates all prior assignments in the index')
     read(404, url=detail)
+    require(read(404, url=detail + '/labels-v1') is None, 'Changed personal revision and branch/team context invalidate label detail')
     send(crew, renewed, 404)
     person = revise(person, teamId=shop.team)
     require(read() == EMPTY, 'Team re-entry cannot resurrect an old assignment')
@@ -315,6 +343,7 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     moved = shop.move(one, day, '13:00')
     require(read() == EMPTY, 'A later booking revision immediately invalidates the previous grant')
     read(404, url=mobile + '/' + old)
+    require(read(404, url=labels_path(old)) is None, 'Changed booking revision exposes no old labels')
     read(404, url=mobile + '?after=' + old)
     require(read(url=mobile) == empty, 'A moved booking requires a new allocation link')
     send(one, command(one, first, 3), 409)
@@ -326,14 +355,19 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
 
     second_link = command(two, second, 1)
     send(two, second_link)
+    current_second = next(item['assignmentId'] for item in read(url=mobile)['items'] if item['orderNumber'] == 'A-02')
     site = shop.root + '/crm/properties/' + second['siteId'] + '/archive'
     call('a', site, method='PUT', body={'revision': 1, 'archived': True})
     require(read() == EMPTY, 'Archived CRM properties disappear without a project edit')
+    require(read(404, url=labels_path(current_second)) is None, 'Archived property reveals no labels')
     send(two, second_link, 404)
     call('a', site, method='PUT', body={'revision': 2, 'archived': False})
     require(numbers() == ['A-02'], 'Both the plan and the current CRM status must allow the site')
+    require(read(url=labels_path(current_second))['site'] == {'name': 'Halle 02', 'revision': 3},
+            'Restored active property is observed with its exact current revision')
     change(site={'propertyId': second['siteId'], 'readers': [owner, dispatcher]})
     require(read() == EMPTY, 'A new project revision cannot inherit the prior release')
+    require(read(404, url=labels_path(current_second)) is None, 'Stale project revision and newly restricted site expose no labels')
     send(two, second_link, 409)
     send(two, command(two, second, 2), 404)
     change(site={'propertyId': second['siteId'], 'readers': [owner, dispatcher, user]})
@@ -349,26 +383,31 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     person = revise(person, changeAccount=True, membershipId=members[user])
     require(read() == EMPTY, 'Withdrawal after deactivation persists across a new personnel link')
     send(two, command(two, second, 4))
-    verify_mobile_index(shop, user, person, mobile, read, send, command, require, sql, hold_writes)
+    verify_mobile_index(shop, user, person, mobile, read, send, command, require, sql, hold_writes,
+                        newcomer, other_access, colleague)
     key = UUID(tenant).hex + '/' + UUID(shop.company).hex
-    with ThreadPoolExecutor(1) as pool:
+    label_target = read(url=mobile)['items'][0]['assignmentId']
+    with ThreadPoolExecutor(2) as pool:
         with hold_writes(key):
             waiting = pool.submit(read, 401)
+            waiting_labels = pool.submit(read, 401, url=labels_path(label_target))
             deadline = time.monotonic() + 3
             while time.monotonic() < deadline:
                 locks = sql("SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND NOT granted "
                             f"AND classid=hashtext('craftos.personnel')::oid AND objid=hashtext('{key}')::oid")
-                if locks.stdout.strip() == '1':
+                if locks.stdout.strip() == '2':
                     break
                 time.sleep(.05)
             else:
-                raise RuntimeError('Expected the mobile reader to wait for the personnel lock')
+                raise RuntimeError('Expected both mobile readers to wait for the personnel lock')
             call('a', '/' + user, collection='users', method='PUT',
                  body={'displayName': 'Test ME-1', 'enabled': False, 'revision': 1})
         waiting.result()
+        require(waiting_labels.result() is None, 'Label request waiting on actual personnel lock rejects suspended account')
     read(401)
     read(401, url=mobile)
     read(401, url=detail)
+    require(read(401, url=detail + '/labels-v1') is None, 'Revoked session exposes no labels')
     send(two, command(two, second, 5), 404)
     require(sql(f"SELECT count(*) FROM {table} WHERE tenant_id='{tenant}' AND withdrawn").stdout.strip() == '4',
             'Four explicit withdrawals are durable without overwriting earlier releases')
