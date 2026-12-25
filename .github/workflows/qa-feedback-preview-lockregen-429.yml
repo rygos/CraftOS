@@ -1,0 +1,342 @@
+# One isolated package-free probe lock regeneration; no engine or regular CI proof.
+name: qa-feedback-preview-lockregen-429
+on:
+  push:
+    branches: ['test/feedback-preview-lockregen-429']
+permissions:
+  contents: read
+concurrency:
+  group: qa-feedback-preview-lockregen-429
+  cancel-in-progress: false
+jobs:
+  exact-preview-lock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Verify the exact provisional source and sole QA workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/test/feedback-preview-lockregen-429
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA 58b7473a5e33cbf27fbc296bcc4142df9cffff5b"
+          test "$(git rev-list --parents -n1 HEAD^)" = "58b7473a5e33cbf27fbc296bcc4142df9cffff5b 7ce09e1b31ad11009709a37ce911bb5fe30ae9fc"
+          test "$(git rev-parse 'HEAD~1^{tree}')" = 9e6d243afc8b18be1ce23f4f664cb427b9610b60
+          test "$(git rev-parse 'HEAD~2^{tree}')" = 1556650aed7aa2c3401b5b43dfb123a07b7c9478
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-feedback-preview-lockregen-429.yml')"
+          test "$(git diff --name-status HEAD~2 HEAD^)" = "$(printf 'M\tdocs/operations/TESTLABOR.md\nA\tinfrastructure/docker/FeedbackPreview.Containerfile\nM\ttest.sh\nA\ttools/probes/feedback-import/CraftOS.FeedbackPreview.csproj\nA\ttools/probes/feedback-import/Fixtures/clean.csv\nA\ttools/probes/feedback-import/Fixtures/conflict.csv\nA\ttools/probes/feedback-import/Fixtures/invalid.csv\nA\ttools/probes/feedback-import/Fixtures/prior.csv\nA\ttools/probes/feedback-import/Fixtures/repeats.csv\nA\ttools/probes/feedback-import/Program.cs\nA\ttools/probes/feedback-import/check-isolation.sh')"
+          test "$(git rev-parse 'HEAD^:docs/operations/TESTLABOR.md')" = 7b88a73108f61dbee44d68d59232b640b0dba914
+          test "$(git rev-parse 'HEAD^:infrastructure/docker/FeedbackPreview.Containerfile')" = fad5a1b48fe1d3e4285919294a44a8576b071387
+          test "$(git rev-parse 'HEAD^:test.sh')" = b83a93597893c167591b2bd4034241a1f9cf7298
+          test "$(git rev-parse 'HEAD^:tools/probes/feedback-import/CraftOS.FeedbackPreview.csproj')" = 3fa4ae33e981fae61ac45f94e7de098da025247e
+          test "$(git rev-parse 'HEAD^:tools/probes/feedback-import/Fixtures/clean.csv')" = f89268e7bb912a6b69c460c6c91b63e98fde3a8e
+          test "$(git rev-parse 'HEAD^:tools/probes/feedback-import/Fixtures/conflict.csv')" = 4f09f4a2a009b46cc34f52bd2135496e22ad9acc
+          test "$(git rev-parse 'HEAD^:tools/probes/feedback-import/Fixtures/invalid.csv')" = 39ae78dd6a20bfb5bf6da8cfa007c9437e4b4168
+          test "$(git rev-parse 'HEAD^:tools/probes/feedback-import/Fixtures/prior.csv')" = 8278722af8a0f4e430a857b56e568da47c66bfc2
+          test "$(git rev-parse 'HEAD^:tools/probes/feedback-import/Fixtures/repeats.csv')" = 0bae321244a205cd1bb340cd7fff75d740717c88
+          test "$(git rev-parse 'HEAD^:tools/probes/feedback-import/Program.cs')" = 1e2e6448d9db21c2ada6d1aa5e1ac3af63164ee9
+          test "$(git rev-parse 'HEAD^:tools/probes/feedback-import/check-isolation.sh')" = e97d08245c66565c1430400827eab9ea08d56db0
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/ConnectorCheckpointV1.cs')" = 53ab1299b0095cdd18e5092d4aef94f0ba0001ec
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/CraftOS.Integrations.csproj')" = 6b512ec9245ec39fc1b7b533a704aa5d6434ca52
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/DatanormFile.cs')" = 44beeeda3c77d922f2e4c032bbff881e5bbc3c1a
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/Edifact.cs')" = c1b0f539c17cd849d7a6b462d77592b0dd148844
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/FeedbackCompletionCsvV1.cs')" = da1afcef4741ce82d8dbf5d3bb64c8e528523727
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/FeedbackCompletionReconciliationV1.cs')" = ff2ccd99ec795d90bd422a7c70f309088cbafb00
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/FeedbackSourceV1.cs')" = 44f0689fabcc66ba9b4add64ab6c623a74484764
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/IdsXml.cs')" = 8f32ba82e53fcbfb2de6f04f41fdb6dcf7639201
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/SupplierCatalog.cs')" = 5262ca51a689b1c7a2379b23be5fd0dc95197fe0
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/TabularFile.cs')" = 087fc653ce6a8c4cd88174fbd834dc47fdfdd804
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/TestTradePartner.cs')" = 0f33847488758add12d13afa1df5265c99bdc0cd
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/TradeAdapters.cs')" = 16b927f814f0a922fbc0ff3f4d476d94657344ae
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/TradeCarts.cs')" = 73a4471ebe05313fc17c0815bc4522d6f492e597
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/TradeDocuments.cs')" = d56125d6af6411ec4b102a78e2e11b0f16959302
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/TradeXml.cs')" = c1f035d79e72214f375b9823d5cd43ee84ed3aa8
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/WholesalePrices.cs')" = 8d643194274c85db5d39f182fb0095ff961d9f80
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/Workbook.cs')" = b522529a38ccf856e2f63b4216cf20f3ebb16486
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/packages.lock.json')" = b9dcfe10e383ea12f3e6db7629982cf0a533c7ea
+          test "$(git rev-parse 'HEAD^:global.json')" = 710fb8981551e7188ea5b0e4e731616a2b1e8ff4
+          test "$(git rev-parse 'HEAD^:Directory.Build.props')" = f61dbd5d273ba300c8d15a5eff5c0dd4f804de7f
+          test "$(git rev-parse 'HEAD^:tools/nuget_audit.py')" = 0ec144b4d4272a04a4019d75383acec6dcb0bd2d
+          test ! -e tools/probes/feedback-import/packages.lock.json
+          test ! -L tools/probes/feedback-import/packages.lock.json
+          test -x test.sh
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Generate the sole new lock, prove exact dependency-free graph and execute synthetic probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(id -u)" != 0
+          test -n "$RUNNER_TEMP"
+          test -d "$RUNNER_TEMP"
+          test -O "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          umask 077
+          private=$(mktemp -d "$RUNNER_TEMP/craftos-feedback-lock.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$private")
+          cleanup() {
+            local rc=$?
+            trap - EXIT INT TERM
+            if [[ "$private" == "$RUNNER_TEMP"/craftos-feedback-lock.* && -d "$private" &&
+                  ! -L "$private" && -O "$private" && $(stat -c '%d:%i' -- "$private") == "$identity" ]] &&
+               rm -rf -- "$private" && [[ ! -e "$private" && ! -L "$private" ]]; then
+              echo 'Private preview lock regeneration cleanup passed.'
+            else
+              echo 'Private preview lock regeneration cleanup failed.'
+              rc=1
+            fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          test -O "$private"
+          test "$(stat -c %a "$private")" = 700
+          mkdir -m 700 -- "$private/home" "$private/packages" "$private/http-cache" "$private/tmp"
+          export HOME="$private/home" DOTNET_CLI_HOME="$private/home"
+          export NUGET_PACKAGES="$private/packages" NUGET_HTTP_CACHE_PATH="$private/http-cache"
+          export TMPDIR="$private/tmp"
+          export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_GENERATE_ASPNET_CERTIFICATE=false
+          mkdir -p -- "$HOME/.nuget/NuGet"
+          config="$HOME/.nuget/NuGet/NuGet.Config"
+          cat >"$config" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <auditSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </auditSources>
+          </configuration>
+          XML
+          audit=(-p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905)
+          probe=tools/probes/feedback-import/CraftOS.FeedbackPreview.csproj
+          lock=tools/probes/feedback-import/packages.lock.json
+          integration=src/Integrations/Tabular/CraftOS.Integrations.csproj
+          integration_lock=src/Integrations/Tabular/packages.lock.json
+          logged() {
+            local label=$1 status=0
+            shift
+            "$@" >"$private/$label.log" 2>&1 || status=$?
+            printf '%s: exit %d\n' "$label" "$status"
+            return "$status"
+          }
+          # Source syntax only, no launcher/engine execution.
+          logged launcher-syntax bash --noprofile --norc -n test.sh
+          logged wrapper-syntax sh -n tools/probes/feedback-import/check-isolation.sh
+          test ! -e "$lock"
+          test ! -L "$lock"
+          logged integration-locked dotnet restore "$integration" --configfile "$config" --locked-mode "${audit[@]}"
+          test "$(git hash-object -- "$integration_lock")" = b9dcfe10e383ea12f3e6db7629982cf0a533c7ea
+          logged probe-regenerate dotnet restore "$probe" --configfile "$config" --use-lock-file "${audit[@]}"
+          test -f "$lock"
+          test -O "$lock"
+          test ! -L "$lock"
+          test "$(stat -c %h -- "$lock")" = 1
+          test "$(git hash-object -- "$integration_lock")" = b9dcfe10e383ea12f3e6db7629982cf0a533c7ea
+          test "$(git status --porcelain --untracked-files=all)" = "?? $lock"
+          cp -- "$lock" "$private/generated.json"
+          # The actual new lock must be exactly the one-project graph. Verify
+          # actual evaluated assets as well, not merely the lock forecast.
+          cat >"$private/graph.py" <<'PY'
+          import json, os, pathlib, stat, sys
+          def require(value):
+              if not value:
+                  raise ValueError()
+          def unique(pairs):
+              result = {}
+              for key, value in pairs:
+                  require(key not in result)
+                  result[key] = value
+              return result
+          def invalid(_):
+              raise ValueError()
+          def read(path, limit=1024 * 1024):
+              require(not any(parent.is_symlink() for parent in path.parents))
+              with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                  before = os.fstat(stream.fileno())
+                  require(stat.S_ISREG(before.st_mode) and before.st_uid == os.getuid()
+                          and before.st_nlink == 1 and 0 < before.st_size <= limit)
+                  raw = stream.read(limit + 1)
+                  after = os.fstat(stream.fileno())
+                  require(len(raw) == before.st_size and
+                          (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+                          == (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns))
+              return raw
+          def parse(path):
+              return json.loads(read(path).decode("utf-8-sig", "strict"), object_pairs_hook=unique, parse_constant=invalid)
+          try:
+              repo, private = map(pathlib.Path, sys.argv[1:])
+              require(repo.is_absolute() and repo.resolve() == repo and private.is_absolute()
+                      and private.resolve() == private)
+              probe = repo / "tools/probes/feedback-import/CraftOS.FeedbackPreview.csproj"
+              integration = repo / "src/Integrations/Tabular/CraftOS.Integrations.csproj"
+              lock = probe.parent / "packages.lock.json"
+              require(read(lock, 4096) == read(private / "generated.json", 4096))
+              require(parse(lock) == {"version":1,"dependencies":{"net10.0":{"craftos.integrations":{"type":"Project"}}}})
+              require(parse(integration.parent / "packages.lock.json") == {"version":1,"dependencies":{"net10.0":{}}})
+              for project, reference in ((probe, integration), (integration, None)):
+                  asset = parse(project.parent / "obj/project.assets.json")
+                  restore = asset["project"]["restore"]
+                  require(pathlib.Path(restore["projectPath"]) == project
+                          and restore["originalTargetFrameworks"] == ["net10.0"]
+                          and set(restore["frameworks"]) == {"net10.0"}
+                          and set(asset["project"]["frameworks"]) == {"net10.0"}
+                          and set(asset["targets"]) == {"net10.0"})
+                  framework = asset["project"]["frameworks"]["net10.0"]
+                  require(framework["targetAlias"] == "net10.0"
+                          and set(framework["frameworkReferences"]) == {"Microsoft.NETCore.App"}
+                          and not framework.get("downloadDependencies") and not framework.get("dependencies"))
+                  refs = restore["frameworks"]["net10.0"].get("projectReferences", {})
+                  libraries, targets = asset["libraries"], asset["targets"]["net10.0"]
+                  if reference is None:
+                      require(refs == {} and libraries == {} and targets == {}
+                              and asset["projectFileDependencyGroups"] == {"net10.0":[]})
+                  else:
+                      require(set(refs) == {str(reference)}
+                              and refs[str(reference)] == {"projectPath":str(reference)}
+                              and isinstance(libraries, dict) and len(libraries) == 1
+                              and set(targets) == set(libraries))
+                      node = next(iter(libraries))
+                      require(node.casefold() == "craftos.integrations/1.0.0"
+                              and libraries[node]["type"] == targets[node]["type"] == "project"
+                              and not (set(libraries[node]) - {"type","path","msbuildProject"})
+                              and (project.parent / libraries[node]["path"]).resolve() == reference
+                              and (project.parent / libraries[node]["msbuildProject"]).resolve() == reference
+                              and not targets[node].get("dependencies"))
+              print("Actual exact package-free probe/reference graph verified.")
+          except (OSError, ValueError, UnicodeError, KeyError, TypeError, AttributeError, RuntimeError):
+              print("Unexpected probe lock or evaluated graph; lock bytes withheld.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          python3 -I -B "$private/graph.py" "$GITHUB_WORKSPACE" "$private"
+          logged probe-locked dotnet restore "$probe" --configfile "$config" --locked-mode "${audit[@]}"
+          test "$(git hash-object -- "$integration_lock")" = b9dcfe10e383ea12f3e6db7629982cf0a533c7ea
+          test "$(git status --porcelain --untracked-files=all)" = "?? $lock"
+          python3 -I -B "$private/graph.py" "$GITHUB_WORKSPACE" "$private"
+          # Exact SDK10.0.405 Version.Details.xml pins NuGet.CommandLine.XPlat
+          # 7.9.0-rc.1308 at dotnet/dotnet f009a9309c13506b779f3163c50c61381627a1e6.
+          # The official audit-source v1 renderer always includes framework
+          # and empty topLevelPackages, omits empty transitivePackages.
+          # Do not normalize its report or change the ordinary repository checker.
+          for kind in probe integration; do
+            if [[ $kind == probe ]]; then project=$probe; else project=$integration; fi
+            status=0
+            dotnet package list --project "$project" --source https://api.nuget.org/v3/index.json \
+                --include-transitive --vulnerable --format json --output-version 1 --no-restore \
+                >"$private/$kind-audit.json" 2>"$private/$kind-audit.log" || status=$?
+            printf 'Actual %s vulnerability list exit: %d\n' "$kind" "$status"
+            test "$status" = 0
+            test ! -s "$private/$kind-audit.log"
+            python3 -I -B - "$private/$kind-audit.json" "$GITHUB_WORKSPACE/$project" <<'PY'
+          import json, os, pathlib, stat, sys
+          def require(value):
+              if not value:
+                  raise ValueError()
+          def unique(pairs):
+              result = {}
+              for key, value in pairs:
+                  require(key not in result)
+                  result[key] = value
+              return result
+          def invalid(_):
+              raise ValueError()
+          try:
+              with os.fdopen(os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                  before = os.fstat(stream.fileno())
+                  require(stat.S_ISREG(before.st_mode) and before.st_uid == os.getuid()
+                          and before.st_nlink == 1 and not (before.st_mode & 0o077)
+                          and 0 < before.st_size <= 65536)
+                  raw = stream.read(65537)
+                  after = os.fstat(stream.fileno())
+                  require(len(raw) == before.st_size and
+                          (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+                          == (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns))
+              report = json.loads(raw.decode("utf-8","strict"), object_pairs_hook=unique, parse_constant=invalid)
+              require(isinstance(report,dict) and set(report) == {"version","parameters","sources","projects"}
+                      and type(report["version"]) is int and report["version"] == 1
+                      and report["parameters"] == "--vulnerable --include-transitive"
+                      and report["sources"] == ["https://api.nuget.org/v3/index.json"]
+                      and isinstance(report["projects"],list) and len(report["projects"]) == 1)
+              project = report["projects"][0]
+              require(isinstance(project,dict) and set(project) == {"path","frameworks"}
+                      and pathlib.Path(project["path"]).resolve(strict=True) == pathlib.Path(sys.argv[2])
+                      and project["frameworks"] == [{"framework":"net10.0","topLevelPackages":[]}])
+              print("Exact official vulnerability report: one evaluated net10.0 project, no findings or problems.")
+          except (OSError, ValueError, UnicodeError, KeyError, TypeError, AttributeError, RuntimeError):
+              print("Strict audit-source report rejected; lock bytes withheld.",file=sys.stderr)
+              sys.exit(1)
+          PY
+          done
+          logged probe-release dotnet build "$probe" --configuration Release --no-restore
+          # Direct SDK-run synthetic logic only: not the container entrypoint
+          # and no claim about engine runtime isolation or image security.
+          dll=tools/probes/feedback-import/bin/Release/net10.0/CraftOS.FeedbackPreview.dll
+          test -f "$dll"
+          test ! -L "$dll"
+          status=0
+          dotnet "$dll" </dev/null >"$private/probe.out" 2>"$private/probe.err" || status=$?
+          printf 'Actual synthetic probe exit: %d\n' "$status"
+          test "$status" = 0
+          test ! -s "$private/probe.err"
+          status=0
+          dotnet "$dll" unexpected </dev/null >"$private/negative.out" 2>"$private/negative.err" || status=$?
+          printf 'Actual unexpected-argument rejection exit: %d\n' "$status"
+          test "$status" = 2
+          test ! -s "$private/negative.out"
+          test "$(git hash-object -- "$integration_lock")" = b9dcfe10e383ea12f3e6db7629982cf0a533c7ea
+          test "$(git status --porcelain --untracked-files=all)" = "?? $lock"
+          python3 -I -B "$private/graph.py" "$GITHUB_WORKSPACE" "$private"
+          python3 -I -B - "$private" "$lock" <<'PY'
+          import base64, hashlib, os, pathlib, stat, sys
+          def require(value):
+              if not value:
+                  raise ValueError()
+          def read(path, limit):
+              require(not any(parent.is_symlink() for parent in path.parents))
+              with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK),"rb") as stream:
+                  before = os.fstat(stream.fileno())
+                  require(stat.S_ISREG(before.st_mode) and before.st_uid == os.getuid()
+                          and before.st_nlink == 1 and 0 < before.st_size <= limit)
+                  raw = stream.read(limit + 1)
+                  after = os.fstat(stream.fileno())
+                  require(len(raw) == before.st_size and
+                          (before.st_dev,before.st_ino,before.st_size,before.st_mtime_ns,before.st_ctime_ns)
+                          == (after.st_dev,after.st_ino,after.st_size,after.st_mtime_ns,after.st_ctime_ns))
+                  return raw
+          try:
+              private, lock = map(pathlib.Path,sys.argv[1:])
+              expected = (
+                  "Synthetische Feedback-Vorschau (kein Import)",
+                  "Ausgangsdatei: 2 neue Vorschau-Fakten.",
+                  "Folgedatei: 1 neu, 1 dateiinterne und 2 bekannte Wiederholungen.",
+                  "Nur Wiederholungen: 0 neue, 2 bekannte Wiederholungen.",
+                  "Konfliktdatei: 2 Konfliktzeilen, 0 Vorschau-Fakten.",
+                  "Ungültige Datei: 1 ungültige Zeile, 0 Vorschau-Fakten.",
+                  "Keine Daten gespeichert oder übertragen.",
+              )
+              require(read(private / "probe.out",8192) == ("\n".join(expected)+"\n").encode("utf-8"))
+              require(read(private / "negative.err",8192) == "Diese synthetische Vorschau akzeptiert keine Eingaben.\n".encode("utf-8"))
+              actual = read(lock,4096)
+              require(actual == read(private / "generated.json",4096))
+              for line in expected: print(line)
+              print("CRAFTOS_FEEDBACK_PREVIEW_LOCK_SHA256=" + hashlib.sha256(actual).hexdigest())
+              print("CRAFTOS_FEEDBACK_PREVIEW_LOCK_BASE64=" + base64.b64encode(actual).decode("ascii"))
+          except (OSError, ValueError, UnicodeError):
+              print("Exact probe output or generated lock absent; lock bytes withheld.",file=sys.stderr)
+              sys.exit(1)
+          PY
+          echo 'SDK-only lock and synthetic probe proof; no Docker/Podman runtime or normal CI approval.'
