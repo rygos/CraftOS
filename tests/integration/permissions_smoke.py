@@ -8,6 +8,77 @@ from uuid import uuid4
 import json
 
 
+
+def verify_feedback_invite_permission(call, require, user, access, password, other):
+    """Existing targeted assignment/precedence only; no link endpoint or user data."""
+    invite = 'portal.feedback.invite'
+    owner = call('a')['userId']
+    tenant = call('a', method='POST', expected=201,
+                  body={'requestId': str(uuid4()), 'name': 'Synthetische Feedbackrechte'})
+    path = '/' + tenant['id']
+    members = path + '/members/'
+    call('a', members + user + '?revision=1', method='PUT')
+    call('a', members + other + '?revision=2', method='PUT')
+    matrix = path + '/permissions'
+    roles = matrix + '/roles'
+    assignments = matrix + '/members/'
+    initial = call('a', matrix)
+    bindings = {m['userId']: m['membershipId'] for m in initial['members']}
+    require(initial['revision'] == 0 and set(bindings) == {user, other}
+            and all(not m['effective'] for m in initial['members']),
+            'Feedback preparation has no automatic grant, including protected owner directory')
+    created = call('a', roles, method='POST',
+                   body={'revision': 0, 'name': 'Feedback-Vorbereitung', 'permissions': [invite]})
+    role_id = created['roles'][0]['id']
+    require(created['roles'][0]['permissions'] == [invite]
+            and all(not m['effective'] for m in created['members']),
+            'An unassigned feedback-only role does not grant anything')
+
+    def assignment(target, revision, role_ids=(), allow=(), deny=()):
+        return call('a', assignments + target, method='PUT',
+                    body={'revision': revision, 'membershipId': bindings[target],
+                          'roleIds': list(role_ids), 'allow': list(allow), 'deny': list(deny)})
+
+    def effective(view):
+        return {m['userId']: m['effective'] for m in view['members']}
+
+    direct = assignment(user, 1, allow=[invite])
+    require(effective(direct) == {user: [invite], other: []},
+            'A targeted personal feedback grant adds only the exact new permission')
+    own = call(None, path + '/privacy/disclose', method='POST', access=access,
+               body={'scope': 'tenant', 'password': password})['copy']
+    require(own['rights'] == {'roles': [], 'allow': [invite], 'deny': [], 'effective': [invite]}
+            and own['membership']['membershipId'] == bindings[user],
+            'Current synthetic personal membership resolves only its explicit feedback grant')
+    call(None, path, access=access, method='PUT',
+         body={'revision': 3, 'name': 'Keine Umbenennung'}, expected=403)
+    call(None, path + '/organization/groups', access=access, method='POST',
+         body={'revision': 3, 'name': 'Keine Gruppenrechte'}, expected=403)
+    via_role = assignment(other, 2, role_ids=[role_id])
+    require(effective(via_role) == {user: [invite], other: [invite]},
+            'A deliberately assigned feedback-only role grants only this permission')
+    denied = assignment(other, 3, role_ids=[role_id], deny=[invite])
+    require(effective(denied) == {user: [invite], other: []},
+            'Personal deny wins over the explicit feedback role')
+    valid = {'revision': 4, 'membershipId': bindings[user], 'roleIds': [], 'allow': [invite], 'deny': []}
+    call('a', assignments + owner, method='PUT', body=valid, expected=404)
+    call('a', assignments + user, method='PUT', body=valid | {'membershipId': bindings[other]}, expected=409)
+    call('a', assignments + user, method='PUT', body=valid | {'allow': ['portal.feedback.Invite']}, expected=400)
+    call('b', assignments + user, method='PUT', body=valid, expected=403)
+    call('a', members + user + '?revision=3', method='DELETE')
+    call('a', members + user + '?revision=4', method='PUT')
+    replacement = call('a', matrix)
+    new_binding = next(m['membershipId'] for m in replacement['members'] if m['userId'] == user)
+    require(new_binding != bindings[user] and effective(replacement) == {user: [], other: []},
+            'Replacement membership never inherits the prior feedback grant')
+    call('a', assignments + user, method='PUT', body=valid, expected=409)
+    own = call(None, path + '/privacy/disclose', method='POST', access=access,
+               body={'scope': 'tenant', 'password': password})['copy']
+    require(own['membership']['membershipId'] == new_binding
+            and own['rights'] == {'roles': [], 'allow': [], 'deny': [], 'effective': []},
+            'Current replacement membership remains without feedback rights')
+
+
 def verify_permissions(base, call, sql, require):
     person = call('a', collection='users', method='POST', expected=201,
                   body={'handle': 'planung.test', 'displayName': 'Planung'})
@@ -99,6 +170,8 @@ def verify_permissions(base, call, sql, require):
         require(call('a', matrix)['revision'] == 5, 'An audit failure rolls back the authorization change')
     finally:
         sql('ALTER TABLE identity.permission_audit DROP CONSTRAINT test_failure')
+
+    verify_feedback_invite_permission(call, require, uid, access, login['password'], other)
 
     policy = 'network-policy'
     current = call('a', collection=policy)
