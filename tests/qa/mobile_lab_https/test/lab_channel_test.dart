@@ -1,10 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:craftos_mobile/lab_channel.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import '../lib/lab_channel.dart';
 
 const run = '11111111111111111111111111111111';
 const other = '22222222222222222222222222222222';
@@ -40,7 +39,7 @@ void main() {
     expect(() => config(pin: digest(shapedPem).toUpperCase()), throwsA(isA<LabConfigurationError>()));
     expect(() => config(encoded: 'invalid!'), throwsA(isA<LabConfigurationError>()));
     expect(() => config(pem: shapedPem + shapedPem), throwsA(isA<LabConfigurationError>()));
-    expect(() => config(pem: shapedPem + '-----BEGIN PRIVATE KEY-----\nAQID\n-----END PRIVATE KEY-----\n'), throwsA(isA<LabConfigurationError>()));
+    expect(() => config(pem: '$shapedPem-----BEGIN PRIVATE KEY-----\nAQID\n-----END PRIVATE KEY-----\n'), throwsA(isA<LabConfigurationError>()));
     expect(() => config(pem: 'x' * 8193), throwsA(isA<LabConfigurationError>()));
   });
 

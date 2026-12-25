@@ -1,5 +1,5 @@
 // Separate ephemeral Android QA entrypoint. No import of product code.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'lab_channel.dart';
 
