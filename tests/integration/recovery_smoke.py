@@ -209,6 +209,8 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
             'malformed-value': legacy_rows | {'portal.case_rating': '01|' + '0' * 64},
             'wrong-fingerprint': legacy_rows | {'portal.case_rating': '0|' + 'g' * 64},
             'nonstring-value': legacy_rows | {'portal.case_rating': 0},
+            'nonempty-private': manifest['rows'] | {'portal.feedback_receipt': '1|' + '0' * 64},
+            'wrong-empty-private': manifest['rows'] | {'portal.feedback_invitation': '0|' + '0' * 64},
         }
         for kind, rows in malformed_profiles.items():
             vault.seal(identifier, pack(dict(manifest, rows=rows), files), replace=True)

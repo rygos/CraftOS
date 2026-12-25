@@ -105,6 +105,10 @@ def restore_profile(manifest, app):
           for name, value in rows.items()), 'Sicherungsinventar ist ungültig oder unvollständig.')
     present = FEEDBACK_TABLES.intersection(rows)
     check(not present or present == FEEDBACK_TABLES, 'Unvollständiges Feedback-Schema im Sicherungsinventar.')
+    if present:
+        empty = '0|' + digest(b'[]')
+        check(all(rows[name] == empty for name in FEEDBACK_TABLES),
+              'Inaktive Feedback-Historie im Sicherungsinventar ist nicht leer.')
     return PORTAL_INERT if present else PORTAL_LEGACY
 
 
