@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Data;
 using CraftOS.CRM.Contracts.V1;
 using CraftOS.CustomerPortal.Contracts.V1;
@@ -91,6 +92,50 @@ public sealed partial class CaseService(CustomerPortalDbContext db, IPortalPrinc
                     count, stars, rows.Length > 25 ? rows[24].Id : null);
             }, ct);
         }, ct);
+
+    // Internal source projection only. The existing customer link establishes
+    // ReadCustomers and the exact customer, then the existing Results rights
+    // are rechecked with one explicit currently visible company. No new route,
+    // service registration, company inference or cross-module read is provided.
+    internal Task<NativeReviewPage> ReadNativeReviewPage(Guid tenantId, Guid customerId, Guid companyId,
+        NativeReviewCursor? after, CancellationToken ct)
+    {
+        if (tenantId == Guid.Empty || customerId == Guid.Empty || companyId == Guid.Empty) throw Invalid();
+        return customers.WithCustomer(tenantId, customerId, false, scope =>
+        {
+            if (scope.TenantId != tenantId || scope.ActorId == Guid.Empty || scope.MembershipId == Guid.Empty ||
+                !scope.Rights.Activity.ReadFeedback || !scope.Rights.Activity.ReadOrders ||
+                scope.Companies.Count(c => c.Id == companyId) != 1) throw Forbidden();
+            // The cursor is not a grant. Establish all current rights first,
+            // then use only an exact same-scope and same-actor/member position.
+            var position = after?.Position(tenantId, customerId, companyId, scope.ActorId, scope.MembershipId);
+            return Transaction(tenantId, scope.ActorId, "results", [companyId], async () =>
+            {
+                var query = from grant in db.Set<CaseGrant>().AsNoTracking()
+                            join rating in db.Set<CaseRating>().AsNoTracking()
+                                on new { grant.TenantId, GrantId = grant.Id } equals new { rating.TenantId, rating.GrantId }
+                            where grant.TenantId == tenantId && grant.CustomerId == customerId && grant.CompanyId == companyId
+                            select new { grant.Id, grant.OrderId, rating.Score, rating.SubmittedAt };
+                // The original order association belongs to the immutable
+                // grant checked by Share. Historical ratings remain readable
+                // after revocation, exactly as with the existing Results.
+                var count = await query.LongCountAsync(ct);
+                if (position is Guid cursor) query = query.Where(r => r.Id.CompareTo(cursor) > 0);
+                var rows = await query.OrderBy(r => r.Id).Take(26).ToArrayAsync(ct);
+                if (rows.Any(r => r.Id == Guid.Empty || r.OrderId == Guid.Empty || r.Score is < 1 or > 5 ||
+                    r.SubmittedAt.Kind != DateTimeKind.Utc ||
+                    r.SubmittedAt == DateTime.MinValue || r.SubmittedAt == DateTime.MaxValue))
+                    throw Conflict();
+                return new NativeReviewPage(count,
+                    rows.Take(25).Select(r => new NativeReviewRow(
+                        new NativeReviewKey(tenantId, customerId, companyId, r.Id),
+                        r.OrderId, r.Score, r.SubmittedAt)).ToImmutableArray(),
+                    rows.Length > 25
+                        ? new NativeReviewCursor(tenantId, customerId, companyId, scope.ActorId, scope.MembershipId, rows[24].Id)
+                        : null);
+            }, ct);
+        }, ct);
+    }
 
     private async Task<T> Manage<T>(Guid tenantId, Guid customerId, Guid orderId, bool share,
         Func<CustomerScope, OrderEntry, IQueryable<CaseGrant>, Task<T>> action, CancellationToken ct)
