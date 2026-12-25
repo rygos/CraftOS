@@ -1,0 +1,156 @@
+# Isolated actual encrypted manifest compatibility; no Host build/publish, DB or restore proof.
+name: qa-full-backup-format-2-431
+on:
+  push:
+    branches: ['test/full-backup-format-2-431']
+permissions:
+  contents: read
+concurrency:
+  group: qa-full-backup-format-2-431
+  cancel-in-progress: false
+jobs:
+  encrypted-manifests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Verify reviewed provenance and sole workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$GITHUB_REF" = refs/heads/test/full-backup-format-2-431
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA d518b5270a9a463e2db58b072a4ecaff0407a458"
+          test "$(git rev-list --parents -n1 HEAD^)" = "d518b5270a9a463e2db58b072a4ecaff0407a458 f328717527b0d8295acb15deaf8d0cf5f275ee4f"
+          test "$(git rev-parse 'HEAD^1^{tree}')" = 5541a70bbdb8354d5e6b1c9246c54f4974c5a7ba
+          test "$(git rev-parse 'HEAD~2^{tree}')" = f3d5465c181ea6acb726e7eac1322645c6f37096
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-full-backup-format-2-431.yml')"
+          test "$(git diff --name-status HEAD~2 HEAD^)" = "$(printf 'A\tdocs/architecture/FULL-BACKUP-FORMAT-2.md\nM\tsrc/Host/Web/CraftOS.Host.csproj\nA\tsrc/Host/Web/portal-recovery-profile.json\nA\ttests/integration/recovery_manifest_format_test.py\nM\ttools/recovery/vault.py')"
+          test "$(git rev-parse 'HEAD^:docs/architecture/FULL-BACKUP-FORMAT-2.md')" = c2f1a3b2a38c6e4423f313e6e1fea65d3aebbe6e
+          test "$(git rev-parse 'HEAD^:src/Host/Web/CraftOS.Host.csproj')" = bb8d2db3ff42abd5d76979e5acb2593fef896ffa
+          test "$(git rev-parse 'HEAD^:src/Host/Web/portal-recovery-profile.json')" = 27b9e91e5dccd20559d3d106a2f8c071461e0935
+          test "$(git rev-parse 'HEAD^:tests/integration/recovery_manifest_format_test.py')" = 6a488b1c0932ba032fa21b8a1f15ffd5341bf4e2
+          test "$(git rev-parse 'HEAD^:tools/recovery/vault.py')" = 830f34029c702b812e60682d79dc3da0084b13fc
+          test "$(git rev-parse 'HEAD~2:tools/recovery/vault.py')" = f433db487172977d0f0c59b21a4303b2d2ca4e02
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - name: Actual encrypted full-manifest compatibility fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" != 0
+          test -n "$RUNNER_TEMP"
+          test -d "$RUNNER_TEMP"
+          test -O "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          umask 077
+          scratch=$(mktemp -d "$RUNNER_TEMP/craftos-format-2.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$scratch")
+          cleanup() {
+            local rc=$?
+            trap - EXIT INT TERM
+            if [[ "$scratch" == "$RUNNER_TEMP"/craftos-format-2.* && -d "$scratch" && ! -L "$scratch" && -O "$scratch" &&
+                  $(stat -c '%d:%i' -- "$scratch") == "$identity" ]] &&
+               rm -rf -- "$scratch" && [[ ! -e "$scratch" && ! -L "$scratch" ]]; then
+              echo 'Private manifest fixture cleanup passed.'
+            else
+              echo 'Private manifest fixture cleanup failed.'
+              rc=1
+            fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          test -O "$scratch"
+          test "$(stat -c %a "$scratch")" = 700
+          if ! /usr/bin/python3 -I -c 'from cryptography.hazmat.primitives.ciphers.aead import AESGCM' > "$scratch/crypto.log" 2>&1; then
+            if ! sudo apt-get update > "$scratch/apt.log" 2>&1 ||
+               ! sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3-cryptography >> "$scratch/apt.log" 2>&1; then
+              echo 'Existing manifest fixture Python prerequisite unavailable.'
+              exit 1
+            fi
+          fi
+          /usr/bin/python3 -I -c 'from cryptography.hazmat.primitives.ciphers.aead import AESGCM' > "$scratch/crypto.log" 2>&1
+          git show HEAD~2:tools/recovery/vault.py > "$scratch/predecessor_vault.py"
+          test "$(git hash-object "$scratch/predecessor_vault.py")" = f433db487172977d0f0c59b21a4303b2d2ca4e02
+          export TMPDIR="$scratch"
+          if ! timeout --kill-after=5 90 /usr/bin/python3 -B -I - "$scratch/predecessor_vault.py" > "$scratch/report" 2> "$scratch/error" <<'PY'
+          import importlib.util
+          from pathlib import Path
+          import sys
+          import unittest
+
+          path = Path("tests/integration/recovery_manifest_format_test.py")
+          spec = importlib.util.spec_from_file_location("reviewed_format_fixtures", path)
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          module.OLD = module.predecessor(Path(sys.argv[1]))
+
+          names = (
+              "test_current_ciphertext_and_proof_old_tool_rejects",
+              "test_current_fields_and_profile_must_be_exact",
+              "test_current_migrations_must_be_exact_and_ordered",
+              "test_duplicate_and_nonfinite_authenticated_inventory_rejected",
+              "test_exact_legacy_ciphertext_and_proof_unchanged",
+              "test_existing_content_fields_have_strict_types",
+              "test_format_must_be_exact_known_integer",
+              "test_legacy_fields_must_be_exact",
+              "test_portable_shared_pack_unpack_unchanged_and_marker_canonical",
+          )
+
+          def require(condition):
+              if not condition:
+                  raise SystemExit(1)
+
+          cases = tuple(unittest.TestLoader().loadTestsFromTestCase(module.FullManifestFormatTests))
+          require(len(cases) == 9 and all(type(case) is module.FullManifestFormatTests for case in cases))
+          expected = tuple("reviewed_format_fixtures.FullManifestFormatTests." + name for name in names)
+          require(tuple(case.id() for case in cases) == expected)
+
+          class Result(unittest.TestResult):
+              def __init__(self):
+                  super().__init__()
+                  self.passed = []
+              def addSuccess(self, case):
+                  super().addSuccess(case)
+                  self.passed.append(case.id())
+
+          result = Result()
+          unittest.TestSuite(cases).run(result)
+          require(result.testsRun == 9 and tuple(result.passed) == expected
+                  and result.wasSuccessful() and not result.errors and not result.failures
+                  and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses)
+          for name in names:
+              print(name + ": PASS")
+          print("9 passed, 0 failed, 0 skipped, 0 errors")
+          PY
+          then
+            echo 'Encrypted manifest fixtures failed; private diagnostics withheld.'
+            exit 1
+          fi
+          test ! -s "$scratch/error"
+          cat > "$scratch/expected" <<'REPORT'
+          test_current_ciphertext_and_proof_old_tool_rejects: PASS
+          test_current_fields_and_profile_must_be_exact: PASS
+          test_current_migrations_must_be_exact_and_ordered: PASS
+          test_duplicate_and_nonfinite_authenticated_inventory_rejected: PASS
+          test_exact_legacy_ciphertext_and_proof_unchanged: PASS
+          test_existing_content_fields_have_strict_types: PASS
+          test_format_must_be_exact_known_integer: PASS
+          test_legacy_fields_must_be_exact: PASS
+          test_portable_shared_pack_unpack_unchanged_and_marker_canonical: PASS
+          9 passed, 0 failed, 0 skipped, 0 errors
+          REPORT
+          cmp -s -- "$scratch/report" "$scratch/expected"
+          cat "$scratch/expected"
+          shopt -s nullglob
+          fixture_dirs=("$scratch"/craftos-manifest-format-*)
+          test "${#fixture_dirs[@]}" = 0
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          echo 'Only encrypted manifest compatibility verified; actual Host artifact binding and genuine restore remain separate.'
