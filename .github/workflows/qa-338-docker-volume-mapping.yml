@@ -1,0 +1,98 @@
+name: QA 338 - inert ordinary local Docker volume metadata
+
+on:
+  push:
+    branches: [test/mobile-https-docker-volume-mapping-338]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-338-docker-volume-mapping
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  inert-mapping:
+    if: github.repository == 'rygos/CraftOS' && github.ref == 'refs/heads/test/mobile-https-docker-volume-mapping-338' && github.event_name == 'push'
+    # Earlier #329/#411 actual QA used existing local Docker on this runner.
+    # The current exact client+daemon versions are checked; never installed.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact reviewed parent and QA-only workflow
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA f953b7b499d35aabedc0be7e36e974014b6afa37"
+          test "$(git rev-parse HEAD^^{tree})" = 3da352512ce24fb74e4b48fc30fe1113e6ff08fd
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-338-docker-volume-mapping.yml')"
+          test -z "$(git status --porcelain --untracked-files=normal)"
+          printf '%s\n' 'Exact reviewed inert seed/mapping candidate'
+      - name: Verify already-present engine and prove inert volume metadata
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(id -u)" -ne 0
+          private="$(mktemp -d "$RUNNER_TEMP/qa-338-docker-volume-report.XXXXXXXX")"
+          test -d "$private" && test ! -L "$private"
+          test "$(stat -c '%u:%a' "$private")" = "$(id -u):700"
+          stamp="$(stat -c '%d:%i:%u:%a' "$private")"
+          cleanup() {
+            local rc=$? clean=0
+            trap - EXIT
+            if [[ -d "$private" && ! -L "$private" && $(stat -c '%d:%i:%u:%a' "$private") == "$stamp" ]]; then
+              rm -rf -- "$private" >/dev/null 2>&1 || clean=1
+              test ! -e "$private" && test ! -L "$private" || clean=1
+            else clean=1; fi
+            if [[ $clean == 0 ]]; then printf '%s\n' 'PASS private report cleanup'; else printf '%s\n' 'FAIL private report cleanup'; rc=1; fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          # Refuse changed runner inventory; never install/upgrade anything.
+          engine_present() {
+            test "$(command -v docker)" = /usr/bin/docker || return 1
+            test "$(/usr/bin/docker --version)" = 'Docker version 28.0.4, build b8034c0'
+          }
+          if ! engine_present >"$private/engine.log" 2>&1; then
+            printf '%s\n' 'FAIL exact existing Docker client prerequisite; no installation attempted'
+            exit 1
+          fi
+          printf '%s\n' 'PASS exact existing Docker client prerequisite'
+          if ! bash -n tests/qa/mobile_lab_docker_volume_mapping.sh >"$private/syntax.log" 2>&1; then
+            printf '%s\n' 'FAIL Bash syntax'
+            exit 1
+          fi
+          printf '%s\n' 'PASS Bash syntax'
+          status=0
+          bash tests/qa/mobile_lab_docker_volume_mapping.sh >"$private/result.log" 2>&1 || status=$?
+          # Only fixed safe synthetic stage markers; no engine output, paths,
+          # IDs, host UID/GID, map rows, or environment contents are published.
+          markers=(
+            'PASS existing ordinary local Docker 28.0.4 client/server and private profile'
+            'PASS inert UID/GID1654 private seed image'
+            'PASS both actual unprivileged maps and same empty private directory; RW/RO mount flags exact'
+            'PASS both network-none loopback only, no published ports/devices/socket entries or added capabilities'
+            'Inert volume metadata proof only; no socket, KVM, ADB, TLS, APK or channel'
+            'PASS owned Docker cleanup and engine network baseline'
+          )
+          for marker in "${markers[@]}"; do
+            if [[ $(grep -Fxc -- "$marker" "$private/result.log" || true) == 1 ]]; then
+              printf '%s\n' "$marker"
+            else
+              status=1
+            fi
+          done
+          # Fixed failure taxonomy only. Source-level shell/engine failures
+          # outside this taxonomy remain private and the run stays failed.
+          grep -Ex 'FAIL inert volume preflight: (custom engine selection|already-present Docker unavailable|custom Docker endpoint|existing local Docker socket unavailable|private hosted scratch unavailable|private scratch ownership|existing socket identity|ordinary socket metadata|existing daemon identity|engine version unavailable|exact existing client and server 28.0.4 required|daemon security metadata|ordinary daemon required|local default buildx driver|network baseline unavailable|run identity|container collision or engine error|volume collision or engine error|invalid seed context|pinned base acquisition|inert seed image build|seed image identity|own volume creation|own volume identity|own RW container creation|own RW start|own RO container creation|distinct roles required|own RO start|RW exact mount, owner, mode, namespace or map|RO exact mount, owner, mode, namespace or map|paired mount directory identity|paired identity changed|exact owned process identity|distinct actual processes required)|FAIL role (identity before observation|inspect unavailable|exact metadata/capability flags|exact sole volume metadata|unexpected ports or devices|host kernel UID/GID mapping|actual inner UID/GID|missing or linked directory|actual directory owner/mode|initial directory not empty|actual mount flags|actual network interfaces|actual capability/NNP status|unexpected kernel socket table|bounded observation unavailable)|FAIL scoped cleanup|Cleanup passed; engine network baseline not established' "$private/result.log" || true
+          test "$status" == 0
+          printf '%s\n' 'PASS inert mapping only; no channel activation'
