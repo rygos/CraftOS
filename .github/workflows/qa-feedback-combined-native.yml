@@ -1,0 +1,723 @@
+# Isolated combined native and architecture proof. Not regular CI or integration approval.
+name: qa-feedback-combined-native
+on:
+  push:
+    branches: ['test/feedback-combined-native']
+permissions:
+  contents: read
+concurrency:
+  group: qa-feedback-combined-native
+  cancel-in-progress: false
+jobs:
+  exact-feedback-combined:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Verify reviewed sources and sole QA workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$GITHUB_REF" = refs/heads/test/feedback-combined-native
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA bbe226bc519fbedb0f85684dce1acd6ca067aa8b"
+          test "$(git rev-parse 'HEAD^')" = bbe226bc519fbedb0f85684dce1acd6ca067aa8b
+          test "$(git rev-list --parents -n1 HEAD^)" = "bbe226bc519fbedb0f85684dce1acd6ca067aa8b 0cc7ce4a46b26e8aee937101504e9422c8cbd5dd"
+          test "$(git rev-parse 'HEAD~1^{tree}')" = 0c0d58da9b9327dffe120c936824fa65619ba578
+          test "$(git rev-parse 'HEAD~2^{tree}')" = 0dabb7ac988039e7805ee8bcdc397eda35b30078
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-feedback-combined-native.yml')"
+          test "$(git diff --name-status HEAD~2 HEAD^)" = "$(printf 'M\tCraftOS.slnx\nA\tapps/web/src/FeedbackPanel.test.tsx\nM\tapps/web/src/FeedbackPanel.tsx\nA\tdocs/architecture/CUSTOMER-FEEDBACK-DEPLOYMENT-V1.md\nA\tdocs/architecture/CUSTOMER-FEEDBACK-QUALITY-V1.md\nM\tdocs/user/VERTRIEB.md\nA\tsrc/Integrations/Tabular/ConnectorCheckpointV1.cs\nA\tsrc/Integrations/Tabular/FeedbackCompletionCsvV1.cs\nA\tsrc/Integrations/Tabular/FeedbackCompletionReconciliationV1.cs\nA\tsrc/Integrations/Tabular/FeedbackSourceV1.cs\nA\tsrc/Modules/Automation/Domain/FeedbackDispatchPolicyV1.cs\nA\tsrc/Modules/CustomerPortal/Contracts/FeedbackInvitationV1.cs\nA\tsrc/Modules/Projects/Infrastructure/NativeFeedbackClosureV1.cs\nA\tsrc/Modules/Quality/Domain/CraftOS.Quality.csproj\nA\tsrc/Modules/Quality/Domain/QualityCaseV1.cs\nA\tsrc/Modules/Quality/Domain/packages.lock.json\nA\tsrc/Modules/Reporting/Domain/CraftOS.Reporting.csproj\nA\tsrc/Modules/Reporting/Domain/FeedbackQualityAggregateV1.cs\nA\tsrc/Modules/Reporting/Domain/packages.lock.json\nM\ttests/architecture/check_dotnet_boundaries.py\nM\ttests/architecture/compiled_dotnet_boundaries.py\nM\ttests/architecture/test_dotnet_boundaries.py\nM\ttests/e2e/activities.spec.ts\nA\ttests/unit/CraftOS.Host.Tests/ConnectorCheckpointV1Tests.cs\nM\ttests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj\nA\ttests/unit/CraftOS.Host.Tests/FeedbackCompletionCsvV1Tests.cs\nA\ttests/unit/CraftOS.Host.Tests/FeedbackCompletionReconciliationV1Tests.cs\nA\ttests/unit/CraftOS.Host.Tests/FeedbackDispatchPolicyV1Tests.cs\nA\ttests/unit/CraftOS.Host.Tests/FeedbackInvitationV1Tests.cs\nA\ttests/unit/CraftOS.Host.Tests/FeedbackQualityAggregateV1Tests.cs\nA\ttests/unit/CraftOS.Host.Tests/FeedbackSourceV1Tests.cs\nA\ttests/unit/CraftOS.Host.Tests/NativeFeedbackClosureV1Tests.cs\nA\ttests/unit/CraftOS.Host.Tests/QualityCaseV1Tests.cs\nM\ttests/unit/CraftOS.Host.Tests/packages.lock.json')"
+          test "$(git rev-parse 'HEAD^:CraftOS.slnx')" = e087d0f48185bb147a9641bba95daa4ff00b10d3
+          test "$(git rev-parse 'HEAD^:apps/web/src/FeedbackPanel.test.tsx')" = 176dab4802f82eed9f8a13c7f0d05633b8869cee
+          test "$(git rev-parse 'HEAD^:apps/web/src/FeedbackPanel.tsx')" = 4e205e7fa7e6becd4e50e7f9f9b5dd3d9cebf212
+          test "$(git rev-parse 'HEAD^:docs/architecture/CUSTOMER-FEEDBACK-DEPLOYMENT-V1.md')" = 201e595b250ec9bd745e6fef18960fa0dfacdc8a
+          test "$(git rev-parse 'HEAD^:docs/architecture/CUSTOMER-FEEDBACK-QUALITY-V1.md')" = f63b98b856571ab497183900d2bb82db0cde41cb
+          test "$(git rev-parse 'HEAD^:docs/user/VERTRIEB.md')" = 8d1122c8914049c4d272ea0db5e964110d2c0029
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/ConnectorCheckpointV1.cs')" = 53ab1299b0095cdd18e5092d4aef94f0ba0001ec
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/FeedbackCompletionCsvV1.cs')" = da1afcef4741ce82d8dbf5d3bb64c8e528523727
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/FeedbackCompletionReconciliationV1.cs')" = ff2ccd99ec795d90bd422a7c70f309088cbafb00
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/FeedbackSourceV1.cs')" = 44f0689fabcc66ba9b4add64ab6c623a74484764
+          test "$(git rev-parse 'HEAD^:src/Modules/Automation/Domain/FeedbackDispatchPolicyV1.cs')" = 6d7a169d74f878557824ba00bfa1118fc77cac24
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Contracts/FeedbackInvitationV1.cs')" = 8df1800d429a29c37c925005fae4050f181c6963
+          test "$(git rev-parse 'HEAD^:src/Modules/Projects/Infrastructure/NativeFeedbackClosureV1.cs')" = 3867d285c2b26aeadd0d8a002aa9356189070875
+          test "$(git rev-parse 'HEAD^:src/Modules/Quality/Domain/CraftOS.Quality.csproj')" = 52beee61e35a12ce91a73e7c89a7be0a7978b7fd
+          test "$(git rev-parse 'HEAD^:src/Modules/Quality/Domain/QualityCaseV1.cs')" = 15cb0ba693c8c3f14457d4afe1275f563ba5b8a4
+          test "$(git rev-parse 'HEAD^:src/Modules/Quality/Domain/packages.lock.json')" = 4a91a8cd78fbfd79345585bb9bdbb8099ec40383
+          test "$(git rev-parse 'HEAD^:src/Modules/Reporting/Domain/CraftOS.Reporting.csproj')" = 52beee61e35a12ce91a73e7c89a7be0a7978b7fd
+          test "$(git rev-parse 'HEAD^:src/Modules/Reporting/Domain/FeedbackQualityAggregateV1.cs')" = 7cfc9235172f196a546c33fad92c77578278060d
+          test "$(git rev-parse 'HEAD^:src/Modules/Reporting/Domain/packages.lock.json')" = 4a91a8cd78fbfd79345585bb9bdbb8099ec40383
+          test "$(git rev-parse 'HEAD^:tests/architecture/check_dotnet_boundaries.py')" = b2c3a8f64eff995ef9f2cb506543e4db8a4017c5
+          test "$(git rev-parse 'HEAD^:tests/architecture/compiled_dotnet_boundaries.py')" = f5d33ab349bc0a2e96c73c0073b44df3e6d72c2d
+          test "$(git rev-parse 'HEAD^:tests/architecture/test_dotnet_boundaries.py')" = f11e6714082f0667b7113b7a236e61f255926d94
+          test "$(git rev-parse 'HEAD^:tests/e2e/activities.spec.ts')" = e299bf872b55857219d88144bffdf06c1adb76b6
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/ConnectorCheckpointV1Tests.cs')" = e812fcc1acbee799719f238df8a0e991bc512403
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj')" = 0fbff19eba6b7e542cad8fb1c7b1f1efd5bdbbe1
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/FeedbackCompletionCsvV1Tests.cs')" = cb5a757080633200083902f72d56aa9ea15c1e56
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/FeedbackCompletionReconciliationV1Tests.cs')" = fa1b69be1e20484f63c3ff68102b7e89a4429168
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/FeedbackDispatchPolicyV1Tests.cs')" = 482c7bd658dd59a9069b60db266433ce6cc11719
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/FeedbackInvitationV1Tests.cs')" = 58b5fa112c71ea3bcf7c271fe9b02f74f094d9af
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/FeedbackQualityAggregateV1Tests.cs')" = 70fa1c31a258d84f3cb9c8f045f764d98d751465
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/FeedbackSourceV1Tests.cs')" = b8f2677af79f4b1887261a065c3fec5d4e3aad13
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/NativeFeedbackClosureV1Tests.cs')" = 4086deb38d0756250c0371e7b2208e7bfd64a03c
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/QualityCaseV1Tests.cs')" = e9b32b605738473070a587d0ce3bac4f82f52726
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/packages.lock.json')" = 144fb4d30f1eec9145564fa724256eaa371f9f5f
+          test "$(git rev-parse 'HEAD^:global.json')" = 710fb8981551e7188ea5b0e4e731616a2b1e8ff4
+          test "$(git rev-parse 'HEAD^:Directory.Build.props')" = f61dbd5d273ba300c8d15a5eff5c0dd4f804de7f
+          test "$(git rev-parse 'HEAD^:tests/architecture/ReadAssemblyMetadata.cs')" = 070e611a54aba9092330857325d15eced2368088
+          test "$(git rev-parse 'HEAD^:tools/nuget_audit.py')" = 0ec144b4d4272a04a4019d75383acec6dcb0bd2d
+          test "$(git rev-parse 'HEAD^:tests/unit/CraftOS.Host.Tests/TabularFileTests.cs')" = cc5a4f480f04f01a73e5f184b3af5f9a2ffe7c1b
+          test "$(git rev-parse 'HEAD^:src/Integrations/Tabular/TabularFile.cs')" = 087fc653ce6a8c4cd88174fbd834dc47fdfdd804
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Exact audit-source v1, combined native and architecture proof
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(id -u)" != 0
+          test -z "${CRAFTOS_ARCHITECTURE_OFFLINE_FEED:-}"
+          test -n "$RUNNER_TEMP"
+          test -d "$RUNNER_TEMP"
+          test -O "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          umask 077
+          private=$(mktemp -d "$RUNNER_TEMP/craftos-domains-proof.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$private")
+          cleanup() {
+            local rc=$?
+            trap - EXIT INT TERM
+            if [[ "$private" == "$RUNNER_TEMP"/craftos-domains-proof.* && -d "$private" &&
+                  ! -L "$private" && -O "$private" && $(stat -c '%d:%i' -- "$private") == "$identity" ]] &&
+               rm -rf -- "$private" && [[ ! -e "$private" && ! -L "$private" ]]; then
+              echo 'Private domain proof cleanup passed'
+            else
+              echo 'Private domain proof cleanup failed'
+              rc=1
+            fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          test -O "$private"
+          test "$(stat -c %a "$private")" = 700
+          mkdir -m 700 -- "$private/home" "$private/packages" "$private/http-cache" "$private/tmp"
+          export HOME="$private/home" DOTNET_CLI_HOME="$private/home"
+          export NUGET_PACKAGES="$private/packages" NUGET_HTTP_CACHE_PATH="$private/http-cache"
+          export TMPDIR="$private/tmp"
+          export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_GENERATE_ASPNET_CERTIFICATE=false
+          export WarningsAsErrors='NU1900;NU1901;NU1902;NU1903;NU1904;NU1905'
+          mkdir -p -- "$HOME/.nuget/NuGet"
+          config="$HOME/.nuget/NuGet/NuGet.Config"
+          cat >"$config" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <auditSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </auditSources>
+          </configuration>
+          XML
+          audit=(-p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905)
+          logged() {
+            local label=$1 status=0
+            shift
+            "$@" >"$private/$label.log" 2>&1 || status=$?
+            printf '%s: exit %d\n' "$label" "$status"
+            return "$status"
+          }
+          logged solution-locked dotnet restore CraftOS.slnx --configfile "$config" --locked-mode "${audit[@]}"
+          # SDK v10.0.405 eng/Version.Details.xml pins NuGet.CommandLine.XPlat
+          # 7.9.0-rc.1308 at dotnet/dotnet f009a9309c13506b779f3163c50c61381627a1e6.
+          # Its ListPackageCommandRunner.GetVulnerabilitiesFromAuditSourcesAsync
+          # and ListPackageJsonRenderer emit framework + empty topLevelPackages,
+          # omit empty transitivePackages, and aggregate problems at root.
+          # This exact-schema QA verifier leaves the ordinary checker unchanged.
+          cat >"$private/official-audit-v1.py" <<'PY'
+          import copy
+          import json
+          import os
+          import pathlib
+          import stat
+          import sys
+          import xml.etree.ElementTree as ET
+
+          SOURCE = "https://api.nuget.org/v3/index.json"
+          PARAMETERS = "--vulnerable --include-transitive"
+          TARGET = "net10.0"
+          LIMIT = 16 * 1024 * 1024
+
+          def require(value):
+              if not value:
+                  raise ValueError()
+          def unique(pairs):
+              result = {}
+              for key, value in pairs:
+                  require(key not in result)
+                  result[key] = value
+              return result
+          def invalid(_):
+              raise ValueError()
+          def decode(raw):
+              require(0 < len(raw) <= LIMIT)
+              return json.loads(raw.decode("utf-8", "strict"), object_pairs_hook=unique, parse_constant=invalid)
+          def read(root, relative, private=False):
+              parts = pathlib.PurePosixPath(relative).parts
+              require(parts and all(part not in ("", ".", "..", "/") for part in parts))
+              directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+              try:
+                  for part in parts[:-1]:
+                      next_dir = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+                      os.close(directory)
+                      directory = next_dir
+                  fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+                  with os.fdopen(fd, "rb") as stream:
+                      before = os.fstat(stream.fileno())
+                      require(stat.S_ISREG(before.st_mode) and before.st_uid == os.getuid()
+                              and before.st_nlink == 1 and 0 < before.st_size <= LIMIT
+                              and (not private or not (before.st_mode & 0o077)))
+                      raw = stream.read(LIMIT + 1)
+                      after = os.fstat(stream.fileno())
+                      require(len(raw) == before.st_size and
+                              (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+                              == (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns))
+                      return raw
+              finally:
+                  os.close(directory)
+          def exact_path(raw, repo):
+              require(isinstance(raw, str) and 0 < len(raw) <= 1024)
+              value = pathlib.Path(raw)
+              value = value if value.is_absolute() else repo / value
+              require(value.is_relative_to(repo) and value == value.resolve())
+              return value
+          def asset_target(data, path, repo):
+              require(isinstance(data, dict) and isinstance(data.get("project"), dict))
+              project = data["project"]
+              restore, frameworks = project["restore"], project["frameworks"]
+              require(isinstance(restore, dict) and exact_path(restore["projectPath"], repo) == path
+                      and restore["originalTargetFrameworks"] == [TARGET]
+                      and isinstance(frameworks, dict) and set(frameworks) == {TARGET}
+                      and isinstance(frameworks[TARGET], dict) and frameworks[TARGET]["targetAlias"] == TARGET
+                      and isinstance(data.get("targets"), dict) and TARGET in data["targets"])
+              return TARGET
+          def verify(data, expected, repo):
+              require(isinstance(data, dict) and set(data) == {"version", "parameters", "sources", "projects"}
+                      and type(data["version"]) is int and data["version"] == 1
+                      and data["parameters"] == PARAMETERS and data["sources"] == [SOURCE]
+                      and isinstance(data["projects"], list) and len(data["projects"]) == len(expected))
+              observed = {}
+              for project in data["projects"]:
+                  require(isinstance(project, dict) and set(project) == {"path", "frameworks"})
+                  path = exact_path(project["path"], repo)
+                  require(path in expected and path not in observed)
+                  frameworks = project["frameworks"]
+                  require(isinstance(frameworks, list) and len(frameworks) == 1 and
+                          isinstance(frameworks[0], dict) and set(frameworks[0]) == {"framework", "topLevelPackages"}
+                          and frameworks[0]["framework"] == expected[path]
+                          and frameworks[0]["topLevelPackages"] == [])
+                  observed[path] = frameworks[0]["framework"]
+              require(observed == expected)
+
+          def synthetic():
+              repo = pathlib.Path("/synthetic-craftos-audit")
+              first, second = repo / "One.csproj", repo / "Two.csproj"
+              expected = {first: TARGET, second: TARGET}
+              baseline = {"version": 1, "parameters": PARAMETERS, "sources": [SOURCE], "projects": [
+                  {"path": str(path), "frameworks": [{"framework": TARGET, "topLevelPackages": []}]}
+                  for path in expected]}
+              asset = {"project": {"restore": {"projectPath": str(first), "originalTargetFrameworks": [TARGET]},
+                                   "frameworks": {TARGET: {"targetAlias": TARGET}}}, "targets": {TARGET: {}}}
+              verify(decode(json.dumps(baseline).encode()), expected, repo)
+              require(asset_target(asset, first, repo) == TARGET)
+              print("official-audit-v1 synthetic valid report and evaluated asset accepted")
+              def reject(name, mutate, target="report"):
+                  candidate = copy.deepcopy(baseline if target == "report" else asset)
+                  mutate(candidate)
+                  try:
+                      if target == "report": verify(candidate, expected, repo)
+                      else: asset_target(candidate, first, repo)
+                  except (ValueError, KeyError, TypeError, AttributeError):
+                      print(f"official-audit-v1 synthetic {name}: rejected")
+                      return
+                  raise ValueError()
+              cases = (
+                  ("wrong-version", lambda d: d.update(version=2)),
+                  ("boolean-version", lambda d: d.update(version=True)),
+                  ("wrong-parameters", lambda d: d.update(parameters="--vulnerable")),
+                  ("wrong-source", lambda d: d.update(sources=["https://example.invalid/"])),
+                  ("extra-source", lambda d: d["sources"].append(SOURCE)),
+                  ("root-problems", lambda d: d.update(problems=[{"level":"warning"}])),
+                  ("root-empty-problems", lambda d: d.update(problems=[])),
+                  ("root-unknown", lambda d: d.update(unknown=True)),
+                  ("missing-projects", lambda d: d.pop("projects")),
+                  ("empty-projects", lambda d: d.update(projects=[])),
+                  ("omitted-project", lambda d: d["projects"].pop()),
+                  ("duplicate-project", lambda d: d["projects"].__setitem__(1, copy.deepcopy(d["projects"][0]))),
+                  ("foreign-project", lambda d: d["projects"][0].update(path="Outside.csproj")),
+                  ("missing-path", lambda d: d["projects"][0].pop("path")),
+                  ("project-extra-field", lambda d: d["projects"][0].update(messages=[])),
+                  ("missing-framework", lambda d: d["projects"][0].pop("frameworks")),
+                  ("empty-frameworks", lambda d: d["projects"][0].update(frameworks=[])),
+                  ("duplicate-framework", lambda d: d["projects"][0]["frameworks"].append(copy.deepcopy(d["projects"][0]["frameworks"][0]))),
+                  ("wrong-framework", lambda d: d["projects"][0]["frameworks"][0].update(framework="net9.0")),
+                  ("missing-package-list", lambda d: d["projects"][0]["frameworks"][0].pop("topLevelPackages")),
+                  ("non-list-package", lambda d: d["projects"][0]["frameworks"][0].update(topLevelPackages={})),
+                  ("direct-finding", lambda d: d["projects"][0]["frameworks"][0].update(topLevelPackages=[{"vulnerabilities":[{}]}])),
+                  ("transitive-finding", lambda d: d["projects"][0]["frameworks"][0].update(transitivePackages=[{"vulnerabilities":[{}]}])),
+                  ("unexpected-empty-transitive", lambda d: d["projects"][0]["frameworks"][0].update(transitivePackages=[])),
+                  ("framework-extra-field", lambda d: d["projects"][0]["frameworks"][0].update(errors=[])),
+              )
+              for name, mutate in cases: reject(name, mutate)
+              assets = (
+                  ("asset-foreign-path", lambda d: d["project"]["restore"].update(projectPath=str(second))),
+                  ("asset-missing-target", lambda d: d["targets"].pop(TARGET)),
+                  ("asset-wrong-alias", lambda d: d["project"]["frameworks"][TARGET].update(targetAlias="net9.0")),
+                  ("asset-extra-framework", lambda d: d["project"]["frameworks"].update({"net9.0": {}})),
+                  ("asset-wrong-original-target", lambda d: d["project"]["restore"].update(originalTargetFrameworks=["net9.0"])),
+              )
+              for name, mutate in assets: reject(name, mutate, "asset")
+              malformed = (("empty-json", b""), ("malformed-json", b"{"), ("duplicate-key", b'{"a":1,"a":2}'),
+                           ("invalid-utf8", b"\xff"), ("nonfinite-json", b'{"a":NaN}'))
+              for name, raw in malformed:
+                  try: decode(raw)
+                  except (ValueError, UnicodeError):
+                      print(f"official-audit-v1 synthetic {name}: rejected")
+                  else: raise ValueError()
+              require(len(cases) + len(assets) + len(malformed) == 35)
+              print("official-audit-v1 synthetic checks: 2 valid + 35 exact negatives passed")
+
+          try:
+              if sys.argv[1:] == ["--self-test"]:
+                  synthetic()
+              else:
+                  private, repo = map(pathlib.Path, sys.argv[1:])
+                  require(private.is_absolute() and private.resolve() == private
+                          and repo.is_absolute() and repo.resolve() == repo)
+                  info = private.lstat()
+                  require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
+                          and stat.S_IMODE(info.st_mode) == 0o700)
+                  solution = ET.fromstring(read(repo, "CraftOS.slnx"))
+                  paths = [node.attrib["Path"] for node in solution.findall(".//Project")]
+                  require(len(paths) == len(set(paths)) == 52)
+                  expected = {}
+                  for relative in paths:
+                      path = exact_path(relative, repo)
+                      require(path.suffix == ".csproj" and path.is_file() and path not in expected)
+                      asset = decode(read(repo, str(path.relative_to(repo).parent / "obj/project.assets.json")))
+                      expected[path] = asset_target(asset, path, repo)
+                  verify(decode(read(private, "vulnerabilities.json", True)), expected, repo)
+                  print("Official audit-source v1: 52 exact evaluated net10.0 projects, no vulnerabilities or report problems")
+          except (OSError, ValueError, UnicodeError, KeyError, TypeError, AttributeError, RuntimeError, ET.ParseError):
+              print("Exact official audit-source report or synthetic proof invalid; no raw details emitted.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          python3 -I -B "$private/official-audit-v1.py" --self-test
+          if ! dotnet package list --project CraftOS.slnx --source https://api.nuget.org/v3/index.json \
+              --include-transitive --vulnerable --format json --output-version 1 --no-restore \
+              >"$private/vulnerabilities.json" 2>"$private/list.log"; then
+            echo 'Full-solution vulnerability listing failed; details kept private.'
+            exit 1
+          fi
+          test ! -s "$private/list.log"
+          python3 -I -B "$private/official-audit-v1.py" "$private" "$GITHUB_WORKSPACE"
+          # The unchanged ordinary checker expects the legacy path-only report.
+          # Record its known incompatible exit, never claim ordinary gate success.
+          legacy=0
+          python3 -I -B tools/nuget_audit.py <"$private/vulnerabilities.json" >"$private/audit.log" 2>&1 || legacy=$?
+          test "$legacy" = 1
+          echo 'Existing checker remains unchanged; isolated exact audit-source v1 schema verified separately.'
+          logged solution-release dotnet build CraftOS.slnx --configuration Release --no-restore
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          logged independent-graph python3 -B -m unittest discover -s tests/architecture -p test_dotnet_boundaries.py -v
+          logged real-architecture python3 -B tests/architecture/check_dotnet_boundaries.py --configuration Release
+          # The existing compiled fixture uses locked project restore. The existing
+          # PE reader itself is package-free and isolated on its own empty feed.
+          logged compiled-pe python3 -B tests/architecture/compiled_dotnet_boundaries.py -v
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          project=tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj
+          logged source-mtp dotnet test --project "$project" --configuration Release --no-build --no-restore \
+            --filter-class CraftOS.Host.Tests.FeedbackSourceV1Tests \
+            --report-xunit-xml --report-xunit-xml-filename source.xml --results-directory "$private"
+          logged closure-mtp dotnet test --project "$project" --configuration Release --no-build --no-restore \
+            --filter-class CraftOS.Host.Tests.NativeFeedbackClosureV1Tests \
+            --report-xunit-xml --report-xunit-xml-filename closure.xml --results-directory "$private"
+          logged invitation-mtp dotnet test --project "$project" --configuration Release --no-build --no-restore \
+            --filter-class CraftOS.Host.Tests.FeedbackInvitationV1Tests \
+            --report-xunit-xml --report-xunit-xml-filename invitation.xml --results-directory "$private"
+          logged dispatch-mtp dotnet test --project "$project" --configuration Release --no-build --no-restore \
+            --filter-class CraftOS.Host.Tests.FeedbackDispatchPolicyV1Tests \
+            --report-xunit-xml --report-xunit-xml-filename dispatch.xml --results-directory "$private"
+          logged checkpoint-mtp dotnet test --project "$project" --configuration Release --no-build --no-restore \
+            --filter-class CraftOS.Host.Tests.ConnectorCheckpointV1Tests \
+            --report-xunit-xml --report-xunit-xml-filename checkpoint.xml --results-directory "$private"
+          logged reconciliation-mtp dotnet test --project "$project" --configuration Release --no-build --no-restore \
+            --filter-class CraftOS.Host.Tests.FeedbackCompletionReconciliationV1Tests \
+            --report-xunit-xml --report-xunit-xml-filename reconciliation.xml --results-directory "$private"
+          logged csv-mtp dotnet test --project "$project" --configuration Release --no-build --no-restore \
+            --filter-class CraftOS.Host.Tests.FeedbackCompletionCsvV1Tests \
+            --report-xunit-xml --report-xunit-xml-filename csv.xml --results-directory "$private"
+          logged tabular-mtp dotnet test --project "$project" --configuration Release --no-build --no-restore \
+            --filter-class CraftOS.Host.Tests.TabularFileTests \
+            --report-xunit-xml --report-xunit-xml-filename tabular.xml --results-directory "$private"
+          logged quality-mtp dotnet test --project "$project" --configuration Release --no-build --no-restore \
+            --filter-class CraftOS.Host.Tests.QualityCaseV1Tests \
+            --report-xunit-xml --report-xunit-xml-filename quality.xml --results-directory "$private"
+          logged reporting-mtp dotnet test --project "$project" --configuration Release --no-build --no-restore \
+            --filter-class CraftOS.Host.Tests.FeedbackQualityAggregateV1Tests \
+            --report-xunit-xml --report-xunit-xml-filename reporting.xml --results-directory "$private"
+          python3 -I -B - "$private" "$GITHUB_WORKSPACE" <<'PY'
+          import json
+          import os
+          import pathlib
+          import re
+          import stat
+          import sys
+          import xml.etree.ElementTree as ET
+          from collections import Counter
+
+          graph_names = (
+              "test_period_recipients_do_not_depend_on_time_tracking_or_each_other",
+              "test_inventory_reads_only_catalog_through_contracts",
+              "test_purchasing_reads_catalog_projects_and_inventory_through_contracts",
+              "test_billing_reads_only_the_public_customer_and_order_contracts",
+              "test_property_consumers_require_public_crm_contracts",
+              "test_catalog_sources_and_shared_context_cannot_reference_sibling_storage",
+              "test_activity_sources_only_use_contracts",
+              "test_crm_cannot_directly_read_other_modules",
+              "test_tenancy_cannot_bypass_host_to_read_users",
+              "test_domain_rules_have_no_module_dependencies",
+              "test_quality_and_reporting_have_no_production_consumers",
+              "test_api_cannot_use_tenancy_infrastructure",
+              "test_allows_only_declared_production_edges",
+              "test_rejects_api_to_persistence_edge",
+              "test_rejects_persistence_to_api_edge",
+              "test_rejects_missing_migrator_to_persistence_edge",
+              "test_rejects_new_project_without_policy_even_without_references",
+              "test_accepts_current_assembly_and_database_boundaries",
+              "test_orders_can_only_read_sales_through_the_contract",
+              "test_sales_billing_and_purchasing_applications_and_contracts_have_no_persistence_dependencies",
+              "test_quality_and_reporting_assemblies_have_no_production_consumers",
+              "test_quality_and_reporting_assemblies_are_database_free",
+              "test_quality_and_reporting_cannot_own_database_types_or_schema_operations",
+              "test_tabular_integration_cannot_reference_the_database",
+              "test_time_tracking_domain_cannot_reference_the_database",
+              "test_contract_assembly_must_not_depend_on_database",
+              "test_user_contract_cannot_use_ef",
+              "test_identity_cannot_migrate_at_runtime",
+              "test_tenancy_cannot_migrate_at_runtime",
+              "test_rejects_forbidden_binary_reference_without_project_edge",
+              "test_rejects_unknown_internal_assembly",
+              "test_rejects_missing_binary_dependency",
+              "test_rejects_database_driver_in_api",
+              "test_rejects_ef_migration_outside_persistence",
+              "test_rejects_persistence_without_its_migrations",
+              "test_rejects_web_app_migrating_its_database",
+              "test_rejects_migrator_without_migration_operation",
+              "test_rejects_assembly_with_wrong_identity",
+              "test_rejects_incomplete_assembly_evidence",
+              "test_extracts_reference_paths_from_evaluated_msbuild_items",
+              "test_rejects_database_package_in_evaluated_api_project",
+              "test_quality_and_reporting_reject_any_evaluated_package_reference",
+              "test_cli_fails_closed_when_production_projects_are_missing",
+          )
+          compiled_names = (
+              "test_accepts_unmodified_production_assemblies",
+              "test_rejects_migration_inherited_from_allowed_persistence_assembly",
+              "test_rejects_schema_operations_on_relational_database_creator",
+              "test_rejects_schema_operations_on_npgsql_database_creator",
+          )
+          specs = {
+              "source": ("CraftOS.Host.Tests.FeedbackSourceV1Tests", 79, Counter({
+                  "ExactTypedIdentityAndTimeArePreserved": 1,
+                  "OnlyDeclaredCompletionKindsCanBeConstructed": 7,
+                  "UnknownKindsAreRejected": 4,
+                  "EmptyScopeAndMissingObjectsAreRejected": 1,
+                  "AmbiguousOrEmptyOpaqueIdsAreRejectedForBothFields": 14,
+                  "PinnedDefaultIgnorableScalarsAreRejectedForBothFields": 30,
+                  "AssignedNfcScalarsOutsideDefaultIgnorableBoundariesRemainExact": 7,
+                  "InvalidUtf16AndByteLimitAreRejectedForBothFields": 1,
+                  "ExactUtf8LimitsAndUnicodeAreAcceptedWithoutRewriting": 1,
+                  "VersionIsExactAndNotNegotiatedSilently": 7,
+                  "TimeMustBeExplicitUtcAndNotASentinel": 1,
+                  "SameIdentityAndContentAreARepeatButAnyTimeChangeIsAConflict": 1,
+                  "EveryIdentityDimensionSeparatesFactsEvenAtTheSameTime": 1,
+                  "InvoiceCreationAndPaymentWithTheSameIdsDoNotCollide": 1,
+                  "TypedKeysDoNotCollideWhenTheOpaqueValuesContainDelimiters": 1,
+                  "DiagnosticsDoNotEchoOpaqueIdsOrScope": 1,
+              })),
+              "closure": ("CraftOS.Host.Tests.NativeFeedbackClosureV1Tests", 19, Counter({
+                  "CompleteBoundEvidenceProducesOnlyTheStableCloseDescriptor": 1,
+                  "AFileAloneCannotEstablishTheBoundEvidence": 1,
+                  "EveryExpectedBindingIdentityMustBeNonempty": 1,
+                  "EveryJournalHeaderIdentityMustMatchTheExplicitBinding": 1,
+                  "ReturnedProjectCustomerAndCompanyMustMatchTheBinding": 1,
+                  "TenantActorMembershipAndUnambiguousCompanyAccessMustBePresent": 1,
+                  "CurrentSourceDisclosureRightsCannotBeInferredFromCreatorStatus": 1,
+                  "PartialSiteSpecificOrUndisclosedCloseViewsAreRejected": 1,
+                  "OnlyTheExactCloseJournalKindIsAccepted": 6,
+                  "RevisionMustMatchTheUniqueCloseAndItsPrecedingData": 1,
+                  "UtcTimeMustBeExactNonSentinelAndMatchTheJournal": 1,
+                  "LaterInspectionFileRevisionDoesNotChangeTheCloseIdentity": 1,
+                  "SameCloseRevisionDoesNotIdentifyOtherScopedProjects": 1,
+                  "DescriptorAndDiagnosticsDoNotContainProtectedPayloadOrCallerIdentity": 1,
+              })),
+              "invitation": ("CraftOS.Host.Tests.FeedbackInvitationV1Tests", 35, Counter({
+                  "ExactScopePurposeVersionAndUtcBoundsArePreserved": 1,
+                  "InvalidScopeAndMissingObjectsAreRejected": 1,
+                  "ContractAndPurposeNeverNegotiate": 8,
+                  "InvalidValidityAndSentinelsAreRejected": 1,
+                  "EveryScoreFieldRejectsOutOfRangeValues": 4,
+                  "InvalidOrAmbiguousTextIsRejected": 7,
+                  "TextUtf16AndUtf8LimitsAreStrictAndAcceptedTextIsNotRewritten": 1,
+                  "EveryScoreKeepsTheSameVoluntaryExternalOption": 5,
+                  "SkipHasNoInventedScoreOrTextAndKeepsTheSamePublicOption": 1,
+                  "RepeatRequiresExactRequestPayloadAndCurrentObservation": 1,
+                  "ExactSkippedRequestRepeatNeverCreatesARating": 1,
+                  "EveryScopeDimensionAndActionMustBeCurrent": 1,
+                  "ExpiryAndClockBoundariesFailClosedWithoutDisclosure": 1,
+                  "SerializedOrderSimulationIsPureAndRevocationPreservesOriginal": 1,
+                  "DiagnosticsNeverEchoScopeOrSensitiveTextAndPolicyIsNotAValidityOracle": 1,
+              })),
+              "dispatch": ("CraftOS.Host.Tests.FeedbackDispatchPolicyV1Tests", 25, Counter({
+                  "ExactScopePurposeChannelBasisTemplateAndTimeRemainImmutable": 1,
+                  "EmptyIdentitiesAndUnknownEnumValuesAreRejected": 1,
+                  "ContractAndPurposeNeverNegotiate": 8,
+                  "NullObjectsAndInvalidValidityFailClosed": 1,
+                  "ExactEventRepeatsAndChangedImmutableContentConflicts": 1,
+                  "BasisKindAloneNeverMakesAMockAttemptEligible": 2,
+                  "EveryObservedScopeFieldAndVersionMustMatch": 1,
+                  "ExactExpiryAndClockBoundariesDenyWithoutStateDisclosure": 1,
+                  "ExactOpenAttemptRepeatCannotCreateASecondAttempt": 1,
+                  "ReceiptReplayAndConflictsNeverAdvanceAnotherAttempt": 1,
+                  "SameReceiptAndAttemptIdentityCannotCrossAnyEnvelopeBinding": 1,
+                  "OnlyDefiniteMockNotSentAllowsFreshBoundedRetry": 1,
+                  "TerminalMockOutcomesNeverPermitRetry": 3,
+                  "RevocationAndAttemptOrderingAreClassificationsNotActualConcurrency": 1,
+                  "DiagnosticsExposeNoOpaqueIdentityOrContent": 1,
+              })),
+              "checkpoint": ("CraftOS.Host.Tests.ConnectorCheckpointV1Tests", 17, Counter({
+                  "WholeAcceptedBatchAdvancesOnceAndAllowsOnlyExactSuccessor": 1,
+                  "StructuralBatchRepeatDoesNotUseImmutableArrayReferenceEquality": 1,
+                  "RegistrationScopeAndEveryCurrentScopeFieldAreExact": 1,
+                  "CurrentObservationMustBeValidBeforeAnyRepeatOrReceiptDisclosure": 1,
+                  "BatchWholeValidationRejectsLateInvalidRowAndMixedScope": 1,
+                  "InvalidVersionBoundsAndCursorOverflowNeverBegin": 1,
+                  "ReceiptBindsEveryBatchFieldAndCurrentAttemptBeforeLookup": 1,
+                  "ForeignReceiptWithSameIdsCannotReplayAcrossEachScopeDimension": 1,
+                  "PartialOrMalformedAcknowledgementCannotAdvance": 1,
+                  "OfflineIsNeutralAndDoesNotAdvanceOrConsumeAnAttempt": 1,
+                  "DefiniteNonacceptanceHasBoundedBackoffAndThreeAttempts": 1,
+                  "AcceptedSecondAttemptAdvancesOnlyThatExactBatch": 1,
+                  "UnknownAndMissingResultNeverPermitBlindRetry": 1,
+                  "TimeCannotGoBackwardOrOverflowRetryArithmetic": 1,
+                  "EarlierBatchAndFailedAttemptReceiptIdsCannotBeReusedAfterSuccess": 1,
+                  "BoundedRegistrationIdentityHistoryNeverEvictsOrResetsAtCapacity": 1,
+                  "PublicFixtureDiagnosticsNeverExposeScopeBatchOrReceipt": 1,
+              })),
+              "reconciliation": ("CraftOS.Host.Tests.FeedbackCompletionReconciliationV1Tests", 19, Counter({
+                  "UnknownHistoryIsNotAnEmptySnapshot": 1,
+                  "NewFactsPreserveFirstSeenExactSourceOrder": 1,
+                  "ExactPriorRepeatIsExcludedFromNewFacts": 1,
+                  "OnlyPriorRepeatsProduceCleanNoNewFacts": 1,
+                  "CrossFileExactRepeatAndNewAreComparedAgainstTypedSnapshot": 1,
+                  "PriorConflictWithholdsEveryCurrentGroupMemberAndAllNewFacts": 1,
+                  "PriorConflictIsIndependentOfCurrentOrdering": 1,
+                  "CurrentConflictRemainsUnresolvedEvenWhenOneMemberMatchesPrior": 1,
+                  "InvalidRowWithholdsOtherwiseValidNewFacts": 1,
+                  "MalformedFileDoesNotExposeAnyRowOrFact": 1,
+                  "UnsupportedProfileAndContractRemainParserFailures": 1,
+                  "ExactCaseRecordEventAndKindAreSeparateKeys": 1,
+                  "AnyForeignTenantCompanyOrConnectorDeniesEntireHistory": 1,
+                  "MissingSourceOrNullPriorFactDeniesWithoutPreview": 1,
+                  "DuplicatePriorIdentityEvenExactRepeatIsInvalid": 1,
+                  "PriorBoundIsExactAndNoTruncationIsPermitted": 1,
+                  "FileBoundRemainsTheExistingParserBound": 1,
+                  "ByteAndHistoryInputsCannotAlterCompletedResult": 1,
+                  "RowAndResultDiagnosticsDoNotContainOpaqueIdentities": 1,
+              })),
+              "csv": ("CraftOS.Host.Tests.FeedbackCompletionCsvV1Tests", 70, Counter({
+                  "ExactQuotedOpaqueValuesAndUtcTicksSurviveCsv": 2,
+                  "ExactDeclaredCompletionNamesMapToTheTypedContract": 7,
+                  "InvalidKindDoesNotBecomeACompletion": 4,
+                  "NonCanonicalOrSentinelTimeIsRejected": 10,
+                  "InvalidOpaqueIdentityRejectsEitherField": 5,
+                  "OpaqueUtf8ByteLimitIsPreservedByTheContract": 1,
+                  "RawTildeNeverReachesTheExistingEscapeDecoder": 5,
+                  "WhitespaceAndNoninitialBomCannotBeSilentlyDiscarded": 8,
+                  "FormulaPrefixNotRejectedByBaseParserIsRejectedPerRow": 6,
+                  "ExistingParserRejectsEqualsFormulaForWholeFile": 2,
+                  "OnlyTheExactOrderedHeadersAreAccepted": 5,
+                  "StructuralFailureNeverReturnsEarlierValidRows": 5,
+                  "QuotesMustOpenFieldsAndCloseBeforeDelimiterOrLineEnd": 4,
+                  "StrictUtf8BoundsAndPhysicalRowsFailClosed": 1,
+                  "UnknownProfileVersionAndScopeNeverFallBack": 1,
+                  "EveryMemberOfAnIdentityConflictIsUnresolvedRegardlessOfOrder": 2,
+                  "ScopeDimensionsAndTypedDelimiterIdentityDoNotCollide": 1,
+                  "MockUsesTheSameDeterministicPreviewAndDiagnosticsAreNeutral": 1,
+              })),
+              "tabular": ("CraftOS.Host.Tests.TabularFileTests", 15, Counter({
+                  "TextRemainsText": 3,
+                  "InvalidTablesFailClosed": 7,
+                  "ReadsReferencedSharedStrings": 1,
+                  "ActiveContentRejectsWholeWorkbook": 3,
+                  "RejectsUnusedPartsDuplicateCellsAndExcessiveExpansion": 1,
+              })),
+              "quality": ("CraftOS.Host.Tests.QualityCaseV1Tests", 23, Counter({
+                  "FullLifecyclePreservesNeutralMarkerAndPriorHistory": 1,
+                  "ScopeAndSourceBindingMustBeCompleteAndExact": 1,
+                  "OpeningNeedsExactCurrentAuthorizedSourceObservation": 1,
+                  "ActorObservationBindsCurrentScopeRequestActionAndRevision": 1,
+                  "AssignmentNeedsExactEligibleTargetAndBoundedDueDate": 1,
+                  "AssignedActionsRequireTheExactCurrentlyAuthorizedMember": 1,
+                  "InvalidTransitionEdgesAndNoopFollowUpsDoNotApply": 1,
+                  "IrrelevantSourceOrTargetObservationIsRejected": 1,
+                  "ExactOpenReplayRequiresCurrentAuthorityAndReturnsOnlyRepeat": 1,
+                  "ExactAssignmentAndAcknowledgementReplayAreNeutral": 1,
+                  "SameRequestWithDifferentSemanticPayloadConflicts": 1,
+                  "ForeignOrDifferentActorReceiptIsDeniedWithoutAResult": 1,
+                  "RevokedActorOrTargetCannotUsePriorAssignmentReceipt": 1,
+                  "MissingReceiptOrStaleRevisionDoesNotClaimIdempotence": 1,
+                  "AllReceiptsBindImmutableCaseIdentityEvenAfterLaterRevisions": 1,
+                  "OldReceiptAfterReopenAndSameMemberReassignmentOnlyRepeats": 1,
+                  "InconsistentPriorReceiptCannotBeClassifiedAsRepeat": 1,
+                  "InvalidCurrentStateShapeCannotBeUsed": 1,
+                  "UtcMonotonicTimeAndRevisionLimitsFailClosed": 1,
+                  "NeutralPayloadCodesAndDatesCannotBeInvented": 1,
+                  "ReopenClearsCurrentAssignmentAndOldAssigneeReplayIsDenied": 1,
+                  "SeparateTenantCompanyCustomerAndCaseCannotShareReceipt": 1,
+                  "MinimalStateAndReceiptDiagnosticsAreRedacted": 1,
+              })),
+              "reporting": ("CraftOS.Host.Tests.FeedbackQualityAggregateV1Tests", 22, Counter({
+                  "CrmTenantOnly": 1,
+                  "PortalCompanyOnly": 1,
+                  "InvalidScopeShapes": 1,
+                  "ForeignRequestScope": 1,
+                  "MixedLaneWholeBatchDenied": 1,
+                  "ForeignTenantWholeBatchDenied": 1,
+                  "ForeignCompanyWholeBatchDenied": 1,
+                  "EmptyAndTinySameResult": 1,
+                  "RepeatedContributorCannotReleaseTinyGroup": 1,
+                  "UnknownCoverageNoCounts": 1,
+                  "UnknownStillValidatesAllRows": 1,
+                  "DuplicateEvenExactReplayDenied": 1,
+                  "InvalidVersionsAndCoverage": 1,
+                  "NullInputsDenied": 1,
+                  "InvalidIdsAndScores": 1,
+                  "HalfOpenUtcTickBoundaries": 1,
+                  "NonUtcSameInstantDenied": 1,
+                  "WindowBounds": 1,
+                  "RowBounds": 1,
+                  "ExactDecimalMidpointsToEven": 1,
+                  "OrdinalGuidIdentityAndOrderIndependence": 1,
+                  "RedactedDiagnostics": 1,
+              })),
+          }
+
+          limit = 4 * 1024 * 1024
+          def require(value):
+              if not value:
+                  raise ValueError()
+          def read(name):
+              require(re.fullmatch(r"[a-z-]+\.(?:log|json|xml)", name))
+              directory = os.open(private, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+              try:
+                  fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+                  with os.fdopen(fd, "rb") as stream:
+                      before = os.fstat(stream.fileno())
+                      require(stat.S_ISREG(before.st_mode) and before.st_uid == os.getuid()
+                              and before.st_nlink == 1 and not (before.st_mode & 0o077)
+                              and 0 < before.st_size <= limit)
+                      raw = stream.read(limit + 1)
+                      after = os.fstat(stream.fileno())
+                      require(len(raw) == before.st_size and
+                              (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+                              == (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns))
+                      return raw
+              finally:
+                  os.close(directory)
+          def unique_object(pairs):
+              result = {}
+              for key, value in pairs:
+                  require(key not in result)
+                  result[key] = value
+              return result
+          def invalid_constant(_):
+              raise ValueError()
+          def unittest_report(name, expected):
+              lines = read(name).decode("utf-8", "strict").splitlines()
+              observed = []
+              for line in lines:
+                  match = re.fullmatch(r"(test_\w+) \([\w.]+\) \.\.\. ok", line)
+                  if match:
+                      observed.append(match.group(1))
+              require(Counter(observed) == Counter(expected)
+                      and len(expected) == len(set(expected)))
+              totals = [line for line in lines if line.startswith("Ran ")]
+              require(len(totals) == 1 and
+                      re.fullmatch(rf"Ran {len(expected)} tests in \d+(?:\.\d+)?s", totals[0]))
+              require([line for line in lines if line.strip()][-1] == "OK")
+              print(f"{name}: {len(expected)}/{len(expected)} exact tests passed")
+          def mtp_report(name, cls, declared, expected):
+              xml = read(name).decode("utf-8-sig", "strict")
+              require("<!DOCTYPE" not in xml and "<!ENTITY" not in xml)
+              root = ET.fromstring(xml)
+              assemblies = root.findall("assembly")
+              require(root.tag == "assemblies" and len(assemblies) == 1)
+              assembly = assemblies[0]
+              total = sum(expected.values())
+              require(total == declared)
+              cases = assembly.findall("collection/test")
+              require(len(cases) == total and len(root.findall(".//test")) == total)
+              methods, names = Counter(), set()
+              for case in cases:
+                  method, display = case.get("method"), case.get("name")
+                  require(case.get("type") == cls and method in expected and case.get("result") == "Pass"
+                          and display and len(display) <= 1024 and display not in names
+                          and case.find("failure") is None and case.find("reason") is None)
+                  methods[method] += 1
+                  names.add(display)
+              counts = {key: int(assembly.attrib[key]) for key in
+                        ("total", "passed", "failed", "skipped", "not-run", "errors")}
+              require(methods == expected and len(names) == total
+                      and counts == {"total": total, "passed": total, "failed": 0,
+                                     "skipped": 0, "not-run": 0, "errors": 0}
+                      and not root.findall(".//error"))
+              for method, count in expected.items():
+                  print(f"{method}: {count}/{count} passed")
+              print(f"{cls}: {total} passed, 0 failed, 0 skipped, 0 not run, 0 environment errors.")
+          try:
+              private, repo = map(pathlib.Path, sys.argv[1:])
+              require(private.is_absolute() and private.resolve() == private
+                      and repo.is_absolute() and repo.resolve() == repo)
+              info = private.lstat()
+              require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
+                      and stat.S_IMODE(info.st_mode) == 0o700)
+              require(read("real-architecture.log").decode("utf-8", "strict").splitlines() ==
+                      [".NET architecture OK (Release): 51 projects, 153 ProjectReference / AssemblyRef edges.",
+                       "EF ownership: Host.Persistence, Scheduling, HumanResources, Payroll, TimeTracking, Tenancy, Identity, CRM, Billing, Inventory, Purchasing, Sales, Projects, Communication, CustomerPortal, Catalog, Documents and AssetManagement (DbContext, Migration, ModelSnapshot); schema migration: Migrator only."])
+              print(".NET architecture OK (Release): 51 projects, 153 ProjectReference / AssemblyRef edges.")
+              require(len(graph_names) == 43 and len(compiled_names) == 4)
+              unittest_report("independent-graph.log", graph_names)
+              unittest_report("compiled-pe.log", compiled_names)
+              require(len(specs) == 10 and sum(declared for _, declared, _ in specs.values()) == 324)
+              for suite, (cls, declared, expected) in specs.items():
+                  mtp_report(suite + ".xml", cls, declared, expected)
+              print("324/324 exact combined native facts and parser cases passed.")
+          except (OSError, ValueError, UnicodeError, KeyError, TypeError, AttributeError, RecursionError, ET.ParseError):
+              print("Exact architecture or domain proof absent, invalid or incomplete; details kept private.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          echo 'Isolated combined native proof only; no runtime integration or regular CI approval.'
