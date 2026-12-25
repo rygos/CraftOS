@@ -197,6 +197,14 @@ test('accepts a portal review on one released order and returns it to CRM after 
     await button(page, 'Auftrag anzeigen für Bewertung 1').click();
     await expect(page.getByText('Auftrag A-42 · Neue Leitungen')).toBeVisible();
     await audit(page);
+    const direct = page.getByRole('region', { name: 'Direktes Kundenfeedback' });
+    const feedback = page.getByRole('region', { name: 'Bewertungen aus dem Portal' });
+    await expect(direct.getByText('Direkt im Kundenstamm erfasste Rückmeldungen dieses Kunden im Mandanten.')).toBeVisible();
+    await expect(direct.getByText(/0 Bewertungen · Kein Mittelwert/)).toBeVisible();
+    await expect(direct.getByText('0 Einträge geladen.')).toBeVisible();
+    await expect(feedback.getByText('Rückmeldungen zu Aufträgen dieses Kunden aus den beim Abruf berücksichtigten Gesellschaften.')).toBeVisible();
+    await expect(feedback.getByText(/5 von 5 Punkten im Mittel · 1 Bewertung/)).toBeVisible();
+    await expect(feedback.getByText('1 Eintrag geladen.')).toBeVisible();
     await verifyContract(page, customer, audit);
     await navigate(customer, 'Abmelden');
   } finally { await customer.close(); }

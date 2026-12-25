@@ -119,10 +119,14 @@ function PortalCases({ api, busy, run, file }: CrmControls & { file: (path: stri
   </Panel>;
 }
 
-function Summary({ count, stars }: { readonly count: number; readonly stars: number }) {
-  return <p>{!count ? 'Noch keine Bewertungen.' :
+function Summary({ count, stars, loaded }: { readonly count: number; readonly stars: number; readonly loaded: number }) {
+  const aggregate = count === 0 ? '0 Bewertungen · Kein Mittelwert.' :
     (stars / count).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' von 5 Punkten im Mittel · ' +
-      count + (count === 1 ? ' Bewertung' : ' Bewertungen')}</p>;
+      count + (count === 1 ? ' Bewertung' : ' Bewertungen');
+  return <>
+    <p>{'Zuletzt vom Server für diese Ansicht gelieferter Lesebereich: ' + aggregate}</p>
+    <p className="crm-muted">{loaded + (loaded === 1 ? ' Eintrag geladen.' : ' Einträge geladen.')}</p>
+  </>;
 }
 
 export function Satisfaction({ customer, api, source, run, busy, first, rights }: SalesProps & { readonly first: Feedback }) {
@@ -133,8 +137,9 @@ export function Satisfaction({ customer, api, source, run, busy, first, rights }
   const ratings = pathFor(customer.id) + '/ratings';
   const page = portalCustomer(customer.id) + '/ratings';
   return <div className="work-pair">
-    <Panel icon={MessageCircle} titleId="crm-feedback" title="Direktes Kundenfeedback">
-      <Summary {...internal} />
+    <Panel icon={MessageCircle} titleId="crm-feedback" title="Direktes Kundenfeedback"
+      caption="Direkt im Kundenstamm erfasste Rückmeldungen dieses Kunden im Mandanten.">
+      <Summary count={internal.count} stars={internal.stars} loaded={internal.items.length} />
       {rights.editFeedback && !customer.archived && <RatingForm busy={busy} save={(rating, form) => void run(async () => {
         const data = JSON.stringify(rating);
         if (request.current?.data !== data) request.current = { id: crypto.randomUUID(), data };
@@ -150,9 +155,11 @@ export function Satisfaction({ customer, api, source, run, busy, first, rights }
         const next = await api<Results<InternalRating>>(ratings + '?after=' + internal.next);
         setInternal({ ...next, items: internal.items.concat(next.items) });
       }, 'Weitere Rückmeldungen geladen.')}>Mehr direktes Feedback</button>}
+      {!portal && <p className="crm-muted">Portalbewertungen in dieser Ansicht nicht verfügbar.</p>}
     </Panel>
-    {portal && <Panel icon={Star} titleId="portal-feedback" title="Bewertungen aus dem Portal">
-      <Summary {...portal} />
+    {portal && <Panel icon={Star} titleId="portal-feedback" title="Bewertungen aus dem Portal"
+      caption="Rückmeldungen zu Aufträgen dieses Kunden aus den beim Abruf berücksichtigten Gesellschaften.">
+      <Summary count={portal.count} stars={portal.stars} loaded={portal.items.length} />
       {order && <p>Auftrag {order.number} · {order.title}</p>}
       <ul>{portal.items.map((r, i) => <li key={r.orderId + r.submittedAt + i} className="tenant-row">
         <div className="org-unit"><small>{when(r.submittedAt)}</small>
