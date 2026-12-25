@@ -1,6 +1,7 @@
 import { CircleCheck, ListChecks } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Panel } from './design';
+import { ContextHelp } from './ContextHelp';
 import type { ProtectedApi } from './SignInPanel';
 
 type Step = 'company' | 'branch' | 'review' | 'completed' | 'existing';
@@ -76,15 +77,18 @@ export function SetupWizard({ view, setView, busy, api, open, leave, run }: Prop
               defaultValue={view.branchCode ?? ''} aria-describedby="code-hint" />
               <small id="code-hint">Bis zu 24 Zeichen aus A–Z, a–z, 0–9, Bindestrich und Unterstrich.</small></label>
           </div>
-          {view.canEnableNumbering && <label className="permission-check">
-            <input name="enableNumbering" type="checkbox" disabled={busy} defaultChecked={view.enableNumbering} />
-            Nummernkreise und Rechenbelege aktivieren
-          </label>}
+          {view.canEnableNumbering && <div className="context-help-field-heading">
+            <label className="permission-check">
+              <input name="enableNumbering" type="checkbox" disabled={busy} defaultChecked={view.enableNumbering} />
+              Interne Rechenbelege (M36) und deren Nummernkreise aktivieren
+            </label>
+            <ContextHelp topic="Interne Rechenbelege (M36)" text="Diese Auswahl ist freiwillig und betrifft nur interne Rechenbelege und deren eigene Nummernkreise. Sie aktiviert keine Rechnungsstellung oder anderen fachlichen Nummernkreise. Briefkopf und Kreise richten Sie später in der Unternehmenskonfiguration ein." />
+          </div>}
         </>}
         {step === 'review' && <dl className="org-profile">
           <div><dt>Niederlassung</dt><dd>{view.branchName}</dd></div>
           <div><dt>Kürzel</dt><dd>{view.branchCode}</dd></div>
-          <div><dt>Nummernkreise</dt><dd>{view.enableNumbering ? 'Aktivieren' : 'Deaktiviert lassen'}</dd></div>
+          <div><dt>Interne Rechenbelege (M36)</dt><dd>{view.enableNumbering ? 'Aktivieren' : 'Deaktiviert lassen'}</dd></div>
         </dl>}
         {step !== 'company' && <button className="craft-link" type="button" disabled={busy}
           onClick={() => setEdit('company')}>Gesellschaft ändern</button>}

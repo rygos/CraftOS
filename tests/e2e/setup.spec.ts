@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 declare const axe: typeof axeCore;
+test.use({ hasTouch: true });
 test('resumes setup after signing out and opens exactly one configured company after migration', async ({ page }) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const signIn = async () => {
@@ -34,8 +35,47 @@ test('resumes setup after signing out and opens exactly one configured company a
   await expect(page.getByText('Weserlicht GmbH', { exact: true })).toBeVisible();
   await page.getByLabel('Name der Niederlassung').fill('Werkstatt');
   await page.getByLabel('Kürzel').fill('hb-01');
+  let setupWrites = 0;
+  page.on('request', request => {
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method()) &&
+        new URL(request.url()).pathname.startsWith('/api/v1/')) setupWrites++;
+  });
+  const numbering = page.getByRole('checkbox', {
+    name: 'Interne Rechenbelege (M36) und deren Nummernkreise aktivieren', exact: true
+  });
+  const help = button('Hilfe: Interne Rechenbelege (M36)');
+  const explanation = page.getByText('Diese Auswahl ist freiwillig und betrifft nur interne Rechenbelege', { exact: false });
+  await expect(numbering).toBeVisible();
+  await expect(numbering).not.toBeChecked();
+  await expect(help).toHaveAttribute('aria-expanded', 'false');
+  await expect(explanation).toBeHidden();
+  await help.focus();
+  await page.keyboard.press('Enter');
+  await expect(explanation).toBeVisible();
+  await expect(help).toHaveAttribute('aria-expanded', 'true');
+  await expect(explanation).toContainText('Sie aktiviert keine Rechnungsstellung oder anderen fachlichen Nummernkreise.');
+  await page.keyboard.press('Escape');
+  await expect(help).toBeFocused();
+  await expect(explanation).toBeHidden();
+  await page.setViewportSize({ width: 320, height: 720 });
+  await help.tap();
+  await expect(explanation).toBeVisible();
+  await expect(numbering).not.toBeChecked();
+  await expect(page.getByLabel('Name der Niederlassung')).toHaveValue('Werkstatt');
+  await expect(page.getByLabel('Kürzel')).toHaveValue('hb-01');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.addScriptTag({ content: axeCore.source });
+  expect(await page.evaluate(async () => (await axe.run({
+    runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
+  })).violations.map(v => v.id))).toEqual([]);
+  await help.tap();
+  await expect(explanation).toBeHidden();
+  expect(setupWrites).toBe(0);
   await button('Angaben prüfen').click();
   await expect(page.getByText('HB-01', { exact: true })).toBeVisible();
+  await expect(page.getByText('Interne Rechenbelege (M36)', { exact: true })).toBeVisible();
+  await expect(page.getByText('Deaktiviert lassen', { exact: true })).toBeVisible();
+  expect(setupWrites).toBe(1);
   await button('Gesellschaft ändern').click();
   await page.getByLabel('Sitz').fill('Nicht gespeichert');
   await button('Aktualisieren').click();

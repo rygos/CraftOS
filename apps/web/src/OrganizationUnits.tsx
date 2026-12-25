@@ -37,7 +37,8 @@ export function AssignmentField({ editor }: { readonly editor: UnitEdit }) {
   return <div className="org-field">
     <div className="context-help-field-heading"><label htmlFor="org-parent">{label}</label>
       <ContextHelp topic={label + ' zuordnen'} text={editor.kind === 'Abteilung'
-        ? 'Eine Abteilung kann einer Niederlassung zugeordnet sein oder gesellschaftsweit gelten. Die Auswahl ist optional und ändert keine Berechtigungen.'
+        ? 'Eine Abteilung kann einer Niederlassung zugeordnet sein oder gesellschaftsweit gelten. Die Auswahl ist optional und ändert keine Berechtigungen.' +
+          (editor.item ? ' Beim Wechsel der Niederlassung folgen zugeordnete Teams automatisch. Es werden keine Mitarbeitenden zugewiesen.' : '')
         : 'Ein Team kann einer Abteilung zugeordnet sein oder gesellschaftsweit gelten. Eine Teamzuordnung ersetzt keine Einsatzplanung oder Zugriffsfreigabe.'} />
     </div>
     <select id="org-parent" name="parent" defaultValue={current ?? ''}>

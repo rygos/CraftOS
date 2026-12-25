@@ -22,7 +22,7 @@ Die Gruppe dient der Organisation. Sie gewährt keinen Zugriff auf die darin gef
 
 1. Wählen Sie „Neue Abteilung“. Tragen Sie zum Beispiel „Service“ ein und wählen Sie die Niederlassung anhand von Kürzel und Name. Speichern Sie die Abteilung.
 2. Legen Sie über „Neues Team“ ein Team an und wählen Sie die Abteilung. Im Auswahlfeld steht neben „Service“ auch die Niederlassung. Gibt es dort mehrere gleichnamige Abteilungen, erscheint zusätzlich das Ende der jeweiligen Kennung.
-3. Über „Bearbeiten“ ändern Sie den Namen oder die Zuordnung. Wenn eine Abteilung die Niederlassung wechselt, folgen ihre Teams automatisch.
+3. Über „Bearbeiten“ ändern Sie den Namen oder die Zuordnung. Wenn eine Abteilung die Niederlassung wechselt, folgen ihre Teams automatisch. Das Fragezeichen **Hilfe: Niederlassung zuordnen** im Abteilungseditor weist beim Bearbeiten eines bestehenden Eintrags darauf hin; Mitarbeitende und Zugriffsrechte werden dadurch nicht neu zugeordnet.
 
 Mit „Gesellschaftsweit“ führen Sie eine Abteilung ohne feste Niederlassung oder ein Team ohne feste Abteilung. Die Gesellschaft bleibt fest. Eine Zuordnung ändert keine Berechtigung und weist keine Mitarbeitenden zu.
 
