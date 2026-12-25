@@ -5,10 +5,12 @@ umask 077
 cd -- "$(dirname -- "$0")"
 
 fail() { printf 'CraftOS: %s\n' "$*" >&2; exit 1; }
-usage() { echo 'Aufruf: ./test.sh [--routing] [--engine podman|docker]'; }
+usage() { echo 'Aufruf: ./test.sh [--routing|--feedback-preview] [--engine podman|docker]'; }
 choice=auto
 routing=false
-if [[ ${1:-} == --routing ]]; then routing=true; shift; fi
+preview=false
+if [[ ${1:-} == --feedback-preview ]]; then preview=true; shift
+elif [[ ${1:-} == --routing ]]; then routing=true; shift; fi
 if [[ $# == 1 && ( $1 == -h || $1 == --help ) ]]; then
     usage
     exit 0
@@ -28,15 +30,42 @@ pg="$run-pg"
 app="$run-app"
 router="$run-osrm"
 label="org.craftos.lab=$run"
+preview_name="$run-feedback"
+preview_attempted=false
+preview_container=""
+preview_image=""
+preview_scratch_identity=""
 engine=()
 cli() { "${engine[@]}" "$@"; }
+
+# Preview cleanup concerns only the unique run label/name and exact image.
+# A cached image is never tagged or removed by this mode.
+preview_owned() {
+    local id=$1 details observed name owner image
+    [[ $id =~ ^[a-f0-9]{64}$ ]] || return 1
+    details=$(cli inspect --format '{{.Id}} {{.Name}} {{index .Config.Labels "org.craftos.lab"}} {{.Image}}' "$id" 2>/dev/null) || return 1
+    read -r observed name owner image <<< "$details"
+    [[ $observed == "$id" && ${name#/} == "$preview_name" && $owner == "$run" &&
+       ${image#sha256:} == "${preview_image#sha256:}" && -n $preview_image ]]
+}
+preview_cleanup() {
+    local ids
+    ids=$(cli ps -a --no-trunc --filter "label=$label" --format '{{.ID}}' 2>/dev/null) || return 1
+    if [[ -n $ids ]]; then
+        [[ $ids =~ ^[a-f0-9]{64}$ && ( -z $preview_container || $ids == "$preview_container" ) ]] &&
+            preview_owned "$ids" || return 1
+        cli rm -f "$ids" >/dev/null 2>&1 || return 1
+    fi
+    ids=$(cli ps -a --no-trunc --filter "label=$label" --format '{{.ID}}' 2>/dev/null) || return 1
+    [[ -z $ids ]]
+}
 
 cleanup() {
     local status=$? container owner
     trap - EXIT
     trap '' INT TERM HUP
     set +e
-    if [[ -n ${started:-} ]]; then
+    if ! $preview && [[ -n ${started:-} ]]; then
         echo 'Testlabor aufräumen …'
         for container in "$app" "$router" "$pg"; do
             owner=$(cli inspect --format '{{index .Config.Labels "org.craftos.lab"}}' "$container" 2>/dev/null)
@@ -47,13 +76,33 @@ cleanup() {
         owner=$(cli network inspect --format '{{index .Labels "org.craftos.lab"}}' "$run" 2>/dev/null)
         if [[ $owner == "$run" ]]; then cli network rm "$run" >/dev/null || status=1; fi
     fi
+    if $preview_attempted && ! preview_cleanup; then
+        printf '%s\n' 'Vorschau: genaue Containerbereinigung konnte nicht bestätigt werden.' >&2
+        status=1
+    fi
     # mktemp created this private CLI profile for this invocation alone.
-    rm -rf -- "${scratch:?}"
+    if $preview; then
+        if [[ $scratch == /tmp/craftos-lab.* && -d $scratch && ! -L $scratch &&
+              -n $preview_scratch_identity && $(stat -c "%d:%i:%u:%a" -- "$scratch" 2>/dev/null) == "$preview_scratch_identity" ]] &&
+            rm -rf -- "$scratch" && [[ ! -e $scratch && ! -L $scratch ]]; then :
+        else
+            printf '%s\n' 'Vorschau: private temporäre Dateien konnten nicht sicher entfernt werden.' >&2
+            status=1
+        fi
+    else
+        rm -rf -- "${scratch:?}"
+    fi
     exit "$status"
 }
 trap cleanup EXIT
-trap 'exit 0' INT
+if $preview; then trap 'exit 130' INT; else trap 'exit 0' INT; fi
 trap 'exit 143' TERM HUP
+if $preview; then
+    [[ -d $scratch && ! -L $scratch && -O $scratch && $(stat -c '%a' -- "$scratch") == 700 ]] ||
+        fail 'Privates Vorschau-Verzeichnis nicht bestätigt.'
+    preview_scratch_identity=$(stat -c '%d:%i:%u:%a' -- "$scratch") ||
+        fail 'Privates Vorschau-Verzeichnis nicht bestätigt.'
+fi
 
 printf '%s\n' 'CraftOS-Lab-Phase: engine'
 # No remote engine, inherited registry credentials or Compose project.
@@ -61,6 +110,11 @@ profile=(env -i "PATH=$PATH" "HOME=$HOME" "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/r
          "DOCKER_CONFIG=$scratch/docker" "REGISTRY_AUTH_FILE=$scratch/auth.json")
 mkdir "$scratch/docker"
 printf '{}\n' > "$scratch/auth.json"
+if $preview; then
+    # A nonempty auth map with an empty public-registry entry prevents the
+    # Docker CLI from auto-discovering an installed user credential helper.
+    printf '%s\n' '{"auths":{"mcr.microsoft.com":{}}}' > "$scratch/docker/config.json"
+fi
 if [[ $choice != docker ]] && command -v podman >/dev/null; then
     engine=("${profile[@]}" podman --remote=false)
     if [[ $(cli info --format '{{.Host.Security.Rootless}}' 2>/dev/null) != true ]]; then engine=(); fi
@@ -76,6 +130,278 @@ if (( ! ${#engine[@]} )) && [[ $choice != podman ]] && command -v docker >/dev/n
     done
 fi
 (( ${#engine[@]} )) || fail 'Rootless Podman oder lokales Docker ab Version 28 mit BuildKit erforderlich.'
+
+# Standalone synthetic preview: no normal lab build, database, network,
+# credential provisioning, routing, ports, bind mounts or user-supplied files.
+if $preview; then
+    probe=tools/probes/feedback-import
+    preview_files=(
+        global.json Directory.Build.props infrastructure/docker/FeedbackPreview.Containerfile
+        "$probe/CraftOS.FeedbackPreview.csproj" "$probe/packages.lock.json" "$probe/Program.cs" "$probe/check-isolation.sh"
+        "$probe/Fixtures/prior.csv" "$probe/Fixtures/clean.csv" "$probe/Fixtures/repeats.csv"
+        "$probe/Fixtures/conflict.csv" "$probe/Fixtures/invalid.csv"
+        src/Integrations/Tabular/ConnectorCheckpointV1.cs
+        src/Integrations/Tabular/CraftOS.Integrations.csproj
+        src/Integrations/Tabular/DatanormFile.cs
+        src/Integrations/Tabular/Edifact.cs
+        src/Integrations/Tabular/FeedbackCompletionCsvV1.cs
+        src/Integrations/Tabular/FeedbackCompletionReconciliationV1.cs
+        src/Integrations/Tabular/FeedbackSourceV1.cs
+        src/Integrations/Tabular/IdsXml.cs
+        src/Integrations/Tabular/SupplierCatalog.cs
+        src/Integrations/Tabular/TabularFile.cs
+        src/Integrations/Tabular/TestTradePartner.cs
+        src/Integrations/Tabular/TradeAdapters.cs
+        src/Integrations/Tabular/TradeCarts.cs
+        src/Integrations/Tabular/TradeDocuments.cs
+        src/Integrations/Tabular/TradeXml.cs
+        src/Integrations/Tabular/WholesalePrices.cs
+        src/Integrations/Tabular/Workbook.cs
+        src/Integrations/Tabular/packages.lock.json
+    )
+    preview_dirs=(
+        infrastructure infrastructure/docker src src/Integrations src/Integrations/Tabular
+        tools tools/probes "$probe" "$probe/Fixtures"
+    )
+    # This fixed allowlist intentionally omits newly appearing/untracked
+    # source files. A future source inventory change needs explicit review.
+    repo_root=$(pwd -P)
+    [[ $repo_root == "$(pwd -L)" && $repo_root == /* && $repo_root != / ]] ||
+        fail 'Kanonischer Vorschau-Quellpfad nicht bestätigt.'
+    regular_preview_leaf() {
+        local base=$1 relative=$2 leaf parent
+        leaf="$base/$relative"
+        [[ -f $leaf && ! -L $leaf && $(stat -c '%h' -- "$leaf" 2>/dev/null) == 1 ]] || return 1
+        parent=${leaf%/*}
+        while [[ $parent != / ]]; do
+            [[ -d $parent && ! -L $parent ]] || return 1
+            parent=${parent%/*}
+            [[ -n $parent ]] || parent=/
+        done
+    }
+    command -v sha256sum >/dev/null || fail 'sha256sum fehlt.'
+    source_stamps=()
+    source_hashes=()
+    for path in "${preview_files[@]}"; do
+        regular_preview_leaf "$repo_root" "$path" || fail 'Vorschau-Quellen müssen reguläre Dateien sein.'
+        stamp=$(stat -c '%d:%i:%h:%s:%y:%z' -- "$repo_root/$path" 2>/dev/null) ||
+            fail 'Vorschau-Quellidentität nicht bestätigt.'
+        source_stamps+=("$stamp")
+        digest=$(sha256sum < "$repo_root/$path" 2>/dev/null) || fail 'Vorschau-Quellinhalt nicht bestätigt.'
+        digest=${digest%% *}
+        [[ $digest =~ ^[a-f0-9]{64}$ ]] || fail 'Vorschau-Quellinhalt nicht bestätigt.'
+        source_hashes+=("$digest")
+    done
+
+    # Verify a private staged copy before any bytes enter the engine.
+    # Altered example files are not accepted as a general import source.
+    stage="$scratch/preview-context"
+    mkdir -m 700 -- "$stage"
+    if ! (unset TAR_OPTIONS; tar -C "$repo_root" --no-recursion -cf - -- "${preview_files[@]}" |
+            tar -xf - -C "$stage" --no-same-owner --no-same-permissions) >"$scratch/preview-stage.log" 2>&1; then
+        fail 'Synthetische Vorschau-Quellen unvollständig.'
+    fi
+    for index in "${!preview_files[@]}"; do
+        path=${preview_files[index]}
+        regular_preview_leaf "$repo_root" "$path" && regular_preview_leaf "$stage" "$path" ||
+            fail 'Vorschau-Quelldateien geändert oder verknüpft.'
+        stamp=$(stat -c '%d:%i:%h:%s:%y:%z' -- "$repo_root/$path" 2>/dev/null) ||
+            fail 'Vorschau-Quellidentität nicht bestätigt.'
+        [[ $stamp == "${source_stamps[index]}" ]] || fail 'Vorschau-Quellen während des Kopierens geändert.'
+        original=$(sha256sum < "$repo_root/$path" 2>/dev/null) || fail 'Vorschau-Quellinhalt nicht bestätigt.'
+        staged=$(sha256sum < "$stage/$path" 2>/dev/null) || fail 'Vorschau-Kopie nicht bestätigt.'
+        [[ ${original%% *} == "${source_hashes[index]}" && ${staged%% *} == "${source_hashes[index]}" ]] ||
+            fail 'Vorschau-Quellinhalt während des Kopierens geändert.'
+    done
+    find "$stage" -mindepth 1 -print0 >"$scratch/preview-files" 2>/dev/null ||
+        fail 'Vorschau-Dateiliste nicht bestätigt.'
+    file_count=0
+    dir_count=0
+    while IFS= read -r -d '' entry; do
+        relative=${entry#"$stage/"}
+        [[ $relative != "$entry" && ! -L $entry ]] || fail 'Vorschau-Quellen nicht bestätigt.'
+        matched=false
+        if [[ -d $entry ]]; then
+            for path in "${preview_dirs[@]}"; do
+                if [[ $relative == "$path" ]]; then matched=true; break; fi
+            done
+            dir_count=$((dir_count + 1))
+        elif [[ -f $entry && $(stat -c '%h' -- "$entry" 2>/dev/null) == 1 ]]; then
+            for path in "${preview_files[@]}"; do
+                if [[ $relative == "$path" ]]; then matched=true; break; fi
+            done
+            file_count=$((file_count + 1))
+        fi
+        $matched || fail 'Vorschau-Dateiliste enthält unerwartete Einträge.'
+    done < "$scratch/preview-files"
+    [[ $file_count == "${#preview_files[@]}" && $dir_count == "${#preview_dirs[@]}" ]] ||
+        fail 'Vorschau-Dateiliste unvollständig.'
+    if ! (cd "$stage" && sha256sum --check --status <<'CHECKSUMS'
+e92cd4a2df0febfbc2a427a4fb3bd9c9da9d23d1cd3a921415c31e8916723f55  tools/probes/feedback-import/Fixtures/prior.csv
+0d98d548ce82cd98f874bbb6e753580c06b63c298cb4e24af31057c6da31416c  tools/probes/feedback-import/Fixtures/clean.csv
+7cbb41a4c7113f55d3435b70d5ab3631b9dc256e44c43e45e69958cea9253ded  tools/probes/feedback-import/Fixtures/repeats.csv
+5771a884c67242b6fb2d3f50a9e834995e90dc7e91f7410524be47be2e26a071  tools/probes/feedback-import/Fixtures/conflict.csv
+aefb3b1938733611b6855d1ab95b5f2e18b7bb6e0bf6f53dcf5b4b07a7d5a638  tools/probes/feedback-import/Fixtures/invalid.csv
+CHECKSUMS
+    ) 2>/dev/null; then
+        fail 'Nur die unveränderten synthetischen Beispieldateien sind zulässig.'
+    fi
+
+    # Do not pull or ask a registry for credentials in the preview launcher.
+    # Both exact public bases must already be in this selected local store.
+    if [[ $(cli --version) == 'podman version '* ]]; then
+        # The Buildah default mounts.conf precedence below is reviewed for
+        # this exact Podman version; other versions require separate proof.
+        [[ $(cli --version) == 'podman version 4.9.3' ]] ||
+            fail 'Vorschau: derzeit ist Podman 4.9.3 geprüft; alternativ lokales Docker wählen.'
+        preview_engine=podman
+        pull_option=(--pull=never)
+        # A local containers/image default mounts.conf can automatically
+        # bind subscription/secret files. Use an explicit empty private
+        # list for preview only; do not alter global config or hooks.
+        # The global Podman flag does not configure Buildah's build-time
+        # default mounts. With this sanitized HOME-only profile, the first
+        # existing rootless mounts.conf must contain only blanks/comments.
+        # Never inspect any referenced target or alter host configuration.
+        build_mounts_safe() {
+            local candidate parent size
+            [[ $HOME == /* && $HOME != / && -d /etc && ! -L /etc && -r /etc && -x /etc ]] || return 1
+            # This exact vendored subscription implementation can also add
+            # a FIPS mount independently of mounts.conf. Refuse rather than
+            # disabling the host's FIPS policy.
+            [[ ! -e /etc/system-fips && ! -L /etc/system-fips ]] || return 1
+            for candidate in "$HOME/.config/containers/mounts.conf" /etc/containers/mounts.conf /usr/share/containers/mounts.conf; do
+                parent=${candidate%/*}
+                while [[ $parent != / ]]; do
+                    [[ ! -L $parent ]] || return 1
+                    if [[ -e $parent ]]; then
+                        [[ -d $parent && -r $parent && -x $parent ]] || return 1
+                    fi
+                    parent=${parent%/*}
+                    [[ -n $parent ]] || parent=/
+                done
+                [[ ! -L $candidate ]] || return 1
+                if [[ -e $candidate ]]; then
+                    [[ -f $candidate && -r $candidate && $(stat -c '%h' -- "$candidate" 2>/dev/null) == 1 ]] || return 1
+                    size=$(stat -c '%s' -- "$candidate" 2>/dev/null) || return 1
+                    [[ $size =~ ^[0-9]+$ && $size -le 65536 ]] || return 1
+                    LC_ALL=C awk '!/^[[:space:]]*($|#)/ { unsafe=1 } END { exit unsafe ? 1 : 0 }' "$candidate"                         >/dev/null 2>&1 || return 1
+                    return 0
+                fi
+            done
+            return 0
+        }
+        build_mounts_safe || fail 'Vorschau: nichtleere oder unklare Podman-Build-Standardmounts sind nicht zulässig.'
+        : > "$scratch/preview-mounts.conf"
+        # This version's attributed-string parser explicitly clears inherited
+        # optional arrays when append=false in the final override file.
+        # Leave all mandatory security settings and hooks unchanged.
+        cat > "$scratch/preview-containers.conf" <<'CONFIG'
+[containers]
+volumes=[{append=false}]
+mounts=[{append=false}]
+devices=[{append=false}]
+CONFIG
+        engine=("${profile[@]}" "CONTAINERS_CONF_OVERRIDE=$scratch/preview-containers.conf" \
+            podman --remote=false --default-mounts-file "$scratch/preview-mounts.conf")
+        cli info --format '{{.Host.Security.Rootless}}' >"$scratch/preview-engine.log" 2>&1 ||
+            fail 'Podman ohne automatische Host-Mounts nicht bestätigt.'
+        [[ $(<"$scratch/preview-engine.log") == true ]] ||
+            fail 'Rootless Podman für die Vorschau nicht bestätigt.'
+    elif [[ $(cli --version) == 'Docker version '* ]]; then
+        preview_engine=docker
+        pull_option=(--pull=false)
+    else
+        fail 'Vorschau-Engine nicht bestätigt.'
+    fi
+    bases=(
+        mcr.microsoft.com/dotnet/sdk@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e
+        mcr.microsoft.com/dotnet/aspnet@sha256:48d998547a4ababd526e52f9d11420393ca8671648025978813ec7f46feae8b4
+    )
+    for base in "${bases[@]}"; do
+        digests=$(cli image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$base" 2>/dev/null) || digests=""
+        found=false
+        while IFS= read -r digest; do
+            if [[ $digest == "$base" ]]; then found=true; break; fi
+        done <<< "$digests"
+        if ! $found; then
+            printf '%s\n' 'Fehlendes festgelegtes öffentliches Basisimage. Einmalig separat in die lokale Engine laden:' >&2
+            if [[ $preview_engine == podman ]]; then
+                printf 'podman --remote=false pull %s\n' "$base" >&2
+            else
+                printf 'docker --host %q pull %s\n' "unix://$socket" "$base" >&2
+            fi
+            fail 'Vorschau-Basisimage ist nicht lokal bestätigt.'
+        fi
+    done
+
+    printf '%s\n' 'CraftOS: synthetische Feedback-Vorschau wird gebaut …'
+    if [[ $preview_engine == podman ]]; then
+        build_mounts_safe || fail 'Vorschau: Podman-Build-Standardmounts nicht bestätigt.'
+    fi
+    cli build "${pull_option[@]}" --network none --iidfile "$scratch/preview-image" \
+        -f "$stage/infrastructure/docker/FeedbackPreview.Containerfile" "$stage" >"$scratch/preview-build.log" 2>&1 ||
+        fail 'Synthetischer Vorschau-Build fehlgeschlagen.'
+    if [[ $preview_engine == podman ]]; then
+        build_mounts_safe || fail 'Vorschau: Podman-Build-Standardmounts nicht bestätigt.'
+    fi
+    preview_image=$(<"$scratch/preview-image")
+    [[ $preview_image =~ ^(sha256:)?[a-f0-9]{64}$ ]] || fail 'Vorschau-Image-ID nicht bestätigt.'
+    observed=$(cli image inspect --format '{{.Id}}' "$preview_image" 2>/dev/null) ||
+        fail 'Vorschau-Image nicht bestätigt.'
+    [[ ${observed#sha256:} == "${preview_image#sha256:}" ]] || fail 'Vorschau-Image geändert.'
+    before=$(cli ps -a --no-trunc --filter "label=$label" --format '{{.ID}}' 2>/dev/null) ||
+        fail 'Vorschau-Containerbestand nicht bestätigt.'
+    [[ -z $before ]] || fail 'Vorschau-Run ist nicht eindeutig.'
+    preview_attempted=true
+    preview_container=$(cli create --pull never --name "$preview_name" --label "$label" \
+        --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+        --pids-limit 64 --user 1654:1654 --log-driver none "$preview_image" 2>"$scratch/preview-create.log") ||
+        { preview_container=""; fail 'Synthetischer Vorschau-Container konnte nicht angelegt werden.'; }
+    if [[ ! $preview_container =~ ^[a-f0-9]{64}$ ]]; then
+        preview_container=""
+        fail 'Vorschau-Containeridentität nicht bestätigt.'
+    fi
+    preview_owned "$preview_container" || fail 'Vorschau-Containeridentität nicht bestätigt.'
+    isolation=$(cli inspect --format '{{.HostConfig.NetworkMode}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Privileged}} {{.Config.User}} {{len .Mounts}} {{len .HostConfig.PortBindings}} {{.HostConfig.PidsLimit}}' "$preview_container" 2>/dev/null) ||
+        fail 'Vorschau-Isolation nicht bestätigt.'
+    [[ $isolation == 'none true false 1654:1654 0 0 64' ]] || fail 'Vorschau-Isolation nicht bestätigt.'
+    if [[ $preview_engine == podman ]]; then
+        privileges=$(cli inspect --format '{{len .EffectiveCaps}} {{len .BoundingCaps}} {{len .HostConfig.CapAdd}} {{.HostConfig.SecurityOpt}}' "$preview_container" 2>/dev/null) ||
+            fail 'Vorschau-Capabilities nicht bestätigt.'
+        [[ $privileges == '0 0 0 [no-new-privileges]' ]] || fail 'Vorschau-Capabilities nicht bestätigt.'
+    else
+        privileges=$(cli inspect --format '{{len .HostConfig.CapDrop}} {{index .HostConfig.CapDrop 0}} {{len .HostConfig.CapAdd}} {{.HostConfig.SecurityOpt}}' "$preview_container" 2>/dev/null) ||
+            fail 'Vorschau-Capabilities nicht bestätigt.'
+        [[ $privileges == '1 ALL 0 [no-new-privileges]' || $privileges == '1 ALL 0 [no-new-privileges=true]' ]] ||
+            fail 'Vorschau-Capabilities nicht bestätigt.'
+    fi
+    cli start --attach "$preview_container" >"$scratch/preview.log" 2>"$scratch/preview-error.log" ||
+        fail 'Synthetische Vorschau fehlgeschlagen.'
+    preview_owned "$preview_container" || fail 'Vorschau-Containeridentität geändert.'
+    state=$(cli inspect --format '{{.State.Running}} {{.State.ExitCode}}' "$preview_container" 2>/dev/null) ||
+        fail 'Vorschau-Status nicht bestätigt.'
+    [[ $state == 'false 0' && ! -s "$scratch/preview-error.log" ]] || fail 'Vorschau nicht erfolgreich.'
+    expected=(
+        'Synthetische Feedback-Vorschau (kein Import)'
+        'Ausgangsdatei: 2 neue Vorschau-Fakten.'
+        'Folgedatei: 1 neu, 1 dateiinterne und 2 bekannte Wiederholungen.'
+        'Nur Wiederholungen: 0 neue, 2 bekannte Wiederholungen.'
+        'Konfliktdatei: 2 Konfliktzeilen, 0 Vorschau-Fakten.'
+        'Ungültige Datei: 1 ungültige Zeile, 0 Vorschau-Fakten.'
+        'Keine Daten gespeichert oder übertragen.'
+    )
+    [[ $(stat -c '%s' -- "$scratch/preview.log") -le 8192 ]] || fail 'Vorschau-Ausgabe nicht bestätigt.'
+    mapfile -t result < "$scratch/preview.log"
+    [[ ${#result[@]} == "${#expected[@]}" ]] || fail 'Vorschau-Ausgabe nicht bestätigt.'
+    for index in "${!expected[@]}"; do
+        [[ ${result[index]} == "${expected[index]}" ]] || fail 'Vorschau-Ausgabe nicht bestätigt.'
+    done
+    preview_cleanup || fail 'Vorschau-Containerbereinigung nicht bestätigt.'
+    preview_attempted=false
+    printf '%s\n' "${expected[@]}"
+    exit 0
+fi
 
 # Only build inputs, never .env, normal dev state, caches or credentials.
 sources() {

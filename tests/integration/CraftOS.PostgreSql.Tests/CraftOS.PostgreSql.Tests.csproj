@@ -8,6 +8,8 @@
     <ProjectReference Include="../../../src/Modules/Payroll/Infrastructure/CraftOS.Payroll.csproj" />
     <ProjectReference Include="../../../src/Modules/Projects/Infrastructure/CraftOS.Projects.csproj" />
     <ProjectReference Include="../../../src/Modules/TimeTracking/Infrastructure/CraftOS.TimeTracking.Infrastructure.csproj" />
+    <ProjectReference Include="../../../src/Modules/CustomerPortal/Infrastructure/CraftOS.CustomerPortal.csproj" />
+    <ProjectReference Include="../../../src/Modules/CRM/Infrastructure/CraftOS.CRM.csproj" />
     <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <None Include="../../../tools/probes/p00-05/*.sql" Link="Sql/%(Filename)%(Extension)"

@@ -29,6 +29,38 @@ Bei einem Netzwerk mit eigenem HTTPS-Proxy kann `CRAFTOS_LAB_CA` auf eine öffen
 
 Die Beispieldaten entstehen über die lokale API. Die Anwendung enthält die im Checkout verfügbaren Oberflächen. Es gibt keine zusätzlichen Funktionen für noch offene Arbeitspakete. Externe Anbindungen, Dokumentenspeicher und Scanner werden nicht eingerichtet.
 
+## Synthetische Feedback-Dateivorschau (ohne Server)
+
+Separat vom normalen Testlabor kann die bestehende CSV-/Dublettenlogik mit festen, synthetischen Dateien durchgespielt werden:
+
+```sh
+./test.sh --feedback-preview
+# oder ausdrücklich:
+./test.sh --feedback-preview --engine podman
+./test.sh --feedback-preview --engine docker
+```
+
+Dieser Modus benötigt ebenfalls nur Bash, übliche Linux-Werkzeuge (einschließlich `sha256sum`) und die vorhandene lokale Container-Engine. Er baut einen kleinen, **nur für das Labor vorgesehenen** Prüfling im Container aus dem aktuellen Checkout. Die beiden exakt festgelegten öffentlichen Basisimages müssen bereits in der gewählten lokalen Engine vorhanden sein; das Skript lädt sie nicht selbst und benutzt keine Registry-Anmeldung. Falls sie fehlen, einmalig separat in diese Engine laden, zum Beispiel mit rootless Podman:
+
+```sh
+podman --remote=false pull mcr.microsoft.com/dotnet/sdk@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e
+podman --remote=false pull mcr.microsoft.com/dotnet/aspnet@sha256:48d998547a4ababd526e52f9d11420393ca8671648025978813ec7f46feae8b4
+```
+
+Für lokales Docker dieselben Referenzen mit `docker --host unix:///var/run/docker.sock pull …` verwenden; bei rootless Docker den eigenen lokalen Socket `unix:///run/user/$UID/docker.sock` wählen. Der Starter prüft danach die lokalen Digests erneut. Für die isolierte Vorschau ist derzeit Podman 4.9.3 gesondert vorgesehen; bei anderen Podman-Versionen bitte lokales Docker wählen, bis die Standardmounts der jeweiligen Version geprüft sind. Wenn die wirksame Podman/Buildah-Standardmountliste nicht leer ist, sich nicht eindeutig prüfen lässt oder die Engine zusätzliche FIPS-Subscription-Mounts vorsehen kann, verweigert die Vorschau den Build (keine Änderung oder Abschwächung Ihrer Engine- oder FIPS-Konfiguration). Build-Schritte und der Lauf selbst sind ohne Netzwerk; Docker BuildKit kann beim Auflösen der öffentlichen festgelegten Basisreferenz Registry-Metadaten benötigen (keine Zugangsdaten oder Anwendungsdaten). Der Lauf hat keine veröffentlichten Ports oder Host-Dateimounts; der Podman-Vorschaupfad verwendet eine ausdrücklich leere private Standard-Mountliste und leert in einer ausschließlich für diesen Prozess geltenden Konfigurationsdatei die optionalen zusätzlichen Volume-, Mount- und Device-Listen. Bestehende Host-Konfiguration, obligatorische Sicherheitsregeln und Hooks bleiben unverändert. Dies setzt eine vertrauenswürdige lokale Engine voraus; es ist keine Schutzgrenze gegen einen manipulierten Host oder dessen Hooks. Engine-interne flüchtige Systemmounts bleiben davon unberührt. Die Laufzeit prüft zusätzlich Benutzer, Capability-Sätze, `no-new-privileges` und das schreibgeschützte Root-Dateisystem. Der Modus startet keine Weboberfläche oder Datenbank und verwendet weder Konten noch echte Kundendaten.
+
+Die fünf unveränderten, eingebetteten CSV-Beispiele werden mit derselben typisierten CSV- und Abgleichslogik verarbeitet, die für die spätere Feedback-Anbindung vorgesehen ist:
+
+- Ausgangsdatei: 2 neue Vorschau-Fakten.
+- Folgedatei: 1 neu, 1 dateiinterne und 2 bekannte Wiederholungen.
+- Nur Wiederholungen: 0 neue, 2 bekannte Wiederholungen.
+- Konfliktdatei: 2 Konfliktzeilen, 0 Vorschau-Fakten.
+- Ungültige Datei: 1 ungültige Zeile, 0 Vorschau-Fakten.
+
+Die Anzeige enthält nur feste Zusammenfassungen. Der Modus akzeptiert keine beliebigen Dateipfade oder Standardeingaben und verweigert veränderte Beispieldateien. Er speichert oder überträgt keine Fakten, verbraucht keinen Connector-Cursor und stellt keine Berechtigung aus. Dies ist **kein produktiver Import**, keine Connector-Registrierung, keine externe Anbindung und keine Installationsfreigabe. Der kleine Testcontainer wird nach dem Lauf entfernt; bereits vorhandene Images und normale Labordaten bleiben unberührt. Danach können Sie das normale Labor unverändert mit `./test.sh` starten.
+
+
+
 **Strg+C** im ersten Terminal beendet beide Testcontainer und entfernt ihr eigenes Netzwerk. PostgreSQL speichert die Labordaten im flüchtigen Speicher. Beim nächsten Start sind die synthetischen Beispiele wieder im Ausgangszustand. Für eine dauerhafte Entwicklungsumgebung siehe [Installation](INSTALLATION.md).
 
 ## Nordhafen · Eigene Zeiten ausprobieren
