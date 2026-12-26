@@ -223,23 +223,40 @@ final class ReportAccessSnapshot {
 int reportInputLimit(ReportInput field) =>
     field == ReportInput.findings ? reportFindingsInputLimit : reportTextLimit;
 
+enum ReportIssue {
+  missing,
+  rejected,
+  blank,
+  invalidCharacter,
+  tooLong,
+  tooMany,
+}
+
+/// One correction per input. Only findings have one-based line numbers.
+typedef ReportProblem = ({ReportIssue issue, int? line});
+
 /// Strict UTF-8 bytes and .NET ReportDigest.Text control-character contract.
 /// Dart UTF8 encoder would otherwise replace an isolated surrogate.
-bool validReportText(String text, int limit) {
-  if (text.isEmpty || text.length > limit || text.trim().isEmpty) return false;
+bool validReportText(String text, int limit) => _textIssue(text, limit) == null;
+
+ReportIssue? _textIssue(String text, int limit) {
+  if (text.length > limit) return ReportIssue.tooLong;
+  if (text.trim().isEmpty) return ReportIssue.blank;
   final units = text.codeUnits;
   for (var i = 0; i < units.length; i++) {
     final u = units[i];
-    if ((u < 32 && u != 9 && u != 10) || (u >= 127 && u <= 159)) return false;
+    if ((u < 32 && u != 9 && u != 10) || (u >= 127 && u <= 159)) {
+      return ReportIssue.invalidCharacter;
+    }
     if (u >= 0xd800 && u <= 0xdbff) {
       if (++i >= units.length || units[i] < 0xdc00 || units[i] > 0xdfff) {
-        return false;
+        return ReportIssue.invalidCharacter;
       }
     } else if (u >= 0xdc00 && u <= 0xdfff) {
-      return false;
+      return ReportIssue.invalidCharacter;
     }
   }
-  return utf8.encode(text).length <= limit;
+  return utf8.encode(text).length > limit ? ReportIssue.tooLong : null;
 }
 
 /// Immutable transient input bound to its original exact definition and
@@ -306,7 +323,63 @@ final class ReportDraft {
   );
 }
 
-ReportPreviewStatus previewReport(
+ReportProblem? _problem(ReportDraft? draft, ReportInput field) {
+  if (draft == null) return (issue: ReportIssue.missing, line: null);
+  if (draft.rejected.contains(field)) {
+    return (issue: ReportIssue.rejected, line: null);
+  }
+  if (field == ReportInput.findings) {
+    if (draft.open == OpenFindings.none) return null;
+    if (draft.open == OpenFindings.unspecified) {
+      return (issue: ReportIssue.missing, line: null);
+    }
+  }
+  final value = switch (field) {
+    ReportInput.work => draft.work,
+    ReportInput.result => draft.result,
+    ReportInput.findings => draft.findings,
+  };
+  if (value.isEmpty) return (issue: ReportIssue.missing, line: null);
+  if (field != ReportInput.findings) {
+    final issue = _textIssue(value, reportTextLimit);
+    return issue == null ? null : (issue: issue, line: null);
+  }
+  final lines = value.split('\n');
+  if (lines.length > reportFindingCount) {
+    return (issue: ReportIssue.tooMany, line: null);
+  }
+  for (final (index, line) in lines.indexed) {
+    final issue = _textIssue(line, reportFindingLimit);
+    if (issue != null) return (issue: issue, line: index + 1);
+  }
+  return null;
+}
+
+/// Input progress never substitutes for the independent evidence check.
+final class ReportFeedback {
+  ReportFeedback._(ReportDraft? draft, this.allRequiredSelected)
+    : problems = Map.unmodifiable({
+        for (final field in ReportInput.values) field: ?_problem(draft, field),
+      });
+
+  final Map<ReportInput, ReportProblem> problems;
+  final bool allRequiredSelected;
+
+  int get validInputs => ReportInput.values.length - problems.length;
+
+  ReportPreviewStatus get status {
+    if (problems.values.any((p) => p.issue != ReportIssue.missing)) {
+      return ReportPreviewStatus.invalid;
+    }
+    if (problems.isNotEmpty || !allRequiredSelected) {
+      return ReportPreviewStatus.incomplete;
+    }
+    return ReportPreviewStatus.provisional;
+  }
+}
+
+/// Return no field or evidence details outside the exact current snapshot.
+ReportFeedback? reportFeedback(
   ReportDefinition d,
   ReportAccessSnapshot? a,
   ReportDraft? draft,
@@ -315,29 +388,13 @@ ReportPreviewStatus previewReport(
       !a.allows(d) ||
       (draft != null &&
           (!identical(draft.definition, d) || !identical(draft.access, a)))) {
-    return ReportPreviewStatus.blocked;
+    return null;
   }
-  if (draft == null) return ReportPreviewStatus.incomplete;
-  if (draft.rejected.isNotEmpty ||
-      (draft.work.isNotEmpty &&
-          !validReportText(draft.work, reportTextLimit)) ||
-      (draft.result.isNotEmpty &&
-          !validReportText(draft.result, reportTextLimit))) {
-    return ReportPreviewStatus.invalid;
-  }
-  if (draft.open == OpenFindings.findings && draft.findings.isNotEmpty) {
-    final points = draft.findings.split('\n');
-    if (points.length > reportFindingCount ||
-        points.any((p) => !validReportText(p, reportFindingLimit))) {
-      return ReportPreviewStatus.invalid;
-    }
-  }
-  if (draft.work.isEmpty ||
-      draft.result.isEmpty ||
-      draft.open == OpenFindings.unspecified ||
-      (draft.open == OpenFindings.findings && draft.findings.isEmpty) ||
-      !a.allRequiredSelected(d)) {
-    return ReportPreviewStatus.incomplete;
-  }
-  return ReportPreviewStatus.provisional;
+  return ReportFeedback._(draft, a.allRequiredSelected(d));
 }
+
+ReportPreviewStatus previewReport(
+  ReportDefinition d,
+  ReportAccessSnapshot? a,
+  ReportDraft? draft,
+) => reportFeedback(d, a, draft)?.status ?? ReportPreviewStatus.blocked;
