@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { Hash } from 'lucide-react';
 import { Panel, Tag } from './design';
 import type { CompanySetup } from './CompanySettingsPanel';
@@ -53,26 +53,55 @@ type Selection =
   | { kind: 'assembly'; value: AssemblySeriesView }
   | { kind: 'crm'; value: CrmSeriesView };
 
-export function NumberSeriesOverview({ view, company, access, api, busy, run }: CrmControls & {
+type Props = CrmControls & {
   readonly view: CompanySetup; readonly company: Company; readonly access?: Access;
-}) {
-  const [loaded, setLoaded] = useState<{ snapshot: CompanySetup; origin: HTMLButtonElement; selection: Selection }>();
+};
+
+export function NumberSeriesOverview(props: Props) {
+  const { view, company, access } = props;
+  // TenantPage keys tenant, account and access revision. A replacement snapshot
+  // also ends this session, even when its visible read flags are identical.
+  const [snapshot, setSnapshot] = useState({ view, access, generation: 0 });
+  if (snapshot.view !== view || snapshot.access !== access) {
+    setSnapshot({ view, access, generation: snapshot.generation + 1 });
+    return null;
+  }
   if (view.companyId !== company.id) return null;
-  const active = loaded?.snapshot === view ? loaded.selection : undefined;
+  const m36 = view.modules.some(m => m.code === 'M36' && m.licensed && m.enabled);
+  const key = JSON.stringify([snapshot.generation, company.id, view.revision, m36,
+    access?.customers, access?.projects, access?.orders, access?.catalog]);
+  return <ScopedOverview key={key} {...props} m36={m36} />;
+}
+
+function ScopedOverview({ view, company, access, api, busy, run, m36 }: Props & { m36: boolean }) {
+  const request = useRef(0);
+  const [loaded, setLoaded] = useState<{ id: number; origin: HTMLButtonElement; selection: Selection }>();
+  useLayoutEffect(() => () => { request.current++; }, []);
+  const active = loaded?.selection;
   const projects = access?.customers && access.projects;
   function open(origin: HTMLButtonElement, read: () => Promise<Selection>, message: string) {
+    const id = ++request.current;
     setLoaded(undefined);
-    void run(async () => setLoaded({ snapshot: view, origin, selection: await read() }), message);
+    void run(async () => {
+      if (request.current !== id) return;
+      try {
+        const selection = await read();
+        if (request.current === id) setLoaded({ id, origin, selection });
+      } catch (error) {
+        if (request.current === id) throw error;
+      }
+    }, message);
   }
   function back() {
+    if (!loaded || loaded.id !== request.current) return;
+    request.current++;
     setLoaded(undefined);
-    loaded?.origin.focus();
+    if (loaded.origin.isConnected && !loaded.origin.disabled) loaded.origin.focus();
   }
   function openCrm(origin: HTMLButtonElement, kind: CrmNumberKind) {
     open(origin, async () => ({ kind: 'crm', value: await api<CrmSeriesView>(crmSeriesPath(kind)) }),
       crmSeriesTitle(kind) + ' geladen.');
   }
-  const m36 = view.modules.some(m => m.code === 'M36' && m.licensed && m.enabled);
   return <>
     <Panel icon={Hash} titleId="number-series-overview" title="Nummernkreise im Überblick" caption={company.name}>
       <p>Der Geltungsbereich richtet sich nach dem jeweiligen Fachmodul. Nur vorhandene Einstellungen sind veränderbar.
@@ -137,14 +166,16 @@ export function NumberSeriesOverview({ view, company, access, api, busy, run }: 
       </li>)}</ul>
       <p>Technische IDs, Revisionsstände und fremde Kennzeichen sind keine frei konfigurierbaren Nummernkreise.</p>
     </Panel>
-    {((active?.kind === 'order' && access?.orders) || (active?.kind === 'project' && projects)) &&
-      <OrderSettings key={active.kind} api={api} run={run} busy={busy} company={company} first={active.value}
-        project={active.kind === 'project'} activeM36={m36} back={back} backLabel="Zur Nummernkreisübersicht" />}
-    {active?.kind === 'catalog' && access?.catalog && <DirectorySeries api={api} run={run} busy={busy}
-      numbers={active.value} back={back} backLabel="Zur Nummernkreisübersicht" />}
-    {active?.kind === 'assembly' && access?.catalog && <AssemblySeriesSettings api={api} run={run} busy={busy}
-      first={active.value} back={back} />}
-    {active?.kind === 'crm' && access?.customers && <CrmSeriesSettings key={active.value.kind} api={api} run={run}
-      busy={busy} first={active.value} back={back} />}
+    <Fragment key={loaded?.id}>
+      {((active?.kind === 'order' && access?.orders) || (active?.kind === 'project' && projects)) &&
+        <OrderSettings key={active.kind} api={api} run={run} busy={busy} company={company} first={active.value}
+          project={active.kind === 'project'} activeM36={m36} back={back} backLabel="Zur Nummernkreisübersicht" />}
+      {active?.kind === 'catalog' && access?.catalog && <DirectorySeries api={api} run={run} busy={busy}
+        numbers={active.value} back={back} backLabel="Zur Nummernkreisübersicht" />}
+      {active?.kind === 'assembly' && access?.catalog && <AssemblySeriesSettings api={api} run={run} busy={busy}
+        first={active.value} back={back} />}
+      {active?.kind === 'crm' && access?.customers && <CrmSeriesSettings key={active.value.kind} api={api} run={run}
+        busy={busy} first={active.value} back={back} />}
+    </Fragment>
   </>;
 }

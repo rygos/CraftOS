@@ -248,3 +248,67 @@ test('central number series use separate scopes, explicit reads and accessible h
     north + 'project-series', north + 'order-series', north + 'project-series', south + 'project-series']);
   expect(unexpected).toEqual([]);
 });
+
+test('central number series discard superseded reads, permissions and previews (deferred fixture)', async ({ page }) => {
+  const { seriesFixture } = await import('../../apps/web/tests/seriesFixture');
+  await page.addScriptTag({ content: await seriesFixture() });
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const projects = 'Projektnummernkreis öffnen';
+  const project = page.locator('#project-number-settings');
+  const order = page.locator('#order-number-settings');
+  const calls = page.locator('output');
+  let settled = 0;
+  async function resolve(id: number) {
+    await click('Resolve ' + id);
+    await expect(calls).toHaveAttribute('data-settled', String(++settled));
+  }
+  const north = 'GET /projects/companies/north/project-series';
+  const preview = 'POST /projects/companies/north/project-series/preview';
+  const expected = [north, 'GET /projects/companies/north/order-series'];
+  await click(projects);
+  await click('Auftragsnummernkreis öffnen');
+  await resolve(2);
+  await expect(order).toBeFocused();
+  await resolve(1);
+  await expect(project).toHaveCount(0);
+  await expect(order).toBeVisible();
+  await click('Zur Nummernkreisübersicht');
+  await expect(page.getByRole('button', { name: 'Auftragsnummernkreis öffnen' })).toBeFocused();
+
+  for (const [leave, restore] of [['Withdraw', 'Regrant'], ['South', 'North'], ['Disable M36', 'North']]) {
+    await click(projects);
+    expected.push(north);
+    await click(leave);
+    await click(restore);
+    await resolve(expected.length);
+    await expect(project).toHaveCount(0);
+    await expect(calls).toHaveText(expected.join(','));
+  }
+
+  await click(projects);
+  await resolve(6);
+  await page.getByLabel('Grund der Änderung').fill('Probe');
+  await click('Sicheren Zähler prüfen');
+  await expect(page.getByText('PREVIEW-8')).toBeVisible();
+  await expect(calls).toHaveAttribute('data-settled', String(++settled));
+  await click('Withdraw');
+  await expect(project).toHaveCount(0);
+  await click('Regrant');
+  await expect(project).toHaveCount(0);
+  await expect(calls).toHaveText([...expected, north, preview].join(','));
+  await click(projects);
+  await resolve(7);
+  await expect(project).toBeFocused();
+  await expect(page.getByLabel('Grund der Änderung')).toHaveValue('');
+  await expect(page.getByText('PREVIEW-8')).toHaveCount(0);
+  await click('Refresh access');
+  await expect(project).toHaveCount(0);
+  await click(projects);
+  await resolve(8);
+  await expect(project).toBeVisible();
+  await click('South');
+  await expect(project).toHaveCount(0);
+  await click('North');
+  await expect(project).toHaveCount(0);
+  await expect(calls).toHaveText([...expected, north, preview, north, north].join(','));
+});
