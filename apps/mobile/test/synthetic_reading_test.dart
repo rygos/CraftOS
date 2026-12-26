@@ -187,7 +187,12 @@ void main() {
   });
 
   test('contradictory second value or unit invalidates the attempt', () {
-    for (final (unit, input) in [(metres, '2'), (cm, '1.000'), (mm, '1000')]) {
+    for (final (unit, input) in [
+      (metres, '2'),
+      (cm, '1.000'),
+      (mm, '1000'),
+      (metres, '1,000'),
+    ]) {
       final draft = LengthDraft();
       final attempt = start(draft);
       final preview = reply(draft, attempt)!;
