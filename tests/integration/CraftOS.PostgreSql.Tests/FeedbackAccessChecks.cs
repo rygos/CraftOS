@@ -130,6 +130,8 @@ internal static partial class FeedbackAccessChecks
         internal Guid? WrongOrder;
         internal int OrderReads;
         internal bool Held;
+        internal Task BeforeOrder = Task.CompletedTask;
+        internal Task AfterEmployeeAction = Task.CompletedTask;
         public Guid SessionUser { get; set; } = Actor;
         public Task<bool> IsEnabled(Guid userId, CancellationToken ct) =>
             Task.FromResult(Enabled && (userId == Actor || userId == Recipient));
@@ -142,7 +144,12 @@ internal static partial class FeedbackAccessChecks
         {
             Assert.False(Held);
             Held = true;
-            try { return await action(Staff); }
+            try
+            {
+                var result = await action(Staff);
+                await AfterEmployeeAction.WaitAsync(TimeSpan.FromSeconds(10), ct);
+                return result;
+            }
             finally { Held = false; }
         }
 
@@ -154,10 +161,11 @@ internal static partial class FeedbackAccessChecks
             return action(CustomerAccess);
         }
 
-        public Task<OrderEntry> Read(Guid tenantId, Guid customerId, Guid id, CancellationToken ct)
+        public async Task<OrderEntry> Read(Guid tenantId, Guid customerId, Guid id, CancellationToken ct)
         {
+            await BeforeOrder.WaitAsync(TimeSpan.FromSeconds(10), ct);
             OrderReads++;
-            return Task.FromResult(new OrderEntry(WrongOrder ?? id, customerId, Company, "S", "synthetic", DateTime.UtcNow));
+            return new OrderEntry(WrongOrder ?? id, customerId, Company, "S", "synthetic", DateTime.UtcNow);
         }
 
         public Task<T> WithDirectory<T>(Guid tenantId, Func<CustomerScope, Func<Guid[], Task<CustomerSummary[]>>,
