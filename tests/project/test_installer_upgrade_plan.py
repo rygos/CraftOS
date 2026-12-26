@@ -185,6 +185,51 @@ class UpgradeReviewTests(unittest.TestCase):
             change, seen, report = example(replace(INVENTORY, **fields))
             self.hold(seen, change=change, report=report)
 
+    def test_zero_pins_fail_even_when_the_synthetic_records_agree(self):
+        zero = "0" * 64
+        for side, release in (("source", A), ("target", B)):
+            for field, value in asdict(release).items():
+                with self.subTest(side=side, field=field):
+                    invalid = replace(release, **{field: "0" * len(value)})
+                    change, seen, report = example(replace(INVENTORY, **{side: invalid}))
+                    self.hold(seen, change=change, report=report)
+        for field in ("card_sha256", "backup_sha256", "scope_sha256"):
+            change, seen, report = example(replace(INVENTORY, **{field: zero}))
+            self.hold(seen, change=change, report=report)
+        for field in ("resources_sha256", "restore_report_sha256"):
+            with self.assertRaises(plan.PlanError):
+                plan.validate(replace(self.change, **{field: zero}))
+        for side, state in (("before", BEFORE), ("after", AFTER)):
+            for field in ("journals_sha256", "data_sha256"):
+                with self.assertRaises(plan.PlanError):
+                    plan.validate(replace(self.change, **{side: replace(state, **{field: zero})}))
+        for field in ("first_probe_process", "current_probe_process"):
+            self.hold(replace(self.observation(9), **{field: zero}), STEPS)
+        self.hold(self.seen, pin=zero)
+
+    def test_missing_or_replaced_archived_proof_cannot_reuse_the_checkpoint(self):
+        pin = checkpoint(self.change, STEPS[:1], self.seen)
+        for field, key in (("archived_proof_sha256", "proof"), ("isolated_resources_sha256", "isolatedTarget")):
+            for value in ("0" * 64, digest(b"replacement")):
+                seen = replace(self.seen, **{field: value})
+                report = wire(json.loads(self.report) | {key: value})
+                change = replace(self.change, restore_report_sha256=digest(report))
+                self.hold(seen, report=report, change=change, pin=pin)
+                if value == "0" * 64:
+                    self.hold(seen, report=report, change=change)
+
+    def test_installer_revision_and_bytes_change_together_without_ordering_hashes(self):
+        for target in (replace(B, installer_revision=A.installer_revision),
+                       replace(B, installer_sha256=A.installer_sha256)):
+            change, seen, report = example(replace(INVENTORY, target=target))
+            self.hold(seen, change=change, report=report)
+        unchanged = replace(B, installer_revision=A.installer_revision, installer_sha256=A.installer_sha256)
+        lower_hex = replace(B, installer_revision="0" * 39 + "1", installer_sha256="0" * 63 + "1")
+        for target in (unchanged, B, lower_hex):
+            change, _, report = example(replace(INVENTORY, target=target))
+            seen = replace(self.observation(9), retained=change.retained)
+            self.assertEqual(self.review(seen, STEPS, change=change, report=report), "separate-operator-review")
+
     def test_identity_journal_and_data_must_survive_each_pause(self):
         for count in (1, 3, 4, 5, 9):
             seen = self.observation(count)

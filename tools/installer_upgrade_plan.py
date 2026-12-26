@@ -88,7 +88,9 @@ def require(condition):
 
 
 def valid(pattern, value):
-    return type(value) is str and pattern.fullmatch(value) is not None
+    # A well-shaped null commit or digest is still a missing identity.
+    return (type(value) is str and pattern.fullmatch(value) is not None
+            and (pattern not in (REVISION, DIGEST) or value != "0" * len(value)))
 
 
 def validate(change):
@@ -113,6 +115,8 @@ def validate(change):
     old, new = inventory.source, inventory.target
     require(old.revision != new.revision and old.index_sha256 != new.index_sha256
             and old.manifest_sha256 != new.manifest_sha256 and old.release_sha256 != new.release_sha256)
+    # Only identity consistency is observable here. Version order belongs to the verifier.
+    require((old.installer_revision == new.installer_revision) == (old.installer_sha256 == new.installer_sha256))
 
 
 def encoded(value):

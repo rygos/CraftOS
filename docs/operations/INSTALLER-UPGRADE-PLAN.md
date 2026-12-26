@@ -27,7 +27,10 @@ erhobene Eingaben.
    Installer-Revision sowie SHA-256 von Index, Manifest, Release- und
    Installer-Kopie. Die Richtung A → B muss gesondert zugelassen sein.
    Dieser Versuch verlangt verschiedene Revisionen, Indizes, Manifeste und
-   Release-Kopien. Aus einem Hash lässt sich keine Versionsfolge ableiten.
+   Release-Kopien. Revisionen und Prüfsummen nur aus Nullen sind Platzhalter
+   und sperren die Prüfung. Nach der [Regel des synthetischen Offline-Prüfers](https://github.com/rygos/CraftOS/blob/d3102cdd9f2aa733b61555fdf050ea9661326dba/docs/operations/SELF-HOSTING-RELEASE-VERIFICATION.md#L195-L204)
+   bleiben Installer-Revision und Installer-Prüfsumme gemeinsam gleich oder
+   ändern sich gemeinsam. Aus einem Hash lässt sich keine Versionsfolge ableiten.
    Die Kartenprüfsumme, Satz-ID, exakte UTC-Aufnahmezeit als Dezimaltext,
    Satz- und Umfangsprüfsumme binden die Sicherung an A. Sollwerte für
    Daten und geordnete Moduljournale vor und nach der Migration müssen
