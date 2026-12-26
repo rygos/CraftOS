@@ -248,6 +248,8 @@ public sealed class MobileMediaPrivateLedger : Migration
         DECLARE
             old_path text := current_setting('search_path');
             expected_columns jsonb; expected_constraints jsonb; expected_indexes jsonb;
+            installed_slot smallint; installed_bindings jsonb;
+            compact_columns jsonb; compact_constraints jsonb;
             expected_policies jsonb; restored_policies jsonb; actual_policies jsonb; expected_trigger text;
             -- Map only the comparison definitions just created under ACCESS EXCLUSIVE.
             -- No definition from the incoming database supplies either reference.
@@ -316,6 +318,54 @@ public sealed class MobileMediaPrivateLedger : Migration
                         ((r.relname='document_record' AND c.relname='ak_document_mobile_origin')
                          OR (r.relname='file_version' AND c.relname='ak_file_mobile_original')))
             $indexes$;
+            -- PostgreSQL leaves a dropped UUID slot after an empty downgrade.
+            -- Require the intact 18-column prefix, only such holes before the
+            -- final marker, and bind every active key to its own relation in order.
+            marker_query constant text := $marker$
+                WITH bindings AS (
+                    SELECT c.conname AS name,b.side,b.rel,b.keys,
+                        jsonb_build_array(c.conindid::regclass::text,c.conpfeqop::regoperator[]::text,
+                            c.conppeqop::regoperator[]::text,c.conffeqop::regoperator[]::text) AS operators
+                    FROM pg_constraint c CROSS JOIN LATERAL (VALUES
+                        ('local',c.conrelid,c.conkey),('foreign',c.confrelid,c.confkey)) b(side,rel,keys)
+                    WHERE b.rel<>0 AND ((c.conrelid='documents.document_record'::regclass
+                        AND c.conname IN ('ak_document_mobile_origin','ck_document_mobile_origin','fk_document_mobile_reservation'))
+                        OR (c.conrelid='documents.mobile_media_reservation'::regclass AND c.conname='fk_mobile_media_root'))
+                    UNION ALL
+                    SELECT r.relname,'index',i.indrelid,i.indkey::smallint[],
+                        jsonb_build_array(i.indnkeyatts,i.indnatts,i.indoption::smallint[],i.indimmediate,
+                            ARRAY(SELECT x.id::regcollation::text FROM unnest(i.indcollation) WITH ORDINALITY x(id,pos) ORDER BY x.pos),
+                            ARRAY(SELECT jsonb_build_array(o.opcnamespace::regnamespace::text,o.opcname,a.amname,o.opcintype::regtype::text)
+                                FROM unnest(i.indclass) WITH ORDINALITY x(id,pos) LEFT JOIN pg_opclass o ON o.oid=x.id
+                                LEFT JOIN pg_am a ON a.oid=o.opcmethod ORDER BY x.pos))
+                    FROM pg_index i JOIN pg_class r ON r.oid=i.indexrelid
+                    WHERE i.indrelid='documents.document_record'::regclass AND r.relname='ak_document_mobile_origin'
+                )
+                SELECT m.attnum, jsonb_build_array(
+                    (SELECT jsonb_agg(jsonb_build_array(a.attname,a.atttypid::regtype::text,a.atttypmod,a.attndims,
+                            a.attcollation::regcollation::text,a.attnotnull,a.attidentity::text,a.attgenerated::text,
+                            pg_get_expr(d.adbin,d.adrelid,false),a.attacl::text) ORDER BY a.attnum)
+                        FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
+                        WHERE a.attrelid=m.attrelid AND a.attnum>0 AND NOT a.attisdropped),
+                    (SELECT jsonb_agg(jsonb_build_array(b.name,b.side,b.rel::regclass::text,b.operators,
+                            (SELECT jsonb_agg(jsonb_build_array(a.attname,a.atttypid::regtype::text,a.atttypmod,
+                                    a.attcollation::regcollation::text,a.attnotnull) ORDER BY k.pos)
+                                FROM unnest(b.keys) WITH ORDINALITY k(num,pos)
+                                LEFT JOIN pg_attribute a ON a.attrelid=b.rel AND a.attnum=k.num AND NOT a.attisdropped))
+                            ORDER BY b.name COLLATE "C",b.side COLLATE "C")
+                        FROM bindings b))
+                FROM pg_attribute m JOIN pg_class r ON r.oid=m.attrelid
+                WHERE m.attrelid='documents.document_record'::regclass AND m.attname='mobile_reservation_id'
+                    AND m.attnum>=19 AND m.attnum=r.relnatts AND NOT m.attisdropped AND NOT m.atthasmissing
+                    AND (SELECT count(*)=m.attnum AND bool_and(
+                        a.attisdropped=(a.attnum>=19 AND a.attnum<m.attnum)
+                        AND (NOT a.attisdropped OR (a.attname='........pg.dropped.'||a.attnum||'........'
+                            AND a.atttypid=0 AND a.atttypmod=-1 AND a.attlen=16 AND NOT a.attbyval
+                            AND a.attalign='c' AND a.attstorage='p' AND a.attcollation=0 AND a.attndims=0
+                            AND a.attislocal AND a.attinhcount=0 AND NOT a.attnotnull AND NOT a.atthasdef
+                            AND NOT a.atthasmissing AND a.attidentity='' AND a.attgenerated='' AND a.attacl IS NULL)))
+                        FROM pg_attribute a WHERE a.attrelid=m.attrelid AND a.attnum>0)
+            $marker$;
             policy_template constant text := $policies$
                 SELECT jsonb_agg(jsonb_build_object('table',c.relname,'name',%1$s,
                     'permissive',p.polpermissive,'command',p.polcmd::text,
@@ -557,6 +607,31 @@ public sealed class MobileMediaPrivateLedger : Migration
             IF jsonb_array_length(expected_columns) <> 42 OR jsonb_array_length(expected_constraints) <> 60
                 OR jsonb_array_length(expected_indexes) <> 9 OR jsonb_array_length(expected_policies) <> 26
             THEN RAISE EXCEPTION 'Unexpected private media catalog size'; END IF;
+            EXECUTE marker_query INTO installed_slot,installed_bindings;
+            IF installed_slot IS NULL THEN RAISE EXCEPTION 'Unexpected private media marker layout'; END IF;
+
+            -- Retain the complete physical inventory. A logical copy can only
+            -- compact the marker to 19 and these three local keys with it.
+            -- Build the second reference here, never transform a runtime row.
+            SELECT jsonb_agg(CASE WHEN item->>'table'='document_record'
+                    AND item->>'column'='mobile_reservation_id' AND item->'number'=to_jsonb(installed_slot)
+                THEN item || jsonb_build_object('number',19) ELSE item END ORDER BY pos)
+            INTO compact_columns FROM jsonb_array_elements(expected_columns) WITH ORDINALITY e(item,pos);
+            SELECT jsonb_agg(CASE WHEN item->>'table'='document_record' AND item->'columns'=to_jsonb(k.physical)
+                THEN item || jsonb_build_object('columns',k.compact) ELSE item END ORDER BY pos)
+            INTO compact_constraints FROM jsonb_array_elements(expected_constraints) WITH ORDINALITY e(item,pos)
+            LEFT JOIN (VALUES
+                ('ak_document_mobile_origin',ARRAY[1,2,installed_slot],ARRAY[1,2,19]),
+                ('ck_document_mobile_origin',ARRAY[installed_slot,4,5,6,9,12,18,13,14,15,16,17],
+                    ARRAY[19,4,5,6,9,12,18,13,14,15,16,17]),
+                ('fk_document_mobile_reservation',ARRAY[1,installed_slot,2,7,8,3,4,5],ARRAY[1,19,2,7,8,3,4,5])
+            ) k(name,physical,compact) ON k.name=item->>'name';
+            -- Fixed PG 18.7 virgin source (c4172554), including both FK directions
+            -- and the unique index. No restore or incoming catalog supplies this pin.
+            IF encode(sha256(convert_to(jsonb_build_array(compact_columns,compact_constraints,
+                    expected_indexes,installed_bindings)::text,'UTF8')),'hex') IS DISTINCT FROM
+                    '4ffffcb1731d2f697abc9f88efabe622a54f0b59af90c92773116a49cb4758b3'
+            THEN RAISE EXCEPTION 'Unexpected private media marker bindings'; END IF;
             EXECUTE format($readiness$
                 CREATE FUNCTION documents.mobile_media_private_ok() RETURNS boolean
                 LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog
@@ -585,12 +660,29 @@ public sealed class MobileMediaPrivateLedger : Migration
                 ) AND has_schema_privilege('craftos_host_runtime','documents','USAGE')
                   AND documents.runtime_grants_ok() AND documents.storage_grants_ok()
                   AND documents.versions_grants_ok() AND documents.search_grants_ok()
-                  AND NOT has_column_privilege('craftos_host_runtime','documents.document_record','mobile_reservation_id','UPDATE')
                   AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
-                  AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
-                  AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
-                  AND (SELECT profile IS NOT DISTINCT FROM %L::jsonb OR profile IS NOT DISTINCT FROM %L::jsonb
-                       FROM (%s) AS current_policies(profile))
+                  AND EXISTS (
+                    SELECT 1 FROM (%s) AS m(slot,bindings)
+                    CROSS JOIN (%s) AS cols(profile)
+                    CROSS JOIN (%s) AS cons(profile)
+                    CROSS JOIN (%s) AS policies(profile)
+                    -- REVOKE in Up writes both owner ACLs. pg_dump emits no
+                    -- grants for these defaults, so a restored copy has two
+                    -- implicit ACLs. Never pair a restored pair with a hole.
+                    CROSS JOIN (
+                        SELECT count(*)=2 AND bool_and(relacl IS NOT DISTINCT FROM acldefault('r',relowner)) AS installed,
+                            count(*)=2 AND bool_and(relacl IS NULL) AS restored
+                        FROM pg_class WHERE oid IN ('documents.mobile_media_reservation'::regclass,
+                            'documents.mobile_media_receipt'::regclass)
+                    ) AS ledgers
+                    WHERE NOT has_column_privilege('craftos_host_runtime','documents.document_record',m.slot,'UPDATE')
+                      AND m.bindings IS NOT DISTINCT FROM %L::jsonb
+                      AND ((ledgers.installed AND m.slot=%L::smallint AND cols.profile IS NOT DISTINCT FROM %L::jsonb
+                            AND cons.profile IS NOT DISTINCT FROM %L::jsonb
+                            AND policies.profile IS NOT DISTINCT FROM %L::jsonb)
+                        OR (ledgers.restored AND m.slot=19 AND cols.profile IS NOT DISTINCT FROM %L::jsonb
+                            AND cons.profile IS NOT DISTINCT FROM %L::jsonb
+                            AND policies.profile IS NOT DISTINCT FROM %L::jsonb)))
                   AND (SELECT count(*)=1 AND coalesce(bool_and(t.tgname='mobile_media_receipt_released'
                         AND t.tgfoid='documents.check_mobile_media_receipt()'::regprocedure
                         AND t.tgenabled='O' AND t.tgtype=7 AND t.tgconstraint=0 AND t.tgnargs=0
@@ -624,8 +716,10 @@ public sealed class MobileMediaPrivateLedger : Migration
                   AND (SELECT count(*)=1 AND coalesce(bool_and(member=to_regrole('craftos_host_migrator')
                         AND set_option AND NOT inherit_option AND NOT admin_option),false)
                     FROM pg_auth_members WHERE roleid=to_regrole('craftos_documents_owner'));
-            $readiness$,column_query,expected_columns::text,constraint_query,expected_constraints::text,
-                index_query,expected_indexes::text,expected_policies::text,restored_policies::text,policy_query,expected_trigger);
+            $readiness$,index_query,expected_indexes::text,marker_query,column_query,constraint_query,policy_query,
+                installed_bindings::text,installed_slot,expected_columns::text,expected_constraints::text,
+                CASE WHEN actual_policies IS NOT DISTINCT FROM expected_policies THEN expected_policies::text ELSE restored_policies::text END,
+                compact_columns::text,compact_constraints::text,restored_policies::text,expected_trigger);
             PERFORM set_config('search_path',old_path,true);
         END $private_contract$;
         REVOKE ALL ON FUNCTION documents.mobile_media_private_ok() FROM PUBLIC;
