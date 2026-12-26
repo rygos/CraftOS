@@ -2,38 +2,150 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:craftos_mobile/auth/personal_session.dart';
+import 'package:craftos_mobile/main.dart';
 import 'package:craftos_mobile/orders/assigned_orders.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 class _DirectHttp extends HttpOverrides {}
 
+typedef _Step = Future<void> Function(String, [String?]);
+typedef _Fixture = (
+  Map<String, dynamic>,
+  Uri,
+  SecurityContext,
+  Directory,
+  _Step,
+);
+
+Future<_Fixture> _fixture(String path) async {
+  final input = File(path);
+  expect(await input.stat().then((s) => s.mode & 0x3f), 0);
+  final data = jsonDecode(await input.readAsString()) as Map<String, dynamic>;
+  final origin = Uri.parse(data['origin'] as String);
+  expect(origin.scheme, 'https');
+  expect(origin.host, '127.0.0.1');
+  final trust = SecurityContext(withTrustedRoots: false)
+    ..setTrustedCertificates(data['ca'] as String);
+  final dir = input.parent;
+  Future<void> step(String name, [String? id]) async {
+    await File('${dir.path}/$name.request')
+        .writeAsString(id ?? '', flush: true);
+    final done = File('${dir.path}/$name.done');
+    final clock = Stopwatch()..start();
+    while (!await done.exists()) {
+      if (clock.elapsed > const Duration(seconds: 10)) {
+        fail('Local fixture did not acknowledge $name');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+    }
+  }
+
+  return (data, origin, trust, dir, step);
+}
+
+Future<void> _visits(WidgetTester tester, String path) async {
+  final (data, origin, trust, _, step) = (await tester.runAsync(
+    () => _fixture(path),
+  ))!;
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+
+  // The real TLS client and loopback host advance outside the widget clock.
+  Future<void> waitFor(String label, {int count = 1}) async {
+    final clock = Stopwatch()..start();
+    while (find.text(label).evaluate().length != count) {
+      if (clock.elapsed > const Duration(seconds: 15)) {
+        fail('Missing expected synthetic visit screen: $label');
+      }
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> press(String label) async {
+    final target = find.text(label);
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(target);
+      await tester.pump();
+    });
+  }
+
+  await HttpOverrides.runZoned(() async {
+    await tester.runAsync(() => tester.pumpWidget(MainApp(apiOrigin: origin)));
+    await waitFor('Bereit');
+    await press('Persönlich anmelden');
+    await waitFor('Persönliche Anmeldung');
+    await tester.enterText(
+      find.byType(TextField).at(0),
+      data['handle'] as String,
+    );
+    await tester.enterText(
+      find.byType(TextField).at(1),
+      data['password'] as String,
+    );
+    await press('Persönlich anmelden');
+    await waitFor('Mandant wählen');
+    await press('Synthetische TLS-Montage');
+    await waitFor('Gesellschaft wählen');
+    await press('Nordhafen Gebäudetechnik');
+    for (final row in [2, 1]) {
+      await waitFor('Auftrag A-LIVE-OWN', count: 2);
+      expect(find.textContaining('Reihenfolge sagt nichts'), findsOneWidget);
+      expect(find.textContaining('Kunde:'), findsNothing);
+      await press('Zeile $row · Stand 1');
+      await waitFor('Kunde: Synthetischer Montagebetrieb');
+      expect(find.text('Baustelle: Testhalle OWN'), findsOneWidget);
+      expect(find.text('Zuordnungsstand: 1'), findsOneWidget);
+      expect(find.textContaining('Disposition fragen'), findsOneWidget);
+      expect(find.textContaining('FOREIGN'), findsNothing);
+      await press('Zur Auftragsliste');
+    }
+    await waitFor('Auftrag A-LIVE-OWN', count: 2);
+    await tester.runAsync(() => step('visits-reviewed'));
+    // The test driver knows which assignment it withdrew. The real app
+    // never guesses a visit from its position or from a matching number.
+    final withdrawn = data['withdrawnRow'] as int;
+    expect(withdrawn, anyOf(1, 2));
+    await press('Zeile $withdrawn · Stand 1');
+    await waitFor('Zuordnung oder Seite nicht mehr verfügbar.');
+    expect(find.textContaining('Kunde:'), findsNothing);
+    expect(find.textContaining('Baustelle:'), findsNothing);
+    await press('Liste neu laden');
+    await waitFor('Zeile 1 · Stand 1');
+    expect(find.text('Auftrag A-LIVE-OWN'), findsOneWidget);
+    expect(find.textContaining('Reihenfolge sagt nichts'), findsNothing);
+    expect(find.textContaining('Kunde:'), findsNothing);
+    await press('Zeile 1 · Stand 1');
+    await waitFor('Kunde: Synthetischer Montagebetrieb');
+    expect(find.text('Baustelle: Testhalle OWN'), findsOneWidget);
+    await press('Abmelden');
+    await waitFor('Lokal abgemeldet.');
+    expect(find.textContaining('A-LIVE-OWN'), findsNothing);
+    await tester.runAsync(() => step('visits-logout'));
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, createHttpClient: (_) => _DirectHttp().createHttpClient(trust));
+}
+
 void main() {
   final path = Platform.environment['CRAFTOS_LIVE_MOBILE_FILE'];
+  if (path != null && Platform.environment['CRAFTOS_LIVE_VISITS'] == '1') {
+    testWidgets(
+      'MainApp compares indistinguishable follow-up visits over Kestrel HTTPS',
+      (tester) => _visits(tester, path),
+    );
+  }
   test(
     'actual local Kestrel HTTPS personal access and current assignment',
     () async {
-      final input = File(path!);
-      expect(await input.stat().then((s) => s.mode & 0x3f), 0);
-      final data =
-          jsonDecode(await input.readAsString()) as Map<String, dynamic>;
-      final origin = Uri.parse(data['origin'] as String);
-      expect(origin.scheme, 'https');
-      expect(origin.host, '127.0.0.1');
-      final trust = SecurityContext(withTrustedRoots: false)
-        ..setTrustedCertificates(data['ca'] as String);
-      final dir = input.parent;
-      Future<void> step(String name, [String? id]) async {
-        await File('${dir.path}/$name.request')
-            .writeAsString(id ?? '', flush: true);
-        final done = File('${dir.path}/$name.done');
-        final clock = Stopwatch()..start();
-        while (!await done.exists()) {
-          if (clock.elapsed > const Duration(seconds: 10)) {
-            fail('Local fixture did not acknowledge $name');
-          }
-          await Future<void>.delayed(const Duration(milliseconds: 30));
-        }
-      }
+      final (data, origin, trust, dir, step) = await _fixture(path!);
 
       Future<PersonalOnlineSession> login(String password) =>
           PersonalOnlineSession.signIn(

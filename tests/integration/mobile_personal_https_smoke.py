@@ -104,7 +104,7 @@ def postgres_cluster(pg, data, port, log, env, admin, *, startup_timeout=30):
             require(status.returncode == 3, 'Disposable PostgreSQL cluster stopped')
 
 
-def seed(base, accounts):
+def seed(base, accounts, *, walkthrough=False):
     shop = ResourceLab(base, accounts, 'Synthetische TLS-Montage')
     call, post = shop.call, shop.post
     owner = call('a')['userId']
@@ -178,10 +178,21 @@ def seed(base, accounts):
 
     own_url = send(one, person, own, user)
     send(two, outsider, other, foreign)
+    visit_url = None
+    withdrawn_row = None
+    if walkthrough:
+        first, = call(None, mobile, access=access)['items']
+        visit = shop.reserve(shop.work(person), shop.window(slot, '10:00'))
+        visit_url = send(visit, person, own, user)
     own_rows = call(None, mobile, access=access)['items']
     other_rows = call(None, mobile, access=outsider_access)['items']
-    require([r['orderNumber'] for r in own_rows] == ['A-LIVE-OWN'] and
+    expected_count = 2 if walkthrough else 1
+    require([(r['orderNumber'], r['assignmentRevision']) for r in own_rows] == [('A-LIVE-OWN', 1)] * expected_count and
+            len({r['assignmentId'] for r in own_rows}) == expected_count and
             [r['orderNumber'] for r in other_rows] == ['A-LIVE-FOREIGN'], 'Separate actual personal scopes')
+    if walkthrough:
+        # Fixture-only ground truth. The app has no visit time to sort by.
+        withdrawn_row, = (i for i, row in enumerate(own_rows, 1) if row['assignmentId'] != first['assignmentId'])
     factor = call(None, '/totp/start', collection='factors', access=outsider_access, method='POST',
                   body={'password': mfa_password})
     if int(time.time()) % 30 >= 28:
@@ -193,8 +204,9 @@ def seed(base, accounts):
     require(call(None, collection='factors', access=outsider_access)['totpEnabled'],
             'Real synthetic account TOTP enrollment with valid prior-step proof')
     return (dict(handle=handle, password=password, tenant=shop.root[1:], company=shop.company,
-                 foreignAssignment=other_rows[0]['assignmentId'], mfaHandle=mfa_handle, mfaPassword=mfa_password),
-            user, own_url, dispatch, shop.branch, protected, factor['key'])
+                 withdrawnRow=withdrawn_row, foreignAssignment=other_rows[0]['assignmentId'],
+                 mfaHandle=mfa_handle, mfaPassword=mfa_password),
+            user, own_url, dispatch, shop.branch, protected, factor['key'], visit_url)
 
 
 def main():
@@ -203,7 +215,10 @@ def main():
     parser.add_argument('--pg-share', type=Path, required=True)
     parser.add_argument('--pg-lib', type=Path)
     parser.add_argument('--cleanup-only', action='store_true', help='Exercise normal and timed-out private PostgreSQL startup only')
+    parser.add_argument('--walkthrough', action='store_true', help='First open two equal-looking visits through MainApp')
     args = parser.parse_args()
+    if args.cleanup_only and args.walkthrough:
+        parser.error('Choose either cleanup or the interactive visit test')
     pg = args.pg_bin.resolve()
     dotnet, flutter = shutil.which('dotnet'), shutil.which('flutter')
     if not args.cleanup_only and (not dotnet or not flutter):
@@ -291,7 +306,8 @@ def main():
                                 os.killpg(proc.pid, signal.SIGKILL); proc.wait()
 
             with server(provisionport, setup=True) as base:
-                data, user, withdraw_url, dispatch, branch, protected, mfa_key = seed(base, state/'accounts')
+                data, user, withdraw_url, dispatch, branch, protected, mfa_key, visit_url = seed(
+                    base, state/'accounts', walkthrough=args.walkthrough)
             with server(hostport) as base:
                 require(True, 'Actual Production-mode Kestrel TLS host, no development-account configuration')
                 client = tenancy_smoke.client(base, state/'accounts')
@@ -301,6 +317,11 @@ def main():
                 # Flutter reads only the explicit private fixture path, not credentials through argv/environment.
                 flutterenv = {k: os.environ[k] for k in ('PATH','HOME','PUB_CACHE','CI','BOT','FLUTTER_SUPPRESS_ANALYTICS') if k in os.environ}
                 flutterenv['CRAFTOS_LIVE_MOBILE_FILE'] = str(config)
+                if args.walkthrough:
+                    flutterenv['CRAFTOS_LIVE_VISITS'] = '1'
+                    own_logins = (f"SELECT id FROM identity.access_grant WHERE user_id='{UUID(user)}' "
+                                  "AND tenant_id IS NULL AND revoked_at IS NULL;")
+                    previous = set(sql(own_logins).splitlines())
                 with (work/'flutter.log').open('w') as output:
                     process = subprocess.Popen([flutter,'--suppress-analytics','test','--no-pub','--reporter','expanded',
                         'test/personal_session_live_test.dart'], cwd=ROOT/'apps/mobile', env=flutterenv,
@@ -308,11 +329,31 @@ def main():
                     try:
                         end = time.monotonic()+120; pending = {'withdraw','logout','expire','mfa',
                                                              'labels-own','labels-withdrawn','labels-mfa'}
+                        if args.walkthrough:
+                            pending.update({'visits-reviewed', 'visits-logout'})
                         while process.poll() is None and time.monotonic()<end:
                             for name in sorted(pending):
                                 request = work/(name+'.request')
                                 if not request.exists(): continue
-                                if name in ('labels-own', 'labels-withdrawn', 'labels-mfa'):
+                                if name == 'visits-reviewed':
+                                    active = set(sql(own_logins).splitlines())
+                                    if (request.read_bytes() or 'visits-logout' not in pending or
+                                            len(active - previous) != 1 or not previous <= active):
+                                        raise RuntimeError('Unexpected visit session')
+                                    result = client(None, visit_url, access=dispatch, method='POST', body={
+                                        'requestId': str(uuid4()), 'revision': 1, 'branchId': branch, 'withdraw': True})
+                                    require(result == {'revision': 2, 'withdrawn': True},
+                                            'MainApp opened both same-number visits before a single withdrawal')
+                                elif name == 'visits-logout':
+                                    wait = time.monotonic() + 5
+                                    while time.monotonic() < wait and set(sql(own_logins).splitlines()) != previous:
+                                        time.sleep(.05)
+                                    require(not request.read_bytes() and 'visits-reviewed' not in pending
+                                            and set(sql(own_logins).splitlines()) == previous,
+                                            'MainApp refreshed the surviving visit and logged out')
+                                elif 'visits-logout' in pending:
+                                    raise RuntimeError('Expected the interactive visit test first')
+                                elif name in ('labels-own', 'labels-withdrawn', 'labels-mfa'):
                                     # Fixed, empty proof markers only. Original
                                     # live fixture actions and trust are unchanged.
                                     correct_order = (name == 'labels-own' and 'withdraw' in pending or
@@ -347,11 +388,6 @@ def main():
                         if process.returncode or pending:
                             # Only the test framework's coarse status and fixed labels, not response bodies.
                             print('Flutter QA exit:', process.returncode, 'remaining steps:', ','.join(sorted(pending)), flush=True)
-                            for line in (work/'flutter.log').read_text().splitlines():
-                                if 'PersonalSessionException' in line or 'OrderReadException' in line or 'Expected:' in line or 'actual local Kestrel HTTPS personal access' in line or 'test/personal_session_live_test.dart:' in line:
-                                    line = re.sub(r'(?:ss_|ac_)[0-9a-f]{64}', '[redacted]', line)
-                                    for value in protected: line = line.replace(value, '[redacted]')
-                                    print(line[:200], flush=True)
                         require(process.returncode==0 and not pending, 'Actual Flutter→Kestrel personal HTTPS, scope, TOTP, withdrawal, logout and simulated server expiry')
                     finally:
                         if process.poll() is None:
