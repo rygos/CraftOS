@@ -1,62 +1,111 @@
 import { useState } from 'react';
 import { Hash } from 'lucide-react';
 import { Panel, Tag } from './design';
-import { field, when, type Company } from './sales';
+import { when, type Company } from './sales';
 import type { CrmControls } from './customers';
 
 export type NumberSettings = {
-  revision: number; pattern: string; digits: number; next: number; example: string; canChange: boolean;
-  licensed: boolean; changedAt: string | null; reason: string | null;
+  revision: number; mode: 'standard' | 'manual' | 'automatic'; pattern: string; digits: number;
+  next: number; example: string | null; canChange: boolean; licensed: boolean;
+  changedAt: string | null; reason: string | null;
 };
+type Preview = { minimum: number; next: number; example: string | null; canApply: boolean; digest: string };
+const modes = { standard: 'Standard mit wahlweiser Eingabe', manual: 'Manuell', automatic: 'Automatisch' };
+const maximum = 999999999999;
 export const settingsPath = (company: string) => '/projects/companies/' + company + '/order-series';
 
 export function OrderSettings({ api, busy, run, company, first, back, backLabel = 'Zu den Aufträgen' }: CrmControls & {
   company: Company; first: NumberSettings; back: () => void; backLabel?: string;
 }) {
   const [settings, setSettings] = useState(first);
+  const [mode, setMode] = useState(first.mode === 'manual' || first.next > maximum ? 'manual' : 'automatic');
   const [format, edit] = useState(first.pattern);
   const [digits, pad] = useState(String(first.digits));
   const [start, count] = useState(String(first.next));
-  const now = new Date();
-  const year = String(now.getUTCFullYear());
-  const current = format.trim().toUpperCase().replace('{JJJJ}', year).replace('{JJ}', year.slice(-2))
-    .replace('{MM}', String(now.getUTCMonth() + 1).padStart(2, '0'))
-    .replace('{NR}', start.padStart(Math.max(0, Math.min(Number(digits), 12)), '0'));
+  const [reason, setReason] = useState('');
+  const [preview, show] = useState<Preview>();
+  const [confirmed, confirm] = useState(false);
+  const path = settingsPath(company.id);
+  const payload = { revision: settings.revision, mode, pattern: format, digits: Number(digits), first: Number(start), reason };
+  const reset = () => { show(undefined); confirm(false); };
+  const refresh = (row: NumberSettings) => {
+    setSettings(row); setMode(row.mode === 'manual' || row.next > maximum ? 'manual' : 'automatic');
+    edit(row.pattern); pad(String(row.digits)); count(String(row.next)); setReason(''); reset();
+  };
+  const year = new Date().getUTCFullYear();
+  const exhausted = settings.next > maximum;
   return <div className="crm-stack">
     <div><button className="craft-link" disabled={busy} onClick={back}>{backLabel}</button></div>
     <div className="work-pair">
       <Panel icon={Hash} titleId="order-number-settings" title="Auftragsnummern" caption={company.name} focusOnOpen
         actions={<Tag>{settings.revision ? 'Stand ' + settings.revision : 'Standard'}</Tag>}>
-        <p>Die nächste freie Nummer ist <strong>{settings.example}</strong>. Bereits vergebene Nummern bleiben erhalten.</p>
-        {settings.canChange ? <form key={settings.revision} className="crm-stack" autoComplete="off" onSubmit={event => {
+        <p><strong>{modes[settings.mode]}</strong> · {exhausted ? 'Automatischer Zähler ausgeschöpft' :
+          settings.example ? <>Nächste freie Nummer <strong>{settings.example}</strong></> :
+          <>Untergrenze für die Automatik <strong>{settings.next}</strong></>}</p>
+        <p>Bereits vergebene Nummern bleiben erhalten. Die Vorschau reserviert keine Nummer.</p>
+        {settings.canChange ? <form className="crm-stack" autoComplete="off" onSubmit={event => {
           event.preventDefault();
-          const reason = field(new FormData(event.currentTarget), 'reason');
-          void run(async () => {
-            const row = await api<NumberSettings>(settingsPath(company.id), 'PUT', {
-              revision: settings.revision, pattern: format, digits: Number(digits), first: Number(start), reason
-            });
-            setSettings(row); edit(row.pattern); pad(String(row.digits)); count(String(row.next));
-          }, 'Nummernkreis gespeichert.', 'Das Format benötigt genau einen Platzhalter {NR}. Prüfen Sie auch die Länge.');
+          if (busy || !reason.trim()) return;
+          if (!preview) {
+            void run(async () => show(await api<Preview>(path + '/preview', 'POST', payload)),
+              'Untergrenze geprüft.', 'Prüfen Sie das Muster, die Stellen und den Startwert.');
+          } else if (preview.canApply && confirmed) {
+            void run(async () => {
+              reset();
+              refresh(await api<NumberSettings>(path, 'PUT', { ...payload, preview: preview.digest, confirmed }));
+            }, 'Nummernkreis gespeichert.', 'Prüfen Sie die Eingaben und laden Sie bei Änderungen den aktuellen Stand.');
+          }
         }}>
+          <label>Vergabemodus<select value={mode} disabled={busy} onChange={event => { reset(); setMode(event.target.value); }}>
+            <option value="automatic" disabled={exhausted}>Automatisch</option><option value="manual">Manuell</option>
+          </select></label>
+          {mode === 'manual' && <p>Geben Sie beim Erfassen und bei jeder Angebotsübernahme eine eindeutige Auftragsnummer ein.
+            Muster und Zähler sichern den späteren Wechsel zur Automatik ab.</p>}
           <label>Nummernformat<input name="pattern" required maxLength={40} aria-describedby="pattern-guide"
-            value={format} onChange={event => edit(event.target.value)} /></label>
+            disabled={busy} value={format} onChange={event => { reset(); edit(event.target.value); }} /></label>
           <div className="crm-fields">
-            <label>Mindeststellen<input type="number" min={1} max={12} required value={digits} onChange={event => pad(event.target.value)} /></label>
-            <label>Nächster Zähler<input type="number" min={settings.next} max={999999999999} required value={start}
-              onChange={event => count(event.target.value)} /></label>
+            <label>Mindeststellen<input type="number" min={1} max={12} required value={digits} disabled={busy}
+              onChange={event => { reset(); pad(event.target.value); }} /></label>
+            {exhausted ? <p>Für die Automatik ist keine weitere Nummer verfügbar.</p> :
+              <label>Nächster Zähler<input type="number" min={1} max={mode === 'manual' ? maximum + 1 : maximum}
+                required value={start} disabled={busy}
+                onChange={event => { reset(); count(event.target.value); }} /></label>}
           </div>
-          <label>Grund der Änderung<input name="reason" maxLength={240} required /></label>
-          <p>Beispiel mit Ihren Angaben · <strong>{current}</strong></p>
-          <div><button className="craft-action primary" disabled={busy}>Nummernkreis speichern</button></div>
+          <label>Grund der Änderung<input name="reason" maxLength={240} required value={reason} disabled={busy}
+            onChange={event => { reset(); setReason(event.target.value); }} /></label>
+          {preview && <section aria-label="Geprüfte Auftragsnummern" className="crm-stack">
+            <div role="status">
+              <p>Sichere Untergrenze <strong>{preview.minimum > maximum ? 'Ausgeschöpft' : preview.minimum}</strong></p>
+              {preview.example && <p>Beispiel mit Ihren Angaben · <strong>{preview.example}</strong></p>}
+            </div>
+            {!preview.canApply && <p>Der gewünschte Start liegt außerhalb des sicheren Bereichs.</p>}
+            {!preview.canApply && (preview.minimum <= maximum || mode === 'manual') &&
+              <button type="button" className="craft-action" disabled={busy}
+                onClick={() => { reset(); count(String(preview.minimum)); }}>Sichere Untergrenze übernehmen</button>}
+            {preview.canApply && <label className="quote-check">
+              <input type="checkbox" checked={confirmed} onChange={event => confirm(event.target.checked)} disabled={busy} />
+              Ich habe Altbestand, Vergabemodus und Startwert für {company.name} geprüft.
+            </label>}
+          </section>}
+          <div className="org-actions">
+            {!preview ? <button type="submit" className="craft-action primary" disabled={busy || !reason.trim() ||
+              (exhausted && mode !== 'manual')}>Sicheren Zähler prüfen</button> :
+              <button type="submit" className="craft-action primary" disabled={busy || !preview.canApply || !confirmed}>
+                Nummernkreis speichern</button>}
+            <button type="button" className="craft-link" disabled={busy} onClick={() => {
+              void run(async () => refresh(await api<NumberSettings>(path)), 'Nummernkreis neu geladen.');
+            }}>Aktuellen Stand neu laden</button>
+          </div>
         </form> : <p>{settings.licensed ? 'Für Änderungen fehlt die Berechtigung.' :
           'Eigene Nummernkreise benötigen die aktive Unternehmenskonfiguration M36.'}</p>}
       </Panel>
       <Panel titleId="order-number-guide" title="Format und Geltung">
         <p id="pattern-guide">{'Verwenden Sie {NR} genau einmal. Für das Jahr gibt es {JJJJ} oder {JJ}, für den Monat {MM}.'}</p>
-        <p>{'Zum Beispiel ergibt BW-{JJJJ}-{NR} mit vier Stellen und Zähler 75 die Nummer BW-' + year + '-0075.'}</p>
+        <p>{'Mit BW-{JJJJ}-{NR}, vier Stellen und Zähler 75 ergibt sich BW-' + year + '-0075.'}</p>
         <p>Erlaubt sind A bis Z, Ziffern, Punkt, Bindestrich und Unterstrich. Mit dem längsten Zähler sind maximal 32 Zeichen möglich.</p>
-        <p>Der Zähler läuft für diese Gesellschaft auch beim Jahreswechsel weiter. Das Datum gilt in UTC. Nur das Speichern eines Auftrags vergibt seine Nummer.</p>
-        {settings.changedAt && <p>Zuletzt geändert am {when(settings.changedAt)} · {settings.reason}</p>}
+        <p>Der Zähler läuft innerhalb der Gesellschaft auch nach einem Präfix- oder Jahreswechsel weiter. Maßgeblich ist UTC.
+          Nach einer Übernahme prüft die Vorschau die vorhandenen Nummern im alten und im neuen Muster.</p>
+        {settings.changedAt && <p>Zuletzt geändert am {when(settings.changedAt)}{settings.reason && <> · {settings.reason}</>}</p>}
       </Panel>
     </div>
   </div>;

@@ -2,7 +2,7 @@
 from subprocess import run
 from tempfile import NamedTemporaryFile
 from urllib.request import build_opener, ProxyHandler, Request
-from uuid import UUID
+from uuid import UUID, uuid4
 
 
 def order_history(base, accounts, call, sql, tenant, company):
@@ -55,3 +55,51 @@ def check_history(before, after, require):
                 'Original ' + label + ' still match every saved field and reference')
     require(all(value == after[key] for key, value in before.items()),
             'Existing order IDs, customer links, order numbers, dates and document contents remain unchanged')
+
+
+def verify_order_upgrade(base, accounts, call, sql, require, snapshot):
+    tenant, company = str(UUID(snapshot['tenant'])), str(UUID(snapshot['company']))
+    settings = '/' + tenant + '/projects/companies/' + company + '/order-series'
+    previous = snapshot['before']
+    orders = next(key for key in previous if key.endswith('/confirmation')).rsplit('/', 2)[0]
+    active = call('a', settings, timeout=20)
+    require(active == snapshot['series'] | {'mode': 'automatic'} and active['next'] == 102 and
+            active['revision'] == 2, 'The historical automatic series retains its actor, revision, next and reason')
+
+    def switch(mode, pattern, digits, first):
+        body = {'revision': call('a', settings)['revision'], 'mode': mode, 'pattern': pattern,
+                'digits': digits, 'first': first, 'reason': 'Bestandswechsel'}
+        preview = call('a', settings + '/preview', method='POST', body=body)
+        assert preview['canApply'] and preview['next'] == first
+        return call('a', settings, method='PUT', body=body | {'confirmed': True, 'preview': preview['digest']})
+
+    manual = switch('manual', active['pattern'], active['digits'], active['next'])
+    given = {'companyId': company, 'title': 'Manueller Bestand', 'number': 'N-20.12-00319',
+             'seriesRevision': manual['revision']}
+    saved = call('a', orders, method='POST', body=given)
+    require(saved['number'] == given['number'] and call('a', settings)['next'] == 320,
+            'A manual prior-year order on the migrated series advances its historical floor')
+    changed = switch('automatic', 'TEST-{JJJJ}-{NR}', 4, 325)
+    retry = {'companyId': company, 'title': 'Nach Übernahme', 'requestId': str(uuid4()),
+             'seriesRevision': changed['revision']}
+    issued = call('a', orders, method='POST', body=retry)
+    require(issued['number'] == changed['example'] and issued['number'].endswith('-0325') and
+            call('a', orders, method='POST', body=given) == saved,
+            'An explicitly chosen higher seed and prefix survive a retry of the original manual order')
+    after = order_history(base, accounts, call, sql, tenant, company)
+    check_history(previous, after, require)
+    return dict(settings=settings, orders=orders, given=given, manual=saved, retry=retry, issued=issued,
+                after=after, tenant=tenant, company=company, series=call('a', settings))
+
+
+def verify_upgraded_order_restore(base, accounts, call, sql, require, saved):
+    orders = saved['orders']
+    series = call('a', saved['settings'], timeout=20)
+    require(series == saved['series'] and series['next'] == 326 and
+            call('a', orders, method='POST', body=saved['given']) == saved['manual'] and
+            call('a', orders, method='POST', body=saved['retry']) == saved['issued'],
+            'Restored settings and retries match both originals on the migrated company')
+    check_history(saved['after'], order_history(base, accounts, call, sql, saved['tenant'], saved['company']), require)
+    new_order = call('a', orders, method='POST', body=saved['retry'] | {'requestId': str(uuid4())})
+    require(new_order['number'] == series['example'] and call('a', saved['settings'])['next'] == 327,
+            'After restore the first new write continues with 326, without reissuing any historical number')

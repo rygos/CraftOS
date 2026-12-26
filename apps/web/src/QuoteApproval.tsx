@@ -44,8 +44,8 @@ export function QuoteApproval({ quote, rights, first, controls, back }: {
     'Bitte Konto-ID, Zuordnung und Begründung prüfen.');
   }
   if (basis) return <OrderBasis current={basis} busy={busy} back={() => { clear(); setBasis(undefined); }}
-    create={() => void run(async () => setBasis(await api<Conversion>(
-      conversionPath(quote.id), 'POST', orderRequest(basis.terms))), 'Auftrag übernommen.')} />;
+    create={number => void run(async () => setBasis(await api<Conversion>(conversionPath(quote.id), 'POST',
+      { ...orderRequest(basis.terms), number, seriesRevision: basis.seriesRevision })), 'Auftrag übernommen.')} />;
   if (proof) return <div className="crm-stack">
     <div className="org-actions"><button type="button" className="craft-link" disabled={busy}
       onClick={() => { clear(); setProof(undefined); }}><ArrowLeft size={17} aria-hidden="true" />Zur Freigabe</button></div>

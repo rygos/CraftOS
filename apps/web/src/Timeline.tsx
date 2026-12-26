@@ -4,6 +4,7 @@ import { Panel } from './design';
 import { GrantForm, OrderLetter, type Confirmation, type Grant } from './OrderLetter';
 import { AssignMessage } from './MessageTasks';
 import { OrderBasis } from './OrderBasis';
+import { OrderNumberEntry, orderInput, useOrderEntry } from './OrderNumberEntry';
 import type { Conversion } from './orderBasis';
 import { field, pathFor, portalCustomer, when, type Entry, type Feed, type Note, type SalesProps } from './sales';
 
@@ -24,6 +25,7 @@ export function Timeline({ api, file, addresses, customer, rights, source, busy,
   const [basis, setBasis] = useState<Conversion>();
   const [original, setOriginal] = useState<Original>();
   const requestId = useRef('');
+  const numbers = useOrderEntry(source, run);
   const activity = pathFor(customer.id) + '/activity';
   const orders = '/projects' + pathFor(customer.id) + '/orders';
   const messages = '/communication' + pathFor(customer.id) + '/messages';
@@ -47,12 +49,11 @@ export function Timeline({ api, file, addresses, customer, rights, source, busy,
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const company = field(data, 'company');
+    if (editor === 'order' && (!numbers.ready || numbers.choice?.company !== company)) return;
     void run(async () => {
       if (editor === 'order') {
-        const number = field(data, 'number');
-        if (!number) requestId.current ||= crypto.randomUUID();
-        await source(orders, 'POST', { companyId: company, number: number || null, title: field(data, 'title'),
-          requestId: number ? null : requestId.current });
+        requestId.current ||= crypto.randomUUID();
+        await source(orders, 'POST', orderInput(numbers.choice!, data, field(data, 'title'), requestId.current));
       } else {
         requestId.current ||= crypto.randomUUID();
         await source(messages, 'POST', {
@@ -68,15 +69,15 @@ export function Timeline({ api, file, addresses, customer, rights, source, busy,
 
   if (editor) return <Panel icon={NotebookPen} titleId="activity-editor" title={editor === 'order' ? 'Auftrag erfassen' : 'Nachricht dokumentieren'}>
     <form onSubmit={save} autoComplete="off" onChange={() => { requestId.current = ''; }}>
-      <label>Geltungsbereich<select name="company" required defaultValue="">
+      <label>Geltungsbereich<select name="company" required defaultValue="" disabled={busy}
+        onChange={event => { if (editor === 'order') numbers.load(event.target.value); }}>
         <option value="" disabled>Bitte auswählen</option>
         {editor === 'message' && rights.editTenantMessages && <option value="tenant">Gesamter Mandant</option>}
         {feed.companies.map(c => <option value={c.id} key={c.id}>{c.name}</option>)}
       </select></label>
       {editor === 'order' ? <>
-        <label>Auftragsnummer<input name="number" maxLength={32} placeholder="Automatisch" aria-describedby="order-number-tip" /></label>
+        <OrderNumberEntry choice={numbers.choice} busy={busy} />
         <label>Auftragstitel<input name="title" maxLength={160} required /></label>
-        <p id="order-number-tip">Für die nächste freie Nummer leer lassen. Bei einem eigenen Nummernkreis vergibt das System die Nummer.</p>
       </> : <>
         <label>Betreff<input name="subject" required maxLength={160} /></label>
         <label>Sichtbarkeit<select name="scope"><option value="private">Nur ich</option><option value="team">Berechtigtes Team</option></select></label>
@@ -84,7 +85,8 @@ export function Timeline({ api, file, addresses, customer, rights, source, busy,
         <p>Der Eintrag dokumentiert den Schriftwechsel. Es wird keine Nachricht versendet.</p>
       </>}
       <div className="org-actions">
-        <button className="craft-action primary" disabled={busy}>{editor === 'order' ? 'Auftrag speichern' : 'Nachricht speichern'}</button>
+        <button className="craft-action primary" disabled={busy || (editor === 'order' && !numbers.ready)}>
+          {editor === 'order' ? 'Auftrag speichern' : 'Nachricht speichern'}</button>
         <button type="button" className="craft-action" disabled={busy} onClick={() => setEditor(undefined)}>Abbrechen</button>
       </div>
     </form>
@@ -149,7 +151,8 @@ export function Timeline({ api, file, addresses, customer, rights, source, busy,
       <span className="crm-muted">{feed.events.length} von {feed.total} Einträgen · Ortszeit dieses Geräts</span>
       <div className="org-actions">
         {!customer.archived && rights.editOrders && feed.companies.length > 0 &&
-          <button className="craft-action" disabled={busy} onClick={() => setEditor('order')}>Auftrag erfassen</button>}
+          <button className="craft-action" disabled={busy}
+            onClick={() => { numbers.load(''); setEditor('order'); }}>Auftrag erfassen</button>}
         {!customer.archived && rights.editMessages && (rights.editTenantMessages || feed.companies.length > 0) &&
           <button className="craft-action" disabled={busy} onClick={() => setEditor('message')}>Nachricht dokumentieren</button>}
       </div>

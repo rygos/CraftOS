@@ -76,7 +76,7 @@ Diese Funktion erfasst eine einfache elektronische Unterschrift. Sie prüft wede
 
 1. Im Betrieb **Angebote** und die Gesellschaft wählen. Das angenommene Angebot öffnen. Gibt es inzwischen einen internen Folgeentwurf, führt **Angenommenen Stand öffnen** mit der angezeigten Nummer zur vereinbarten Fassung.
 2. Unter **Freigabe und Annahme → Auftrag prüfen** die gewählte Variante, Leistungen, Nettobetrag und Adressen kontrollieren. Die Paketsummen sind schon enthalten. Bei einer Abweichung zur aktuellen Anschrift im Kundenstamm erst die Klärung im Betrieb abwarten. Die Übernahme verwendet die damaligen Daten.
-3. **Auftrag anlegen** vergibt die nächste freie Nummer für die Gesellschaft. Mit reinem Leserecht sehen Sie die Auftragsgrundlage ohne diese Aktion. Ein erneuter Aufruf zeigt denselben Auftrag. Das System verschickt keine Bestätigung.
+3. Wenn **Auftragsnummer** erscheint, tragen Sie eine freie Nummer der Gesellschaft ein. Im automatischen Modus vergibt **Auftrag anlegen** die nächste freie Nummer. Die [Einstellung für Auftragsnummern](PROJEKTE.md#auftragsnummern-nach-einer-übernahme-einstellen) gilt auch für direkte Aufträge. Mit reinem Leserecht sehen Sie die Auftragsgrundlage ohne diese Aktion. Ein erneuter Aufruf zeigt denselben Auftrag. Das System verschickt keine Bestätigung.
 4. Über **Kundenstamm → Kunde → Aktivitäten und Vertrieb → Historie** den Eintrag mit der Auftragsnummer öffnen und **Auftragsgrundlage öffnen** wählen. Unter **Verknüpfungen und Prüfsumme** stehen die Kennungen von Angebot, Freigabe, Annahme und Auftrag sowie das anlegende Konto. Für den unterschriebenen Nachweis ist weiterhin das gesonderte Recht im Angebot erforderlich.
 
 ### Spätere Änderungen prüfen

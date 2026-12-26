@@ -1051,3 +1051,47 @@ test('schedules a project with an automatic order and switches to mobile figures
     await expect(theme).toBeEnabled();
   }
 });
+
+test('assigns a manual company number to an accepted offer after migration', async ({ page, browser }) => {
+  const customer = await browser.newPage({ baseURL: test.info().project.use.baseURL });
+  const click = (name: string) => button(page, name).click();
+  try {
+    const tenant = await releaseOffer(page, customer);
+    await navigate(customer, 'Kundenportal');
+    await button(customer, 'Meine Angebote').click();
+    await input(customer, 'Mandanten-ID des Betriebs').fill(tenant);
+    await button(customer, 'Meine Angebote anzeigen').click();
+    await button(customer, 'Installation im Keller').click();
+    await input(customer, 'Vor- und Nachname').fill('Maren Groß');
+    await customer.getByRole('checkbox', { name: /Ich nehme das Angebot/ }).check();
+    await button(customer, 'Angebot verbindlich annehmen').click();
+    await expect(customer.locator('#quote-receipt')).toBeVisible();
+    await navigate(page, 'Projekte & Aufträge');
+    await click('Aufträge');
+    await page.getByRole('combobox', { name: 'Gesellschaft für den Nummernkreis', exact: true }).selectOption({ label: 'Werkraum Nord' });
+    await click('Nummernkreis öffnen');
+    await page.getByRole('combobox', { name: 'Vergabemodus', exact: true }).selectOption('manual');
+    await input(page, 'Grund der Änderung').fill('Übernahme mit eigener Auftragsnummer');
+    await click('Sicheren Zähler prüfen');
+    await page.getByRole('checkbox', { name: /Altbestand, Vergabemodus und Startwert/ }).check();
+    await click('Nummernkreis speichern');
+    await expect(page.getByRole('region', { name: 'Auftragsnummern', exact: true })).toContainText('Stand 1');
+    await navigate(page, 'Angebote');
+    await click('Werkraum Nord');
+    await click('Installation im Keller');
+    await click('Freigabe und Annahme');
+    await click('Auftrag prüfen');
+    await expect(page.locator('#agreed-order')).toBeFocused();
+    await expect(input(page, 'Auftragsnummer')).toHaveAttribute('required', '');
+    await click('Auftrag anlegen');
+    await expect(input(page, 'Auftragsnummer')).toBeFocused();
+    await input(page, 'Auftragsnummer').fill('BAU-ALT-040');
+    await click('Auftrag anlegen');
+    await expect(page.locator('#agreed-order')).toHaveText('Auftrag BAU-ALT-040');
+    await click('Zur Freigabe');
+    await click('Auftrag prüfen');
+    await expect(page.locator('#agreed-order')).toHaveText('Auftrag BAU-ALT-040');
+    await expect(button(page, 'Auftrag anlegen')).toHaveCount(0);
+    await navigate(customer, 'Abmelden');
+  } finally { await customer.close(); }
+});

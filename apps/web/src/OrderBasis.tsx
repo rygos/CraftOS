@@ -1,16 +1,17 @@
 import { ArrowLeft, ClipboardCheck, FileCheck2, ListChecks } from 'lucide-react';
 import { Panel, Tag } from './design';
 import type { Conversion } from './orderBasis';
+import { orderPattern } from './OrderNumberEntry';
 import { display, unitPrice } from './prices';
 import { labels } from './quotes';
-import { date, when } from './sales';
+import { date, field, when } from './sales';
 
 const addressTypes: Record<string, string> = {
   billing: 'Rechnungsanschrift', delivery: 'Lieferanschrift', property: 'Objektanschrift', site: 'Baustellenanschrift'
 };
 
 export function OrderBasis({ current, busy, back, create }: {
-  current: Conversion; busy: boolean; back: () => void; create?: () => void;
+  current: Conversion; busy: boolean; back: () => void; create?: (number?: string) => void;
 }) {
   const { terms, order, convertedBy, canCreate } = current;
   return <div className="crm-stack">
@@ -81,13 +82,18 @@ export function OrderBasis({ current, busy, back, create }: {
           </details>
           {order ? <p>Am {when(order.occurredAt)} aus Stand {terms.revision} übernommen.
             Der Auftrag steht auch in der Kundenakte unter „Aktivitäten und Vertrieb“.</p> :
-            canCreate && create ? <>
-              <p>Übernommen werden die gewählte Variante, Kundendaten und Anschriften aus der Annahme.
-                Eine Auftragsnummer wird automatisch vergeben.</p>
-              <button type="button" className="craft-action primary" disabled={busy} onClick={create}>
+            canCreate && create ? <form className="crm-stack" autoComplete="off" onSubmit={event => {
+              event.preventDefault();
+              create(current.numberMode === 'manual' ? field(new FormData(event.currentTarget), 'number') : undefined);
+            }}>
+              <p>Übernommen werden die gewählte Variante, Kundendaten und Anschriften aus der Annahme.</p>
+              {current.numberMode === 'manual' ?
+                <label>Auftragsnummer<input name="number" maxLength={32} pattern={orderPattern} required disabled={busy} /></label>
+                : <p>Eine Auftragsnummer wird automatisch vergeben.</p>}
+              <button type="submit" className="craft-action primary" disabled={busy}>
                 <ClipboardCheck aria-hidden="true" size={17} />Auftrag anlegen
               </button>
-            </> : <p>Für das Anlegen eines Auftrags ist das Bearbeitungsrecht für Aufträge erforderlich.</p>}
+            </form> : <p>Für das Anlegen eines Auftrags ist das Bearbeitungsrecht für Aufträge erforderlich.</p>}
         </div>
       </Panel>
     </div>

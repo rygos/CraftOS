@@ -3,6 +3,7 @@ import { BadgePlus, Building2, Search } from 'lucide-react';
 import { extended } from './catalog';
 import { type CrmControls, type Customer, type CustomerPage } from './customers';
 import { EmptyState, Panel } from './design';
+import { OrderNumberEntry, orderInput, useOrderEntry } from './OrderNumberEntry';
 import { orderPath, projectPath, type ProjectControls, type ProjectIndex } from './projects';
 import { field } from './sales';
 
@@ -45,9 +46,14 @@ export function ProjectStart({ index, cancel, saved, company, ...controls }: Pro
   const request = useRef('');
   const { api, busy, run } = controls;
   const order = index.listingOrders;
+  const numbers = useOrderEntry(api, run);
+  const initialCompany = company || (index.companies.length === 1 ? index.companies[0].id : '');
   return <div className="crm-stack">
     <div><button className="craft-link" disabled={busy} onClick={cancel}>Zurück zum Verzeichnis</button></div>
-    {!customer ? <PartyLookup {...controls} choose={select} /> :
+    {!customer ? <PartyLookup {...controls} choose={row => {
+      select(row);
+      if (order) numbers.load(initialCompany);
+    }} /> :
       <Panel icon={BadgePlus} titleId="create-project" title={order ? 'Auftrag erfassen' : 'Projekt anlegen'} focusOnOpen
         caption={customer.number + ' · ' + customer.name} actions={<button className="craft-link" disabled={busy}
           onClick={() => { request.current = ''; select(undefined); }}>Kunde wechseln</button>}>
@@ -56,24 +62,27 @@ export function ProjectStart({ index, cancel, saved, company, ...controls }: Pro
           const data = new FormData(event.currentTarget);
           const companyId = field(data, 'company');
           const name = field(data, 'name');
+          if (order && (!numbers.ready || companyId !== numbers.choice?.company)) return;
           void run(async () => {
             request.current ||= crypto.randomUUID();
             const row = order
-              ? await api<{ id: string }>(orderPath(customer.id), 'POST', { companyId, title: name, requestId: request.current })
+              ? await api<{ id: string }>(orderPath(customer.id), 'POST', orderInput(numbers.choice!, data, name, request.current))
               : await api<{ id: string }>(projectPath(customer.id), 'POST', { companyId, number: field(data, 'number'), name });
             await saved(customer, row.id);
           }, order ? 'Auftrag erfasst.' : 'Projekt angelegt.');
         }}>
           <div className="crm-fields">
-            <label>Gesellschaft<select required name="company" defaultValue={company || (index.companies.length === 1 ? index.companies[0].id : '')}>
+            <label>Gesellschaft<select required name="company" defaultValue={initialCompany} disabled={busy}
+              onChange={event => { if (order) numbers.load(event.target.value); }}>
               <option value="" disabled>Bitte auswählen</option>
               {index.companies.map(c => <option value={c.id} key={c.id}>{c.name}</option>)}
             </select></label>
             {!order && <label>Projektnummer<input maxLength={32} required name="number" placeholder="z. B. P-104" /></label>}
+            {order && <OrderNumberEntry choice={numbers.choice} busy={busy} />}
             <label>{order ? 'Auftragstitel' : 'Projektname'}<input maxLength={160} required name="name" /></label>
           </div>
-          {order && <p>Die Auftragsnummer wird beim Speichern vergeben. Um Preise und Leistungen aus einem Angebot zu übernehmen, öffnen Sie dessen Annahme.</p>}
-          <div className="org-actions"><button className="craft-action primary" disabled={busy}>{order ? 'Auftrag speichern' : 'Projekt speichern'}</button>
+          {order && <p>Um Preise und Leistungen aus einem Angebot zu übernehmen, öffnen Sie dessen Annahme.</p>}
+          <div className="org-actions"><button className="craft-action primary" disabled={busy || (order && !numbers.ready)}>{order ? 'Auftrag speichern' : 'Projekt speichern'}</button>
             <button type="button" className="craft-action" disabled={busy} onClick={cancel}>Abbrechen</button></div>
         </form>
       </Panel>}

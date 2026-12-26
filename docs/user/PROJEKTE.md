@@ -6,13 +6,21 @@ Sie können auch dann mit Projekten und direkten Aufträgen arbeiten, wenn die �
 
 ## Aufträge bestätigen
 
-1. Wählen Sie **Aufträge**. Übernehmen Sie ein [angenommenes Angebot](ANGEBOTE.md#aus-einer-annahme-einen-auftrag-anlegen) oder wählen Sie **Neuer Auftrag**. Bei direkter Anlage wählen Sie den Kunden und die Gesellschaft und geben den Titel ein. Die Nummer wird beim Speichern vergeben.
+1. Wählen Sie **Aufträge**. Übernehmen Sie ein [angenommenes Angebot](ANGEBOTE.md#aus-einer-annahme-einen-auftrag-anlegen) oder wählen Sie **Neuer Auftrag**. Bei direkter Anlage wählen Sie den Kunden und die Gesellschaft und geben den Titel ein. Wenn **Auftragsnummer** ein Pflichtfeld ist, geben Sie eine freie Nummer ein. Im automatischen Modus vergibt CraftOS die Nummer beim Speichern.
 2. Öffnen Sie die Bestätigung in der Auftragsliste. Prüfen Sie Empfänger, Nummer und Inhalt. Bei einem Angebot gilt die angenommene Variante mit den damaligen Positionen und Nettopreisen. Bei einem direkten Auftrag stehen nur die erfassten Angaben zur Verfügung. Ein fehlender Preis bleibt offen.
 3. **Bestätigung ausstellen** hält diesen Stand fest. Sie können ihn als PDF herunterladen. Spätere Änderungen an Stammdaten oder Angebotsentwürfen ändern das Schreiben nicht.
 4. Für die Zustellung benötigen Sie gesonderte Rechte. Wählen Sie einen freigegebenen Portalvorgang oder geben Sie einen neuen für das richtige Kundenkonto frei. Prüfen Sie unter **Konto prüfen** die Identität und den Inhalt. Erst **Im Portal bereitstellen** macht die Bestätigung dort abrufbar. Es geht keine E-Mail heraus.
 5. Der Kunde wählt **Kundenportal → Meine Vorgänge anzeigen → Auftragsbestätigung als PDF**. Der Entzug der Vorgangsfreigabe beendet den künftigen Abruf. Bereits heruntergeladene Kopien bleiben beim Empfänger.
 
-**Nummernkreise** gelten je Gesellschaft. Für eigene Formate muss M36 freigeschaltet und aktiv sein. Öffnen Sie bei den Aufträgen den Nummernkreis, wählen Sie etwa `BW-{JJJJ}-{NR}`, vier Mindeststellen und den nächsten freien Zähler. Bei 75 im Jahr 2027 ergibt das `BW-2027-0075`. Die Vorschau reserviert keine Nummer. Der Zähler läuft bei einem Format- oder Jahreswechsel weiter. Speichern Sie die Änderung mit Begründung.
+### Auftragsnummern nach einer Übernahme einstellen
+
+1. Wählen Sie in der **Unternehmenskonfiguration** der Gesellschaft **Auftragsnummernkreis öffnen**. Sie finden dieselbe Einstellung unter **Projekte & Aufträge → Aufträge → Nummernkreis öffnen**. Änderungen erfordern die Freischaltung M36 und das Recht, Auftragsnummern einzurichten.
+2. Wählen Sie **Manuell**, wenn Sie bisherige Auftragsnummern einzeln übernehmen. Diese Einstellung gilt auch bei der Übernahme eines angenommenen Angebots. Im Standardzustand dürfen Sie die Nummer bei direkter Anlage leer lassen.
+3. Zum Fortsetzen wählen Sie **Automatisch** und geben Muster, Mindeststellen, nächsten Zähler und Begründung ein. Das Muster `BW-{JJJJ}-{NR}` mit vier Mindeststellen und dem Zähler 75 ergibt im Jahr 2027 `BW-2027-0075`. Der Zähler läuft auch beim Jahreswechsel weiter. Für das Datum gilt UTC.
+4. Wählen Sie **Sicheren Zähler prüfen**. War etwa `BW-2025-0098` bereits vergeben, muss der Start mindestens 99 betragen. Die Prüfung berücksichtigt das bisherige und das neue Muster. Sie reserviert keine Nummer. Mit **Sichere Untergrenze übernehmen** können Sie einen zu niedrigen Vorschlag korrigieren. Prüfen Sie die Eingabe anschließend erneut.
+5. Bestätigen Sie die Prüfung und wählen Sie **Nummernkreis speichern**. Bei einem zwischenzeitlich gespeicherten Auftrag laden Sie den aktuellen Stand und prüfen den Start erneut. Die ursprünglichen Nummern, Angebotsbezüge, Verträge und ausgestellten Bestätigungen bleiben erhalten.
+
+Die Einstellungen gelten nur für die gewählte Gesellschaft und für Aufträge. Projektnummern und Rechenbelege bleiben unabhängig. Ist der zwölfstellige Zähler ausgeschöpft, lässt sich die Vergabe auf **Manuell** umstellen.
 
 ## Einen Bauablauf planen
 
