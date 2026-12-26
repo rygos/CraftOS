@@ -30,12 +30,12 @@ public sealed class MobileMediaObjectProbe
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
-    private static IConfiguration Settings(bool fixture = true) =>
+    private static IConfiguration Settings(bool fixture = true, bool marked = false) =>
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["CRAFTOS_DOCUMENT_S3_FILE"] = FileName,
             ["CRAFTOS_DOCUMENT_S3_URL"] = Service,
-            ["CRAFTOS_CLAMD_SOCKET"] = Environment.GetEnvironmentVariable("CRAFTOS_CLAMD_SOCKET"),
+            ["CRAFTOS_CLAMD_SOCKET"] = Environment.GetEnvironmentVariable(marked ? "CRAFTOS_QA_PNG_SOCKET" : "CRAFTOS_CLAMD_SOCKET"),
             ["CRAFTOS_DEV_ACCOUNTS"] = fixture ? "inert-fixture-only" : null,
             ["CRAFTOS_CLAMD_FIXTURE"] = fixture ? "synthetic-hsb" : null
         }).Build();
@@ -70,13 +70,15 @@ public sealed class MobileMediaObjectProbe
         public readonly MediaReservation Binding;
         public readonly MediaAcceptance Received;
         public readonly MediaDmsEvidence Pending;
-        public Original()
+        public Original(bool marked = false)
         {
+            if (marked) Bytes = File.ReadAllBytes("/tmp/marked.png");
             var o = new MediaOrder(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
                 Guid.NewGuid(), 2, Guid.NewGuid(), 3, null, Guid.NewGuid(), 4, Guid.NewGuid(), Guid.NewGuid(), 5,
                 Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
             var source = new MediaOriginal(o, Guid.NewGuid(), 1, "png", Bytes.Length, UploadRules.Hash(Bytes));
-            Assert.Equal("d9f6f55a8231357051d6ae0df016475ae3426902bb2d1c8a25aa6e328320f172", source.Digest);
+            Assert.Equal(marked ? "0a594597c65da8c5c5c10fbdd78e2545730602f170911ecc9fd59a3963051b49"
+                : "d9f6f55a8231357051d6ae0df016475ae3426902bb2d1c8a25aa6e328320f172", source.Digest);
             Binding = new(new(source, Guid.NewGuid(), 2), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
             Received = Transfer(source);
             Pending = new(new(o.TenantId, Binding.DocumentId, o.CustomerId, o.SiteId, o.ProjectId, null, o.UserId,
@@ -191,6 +193,51 @@ public sealed class MobileMediaObjectProbe
         Denied(Failure.Conflict, () => f.Received.ObserveDms(review, Now, f.Pending, stored));
         Denied(Failure.Conflict, () => f.Received.ObserveDms(review, Now, f.Ready with { Index = null }, stored));
         Assert.Equal(MediaAcceptanceStage.ReadyForLink, f.Received.ObserveDms(review, Now, f.Ready, stored).Stage);
+    }
+
+    [Fact(Explicit = true)]
+    public async Task RejectedPngLeavesNoObjectAndPreservesPriorOriginal()
+    {
+        using var store = new DocumentObjects(Settings(), new TestEnvironment());
+        var kept = new Original();
+        await kept.Upload(store);
+        var before = await Inventory();
+        Assert.Contains(before, entry => entry.Key == kept.Binding.ObjectPath);
+
+        // The original clamd fixture matches the exact text file. Text cannot be
+        // transferred as mobile media, even if a caller labels those bytes PNG.
+        var marker = File.ReadAllBytes("/tmp/marker");
+        var raw = kept.Binding.Capture.Original with
+        {
+            MediaId = Guid.NewGuid(), Format = "txt", Size = marker.Length, Digest = UploadRules.Hash(marker)
+        };
+        using var stage = new MemoryStream();
+        var permit = new MediaPermit(raw, true, Now.AddMinutes(10));
+        Denied(Failure.Invalid, () => MediaTransfer.Start(raw, permit, Now, stage));
+        var mislabeled = raw with { Format = "png" };
+        permit = permit with { Original = mislabeled };
+        var start = MediaTransfer.Start(mislabeled, permit, Now, stage);
+        Denied(Failure.Invalid, () => start.Receive(permit, Now, stage, new(mislabeled, 0, marker, raw.Digest)));
+
+        // Only the second real daemon knows the exact hash of the valid PNG
+        // carrying the text. Neither scanner's return value is substituted.
+        var blocked = new Original(marked: true);
+        Assert.True(blocked.Bytes.AsSpan().IndexOf(marker) >= 0);
+        Assert.Equal(ScanOutcome.Clean, await new ClamScanner(Settings(), new TestEnvironment()).Check(blocked.Bytes, Ct));
+        var scanner = new ClamScanner(Settings(marked: true), new TestEnvironment());
+        Assert.Equal(ScanOutcome.Clean, await scanner.Check(kept.Bytes, Ct));
+        var result = await blocked.Prepare(blocked.Pending).Inspect(scanner, store, Ct);
+        Assert.Equal(ScanOutcome.Rejected, result.State);
+        Assert.Equal(blocked.Binding, result.Reservation);
+        Assert.Null(result.Stored);
+        Assert.Equal(blocked.Bytes, blocked.Pending.Quarantine.Content);
+        Denied(Failure.Conflict, () => MediaLinkReadback.Prepare(blocked.Binding,
+            blocked.Permit(MediaAcceptanceAction.Link), Now, blocked.Pending));
+
+        var after = await Inventory();
+        Assert.DoesNotContain(after, entry => entry.Key == blocked.Binding.ObjectPath);
+        Assert.Equal(before.Select(x => (x.Key, x.Size, x.ETag)), after.Select(x => (x.Key, x.Size, x.ETag)));
+        Assert.Equal(kept.Bytes, await store.Get(kept.Binding.Address, kept.Bytes.Length, Ct));
     }
 
     [Fact(Explicit = true)]

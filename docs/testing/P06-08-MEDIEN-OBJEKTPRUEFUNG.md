@@ -12,52 +12,86 @@ und erteilt keine Rechte.
 
 ## Separater Prüflauf
 
-Voraussetzungen im isolierten Linux-amd64-Prüfstand sind der regulär
-geprüfte Release-Build mit den gesperrten Paketen, Python ab 3.11, Bubblewrap
-mit verschachtelten Benutzernamensräumen und der bereits für den
+Voraussetzungen im isolierten Linux-amd64-Prüfstand sind ein sauberer
+Git-Checkout, das in `global.json` festgelegte .NET SDK, der reguläre
+NuGet-Zugang für Wiederherstellung und Audit, Python mit
+`tarfile`-Datenfilter (ab 3.11.4), Bubblewrap mit verschachtelten
+Benutzernamensräumen und der bereits für den
 [Dokumentenscanner](../../tests/integration/document_scanner.py) genutzte
 lokale `clamd`. Das normale Testlabor benötigt keine zusätzlichen Programme.
 
-`WEED` bezeichnet die geprüfte Datei `/usr/bin/weed` der Plattform linux/amd64
-aus genau dem [Compose-Image](../../infrastructure/docker/compose.dev.yaml).
-Der Starter lädt nichts nach. Er prüft den Projekt-Pin und die private Kopie
-der Datei vor dem Start. Bei einem neuen Pin ist eine neue Prüfung erforderlich.
+`REVIEWED_COMMIT` ist die erwartete vollständige 40-stellige SHA aus dem
+Review. `WEED` bezeichnet die geprüfte Datei `/usr/bin/weed` der Plattform
+linux/amd64 aus genau dem [Compose-Image](../../infrastructure/docker/compose.dev.yaml).
+Der Starter prüft den Projekt-Pin und die private Kopie der Datei vor
+dem Start. Bei einem neuen Pin ist eine neue Prüfung erforderlich.
 
 ```sh
-python3 -B tests/integration/mobile_media_objects/run.py --weed "$WEED"
+python3 -B tests/integration/mobile_media_objects/run.py --commit "$REVIEWED_COMMIT" --weed "$WEED"
 ```
 
 - OCI-Index `sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168`
 - Plattformmanifest `sha256:58259df0b7271a0143c8e98f0faf0326a6049d8791cb26bb93457d13fab8c485`
 - Programm `sha256:bcb0e46adeb10a502e772e219f448a0ab4cd61617d2b0766296159c5660b5f8e` mit 247791460 Bytes
 
-[Probe.targets](../../tests/integration/mobile_media_objects/Probe.targets)
-ergänzt ausschließlich für diesen Aufruf die bestehende Testassembly in
-einem temporären Ausgabeverzeichnis. Die Adapterdateien werden direkt aus
-dem Checkout kompiliert. Die AWS-Bibliotheken stammen aus der zugehörigen
-Host-Ausgabe. Projektdateien, gemeinsame Buildregeln und Paketstände bleiben
-unverändert.
+Der Starter prüft den erwarteten HEAD und lehnt lokale, vorgemerkte und
+nicht nachverfolgte Änderungen ab. Er exportiert genau diesen Commit in
+ein neues Verzeichnis, prüft den Inhalt gegen Git und gibt Commit und
+Baum-ID aus. Ignorierte lokale Buildausgaben werden nicht übernommen.
+In einem eigenen Profil mit leerem Paketverzeichnis laufen
+`dotnet restore CraftOS.slnx --locked-mode` mit NuGet-Audit aller Pakete und
+`NU1900` bis `NU1905` als Fehler sowie der vollständige Release-Build
+ohne erneuten Restore.
 
-Der Prüflauf verwendet ein eigenes Netzwerk mit ausschließlich Loopback.
-SeaweedFS Mini teilt dieses Netz mit dem Prüfprozess. Der Dienst sieht nur sein
-flüchtiges Datenverzeichnis, die geprüfte Programmdatei und eine laufbezogene
-synthetische S3-Konfiguration. Kein Hostport und kein Docker-Socket werden
-eingebunden. Der separate Scanner ist nur über seine private Unix-Socket-Datei
-erreichbar. Die vorhandene harmlose Testsignatur liefert einen reproduzierbaren
-Ablehnungsfall. Sie ist kein Nachweis für produktive Signaturen. Der Test wertet
-die vier benannten xUnit-Fälle einzeln aus. Fehlende, übersprungene und
-zusätzliche Fälle führen zum Abbruch. Die Rohprotokolle bleiben in der
-Wegwerfumgebung.
+[Probe.targets](../../tests/integration/mobile_media_objects/Probe.targets)
+ergänzt erst danach die bestehende Testassembly für diesen einen Aufruf.
+Die Adapter werden aus dem geprüften Quellbaum kompiliert. Vor dem Start
+vergleicht der Starter die drei verwendeten AWS-Bibliotheken, Documents,
+Documents.Contracts und Context bytegenau mit der frischen Host-Ausgabe.
+Auch die Scanner- und Ablaufskripte stammen aus demselben Git-Baum.
+Projektdateien, gemeinsame Buildregeln und Paketstände bleiben unverändert.
+
+Die eigentlichen Objekttests verwenden ein eigenes Netzwerk mit
+ausschließlich Loopback. SeaweedFS Mini teilt dieses Netz mit dem
+Prüfprozess. Der Dienst sieht nur sein flüchtiges Datenverzeichnis,
+die geprüfte Programmdatei und eine laufbezogene synthetische
+S3-Konfiguration. Kein Hostport und kein Docker-Socket werden eingebunden.
+Die Scanner sind nur über ihre jeweiligen privaten Unix-Sockets erreichbar.
+Der Test wertet die fünf benannten xUnit-Fälle einzeln aus. Fehlende,
+übersprungene und zusätzliche Fälle führen zum Abbruch. Die Rohprotokolle
+der Objekttests bleiben in der Wegwerfumgebung.
 
 ## Tatsächlich geprüfte Grenzen
 
 | Fall | Beobachtung |
 |---|---|
 | Übertragung, Quarantäne und Scan | Das synthetische PNG mit SHA-256 `d9f6f55a8231357051d6ae0df016475ae3426902bb2d1c8a25aa6e328320f172` wird nach einem bestätigten 64-KiB-Block und 19 unbestätigten Bytes wieder geöffnet. Ein unvollständiger Stand, veränderte oder verkürzte Quarantänebytes und eine andere Version reichen nicht. Der echte Scanner lehnt die harmlose Testmarke ab. Ohne explizite Testfreigabe gilt die synthetische Signaturdatenbank als nicht verfügbar. Vor dem erfolgreichen Scan entsteht kein Objekt. |
+| Abgelehntes PNG | Das PNG mit der harmlosen Textmarke durchläuft dieselbe Übertragung, Wiederaufnahme, Quarantäneprüfung und Scanneranbindung. Der zweite Scanner lehnt es ab. Es gibt kein gespeichertes Ergebnis und keinen S3-Schlüssel für die Reservierung. Der offene Stand erlaubt keinen Verknüpfungsvorschlag. Objektbestand und erfolgreich gespeichertes Vergleichsbild bleiben unverändert. |
 | Objekt und Wiederholung | Zweimaliges Speichern desselben Originals erzeugt genau einen neuen Schlüssel `library/{tenant}/{document}/{version}`. Unabhängige S3-Auflistung, Länge, tatsächlicher Inhalt und Digest passen. Ohne freigegebenen Index ist keine Zuordnung möglich. Wiederholung nach neuem Lesen liefert nur die exakt vorgegebene historische Quittung. Pfad-, Versions-, Link-, Digest- und Zeitabweichungen scheitern. Schlüssel, Größe, ETag und Bytes bleiben erhalten. |
 | Fehlendes oder beschädigtes Original | Getrennte Testreservierungen mit fehlendem, verkürztem und gleich langem geändertem Objekt ergeben für Zuordnung und Wiederholung jeweils `Unavailable`. Die Prüfung ersetzt kein Objekt. |
 | Entzug und Abbruch während der Ein-/Ausgabe | Bei `ResponseHeadersStop` des echten lokalen HTTP-Clients wechselt die synthetische Berechtigung vor Abschluss der Prüfung. Trotz gespeicherter Bytes folgen weder Freigabe noch Vorschlag oder Quittung. Ein verbrauchter Lesevorgang ist nicht wiederverwendbar. Abbruch während des GET für beide Aktionen propagiert den Abbruch. Das Original bleibt lesbar für die isolierte Prüfinstanz. |
 
+### Was die Ablehnung und Wiederholung belegen
+
+Die bestehende harmlose Textmarke umfasst 53 Bytes. Die erste ClamAV-Instanz
+meldet dafür `FOUND`. Der mobile Transfer akzeptiert nur PNG. Als Text ist
+die Marke unzulässig, als PNG umetikettiert scheitert sie an der Dateiprüfung.
+Für ein gültiges PNG mit derselben unveränderten Marke im `tEXt`-Feld meldet
+die ursprüngliche Ganzdateisignatur `OK`.
+
+Deshalb verwendet die zweite isolierte Instanz dieselbe Testeinrichtung
+mit einer **zusätzlichen, nur für dieses PNG erzeugten Testsignatur**.
+Die Prüfeingabe beim Start dieses zweiten Scanners ist das vollständige
+131151-Byte-PNG mit SHA-256
+`0a594597c65da8c5c5c10fbdd78e2545730602f170911ecc9fd59a3963051b49`.
+Das normale Vergleichsbild bleibt für beide Scanner sauber. Der echte
+`ClamScanner` liefert das Urteil im unregistrierten Medienpfad. Die Prüfung
+belegt weder eine produktive Malware-Erkennung noch eine Datenbanktransaktion.
+
+Zwei aufeinanderfolgende identische Uploads belegen genau einen sichtbaren
+kanonischen Schlüssel und die richtigen Bytes. Der Adapter kann mehrfach
+auf denselben Schlüssel schreiben. Die Zahl physischer Schreibvorgänge
+wird nicht gemessen.
 Lokal geprüft mit .NET SDK 10.0.405, SeaweedFS 4.58, ClamAV 1.4.6
 und Bubblewrap 0.12.0. Der Lauf verwendet das verifizierte Programm
 aus dem gepinnten Image in einem eigenen Namensraum. Ein vollständiger

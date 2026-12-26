@@ -1,4 +1,6 @@
 """Run only inside the disposable network namespace created by run.py."""
+from contextlib import ExitStack
+from hashlib import sha256
 import http.client
 import json
 import os
@@ -6,9 +8,12 @@ from pathlib import Path
 import secrets
 import socket
 import subprocess
+from struct import pack
 import time
 from xml.etree import ElementTree
+from zlib import crc32
 
+import document_scanner
 from document_scanner import MARKER, scanner
 
 # Match compose.dev.yaml, except that the pinned mini runs exclusively on private loopback.
@@ -37,16 +42,42 @@ def healthy(port, path):
 
 CASES = (
     'QuarantineScanAndCanonicalObject',
+    'RejectedPngLeavesNoObjectAndPreservesPriorOriginal',
     'ProposalAndReplayBindExistingExactEvidence',
     'MissingTruncatedOrChangedObjectsStayUnavailable',
     'WithdrawalAndCancellationDuringIo',
 )
 
 
+def rejection_png():
+    # A valid grayscale PNG like the transfer vector, with the unchanged harmless
+    # text marker in its tEXt field. Match the complete file, never a substring.
+    header = bytes.fromhex('89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b55')
+    tail = bytes.fromhex('0000000a49444154789c63a8070000810080d394534a0000000049454e44ae426082')
+    chunk = b'tEXtNote\0' + MARKER + b'a' * (131072 - 5 - len(MARKER))
+    png = header + pack('>I', len(chunk) - 4) + chunk + pack('>I', crc32(chunk)) + tail
+    if sha256(png).hexdigest() != '0a594597c65da8c5c5c10fbdd78e2545730602f170911ecc9fd59a3963051b49':
+        raise SystemExit('Unexpected rejection fixture')
+    return png
+
+
 def probe():
     Path('/tmp/marker').write_bytes(MARKER)
-    with scanner(Path('/tmp'), {'CRAFTOS_S3_PORT': '8333'}) as scan:
-        env = dict(os.environ, CRAFTOS_CLAMD_SOCKET=scan['CRAFTOS_CLAMD_SOCKET'])
+    png = rejection_png()
+    Path('/tmp/marked.png').write_bytes(png)
+    with ExitStack() as stack:
+        def start():
+            return stack.enter_context(scanner(Path('/tmp'), {'CRAFTOS_S3_PORT': '8333'}))['CRAFTOS_CLAMD_SOCKET']
+
+        primary = start()
+        # The existing helper writes one immutable .hsb at startup. Set only
+        # that fixture input, in this disposable process, for the second daemon.
+        try:
+            document_scanner.MARKER = png
+            secondary = start()
+        finally:
+            document_scanner.MARKER = MARKER
+        env = dict(os.environ, CRAFTOS_CLAMD_SOCKET=primary, CRAFTOS_QA_PNG_SOCKET=secondary)
         result = subprocess.run(['/sdk/dotnet', '/probe/CraftOS.Host.Tests.dll', '-class',
                                  'CraftOS.Host.Tests.MobileMediaObjectProbe', '-explicit', 'only',
                                  '-failSkips', '-result-xml', '/tmp/results.xml'], env=env, capture_output=True, timeout=75)
