@@ -1,0 +1,340 @@
+# QA child only. Check out the exact unchanged product parent before running the native PostgreSQL suite.
+name: qa-feedback-431-active-db-2d0af538
+on:
+  push:
+    branches: ['test/feedback-431-active-db-2d0af538']
+permissions:
+  contents: read
+concurrency:
+  group: qa-feedback-431-active-db-2d0af538
+  cancel-in-progress: false
+jobs:
+  postgres-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 17
+      - name: Verify parent, isolated workflow, complete ancestry and exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$GITHUB_REF" = refs/heads/test/feedback-431-active-db-2d0af538
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA 2d0af53845a9d56880c9d23df3115a8239bf6408"
+          test "$(git rev-parse 'HEAD^1^{tree}')" = 96b06184f67c6fa404163bef4ce6751576ab97c8
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-feedback-431-active-db.yml')"
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          git checkout --detach 2d0af53845a9d56880c9d23df3115a8239bf6408
+          test "$(git rev-parse HEAD)" = 2d0af53845a9d56880c9d23df3115a8239bf6408
+          test "$(git rev-parse 'HEAD^{tree}')" = 96b06184f67c6fa404163bef4ce6751576ab97c8
+          test "$(git rev-parse 'HEAD~13')" = f730d29e5eb1f4dfdea452fbd9701d5fdf29b8de
+          test "$(git rev-parse 'HEAD~13^{tree}')" = f74b70db0a29ea8845ac819fe6172b3cee716071
+          test "$(git rev-parse 'HEAD~14')" = f328717527b0d8295acb15deaf8d0cf5f275ee4f
+          test "$(git rev-list --count --merges f730d29e5eb1f4dfdea452fbd9701d5fdf29b8de..HEAD)" = 0
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          git diff --check f730d29e5eb1f4dfdea452fbd9701d5fdf29b8de..HEAD
+          git diff --exit-code f730d29e5eb1f4dfdea452fbd9701d5fdf29b8de..HEAD -- .github tools/recovery src/Host apps tests/integration/host_smoke.py
+          echo 'Verified feature 2d0af53845a9d56880c9d23df3115a8239bf6408 tree 96b06184f67c6fa404163bef4ce6751576ab97c8 on exact F2 parent f730d29e5eb1f4dfdea452fbd9701d5fdf29b8de.'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Install existing CI rootless PostgreSQL test prerequisites only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          sudo apt-get update
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            podman postgresql-client uidmap slirp4netns passt fuse-overlayfs acl
+          podman info --format '{{.Host.Security.Rootless}}' | grep -Fx true
+      - name: Audited locked Release build and complete synthetic PostgreSQL reference suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(id -u)" != 0
+          test -n "$RUNNER_TEMP"
+          test -d "$RUNNER_TEMP"
+          test -O "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          umask 077
+          scratch=$(mktemp -d "$RUNNER_TEMP/craftos-feedback-link-pg.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$scratch")
+          cleanup() {
+            local rc=$?
+            trap - EXIT INT TERM
+            if [[ "$scratch" == "$RUNNER_TEMP"/craftos-feedback-link-pg.* && -d "$scratch" && ! -L "$scratch" && -O "$scratch" &&
+                  $(stat -c '%d:%i' -- "$scratch") == "$identity" ]] &&
+               rm -rf -- "$scratch" && [[ ! -e "$scratch" && ! -L "$scratch" ]]; then
+              echo 'Private feedback link QA cleanup passed.'
+            else
+              echo 'Private feedback link QA cleanup failed.'
+              rc=1
+            fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          test -O "$scratch"
+          test "$(stat -c %a "$scratch")" = 700
+          export DOTNET_CLI_TELEMETRY_OPTOUT=1
+          export NUGET_PACKAGES="$scratch/packages"
+          export NUGET_HTTP_CACHE_PATH="$scratch/http-cache"
+          config="$scratch/NuGet.Config"
+          cat > "$config" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <auditSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </auditSources>
+          </configuration>
+          XML
+          project=tests/integration/CraftOS.PostgreSql.Tests/CraftOS.PostgreSql.Tests.csproj
+          lock=tests/integration/CraftOS.PostgreSql.Tests/packages.lock.json
+          audit=(-p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905)
+          cp -- "$lock" "$scratch/generated-lock.json"
+          if ! dotnet restore "$project" --configfile "$config" --locked-mode --force "${audit[@]}" > "$scratch/locked.log" 2>&1; then
+            echo 'Audited locked restore failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          cmp -s -- "$lock" "$scratch/generated-lock.json"
+          echo 'Audited locked restore passed without changing lock bytes.'
+          if ! dotnet package list --project "$project" --source https://api.nuget.org/v3/index.json --include-transitive --vulnerable --format json --output-version 1 --no-restore > "$scratch/vulnerabilities.json" 2> "$scratch/list.log"; then
+            echo 'Vulnerable package listing failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          if ! python3 -I tools/nuget_audit.py < "$scratch/vulnerabilities.json" > "$scratch/audit.log" 2>&1; then
+            echo 'Vulnerable dependency graph audit failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          python3 -I - "$scratch/vulnerabilities.json" "$project" <<'PY'
+          import json
+          import os
+          import pathlib
+          import stat
+          import sys
+          def require(value):
+              if not value:
+                  raise ValueError()
+          def unique(pairs):
+              result = {}
+              for key, value in pairs:
+                  require(key not in result)
+                  result[key] = value
+              return result
+          def bad_constant(_):
+              raise ValueError()
+          try:
+              with os.fdopen(os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                  info = os.fstat(stream.fileno())
+                  require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                          and info.st_nlink == 1 and 0 < info.st_size <= 1024 * 1024)
+                  raw = stream.read(1024 * 1024 + 1)
+                  require(len(raw) == info.st_size)
+              report = json.loads(raw.decode("utf-8-sig", "strict"), object_pairs_hook=unique, parse_constant=bad_constant)
+              require(type(report["version"]) is int and report["version"] == 1)
+              require(set(report) == {"version", "parameters", "sources", "projects"})
+              require(report["parameters"] == "--vulnerable --include-transitive")
+              require(report["sources"] == ["https://api.nuget.org/v3/index.json"])
+              require(len(report["projects"]) == 1)
+              entry = report["projects"][0]
+              require(set(entry) == {"path"} and pathlib.Path(entry["path"]).resolve() == pathlib.Path(sys.argv[2]).resolve())
+          except (OSError, ValueError, UnicodeError, KeyError, TypeError):
+              sys.exit("Unexpected audit report provenance or shape.")
+          PY
+          echo 'No vulnerable packages reported in restored test project graph.'
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          if ! dotnet build "$project" -c Release --no-restore > "$scratch/build.log" 2>&1; then
+            echo 'Release compile failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          cmp -s -- "$lock" "$scratch/generated-lock.json"
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          echo 'Release compile passed.'
+          suite=tests/integration/CraftOS.PostgreSql.Tests
+          export TMPDIR="$RUNNER_TEMP"
+          shopt -s nullglob
+          pg_work=("$TMPDIR"/craftos-pg.* "$TMPDIR"/pg-runner.*)
+          test "${#pg_work[@]}" = 0
+          if ! python3 -B "$suite/test_run_podman.py" > "$scratch/launcher-fixtures.log" 2>&1; then
+            echo 'Existing launcher synthetic fixtures failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          pg_work=("$TMPDIR"/craftos-pg.* "$TMPDIR"/pg-runner.*)
+          test "${#pg_work[@]}" = 0
+          echo 'Existing launcher synthetic fixtures passed.'
+          # The unchanged launcher proves private rootless storage, loopback only
+          # binding and owned cleanup. Its unchanged test verifies PG 18.7.
+          run_reference() {
+            local label=$1 status=0
+            shift
+            bash "$suite/run-podman.sh" --filter-method "$@" \
+              --report-xunit-xml --report-xunit-xml-filename "$label.xml" \
+              --results-directory "$scratch" > "$scratch/$label.log" 2>&1 || status=$?
+            printf '%s PostgreSQL launcher exit status: %d\n' "$label" "$status"
+            pg_work=("$TMPDIR"/craftos-pg.* "$TMPDIR"/pg-runner.*)
+            if (( ${#pg_work[@]} != 0 )); then
+              echo 'PostgreSQL private engine or fixture directory cleanup incomplete.'
+              exit 1
+            fi
+            echo "$label PostgreSQL launcher private engine directory cleanup passed."
+            return "$status"
+          }
+          suite_status=0
+          run_reference baseline \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.AppliedReferenceMigrationsEnforceTenantAndCompanyIsolation \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.RejectedReferenceMigrationRollsBackItsDdlWithoutUndoingCommittedMigrations \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.TimeTrackingMigrationPreservesCompleteShifts \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.PeriodReceiptsAreAtomicScopedAndRepeatable \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.PeriodUpgradeAndInterruptedDeliveryPreserveOneReceipt \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.PeriodTransferMetadataBackfillsOnlyExistingSealsApprovalsAndReceipts || suite_status=1
+          run_reference history \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.NativePortalReviewReadIsExactlyScopedStableAndHistorical \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.FeedbackLinkHistoryIsInertCanonicalAndPreservesAccountRatings \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.FeedbackDerivedReleaseGateIsInertAndFollowsExistingRevocation \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.FeedbackDerivedReleaseGateRejectsUnexpectedPopulatedInertPredecessor \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.FeedbackInvitationRevisionsAreInertImmutableAndReciprocal \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.FeedbackInvitationRevisionsRejectUnexpectedPopulatedInertPredecessor || suite_status=1
+          run_reference access \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.FeedbackAccessPreservesAccountHistoryAndExactPrivileges \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.FeedbackAccessRejectsUnexpectedPrivateHistory \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.FeedbackAccessPoliciesEnforceExactScopeAndLocks \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.FeedbackStarsAndReceiptsRequireExactDeferredReciprocity || suite_status=1
+          run_reference operations \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.FeedbackOperationsAreExactSingleUseAndProcessBound \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.FeedbackProcessExpiryAndClockReversalArePermanent \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.FeedbackStaffRequiresCurrentExplicitAuthorityAndExactRelease \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.FeedbackWritersSerializeAcrossIndependentConnections \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.FeedbackRollbackUnknownCommitAndPooledReuseFailClosed \
+            CraftOS.PostgreSql.Tests.ReferenceMigrationTests.FeedbackWritersFirstTakeOnlyTransactionLocksAndRespectCancellation || suite_status=1
+          report_status=0
+          python3 -I - "$scratch" <<'PY' || report_status=$?
+          import os
+          import pathlib
+          import re
+          import stat
+          import sys
+          import xml.etree.ElementTree as ET
+          from collections import Counter
+
+          cls = "CraftOS.PostgreSql.Tests.ReferenceMigrationTests"
+          baseline = Counter({"AppliedReferenceMigrationsEnforceTenantAndCompanyIsolation": 1, "RejectedReferenceMigrationRollsBackItsDdlWithoutUndoingCommittedMigrations": 1, "TimeTrackingMigrationPreservesCompleteShifts": 1, "PeriodReceiptsAreAtomicScopedAndRepeatable": 1, "PeriodUpgradeAndInterruptedDeliveryPreserveOneReceipt": 1, "PeriodTransferMetadataBackfillsOnlyExistingSealsApprovalsAndReceipts": 1})
+          history = Counter({"NativePortalReviewReadIsExactlyScopedStableAndHistorical": 1, "FeedbackLinkHistoryIsInertCanonicalAndPreservesAccountRatings": 1, "FeedbackDerivedReleaseGateIsInertAndFollowsExistingRevocation": 1, "FeedbackDerivedReleaseGateRejectsUnexpectedPopulatedInertPredecessor": 1, "FeedbackInvitationRevisionsAreInertImmutableAndReciprocal": 1, "FeedbackInvitationRevisionsRejectUnexpectedPopulatedInertPredecessor": 4})
+          access = Counter({"FeedbackAccessPreservesAccountHistoryAndExactPrivileges": 1, "FeedbackAccessRejectsUnexpectedPrivateHistory": 5, "FeedbackAccessPoliciesEnforceExactScopeAndLocks": 1, "FeedbackStarsAndReceiptsRequireExactDeferredReciprocity": 1})
+          operations = Counter({"FeedbackOperationsAreExactSingleUseAndProcessBound": 1, "FeedbackProcessExpiryAndClockReversalArePermanent": 1, "FeedbackStaffRequiresCurrentExplicitAuthorityAndExactRelease": 1, "FeedbackWritersSerializeAcrossIndependentConnections": 1, "FeedbackRollbackUnknownCommitAndPooledReuseFailClosed": 1, "FeedbackWritersFirstTakeOnlyTransactionLocksAndRespectCancellation": 1})
+          fixtures = ('FeedbackAccessChecks.cs', 'FeedbackCommandChecks.cs', 'FeedbackConcurrencyChecks.cs', 'FeedbackDerivedReleaseGateChecks.cs', 'FeedbackInvitationRevisionChecks.cs', 'FeedbackLinkHistoryChecks.cs', 'FeedbackMigrationChecks.cs', 'FeedbackOperationChecks.cs', 'FeedbackPolicyChecks.cs', 'MobileAttendanceBindingChecks.cs', 'NativeReviewChecks.cs', 'OwnTimesheetChecks.cs', 'PendingStampChecks.cs', 'PeriodChecks.cs', 'PeriodDeliveryChecks.cs', 'PeriodReceiverChecks.cs', 'ReferenceMigrationTests.cs', 'TimeTrackingChecks.cs', 'WorkWarningChecks.cs')
+          def require(value):
+              if not value:
+                  raise ValueError()
+          def diagnostic(case):
+              failure = case.find("failure")
+              if failure is None:
+                  print("Diagnostic: failure record missing")
+                  return
+              kind = failure.get("exception-type", "")
+              allowed = {"Npgsql.PostgresException", "Npgsql.NpgsqlException",
+                         "Microsoft.EntityFrameworkCore.DbUpdateException",
+                         "Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException",
+                         "System.InvalidOperationException", "System.ArgumentException",
+                         "System.ArgumentOutOfRangeException", "System.TimeoutException",
+                         "System.OperationCanceledException",
+                         "Xunit.Sdk.TrueException", "Xunit.Sdk.FalseException",
+                         "Xunit.Sdk.EqualException", "Xunit.Sdk.ThrowsException",
+                         "Xunit.Sdk.ContainsException", "Xunit.Sdk.NotNullException",
+                         "Xunit.Sdk.EmptyException", "Xunit.Sdk.SingleException",
+                         "Xunit.Sdk.AllException", "Xunit.Sdk.NotEqualException",
+                         "Xunit.Sdk.IsTypeException"}
+              print("Diagnostic: exception=" + (kind if kind in allowed else "other"))
+              message = failure.findtext("message") or ""
+              codes = set(re.findall(r"(?m)^[ \t-]*Npgsql\.PostgresException[ \t]*:[ \t]*([A-Z0-9]{5}):[ \t]", message, flags=re.ASCII))
+              if kind == "Npgsql.PostgresException":
+                  prefix = re.match(r"^([A-Z0-9]{5}):[ \t]", message, flags=re.ASCII)
+                  if prefix:
+                      codes.add(prefix.group(1))
+              print("Diagnostic: SQLSTATE=" + (next(iter(codes)) if len(codes) == 1 else "unavailable-or-ambiguous"))
+              stack = failure.findtext("stack-trace") or ""
+              pattern = re.compile(r"(?m)\bin [^\r\n]*?tests/integration/CraftOS\.PostgreSql\.Tests/("
+                                   + "|".join(re.escape(name) for name in fixtures)
+                                   + r"):line ([1-9][0-9]{0,4})(?=\s|$)")
+              fixture_dir = pathlib.Path("tests/integration/CraftOS.PostgreSql.Tests")
+              seen = set()
+              for name, line_text in pattern.findall(stack):
+                  line = int(line_text)
+                  frame = name, line
+                  path = fixture_dir / name
+                  if frame in seen or not path.is_file() or path.is_symlink() or line > len(path.read_bytes().splitlines()):
+                      continue
+                  seen.add(frame)
+                  print(f"Diagnostic: fixture={name} line={line}")
+                  if len(seen) == 8:
+                      break
+          def verify(label, expected, total):
+              require(sum(expected.values()) == total)
+              with os.fdopen(os.open(os.path.join(sys.argv[1], label + ".xml"), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                  before = os.fstat(stream.fileno())
+                  require(stat.S_ISREG(before.st_mode) and before.st_nlink == 1
+                          and before.st_uid == os.getuid() and 0 < before.st_size <= 1024 * 1024)
+                  raw = stream.read(1024 * 1024 + 1)
+                  after = os.fstat(stream.fileno())
+                  require(len(raw) == before.st_size and
+                          (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+                          == (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns))
+              xml = raw.decode("utf-8-sig", "strict")
+              require("\x00" not in xml and "<!DOCTYPE" not in xml.upper() and "<!ENTITY" not in xml.upper())
+              root = ET.fromstring(xml)
+              assemblies = root.findall("assembly")
+              require(root.tag == "assemblies" and len(assemblies) == 1)
+              assembly = assemblies[0]
+              cases = assembly.findall("collection/test")
+              require(len(cases) == total and len(root.findall(".//test")) == total)
+              seen = Counter()
+              names = set()
+              results = []
+              for case in cases:
+                  method = case.get("method")
+                  result = case.get("result")
+                  name = case.get("name")
+                  require(case.get("type") == cls and method in expected
+                          and name and len(name) <= 1024 and name not in names
+                          and result in {"Pass", "Fail", "Skip", "NotRun"})
+                  names.add(name)
+                  seen[method] += 1
+                  results.append(result)
+                  print(f"{method}: {result}")
+                  if result == "Fail":
+                      diagnostic(case)
+              counts = {key: int(assembly.attrib[key]) for key in
+                        ("total", "passed", "failed", "skipped", "not-run", "errors")}
+              require(all(0 <= value <= total for value in counts.values()))
+              print(f"Results: {counts['passed']} passed, {counts['failed']} failed, "
+                    f"{counts['skipped']} skipped, {counts['not-run']} not run, "
+                    f"{counts['errors']} environment errors, {counts['total']} total")
+              require(seen == expected and len(names) == total and results == ["Pass"] * total and counts == {
+                      "total": total, "passed": total, "failed": 0, "skipped": 0, "not-run": 0, "errors": 0}
+                      and not root.findall(".//error") and not root.findall(".//failure") and not root.findall(".//reason"))
+          try:
+              verify("baseline", baseline, 6)
+              verify("history", history, 9)
+              verify("access", access, 8)
+              verify("operations", operations, 6)
+          except (OSError, ValueError, UnicodeError, KeyError, TypeError, ET.ParseError):
+              print("PostgreSQL report absent, invalid, incomplete or not entirely successful.", file=sys.stderr)
+              sys.exit(1)
+          PY
+          if (( suite_status != 0 || report_status != 0 )); then
+            exit 1
+          fi
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          printf '%s\n' 'All 29 PostgreSQL reference cases passed on the exact feature tree. No activation or integration. Full recovery and normal CI remain separate.'
