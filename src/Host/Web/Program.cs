@@ -448,6 +448,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND NOT pg_catalog.has_schema_privilege(current_user, 'portal', 'CREATE')
                     AND tenancy.runtime_grants_ok()
                     AND identity.runtime_grants_ok()
+                    AND identity.first_administrator_grants_ok()
                     AND crm.runtime_grants_ok()
                     AND catalog.runtime_grants_ok()
                     AND catalog.pricing_grants_ok()

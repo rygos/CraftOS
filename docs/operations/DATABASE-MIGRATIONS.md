@@ -48,6 +48,10 @@ P01-12 legt mit `20261217015422_SetupWizard` die leere Tabelle `tenancy.setup_dr
 
 P01-13 ergänzt `20261217021141_PersonalPrivacy` im Identity-Journal. Die Tabellen `privacy_hold` und `privacy_receipt` starten leer. Die Migration vor dem Host ausrollen und `identity.privacy_grants_ok()` prüfen. Bei einer Rückkehr zur vorherigen Anwendung die Bearbeitung pausieren und Tabellen samt Sperren erhalten. Der Down-Schritt entfernt Sperren und Nachweise und stellt gelöschte Angaben nicht wieder her. Keine Rückmigration ohne fachlich freigegebenen Erhalt der bisherigen Entscheidungen. Vor jeder Datenwiederherstellung das [Datenschutzverfahren](../compliance/DATENSCHUTZVERFAHREN.md) beachten.
 
+## Initiales Konto
+
+`20261226013000_FirstAdministrator` ergänzt in Identity das unveränderliche Herkunftsmerkmal, zwei partielle eindeutige Indizes, den Erstauftrag und den MFA-Abschluss. Bei bestehenden Installationen bleiben die Nachweistabellen leer. Die Migration legt keinen Benutzer an. Vor der Host-Freigabe `identity.first_administrator_grants_ok()` und die [Bedingungen der Erstverwaltung](ERSTVERWALTUNG.md) prüfen. Die Migration benötigt exklusive DDL-Sperren. Für Bestände die Indexlaufzeit im Wartungsfenster einplanen. Bei einem Fehler isoliert lassen und vorwärts korrigieren. Kein Down und kein Betrieb mit einem Host ohne diese Zugangssperren.
+
 ## Quellen
 
 [1] PostgreSQL 18: [CREATE INDEX – Building Indexes Concurrently](https://www.postgresql.org/docs/18/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY).

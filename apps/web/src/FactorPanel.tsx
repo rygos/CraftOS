@@ -12,21 +12,23 @@ type Change = 'start' | 'enable' | 'disable' | 'register' | 'remove';
 const captions = { start: 'Schlüssel anzeigen', enable: 'App bestätigen', disable: 'App deaktivieren',
   register: 'Passkey erstellen', remove: 'Passkey entfernen' };
 
-export function FactorPanel({ api, run, busy, retired }: {
+export function FactorPanel({ api, run, busy, retired, finishEnrollment }: {
   readonly api: ProtectedApi;
   readonly run: (action: () => Promise<void>, success: string) => Promise<void>;
   readonly busy: boolean;
   readonly retired: () => void;
+  readonly finishEnrollment?: () => void;
 }) {
-  const [view, setView] = useState<Factors>();
-  const [change, setChange] = useState<Change>();
+  const [view, setView] = useState<Factors | undefined>(finishEnrollment
+    ? { totpEnabled: false, passkeysAvailable: false, passkeys: [] } : undefined);
+  const [change, setChange] = useState<Change | undefined>(finishEnrollment ? 'start' : undefined);
   const [remove, setRemove] = useState<Key>();
   const [setup, setSetup] = useState<Setup>();
   const [recovery, setRecovery] = useState('');
   const [error, setError] = useState('');
 
   function clear() {
-    setChange(undefined);
+    setChange(finishEnrollment ? 'start' : undefined);
     setSetup(undefined);
     setRemove(undefined);
     setRecovery('');
@@ -76,13 +78,15 @@ export function FactorPanel({ api, run, busy, retired }: {
     }, '');
   }
   return <Panel icon={ShieldCheck} titleId="my-factors" title="Anmeldesicherheit"
-    caption="Verwalten Sie Ihre Authenticator-App und Passkeys für dieses Konto.">
+    caption={finishEnrollment ? 'Die erste Anmeldung erfordert Passwort und App-Code.'
+      : 'Verwalten Sie Ihre Authenticator-App und Passkeys für dieses Konto.'}>
     {!view ? <div><button type="button" className="craft-action" disabled={busy}
       onClick={() => void run(load, '')}>Anmeldeverfahren verwalten</button></div> : <>
-      <p>Authenticator-App · {view.totpEnabled ? 'Aktiv, auch für die Anmeldung mit Passkey' : 'Nicht eingerichtet'}</p>
+      {!finishEnrollment && <p>Authenticator-App · {view.totpEnabled ? 'Aktiv, auch für die Anmeldung mit Passkey' : 'Nicht eingerichtet'}</p>}
       {recovery ? <>
         <p>App bestätigt. Verwahren Sie den einmaligen Wiederherstellungscode getrennt von Ihrem Gerät.</p>
-        <SecretField title="Wiederherstellungscode" secret={recovery} close={clear} />
+        {finishEnrollment && <p>Die Einrichtungssitzung ist beendet. Schließen Sie die Anzeige, um sich mit einem neuen App-Code anzumelden.</p>}
+        <SecretField title="Wiederherstellungscode" secret={recovery} close={finishEnrollment ?? clear} />
       </> : change ? <form key={change} onSubmit={submit}>
         <fieldset className="org-fields" disabled={busy}>
           {change === 'enable' && setup ? <>
@@ -99,10 +103,11 @@ export function FactorPanel({ api, run, busy, retired }: {
             <label>Aktuelles Passwort<input name="password" type="password" autoComplete="current-password" required maxLength={512} /></label>
             {view.totpEnabled && <TotpInput />}
           </>}
-          {change !== 'register' && <p>Bei Bestätigung enden alle anderen Sitzungen und API-Zugänge.</p>}
+          {!finishEnrollment && change !== 'register' && <p>Bei Bestätigung enden alle anderen Sitzungen und API-Zugänge.</p>}
           <div className="org-actions">
             <button type="submit" className="craft-action primary">{captions[change]}</button>
-            <button type="button" className="craft-action" onClick={clear}>Abbrechen</button>
+            {(!finishEnrollment || setup) && <button type="button" className="craft-action" onClick={clear}>
+              {finishEnrollment ? 'Schlüssel verwerfen' : 'Abbrechen'}</button>}
           </div>
         </fieldset>
       </form> : <>

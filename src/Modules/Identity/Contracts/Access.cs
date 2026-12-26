@@ -1,8 +1,16 @@
 namespace CraftOS.Identity.Contracts.V1;
 
 public enum AccessKind { Development, Session, ApiToken }
-public sealed record LoginContext(Guid UserId, bool CanManageUsers, AccessKind Kind, Guid AccessId, Guid? TenantId, Guid? MembershipId);
-public sealed record SignedIn(string Access, Guid SessionId, DateTime ExpiresAt, DateTime AbsoluteEnd);
+public sealed record LoginContext(Guid UserId, bool CanManageUsers, AccessKind Kind, Guid AccessId, Guid? TenantId, Guid? MembershipId)
+{
+    public bool EnrollmentOnly { get; init; }
+}
+public sealed record SignedIn(string Access, Guid SessionId, DateTime ExpiresAt, DateTime AbsoluteEnd)
+{
+    // Keep the existing four-field contract for every regular session.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EnrollmentOnly { get; init; }
+}
 public sealed record SessionView(Guid Id, string Device, DateTime IssuedAt, DateTime ExpiresAt, DateTime AbsoluteEnd, bool Current);
 public sealed record ActivationCode(string Code, DateTime ExpiresAt);
 public sealed record TokenView(Guid Id, string Name, Guid TenantId, string Scope, DateTime ExpiresAt);

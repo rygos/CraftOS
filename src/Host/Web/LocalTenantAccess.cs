@@ -24,7 +24,8 @@ internal sealed class RequestActor(IAccountRegistry registry, ISignIn login, IPe
     private sealed record Entry(Guid Id, string Digest, DateTimeOffset Expires, bool CanManageUsers);
     private Entry[] accounts = [];
     public Guid UserId { get; private set; }
-    public bool CanCreate => UserId != Guid.Empty && Kind != AccessKind.ApiToken;
+    public bool EnrollmentOnly { get; private set; }
+    public bool CanCreate => UserId != Guid.Empty && !EnrollmentOnly && Kind != AccessKind.ApiToken;
     public Guid? TokenMembershipId { get; private set; }
     public AccessKind Kind { get; private set; }
     public Guid AccessId { get; private set; }
@@ -65,6 +66,7 @@ internal sealed class RequestActor(IAccountRegistry registry, ISignIn login, IPe
             if (principal is null) return false;
             UserId = principal.UserId;
             CanManageUsers = principal.CanManageUsers;
+            EnrollmentOnly = principal.EnrollmentOnly;
             Kind = principal.Kind;
             AccessId = principal.AccessId;
             AccessDigest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(header[7..])));
@@ -152,6 +154,14 @@ internal static class LocalTenantAccess
                 if (!await network.Admits(context.Connection.RemoteIpAddress?.ToString(), context.RequestAborted))
                 {
                     await Denied(context, actor, Refusal.Network);
+                    return;
+                }
+                if (actor.EnrollmentOnly && endpoint?.Metadata.GetMetadata<EnrollmentAccess>() is null &&
+                    !(endpoint?.Metadata.GetMetadata<EnrollmentLogout>() is not null &&
+                      Guid.TryParse(context.Request.RouteValues["sessionId"]?.ToString(), out var session) &&
+                      session == actor.AccessId))
+                {
+                    await Denied(context, actor, Refusal.Authorization);
                     return;
                 }
                 if (actor.Kind == AccessKind.ApiToken &&

@@ -14,6 +14,7 @@ using CraftOS.Sales.Infrastructure;
 using CraftOS.Communication;
 using CraftOS.CustomerPortal;
 using CraftOS.Host.Persistence;
+using CraftOS.Host.Migrator;
 using CraftOS.Identity;
 using CraftOS.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -21,9 +22,16 @@ using Npgsql;
 
 try
 {
-    var settings = DatabaseAccess.ReadFile(Environment.GetEnvironmentVariable("CRAFTOS_DB_MIGRATION_FILE"), DatabaseAccess.MigrationRole);
+    if (args is not ([] or ["first-admin"]) ||
+        (args.Length == 0 && Environment.GetEnvironmentVariable("CRAFTOS_FIRST_ADMIN_FILE") is not null))
+        throw new InvalidOperationException();
+    using var setup = args.Length == 1 ? new FirstSetup() : null;
+    await using var source = setup?.OpenSource();
     var options = new DbContextOptionsBuilder<HostDbContext>();
-    HostDbContext.Configure(options, settings.ConnectionString);
+    if (source is null)
+        HostDbContext.Configure(options, DatabaseAccess.ReadFile(Environment.GetEnvironmentVariable("CRAFTOS_DB_MIGRATION_FILE"),
+            DatabaseAccess.MigrationRole).ConnectionString);
+    else options.UseNpgsql(source, pg => pg.MigrationsHistoryTable("__ef_migrations_history", HostDbContext.Schema));
     await using var database = new HostDbContext(options.Options);
     // Pin one non-pooled session across EF, the advisory lock, and SET ROLE.
     await database.Database.OpenConnectionAsync();
@@ -63,6 +71,7 @@ try
         return 2;
     }
     await database.Database.ExecuteSqlRawAsync("SET lock_timeout = '4s'; SET statement_timeout = '9s'; SET ROLE craftos_host_owner;");
+    if (setup is not null) await setup.RequireApproval(database, true);
     var pending = (await database.Database.GetPendingMigrationsAsync()).ToArray();
     await database.Database.MigrateAsync();
     await database.Database.ExecuteSqlRawAsync("RESET ROLE; SET ROLE craftos_tenancy_owner;");
@@ -168,6 +177,7 @@ try
     await using var payroll = new PayrollDbContext(payrollOptions.Options);
     var payrollPending = await payroll.Database.GetPendingMigrationsAsync();
     await payroll.Database.MigrateAsync();
+    if (setup is not null) await setup.Complete(identity);
     var applied = pending.Concat(modulePending).Concat(identityPending).Concat(crmPending)
         .Concat(catalogPending).Concat(documentsPending).Concat(assetsPending)
         .Concat(projectsPending).Concat(salesPending).Concat(communicationPending).Concat(portalPending).Concat(billingPending)
@@ -175,6 +185,11 @@ try
         .Concat(timeTrackingPending).Concat(payrollPending).ToArray();
     Console.WriteLine(applied.Length == 0 ? "CraftOS Migrator: schema current." : $"CraftOS Migrator: applied {string.Join(", ", applied)}.");
     return 0;
+}
+catch (Exception) when (args.Length > 0)
+{
+    Console.Error.WriteLine("CraftOS Migrator: maintenance refused or incomplete. Keep the installation isolated.");
+    return 1;
 }
 catch (InvalidOperationException)
 {

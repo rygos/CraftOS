@@ -8,6 +8,7 @@ export type Session = {
   readonly sessionId: string;
   readonly expiresAt: string;
   readonly absoluteEnd: string;
+  readonly enrollmentOnly?: true;
 };
 export type ProtectedApi = <T>(path: string, method?: string, data?: object, signal?: AbortSignal) => Promise<T>;
 

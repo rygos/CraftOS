@@ -48,12 +48,7 @@ public sealed class UserService(IdentityDbContext db, IUserActor actor) : IUsers
     public Task<UserView> Create(string? handle, string? displayName, CancellationToken ct) =>
         Manage(async () =>
         {
-            var value = handle?.Trim().ToLowerInvariant();
-            if (value is not { Length: >= 3 and <= 48 } || !char.IsAsciiLetter(value[0])
-                || value.StartsWith("dev-", StringComparison.Ordinal)
-                || value.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '_' or '-')))
-                throw new AccountException(AccountError.Invalid);
-            var account = new UserAccount(Guid.CreateVersion7(), value, Name(displayName), "light", "standard", true, 1);
+            var account = NewAccount(Guid.CreateVersion7(), handle, displayName);
             db.Add(account);
             return await Record(account, "account.created", ct);
         }, ct);
@@ -108,6 +103,16 @@ public sealed class UserService(IdentityDbContext db, IUserActor actor) : IUsers
 
     private static UserView View(UserAccount account) =>
         new(account.Id, account.Handle, account.DisplayName, account.Enabled, account.Revision);
+
+    internal static UserAccount NewAccount(Guid id, string? handle, string? displayName)
+    {
+        var value = handle?.Trim().ToLowerInvariant();
+        if (value is not { Length: >= 3 and <= 48 } || !char.IsAsciiLetter(value[0])
+            || value.StartsWith("dev-", StringComparison.Ordinal)
+            || value.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '_' or '-')))
+            throw new AccountException(AccountError.Invalid);
+        return new UserAccount(id, value, Name(displayName), "light", "standard", true, 1);
+    }
 
     private static string Name(string? input)
     {

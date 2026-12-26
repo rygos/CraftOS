@@ -54,8 +54,14 @@ public sealed class SignInService(IdentityDbContext db, PasswordHasher<string> h
             if (grant is null || api != grant.TenantId.HasValue) return null;
             await db.SelectActor(grant.UserId, ct);
             if (!await db.Set<UserAccount>().AnyAsync(a => a.Id == grant.UserId && a.Enabled, ct)) return null;
-            return new(grant.UserId, false, api ? AccessKind.ApiToken : AccessKind.Session,
-                grant.Id, grant.TenantId, grant.MembershipId);
+            var state = await db.FirstState(grant.UserId, ct);
+            if (state == FirstAccountState.Isolated || (api && state == FirstAccountState.Enrolling)) return null;
+            // Confirmation may have retired the initially observed grant between
+            // the two reads. Never upgrade that grant to an ordinary session.
+            if (state == FirstAccountState.Confirmed && !await db.Set<AccessGrant>().AnyAsync(g =>
+                g.Id == grant.Id && g.Digest == digest && g.RevokedAt == null, ct)) return null;
+            return new LoginContext(grant.UserId, false, api ? AccessKind.ApiToken : AccessKind.Session,
+                grant.Id, grant.TenantId, grant.MembershipId) { EnrollmentOnly = state == FirstAccountState.Enrolling };
         }, ct);
     }
 
@@ -71,14 +77,16 @@ public sealed class SignInService(IdentityDbContext db, PasswordHasher<string> h
             await db.SelectActor(id, ct);
             var account = await db.LockAccount(id, ct);
             var key = await db.Set<LoginKey>().SingleOrDefaultAsync(k => k.UserId == id && k.CodeDigest == digest, ct);
-            if (key?.ActivateBefore is not DateTime end || end <= DateTime.UtcNow)
-                throw new AccountException(AccountError.Unauthorized);
+            if (key?.ActivateBefore is not DateTime end || end <= DateTime.UtcNow ||
+                !await db.Database.SqlQuery<bool>($"""
+                    SELECT identity.first_activation_matches({id}, {digest}, {end}, {key.Revision}) AS "Value"
+                    """).SingleAsync(ct)) throw new AccountException(AccountError.Unauthorized);
 
             var phrase = ValidatePassword(password, account);
             db.Entry(key).CurrentValues.SetValues(key with { PasswordHash = hasher.HashPassword(account.Handle, phrase),
                 CodeDigest = null, ActivateBefore = null, Revision = checked(key.Revision + 1) });
             db.Record(id, id, null, "login.activated");
-            return await CreateSession(db, id, label, ct);
+            return await CreateSession(db, id, label, ct, activationDeadline: end);
         }, ct);
     }
 
@@ -115,15 +123,25 @@ public sealed class SignInService(IdentityDbContext db, PasswordHasher<string> h
         return value;
     }
 
-    internal static async Task<SignedIn> CreateSession(IdentityDbContext db, Guid userId, string device, CancellationToken ct)
+    internal static async Task<SignedIn> CreateSession(IdentityDbContext db, Guid userId, string device, CancellationToken ct,
+        DateTime? activationDeadline = null)
     {
+        // This is the common path for local, passkey and external sessions. Before
+        // confirmation only the original, one-time password activation may enter.
+        var state = await db.FirstState(userId, ct);
+        if (state == FirstAccountState.Isolated || (state == FirstAccountState.Enrolling && activationDeadline is null)
+            || (state == FirstAccountState.Confirmed && activationDeadline is not null))
+            throw new AccountException(AccountError.Unauthorized);
         var secret = AccessKeys.Create("ss_");
         var now = AccessKeys.IssuedAt();
+        var deadline = state == FirstAccountState.Enrolling ? activationDeadline : null;
+        if (deadline <= now) throw new AccountException(AccountError.Unauthorized);
         var grant = new AccessGrant(Guid.CreateVersion7(), userId, device, AccessKeys.Digest(secret), now,
-            now.AddMinutes(30), now.AddHours(12), null, null, null);
+            deadline ?? now.AddMinutes(30), deadline ?? now.AddHours(12), null, null, null);
         db.Add(grant);
         db.Record(userId, userId, grant.Id, "session.created");
         await db.SaveChangesAsync(ct);
-        return new(secret, grant.Id, grant.ExpiresAt, grant.AbsoluteEnd);
+        return new(secret, grant.Id, grant.ExpiresAt, grant.AbsoluteEnd)
+            { EnrollmentOnly = state == FirstAccountState.Enrolling };
     }
 }

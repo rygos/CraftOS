@@ -199,7 +199,7 @@ export function TenantPage() {
       await action();
       setNotice(success);
     } catch (reason) {
-      if (!account || reason === 401) disconnect();
+      if ((!account && !session?.enrollmentOnly) || reason === 401) disconnect();
       else if (place.id === 'privacy' && (reason === 403 || reason === 409)) {
         setError(reason === 403
           ? 'Identität oder Bestätigung ungültig. Prüfen Sie Ihr lokales Passwort und bei aktiver App einen neuen Code.'
@@ -405,7 +405,7 @@ export function TenantPage() {
 
   async function enter(current: Session) {
     setLogin(current);
-    await identify();
+    if (!current.enrollmentOnly) await identify();
   }
 
   function signIn(mode: Mode, values: FormData) {
@@ -649,6 +649,11 @@ export function TenantPage() {
   }
 
   const feedback = <Feedback busy={busy} activity={activity} error={error} notice={notice} />;
+  if (session?.enrollmentOnly) return <AccessPage appearance={appearance} busy={busy} connect={connect}
+    enrollment={session.expiresAt} feedback={<Feedback busy={busy} error={error} notice="" />}>
+    <FactorPanel api={send} run={perform} busy={busy} retired={() => { access.current = ''; }}
+      finishEnrollment={() => { disconnect(); setNotice('Bitte mit Passwort und einem neuen App-Code anmelden.'); }} />
+  </AccessPage>;
   if (!account || !profile) return <AccessPage appearance={appearance} busy={busy} connect={connect} feedback={feedback}>
     <ExternalPanel api={send} run={perform} busy={busy} enter={enter} signIn={signIn} />
   </AccessPage>;

@@ -20,6 +20,8 @@ public sealed record RegisterPasskey(string? State, JsonElement Credential, stri
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ProvePasskey(string? State, JsonElement Credential, string? Device, string? Code);
 
+public sealed class EnrollmentAccess;
+
 public static class FactorEndpoints
 {
     private static string Origin(HttpContext context) => context.Request.Headers.Origin.ToString();
@@ -38,12 +40,12 @@ public static class FactorEndpoints
             service.Authenticate(Origin(context), input.State, input.Credential, input.Device, input.Code, ct));
 
         var personal = endpoints.MapGroup("/api/v1/factors").WithTags("Identity").WithMetadata(new AccountAccess());
-        personal.MapGet("", (IFactors service, CancellationToken ct) => service.Read(ct));
+        personal.MapGet("", (IFactors service, CancellationToken ct) => service.Read(ct)).WithMetadata(new EnrollmentAccess());
         var change = personal.MapGroup("").RequireRateLimiting("factor-change");
         change.MapPost("/totp/start", (PasswordCheck input, IFactors service, CancellationToken ct) =>
-            service.StartTotp(input.Password, ct));
+            service.StartTotp(input.Password, ct)).WithMetadata(new EnrollmentAccess());
         change.MapPost("/totp/enable", (ConfirmTotp input, IFactors service, CancellationToken ct) =>
-            service.EnableTotp(input.State, input.Code, ct));
+            service.EnableTotp(input.State, input.Code, ct)).WithMetadata(new EnrollmentAccess());
         change.MapPost("/totp/disable", async (FactorCheck input, IFactors service, CancellationToken ct) =>
         {
             await service.DisableTotp(input.Password, input.Code, ct);

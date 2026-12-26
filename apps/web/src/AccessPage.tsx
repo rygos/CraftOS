@@ -3,20 +3,22 @@ import { ArrowRight, KeyRound, FlaskConical } from 'lucide-react';
 import type { useAppearance } from './Appearance';
 import { PublicBar } from './Brand';
 
-export function AccessPage({ appearance, busy, connect, feedback, children }: {
+export function AccessPage({ appearance, busy, connect, feedback, children, enrollment }: {
   appearance: ReturnType<typeof useAppearance>; busy: boolean; connect: FormEventHandler<HTMLFormElement>;
-  feedback: ReactNode; children: ReactNode;
+  feedback: ReactNode; children: ReactNode; enrollment?: string;
 }) {
   return <>
     <PublicBar appearance={appearance} />
     <main id="inhalt" tabIndex={-1} className="public-main access-page tenancy">
       <section className="access-hello">
-        <h1>Willkommen bei CraftOS</h1>
-        <p>Melden Sie sich an, um Ihren Arbeitsbereich zu öffnen.</p>
+        <h1>{enrollment ? 'Authenticator-App einrichten' : 'Willkommen bei CraftOS'}</h1>
+        {enrollment ? <p>Bestätigen Sie die App bis {new Date(enrollment).toLocaleTimeString('de-DE')}.
+          Lassen Sie diesen Tab geöffnet. Nach einem Abbruch gibt es keinen neuen Aktivierungscode.</p>
+          : <p>Melden Sie sich an, um Ihren Arbeitsbereich zu öffnen.</p>}
         <Workshop />
       </section>
       <div className="access-form">{feedback}{children}</div>
-      <section className="local-access" aria-labelledby="connect">
+      {!enrollment && <section className="local-access" aria-labelledby="connect">
         <h2 id="connect"><FlaskConical size={18} aria-hidden="true" />Testkonto verbinden</h2>
         <p>Lokale Vorschau mit Testdaten. Der Zugang gilt eine Stunde und wird nicht gespeichert.</p>
         <form onSubmit={connect} autoComplete="off">
@@ -26,7 +28,7 @@ export function AccessPage({ appearance, busy, connect, feedback, children }: {
           </span></label>
           <button type="submit" className="craft-action" disabled={busy}>Verbinden <ArrowRight size={17} aria-hidden="true" /></button>
         </form>
-      </section>
+      </section>}
     </main>
   </>;
 }

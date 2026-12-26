@@ -27,6 +27,7 @@ public sealed class ActivateInput
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CreateApiToken(string? Name, int Hours);
 
+public sealed class EnrollmentLogout;
 public sealed class PublicSignIn;
 public sealed class TenantTokenRead;
 
@@ -50,7 +51,7 @@ public static class SessionEndpoints
         {
             await sessions.Revoke(sessionId, ct);
             return TypedResults.NoContent();
-        });
+        }).WithMetadata(new EnrollmentLogout());
 
         var tokens = identity.MapGroup("/tenants/{tenantId:guid}/tokens");
         tokens.MapGet("", async (Guid tenantId, ITenants tenants, ISessions sessions, CancellationToken ct) =>

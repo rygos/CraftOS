@@ -15,19 +15,25 @@ public sealed class SessionService(IdentityDbContext db, ILoginActor actor) : IS
             var target = await db.Set<UserAccount>().FromSql(
                 $"SELECT * FROM identity.account WHERE id = {userId} FOR UPDATE").SingleOrDefaultAsync(ct)
                 ?? throw new AccountException(AccountError.NotFound);
-            if (!target.Enabled || target.Handle.StartsWith("dev-", StringComparison.Ordinal))
+            if (!target.Enabled || target.Handle.StartsWith("dev-", StringComparison.Ordinal)
+                || await db.FirstState(userId, ct) != FirstAccountState.Ordinary)
                 throw new AccountException(AccountError.Conflict);
             var prior = await db.Set<LoginKey>().SingleOrDefaultAsync(k => k.UserId == userId, ct);
             if (prior?.PasswordHash is not null) throw new AccountException(AccountError.Conflict);
-            var code = AccessKeys.Create("ac_");
-            var end = AccessKeys.IssuedAt().AddMinutes(15);
-            var next = new LoginKey(userId, null, AccessKeys.Digest(code), end, checked((prior?.Revision ?? 0) + 1));
+            var (next, invitation) = NewInvitation(userId, prior?.Revision ?? 0);
             if (prior is null) db.Add(next);
             else db.Entry(prior).CurrentValues.SetValues(next);
             db.Record(userId, User, null, "login.invited");
             await db.SaveChangesAsync(ct);
-            return new ActivationCode(code, end);
+            return invitation;
         }, ct);
+    }
+
+    internal static (LoginKey Key, ActivationCode Invitation) NewInvitation(Guid userId, long priorRevision)
+    {
+        var code = AccessKeys.Create("ac_");
+        var end = AccessKeys.IssuedAt().AddMinutes(15);
+        return (new LoginKey(userId, null, AccessKeys.Digest(code), end, checked(priorRevision + 1)), new ActivationCode(code, end));
     }
 
     private IQueryable<AccessGrant> Active()

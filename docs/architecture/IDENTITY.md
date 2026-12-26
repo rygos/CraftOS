@@ -8,6 +8,8 @@ Identity führt Konten, Anzeigenamen, persönliche Anzeigeoptionen, Sperrstatus 
 
 Der separate Entwicklungszugang prüft das Entwicklungsmanifest bei jeder Anfrage. Erst nach gültiger Prüfung werden die zwei synthetischen Konten anhand ihrer IDs einmalig registriert. Die Registrierung legt nur fehlende Zeilen an. Eine Erneuerung der lokalen Zugangsmittel überschreibt weder Einstellungen noch Sperren. Ein abgelaufenes oder unbekanntes Anmeldemittel genügt nicht für eine Sitzung. Das Manifest enthält ein gesondertes Merkmal für die Plattformverwaltung. Ohne Merkmal besteht dieses Recht nicht.
 
+Die [lokale Erstverwaltung](../operations/ERSTVERWALTUNG.md) setzt eine isolierte, nachweislich neue Installation voraus. Der Erstauftrag bindet die extern bestätigte Bediener-ID an die stabile Konto-ID. Kontoherkunft, erster Audit-Eintrag und einmaliger Installationsnachweis müssen übereinstimmen. Eine beanspruchte Installation akzeptiert das Entwicklungsmanifest auch dann nicht, wenn dessen ID zufällig einem vorhandenen Konto entspricht. Die Laufzeitrolle darf keinen Erstauftrag anlegen, ersetzen oder auslesen. Fest definierte Datenbankfunktionen prüfen die Herkunft unter der Eigentümerrolle mit erzwungener Zeilensicherheit und festem Suchpfad.
+
 ## Durchsetzung
 
 - Die Anwendung prüft den Kontostatus vor jeder geschützten Anfrage. Eine Sperre wirkt für nachfolgende Anfragen. Bereits laufende Transaktionen oder zuvor angezeigte Angaben werden dadurch nicht zurückgerufen.

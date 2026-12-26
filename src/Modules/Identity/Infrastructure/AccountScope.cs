@@ -117,8 +117,11 @@ public sealed class AccountRegistry(IdentityDbContext db) : IAccountRegistry
         {
             if (accountIds.Length != 2 || !accountIds.Contains(actorId) || accountIds.Contains(Guid.Empty)
                 || accountIds[0] == accountIds[1]) return false;
+            if (!await db.Database.SqlQueryRaw<bool>(
+                "SELECT identity.development_installation() AS \"Value\"").SingleAsync(ct)) return false;
             var known = await db.Set<UserAccount>().Where(a => accountIds.Contains(a.Id))
-                .Select(a => new { a.Id, a.Enabled }).ToArrayAsync(ct);
+                .Select(a => new { a.Id, a.Handle }).ToArrayAsync(ct);
+            if (known.Any(a => a.Handle != $"dev-{a.Id:N}")) return false;
             foreach (var id in accountIds.Order())
             {
                 if (known.Any(a => a.Id == id)) continue;

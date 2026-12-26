@@ -91,7 +91,10 @@ public sealed partial class FactorService(IdentityDbContext db, ILoginActor acto
         await proof.Password(account, password, ct);
         if (await db.Set<SecondFactor>().AnyAsync(f => f.UserId == account.Id, ct)) throw new AccountException(AccountError.Conflict);
         var key = Base32Encoding.ToString(RandomNumberGenerator.GetBytes(20));
-        var state = new FactorState(Guid.NewGuid(), account.Id, actor.AccessId, key, AccessKeys.IssuedAt().AddMinutes(5));
+        var expires = AccessKeys.IssuedAt().AddMinutes(5);
+        var sessionEnd = await db.Set<AccessGrant>().Where(g => g.Id == actor.AccessId && g.UserId == account.Id)
+            .Select(g => g.ExpiresAt).SingleAsync(ct);
+        var state = new FactorState(Guid.NewGuid(), account.Id, actor.AccessId, key, expires < sessionEnd ? expires : sessionEnd);
         return new TotpSetup(key, proof.Seal("totp", state), state.ExpiresAt);
     }, ct);
 
@@ -111,6 +114,7 @@ public sealed partial class FactorService(IdentityDbContext db, ILoginActor acto
         await Retire(account.Id, actor.AccessId, ct);
         db.Record(account.Id, account.Id, null, "totp.enabled");
         await db.SaveChangesAsync(ct);
+        await db.ConfirmFirstEnrollment(account.Id, actor.AccessId, ct);
         return new Recovery(recovery);
     }, ct);
 
@@ -138,6 +142,8 @@ public sealed partial class FactorService(IdentityDbContext db, ILoginActor acto
             if (id == Guid.Empty) throw new AccountException(AccountError.Unauthorized);
             await db.SelectActor(id, ct);
             var account = await db.LockAccount(id, ct);
+            if (await db.FirstState(id, ct) is FirstAccountState.Isolated or FirstAccountState.Enrolling)
+                throw new AccountException(AccountError.Unauthorized);
             await proof.Password(account, password, ct);
             var factor = await db.Set<SecondFactor>().SingleOrDefaultAsync(f => f.UserId == id, ct);
             if (factor is null || !CryptographicOperations.FixedTimeEquals(Convert.FromHexString(factor.RecoveryDigest),

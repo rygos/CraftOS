@@ -25,6 +25,10 @@ Erfolge liefern 200, Löschaufrufe 204 ohne Antwortkörper. Eingabefehler ergebe
 
 Für [externe Anmeldeverfahren](EXTERNAL-V1.md) gelten zusätzliche Prüfungen bei demselben lokalen Sitzungsmodell.
 
+## Einmalige Ersteinrichtung
+
+Ausschließlich die [lokale Erstanlage](../operations/ERSTVERWALTUNG.md) gibt den ersten Code aus. Für dieses Konto ist keine erneute Einladung möglich. Beim Tausch über den vorhandenen Aktivierungsaufruf kennzeichnet das zusätzliche Feld `enrollmentOnly` mit dem Wert `true` eine Einrichtungssitzung. Beide Ablaufzeiten entsprechen der ursprünglichen Aktivierungsfrist. Die Sitzung erlaubt nur den eigenen Faktorstatus, den Start und die Bestätigung der Authenticator-App sowie die Abmeldung genau dieser Sitzung. Eine Bestätigung widerruft auch die aktuelle Sitzung. Danach ist die erneute Anmeldung mit Passwort und frischem App-Code erforderlich. Alle üblichen Anmeldungen behalten die vier bisherigen Antwortfelder.
+
 ## Anmeldesicherheit
 
 [P01-08](../project/BACKLOG.md#p01-08) · [HTTP-Adapter](../../src/Api/FactorEndpoints.cs) · [Vertrag](../../src/Modules/Identity/Contracts/Factors.cs). Die Verwaltung setzt eine persönliche Sitzung voraus. Für die Passkey-Aufrufe mit WebAuthn-Nachweisen und für die Ausgabe der Optionen muss der Browser den [konfigurierten Ursprung](../operations/LOCAL-BACKEND.md#anmeldesicherheit) senden.
@@ -32,7 +36,7 @@ Für [externe Anmeldeverfahren](EXTERNAL-V1.md) gelten zusätzliche Prüfungen b
 | Pfad und Methode | Inhalt und Wirkung |
 | --- | --- |
 | `GET /factors` | `totpEnabled`, `passkeysAvailable`, `passkeys` mit ID, Bezeichnung und Erstellungszeit. |
-| `POST /factors/totp/start` | `password`. Gibt einen Base32-Schlüssel `key`, den geschützten `state` und `expiresAt` für fünf Minuten zurück. |
+| `POST /factors/totp/start` | `password`. Gibt einen Base32-Schlüssel `key`, den geschützten `state` und `expiresAt` für höchstens fünf Minuten bis spätestens zum Sitzungsablauf zurück. |
 | `POST /factors/totp/enable` | `state`, `code` in derselben Sitzung. Gibt einmalig den Wiederherstellungswert unter `code` zurück. |
 | `POST /factors/totp/disable` | `password`, frischer `code`. Deaktiviert die App und ihren Wiederherstellungscode. 204. |
 | `POST /auth/recover` | `handle`, `password`, `recoveryCode`. Entfernt die App und alle Passkeys, widerruft sämtliche Sitzungen und API-Zugänge. 204, anschließend neu anmelden. |
