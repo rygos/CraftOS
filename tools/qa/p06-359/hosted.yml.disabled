@@ -1,0 +1,108 @@
+name: qa-p06-359
+on:
+  push:
+    branches: ['test/p06-359-qa-*']
+permissions:
+  contents: read
+jobs:
+  focused:
+    if: github.repository == 'rygos/CraftOS' && github.event.created && !github.event.deleted && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    defaults:
+      run:
+        shell: bash
+    env:
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+      DART_SUPPRESS_ANALYTICS: 'true'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: review
+          fetch-depth: 3
+      - name: Require one reviewed package and one byte-identical workflow addition
+        working-directory: review
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_REF" = "refs/heads/test/p06-359-qa-$(git rev-parse HEAD^)"
+          test "$(git rev-list --parents -1 HEAD | wc -w)" -eq 2
+          test "$(git rev-list --parents -1 HEAD^ | wc -w)" -eq 2
+          test "$(git rev-parse HEAD^^)" = d35fe074f5cc8155f47e74a9ee367d39a596c825
+          test "$(git diff --no-renames --name-status HEAD^^ HEAD^)" = \
+            $'A\ttools/qa/p06-359/README.md\nA\ttools/qa/p06-359/hosted.yml.disabled\nA\ttools/qa/p06-359/verify.py'
+          test "$(git diff --no-renames --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-p06-359.yml'
+          cmp -s tools/qa/p06-359/hosted.yml.disabled .github/workflows/qa-p06-359.yml
+          echo '875fba0fd3f477be82a3ce7711cfd5f78a0d7ce6d871e849a7dbdd2351d655d0  tools/qa/p06-359/verify.py' | sha256sum --strict --check
+          status=$(git status --porcelain --untracked-files=all)
+          test -z "$status"
+          printf 'QA package %s\n' "$(git rev-parse HEAD^)"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ac79da1bd27f95cb6985127f1c902bc71c03362d
+          persist-credentials: false
+          path: source-time
+          fetch-depth: 3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 77133908a7bd324a22d37557ae2dbdc3362d034c
+          persist-credentials: false
+          path: source-model
+          fetch-depth: 4
+      - name: Verify both unmodified inputs before installing any tool
+        run: python3 -I -B review/tools/qa/p06-359/verify.py sources
+      - name: Audit the shared immutable Pub inputs, analyze both siblings and require exactly 3 plus 10 cases
+        run: |
+          set -euo pipefail
+          umask 077
+          private=$(mktemp -d "$RUNNER_TEMP/qa359.XXXXXXXX")
+          trap 'rm -rf -- "$private"' EXIT
+          mkdir "$private/inputs" "$private/tmp"
+          export PUB_CACHE="$private/packages" TMPDIR="$private/tmp"
+          unset CRAFTOS_LIVE_MOBILE_FILE CRAFTOS_LIVE_VISITS CRAFTOS_LIVE_ATTENDANCE_FILE
+          unset CRAFTOS_LIVE_API CRAFTOS_LIVE_API_PORT CRAFTOS_CONTINUITY_DIRECTORY CRAFTOS_CONTINUITY_PHASE
+          check=review/tools/qa/p06-359/verify.py
+          command -v openssl >/dev/null
+          echo 'Shared Pub inventory and vulnerability gate'
+          cp source-time/apps/mobile/pubspec.{lock,yaml} "$private/inputs/"
+          bash review/tools/ci_install.sh trivy "$private/bin" >"$private/trivy-install" 2>&1
+          "$private/bin/trivy" --config '' --cache-dir "$private/trivy-cache" --timeout 5m fs \
+            --disable-telemetry --skip-version-check --ignorefile '' --no-progress --scanners vuln,license \
+            --license-full --format json --output "$private/pub.json" "$private/inputs" \
+            >"$private/scan" 2>&1
+          python3 -I -B review/tools/ci_scan_gate.py "$private/pub.json" pub >"$private/gate" 2>&1
+          echo 'Pub catalog found and HIGH/CRITICAL gate passed'
+          bash review/tools/ci_install.sh flutter "$private/sdk" >"$private/sdk-install" 2>&1
+          export PATH="$private/sdk/flutter/bin:$PATH"
+          flutter --suppress-analytics --version >"$private/warmup" 2>&1
+          flutter --suppress-analytics --version --machine >"$private/flutter-version.json" 2>"$private/sdk-error"
+          python3 -I -B "$check" sdk "$private"
+          for key in time model; do
+            echo "$key locked restore and analyzer"
+            (
+              cd "source-$key/apps/mobile"
+              flutter --suppress-analytics pub get --enforce-lockfile >"$private/$key.lock" 2>&1
+              flutter --suppress-analytics pub deps --json >"$private/$key.deps.json" 2>"$private/$key.deps-error"
+              flutter --suppress-analytics analyze --no-pub >"$private/$key.analyze" 2>&1
+            )
+          done
+          python3 -I -B "$check" inventory "$private"
+          for key in time model; do
+            if [[ "$key" == time ]]; then
+              file=test/own_device_observation_time_test.dart
+            else
+              file=test/first_use_trace_test.dart
+            fi
+            echo "$key focused Flutter test"
+            (
+              cd "source-$key/apps/mobile"
+              flutter --suppress-analytics test --no-pub --machine --concurrency=1 "$file" \
+                >"$private/$key.events" 2>"$private/$key.stderr"
+            )
+          done
+          python3 -I -B "$check" tests "$private"
