@@ -30,6 +30,9 @@ INVALID_POINTS = {
     "noncanonical": b"\xff" * 32,
     "small-order": b"\xec" + b"\xff" * 30 + b"\x7f",
     "zero": bytes(32),
+    # libsodium's not_main_subgroup_p from the CVE-2025-69277 fix, rejected at L145.
+    # https://github.com/jedisct1/libsodium/blob/ad3004ec8731730e93fcfbbc824e67eadc1c1bae/test/default/core_ed25519.c#L16-L19
+    "mixed-order": bytes.fromhex("9599999999999999999999999999999999999999999999999999999999999999"),
 }
 
 
@@ -234,6 +237,10 @@ class SignedReleaseTests(ReleaseFixture):
         with patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
             import installer_release as verifier
         for label, raw in INVALID_POINTS.items():
+            with self.subTest(vector=label), patch.object(verifier, "Ed25519PublicKey") as provider:
+                with self.assertRaises(verifier.Refused):
+                    verifier.VerificationKey.load(raw)
+                provider.from_public_bytes.assert_not_called()
             for role in range(3):
                 with self.subTest(vector=label, role=role):
                     keys = [public(self.root_key), public(self.origin), public(self.approval)]

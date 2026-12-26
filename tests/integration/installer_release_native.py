@@ -34,7 +34,7 @@ PINS = {
     "tools/installer_index.py": "630bb8b9d214835e556db698221bece0231678fc6365c7ca97ef068dd8d71ca7",
     "tests/project/test_install_preflight.py": "7a584ee8345c68b2904482de8a1e26c4126128356f747d2e0724cd6c92fbad09",
     "tests/project/test_install_pair.py": "4f37781bb5f261d1c6965db8f34be70c72015ac812b9be9ed19a50dbd5bc87a6",
-    "tests/integration/test_installer_release.py": "f14c0a0f022548c2b49aa082f364334c470456fe7cc36e93cab288413732e132",
+    "tests/integration/test_installer_release.py": "a2cbbb009a02bb14c6e74f9008cfdfa3900177e6360629312adf758e48e9c550",
     "tests/integration/installer_release_verification.py":
         "281cef8f885128a0bcdde1e520cb8a7f9edc498fea1095cfa32029823ba6793d",
 }

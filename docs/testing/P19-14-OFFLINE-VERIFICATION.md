@@ -5,7 +5,7 @@
 **Nur für isolierte Entwicklungsprüfstände.** Ziel ist ein einziger
 [Durchlauf](../../tests/integration/installer_release_native.py) über
 `./install.sh verify-release` mit lokalem Rootless-Podman. Die
-[57 Fälle](../../tests/integration/installer_release_verification.py) sind für
+[60 Fälle](../../tests/integration/installer_release_verification.py) sind für
 Podman und den separaten Rootless-Docker-Kontrolllauf identisch. Der Aufruf ist
 optional und startet keinen GitHub-Workflow.
 
@@ -57,12 +57,12 @@ env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$HOME" \
    Engine weiter. Der aufgezeichnete Port wird nie geöffnet. Der Prüfcontainer
    läuft mit schreibgeschütztem Dateisystem, ohne Daten-Mounts, Netzwerk
    oder zusätzliche Capabilities. Keine Paketimages starten.
-3. **Alle 57 Aufrufe müssen in 300 Sekunden abschließen.** Erwartet werden
-   acht Erfolge und 49 Ablehnungen. Rückgabecode, Standardausgabe,
+3. **Alle 60 Aufrufe müssen in 300 Sekunden abschließen.** Erwartet werden
+   acht Erfolge und 52 Ablehnungen. Rückgabecode, Standardausgabe,
    Fehlermeldung, Eingabebytes und Dateirechte werden je Fall verglichen.
-   Bei 54 Starts kontrolliert das Bash-Skript zusätzlich vor der Bereinigung
+   Bei 57 Starts kontrolliert das Bash-Skript zusätzlich vor der Bereinigung
    den tatsächlichen Endzustand des jeweiligen Containers per `inspect`.
-   Erwartet werden achtmal `exited 0` und 46-mal `exited 1`. Bei fehlendem
+   Erwartet werden achtmal `exited 0` und 49-mal `exited 1`. Bei fehlendem
    Prüfimage, abweichendem Prüfstand-Digest oder fehlendem Anker darf kein
    Container starten. Ein Engine-Fehler ersetzt keine fachliche Ablehnung.
    Der letzte Fall mit zwei frischen Schlüsseln muss nach den Ablehnungen
@@ -70,6 +70,13 @@ env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$HOME" \
    allen Rollen, unabhängige Signaturen, geänderte Artefakte, Refs und Tags,
    Wiederholung, Rückstufung, Fristgrenzen, Widerruf und die Wiederverwendung
    stillgelegter Schlüssel nach mehreren Wechseln ab.
+   Für Anker, Herkunft und Freigabe enthält die Matrix jeweils den
+   [veröffentlichten Testpunkt `not_main_subgroup_p`](https://github.com/jedisct1/libsodium/blob/ad3004ec8731730e93fcfbbc824e67eadc1c1bae/test/default/core_ed25519.c#L16-L19)
+   aus der Korrektur für CVE-2025-69277. Wie im
+   [Upstream-Test](https://github.com/jedisct1/libsodium/blob/ad3004ec8731730e93fcfbbc824e67eadc1c1bae/test/default/core_ed25519.c#L145)
+   muss die aktualisierte libsodium-Bibliothek diesen Punkt gemischter
+   Ordnung ablehnen, bevor der betroffene Schlüssel für eine Signaturprüfung
+   verwendet wird.
 4. Nach Ablauf der Frist erhält der laufende Aufruf TERM und bis zu
    300 Sekunden, um die unabhängige Übertragungsfrist von bis zu 182
    Sekunden und die nachfolgenden Bereinigungsschritte abzuschließen.
