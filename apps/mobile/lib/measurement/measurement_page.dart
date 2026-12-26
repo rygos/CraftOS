@@ -1,5 +1,6 @@
 import 'package:craftos_mobile/craft_bar.dart';
 import 'package:craftos_mobile/design_system.dart';
+import 'package:craftos_mobile/measurement/l_shape_editor.dart';
 import 'package:craftos_mobile/measurement/rectangle_sketch.dart';
 import 'package:craftos_mobile/measurement/sketch_preview.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +18,9 @@ class _MeasurementPageState extends State<MeasurementPage> {
   final _length = TextEditingController();
   final _width = TextEditingController();
   final _height = TextEditingController();
+  final _lDraft = LShapeDraft();
+  final _scroll = ScrollController();
+  bool _showLShape = false;
   LengthUnit? _unit;
   bool _closed = false;
 
@@ -25,6 +29,8 @@ class _MeasurementPageState extends State<MeasurementPage> {
     _length.dispose();
     _width.dispose();
     _height.dispose();
+    _lDraft.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -56,6 +62,12 @@ class _MeasurementPageState extends State<MeasurementPage> {
     setState(() => _unit = next);
   }
 
+  void _switchShape(bool lShape) {
+    FocusScope.of(context).unfocus();
+    setState(() => _showLShape = lShape);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final sketch = RectangleSketch(
@@ -68,12 +80,20 @@ class _MeasurementPageState extends State<MeasurementPage> {
     final form = Semantics(
       container: true,
       explicitChildNodes: true,
-      child: _form(sketch),
+      child: _showLShape
+          ? LShapeForm(
+              draft: _lDraft,
+              onChanged: () => setState(() {}),
+              onRectangle: () => _switchShape(false),
+            )
+          : _form(sketch),
     );
     final preview = Semantics(
       container: true,
       explicitChildNodes: true,
-      child: SketchPreview(sketch: sketch),
+      child: _showLShape
+          ? LShapePreview(sketch: _lDraft.sketch)
+          : SketchPreview(sketch: sketch),
     );
     return Scaffold(
       body: SafeArea(
@@ -86,6 +106,7 @@ class _MeasurementPageState extends State<MeasurementPage> {
             ),
             Expanded(
               child: SingleChildScrollView(
+                controller: _scroll,
                 padding: const EdgeInsets.all(CraftDesign.space4),
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
@@ -136,7 +157,7 @@ class _MeasurementPageState extends State<MeasurementPage> {
       title: 'Rechteck ausmessen',
       children: [
         Text(
-          'Gemessene Längen eingeben. Komma und Punkt sind Dezimalzeichen. Beim Verlassen werden die Eingaben verworfen.',
+          'Gemessene Längen eingeben. Komma und Punkt sind Dezimalzeichen. Die Höhe ist nur für das Volumen erforderlich. Beim Verlassen werden die Eingaben verworfen.',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -204,6 +225,10 @@ class _MeasurementPageState extends State<MeasurementPage> {
           icon: const Icon(Icons.restart_alt, size: 20),
           label: const Text('Zurücksetzen'),
           onPressed: _reset,
+        ),
+        OutlinedButton(
+          onPressed: () => _switchShape(true),
+          child: const Text('L-förmigen Raum ausmessen'),
         ),
       ],
     );

@@ -103,8 +103,44 @@ void main() {
     ]) {
       expect(sketch(length: input).totals, isNull, reason: input);
       expect(sketch(width: input).totals, isNull, reason: input);
-      expect(sketch(height: input).totals, isNull, reason: input);
+      if (input.isNotEmpty) {
+        expect(sketch(height: input).totals, isNull, reason: input);
+      }
     }
+  });
+
+  test('blank rectangle height permits exact footprint without volume', () {
+    const expected = (perimeter: '14', area: '12', volume: null);
+    expect(sketch(height: '').totals, expected);
+    expect(
+      sketch(
+        unit: LengthUnit.centimetres,
+        length: '400',
+        width: '300',
+        height: '',
+      ).totals,
+      expected,
+    );
+    expect(
+      sketch(
+        unit: LengthUnit.millimetres,
+        length: '4000',
+        width: '3000',
+        height: '',
+      ).totals,
+      expected,
+    );
+    expect(sketch(height: '', closed: false).totals, isNull);
+    expect(sketch(height: '', length: '').totals, isNull);
+    expect(sketch(height: '', width: '').totals, isNull);
+    expect(sketch(height: '', unit: null).totals, isNull);
+    expect(sketch(height: ' ').totals, isNull);
+    expect(sketch(height: '0').totals, isNull);
+    expect(sketch(height: '2,5').totals, (
+      perimeter: '14',
+      area: '12',
+      volume: '30',
+    ));
   });
 
   test('no sub-millimetre precision, truncation or implicit rounding', () {
