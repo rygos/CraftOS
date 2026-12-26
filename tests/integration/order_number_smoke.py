@@ -107,8 +107,14 @@ def run_phase(args):
     if args.phase == 'before':
         write(path, capture(base, accounts, call, sql))
         return
+    # Only the disposable test administrator reads control data. The application needs no new privilege.
+    instance = sql('SELECT system_identifier FROM pg_control_system();').stdout.strip()
+    if not instance.isdecimal():
+        raise ValueError('PostgreSQL cluster identity is unavailable')
     if args.phase == 'restore':
         data = json.loads(snapshot.read_text())
+        require(data['sourceCluster'].isdecimal() and data['sourceCluster'] != instance,
+                'A restored database must run on a different PostgreSQL cluster')
         if 'history' in data:
             verify_upgraded_order_restore(base, accounts, call, sql, require, data['history'])
             require(project_history(call, sql, data['history']['tenant']) == data['projects'],
@@ -118,7 +124,7 @@ def run_phase(args):
         verify_project_restore(call, sql, require, data['requests'])
         return
 
-    result = {}
+    result = {'sourceCluster': instance}
     if args.phase == 'upgrade':
         before = json.loads(path.read_text())
         result['projects'] = before['projects']

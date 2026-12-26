@@ -25,7 +25,7 @@ Die Einstellungen gelten nur für die gewählte Gesellschaft und für Aufträge.
 ## Einen Bauablauf planen
 
 1. Legen Sie die Immobilien im Kundenstamm an. Erfassen Sie die benötigten Aufträge für denselben Kunden und dieselbe Gesellschaft.
-2. Wählen Sie **Neues Projekt**, Kunde und Gesellschaft. Geben Sie eine Projektnummer und einen aussagekräftigen Namen ein, zum Beispiel „Werkstattausbau am Hafen“.
+2. Wählen Sie **Neues Projekt**, Kunde und Gesellschaft. Geben Sie eine eindeutige Projektnummer für diese Gesellschaft und einen aussagekräftigen Namen ein, zum Beispiel „Werkstattausbau am Hafen“. Bleibt nach einem Verbindungsabbruch die Bestätigung aus, wählen Sie im unveränderten Formular erneut **Projekt speichern**. Das funktioniert auch beim Anlegen in der Dokumentablage. Nach einem Seitenwechsel suchen Sie zuerst nach der Projektnummer.
 3. Wählen Sie **Leitung bestimmen**. Über **Teilauftrag zuordnen** verbinden Sie jeden Auftrag mit der zuständigen Person. Eine spätere Änderung gilt ab dem Speichern. Sie verleiht keine zusätzlichen Zugriffsrechte.
 4. Unter **Baustelle hinzufügen** wählen Sie eine Immobilie des Kunden. Eine leere Personenauswahl lässt alle fachlich Berechtigten zu. Bei eingeschränktem Zugang sehen nur ausgewählte Berechtigte und der Mandantenersteller diese Baustelle. Prüfen Sie die Auswahl, bevor Sie vertrauliche Unterlagen zuordnen.
 5. **Arbeitspaket planen** verbindet einen Teilauftrag mit einer Baustelle. Geben Sie Gewerk, Zeitraum und Verantwortung an. So können Sanitärarbeiten in der Halle und Elektroarbeiten im Nebengebäude gleichzeitig laufen. Der Bauablauf zeigt die Abschnitte mit Anfangs- und Enddatum. Über den Namen ändern Sie Termine, Verantwortung und Erledigungsstand. Baustelle und Teilauftrag bleiben fest.

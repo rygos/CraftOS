@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace CraftOS.Projects.Migrations
 {
     [DbContext(typeof(ProjectsDbContext))]
-    [Migration("20261226023707_ProjectNumberRequests")]
-    partial class ProjectNumberRequests
+    [Migration("20261226023707_CompanyNumbering")]
+    partial class CompanyNumbering
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
