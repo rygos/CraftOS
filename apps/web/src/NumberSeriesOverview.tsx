@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Hash } from 'lucide-react';
 import { Panel, Tag } from './design';
 import type { CompanySetup } from './CompanySettingsPanel';
-import { OrderSettings, settingsPath, type NumberSettings } from './OrderSettings';
+import { DirectorySeries, loadNumbers, type CatalogNumbers } from './DirectorySeries';
+import { OrderSettings, projectSettingsPath, settingsPath, type NumberSettings } from './OrderSettings';
 import { AssemblySeriesSettings, assemblySeriesPath, type AssemblySeriesView } from './AssemblySeriesSettings';
 import { CrmSeriesSettings, crmSeriesPath, crmSeriesTitle, type CrmNumberKind, type CrmSeriesView } from './CrmSeriesSettings';
 import type { CrmControls } from './customers';
@@ -14,18 +15,20 @@ type Entry = {
 };
 const tenant = 'Mandant';
 const companyScope = 'Gesellschaft';
+const configurable = 'Manuell / automatisch konfigurierbar';
 const manual = 'Manuell · noch nicht konfigurierbar';
 const fixed = 'Automatisch · fest';
 const noSeries = 'Kein eigener Nummernkreis';
 export const numberTypes: readonly Entry[] = [
-  { title: 'Kunden / Interessenten', scope: tenant, status: 'Manuell / automatisch konfigurierbar', note: 'Ein gemeinsamer Kundenstamm.', right: 'customers' },
-  { title: 'Objekte / Immobilien', scope: tenant, status: 'Manuell / automatisch konfigurierbar', note: 'Eigene Objektidentität.', right: 'customers' },
+  { title: 'Kunden / Interessenten', scope: tenant, status: configurable, note: 'Ein gemeinsamer Kundenstamm.', right: 'customers' },
+  { title: 'Objekte / Immobilien', scope: tenant, status: configurable, note: 'Eigene Objektidentität.', right: 'customers' },
   { title: 'Kundengruppen / Tarifcodes', scope: 'Mandant / Tarifkontext', status: manual, note: 'Fachliche Codes, keine laufende Belegnummer.', right: 'customers' },
-  { title: 'Artikel', scope: tenant, status: manual, note: 'Interne Artikelnummer; externe Artikelnummern bleiben getrennt.', right: 'catalog' },
-  { title: 'Hersteller / Artikelgruppen', scope: 'Mandant je Typ', status: manual, note: 'Separate interne Ordnungskennzeichen.', right: 'catalog' },
-  { title: 'Baugruppen / Stücklisten / Leistungen', scope: tenant, status: 'Manuell / automatisch konfigurierbar', note: 'Ein geschützter gemeinsamer Baugruppennummernkreis.', right: 'catalog' },
+  { title: 'Artikel', scope: tenant, status: configurable, note: 'Interne Artikelnummer ohne Fremdnummern und Barcodes.', right: 'catalog' },
+  { title: 'Hersteller', scope: tenant, status: configurable, note: 'Eigener Zähler für Herstellerkürzel.', right: 'catalog' },
+  { title: 'Artikelgruppen', scope: tenant, status: configurable, note: 'Eigener Zähler für Gruppenkürzel.', right: 'catalog' },
+  { title: 'Baugruppen / Stücklisten / Leistungen', scope: tenant, status: configurable, note: 'Ein geschützter gemeinsamer Baugruppennummernkreis.', right: 'catalog' },
   { title: 'Varianten / Merkmale', scope: 'Artikel / Artikelgruppe', status: manual, note: 'Codes je übergeordnetem Objekt.', right: 'catalog' },
-  { title: 'Projekte', scope: companyScope, status: manual, note: 'Unabhängig von Auftragsnummern.', right: 'projects' },
+  { title: 'Projekte', scope: companyScope, status: configurable, note: 'Unabhängig von Auftragsnummern.', right: 'projects' },
   { title: 'Angebote', scope: companyScope, status: noSeries, note: 'Derzeit interne Identität und Revision.', right: 'quotes' },
   { title: 'Kalkulationen / Kostenvoranschläge', scope: tenant, status: noSeries, note: 'Derzeit interne Identität und Revision.', right: 'costs' },
   { title: 'Lieferanten', scope: tenant, status: manual, note: 'Eigener Lieferantenstamm.', right: 'suppliers' },
@@ -44,27 +47,29 @@ export function internalPreview(prefix: string, next: number) {
     ? `${prefix}-${String(next).padStart(6, '0')}` : 'Kein vergebbarer Zählerstand';
 }
 
+type Selection =
+  | { kind: 'project' | 'order'; value: NumberSettings }
+  | { kind: 'catalog'; value: CatalogNumbers }
+  | { kind: 'assembly'; value: AssemblySeriesView }
+  | { kind: 'crm'; value: CrmSeriesView };
+
 export function NumberSeriesOverview({ view, company, access, api, busy, run }: CrmControls & {
   readonly view: CompanySetup; readonly company: Company; readonly access?: Access;
 }) {
-  const [loaded, setOrders] = useState<{ snapshot: CompanySetup; value: NumberSettings }>();
-  const orders = loaded?.snapshot === view ? loaded.value : undefined;
-  const openButton = useRef<HTMLButtonElement>(null);
-  const [crmLoaded, setCrm] = useState<{ snapshot: CompanySetup; value: CrmSeriesView }>();
-  const crm = crmLoaded?.snapshot === view ? crmLoaded.value : undefined;
-  const customerButton = useRef<HTMLButtonElement>(null);
-  const propertyButton = useRef<HTMLButtonElement>(null);
-  const assemblyButton = useRef<HTMLButtonElement>(null);
-  const [assemblyLoaded, setAssembly] = useState<{ snapshot: CompanySetup; value: AssemblySeriesView }>();
-  const assembly = assemblyLoaded?.snapshot === view ? assemblyLoaded.value : undefined;
-  function openAssembly() {
-    setOrders(undefined); setCrm(undefined); setAssembly(undefined);
-    void run(async () => setAssembly({ snapshot: view, value: await api<AssemblySeriesView>(assemblySeriesPath) }),
-      'Baugruppennummernkreis geladen.');
+  const [loaded, setLoaded] = useState<{ snapshot: CompanySetup; origin: HTMLButtonElement; selection: Selection }>();
+  if (view.companyId !== company.id) return null;
+  const active = loaded?.snapshot === view ? loaded.selection : undefined;
+  const projects = access?.customers && access.projects;
+  function open(origin: HTMLButtonElement, read: () => Promise<Selection>, message: string) {
+    setLoaded(undefined);
+    void run(async () => setLoaded({ snapshot: view, origin, selection: await read() }), message);
   }
-  function openCrm(kind: CrmNumberKind) {
-    setOrders(undefined); setCrm(undefined); setAssembly(undefined);
-    void run(async () => setCrm({ snapshot: view, value: await api<CrmSeriesView>(crmSeriesPath(kind)) }),
+  function back() {
+    setLoaded(undefined);
+    loaded?.origin.focus();
+  }
+  function openCrm(origin: HTMLButtonElement, kind: CrmNumberKind) {
+    open(origin, async () => ({ kind: 'crm', value: await api<CrmSeriesView>(crmSeriesPath(kind)) }),
       crmSeriesTitle(kind) + ' geladen.');
   }
   const m36 = view.modules.some(m => m.code === 'M36' && m.licensed && m.enabled);
@@ -86,28 +91,43 @@ export function NumberSeriesOverview({ view, company, access, api, busy, run }: 
         </section>
         <section aria-labelledby="order-series-title">
           <h3 id="order-series-title">Aufträge</h3>
-          <p>Gesellschaft · Automatisch; eigenes Format bei aktivem M36 und Fachrecht.</p>
-          <p>Manuelle Vergabe nur nach bestehender fachlicher Regel; kein Modusschalter vorhanden.</p>
-          {access?.orders ? <button ref={openButton} className="craft-action" type="button" disabled={busy}
-            onClick={() => { setCrm(undefined); setOrders(undefined); setAssembly(undefined); void run(async () => setOrders({ snapshot: view,
-              value: await api<NumberSettings>(settingsPath(company.id)) }),
-              'Auftragsnummernkreis geladen.'); }}>Auftragsnummernkreis öffnen</button>
+          <p>Für {company.name} gilt der Standard oder ein eigener manueller oder automatischer Kreis.
+            Änderungen erfordern aktives M36 und das Recht zur Einrichtung von Auftragsnummern.</p>
+          {access?.orders ? <button className="craft-action" type="button" disabled={busy}
+            onClick={e => open(e.currentTarget, async () => ({ kind: 'order', value: await api<NumberSettings>(settingsPath(company.id)) }),
+              'Auftragsnummernkreis geladen.')}>Auftragsnummernkreis öffnen</button>
             : <p>Kein Zugriff über diese Übersicht.</p>}
         </section>
       </div>
+      <section aria-labelledby="project-series-title">
+        <h3 id="project-series-title">Projekte</h3>
+        <p>Nur für {company.name}. Projektnummern sind unabhängig von Aufträgen und Rechenbelegen.
+          Änderungen erfordern die Gründungsmitgliedschaft, Projektbearbeitung und aktives M36.</p>
+        {projects ? <button className="craft-action" type="button" disabled={busy}
+          onClick={e => open(e.currentTarget, async () => ({ kind: 'project', value: await api<NumberSettings>(projectSettingsPath(company.id)) }),
+            'Projektnummernkreis geladen.')}>Projektnummernkreis öffnen</button> : <p>Kein Zugriff über diese Übersicht.</p>}
+      </section>
       <section aria-labelledby="crm-series-title">
         <h3 id="crm-series-title">Kunden und Objekte</h3>
         <p>Mandantenweit. Änderungen gelten für alle Gesellschaften des Mandanten, nicht nur für {company.name}.</p>
         {access?.customers ? <div className="org-actions">
-          <button ref={customerButton} className="craft-action" type="button" disabled={busy} onClick={() => openCrm('customer')}>Kundennummernkreis öffnen</button>
-          <button ref={propertyButton} className="craft-action" type="button" disabled={busy} onClick={() => openCrm('property')}>Objektnummernkreis öffnen</button>
+          <button className="craft-action" type="button" disabled={busy} onClick={e => openCrm(e.currentTarget, 'customer')}>Kundennummernkreis öffnen</button>
+          <button className="craft-action" type="button" disabled={busy} onClick={e => openCrm(e.currentTarget, 'property')}>Objektnummernkreis öffnen</button>
         </div> : <p>Kein Zugriff über diese Übersicht.</p>}
+      </section>
+      <section aria-labelledby="catalog-series-title">
+        <h3 id="catalog-series-title">Artikel, Hersteller und Artikelgruppen</h3>
+        <p>Je ein eigener Zähler für alle Gesellschaften des Mandanten. Importierte Nummern bleiben erhalten.</p>
+        {access?.catalog ? <button className="craft-action" type="button" disabled={busy}
+          onClick={e => open(e.currentTarget, async () => ({ kind: 'catalog', value: await loadNumbers(api) }),
+            'Katalognummern geladen.')}>Katalognummern öffnen</button> : <p>Kein Zugriff über diese Übersicht.</p>}
       </section>
       <section aria-labelledby="assembly-series-title">
         <h3 id="assembly-series-title">Baugruppen</h3>
         <p>Mandantenweit für Stücklisten, Leistungspakete und Leistungen.</p>
-        {access?.catalog ? <button ref={assemblyButton} className="craft-action" type="button" disabled={busy}
-          onClick={openAssembly}>Baugruppennummernkreis öffnen</button> : <p>Kein Zugriff über diese Übersicht.</p>}
+        {access?.catalog ? <button className="craft-action" type="button" disabled={busy}
+          onClick={e => open(e.currentTarget, async () => ({ kind: 'assembly', value: await api<AssemblySeriesView>(assemblySeriesPath) }),
+            'Baugruppennummernkreis geladen.')}>Baugruppennummernkreis öffnen</button> : <p>Kein Zugriff über diese Übersicht.</p>}
       </section>
       <h3>Weitere fachliche Nummern und Kennzeichen</h3>
       <ul className="crm-stack">{numberTypes.map(entry => <li key={entry.title}>
@@ -117,11 +137,14 @@ export function NumberSeriesOverview({ view, company, access, api, busy, run }: 
       </li>)}</ul>
       <p>Technische IDs, Revisionsstände und fremde Kennzeichen sind keine frei konfigurierbaren Nummernkreise.</p>
     </Panel>
-    {orders && access?.orders && <OrderSettings api={api} run={run} busy={busy} company={company} first={orders}
-      back={() => { setOrders(undefined); openButton.current?.focus(); }} backLabel="Zur Nummernkreisübersicht" />}
-    {assembly && access?.catalog && <AssemblySeriesSettings api={api} run={run} busy={busy} first={assembly}
-      back={() => { setAssembly(undefined); assemblyButton.current?.focus(); }} />}
-    {crm && access?.customers && <CrmSeriesSettings key={crm.kind} api={api} run={run} busy={busy} first={crm}
-      back={() => { setCrm(undefined); (crm.kind === 'customer' ? customerButton : propertyButton).current?.focus(); }} />}
+    {((active?.kind === 'order' && access?.orders) || (active?.kind === 'project' && projects)) &&
+      <OrderSettings key={active.kind} api={api} run={run} busy={busy} company={company} first={active.value}
+        project={active.kind === 'project'} activeM36={m36} back={back} backLabel="Zur Nummernkreisübersicht" />}
+    {active?.kind === 'catalog' && access?.catalog && <DirectorySeries api={api} run={run} busy={busy}
+      numbers={active.value} back={back} backLabel="Zur Nummernkreisübersicht" />}
+    {active?.kind === 'assembly' && access?.catalog && <AssemblySeriesSettings api={api} run={run} busy={busy}
+      first={active.value} back={back} />}
+    {active?.kind === 'crm' && access?.customers && <CrmSeriesSettings key={active.value.kind} api={api} run={run}
+      busy={busy} first={active.value} back={back} />}
   </>;
 }

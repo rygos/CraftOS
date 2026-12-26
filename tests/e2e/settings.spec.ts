@@ -63,7 +63,7 @@ test.describe(() => {
     await page.keyboard.press('Enter');
     await expect(help).toHaveAttribute('aria-expanded', 'true');
     await expect(explanation).toBeVisible();
-    await expect(explanation).toContainText('Bei automatischer Anlage ohne eigenen Kreis vergibt CraftOS AU-Nummern. Eine neue manuelle Auftragsnummer in der Kundenakte ist nur vor der ersten eigenen Konfiguration möglich.');
+    await expect(explanation).toContainText('Bei automatischer Anlage ohne eigenen Kreis vergibt CraftOS AU-Nummern. Im Standard ist die direkte Eingabe freiwillig. Im manuellen Modus ist eine Nummer auch bei der Angebotsübernahme erforderlich.');
     await expect(explanation).toContainText('Die Vorschau reserviert keine Nummer');
     await page.keyboard.press('Escape');
     await expect(help).toBeFocused();

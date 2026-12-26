@@ -41,3 +41,30 @@ test('unlicensed M36 and absent Projects access do not expose live series data o
   expect(html).toContain('Kein Zugriff über diese Übersicht');
   expect(html).toContain('Fachzugriff nicht vorhanden');
 });
+
+test('central links follow the individual read gates and only implemented series can be opened', () => {
+  const render = (rights: Partial<Access>) => renderToStaticMarkup(
+    <NumberSeriesOverview {...controls} view={view} access={rights as Access} />);
+  const catalog = render({ catalog: true });
+  expect(catalog).toContain('Katalognummern öffnen');
+  expect(catalog).toContain('Baugruppennummernkreis öffnen');
+  expect(catalog).not.toContain('Projektnummernkreis öffnen');
+  expect(catalog.match(/<button/g)).toHaveLength(2);
+  for (const title of ['Artikel', 'Hersteller', 'Artikelgruppen']) {
+    expect(numberTypes.find(row => row.title === title)).toMatchObject({
+      scope: 'Mandant', status: 'Manuell / automatisch konfigurierbar'
+    });
+  }
+  expect(render({ projects: true })).not.toContain('Projektnummernkreis öffnen');
+  const projects = render({ customers: true, projects: true });
+  expect(projects).toContain('Projektnummernkreis öffnen');
+  expect(projects).not.toContain('Auftragsnummernkreis öffnen');
+  expect(projects).not.toContain('Katalognummern öffnen');
+  expect(projects).toContain('noch nicht konfigurierbar');
+});
+
+test('a mismatched company cannot show an earlier configuration or start a request', () => {
+  const html = renderToStaticMarkup(<NumberSeriesOverview {...controls} view={view}
+    company={{ id: 'other', name: 'Andere' }} access={{ customers: true, projects: true, catalog: true } as Access} />);
+  expect(html).toBe('');
+});

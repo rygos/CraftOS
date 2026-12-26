@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Hash } from 'lucide-react';
 import { Panel, Tag } from './design';
+import { ContextHelp } from './ContextHelp';
 import { when, type Company } from './sales';
 import type { CrmControls } from './customers';
 
@@ -15,8 +16,8 @@ const maximum = 999999999999;
 export const settingsPath = (company: string) => '/projects/companies/' + company + '/order-series';
 export const projectSettingsPath = (company: string) => '/projects/companies/' + company + '/project-series';
 
-export function OrderSettings({ api, busy, run, company, first, back, backLabel = 'Zu den Aufträgen', project = false }: CrmControls & {
-  company: Company; first: NumberSettings; back: () => void; backLabel?: string; project?: boolean;
+export function OrderSettings({ api, busy, run, company, first, back, backLabel = 'Zu den Aufträgen', project = false, activeM36 }: CrmControls & {
+  company: Company; first: NumberSettings; back: () => void; backLabel?: string; project?: boolean; activeM36?: boolean;
 }) {
   const [settings, setSettings] = useState(first);
   const [mode, setMode] = useState(first.mode === 'manual' || first.next > maximum ? 'manual' : 'automatic');
@@ -34,6 +35,7 @@ export function OrderSettings({ api, busy, run, company, first, back, backLabel 
     edit(row.pattern); pad(String(row.digits)); count(String(row.next)); setReason(''); reset();
   };
   const year = new Date().getUTCFullYear();
+  const licensed = settings.licensed === true && activeM36 !== false;
   const exhausted = settings.next > maximum;
   return <div className="crm-stack">
     <div><button className="craft-link" disabled={busy} onClick={back}>{backLabel}</button></div>
@@ -44,8 +46,14 @@ export function OrderSettings({ api, busy, run, company, first, back, backLabel 
         <p><strong>{modes[settings.mode]}</strong> · {exhausted ? 'Automatischer Zähler ausgeschöpft' :
           settings.example ? <>Nächste freie Nummer <strong>{settings.example}</strong></> :
           <>Untergrenze für die Automatik <strong>{settings.next}</strong></>}</p>
-        <p>Bereits vergebene Nummern bleiben erhalten. Die Vorschau reserviert keine Nummer.</p>
-        {settings.canChange ? <form className="crm-stack" autoComplete="off" onSubmit={event => {
+        <div className="context-help-field-heading">
+          <p>Bereits vergebene Nummern bleiben erhalten. Die Vorschau reserviert keine Nummer.</p>
+          {project ? <ContextHelp topic="Projektnummern und eigener Nummernkreis"
+            text="Projektnummern gelten je Gesellschaft und beginnen mit manueller Eingabe. Der Zähler bleibt auch bei einem Wechsel des Formats oder der Vergabeart erhalten. Änderungen erfordern die Gründungsmitgliedschaft, Kundenleserechte, Lese- und Bearbeitungsrechte für Projekte und aktives, lizenziertes M36." /> :
+            <ContextHelp topic="Auftragsnummern und eigener Nummernkreis"
+              text="Auftragsnummern gelten je Gesellschaft. Bei automatischer Anlage ohne eigenen Kreis vergibt CraftOS AU-Nummern. Im Standard ist die direkte Eingabe freiwillig. Im manuellen Modus ist eine Nummer auch bei der Angebotsübernahme erforderlich. Eigene Formate benötigen aktives und lizenziertes M36 sowie die bestehende Änderungsberechtigung. Wird M36 nach Einrichtung eines eigenen Kreises deaktiviert, können für diese Gesellschaft keine neuen Aufträge angelegt werden. Die Vorschau reserviert keine Nummer. Der Zähler läuft auch bei einem Format- oder Jahreswechsel weiter." />}
+        </div>
+        {licensed && settings.canChange === true ? <form className="crm-stack" autoComplete="off" onSubmit={event => {
           event.preventDefault();
           if (busy || !reason.trim()) return;
           if (!preview) {
@@ -99,7 +107,7 @@ export function OrderSettings({ api, busy, run, company, first, back, backLabel 
               void run(async () => refresh(await api<NumberSettings>(path)), 'Nummernkreis neu geladen.');
             }}>Aktuellen Stand neu laden</button>
           </div>
-        </form> : <p>{settings.licensed ? 'Für Änderungen fehlt die Berechtigung.' :
+        </form> : <p>{licensed ? 'Für Änderungen fehlt die Berechtigung.' :
           'Eigene Nummernkreise benötigen die aktive Unternehmenskonfiguration M36.'}</p>}
       </Panel>
       <Panel titleId="order-number-guide" title="Format und Geltung">

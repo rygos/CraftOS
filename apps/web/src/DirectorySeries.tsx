@@ -57,8 +57,8 @@ export function ImportNumbers({ rows, committed }: { rows: CatalogContinuation[]
 
 type Controls = Pick<CatalogControls, 'busy' | 'run' | 'api'>;
 
-export function DirectorySeries({ numbers, back, ...controls }: Controls & {
-  numbers: CatalogNumbers; back: () => void;
+export function DirectorySeries({ numbers, back, backLabel = 'Zur Artikelliste', ...controls }: Controls & {
+  numbers: CatalogNumbers; back: () => void; backLabel?: string;
 }) {
   const [values, setValues] = useState(numbers);
   const [editing, setEditing] = useState<Kind>();
@@ -67,7 +67,7 @@ export function DirectorySeries({ numbers, back, ...controls }: Controls & {
     saved={row => { setValues({ ...values, [row.kind]: row }); setEditing(undefined); }} />;
 
   return <Panel titleId="catalog-numbers" title="Katalognummern" caption="Mandantenweit · alle Gesellschaften" icon={Hash}
-    actions={<button className="craft-link" type="button" disabled={busy} onClick={back}>Zur Artikelliste</button>} focusOnOpen>
+    actions={<button className="craft-link" type="button" disabled={busy} onClick={back}>{backLabel}</button>} focusOnOpen>
     <p>Jeder Typ hat einen eigenen Zähler. Importierte Nummern bleiben erhalten.
       Hersteller- und Lieferantenartikelnummern, Barcodes und Varianten sind davon unabhängig.</p>
     <ul className="crm-stack">{Object.values(values).map(row => <li className="tenant-row" key={row.kind}>
