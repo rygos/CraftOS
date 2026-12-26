@@ -11,6 +11,21 @@ membership are pinned internally and are not displayed. Pages are limited to
 25 ascending identifiers with the exact returned cursor and same server scope.
 Cancellation, selection generation change or logout invalidate the observation.
 
+The selected device is marked immediately below its own row. “Auswahl
+aufheben” clears only that mark, with no network or native call. A
+refresh or page change clears the mark before dispatch and invalidates
+all previously rendered controls. An earlier row index cannot select a
+new device while a read is pending. A replaced login detaches the old
+listener and discards its page, even when both server replies would have
+identical IDs. The new owner must explicitly load its own directory.
+A stale continuation button cannot forward a newer page's cursor.
+
+The dedicated Flutter TLS widget tests exercise a delayed refresh,
+replacement login and selection loss, two full pages with different
+cursors, keyboard clearing and a fail-on-use native channel. A user
+can inspect one online observation and return to orders without
+registering, opening, activating or renewing any local device.
+
 This is a read-only server observation, not a local device selection grant.
 There is no native call, signing, key creation, registration, renewal, queue
 opening or profile index. A server-active row is not evidence that its local

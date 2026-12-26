@@ -17,11 +17,12 @@ class OwnDeviceProfilesPage extends StatefulWidget {
 }
 
 class _OwnDeviceProfilesPageState extends State<OwnDeviceProfilesPage> {
-  late final StreamSubscription<void> _selection;
+  late StreamSubscription<void> _selection;
+  int _generation = 0;
   OwnDeviceProfilePage? _page;
   OrderRequest? _request;
   OrderRequest? _pageRequest;
-  int? _chosen;
+  String? _chosenDevice;
   bool _busy = false;
   bool _failed = false;
   bool _closed = false;
@@ -29,21 +30,38 @@ class _OwnDeviceProfilesPageState extends State<OwnDeviceProfilesPage> {
   @override
   void initState() {
     super.initState();
-    _selection = widget.session.selectionChanges.listen((_) {
-      _cancel();
-      if (mounted) {
-        setState(() => _closed = true);
-      }
+    _observeOwner();
+  }
+
+  @override
+  void didUpdateWidget(covariant OwnDeviceProfilesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(widget.session, oldWidget.session)) return;
+    _cancel();
+    unawaited(_selection.cancel());
+    _observeOwner();
+  }
+
+  void _observeOwner() {
+    final owner = widget.session;
+    _closed = !owner.isValid;
+    _selection = owner.selectionChanges.listen((_) {
+      if (!mounted || !identical(owner, widget.session)) return;
+      setState(() {
+        _cancel();
+        _closed = true;
+      });
     });
   }
 
   void _cancel() {
+    _generation++;
     _request?.cancel();
     _pageRequest?.cancel();
     _request = null;
     _pageRequest = null;
     _page = null;
-    _chosen = null;
+    _chosenDevice = null;
     _busy = false;
     _failed = false;
   }
@@ -62,9 +80,12 @@ class _OwnDeviceProfilesPageState extends State<OwnDeviceProfilesPage> {
     final request = OrderRequest();
     _request = request;
     setState(() {
+      // Invalidate callbacks immediately. The old page has to remain
+      // current just long enough for the transport to verify its cursor.
+      _generation++;
       _busy = true;
       _failed = false;
-      _chosen = null;
+      _chosenDevice = null;
     });
     try {
       final result = await widget.session.ownDeviceProfiles(
@@ -106,8 +127,19 @@ class _OwnDeviceProfilesPageState extends State<OwnDeviceProfilesPage> {
   @override
   Widget build(BuildContext context) {
     final page = _page;
-    final chosen = _chosen;
-    final selected = chosen == null ? null : page?.displayAt(chosen);
+    final generation = _generation;
+    VoidCallback? current(VoidCallback action) {
+      if (_busy || _closed) return null;
+      return () {
+        if (!mounted || _busy || _closed || generation != _generation ||
+            !identical(_page, page) || !widget.session.isValid ||
+            page?.isCurrent == false) {
+          return;
+        }
+        action();
+      };
+    }
+
     return ListView(
       padding: const EdgeInsets.all(CraftDesign.space4),
       children: [
@@ -124,7 +156,7 @@ class _OwnDeviceProfilesPageState extends State<OwnDeviceProfilesPage> {
           const Text('Geräteauswahl geschlossen.')
         else ...[
           OutlinedButton(
-            onPressed: _busy ? null : () => _load(),
+            onPressed: current(() => _load()),
             child: const Text('Geräteprofile laden'),
           ),
           if (_busy)
@@ -136,25 +168,38 @@ class _OwnDeviceProfilesPageState extends State<OwnDeviceProfilesPage> {
               Text('Serverstand (UTC): ${observed.toIso8601String()}'),
             if (page.count == 0) const Text('Beim Laden keine Geräteprofile vorhanden.'),
             for (var index = 0; index < page.count; index++)
-              if (page.displayAt(index) case final row?)
-                OutlinedButton(
-                  onPressed: () {
-                    if (page.displayAt(index) != null) {
-                      setState(() => _chosen = index);
-                    }
-                  },
-                  child: Text('${row.device}\n${_state(row.state)}'
-                      '${row.expires == null ? '' : '\nGemeldeter Ablauf (UTC): ${row.expires!.toIso8601String()}'}'),
+              if (page.displayAt(index) case final row?) ...[
+                Semantics(
+                  selected: _chosenDevice == row.device,
+                  child: OutlinedButton(
+                    onPressed: current(() {
+                      setState(() => _chosenDevice = row.device);
+                    }),
+                    child: Text('${row.device}\n${_state(row.state)}'
+                        '${row.expires == null ? '' : '\nGemeldeter Ablauf (UTC): ${row.expires!.toIso8601String()}'}'),
+                  ),
                 ),
-            if (selected != null)
-              Semantics(
-                liveRegion: true,
-                child: Text('Ausgewählt: ${selected.device}. '
-                    'Lokaler Schlüssel nicht geprüft; keine Offline-Freigabe erteilt.'),
-              ),
+                if (_chosenDevice == row.device) ...[
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      'Ausgewählt: ${row.device}. Lokaler Schlüssel nicht geprüft. '
+                      'Keine Offline-Freigabe erteilt.',
+                    ),
+                  ),
+                  OutlinedButton(
+                    onPressed: current(() {
+                      if (_chosenDevice == row.device) {
+                        setState(() => _chosenDevice = null);
+                      }
+                    }),
+                    child: const Text('Auswahl aufheben'),
+                  ),
+                ],
+              ],
             if (page.hasNext)
               OutlinedButton(
-                onPressed: () => _load(next: true),
+                onPressed: current(() => _load(next: true)),
                 child: const Text('Weitere Geräteprofile'),
               ),
           ],
