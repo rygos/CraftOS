@@ -117,6 +117,19 @@ class PublishChecks(unittest.TestCase):
             self.addCleanup(guard.stop)
         self.flags = set()
 
+    def test_other_daemon_versions_stop_before_any_image_or_resource_operation(self):
+        for version in ("28.0.3", "28.0.5", "28.0.4+build", "29.0.0"):
+            with self.subTest(version=version):
+                engine = FakeDocker(cached=False)
+                engine.version = version
+                flags = set()
+                with patch.object(engine, "inspect", wraps=engine.inspect) as inspect:
+                    with self.assertRaises(Error):
+                        probe.observe(engine, flags)
+                    inspect.assert_not_called()
+                self.assertEqual(engine.commands, [])
+                self.assertEqual(flags, {"local_daemon"})
+
     def test_only_concordant_absence_is_counted_as_missing(self):
         for value in (None, {}, EMPTY, {"8443/tcp": []}):
             engine = FakeDocker(value)

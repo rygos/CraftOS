@@ -149,8 +149,8 @@ class SleepSite(qa.DockerSite):
 def observe(docker, flags):
     docker.identity()
     flags.add("local_daemon")
-    if docker.version == "28.0.4":
-        flags.add("version_28_0_4")
+    require(docker.version == "28.0.4", "exact Docker daemon version for this observation")
+    flags.add("version_28_0_4")
     site = config = None
     pulled = False
     try:
