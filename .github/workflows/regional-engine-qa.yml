@@ -1,0 +1,39 @@
+name: Regional synthetic socket coupling
+on:
+  push:
+    branches: ['qa/p05-11-ipc-reviewed-*']
+permissions:
+  contents: read
+jobs:
+  private-ipc:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [docker, podman]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+      - name: Verify reviewed overlay and unchanged sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 'a577301fa3537eeff9fecb18cac6159145244375'
+          test "$(git rev-parse HEAD^^)" = 'e04ac6a1b6be0ef6743a7feba080864bcfa8d211'
+          test "$(git rev-parse HEAD^^^)" = '5325075c7574593d37ad716f15909d7226a9cba5'
+          test "$(git rev-parse HEAD^^^^{tree})" = '82b887077764cfd9a9d935379e6b9a8e8d8ff745'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/regional-engine-qa.yml'
+          sed "s/__REVIEWED[_]SHA__/$(git rev-parse HEAD^)/g" qa/regional-engine/workflow.yml.in | cmp - .github/workflows/regional-engine-qa.yml
+          git diff --exit-code HEAD^^^ HEAD^ -- . ':(exclude)qa/regional-engine/**'
+          git diff --exit-code HEAD^^ HEAD^ -- . ':(exclude)qa/regional-engine/run.sh' ':(exclude)qa/regional-engine/build.sh' ':(exclude)qa/regional-engine/workflow.yml.in'
+          git diff --exit-code
+          echo "review=$(git rev-parse HEAD^) product=$(git rev-parse HEAD^^^)"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Check local engine and gate pinned images before synthetic IPC
+        shell: bash
+        run: bash qa/regional-engine/run.sh "${{ matrix.engine }}"
