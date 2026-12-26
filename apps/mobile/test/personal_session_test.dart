@@ -38,6 +38,8 @@ class Fixture {
   List<String>? rawTypes;
   String? orderNumber;
   Map<String, Object?>? devicesReply;
+  Future<void> Function(HttpRequest)? firstRegistration;
+  int syntheticSession = 8;
   final deviceMethods = <String>[];
   final deviceQueries = <String?>[];
   final deviceHasQuery = <bool>[];
@@ -142,7 +144,7 @@ class Fixture {
         final now = DateTime.now().toUtc();
         final result = {
           'access': wrongToken ? access.replaceFirst('ss_', 'at_') : access,
-          'sessionId': id(8),
+          'sessionId': id(syntheticSession),
           'expiresAt': now.add(lifetime).toIso8601String(),
           'absoluteEnd': now.add(const Duration(hours: 12)).toIso8601String(),
         };
@@ -234,6 +236,8 @@ class Fixture {
             if (labels) 'site': {'name': 'Heizraum West', 'revision': 9},
           }),
         );
+      } else if (firstRegistration != null && path.endsWith('/authorizations')) {
+        await firstRegistration!(request);
       } else if (path == '/api/v1/tenants/${id(4)}/identity/companies/${id(6)}/offline-access') {
         deviceMethods.add(request.method);
         deviceQueries.add(request.uri.queryParameters['after']);

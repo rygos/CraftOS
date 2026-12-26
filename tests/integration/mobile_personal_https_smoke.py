@@ -8,6 +8,7 @@ import argparse
 import contextlib
 import json
 import os
+from hashlib import sha256
 from pathlib import Path
 import re
 import secrets
@@ -278,9 +279,10 @@ def main():
     parser.add_argument('--pg-lib', type=Path)
     parser.add_argument('--cleanup-only', action='store_true', help='Exercise normal and timed-out private PostgreSQL startup only')
     parser.add_argument('--walkthrough', action='store_true', help='First open two equal-looking visits through MainApp')
+    parser.add_argument('--first-use', action='store_true', help='Synthetic isolated first registration, no usable queue')
     args = parser.parse_args()
-    if args.cleanup_only and args.walkthrough:
-        parser.error('Choose either cleanup or the interactive visit test')
+    if sum((args.cleanup_only, args.walkthrough, args.first_use)) > 1:
+        parser.error('Choose one of cleanup, visit walkthrough or first use')
     pg = args.pg_bin.resolve()
     dotnet, flutter = shutil.which('dotnet'), shutil.which('flutter')
     if not args.cleanup_only and (not dotnet or not flutter):
@@ -381,6 +383,11 @@ def main():
                 flutterenv['CRAFTOS_LIVE_MOBILE_FILE'] = str(config)
                 if args.walkthrough:
                     flutterenv['CRAFTOS_LIVE_VISITS'] = '1'
+                if args.first_use:
+                    flutterenv['CRAFTOS_LIVE_FIRST_USE'] = '1'
+                    require(sql('SELECT count(*) FROM identity.offline_revision;') == '0',
+                            'No existing registrations before the synthetic first-use test')
+                if args.walkthrough or args.first_use:
                     own_logins = (f"SELECT id FROM identity.access_grant WHERE user_id='{UUID(user)}' "
                                   "AND tenant_id IS NULL AND revoked_at IS NULL;")
                     previous = set(sql(own_logins).splitlines())
@@ -393,11 +400,38 @@ def main():
                                                              'labels-own','labels-withdrawn','labels-mfa'}
                         if args.walkthrough:
                             pending.update({'visits-reviewed', 'directory-read', 'visits-logout'})
+                        if args.first_use:
+                            pending.update({'first-use-sealed', 'first-use-logout'})
                         while process.poll() is None and time.monotonic()<end:
                             for name in sorted(pending):
                                 request = work/(name+'.request')
                                 if not request.exists(): continue
-                                if name == 'visits-reviewed':
+                                if name == 'first-use-sealed':
+                                    active = set(sql(own_logins).splitlines())
+                                    if ('first-use-logout' not in pending or len(active - previous) != 1 or
+                                            not previous <= active):
+                                        raise RuntimeError('Unexpected registration session')
+                                    issuer, = active - previous
+                                    row = sql(f"""SELECT concat_ws('/', session_id, device_id, request_id,
+                                        lower(key_digest), (extract(epoch from recorded_at)*1000000)::bigint,
+                                        (extract(epoch from expires_at)*1000000)::bigint)
+                                        FROM identity.offline_revision
+                                        WHERE tenant_id='{UUID(data['tenant'])}' AND company_id='{UUID(data['company'])}'
+                                          AND user_id='{UUID(user)}' AND session_id='{UUID(issuer)}'
+                                          AND revision=1 AND recorded_at <= now() AND expires_at > now();""")
+                                    require(bool(row) and request.read_bytes() == sha256(row.encode('ascii')).hexdigest().encode('ascii')
+                                            and sql('SELECT count(*) FROM identity.offline_revision;') == '1',
+                                            'One exact personal revision-one record matches the sealed client evidence')
+                                elif name == 'first-use-logout':
+                                    require(not request.read_bytes() and 'first-use-sealed' not in pending
+                                            and set(sql(own_logins).splitlines()) == previous and
+                                            sql("""SELECT (SELECT count(*) FROM identity.offline_revision) = 1
+                                                AND NOT EXISTS (SELECT FROM time_tracking.mobile_attendance_receipt)
+                                                AND NOT EXISTS (SELECT FROM time_tracking.mobile_attendance_conflict_claim);""") == 't',
+                                            'Original personal session ended with no second issuance or attendance operation')
+                                elif 'first-use-logout' in pending:
+                                    raise RuntimeError('Expected the sealed first-use test first')
+                                elif name == 'visits-reviewed':
                                     active = set(sql(own_logins).splitlines())
                                     if (request.read_bytes() or 'visits-logout' not in pending or
                                             len(active - previous) != 1 or not previous <= active):

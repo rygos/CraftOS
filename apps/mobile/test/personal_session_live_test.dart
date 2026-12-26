@@ -3,9 +3,12 @@ import 'dart:io';
 
 import 'package:craftos_mobile/auth/personal_session.dart';
 import 'package:craftos_mobile/main.dart';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:craftos_mobile/orders/assigned_orders.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'fixtures/first_registration_lab.dart';
 
 class _DirectHttp extends HttpOverrides {}
 
@@ -29,8 +32,9 @@ Future<_Fixture> _fixture(String path) async {
     ..setTrustedCertificates(data['ca'] as String);
   final dir = input.parent;
   Future<void> step(String name, [String? id]) async {
-    await File('${dir.path}/$name.request')
-        .writeAsString(id ?? '', flush: true);
+    final marker = File('${dir.path}/$name.tmp');
+    await marker.writeAsString(id ?? '', flush: true);
+    await marker.rename('${dir.path}/$name.request');
     final done = File('${dir.path}/$name.done');
     final clock = Stopwatch()..start();
     while (!await done.exists()) {
@@ -42,6 +46,98 @@ Future<_Fixture> _fixture(String path) async {
   }
 
   return (data, origin, trust, dir, step);
+}
+
+// Count calls to the real transport, without capturing headers, request
+// bodies or identifiers in a trace. The database row alone cannot rule out
+// an identical replay. This peer neither synthesizes nor alters a response.
+final class _CountingClient implements HttpClient {
+  _CountingClient(this._inner, this._observe);
+  final HttpClient _inner;
+  final void Function(String, Uri) _observe;
+
+  @override
+  set connectionTimeout(Duration? value) => _inner.connectionTimeout = value;
+
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) {
+    _observe(method, url);
+    return _inner.openUrl(method, url);
+  }
+
+  @override
+  void close({bool force = false}) => _inner.close(force: force);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('Unexpected client operation');
+}
+
+Future<void> _firstUse(String path) async {
+  final (data, origin, trust, dir, step) = await _fixture(path);
+  final lab = FirstUseLab(dir, live: true)..install();
+  var opened = 0;
+  String? expected;
+  void observe(String method, Uri url) {
+    if (url.origin != origin.origin) {
+      throw StateError('Unexpected first-use origin');
+    }
+    if (!url.path.endsWith('/authorizations')) return;
+    opened++;
+    if (method != 'POST' || url.path != expected || url.hasQuery ||
+        url.hasFragment || opened != 1) {
+      throw StateError('Unexpected first-use request');
+    }
+  }
+  try {
+    await HttpOverrides.runZoned(() async {
+      final owner = await PersonalOnlineSession.signIn(
+        origin,
+        handle: data['handle'] as String,
+        password: data['password'] as String,
+        cancellation: OrderRequest(),
+      );
+      try {
+        await owner.tenants();
+        await owner.companies(data['tenant'] as String);
+        owner.selectCompany(data['company'] as String);
+        final page = await owner.ownDeviceProfiles(cancellation: OrderRequest());
+        expect(page.count, 0);
+        expect(lab.calls, isEmpty);
+        final intent = owner.prepareOwnDeviceEnrollment(page, cancellation: OrderRequest())!;
+        final candidate = intent.candidateDeviceId!;
+        expected = '/api/v1/tenants/${data['tenant']}/identity/companies/'
+            '${data['company']}/offline-access/$candidate/authorizations';
+        expect(opened, 0);
+        expect(lab.calls, isEmpty);
+        expect(await intent.confirmFirstRegistration(), FirstRegistrationResult.verifiedButLocked);
+        expect(lab.calls, ['probe', 'vacancy', 'reserve', 'presence', 'create', 'dispatch', 'seal', 'inspect']);
+        expect(lab.creations, 1);
+        expect(lab.count, 1);
+        lab.reopen();
+        expect(lab.phase, 'sealed');
+        expect(lab.privateEvidence, isTrue);
+        expect(lab.evidence['remaining'], 0);
+        expect(await intent.confirmFirstRegistration(), FirstRegistrationResult.unavailable);
+        expect(lab.calls.where((step) => step == 'dispatch'), hasLength(1));
+        final fingerprint = sha256.convert(ascii.encode([
+          owner.sessionId, candidate, lab.request, lab.evidence['keyDigest'],
+          lab.evidence['issuedUtc'], lab.evidence['expiresUtc'],
+        ].join('/')));
+        await step('first-use-sealed', fingerprint.toString());
+        expect(await owner.logout(), isTrue);
+        expect(owner.isValid, isFalse);
+        expect(await intent.confirmFirstRegistration(), FirstRegistrationResult.unavailable);
+        expect(opened, 1);
+        await step('first-use-logout');
+      } finally {
+        owner.invalidate();
+      }
+    }, createHttpClient: (_) =>
+        _CountingClient(_DirectHttp().createHttpClient(trust), observe));
+  } finally {
+    lab.close();
+  }
 }
 
 Future<void> _visits(WidgetTester tester, String path) async {
@@ -163,6 +259,13 @@ Future<void> _visits(WidgetTester tester, String path) async {
 
 void main() {
   final path = Platform.environment['CRAFTOS_LIVE_MOBILE_FILE'];
+  if (path != null && Platform.environment['CRAFTOS_LIVE_FIRST_USE'] == '1') {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    test(
+      'synthetic first use through the current personal HTTPS owner, sealed only',
+      () => _firstUse(path),
+    );
+  }
   if (path != null && Platform.environment['CRAFTOS_LIVE_VISITS'] == '1') {
     testWidgets(
       'MainApp checks exact follow-up visit starts over Kestrel HTTPS',

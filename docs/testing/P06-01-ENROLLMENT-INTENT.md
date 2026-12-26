@@ -9,11 +9,14 @@ random generator, pins the exact server scope/current personal owner and
 selection generation, and never generates a replacement for that login.
 A stale or canceled intention hides its candidate identifier. No key, account,
 membership, request ID or credential is exposed by the preparation.
-There is no UI caller or execution method yet.
+There is no UI caller. The separate [one-use confirmation protocol](P06-03-ERSTREGISTRIERUNG.md)
+requires the latest, empty first page and affirmative local provenance.
+Only its synthetic test peer can proceed past the anonymous capability
+check. It never authorizes a queue.
 
-A later separately reviewed execution must distinguish a merely prepared
-or canceled intent from an **unconfirmed** enrollment after a real side
-effect. Do not retry or replace the latter automatically. In the existing
+Confirmation distinguishes a merely prepared or canceled intent from
+an **unconfirmed** enrollment after a possible side effect. Never retry
+or replace the latter automatically. In the existing
 authorization implementation, provisional queue ownership is published
 before proof/receipt and continuity is rotated before the native create
 prompt. A late cancellation can leave native key/witness or an uncertain
@@ -38,12 +41,13 @@ directory access, or key export is added here.
 After app restart an online user can reselect the exact device UUID from
 the existing personal directory. A full offline process restart cannot
 derive the five profile IDs from the local hashed vault path; a minimal
-device-private nonbackup locator would require a separately approved design.
+device-private nonbackup locator for normal profile access remains separate
+from the narrowly scoped, locked first-use reservation tested here.
 The iOS native clock deliberately uses a process marker and cannot yet prove
 same-boot continuity across process restarts. Android same-boot process
 restart and genuine three-day acceptance require actual device tests.
 
-Synthetic TLS fixture tests cover first-page/empty scope, explicit stable
+The preparation-only TLS fixture tests cover first-page/empty scope, explicit stable
 candidate, canceled request, duplicate preparation, foreign owner,
 continuation page, same-company reselection and nonreplacement. No native
 access, POST, key creation, route, or grant is executed by these tests.

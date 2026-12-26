@@ -68,9 +68,11 @@ The [local inspection](P06-03-LOCAL-DEVICE-INSPECTION.md) and
 separate from the directory. Bound activation requires the exact queue
 already owned by this same login. The [first-use intent](P06-01-ENROLLMENT-INTENT.md)
 only prepares a candidate in memory. A fresh login never recovers old
-session authority through directory selection. First issuance still needs
-a reviewed protocol for cancellation, uncertain receipts and durable
-provenance, including preservation of unsent work. Renewal, local discovery
+session authority through directory selection. The separate
+[first-use test protocol](P06-03-ERSTREGISTRIERUNG.md) exercises cancellation,
+uncertain receipts and preservation of unsent work with a synthetic
+device peer. The directory never calls it. Native durable provenance,
+renewal, local discovery
 after restart, physical devices and the three-day offline run require
 separate evidence. The SDK gate for #338 and the integration gate #420
 remain in effect.

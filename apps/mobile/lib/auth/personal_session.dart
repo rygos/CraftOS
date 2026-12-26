@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart' show sha256;
 
 import '../orders/assigned_orders.dart';
 import '../offline/own_attendance.dart';
@@ -9,6 +12,11 @@ import '../offline/offline_identity.dart';
 import '../offline/profile_store.dart';
 import '../offline/unavailable_device.dart'
     if (dart.library.ui) '../offline/device_access.dart';
+
+import 'first_registration_unavailable.dart'
+    if (dart.library.ui) 'first_registration_device.dart';
+
+part 'first_registration.dart';
 
 enum PersonalFailure { invalid, unauthorized, forbidden, unavailable }
 
@@ -116,6 +124,8 @@ Future<OrderHttpReply> _send(
   bool readCreated = false,
   bool strictBody = false,
   void Function(int)? statusObserved,
+  Future<void> Function()? beforeWrite,
+  void Function()? checkWrite,
 }) async {
   if (!personalHttpsOrigin(origin) ||
       path.hasAuthority ||
@@ -133,6 +143,10 @@ Future<OrderHttpReply> _send(
         .openUrl(method, origin.resolveUri(path))
         .timeout(const Duration(seconds: 8));
     if (cancellation.isCancelled) _unavailable();
+    // A connection can take time to establish. The first-use transport
+    // must resample its original clock before sending even the headers.
+    if (beforeWrite != null) await beforeWrite();
+    checkWrite?.call();
     request.followRedirects = false;
     request.headers.set(HttpHeaders.acceptHeader, 'application/json');
     if (access != null) {
@@ -142,6 +156,7 @@ Future<OrderHttpReply> _send(
       request.headers.contentType = ContentType.json;
       request.write(jsonEncode(body));
     }
+    checkWrite?.call();
     final response = await request.close().timeout(const Duration(seconds: 8));
     // Always observe an actual 401 for this captured personal session, even
     // if cancellation or a context switch arrived before its body.
@@ -228,6 +243,9 @@ final class PersonalOnlineSession {
   Future<bool>? _knownLossTask;
   OwnDeviceEnrollmentIntent? _enrollmentIntent;
   bool _enrollmentPreparationUsed = false;
+  Object _latestDirectoryRead = Object();
+  OrderRequest? _firstUseInFlight;
+  final _pendingBindings = <Object, DeviceProfile>{};
 
   static Future<PersonalOnlineSession> signIn(
     Uri origin, {
@@ -608,13 +626,30 @@ final class PersonalOnlineSession {
     _requireActive();
     if (!hasSelectedOfflineQueue(queue)) throw const OfflineUnavailable();
     final scope = queue.scope;
-    final authority = PersonalOfflineGrantAuthority._(this, queue, _orders!, _generation);
-    final first = await authority._read(null, cancellation);
-    authority._check(cancellation);
-    authority._first = first;
-    // Register the exact queue only after the actual server identity matches.
-    _offlineQueues[scope] = queue;
-    return authority;
+    void excludeFirstUse() {
+      final attempt = _enrollmentIntent;
+      if (attempt != null && attempt._sameOwner(scope) &&
+          (scope.profile.device == attempt._device || _firstUseInFlight != null)) {
+        // No competing binding for this owner during first use. The
+        // candidate itself stays excluded even after a lost receipt.
+        throw const OfflineUnavailable();
+      }
+    }
+    excludeFirstUse();
+    final pending = Object();
+    _pendingBindings[pending] = scope;
+    try {
+      final authority = PersonalOfflineGrantAuthority._(this, queue, _orders!, _generation);
+      final first = await authority._read(null, cancellation);
+      authority._check(cancellation);
+      excludeFirstUse();
+      authority._first = first;
+      // Register the exact queue only after the actual server identity matches.
+      _offlineQueues[scope] = queue;
+      return authority;
+    } finally {
+      _pendingBindings.remove(pending);
+    }
   }
 
   /// Read exactly one bounded page of the currently selected personal
@@ -652,6 +687,10 @@ final class PersonalOnlineSession {
     _OwnDirectoryScope? expectedScope,
   ) async {
     if (_requests.contains(cancellation)) _invalid();
+    // A refresh, even if it fails or completes out of order, supersedes an
+    // old empty-page observation for first use. It never unlocks anything.
+    final observation = _latestDirectoryRead = Object();
+    _firstUseInFlight?.cancel();
     final reply = await _get(
       Uri(
         path: '/api/v1/tenants/${selected.tenantId}/identity/companies/${selected.companyId}/offline-access',
@@ -710,14 +749,13 @@ final class PersonalOnlineSession {
       _unavailable();
     }
     return OwnDeviceProfilePage._(
-      this, selected, generation, cancellation, scope, heads, next, observedAt, after,
+      this, selected, generation, cancellation, scope, heads, next, observedAt, after, hours, observation,
     );
   }
 
   /// Prepare exactly one explicit first-use intent for this personal login.
-  /// This is deliberately not registration: no native access, queue binding,
-  /// signing, POST, or grant is attempted. A later reviewed implementation
-  /// must consume this same immutable intent through the protected core.
+  /// Preparing an intent has no native or HTTP side effects. Confirmation
+  /// consumes this exact intent once. No shipping platform supports it yet.
   OwnDeviceEnrollmentIntent? prepareOwnDeviceEnrollment(
     OwnDeviceProfilePage page, {
     required OrderRequest cancellation,
@@ -927,7 +965,7 @@ final class OwnDeviceProfilePage {
   OwnDeviceProfilePage._(
     this._owner, this._selection, this._generation, this._cancellation,
     this._scope, List<PersonalDeviceHead> heads, this._next, this._observedAt,
-    this._after,
+    this._after, this._hours, this._observation,
   ) : _heads = List.unmodifiable(heads);
 
   final PersonalOnlineSession _owner;
@@ -939,6 +977,8 @@ final class OwnDeviceProfilePage {
   final String? _next;
   final DateTime _observedAt;
   final String? _after;
+  final int _hours;
+  final Object _observation;
 
   bool get isCurrent => _owner.isValid &&
       identical(_owner._orders, _selection) &&
@@ -967,9 +1007,8 @@ String _enrollmentUuid(Random random) {
       '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
 }
 
-/// In-memory preparation only. The exact server-returned identity and request
-/// ID never leave this library. This object cannot authorize a grant or
-/// execute enrollment. No replacement is generated when it becomes stale.
+/// An explicit, one-use intent. No access token or request ID is exposed
+/// to the view. A stale, consumed or uncertain intent cannot be replaced.
 final class OwnDeviceEnrollmentIntent {
   OwnDeviceEnrollmentIntent._(
     this._page, this._cancellation, this._device, this._request,
@@ -979,8 +1018,24 @@ final class OwnDeviceEnrollmentIntent {
   final String _device;
   final String _request;
 
-  bool get isCurrent => identical(_page._owner._enrollmentIntent, this) &&
+  bool _sameOwner(DeviceProfile other) =>
+      other.profile.tenant == _page._scope.tenant &&
+      other.profile.company == _page._scope.company &&
+      other.profile.user == _page._scope.account &&
+      other.membership == _page._scope.membership;
+
+  bool _consumed = false;
+  bool get _selected => identical(_page._owner._enrollmentIntent, this) &&
       _page.isCurrent && !_cancellation.isCancelled && _device != _request;
+  bool get isCurrent => !_consumed && _selected;
+
+  /// No UI caller. An unavailable native protocol denies before reservation.
+  /// Even an exact acknowledgement here cannot publish or reopen a queue.
+  Future<FirstRegistrationResult> confirmFirstRegistration() {
+    if (!isCurrent) return Future.value(FirstRegistrationResult.unavailable);
+    _consumed = true;
+    return _FirstRegistration(this).run();
+  }
 
   // A candidate identifier only, never evidence of a registered device.
   String? get candidateDeviceId => isCurrent ? _device : null;
