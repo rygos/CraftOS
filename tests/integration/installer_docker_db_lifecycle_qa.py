@@ -24,6 +24,7 @@ from installer_docker_lifecycle_diagnostics import Diagnostic
 require, run, image_id, QaError = q.require, q.run, q.image_id, q.QaError
 recovery, write_private = q.recovery, q.write_private
 DIAG = Diagnostic()
+PG_HBA_NAME = "pg-hba.conf"
 
 
 class Docker:
@@ -254,7 +255,7 @@ class DockerSite(q.Site):
             self.volume(self.keys, "keys", appowner, "755", self.backend, "/home/app", {})
         with DIAG.phase(self.diagnostic_site + "_PG_SECRETS"):
             self.volume(self.secrets["pg-secrets"], "pg-secrets", pgowner, "3777", self.pg, "/run/postgresql",
-                        {"server.crt": self.db_cert.read_bytes(), "server.key": self.db_key.read_bytes(), "pg_hba.conf": self.hba.read_bytes()})
+                        {"server.crt": self.db_cert.read_bytes(), "server.key": self.db_key.read_bytes(), PG_HBA_NAME: self.hba.read_bytes()})
         with DIAG.phase(self.diagnostic_site + "_PG_INIT"):
             self.volume(self.secrets["pg-init"], "pg-init", pgowner, "3777", self.pg, "/run/postgresql",
                         {"postgres-password": self.admin.read_bytes()})
@@ -328,7 +329,7 @@ class DockerSite(q.Site):
             "postgres", "-c", "listen_addresses=*", "-c", "ssl=on",
             "-c", "ssl_cert_file=/run/craftos/postgres/server.crt",
             "-c", "ssl_key_file=/run/craftos/postgres/server.key",
-            "-c", "hba_file=/run/craftos/postgres/pg_hba.conf",
+            "-c", f"hba_file=/run/craftos/postgres/{PG_HBA_NAME}",
         ])
         self.e(["start", self.db], "start persistent PostgreSQL")
         self.boundary(self.db, False)
