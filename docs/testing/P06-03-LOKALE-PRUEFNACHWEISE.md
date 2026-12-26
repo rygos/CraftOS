@@ -39,7 +39,16 @@ Python 3.12.16, OpenSSL und PostgreSQL 18.7. Vorausgesetzt werden ein
 vollständig zum Lockfile vorbefüllter privater `PUB_CACHE`, die Flutter-
 Testartefakte und die für das Paket `sqlite3` konfigurierte native
 SQLCipher-Laufzeit für Linux. Ein leerer Paketcache reicht bei `--offline`
-nicht aus.
+nicht aus. Der [SQLCipher-Build-Hook](P06-04-SQLCIPHER.md) hält seinen
+eigenen Cache in der Arbeitskopie. Ein leerer Hook-Cache kann trotz
+`pub get --offline` einen separaten Download auslösen. Für einen lokalen
+Lauf ohne diesen Download bezeichnet `SQLCIPHER_X64` den absoluten Pfad
+zur bereits geprüften Linux-x64-Datei `libsqlcipher.so`. Der folgende
+Schritt übernimmt nur diese einzelne Datei in eine private frische
+Arbeitskopie und prüft sie gegen den in `sqlite3` 3.9.3 hinterlegten
+SHA-256-Wert. Der unveränderte Hook prüft seinen Cache selbst erneut.
+Bei fehlender Datei oder falscher Prüfsumme stoppen.
+
 `QA` bezeichnet ein leeres privates Verzeichnis außerhalb des Repositories,
 `PG_ROOT` den absoluten Pfad zum entpackten Linux-Paketbaum. Den gewählten
 Stand mit `git rev-parse HEAD HEAD^{tree}` prüfen. Die Abschnitte starten
@@ -67,6 +76,19 @@ dotnet build CraftOS.slnx --no-restore --configuration Release \
 (
   cd apps/mobile
   flutter --suppress-analytics pub get --enforce-lockfile --offline
+  # Ausschließlich sqlite3 3.9.3, SQLCipher für Linux x64.
+  digest=6389fa5b97a158de4186c7cafeee12b256436e929f0a933e74bd6db9c100cc0c
+  cache=.dart_tool/hooks_runner/shared/sqlite3/build/download-6389fa5b
+  file="$cache/libsqlcipher.so"
+  if [ ! -e "$file" ]; then
+    test -f "$SQLCIPHER_X64"
+    test "$(sha256sum -- "$SQLCIPHER_X64" | cut -d' ' -f1)" = "$digest"
+    mkdir -p "$cache"
+    cp --no-clobber -- "$SQLCIPHER_X64" "$file"
+  fi
+  test -f "$file"
+  test ! -L "$file"
+  test "$(sha256sum -- "$file" | cut -d' ' -f1)" = "$digest"
   flutter --suppress-analytics analyze --no-pub
   flutter --suppress-analytics test --no-pub --reporter expanded --concurrency=2
 )
@@ -207,3 +229,79 @@ oder Konfliktanforderung gab. Nichtleere Geräteantworten stammen in den
 Widget-Tests aus einer isolierten TLS-Fixture. Für eine tatsächliche
 Erstregistrierung, reale Android-/iOS-Prozessneustarts oder einen
 72-Stunden-Abgleich ist damit keine Abnahme erfolgt.
+
+## Unabhängiger lokaler Abgleich der beiden #359-Zweige
+
+Zum [Zeitprüfungsstand](https://github.com/rygos/CraftOS/commit/ac79da1bd27f95cb6985127f1c902bc71c03362d)
+wurden in einem frischen, privaten Testverzeichnis ausschließlich
+`apps/mobile/test/fixtures/first_use_trace.dart` und
+`apps/mobile/test/first_use_trace_test.dart` aus dem
+[separaten Testmodell](https://github.com/rygos/CraftOS/commit/5d8ffb8df28e172b8191bc8b44a33a7a6579ac16)
+ergänzt. Die Quellbäume bleiben getrennt. Für die Wiederholung
+`apps/mobile` aus dem ersten Baum und ausschließlich diese beiden Dateien
+aus dem zweiten Baum mit `git archive` in ein neues, leeres temporäres
+Verzeichnis entpacken. Dort den obigen Flutter-Aufbau bis zum
+geprüften SQLCipher-Cache verwenden und in `apps/mobile` gezielt starten.
+
+```bash
+flutter --suppress-analytics test --no-pub --reporter expanded --concurrency=2 \
+  test/first_use_trace_test.dart test/own_device_observation_time_test.dart \
+  test/own_device_profiles_page_test.dart test/personal_session_test.dart \
+  test/attendance_delivery_attempt_test.dart
+```
+
+Die unabhängige QA bestätigte **84 von 84**, ohne Auslassung.
+Davon entfielen zehn auf das Modell, drei auf die Zeitprüfung, acht auf
+die Geräteansicht, 24 auf Sitzung und Navigation sowie 39 auf Zustellung
+und Warteschlange. Alle 154 Quelldateien und der SQLCipher-Prüfwert
+blieben unverändert. Die private Testkopie wurde entfernt. Dieser Lauf
+verwendete die synthetische TLS-Fixture und SQLCipher. Der echte
+Kestrel-Lauf steht getrennt im vorherigen Abschnitt.
+
+## Zusätzlicher isolierter HTTP-Abgleich
+
+Auf dem Zeitprüfungsstand lief außerdem der bestehende
+[`verify_mobile_orders`-Abschnitt](../../tests/integration/mobile_orders_smoke.py)
+mit der Prüfreihenfolge aus [host_smoke.py](../../tests/integration/host_smoke.py)
+über einen lokalen, temporären Treiber. Verwendet wurden der unveränderte
+Release-Build, ein isolierter Kestrel-Host im Development-Modus mit
+synthetischen Testkonten und eine frische PostgreSQL-18.7-Datenbank.
+Der Treiber prüfte die 82 erwarteten Aussagen einzeln in der festgelegten
+Reihenfolge, vier dauerhafte Entzüge, die Bereitschaft nach der Prüfung,
+bekannte synthetische Geheimnisse in den Protokollen und die Bereinigung.
+
+Im getrennten Lauf bestanden 56 bestehende Auftragsprüfungen und 26
+Prüfungen der Online-Bezeichnungen. Nach der Terminverschiebung waren
+alte Zuordnung, Detail, Bezeichnungen und Cursor gesperrt. Erst die
+ausdrückliche neue Verknüpfung stellte die Sicht wieder her. Die
+anschließende Stornierung entfernte sie. Ein früherer Parallelversuch
+erreichte bei der Einrichtung der synthetischen Personaldaten die
+HTTP-Zeitgrenze vor der ersten fachlichen Prüfung. Für den erfolgreichen
+separaten Lauf wurde das lokale Prozessorlimit auch an den Host und
+Migrator weitergegeben. Die Fristen und die fachlichen Prüfungen
+blieben unverändert. Der vollständige Host-Smoke-Lauf und die Prüfung
+eines zusätzlichen Besuchszeitfelds sind davon nicht abgedeckt.
+
+## Ergänzender Durchlauf über die 390-Pixel-Ansicht
+
+In einer separaten, anschließend entfernten Kopie des Zeitprüfungsstands
+wurde nur der erste Fall aus
+[own_device_profiles_page_test.dart](../../apps/mobile/test/own_device_profiles_page_test.dart)
+vorübergehend erweitert. Die persönliche Anmeldung, Auswahl von Mandant,
+Gesellschaft, Auftrag und Geräteprofil sowie das verspätete erste
+Ladeergebnis blieben erhalten. Die Systembereitschaft kam wie bisher aus
+der Fixture. Die persönliche HTTPS-Kommunikation nutzte deren lokalen
+TLS-Server. Es wurde kein zusätzlicher Produktcode geladen.
+
+Direkt nach der Auswahl des zweiten Testprofils wurde nochmals geladen.
+Die zweite Zeile der neuen Seite meldete bei `expiresAt == serverTime`
+fälschlich `active`. Die Ansicht zeigte „Geräteprofile nicht verfügbar.“
+und weder Zeilen noch Auswahl oder bisherigen Serverstand. Die nächste
+ausdrückliche Abfrage meldete `reauthorization-required` bei einer
+Serverzeit eine Mikrosekunde vor `recordedAt`. Die App zeigte den
+Hinweis zur erneuten Freigabe und übernahm keine alte Auswahl. Eine
+bewusste Auswahl meldete weiterhin fehlende Offline-Freigabe.
+Mandantenwechsel und Abmeldung gelangen. Genau vier Geräte-GETs ohne
+Query, keine zusätzliche Netzoperation. Dieser ergänzende Einzelfall
+bestand lokal. Er zählt weder zur eingecheckten Suite noch zur
+unabhängigen 84er-Prüfung.
