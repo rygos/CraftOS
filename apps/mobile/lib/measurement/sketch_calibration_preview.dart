@@ -20,6 +20,7 @@ class _PreviewState extends State<SketchCalibrationPreview> {
   String _input = '';
   ScaleReference? _pending;
   bool _invalid = false;
+  int _edit = 0;
 
   @override
   void initState() {
@@ -38,6 +39,7 @@ class _PreviewState extends State<SketchCalibrationPreview> {
   }
 
   void _discard() {
+    _edit++;
     if (_pending case final ref?) _session.discard(ref);
     _pending = null;
     _invalid = false;
@@ -64,11 +66,14 @@ class _PreviewState extends State<SketchCalibrationPreview> {
   }
 
   Widget _panel(SketchRevision r) {
+    final edit = _edit;
     final selected = _unit;
     final confirmed = _session.confirmed;
     final ref = confirmed ?? _pending;
     bool editable() =>
         mounted && identical(r, _revision) && _session.confirmed == null;
+    // A queued button action belongs to the exact edit that rendered it.
+    bool currentAction() => editable() && edit == _edit;
     final color = Theme.of(context).colorScheme.primary;
     return CraftPanel(
       title: 'Demo · Skizze 1 · Revision ${r.number}',
@@ -107,7 +112,7 @@ class _PreviewState extends State<SketchCalibrationPreview> {
                   selected: unit == _unit,
                   child: OutlinedButton(
                     onPressed: () {
-                      if (!editable() || _unit == unit) return;
+                      if (!currentAction() || _unit == unit) return;
                       setState(() {
                         _discard();
                         _input = '';
@@ -136,8 +141,9 @@ class _PreviewState extends State<SketchCalibrationPreview> {
           ),
           OutlinedButton(
             onPressed: () {
-              if (!editable()) return;
+              if (!currentAction()) return;
               setState(() {
+                _edit++;
                 _pending = _session.propose(
                   start: r.point(0, 0),
                   end: r.point(10, 0),

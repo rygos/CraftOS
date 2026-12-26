@@ -30,6 +30,52 @@ Future<void> tap(WidgetTester t, String name) async {
 }
 
 void main() {
+  testWidgets('rapid taps at the same review position never approve', (
+    t,
+  ) async {
+    await show(t, 1);
+    await tap(t, 'm');
+    await t.enterText(find.byType(TextField), '1');
+    await t.pumpAndSettle();
+    final point = t.getCenter(button(check).hitTestable());
+    await t.tapAt(point);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 80));
+    expect(find.textContaining('Vorschlag · 1 m'), findsOneWidget);
+    await t.tapAt(point);
+    await t.pumpAndSettle();
+    expect(find.textContaining('Bestätigt'), findsNothing);
+    expect(find.textContaining('Fläche'), findsNothing);
+    await tap(t, confirm);
+    expect(find.textContaining('12000000 mm²'), findsOneWidget);
+  });
+
+  testWidgets(
+    'queued actions cannot replace a newer proposal in one revision',
+    (t) async {
+      await show(t, 1);
+      await tap(t, 'm');
+      await t.enterText(find.byType(TextField), '1');
+      await t.pumpAndSettle();
+      final staleCheck = t.widget<OutlinedButton>(button(check)).onPressed!;
+      final staleUnit = t.widget<OutlinedButton>(button('cm')).onPressed!;
+      await tap(t, check);
+      final staleConfirm = t.widget<OutlinedButton>(button(confirm)).onPressed!;
+      await t.enterText(find.byType(TextField), '2');
+      await tap(t, check);
+      final current = t.widget<OutlinedButton>(button(confirm)).onPressed!;
+      staleCheck();
+      staleUnit();
+      staleConfirm();
+      await t.pumpAndSettle();
+      expect(find.textContaining('Vorschlag · 2 m'), findsOneWidget);
+      expect(find.textContaining('Fläche'), findsNothing);
+      current();
+      await t.pumpAndSettle();
+      expect(find.textContaining('48000000 mm²'), findsOneWidget);
+    },
+  );
+
   testWidgets('touch, exact derivation and live result at 320 px and 200%', (
     t,
   ) async {
