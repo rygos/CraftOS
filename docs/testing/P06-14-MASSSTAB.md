@@ -2,7 +2,9 @@
 
 [Issue #453](https://github.com/rygos/CraftOS/issues/453) · [M14, Zeilen 741, 743 und 745](../requirements/MASTER-PROMPT.md#L741-L745) · [Abnahmekriterien](../project/feature-backlog/M14.json)
 
-Das [Dart-Modell](../../apps/mobile/lib/measurement/sketch_calibration.dart) ist nur in [synthetischen Tests](../../apps/mobile/test/sketch_calibration_test.dart) eingebunden. Das [manuelle Aufmaß](P06-14-AUFMASS.md) funktioniert weiterhin unabhängig davon.
+Das [Dart-Modell](../../apps/mobile/lib/measurement/sketch_calibration.dart) wird in [synthetischen Tests](../../apps/mobile/test/sketch_calibration_test.dart) und einer [isolierten Flutter-Demo](../../apps/mobile/lib/measurement/sketch_calibration_preview.dart) verwendet. Das [manuelle Aufmaß](P06-14-AUFMASS.md) funktioniert weiterhin unabhängig davon.
+
+Die Demo ist ausschließlich im [Widgettest](../../apps/mobile/test/sketch_calibration_preview_test.dart) eingebunden. Der dicke Abschnitt oben links markiert 10 RE. **m** wählen, `1.000` eingeben und **Referenz prüfen** drücken. Erst **Maßstab bestätigen** zeigt die berechneten Werte. Jede neue Revision benötigt eine neue Eingabe und Bestätigung. Bei ungültiger oder rückläufiger Revision bleibt die Skizze ausgeblendet.
 
 ## Referenz prüfen und bestätigen
 
@@ -34,7 +36,7 @@ Mit der [festgelegten Toolchain](../operations/LOCAL-MOBILE.md) und gefülltem C
 ```sh
 flutter --suppress-analytics pub get --offline --enforce-lockfile
 flutter --suppress-analytics analyze --no-pub
-flutter --suppress-analytics test --no-pub test/sketch_calibration_test.dart test/rectangle_sketch_test.dart test/measurement_page_test.dart --reporter expanded
+flutter --suppress-analytics test --no-pub test/sketch_calibration_preview_test.dart test/sketch_calibration_test.dart test/rectangle_sketch_test.dart test/measurement_page_test.dart --reporter expanded
 ```
 
 Die Tests prüfen unter anderem alle 6561 Folgen von vier Eckpunkten im 3 × 3-Raster mit anschließendem Rückweg zum Start. Genau 72 ergeben gültige Rechtecke.
