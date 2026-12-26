@@ -634,6 +634,14 @@ namespace CraftOS.Projects.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("occurred_at");
 
+                    b.Property<Guid?>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<Guid?>("RequestMembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_membership_id");
+
                     b.HasKey("TenantId", "Id")
                         .HasName("pk_project");
 
@@ -644,11 +652,17 @@ namespace CraftOS.Projects.Migrations
                     b.HasIndex("TenantId", "CustomerId", "Id")
                         .HasDatabaseName("ix_project_customer");
 
+                    b.HasIndex("TenantId", "CompanyId", "ActorId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_project_request");
+
                     b.ToTable("project", "projects", t =>
                         {
                             t.HasCheckConstraint("ck_project_name", "length(btrim(name)) > 0");
 
                             t.HasCheckConstraint("ck_project_number", "number ~ '^[A-Z0-9][A-Z0-9_.-]{0,31}$'");
+
+                            t.HasCheckConstraint("ck_project_request", "(request_id IS NULL AND request_membership_id IS NULL) OR (request_id IS NOT NULL AND request_membership_id IS NOT NULL AND request_id <> '00000000-0000-0000-0000-000000000000'::uuid AND request_membership_id <> '00000000-0000-0000-0000-000000000000'::uuid)");
                         });
                 });
 

@@ -1,5 +1,5 @@
 import { FolderOpen } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { EmptyState, Panel } from './design';
 import { entryName, extended, values, type CatalogControls, type Entry, type Page } from './catalog';
 import type { Customer, CustomerPage } from './customers';
@@ -33,6 +33,7 @@ export function DocumentFolders({ api, run, clear, busy, choose, cancel, equipme
   const [property, setProperty] = useState('');
   const [asset, setAsset] = useState('');
   const [creating, setCreating] = useState(false);
+  const projectRequest = useRef('');
 
   const projectPath = (row: Entry) => '/projects/customers/' + row.id + '/projects';
   const propertyPath = (row: Entry) => '/crm/customers/' + row.id + '/properties';
@@ -69,8 +70,9 @@ export function DocumentFolders({ api, run, clear, busy, choose, cancel, equipme
     const get = values(event);
     if (!projects || !customer) return;
     void run(async () => {
+      projectRequest.current ||= crypto.randomUUID();
       const row = await api<Entry>(projectPath(customer), 'POST',
-        { companyId: get('company'), name: get('name'), number: get('number') });
+        { companyId: get('company'), name: get('name'), number: get('number'), requestId: projectRequest.current });
       setProjects({ ...projects, items: [row, ...projects.items] });
       setCreating(false); setProject(row.id);
     }, 'Projekt angelegt.');
@@ -111,7 +113,7 @@ export function DocumentFolders({ api, run, clear, busy, choose, cancel, equipme
               setProjects({ ...next, ...extended(projects, next) });
             }, 'Weitere Projekte geladen.')} />}
           {projects?.edit && projects.companies.length > 0 && (creating ?
-            <form className="crm-stack" onSubmit={add}>
+            <form className="crm-stack" onSubmit={add} onChange={() => { projectRequest.current = ''; }}>
               <div className="crm-fields">
                 <label>Gesellschaft<select required name="company">
                   {projects.companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -123,7 +125,8 @@ export function DocumentFolders({ api, run, clear, busy, choose, cancel, equipme
                 <button className="craft-action" disabled={busy}>Projekt speichern</button>
                 <button className="craft-link" type="button" disabled={busy} onClick={() => setCreating(false)}>Zur Auswahl</button>
               </div>
-            </form> : <button className="craft-link" disabled={busy} onClick={() => setCreating(true)}>Projekt anlegen</button>)}
+            </form> : <button className="craft-link" disabled={busy}
+              onClick={() => { projectRequest.current = ''; setCreating(true); }}>Projekt anlegen</button>)}
           {projects?.edit && !projects.companies.length && <p>Zum Anlegen eines Projekts ist eine zugängliche Gesellschaft erforderlich.</p>}
         </div>
         <div className="workspace-stack">

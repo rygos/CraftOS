@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CraftOS.Projects;
 
 internal sealed record RegisteredProject(Guid TenantId, Guid Id, Guid CustomerId, Guid CompanyId,
-    string Number, string Name, Guid ActorId, DateTime OccurredAt);
+    string Number, string Name, Guid ActorId, DateTime OccurredAt, Guid? RequestId, Guid? RequestMembershipId);
 
 public sealed partial class OrderRegister : IProjectDirectory
 {
@@ -22,18 +22,30 @@ public sealed partial class OrderRegister : IProjectDirectory
     public Task<ProjectRecord> Create(Guid tenantId, Guid customerId, NewProject input, CancellationToken ct) =>
         InScope(tenantId, customerId, true, async (scope, _) =>
         {
-            if (!scope.Companies.Any(c => c.Id == input.CompanyId)) throw new CustomerException(CustomerError.Forbidden);
-            var number = input.Number?.Trim().ToUpperInvariant();
-            if (string.IsNullOrEmpty(number) || number.Length > 32 || !char.IsAsciiLetterOrDigit(number[0]) ||
-                number.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-' or '_')) ||
+            var number = OrderNumbers.Manual(input.Number);
+            if (number == null || input.RequestId == Guid.Empty ||
                 string.IsNullOrWhiteSpace(input.Name) || input.Name.Length > 160 || input.Name.Any(char.IsControl))
                 throw new CustomerException(CustomerError.Invalid);
+            var name = input.Name.Trim();
+            if (input.RequestId is Guid request)
+            {
+                var prior = await db.Set<RegisteredProject>().AsNoTracking().SingleOrDefaultAsync(p =>
+                    p.TenantId == tenantId && p.CompanyId == input.CompanyId && p.ActorId == scope.ActorId &&
+                    p.RequestId == request, ct);
+                if (prior != null)
+                {
+                    if (prior.RequestMembershipId != scope.MembershipId || prior.CustomerId != customerId ||
+                        prior.Number != number || prior.Name != name) throw new CustomerException(CustomerError.Conflict);
+                    return Entry(prior);
+                }
+            }
             var row = new RegisteredProject(tenantId, Guid.CreateVersion7(), customerId, input.CompanyId,
-                number, input.Name.Trim(), scope.ActorId, DateTime.UtcNow);
+                number, name, scope.ActorId, clock.GetUtcNow().UtcDateTime, input.RequestId,
+                input.RequestId.HasValue ? scope.MembershipId : null);
             db.Add(row);
             await db.SaveChangesAsync(ct);
             return Entry(row);
-        }, ct, project: true);
+        }, ct, project: true, allocation: input.CompanyId);
 
     public Task<ProjectRecord> Project(Guid tenantId, Guid customerId, Guid projectId, Guid? propertyId,
         CancellationToken ct) => InFile(tenantId, customerId, projectId, null, async (scope, record) =>

@@ -10,13 +10,17 @@ Die Basis ist `/api/v1/tenants/{tenantId}/projects`. Alle Aufrufe erfordern eine
 | --- | --- |
 | `GET /overview` | Bis 25 Projektakten, absteigend nach ID. Mit `orders=true` stattdessen Aufträge. Optionale Filter `companyId` und `term` für Nummer oder Bezeichnung, höchstens 160 Zeichen. Für die nächste Seite `next` als exklusives `after` übergeben. `completed` kennzeichnet bei Projekten den Abschluss, bei Aufträgen die ausgestellte Bestätigung. |
 | `GET /customers/{customerId}/projects` | Bestehendes Kundenverzeichnis mit 25 Einträgen je Seite, aufsteigend, ebenfalls mit `after`. |
-| `POST /customers/{customerId}/projects` | Mit `projects.directory.edit` für einen aktiven Kunden anlegen. `companyId`, `number` (1–32 Zeichen, beginnt alphanumerisch, zusätzlich Punkt, Bindestrich und Unterstrich) und `name` (1–160 Zeichen). |
+| `POST /customers/{customerId}/projects` | Mit `projects.directory.edit` für einen aktiven Kunden anlegen. `companyId`, `number` (1–32 Zeichen, beginnt alphanumerisch, zusätzlich Punkt, Bindestrich und Unterstrich), `name` (1–160 Zeichen) und optional `requestId` (UUID ungleich null). |
 | `GET /customers/{customerId}/projects/{projectId}/file` | Projekt, Revision ab 0, Leitung, Teilaufträge, Baustellen, Arbeitspakete, Terminplan, Quellen, Fremdleistungen, Vergleich, Abschluss und Rechte. `siteId` grenzt die Auswahl auf eine sichtbare Baustelle ein. |
 | `GET …/file/people` und `GET …/file/orders` | Für die Bearbeitung aktive Personen der Gesellschaft und mit Auftragsrecht die Aufträge dieses Kunden in dieser Gesellschaft. Für weitere Aufträge nach 25 Zeilen `after` verwenden. |
 
 Mit `crm.properties.read` sind die verknüpften Immobilien als Baustellen sichtbar. Eine gesetzte Zugangsliste verlangt zusätzlich die beim Speichern ermittelte Kombination aus Konto und Mitgliedschaft. Für den Mandantenersteller gilt diese zusätzliche Einschränkung nicht. Bei eingeschränkter Sicht fehlen fremde Baustellen und deren Arbeitspakete, Quellen, Fremdleistungen und Anteile an Summen. In der Teilansicht erscheinen nur die dort verwendeten Teilaufträge. `partial` sperrt Änderungen. Die Auswahl einer einzelnen sichtbaren Baustelle über `siteId` wird separat zurückgegeben. Ein Abschlussbericht ist nur in der vollständigen Gesamtansicht mit Zeit- und Kostenrecht erhältlich.
 
 [Dokumente](DOCUMENTS-V1.md) werden mit `projectId` über die Dokumentenablage abgefragt. Für eine zusätzliche Immobilienbindung prüft der Host auch die Sichtbarkeit der zugehörigen Projektbaustelle. Allgemeine Projektunterlagen ohne Baustellenbindung bleiben projektweit sichtbar. Eine Mitgliedschaft, Projektleitung oder Zuordnung als Partner erteilt kein Dokumentrecht.
+
+## Wiederholung der Projektanlage
+
+Projektnummern bleiben manuell und je Gesellschaft eindeutig. Die Vergabe ist getrennt von Auftragsnummern gesperrt. Ohne `requestId` führt eine belegte Nummer weiterhin zu 409. Mit derselben ID erhält dasselbe Konto in derselben Mitgliedschaft und Gesellschaft bei identischem Kunden, Namen und normalisierter Nummer dasselbe Projekt zurück. Geänderte Eingaben oder konkurrierende neue Anfragen für eine belegte Nummer führen zu 409. Die Rechte werden auch bei einer Wiederholung geprüft. Die Projektakte und die Dokumentablage behalten die ID bei einem erneuten Speicherversuch im unveränderten Formular.
 
 ## Änderungen
 

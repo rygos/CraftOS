@@ -1095,3 +1095,52 @@ test('assigns a manual company number to an accepted offer after migration', asy
     await navigate(customer, 'Abmelden');
   } finally { await customer.close(); }
 });
+
+for (const entry of ['directory', 'documents']) {
+  test('retries one project after losing the first successful response in ' + entry + ' after migration', async ({ page }) => {
+    const name = 'Hafen ' + entry;
+    const click = (label: string) => button(page, label).click();
+    await connect(page);
+    await start(page, name);
+    if (entry === 'documents') {
+      await navigate(page, 'Mandanten');
+      await navigate(page, 'Dokumentablage');
+      await click('Mappe auswählen');
+      await input(page, 'Kundenname oder Nummer').fill('K-10');
+      await click('Kunden suchen');
+      await click('K-10 · ' + name);
+      await click('Projekt anlegen');
+    } else {
+      await navigate(page, 'Projekte & Aufträge');
+      await click('Neues Projekt');
+      await input(page, 'Kundenname oder Nummer').fill('K-10');
+      await click('Suchen');
+      await click(name);
+    }
+    await input(page, 'Projektnummer').fill('PR-46');
+    await input(page, 'Projektname').fill('Anbau');
+    const responses: { requestId: string; id: string; number: string }[] = [];
+    await page.route('**/projects/customers/*/projects', async route => {
+      if (route.request().method() !== 'POST') return route.continue();
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      const { id, number } = await response.json();
+      const { requestId } = route.request().postDataJSON();
+      responses.push({ requestId, id, number });
+      if (responses.length === 1) return route.abort('failed');
+      return route.fulfill({ response });
+    });
+    await click('Projekt speichern');
+    await expect.poll(() => responses.length).toBe(1);
+    await expect(button(page, 'Projekt speichern')).toBeEnabled();
+    await click('Projekt speichern');
+    if (entry === 'documents') await expect(page.getByText('Projekt angelegt.')).toBeVisible();
+    else await expect(page.locator('#project-file')).toHaveText('Anbau');
+    expect(responses).toHaveLength(2);
+    expect(responses[0].requestId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(responses[0].id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(responses[0].number).toBe('PR-46');
+    expect(responses[1]).toEqual(responses[0]);
+    await audit(page);
+  });
+}

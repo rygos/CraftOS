@@ -67,7 +67,8 @@ export function ProjectStart({ index, cancel, saved, company, ...controls }: Pro
             request.current ||= crypto.randomUUID();
             const row = order
               ? await api<{ id: string }>(orderPath(customer.id), 'POST', orderInput(numbers.choice!, data, name, request.current))
-              : await api<{ id: string }>(projectPath(customer.id), 'POST', { companyId, number: field(data, 'number'), name });
+              : await api<{ id: string }>(projectPath(customer.id), 'POST',
+                { companyId, number: field(data, 'number'), name, requestId: request.current });
             await saved(customer, row.id);
           }, order ? 'Auftrag erfasst.' : 'Projekt angelegt.');
         }}>

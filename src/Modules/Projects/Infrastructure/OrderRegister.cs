@@ -126,8 +126,9 @@ public sealed partial class OrderRegister(ProjectsDbContext db, ICustomerLink cu
                 // Read committed gives the next query a fresh snapshot after another allocator commits.
                 var series = tenantId.ToString("D") + "/" + company.ToString("D");
                 await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '5s'", ct);
+                var key = mode is "directory" or "register" ? "craftos.projects.projects" : "craftos.projects.orders";
                 await db.Database.ExecuteSqlAsync(
-                    $"SELECT pg_advisory_xact_lock(hashtext('craftos.projects.orders'), hashtext({series}))", ct);
+                    $"SELECT pg_advisory_xact_lock(hashtext({key}), hashtext({series}))", ct);
             }
             var result = await action();
             await tx.CommitAsync(ct);
