@@ -2,9 +2,10 @@
 
 [Auftrag #297](https://github.com/rygos/CraftOS/issues/297) ·
 [Fachkern #322](https://github.com/rygos/CraftOS/pull/322) ·
-[klare Fachgrenzen](P05-06-STEMPELKLAERUNG.md)
+[klare Fachgrenzen](P05-06-STEMPELKLAERUNG.md) ·
+[Stationäres Ende](P05-06-STATIONAERES-ENDE.md)
 
-**Gestapelter Teil-PR auf #322, keine nutzbare Terminalfunktion.** Die
+**Interne Grundlage für den Abgleich.** Die
 Migration legt drei private SQL-Tabellen mit erzwungener Zeilenisolierung an.
 `PendingStampJournal` ist **intern und nicht im Host registriert**. Es gibt
 weder eine neue API, noch eine Standardrolle, einen Kartenleser, einen
@@ -116,10 +117,8 @@ nachweise sind kontrollierte synthetische Fixtures. Prüfungen:
   tatsächlich migrierten Tabellen. Jede Änderung wird im isolierten
   Prüfbestand zurückgerollt und die ursprüngliche Readiness erneut geprüft.
 
-Der eigentliche PostgreSQL-/Container-Test ist vor Integration in CI
-tatsächlich auszuführen. Diese Stufe allein belegt weder eine getestete
-USB-NFC-Schnittstelle, noch eine authentifizierte mobile Aufnahme,
-die physische Geräteabnahme, einen Standortnachweis oder die vollständige
-technische Abnahme von P05-06/P06-03. Vor Integration müssen #322 und die
-zwischenzeitlichen Monatsübergabe-/Migrationsänderungen aus #307 abgeglichen
-werden.
+Die Voraussetzungen aus #322 und #307 gehören zum Integrationsstand.
+Die [Prüfung des stationären Endes](P05-06-STATIONAERES-ENDE.md) nutzt
+dasselbe Journal. Für die Integration bleiben der vollständige
+PostgreSQL-Containertest und alle vier Pflichtjobs auf dem jeweils
+geprüften Stand erforderlich. Die Hardware- und App-Abnahme bleibt offen.

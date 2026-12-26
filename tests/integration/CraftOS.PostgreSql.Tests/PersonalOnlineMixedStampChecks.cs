@@ -17,7 +17,8 @@ internal static partial class PendingStampChecks
 
     private sealed record PlannedCase(Guid Branch, Guid Actor, Guid Member);
 
-    private static async Task VerifyPlannedMobileSequence(TimeTrackingDbContext db, CancellationToken ct)
+    private static async Task VerifyPlannedMobileSequence(TimeTrackingDbContext db, string connectionString,
+        CancellationToken ct)
     {
         var tenant = Guid.NewGuid();
         var company = Guid.NewGuid();
@@ -162,15 +163,30 @@ internal static partial class PendingStampChecks
             await Refused(Failure.NotFound, () => journal.Admit(tenant, company, caseId, prior.Event, ct));
             branches[employee] = branch;
 
-            // Stationary end is admitted by the same synthetic journal
-            // authority, NOT by the mobile plan or a real hardware adapter.
-            var end = authority.At(StampAction.End, startAt.AddMinutes(135), terminal: true);
-            Assert.True(await journal.Admit(tenant, company, caseId, end, ct));
-            Assert.False(await journal.Admit(tenant, company, caseId, end, ct));
+            // The stationary adapter reads this same history under lock.
+            // Only the reader, issuance and credentials are simulated here.
+            var endId = Guid.NewGuid();
+            using var reader = new SimulatedStampReader(new(Guid.Empty, Guid.NewGuid(), endId, caseId,
+                workplace, actor.UserId, actor.MembershipId, authority.Terminal, 1, authority.Card, 1));
+            var station = journal.StationaryEnds(reader, new Clock(startAt.AddMinutes(135)));
+            // Simulate loss of the acknowledged result after commit. A new
+            // physical connection must recover the original instant without
+            // access to the old receiver or another clock sample.
+            _ = await station.Receive(tenant, company, endId, reader.Tap(), ct);
+            var late = new EndClock(startAt.AddHours(5));
+            await using var retryDb = new TimeTrackingDbContext(TimeTrackingDbContext.Configure(connectionString));
+            await retryDb.Database.OpenConnectionAsync(ct);
+            await retryDb.Database.ExecuteSqlRawAsync("SET ROLE craftos_host_runtime", ct);
+            var retry = new PendingStampJournal(retryDb, new OwnTimesheets(retryDb, access, access), access, authority)
+                .StationaryEnds(reader, late);
+            var end = await retry.Receive(tenant, company, endId, reader.Tap(), ct);
+            Assert.False(end.Created);
+            Assert.Equal(startAt.AddMinutes(135), end.At);
+            Assert.Equal(0, late.Reads);
             var final = await ReadJournal();
             Assert.False(final.Closed);
             Assert.Equal(4, final.Rows.Length);
-            Assert.Equal(requests.Select(r => r.EventId).Append(end.Id), final.Rows.Select(row => row.Id));
+            Assert.Equal(requests.Select(r => r.EventId).Append(end.EventId), final.Rows.Select(row => row.Id));
             Assert.Equal(times.Select(t => t.UtcTicks).Append(end.At.UtcTicks), final.Rows.Select(row => row.Ticks));
             Assert.Equal(new[] { (int)StampChannel.Mobile, (int)StampChannel.Mobile, (int)StampChannel.Mobile,
                 (int)StampChannel.StationaryNfc }, final.Rows.Select(row => row.Channel).ToArray());
@@ -179,7 +195,7 @@ internal static partial class PendingStampChecks
             Assert.Equal(1L, final.Rows[^1].CardRevision);
             // The complete manifest is independently supplied by the
             // synthetic fixture, not inferred from the presence of End.
-            authority.Manifest = [.. requests.Select(r => r.EventId), end.Id];
+            authority.Manifest = [.. requests.Select(r => r.EventId), end.EventId];
             var resolutionId = Guid.NewGuid();
             var receipt = await journal.Reconcile(tenant, company, caseId, resolutionId, ct);
             Assert.NotNull(receipt.ShiftId);

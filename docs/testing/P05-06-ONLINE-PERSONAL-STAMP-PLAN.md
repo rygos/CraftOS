@@ -2,7 +2,8 @@
 
 Bezug: #297. Kein aktivierter Endpunkt, keine Signaturprüfung, kein neuer
 Berechtigungsschlüssel, keine Speicherung, kein Terminal und keine
-Anwesenheitsbuchung. Der unveränderte Stempeljournal-/Offlinepfad bleibt separat.
+Anwesenheitsbuchung. Der [gemischte PostgreSQL-Test](P05-06-STATIONAERES-ENDE.md)
+verbindet den Plan über synthetische Ausgabenachweise mit dem Journal.
 
 * Der eng typisierte künftige Aufruf enthält Vorgangs-/Ereignis-ID, `start`,
   `pause` oder `resume`, Geräte-ID und aktuelle Geräte-Revision. Keine Clientzeit,
@@ -47,4 +48,4 @@ optionale Standortfreigabe und Hardwareabnahme bleiben eigene Schritte.
 
 Unit-Testquelle: `PersonalOnlineStampPlanTests` (Server-Tick, Replay ohne
 Uhrabfrage, Scope-/Geräte-/Sitzungswechsel, Zustand und fremde JSON-Felder).
-Tests in diesem Quellstand noch nicht ausgeführt.
+Die integrierte Testfolge steht in `PersonalOnlineMixedStampChecks`.
