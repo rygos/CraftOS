@@ -8,7 +8,7 @@ Alle Pfade beginnen mit `/api/v1/tenants/{tenantId}/projects`. Anmeldungen, Mitg
 
 | Methode und Pfad | Wirkung |
 | --- | --- |
-| `GET /orders/from-quote/{quoteId}?companyId=…&revision=…` | Liest die vereinbarten Leistungen. Vor der Übernahme sind `order` und `convertedBy` leer. `canCreate` zeigt das Bearbeitungsrecht an, sofern noch kein Auftrag vorliegt. |
+| `GET /orders/from-quote/{quoteId}?companyId=…&revision=…` | Liest die vereinbarten Leistungen. Vor der Übernahme sind `order` und `convertedBy` leer. `canCreate` setzt Bearbeitungsrecht und einen verfügbaren Vergabeweg voraus. Bei ausgeschöpfter automatischer Folge erhält die bearbeitende Person zusätzlich `numberExhausted = true`. |
 | `POST /orders/from-quote/{quoteId}` | Erwartet `companyId`, die positive Angebotsrevision `revision` und die `acceptanceId` aus der Vorschau. Die Oberfläche sendet zudem die separate `seriesRevision`. Bei `numberMode = manual` ist `number` zwingend, sonst entfällt das Feld. Maximal 2048 Byte. Prüft den aktiven Kunden und speichert Eingang und Verknüpfung gemeinsam. |
 | `GET /customers/{customerId}/orders/{orderId}/basis` | Ruft den verknüpften Stand zu einem Auftrag der [Kundenhistorie](ACTIVITIES-V1.md) ab. Ein Auftrag ohne Angebotsbezug hat keine solche Grundlage. |
 

@@ -204,3 +204,24 @@ def verify_order_contention(base, accounts, sql, require, recipient, lock_client
         t.post(t.orders, late, 409)
     require(t.series()['next'] == 2031 and t.post(t.orders, late)['number'] == 'OST-2031',
             'A timed-out company lock leaves neither an assignment nor an idempotency record')
+
+    rollover = draft | {'revision': 1, 'pattern': 'JA-{JJJJ}.{MM}-{NR}', 'first': 2032}
+    assert t.configure(rollover, t.preview(rollover))['revision'] == 2
+
+    def dated(label, at, value):
+        row = uid()
+        return f"""INSERT INTO projects.customer_order VALUES (
+            '{tenant}','{row}','{customer}','{company}','{label}','UTC','{actor}','{at}');
+            INSERT INTO projects.number_assignment(tenant_id,company_id,order_id,customer_id,sequence,
+                series_revision,actor_id,request_id) VALUES
+                ('{tenant}','{company}','{row}','{customer}',{value},2,'{actor}','{uid()}');"""
+
+    session = scope + "SET LOCAL TIME ZONE 'Pacific/Auckland';"
+    old = '2027-01-01 00:15:00+01'
+    new = '2026-12-31 23:45:00-01'
+    wrong = sql(session + dated('JA-2027.01-2032', old, 2032) + 'ROLLBACK;', role=role, allow_error=True)
+    assert wrong.returncode != 0 and 'check_violation' in wrong.stderr
+    sql(session + dated('JA-2026.12-2032', old, 2032) + dated('JA-2027.01-2033', new, 2033) + 'COMMIT;', role=role)
+    require(t.series()['next'] == 2034 and
+            t.post(t.orders, generic | {'requestId': uid()})['number'].endswith('-2034'),
+            'Both sides of midnight use the UTC year and month regardless of session zone and keep one sequence')
