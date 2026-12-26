@@ -9,6 +9,10 @@ internal sealed class TenantGate(IPersonalMembership membership, RequestActor ac
 {
     private ModuleActor? active;
 
+    // Feedback starts a new outer tenant callback after the release lock.
+    // Reject a pre-existing callback or a gate from another authenticated request.
+    internal bool CanEnterFeedback(RequestActor request) => ReferenceEquals(actor, request) && active is null;
+
     public Task<T> WithActor<T>(Guid tenantId, Func<ModuleActor, Task<T>> action, CancellationToken ct)
     {
         if (active is { } held)

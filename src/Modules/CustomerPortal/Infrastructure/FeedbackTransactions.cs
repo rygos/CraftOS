@@ -2,6 +2,7 @@ using System.Data;
 using CraftOS.CRM.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
 using static CraftOS.CustomerPortal.Contracts.V1.FeedbackProcessValidityV1;
+using static CraftOS.CustomerPortal.FeedbackStaffAccess;
 
 namespace CraftOS.CustomerPortal;
 
@@ -9,7 +10,7 @@ public sealed partial class CaseService
 {
     // No registration, public entry point, caller-selectable mode or identity.
     internal FeedbackLinkProcess? FeedbackProcess { private get; init; }
-    internal IFeedbackStaffAccess? FeedbackAccess { private get; init; }
+    internal FeedbackStaffAccess? FeedbackAccess { private get; init; }
 
     private sealed record InvitationRow(Guid Id, long Revision, DateTime Issued, DateTime Expires);
     private sealed record ClaimRow(string Kind, Guid Request, DateTime At);
@@ -23,34 +24,43 @@ public sealed partial class CaseService
             release.CustomerId == Guid.Empty || release.OrderId == Guid.Empty) throw Invalid();
 
         return WithTransaction(db, IsolationLevel.ReadCommitted, release.TenantId, release.GrantId,
-            tx => FeedbackAccess.WithCurrentEmployee(release.TenantId, release.CompanyId, async staff =>
+            async tx =>
             {
-                if (!staff.Authorized(release, principal.SessionUser) || !await principal.IsEnabled(staff.UserId, ct))
-                    throw Forbidden();
-                // Order.Read uses the CRM link itself. Do not nest a second
-                // transaction on the same CRM context during this read.
-                var order = await orders.Read(release.TenantId, release.CustomerId, release.OrderId, ct);
-                if (order.Id != release.OrderId || order.CompanyId != release.CompanyId ||
-                    order.CustomerId != release.CustomerId) throw Missing();
-                return await customers.WithCustomer(release.TenantId, release.CustomerId, issue, async current =>
+                var committed = false;
+                await FeedbackAccess.WithCurrentEmployee(release, async (staff, recheck) =>
                 {
-                    if (!staff.Matches(current)) throw Forbidden();
-                    // Existing authorized results scope only; no new access to
-                    // case_grant or canonical rating in either feedback mode.
-                    await SetPortalScope(db, release.TenantId, staff.UserId, "results", [release.CompanyId], ct);
-                    if (!await db.Set<CaseGrant>().AsNoTracking().AnyAsync(g =>
-                        g.TenantId == release.TenantId && g.Id == release.GrantId &&
-                        g.CompanyId == release.CompanyId && g.CustomerId == release.CustomerId &&
-                        g.OrderId == release.OrderId && g.RevokedAt == null, ct)) throw Missing();
-                    if (issue && await db.Set<CaseRating>().AsNoTracking().AnyAsync(r =>
-                        r.TenantId == release.TenantId && r.GrantId == release.GrantId, ct)) throw Conflict();
+                    if (!staff.Authorized(release, principal.SessionUser) || !await principal.IsEnabled(staff.UserId, ct))
+                        throw Forbidden();
+                    // Order.Read uses the CRM link itself. Do not nest a second
+                    // transaction on the same CRM context during this read.
+                    var order = await orders.Read(release.TenantId, release.CustomerId, release.OrderId, ct);
+                    if (order.Id != release.OrderId || order.CompanyId != release.CompanyId ||
+                        order.CustomerId != release.CustomerId) throw Missing();
+                    await customers.WithCustomer(release.TenantId, release.CustomerId, issue, async current =>
+                    {
+                        if (!staff.Matches(current)) throw Forbidden();
+                        // Existing authorized results scope only; no new access to
+                        // case_grant or canonical rating in either feedback mode.
+                        await SetPortalScope(db, release.TenantId, staff.UserId, "results", [release.CompanyId], ct);
+                        if (!await db.Set<CaseGrant>().AsNoTracking().AnyAsync(g =>
+                            g.TenantId == release.TenantId && g.Id == release.GrantId &&
+                            g.CompanyId == release.CompanyId && g.CustomerId == release.CustomerId &&
+                            g.OrderId == release.OrderId && g.RevokedAt == null, ct)) throw Missing();
+                        if (issue && await db.Set<CaseRating>().AsNoTracking().AnyAsync(r =>
+                            r.TenantId == release.TenantId && r.GrantId == release.GrantId, ct)) throw Conflict();
 
-                    await SetFeedbackScope(release, staff, null, ct);
-                    await action(staff);
-                    await tx.CommitAsync(ct);
-                    return true;
+                        await SetFeedbackScope(release, staff, null, ct);
+                        await action(staff);
+                        await recheck(ct);
+                        ct.ThrowIfCancellationRequested();
+                        await tx.CommitAsync(ct);
+                        committed = true;
+                        return true;
+                    }, ct);
                 }, ct);
-            }, ct), ct);
+                if (!committed) throw Forbidden();
+                return true;
+            }, ct);
     }
 
     private Task SetFeedbackScope(Release scope, FeedbackStaff? staff, Guid? invitation, CancellationToken ct) =>

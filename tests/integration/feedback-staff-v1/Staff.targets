@@ -1,0 +1,17 @@
+<Project>
+  <!-- Only the disposable test outputs get the fixture. Production projects and
+       assembly visibility are unchanged. The existing PostgreSQL test assembly
+       is the only caller of the portal's internal operations. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'CraftOS.PostgreSql.Tests' Or '$(MSBuildProjectName)' == 'CraftOS.Host'">
+    <OutDir>$(StaffTestOutput)/$(MSBuildProjectName)/</OutDir>
+    <IntermediateOutputPath>$(StaffTestOutput)/obj/$(MSBuildProjectName)/</IntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'CraftOS.PostgreSql.Tests'">
+    <Compile Include="$(MSBuildThisFileDirectory)StaffProbe.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'CraftOS.Host'">
+    <Compile Remove="Program.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)StaffFixture.cs" />
+    <Reference Include="CraftOS.PostgreSql.Tests" HintPath="$(StaffTestOutput)/CraftOS.PostgreSql.Tests/CraftOS.PostgreSql.Tests.dll" />
+  </ItemGroup>
+</Project>

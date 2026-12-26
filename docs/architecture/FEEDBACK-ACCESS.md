@@ -21,8 +21,8 @@ Transaktion. Mandant, Freigabe, Gesellschaft, Kunde und Auftrag müssen exakt
 - `feedback-staff-v1` erfordert einen angemeldeten, aktiven Benutzer, seine
   aktuelle Mitgliedschaft, einen aktiven Mitarbeiter derselben Mitgliedschaft
   und genau die gewählte Gesellschaft. Mandantenersteller sind ausgeschlossen.
-  `IFeedbackStaffAccess` muss den aktuellen Zustand während des gesamten
-  Rückrufs absichern. Die effektiven Rechte müssen `portal.feedback.invite`,
+  Der [interne Mitarbeiteradapter](FEEDBACK-STAFF-ADAPTER-PLAN.md) hält die
+  Prüfungen bis zum Portalcommit. Die effektiven Rechte müssen `portal.feedback.invite`,
   `crm.customers.read`, `projects.orders.read`, `crm.feedback.read` und
   `portal.cases.share` umfassen. Der Adapter prüft zusätzlich Sitzung,
   Auftragszuordnung, Kundenkontext und bestehende Freigabe. Für die

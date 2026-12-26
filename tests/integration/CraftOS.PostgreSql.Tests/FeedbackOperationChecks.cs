@@ -84,7 +84,7 @@ internal static partial class FeedbackAccessChecks
             .IssueFeedback(scope, Id(11), Digest(1), null, ct));
         foreach (var missing in Rights)
         {
-            access.Staff = staff with { Effective = Rights.Except([missing]).ToArray() };
+            access.Staff = staff with { Effective = ChecksFor(Rights.Except([missing])) };
             await Refuse(CustomerError.Forbidden, Issue);
         }
         foreach (var invalid in new[]
@@ -141,7 +141,7 @@ internal static partial class FeedbackAccessChecks
         var invitation = await Head(op, 1, ct);
         foreach (var missing in Rights)
         {
-            access.Staff = staff with { Effective = Rights.Except([missing]).ToArray() };
+            access.Staff = staff with { Effective = ChecksFor(Rights.Except([missing])) };
             await Refuse(CustomerError.Forbidden, () => cases.RevokeFeedback(scope, invitation, Guid.NewGuid(), ct));
         }
         access.Staff = staff;

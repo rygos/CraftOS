@@ -1,14 +1,16 @@
-# Mitarbeiterprüfung bei Feedbackeinladungen · Integrationsvorschlag zu #431
+# Mitarbeiterprüfung bei Feedbackeinladungen · interner Adapter zu #431
 
-**Noch kein Host-Anschluss.** `IFeedbackStaffAccess` ist ein interner Port.
-Die jetzige Testimplementierung liefert synthetische Vorbedingungen.
+**Keine Registrierung und keine Route.** Der interne Host-Baustein
+[`FeedbackStaffAdapter`](../../src/Host/Web/FeedbackStaffAdapter.cs) implementiert
+den geschützten Rückruf von `FeedbackStaffAccess`. Er ist ausschließlich für die
+Ausstellung und Rücknahme im gehaltenen Portalvorgang vorgesehen.
 [`FeedbackInviteEligibility`](../../src/Host/Web/FeedbackInviteEligibility.cs)
 bleibt eine Vorprüfung. Ein positives Ergebnis darf weder gespeichert noch
 zur Ausstellung oder zum Widerruf weitergereicht werden.
 
 ## Gehaltene Berechtigungen
 
-Der künftige Host verbindet ausschließlich die vorhandenen Identitäten und
+Der Adapter verbindet ausschließlich die vorhandenen Identitäten und
 Rechte. Jede Prüfung muss im Rückruf bis zum Commit der Portaltransaktion
 gültig bleiben. Der Zugriff endet mit dem Rückruf. Es gibt keine zusätzliche
 Personal-, Termin-, Zeit-, Verwaltungs- oder Eigentümerberechtigung.
@@ -23,45 +25,68 @@ Personal-, Termin-, Zeit-, Verwaltungs- oder Eigentümerberechtigung.
 | 6 | `IOrderRegister.Read`, `ICustomerLink.WithCustomer`, `CustomerAccess.WithAccess` | Den bestehenden Auftrag über seinen eigenen CRM-Aufruf lesen, dann den getrennten Kundenrückruf öffnen. Bei Ausgabe den aktiven Kunden dort mit `FOR SHARE` halten. Benutzer, Mitgliedschaft, Gesellschaft, Kunde, Auftrag und aktuelle Rechte müssen übereinstimmen. Der bestehende Auftragsstamm ist für die Laufzeitrolle nur lesbar und ergänzbar. |
 | 7 | `CaseService.WithFeedbackStaff` | Im vorhandenen Modus `results` die exakte aktive Freigabe und bei Ausstellung die fehlende Bewertung prüfen. Erst danach `feedback-staff-v1` setzen. Unmittelbar vor dem Commit die gehaltene persönliche Sitzung nach allen Wartezeiten erneut prüfen. Ungewisser Commit oder verlorene Autorisierung darf keine Einladungsbindung freigeben. |
 
-## Offene Schnittstellen und Sperrtests
+## Modulgrenzen und Lebensdauer
 
-- `IOwnWorkplace` verlangt heute zusätzlich `scheduling.personal.read`.
-  Der eng begrenzte Personalrückruf muss die vorhandene Mitarbeitersperre
-  und den bestehenden internen Datenzugriff verwenden. Keine Personalliste
-  laden, keine anderen Mitgliedschaften zurückgeben und keine Terminrechte
-  voraussetzen oder zuteilen. Der Prüfzweig vergibt keine solchen Rechte.
-- Eine einmalige Prüfung über `IActiveSession.Check` endet zu früh.
-  `PortalPrincipal.IsEnabled` fragt lediglich den Kontostatus ab.
-  `SessionService.Renew` kann bei gleicher Sitzungs-ID den Digest wechseln.
-  Für die letzte Prüfung ist ein kurzlebiger Rückruf innerhalb der gehaltenen
-  Identity-Transaktion erforderlich, vergleichbar mit dem Rückruf in
-  `OfflineAttendanceAccess`. Der derzeitige interne Port hat dafür noch
-  keinen Aufruf unmittelbar vor `CommitAsync`.
-- `AccountRegistry.IsEnabled` und `PermissionReader.Effective` eröffnen
-  selbst Identity-Transaktionen. Keine verschachtelte Transaktion auf
-  demselben `IdentityDbContext`. Ein separater, an denselben verifizierten
-  Akteur gebundener Identity-Kontext für den gehaltenen Sitzungsrückruf
-  verhindert diese Kollision. Das Portal darf dafür keinen Zugriff auf
-  Identity- oder Personaltabellen erhalten.
-- Die spätere Verdrahtung benötigt eine schmale Modulgrenze. Kein
-  öffentliches Anforderungsmodell für `FeedbackStaff`, keine Übernahme
-  von Identitäten aus Anfragedaten und keine pauschale Öffnung interner
-  Modulklassen. Prozessregister, Transaktionssperre und Kontextvariablen
-  beweisen keine persönliche Anmeldung. `pg_locks` unterscheidet die
-  Sitzungssperre mit demselben Schlüssel nicht von der Transaktionssperre.
-- Vor Freigabe auf unabhängigen Verbindungen beide Sperrreihenfolgen
-  erzwingen. Während einer Wartezeit Sitzung erneuern, widerrufen oder
-  ablaufen lassen, Konto sperren, Mitgliedschaft neu anlegen, persönliche
-  Sperre setzen, Rolle oder Gesellschaft entziehen, Mitarbeiter deaktivieren,
-  versetzen oder doppelt zuordnen sowie Kunden archivieren. Außerdem
-  gegen Kontobewertung, Freigaberücknahme, Linkeinlösung und Ersatz testen.
-  Nach jeder Ablehnung dürfen weder neue Rechte noch gültige Bindungen
-  oder zurückgebliebene Sperren sichtbar sein.
-- Getrennte EF-Kontexte können über wartende Rückrufe einen Zyklus bilden,
-  den PostgreSQL allein nicht vollständig sieht. Begrenzte Wartezeit,
-  kontrollierter Abbruch, Rollback und erneute Poolentnahme gehören deshalb
-  zur Abnahme. Ein unklarer Commit darf keine automatische Neuausstellung
-  auslösen.
+Der Host erstellt den Adapter erst nach der persönlichen Anmeldung und verwendet
+denselben `RequestActor` und `TenantGate` für diesen Vorgang. Ein bereits laufender
+Mandantenrückruf ist beim Einstieg unzulässig. Erst nach der Freigabesperre startet
+der äußere Mandantenrückruf. Innerhalb dieses Rückrufs verwenden Personal und CRM
+den bereits gehaltenen Mandantenkontext. Jeder Aufruf gehört zu einer Anforderung.
+
+`IFeedbackEmployee` und `IFeedbackSession` sind intern. Die beiden Vertragsassemblys
+geben ihre internen Typen jeweils für das eigene Modul und den Host frei.
+Auf diesem Stand ist das jeweils nur die neue Schnittstelle. Die internen Typen
+der Infrastruktur bleiben abgeschirmt. Die beiden Schnittstellen sind keine
+Registrierungen. Bei weiteren internen Vertragstypen ist diese Sichtbarkeit
+erneut zu prüfen.
+
+- [Personal](../../src/Modules/HumanResources/Infrastructure/FeedbackEmployee.cs)
+  verlangt die exakte eigene Mitgliedschaft und alle fünf Rechte. Der Rückruf
+  erhält nur die eigene Mitarbeiter-ID. `IOwnWorkplace`, Termin- und Personalrechte
+  bleiben unverändert. Der Ablauf benötigt kein `scheduling.personal.read`.
+- [Identity](../../src/Modules/Identity/Infrastructure/FeedbackSession.cs) hält
+  die ursprüngliche Sitzungsgeneration intern fest. Ein eigener Kontext trennt
+  die gesperrte Prüfung von den gewöhnlichen Abfragen des Kontoregisters.
+  Die abschließende Prüfung findet nach dem Schreiben unmittelbar vor dem
+  Portalcommit statt. Sie liest nur die Fristen derselben ungekündigten
+  persönlichen Sitzung und prüft die Uhrzeit nach der Abfrage. Der Rückruf
+  verliert beim Verlassen der Identity-Transaktion seine Gültigkeit.
+- [CustomerPortal](../../src/Modules/CustomerPortal/Infrastructure/FeedbackTransactions.cs)
+  erhält die fünf einzelnen Prüfergebnisse und die internen Kennungen.
+  Die Freigabe bleibt exakt an Mandant, Gesellschaft, Kunde und Auftrag gebunden.
+  Die Registrierung im Prozess wird erst nach bestätigter Rückkehr aktiviert.
+  Bei unklarem Commit kann ein privater Eintrag bestehen bleiben. Es entsteht
+  keine nutzbare Bindung und keine automatische Wiederholung.
+
+Die Sperrgarantie setzt die vorhandenen Schreibwege voraus. Eine Datenbankrolle
+mit eigenmächtig gesetzten Kontextvariablen oder einer gleichnamigen Sitzungssperre
+beweist keine Anmeldung. Die Prüfung von `pg_locks` kann Transaktions- und
+Sitzungssperren mit identischem Schlüssel nicht unterscheiden. Die getrennten
+Kontexte bilden keine verteilte Transaktion.
+
+## Isolierte Prüfung
+
+Nach gesperrtem Restore, vollständigem NuGet-Audit und Release-Build von
+Host, Migrator und `CraftOS.PostgreSql.Tests` auf Linux mit .NET 10.0.405 und
+PostgreSQL 18.7 aus dem Repository-Stamm starten.
+
+```sh
+python3 -I -B tests/integration/feedback-staff-v1/run.py
+```
+
+Das Programm akzeptiert keine Zielangabe. Es erzeugt einen lokalen, leeren
+Testcluster, verwendet den vorhandenen Bootstrap und Migrator und beendet
+den Cluster anschließend. Der isolierte Test-Build ersetzt ausschließlich
+den Startpunkt des Webhosts durch die synthetische Teststeuerung. Die
+PostgreSQL-Testassembly ruft die internen Portaloperationen auf. Nur die
+Teststeuerung richtet Daten ein und beobachtet Sperren. Die Anwendung verwendet
+die vorhandene Laufzeitrolle mit erzwungenen Zeilenrichtlinien.
+
+Geprüft werden die echte Anmeldung über `RequestActor.Authenticate`, der
+interne Aufruf, fehlende Einzelrechte und konkurrierende Entzüge. Die Tests
+prüfen außerdem Sitzungsverlängerung, Ablauf, unterbrochene Transaktionen,
+unbestätigten Commit und die Rückgabe der Verbindungen an den Pool.
+Die bisherige synthetische Portalprüfung bleibt eigenständig.
 
 Die spätere Projektion von Linkbewertungen braucht eine eigene Prüfung.
 `NativeReviewOriginRules.FromInertStorage` und `NativeReviewRow` akzeptieren

@@ -23,9 +23,8 @@ Einladungs-/Widerrufsweg ein.
   Einladungsberechtigung für einen bestimmten Freigabedatensatz. Es darf keine
   Antwort wiederverwendet werden.
 - Ein Mitgliedskonto ist kein Nachweis eines aktiven Personalstammdatensatzes.
-  Eine etwaige Pflicht zur aktiven Mitarbeiterverknüpfung oder separate
-  Zuweisung an den Mandantenersteller erfordert eine weitere ausdrücklich
-  abgestimmte Lösung, ohne zusätzliche allgemeine Personaldatenrechte.
+  Der [getrennte interne Rückruf](FEEDBACK-STAFF-ADAPTER-PLAN.md) prüft die
+  aktive Zuordnung für die konkrete Freigabe. Der Ersteller bleibt ausgeschlossen.
 
 Vor Aktivierung muss die exakte freigegebene Auftragsgeneration mit aktuellen
 Rechten innerhalb derselben gehaltenen Mandantensperre geprüft und mit

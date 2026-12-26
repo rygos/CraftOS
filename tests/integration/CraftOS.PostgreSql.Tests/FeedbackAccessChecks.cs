@@ -122,9 +122,13 @@ internal static partial class FeedbackAccessChecks
     private static readonly string[] Rights = ["portal.feedback.invite", "crm.customers.read",
         "projects.orders.read", "crm.feedback.read", "portal.cases.share"];
 
-    private sealed class Access : IPortalPrincipal, IFeedbackStaffAccess, IOrderRegister, ICustomerLink
+    private static FeedbackStaffAccess.Checks ChecksFor(IEnumerable<string> rights) =>
+        new(rights.Contains(Rights[0]), rights.Contains(Rights[1]), rights.Contains(Rights[2]),
+            rights.Contains(Rights[3]), rights.Contains(Rights[4]));
+
+    private sealed class Access : FeedbackStaffAccess, IPortalPrincipal, IOrderRegister, ICustomerLink
     {
-        internal FeedbackStaff Staff = new(Tenant, Company, Actor, Member, Employee, Member, true, false, Rights);
+        internal FeedbackStaff Staff = new(Tenant, Company, Actor, Member, Employee, Member, true, false, ChecksFor(Rights));
         internal CustomerScope CustomerAccess = new(Tenant, Actor, Member,
             new(false, false, false, false, false, new(false, false, false, false),
                 JsonSerializer.Deserialize<ActivityRights>("{}")! with
@@ -142,16 +146,15 @@ internal static partial class FeedbackAccessChecks
         internal CaseService Service(CustomerPortalDbContext db, FeedbackLinkProcess process) =>
             new(db, this, this, this, null!, null!) { FeedbackProcess = process, FeedbackAccess = this };
 
-        public async Task<T> WithCurrentEmployee<T>(Guid tenant, Guid company,
-            Func<FeedbackStaff, Task<T>> action, CancellationToken ct)
+        protected internal override async Task WithCurrentEmployee(Release release,
+            Func<FeedbackStaff, Func<CancellationToken, Task>, Task> action, CancellationToken ct)
         {
             Assert.False(Held);
             Held = true;
             try
             {
-                var result = await action(Staff);
+                await action(Staff, _ => Task.CompletedTask);
                 await AfterEmployeeAction.WaitAsync(TimeSpan.FromSeconds(10), ct);
-                return result;
             }
             finally { Held = false; }
         }
