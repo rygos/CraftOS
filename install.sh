@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Read-only first-install check and human-readable plan. Never provisions a customer stack.
+# Check, plan or privately stage inert candidates. Never provisions a customer stack.
 set -euo pipefail
 umask 077
 export LC_ALL=C
@@ -17,67 +17,94 @@ Aufruf: ./install.sh plan --engine podman|docker --revision COMMIT
         --https-port PORT --min-free-mib MIB --installation UUIDV4
         --index ABSOLUT --expected-index-sha256 SHA256
 
-Der Plan verwendet dieselbe Vorprüfung, verlangt beide Indexoptionen und
-eine explizite Installations-ID. Er gibt eine unverbindliche, nicht
-ausführbare Übersicht aus; keine Ressourcen werden angelegt.
+Aufruf: ./install.sh stage --engine podman|docker --revision COMMIT
+        --backend-dir ABSOLUT --web-dir ABSOLUT --state-dir ABSOLUT
+        --https-port PORT --min-free-mib MIB --installation UUIDV4
+        --index ABSOLUT --expected-index-sha256 SHA256
 
-Beide Indexoptionen gemeinsam aktivieren die zusätzliche Prüfung gegen
-einen unabhängig vertrauenswürdig erhaltenen erwarteten Index-Digest.
-Ohne sie wird nur die bisherige lokale Kandidatenkonsistenz geprüft.
+Aufruf: ./install.sh verify-stage --engine podman|docker --revision COMMIT
+        --state-dir ABSOLUT --https-port PORT --installation UUIDV4
+        --expected-index-sha256 SHA256
 
-Nur Vorprüfung für eine leere Installation; kein Start, keine Datenänderung,
+check und plan lesen nur. plan zeigt die vorgesehene Zuordnung.
+Nur stage schreibt die geprüfte Kandidatenkopie in einen leeren privaten
+Ordner. Die Platzreserve muss auch nach dem Kopieren verfügbar bleiben.
+verify-stage prüft die Kopie lokal gegen alle unabhängig vorgegebenen
+Sollwerte, ohne Port- oder Engineabfrage und ohne die ursprünglichen Dateien.
+
+Revision und Index-Digest unabhängig beziehen. Nur check erlaubt die
+einfache Konsistenzprüfung ohne Index. Kein Laden, kein Dienststart,
 keine Produktionsfreigabe. Linux x86_64, normaler Benutzer.
 HELP
 }
 if [[ $# == 1 && ( $1 == -h || $1 == --help ) ]]; then usage; exit 0; fi
 mode=${1:-}
-if [[ $mode != check && $mode != plan ]]; then usage >&2; exit 2; fi
+case "$mode" in
+    check|plan|stage|verify-stage) ;;
+    *) usage >&2; exit 2 ;;
+esac
 shift
 declare -A args=()
-count=0
 while (( $# )); do
     (( $# >= 2 )) || fail 'Fehlender Optionswert.'
     case "$1" in
-        --engine|--revision|--backend-dir|--web-dir|--state-dir|--https-port|--min-free-mib|--index|--expected-index-sha256) ;;
-        --installation) [[ $mode == plan ]] || fail 'Unbekannte Option.' ;;
+        --engine|--revision|--state-dir|--https-port|--expected-index-sha256) ;;
+        --backend-dir|--web-dir|--min-free-mib|--index)
+            [[ $mode != verify-stage ]] || fail 'verify-stage erwartet nur den eigenen Zustand und seine Sollwerte.' ;;
+        --installation) [[ $mode != check ]] || fail 'Unbekannte Option.' ;;
         *) fail 'Unbekannte Option.' ;;
     esac
     [[ -z ${args[$1]+defined} && -n $2 && $2 != --* ]] || fail 'Doppelte Option oder fehlender Wert.'
     args["$1"]=$2
-    count=$((count + 1))
     shift 2
 done
-for key in --engine --revision --backend-dir --web-dir --state-dir --https-port --min-free-mib; do
-    [[ -v args[$key] ]] || fail 'Alle sieben Basisoptionen sind erforderlich.'
+required=(--engine --revision --state-dir --https-port)
+if [[ $mode != verify-stage ]]; then required+=(--backend-dir --web-dir --min-free-mib); fi
+for key in "${required[@]}"; do
+    [[ -v args[$key] ]] || fail "Erforderliche Option fehlt: $key."
 done
-base_count=7
-if [[ $mode == plan ]]; then
-    [[ -v args[--installation] && ${args[--installation]} =~ ^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ]] ||
-        fail 'Plan erfordert eine kanonische UUIDv4 als Installations-ID.'
-    [[ -v args[--index] && -v args[--expected-index-sha256] ]] ||
-        fail 'Plan erfordert beide Indexoptionen mit unabhängig erwarteter Identität.'
-    base_count=8
+if [[ $mode != check ]]; then
+    installation=${args[--installation]:-}
+    [[ $installation =~ ^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ]] ||
+        fail 'Kanonische UUIDv4 als Installations-ID erforderlich.'
 fi
 indexed=false
-if [[ -v args[--index] || -v args[--expected-index-sha256] ]]; then
-    (( count == base_count + 2 )) || fail 'Beide Indexoptionen müssen zusammen angegeben werden.'
+if [[ $mode != check || -v args[--index] || -v args[--expected-index-sha256] ]]; then
+    if [[ $mode != verify-stage && ( ! -v args[--index] || ! -v args[--expected-index-sha256] ) ]]; then
+        fail 'Bitte beide Indexoptionen mit unabhängig erwarteter Identität angeben.'
+    fi
     indexed=true
-    [[ ${args[--expected-index-sha256]} =~ ^[0-9a-f]{64}$ ]] ||
+    [[ ${args[--expected-index-sha256]:-} =~ ^[0-9a-f]{64}$ ]] ||
         fail 'Vollständiger erwarteter Index-SHA256 erforderlich.'
 fi
 engine_choice=${args[--engine]}
 revision=${args[--revision]}
 port=${args[--https-port]}
-min_mib=${args[--min-free-mib]}
+state=${args[--state-dir]}
 [[ $engine_choice == podman || $engine_choice == docker ]] || fail 'Engine muss podman oder docker sein.'
 [[ $revision =~ ^[0-9a-f]{40}$ ]] || fail 'Vollständige erwartete Commit-SHA (40 kleine Hex-Zeichen) erforderlich.'
-[[ $port =~ ^[1-9][0-9]{0,4}$ ]] && (( port >= 1024 && port <= 65535 )) ||
+if [[ ! $port =~ ^[1-9][0-9]{0,4}$ ]] || (( port < 1024 || port > 65535 )); then
     fail 'HTTPS-Port muss zwischen 1024 und 65535 liegen.'
-[[ $min_mib =~ ^[1-9][0-9]{0,6}$ ]] && (( min_mib <= 1048576 )) ||
-    fail 'Mindestfreiraum muss zwischen 1 und 1048576 MiB liegen.'
+fi
+if [[ $mode != verify-stage ]]; then
+    min_mib=${args[--min-free-mib]}
+    if [[ ! $min_mib =~ ^[1-9][0-9]{0,6}$ ]] || (( min_mib > 1048576 )); then
+        fail 'Mindestfreiraum muss zwischen 1 und 1048576 MiB liegen.'
+    fi
+fi
 [[ $OSTYPE == linux* && $EUID != 0 && $(uname -m) == x86_64 ]] ||
     fail 'Linux x86_64 und ein normaler Benutzer sind erforderlich.'
-for tool in realpath stat cmp sha256sum df awk mktemp timeout env mkdir rm; do
+# These modes enter the private directory. Never look up tools relative
+# to a transferred candidate or change PATH resolution when changing cwd.
+if [[ $mode == stage || $mode == verify-stage ]]; then
+    [[ $PATH == /* && $PATH != *: && $PATH != *:[!/]* ]] ||
+        fail 'Nur absolute Suchpfade für Systemwerkzeuge sind zulässig.'
+fi
+required_tools=(realpath stat cmp sha256sum)
+if [[ $mode != verify-stage ]]; then required_tools+=(df awk mktemp timeout env mkdir rm); fi
+if [[ $mode == stage || $mode == verify-stage ]]; then required_tools+=(flock); fi
+if [[ $mode == stage ]]; then required_tools+=(dd sync mv); fi
+for tool in "${required_tools[@]}"; do
     command -v "$tool" >/dev/null || fail "Benötigtes Systemwerkzeug fehlt: $tool."
 done
 
@@ -103,66 +130,70 @@ digest() {
     printf '%s' "${BASH_REMATCH[1]}"
 }
 
+unset GLOBIGNORE
 shopt -s dotglob nullglob
 
-# Plan-only observation of fixed names; glob only to check directory counts,
-# never open/report discovered names. Metadata checks are not a lock.
-# The current check remains unchanged when no plan is requested.
-plan_stamp() {
-    local path=$1
-    # Atime is not part of this observation.
-    stat -c '%d:%i:%f:%u:%g:%h:%s:%y:%z' -- "$path" 2>/dev/null
+# Observe the fixed inventory only. No supplied filename or path is evaluated.
+stamp() { stat -c '%d:%i:%f:%u:%g:%h:%s:%y:%z' -- "$@" 2>/dev/null; }
+private_dir() {
+    check_dir "$1" && [[ -O $1 && $(stat -c '%a' -- "$1" 2>/dev/null) == 700 ]]
 }
-plan_snapshot() {
-    local dir file index_path=${args[--index]} state_path=${args[--state-dir]} kind suffix
-    local -a plan_contents
-    # Keep paths printable and bounded without rewriting operator input.
-    for dir in "${args[--backend-dir]}" "${args[--web-dir]}" "$state_path" "$index_path"; do
+empty_state() {
+    local -a entries
+    private_dir "$state" && [[ -w $state ]] || return 1
+    entries=("$state"/*)
+    (( ${#entries[@]} == 0 ))
+}
+observe_inputs() {
+    local dir file
+    local -a entries
+    for dir in "$backend_dir" "$web_dir" "$index"; do
         [[ ${#dir} -le 4096 && ! $dir =~ [[:cntrl:]] ]] || return 1
     done
-    check_dir "$state_path" && [[ -O $state_path && -w $state_path && $(stat -c '%a' -- "$state_path" 2>/dev/null) == 700 ]] ||
-        return 1
-    plan_contents=("$state_path"/*)
-    (( ${#plan_contents[@]} == 0 )) || return 1
-    plan_stamp "$state_path" || return 1
-    for kind in backend-linux-amd64 web; do
-        if [[ $kind == web ]]; then dir=${args[--web-dir]}; suffix=tar.gz
-        else dir=${args[--backend-dir]}; suffix=oci.tar; fi
+    for dir in "$backend_dir" "$web_dir"; do
         check_dir "$dir" || return 1
-        plan_contents=("$dir"/*)
-        (( ${#plan_contents[@]} == 3 )) || return 1
-        plan_stamp "$dir" || return 1
-        for file in "craftos-$kind-$revision.$suffix" BUILD-INFO.txt SHA256SUMS; do
-            check_file "$dir/$file" || return 1
-            plan_stamp "$dir/$file" || return 1
-        done
+        entries=("$dir"/*)
+        (( ${#entries[@]} == 3 )) || return 1
+        stamp "$dir" || return 1
     done
-    [[ $index_path == /* && $(realpath -e -- "$index_path" 2>/dev/null) == "$index_path" ]] &&
-        check_file "$index_path" || return 1
-    plan_stamp "$index_path" || return 1
+    [[ $index == /* && $(realpath -e -- "$index" 2>/dev/null) == "$index" ]] || return 1
+    for file in "${members[@]}"; do
+        check_file "$file" || return 1
+    done
+    stamp "${members[@]}"
 }
-if [[ $mode == plan ]]; then
-    plan_before=$(plan_snapshot) || fail 'Plan nur mit leerem privatem Zustand und exakten kanonischen Kandidatendateien möglich.'
-fi
+
+# Always derive both the input and destination inventory from the requested
+# revision. The eighth file in a private stage is the local binding receipt.
+select_inputs() {
+    backend_dir=$1
+    web_dir=$2
+    index=$3
+    members=("$backend_dir/craftos-backend-linux-amd64-$revision.oci.tar"
+             "$backend_dir/BUILD-INFO.txt" "$backend_dir/SHA256SUMS"
+             "$web_dir/craftos-web-$revision.tar.gz"
+             "$web_dir/BUILD-INFO.txt" "$web_dir/SHA256SUMS" "$index")
+}
 
 # Derive the exact index bytes ourselves. Never parse names or sizes from the
 # supplied candidate index, nor grant authenticity from a sibling checksum.
-index_lines=()
-if $indexed; then
-    index=${args[--index]}
-    [[ $index == /* && $index != *$'\n'* && $index != *$'\r'* && $index != *$'\t'* ]] &&
-        check_file "$index" &&
-        [[ $(realpath -e -- "$index" 2>/dev/null) == "$index" ]] ||
+verify_index_pin() {
+    local size hash
+    if [[ $index != /* || $index == *$'\n'* || $index == *$'\r'* || $index == *$'\t'* ]] ||
+        ! check_file "$index" || [[ $(realpath -e -- "$index" 2>/dev/null) != "$index" ]]; then
         fail 'Index muss eine absolute kanonische reguläre Datei ohne Verknüpfungen sein.'
+    fi
     size=$(stat -c '%s' -- "$index" 2>/dev/null) || fail 'Indexgröße nicht prüfbar.'
-    [[ $size =~ ^[1-9][0-9]{0,3}$ ]] && (( size <= 4096 )) ||
+    if [[ ! $size =~ ^[1-9][0-9]{0,3}$ ]] || (( size > 4096 )); then
         fail 'Indexgröße außerhalb der Kandidatengrenze.'
+    fi
+    index_size=$size
     hash=$(digest "$index" 2>/dev/null) || fail 'Index konnte nicht gehasht werden.'
     [[ $hash == "${args[--expected-index-sha256]}" ]] ||
         fail 'Index stimmt nicht mit unabhängig vorgegebenem Digest überein.'
     index_lines=('format=craftos-install-index-v1' 'profile=candidate-only'
                  "revision=$revision" 'platform=linux/amd64')
-fi
+}
 
 verify_bundle() {
     local kind=$1 dir=$2 suffix=$3 folder=$4 archive file actual_hash info_hash size hashes
@@ -184,6 +215,7 @@ verify_bundle() {
                 (( size <= 4096 )) || fail "$kind: Metadaten zu groß."
             fi
             sizes+=("$size")
+            member_sizes+=("$size")
         fi
     done
     # Compare exact expected format instead of evaluating paths from a manifest.
@@ -203,36 +235,150 @@ verify_bundle() {
     fi
 }
 
-verify_bundle backend-linux-amd64 "${args[--backend-dir]}" oci.tar backend
-verify_bundle web "${args[--web-dir]}" tar.gz web
+verify_pair() {
+    local expected
+    member_sizes=()
+    if $indexed; then verify_index_pin; fi
+    verify_bundle backend-linux-amd64 "$backend_dir" oci.tar backend
+    verify_bundle web "$web_dir" tar.gz web
+    if $indexed; then
+        member_sizes+=("$index_size")
+        cmp -s -- "$index" <(printf '%s\n' "${index_lines[@]}") ||
+            fail 'Index ist nicht der exakte kanonische Kandidatenindex.'
+        expected=$(printf '%s\n' "${index_lines[@]}" | sha256sum) ||
+            fail 'Erwarteter Index konnte nicht gehasht werden.'
+        [[ $expected == "${args[--expected-index-sha256]}  -" ]] ||
+            fail 'Kanonischer Index stimmt nicht mit unabhängig vorgegebenem Digest überein.'
+    fi
+}
+
+check_space() {
+    local free_kib additional_kib=$1
+    free_kib=$(df -k --output=avail -- "$state" 2>/dev/null | awk '
+        NR==1 { if (NF!=1 || $1!="Avail") bad=1; next }
+        NR==2 { if (NF!=1 || $1 !~ /^[0-9]+$/) bad=1; else value=$1; next }
+        { bad=1 }
+        END { if (bad || NR!=2) exit 1; print value }
+    ') || fail 'Freier Speicherplatz konnte nicht geprüft werden.'
+    [[ $free_kib =~ ^(0|[1-9][0-9]{0,17})$ ]] || fail 'Unerwartete Speicherplatz-Angabe.'
+    (( free_kib >= min_mib * 1024 + additional_kib )) || fail 'Vorgegebener Mindestfreiraum nicht vorhanden.'
+}
+
+# Pin the operator-owned directory as cwd. All persistent writes use fixed
+# relative names below it. The lock coordinates instances of this command,
+# not an untrusted administrator or other non-cooperating writers.
+lock_state() {
+    if [[ ${#state} -gt 4096 || $state =~ [[:cntrl:]] ]] || ! private_dir "$state"; then
+        fail 'Privater kanonischer Zustandsordner (0700) erforderlich.'
+    fi
+    cd -P -- "$state" 2>/dev/null || fail 'Zustandsordner nicht erreichbar.'
+    exec {state_fd}< .
+    flock -n "$state_fd" 2>/dev/null || fail 'Zustandsordner belegt oder nicht sperrbar.'
+    [[ . -ef $state && . -ef /proc/self/fd/$state_fd ]] || fail 'Zustandsordner ausgetauscht.'
+}
+binding() {
+    printf '%s\n' 'format=craftos-install-stage-v1' 'profile=candidate-only' 'platform=linux/amd64' \
+        "installation=$installation" "engine=$engine_choice" "https_port=$port" \
+        "revision=$revision" "index_sha256=${args[--expected-index-sha256]}"
+}
+stage_snapshot() {
+    local root=$1 file
+    local -a entries
+    [[ . -ef $state ]] && private_dir "$state" || return 1
+    entries=(./*)
+    (( ${#entries[@]} == 1 )) || return 1
+    private_dir "$root" && private_dir "$backend_dir" && private_dir "$web_dir" || return 1
+    entries=("$root"/*)
+    (( ${#entries[@]} == 4 )) || return 1
+    check_file "$root/installation.v1" || return 1
+    for file in "${members[@]}" "$root/installation.v1"; do
+        [[ -O $file && $(stat -c '%a' -- "$file" 2>/dev/null) == 600 ]] || return 1
+    done
+    # The enclosing folder is renamed during commit. Compare its device and
+    # inode, then the full metadata of all unchanged children across the move.
+    stat -c '%d:%i:%f:%u:%g' -- "$state" "$root" 2>/dev/null || return 1
+    stamp "$root/installation.v1" || return 1
+    observe_inputs
+}
+verify_stage() {
+    local root="$state/$1" before
+    select_inputs "$root/backend" "$root/web" "$root/candidate.index"
+    before=$(stage_snapshot "$root") || fail 'Ablage fehlt, ist unvollständig, fremd oder nicht privat.'
+    binding | cmp -s -- "$root/installation.v1" - || fail 'Installationszuordnung stimmt nicht mit den Sollwerten überein.'
+    verify_pair
+    verified_snapshot=$(stage_snapshot "$root") || fail 'Ablage während der Prüfung verändert.'
+    [[ $before == "$verified_snapshot" ]] || fail 'Ablage während der Prüfung verändert.'
+}
+stage_candidate() {
+    local pending pending_id i after
+    local -a sources=("${members[@]}")
+    pending=$(mktemp -d -- '.pending.XXXXXXXXXX' 2>/dev/null) || fail 'Private Zwischenablage nicht möglich.'
+    pending_id=$(stat -c '%d:%i' -- "$pending") || fail 'Zwischenablage nicht prüfbar.'
+    mkdir -m 700 -- "$pending/backend" "$pending/web" 2>/dev/null || fail 'Private Paketordner fehlen.'
+    # Bound each read by its verified size and create each target exclusively.
+    # Leave an incomplete private tree for inspection on error, never purge it.
+    select_inputs "$pending/backend" "$pending/web" "$pending/candidate.index"
+    for i in "${!sources[@]}"; do
+        dd if="${sources[i]}" of="${members[i]}" bs=1M count="${member_sizes[i]}" \
+            iflag=count_bytes,nofollow,nonblock conv=excl,fsync status=none 2>/dev/null ||
+            fail 'Paketkopie fehlgeschlagen. Private Zwischenablage separat prüfen.'
+    done
+    select_inputs "${args[--backend-dir]}" "${args[--web-dir]}" "${args[--index]}"
+    after=$(observe_inputs) || fail 'Kandidaten beim Kopieren verändert.'
+    [[ $after == "$inputs_before" ]] || fail 'Kandidaten beim Kopieren verändert.'
+    binding | dd of="$pending/installation.v1" conv=excl,fsync status=none 2>/dev/null ||
+        fail 'Installationszuordnung konnte nicht abgelegt werden.'
+    verify_stage "$pending"
+    sync -- "$pending/backend" "$pending/web" "$pending" 2>/dev/null ||
+        fail 'Dateisystem hat die Zwischenablage nicht bestätigt.'
+    check_space 0
+    # Same parent, one rename. GNU mv -n also returns success when it skips.
+    if [[ ! . -ef $state ]] || ! mv -nT -- "$pending" candidate 2>/dev/null ||
+        [[ -e $pending || -L $pending || -L candidate ||
+           $(stat -c '%d:%i' -- candidate 2>/dev/null) != "$pending_id" ]]; then
+        fail 'Ablage nicht eindeutig übernommen. Vorhandenen Zustand separat prüfen.'
+    fi
+    sync -- . 2>/dev/null || fail 'Ablage nicht bestätigt. Zustand separat prüfen.'
+    select_inputs "$state/candidate/backend" "$state/candidate/web" "$state/candidate/candidate.index"
+    if ! after=$(stage_snapshot "$state/candidate") || [[ $after != "$verified_snapshot" ]]; then
+        fail 'Ablage nach Übernahme nicht eindeutig. Zustand separat prüfen.'
+    fi
+}
+
+if [[ $mode == verify-stage ]]; then
+    lock_state
+    verify_stage candidate
+    printf '%s\n' 'Private Kandidatenkopie und Installationszuordnung stimmen. Keine Engine- oder Portprüfung.' \
+        'Keine Signatur, keine Installation, keine Restore- oder Produktionsfreigabe.'
+    exit 0
+fi
+
+select_inputs "${args[--backend-dir]}" "${args[--web-dir]}" "${args[--index]:-}"
+if [[ $mode == plan || $mode == stage ]]; then
+    if [[ ${#state} -gt 4096 || $state =~ [[:cntrl:]] ]] || ! empty_state; then
+        fail 'Nur mit leerem privatem Zustand und kanonischem Pfad möglich.'
+    fi
+    state_before=$(stamp "$state") || fail 'Zustandsordner nicht prüfbar.'
+    inputs_before=$(observe_inputs) || fail 'Prüfung nur mit exakten kanonischen Kandidatendateien möglich.'
+fi
+verify_pair
 if $indexed; then
-    cmp -s -- "$index" <(printf '%s\n' "${index_lines[@]}") ||
-        fail 'Index ist nicht der exakte kanonische Kandidatenindex.'
-    # Verify the same exact expected bytes against the trusted digest as well.
-    # This avoids trusting a different manifest substituted between checks.
-    expected=$(printf '%s\n' "${index_lines[@]}" | sha256sum) ||
-        fail 'Erwarteter Index konnte nicht gehasht werden.'
-    [[ $expected == "${args[--expected-index-sha256]}  -" ]] ||
-        fail 'Kanonischer Index stimmt nicht mit unabhängig vorgegebenem Digest überein.'
     printf '%s\n' 'Kandidatenindex: sechs Dateien, Revision, Größen und unabhängiger Digest geprüft.'
 else
     printf '%s\n' 'Nur lokale Kandidatenkonsistenz geprüft (kein unabhängiger Index-Digest).'
 fi
 printf '%s\n' 'Host/Migrator- und Web-Kandidat: erwartete Revision und Prüfsummen stimmen.'
 
-state=${args[--state-dir]}
-check_dir "$state" && [[ -O $state && -w $state && $(stat -c '%a' -- "$state" 2>/dev/null) == 700 ]] ||
+if ! private_dir "$state" || [[ ! -w $state ]]; then
     fail 'Datenverzeichnis muss bereits existieren, absolut, ohne Verknüpfungen und privat (0700) im Besitz des Benutzers sein.'
-contents=("$state"/*)
-(( ${#contents[@]} == 0 )) || fail 'Datenverzeichnis ist nicht leer. Nur Erstinstallation prüfen, kein Upgrade.'
-free_kib=$(df -k --output=avail -- "$state" 2>/dev/null | awk '
-    NR==1 { if (NF!=1 || $1!="Avail") bad=1; next }
-    NR==2 { if (NF!=1 || $1 !~ /^[0-9]+$/) bad=1; else value=$1; next }
-    { bad=1 }
-    END { if (bad || NR!=2) exit 1; print value }
-') || fail 'Freier Speicherplatz konnte nicht geprüft werden.'
-[[ $free_kib =~ ^(0|[1-9][0-9]{0,17})$ ]] || fail 'Unerwartete Speicherplatz-Angabe.'
-(( free_kib >= min_mib * 1024 )) || fail 'Vorgegebener Mindestfreiraum nicht vorhanden.'
+fi
+empty_state || fail 'Datenverzeichnis ist nicht leer. Nur Erstinstallation prüfen, kein Upgrade.'
+copy_kib=0
+if [[ $mode == stage ]]; then
+    copy_kib=1  # binding receipt, plus the individually rounded seven file sizes
+    for bytes in "${member_sizes[@]}"; do copy_kib=$((copy_kib + (bytes + 1023) / 1024)); done
+fi
+check_space "$copy_kib"
 printf '%s\n' 'Leeres privates Datenverzeichnis und vorgegebener Mindestfreiraum: geprüft.'
 
 # Inspect both address families. Do not bind, reserve, stop or probe a service.
@@ -311,11 +457,18 @@ else
     printf '%s\n' 'Lokale Docker Engine >=28/amd64: geprüft.'
 fi
 
-if [[ $mode == plan ]]; then
-    plan_after=$(plan_snapshot) || fail 'Plan-Eingaben oder leerer Zustand haben sich während der Prüfung geändert.'
-    [[ $plan_after == "$plan_before" ]] ||
-        fail 'Plan-Eingaben oder leerer Zustand haben sich während der Prüfung geändert.'
-    installation=${args[--installation]}
+if [[ $mode == stage ]]; then lock_state; fi
+if [[ $mode == plan || $mode == stage ]]; then
+    if ! empty_state || [[ $(stamp "$state") != "$state_before" ]] ||
+        ! inputs_after=$(observe_inputs) || [[ $inputs_after != "$inputs_before" ]]; then
+        fail 'Eingaben oder leerer Zustand haben sich während der Prüfung geändert.'
+    fi
+fi
+if [[ $mode == stage ]]; then
+    stage_candidate
+    printf '%s\n' 'Private Kandidatenkopie abgelegt und geprüft. Keine Images geladen, kein Dienst gestartet.' \
+        'Keine Produktionsfreigabe. Zur erneuten lokalen Prüfung verify-stage verwenden.'
+elif [[ $mode == plan ]]; then
     resource="craftos-${installation//-/}"
     printf '\n%s\n' 'Installationsplan (Kandidat, nicht ausführbar, noch nicht installiert)'
     printf 'Installations-ID: %s\nEngine (lokal beobachtet): %s\nRevision: %s\nErwarteter Index-SHA256: %s\n' \

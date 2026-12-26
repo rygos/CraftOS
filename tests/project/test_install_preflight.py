@@ -40,7 +40,7 @@ def free_port():
 
 
 class HelpTests(unittest.TestCase):
-    def test_only_read_only_check_and_plan_commands_are_exposed(self):
+    def test_only_preparation_commands_are_exposed(self):
         help_result = subprocess.run(
             [str(INSTALL), "--help"], capture_output=True, text=True, timeout=5,
             check=False,
@@ -48,6 +48,8 @@ class HelpTests(unittest.TestCase):
         self.assertEqual(help_result.returncode, 0)
         self.assertIn("check --engine", help_result.stdout)
         self.assertIn("plan --engine", help_result.stdout)
+        self.assertIn("stage --engine", help_result.stdout)
+        self.assertIn("verify-stage --engine", help_result.stdout)
         refused = subprocess.run(
             [str(INSTALL), "install"], capture_output=True, text=True, timeout=5,
             check=False,
@@ -59,7 +61,7 @@ class HelpTests(unittest.TestCase):
     platform.system() == "Linux" and platform.machine() == "x86_64" and os.geteuid() != 0,
     "The check deliberately supports only a non-root Linux x86_64 host.",
 )
-class InstallerPreflightTests(unittest.TestCase):
+class InstallerFixture(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="craftos-installer-fixture-")
         self.addCleanup(self.temp.cleanup)
@@ -154,6 +156,39 @@ class InstallerPreflightTests(unittest.TestCase):
             if path != self.log
         }
 
+    def indexed_options(self):
+        # Exercise the actual build-side generator and host-side shell check.
+        bundle = self.root / "candidate bundle"
+        bundle.mkdir(exist_ok=True)
+        for folder, source in (("backend", self.backend), ("web", self.web)):
+            target = bundle / folder
+            target.mkdir(exist_ok=True)
+            for path in source.iterdir():
+                (target / path.name).write_bytes(path.read_bytes())
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "tools/installer_index.py"), "generate",
+             "--root", str(bundle), "--revision", REVISION],
+            capture_output=True, check=True, timeout=5,
+        )
+        index = self.root / "candidate.index"
+        index.write_bytes(result.stdout)
+        return {"index": index, "expected-index-sha256": sha(result.stdout)}
+
+    def plan_options(self):
+        return {**self.indexed_options(), "installation": "09f34ea9-9508-45e8-946f-f5ffbf8f6df5"}
+
+    def mutate_on_mock_info(self, shell):
+        mock = self.bin / "podman"
+        content = mock.read_text()
+        # The synthetic fixture simulates a concurrent writer during the
+        # otherwise-read-only engine observation. No real engine is contacted.
+        marker = "elif [[ $# == 3 && $1 == info"
+        self.assertEqual(content.count(marker), 1)
+        position = content.index("\n", content.index(marker)) + 1
+        mock.write_text(content[:position] + "  " + shell + "\n" + content[position:])
+
+
+class InstallerPreflightTests(InstallerFixture):
     def test_exact_candidates_read_only_local_engine(self):
         before = self.snapshot()
         result = self.invoke()
@@ -308,24 +343,6 @@ class InstallerPreflightTests(unittest.TestCase):
         self.assert_refused(self.invoke(engine="docker"), "Echte lokale Docker Engine >=28")
         self.assert_before_engine()
 
-    def indexed_options(self):
-        # Exercise the actual build-side generator and host-side shell check.
-        bundle = self.root / "candidate bundle"
-        bundle.mkdir(exist_ok=True)
-        for folder, source in (("backend", self.backend), ("web", self.web)):
-            target = bundle / folder
-            target.mkdir(exist_ok=True)
-            for path in source.iterdir():
-                (target / path.name).write_bytes(path.read_bytes())
-        result = subprocess.run(
-            [sys.executable, str(ROOT / "tools/installer_index.py"), "generate",
-             "--root", str(bundle), "--revision", REVISION],
-            capture_output=True, check=True, timeout=5,
-        )
-        index = self.root / "candidate.index"
-        index.write_bytes(result.stdout)
-        return {"index": index, "expected-index-sha256": sha(result.stdout)}
-
     def test_independently_pinned_index_matches_generator(self):
         options = self.indexed_options()
         before = self.snapshot()
@@ -414,9 +431,6 @@ class InstallerPreflightTests(unittest.TestCase):
                 self.assert_refused(self.invoke(**overrides), hint)
         self.assert_before_engine()
 
-    def plan_options(self):
-        return {**self.indexed_options(), "installation": "09f34ea9-9508-45e8-946f-f5ffbf8f6df5"}
-
     def assert_plan_refused(self, result, detail):
         self.assert_refused(result, detail)
         self.assertNotIn("Installationsplan (Kandidat", result.stdout)
@@ -471,7 +485,7 @@ class InstallerPreflightTests(unittest.TestCase):
             self.assert_plan_refused(self.invoke(command="plan", **{**options, "installation": value}), "UUIDv4")
         self.assert_before_engine()
 
-    def test_installation_option_is_plan_only_and_not_repeatable(self):
+    def test_installation_option_not_for_check_or_repeatable(self):
         options = self.plan_options()
         self.assert_refused(self.invoke(**options), "Unbekannte Option")
         self.assert_plan_refused(self.invoke(command="plan", extra_args=("--installation", options["installation"]),
@@ -520,16 +534,6 @@ class InstallerPreflightTests(unittest.TestCase):
         self.mock_podman(info="false linux amd64 false")
         self.assert_plan_refused(self.invoke(command="plan", **options), "Rootless-Podman")
         self.assertEqual(list(self.state.iterdir()), [])
-
-    def mutate_on_mock_info(self, shell):
-        mock = self.bin / "podman"
-        content = mock.read_text()
-        # The synthetic fixture simulates a concurrent writer during the
-        # otherwise-read-only engine observation. No real engine is contacted.
-        marker = "elif [[ $# == 3 && $1 == info"
-        self.assertEqual(content.count(marker), 1)
-        position = content.index("\n", content.index(marker)) + 1
-        mock.write_text(content[:position] + "  " + shell + "\n" + content[position:])
 
     def test_plan_detects_state_change_after_preflight(self):
         options = self.plan_options()
