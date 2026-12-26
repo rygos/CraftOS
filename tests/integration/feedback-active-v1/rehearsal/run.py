@@ -20,7 +20,7 @@ def pinned(revision):
 
 
 def interrupted(*_):
-    raise InterruptedError()
+    raise RuntimeError("Interrupted isolated rehearsal")
 
 
 def main():
@@ -46,8 +46,12 @@ def main():
         require(work.absolute() == work.resolve() and not work.is_relative_to(ROOT))
         # Never discover a surrounding repository while assembling the private reader.
         os.environ.update(TMPDIR=path, GIT_CEILING_DIRECTORIES=path)
+        # A reused build node can recreate NuGet locks under a deleted
+        # scratch path on a subsequent invocation. Keep build nodes local.
+        os.environ.update(MSBUILDDISABLENODEREUSE='1', DOTNET_CLI_USE_MSBUILD_SERVER='0')
         apps = prepare(work, feed)
         feed.clear()
+        del os.environ['MSBUILDDISABLENODEREUSE'], os.environ['DOTNET_CLI_USE_MSBUILD_SERVER']
         sys.path.insert(0, str(work / 'reader/tools'))
         from scenarios import rehearse
         from recovery.source import application_id, capture_profile
@@ -58,6 +62,7 @@ def main():
             pinned(sys.argv[2])
             rehearse(work, apps)
             pinned(sys.argv[2])
+    require(not os.path.lexists(work))
     print('PASS full rootless rehearsal and cleanup' if full else 'PASS build only, no snapshot or restore')
 
 

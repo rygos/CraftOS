@@ -80,7 +80,7 @@ def reader(source, target):
 
 def build(root, project, output=None, *, feed=None):
     if output is None:
-        run(root, 'dotnet', 'restore', project, '--locked-mode', '--force',
+        run(root, 'dotnet', 'restore', project, '--locked-mode', '--force', '--disable-build-servers',
             '-p:NuGetAudit=true', '-p:NuGetAuditMode=all', '-warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905', feed=feed)
         report = run(root, 'dotnet', 'package', 'list', '--project', project, '--include-transitive',
                      '--vulnerable', '--format', 'json', '--output-version', '1', '--no-restore', feed=feed)
@@ -93,7 +93,7 @@ def build(root, project, output=None, *, feed=None):
         require(project in (HOST, TESTS) and not output.exists())
         options = ['-p:CustomBeforeMicrosoftCommonTargets=' + str(QA / 'Rehearsal.targets'),
                    '-p:RehearsalOutput=' + str(output)]
-    run(root, 'dotnet', 'build', project, '--configuration', 'Release', '--no-restore', *options)
+    run(root, 'dotnet', 'build', project, '--configuration', 'Release', '--no-restore', '--disable-build-servers', *options)
 
 
 def prepare(work, feed):
