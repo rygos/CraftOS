@@ -101,6 +101,9 @@ internal sealed partial class PendingStampJournal(TimeTrackingDbContext db, OwnT
         Within(tenant, company, async (w, actor) =>
         {
             if (caseId == Guid.Empty) throw Invalid();
+            // Stationary actions, including replays, require the dedicated
+            // verifier and the server clock. No other channel may enter here.
+            if (stamp.Channel != StampChannel.Mobile) throw Forbidden();
             var proof = await authority.Evidence(w, stamp, ct);
             return await AdmitLocked(w, actor, caseId, stamp, proof, ct);
         }, ct);

@@ -66,8 +66,8 @@ internal static partial class PendingStampChecks
             place, me.Actor.UserId, me.Actor.MembershipId, registry.Terminal, 1, registry.Card, 1);
         using var reader = new SimulatedStampReader(binding);
         var terminal = journal.StationaryEnds(reader, clock);
-        var concurrent = new PendingStampJournal(other, new OwnTimesheets(other, me, me),
-            me, registry).StationaryEnds(reader, clock);
+        var competing = new PendingStampJournal(other, new OwnTimesheets(other, me, me), me, registry);
+        var concurrent = competing.StationaryEnds(reader, clock);
         var caseId = binding.CaseId;
         var eventId = binding.EventId;
         Task<StationaryEndReceipt> Receive(StationaryEndAttempt tap) =>
@@ -118,6 +118,9 @@ internal static partial class PendingStampChecks
             terminal.Receive(tenant, Guid.NewGuid(), eventId, reader.Tap(), ct));
         Assert.Equal(attempted, reader.Verifications);
         Assert.Equal(0, clock.Reads);
+        var mobile = new OnlineStampAuthority(place, me.Actor.UserId, me.Actor.MembershipId, Guid.NewGuid(),
+            registry.Mobile, registry.SourceRevision);
+        var bound = await VerifyCaseLink(journal, clock, reader, caseId, mobile, ct);
         if (startReceived)
         {
             clock.Now = start;
@@ -149,13 +152,20 @@ internal static partial class PendingStampChecks
         var priorReads = clock.Reads;
         var once = reader.Tap();
         var duplicate = reader.Tap();
-        var accepted = await Task.WhenAll(Receive(once), concurrent.Receive(tenant, company, eventId, duplicate, ct));
+        var accepted = await Task.WhenAll(
+            journal.StationaryEnds(bound, clock).Receive(tenant, company, eventId, once, ct),
+            competing.StationaryEnds(bound, clock).Receive(tenant, company, eventId, duplicate, ct));
         Assert.Single(accepted, r => r.Created);
         var replay = Assert.Single(accepted, r => !r.Created);
         Assert.Equal(new StationaryEndReceipt(eventId, end, false), replay);
         Assert.Equal(priorReads + 1, clock.Reads);
         await Refused(Failure.Forbidden, () => Receive(once));
         await Refused(Failure.Forbidden, () => Receive(duplicate));
+        bound.Current = null;
+        await Refused(Failure.Forbidden, () =>
+            journal.StationaryEnds(bound, clock).Receive(tenant, company, eventId, reader.Tap(), ct));
+        bound.Current = mobile;
+        Assert.Equal(replay, await journal.StationaryEnds(bound, clock).Receive(tenant, company, eventId, reader.Tap(), ct));
 
         // The end alone and a known start plus end both remain unresolved.
         // A terminal cannot declare the phone's manifest or add a second end.

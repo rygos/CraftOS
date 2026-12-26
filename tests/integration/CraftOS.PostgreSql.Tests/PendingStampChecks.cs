@@ -40,8 +40,11 @@ internal static partial class PendingStampChecks
         public Task<StampAdmissionProof?> StationaryRegistration(StationaryEndProof proof, CancellationToken ct) =>
             Task.FromResult<StampAdmissionProof?>(Registration(proof.Workplace, StampChannel.StationaryNfc));
 
-        public Task<StampAdmissionProof> Evidence(StampWorkplace workplace, StampEvent stamp, CancellationToken ct) =>
-            Task.FromResult(Registration(workplace, stamp.Channel));
+        public Task<StampAdmissionProof> Evidence(StampWorkplace workplace, StampEvent stamp, CancellationToken ct)
+        {
+            Assert.Equal(StampChannel.Mobile, stamp.Channel);
+            return Task.FromResult(Registration(workplace, stamp.Channel));
+        }
 
         private StampAdmissionProof Registration(StampWorkplace workplace, StampChannel channel)
         {
@@ -98,11 +101,28 @@ internal static partial class PendingStampChecks
         await competingDb.Database.OpenConnectionAsync(ct);
         await competingDb.Database.ExecuteSqlRawAsync("SET ROLE craftos_host_runtime", ct);
         var competing = new PendingStampJournal(competingDb, new OwnTimesheets(competingDb, employee, employee), employee, authority);
-        var admissions = await Task.WhenAll(journal.Admit(tenant, company, @case, end, ct),
-            competing.Admit(tenant, company, @case, end, ct));
-        Assert.Single(admissions, created => created);
-        Assert.Single(admissions, created => !created);
-        Assert.False(await journal.Admit(tenant, company, @case, end, ct));
+        // No caller of the general journal may provide its own stationary
+        // action or time, even with otherwise valid synthetic registration.
+        foreach (var action in Enum.GetValues<StampAction>())
+            await Refused(Failure.Forbidden, () =>
+                journal.Admit(tenant, company, @case, end with { Action = action }, ct));
+
+        await Refused(Failure.Forbidden, () =>
+            journal.Admit(tenant, company, @case, end with { Channel = (StampChannel)0 }, ct));
+
+        SimulatedStampReader Station(Guid id, Guid eventId) => new(new(Guid.Empty, Guid.NewGuid(), eventId, id,
+            new(new(tenant, company, employee.Employee), branches[employee.Employee]), employee.Actor.UserId,
+            employee.Actor.MembershipId, authority.Terminal, authority.SourceRevision, authority.Card, authority.CardRevision));
+
+        using var initial = Station(@case, end.Id);
+        var initialClock = new EndClock(end.At.ToUniversalTime());
+        Task<StationaryEndReceipt> Receive(PendingStampJournal source) =>
+            source.StationaryEnds(initial, initialClock).Receive(tenant, company, initial.Current.EventId, initial.Tap(), ct);
+        var admissions = await Task.WhenAll(Receive(journal), Receive(competing));
+        Assert.Single(admissions, receipt => receipt.Created);
+        Assert.Single(admissions, receipt => !receipt.Created);
+        Assert.Equal(new StationaryEndReceipt(end.Id, end.At.ToUniversalTime(), false), await Receive(journal));
+        await Refused(Failure.Forbidden, () => journal.Admit(tenant, company, @case, end, ct));
         // Test actual RLS inserts while the case is still OPEN, so rejection
         // cannot be explained by the later completion guard.
         Task BadEvent(Guid caseId, Guid eventBranch, Guid user, Guid member, Guid currentBranch) =>
@@ -126,11 +146,13 @@ internal static partial class PendingStampChecks
         await BadCase(branch, employee.Actor.UserId, Guid.NewGuid());
         await BadCase(wrongBranch, employee.Actor.UserId, employee.Actor.MembershipId);
         authority.Revoked = true;
-        await Refused(Failure.Forbidden, () => journal.Admit(tenant, company, @case, end, ct));
+        await Refused(Failure.Forbidden, () => Receive(journal));
         authority.Revoked = false;
         authority.SourceRevision++;
-        await Refused(Failure.Conflict, () => journal.Admit(tenant, company, @case, end, ct));
+        initial.Current = initial.Current with { TerminalRevision = authority.SourceRevision };
+        await Refused(Failure.Conflict, () => Receive(journal));
         authority.SourceRevision--;
+        Assert.Equal(1, initialClock.Reads);
         var dec = await periods.Read(tenant, company, "2026-12", ct);
         Assert.Equal("Stamp", dec.Blocked);
         Assert.Null(dec.Preview);
@@ -180,7 +202,9 @@ internal static partial class PendingStampChecks
         end = authority.At(StampAction.End, start.At.AddMinutes(10), true);
         authority.Manifest = [start.Id, end.Id];
         await journal.Admit(tenant, company, late, start, ct);
-        await journal.Admit(tenant, company, late, end, ct);
+        using var lateReader = Station(late, end.Id);
+        Assert.True((await journal.StationaryEnds(lateReader, new Clock(end.At.ToUniversalTime()))
+            .Receive(tenant, company, end.Id, lateReader.Tap(), ct)).Created);
         await Refused(Failure.Conflict, () => journal.Reconcile(tenant, company, late, Guid.NewGuid(), ct));
         var blocked = await periods.Read(tenant, company, dec.Month, ct);
         Assert.Equal("Stamp", blocked.Blocked);
@@ -205,10 +229,9 @@ internal static partial class PendingStampChecks
         var open = await periods.Submit(tenant, company, jan.Month, new(Guid.NewGuid(), jan.Preview), ct);
         var last = Guid.NewGuid();
         end = authority.At(StampAction.End, midnight.AddDays(2), true);
-        var place = new StampWorkplace(new(tenant, company, employee.Employee), branches[employee.Employee]);
-        using var reader = new SimulatedStampReader(new(Guid.Empty, Guid.NewGuid(), end.Id, last, place,
-            employee.Actor.UserId, employee.Actor.MembershipId, authority.Terminal, 1, authority.Card, 1));
-        var station = journal.StationaryEnds(reader, new Clock(end.At.ToUniversalTime()));
+        using var reader = Station(last, end.Id);
+        var endClock = new EndClock(end.At.ToUniversalTime());
+        var station = journal.StationaryEnds(reader, endClock);
         // The insert has already invalidated an open submission when the
         // registration is withdrawn. Both changes must roll back together.
         await Refused(Failure.Forbidden, () => station.Receive(tenant, company, end.Id,
@@ -223,13 +246,19 @@ internal static partial class PendingStampChecks
         Assert.Equal("Pending", rolledBack.Blocked);
         Assert.False(Assert.Single(rolledBack.Items).Submission.Stale);
         Assert.Equal(open.Receipt.Id, Assert.Single(rolledBack.Items).Submission.Id);
-        Assert.True((await station.Receive(tenant, company, end.Id, reader.Tap(), ct)).Created);
+        var admitted = await station.Receive(tenant, company, end.Id, reader.Tap(), ct);
+        Assert.Equal(new StationaryEndReceipt(end.Id, end.At.ToUniversalTime(), true), admitted);
         var stale = await periods.Read(tenant, company, jan.Month, ct);
         Assert.Equal("Stamp", stale.Blocked);
         Assert.True(Assert.Single(stale.Items).Submission.Stale);
         await Refused(Failure.Conflict, () => reviews.Decide(tenant, company, open.Receipt.Id, new(Guid.NewGuid(), true), ct));
-        await journal.Withdraw(tenant, company, last, Guid.NewGuid(), ct);
-        Assert.True(Assert.Single((await periods.Read(tenant, company, jan.Month, ct)).Items).Submission.Stale);
+        await VerifyWithdrawnEnd(journal, competing, reader, authority, endClock, admitted, ct);
+        var afterWithdrawal = await periods.Read(tenant, company, jan.Month, ct);
+        Assert.Equal("Pending", afterWithdrawal.Blocked);
+        Assert.Null(afterWithdrawal.Preview);
+        Assert.True(Assert.Single(afterWithdrawal.Items).Submission.Stale);
+        Assert.Equal(open.Receipt.Id, Assert.Single(afterWithdrawal.Items).Submission.Id);
+        Assert.Single(afterWithdrawal.Current.Intervals);
 
         // The reused request ID is a database uniqueness violation after the
         // attempted time insert; RunScoped must roll back the whole transaction
@@ -239,7 +268,9 @@ internal static partial class PendingStampChecks
         end = authority.At(StampAction.End, start.At.AddMinutes(10), true);
         authority.Manifest = [start.Id, end.Id];
         await journal.Admit(tenant, company, reused, start, ct);
-        await journal.Admit(tenant, company, reused, end, ct);
+        using var reusedReader = Station(reused, end.Id);
+        Assert.True((await journal.StationaryEnds(reusedReader, new Clock(end.At.ToUniversalTime()))
+            .Receive(tenant, company, end.Id, reusedReader.Tap(), ct)).Created);
         await Refused(Failure.Conflict, () => journal.Reconcile(tenant, company, reused, request, ct));
         Assert.Single((await periods.Read(tenant, company, "2027-01", ct)).Current.Intervals);
         Assert.Equal("Stamp", (await periods.Read(tenant, company, "2027-01", ct)).Blocked);
