@@ -232,6 +232,10 @@ public sealed class ReferenceMigrationTests
         WithFeedbackDatabase((connection, ct) => FeedbackAccessChecks.Upgrade(connection, ct, contents));
 
     [Fact]
+    public Task FeedbackActiveProfileRejectsCatalogAndHistoryDrift() =>
+        WithFeedbackDatabase(FeedbackAccessChecks.RecoveryProfile);
+
+    [Fact]
     public Task FeedbackAccessPoliciesEnforceExactScopeAndLocks() =>
         WithFeedbackDatabase(FeedbackAccessChecks.Policies);
 

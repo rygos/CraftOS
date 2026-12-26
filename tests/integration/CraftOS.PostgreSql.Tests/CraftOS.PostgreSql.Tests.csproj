@@ -12,6 +12,7 @@
     <ProjectReference Include="../../../src/Modules/CRM/Infrastructure/CraftOS.CRM.csproj" />
     <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <EmbeddedResource Include="../../../tools/recovery/feedback_active.sql" LogicalName="feedback_active.sql" />
     <None Include="../../../tools/probes/p00-05/*.sql" Link="Sql/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
