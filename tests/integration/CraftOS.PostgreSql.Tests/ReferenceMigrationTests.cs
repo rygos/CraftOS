@@ -128,6 +128,20 @@ public sealed class ReferenceMigrationTests
     }
 
     [Fact]
+    public async Task SyntheticFeedbackAdvisoryScopeAndReciprocalScoreProof()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var database = CreateContainer();
+        await StartAsync(database, ct);
+        var connection = new Npgsql.NpgsqlConnectionStringBuilder(database.GetConnectionString())
+        {
+            Host = Loopback,
+            Pooling = false
+        };
+        await FeedbackActivationLockProbe.VerifyAsync(connection.ConnectionString, ct);
+    }
+
+    [Fact]
     public async Task FeedbackLinkHistoryIsInertCanonicalAndPreservesAccountRatings()
     {
         var ct = TestContext.Current.CancellationToken;
