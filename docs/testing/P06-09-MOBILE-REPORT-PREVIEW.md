@@ -32,33 +32,52 @@ aktuelles Snapshot nötig. Historische Pins werden niemals umgeschrieben.
 Ausgeführte Arbeit und Ergebnis sind Pflicht. Für offene Feststellungen
 muss entweder „Keine offenen Punkte“ oder mindestens eine konkrete
 Feststellung gewählt werden (eine je Zeile, maximal 32, leere Zeile ungültig).
-Analog zum Fachkern gelten 4096 UTF-8-Bytes und Zeichen je Arbeit/Ergebnis,
-512 pro Feststellung; Steuerzeichen außer Tabulator und Zeilenumbruch bzw.
-ungepaarte UTF-16-Surrogate sind ungültig. Überlange Eingaben werden nicht
-abgeschnitten oder als gültige vorherige Eingabe gewertet, sondern vollständig
-verworfen und sichtbar ungültig. Lokaler Status unterscheidet gesperrt,
-ungültig, offen und **lokal prüfbereit**. Letzteres ist kein serverseitig
-vorbereiteter oder gespeicherter Bericht und keine Abnahme.
+Die Anzeige zählt die drei gültigen Pflichtangaben und nennt fehlende
+Angaben einzeln. Auch bei „3 von 3“ können Pflichtbelege fehlen.
+Ein leeres Textfeld bleibt offen. Bei Arbeit oder Ergebnis mit ausschließlich
+Leerraum fordert das Formular wie bisher zur Korrektur auf. Der C#-Kern
+wertet diesen Pflichttext als unvollständig. Beide verhindern die Vorbereitung.
+**Lokal prüfbereit** bedeutet, dass die Eingaben und Belegreferenzen
+für die Vorschau vollständig sind. Es wurde nichts gespeichert,
+synchronisiert, bestätigt oder abgenommen. Ein Korrekturentwurf zeigt
+den bisherigen Berichtsstand und lässt ihn samt Belegfassungen unverändert.
+
+Arbeit und Ergebnis dürfen jeweils 4096 UTF-8-Bytes umfassen, jede
+Feststellung 512. Der Zähler berücksichtigt mehrbyteige Zeichen.
+Beispielsweise belegen 2048 „ä“ genau 4096 Bytes. Ein weiteres „ä“ führt
+zum Kürzungshinweis am Feld. Bei Feststellungen nennt der Hinweis die
+erste fehlerhafte Zeile. Steuerzeichen außer Tabulator und Zeilenumbruch
+sowie ungepaarte UTF-16-Surrogate sind ungültig. Überschreitet eine
+Änderung die Eingabegrenze in UTF-16-Codeeinheiten, wird die ganze Änderung
+verworfen. Der vorherige Text bleibt sichtbar und das Feld bleibt bis zur
+Korrektur ungültig. Eine reine Überschreitung der Bytegrenze bleibt direkt
+im Feld bearbeitbar. Die Vorschau kürzt keinen Text automatisch.
 
 ## Reproduzierbare Prüfung
 
-Gepinnter Flutter-SDK gemäß [LOCAL-MOBILE](../operations/LOCAL-MOBILE.md):
+Das Projekt verwendet das in [LOCAL-MOBILE](../operations/LOCAL-MOBILE.md)
+festgelegte Flutter-SDK.
 
 ```sh
 cd apps/mobile
 flutter --suppress-analytics pub get --enforce-lockfile
 flutter --suppress-analytics analyze --no-pub
 flutter --suppress-analytics test --no-pub test/work_report_preview_test.dart test/work_report_preview_page_test.dart
+flutter --suppress-analytics test --no-pub test/design_system_test.dart
 ```
 
-Lokal tatsächlich erfolgreich: Flutter 3.50.3 / Dart 3.14.3, gesperrte
-Paketauflösung, Analyzer ohne Befund, sieben gezielte Tests (vier Domain,
-drei Widget) sowie 95 erfolgreiche Flutter-Gesamttests und ein bestehender
-opt-in Live-Test übersprungen (gepinntes Dart im PATH).
-Synthetische Prüfungen: korrekter Text/Feststellungen, UTF-8 und Grenzen,
-identische IDs mit neuer Freigabe/Revision, unveränderte historische Pins,
-fehlende Pflichtbelege, falsche und entzogene Referenzen sowie 390-px-UI mit
-vergrößerter Schrift, Semantik, fokussierte Tastatureingabe und Lifecycle.
+Lokal mit Flutter 3.50.3 und Dart 3.14.3 bestanden die gesperrte
+Paketauflösung, der Analyzer, sechs Fachtests, sechs Widgettests der
+Berichtsvorschau und vier Designsystemtests. Die synthetischen Fälle
+umfassen UTF-8-Grenzen, Korrekturen, fehlende Pflichtbelege, Freigabe-
+und Revisionswechsel, unveränderte historische Referenzen sowie den
+Wechsel in den Hintergrund. Die Widgettests prüfen helle und dunkle
+Darstellung, 390 Pixel bei 150 % und 320 Pixel bei 200 % Schriftgröße,
+simulierte Bildschirmtastatur, Tabulator, Eingabetaste, Feldsemantik
+und die Statusmeldung im Barrierefreiheitsbaum.
+
+Der frühere Lauf zu #340 mit 95 erfolgreichen Flutter-Tests und einem
+übersprungenen Live-Test gilt nur für den damaligen Stand.
 Echter Dokument-/Auftrags-/Reportadapter, Speicherung, Abgleich, Sprachnotiz,
 Nachrichten, Signatur/Abnahme und reale Geräte bleiben offen. P06-09/10/11
 nicht als vollständig ausweisen.
