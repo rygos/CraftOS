@@ -362,7 +362,7 @@ class ReleaseLauncherTests(ReleaseFixture):
         self.stub_engine()
 
     def stub_engine(self, *, mismatch=False, change="", status="exited 0", bad_reply=False,
-                    interrupted=False, foreign=False):
+                    interrupted=False, foreign=False, wrong_owner=False):
         self.mock_podman()
         script = self.bin / "podman"
         base = script.read_text()
@@ -395,7 +395,7 @@ elif [[ $1 == container ]]; then
             case $4 in
                 *Mounts*) echo """ + ("0" * 64 if mismatch else VERIFIER) + """ "$marker" 0 ;;
                 *State*) echo '""" + status + """' ;;
-                *) echo "$name" "$marker" ;;
+                *) echo "$name" """ + ("unrelated" if wrong_owner else '"$marker"') + """ ;;
             esac ;;
         start)
             [[ $3 == --attach && $4 == --interactive && $5 == "$id" ]] || exit 90
@@ -553,6 +553,31 @@ else
         self.assertNotIn("container start", log)
         self.assertEqual(log.count("container ls"), 2)
         self.assertEqual(log.count("container rm"), 1)
+
+    def test_returned_id_with_foreign_marker_is_never_removed(self):
+        self.stub_engine(interrupted=True, wrong_owner=True)
+        self.log.write_bytes(b"")
+        result = self.verify()
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("nicht sicher bereinigt", result.stderr)
+        log = self.log.read_text()
+        self.assertIn("container ls", log)
+        self.assertIn("container inspect", log)
+        self.assertNotIn("container rm", log)
+        self.assertNotIn("container start", log)
+        # The launcher preserves its private client profile on an uncertain
+        # outcome. This test owns only the two empty mock profile entries.
+        profiles = {line[8:] for line in log.splitlines() if line.startswith("profile=")}
+        self.assertEqual(len(profiles), 1)
+        scratch = Path(profiles.pop())
+        self.assertRegex(str(scratch), r"^/tmp/craftos-install-check\.[a-zA-Z0-9]{10}$")
+        self.assertEqual(scratch.resolve(strict=True), scratch)
+        self.assertEqual(scratch.stat().st_uid, os.geteuid())
+        self.assertEqual((scratch / "auth.json").read_bytes(), b"{}\n")
+        (scratch / "docker").rmdir()
+        (scratch / "auth.json").unlink()
+        scratch.rmdir()
 
     def test_lock_and_late_changes_to_checkpoint_and_stage_stop_verification(self):
         descriptor = os.open(self.state, os.O_RDONLY)
