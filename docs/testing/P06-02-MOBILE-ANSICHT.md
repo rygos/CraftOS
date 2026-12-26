@@ -163,10 +163,12 @@ python3 -B tests/integration/mobile_personal_https_smoke.py \
 Ohne `--walkthrough` bleibt der bisherige Ablauf mit 17 Nachweisen erhalten
 ([früherer Lauf auf 139f00bf8](https://github.com/rygos/CraftOS/actions/runs/51703540938)).
 Mit dem Schalter erzeugt die flüchtige Testumgebung eine zweite unabhängige
-Buchung zur selben Aufgabe und Zuweisungsrevision. Der Entwicklerlauf umfasst
-20 Nachweise einschließlich der bisherigen Fremd- und Entzugsprüfungen,
-TOTP, serverseitigem Logout, simuliertem Sitzungsablauf, Prüfung auf
-Zugangsdaten in den Logs und Bereinigung.
+Buchung zur selben Aufgabe und Zuweisungsrevision. Auf dem eigenständigen
+#425-Checkpoint umfasst der Entwicklerlauf 20 Nachweise einschließlich
+der bisherigen Fremd- und Entzugsprüfungen, TOTP, serverseitigem Logout,
+simuliertem Sitzungsablauf, Prüfung auf Zugangsdaten in den Logs und
+Bereinigung. Mit dem [Geräteverzeichnis aus #359](P06-03-OWN-DEVICE-DIRECTORY.md)
+kommt die Prüfung des rein lesenden Verzeichniswechsels hinzu (21 Nachweise).
 
 Der Widget-Test startet `MainApp` bei 390 logischen Pixeln mit lokalem Kestrel
 im Produktionsmodus und synthetischen Konten. Er öffnet beide Zeilen in

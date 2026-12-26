@@ -330,7 +330,7 @@ def main():
                         end = time.monotonic()+120; pending = {'withdraw','logout','expire','mfa',
                                                              'labels-own','labels-withdrawn','labels-mfa'}
                         if args.walkthrough:
-                            pending.update({'visits-reviewed', 'visits-logout'})
+                            pending.update({'visits-reviewed', 'directory-read', 'visits-logout'})
                         while process.poll() is None and time.monotonic()<end:
                             for name in sorted(pending):
                                 request = work/(name+'.request')
@@ -344,11 +344,20 @@ def main():
                                         'requestId': str(uuid4()), 'revision': 1, 'branchId': branch, 'withdraw': True})
                                     require(result == {'revision': 2, 'withdrawn': True},
                                             'MainApp opened both same-number visits before a single withdrawal')
+                                elif name == 'directory-read':
+                                    # This fresh fixture has no device grants or attendance entries.
+                                    # The ordinary personal order scope suffices for the existing read.
+                                    require(not request.read_bytes() and 'visits-reviewed' not in pending
+                                            and 'visits-logout' in pending and set(sql(own_logins).splitlines()) == active
+                                            and sql("""SELECT NOT EXISTS (SELECT FROM identity.offline_revision)
+                                                AND NOT EXISTS (SELECT FROM time_tracking.mobile_attendance_receipt)
+                                                AND NOT EXISTS (SELECT FROM time_tracking.mobile_attendance_conflict_claim);""") == 't',
+                                            'MainApp read its empty device directory without issuance or attendance receipts')
                                 elif name == 'visits-logout':
                                     wait = time.monotonic() + 5
                                     while time.monotonic() < wait and set(sql(own_logins).splitlines()) != previous:
                                         time.sleep(.05)
-                                    require(not request.read_bytes() and 'visits-reviewed' not in pending
+                                    require(not request.read_bytes() and 'directory-read' not in pending
                                             and set(sql(own_logins).splitlines()) == previous,
                                             'MainApp refreshed the surviving visit and logged out')
                                 elif 'visits-logout' in pending:

@@ -26,24 +26,42 @@ cursors, keyboard clearing and a fail-on-use native channel. A user
 can inspect one online observation and return to orders without
 registering, opening, activating or renewing any local device.
 
-This is a read-only server observation, not a local device selection grant.
-There is no native call, signing, key creation, registration, renewal, queue
-opening or profile index. A server-active row is not evidence that its local
-native key, continuity witness, encrypted database or issuing session exist.
-Clicking one row never opens the attendance page.
+The directory displays a read-only server observation. Its rows establish
+neither the presence of a local key and continuity witness nor access to
+an encrypted vault. There is no native call, signing, key creation,
+registration, renewal, queue opening, local profile index or navigation
+to the attendance page.
 
-Next acceptance gate: before enabling an existing-device local recheck,
-prove the exact local key and previously committed issuing session using the
-existing native/storage contracts, without a new key, rotation or enrollment.
-The current recheck can perform conservative seal/legacy-upgrade work before
-its final receipt check and registers an online queue while checking the
-server. A navigation cancellation must not permit stale registration or
-unintended local mutation. A separately reviewed, generation-bound local
-proof/recheck is needed before routing to the typed attendance screen.
-Fresh login renewal, persistent discovery, first enrollment, real device and
-three-day offline acceptance are not implied.
+## Personal app walkthrough
 
-Synthetic TLS fixture tests cover exact scope, account drift across pages,
-session mismatch, cursor duplicates, bounds, stale in-flight generation, observed 401 invalidation and
-read-only explicit widget selection. No SQLCipher/physical-device proof is
-claimed for this directory-only slice.
+Run the [P06-02 MainApp walkthrough](P06-02-MOBILE-ANSICHT.md)
+with `--walkthrough` against this combined source. It adds a mandatory
+directory step to the 20 checks from #425, bringing the total to 21.
+The normal personal HTTPS smoke run without this option still requires
+17 checks. The synthetic installer has the same existing personal order
+permissions as the original test.
+
+After the second visit has been withdrawn and the first one reopened, tap
+“Eigene Geräteprofile”. The customer and site disappear immediately. The
+server observation is loaded only after “Geräteprofile laden”. For this
+fresh synthetic account, the actual host returns an empty directory.
+“Eigene Aufträge” loads a new list. The old detail and directory state
+remain hidden. Before logout, the driver checks that the same personal
+login remains active and that the private PostgreSQL database still has
+no offline revisions, mobile attendance receipts or conflict claims.
+The tests using nonempty pages and held reads use a separate, local TLS
+fixture. No real profile is required for this walkthrough.
+
+## Remaining integration gates
+
+The [local inspection](P06-03-LOCAL-DEVICE-INSPECTION.md) and
+[bound activation](P06-03-BOUND-DEVICE-ACTIVATION.md) APIs remain
+separate from the directory. Bound activation requires the exact queue
+already owned by this same login. The [first-use intent](P06-01-ENROLLMENT-INTENT.md)
+only prepares a candidate in memory. A fresh login never recovers old
+session authority through directory selection. First issuance still needs
+a reviewed protocol for cancellation, uncertain receipts and durable
+provenance, including preservation of unsent work. Renewal, local discovery
+after restart, physical devices and the three-day offline run require
+separate evidence. The SDK gate for #338 and the integration gate #420
+remain in effect.
