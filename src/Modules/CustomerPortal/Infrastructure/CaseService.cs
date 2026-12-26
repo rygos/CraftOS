@@ -4,6 +4,7 @@ using CraftOS.CRM.Contracts.V1;
 using CraftOS.CustomerPortal.Contracts.V1;
 using CraftOS.Projects.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace CraftOS.CustomerPortal;
@@ -41,7 +42,7 @@ public sealed partial class CaseService(CustomerPortalDbContext db, IPortalPrinc
             db.Entry(grant).CurrentValues.SetValues(grant with { RevokedBy = scope.ActorId, RevokedAt = DateTime.UtcNow });
             await db.SaveChangesAsync(ct);
             return true;
-        }, ct);
+        }, ct, grantId);
 
     public Task<MyCases> List(Guid tenantId, Guid? after, CancellationToken ct) =>
         Session<MyCases>(tenantId, async (user, grants) =>
@@ -69,7 +70,7 @@ public sealed partial class CaseService(CustomerPortalDbContext db, IPortalPrinc
                 string.IsNullOrWhiteSpace(input.Comment) ? null : input.Comment.Trim(), DateTime.UtcNow));
             await db.SaveChangesAsync(ct);
             return true;
-        }, ct);
+        }, ct, grantId);
 
     public Task<CaseResults> Results(Guid tenantId, Guid customerId, Guid? after, CancellationToken ct) =>
         customers.WithCustomer(tenantId, customerId, false, scope =>
@@ -157,47 +158,77 @@ public sealed partial class CaseService(CustomerPortalDbContext db, IPortalPrinc
         }, ct);
     }
 
-    private async Task<T> Manage<T>(Guid tenantId, Guid customerId, Guid orderId, bool share,
-        Func<CustomerScope, OrderEntry, IQueryable<CaseGrant>, Task<T>> action, CancellationToken ct)
+    private Task<T> Manage<T>(Guid tenantId, Guid customerId, Guid orderId, bool share,
+        Func<CustomerScope, OrderEntry, IQueryable<CaseGrant>, Task<T>> action, CancellationToken ct,
+        Guid? lockGrant = null)
     {
-        var order = await orders.Read(tenantId, customerId, orderId, ct);
-        return await customers.WithCustomer(tenantId, customerId, share, scope =>
+        // Withdrawal takes the release lock before any order, customer or
+        // grant read. Commit still occurs inside the customer authorization.
+        return lockGrant is Guid grant
+            ? WithTransaction(db, IsolationLevel.Serializable, tenantId, grant, Authorized, ct)
+            : Authorized(null);
+
+        async Task<T> Authorized(IDbContextTransaction? locked)
         {
-            if (!scope.Rights.Activity.ShareCase || !scope.Rights.Activity.ReadOrders ||
-                !scope.Companies.Any(c => c.Id == order.CompanyId)) throw Forbidden();
-            return Transaction(tenantId, scope.ActorId, "manage", [order.CompanyId], () =>
-                action(scope, order, db.Set<CaseGrant>().Where(g => g.TenantId == tenantId && g.CustomerId == customerId &&
-                    g.CompanyId == order.CompanyId && g.OrderId == orderId && g.RevokedAt == null)), ct);
-        }, ct);
+            var order = await orders.Read(tenantId, customerId, orderId, ct);
+            return await customers.WithCustomer(tenantId, customerId, share, scope =>
+            {
+                if (!scope.Rights.Activity.ShareCase || !scope.Rights.Activity.ReadOrders ||
+                    !scope.Companies.Any(c => c.Id == order.CompanyId)) throw Forbidden();
+                Task<T> Apply() => action(scope, order, db.Set<CaseGrant>().Where(g =>
+                    g.TenantId == tenantId && g.CustomerId == customerId && g.CompanyId == order.CompanyId &&
+                    g.OrderId == orderId && g.RevokedAt == null));
+                return locked is null
+                    ? Transaction(tenantId, scope.ActorId, "manage", [order.CompanyId], Apply, ct)
+                    : Scoped(db, locked, tenantId, scope.ActorId, "manage", [order.CompanyId], Apply, ct);
+            }, ct);
+        }
     }
 
-    private Task<T> Session<T>(Guid tenantId, Func<Guid, IQueryable<CaseGrant>, Task<T>> action, CancellationToken ct)
+    private Task<T> Session<T>(Guid tenantId, Func<Guid, IQueryable<CaseGrant>, Task<T>> action,
+        CancellationToken ct, Guid? lockGrant = null)
     {
         var user = principal.SessionUser;
         if (user == Guid.Empty || tenantId == Guid.Empty) throw Forbidden();
-        return Transaction(tenantId, user, "own", [], () => action(user, db.Set<CaseGrant>().AsNoTracking()
-            .Where(g => g.TenantId == tenantId && g.UserId == user && g.RevokedAt == null)), ct);
+        return InTransaction(db, tenantId, user, "own", [], () => action(user, db.Set<CaseGrant>().AsNoTracking()
+            .Where(g => g.TenantId == tenantId && g.UserId == user && g.RevokedAt == null)), ct, lockGrant);
     }
 
     private Task<T> Transaction<T>(Guid tenantId, Guid actorId, string mode, Guid[] companies,
         Func<Task<T>> action, CancellationToken ct) =>
         InTransaction(db, tenantId, actorId, mode, companies, action, ct);
 
-    internal static async Task<T> InTransaction<T>(CustomerPortalDbContext db, Guid tenantId, Guid actorId,
-        string mode, Guid[] companies, Func<Task<T>> action, CancellationToken ct)
+    internal static Task<T> InTransaction<T>(CustomerPortalDbContext db, Guid tenantId, Guid actorId,
+        string mode, Guid[] companies, Func<Task<T>> action, CancellationToken ct, Guid? lockGrant = null) =>
+        WithTransaction(db, mode == "manage" ? IsolationLevel.Serializable : IsolationLevel.RepeatableRead,
+            tenantId, lockGrant, tx => Scoped(db, tx, tenantId, actorId, mode, companies, action, ct), ct);
+
+    private static async Task<T> Scoped<T>(CustomerPortalDbContext db, IDbContextTransaction tx, Guid tenantId,
+        Guid actorId, string mode, Guid[] companies, Func<Task<T>> action, CancellationToken ct)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(mode == "manage" ? IsolationLevel.Serializable : IsolationLevel.RepeatableRead, ct);
+        await SetPortalScope(db, tenantId, actorId, mode, companies, ct);
+        var result = await action();
+        await tx.CommitAsync(ct);
+        return result;
+    }
+
+    private static Task SetPortalScope(CustomerPortalDbContext db, Guid tenantId, Guid actorId,
+        string mode, Guid[] companies, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"""
+            SELECT set_config('craftos.tenant_id', {tenantId.ToString()}, true),
+                   set_config('craftos.actor_id', {actorId.ToString()}, true),
+                   set_config('craftos.portal', {mode}, true),
+                   set_config('craftos.companies', {string.Join(",", companies)}, true)
+            """, ct);
+
+    private static async Task<T> WithTransaction<T>(CustomerPortalDbContext db, IsolationLevel isolation,
+        Guid tenantId, Guid? lockGrant, Func<IDbContextTransaction, Task<T>> action, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(isolation, ct);
         try
         {
-            await db.Database.ExecuteSqlAsync($"""
-                SELECT set_config('craftos.tenant_id', {tenantId.ToString()}, true),
-                       set_config('craftos.actor_id', {actorId.ToString()}, true),
-                       set_config('craftos.portal', {mode}, true),
-                       set_config('craftos.companies', {string.Join(",", companies)}, true)
-                """, ct);
-            var result = await action();
-            await tx.CommitAsync(ct);
-            return result;
+            if (lockGrant is Guid grant) await FeedbackReleaseLock.Acquire(db, tenantId, grant, ct);
+            return await action(tx);
         }
         catch (Exception e) when (e is DbUpdateConcurrencyException ||
             e.GetBaseException() is PostgresException { SqlState: "23505" or "40001" or "40P01" })

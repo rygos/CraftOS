@@ -161,7 +161,7 @@ internal static class NativeReviewChecks
                 _portal.Add(new CaseRating(tenant, grant.Id, 4, "SYNTH-FIXED-COMMENT", at));
                 await _portal.SaveChangesAsync(ct);
                 return true;
-            }, ct);
+            }, ct, grant.Id);
         }
 
         private static async Task Refused(CustomerError expected, Func<Task> action) =>
