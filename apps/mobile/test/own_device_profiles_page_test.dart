@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:craftos_mobile/auth/own_device_profiles_page.dart';
 import 'package:craftos_mobile/auth/personal_session.dart';
+import 'package:craftos_mobile/main.dart';
+import 'package:craftos_mobile/system_connection.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -50,6 +52,127 @@ Future<void> _load(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'MainApp drops a held directory read and uses only the selected scope',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      Future<void> press(String text) async {
+        final target = find.text(text);
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.runAsync(() async {
+          await tester.tap(target);
+          await tester.pump();
+        });
+      }
+
+      final fixture = (await tester.runAsync(Fixture.create))!;
+      Completer<void>? pending;
+      try {
+        await fixture.trusted(() async {
+          fixture.orderNumber = 'A-01';
+          fixture.devicesReply = deviceReply([20]);
+          await tester.pumpWidget(
+            MainApp(
+              // This loopback fixture covers personal requests only. The
+              // Kestrel walkthrough exercises real system readiness separately.
+              connection: () async => const SystemConnection.ready(),
+              apiOrigin: fixture.origin,
+            ),
+          );
+          await tester.pump();
+          await press('Persönlich anmelden');
+          await tester.enterText(find.byType(TextField).at(0), 'synthetic');
+          await tester.enterText(
+            find.byType(TextField).at(1),
+            'synthetic-password',
+          );
+          await press('Persönlich anmelden');
+          await _waitFor(tester, find.text('Mandant wählen'));
+          await press('Nord');
+          await _waitFor(tester, find.text('Gesellschaft wählen'));
+          await press('Werkstatt');
+          final order = find.text('Auftrag A-01');
+          await _waitFor(tester, order);
+          await press('Auftrag A-01');
+          await _waitFor(tester, find.text('Baustelle: Heizraum West'));
+          expect(find.text('Kunde: Nordhafen GmbH'), findsOneWidget);
+          await press('Eigene Geräteprofile');
+          expect(find.textContaining('Kunde:'), findsNothing);
+          expect(find.textContaining('Baustelle:'), findsNothing);
+          expect(fixture.deviceMethods, isEmpty);
+
+          // The first directory response stays in flight while the user
+          // leaves the page. The next order read must not inherit its barrier.
+          await tester.runAsync(() async {
+            fixture.arrived = Completer<void>();
+            pending = fixture.release = Completer<void>();
+            await tester.tap(find.text('Geräteprofile laden'));
+            await tester.pump();
+            await fixture.arrived!.future.timeout(const Duration(seconds: 5));
+          });
+          expect(find.text('Profile werden geladen.'), findsOneWidget);
+          fixture.release = null;
+          fixture.arrived = null;
+          await press('Eigene Aufträge');
+          await _waitFor(tester, order);
+          pending!.complete();
+          await press('Eigene Geräteprofile');
+          final row = find.textContaining(id(20));
+          expect(row, findsNothing);
+          expect(find.textContaining('Serverstand (UTC)'), findsNothing);
+          expect(fixture.deviceMethods, ['GET']);
+          await press('Geräteprofile laden');
+          await _waitFor(tester, row);
+          await tester.ensureVisible(row);
+          await tester.pumpAndSettle();
+          await tester.tap(row);
+          await tester.pump();
+          expect(find.textContaining('Ausgewählt:'), findsOneWidget);
+          await press('Mandant / Gesellschaft wechseln');
+          await _waitFor(tester, find.text('Mandant wählen'));
+          expect(row, findsNothing);
+          expect(find.textContaining('Ausgewählt:'), findsNothing);
+          expect(find.textContaining('Serverstand (UTC)'), findsNothing);
+
+          final tenant = '/api/v1/tenants/${id(4)}';
+          final orders = '$tenant/scheduling/companies/${id(6)}/mobile-orders';
+          final devices = '$tenant/identity/companies/${id(6)}/offline-access';
+          expect(fixture.paths, [
+            '/api/v1/auth/login',
+            '/api/v1/tenants/choices',
+            '$tenant/organization',
+            orders,
+            '$orders/${id(9)}/labels-v1',
+            devices,
+            orders,
+            devices,
+            '/api/v1/tenants/choices',
+          ]);
+          expect(fixture.deviceMethods, ['GET', 'GET']);
+          expect(fixture.deviceQueries, [null, null]);
+          await tester.runAsync(() async {
+            fixture.logoutArrived = Completer<void>();
+            await tester.tap(find.text('Abmelden'));
+            await fixture.logoutArrived!.future.timeout(
+              const Duration(seconds: 5),
+            );
+          });
+          await _waitFor(tester, find.text('Lokal abgemeldet.'));
+          expect(tester.takeException(), isNull);
+        });
+      } finally {
+        if (pending?.isCompleted == false) pending!.complete();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(fixture.close);
+      }
+    },
+  );
+
   testWidgets('a retained continuation cannot advance a refreshed page', (
     tester,
   ) async {

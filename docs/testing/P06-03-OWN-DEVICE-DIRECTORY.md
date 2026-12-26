@@ -49,8 +49,15 @@ fresh synthetic account, the actual host returns an empty directory.
 remain hidden. Before logout, the driver checks that the same personal
 login remains active and that the private PostgreSQL database still has
 no offline revisions, mobile attendance receipts or conflict claims.
-The tests using nonempty pages and held reads use a separate, local TLS
-fixture. No real profile is required for this walkthrough.
+A second MainApp test uses a local TLS fixture with nonempty pages.
+It holds a directory read across navigation back to orders, checks that
+reopening the screen neither reuses that response nor starts another
+read, then loads and selects a device and changes the tenant selection.
+The test checks the complete personal path sequence through that change,
+including the precise label path and two directory GETs with no cursor.
+This also detects unexpected calls that would leave no database receipt.
+Only system readiness is injected in this fixture. The Kestrel run checks
+actual readiness. Neither test requires a physical device profile.
 
 ## Remaining integration gates
 
