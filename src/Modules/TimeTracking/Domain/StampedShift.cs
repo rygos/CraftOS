@@ -19,9 +19,16 @@ public readonly record struct StampAssignment(StampScope Scope, Guid? CardAssign
 public sealed record StampConnection(Guid Id, StampChannel Channel, bool Enabled,
     IReadOnlyList<StampAssignment> Assignments)
 {
-    internal bool Allows(StampScope scope, StampEvent stamp, Guid? cardAssignmentId)
+    public bool AllowsStationaryEnd(StampScope scope, Guid terminalId, Guid cardAssignmentId) =>
+        scope.TenantId != Guid.Empty && scope.CompanyId != Guid.Empty && scope.EmployeeId != Guid.Empty &&
+        Allows(scope, terminalId, StampChannel.StationaryNfc, cardAssignmentId);
+
+    internal bool Allows(StampScope scope, StampEvent stamp, Guid? cardAssignmentId) =>
+        Allows(scope, stamp.ConnectionId, stamp.Channel, cardAssignmentId);
+
+    private bool Allows(StampScope scope, Guid sourceId, StampChannel channel, Guid? cardAssignmentId)
     {
-        if (!Enabled || Id == Guid.Empty || Id != stamp.ConnectionId || Channel != stamp.Channel ||
+        if (!Enabled || Id == Guid.Empty || Id != sourceId || Channel != channel ||
             Assignments is null) return false;
         var hasExpectedReference = Channel switch
         {

@@ -14,13 +14,16 @@ internal sealed record StampAdmissionProof(StampConnection Connection, long Sour
 internal interface IStampAdmissionAuthority
 {
     Task<StampAdmissionProof> Evidence(StampWorkplace workplace, StampEvent stamp, CancellationToken ct);
+    // Resolve and hold the live registration before looking up any journal
+    // history. No client time, fabricated event, or prior receipt is needed.
+    Task<StampAdmissionProof?> StationaryRegistration(StationaryEndProof proof, CancellationToken ct);
     Task<Guid[]> CompleteManifest(StampWorkplace workplace, Guid caseId, CancellationToken ct);
     Task CheckSession(CancellationToken ct);
 }
 
 internal sealed record StampJournalReceipt(Guid ReceiptId, Guid? ShiftId);
 
-internal sealed class PendingStampJournal(TimeTrackingDbContext db, OwnTimesheets sheets,
+internal sealed partial class PendingStampJournal(TimeTrackingDbContext db, OwnTimesheets sheets,
     ICorrectionScope scope, IStampAdmissionAuthority authority)
 {
     private sealed record Case(Guid Branch, Guid Actor, Guid Member);
@@ -99,57 +102,72 @@ internal sealed class PendingStampJournal(TimeTrackingDbContext db, OwnTimesheet
         {
             if (caseId == Guid.Empty) throw Invalid();
             var proof = await authority.Evidence(w, stamp, ct);
-            if (proof.SourceRevision <= 0 ||
-                (stamp.Channel == StampChannel.StationaryNfc
-                    ? proof.CardAssignmentId is null || proof.CardRevision is null or <= 0
-                    : proof.CardAssignmentId is not null || proof.CardRevision is not null))
-                throw Forbidden();
-            // Always validate even a duplicate under the current authority.
-            var row = await FindCase(w, caseId, ct);
-            if (row is not null) CheckCase(w, actor, row);
-            var events = await Events(w, caseId, ct);
-            var pending = Replay(w, events);
-            PendingStampedShift updated;
-            try { updated = pending.Admit(w, stamp, proof.Connection, proof.CardAssignmentId); }
-            catch (ArgumentException) { throw Forbidden(); }
-            catch (InvalidOperationException) { throw Conflict(); }
-            if (ReferenceEquals(updated, pending))
-            {
-                var old = events.Single(e => e.Id == stamp.Id);
-                if (old.SourceRevision != proof.SourceRevision || old.CardRevision != proof.CardRevision)
-                    throw Conflict();
-                return false;
-            }
-            if (await Resolved(w, caseId, ct) is not null) throw Conflict();
-            if (row is null)
-            {
-                var count = await db.Database.SqlQuery<int>($"""
-                    SELECT count(*)::int AS "Value" FROM time_tracking.stamp_case c
-                    WHERE c.tenant_id={tenant} AND c.company_id={company} AND c.employee_id={w.Person.EmployeeId}
-                        AND NOT EXISTS (SELECT 1 FROM time_tracking.stamp_resolution r
-                        WHERE r.tenant_id=c.tenant_id AND r.company_id=c.company_id
-                            AND r.employee_id=c.employee_id AND r.case_id=c.id)
-                    """).SingleAsync(ct);
-                if (count >= 16) throw Conflict();
-                await db.Database.ExecuteSqlAsync($"""
-                    INSERT INTO time_tracking.stamp_case(tenant_id,company_id,employee_id,id,branch_id,actor_id,membership_id)
-                    VALUES ({tenant},{company},{w.Person.EmployeeId},{caseId},{w.BranchId},{actor.UserId},{actor.MembershipId})
-                    """, ct);
-            }
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO time_tracking.stamp_event(tenant_id,company_id,employee_id,case_id,branch_id,id,
-                    action,utc_ticks,channel,source_id,source_revision,card_assignment_id,card_revision)
-                VALUES ({tenant},{company},{w.Person.EmployeeId},{caseId},{w.BranchId},{stamp.Id},
-                    {(int)stamp.Action},{stamp.At.UtcTicks},{(int)stamp.Channel},{stamp.ConnectionId},{proof.SourceRevision},
-                    {proof.CardAssignmentId},{proof.CardRevision})
-                """, ct);
-            // Existing new-month submissions must also become stale under the
-            // same person lock, even when the start or end is still unknown.
-            var key = new TimesheetKey(tenant, company, w.Person.EmployeeId, caseId);
-            var (start, end) = PendingBounds(updated.Events);
-            await db.InvalidatePeriods(key, start, end, ct);
-            return true;
+            return await AdmitLocked(w, actor, caseId, stamp, proof, ct);
         }, ct);
+
+    private sealed record CaseState(Case? Header, EventRow[] Events);
+
+    private async Task<CaseState> LoadCase(StampWorkplace w, ModuleActor actor, Guid caseId, CancellationToken ct)
+    {
+        var row = await FindCase(w, caseId, ct);
+        if (row is not null) CheckCase(w, actor, row);
+        return new(row, await Events(w, caseId, ct));
+    }
+
+    private async Task<bool> AdmitLocked(StampWorkplace w, ModuleActor actor, Guid caseId, StampEvent stamp,
+        StampAdmissionProof proof, CancellationToken ct, CaseState? loaded = null)
+    {
+        var tenant = w.Person.TenantId;
+        var company = w.Person.CompanyId;
+        if (proof.SourceRevision <= 0 ||
+            (stamp.Channel == StampChannel.StationaryNfc
+                ? proof.CardAssignmentId is null || proof.CardRevision is null or <= 0
+                : proof.CardAssignmentId is not null || proof.CardRevision is not null))
+            throw Forbidden();
+        // Always validate even a duplicate under the current authority.
+        var (row, events) = loaded ?? await LoadCase(w, actor, caseId, ct);
+        var pending = Replay(w, events);
+        PendingStampedShift updated;
+        try { updated = pending.Admit(w, stamp, proof.Connection, proof.CardAssignmentId); }
+        catch (ArgumentException) { throw Forbidden(); }
+        catch (InvalidOperationException) { throw Conflict(); }
+        if (ReferenceEquals(updated, pending))
+        {
+            var old = events.Single(e => e.Id == stamp.Id);
+            if (old.SourceRevision != proof.SourceRevision || old.CardRevision != proof.CardRevision)
+                throw Conflict();
+            return false;
+        }
+        if (await Resolved(w, caseId, ct) is not null) throw Conflict();
+        if (row is null)
+        {
+            var count = await db.Database.SqlQuery<int>($"""
+                SELECT count(*)::int AS "Value" FROM time_tracking.stamp_case c
+                WHERE c.tenant_id={tenant} AND c.company_id={company} AND c.employee_id={w.Person.EmployeeId}
+                    AND NOT EXISTS (SELECT 1 FROM time_tracking.stamp_resolution r
+                    WHERE r.tenant_id=c.tenant_id AND r.company_id=c.company_id
+                        AND r.employee_id=c.employee_id AND r.case_id=c.id)
+                """).SingleAsync(ct);
+            if (count >= 16) throw Conflict();
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO time_tracking.stamp_case(tenant_id,company_id,employee_id,id,branch_id,actor_id,membership_id)
+                VALUES ({tenant},{company},{w.Person.EmployeeId},{caseId},{w.BranchId},{actor.UserId},{actor.MembershipId})
+                """, ct);
+        }
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO time_tracking.stamp_event(tenant_id,company_id,employee_id,case_id,branch_id,id,
+                action,utc_ticks,channel,source_id,source_revision,card_assignment_id,card_revision)
+            VALUES ({tenant},{company},{w.Person.EmployeeId},{caseId},{w.BranchId},{stamp.Id},
+                {(int)stamp.Action},{stamp.At.UtcTicks},{(int)stamp.Channel},{stamp.ConnectionId},{proof.SourceRevision},
+                {proof.CardAssignmentId},{proof.CardRevision})
+            """, ct);
+        // Existing new-month submissions must also become stale under the
+        // same person lock, even when the start or end is still unknown.
+        var key = new TimesheetKey(tenant, company, w.Person.EmployeeId, caseId);
+        var (start, end) = PendingBounds(updated.Events);
+        await db.InvalidatePeriods(key, start, end, ct);
+        return true;
+    }
 
     internal Task<StampJournalReceipt> Reconcile(Guid tenant, Guid company, Guid caseId, Guid request,
         CancellationToken ct) => Within(tenant, company, async (w, actor) =>
