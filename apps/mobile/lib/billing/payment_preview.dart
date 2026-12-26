@@ -35,7 +35,16 @@ typedef PreviewEvent = ({
   String? intentId,
   String? amount,
   String? reference,
+  String businessDate,
+  String? paidOn,
+  String? discount,
 });
+
+typedef PreviewRate = ({int number, String amount, String paid, String open});
+
+// Local bound from payment_smoke: intent, pending, declined, intent, receipt.
+// Retain one overflow item to reject rather than accept a truncated history.
+const _maxEvents = 5;
 
 /// Only the full-amount, single-invoice test scenario is represented.
 /// Deliberately excludes bank entries, instalments and discounts.
@@ -44,14 +53,27 @@ final class SyntheticPaymentView {
     required this.invoice,
     required this.fileStatus,
     required this.testMode,
+    required this.documentHasPlan,
     required this.account,
+    required Iterable<PreviewRate> rates,
     required Iterable<PreviewEvent> history,
-  }) : history = List.unmodifiable(history);
+  }) : history = List.unmodifiable(history.take(_maxEvents + 1)),
+       rates = List.unmodifiable(rates.take(2));
 
   final PreviewInvoice invoice;
   final String fileStatus;
   final bool testMode;
+  final bool? documentHasPlan;
+  final List<PreviewRate> rates;
   final ({
+    // Independently supplied PaymentView values, not copied selection pins.
+    int? revision,
+    String? digest,
+    bool? testMode,
+    bool? hasPlan,
+    bool? hasDiscount,
+    String? payNow,
+    String? overdue,
     String invoiceId,
     String invoiceNumber,
     String status,
@@ -86,7 +108,13 @@ typedef PaymentPreview = ({
 final _uuid = RegExp(r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$');
 bool _id(String value) =>
     _uuid.hasMatch(value) && value != '00000000-0000-0000-0000-000000000000';
-final _digest = RegExp(r'^[A-F0-9]{64}$');
+final _digest = RegExp(r'^(?!0{64}$)[A-F0-9]{64}$');
+bool _date(String value) {
+  if (!RegExp(r'^[0-9]{4}-[0-9]{2}-[0-9]{2}$').hasMatch(value)) return false;
+  final day = DateTime.tryParse('${value}T00:00:00Z');
+  return day != null && day.year > 0 && day.toIso8601String().startsWith(value);
+}
+
 bool _number(String value) {
   if (!RegExp(r'^RE-[0-9]{4}-[0-9]{6,19}$').hasMatch(value)) return false;
   final sequence = int.tryParse(value.substring(8));
@@ -117,6 +145,7 @@ PaymentPreview previewPayment(
   final unknown = show(PaymentPreviewStatus.unknown);
   if (source == null ||
       !source.testMode ||
+      source.documentHasPlan != false ||
       source.invoice != selected ||
       ![
         selected.tenantId,
@@ -139,6 +168,7 @@ PaymentPreview previewPayment(
       doc == null &&
       tx == null &&
       view == null &&
+      source.rates.isEmpty &&
       source.history.isEmpty) {
     return show(PaymentPreviewStatus.draft);
   }
@@ -146,6 +176,11 @@ PaymentPreview previewPayment(
       doc == null ||
       tx == null ||
       view == null ||
+      view.revision != tx.revision ||
+      view.digest != tx.digest ||
+      view.testMode != true ||
+      view.hasPlan != false ||
+      view.hasDiscount != false ||
       !_id(doc.id) ||
       !_number(doc.number) ||
       !_digest.hasMatch(doc.digest) ||
@@ -154,7 +189,18 @@ PaymentPreview previewPayment(
       view.invoiceNumber != doc.number ||
       view.gross != selected.payable ||
       view.discountApplied != '0.00' ||
+      view.payNow != view.open ||
+      view.overdue != (view.status == 'overdue' ? selected.payable : '0.00') ||
+      source.rates.length != 1 ||
+      source.rates.single !=
+          (
+            number: 1,
+            amount: selected.payable,
+            paid: view.paid,
+            open: view.open,
+          ) ||
       !_digest.hasMatch(tx.digest) ||
+      source.history.length > _maxEvents ||
       tx.revision != source.history.length ||
       source.history.isEmpty ||
       tx.lastEventId != source.history.last.id) {
@@ -168,6 +214,9 @@ PaymentPreview previewPayment(
   for (final (index, event) in source.history.indexed) {
     if (!_id(event.id) ||
         !ids.add(event.id) ||
+        event.discount != null ||
+        !_date(event.businessDate) ||
+        event.paidOn != (event.kind == 'receipt' ? event.businessDate : null) ||
         event.revision != index + 1 ||
         (event.channel != 'online' && event.channel != 'till')) {
       return unknown;

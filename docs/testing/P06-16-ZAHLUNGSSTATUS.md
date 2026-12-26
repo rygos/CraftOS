@@ -23,6 +23,35 @@ ein Nullsaldo durch Storno oder ein alter Beleg nach Ersatzanfrage reichen
 dafür nicht. Bei unklarem Stand bleiben Betrag und Bezug ausgeblendet.
 Wiederholtes Anzeigen liefert denselben Einzelwert ohne neuen Vorgang.
 
+## Bindung des Testkontos
+
+Die synthetische Quelle liefert `PaymentView.Revision`, `Digest` und
+`TestMode` unabhängig von der Auswahl. Revision und Prüfwert müssen genau
+zum gewählten Vorgang passen. Beide Testmodusangaben müssen positiv sein.
+Fehlende Angaben sowie reine Nullprüfwerte für Akte, Beleg oder Konto
+führen zum ungeklärten Stand.
+
+Nach [PaymentRules.Claim und Allowance](../../src/Modules/Billing/Application/PaymentRules.cs)
+hat der Standardfall keinen Zahlungsplan am Beleg oder Konto, kein
+Skontoangebot, keinen angewandten Skontobetrag und genau eine Rate über
+den vollständigen Betrag. `PayNow` entspricht hier dem offenen Betrag.
+Eine aktive überfällige Forderung weist den vollen Betrag als überfällig
+aus. Nur ein Testbeleg mit passender Referenz und Zahlungsdatum am
+Geschäftstag des Eintrags ist zulässig. Das optionale Skontofeld am
+Eintrag muss fehlen.
+
+[InvoiceAccounts.AccountEvents](../../src/Modules/Billing/Infrastructure/InvoiceAccounts.cs)
+setzt keine allgemeine Anzahlgrenze. Diese Vorschau unterstützt höchstens
+die fünf Ereignisse des Testablaufs mit Anfrage, Zwischenstand, Ablehnung,
+Ersatzanfrage und Beleg. Ein sechstes Element sperrt die gesamte Anzeige,
+ohne den Rest der Folge einzulesen. Ein längeres Journal kann fachlich
+gültig sein und liegt außerhalb dieser Probe.
+
+Eine spätere autorisierte Datenquelle muss die aktuelle Kontorevision
+und ihren Prüfwert unabhängig ermitteln, den ausgestellten Beleg samt
+Akte exakt zuordnen sowie Journalzugehörigkeit, Vollständigkeit, Aktualität
+und Leserechte belegen. Der lokale Vergleich authentifiziert keine Daten.
+
 ## Lokale Prüfung
 
 Im vorgesehenen mobilen Entwicklungsprojekt mit Dart 3.14.3 und aufgelöstem
@@ -35,7 +64,7 @@ dart analyze --fatal-infos lib/billing/payment_preview.dart tool/payment_preview
 dart tool/payment_preview_probe.dart
 ```
 
-Der Probeaufruf prüft synthetische Positiv- und Negativfälle einschließlich
+Der Probeaufruf prüft 137 synthetische Positiv- und Negativfälle einschließlich
 Wiederholung. Autorisierte aktuelle Serverdaten, vollständige Journalprüfung,
 Raten, Skonto, Bankbuchungen, Geräteoberfläche und Offline-Abgleich bleiben
 außerhalb dieser Vorschau. Keine Rechnungserstellung, Zahlung, Speicherung,
