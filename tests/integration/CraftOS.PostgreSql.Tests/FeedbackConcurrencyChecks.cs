@@ -213,7 +213,7 @@ internal static partial class FeedbackAccessChecks
     {
         await using var op = new NpgsqlConnection(connection);
         await using var migration = await Migrate(op, null, ct);
-        for (var n = 1; n <= 6; n++) await Seed(op, n, ct);
+        for (var n = 1; n <= 7; n++) await Seed(op, n, ct);
         var settings = new NpgsqlConnectionStringBuilder(connection)
         {
             Pooling = true, MaxPoolSize = 1, ApplicationName = "synthetic-feedback-pool-" + Guid.NewGuid().ToString("N")
@@ -263,6 +263,27 @@ internal static partial class FeedbackAccessChecks
             await tiny.IssueFeedback(Scope(5), Id(11, 5), Digest(5), null, ct);
             await Refuse(CustomerError.Conflict, () => tiny.IssueFeedback(Scope(6), Id(11, 6), Digest(6), null, ct));
             Assert.Equal(4L, await Scalar(op, "SELECT count(*) FROM portal.feedback_release_gate", ct));
+            await Clean(session, ct);
+
+            // The employee callback has awaited CommitAsync. Verify visibility
+            // on a separate connection before cancelling on the return path.
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var committed = Guid.Empty;
+            access.AfterPortalCommit = async () =>
+            {
+                committed = await Head(op, 7, ct);
+                Assert.Null(process.Resolve(Digest(7)));
+                Assert.False(stop.IsCancellationRequested);
+                stop.Cancel();
+            };
+            var cancelled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                service.IssueFeedback(Scope(7), Id(11, 7), Digest(7), null, stop.Token));
+            Assert.Equal(stop.Token, cancelled.CancellationToken);
+            Assert.NotEqual(Guid.Empty, committed);
+            Assert.Equal(committed, await Head(op, 7, ct));
+            Assert.False(access.Held);
+            Assert.Null(process.Resolve(Digest(7)));
+            Assert.Equal(FeedbackDecision.Denied, await Submit(7));
             await Clean(session, ct);
         }
         // Check the same backend before Npgsql's pool reset can hide a

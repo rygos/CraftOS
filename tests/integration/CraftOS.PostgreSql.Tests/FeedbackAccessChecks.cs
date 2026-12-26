@@ -139,6 +139,7 @@ internal static partial class FeedbackAccessChecks
         internal bool Held;
         internal Task BeforeOrder = Task.CompletedTask;
         internal Task AfterEmployeeAction = Task.CompletedTask;
+        internal Func<Task>? AfterPortalCommit;
         public Guid SessionUser { get; set; } = Actor;
         public Task<bool> IsEnabled(Guid userId, CancellationToken ct) =>
             Task.FromResult(Enabled && (userId == Actor || userId == Recipient));
@@ -155,6 +156,7 @@ internal static partial class FeedbackAccessChecks
             {
                 await action(Staff, _ => Task.CompletedTask);
                 await AfterEmployeeAction.WaitAsync(TimeSpan.FromSeconds(10), ct);
+                if (AfterPortalCommit is { } afterCommit) await afterCommit();
             }
             finally { Held = false; }
         }

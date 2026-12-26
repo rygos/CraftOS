@@ -65,6 +65,8 @@ public sealed partial class CaseService
                             {issued}, {expires}, {digest}, {revision}, {request}, {replace}::uuid)
                     """, ct);
             }, ct);
+            // Cancellation during staff cleanup after commit must retire the reservation.
+            ct.ThrowIfCancellationRequested();
         }
         catch
         {
