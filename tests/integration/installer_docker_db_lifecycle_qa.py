@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Isolated QA on an existing non-rootless Docker daemon; not an installer."""
+"""Private bridge HTTPS QA on existing non-rootless Docker. No host ingress or installation."""
 import base64
 import hashlib
 import json
@@ -19,6 +19,7 @@ import tarfile
 import installer_db_lifecycle_qa as q
 import installer_artifact_preflight as pre
 import installer_docker_archive as projection
+import installer_docker_private_https as https
 from installer_docker_lifecycle_diagnostics import Diagnostic
 
 require, run, image_id, QaError = q.require, q.run, q.image_id, q.QaError
@@ -71,6 +72,7 @@ class Docker:
 class DockerSite(q.Site):
     def __init__(self, path, backend, pg, pg_uid, pg_gid, docker, diagnostic_site):
         super().__init__(path, backend, pg, pg_uid, pg_gid)
+        self.https_digests = tuple(hashlib.sha256(path.read_bytes()).digest() for path in (self.web_ca, self.web_cert))
         self.docker = docker
         self.diagnostic_site = diagnostic_site
         self.secrets = {role: self.prefix + "-" + role for role in
@@ -96,6 +98,7 @@ class DockerSite(q.Site):
     def create(self, suffix, options, image, command=()):
         name = self.prefix + "-" + suffix
         self.docker.absent("container", name)
+        require("--publish" not in options and "--publish-all" not in options, "private QA only")
         instance = self.e(["create", *options, image, *command], "create " + suffix).decode().strip()
         require(re.fullmatch(r"[a-f0-9]{64}", instance), "exact new Docker container ID")
         self.containers[name] = instance
@@ -130,13 +133,7 @@ class DockerSite(q.Site):
                        for entry in (host.get("Mounts") or []) if entry["Type"] == "volume"}
         require(observed == expected and actual_copy == no_copy and (host.get("Tmpfs") or {}) == tmpfs,
                 "exact per-service mounted volume boundary")
-        bindings = host.get("PortBindings") or {}
-        if "--publish" in options:
-            require(set(bindings) == {"8443/tcp"} and len(bindings["8443/tcp"]) == 1
-                    and bindings["8443/tcp"][0]["HostIp"] == "127.0.0.1"
-                    and bindings["8443/tcp"][0]["HostPort"] in ("", "0"), "exact configured loopback-only port boundary")
-        else:
-            require(not bindings, "no configured host ports")
+        require(not host.get("PortBindings") and host["PublishAllPorts"] is False, "no configured host ports")
         return instance
 
     def remove(self, instance):
@@ -248,6 +245,7 @@ class DockerSite(q.Site):
             require(self.resource_label(actual) and actual["Id"] == self.network and actual["Name"] == self.net
                     and actual["Internal"] is True and actual["EnableIPv6"] is False and actual["Driver"] == "bridge",
                     "actual internal IPv4 Docker bridge")
+            self.created_bridge = actual
         pgowner, appowner = (self.uid, self.gid), (1654, 1654)
         with DIAG.phase(self.diagnostic_site + "_DATA"):
             self.volume(self.data, "data", pgowner, "1777", self.pg, "/var/lib/postgresql", {})
@@ -270,7 +268,7 @@ class DockerSite(q.Site):
                 self.volume(self.secrets[role], role, appowner, "755", self.backend, "/home/app",
                             {"migration.conn": connection(self.migration, "migrator"), "postgres-ca.crt": ca.read_bytes()})
 
-    def boundary(self, instance, published):
+    def boundary(self, instance):
         self.docker.identity()
         actual = self.docker.inspect("container", instance)
         require(actual["Id"] == instance and self.resource_label(actual["Config"]) and actual["State"]["Running"]
@@ -287,13 +285,9 @@ class DockerSite(q.Site):
         require(again["State"]["Running"] and again["State"]["Pid"] == actual["State"]["Pid"]
                 and set(again["NetworkSettings"]["Networks"]) == {self.net}, "same running Docker network")
         ports = self.e(["port", instance], "actual Docker port binding").decode().splitlines()
-        if not published:
-            require(not ports and not again["HostConfig"].get("PortBindings"), "no database host ports")
-            return None
-        require(len(ports) == 1, "sole Host published port")
-        match = re.fullmatch(r"8443/tcp -> 127\.0\.0\.1:([0-9]{1,5})", ports[0])
-        require(match and 1024 <= int(match.group(1)) <= 65535, "actual loopback-only HTTPS bind")
-        return int(match.group(1))
+        require(not ports and not again["HostConfig"].get("PortBindings")
+                and again["HostConfig"]["PublishAllPorts"] is False, "no service host ports")
+        return again["State"]["Pid"]
 
     def db_command(self):
         self.docker.guard()
@@ -332,7 +326,7 @@ class DockerSite(q.Site):
             "-c", f"hba_file=/run/craftos/postgres/{PG_HBA_NAME}",
         ])
         self.e(["start", self.db], "start persistent PostgreSQL")
-        self.boundary(self.db, False)
+        self.boundary(self.db)
         deadline = time.monotonic() + 90
         while time.monotonic() < deadline:
             try:
@@ -364,7 +358,6 @@ class DockerSite(q.Site):
         name = self.prefix + "-" + suffix
         options = self.options(name, 1654, 1654, self.net)
         options += ["--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev,size=128m,mode=1777",
-                    "--publish", "127.0.0.1::8443",
                     "-e", "ASPNETCORE_ENVIRONMENT=Production", "-e", "DOTNET_ENVIRONMENT=Production",
                     "-e", "ASPNETCORE_URLS=https://0.0.0.0:8443",
                     "-e", "CRAFTOS_DB_RUNTIME_FILE=/run/craftos/host/runtime.conn",
@@ -374,26 +367,28 @@ class DockerSite(q.Site):
         options += self.mount(self.keys, "/run/craftos/host/identity-keys")
         self.web = self.create(suffix, options, self.backend)
         self.e(["start", self.web], "start actual Production Host")
-        port = self.boundary(self.web, True)
-        curl = ["curl", "-q", "--proto", "=https", "--noproxy", "*", "--cacert", str(self.web_ca),
-                "--capath", str(self.empty_ca_path), "--resolve", f"craftos.test:{port}:127.0.0.1", "--silent", "--show-error", "--fail", "--max-time", "3"]
-        origin = f"https://craftos.test:{port}"
-        deadline = time.monotonic() + 90
-        while time.monotonic() < deadline:
-            try:
-                if run([*curl, origin + "/health/ready"], "actual HTTPS readiness", timeout=5) == b"Healthy":
+        phase = DIAG.current + "_PRIVATE_"
+        with DIAG.phase(phase + "TARGET"):
+            pid = self.boundary(self.web)
+            client = https.PrivateHttps(self, name, pid)
+        with DIAG.phase(phase + "READY"):
+            deadline = time.monotonic() + 90
+            while time.monotonic() < deadline:
+                response = client.get(https.READY)
+                if response is not None:
+                    require(response == b"Healthy", "actual HTTPS readiness")
                     break
-            except QaError:
-                pass
-            time.sleep(1)
-        else:
-            raise QaError("actual Production Host HTTPS readiness")
-        require(json.loads(run([*curl, origin + "/api/v1/system/info"], "actual HTTPS system info", timeout=5)) ==
-                {"product": "CraftOS", "apiVersion": "v1"}, "actual HTTPS system info")
-        require(self.sql("""SELECT count(*) > 0 AND bool_and(s.ssl)
-          FROM pg_stat_activity a JOIN pg_stat_ssl s USING (pid)
-          WHERE a.usename = 'craftos_host_runtime';""") == "t", "actual pooled runtime connections use TLS")
-        self.no_accounts()
+                time.sleep(1)
+            else:
+                raise QaError("actual Production Host HTTPS readiness")
+        with DIAG.phase(phase + "INFO"):
+            require(json.loads(client.get(https.INFO)) == {"product": "CraftOS", "apiVersion": "v1"},
+                    "actual HTTPS system info")
+        with DIAG.phase(phase + "RUNTIME"):
+            require(self.sql("""SELECT count(*) > 0 AND bool_and(s.ssl)
+              FROM pg_stat_activity a JOIN pg_stat_ssl s USING (pid)
+              WHERE a.usename = 'craftos_host_runtime';""") == "t", "actual pooled runtime connections use TLS")
+            self.no_accounts()
 
     def key_fingerprint(self, suffix):
         # The existing generated test key XML stays private. A no-network,
@@ -516,6 +511,7 @@ def check_run(root, revision, backend, expected):
     with DIAG.phase("DOCKER_IDENTITY"):
         docker = Docker(root)
         docker.identity()
+        require(docker.version == "28.0.4", "same Docker version as the internal bridge observation")
         docker.absent("image", tag)
         docker.absent("image", backend)
     loaded = False
@@ -704,6 +700,11 @@ def main():
             require(bool(runner_temp) and args.root == Path(runner_temp) / "craftos-installer-docker-db-lifecycle-qa"
                     and args.revision == os.environ.get("GITHUB_SHA"),
                     "exact isolated QA root and revision")
+            require(os.environ.get("GITHUB_REPOSITORY") == "rygos/CraftOS"
+                    and os.environ.get("GITHUB_EVENT_NAME") == "push"
+                    and os.environ.get("GITHUB_REF") == "refs/heads/test/installer-docker-private-https-411"
+                    and os.environ.get("GITHUB_RUN_ATTEMPT") == "1"
+                    and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted", "single approved hosted QA run")
             require(os.umask(0o077) == 0o077, "private QA umask")
             def interrupted(_signum, _frame):
                 raise QaError("interrupted synthetic run")

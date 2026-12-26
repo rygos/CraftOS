@@ -18,6 +18,8 @@ PHASES = frozenset((
     "KEY_FIRST", "PG_RECREATE", "HOST_RESTART", "KEY_RESTART", "BACKUP",
     "TARGET_INIT", "TARGET_PG_START", "TARGET_EMPTY_CATALOG", "RESTORE",
     "TARGET_HOST", "FINAL_EQUALITY",
+    *(phase + "_PRIVATE_" + check for phase in ("HOST_FIRST", "HOST_RESTART", "TARGET_HOST")
+      for check in ("TARGET", "READY", "INFO", "RUNTIME")),
     *(site + "_" + role for site in ("SOURCE", "TARGET") for role in ROLES),
 ))
 CLEANUP = frozenset(("PROBE_CONTAINER", "SEED_CONTAINER", "ONE_SHOT_CONTAINER",
