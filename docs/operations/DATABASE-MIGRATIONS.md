@@ -48,6 +48,10 @@ P01-12 legt mit `20261217015422_SetupWizard` die leere Tabelle `tenancy.setup_dr
 
 P01-13 ergänzt `20261217021141_PersonalPrivacy` im Identity-Journal. Die Tabellen `privacy_hold` und `privacy_receipt` starten leer. Die Migration vor dem Host ausrollen und `identity.privacy_grants_ok()` prüfen. Bei einer Rückkehr zur vorherigen Anwendung die Bearbeitung pausieren und Tabellen samt Sperren erhalten. Der Down-Schritt entfernt Sperren und Nachweise und stellt gelöschte Angaben nicht wieder her. Keine Rückmigration ohne fachlich freigegebenen Erhalt der bisherigen Entscheidungen. Vor jeder Datenwiederherstellung das [Datenschutzverfahren](../compliance/DATENSCHUTZVERFAHREN.md) beachten.
 
+## Kontoverwaltung
+
+`20261226020000_AccountAdministration` ergänzt die gesonderte Zuordnung, den Entzug und die sitzungsgebundene MFA-Bestätigung in Identity. Wenn beide Stufen vorliegen, zuerst `FirstAdministrator` migrieren. Ein eigenständiger Test der zweiten Stufe beginnt leer. Der neue Host erfordert `identity.account_admin_grants_ok()` und den weiterhin exakten Anzeigenamenschutz aus `identity.runtime_grants_ok()`. Die Änderung setzt die vorhandene Schutzfunktion in unveränderter Fassung voraus. Bei Abweichung bricht die Migration ab. Vor Umstellung sichern, im geprüften Wartungsfenster migrieren und den [Verwaltungs- und Entzugstest](KONTOVERWALTUNG.md) wiederholen. Keine automatische Rückmigration oder Rückkehr zu einem Host ohne diese Kontrollen.
+
 ## Quellen
 
 [1] PostgreSQL 18: [CREATE INDEX – Building Indexes Concurrently](https://www.postgresql.org/docs/18/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY).

@@ -509,6 +509,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND crm.consolidation_grants_ok()
                     AND crm.number_series_grants_ok()
                     AND identity.access_grants_ok()
+                    AND identity.account_admin_grants_ok()
                     AND identity.permission_grants_ok()
                     AND identity.factor_grants_ok()
                     AND identity.audit_grants_ok()

@@ -541,7 +541,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                         and all(entry in first.stdout for entry in journal),
                         'Tenancy migration has its own idempotent journal')
                 users = sql('SELECT "MigrationId" FROM identity.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies', 'LoginFactors', 'IdentityAuditView', 'PersonalPrivacy', 'OfflineDevices', 'AdministrativeDisplayNames']
+                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies', 'LoginFactors', 'IdentityAuditView', 'PersonalPrivacy', 'OfflineDevices', 'AdministrativeDisplayNames', 'AccountAdministration']
                         and all(entry in first.stdout for entry in users), 'Identity has its own idempotent journal')
                 require(sql("""SELECT count(*) FROM pg_class WHERE relnamespace = 'identity'::regnamespace
                             AND relname IN ('account','account_audit') AND relrowsecurity

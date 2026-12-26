@@ -1,5 +1,5 @@
 import { KeyRound, Plus, Settings2, UserRoundPen, UsersRound } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { RecordTable } from './RecordTable';
 import { EmptyState, Feedback, Panel, Tag } from './design';
 import { SecretField } from './AccessPanels';
@@ -17,6 +17,8 @@ export type Profile = {
   readonly theme: 'light' | 'dark' | 'system';
   readonly density: 'standard' | 'compact';
   readonly canManageUsers: boolean;
+  readonly canAdministerAccounts?: boolean;
+  readonly accountAdministrationUntil?: string;
 };
 
 type Directory = { readonly accounts: readonly User[]; readonly hasMore: boolean };
@@ -43,15 +45,34 @@ const errors: Record<number, string> = {
 
 export function UserPanel({ profile, setProfile, api, lock, expired, disabled, initialCreate, tenant, openTenant, addMember }: Props) {
   const { account, canManageUsers } = profile;
-  const [directory, setDirectory] = useState<Directory>();
+  const scoped = !canManageUsers && profile.canAdministerAccounts === true && !!profile.accountAdministrationUntil;
+  const canAdminister = canManageUsers || scoped;
+  const [shown, setDirectory] = useState<Directory>();
+  const directory = canAdminister ? shown : undefined;
   const [filter, setFilter] = useState({ term: '', offset: 0 });
-  const [editing, setEditing] = useState<User | 'new' | undefined>(initialCreate && canManageUsers ? 'new' : undefined);
-  const [invitation, setInvitation] = useState<{ code: string; user: string }>();
+  const [selection, setEditing] = useState<User | 'new' | undefined>(initialCreate && canManageUsers ? 'new' : undefined);
+  const editing = canAdminister ? selection : undefined;
+  const [issued, setInvitation] = useState<{ code: string; user: string }>();
+  const invitation = canAdminister ? issued : undefined;
   const [working, setWorking] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const busy = working || disabled;
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!scoped || !profile.accountAdministrationUntil) return;
+    const remaining = Date.parse(profile.accountAdministrationUntil) - Date.now();
+    const timer = window.setTimeout(() => {
+      setInvitation(undefined);
+      setDirectory(undefined);
+      setEditing(undefined);
+      setNotice('');
+      setError('Die Bestätigung ist abgelaufen. Melden Sie sich mit Passwort und neuem App-Code an.');
+      setProfile({ ...profile, canAdministerAccounts: false, accountAdministrationUntil: undefined });
+    }, Math.min(5 * 60 * 1000, Math.max(0, remaining)));
+    return () => window.clearTimeout(timer);
+  }, [scoped, profile, setProfile]);
 
   function edit(value?: User | 'new') {
     setNotice('');
@@ -70,7 +91,16 @@ export function UserPanel({ profile, setProfile, api, lock, expired, disabled, i
       setNotice(message);
     } catch (reason) {
       if (reason === 401) { expired(); return; }
-      if (reason === 403) { setDirectory(undefined); setEditing(undefined); }
+      if (reason === 403) {
+        setDirectory(undefined);
+        setEditing(undefined);
+        setInvitation(undefined);
+        if (scoped) {
+          setProfile({ ...profile, canAdministerAccounts: false, accountAdministrationUntil: undefined });
+          setError('Die Kontoverwaltung ist nicht mehr verfügbar. Prüfen Sie Ihre Berechtigung und melden Sie sich mit Passwort und neuem App-Code an.');
+          return;
+        }
+      }
       setError((typeof reason === 'number' && (actionErrors?.[reason] ?? errors[reason])) || 'Anfrage fehlgeschlagen. Prüfen Sie den gespeicherten Stand.');
     } finally { setWorking(false); lock(false); }
   }
@@ -121,11 +151,13 @@ export function UserPanel({ profile, setProfile, api, lock, expired, disabled, i
       <header className="area-heading">
         <div>
           <h1>{directory || editing ? 'Benutzerverwaltung' : 'Mein Profil'}</h1>
-          <p>{directory || editing ? 'Plattformkonten · Mandantenrechte vergeben Sie getrennt.' : account.handle}</p>
+          <p>{directory || editing ? (scoped ? 'Anmeldekonten und Einladungen' : 'Plattformkonten · Mandantenrechte vergeben Sie getrennt.') : account.handle}</p>
+          {scoped && profile.accountAdministrationUntil && <p>Kontoverwaltung bis {new Date(profile.accountAdministrationUntil).toLocaleTimeString('de-DE')}.
+            Danach erneut mit Passwort und App-Code anmelden.</p>}
         </div>
         {directory || editing ? <button type="button" className="craft-link" disabled={busy} onClick={() => {
           edit(); setDirectory(undefined); setInvitation(undefined);
-        }}>Zurück zum Profil</button> : canManageUsers &&
+        }}>Zurück zum Profil</button> : canAdminister &&
           <button type="button" className="craft-action" disabled={busy} onClick={() => browse()}>
             <UsersRound size={17} aria-hidden="true" />Benutzerverwaltung
           </button>}
@@ -143,7 +175,7 @@ export function UserPanel({ profile, setProfile, api, lock, expired, disabled, i
             <div className="org-field">
               <label htmlFor="my-display-name">Mein Anzeigename</label>
               <input id="my-display-name" readOnly value={account.displayName} aria-describedby="display-name-hint" />
-              <small id="display-name-hint">{canManageUsers ? 'Den Anzeigenamen ändern Sie in der Benutzerverwaltung.'
+              <small id="display-name-hint">{canAdminister ? 'Den Anzeigenamen ändern Sie in der Benutzerverwaltung.'
                 : 'Der Anzeigename kann nur durch die Plattform-Benutzerverwaltung geändert werden.'}</small>
             </div>
             <label>Farbschema<select key={profile.theme} name="theme" defaultValue={profile.theme}>

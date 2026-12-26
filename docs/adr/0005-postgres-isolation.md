@@ -17,6 +17,12 @@ Eine PostgreSQL-Datenbank für den regulären Einzelbetrieb. Jedes Fachmodul bes
 - Nur ORM-Filter: einfach, aber vergessene Filter, Bulk-Operationen und Worker-Abfragen hätten keinen zusätzlichen Schutz im Datenbankpfad.
 - Schema bzw. Datenbank pro Mandant: betrieblich aufwendiger bei Updates und gemeinsamen Auswertungen; dedizierte Installationen können dennoch separat betrieben werden. Kein transparenter Sharding-Mechanismus zugesagt.
 
+## Kontoverwaltung
+
+Die [Kontoverwaltung](../operations/KONTOVERWALTUNG.md) ist eine gesonderte Zuordnung in Identity. Der Webdienst erhält keine Tabellen- oder Spaltenrechte auf Zuordnungen oder Bestätigungsnachweise. Er verifiziert Passwort und TOTP. Eine begrenzte Datenbankfunktion bindet den Nachweis an genau die neue persönliche Sitzung und den im selben Vorgang aktualisierten TOTP-Zähler. Für jede Verwaltungsanfrage setzt der Dienst Kennung, Sitzungsprüfwert, Aktion und Ziel nur in der Transaktion. Die Entwicklungsschaltung für Netzwerk und Audit bleibt aus.
+
+Der lesende Zugriff des Dienstes beschränkt sich auf die Kontenansicht. Funktionen mit festem Suchpfad, erzwungener Zeilensicherheit und expliziter Zielprüfung kapseln die Ersteinladung, die Statusänderung und den damit verbundenen Widerruf fremder Zugänge. Sie liefern keine fremden Schlüssel, Nachweise oder Sitzungseinträge. Entzug und Kontoverwaltung teilen eine Transaktionssperre. Der Zugang für den Entzug bleibt auf die getrennte Wartungsrolle beschränkt.
+
 ## Terminkalender
 
 `scheduling` speichert Termin und Kanalnachweis in einer Transaktion. Nach der Sperre für den Mandanten wird der Personalstand der Gesellschaft gegen gleichzeitige Änderungen gesichert. Neueste Fassungen sind für die Konfliktprüfung maßgeblich. Eine private Fassung bleibt an die ursprüngliche Mitgliedschaft und die aktive Personalzuordnung gebunden.

@@ -1,7 +1,16 @@
+using System.Text.Json.Serialization;
+
 namespace CraftOS.Identity.Contracts.V1;
 
 public sealed record UserView(Guid Id, string Handle, string DisplayName, bool Enabled, long Revision);
-public sealed record MyProfile(UserView Account, string Theme, string Density, bool CanManageUsers);
+public sealed record MyProfile(UserView Account, string Theme, string Density, bool CanManageUsers)
+{
+    // Display hint only. The server verifies the proof on each operation.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CanAdministerAccounts => AccountAdministrationUntil is not null;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? AccountAdministrationUntil { get; init; }
+}
 public sealed record UserPage(UserView[] Accounts, bool HasMore);
 
 public enum AccountError { Unauthorized, Invalid, NotFound, Forbidden, Conflict }

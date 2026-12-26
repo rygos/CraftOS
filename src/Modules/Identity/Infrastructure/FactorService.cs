@@ -59,10 +59,10 @@ public sealed class FactorProof(IdentityDbContext db, IDataProtectionProvider ke
         return step;
     }
 
-    internal async Task RequireTotp(Guid user, string? code, CancellationToken ct)
+    internal async Task<bool> RequireTotp(Guid user, string? code, CancellationToken ct)
     {
         var factor = await db.Set<SecondFactor>().SingleOrDefaultAsync(f => f.UserId == user, ct);
-        if (factor is null) return;
+        if (factor is null) return false;
         byte[] key;
         try { key = ForKey(user).Unprotect(factor.ProtectedKey); }
         catch (CryptographicException) { throw new AccountException(AccountError.Unauthorized); }
@@ -71,6 +71,7 @@ public sealed class FactorProof(IdentityDbContext db, IDataProtectionProvider ke
             var step = Verify(key, code);
             if (step <= factor.LastStep) throw new AccountException(AccountError.Unauthorized);
             db.Entry(factor).Property(f => f.LastStep).CurrentValue = step;
+            return true;
         }
         finally { CryptographicOperations.ZeroMemory(key); }
     }
@@ -120,6 +121,7 @@ public sealed partial class FactorService(IdentityDbContext db, ILoginActor acto
         await proof.RequireTotp(account.Id, code, ct);
         var factor = await db.Set<SecondFactor>().SingleOrDefaultAsync(f => f.UserId == account.Id, ct)
             ?? throw new AccountException(AccountError.Conflict);
+        await db.RequireRemovableFactor(account.Id, ct);
         db.Remove(factor);
         await Retire(account.Id, actor.AccessId, ct);
         db.Record(account.Id, account.Id, null, "totp.disabled");
@@ -142,6 +144,7 @@ public sealed partial class FactorService(IdentityDbContext db, ILoginActor acto
             var factor = await db.Set<SecondFactor>().SingleOrDefaultAsync(f => f.UserId == id, ct);
             if (factor is null || !CryptographicOperations.FixedTimeEquals(Convert.FromHexString(factor.RecoveryDigest),
                 Convert.FromHexString(AccessKeys.Digest(recoveryCode!)))) throw new AccountException(AccountError.Unauthorized);
+            await db.RequireRemovableFactor(id, ct);
             db.Remove(factor);
             await db.Set<Passkey>().Where(p => p.UserId == id).ExecuteDeleteAsync(ct);
             await Retire(id, null, ct);

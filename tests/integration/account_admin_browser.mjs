@@ -1,0 +1,48 @@
+import { runBrowser } from './identity_browser.mjs';
+
+await runBrowser(async ({ options, page, routes, field, button, origin, step, totp }) => {
+  const { handle, password, key } = options;
+  step('login');
+  await page.clock.install();
+  await page.goto(origin + '/mandanten');
+  await field('Benutzername').fill(handle);
+  await field('Passwort').fill(password);
+  await field('Gerätename').fill('Browserprüfung');
+  await field('App-Code (falls eingerichtet)').fill(totp(key, 0));
+  await button('Anmelden').click();
+  await page.getByTestId('account-id').waitFor();
+  await page.getByRole('button', { name: /^Mein Profil ·/ }).click();
+  step('directory');
+  await button('Benutzerverwaltung').click();
+  await button('Neuer Benutzer').click();
+  if (await page.getByText('Anmeldekonto, Mitgliedschaft und Aktivierung', { exact: true }).count()) throw Error();
+  await field('Benutzername').fill('test.browser');
+  await field('Anzeigename').fill('Browser Testkonto');
+  await button('Benutzer speichern').click();
+  step('invitation');
+  await button('Aktivierungscode für test.browser').click();
+  const secret = await field('Einmalcode').inputValue();
+  if (!/^ac_[0-9a-f]{64}$/.test(secret)) throw Error();
+  await button('Anzeige schließen').click();
+  step('suspension');
+  await button('test.browser bearbeiten').click();
+  await field('Anzeigename').fill('Geändertes Testkonto');
+  step('status');
+  await page.getByRole('combobox', { name: 'Kontostatus' }).selectOption('no');
+  await button('Benutzer speichern').click();
+  step('suspended');
+  await page.getByRole('row').filter({ hasText: 'test.browser' }).getByText('Gesperrt', { exact: true }).waitFor();
+  if (await field('Einmalcode').count() || await button('Aktivierungscode für test.browser').count()) throw Error();
+  step('reactivation');
+  await button('test.browser bearbeiten').click();
+  await page.getByRole('combobox', { name: 'Kontostatus' }).selectOption('yes');
+  await button('Benutzer speichern').click();
+  await button('Aktivierungscode für test.browser').click();
+  await field('Einmalcode').waitFor();
+  if (routes.some(path => /\/(network-policy|audit|permissions|members)(\/|$)/.test(path))) throw Error();
+  step('expiry');
+  await page.clock.fastForward(301000);
+  await page.getByText(/Die Bestätigung ist abgelaufen/).waitFor();
+  if (await field('Einmalcode').count() || await button('Benutzerverwaltung').count()
+      || await button('test.browser bearbeiten').count()) throw Error();
+});

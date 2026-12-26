@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CraftOS.Identity;
 
-public sealed class UserService(IdentityDbContext db, IUserActor actor) : IUsers
+public sealed class UserService(IdentityDbContext db, ILoginActor actor) : IUsers
 {
     private const int PageSize = 25;
 
@@ -11,7 +11,8 @@ public sealed class UserService(IdentityDbContext db, IUserActor actor) : IUsers
         db.Run(actor.UserId, false, async () =>
         {
             var account = await Load(actor.UserId, ct);
-            return new MyProfile(View(account), account.Theme, account.Density, actor.CanManageUsers);
+            return new MyProfile(View(account), account.Theme, account.Density, actor.CanManageUsers)
+                { AccountAdministrationUntil = await db.AdministrationUntil(actor, ct) };
         }, ct);
 
     public Task<MyProfile> UpdateProfile(long revision, string? displayName, string? theme, string? density, CancellationToken ct) =>
@@ -28,16 +29,18 @@ public sealed class UserService(IdentityDbContext db, IUserActor actor) : IUsers
                 throw new AccountException(AccountError.Forbidden);
             var updated = current with { Theme = theme, Density = density };
             var saved = await Save(current, updated, revision, "account.profile", ct);
-            return new MyProfile(saved, theme, density, actor.CanManageUsers);
+            return new MyProfile(saved, theme, density, actor.CanManageUsers)
+                { AccountAdministrationUntil = await db.AdministrationUntil(actor, ct) };
         }, ct);
 
     public Task<UserPage> List(string? search, int? offset, CancellationToken ct) =>
-        Manage(async () =>
+        db.ManageAccounts(actor, "list", null, async () =>
         {
             var term = search?.Trim().ToLowerInvariant();
             if (offset is < 0 or > 1000000 || term?.Length > 120 || search?.Any(char.IsControl) == true)
                 throw new AccountException(AccountError.Invalid);
             var query = db.Set<UserAccount>().AsNoTracking();
+            if (actor.Kind != AccessKind.Development) query = query.Where(a => !a.Handle.StartsWith("dev-"));
             if (!string.IsNullOrEmpty(term))
                 query = query.Where(a => a.Handle.Contains(term) || a.DisplayName.ToLower().Contains(term));
             var users = await query.OrderBy(a => a.Handle).Skip(offset ?? 0).Take(PageSize + 1)
@@ -46,7 +49,7 @@ public sealed class UserService(IdentityDbContext db, IUserActor actor) : IUsers
         }, ct);
 
     public Task<UserView> Create(string? handle, string? displayName, CancellationToken ct) =>
-        Manage(async () =>
+        db.ManageAccounts(actor, "create", null, async () =>
         {
             var value = handle?.Trim().ToLowerInvariant();
             if (value is not { Length: >= 3 and <= 48 } || !char.IsAsciiLetter(value[0])
@@ -59,18 +62,27 @@ public sealed class UserService(IdentityDbContext db, IUserActor actor) : IUsers
         }, ct);
 
     public Task<UserView> Update(Guid userId, long revision, string? displayName, bool? enabled, CancellationToken ct) =>
-        Manage(async () =>
+        db.ManageAccounts(actor, "change", userId, async () =>
         {
             if (enabled is null) throw new AccountException(AccountError.Invalid);
             if (userId == actor.UserId && !enabled.Value) throw new AccountException(AccountError.Conflict);
-            // The handoff reader holds shared status locks until the independent
-            // recipient commit. Acquire this before loading the account revision.
-            await db.Database.ExecuteSqlAsync(
-                $"SELECT pg_advisory_xact_lock(hashtext('craftos.account_status'), hashtext({userId.ToString("N")}))", ct);
             var current = await Load(userId, ct);
             var updated = current with { DisplayName = Name(displayName), Enabled = enabled.Value };
             var action = current.Enabled == updated.Enabled ? "account.renamed"
                 : updated.Enabled ? "account.enabled" : "account.suspended";
+            if (actor.Kind == AccessKind.Session)
+            {
+                if (revision != current.Revision || current.Handle.StartsWith("dev-", StringComparison.Ordinal))
+                    throw new AccountException(AccountError.Conflict);
+                // Owner routine changes exactly these fields and revokes access
+                // without exposing another account's grants or login key.
+                if (!await db.Database.SqlQuery<bool>($"""
+                    SELECT identity.change_managed_account({userId}, {revision}, {updated.DisplayName}, {updated.Enabled})
+                        AS "Value"
+                    """).SingleAsync(ct)) throw new AccountException(AccountError.Conflict);
+                if (!updated.Enabled) db.Record(userId, actor.UserId, null, "access.suspended");
+                return await Record(updated with { Revision = checked(revision + 1) }, action, ct);
+            }
             var saved = await Save(current, updated, revision, action, ct);
             if (!updated.Enabled)
             {
@@ -83,10 +95,6 @@ public sealed class UserService(IdentityDbContext db, IUserActor actor) : IUsers
             }
             return saved;
         }, ct);
-
-    private Task<T> Manage<T>(Func<Task<T>> execute, CancellationToken ct) => actor.CanManageUsers
-        ? db.Run(actor.UserId, true, execute, ct)
-        : throw new AccountException(AccountError.Forbidden);
 
     private async Task<UserAccount> Load(Guid id, CancellationToken ct) =>
         await db.Set<UserAccount>().SingleOrDefaultAsync(a => a.Id == id, ct) ?? throw new AccountException(AccountError.NotFound);

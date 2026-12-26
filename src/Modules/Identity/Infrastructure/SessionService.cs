@@ -9,6 +9,7 @@ public sealed class SessionService(IdentityDbContext db, ILoginActor actor) : IS
 
     public Task<ActivationCode> IssueActivation(Guid userId, CancellationToken ct)
     {
+        if (actor.Kind != AccessKind.Development) return db.InviteAccount(actor, userId, ct);
         if (!actor.CanManageUsers) throw new AccountException(AccountError.Forbidden);
         return db.Run(User, true, async () =>
         {

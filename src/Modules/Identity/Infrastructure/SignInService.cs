@@ -99,8 +99,19 @@ public sealed class SignInService(IdentityDbContext db, PasswordHasher<string> h
             await db.LockAccount(id, ct);
             if (!await db.Set<LoginKey>().AnyAsync(k => k.UserId == id && k.Revision == key.Revision, ct))
                 throw new AccountException(AccountError.Unauthorized);
-            await proof.RequireTotp(id, code, ct);
-            return await CreateSession(db, id, label, ct);
+            if (!await proof.RequireTotp(id, code, ct)) return await CreateSession(db, id, label, ct);
+            // A PostgreSQL savepoint gives the counter and grant a subtransaction
+            // xmin. Require this transaction's exact ID for both writes. A failed
+            // login always rolls back the outer transaction, never just a savepoint.
+            var savepoints = db.Database.AutoSavepointsEnabled;
+            try
+            {
+                db.Database.AutoSavepointsEnabled = false;
+                var session = await CreateSession(db, id, label, ct);
+                await db.RecordAccountProof(session.SessionId, ct);
+                return session;
+            }
+            finally { db.Database.AutoSavepointsEnabled = savepoints; }
         }, ct);
     }
 

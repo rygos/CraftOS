@@ -8,7 +8,13 @@ Klicken Sie oben rechts auf Ihre Initialen, um „Mein Profil“ zu öffnen. Än
 
 Zum Zurücksetzen wählen Sie „Systemeinstellung“ und „Standard“ und speichern erneut. „Aktualisieren“ lädt die gespeicherten Angaben. Nach dem Abmelden bleibt die Einstellung auf dem Server. Das nächste Konto erhält seine eigenen Werte. Persönliche Einstellungen ändern keine Rechte.
 
-## Plattformkonten verwalten
+## Anmeldekonten mit persönlicher Bestätigung verwalten
+
+Mit einer ausdrücklichen [Berechtigung zur Kontoverwaltung](../operations/KONTOVERWALTUNG.md) melden Sie sich mit Passwort und frischem Code aus Ihrer Authenticator-App an. Öffnen Sie über Ihre Initialen **Mein Profil** und wählen Sie **Benutzerverwaltung**. Die angezeigte Uhrzeit bezeichnet das Ende der kurzen Bestätigung. Danach schließen sich auch Liste und Codeanzeige. Für weitere Änderungen melden Sie sich erneut an.
+
+Suchen Sie das Konto vor jeder Änderung. Über **Neuer Benutzer** vergeben Sie den dauerhaften Benutzernamen und den Anzeigenamen. **Bearbeiten** ändert Anzeigename und Sperrstatus. Mit **Aktivierungscode** erhalten Sie für ein noch nicht aktiviertes Konto einen vertraulich zu übergebenden Einmalcode. Die Person setzt ihr Passwort selbst. Eine neue Ausgabe ersetzt einen früheren ungenutzten Code. Die Kontoverwaltung erteilt keine Mitgliedschaften und bietet keine Vergabe weiterer Verwaltungsrechte.
+
+## Plattformkonten in der lokalen Entwicklung verwalten
 
 Im Bereich **Mandanten** erscheint bei gesonderter Plattformberechtigung **Neues Anmeldekonto vorbereiten** als direkter Einstieg. Alternativ öffnen Sie im Profil **Benutzerverwaltung**. In der lokalen Entwicklung erhält das neu ausgestellte Testkonto `a` diese Berechtigung. Das Testkonto `b` kann sein eigenes Profil bearbeiten. Auch wer einen Mandanten anlegt, erhält dadurch keine Plattformverwaltung.
 
