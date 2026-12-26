@@ -1,4 +1,5 @@
 import { BadgePercent, ClipboardCheck, Truck } from 'lucide-react';
+import { ContextHelp } from './ContextHelp';
 import { Panel } from './design';
 import { date, field } from './sales';
 import { criteria, discount, profilePath, suppliersPath, type Agreement, type Editor, type Master, type Profile } from './suppliers';
@@ -13,10 +14,15 @@ const keyHint = 'Mit Buchstabe oder Ziffer beginnen. Erlaubt sind A bis Z, 0 bis
 
 function DetailsFields({ master, busy }: { master?: Master; busy: boolean }) {
   const values = master?.versions[0].details;
+  const number = <label>Lieferantennummer<input name="number" defaultValue={master?.number} readOnly={busy || !!master}
+    pattern={keyFormat} title={keyHint} maxLength={48} required /></label>;
   return <>
     <div className="crm-fields">
-      <label>Lieferantennummer<input name="number" defaultValue={master?.number} readOnly={busy || !!master}
-        pattern={keyFormat} title={keyHint} maxLength={48} required /></label>
+      {master ? number : <div className="context-help-field-heading">
+        {number}
+        <ContextHelp topic="Lieferantennummer"
+          text="Die Lieferantennummer bleibt nach dem Speichern fest. Gibt es im Artikelstamm schon einen Lieferantenschlüssel für diese Firma, übernehmen Sie ihn genau. Die Lieferantenartikelnummer bezeichnet einen einzelnen Artikel." />
+      </div>}
       <label>Firmenname<input readOnly={busy} name="name" defaultValue={values?.name} maxLength={140} required /></label>
       <label>Status<select disabled={busy} name="status" defaultValue={values?.active === false ? 'blocked' : 'active'}>
         <option value="active">Aktiv</option><option value="blocked">Gesperrt</option>
