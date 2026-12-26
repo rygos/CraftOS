@@ -112,6 +112,11 @@ internal static partial class FeedbackAccessChecks
             var prior = await Scalar(op, History, ct);
             await Exec(op, "SET ROLE craftos_portal_owner", ct);
             Assert.Equal(0L, await Scalar(op, "SELECT count(*) FROM portal.feedback_release_gate", ct));
+            // Catalog drift must fail BEFORE even the transient empty-table
+            // checks would touch this physical row hidden by FORCE RLS.
+            await Exec(op, "ALTER POLICY assigned_lock ON portal.case_grant WITH CHECK (true)", ct);
+            await Reject("P0001", () => db.Database.MigrateAsync(Current, ct));
+            await Exec(op, "ALTER POLICY assigned_lock ON portal.case_grant WITH CHECK (false)", ct);
             await Reject("23514", () => db.Database.MigrateAsync(Current, ct), $"ck_feedback_access_{populated}_empty");
             await Exec(op, "RESET ROLE", ct);
             Assert.Equal(prior, await Scalar(op, History, ct));
@@ -122,6 +127,7 @@ internal static partial class FeedbackAccessChecks
         }
 
         await Exec(op, "SET ROLE craftos_portal_owner", ct);
+        await RejectSubstitutedPredecessors(op, db, original, originalJournal, ct);
         foreach (var table in new[] { "case_grant", "case_rating" })
         {
             var originalScope = Assert.IsType<string>(await Scalar(op, $"""
@@ -189,6 +195,107 @@ internal static partial class FeedbackAccessChecks
         var account = new Access { SessionUser = Recipient }.Service(runtime, new FeedbackLinkProcess(TimeProvider.System));
         await account.Rate(Tenant, Scope(2).GrantId, new(5, "retained account"), ct);
         Assert.Equal(2L, await Scalar(op, "SELECT count(*) FROM portal.case_rating WHERE feedback_origin='account-session'", ct));
+    }
+
+    private static async Task RejectSubstitutedPredecessors(NpgsqlConnection op, CustomerPortalDbContext db,
+        object? original, string originalJournal, CancellationToken ct)
+    {
+        // Replace a single FK without changing its name, action, count or
+        // number of enabled internal triggers. All three columns are UUIDs.
+        const string replace = """
+            ALTER TABLE portal.feedback_invitation
+                DROP CONSTRAINT fk_feedback_invitation_gate,
+                ADD CONSTRAINT fk_feedback_invitation_gate FOREIGN KEY
+            """;
+        const string scope = "(tenant_id, grant_id, company_id, customer_id, order_id)";
+        const string swapped = "(tenant_id, grant_id, company_id, order_id, customer_id)";
+        const string gate = " REFERENCES portal.feedback_release_gate";
+        const string restore = replace + scope + gate + scope + " ON DELETE RESTRICT";
+        foreach (var substitution in new[]
+        {
+            swapped + gate + scope,
+            scope + gate + swapped,
+            scope + " REFERENCES portal.case_grant(tenant_id, id, company_id, customer_id, order_id)"
+        })
+        {
+            await Exec(op, replace + substitution + " ON DELETE RESTRICT", ct);
+            Assert.Equal(14L, await Scalar(op, """
+                SELECT count(*) FROM pg_constraint k
+                WHERE connamespace='portal'::regnamespace AND conrelid::regclass::text LIKE 'portal.feedback_%'
+                  AND contype='f' AND convalidated AND conenforced AND confdeltype='r'
+                  AND confupdtype=CASE WHEN conname='fk_feedback_gate_release' THEN 'c' ELSE 'a' END
+                  AND 4=(SELECT count(*) FROM pg_trigger t WHERE t.tgconstraint=k.oid AND t.tgisinternal AND t.tgenabled='O')
+                """, ct));
+            await Unchanged();
+            await Exec(op, restore, ct);
+        }
+
+        // A substituted function must be rejected by definition, before
+        // either the F2 predicate or the role preflight can execute its body.
+        var routine = Assert.IsType<string>(await Scalar(op,
+            "SELECT pg_get_functiondef('portal.runtime_grants_ok()'::regprocedure)", ct));
+        await Exec(op, """
+            CREATE OR REPLACE FUNCTION portal.runtime_grants_ok() RETURNS boolean
+            LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog RETURN 1/0 = 0
+            """, ct);
+        await Unchanged();
+        await Exec(op, routine, ct);
+
+        const string toggle = "ALTER TABLE portal.feedback_invitation ALTER CONSTRAINT fk_feedback_invitation_gate ";
+        const string digest = """
+            ALTER TABLE portal.feedback_invitation DROP CONSTRAINT ck_feedback_invitation_digest,
+                ADD CONSTRAINT ck_feedback_invitation_digest CHECK
+            """;
+        const string generated = "ALTER TABLE portal.feedback_receipt ALTER COLUMN rating_origin SET EXPRESSION AS ";
+        const string journalDrift = "20261226003000_Unreviewed";
+        foreach (var (drift, undo) in new[]
+        {
+            (generated + "(CASE WHEN outcome='skip' THEN 'feedback-link' END)",
+                generated + "(CASE WHEN outcome='stars' THEN 'feedback-link' END)"),
+            (toggle + "DEFERRABLE INITIALLY DEFERRED", toggle + "NOT DEFERRABLE"),
+            (digest + "(octet_length(digest) > 0)", digest + "(octet_length(digest) = 32)"),
+            ("ALTER INDEX portal.uq_feedback_invitation_digest RENAME TO substituted_digest",
+                "ALTER INDEX portal.substituted_digest RENAME TO uq_feedback_invitation_digest"),
+            ("ALTER POLICY authorized_edit ON portal.case_grant USING (true)",
+                "ALTER POLICY authorized_edit ON portal.case_grant USING (current_setting('craftos.portal',true)='manage')"),
+            ("ALTER POLICY authorized_edit ON portal.case_rating USING (true)",
+                "ALTER POLICY authorized_edit ON portal.case_rating USING (current_setting('craftos.portal',true)='own')"),
+            ("ALTER POLICY assigned_lock ON portal.case_grant WITH CHECK (true)",
+                "ALTER POLICY assigned_lock ON portal.case_grant WITH CHECK (false)"),
+            ("ALTER POLICY revoke_case ON portal.case_grant WITH CHECK (true)",
+                "ALTER POLICY revoke_case ON portal.case_grant WITH CHECK " +
+                "(revoked_at IS NOT NULL AND revoked_by=nullif(current_setting('craftos.actor_id',true),'')::uuid)"),
+            ("ALTER POLICY authorized_read ON portal.order_confirmation USING (true)",
+                "ALTER POLICY authorized_read ON portal.order_confirmation USING (current_setting('craftos.portal',true) IN ('manage','own'))"),
+            ("ALTER FUNCTION portal.confirmation_grants_ok() VOLATILE", "ALTER FUNCTION portal.confirmation_grants_ok() STABLE"),
+            ("RESET ROLE; ALTER ROLE craftos_host_runtime NOLOGIN; SET ROLE craftos_portal_owner",
+                "RESET ROLE; ALTER ROLE craftos_host_runtime LOGIN; SET ROLE craftos_portal_owner"),
+            ("RESET ROLE; ALTER ROLE craftos_host_runtime INHERIT; SET ROLE craftos_portal_owner",
+                "RESET ROLE; ALTER ROLE craftos_host_runtime NOINHERIT; SET ROLE craftos_portal_owner"),
+            ($"INSERT INTO portal.__ef_migrations_history VALUES ('{journalDrift}','10.0.16')",
+                $"DELETE FROM portal.__ef_migrations_history WHERE \"MigrationId\"='{journalDrift}'")
+        })
+        {
+            await Exec(op, drift, ct);
+            await Unchanged();
+            await Exec(op, undo, ct);
+            Assert.Equal(originalJournal, await Scalar(op, Journal, ct));
+        }
+
+        async Task Unchanged()
+        {
+            var journal = await Scalar(op, Journal, ct);
+            await Reject("P0001", () => db.Database.MigrateAsync(Current, ct));
+            Assert.Equal(journal, await Scalar(op, Journal, ct));
+            Assert.Equal(true, await Scalar(op, """
+                SELECT NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid='portal.feedback_receipt'::regclass
+                    AND attname='score' AND NOT attisdropped)
+                  AND NOT has_any_column_privilege('craftos_host_runtime','portal.feedback_invitation','SELECT,INSERT')
+                """, ct));
+            await Exec(op, "RESET ROLE", ct);
+            Assert.Equal(original, await Scalar(op, Original, ct));
+            await Exec(op, "SET ROLE craftos_portal_owner", ct);
+        }
     }
 
     private static async Task Privileges(NpgsqlConnection op, CancellationToken ct)
