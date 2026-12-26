@@ -37,7 +37,12 @@ public sealed partial class CatalogService : ICatalogTransfers
 
     public Task<ArticleImport> ImportArticles(Guid tenantId, ArticleRecord[] rows,
         Func<ArticleImport, bool> approve, CancellationToken ct) =>
-        db.RunScoped(gate, tenantId, "catalog.edit", a => a.Owner && CanEdit(a), async actor =>
+        ImportWithSeries(tenantId, rows, result =>
+            result.NumberContinuations is null ? approve(result) : throw Conflict(), ct);
+
+    public Task<ArticleImport> ImportWithSeries(Guid tenantId, ArticleRecord[] rows,
+        Func<ArticleImport, bool> approve, CancellationToken ct) =>
+        DirectoryWrite(db.RunScoped(gate, tenantId, "catalog.edit", a => a.Owner && CanEdit(a), async actor =>
         {
             if (rows.Length is 0 or > TransferLimit) throw Invalid();
             var issues = new List<ArticleIssue>();
@@ -60,6 +65,9 @@ public sealed partial class CatalogService : ICatalogTransfers
             }
             if (issues.Count > 0) return new ArticleImport(0, 0, 0, 0, issues.ToArray());
 
+            await DirectoryAction("import", ct);
+            foreach (var kind in DirectoryKinds) await NumberLock(tenantId, kind, ct);
+            var settings = await DirectorySettings(tenantId, ct);
             var makerNumbers = plan.Select(r => r.Manufacturer).Distinct().ToArray();
             var groupNumbers = plan.Select(r => r.Group).Distinct().ToArray();
             var makers = await db.Set<Manufacturer>().Where(m => m.TenantId == tenantId &&
@@ -69,6 +77,19 @@ public sealed partial class CatalogService : ICatalogTransfers
             var newMakers = new List<Manufacturer>();
             var newGroups = new List<ArticleGroup>();
             var products = new List<Product>();
+            var requestedNumbers = numbers.ToArray();
+            var byNumber = await Products(tenantId).Where(p => requestedNumbers.Contains(p.Number))
+                .ToDictionaryAsync(p => p.Number, ct);
+            // Look up exact pairs together, without a Cartesian candidate set or two SQL calls per row.
+            var existing = plan.Where(r => makers.ContainsKey(r.Manufacturer)).ToArray();
+            var makerIds = existing.Select(r => makers[r.Manufacturer].Id).ToArray();
+            var articleCodes = existing.Select(r => r.MakerNumber).ToArray();
+            var byMaker = await db.Set<Product>().FromSql($"""
+                SELECT p.* FROM catalog.product p
+                JOIN unnest({makerIds},{articleCodes}) AS requested(maker,code)
+                  ON p.manufacturer_id=requested.maker AND p.maker_number=requested.code
+                WHERE p.tenant_id={tenantId}
+                """).ToDictionaryAsync(p => (p.ManufacturerId, p.MakerNumber), ct);
             foreach (var row in plan)
             {
                 if (!makers.TryGetValue(row.Manufacturer, out var maker))
@@ -89,20 +110,27 @@ public sealed partial class CatalogService : ICatalogTransfers
                     continue;
                 }
 
-                var byNumber = await Products(tenantId).SingleOrDefaultAsync(p => p.Number == row.Number, ct);
-                var byMaker = await Products(tenantId).SingleOrDefaultAsync(p =>
-                    p.ManufacturerId == maker.Id && p.MakerNumber == row.MakerNumber, ct);
-                if (byNumber is null && byMaker is null)
+                var match = byNumber.GetValueOrDefault(row.Number);
+                var identity = byMaker.GetValueOrDefault((maker.Id, row.MakerNumber));
+                if (match is null && identity is null)
                     products.Add(new(tenantId, Guid.CreateVersion7(), row.Number, row.Name,
                         maker.Id, row.MakerNumber, group.Id, 1));
-                else if (byNumber is null || byMaker is null || byNumber.Id != byMaker.Id ||
-                    byNumber.Name != row.Name || byNumber.GroupId != group.Id)
+                else if (match is null || identity is null || match.Id != identity.Id ||
+                    match.Name != row.Name || match.GroupId != group.Id)
                     issues.Add(new(row.Line, "article-conflict"));
             }
             if (issues.Count > 0) return new ArticleImport(0, 0, 0, 0, issues.ToArray());
-            var result = new ArticleImport(products.Count, rows.Length - products.Count, newMakers.Count, newGroups.Count, []);
+            var continuations = new[]
+            {
+                Continuation(settings.GetValueOrDefault(MakerKind), newMakers.Select(m => m.Number)),
+                Continuation(settings.GetValueOrDefault(GroupKind), newGroups.Select(g => g.Number)),
+                Continuation(settings.GetValueOrDefault(ProductKind), products.Select(p => p.Number))
+            }.OfType<DirectoryContinuation>().ToArray();
+            var result = new ArticleImport(products.Count, rows.Length - products.Count, newMakers.Count, newGroups.Count,
+                [], continuations.Length == 0 ? null : continuations);
             if (approve(result))
             {
+                await CheckImportStand(tenantId, DirectoryKinds, ct);
                 void Audit(Guid id, string action) =>
                     db.Add(new CatalogChange(tenantId, id, 1, action, actor.UserId, DateTime.UtcNow));
                 db.AddRange(newMakers);
@@ -118,5 +146,5 @@ public sealed partial class CatalogService : ICatalogTransfers
                 await db.SaveChangesAsync(ct);
             }
             return result;
-        }, ct, IsolationLevel.Serializable);
+        }, ct, IsolationLevel.Serializable));
 }

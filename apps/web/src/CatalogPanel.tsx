@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, Boxes, ListFilter, Network, Package, Plus, Search, Shapes } from 'lucide-react';
+import { ArrowLeft, Boxes, Hash, ListFilter, Network, Package, Plus, Search, Shapes } from 'lucide-react';
 import { EmptyState, Panel, useLauncherFocus } from './design';
 import { TradePanel } from './TradePanel';
 import { tradePath, type TradeOptions } from './trade';
 import { RecordTable } from './RecordTable';
 import { ProductEditor } from './ProductEditor';
+import { DirectorySeries, loadNumbers, type CatalogNumbers } from './DirectorySeries';
 import { VariantPanel } from './VariantPanel';
 import { AssemblyPanel } from './AssemblyPanel';
 import { assemblyPath, type AssemblyPage } from './assemblies';
@@ -18,7 +19,9 @@ export function CatalogPanel(props: CatalogControls & { first: Products; selecte
   const [filter, setFilter] = useState('');
   const [kind, setKind] = useState('term');
   const [view, setView] = useState(props.selected);
-  const [editor, setEditor] = useState<Directory | 'edit'>();
+  const [editor, setEditor] = useState<(Directory & { numbers: CatalogNumbers }) | 'edit'>();
+  const [numbers, setNumbers] = useState<CatalogNumbers>();
+  const numberLauncher = useLauncherFocus(!!numbers);
   const [scan, setScan] = useState<ScanResult>();
   const [assemblies, setAssemblies] = useState<AssemblyPage>();
   const [trade, setTrade] = useState<TradeOptions>();
@@ -73,16 +76,18 @@ export function CatalogPanel(props: CatalogControls & { first: Products; selecte
 
   function create() {
     void run(async () => {
-      const [manufacturers, groups] = await Promise.all([
-        api<Page<Entry>>('/catalog/manufacturers'), api<Page<Entry>>('/catalog/groups')
+      const [manufacturers, groups, current] = await Promise.all([
+        api<Page<Entry>>('/catalog/manufacturers'), api<Page<Entry>>('/catalog/groups'), loadNumbers(api)
       ]);
-      setEditor({ manufacturers, groups });
+      setEditor({ manufacturers, groups, numbers: current });
     }, 'Stammdaten geladen.');
   }
 
   function select(id: string) {
     void run(async () => open(await api<ProductView>(products + '/' + id)), 'Artikel geladen.');
   }
+
+  if (numbers) return <DirectorySeries {...props} numbers={numbers} back={() => { clear(); setNumbers(undefined); }} />;
 
   if (view && trade) return <TradePanel {...props} options={trade} view={view}
     leave={() => { clear(); setTrade(undefined); }} />;
@@ -168,6 +173,9 @@ export function CatalogPanel(props: CatalogControls & { first: Products; selecte
         <Panel titleId="article-results" title="Artikel" icon={Package}
           caption={page.items.length + ' Artikel angezeigt' + (page.next ? ' · Weitere verfügbar' : '')}
           actions={<>
+            <button type="button" className="craft-action" ref={numberLauncher} disabled={busy} onClick={() => {
+              void run(async () => setNumbers(await loadNumbers(api)), 'Katalognummern geladen.');
+            }}><Hash size={16} aria-hidden="true" />Katalognummern</button>
             {rights.readAssemblies && <button type="button" className="craft-action" disabled={busy} onClick={() => {
               void run(async () => setAssemblies(await api<AssemblyPage>(assemblyPath)), 'Übersicht geladen.');
             }}><Boxes size={16} aria-hidden="true" />Stücklisten und Leistungen</button>}

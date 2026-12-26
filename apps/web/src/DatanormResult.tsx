@@ -1,3 +1,4 @@
+import { ImportNumbers } from './DirectorySeries';
 import { useState } from 'react';
 import { ArrowUpRight, CircleCheck, ClipboardCheck, FileWarning } from 'lucide-react';
 import { ActionButton, EmptyState, Panel, Tag } from './design';
@@ -113,6 +114,7 @@ export function DatanormResult({ report, name, validFrom, edit, commit, showArti
       <div><dt>Unverändert</dt><dd>{review.items.length - changed - created}</dd></div>
     </dl>
     {created > 0 && <p>Neue Artikel · {review.manufacturer.name} · {review.group.name}</p>}
+    {review.numberContinuation && <ImportNumbers rows={[review.numberContinuation]} committed={committed} />}
     {report.supplementary > 0 &&
       <p className="crm-muted">{report.supplementary} Begleitsätze mit Langtexten oder Zusatzangaben bleiben unberücksichtigt.</p>}
     <ResultTable rows={review.items} busy={busy} report={report} showArticle={showArticle} />
@@ -120,7 +122,8 @@ export function DatanormResult({ report, name, validFrom, edit, commit, showArti
       <p>Die Vorschau gilt zehn Minuten. {review.items.length === 1 ? 'Sie bestätigen einen Artikel.' :
         'Sie bestätigen alle ' + review.items.length + ' Artikel der Datei, auch wenn ein Filter aktiv ist.'}</p>
       <label className="permission-check"><input type="checkbox" checked={confirmed} disabled={busy}
-        onChange={event => setConfirmed(event.target.checked)} />Ich habe die Zuordnung und die Einkaufspreise geprüft.</label>
+        onChange={event => setConfirmed(event.target.checked)} />Ich habe die Zuordnung und die Einkaufspreise{review.numberContinuation ?
+          ' sowie den Artikelzähler' : ''} geprüft.</label>
       <div className="org-actions">
         <button type="button" className="craft-action primary" aria-disabled={!confirmed || busy}
           onClick={confirmed && !busy ? commit : undefined}>Import bestätigen</button>

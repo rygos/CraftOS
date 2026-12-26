@@ -20,6 +20,13 @@ public static class CatalogEndpoints
     {
         var tenant = endpoints.MapGroup("/api/v1/tenants/{tenantId:guid}").WithMetadata(new AccountAccess());
         var catalog = tenant.MapGroup("/catalog").WithTags("Catalog");
+        var numbers = catalog.MapGroup("/number-series");
+        numbers.MapGet("", (Guid tenantId, IProductCatalog service, CancellationToken ct) =>
+            service.NumberSeries(tenantId, ct));
+        numbers.MapPost("/{kind}/preview", (Guid tenantId, string kind, SetDirectorySeries input,
+            IProductCatalog service, CancellationToken ct) => service.PreviewSeries(tenantId, kind, input, ct));
+        numbers.MapPut("/{kind}", (Guid tenantId, string kind, SetDirectorySeries input,
+            IProductCatalog service, CancellationToken ct) => service.ConfigureSeries(tenantId, kind, input, ct));
         catalog.MapGet("/manufacturers", (Guid tenantId, Guid? after, IProductCatalog service, CancellationToken ct) =>
             service.Directory(tenantId, true, after, ct));
         catalog.MapPost("/manufacturers", (Guid tenantId, RegisterEntry input, IProductCatalog service, CancellationToken ct) =>

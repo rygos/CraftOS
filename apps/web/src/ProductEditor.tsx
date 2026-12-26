@@ -1,27 +1,32 @@
 import { Package } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Panel } from './design';
+import { exhausted, loadNumbers, NumberInput, type CatalogNumbers, type Series } from './DirectorySeries';
 import { entryName, extended, products, values, type CatalogControls, type Directory, type Entry,
   type Feature, type Page, type ProductView } from './catalog';
 
 const fieldKinds = { text: 'Text', decimal: 'Dezimalzahl', boolean: 'Ja oder Nein' };
 type Editor = CatalogControls & {
-  first?: Directory;
+  first?: Directory & { numbers: CatalogNumbers };
   view?: ProductView;
   saved: (next: ProductView) => void;
   cancel: () => void;
 };
 
-function CreateEntry({ label, busy, save }: {
-  label: string; busy: boolean; save: (entry: Omit<Entry, 'id'>) => Promise<void>;
+type NewEntry = { number: string | null; name: string; requestId: string; settingsRevision: number };
+
+function CreateEntry({ label, state, busy, save }: {
+  label: string; state: Series; busy: boolean; save: (entry: NewEntry) => Promise<void>;
 }) {
+  const [requestId] = useState(() => crypto.randomUUID());
   return <form className="crm-lookup" onSubmit={event => {
     const get = values(event);
-    void save({ number: get('number'), name: get('name') });
+    if (!busy && !exhausted(state)) void save({ name: get('name'), requestId, settingsRevision: state.revision,
+      number: state.mode === 'automatic' ? null : get('number') });
   }}>
-    <label>{label}kürzel<input name="number" maxLength={48} required /></label>
+    <NumberInput state={state} label={label + 'kürzel'} />
     <label>{label}name<input name="name" maxLength={160} required /></label>
-    <button className="craft-action" disabled={busy}>{label === 'Hersteller' ? 'Hersteller' : 'Artikelgruppe'} speichern</button>
+    <button className="craft-action" disabled={busy || exhausted(state)}>{label === 'Hersteller' ? 'Hersteller' : 'Artikelgruppe'} speichern</button>
   </form>;
 }
 
@@ -32,9 +37,13 @@ export function ProductEditor({ first, view, api, busy, run, saved, cancel }: Ed
   const [group, setGroup] = useState('');
   const [features, setFeatures] = useState<Feature[]>(view?.features.map(f => f.definition) ?? []);
   const [create, setCreate] = useState<'maker' | 'group' | 'feature'>();
+  const [entrySeries, setEntrySeries] = useState<Series>();
   const [supplier, setSupplier] = useState('');
   const [sku, setSku] = useState('');
+  const [requestId] = useState(() => crypto.randomUUID());
   const product = view?.product;
+  const series = first?.numbers.product;
+  const blocked = !product && (!series || exhausted(series));
 
   function selectGroup(id: string) {
     void run(async () => {
@@ -52,7 +61,18 @@ export function ProductEditor({ first, view, api, busy, run, saved, cancel }: Ed
     }, 'Weitere Einträge geladen.');
   }
 
-  function register(entry: Omit<Entry, 'id'>) {
+  function startEntry(kind: 'maker' | 'group') {
+    if (busy || create === kind) return;
+    void run(async () => {
+      // Reopening the form starts a new attempt. Preserve the active product request and
+      // any in-flight inline retry, including when a previous response went missing.
+      const current = await loadNumbers(api);
+      setEntrySeries(kind === 'maker' ? current.manufacturer : current.group);
+      setCreate(kind);
+    }, 'Nummernkreis geladen.');
+  }
+
+  function register(entry: NewEntry) {
     const isMaker = create === 'maker';
     return run(async () => {
       const next = await api<Entry>(isMaker ? '/catalog/manufacturers' : '/catalog/groups', 'POST', entry);
@@ -81,6 +101,7 @@ export function ProductEditor({ first, view, api, busy, run, saved, cancel }: Ed
 
   function save(event: FormEvent<HTMLFormElement>) {
     const get = values(event);
+    if (busy || blocked || create) return;
     const data = {
       name: get('name'),
       features: features.filter(f => get(f.id).trim()).map(f => ({
@@ -94,7 +115,8 @@ export function ProductEditor({ first, view, api, busy, run, saved, cancel }: Ed
           ...data, revision: product.revision, addSuppliers: suppliers
         })
         : await api<ProductView>(products, 'POST', {
-          ...data, number: get('number'), manufacturerId: maker, makerNumber: get('makerNumber'), groupId: group, suppliers
+          ...data, requestId, settingsRevision: series?.revision, number: series?.mode === 'automatic' ? null : get('number'),
+          manufacturerId: maker, makerNumber: get('makerNumber'), groupId: group, suppliers
         });
       saved(next);
     }, 'Artikel gespeichert.', 'Prüfen Sie die Nummern, die Merkmaltypen und das Lieferantenkürzel.');
@@ -102,11 +124,11 @@ export function ProductEditor({ first, view, api, busy, run, saved, cancel }: Ed
 
   return <div className="crm-stack">
     <Panel icon={Package} titleId="article-edit" title={product ? 'Artikel bearbeiten' : 'Artikel anlegen'}>
-      {makers && groups && <div className="crm-stack">
-        <p>Hersteller und Gruppe legen den Nummernkreis und die Merkmale fest. Die Zuordnung bleibt nach dem Speichern bestehen.</p>
+      {first && makers && groups && <div className="crm-stack">
+        <p>Die interne Artikelnummer gilt für den gesamten Mandanten. Hersteller und Gruppe bleiben nach dem Speichern zugeordnet.</p>
         <div className="org-actions">
-          <button className="craft-action" disabled={busy} onClick={() => setCreate('maker')}>Hersteller anlegen</button>
-          <button className="craft-action" disabled={busy} onClick={() => setCreate('group')}>Artikelgruppe anlegen</button>
+          <button className="craft-action" disabled={busy || create === 'maker'} onClick={() => startEntry('maker')}>Hersteller anlegen</button>
+          <button className="craft-action" disabled={busy || create === 'group'} onClick={() => startEntry('group')}>Artikelgruppe anlegen</button>
           {group && <button className="craft-action" disabled={busy} onClick={() => setCreate('feature')}>Merkmal anlegen</button>}
           {makers.next && <button className="craft-link" disabled={busy} onClick={() => more('manufacturers', makers)}>Weitere Hersteller</button>}
           {groups.next && <button className="craft-link" disabled={busy} onClick={() => more('groups', groups)}>Weitere Gruppen</button>}
@@ -118,12 +140,13 @@ export function ProductEditor({ first, view, api, busy, run, saved, cancel }: Ed
             <label>Datentyp<select name="kind">{Object.entries(fieldKinds).map(([k, v]) =>
               <option key={k} value={k}>{v}</option>)}</select></label>
             <button className="craft-action" disabled={busy}>Merkmal speichern</button>
-          </form> : <CreateEntry key={create} label={create === 'maker' ? 'Hersteller' : 'Gruppen'} busy={busy} save={register} />}
+          </form> : entrySeries && <CreateEntry key={create} label={create === 'maker' ? 'Hersteller' : 'Gruppen'}
+            state={entrySeries} busy={busy} save={register} />}
           <button className="craft-link" disabled={busy} onClick={() => setCreate(undefined)}>Eingabe schließen</button>
         </fieldset>}
       </div>}
       <form className="crm-fields product-fields" onSubmit={save}>
-        {!product && <label>Interne Artikelnummer<input name="number" required maxLength={48} /></label>}
+        {!product && series && <NumberInput state={series} label="Interne Artikelnummer" />}
         <label>Artikelbezeichnung<input name="name" required maxLength={160} defaultValue={product?.name} /></label>
         {makers && groups && <>
           <label>Hersteller<select required value={maker} disabled={busy} onChange={e => setMaker(e.target.value)}>
@@ -148,7 +171,7 @@ export function ProductEditor({ first, view, api, busy, run, saved, cancel }: Ed
           required={!!sku} maxLength={48} /></label>
         <label>Lieferantenartikelnummer<input name="sku" value={sku} onChange={e => setSku(e.target.value)}
           required={!!supplier} maxLength={48} /></label>
-        <div className="org-actions"><button className="craft-action primary" disabled={busy || !!create}>Artikel speichern</button>
+        <div className="org-actions"><button className="craft-action primary" disabled={busy || !!create || blocked}>Artikel speichern</button>
           <button type="button" className="craft-link" disabled={busy} onClick={cancel}>Abbrechen</button>
         </div>
       </form>

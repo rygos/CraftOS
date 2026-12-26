@@ -14,6 +14,8 @@ Die gründende Person öffnet den gewünschten Mandanten und **Datenaustausch**.
 4. Eine Fehlermeldung nennt die Zeile oder betrifft die gesamte Datei. Die erste Datenzeile ist Zeile 2. Korrigieren Sie die Quelle und wählen Sie sie erneut. **Auswahl verwerfen** beendet die Vorschau ohne Übernahme.
 5. Bestätigen Sie nach dem Abgleich innerhalb von zehn Minuten die Mengen und klicken Sie **Import bestätigen**. Gleiche Einträge werden beim nächsten Lauf wiedererkannt. Bei Verbindungsabbruch zuerst dieselbe Datei erneut prüfen. Eine veränderte Zuordnung bleibt bis zur Klärung gesperrt.
 
+Bei **Artikel und Hersteller** bleiben interne Artikelnummern, Hersteller- und Gruppenkürzel aus der Datei erhalten. Für jeden eingerichteten [Katalognummernkreis](ARTIKEL.md#katalognummern-einrichten) zeigt die Vorschau den aktuellen und den nächsten sicheren Zähler. Prüfen Sie beide Werte vor der Bestätigung. Wird zwischenzeitlich eine Nummer vergeben oder eine Einstellung geändert, kann eine neue Vorschau erforderlich sein. Eine Kollision stoppt die gesamte Übernahme. Fehlende interne Nummern müssen Sie in der Quelldatei ergänzen.
+
 Der Export umfasst aktive Kunden mit ihren verknüpften Kontakten oder den Artikelstamm mit Hersteller und Gruppe. Preise, Varianten neben der neuen Standardvariante, Dokumente, Vorgänge und historische Akten gehören nicht in diesen Austausch. Für eine vollständige Sicherung gilt [Sicherung und Wiederanlauf](../operations/RECOVERY.md).
 
 ## Beispiel für eine zugeordnete ToolTime-Datei

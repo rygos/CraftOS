@@ -19,7 +19,7 @@ public sealed record MarkView(Guid Id, Guid VariantId, string Barcode, string Qr
 public sealed record Identification(ProductLink Variant, MarkView Label);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record RegisterEntry(string? Number, string? Name);
+public sealed record RegisterEntry(string? Number, string? Name, Guid? RequestId = null, long? SettingsRevision = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record NewFeature(string? Code, string? Name, string? Kind);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -28,7 +28,7 @@ public sealed record SetFeature(Guid FeatureId, string? Value);
 public sealed record SupplyCode(string? Supplier, string? Number);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record NewProduct(string? Number, string? Name, Guid ManufacturerId, string? MakerNumber,
-    Guid GroupId, SetFeature[]? Features, SupplyCode[]? Suppliers);
+    Guid GroupId, SetFeature[]? Features, SupplyCode[]? Suppliers, Guid? RequestId = null, long? SettingsRevision = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ChangeProduct(long Revision, string? Name, SetFeature[]? Features, SupplyCode[]? AddSuppliers);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -48,6 +48,9 @@ public sealed record LookupNumber(string? Kind, string? Partner, string? Number)
 
 public interface IProductCatalog
 {
+    Task<DirectorySeries[]> NumberSeries(Guid tenantId, CancellationToken ct);
+    Task<DirectorySeriesPreview> PreviewSeries(Guid tenantId, string kind, SetDirectorySeries input, CancellationToken ct);
+    Task<DirectorySeries> ConfigureSeries(Guid tenantId, string kind, SetDirectorySeries input, CancellationToken ct);
     Task<CatalogPage<DirectoryItem>> Directory(Guid tenantId, bool makers, Guid? after, CancellationToken ct);
     Task<DirectoryItem> Register(Guid tenantId, bool maker, RegisterEntry input, CancellationToken ct);
     Task<FeatureType[]> Features(Guid tenantId, Guid groupId, CancellationToken ct);

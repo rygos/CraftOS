@@ -14,7 +14,7 @@ public sealed partial class CatalogService
 
     public Task<FeedReview> ImportSupply(Guid tenantId, SupplierFeed feed, Func<Task<FeedPartner>> supplier,
         Func<FeedReview, bool> approve, CancellationToken ct) =>
-        Pricing(tenantId, "feed", true, async actor =>
+        DirectoryWrite(Pricing(tenantId, "feed", true, async actor =>
         {
             if (!actor.Owner || !CanEdit(actor)) throw Forbidden();
             if (feed.Articles.Length is 0 or > 3000 || feed.SupplierId == Guid.Empty || feed.Digest.Length != 64)
@@ -24,6 +24,9 @@ public sealed partial class CatalogService
             await db.LockSupplier(tenantId, feed.SupplierId, ct);
             var partner = await supplier();
             if (partner.Id != feed.SupplierId || partner.Number != Number(partner.Number)) throw Conflict();
+            await DirectoryAction("feed", ct);
+            await NumberLock(tenantId, ProductKind, ct);
+            var series = (await DirectorySettings(tenantId, ct)).GetValueOrDefault(ProductKind);
             var maker = await Maker(tenantId, feed.ManufacturerId, ct);
             var group = await Group(tenantId, feed.GroupId, ct);
             var issues = new List<ArticleIssue>();
@@ -33,12 +36,19 @@ public sealed partial class CatalogService
             var batch = new PriceImport(tenantId, Guid.CreateVersion7(), partner.Number, feed.Digest,
                 actor.UserId, DateTime.UtcNow);
             var plan = await PlanFeed(actor, feed, rows, batch, issues, ct);
+            // Only newly created internal product keys count. Known supplier references and
+            // manufacturer codes never move the counter, even if they look like internal keys.
+            var created = plan.Where(x => x.Item.State == "new").Select(x => x.Product.Number).ToArray();
             var report = new FeedReview(partner, maker, group,
-                issues.Count == 0 ? plan.Select(x => x.Item).ToArray() : [], issues.OrderBy(e => e.Line).ToArray());
+                issues.Count == 0 ? plan.Select(x => x.Item).ToArray() : [], issues.OrderBy(e => e.Line).ToArray(),
+                issues.Count == 0 && created.Length > 0 ? Continuation(series, created) : null);
             if (issues.Count == 0 && plan.Any(p => p.Item.State != "same") && approve(report))
+            {
+                if (created.Length > 0) await CheckImportStand(tenantId, [ProductKind], ct);
                 await WriteFeed(plan, batch, ct);
+            }
             return report;
-        }, ct);
+        }, ct));
 
     private static List<FeedArticle> NormalizeFeed(SupplierFeed feed, List<ArticleIssue> issues)
     {

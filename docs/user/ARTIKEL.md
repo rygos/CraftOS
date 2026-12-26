@@ -4,11 +4,24 @@
 
 Für Artikeldateien mit Einkaufspreisen verwenden Sie das [DATANORM-Profil](DATANORM.md).
 
+## Katalognummern einrichten
+
+Im **Artikelstamm → Katalognummern** sehen Sie die Vergabe für Artikelnummer, Herstellerkürzel und Gruppenkürzel. Jeder Typ zählt für alle Gesellschaften des Mandanten gemeinsam. Die Voreinstellung ist **Manuell**. Nur die gründende Person mit Leserecht und Bearbeitungsrecht für Artikel kann die Einstellungen ändern.
+
+1. Übernehmen Sie zuerst den [Altbestand](DATENAUSTAUSCH.md). Bestätigen Sie dabei die Originalnummern und prüfen Sie bei bereits eingerichteten Kreisen den vorgeschlagenen Folgestand.
+2. Wählen Sie zum Beispiel **Artikelnummer einstellen → Automatisch**. Das Muster `A-{NR}` mit vier Mindeststellen ergibt bei Zähler 37 die Nummer `A-0037`. Das Muster erlaubt genau einmal `{NR}`, bis zu 40 Zeichen und 1 bis 12 Mindeststellen. Die fertige Nummer beginnt mit einem Buchstaben oder einer Ziffer. Hinzu kommen bei Bedarf Punkt, Schrägstrich, Bindestrich und Unterstrich.
+3. Lassen Sie **Gewünschter nächster Zähler** leer oder tragen Sie einen höheren Start ein. **Sicheren Zähler prüfen** berücksichtigt den bisherigen Zähler und genau passende Nummern im Bestand. Nach `A-0036` beginnt der Zähler mindestens bei 37. Eine Nummer mit anderer Schreibweise wie `A-00036` bleibt belegt. Ein Musterwechsel kann den Zähler weiter erhöhen.
+4. Tragen Sie den Änderungsgrund ein und prüfen Sie den Zähler nach jeder Änderung erneut. Bestätigen Sie den konkreten Stand für den gesamten Mandanten und wählen Sie **Nummernkreis speichern**. Die Vorschau reserviert keine Nummer.
+
+Im manuellen Modus geben Sie eine freie Nummer an. Eine höhere passende Nummer setzt auch hier die sichere Untergrenze herauf. Bei erneuter Automatik gilt diese Untergrenze weiter. Nach dem Zähler `999999999999` bleibt die manuelle Vergabe mit einer freien Nummer möglich.
+
+Bei Verbindungsabbruch können Sie im selben geöffneten Formular dieselben Angaben erneut speichern. Prüfen Sie beim Verlassen des Formulars zuerst den Bestand, bevor Sie eine neue Anlage beginnen. Bei einem Konflikt laden Sie den aktuellen Stand neu.
+
 ## Vom Hersteller zum Artikel
 
 1. Im gewählten Mandanten **Artikelstamm → Artikel anlegen** öffnen. Einen vorhandenen Hersteller und eine Artikelgruppe wählen oder beide im Formular anlegen. Neue Stammdaten bleiben erhalten, auch wenn Sie die anschließende Artikeleingabe abbrechen.
 2. Unter **Merkmal anlegen** der Gruppe eigene Felder geben. Text, Dezimalzahl sowie Ja oder Nein sind möglich. Eine Dezimalzahl kann in der Oberfläche mit Komma eingegeben werden. Neue Merkmale gelten für alle Artikel der Gruppe. Bereits gespeicherte Werte sind unter **Artikel bearbeiten** änderbar.
-3. Interne Artikelnummer, Bezeichnung und Herstellerartikelnummer erfassen. Die interne Nummer ist im Mandanten eindeutig. Beim Hersteller zählt die Kombination aus Hersteller und dessen Artikelnummer. Für den Lieferanten verwenden Sie das vereinbarte Kürzel und seine eigene Artikelnummer. Weitere Lieferanten lassen sich später ergänzen.
+3. Bezeichnung und Herstellerartikelnummer erfassen. Bei manueller Vergabe die interne Artikelnummer ergänzen. Bei automatischer Vergabe sehen Sie ein unverbindliches Beispiel. Erst beim Speichern steht die endgültige Nummer fest. Das gilt auch für neue Hersteller und Gruppen. Beim Hersteller zählt die Kombination aus Hersteller und dessen Artikelnummer. Für den Lieferanten verwenden Sie das vereinbarte Kürzel und seine eigene Artikelnummer. Weitere Lieferanten lassen sich später ergänzen.
 4. **Artikel speichern** legt die Variante **STD · Standard** an. Nummern bleiben stabil. Buchstaben werden großgeschrieben, führende Nullen bleiben erhalten. Bezeichnung und Nummernanfang finden Treffer in der Liste. Für die exakte Suche nach einer externen Artikelnummer das jeweilige Partnerkürzel mit angeben.
 
 Bei einem gleichzeitigen Bearbeiten kann das Speichern abgelehnt werden. Öffnen Sie den Artikel erneut, vergleichen Sie den Stand und übernehmen Sie die noch benötigten Eingaben.

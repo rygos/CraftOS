@@ -1,0 +1,503 @@
+"""Exercise directory numbering through the public host and a real disposable PostgreSQL database."""
+from base64 import b64encode
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from pathlib import Path
+from subprocess import PIPE, Popen
+from time import monotonic
+from uuid import UUID, uuid4
+
+from tenancy_smoke import client
+from trade_smoke import eldanorm
+
+KINDS = ('manufacturer', 'group', 'product')
+HEADERS = 'Nummer;Name;Hersteller;Herstellername;Herstellerartikel;Gruppe;Gruppenname\r\n'
+SAMPLES = Path(__file__).resolve().parents[2] / 'apps/web/public/vorlagen'
+
+
+def uid():
+    return str(uuid4())
+
+
+def csv_file(*rows):
+    data = HEADERS + ''.join(row + '\r\n' for row in rows)
+    return {'profile': 'catalog', 'format': 'csv', 'content': b64encode(data.encode()).decode()}
+
+
+def setting(revision=0, mask='X-{NR}', width=4, start=None, mode='automatic'):
+    return {'revision': revision, 'mode': mode, 'pattern': mask, 'digits': width, 'first': start,
+            'reason': 'Synthetische Übernahme'}
+
+
+def confirmed(file, plan):
+    return {'file': file, 'ticket': plan['ticket'], 'confirmed': True}
+
+
+def automatic(name, revision=1):
+    return {'name': name, 'number': None, 'requestId': uid(), 'settingsRevision': revision}
+
+
+@contextmanager
+def hold_query(lock_client, lock_env, query):
+    """Use the host harness's test-only psql command and credentials without logging either."""
+    with Popen(lock_client, env=lock_env, stdin=PIPE, stdout=PIPE, text=True) as holder:
+        try:
+            holder.stdin.write("BEGIN; SET LOCAL lock_timeout='3s'; SELECT pg_backend_pid(); " + query + ";\n")
+            holder.stdin.flush()
+            pid = int(holder.stdout.readline())
+            if holder.stdout.readline().strip() != '1':
+                raise RuntimeError('Could not hold directory lock')
+            yield pid
+        finally:
+            holder.stdin.close()
+
+
+def directory_lock(lock_client, lock_env, tenant, kind):
+    if kind not in KINDS:
+        raise ValueError('Unknown directory')
+    key = UUID(tenant).hex + '/' + kind
+    return hold_query(lock_client, lock_env, "SELECT 1 FROM pg_advisory_xact_lock("
+                      f"hashtext('craftos.catalog.directory'),hashtext('{key}'))")
+
+
+def await_writers(sql, tenant, kind, count):
+    key = UUID(tenant).hex + '/' + kind
+    deadline = monotonic() + 4
+    while monotonic() < deadline:
+        blocked = sql("SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND NOT granted AND "
+                      "classid=hashtext('craftos.catalog.directory')::oid AND "
+                      f"objid=hashtext('{key}')::oid AND objsubid=2").stdout.strip()
+        if int(blocked) >= count:
+            return
+    raise RuntimeError('Expected directory writers did not queue at their database lock')
+
+
+def await_row_locks(sql, holder, count):
+    deadline = monotonic() + 4
+    while monotonic() < deadline:
+        waiting = sql(f"WITH RECURSIVE blocked(pid) AS (SELECT {holder}::integer UNION "
+                      "SELECT a.pid FROM pg_stat_activity a JOIN blocked b ON b.pid=ANY(pg_blocking_pids(a.pid)) "
+                      "WHERE a.usename='craftos_host_runtime') SELECT count(*)-1 FROM blocked").stdout.strip()
+        if int(waiting) >= count:
+            return
+    raise RuntimeError('Expected replay and edit to wait for the same product')
+
+
+def verify_catalog_number_series(base, accounts, sql, require, lock_client, lock_env):
+    call = client(base, accounts)
+
+    def send(path, body, expected=200, account='a', method='POST'):
+        return call(account, path, method=method, body=body, expected=expected, timeout=16)
+
+    def tenant(account='a'):
+        return '/' + send('', {'requestId': uid(), 'name': 'Synthetische Katalognummern'}, 201, account)['id']
+
+    root, other = tenant(), tenant('b')
+    tid = root[1:]
+    catalog = root + '/catalog'
+    series = catalog + '/number-series'
+    directories = {kind: catalog + '/' + kind + 's' for kind in KINDS}
+    makers, groups, products = (directories[k] for k in KINDS)
+    transfer = root + '/transfers'
+
+    def states(account='a'):
+        return {s['kind']: s for s in call(account, series)}
+
+    def numbers():
+        current = states()
+        return tuple(current[k]['next'] for k in KINDS)
+
+    def config(kind, body, expected=200, account='a', path=series):
+        return send(path + '/' + kind, body, expected, account, 'PUT')
+
+    def check(kind, body, expected=200, account='a'):
+        return send(series + '/' + kind + '/preview', body, expected, account)
+
+    def apply(kind, body):
+        result = check(kind, body)
+        return config(kind, body | {'expectedNext': result['currentNext'], 'first': result['next'], 'confirmed': True})
+
+    call(None, series, expected=401)
+    call('b', series, expected=404)
+    require(set(states()) == set(KINDS) and all(s['canChange'] and s['revision'] == 0 and
+            s['mode'] == 'manual' and s['example'] is None for s in states().values()),
+            'Only three independent internal directories start in compatible manual mode')
+    for bad in [setting(mask='{NR}{NR}'), setting(mask='A-.*{NR}'), setting(mask='-X{NR}'),
+                setting(mask='A' * 37 + '{NR}'), setting(width=13), setting(width=0), setting(start=0),
+                setting(mode='other'), setting() | {'tenantId': other[1:]}]:
+        check('product', bad, 400)
+    check('variant', setting(), 400)
+    legacy = {'number': 'x-0020', 'name': 'Original'}
+    maker, group = (send(path, legacy) for path in (makers, groups))
+    common = {'manufacturerId': maker['id'], 'groupId': group['id']}
+    original = send(products, common | legacy | {'makerNumber': 'X-8010',
+        'suppliers': [{'supplier': 'NW', 'number': 'X-9010'}]})
+    for path in (makers, groups):
+        send(path, legacy, 409)
+        send(path, {'name': 'Ohne Nummer'}, 400)
+    send(products, common | legacy | {'makerNumber': 'ZZ'}, 409)
+    send(products, common | {'name': 'Fehlt', 'makerNumber': 'ZZ'}, 400)
+    send(products, common | {'name': 'Extra Null', 'number': 'X-00900', 'makerNumber': 'X-8020'})
+    send(catalog + '/variants/' + original['variants'][0]['id'] + '/labels',
+         {'barcode': 'X-9020', 'qr': 'X-9021', 'serial': 'X-9022', 'batch': 'X-9023'})
+    send(products + '/' + original['product']['id'] + '/variants',
+         {'revision': 1, 'code': 'X-9030', 'name': 'Ausführung'})
+    require(original['product']['number'] == maker['number'] == group['number'] == 'X-0020',
+            'Original number is unique by type, with unchanged normalization and separate external keys')
+
+    # Two actual company contexts with different access share the existing tenant product indexes.
+    peer = call('b')['userId']
+    call('a', root + '/members/' + peer + '?revision=1', method='PUT')
+    org = root + '/organization/companies'
+    company = {'legalForm': 'GmbH', 'seat': 'Kiel'}
+    first = send(org, company | {'name': 'Nord', 'revision': 2})['selected']['id']
+    second = send(org, company | {'name': 'Süd', 'revision': 3})['selected']['id']
+    send(org + '/' + second + '/members/' + peer + '/fields',
+         {'legalForm': 'hidden', 'seat': 'edit', 'revision': 4}, method='PUT')
+    call('b', org + '/' + first, expected=404)
+    require(call('b', org + '/' + second)['selected']['id'] == second, 'Peer only has access to the second company')
+    matrix = root + '/permissions'
+    member = call('a', matrix)['members'][0]['membershipId']
+
+    def permit(revision, *rights):
+        send(matrix + '/members/' + peer, {'membershipId': member, 'revision': revision, 'roleIds': [],
+             'allow': list(rights), 'deny': []}, method='PUT')
+
+    permit(0, 'catalog.products.read')
+    require(all(not s['canChange'] for s in states('b').values()), 'A catalog reader cannot administer any counter')
+    send(groups, legacy, 403, 'b')
+    permit(1, 'catalog.products.read', 'catalog.products.edit')
+    for kind in KINDS:
+        check(kind, setting(), 403, 'b')
+        config(kind, setting(), 403, 'b')
+        lower = setting(mask='x-{nr}', start=1)
+        plan = check(kind, lower)
+        require(plan['next'] == plan['minimum'] == 21 and plan['currentNext'] == 1 and
+                plan['example'] == 'X-0021' and states()[kind]['revision'] == 0,
+                kind + ' preview honors exact originals only and reserves nothing')
+        config(kind, lower, 400)
+        unsafe = lower | {'confirmed': True, 'expectedNext': 1}
+        config(kind, unsafe, 409)
+        safe = unsafe | {'first': 21}
+        config(kind, safe | {'reason': ' '}, 400)
+        config(kind, safe | {'expectedNext': 20}, 409)
+        config(kind, safe)
+        config(kind, safe, 409)
+        check(kind, lower, 409)
+    require(numbers() == (21, 21, 21), 'Only the owner can explicitly confirm a safe nondecreasing start')
+
+    # Concurrency, lost responses, input changes and a rollback after the root insert.
+    originals = {}
+    for kind, path in directories.items():
+        data = automatic('Erste Vergabe')
+        if kind == 'product':
+            data |= common | {'makerNumber': 'EX-21'}
+        for error in [{'requestId': None}, {'settingsRevision': None}, {'number': ''},
+                      {'number': 'X-0021'}, {'requestId': str(UUID(int=0))}]:
+            send(path, data | error, 400)
+        send(path, data | {'settingsRevision': 0}, 409)
+        with ThreadPoolExecutor(4) as pool:
+            replies = list(pool.map(lambda _: send(path, data), range(4)))
+        item = replies[0].get('product', replies[0])
+        originals[kind] = (data, item)
+        require(len({x.get('product', x)['id'] for x in replies}) == 1 and item['number'] == 'X-0021'
+                and states()[kind]['next'] == 22, kind + ' allocates once across four simultaneous retries')
+        send(path, data | {'name': 'Andere Eingabe'}, 409)
+        send(path, data, 409, 'b')
+    failed = common | automatic('Kollision') | {'makerNumber': 'EX-22'}
+    send(products, failed | {'suppliers': original['suppliers']}, 409)
+    send(products, failed | {'makerNumber': 'EX-21'}, 409)
+    send(products, failed | {'groupId': uid()}, 404)
+    require(numbers() == (22, 22, 22), 'Failed references, maker and supplier collisions roll back all counters')
+    repaired = send(products, failed)
+    require(repaired['product']['number'] == 'X-0022', 'Rolled back request can be corrected without consuming a number')
+
+    def create(i):
+        return send(products, common | automatic('Parallel ' + str(i)) | {'makerNumber': 'EXT-' + str(i)},
+                    account='ab'[i % 2])['product']
+
+    with ThreadPoolExecutor(8) as pool:
+        rows = list(pool.map(create, range(20)))
+    require(sorted(row['number'] for row in rows) == [f'X-{n:04}' for n in range(23, 43)] and
+            len({row['id'] for row in rows}) == 20 and numbers() == (22, 22, 43),
+            'Two independent editors allocate 20 consecutive products across company boundaries')
+    changed = send(products + '/' + repaired['product']['id'], {'revision': 1, 'name': 'Aktueller Name'}, method='PUT')
+    send(products + '/' + repaired['product']['id'], {'revision': 2, 'name': 'Neu', 'number': 'Z-1000'}, 400, method='PUT')
+    require(send(products, failed) == changed and changed['product']['number'] == 'X-0022',
+            'Lost-response retry returns the original identity and current view after later edits')
+    with ThreadPoolExecutor(2) as pool:
+        with hold_query(lock_client, lock_env, "SELECT 1 FROM catalog.product "
+                        f"WHERE tenant_id='{tid}' AND id='{repaired['product']['id']}' FOR UPDATE") as pid:
+            body = {'revision': 2, 'name': 'Neue Fassung', 'addSuppliers': [{'supplier': 'NW', 'number': 'NEW-22'}]}
+            updating = pool.submit(send, products + '/' + repaired['product']['id'], body, method='PUT')
+            await_row_locks(sql, pid, 1)
+            replay = pool.submit(send, products, failed)
+            await_row_locks(sql, pid, 2)
+        require(replay.result() == updating.result() and replay.result()['suppliers'] == body['addSuppliers'],
+                'Replay queued behind an update reads a consistent product revision and supplier details')
+
+    # A ticket binds exactly the original file, counts, configured editions and both sides of each floor.
+    preview, commit = transfer + '/preview', transfer + '/commit'
+    file = csv_file('X-0100;Originalbogen;X-0200;Nordwerk;X-9100;X-0300;Bögen',
+                    'X-0099;Anderer Bogen;X-0201;Südwerk;X-9100;X-0300;Bögen')
+    send(preview, file, 403, 'b')
+    review = send(preview, file)
+    counters = review['catalogContinuations']
+    require([(r['kind'], r['revision'], r['currentNext'], r['proposedNext']) for r in counters] ==
+            [('manufacturer', 1, 22, 202), ('group', 1, 22, 301), ('product', 1, 43, 101)]
+            and numbers() == (22, 22, 43), 'Confirmed-file preview protects three independent continuations without writes')
+    stale = confirmed(file, review)
+    send(commit, stale | {'confirmed': False}, 400)
+    send(commit, stale | {'ticket': stale['ticket'] + 'X'}, 409)
+    send(commit, stale | {'file': csv_file('X-0100;Anders;X-0200;Nordwerk;X-9100;X-0300;Bögen')}, 409)
+    create(20)
+    send(commit, stale, 409)
+    fresh = send(preview, file)
+    next_group = apply('group', setting(revision=1))
+    require(next_group['revision'] == 2 and next_group['next'] == 22,
+            'Changing only a group edition keeps its current floor')
+    send(commit, confirmed(file, fresh), 409)
+    require(numbers() == (22, 22, 44), 'An intervening number or edition invalidates unchanged file counts')
+    command = confirmed(file, send(preview, file))
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda _: send(commit, command, None), range(2)))
+    require(sorted(results) == [200, 409] and numbers() == (202, 301, 101),
+            'Two concurrent confirmations write one complete set of products, manufacturers and groups')
+    repeat = send(preview, file)
+    require(repeat['counts']['matched'] == 2 and repeat['counts']['created'] == 0 and
+            send(commit, confirmed(file, repeat))['committed'] and numbers() == (202, 301, 101),
+            'Reimport matches the original manufacturer pairs without replacing or renumbering rows')
+
+    def find(number, expected=200):
+        return send(products + '/find', {'kind': 'internal', 'number': number}, expected)
+
+    imported = find('X-0100')
+    require(imported['makerNumber'] == 'X-9100' and imported['manufacturer']['number'] == 'X-0200' and
+            imported['group']['number'] == 'X-0300' and find('X-0099')['manufacturer']['number'] == 'X-0201',
+            'Original product, group and manufacturer identities survive confirmed import')
+    for conflict in ['X-0100;Geändert;X-0200;Nordwerk;X-9100;X-0300;Bögen',
+                     'X-0700;Originalbogen;X-0200;Nordwerk;X-9100;X-0300;Bögen',
+                     'X-0700;Neu;X-0200;Falscher Name;X-9200;X-0300;Bögen']:
+        bad = send(preview, csv_file('X-0600;Neu;X-0600;Westwerk;X-9500;X-0600;Rohre', conflict))
+        require(not bad['ticket'] and bad['issues'] and numbers() == (202, 301, 101),
+                'A conflicting key, external identity or directory blocks the entire file')
+    find('X-0600', 404)
+    require(find('X-0100') == imported, 'Rejected import leaves the original product unchanged')
+
+    # Supplier feeds keep their established original internal key. Only newly created products
+    # move this counter. A price update that resolves an external supplier number never does.
+    address = {'name': 'Nordwerk', 'street': 'Steg 7', 'city': 'Kiel', 'postalCode': '24103',
+               'country': 'de', 'email': 'lager@example.invalid', 'active': True}
+    supplier = send(root + '/purchasing/suppliers', {'number': 'NW', 'details': address})
+    terms = common | {'supplierId': supplier['id'], 'validFrom': '2026-12-19'}
+    v4 = (SAMPLES / 'datanorm-4.001').read_bytes()
+    xml = (SAMPLES / 'bmecat-12.xml').read_bytes()
+    for profile, data, key, maker_number, expected_next in [
+        ('datanorm', v4.replace(b'DN-401', b'X-0401').replace(b'DN-402', b'X-0402'), 'X-0401', 'X-0401', 403),
+        ('eldanorm', eldanorm().replace(b'EL-12 ', b'X-0500'), 'X-0500', 'DS-12', 501),
+        ('bmecat', xml.replace(b'BM-210', b'X-0610').replace(b'BM-211', b'X-0611')
+         .replace(b'EV-210', b'X-8800'), 'X-0610', 'X-8800', 612)
+    ]:
+        feed = transfer + '/' + profile
+        source = terms | {'content': b64encode(data).decode()}
+        if profile == 'datanorm':
+            source['listDiscount'] = '5'
+        before = numbers()
+        proposed = send(feed + '/preview', source)
+        require(proposed['ticket'] and proposed['review']['numberContinuation'] ==
+                {'kind': 'product', 'revision': 1, 'currentNext': before[2], 'proposedNext': expected_next} and
+                before == numbers(), profile + ' protects an exact product continuation in the existing review')
+        create(expected_next)
+        send(feed + '/commit', confirmed(source, proposed), 409)
+        find(key, 404)
+        fresh = send(feed + '/preview', source)
+        result = send(feed + '/commit', confirmed(source, fresh))
+        found = find(key)
+        require(result['committed'] and found['makerNumber'] == maker_number and
+                found['suppliers'] == [{'supplier': 'NW', 'number': key}] and numbers() == (202, 301, expected_next)
+                and not send(feed + '/preview', source)['ticket'], profile + ' preserves all identities exactly once')
+    only_price = b'\n'.join([v4.splitlines()[0], b'A;N;X-9010;00;Preis;;2;0;STK;100;;100;;'])
+    source = terms | {'content': b64encode(only_price).decode()}
+    feed = transfer + '/datanorm'
+    proposed = send(feed + '/preview', source)
+    require(proposed['ticket'] and 'numberContinuation' not in proposed['review'] and
+            send(feed + '/commit', confirmed(source, proposed))['committed'] and
+            find('X-0020')['makerNumber'] == 'X-8010' and numbers() == (202, 301, 612),
+            'Price-only external supplier number X-9010 never advances the internal counter')
+
+    # A full transaction started before a configuration commits must see a conflict, even if the
+    # only changed series belongs to a referenced (not newly inserted) manufacturer.
+    race = csv_file('X-0680;Rohling;X-0020;Original;EX-RACE;X-0020;Original')
+    ticket = confirmed(race, send(preview, race))
+    change = setting(1, start=202) | {'confirmed': True, 'expectedNext': 202}
+    with ThreadPoolExecutor(2) as pool:
+        with directory_lock(lock_client, lock_env, tid, 'manufacturer'):
+            transaction = pool.submit(config, 'manufacturer', change)
+            await_writers(sql, tid, 'manufacturer', 1)
+            importing = pool.submit(send, commit, ticket, None)
+            await_writers(sql, tid, 'manufacturer', 2)
+        require(transaction.result()['revision'] == 2 and importing.result() == 409 and numbers() == (202, 301, 612),
+                'A queued serializable import cannot use stale evidence for a referenced manufacturer')
+    find('X-0680', 404)
+    with directory_lock(lock_client, lock_env, tid, 'product'):
+        send(products, common | automatic('Gesperrt') | {'makerNumber': 'LOCK'}, 409)
+        require(send(makers, automatic('Frei', 2))['number'] == 'X-0202' and numbers() == (203, 301, 612),
+                'An occupied product counter fails closed on timeout while another type remains usable')
+    with hold_query(lock_client, lock_env, "SELECT 1 FROM catalog.directory_series_floor "
+                    f"WHERE tenant_id='{tid}' AND kind='product' FOR UPDATE"):
+        save = send(products, common | automatic('Zeilensperre') | {'makerNumber': 'BLOCKED'}, None)
+        require(save == 409, 'A trigger blocked on a floor row maps its wrapped timeout to conflict')
+        send(commit, confirmed(race, send(preview, race)), 409)
+    require(numbers() == (203, 301, 612), 'Timed-out import and insert leave all original floors untouched')
+    find('X-0680', 404)
+
+    # Manual is an explicit choice for each type. Changed masks and over-padding must never lower a floor.
+    for kind in KINDS:
+        revision = states()[kind]['revision']
+        before = states()[kind]['next']
+        manual = apply(kind, setting(revision=revision, mode='manual'))
+        data, item = originals[kind]
+        retry = send(directories[kind], data)
+        require(manual['next'] == before and retry.get('product', retry)['id'] == item['id'],
+                kind + ' retries remain idempotent after a mode change')
+        values = {'name': 'Manuell'}
+        if kind == 'product':
+            values |= common | {'makerNumber': 'MANUAL'}
+        send(directories[kind], values, 400)
+        for previous in ['X-0020', 'X-0021']:
+            send(directories[kind], values | {'number': previous}, 409)
+        send(directories[kind], values | {'number': 'X-0800'})
+        plan = check(kind, setting(revision + 1, 'Y.{NR}/2', 2, 1))
+        require(plan['next'] == plan['minimum'] == 801 and plan['example'] == 'Y.801/2',
+                kind + ' manual allocation advances the next automatic number, even across a new pattern')
+        apply(kind, setting(revision + 1, 'Y.{NR}/2', 2))
+        value = automatic('Neues Muster', revision + 2)
+        if kind == 'product':
+            value |= common | {'makerNumber': 'FORM'}
+        result = send(directories[kind], value)
+        require(result.get('product', result)['number'] == 'Y.801/2', kind + ' automatically resumes without a reset')
+    require(numbers() == (802, 802, 802) and find('X-0100') == imported, 'Neither mode nor mask changes historical items')
+
+    # Distinct tenant and unconfigured series. A first configuration racing an old proof with no
+    # continuation must also be detected when the corresponding floor row did not exist at preview.
+    other_catalog = other + '/catalog'
+    other_series = other_catalog + '/number-series'
+    other_transfer = other + '/transfers'
+    other_file = csv_file('X-0020;Produkt;X-0020;Original;EX-99;X-0020;Original')
+    old = send(other_transfer + '/preview', other_file, account='b')
+    require(old['ticket'] and not old.get('catalogContinuations'), 'Unconfigured legacy preview has no new proof fields')
+    first_config = setting(start=10) | {'confirmed': True, 'expectedNext': 1}
+    with ThreadPoolExecutor(2) as pool:
+        with directory_lock(lock_client, lock_env, other[1:], 'manufacturer'):
+            transaction = pool.submit(config, 'manufacturer', first_config, 200, 'b', other_series)
+            await_writers(sql, other[1:], 'manufacturer', 1)
+            importing = pool.submit(send, other_transfer + '/commit', confirmed(other_file, old), None, 'b')
+            await_writers(sql, other[1:], 'manufacturer', 2)
+        require(transaction.result()['revision'] == 1 and importing.result() == 409,
+                'A first configuration invalidates an already queued legacy import')
+    fresh = send(other_transfer + '/preview', other_file, account='b')
+    require(send(other_transfer + '/commit', confirmed(other_file, fresh), account='b')['counts']['created'] == 1
+            and numbers() == (802, 802, 802), 'A separate tenant can import identical internal numbers')
+    last = 999999999999
+    config('group', setting(mask='{NR}', width=12, start=last) | {'confirmed': True, 'expectedNext': 1},
+           account='b', path=other_series)
+    command = automatic('Letzte Gruppe')
+    final = send(other_catalog + '/groups', command, account='b')
+    send(other_catalog + '/groups', automatic('Erschöpft'), 409, 'b')
+    require(final['number'] == str(last) and send(other_catalog + '/groups', command, account='b') == final,
+            'Last legal sequence succeeds once and replays after exhaustion without wrapping')
+    exhausted = setting(1, '{NR}', 12, last + 1, 'manual') | {'confirmed': True, 'expectedNext': last + 1}
+    config('group', exhausted, account='b', path=other_series)
+    send(other_catalog + '/groups', {'number': 'FREI', 'name': 'Manuell'}, account='b')
+    config('group', exhausted | {'revision': 2, 'mode': 'automatic', 'first': 1}, 409, 'b', other_series)
+    require(numbers() == (802, 802, 802), 'Unrelated tenant exhaustion is isolated and irreversible')
+
+    # Exercise the actual runtime role rather than simulating authorization with owner SQL.
+    owner = call('a')['userId']
+    membership = sql(f"SELECT id FROM tenancy.membership WHERE tenant_id='{tid}' AND user_id='{owner}'").stdout.strip()
+    runtime = 'craftos_host_runtime'
+
+    def scope(action='direct', actor=owner, member_id=membership, target=tid):
+        return (f"BEGIN; SET LOCAL craftos.tenant_id='{target}'; SET LOCAL craftos.actor_id='{actor}'; "
+                f"SET LOCAL craftos.membership_id='{member_id}'; SET LOCAL craftos.operation='catalog.edit'; "
+                f"SET LOCAL craftos.directory_action='{action}'; ")
+
+    def value(statement, role=runtime):
+        return sql(statement, role).stdout.strip().splitlines()[-1]
+
+    def denied(statement):
+        result = sql(statement + '; ROLLBACK;', runtime, allow_error=True)
+        return result.returncode != 0
+
+    require(value('SELECT count(tenant_id) FROM catalog.directory_series_floor') == '0' and
+            value(scope(actor='') + 'SELECT count(tenant_id) FROM catalog.directory_series_floor') == '0' and
+            value(scope(member_id='') + 'SELECT count(tenant_id) FROM catalog.directory_series_edition') == '0' and
+            value(scope('') + 'SELECT count(tenant_id) FROM catalog.directory_series_floor') == '0' and
+            value(scope() + f"SELECT count(tenant_id) FROM catalog.directory_series_floor WHERE tenant_id='{other[1:]}'") == '0'
+            and value(scope() + 'SELECT count(tenant_id) FROM catalog.directory_series_floor') == '3',
+            'Forced RLS requires the current tenant, actor, membership and action for all three floors')
+    receipt = f"SELECT count(request_id) FROM catalog.directory_create_receipt WHERE request_id='{failed['requestId']}'"
+    require(value(scope() + receipt) == '1' and value(scope('import') + receipt) == '0' and
+            value(scope(actor=peer, member_id=member) + receipt) == '0' and
+            value(scope(member_id=uid()) + receipt) == '0',
+            'A retry is visible only to the same user and membership in the direct writer scope')
+    require(all(denied(scope() + query) for query in [
+        'SELECT reason FROM catalog.directory_series_edition', 'SELECT number FROM catalog.directory_number_assignment',
+        'SELECT actor_id FROM catalog.directory_create_receipt', 'DELETE FROM catalog.directory_series_floor',
+        'UPDATE catalog.directory_number_assignment SET number=number',
+        'UPDATE catalog.directory_series_edition SET pattern=pattern',
+        'UPDATE catalog.directory_create_receipt SET digest=digest',
+        'UPDATE catalog.product SET number=number', 'UPDATE catalog.manufacturer SET number=number',
+        'UPDATE catalog.article_group SET number=number',
+        'DELETE FROM catalog.product', 'DELETE FROM catalog.manufacturer', 'DELETE FROM catalog.article_group']),
+        'Runtime cannot list history, read change reasons, alter claims, rename roots or remove originals')
+    require(denied(scope('import') + "UPDATE catalog.directory_series_floor SET next=1 WHERE kind='product'") and
+            denied(scope('feed') + "UPDATE catalog.directory_series_floor SET next=900 WHERE kind='product'") and
+            denied(scope() + "INSERT INTO catalog.directory_number_assignment "
+                   "(tenant_id,kind,number,product_id,origin,actor_id,membership_id) "
+                   f"VALUES ('{tid}','product','FORGED','{imported['product']['id']}','manual','{owner}','{membership}')") and
+            denied(scope() + "INSERT INTO catalog.directory_create_receipt "
+                   "(tenant_id,kind,request_id,subject_id,actor_id,membership_id,digest) "
+                   f"VALUES ('{tid}','product','{uid()}','{imported['product']['id']}','{owner}','{membership}',repeat('F',64))"),
+            'Even an in-scope writer cannot fabricate assignments, invent receipts or directly move counters')
+    raw = ("INSERT INTO catalog.manufacturer(tenant_id,id,number,name) "
+           f"VALUES ('{tid}','{uid()}','Y.809/2','Falsch')")
+    require(denied(scope('') + raw) and denied(scope('feed') + raw) and
+            denied(scope() + f"SET LOCAL craftos.directory_request='{uid()}'; "
+                   f"SET LOCAL craftos.directory_digest='{'A' * 64}'; " + raw) and
+            denied(scope('configure') + f"SELECT catalog.directory_maximum('{other[1:]}','product','X-{{NR}}',4)"),
+            'Missing scope, wrong path, skipped automatic number and foreign maximum are rejected')
+    require(value("SELECT catalog.runtime_grants_ok()") == 't' and all(
+        value('BEGIN; ' + ddl + '; SELECT catalog.runtime_grants_ok()', 'postgres') == 'f' for ddl in [
+            'GRANT SELECT(reason) ON catalog.directory_series_edition TO craftos_host_runtime',
+            'REVOKE INSERT(digest) ON catalog.directory_create_receipt FROM craftos_host_runtime',
+            'REVOKE EXECUTE ON FUNCTION catalog.directory_maximum(uuid,text,text,integer) FROM craftos_host_runtime',
+            'ALTER TABLE catalog.directory_series_edition ALTER COLUMN occurred_at SET DEFAULT now()',
+            'ALTER TABLE catalog.directory_number_assignment ALTER COLUMN subject_id DROP EXPRESSION',
+            'ALTER POLICY receipt_read ON catalog.directory_create_receipt USING (true)',
+            'ALTER TRIGGER directory_product_record ON catalog.product RENAME TO changed_record',
+            'ALTER TABLE catalog.directory_series_edition NO FORCE ROW LEVEL SECURITY'
+        ]) and value("SELECT catalog.runtime_grants_ok()") == 't',
+        'Readiness detects extra and missing privileges, weakened RLS or a changed trigger in rolled-back transactions')
+    require(value(f"SELECT count(*) FROM catalog.directory_number_assignment WHERE tenant_id='{tid}' "
+                  "AND origin='feed'", 'postgres') == '5' and
+            value(f"SELECT count(*) FROM catalog.directory_number_assignment WHERE tenant_id='{tid}' "
+                  "AND origin='import'", 'postgres') == '5' and
+            value(f"SELECT count(*) FROM catalog.directory_series_edition WHERE tenant_id='{tid}' "
+                  "AND length(reason)>0", 'postgres') == '11' and numbers() == (802, 802, 802),
+            'All original imported rows have one immutable claim and each setting has an attributable edition')
+
+    peer_request = automatic('Erneute Mitgliedschaft', states()['manufacturer']['revision'])
+    first = send(makers, peer_request, account='b')
+    require(send(makers, peer_request, account='b') == first, 'An authorized editor can retry their own request')
+    path = root + '/members/' + peer + '?revision='
+    removed = call('a', path + str(call('a', root)['revision']), method='DELETE')
+    send(makers, peer_request, 404, 'b')
+    call('a', path + str(removed['revision']), method='PUT')
+    current = call('a', matrix)
+    replacement = current['members'][0]
+    require(replacement['membershipId'] != member, 'Rejoining issues a new membership')
+    member = replacement['membershipId']
+    permit(current['revision'], 'catalog.products.read', 'catalog.products.edit')
+    send(makers, peer_request, 409, 'b')
+    require(numbers() == (803, 802, 802), 'A new membership cannot use another membership’s original receipt')

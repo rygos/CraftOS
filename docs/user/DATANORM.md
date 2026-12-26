@@ -8,6 +8,8 @@
 
 Hersteller und Artikelgruppe gelten für alle neuen Artikel einer Datei. Nutzen Sie getrennte Lieferungen, wenn Hersteller oder Gruppen unterschiedlich sind. CraftOS verwendet die Artikelnummer des Lieferanten als interne Nummer. Eine fehlende Herstellerartikelnummer wird durch dieselbe Nummer ersetzt. Bei bekannten Lieferantenartikeln bleibt die bestehende Zuordnung maßgeblich. Eine abweichende Bezeichnung steht zum Vergleich in der Vorschau.
 
+Auch bei automatischer Vergabe behalten neue importierte Artikel ihre ursprüngliche interne Nummer. Ist ein [Artikelnummernkreis](ARTIKEL.md#katalognummern-einrichten) eingerichtet, vergleichen Sie vor der Bestätigung die angezeigten Zähler vor und nach der Übernahme. Nur neu angelegte interne Artikelnummern können den Zähler erhöhen. Eine reine Preisänderung bei einer schon bekannten Lieferantennummer lässt ihn unverändert.
+
 ## Eine Preisliste prüfen
 
 1. ZIP-Archive vorher entpacken. Wählen Sie eine Artikeldatei mit Endung `.001` bis `.999` in DOS-Codierung CP850. Die Grenzen liegen bei 4 MiB, 65.000 Zeilen und 3.000 Artikeln. Das Profil verarbeitet neue Artikelsätze mit Kennzeichen N. Begleittexte und B-Sätze werden gezählt und bleiben außerhalb des Artikelstamms.

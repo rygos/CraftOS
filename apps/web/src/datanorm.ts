@@ -1,4 +1,5 @@
 import type { Directory, Entry, Page } from './catalog';
+import type { CatalogContinuation } from './DirectorySeries';
 import type { StockControls } from './stock';
 import type { SupplierIndex } from './suppliers';
 import type { ProtectedApi } from './SignInPanel';
@@ -48,7 +49,8 @@ export type DatanormReport = {
   format: string; origin: string | null; reference: string | null; effective: string | null;
   version: number; issued: string | null; currency: string | null; supplementary: number;
   listGroups: RateGroup[]; issues: Issue[]; ticket: string | null; committed: boolean;
-  review: { supplier: Entry; manufacturer: Entry; group: Entry; items: ReviewItem[] } | null;
+  review: { supplier: Entry; manufacturer: Entry; group: Entry; items: ReviewItem[];
+    numberContinuation?: CatalogContinuation } | null;
 };
 
 export async function loadDirectory(api: ProtectedApi): Promise<Sources> {

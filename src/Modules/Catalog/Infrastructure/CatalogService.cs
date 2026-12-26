@@ -37,9 +37,10 @@ public sealed partial class CatalogService(CatalogDbContext db, ITenantGate gate
         }, ct);
 
     public Task<DirectoryItem> Register(Guid tenantId, bool maker, RegisterEntry input, CancellationToken ct) =>
-        Edit(tenantId, async actor =>
+        CreateNumbered(tenantId, maker ? MakerKind : GroupKind, input.Number, input.RequestId, input.SettingsRevision,
+            input, id => maker ? Maker(tenantId, id, ct) : Group(tenantId, id, ct), async (actor, number) =>
         {
-            var item = new DirectoryItem(Guid.CreateVersion7(), Number(input.Number), Text(input.Name, 160));
+            var item = new DirectoryItem(Guid.CreateVersion7(), number, Text(input.Name, 160));
             if (maker) db.Add(new Manufacturer(tenantId, item.Id, item.Number, item.Name));
             else db.Add(new ArticleGroup(tenantId, item.Id, item.Number, item.Name));
             await Record(actor, item.Id, 1, maker ? "manufacturer.add" : "group.add", ct);
@@ -180,12 +181,23 @@ public sealed partial class CatalogService(CatalogDbContext db, ITenantGate gate
         }
     }
 
+    private async Task<ProductView> ReplayProduct(Guid tenantId, Guid id, CancellationToken ct)
+    {
+        // Direct allocation reads after its advisory lock. Hold the root while loading the
+        // associated data so a concurrent edit cannot mix an old revision with new details.
+        var product = await db.Set<Product>().FromSql($"""
+            SELECT * FROM catalog.product WHERE tenant_id={tenantId} AND id={id} FOR SHARE
+            """).SingleOrDefaultAsync(ct) ?? throw Conflict();
+        return await View(product, ct);
+    }
+
     public Task<ProductView> Add(Guid tenantId, NewProduct input, CancellationToken ct) =>
-        Edit(tenantId, async actor =>
+        CreateNumbered(tenantId, ProductKind, input.Number, input.RequestId, input.SettingsRevision, input,
+            id => ReplayProduct(tenantId, id, ct), async (actor, number) =>
         {
             await Group(tenantId, input.GroupId, ct);
             await Maker(tenantId, input.ManufacturerId, ct);
-            var product = new Product(tenantId, Guid.CreateVersion7(), Number(input.Number), Text(input.Name, 160),
+            var product = new Product(tenantId, Guid.CreateVersion7(), number, Text(input.Name, 160),
                 input.ManufacturerId, Number(input.MakerNumber), input.GroupId, 1);
             db.Add(product);
             db.Add(new Variant(tenantId, Guid.CreateVersion7(), product.Id, "STD", "Standard", false));
