@@ -707,6 +707,48 @@ void main() {
     pending(f,original,marker);
   }));
 
+  test('activation at exact server expiry seals the binding without losing pending work', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final original=f.row(),marker=f.marker();
+    final auth=f.authorizationPosts,reads=f.directoryReads;
+    expect(f.remaining(),greaterThan(0));
+    expect(f.witness,isNotNull);
+    // Only the freshly fetched directory crosses the expiry boundary.
+    f.directoryServerTime=f.grantExpires;
+    f.state='expired';
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(f.directoryReads,reads+1);
+    expect(f.owner.isValid,isTrue);
+    expect(f.remaining(),0);
+    expect(f.witness,isNull);
+    pending(f,original,marker);
+    expect(f.authorizationPosts,auth);
+    expect(f.posts,0);
+    expect(f.signs,0);
+  }));
+
+  test('activation on server rollback before issuance denies without sealing the binding', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final original=f.row(),marker=f.marker();
+    final auth=f.authorizationPosts,reads=f.directoryReads,prior=f.remaining();
+    final witness=Uint8List.fromList(f.witness!);
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    f.directoryServerTime=f.grantIssued!.subtract(const Duration(microseconds:1));
+    f.state='reauthorization-required';
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(f.directoryReads,reads+1);
+    expect(f.owner.isValid,isTrue);
+    expect(f.remaining(),prior);
+    expect(f.witness,witness);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+    pending(f,original,marker);
+    expect(f.authorizationPosts,auth);
+    expect(f.posts,0);
+    expect(f.signs,0);
+  }));
+
   test('activation exact server revocation keeps registered durable loss semantics', ()=>scenario((f) async {
     await f.prepare(historical:false);
     final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());

@@ -691,6 +691,7 @@ final class PersonalOnlineSession {
       observedAt = offlineUtc(raw['serverTime']);
       for (final item in devices) {
         final head = _deviceHead(item);
+        if (!_consistentDirectoryTime(head, observedAt)) _invalid();
         if (last != null && head.device.compareTo(last) <= 0) _invalid();
         last = head.device;
         heads.add(head);
@@ -900,6 +901,17 @@ PersonalDeviceHead _deviceHead(Object? raw) {
     throw const OfflineOnlineFailure(authoritative: true);
   }
   return (device:device, revision:revision, issued:issued, expires:expires, state:state);
+}
+
+// OfflineAccess.View uses the same server instant for every directory row.
+// A clock rollback or a changed issuer/workplace can require reauthorization.
+// A consistent report alone proves neither local possession nor authority.
+bool _consistentDirectoryTime(PersonalDeviceHead head, DateTime observedAt) {
+  final expiry = head.expires;
+  if (expiry == null) return head.state == 'revoked';
+  if (!observedAt.isBefore(expiry)) return head.state == 'expired';
+  return head.state == 'reauthorization-required' ||
+      (head.state == 'active' && !observedAt.isBefore(head.issued));
 }
 
 typedef PersonalIssuedGrant = ({PersonalDeviceHead grant, DateTime server});
