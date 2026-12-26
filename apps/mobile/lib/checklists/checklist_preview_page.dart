@@ -41,7 +41,7 @@ class _ChecklistPreviewPageState extends State<ChecklistPreviewPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _draft = null;
+    _discard();
     super.dispose();
   }
 
@@ -78,9 +78,9 @@ class _ChecklistPreviewPageState extends State<ChecklistPreviewPage>
       _foreground && !_requiresRefresh ? widget.access : null;
 
   void _set(int epoch, String id, ChecklistAnswer? answer) {
+    if (!mounted || epoch != _epoch) return;
     final current = _access;
-    if (epoch != _epoch ||
-        current == null ||
+    if (current == null ||
         !current.allows(widget.definition)) {
       return;
     }
@@ -98,7 +98,8 @@ class _ChecklistPreviewPageState extends State<ChecklistPreviewPage>
   @override
   Widget build(BuildContext context) {
     final definition = widget.definition;
-    final status = previewChecklist(definition, _access, _draft);
+    final review = reviewChecklist(definition, _access, _draft);
+    final status = review.status;
     final allowed = status != ChecklistPreviewStatus.blocked;
     return Scaffold(
       body: SafeArea(
@@ -127,10 +128,24 @@ class _ChecklistPreviewPageState extends State<ChecklistPreviewPage>
                     Text(
                       'Freigaben im aktuellen Stand: ${definition.sheets.length} Unterlage(n). Kein Dokumentabruf in dieser Vorschau.',
                     ),
-                    for (final field in definition.fields)
+                    const SizedBox(height: CraftDesign.space4),
+                    Text(
+                      '${review.requiredValid} von ${review.requiredTotal} '
+                      'Pflichtangaben gültig',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    Text(
+                      'Ausdrücklich offene Schritte: ${review.openSteps} · '
+                      'Ungültige Angaben: ${review.invalidCount}',
+                    ),
+                    const Text(
+                      'Nur Eingabeprüfung; auch alle gültigen Pflichtangaben '
+                      'sind keine Abnahme.',
+                    ),
+                    for (var index = 0; index < review.fields.length; index++)
                       KeyedSubtree(
-                        key: ValueKey('$_epoch:${field.id}'),
-                        child: _input(field),
+                        key: ValueKey('$_epoch:${review.fields[index].field.id}'),
+                        child: _input(review.fields[index], index),
                       ),
                     const SizedBox(height: CraftDesign.space4),
                     OutlinedButton(
@@ -163,104 +178,137 @@ class _ChecklistPreviewPageState extends State<ChecklistPreviewPage>
     );
   }
 
-  Widget _input(ChecklistField field) {
+  Widget _input(ChecklistFieldDiagnostic diagnostic, int index) {
+    final field = diagnostic.field;
     final title = '${field.title} (${field.required ? 'Pflicht' : 'Optional'})';
-    final flag = _draft?.answers[field.id];
+    final answer = _draft?.answers[field.id];
     final epoch = _epoch;
     final limit = field.kind == ChecklistFieldKind.number ? 31 : 1000;
     bool selected(bool? value) => value == null
-        ? flag == null
-        : flag is ChecklistFlag && flag.value == value;
+        ? answer == null
+        : answer is ChecklistFlag && answer.value == value;
     final isFlag =
         field.kind == ChecklistFieldKind.step ||
         field.kind == ChecklistFieldKind.yesNo;
     return Padding(
       padding: const EdgeInsets.only(top: CraftDesign.space4),
-      child: isFlag
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (isFlag) ...[
+            Text(title),
+            Wrap(
+              spacing: CraftDesign.space2,
+              runSpacing: CraftDesign.space2,
               children: [
-                Text(title),
-                Wrap(
-                  spacing: CraftDesign.space2,
-                  runSpacing: CraftDesign.space2,
-                  children: [
-                    for (final (label, value) in [
-                      ('Ja', true),
-                      ('Nein', false),
-                      ('Offen', null),
-                    ])
-                      MergeSemantics(
-                        child: Semantics(
-                          selected: selected(value),
-                          child: OutlinedButton.icon(
-                            icon: selected(value)
-                                ? const ExcludeSemantics(
-                                    child: Icon(Icons.check, size: 18),
-                                  )
-                                : null,
-                            key: ValueKey('${field.id}:$label'),
-                            style: selected(value)
-                                ? OutlinedButton.styleFrom(
-                                    backgroundColor: CraftDesign.accent,
-                                    foregroundColor: CraftDesign.onAccent,
-                                  )
-                                : null,
-                            onPressed: () => _set(
-                              epoch,
-                              field.id,
-                              value == null ? null : ChecklistFlag(value),
-                            ),
-                            label: Text(
-                              label,
-                              semanticsLabel: '$title: $label',
-                            ),
-                          ),
+                for (final (label, value) in [
+                  ('Ja', true),
+                  ('Nein', false),
+                  ('Offen', null),
+                ])
+                  MergeSemantics(
+                    child: Semantics(
+                      selected: selected(value),
+                      child: OutlinedButton.icon(
+                        icon: selected(value)
+                            ? const ExcludeSemantics(
+                                child: Icon(Icons.check, size: 18),
+                              )
+                            : null,
+                        key: ValueKey('${field.id}:$label'),
+                        style: selected(value)
+                            ? OutlinedButton.styleFrom(
+                                backgroundColor: CraftDesign.accent,
+                                foregroundColor: CraftDesign.onAccent,
+                              )
+                            : null,
+                        onPressed: () => _set(
+                          epoch,
+                          field.id,
+                          value == null ? null : ChecklistFlag(value),
                         ),
+                        label: Text(label, semanticsLabel: '$title: $label'),
                       ),
+                    ),
+                  ),
+              ],
+            ),
+          ] else
+            MergeSemantics(
+              child: Semantics(
+                identifier: 'craftos.checklist.field.$index',
+                label: title,
+                child: TextField(
+                  key: ValueKey(field.id),
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  enableIMEPersonalizedLearning: false,
+                  autofillHints: null,
+                  maxLength: limit,
+                  inputFormatters: [
+                    TextInputFormatter.withFunction((previous, proposed) {
+                      if (proposed.text.length <= limit) return proposed;
+                      _set(epoch, field.id, const ChecklistRejectedInput());
+                      // Reject the whole edit, not a silently valid truncated value.
+                      return previous;
+                    }),
                   ],
+                  maxLengthEnforcement: MaxLengthEnforcement.none,
+                  keyboardType: field.kind == ChecklistFieldKind.number
+                      ? const TextInputType.numberWithOptions(
+                          decimal: true,
+                          signed: true,
+                        )
+                      : TextInputType.multiline,
+                  maxLines: field.kind == ChecklistFieldKind.number ? 1 : 3,
+                  decoration: InputDecoration(
+                    label: ExcludeSemantics(child: Text(title)),
+                    errorMaxLines: 5,
+                    errorText: answer is ChecklistRejectedInput
+                        ? 'Zu lange Eingabe verworfen. Erneut eingeben.'
+                        : diagnostic.status == ChecklistFieldStatus.invalid
+                        ? field.kind == ChecklistFieldKind.number
+                              ? 'Zahlenformat oder zulässigen Bereich prüfen.'
+                              : 'Textformat oder Länge prüfen.'
+                        : null,
+                  ),
+                  onChanged: (value) => _set(
+                    epoch,
+                    field.id,
+                    value.isEmpty
+                        ? null
+                        : field.kind == ChecklistFieldKind.number
+                        ? ChecklistNumber(value)
+                        : ChecklistText(value),
+                  ),
                 ),
-              ],
-            )
-          : TextField(
-              key: ValueKey(field.id),
-              autocorrect: false,
-              enableSuggestions: false,
-              enableIMEPersonalizedLearning: false,
-              autofillHints: null,
-              maxLength: limit,
-              inputFormatters: [
-                TextInputFormatter.withFunction((previous, proposed) {
-                  if (proposed.text.length <= limit) return proposed;
-                  _set(epoch, field.id, const ChecklistRejectedInput());
-                  // Reject the whole edit, not a silently valid truncated value.
-                  return previous;
-                }),
-              ],
-              maxLengthEnforcement: MaxLengthEnforcement.none,
-              keyboardType: field.kind == ChecklistFieldKind.number
-                  ? const TextInputType.numberWithOptions(
-                      decimal: true,
-                      signed: true,
-                    )
-                  : TextInputType.multiline,
-              maxLines: field.kind == ChecklistFieldKind.number ? 1 : 3,
-              decoration: InputDecoration(
-                labelText: title,
-                errorText: flag is ChecklistRejectedInput
-                    ? 'Zu lange Eingabe verworfen. Erneut eingeben.'
-                    : null,
-              ),
-              onChanged: (value) => _set(
-                epoch,
-                field.id,
-                value.isEmpty
-                    ? null
-                    : field.kind == ChecklistFieldKind.number
-                    ? ChecklistNumber(value)
-                    : ChecklistText(value),
               ),
             ),
+          const SizedBox(height: CraftDesign.space2),
+          Text(switch (diagnostic.status) {
+            ChecklistFieldStatus.valid => 'Angabe gültig',
+            ChecklistFieldStatus.missingRequired => 'Pflichtangabe fehlt',
+            ChecklistFieldStatus.optionalUnset => 'Optional nicht ausgefüllt',
+            ChecklistFieldStatus.unfinishedStep => 'Schritt offen',
+            ChecklistFieldStatus.invalid => 'Ungültige Eingabe',
+          }),
+          Text(
+            switch (field.kind) {
+              ChecklistFieldKind.step =>
+                'Ja bestätigt den ausgeführten Schritt. Nein bleibt offen.',
+              ChecklistFieldKind.yesNo =>
+                'Ja und Nein sind gültige Antworten. Offen bedeutet keine Antwort.',
+              ChecklistFieldKind.number =>
+                'Punkt oder Komma als Dezimalzeichen, kein Exponent oder '
+                'Tausendertrennzeichen. Maximal 31 Zeichen und 28 '
+                'Nachkommastellen. Der genaue Dezimalbereich wird geprüft.',
+              ChecklistFieldKind.text =>
+                'Bis 1000 Zeichen. Nicht nur Leerzeichen; keine Nullzeichen.',
+            },
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
     );
   }
 }
