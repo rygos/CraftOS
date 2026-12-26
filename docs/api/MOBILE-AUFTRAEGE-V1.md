@@ -125,10 +125,45 @@ fehlender sicherer Projektion wird keine Bezeichnung ausgegeben.
 
 Nur Online-Leseumfang für den exakt ausgewählten Auftrag. Keine neuen Rollen,
 Adressen, Kontakte, Verzeichnisdaten, Historie, Dokumente, Provider oder
-Offline-Paketveröffentlichung. Keine Speicherung auf dem Gerät. Der noch
-ausstehende Client muss die Beobachtung bei Auswahl-/Sitzungswechsel oder
-ungültiger Antwort verwerfen. [#425](https://github.com/rygos/CraftOS/issues/425)
-bleibt bis zur tatsächlichen Prüfung und Integration offen.
+Offline-Paketveröffentlichung. Keine Speicherung auf dem Gerät. Bei Wechsel
+von Auswahl oder Sitzung und bei ungültiger Antwort verwirft die App die
+Beobachtung.
+
+## Geplanter Beginn im ausgewählten Online-Detail (labels-v2)
+
+Der separat freigegebene Folgeschritt zu [#425](https://github.com/rygos/CraftOS/issues/425)
+erlaubt genau einen HTTPS-GET nach ausdrücklicher Auswahl. Der kanonische
+Pfad ohne Query, Body oder abschließenden Schrägstrich lautet
+`/api/v1/tenants/{tenantId}/scheduling/companies/{companyId}/mobile-orders/{assignmentId}/labels-v2`.
+Alle drei UUIDs verwenden Kleinbuchstaben und Bindestriche. Der Server
+akzeptiert auch im Entwicklungsbetrieb dafür ausschließlich HTTPS.
+
+Die Antwort verwendet die bisherigen Felder von `labels-v1` mit
+`schemaVersion = 2` und genau einem zusätzlichen Pflichtfeld `visitStart`,
+beispielsweise `2031-02-03T08:00:00+01:00`. Die unveränderten Verträge
+für Liste, bisheriges Detail und `labels-v1` liefern diesen Wert nie.
+
+Der Server leitet den Beginn ausschließlich aus `BookingStartUtc` der aktuell
+gebundenen Buchungs- und Besetzungsrevision ab. Die bereits erforderlichen
+sechs Rechte, alle Prüfungen der persönlichen Sitzung, der Gesellschaft,
+des Projekts, der Mitarbeiter- und Teamzuordnung in der Niederlassung sowie
+die Sperren für CRM und Termin gelten unverändert. Die bestehende
+Sitzungsprüfung läuft vor der Projektion und vor der Ausgabe. Entzug,
+Verschiebung und Stornierung geben keine Zeit und keine Bezeichnungen frei.
+Eine verschobene Besetzung benötigt eine neue ausdrückliche Zuordnung.
+
+Die UTC-Quelle muss minutengenau sein. Die Umrechnung in `Europe/Berlin`
+muss das Kalenderjahr 2000 bis 2199 und den am Termin gültigen Versatz
+`+01:00` oder `+02:00` ergeben. Der Server prüft die exakte Rückumwandlung
+einschließlich Versatz und UTC-Zeitpunkt. Sekunden sind immer `00`, Bruchteile
+sind unzulässig. Die doppelte Herbststunde bleibt durch den Versatz eindeutig.
+Fehlt eine sichere Projektion, liefert die Abfrage 404 ohne Nutzdaten.
+
+Dieser Stand gibt keinen weiteren Kalenderinhalt, kein Ende, keine Titel,
+Adressen, Kontaktdaten, Personen, Historie oder zusätzlichen Kennungen aus.
+Die Angabe bleibt eine Online-Beobachtung. Sie erlaubt keine Buchung, spätere
+Synchronisation, Speicherung oder automatische Auswahl. Integration und
+Geräteabnahme bleiben offen.
 
 ## Fehler und spätere Synchronisation
 

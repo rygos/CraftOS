@@ -116,6 +116,50 @@ public sealed class MobileOrderIndexTests
         Fields(index.Detail(row.Grant.Id, row), "projectRevision", "assignment");
     }
 
+    [Theory]
+    [InlineData("1999-12-31T23:00:00Z", "2000-01-01T00:00:00+01:00")]
+    [InlineData("2031-02-03T07:00:00Z", "2031-02-03T08:00:00+01:00")]
+    [InlineData("2031-05-04T22:05:00Z", "2031-05-05T00:05:00+02:00")]
+    [InlineData("2031-03-30T00:59:00Z", "2031-03-30T01:59:00+01:00")]
+    [InlineData("2031-03-30T01:00:00Z", "2031-03-30T03:00:00+02:00")]
+    [InlineData("2031-10-26T00:30:00Z", "2031-10-26T02:30:00+02:00")]
+    [InlineData("2031-10-26T01:30:00Z", "2031-10-26T02:30:00+01:00")]
+    [InlineData("2199-12-31T22:59:00Z", "2199-12-31T23:59:00+01:00")]
+    public void VisitUsesOnlyTheBoundInstantAndAddsOnlyItsBerlinStart(string instant, string expected)
+    {
+        var row = Create(team: true);
+        var utc = DateTimeOffset.Parse(instant, System.Globalization.CultureInfo.InvariantCulture).UtcDateTime;
+        var capture = Open().Capture(row.Grant.Id, row) with { BookingStartUtc = utc, BookingEndUtc = utc.AddHours(1) };
+        var labels = new MobileSiteLabels(capture.CustomerId, capture.SiteId, "Kunde", 4, "Objekt", 7);
+        var v1 = OrderIndex.PublicLabels(capture, labels);
+        var visit = OrderIndex.PublicVisit(capture, labels);
+        Assert.Equal(new MobileOrderVisitDetail(2, v1.ProjectRevision, v1.Assignment, v1.Customer, v1.Site, expected), visit);
+        var json = JsonSerializer.SerializeToElement(visit, JsonSerializerOptions.Web);
+        Assert.Equal(new[] { "assignment", "customer", "projectRevision", "schemaVersion", "site", "visitStart" },
+            json.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(utc, json.GetProperty("visitStart").GetDateTimeOffset().UtcDateTime);
+    }
+
+    [Fact]
+    public void VisitNeverRoundsOrGuessesUtcAndRejectsBerlinOutsidePlanningYears()
+    {
+        var row = Create();
+        var capture = Open().Capture(row.Grant.Id, row);
+        var labels = new MobileSiteLabels(capture.CustomerId, capture.SiteId, "Kunde", 4, "Objekt", 7);
+        var start = capture.BookingStartUtc;
+        foreach (var invalid in new[]
+        {
+            DateTime.SpecifyKind(start, DateTimeKind.Local), DateTime.SpecifyKind(start, DateTimeKind.Unspecified),
+            start.AddTicks(1), start.AddSeconds(1), start.AddTicks(-1),
+            new DateTime(1999, 12, 31, 22, 59, 0, DateTimeKind.Utc),
+            new DateTime(2199, 12, 31, 23, 0, 0, DateTimeKind.Utc)
+        })
+            Fails(Failure.NotFound, () => OrderIndex.PublicVisit(capture with { BookingStartUtc = invalid }, labels));
+        Fails(Failure.NotFound, () => OrderIndex.PublicVisit(capture, null));
+        Fails(Failure.NotFound, () => OrderIndex.PublicVisit(capture, labels with { SiteId = Guid.NewGuid() }));
+        Fails(Failure.NotFound, () => OrderIndex.PublicVisit(capture, labels with { CustomerRevision = 0 }));
+    }
+
     [Fact]
     public void LabelsFailClosedForMismatchedOrInvalidProjection()
     {

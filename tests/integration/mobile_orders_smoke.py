@@ -164,6 +164,11 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     require(read(url=mobile) == {'items': summaries, 'next': None} and
             read(url=detail) == {'projectRevision': state['revision'], 'assignment': page['items'][0]},
             'Index and detail expose only the approved fields and the current project revision')
+    if base.startswith('http://'):
+        # The local Development exception for v1 must not extend to visit starts.
+        if read(404, url=detail + '/labels-v2') is not None:
+            raise RuntimeError('Plain HTTP must never expose a visit')
+
     def labels_path(assignment):
         return mobile + '/' + assignment + '/labels-v1'
 

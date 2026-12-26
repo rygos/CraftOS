@@ -167,15 +167,77 @@ def seed(base, accounts, *, walkthrough=False):
     two = shop.reserve(shop.work(outsider), shop.window(slot, '09:00'))
     mobile = shop.workshop + '/mobile-orders'
 
-    def send(row, employee, refs, account):
+    def send(row, employee, refs, account, *, revision=0, expected=200):
         url = mobile + '/appointments/' + row['id'] + '/employees/' + employee['id']
-        grant = {'requestId': str(uuid4()), 'revision': 0, 'branchId': shop.branch, 'withdraw': False,
+        grant = {'requestId': str(uuid4()), 'revision': revision, 'branchId': shop.branch, 'withdraw': False,
                  'link': refs | {'allocationRevision': row['revision'], 'teamId': None, 'userId': account,
                                  'customerId': customer, 'projectId': project, 'projectRevision': state['revision']}}
-        require(call(None, url, access=dispatch, method='POST', body=grant) == {'revision': 1, 'withdrawn': False},
-                'Actual same-company and same-branch explicit assignment')
+        result = call(None, url, access=dispatch, method='POST', body=grant, expected=expected)
+        if expected == 200:
+            require(result == {'revision': revision + 1, 'withdrawn': False},
+                    'Actual same-company and same-branch explicit assignment')
+        else:
+            require(expected == 409, 'Stale booking revision cannot be relinked')
         return url
 
+    def verify_moved_visit():
+        # A disposable third booking exercises the real revision transition before
+        # the two equal-looking assignments for the MainApp walkthrough exist.
+        row = shop.reserve(shop.work(person), shop.window(slot, '12:00'))
+        target = send(row, person, own, user)
+        current, = call(None, mobile, access=access)['items']
+        prefix = mobile + '/' + current['assignmentId']
+        old = prefix + '/labels-v2'
+        v1 = call(None, prefix + '/labels-v1', access=access)
+        require(set(current) == {'assignmentId', 'assignmentRevision', 'orderNumber'} and
+                set(v1) == {'schemaVersion', 'projectRevision', 'assignment', 'customer', 'site'} and
+                call(None, old, access=access) == v1 | {'schemaVersion': 2, 'visitStart': '2031-02-03T12:00:00+01:00'},
+                'Only the explicitly selected HTTPS v2 visit adds its exact planned Berlin start')
+
+        invalid = (old + '?after=' + current['assignmentId'], old + '/', prefix + '/LABELS-v2',
+                   mobile + '/' + UUID(current['assignmentId']).hex + '/labels-v2')
+        require(all(call(None, path, access=access, expected=404) is None for path in invalid) and
+                call(None, old, access=access, body={}, expected=404) is None and
+                call(None, old, access=dispatch, expected=403) is None and
+                call(None, old, access=outsider_access, expected=404) is None and
+                call(None, old, expected=401) is None,
+                'Exact HTTPS target, no body or query, own personal session only')
+
+        def rights(granted):
+            permissions = call('a', shop.permissions)
+            member, = (m for m in permissions['members'] if m['userId'] == user)
+            call('a', shop.permissions + '/members/' + user, method='PUT', body={
+                'membershipId': member['membershipId'], 'revision': permissions['revision'],
+                'roleIds': [], 'allow': list(granted), 'deny': []})
+
+        for right in READ:
+            rights(r for r in READ if r != right)
+            require(call(None, old, access=access, expected=403) is None,
+                    'Each individual missing personal, CRM or project right denies the visit')
+        rights(READ)
+        moved = shop.move(row, slot, '13:00')
+        require(call(None, old, access=access, expected=404) is None and
+                call(None, mobile, access=access) == {'items': [], 'next': None},
+                'A moved booking hides the old visit until explicit reassignment')
+        send(row, person, own, user, revision=1, expected=409)
+        send(moved, person, own, user, revision=1)
+        new, = call(None, mobile, access=access)['items']
+        new_path = mobile + '/' + new['assignmentId'] + '/labels-v2'
+        visit = call(None, new_path, access=access)
+        require(new_path != old and new['assignmentRevision'] == 2 and
+                visit['assignment']['allocationRevision'] == moved['revision'] and
+                visit['assignment']['assignmentId'] == new['assignmentId'] and
+                visit['visitStart'] == '2031-02-03T13:00:00+01:00' and
+                call(None, old, access=access, expected=404) is None,
+                'Only the explicitly linked new booking revision shows the changed visit')
+        shop.revise(moved, status='cancelled')
+        require(call(None, new_path, access=access, expected=404) is None and
+                call(None, target, access=dispatch, method='POST', body={
+                    'requestId': str(uuid4()), 'revision': 2, 'branchId': shop.branch, 'withdraw': True
+                }) == {'revision': 3, 'withdrawn': True}, 'Cancelled visit stays unavailable')
+
+    if walkthrough:
+        verify_moved_visit()
     own_url = send(one, person, own, user)
     send(two, outsider, other, foreign)
     visit_url = None
@@ -191,7 +253,7 @@ def seed(base, accounts, *, walkthrough=False):
             len({r['assignmentId'] for r in own_rows}) == expected_count and
             [r['orderNumber'] for r in other_rows] == ['A-LIVE-FOREIGN'], 'Separate actual personal scopes')
     if walkthrough:
-        # Fixture-only ground truth. The app has no visit time to sort by.
+        # Fixture-only ground truth. The list has no visit time to sort by.
         withdrawn_row, = (i for i, row in enumerate(own_rows, 1) if row['assignmentId'] != first['assignmentId'])
     factor = call(None, '/totp/start', collection='factors', access=outsider_access, method='POST',
                   body={'password': mfa_password})
@@ -343,7 +405,7 @@ def main():
                                     result = client(None, visit_url, access=dispatch, method='POST', body={
                                         'requestId': str(uuid4()), 'revision': 1, 'branchId': branch, 'withdraw': True})
                                     require(result == {'revision': 2, 'withdrawn': True},
-                                            'MainApp opened both same-number visits before a single withdrawal')
+                                            'MainApp checked both exact Berlin starts before a single withdrawal')
                                 elif name == 'visits-logout':
                                     wait = time.monotonic() + 5
                                     while time.monotonic() < wait and set(sql(own_logins).splitlines()) != previous:
@@ -361,9 +423,9 @@ def main():
                                         name == 'labels-mfa' and 'mfa' not in pending and 'logout' not in pending
                                         and 'expire' not in pending)
                                     require(correct_order and request.read_bytes() == b'', {
-                                        'labels-own': 'Actual scoped TLS label detail and foreign denial verified',
-                                        'labels-withdrawn': 'Actual withdrawn assignment label denial verified',
-                                        'labels-mfa': 'Actual second personal TLS assignment labels verified',
+                                        'labels-own': 'Actual scoped TLS labels and visit start with foreign denial verified',
+                                        'labels-withdrawn': 'Actual withdrawn assignment labels and visit denial verified',
+                                        'labels-mfa': 'Actual second personal TLS assignment labels and visit start verified',
                                     }[name])
                                 elif name=='withdraw':
                                     result = client(None, withdraw_url, access=dispatch, method='POST', body={

@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'assigned_orders_test.dart' show id, orderLabels, page, summary;
+import 'assigned_visit_test.dart' show orderVisit;
 
 final class Pending {
   Pending(this.uri, this.request);
@@ -90,10 +91,15 @@ void main() {
       }
       await tester.pump();
       final read = transport.calls.last;
-      expect(read.uri, active.labels(id(visit)));
+      expect(read.uri, active.visit(id(visit)));
       expect(read.uri.hasQuery, isFalse);
       expect(find.textContaining('Kunde:'), findsNothing);
-      await answer(tester, read, orderLabels(visit));
+      expect(find.textContaining('Geplanter Besuch'), findsNothing);
+      final at = visit == 4 ? '08:00' : '10:00';
+      await answer(tester, read, orderVisit(visit, start: '2031-02-03T$at:00+01:00'));
+      final when = 'Geplanter Besuch · 03.02.2031 um $at Uhr (Berlin, UTC+01:00)';
+      expect(find.text(when), findsOneWidget);
+      expect(find.bySemanticsLabel(when), findsOneWidget);
       expect(find.text('Kunde: Nordhafen GmbH'), findsOneWidget);
       expect(find.text('Baustelle: Heizraum West'), findsOneWidget);
       expect(find.textContaining('Disposition fragen'), findsOneWidget);
@@ -109,9 +115,32 @@ void main() {
       );
     }
     expect(warning, findsNothing);
+    expect(find.textContaining('Geplanter Besuch'), findsNothing);
     expect(find.textContaining('Kunde:'), findsNothing);
     expect(transport.calls, hasLength(5));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('identical starts require clarification for either assignment', (tester) async {
+    final transport = Transport();
+    final active = session(transport);
+    await tester.pumpWidget(view(active));
+    for (final row in [1, 2]) {
+      await answer(tester, transport.calls.last, page([summary(3), summary(4)]));
+      expect(find.textContaining('Geplanter Besuch'), findsNothing);
+      await tester.tap(find.text('Zeile $row · Stand 1'));
+      await tester.pump();
+      final pending = transport.calls.last;
+      expect(pending.uri, active.visit(id(row + 2)));
+      await answer(tester, pending, orderVisit(row + 2));
+      expect(find.textContaining('03.02.2031 um 08:00 Uhr'), findsOneWidget);
+      expect(find.textContaining('Disposition fragen'), findsOneWidget);
+      expect(find.byType(OutlinedButton), findsOneWidget);
+      await tester.tap(find.text('Zur Auftragsliste'));
+      await tester.pump();
+    }
+    expect(transport.calls, hasLength(5));
+    await answer(tester, transport.calls.last, page([]));
   });
 
   testWidgets('old visit and cursor callbacks cannot cross a reload or login', (
@@ -192,9 +221,9 @@ void main() {
       await tester.pump();
       expect(
         transport.calls.last.uri.path,
-        endsWith('/mobile-orders/${id(26)}/labels-v1'),
+        endsWith('/mobile-orders/${id(26)}/labels-v2'),
       );
-      await answer(tester, transport.calls.last, orderLabels(26, number: 'B-01'));
+      await answer(tester, transport.calls.last, orderVisit(26, number: 'B-01'));
       expect(find.text('Projektstand: 7'), findsOneWidget);
       expect(find.text('Besetzungsstand: 2'), findsOneWidget);
       expect(find.text('Kunde: Nordhafen GmbH'), findsOneWidget);
@@ -257,7 +286,7 @@ void main() {
       // Same company but different personal session: the object itself changes.
       await tester.pumpWidget(view(session(third, company: 9)));
       expect(oldDetail.request.isCancelled, isTrue);
-      await answer(tester, oldDetail, orderLabels(8, number: 'ACTIVE', customer: 'VERALTET', site: 'ALT'));
+      await answer(tester, oldDetail, orderVisit(8, number: 'ACTIVE', customer: 'VERALTET', site: 'ALT'));
       expect(find.text('Auftrag ACTIVE'), findsNothing);
       expect(find.textContaining('VERALTET'), findsNothing);
       expect(find.text('Baustelle: ALT'), findsNothing);
@@ -302,7 +331,7 @@ void main() {
     final pending = transport.calls.last;
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));
     expect(pending.request.isCancelled, isTrue);
-    await answer(tester, pending, orderLabels(4, number: 'FRESH'));
+    await answer(tester, pending, orderVisit(4, number: 'FRESH'));
     expect(tester.takeException(), isNull);
   });
 
@@ -557,7 +586,7 @@ void main() {
       await answer(
         tester,
         detailTransport.calls.last,
-        orderLabels(9, number: 'DETAIL'),
+        orderVisit(9, number: 'DETAIL'),
       );
       expect(find.text('Projektstand: 7'), findsOneWidget);
       expect(find.text('Kunde: Nordhafen GmbH'), findsOneWidget);
@@ -583,7 +612,7 @@ void main() {
     await tester.tap(find.text('Auftrag OLD'));
     await tester.pump();
     final pending = transport.calls.last;
-    expect(pending.uri.path, endsWith('/mobile-orders/${id(3)}/labels-v1'));
+    expect(pending.uri.path, endsWith('/mobile-orders/${id(3)}/labels-v2'));
     expect(find.textContaining('Kunde:'), findsNothing);
     await tester.tap(find.text('Zur Auftragsliste'));
     await tester.pump();
@@ -595,10 +624,10 @@ void main() {
     await tester.tap(find.text('Auftrag NEW'));
     await tester.pump();
     final selected = transport.calls.last;
-    expect(selected.uri.path, endsWith('/mobile-orders/${id(4)}/labels-v1'));
-    await answer(tester, pending, orderLabels(3, number: 'OLD', customer: 'VERALTET'));
+    expect(selected.uri.path, endsWith('/mobile-orders/${id(4)}/labels-v2'));
+    await answer(tester, pending, orderVisit(3, number: 'OLD', customer: 'VERALTET'));
     expect(find.textContaining('VERALTET'), findsNothing);
-    await answer(tester, selected, orderLabels(4, number: 'NEW', customer: 'Aktuell'));
+    await answer(tester, selected, orderVisit(4, number: 'NEW', customer: 'Aktuell'));
     expect(find.text('Kunde: Aktuell'), findsOneWidget);
     expect(find.text('Baustelle: Heizraum West'), findsOneWidget);
     expect(transport.calls, hasLength(4));
@@ -617,7 +646,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pump();
     expect(pending.request.isCancelled, isTrue);
-    await answer(tester, pending, orderLabels(3, customer: 'VERALTET'));
+    await answer(tester, pending, orderVisit(3, customer: 'VERALTET'));
     expect(find.textContaining('VERALTET'), findsNothing);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
@@ -627,9 +656,9 @@ void main() {
     expect(transport.calls, hasLength(3));
     await tester.tap(find.text('Auftrag A-01'));
     await tester.pump();
-    expect(transport.calls.last.uri.path, endsWith('/mobile-orders/${id(4)}/labels-v1'));
+    expect(transport.calls.last.uri.path, endsWith('/mobile-orders/${id(4)}/labels-v2'));
     expect(transport.calls, hasLength(4));
-    await answer(tester, transport.calls.last, orderLabels(4, customer: 'Neu'));
+    await answer(tester, transport.calls.last, orderVisit(4, customer: 'Neu'));
     expect(find.text('Kunde: Neu'), findsOneWidget);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pump();
@@ -643,11 +672,11 @@ void main() {
     await tester.tap(find.text('Auftrag A-01'));
     await tester.pump();
     final logoutPending = transport.calls.last;
-    expect(logoutPending.uri.path, endsWith('/mobile-orders/${id(5)}/labels-v1'));
+    expect(logoutPending.uri.path, endsWith('/mobile-orders/${id(5)}/labels-v2'));
     expect(transport.calls, hasLength(6));
     await tester.pumpWidget(view(null));
     expect(logoutPending.request.isCancelled, isTrue);
-    await answer(tester, logoutPending, orderLabels(5, customer: 'ABGEMELDET'));
+    await answer(tester, logoutPending, orderVisit(5, customer: 'ABGEMELDET'));
     expect(find.textContaining('ABGEMELDET'), findsNothing);
     expect(find.text('Persönliche Online-Sitzung erforderlich.'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -669,7 +698,7 @@ void main() {
     await answer(tester, replacement, page([summary(4)]));
     await tester.tap(find.text('Auftrag A-01'));
     await tester.pump();
-    await answer(tester, transport.calls.last, orderLabels(4, customer: 'Neu'));
+    await answer(tester, transport.calls.last, orderVisit(4, customer: 'Neu'));
     expect(find.text('Kunde: Neu'), findsOneWidget);
     await answer(tester, pending, const OrderHttpReply(401, 'text/plain', 'secret'));
     await tester.pumpAndSettle();
@@ -697,7 +726,7 @@ void main() {
     await answer(tester, freshTransport.calls.single, page([summary(4)]));
     await tester.tap(find.text('Auftrag A-01'));
     await tester.pump();
-    await answer(tester, freshTransport.calls.last, orderLabels(4, customer: 'Neu'));
+    await answer(tester, freshTransport.calls.last, orderVisit(4, customer: 'Neu'));
     await answer(tester, old, const OrderHttpReply(401, 'text/plain', 'secret'));
     expect(oldSession.isValid, isFalse);
     expect(freshSession.isValid, isTrue);
@@ -713,8 +742,10 @@ void main() {
     final transport = Transport();
     await tester.pumpWidget(view(session(transport)));
     for (final (reply, message) in [
-      (orderLabels(9, customer: 'FOREIGN'), 'Antwort konnte nicht sicher gelesen werden.'),
-      (orderLabels(3, customer: 'SECRET', site: ''), 'Antwort konnte nicht sicher gelesen werden.'),
+      (orderLabels(3), 'Antwort konnte nicht sicher gelesen werden.'),
+      (orderVisit(3, start: '2031-02-29T08:00:00+01:00'), 'Antwort konnte nicht sicher gelesen werden.'),
+      (orderVisit(9, customer: 'FOREIGN'), 'Antwort konnte nicht sicher gelesen werden.'),
+      (orderVisit(3, customer: 'SECRET', site: ''), 'Antwort konnte nicht sicher gelesen werden.'),
       (const OrderHttpReply(403, 'text/plain', 'SECRET'), 'Kein Zugriff auf diese Auswahl.'),
       (const OrderHttpReply(404, 'text/plain', 'SECRET'), 'Zuordnung oder Seite nicht mehr verfügbar.'),
     ]) {
@@ -731,11 +762,12 @@ void main() {
       expect(find.textContaining('Baustelle:'), findsNothing);
       expect(find.text('Projektstand: 7'), findsNothing);
       expect(transport.calls, hasLength(count));
+      expect(find.textContaining('Geplanter Besuch'), findsNothing);
       await tester.tap(find.text('Liste neu laden'));
       await tester.pump();
     }
     await answer(tester, transport.calls.last, page([]));
-    expect(transport.calls, hasLength(9));
+    expect(transport.calls, hasLength(13));
   });
 
   testWidgets('long labels at 390px and 150 percent text remain accessible', (
@@ -756,7 +788,7 @@ void main() {
       await tester.pump();
       final customer = 'Ämter Nord ' * 14;
       final site = 'Heizraum West ' * 11;
-      await answer(tester, transport.calls.last, orderLabels(3, customer: customer, site: site));
+      await answer(tester, transport.calls.last, orderVisit(3, customer: customer, site: site));
       expect(find.text('Online-Stand beim Laden, keine Offline-Freigabe.'), findsOneWidget);
       expect(find.text('Kunde: $customer'), findsOneWidget);
       expect(find.bySemanticsLabel('Kunde: $customer'), findsOneWidget);

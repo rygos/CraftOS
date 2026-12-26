@@ -67,6 +67,10 @@ public sealed partial class MobileOrders
         WithExactOwnAssignment(tenant, company, assignmentId,
             (capture, release, _) => Task.FromResult(OrderIndex.PublicLabels(capture, release?.Labels)), true, ct);
 
+    public Task<MobileOrderVisitDetail> Visit(Guid tenant, Guid company, Guid assignmentId, CancellationToken ct) =>
+        WithExactOwnAssignment(tenant, company, assignmentId,
+            (capture, release, _) => Task.FromResult(OrderIndex.PublicVisit(capture, release?.Labels)), true, ct);
+
     Task<T> IMobileOrderCapture.WithExactOwnAssignment<T>(Guid tenant, Guid company, Guid assignmentId,
         Func<OwnMobileOrderCapture, CancellationToken, Task<T>> read, CancellationToken ct) =>
         WithExactOwnAssignment(tenant, company, assignmentId, read, ct);

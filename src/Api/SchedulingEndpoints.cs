@@ -1,6 +1,7 @@
 using CraftOS.Scheduling.Contracts.V1;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
@@ -48,6 +49,18 @@ public static class SchedulingEndpoints
             IMobileOrders service, CancellationToken ct) => service.Detail(tenantId, companyId, assignmentId, ct));
         mobile.MapGet("/{assignmentId:guid}/labels-v1", (Guid tenantId, Guid companyId, Guid assignmentId,
             IMobileOrders service, CancellationToken ct) => service.Labels(tenantId, companyId, assignmentId, ct));
+        mobile.MapGet("/{assignmentId:guid}/labels-v2", async (Guid tenantId, Guid companyId, Guid assignmentId,
+            HttpRequest request, IMobileOrders service, CancellationToken ct) =>
+        {
+            // Route matching accepts extra spellings, including a trailing slash. This read only
+            // accepts the exact HTTPS target, even on a Development host or with an empty query.
+            var target = $"/api/v1/tenants/{tenantId:D}/scheduling/companies/{companyId:D}/mobile-orders/{assignmentId:D}/labels-v2";
+            if (!request.IsHttps || request.Method != "GET" ||
+                request.HttpContext.Features.Get<IHttpRequestFeature>()?.RawTarget != target ||
+                request.HttpContext.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
+                return Results.NotFound();
+            return Results.Ok(await service.Visit(tenantId, companyId, assignmentId, ct));
+        });
         mobile.MapPost("/appointments/{appointmentId:guid}/employees/{employeeId:guid}", (Guid tenantId, Guid companyId,
             Guid appointmentId, Guid employeeId, ChangeMobileOrder input, IMobileOrders service, CancellationToken ct) =>
             service.Change(tenantId, companyId, appointmentId, employeeId, input, ct));

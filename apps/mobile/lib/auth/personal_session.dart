@@ -650,16 +650,12 @@ final class _ScopedOrders implements AssignedOrderTransport {
     } else {
       if (path.hasQuery) _invalid();
       final tail = path.path.substring(prefix.length + 1);
-      const labelsSuffix = '/labels-v1';
-      // Exactly the previous detail UUID or that UUID followed by the
-      // versioned display-only endpoint. No other suffix or query.
-      if (tail.endsWith(labelsSuffix)) {
-        final assignment = _uuid(
-          tail.substring(0, tail.length - labelsSuffix.length),
-        );
-        if (tail != '$assignment$labelsSuffix') _invalid();
-      } else {
-        _uuid(tail);
+      if (tail.length < 36) _invalid();
+      final assignment = _uuid(tail.substring(0, 36));
+      if (tail != assignment &&
+          tail != '$assignment/labels-v1' &&
+          tail != '$assignment/labels-v2') {
+        _invalid();
       }
     }
     return owner._get(path, request, generation);

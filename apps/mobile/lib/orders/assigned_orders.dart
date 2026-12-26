@@ -78,6 +78,11 @@ final class AssignedOrderSession {
     return selected.replace(path: '${selected.path}/labels-v1');
   }
 
+  Uri visit(String assignmentId) {
+    final selected = detail(assignmentId);
+    return selected.replace(path: '${selected.path}/labels-v2');
+  }
+
   Uri _uri({String? after, String? assignmentId}) {
     if (!isValid) throw const OrderReadException(OrderFailure.unauthorized);
     final path =
@@ -236,6 +241,13 @@ final class AssignedOrderLabels {
     if (map['schemaVersion'] is! int || map['schemaVersion'] != 1) {
       _invalid();
     }
+    return AssignedOrderLabels._parse(map, expected);
+  }
+
+  static AssignedOrderLabels _parse(
+    Map<String, dynamic> map,
+    AssignedOrder expected,
+  ) {
     return AssignedOrderLabels._(
       AssignedOrderDetail._parse(
         map['projectRevision'],
@@ -246,6 +258,72 @@ final class AssignedOrderLabels {
       OrderDisplayLabel._fromJson(map['site']),
     );
   }
+}
+
+/// labels-v2 is one online observation. Never retrieve or cache starts for a page.
+final class AssignedOrderVisit {
+  const AssignedOrderVisit._(this.labels, this.startLabel);
+
+  final AssignedOrderLabels labels;
+  final String startLabel;
+
+  factory AssignedOrderVisit.fromReply(
+    OrderHttpReply reply,
+    AssignedOrder expected,
+  ) {
+    final map = _object(_body(reply), {
+      'schemaVersion',
+      'projectRevision',
+      'assignment',
+      'customer',
+      'site',
+      'visitStart',
+    });
+    if (map['schemaVersion'] is! int || map['schemaVersion'] != 2) {
+      _invalid();
+    }
+    return AssignedOrderVisit._(
+      AssignedOrderLabels._parse(map, expected),
+      _visitLabel(map['visitStart']),
+    );
+  }
+}
+
+// The server converts the bound UTC instant with Europe/Berlin. Preserve the
+// wire offset and wall clock. Never call toLocal() or let DateTime normalize a
+// bad date. A changed transition rule requires review, never a guessed offset.
+final _visitPattern = RegExp(
+  r'^(2[01][0-9]{2})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):00\+(0[12]):00$',
+);
+
+String _visitLabel(Object? raw) {
+  if (raw is! String || raw.length != 25) _invalid();
+  final match = _visitPattern.firstMatch(raw);
+  if (match == null) _invalid();
+  int part(int index) => int.parse(match[index]!);
+  final year = part(1), month = part(2), day = part(3);
+  final hour = part(4), minute = part(5), offset = part(6);
+  final wall = DateTime.utc(year, month, day, hour, minute);
+  if (wall.year != year ||
+      wall.month != month ||
+      wall.day != day ||
+      wall.hour != hour ||
+      wall.minute != minute) {
+    _invalid();
+  }
+  final instant = wall.subtract(Duration(hours: offset));
+  // Current Berlin rules in the supported planning range. Check the instant
+  // so that both autumn offsets survive, and the spring gap fails closed.
+  DateTime transition(int month) {
+    final last = DateTime.utc(year, month + 1, 0, 1);
+    return last.subtract(Duration(days: last.weekday % 7));
+  }
+
+  final summer =
+      !instant.isBefore(transition(3)) && instant.isBefore(transition(10));
+  if (offset != (summer ? 2 : 1)) _invalid();
+  return 'Geplanter Besuch · ${match[3]}.${match[2]}.${match[1]} '
+      'um ${match[4]}:${match[5]} Uhr (Berlin, UTC+${match[6]}:00)';
 }
 
 // Match the server's UTF-16 bound, Unicode WhiteSpace and C0/C1 control

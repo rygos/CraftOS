@@ -201,13 +201,17 @@ class Fixture {
       } else if (path ==
               '/api/v1/tenants/${id(4)}/scheduling/companies/${id(6)}/mobile-orders/${id(9)}' ||
           path ==
-              '/api/v1/tenants/${id(4)}/scheduling/companies/${id(6)}/mobile-orders/${id(9)}/labels-v1') {
+              '/api/v1/tenants/${id(4)}/scheduling/companies/${id(6)}/mobile-orders/${id(9)}/labels-v1' ||
+          path ==
+              '/api/v1/tenants/${id(4)}/scheduling/companies/${id(6)}/mobile-orders/${id(9)}/labels-v2') {
         expect(request.method, 'GET');
         expect(request.uri.hasQuery, isFalse);
-        final labels = path.endsWith('/labels-v1');
+        final visit = path.endsWith('/labels-v2');
+        final labels = visit || path.endsWith('/labels-v1');
         response.write(
           jsonEncode({
-            if (labels) 'schemaVersion': 1,
+            if (labels) 'schemaVersion': visit ? 2 : 1,
+            if (visit) 'visitStart': '2031-02-03T08:00:00+01:00',
             'projectRevision': 7,
             'assignment': {
               'assignmentId': id(9),
@@ -341,11 +345,31 @@ void main() {
         expect(labels.site.name, 'Heizraum West');
         expect(labels.detail.assignment.assignmentId, selected.assignmentId);
         expect(fixture.paths.last, labelsUri.path);
+        final visitUri = orders.visit(selected.assignmentId);
+        expect(visitUri.toString(), '$base/${id(9)}/labels-v2');
+        final visit = AssignedOrderVisit.fromReply(
+          await orders.transport.get(visitUri, OrderRequest()),
+          selected,
+        );
+        expect(visit.startLabel, 'Geplanter Besuch · 03.02.2031 um 08:00 Uhr (Berlin, UTC+01:00)');
+        expect(visit.labels.detail.assignment.assignmentId, selected.assignmentId);
+        expect(fixture.paths.last, visitUri.path);
         final before = fixture.paths.length;
         final denied = throwsA(isA<PersonalSessionException>());
         for (final uri in [
           Uri(path: '$base/${id(9)}/labels-v1/extra'),
-          Uri(path: '$base/${id(9)}/labels-v2'),
+          Uri(path: '$base/${id(9)}/labels-v3'),
+          Uri(path: '$base/${id(9)}/LABELS-v2'),
+          Uri(path: '$base/${id(9)}/labels-v2/'),
+          Uri(path: '$base/${id(9)}/labels-v2/extra'),
+          Uri.parse('$base/${id(9)}%2Flabels-v2'),
+          Uri(path: '$base/invalid/labels-v2'),
+          visitUri.replace(queryParameters: const <String, String>{}),
+          visitUri.replace(queryParameters: {'after': id(9)}),
+          visitUri.replace(fragment: 'other'),
+          fixture.origin.resolveUri(visitUri),
+          Uri(path: visitUri.path.replaceFirst('/companies/${id(6)}/', '/companies/${id(7)}/')),
+          Uri(path: visitUri.path.replaceFirst('/tenants/${id(4)}/', '/tenants/${id(2)}/')),
           Uri(path: '$base/${id(9)}/LABELS-v1'),
           Uri(path: '$base/${id(9)}/edit'),
           Uri(path: '$base//${id(9)}/labels-v1'),
@@ -370,6 +394,10 @@ void main() {
         expect(orders.isValid, isFalse);
         await expectLater(
           orders.transport.get(labelsUri, OrderRequest()),
+          denied,
+        );
+        await expectLater(
+          orders.transport.get(visitUri, OrderRequest()),
           denied,
         );
         expect(fixture.paths, hasLength(before));

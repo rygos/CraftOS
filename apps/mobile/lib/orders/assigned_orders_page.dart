@@ -20,7 +20,7 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
   StreamSubscription<void>? _sessionSubscription;
   OrderRequest? _request;
   AssignedOrderPage? _page;
-  AssignedOrderLabels? _labels;
+  AssignedOrderVisit? _visit;
   bool _loadingDetail = false;
   OrderFailure? _failure;
   int _pageNumber = 1;
@@ -85,7 +85,7 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
     _request?.cancel();
     _request = null;
     _page = null;
-    _labels = null;
+    _visit = null;
     _loadingDetail = false;
     _failure = null;
     _pageNumber = 1;
@@ -174,9 +174,9 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
   void _loadDetail(AssignedOrder selected) {
     unawaited(
       _read(
-        (session) => session.labels(selected.assignmentId),
-        (reply) => AssignedOrderLabels.fromReply(reply, selected),
-        (labels) => _labels = labels,
+        (session) => session.visit(selected.assignmentId),
+        (reply) => AssignedOrderVisit.fromReply(reply, selected),
+        (visit) => _visit = visit,
         loadingDetail: true,
       ),
     );
@@ -233,7 +233,8 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
           child: const Text('Liste neu laden'),
         ),
       );
-    } else if (_labels case final labels?) {
+    } else if (_visit case final visit?) {
+      final labels = visit.labels;
       final detail = labels.detail;
       widgets.add(
         Semantics(
@@ -246,6 +247,14 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
       );
       widgets.addAll([
         const Text('Online-Stand beim Laden, keine Offline-Freigabe.'),
+        Semantics(
+          label: visit.startLabel,
+          excludeSemantics: true,
+          child: Text(
+            visit.startLabel,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
         Semantics(
           label: 'Kunde: ${labels.customer.name}',
           excludeSemantics: true,
@@ -262,8 +271,8 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
         const SizedBox(height: CraftDesign.space2),
         // The same order may have other assignments beyond this page.
         const Text(
-          'Bitte Kunde und Baustelle prüfen. Die Besuchszeit wird hier '
-          'nicht angezeigt. Bleibt der Termin unklar, bitte die Disposition fragen.',
+          'Bitte Beginn, Kunde und Baustelle prüfen. Bei gleichem Beginn '
+          'oder unklarem Termin bitte die Disposition fragen.',
         ),
         const SizedBox(height: CraftDesign.space4),
         OutlinedButton(
@@ -292,9 +301,7 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Auftrag ${item.orderNumber}'),
-                Text(
-                  'Zeile ${index + 1} · Stand ${item.assignmentRevision}',
-                ),
+                Text('Zeile ${index + 1} · Stand ${item.assignmentRevision}'),
               ],
             ),
           ),

@@ -23,11 +23,15 @@ public sealed record MobileOrderLabel(string Name, long Revision);
 public sealed record MobileOrderLabelsDetail(int SchemaVersion, long ProjectRevision, MobileOrderItem Assignment,
     MobileOrderLabel Customer, MobileOrderLabel Site);
 
+public sealed record MobileOrderVisitDetail(int SchemaVersion, long ProjectRevision, MobileOrderItem Assignment,
+    MobileOrderLabel Customer, MobileOrderLabel Site, string VisitStart);
+
 public interface IMobileOrders
 {
     Task<MobileOrderList> List(Guid tenant, Guid company, Guid? after, CancellationToken ct);
     Task<MobileOrderDetail> Detail(Guid tenant, Guid company, Guid assignmentId, CancellationToken ct);
     Task<MobileOrderLabelsDetail> Labels(Guid tenant, Guid company, Guid assignmentId, CancellationToken ct);
+    Task<MobileOrderVisitDetail> Visit(Guid tenant, Guid company, Guid assignmentId, CancellationToken ct);
     Task<MobileOrderReceipt> Change(Guid tenant, Guid company, Guid appointment, Guid employee,
         ChangeMobileOrder input, CancellationToken ct);
     Task<MobileOrderPage> Read(Guid tenant, Guid company, Guid customer, Guid project, Guid? after,

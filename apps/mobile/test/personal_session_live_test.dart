@@ -96,13 +96,20 @@ Future<void> _visits(WidgetTester tester, String path) async {
     await press('Synthetische TLS-Montage');
     await waitFor('Gesellschaft wählen');
     await press('Nordhafen Gebäudetechnik');
+    final withdrawn = data['withdrawnRow'] as int;
+    expect(withdrawn, anyOf(1, 2));
     for (final row in [2, 1]) {
       await waitFor('Auftrag A-LIVE-OWN', count: 2);
       expect(find.textContaining('Reihenfolge sagt nichts'), findsOneWidget);
       expect(find.textContaining('Kunde:'), findsNothing);
+      expect(find.textContaining('Geplanter Besuch'), findsNothing);
       await press('Zeile $row · Stand 1');
       await waitFor('Kunde: Synthetischer Montagebetrieb');
       expect(find.text('Baustelle: Testhalle OWN'), findsOneWidget);
+      final start = row == withdrawn ? '10:00' : '08:00';
+      final when = 'Geplanter Besuch · 03.02.2031 um $start Uhr (Berlin, UTC+01:00)';
+      expect(find.text(when), findsOneWidget);
+      expect(find.bySemanticsLabel(when), findsOneWidget);
       expect(find.text('Zuordnungsstand: 1'), findsOneWidget);
       expect(find.textContaining('Disposition fragen'), findsOneWidget);
       expect(find.textContaining('FOREIGN'), findsNothing);
@@ -112,12 +119,11 @@ Future<void> _visits(WidgetTester tester, String path) async {
     await tester.runAsync(() => step('visits-reviewed'));
     // The test driver knows which assignment it withdrew. The real app
     // never guesses a visit from its position or from a matching number.
-    final withdrawn = data['withdrawnRow'] as int;
-    expect(withdrawn, anyOf(1, 2));
     await press('Zeile $withdrawn · Stand 1');
     await waitFor('Zuordnung oder Seite nicht mehr verfügbar.');
     expect(find.textContaining('Kunde:'), findsNothing);
     expect(find.textContaining('Baustelle:'), findsNothing);
+    expect(find.textContaining('Geplanter Besuch'), findsNothing);
     await press('Liste neu laden');
     await waitFor('Zeile 1 · Stand 1');
     expect(find.text('Auftrag A-LIVE-OWN'), findsOneWidget);
@@ -126,9 +132,11 @@ Future<void> _visits(WidgetTester tester, String path) async {
     await press('Zeile 1 · Stand 1');
     await waitFor('Kunde: Synthetischer Montagebetrieb');
     expect(find.text('Baustelle: Testhalle OWN'), findsOneWidget);
+    expect(find.text('Geplanter Besuch · 03.02.2031 um 08:00 Uhr (Berlin, UTC+01:00)'), findsOneWidget);
     await press('Abmelden');
     await waitFor('Lokal abgemeldet.');
     expect(find.textContaining('A-LIVE-OWN'), findsNothing);
+    expect(find.textContaining('Geplanter Besuch'), findsNothing);
     await tester.runAsync(() => step('visits-logout'));
     await tester.pumpWidget(const SizedBox.shrink());
   }, createHttpClient: (_) => _DirectHttp().createHttpClient(trust));
@@ -138,7 +146,7 @@ void main() {
   final path = Platform.environment['CRAFTOS_LIVE_MOBILE_FILE'];
   if (path != null && Platform.environment['CRAFTOS_LIVE_VISITS'] == '1') {
     testWidgets(
-      'MainApp compares indistinguishable follow-up visits over Kestrel HTTPS',
+      'MainApp checks exact follow-up visit starts over Kestrel HTTPS',
       (tester) => _visits(tester, path),
     );
   }
@@ -220,6 +228,18 @@ void main() {
           );
           expect(foreignLabels.status, 404);
           expect(foreignLabels.body, isEmpty);
+          final visit = AssignedOrderVisit.fromReply(
+            await orders.transport.get(orders.visit(item.assignmentId), OrderRequest()),
+            item,
+          );
+          expect(visit.labels.detail.allocationRevision, own.allocationRevision);
+          expect(visit.startLabel, 'Geplanter Besuch · 03.02.2031 um 08:00 Uhr (Berlin, UTC+01:00)');
+          final foreignVisit = await orders.transport.get(
+            orders.visit(data['foreignAssignment'] as String),
+            OrderRequest(),
+          );
+          expect(foreignVisit.status, 404);
+          expect(foreignVisit.body, isEmpty);
           await step('labels-own');
           await step('withdraw');
           expect((await list()).items, isEmpty);
@@ -234,6 +254,12 @@ void main() {
           );
           expect(withdrawnLabels.status, 404);
           expect(withdrawnLabels.body, isEmpty);
+          final withdrawnVisit = await orders.transport.get(
+            orders.visit(item.assignmentId),
+            OrderRequest(),
+          );
+          expect(withdrawnVisit.status, 404);
+          expect(withdrawnVisit.body, isEmpty);
           await step('labels-withdrawn');
           expect(session.isValid, isTrue);
           final logout = session.logout();
@@ -294,6 +320,12 @@ void main() {
           expect(labels.customer.revision, 1);
           expect(labels.site.name, 'Testhalle FOREIGN');
           expect(labels.site.revision, 1);
+          final visit = AssignedOrderVisit.fromReply(
+            await orders.transport.get(orders.visit(item.assignmentId), OrderRequest()),
+            item,
+          );
+          expect(visit.startLabel, 'Geplanter Besuch · 03.02.2031 um 09:00 Uhr (Berlin, UTC+01:00)');
+          expect(visit.labels.site.name, 'Testhalle FOREIGN');
           await step('labels-mfa');
           await expectLater(mfaLogin(code), denied);
           expect(await mfa.logout(), isTrue);

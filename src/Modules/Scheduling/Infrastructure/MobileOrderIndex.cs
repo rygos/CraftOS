@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using CraftOS.Context;
 using CraftOS.HumanResources.Contracts.V1;
@@ -96,6 +97,24 @@ public sealed partial class MobileOrders
             var detail = PublicDetail(capture);
             return new(1, detail.ProjectRevision, detail.Assignment,
                 new(labels.CustomerName, labels.CustomerRevision), new(labels.SiteName, labels.SiteRevision));
+        }
+
+        internal static MobileOrderVisitDetail PublicVisit(OwnMobileOrderCapture capture, MobileSiteLabels? labels)
+        {
+            var detail = PublicLabels(capture, labels);
+            var start = capture.BookingStartUtc;
+            if (start.Kind != DateTimeKind.Utc || start.Ticks % TimeSpan.TicksPerMinute != 0) throw Missing();
+
+            // Convert the bound instant, not the original planning day or a wall time. Preserve
+            // the actual offset even in the repeated hour at the end of daylight saving time.
+            var berlin = TimeZoneInfo.ConvertTime(new DateTimeOffset(start), CalendarRules.Berlin);
+            if (berlin.Year is < 2000 or > 2199 ||
+                (berlin.Offset != TimeSpan.FromHours(1) && berlin.Offset != TimeSpan.FromHours(2))) throw Missing();
+            const string format = "yyyy-MM-dd'T'HH:mm:sszzz";
+            var visitStart = berlin.ToString(format, CultureInfo.InvariantCulture);
+            if (!DateTimeOffset.TryParseExact(visitStart, format, CultureInfo.InvariantCulture, DateTimeStyles.None,
+                    out var parsed) || !parsed.EqualsExact(berlin) || parsed.UtcDateTime != start) throw Missing();
+            return new(2, detail.ProjectRevision, detail.Assignment, detail.Customer, detail.Site, visitStart);
         }
 
         private static bool ValidLabel(string? value)
