@@ -1,0 +1,19 @@
+<Project>
+  <!-- Only imported by the private QA builds. No changes to either project,
+       the published Host, the normal test entry point or their references. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'CraftOS.Host' Or '$(MSBuildProjectName)' == 'CraftOS.PostgreSql.Tests'">
+    <OutDir Condition="'$(RehearsalOutput)' != ''">$(RehearsalOutput)/</OutDir>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'CraftOS.Host'">
+    <Content Remove="portal-recovery-profile.json" />
+    <Content Include="$(MSBuildThisFileDirectory)../portal-recovery-profile.json"
+             Link="portal-recovery-profile.json" TargetPath="portal-recovery-profile.json"
+             CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'CraftOS.PostgreSql.Tests'">
+    <StartupObject>CraftOS.PostgreSql.Tests.FeedbackAccessChecks</StartupObject>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'CraftOS.PostgreSql.Tests'">
+    <Compile Include="$(MSBuildThisFileDirectory)Worker.cs" />
+  </ItemGroup>
+</Project>

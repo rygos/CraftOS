@@ -1,0 +1,81 @@
+--- a/tools/recovery/vault.py
++++ b/tools/recovery/vault.py
+@@ -72,4 +72,8 @@
+         return
+     check(manifest['format'] == 2, 'Unbekanntes Vollsicherungsformat.')
++    from .feedback_active import ACTIVE_PROFILE, validate_active_manifest
++    if manifest.get('portal_profile') == ACTIVE_PROFILE:
++        validate_active_manifest(manifest)
++        return
+     check(set(manifest) == legacy | {'portal_profile', 'portal_migrations'}
+           and manifest['portal_profile'] == PORTAL_PROFILE_CURRENT
+--- a/tools/recovery/source.py
++++ b/tools/recovery/source.py
+@@ -135,4 +135,7 @@
+     # marker JSON for a new application; no fallback to a guessed version.
+     check(application_id(app) == manifest['application'], 'Hostversion stimmt nicht.')
++    from .feedback_active import ACTIVE_PROFILE, active_restore_profile
++    if manifest.get('portal_profile') == ACTIVE_PROFILE:
++        return active_restore_profile(manifest, app)
+     marker = application_profile_marker(app)
+     validate_full_manifest(manifest)
+@@ -360,4 +363,7 @@
+
+ def tables(db, *, profile=PORTAL_PROFILE_CURRENT):
++    from .feedback_active import ACTIVE_PROFILE, active_tables
++    if profile == ACTIVE_PROFILE:
++        return active_tables(db)
+     schemas = ", ".join(f"'{schema}'" for schema in SCHEMAS)
+     result = sql(db, f"""
+@@ -489,17 +495,28 @@
+
+
++def capture_profile(app):
++    from .feedback_active import ACTIVE_MARKER, ACTIVE_MIGRATIONS, ACTIVE_PROFILE
++    if read_file(app / PORTAL_PROFILE_MARKER, limit=1024) == ACTIVE_MARKER:
++        info = app.lstat()
++        check(app.absolute() == app.resolve() and stat.S_ISDIR(info.st_mode)
++              and info.st_uid == os.getuid(), 'Ungültiges Anwendungsverzeichnis.')
++        return ACTIVE_PROFILE, ACTIVE_MIGRATIONS
++    check(application_profile_marker(app), 'Aktuelle Anwendungsprofilmarkierung fehlt.')
++    return PORTAL_PROFILE_CURRENT, PORTAL_MIGRATIONS_CURRENT
++
++
+ def capture(vault, root, app):
+     settings = vault.settings
+     release = application_id(app)
+-    check(application_profile_marker(app), 'Aktuelle Anwendungsprofilmarkierung fehlt.')
++    profile, migrations = capture_profile(app)
+     db = database(root)
+     source = Objects(root)
+-    names = tables(db, profile=PORTAL_PROFILE_CURRENT)
++    names = tables(db, profile=profile)
+     name = vault.start()
+     with barrier(db, names):
+         snapshot = time.time()
+-        check(application_id(app) == release and application_profile_marker(app),
++        check(application_id(app) == release and capture_profile(app) == (profile, migrations),
+               'Anwendungswechsel während der Sicherung.')
+-        check(tables(db, profile=PORTAL_PROFILE_CURRENT) == names, 'Quellprofil hat sich geändert.')
++        check(tables(db, profile=profile) == names, 'Quellprofil hat sich geändert.')
+         tenants = sql(db, 'SELECT id FROM tenancy.tenant ORDER BY id;').splitlines()
+         check(settings['anchor'] in tenants, 'Ankermandant fehlt in der Quelle.')
+@@ -518,5 +535,5 @@
+         dump = command([*db, 'pg_dump', '-Fc', '--lock-wait-timeout=5000', '-w', '-U', 'postgres', '-d', 'craftos',
+                         *['--schema=' + schema for schema in SCHEMAS]])
+-        check(dump.startswith(b'PGDMP') and tables(db, profile=PORTAL_PROFILE_CURRENT) == names,
++        check(dump.startswith(b'PGDMP') and tables(db, profile=profile) == names,
+               'Datenbanksicherung unvollständig.')
+         files['database.dump'] = dump
+@@ -525,9 +542,9 @@
+         check(configuration(root, app, settings) == {k: v for k, v in files.items() if k.startswith(('keys/', 'config/'))},
+               'Konfiguration hat sich geändert.')
+-    check(application_id(app) == release and application_profile_marker(app),
++    check(application_id(app) == release and capture_profile(app) == (profile, migrations),
+           'Anwendungswechsel während der Sicherung.')
+     manifest = {'format': 2, 'set': name, 'snapshot': snapshot, 'site': settings['installation'],
+                 'tenants': tenants, 'rows': rows, 'application': release,
+-                'portal_profile': PORTAL_PROFILE_CURRENT, 'portal_migrations': list(PORTAL_MIGRATIONS_CURRENT)}
++                'portal_profile': profile, 'portal_migrations': list(migrations)}
+     restore_profile(manifest, app)
+     vault.seal(name, pack(manifest, files))
