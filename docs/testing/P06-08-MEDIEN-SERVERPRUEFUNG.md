@@ -1,5 +1,68 @@
 # P06-08 — DMS-Scan- und Objektnachweis, geplante Empfängertransaktion
 
+## Prüfstand vom 26.12.2026 · Privater Medienkatalog
+
+**Integration gesperrt.** Die lokale Prüfung auf PostgreSQL 18.7 bestätigt die direkte
+Neuinstallation und das Upgrade aus den sechs unveränderten EF-Migrationen.
+Ein logischer Restore reproduziert den festgeschriebenen Policy-Stand nicht.
+Die nachfolgenden früheren Teilberichte beschreiben den jeweiligen damaligen Stand.
+Für das Ausführungsrecht gilt die [enge Freigabe zu #344](https://github.com/rygos/CraftOS/issues/344#issuecomment-8042875776).
+
+Ausgangspunkt war der [isolierte Quellstand dd14b4e8](https://github.com/rygos/CraftOS/commit/dd14b4e82a595b03074a1fa6cbeef7d7aad8c0ab).
+Beim Upgrade brach PostgreSQL dort mit SQLSTATE `22023` ab. Für eine fehlende
+Spalten-ACL liefert die strikte Funktion `aclexplode` bei NULL bereits keine Zeilen.
+Die [Migration](../../src/Modules/Documents/Infrastructure/Migrations/20261223161000_MobileMediaPrivateLedger.cs)
+übergibt den Katalogwert direkt. Sie vergleicht außerdem beide festgelegten
+Suchpfade NULL-sicher, damit ein fehlender Pfad bei der Aggregation nicht entfällt.
+Die gespeicherten Strukturvergleiche und die erteilten Rechte bleiben unverändert.
+
+- `craftos_host_runtime` darf von den zwei neuen Funktionen ausschließlich
+  `documents.mobile_media_private_ok()` ohne Weitergaberecht ausführen.
+  Der skalare SQL-Prüfer ist `STABLE SECURITY INVOKER` mit Suchpfad `pg_catalog`.
+  Der echte Runtime-Login meldete ohne Geschäftskontext in einer lesenden
+  Transaktion bei aktiver Statistik keine Scans von Nutzertabellen.
+  `documents.check_mobile_media_receipt()` bleibt dem Eigentümer vorbehalten.
+- Der gebaute Migrator, sein zweiter Aufruf und das erneute Rollen-Bootstrap
+  bestanden in einem isolierten lokalen Cluster mit synthetischen Daten.
+  Der [explizite EF-Test](../../tests/unit/CraftOS.Host.Tests/MobileMediaMigrationRollbackTests.cs)
+  lief über [verify_media_rollback](../../tests/integration/mobile_media_private_smoke.py)
+  mit zwei privaten Testdatenbanken. Alle vier Phasen bestanden.
+  `legacy` legt sechs Migrationen an. `empty` prüft Ablehnung einer abweichenden
+  Alt-Policy, Upgrade, leeren Rückbau und erneutes Upgrade. `nonempty` weist den
+  Rückbau bei vorhandener Historie zurück und erhält alle Zeilen.
+  `fresh` prüft sieben Migrationen, Wiederholung, Modellabgleich und 21 einzeln
+  zurückgerollte Abweichungen einschließlich FORCE RLS, Trigger, NOT NULL,
+  Fremdschlüssel, Index, Suchpfade und Berechtigungen.
+- Alle 167 Prüfungen der isolierten Python-Fixture bestanden, darunter 126
+  Kombinationen aus privatem Beispiel, Operation und Person bzw. Mandant.
+  Eine physische Sicherung mit `pg_basebackup`, `pg_verifybackup` und separatem
+  Neustart bestätigte dieselben neun Tabellenprüfsummen, die Katalogprüfung
+  beider Rollen sowie die Trennung gewöhnlicher und privater Dokumente.
+
+### Offene Wiederherstellung und gemeinsamer Anschluss
+
+`pg_dump -Fc` und `pg_restore --single-transaction --exit-on-error` liefen
+in getrennten Datenbanken sowohl für `documents` als auch für die 18 Schemas
+der Projektsicherung durch. Neun DMS-Tabellenprüfsummen, 42 Spaltenmerkmale,
+60 Constraints und neun Indexdefinitionen stimmten überein. Bei zwölf der
+26 Policies unterschied sich die von `pg_get_expr` ausgegebene Klammerung
+oder Typumwandlung. Eigentümer und Runtime meldeten danach jeweils `false`.
+Auch ein logisch wiederhergestellter Altstand scheiterte beim Upgrade mit
+`P0001`. Alle sechs Migrationseinträge und sieben bisherigen Tabellenprüfsummen
+blieben erhalten. Es wurde kein neuer Sollstand aus dem Restore übernommen.
+
+Vor einer Integration die exakte Wiederherstellung unabhängig prüfen.
+Nach Abstimmung der gemeinsamen Dateien muss der Host-Test den Entzug
+des genehmigten EXECUTE oder eine unzulässige Weitergabe als Abweichung
+prüfen. Die erneute Erteilung des schon erlaubten Rechts ist kein Driftfall.
+HTTP-Readiness, vollständiger Anwendungs-Restore mit Objektspeicher,
+privater Markerausschluss im portablen Export und reale Medienzuordnung
+bleiben offen. Aus diesem Prüfstand wurden keine privaten Medien portabel
+exportiert. Die [CI-Sperre #420](https://github.com/rygos/CraftOS/issues/420)
+bleibt bestehen.
+
+## Frühere Teilstände
+
 Fortführung von #344 auf dem integrierten Medienannahmekern (#351),
 Übertragungsvertrag (#312), verschlüsselter Ablage (#314), aktueller
 Auftragszuweisung und Gerätefreigabe. **Dieser Teil implementiert die

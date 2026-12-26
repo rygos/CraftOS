@@ -117,8 +117,17 @@ def private_hidden(sql, require, row):
 def verify_media_readiness(sql, require):
     # The caller may use the existing runtime connection on fresh, upgraded,
     # or independently restored disposable databases. No business scope is set.
-    require(sql('SELECT documents.mobile_media_private_ok()', role=RUNTIME).stdout.strip() == 't',
-            'Runtime can execute only the approved catalog-only private media readiness check')
+    # Check the current transaction, not cumulative statistics from other sessions.
+    observed = sql("""
+        BEGIN READ ONLY;
+        SELECT current_user = 'craftos_host_runtime' AND current_user = session_user
+            AND current_setting('track_counts')::boolean;
+        SELECT documents.mobile_media_private_ok();
+        SELECT NOT EXISTS (SELECT FROM pg_stat_xact_user_tables
+            WHERE seq_scan > 0 OR idx_scan > 0 OR n_tup_ins > 0 OR n_tup_upd > 0 OR n_tup_del > 0);
+        ROLLBACK;
+    """, role=RUNTIME).stdout.splitlines()
+    require(observed.count('t') == 3, 'Runtime readiness succeeds without scanning user tables')
     require(sql("""
         SELECT has_schema_privilege('craftos_host_runtime','documents','USAGE')
             AND has_function_privilege('craftos_host_runtime','documents.mobile_media_private_ok()','EXECUTE')
@@ -127,6 +136,24 @@ def verify_media_readiness(sql, require):
             AND NOT has_function_privilege('craftos_host_migrator','documents.mobile_media_private_ok()','EXECUTE')
             AND NOT has_function_privilege('craftos_host_migrator','documents.check_mobile_media_receipt()','EXECUTE')
     """).stdout.strip() == 't', 'Exact runtime metadata privilege is non-grantable; trigger and unrelated direct role denied')
+    require(sql("""
+        SELECT count(*) = 2 AND bool_and(
+            p.proowner = 'craftos_documents_owner'::regrole AND NOT p.prosecdef
+            AND NOT p.proretset AND p.pronargs = 0
+            AND CASE WHEN p.proname='mobile_media_private_ok' THEN
+                p.prolang = (SELECT oid FROM pg_language WHERE lanname='sql')
+                AND p.provolatile='s' AND p.prorettype='boolean'::regtype
+                AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog']
+            ELSE p.prorettype='trigger'::regtype
+                AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, documents'] END
+            AND NOT EXISTS (
+                SELECT FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x
+                WHERE x.grantor <> p.proowner OR (x.grantee <> p.proowner AND
+                    (p.proname <> 'mobile_media_private_ok' OR x.grantee <> 'craftos_host_runtime'::regrole
+                     OR x.privilege_type <> 'EXECUTE' OR x.is_grantable))))
+        FROM pg_proc p WHERE p.pronamespace='documents'::regnamespace
+            AND p.proname IN ('mobile_media_private_ok', 'check_mobile_media_receipt')
+    """).stdout.strip() == 't', 'Stable invoker boolean has the sole runtime grant and the receipt trigger stays owner-only')
 
 
 def verify_private_media(sql, require, generic):
