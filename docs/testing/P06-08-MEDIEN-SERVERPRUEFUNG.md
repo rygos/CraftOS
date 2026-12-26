@@ -1,10 +1,140 @@
 # P06-08 — DMS-Scan- und Objektnachweis, geplante Empfängertransaktion
 
-## Prüfstand vom 26.12.2026 · Privater Medienkatalog
+## PostgreSQL 18.7 · Logische Wiederherstellung der Policies
 
-**Integration gesperrt.** Die lokale Prüfung auf PostgreSQL 18.7 bestätigt die direkte
+**Der isolierte Policy-Vergleich besteht. Die Integration bleibt gesperrt.**
+Für [#344](https://github.com/rygos/CraftOS/issues/344) gelten die
+[engen Rechte der Runtime](https://github.com/rygos/CraftOS/issues/344#issuecomment-8042875776).
+Die Korrektur betrifft nur die noch nicht integrierte siebte Documents-Migration.
+Eine bereits angewandte alte Testmigration ersetzt sich beim erneuten Start nicht.
+
+### Ursache und Referenz
+
+Der unveränderte [Prüfstand 922cb92f](https://github.com/rygos/CraftOS/commit/922cb92ffbe0ea453e91b4ec95d47fafd117951d)
+lieferte nach beiden logischen Wiederherstellungen beim Upgrade aus sechs Migrationen
+`P0001` und bei sieben Migrationen jeweils `false` für Eigentümer und Runtime.
+Auch die unveränderte Upgrade-SQL direkt nach dem Restore des Vorgängers scheiterte
+vor jeder Testmutation. Die Referenzen stammen aus den unveränderten Migrationen
+dieses Prüfstands und deren separatem Doppel-Restore auf PostgreSQL 18.7.
+
+Verglichen wurden die `CREATE POLICY`-Anweisungen aus dem Post-Data-Teil von
+`pg_dump -Fc`, die beiden `pg_get_expr`-Aufrufe mit festem Suchpfad `pg_catalog`
+und die Katalogbindungen. Die 25 Policies der sieben betroffenen Tabellen sind
+in der Variante mit 26 Policies jeweils identisch enthalten. Hinzu kommt ausschließlich
+`document_record.mobile_origin_hidden`. Beim ersten Restore ändern sich 14 Ausdrücke
+von zwölf Policies. Beim zweiten bleibt die ausgegebene Policy-DDL bytegleich.
+
+| Tabelle | Geändertes USING | Geändertes WITH CHECK | Gebundene Vergleiche im Unterselect |
+| --- | --- | --- | --- |
+| `file_version` | `document_read`, `document_update` | `document_insert`, `document_update` | Mandant, Dokument und Eigentümer in `document_record` |
+| `file_index` | `document_read` | `document_insert` | Mandant, Version und Status in `file_version` |
+| `quarantine` | `document_read`, `document_update` | `document_insert`, `document_update` | Mandant, Version und Akteur in `file_version` |
+| `review_notice` | — | `document_insert` | Mandant, Dokument, Revision, Verantwortlicher, Fälligkeit und Eigentümer in `document_record` |
+| `recognized_text` | `recognition_scope` | `recognition_add` | Mandant, Version, Digest, Status und Format bzw. Join mit Dokument und Eigentümer |
+| `search_segment` | `segment_scope` | — | Mandant, Version, Digest, Status und Format in `file_version` |
+
+- Die [Dump-Quelle](https://github.com/postgres/postgres/blob/REL_18_7/src/bin/pg_dump/pg_dump.c#L3963-L3964)
+  verwendet `pg_get_expr`. PostgreSQL übersetzt [Zeilengleichheit](https://github.com/postgres/postgres/blob/REL_18_7/src/backend/parser/parse_expr.c#L2800-L2807)
+  in einzelne Vergleiche. So liefert der erste Dump etwa
+  `((v.tenant_id = file_index.tenant_id) AND (v.id = file_index.version_id)) AND ((v.state)::text = 'ready'::text)`.
+  Beim erneuten Parsen wird das linke [AND zusammengefasst](https://github.com/postgres/postgres/blob/REL_18_7/src/backend/parser/gram.y#L18139-L18168).
+  Die Reihenfolge der Operanden, die Korrelation und die NULL-Semantik bleiben erhalten.
+- Bei `file_version.document_update` sind es zwei bzw. drei feste Statuswerte,
+  bei `recognized_text.recognition_scope` zwei Formatwerte. Der erste Dump schreibt
+  `(ARRAY['pdf'::character varying, 'png'::character varying])::text[]`.
+  Danach steht dort `ARRAY[('pdf'::character varying)::text, ('png'::character varying)::text]`.
+  Alle sieben Konstanten sind unverändert und nicht NULL. Der Katalog bestätigt
+  für `varchar` → `text` eine binäre Umtypisierung ohne Funktionsaufruf.
+  `ANY` verwendet weiterhin `pg_catalog.=(text,text)` mit `texteq` und der Standardkollation.
+- Der getrennte Diagnosevergleich bestätigte 136 bzw. 138 ausgewertete
+  Spaltenverweise, 16 Unterabfragen, 17 Berechtigungsbindungen, 284 Konstanten,
+  103 binäre Vergleiche und elf Arrayvergleiche. Die übrigen Gleichheiten
+  verwenden `uuid_eq`, `int8eq`, `int84eq` und `date_eq` aus `pg_catalog`.
+  Die 76 Aufrufe von `current_setting(text,boolean)`, 46 `NULLIF`-Vergleiche
+  und 46 Umwandlungen nach UUID bleiben gleich. Später angelegte Spalten
+  wie `incoming`, `parent_id`, `reason` und `mobile_reservation_id` erscheinen
+  nach Neuerstellung in Aliaslisten. Bei `recognition_add` wächst die Join-Ausgabeliste
+  um die Markerspalte. Weder das Bitmap der verwendeten Spalten noch die
+  Abhängigkeiten dieser Policy enthalten einen neuen Lesezugriff.
+
+### Exakter Vergleich
+
+Die [Migration](../../src/Modules/Documents/Infrastructure/Migrations/20261223161000_MobileMediaPrivateLedger.cs)
+erzeugt unter exklusiver Sperre ausschließlich vorübergehende Vergleichspolicies
+aus festem Quelltext. Für die zweite Darstellung ändert sie nur die zwölf
+betroffenen Vergleichspolicies. Der Bestand liefert keine Sollwerte und keinen
+ausführbaren SQL-Text. Die beiden vollständigen Referenzen sind zusätzlich
+durch die unabhängig ermittelten SHA-256-Werte des UTF-8-JSONB-Textes gebunden.
+
+| Stand | Policies / Abhängigkeiten | Direkt | Nach erstem und zweitem Restore |
+| --- | --- | --- | --- |
+| Vorgänger | 25 / 151 | `b818a4eead9d73c2abd580cd51c6a9e73258c9bd5320ebb5591edc9d76a3e426` | `22d6953a1cd57c0a73bf40458b1c4d257f3a6a96eeff6c3963ec3299beacb285` |
+| Mit neuem Marker | 26 / 154 | `b00a102a9ce7279b002e49f1383f500c32d21c9d565cd1bf57f6e627e6da8888` | `4d107ca7eba5630be1d57c5fdaf6f81d5837622d37afcff39efdaae3494e1515` |
+
+Beim Upgrade ergänzt die Transaktion den festen Marker. Danach vergleichen
+Upgrade und laufender Prüfer jeweils das vollständige sortierte 26er-Profil
+mit beiden vollständigen Referenzen. Zum Tupel gehören Tabelle, Name, Rollen,
+Modus, Befehl, `USING` und `WITH CHECK` einschließlich NULL sowie die geordneten
+Abhängigkeiten mit Art, Objektidentität, Spaltentyp samt Typmodifikator und Kollation.
+Die Identität kommt aus `pg_identify_object`. Lokale OIDs und interne Parsebäume
+sind keine dauerhaften Vergleichswerte. Ein gemischtes Profil bleibt gesperrt.
+
+### Wiederholung im isolierten Entwicklerprüfstand
+
+Voraussetzungen sind ein Release-Build mit dem gepinnten SDK und die lokalen
+PostgreSQL-18.7-Werkzeuge. Aus dem Repository-Root zum Beispiel mit `PG_BIN`
+und `PG_SHARE` als Verzeichnissen der Testinstallation ausführen.
+
+```sh
+dotnet restore CraftOS.slnx --locked-mode
+dotnet build CraftOS.slnx --configuration Release --no-restore
+python3 -B tests/integration/mobile_media_restore_smoke.py --pg-bin "$PG_BIN" --pg-share "$PG_SHARE"
+```
+
+Bei separat entpackten Bibliotheken zusätzlich `--pg-lib "$PG_LIB"` verwenden.
+Der [Prüflauf](../../tests/integration/mobile_media_restore_smoke.py) erzeugt
+einen eigenen Loopback-Cluster mit SCRAM und synthetischen Daten. Er nimmt
+keine vorhandene Datenbank oder Sicherung als Eingabe an. Die beiden Kopien
+des Vorgängers entstehen vor der ersten Upgradeprüfung. Beide werden mit EF
+aktualisiert. Der zuletzt aktualisierte und der direkt neu erstellte Stand
+durchlaufen je zwei weitere logische Restores des Schemas `documents`.
+
+- Sechs Restores mit `pg_restore --single-transaction --exit-on-error`, acht
+  explizite EF-Phasen und die Fingerabdrücke aller sieben bzw. neun Tabellen
+  bestanden. Beide Rollen prüften den Stand vor erneuter Migration. Der
+  Runtime-Login benötigte weder Geschäftskontext noch Scans von Nutzertabellen.
+  Die Triggerfunktion blieb dem NOLOGIN-Eigentümer vorbehalten.
+- Die [EF-Negativfälle](../../tests/unit/CraftOS.Host.Tests/MobileMediaMigrationRollbackTests.cs)
+  umfassen die bisherigen 21 Abweichungen und 13 zusätzliche Policy-Varianten.
+  Dazu zählen eine einzelne fremde Darstellungsform, eine abweichende Hälfte
+  eines Policy-Paares, Operator, korrelierte Spalte, Cast, Kollation, Funktion,
+  Rolle, Befehl, Modus, fehlende Klausel, Name und abweichendes `WITH CHECK`.
+  Beim Upgrade werden die 13 Fälle und die bisherige veränderte Lesebedingung
+  einzeln mit der generierten EF-Migrations-SQL abgewiesen und zurückgerollt.
+- Ein getrennter Lauf mit dem gebauten Host-Migrator bestätigte den zweifachen
+  logischen Restore der 18 Schemas der Projektsicherung und den Katalogvergleich
+  für die privaten Dokumente. Das ist ein Datenbanknachweis ohne Objektspeicher.
+
+**Offene Grenze nach leerem Rückbau.** Der zusätzliche Ablauf 6 → 7 → 6 → 7
+erzeugt durch die gelöschte Spalte die physische Position 20 für den Marker.
+Beim logischen Restore verdichtet PostgreSQL sie auf 19. Genau dieser
+Spalteneintrag und die `conkey`-Listen von `ak_document_mobile_origin`,
+`ck_document_mobile_origin` und `fk_document_mobile_reservation` unterscheiden sich.
+Der unveränderte Strukturvergleich meldet weiterhin `false`. Die Behandlung
+dieser gesonderten Schemahistorie erfordert eine eigene Prüfung.
+
+Die gemeinsamen Host- und Recovery-Pfade warten auf Abstimmung mit
+[#413](https://github.com/rygos/CraftOS/pull/413) und [#348](https://github.com/rygos/CraftOS/issues/348).
+HTTP-Readiness, privater Ausschluss im portablen Export, Wiederherstellung
+mit Objektspeicher und operative Medienzuordnung bleiben offen.
+[Die reguläre CI-Sperre](https://github.com/rygos/CraftOS/issues/420) gilt weiter.
+Diese Prüfung ist keine P06-08- oder Feldfreigabe.
+
+## Früherer Prüfstand 922cb92f · Privater Medienkatalog
+
+Auf dem damaligen Stand war die Integration gesperrt. Die lokale Prüfung auf PostgreSQL 18.7 bestätigt die direkte
 Neuinstallation und das Upgrade aus den sechs unveränderten EF-Migrationen.
-Ein logischer Restore reproduziert den festgeschriebenen Policy-Stand nicht.
+Die damalige Fassung scheiterte nach dem logischen Restore an den Policy-Definitionen.
 Die nachfolgenden früheren Teilberichte beschreiben den jeweiligen damaligen Stand.
 Für das Ausführungsrecht gilt die [enge Freigabe zu #344](https://github.com/rygos/CraftOS/issues/344#issuecomment-8042875776).
 
@@ -39,7 +169,7 @@ Die gespeicherten Strukturvergleiche und die erteilten Rechte bleiben unverände
   Neustart bestätigte dieselben neun Tabellenprüfsummen, die Katalogprüfung
   beider Rollen sowie die Trennung gewöhnlicher und privater Dokumente.
 
-### Offene Wiederherstellung und gemeinsamer Anschluss
+### Früherer Restore-Befund vor der Policy-Korrektur
 
 `pg_dump -Fc` und `pg_restore --single-transaction --exit-on-error` liefen
 in getrennten Datenbanken sowohl für `documents` als auch für die 18 Schemas
