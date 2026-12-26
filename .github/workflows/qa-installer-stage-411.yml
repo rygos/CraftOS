@@ -1,0 +1,48 @@
+# Isolated CLI and transfer QA. Never build, pull, load or run an image.
+name: qa-installer-stage-411
+
+on:
+  push:
+    branches: ['test/p19-17-installer-stage-411']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-installer-stage-411
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  stage:
+    if: github.repository == 'rygos/CraftOS' && github.ref == 'refs/heads/test/p19-17-installer-stage-411' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact staging source and isolated QA overlay
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA 218680e404644524dad32566a98465cd47fae822"
+          test "$(git rev-parse 'HEAD^1^{tree}')" = 0be0de8e6ee8ef55e695126afd4b19d11a0eb04b
+          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-installer-stage-411.yml\nA\ttests/integration/installer_stage_qa.py'
+          test "$(git hash-object tests/integration/installer_stage_qa.py)" = ded0fb2f98ddf44caab277ca9e05bd93a50e0264
+          test "$(git hash-object install.sh)" = ad86df2b77c6eb33aa9dfe992b01db81237aefc7
+          test -x install.sh
+          test -z "$(git status --porcelain --untracked-files=normal)"
+          test "$(id -u)" -ne 0
+          test "$(uname -sm)" = 'Linux x86_64'
+          bash -n install.sh
+          printf '%s\n' 'PASS product 218680e404644524dad32566a98465cd47fae822 and sole two-file QA overlay'
+      - name: Read local engine information and check isolated inert copies
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 -I -B tests/integration/installer_stage_qa.py
+          test -z "$(git status --porcelain --untracked-files=normal)"
