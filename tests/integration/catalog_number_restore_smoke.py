@@ -1,4 +1,6 @@
 """Synthetic upgrade and pg_dump/pg_restore observations for isolated development hosts."""
+from uuid import UUID
+
 from catalog_number_series_smoke import KINDS, automatic, confirmed, csv_file, setting, uid
 from tenancy_smoke import client
 
@@ -26,6 +28,28 @@ def prepare_directory_upgrade(base, accounts):
     return dict(root=root, maker=maker, group=group, product=product, external=external)
 
 
+def verify_directory_prerequisites(sql, migrate, require, old):
+    """Only on the isolated previous-host fixture with the old process stopped. Keep all keys unique."""
+    tenant = UUID(old['root'][1:])
+    product = UUID(old['product']['product']['id'])
+    clean = ("SELECT to_regclass('catalog.directory_series_floor') IS NULL "
+             "AND (SELECT count(*) FROM catalog.__ef_migrations_history)=3 "
+             "AND (SELECT count(*) FROM catalog.product)=3 "
+             f"AND EXISTS (SELECT 1 FROM catalog.product WHERE tenant_id='{tenant}' AND id='{product}' "
+             "AND number='A-000042' AND name='Historischer Artikel')")
+    if sql(clean).stdout.strip() != 't':
+        raise RuntimeError('Expected the disposable three-product pre-upgrade fixture')
+    for index in ('ux_product_number', 'ux_product_maker', 'ux_manufacturer_number', 'ux_article_group_number'):
+        # Rename and restore the object. No keys are dropped at any point.
+        sql(f'ALTER INDEX catalog.{index} RENAME TO held_directory_fixture_index')
+        try:
+            result = migrate(expected=1)
+            require('SQLSTATE P0001' in result.stderr and sql(clean).stdout.strip() == 't',
+                    index + ' is mandatory before trusting the historical reservations')
+        finally:
+            sql(f'ALTER INDEX catalog.held_directory_fixture_index RENAME TO {index}')
+
+
 def verify_directory_upgrade(base, accounts, sql, require, old):
     """Call after applying the new migration to the previous database."""
     call = client(base, accounts)
@@ -34,7 +58,7 @@ def verify_directory_upgrade(base, accounts, sql, require, old):
     series = catalog + '/number-series'
     for key in ('product', 'external'):
         actual = call('a', catalog + '/products/' + old[key]['product']['id'], timeout=20)
-        require(actual == old[key], 'Existing ' + key + ' remains byte-for-byte equivalent as a product view')
+        require(actual == old[key], 'Existing ' + key + ' has an equivalent product view after migration')
     require(sql(f"SELECT count(*) FROM catalog.directory_number_assignment WHERE tenant_id='{root[1:]}'")
             .stdout.strip() == '0', 'No assignment or invented historical author was backfilled')
     for kind, prefix, minimum in zip(KINDS, ('H', 'G', 'A'), (22, 26, 53), strict=True):

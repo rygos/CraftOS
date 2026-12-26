@@ -42,7 +42,7 @@ public sealed partial class CatalogService : ICatalogTransfers
 
     public Task<ArticleImport> ImportWithSeries(Guid tenantId, ArticleRecord[] rows,
         Func<ArticleImport, bool> approve, CancellationToken ct) =>
-        DirectoryWrite(db.RunScoped(gate, tenantId, "catalog.edit", a => a.Owner && CanEdit(a), async actor =>
+        ImportAttempt.Run(attempt => db.RunScoped(gate, tenantId, "catalog.edit", a => a.Owner && CanEdit(a), async actor =>
         {
             if (rows.Length is 0 or > TransferLimit) throw Invalid();
             var issues = new List<ArticleIssue>();
@@ -143,8 +143,8 @@ public sealed partial class CatalogService : ICatalogTransfers
                     db.Add(new Variant(tenantId, Guid.CreateVersion7(), product.Id, "STD", "Standard", false));
                     Audit(product.Id, "product.add");
                 }
-                await db.SaveChangesAsync(ct);
+                await attempt.Store(actor, () => db.SaveChangesAsync(ct));
             }
             return result;
-        }, ct, IsolationLevel.Serializable));
+        }, ct, IsolationLevel.Serializable), ct);
 }

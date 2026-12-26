@@ -23,6 +23,8 @@ public sealed record FeedReview(FeedPartner Supplier, DirectoryItem Manufacturer
 
 public interface ICatalogTransfers
 {
+    // Approval is a side-effect-free check of the protected evidence. A failed
+    // serializable write can require one fresh plan and a second approval check.
     Task<FeedReview> ImportSupply(Guid tenantId, SupplierFeed feed, Func<Task<FeedPartner>> supplier,
         Func<FeedReview, bool> approve, CancellationToken ct);
     Task<ArticleExport> ExportArticles(Guid tenantId, Guid? after, CancellationToken ct);

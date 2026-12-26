@@ -38,6 +38,41 @@ public sealed partial class CatalogService
         }
     }
 
+    // PostgreSQL may abort an already approved insert because another serializable
+    // transaction read the same index pages. Retry only an observed 40001 from that
+    // write, after RunScoped has rolled it back and cleared the change tracker. Never
+    // retry an unknown commit outcome, a timeout, a stale floor or invalid evidence.
+    private sealed class ImportAttempt
+    {
+        private bool serializationFailure;
+        private (Guid Tenant, Guid User, Guid Membership)? identity;
+
+        public static async Task<T> Run<T>(Func<ImportAttempt, Task<T>> import, CancellationToken ct)
+        {
+            var attempt = new ImportAttempt();
+            try { return await DirectoryWrite(import(attempt)); }
+            catch (ModuleException e) when (attempt.serializationFailure && e.Failure == Failure.Conflict)
+            {
+                ct.ThrowIfCancellationRequested();
+                // A fresh transaction repeats authorization, plan and the same ticket check.
+                return await DirectoryWrite(import(attempt));
+            }
+        }
+
+        public async Task Store(ModuleActor actor, Func<Task> write)
+        {
+            var current = (actor.TenantId, actor.UserId, actor.MembershipId);
+            if (identity is { } original && original != current) throw Conflict();
+            identity = current;
+            try { await write(); }
+            catch (Exception e) when (e.GetBaseException() is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure })
+            {
+                serializationFailure = true;
+                throw;
+            }
+        }
+    }
+
     private async Task NumberLock(Guid tenant, string kind, CancellationToken ct)
     {
         if (!DirectoryKinds.Contains(kind)) throw Invalid();

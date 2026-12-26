@@ -14,7 +14,7 @@ public sealed partial class CatalogService
 
     public Task<FeedReview> ImportSupply(Guid tenantId, SupplierFeed feed, Func<Task<FeedPartner>> supplier,
         Func<FeedReview, bool> approve, CancellationToken ct) =>
-        DirectoryWrite(Pricing(tenantId, "feed", true, async actor =>
+        ImportAttempt.Run(attempt => Pricing(tenantId, "feed", true, async actor =>
         {
             if (!actor.Owner || !CanEdit(actor)) throw Forbidden();
             if (feed.Articles.Length is 0 or > 3000 || feed.SupplierId == Guid.Empty || feed.Digest.Length != 64)
@@ -45,10 +45,10 @@ public sealed partial class CatalogService
             if (issues.Count == 0 && plan.Any(p => p.Item.State != "same") && approve(report))
             {
                 if (created.Length > 0) await CheckImportStand(tenantId, [ProductKind], ct);
-                await WriteFeed(plan, batch, ct);
+                await attempt.Store(actor, () => WriteFeed(plan, batch, ct));
             }
             return report;
-        }, ct));
+        }, ct), ct);
 
     private static List<FeedArticle> NormalizeFeed(SupplierFeed feed, List<ArticleIssue> issues)
     {

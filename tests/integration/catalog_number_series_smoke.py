@@ -501,3 +501,39 @@ def verify_catalog_number_series(base, accounts, sql, require, lock_client, lock
     permit(current['revision'], 'catalog.products.read', 'catalog.products.edit')
     send(makers, peer_request, 409, 'b')
     require(numbers() == (803, 802, 802), 'A new membership cannot use another membership’s original receipt')
+
+    # A serializable writer reads the catalog and rewrites an unchanged matched row while the
+    # HTTP import waits with its older snapshot. PostgreSQL then detects a dependency cycle on
+    # insertion. Replaying a fully verified, unchanged proof once must create exactly one row.
+    def overlap(path, file, kind, existing, rename=None):
+        proof = confirmed(file, send(path + '/preview', file))
+        with ThreadPoolExecutor(1) as pool:
+            with directory_lock(lock_client, lock_env, tid, kind):
+                result = pool.submit(send, path + '/commit', proof, 409 if rename else 200)
+                await_writers(sql, tid, kind, 1)
+                transaction = scope().replace('BEGIN;', 'BEGIN ISOLATION LEVEL SERIALIZABLE;')
+                sql(transaction + f"SELECT count(*) FROM catalog.product WHERE tenant_id='{tid}'; "
+                    f"UPDATE catalog.product SET name=name WHERE tenant_id='{tid}' AND number='{existing}'; COMMIT;", runtime)
+                if rename:
+                    subject = find(existing)['product']
+                    send(products + '/' + subject['id'], {'revision': subject['revision'], 'name': rename}, method='PUT')
+            report = result.result()
+            if not rename:
+                require(report['committed'], kind + ' import retries an aborted serializable write after revalidation')
+        send(path + '/commit', proof, 409)
+
+    overlap(transfer, csv_file('X-0100;Originalbogen;X-0200;Nordwerk;X-9100;X-0300;Bögen',
+                              'Y.900/2;Weitere Übernahme;X-0200;Nordwerk;EX-900;X-0300;Bögen'), 'manufacturer', 'X-0100')
+    require(find('Y.900/2')['makerNumber'] == 'EX-900' and numbers() == (803, 802, 901),
+            'Retried CSV stores one article and advances its floor once')
+    data = v4.replace(b'DN-401', b'X-0401').replace(b'DN-402', b'Y.951/2')
+    overlap(transfer + '/datanorm', terms | {'content': b64encode(data).decode(), 'listDiscount': '5'},
+            'product', 'X-0401')
+    require(find('Y.951/2')['suppliers'] == [{'supplier': 'NW', 'number': 'Y.951/2'}]
+            and numbers() == (803, 802, 952), 'Retried DATANORM stores the original supplier number and a single floor')
+    overlap(transfer, csv_file('X-0100;Originalbogen;X-0200;Nordwerk;X-9100;X-0300;Bögen',
+                              'Y.980/2;Nicht übernehmen;X-0200;Nordwerk;EX-980;X-0300;Bögen'),
+            'manufacturer', 'X-0100', rename='Geprüfter neuer Name')
+    find('Y.980/2', 404)
+    require(find('X-0100')['product']['name'] == 'Geprüfter neuer Name' and numbers() == (803, 802, 952),
+            'A changed matched article invalidates the retried proof without creating the other row or advancing the floor')
