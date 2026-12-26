@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 5
       - name: Verify exact source, QA additions and fixtures without an engine
         run: |
           set -euo pipefail
@@ -35,12 +35,18 @@ jobs:
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA 1a134af139cffabb7d84c24c1e45184bb3eaf248"
-          test "$(git rev-list --parents -n 1 HEAD^)" = '1a134af139cffabb7d84c24c1e45184bb3eaf248 7ceebe01477e939b3451712a626c95bce146e72f'
-          test "$(git rev-parse 'HEAD^1^{tree}')" = d07d957f6558c054643974f6ac4873cbc9c7b45d
-          test "$(git rev-parse 'HEAD~2^{tree}')" = c3360f85e42e52cfe79ab18b5e87b31ba4ad610f
-          test "$(git diff --name-status HEAD^ HEAD)" = $'A\t.github/workflows/qa-installer-docker-internal-publish-411.yml'
-          test "$(git diff --name-status HEAD~2 HEAD^)" = $'A\ttests/integration/installer_docker_publish_qa.py\nA\ttests/integration/test_installer_docker_publish.py'
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA f25955af4a6149bba84615aa84160e825a8deb73"
+          test "$(git rev-list --parents -n 1 HEAD^)" = 'f25955af4a6149bba84615aa84160e825a8deb73 337b5708478a83bf34171e260342d6b9ef451b90'
+          test "$(git rev-list --parents -n 1 HEAD~2)" = '337b5708478a83bf34171e260342d6b9ef451b90 1a134af139cffabb7d84c24c1e45184bb3eaf248'
+          test "$(git rev-list --parents -n 1 HEAD~3)" = '1a134af139cffabb7d84c24c1e45184bb3eaf248 7ceebe01477e939b3451712a626c95bce146e72f'
+          test "$(git rev-parse 'HEAD^1^{tree}')" = fa2e0c3436bc168af7a3f84f90ff85568fda9b1b
+          test "$(git rev-parse 'HEAD~2^{tree}')" = aff958d81519085e53a131550ce04f0393b428da
+          test "$(git rev-parse 'HEAD~3^{tree}')" = d07d957f6558c054643974f6ac4873cbc9c7b45d
+          test "$(git rev-parse 'HEAD~4^{tree}')" = c3360f85e42e52cfe79ab18b5e87b31ba4ad610f
+          test "$(git diff --name-status HEAD^ HEAD)" = $'M\t.github/workflows/qa-installer-docker-internal-publish-411.yml'
+          test "$(git diff --name-status HEAD~2 HEAD^)" = $'M\ttests/integration/installer_docker_publish_qa.py\nM\ttests/integration/test_installer_docker_publish.py'
+          test "$(git diff --name-status HEAD~3 HEAD~2)" = $'A\t.github/workflows/qa-installer-docker-internal-publish-411.yml'
+          test "$(git diff --name-status HEAD~4 HEAD~3)" = $'A\ttests/integration/installer_docker_publish_qa.py\nA\ttests/integration/test_installer_docker_publish.py'
           test -z "$(git status --porcelain --untracked-files=normal)"
           pg='docker.io/library/postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328'
           test "$(awk '/^  postgres:$/ {getline; print $2}' infrastructure/docker/compose.dev.yaml)" = "$pg"
