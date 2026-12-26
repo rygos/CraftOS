@@ -48,6 +48,15 @@ def verify_directory_prerequisites(sql, migrate, require, old):
                     index + ' is mandatory before trusting the historical reservations')
         finally:
             sql(f'ALTER INDEX catalog.held_directory_fixture_index RENAME TO {index}')
+    # Validate a pre-existing installation against the same authored baseline as a clean one.
+    defaults = 'ALTER DEFAULT PRIVILEGES FOR ROLE craftos_catalog_owner IN SCHEMA catalog '
+    sql(defaults + 'GRANT EXECUTE ON FUNCTIONS TO craftos_crm_owner')
+    try:
+        result = migrate(expected=1)
+        require('SQLSTATE P0001' in result.stderr and sql(clean).stdout.strip() == 't',
+                'Unexpected routine defaults block the migration without adopting an installation-specific reference')
+    finally:
+        sql(defaults + 'REVOKE EXECUTE ON FUNCTIONS FROM craftos_crm_owner')
 
 
 def verify_directory_upgrade(base, accounts, sql, require, old):

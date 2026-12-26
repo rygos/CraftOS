@@ -308,13 +308,11 @@ public sealed class DirectoryNumberLedger : Migration
             """);
 
         migrationBuilder.Sql("""
-            -- Pin the actual policy expressions, table constraints, automatic-sequence index,
-            -- trigger definitions and invoker bodies without database-specific role or object IDs.
-            DO $pin$
-            DECLARE
-                previous_path text := current_setting('search_path');
-                expected text;
-                definitions text := $query$
+            -- Fixed reference for the authored PostgreSQL 18 definitions below. Never adopt
+            -- the installation's current definitions as a new baseline during migration.
+            CREATE FUNCTION catalog.directory_definition_ok() RETURNS boolean
+            LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog
+            RETURN (
                     SELECT encode(sha256(convert_to(string_agg(entry,E'\n' ORDER BY entry COLLATE "C"),'UTF8')),'hex')
                     FROM (
                         SELECT jsonb_build_array('policy',c.relname,p.polname,p.polcmd,p.polpermissive,
@@ -344,8 +342,12 @@ public sealed class DirectoryNumberLedger : Migration
                         UNION ALL
                         SELECT jsonb_build_array('trigger',pg_get_triggerdef(t.oid),t.tgenabled)::text
                         FROM pg_trigger t JOIN pg_class c ON t.tgrelid=c.oid
-                        WHERE c.relnamespace='catalog'::regnamespace AND t.tgname IN
-                            ('directory_edition_installed','directory_product_record','directory_maker_record','directory_group_record')
+                        WHERE NOT t.tgisinternal AND c.relnamespace='catalog'::regnamespace AND
+                            (c.relname IN ('product','manufacturer','article_group','directory_series_floor',
+                                'directory_series_edition','directory_number_assignment','directory_create_receipt')
+                             OR starts_with(t.tgname,'directory_')
+                             OR t.tgfoid IN (to_regprocedure('catalog.record_directory_number()'),
+                                             to_regprocedure('catalog.install_directory_edition()')))
                         UNION ALL
                         SELECT jsonb_build_array('function',pg_get_functiondef(p.oid),pg_get_userbyid(p.proowner),
                             has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE'),
@@ -353,25 +355,34 @@ public sealed class DirectoryNumberLedger : Migration
                         FROM pg_proc p WHERE p.pronamespace='catalog'::regnamespace AND p.proname IN
                             ('directory_expression','directory_maximum','install_directory_edition','record_directory_number')
                     ) members
-                $query$;
-            BEGIN
-                PERFORM set_config('search_path','pg_catalog',true);
-                EXECUTE definitions INTO expected;
-                IF expected IS NULL THEN RAISE EXCEPTION 'missing directory definitions'; END IF;
-                EXECUTE format('CREATE FUNCTION catalog.directory_definition_ok() RETURNS boolean
-                    LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog RETURN (%s) = %L',definitions,expected);
-                PERFORM set_config('search_path',previous_path,true);
-            END $pin$;
+            ) = '737f1905f480bfd5361d384ec3fdf620e8a82bf49ad0b370b23cb29f9032ff71';
 
             -- Preserve all existing Catalog checks at the original bootstrap/readiness entry point.
             ALTER FUNCTION catalog.runtime_grants_ok() RENAME TO original_runtime_grants_ok;
             CREATE FUNCTION catalog.runtime_grants_ok() RETURNS boolean
             LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog
-            RETURN catalog.original_runtime_grants_ok() AND catalog.directory_definition_ok() AND (
+            RETURN catalog.original_runtime_grants_ok() AND catalog.directory_definition_ok()
+            AND encode(sha256(convert_to(pg_get_functiondef(to_regprocedure('catalog.original_runtime_grants_ok()')),
+                'UTF8')),'hex')='94ac560385db840495a66a7787645c0ded46427236598669cc0795c8b4761085'
+            AND encode(sha256(convert_to(pg_get_functiondef(to_regprocedure('catalog.directory_definition_ok()')),
+                'UTF8')),'hex')='72593b3aa4d943da56dd714d35b26f63b8c3112489dab2a5540ca21128c47373'
+            AND (
                 SELECT count(DISTINCT c.oid)=4 AND bool_and(
                     c.relowner=to_regrole('craftos_catalog_owner') AND c.relrowsecurity AND c.relforcerowsecurity
+                    AND coalesce(c.relacl,acldefault('r',c.relowner))=acldefault('r',c.relowner)
                     AND NOT has_table_privilege('craftos_host_runtime',c.oid,
                         'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                    -- Require every effective column privilege to be a direct grant from this
+                    -- owner. A second grantee or grantor is a mismatch even for the same access.
+                    AND (SELECT coalesce(bool_and(g.grantor=c.relowner AND g.grantee=to_regrole('craftos_host_runtime')
+                                AND NOT g.is_grantable AND g.privilege_type IN ('SELECT','INSERT','UPDATE')),true)
+                            AND count(*) FILTER (WHERE g.privilege_type='SELECT') =
+                                has_column_privilege('craftos_host_runtime',c.oid,a.attnum,'SELECT')::integer
+                            AND count(*) FILTER (WHERE g.privilege_type='INSERT') =
+                                has_column_privilege('craftos_host_runtime',c.oid,a.attnum,'INSERT')::integer
+                            AND count(*) FILTER (WHERE g.privilege_type='UPDATE') =
+                                has_column_privilege('craftos_host_runtime',c.oid,a.attnum,'UPDATE')::integer
+                        FROM aclexplode(a.attacl) g)
                     AND NOT has_column_privilege('craftos_host_runtime',c.oid,a.attnum,
                         'REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
                     AND has_column_privilege('craftos_host_runtime',c.oid,a.attnum,'SELECT') = (
@@ -391,6 +402,40 @@ public sealed class DirectoryNumberLedger : Migration
                 FROM pg_policy p JOIN pg_class c ON p.polrelid=c.oid
                 WHERE c.relnamespace='catalog'::regnamespace AND c.relname IN
                     ('directory_series_floor','directory_series_edition','directory_number_assignment','directory_create_receipt')
+            ) AND (
+                -- Check the complete signatures and exact owner-issued EXECUTE entries.
+                -- Both trigger routines are callable only through their triggers by runtime.
+                WITH signatures(routine,allow_runtime) AS (VALUES
+                    (to_regprocedure('catalog.directory_expression(text,integer)'),true),
+                    (to_regprocedure('catalog.directory_maximum(uuid,text,text,integer)'),true),
+                    (to_regprocedure('catalog.install_directory_edition()'),false),
+                    (to_regprocedure('catalog.record_directory_number()'),false),
+                    (to_regprocedure('catalog.directory_definition_ok()'),true),
+                    (to_regprocedure('catalog.original_runtime_grants_ok()'),true),
+                    (to_regprocedure('catalog.runtime_grants_ok()'),true)
+                )
+                SELECT count(*)=7 AND bool_and(s.routine IS NOT NULL AND p.proowner=to_regrole('craftos_catalog_owner')
+                    AND p.prokind='f' AND NOT p.prosecdef AND NOT p.proleakproof
+                    AND has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE')=s.allow_runtime
+                    AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE WITH GRANT OPTION')
+                    AND (SELECT bool_and(g.grantor=p.proowner AND NOT g.is_grantable AND g.privilege_type='EXECUTE')
+                            AND count(*)=1+s.allow_runtime::integer
+                            AND count(*) FILTER (WHERE g.grantee=p.proowner)=1
+                            AND count(*) FILTER (WHERE g.grantee=to_regrole('craftos_host_runtime'))=s.allow_runtime::integer
+                         FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) g))
+                FROM pg_proc p LEFT JOIN signatures s ON s.routine=p.oid
+                WHERE p.pronamespace='catalog'::regnamespace AND (starts_with(p.proname,'directory_')
+                    OR p.proname IN ('install_directory_edition','record_directory_number',
+                                     'original_runtime_grants_ok','runtime_grants_ok'))
+            ) AND (
+                -- The existing bootstrap revokes global PUBLIC execution. There are no
+                -- additional table or routine defaults for this owner in the Catalog schema.
+                SELECT count(*)=1 AND bool_and(d.defaclnamespace=0 AND d.defaclobjtype='f'
+                    AND (SELECT count(*)=1 AND bool_and(g.grantor=d.defaclrole AND g.grantee=d.defaclrole
+                            AND g.privilege_type='EXECUTE' AND NOT g.is_grantable)
+                         FROM aclexplode(d.defaclacl) g))
+                FROM pg_default_acl d WHERE d.defaclrole=to_regrole('craftos_catalog_owner')
+                    AND d.defaclnamespace IN (0,'catalog'::regnamespace) AND d.defaclobjtype IN ('r','f')
             );
             REVOKE ALL ON FUNCTION catalog.directory_definition_ok(), catalog.runtime_grants_ok() FROM PUBLIC;
             GRANT EXECUTE ON FUNCTION catalog.directory_definition_ok(), catalog.runtime_grants_ok() TO craftos_host_runtime;

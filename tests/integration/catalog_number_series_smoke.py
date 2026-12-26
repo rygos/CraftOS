@@ -2,10 +2,14 @@
 from base64 import b64encode
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from io import BytesIO
+import json
 from pathlib import Path
 from subprocess import PIPE, Popen
 from time import monotonic
 from uuid import UUID, uuid4
+from xml.sax.saxutils import escape
+from zipfile import ZipFile
 
 from tenancy_smoke import client
 from trade_smoke import eldanorm
@@ -22,6 +26,42 @@ def uid():
 def csv_file(*rows):
     data = HEADERS + ''.join(row + '\r\n' for row in rows)
     return {'profile': 'catalog', 'format': 'csv', 'content': b64encode(data.encode()).decode()}
+
+
+def article_file(kind, row):
+    columns = HEADERS.strip().split(';')
+    if kind == 'json':
+        data = json.dumps([dict(zip(columns, row, strict=True))], ensure_ascii=False).encode()
+    elif kind == 'xlsx':
+        # An independent, text-only SpreadsheetML fixture, without using the application's exporter.
+        book = BytesIO()
+        office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+        package = 'http://schemas.openxmlformats.org/package/2006'
+        main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+        mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml'
+        with ZipFile(book, 'w') as archive:
+            archive.writestr('[Content_Types].xml', f'<Types xmlns="{package}/content-types">'
+                             '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                             '<Default Extension="xml" ContentType="application/xml"/>'
+                             f'<Override PartName="/xl/workbook.xml" ContentType="{mime}.sheet.main+xml"/>'
+                             f'<Override PartName="/xl/worksheets/sheet1.xml" ContentType="{mime}.worksheet+xml"/></Types>')
+            for path, relation, target in [('_rels/.rels', 'officeDocument', 'xl/workbook.xml'),
+                                           ('xl/_rels/workbook.xml.rels', 'worksheet', 'worksheets/sheet1.xml')]:
+                archive.writestr(path, f'<Relationships xmlns="{package}/relationships">'
+                                 f'<Relationship Id="r1" Type="{office}/{relation}" Target="{target}"/></Relationships>')
+            archive.writestr('xl/workbook.xml', f'<workbook xmlns="{main}" xmlns:r="{office}">'
+                             '<sheets><sheet name="Artikel" sheetId="1" r:id="r1"/></sheets></workbook>')
+            sheet = ''
+            for index, values in enumerate([columns, row], 1):
+                cells = ''.join(f'<c r="{c}{index}" t="inlineStr"><is><t>{escape(v)}</t></is></c>'
+                                for c, v in zip('ABCDEFG', values, strict=True))
+                sheet += f'<row r="{index}">{cells}</row>'
+            archive.writestr('xl/worksheets/sheet1.xml',
+                             f'<worksheet xmlns="{main}"><sheetData>{sheet}</sheetData></worksheet>')
+        data = book.getvalue()
+    else:
+        raise ValueError('Unrecognized fixture format')
+    return {'profile': 'catalog', 'format': kind, 'content': b64encode(data).decode()}
 
 
 def setting(revision=0, mask='X-{NR}', width=4, start=None, mode='automatic'):
@@ -83,7 +123,51 @@ def await_row_locks(sql, holder, count):
     raise RuntimeError('Expected replay and edit to wait for the same product')
 
 
+def verify_directory_protection(sql, require):
+    """Each change is isolated in a transaction on the disposable database."""
+    other = 'craftos_crm_owner'
+    runtime = 'craftos_host_runtime'
+    original = 'catalog.directory_expression(text,integer)'
+    cases = {
+        'unrelated table reader': f'GRANT SELECT ON catalog.directory_series_edition TO {other}',
+        'unrelated receipt column': f'GRANT SELECT(digest) ON catalog.directory_create_receipt TO {other}',
+        'unrelated assignment column': f'GRANT INSERT(number) ON catalog.directory_number_assignment TO {other}',
+        'public floor column': 'GRANT SELECT(next) ON catalog.directory_series_floor TO PUBLIC',
+        'same column count, different grantee':
+            f'REVOKE SELECT(kind) ON catalog.directory_series_edition FROM {runtime}; '
+            'GRANT SELECT(kind) ON catalog.directory_series_edition TO PUBLIC',
+        'column delegation': f'GRANT SELECT(next) ON catalog.directory_series_floor TO {runtime} WITH GRANT OPTION',
+        'additional column grantor':
+            f'GRANT SELECT(next) ON catalog.directory_series_floor TO {runtime} WITH GRANT OPTION; '
+            f'SET LOCAL ROLE {runtime}; GRANT SELECT(next) ON catalog.directory_series_floor TO {other}; RESET ROLE',
+        'same routine count, different grantee':
+            f'REVOKE EXECUTE ON FUNCTION {original} FROM {runtime}; GRANT EXECUTE ON FUNCTION {original} TO PUBLIC',
+        'routine delegation': f'GRANT EXECUTE ON FUNCTION {original} TO {runtime} WITH GRANT OPTION',
+        'public definition check': 'GRANT EXECUTE ON FUNCTION catalog.directory_definition_ok() TO PUBLIC',
+        'unrelated readiness check': f'GRANT EXECUTE ON FUNCTION catalog.runtime_grants_ok() TO {other}',
+        'unrelated trigger routine': f'GRANT EXECUTE ON FUNCTION catalog.record_directory_number() TO {other}',
+        'runtime trigger routine': f'GRANT EXECUTE ON FUNCTION catalog.install_directory_edition() TO {runtime}',
+        'future tables': 'ALTER DEFAULT PRIVILEGES FOR ROLE craftos_catalog_owner IN SCHEMA catalog '
+                         f'GRANT SELECT ON TABLES TO {other}',
+        'future routines': 'ALTER DEFAULT PRIVILEGES FOR ROLE craftos_catalog_owner GRANT EXECUTE ON FUNCTIONS TO PUBLIC',
+        'additional trigger': 'CREATE TRIGGER another_record AFTER INSERT ON catalog.product '
+                              "FOR EACH ROW EXECUTE FUNCTION catalog.record_directory_number('product')",
+        'additional signature': 'CREATE FUNCTION catalog.directory_expression(text) RETURNS text LANGUAGE sql RETURN $1',
+        'changed definition check': 'CREATE OR REPLACE FUNCTION catalog.directory_definition_ok() RETURNS boolean '
+                                    'LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog RETURN true',
+        'changed previous check': 'CREATE OR REPLACE FUNCTION catalog.original_runtime_grants_ok() RETURNS boolean '
+                                  'LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog RETURN true',
+        'changed trigger implementation': 'ALTER FUNCTION catalog.record_directory_number() SET search_path=pg_temp'
+    }
+    check = 'SELECT catalog.runtime_grants_ok()'
+    for label, ddl in cases.items():
+        observed = sql('BEGIN; ' + ddl + '; ' + check + '; ROLLBACK;').stdout.strip()
+        require(observed == 'f', 'Directory protection rejects ' + label)
+    require(sql(check, runtime).stdout.strip() == 't', 'All rolled-back changes preserve the original runtime contract')
+
+
 def verify_catalog_number_series(base, accounts, sql, require, lock_client, lock_env):
+    verify_directory_protection(sql, require)
     call = client(base, accounts)
 
     def send(path, body, expected=200, account='a', method='POST'):
@@ -565,3 +649,42 @@ def verify_catalog_number_series(base, accounts, sql, require, lock_client, lock
     find('Y.990/2', 404)
     require(send(commit, proof)['counts']['created'] == 1 and numbers() == (803, 802, 991),
             'The same evidence remains valid for an explicit new request after two complete rollbacks')
+
+    for kind in ('json', 'xlsx'):
+        target = tenant()
+        directory, files = target + '/catalog', target + '/transfers'
+        path = directory + '/number-series'
+        for category, prefix, start in [('manufacturer', 'H', 11), ('product', 'P', 21)]:
+            config(category, setting(mask=prefix + '-{NR}', start=start) | {'expectedNext': 1, 'confirmed': True},
+                   path=path)
+        row = ['P-0200', 'Bogen & Stück', 'H-0120', 'Hütte', 'P-9999', 'G-0070', 'Bögen']
+        original_file = article_file(kind, row)
+        initial = send(files + '/preview', original_file)
+        expected = [{'kind': 'manufacturer', 'revision': 1, 'currentNext': 11, 'proposedNext': 121},
+                    {'kind': 'product', 'revision': 1, 'currentNext': 21, 'proposedNext': 201}]
+        require(initial['catalogContinuations'] == expected and initial['counts']['created'] == 1,
+                kind + ' preview binds just the two configured series and ignores the external SKU')
+        stale = confirmed(original_file, initial)
+        send(files + '/commit', stale | {'file': article_file(kind, row[:-1] + ['Andere Gruppe'])}, 409)
+        if kind == 'json':
+            send(directory + '/manufacturers', automatic('Zwischenstand'))
+            expected[0]['currentNext'] = 12
+        else:
+            config('product', setting(revision=1, mask='P-{NR}', start=21) |
+                   {'expectedNext': 21, 'confirmed': True}, path=path)
+            expected[1]['revision'] = 2
+        send(files + '/commit', stale, 409)
+        lookup = {'kind': 'internal', 'number': row[0]}
+        send(directory + '/products/find', lookup, 404)
+        latest = send(files + '/preview', original_file)
+        require(latest['counts'] == initial['counts'] and latest['catalogContinuations'] == expected,
+                kind + ' rejects modified bytes and a stale counter or edition without partial creation')
+        valid = confirmed(original_file, latest)
+        outcome = send(files + '/commit', valid)
+        send(files + '/commit', valid, 409)
+        saved = send(directory + '/products/find', lookup)
+        require(outcome['committed'] and outcome['catalogContinuations'] == expected and
+                [saved['product']['number'], saved['product']['name'], saved['manufacturer']['number'],
+                 saved['manufacturer']['name'], saved['makerNumber'], saved['group']['number'], saved['group']['name']] == row
+                and {s['kind']: s['next'] for s in call('a', path)} == {'manufacturer': 121, 'product': 201, 'group': 1},
+                kind + ' confirms the original pair once and advances only the two configured counters')
