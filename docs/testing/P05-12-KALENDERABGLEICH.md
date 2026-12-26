@@ -50,6 +50,12 @@ Nur die eingetragene Person mit Inhaberzugang kann einzelne bestätigte Betriebs
 
 Ein abgebrochener Versuch kann bereits vor dem Absenden einen ungeklärten Status hinterlassen. Zum Schutz vor Doppelanlage wird auch dann ausschließlich nachgesehen. Eine inzwischen geänderte interne Fassung sperrt den Versand. Der Status einer externen Abweichung ist eine Momentaufnahme. Die manuelle Bestätigung hält die Entscheidung zu genau dieser Beobachtung fest. Weder der externe Termin noch die CraftOS-Buchung wird dabei geändert.
 
+### Widerruf nach bereits abgesendeter Anlage
+
+Der [Integrationstest](../../tests/integration/dedicated_calendar_smoke.py) hält die Antwort eines lokalen HTTPS-Testanbieters zurück, nachdem dieser das Ereignis gespeichert hat. Drei getrennte Fälle prüfen das Trennen der Verbindung, den Widerruf einer CraftOS-Sitzung und die Sperre des synthetischen CraftOS-Kontos. Die letzte Antwort des alten Vorgangs darf keine erfolgreiche Zustellung veröffentlichen. Der lokale Zustellschlüssel und der Status `uncertain` bleiben erhalten. Die Rückmigration muss die Löschung des Journals verweigern.
+
+Der Widerruf kann die bereits abgesendete Anlage beim Anbieter weder zuverlässig verhindern noch rückgängig machen. Nach erneuter Berechtigung prüft der Test die ursprüngliche Referenz. Die Anzahl der externen Ereignisanlagen bleibt gleich. Bei den beiden Sitzungsprüfungen simuliert der Test den Ablauf der lokalen Bearbeitungssperre in seiner Wegwerfdatenbank. Es gibt keinen Eingriff in echte Kalender oder produktive Datenbanken.
+
 ### Gesonderte Abnahme
 
 Für jeden Anbieter stehen die getrennte Freigabe eines eigenen Testkontos und ein tatsächlicher Probelauf aus. Zu prüfen sind insbesondere die im Token bestätigten Rechte, die Erzeugung und Identität des Zielkalenders, externe Verschiebungen und Löschungen, Folgeseiten, Entzug, erneute Einwilligung, Datenbereinigung und Wiederanlauf. Laufzeit über mehrere Erneuerungen, Verfügbarkeit, späterer Umgang mit geänderten Freigaben und ein möglicher Produktivbetrieb sind offen. Keine realen Zugänge für die synthetischen Tests hinterlegen.
@@ -85,5 +91,3 @@ Diese ältere Probe nutzt keine Registrierung im Host, Datenbanktabellen oder
    Verlust der Antwort. Nur eine passende Bestätigung liefert `Synchronized` und eine
    externe Test-ID. Bei Zeitüberschreitung oder fehlender Antwort erscheint `Unavailable`,
    bei widersprüchlicher Bestätigung `InvalidReceipt`. Beide Ergebnisse enthalten keine ID.
-
-Die zusätzliche Sitzungsprüfung unterbricht einen realen persönlichen Zugang einmal durch Widerruf der Sitzung und einmal durch Kontosperre während einer vom TLS-Testanbieter bereits übernommenen Anlage. Der lokale Stand bleibt ungeklärt. Nur nach neuer gültiger Anmeldung darf dieselbe Referenz nachgesehen werden; es erfolgt kein weiterer POST. Die Rückmigration muss die Löschung des Journals verweigern.

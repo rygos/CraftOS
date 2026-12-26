@@ -32,7 +32,11 @@ Unter `/companies/{companyId}/test-calendars` liefert GET die passenden Verbindu
 | `/send/{ticket}` | keine | Gesonderte Auslösung. Eine unbestätigte Anlage ergibt `uncertain`. Danach erfolgen ausschließlich Leseversuche. Eine bestätigte Zuordnung liefert `delivered` mit `externalId` und `version`. |
 | `/poll` | `from` als ISO-Datum | Vollständiges Zeitfenster von 00:00 UTC bis ausschließlich 00:00 UTC sieben Tage später. `busy` enthält nur zusammengefasste externe Start- und Endzeiten. |
 | `/review` | `ticket`, `observation` | Nur die vorliegende Konfliktfassung wird als `reviewed` markiert. Kein Schreibzugriff auf Termine. |
-| `/revoke` | keine | Lokale Zugangsdaten entfernen, laufende Vorgänge sperren, Zustellschlüssel und Belege erhalten. Eine bestehende Einwilligung zusätzlich beim Anbieter entfernen. |
+| `/revoke` | keine | Lokale Zugangsdaten entfernen und die Verbindungsgeneration wechseln. Zustellschlüssel und Belege bleiben erhalten. Eine bestehende Einwilligung zusätzlich beim Anbieter entfernen. |
+
+Vor der ersten HTTPS-Anlage beim Anbieter speichert CraftOS `uncertain`. Erkennt der laufende Vorgang beim nächsten Prüfschritt eine andere Verbindungsgeneration, eine widerrufene Sitzung oder ein gesperrtes Konto, unterbleiben weitere Anbieteraufrufe und die lokale Übernahme des Ergebnisses. Eine bereits abgesendete Anlage kann beim Anbieter noch erfolgreich sein. Der Widerruf bewirkt weder eine Rückabwicklung noch eine Löschung beim Anbieter.
+
+Nach erneuter Berechtigung kann der Client denselben lokalen `POST …/send/{ticket}` zum Nachprüfen verwenden. Bei `uncertain` liest CraftOS die bestehende Zuordnung beim Anbieter nach. Es erfolgt kein zweiter POST zur Ereignisanlage. Ein Nichtfund oder eine unvollständige Antwort belässt die Zustellung in `uncertain`.
 
 Außer bei `authorize` liefern die Aktionen die Verbindung mit `provider`, `status`, `checkedUtc`, `from`, `busy` und `deliveries`. Der HTTP-Erfolg bestätigt die Bearbeitung der Anfrage. Maßgeblich für die Zustellung sind beide Statusangaben.
 
