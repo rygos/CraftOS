@@ -30,7 +30,7 @@ vor. `verify-release` öffnet weder Bestandskarte noch Sicherung.
    seinen SHA-256, den zugehörigen signierten Schlüsselstatus, den
    **aktuellen** externen Prüfstand und dessen SHA-256 erhalten.
    Die unabhängige Kontrollstelle muss den bisher akzeptierten Stand
-   einschließlich der Schlüsselgeneration monoton und gegen Zurücksetzen
+   einschließlich aller Schlüsselgenerationen monoton und gegen Zurücksetzen
    geschützt führen. Keine Sollwerte aus einer Kopie auf dem Paketmedium
    ableiten. Die Dateirechte allein garantieren keine unabhängige Herkunft.
 4. Installations-ID, Engine, HTTPS-Port, beide vollständigen Git-Revisionen
@@ -108,7 +108,7 @@ leere Historie enthält `last_sequence=0`.
 
 - `current.v1` bindet Prüfprogramm, Installations-ID, Anker, Ankerstatus und
   Gültigkeit, Beobachtungs- und Ablaufzeit, SHA-256 des Schlüsselstatus,
-  bisherige Generation und beide bisherigen Schlüssel-IDs, Versionshistorie
+  vollständige Historie beider Signiererrollen, Versionshistorie
   und exakt die drei SHA-256 von `release.v1`, Herkunfts- und Zustimmungsbeleg.
   Der Prüfstand gilt höchstens 24 Stunden ab Beobachtung. Das ist eine
   synthetische Testgrenze. Anfang eingeschlossen, Ablauf ausgeschlossen.
@@ -165,6 +165,33 @@ gehashte Installer-Bundle auf 8 GiB begrenzt. Es gelten weiterhin die
 Datenübertragung hat ein Zeitlimit von 180 Sekunden. Diese Prüflimits
 sagen nichts über zulässige Betriebsgrößen aus.
 
+### Schlüsselwechsel und Stilllegung
+
+Nach `status_sha256` enthält der unabhängige Prüfstand zwingend
+`key_history=all-from-1-v1`, `previous_epoch=N` und genau die aufsteigenden
+Zeilen `signers_1` bis `signers_N`. In jeder Zeile stehen nach dem
+Gleichheitszeichen die zwei SHA-256-IDs für Herkunft und Zustimmung in
+dieser Reihenfolge, getrennt durch ein einzelnes Komma. Die erste Zeile
+belegt die anfänglich unabhängig bestätigte Rollenverteilung. Auch bei
+leerer Installationshistorie ist die gesamte Schlüsselhistorie erforderlich.
+Frühere Testprüfstände mit nur dem letzten Schlüsselpaar werden abgewiesen.
+
+Ein unverändertes Rollenpaar behält seine Generation. Ein Wechsel einer
+oder beider Rollen erhöht sie genau um eins. Jeder Schlüssel darf nur
+ununterbrochen in derselben Rolle verbleiben. Sobald er abgelöst wurde,
+ist er für **beide** Rollen in allen späteren Generationen gesperrt.
+Der Prüfer wendet diese Regeln auf alle historischen Übergänge und auf
+das aktuell vorgeschlagene Paar an. Die vorherige externe Historie und
+der separat bestätigte neue Status müssen gemeinsam vorliegen.
+
+Das synthetische Format erlaubt höchstens 16 Generationen innerhalb der
+4096 Bytes. Ein weiterer Wechsel sperrt die Prüfung. Die Historie darf
+weder abgeschnitten noch neu begonnen werden. Längere Historien und
+Ankerwechsel erfordern jeweils eine gesonderte Entwurfsentscheidung.
+Die externe Stelle muss Vollständigkeit und Aktualität der
+Historie sichern. Einen vollständig ersetzten oder zurückgesetzten
+Prüfstand samt unabhängigem Sollwert kann die Offline-Prüfung nicht erkennen.
+
 ### Wiederholung und Rückfall
 
 Bei `history=empty` muss der unabhängige Prüfstand eine leere Historie
@@ -183,7 +210,8 @@ schreibt keine Historie fort.** Wer auch die unabhängig geschützten
 Sollwerte oder die Uhr zurücksetzen kann, liegt außerhalb dieser Kontrolle.
 Eine Offline-Prüfung kennt keinen nach der Beobachtung neu ausgesprochenen
 Widerruf. Ohne gesicherte aktuelle Kontrollkopie anhalten. Die dauerhafte,
-serialisierte Fortschreibung bei Aktivierung, eine belastbare Zeitquelle,
+gegen Rücksetzen geschützte Fortschreibung bei Aktivierung und Schlüsselwechsel,
+eine belastbare Zeitquelle, echte Schlüsselverwahrung und Verteilung,
 Widerrufsdienst, Ankerrotation und eine explizite Ausnahmeentscheidung
 für isoliertes Restore eines älteren Pakets bleiben offen. Niemals für ein
 Restore die Historie zurücksetzen.
@@ -200,9 +228,9 @@ anhand des vollständigen Paketstands prüfen. Mindeststand für
 [Debian 13](https://security-tracker.debian.org/tracker/CVE-2025-69277)
 `1.0.18-1+deb13u1`. Die Bibliotheksversionsnummer allein belegt das
 Distributionsupdate nicht. Auf dem Zielhost wird nichts installiert.
-Die Tests erzeugen
-flüchtige Ed25519-Schlüssel im Prozess, speichern keine privaten Schlüssel
-und entfernen die eigenen temporären Dateien. Die erste Suite nutzt echte
+Die Tests erzeugen flüchtige Ed25519-Schlüssel im Prozess, speichern keine
+privaten Schlüssel und entfernen die eigenen temporären Dateien.
+Die erste Suite nutzt echte
 Kryptografie und einen Engine-Ersatz. Der zweite Aufruf verlangt die
 tatsächliche lokale Engine und ein zuvor geprüftes Testimage.
 

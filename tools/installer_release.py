@@ -26,6 +26,7 @@ NUMBER = r"[1-9][0-9]{0,9}"
 SCOPE = ("profile=synthetic-only", "repository=rygos/CraftOS", "channel=synthetic",
          "platform=linux/amd64")
 DAY = 86400
+MAX_KEY_EPOCH = 16
 
 
 class Refused(Exception):
@@ -194,6 +195,31 @@ class Trust:
     fresh_until: int
 
 
+def verify_key_history(checkpoint: Record, anchor: str, epoch: int, active: tuple[str, str]) -> None:
+    # The independent checkpoint contains every accepted pair, starting
+    # with epoch one. A proposed next pair undergoes exactly the same checks.
+    checkpoint.match("key_history=all-from-1-v1")
+    last = checkpoint.number("previous_epoch")
+    require(epoch <= MAX_KEY_EPOCH and epoch in (last, last + 1))
+    seen = {anchor, "0" * 64}
+    previous = None
+    for generation in range(1, epoch + 1):
+        if generation <= last:
+            row = checkpoint.field(f"signers_{generation}", f"{HEX},{HEX}")
+            origin, approval = row.split(",")
+            pair = origin, approval
+        else:
+            pair = active
+        require(pair != previous and pair[0] != pair[1])
+        for role, fingerprint in enumerate(pair):
+            # Only uninterrupted service in the same role may reuse an ID.
+            if previous is None or fingerprint != previous[role]:
+                require(fingerprint not in seen)
+        seen.update(pair)
+        previous = pair
+    require(previous == active)
+
+
 def verify_trust(stream: BinaryIO, pins: Pins, now: int) -> tuple[Trust, Record]:
     current = read(stream, 4096)
     require(sha(current) == pins.checkpoint)
@@ -225,16 +251,7 @@ def verify_trust(stream: BinaryIO, pins: Pins, now: int) -> tuple[Trust, Record]
     approval = VerificationKey.load(bytes.fromhex(trust.field("approval_key")))
     trust.match("approval_status=active")
     trust.end()
-    active = origin.fingerprint, approval.fingerprint
-    require(len({pins.anchor, *active}) == 3)
-
-    previous_epoch = checkpoint.number("previous_epoch")
-    previous = checkpoint.field("previous_origin"), checkpoint.field("previous_approval")
-    require(previous[0] != previous[1] and pins.anchor not in previous)
-    if active == previous:
-        require(epoch == previous_epoch)
-    else:
-        require(epoch == previous_epoch + 1 and active[0] != previous[1] and active[1] != previous[0])
+    verify_key_history(checkpoint, pins.anchor, epoch, (origin.fingerprint, approval.fingerprint))
     return Trust(origin, approval, epoch, start, expiry, fresh_until), checkpoint
 
 

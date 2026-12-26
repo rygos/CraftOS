@@ -37,6 +37,10 @@ def public(key):
     return key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
 
 
+def signer_ids(origin, approval):
+    return sha(public(origin)), sha(public(approval))
+
+
 def frame(data):
     return str(len(data)).encode() + b"\n" + data
 
@@ -81,7 +85,9 @@ class ReleaseFixture(InstallerFixture):
         super().setUp()
         self.now = int(time.time())
         self.root_key, self.origin, self.approval = (Ed25519PrivateKey.generate() for _ in range(3))
-        self.previous = sha(public(self.origin)), sha(public(self.approval))
+        self.signer_history = [
+            signer_ids(Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()) for _ in range(2)
+        ] + [signer_ids(self.origin, self.approval)]
         self.media, self.proof, self.trust, self.current = (
             self.root / name for name in ("inert media", "reports", "independent trust", "protected checkpoint"))
         for directory in (self.media, self.proof, self.trust, self.current):
@@ -142,13 +148,14 @@ class ReleaseFixture(InstallerFixture):
                         last_installer_sha256=sha(b"older"))
         if checkpoint and checkpoint.get("history") == "empty":
             previous = dict(history="empty", last_sequence=0)
+        history = {f"signers_{i}": ",".join(pair) for i, pair in enumerate(self.signer_history, 1)}
         current = changed("current", record(dict(
             format="craftos-offline-checkpoint-v1", verifier_sha256=self.pins["verifier-sha256"], **SCOPE,
             installation=self.pins["installation"], anchor_sha256=sha(anchor), anchor_status="active",
             anchor_valid_from=self.now - 86400, anchor_expires=self.now + 86400,
             observed=self.now - 60, expires=self.now + 1200,
-            status_sha256=sha(trust), previous_epoch=3, previous_origin=self.previous[0],
-            previous_approval=self.previous[1], **previous,
+            status_sha256=sha(trust), key_history="all-from-1-v1", previous_epoch=len(history),
+            **history, **previous,
             statement_sha256=sha(statement), provenance_sha256=sha(proof), approval_sha256=sha(decision),
         ), checkpoint))
         contents = (current, anchor, trust, changed("authority", authority.sign(trust)), statement, manifest,
@@ -232,7 +239,7 @@ class SignedReleaseTests(ReleaseFixture):
                     keys = [public(self.root_key), public(self.origin), public(self.approval)]
                     keys[role] = raw
                     self.pins["expected-anchor-sha256"] = sha(keys[0])
-                    self.previous = sha(keys[1]), sha(keys[2])
+                    self.signer_history[-1] = sha(keys[1]), sha(keys[2])
                     self.issue(public_keys=keys)
                     self.check()
                     pins = verifier.Pins(VERIFIER, sha(keys[0]), self.pins["expected-checkpoint-sha256"],
@@ -357,6 +364,85 @@ class SignedReleaseTests(ReleaseFixture):
             self.approval = shared
             self.issue(status=dict(epoch=4), release=dict(epoch=4))
             self.check()
+
+    def test_retired_keys_cannot_return_in_either_role_after_multiple_rotations(self):
+        first_origin, first_approval = self.origin, self.approval
+        self.signer_history = [signer_ids(first_origin, first_approval)]
+        self.issue(status=dict(epoch=1), release=dict(epoch=1))
+        self.check(True)
+        for epoch in (2, 3, 4):
+            # One role can continue as long as it is never interrupted.
+            if epoch != 3:
+                self.origin = Ed25519PrivateKey.generate()
+            if epoch != 2:
+                self.approval = Ed25519PrivateKey.generate()
+            self.issue(status=dict(epoch=epoch), release=dict(epoch=epoch))
+            self.check(True)
+            self.signer_history.append(signer_ids(self.origin, self.approval))
+            self.issue(status=dict(epoch=epoch), release=dict(epoch=epoch))
+            self.check(True)
+
+        current = self.origin, self.approval
+        for retired in (first_origin, first_approval):
+            for role in range(2):
+                with self.subTest(retired=sha(public(retired)), role=role):
+                    pair = list(current)
+                    pair[role] = retired
+                    self.origin, self.approval = pair
+                    # All three signatures, the current status pin and the
+                    # requested next epoch agree. Retirement still prevails.
+                    self.issue(status=dict(epoch=5), release=dict(epoch=5))
+                    self.check()
+                    self.issue(status=dict(epoch=5), release=dict(epoch=5, sequence=1),
+                               checkpoint=dict(history="empty"))
+                    self.check()
+        self.origin, self.approval = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+        self.issue(status=dict(epoch=5), release=dict(epoch=5))
+        self.check(True)
+
+    def test_history_is_complete_canonical_and_consistent_from_epoch_one(self):
+        first, middle, last = self.signer_history
+        for changes in (
+            dict(key_history="latest"), dict(previous_epoch=0), dict(previous_epoch="03"),
+            dict(previous_epoch=2), dict(previous_epoch=4), dict(previous_epoch=9999999999),
+            dict(signers_1=",".join(middle)), dict(signers_1=",".join(last)),
+            dict(signers_2=",".join(first[::-1])), dict(signers_2=",".join([first[0]] * 2)),
+            dict(signers_1=",".join([self.pins["expected-anchor-sha256"], first[1]])),
+            dict(signers_2=",".join(["0" * 64, middle[1]])),
+            dict(signers_1=",".join(first).upper()), dict(signers_1=first[0]),
+            dict(signers_3=",".join(first)), dict(signers_4=",".join(last)),
+        ):
+            with self.subTest(changes=changes):
+                self.issue(checkpoint=changes)
+                self.check()
+        for transform in (
+            lambda data: data.replace(b"signers_1=", b"signers_0="),
+            lambda data: data.replace(b"signers_2=", b"signers_1="),
+            lambda data: data.replace(b"signers_2=", b"signers_3="),
+            lambda data: data.replace(b"signers_2=" + ",".join(middle).encode() + b"\n", b""),
+            lambda data: data[:data.index(b"key_history=")] + encoded([
+                "previous_epoch=3", "previous_origin=" + last[0], "previous_approval=" + last[1],
+            ]) + data[data.index(b"history=installed"):],
+        ):
+            self.issue(changes={"current": transform})
+            self.check()
+
+    def test_last_supported_epoch_has_no_implicit_history_reset(self):
+        while len(self.signer_history) < 15:
+            self.signer_history.append(signer_ids(Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()))
+        self.origin, self.approval = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+        self.issue(status=dict(epoch=16), release=dict(epoch=16))
+        self.check(True)
+        self.signer_history.append(signer_ids(self.origin, self.approval))
+        self.issue(status=dict(epoch=16), release=dict(epoch=16))
+        self.assertLessEqual(self.members[0].stat().st_size, 4096)
+        self.check(True)
+        self.origin = Ed25519PrivateKey.generate()
+        self.issue(status=dict(epoch=17), release=dict(epoch=17))
+        self.check()
+        self.signer_history.append(signer_ids(self.origin, self.approval))
+        self.issue(status=dict(epoch=17), release=dict(epoch=17))
+        self.check()
 
     def test_expiry_and_backwards_clock_after_reading_the_last_byte(self):
         with patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
