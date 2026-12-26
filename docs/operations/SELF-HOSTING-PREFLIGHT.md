@@ -4,6 +4,10 @@
 
 Diese erste Grundlage für eine spätere Kundeninstallation **installiert und startet CraftOS nicht**. Sie prüft vorhandene, separat aus der CI bezogene Build-Kandidaten für Host/Migrator und Web und einige lokale Voraussetzungen einer leeren Einzelinstallation. Sie gilt weder als freigegebenes Kundenpaket noch als Feldtest-, Sicherheits- oder Produktionsabnahme. Die bestehende Sperre für Entwicklungs-/Monitoring-Images in [BL-004](../project/BLOCKERS.md#bl-004--container-images-produktionssperre-bleibt-bestehen) wird nicht aufgehoben. `test.sh` bleibt ein getrenntes, wegwerfbares Testlabor.
 
+Die Befehle `check` und `plan` bleiben rein lesend. Der getrennte nächste
+Schritt [stage und verify-stage](SELF-HOSTING-STAGING.md) beschreibt die
+ausdrücklich ausgelöste persistente Kopie und ihre spätere lokale Prüfung.
+
 ## Voraussetzungen und Aufruf
 
 - Linux x86_64, normaler Benutzer. Lokales Rootless-Podman oder echte lokale Docker Engine ab 28. Bash und übliche GNU/Linux-Systemwerkzeuge (insbesondere coreutils, awk, cmp, Portstatus unter /proc) sind Voraussetzung. Keine SDKs, Compiler, Python oder Compose-Installation für diese Vorprüfung.

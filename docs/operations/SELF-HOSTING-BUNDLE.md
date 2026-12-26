@@ -84,6 +84,11 @@ installiert, keine Archive geladen oder entpackt. Die Prüfung belegt
 Integrität, nicht Signatur, Herkunft, produktive Freigabe oder erfolgreiche
 Installation. Siehe [Zustandsplanung und offene Prüftore](INSTALLER-PERSISTENT-STATE-DESIGN.md).
 
+Für die anschließende [private Kandidatenablage](SELF-HOSTING-STAGING.md)
+prüft `stage` die Eingaben erneut und kopiert sie in den bis dahin leeren
+Zustandsordner. `verify-stage` prüft die Kopie gegen separat vorgegebene
+Sollwerte. Beide Befehle entpacken die Archive nicht und starten keine Dienste.
+
 ## Kanonischer Inhalt und Grenzen
 
 - ASCII, LF, abschließender LF. Vier feste Kopfzeilen: `format=craftos-install-index-v1`, `profile=candidate-only`, `revision=<40 lowercase hex>`, `platform=linux/amd64`.
