@@ -184,8 +184,18 @@ def verify_order_modes(base, accounts, sql, require, recipient):
     require(before['example'] == final['number'] == 'X-999999999999' and end['next'] == MAXIMUM + 1 and
             end['example'] is None and post(t.orders, last) == final,
             'The last automatic number is usable once, and its retry and the exhausted settings remain readable')
+    pending, request = t.accepted()
+    prepare = pending + '?companyId=' + t.north + '&revision=1'
+    blocked = get('a', prepare)
+    post(pending, request | {'seriesRevision': 4}, 409)
+    require(blocked.get('numberExhausted') and not blocked['canCreate'] and get('a', prepare) == blocked,
+            'An accepted offer shows the exhausted automatic range before a transfer, without consuming it')
     exhausted = limit | {'mode': 'manual', 'revision': 4, 'first': MAXIMUM + 1}
     t.configure(exhausted, t.preview(exhausted))
+    resumed = get('a', prepare)
+    require(resumed['canCreate'] and 'numberExhausted' not in resumed and resumed['terms'] == blocked['terms']
+            and post(pending, request | {'seriesRevision': 5, 'number': 'MANUELL-ENDE'})['terms'] == blocked['terms'],
+            'An interrupted transfer remains possible by manual number with the same signed terms')
     post(t.orders, direct | {'number': 'NACH-ENDE', 'seriesRevision': 5})
     repeat = limit | {'revision': 5, 'pattern': 'NEW-{NR}'}
     denied = t.preview(repeat)

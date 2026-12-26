@@ -77,6 +77,9 @@ def verify_order_guards(sql, require, saved):
         'absent serial index': 'DROP INDEX projects.ux_assignment_serial',
         'extra column permission': 'GRANT SELECT (mode) ON projects.order_series TO PUBLIC',
         'foreign table permission': 'GRANT SELECT ON projects.order_origin TO craftos_crm_owner',
+        'altered company boundary': 'ALTER POLICY context ON projects.order_series USING (true)',
+        'altered assignment predicate': 'ALTER POLICY authorized_append ON projects.number_assignment WITH CHECK (true)',
+        'different origin recipient': 'ALTER POLICY details ON projects.order_origin TO PUBLIC',
         'executable trigger': 'GRANT EXECUTE ON FUNCTION projects.enforce_order_mode() TO craftos_host_runtime',
         'inactive trigger': 'ALTER TABLE projects.number_assignment DISABLE TRIGGER assignment_mode',
         'different trigger binding': """DROP TRIGGER series_floor ON projects.order_series;
@@ -91,6 +94,18 @@ def verify_order_guards(sql, require, saved):
         require(result.stdout.strip() == 'f', 'Readiness detects ' + label)
     require(runtime('SELECT projects.order_documents_grants_ok();').stdout.strip() == 't',
             'All isolated drift probes roll back without changing runtime permissions or test data')
+
+
+@contextmanager
+def hold_number_lock(lock_client, lock_env, query):
+    with Popen(lock_client, env=lock_env, stdin=PIPE, stdout=PIPE, text=True) as locker:
+        try:
+            locker.stdin.write("BEGIN; SET LOCAL lock_timeout='3s'; " + query + '\n')
+            locker.stdin.flush()
+            assert locker.stdout.readline().strip() == '1'
+            yield
+        finally:
+            locker.stdin.close()
 
 
 def verify_order_contention(base, accounts, sql, require, recipient, lock_client, lock_env):
@@ -110,6 +125,17 @@ def verify_order_contention(base, accounts, sql, require, recipient, lock_client
         FROM generate_series(1,2001) n WHERE n <> 2000; COMMIT;""", role=role)
     require(t.series()['next'] == 2000 and t.series()['example'] == 'AU-002000',
             'The mixed default finds the first exact gap in two thousand carried-over manual numbers')
+    t.post(t.orders, {'companyId': company, 'title': 'Übernahme', 'number': 'ALT.2008-07-002411'})
+    for pattern, first in (('OST-{NR}', 2001), ('ALT.{JJJJ}-{MM}-{NR}', 2411),
+                           ('ALT.(.*)-{NR}', 9999), ('ALT.{JJ}-{JJJJ}-{NR}', 9999)):
+        result = sql(scope + f"""SET LOCAL craftos.order_settings='allow';
+            INSERT INTO projects.order_series
+                (tenant_id,company_id,revision,pattern,digits,first,actor_id,occurred_at,reason)
+                VALUES ('{tenant}', '{company}', 1, '{pattern}', 6, {first}, '{actor}', now(), 'Altbestand');
+            ROLLBACK;""", role=role, allow_error=True)
+        assert result.returncode != 0 and 'check_violation' in result.stderr
+    require(t.series()['revision'] == 0,
+            'The database rejects unsafe first revisions from older clients for both old and proposed masks')
     draft = {'pattern': 'OST-{NR}', 'mode': 'automatic', 'digits': 4, 'first': 2030, 'revision': 0,
              'reason': 'Bestandsübernahme'}
     plan = t.preview(draft)
@@ -134,17 +160,6 @@ def verify_order_contention(base, accounts, sql, require, recipient, lock_client
     require(fallback.returncode != 0 and 'check_violation' in fallback.stderr and t.series()['next'] == 2030,
             'An older writer cannot revert explicit mode, forge a formatted number or issue below the active seed')
 
-    @contextmanager
-    def hold(query):
-        with Popen(lock_client, env=lock_env, stdin=PIPE, stdout=PIPE, text=True) as locker:
-            try:
-                locker.stdin.write("BEGIN; SET LOCAL lock_timeout='3s'; " + query + '\n')
-                locker.stdin.flush()
-                assert locker.stdout.readline().strip() == '1'
-                yield
-            finally:
-                locker.stdin.close()
-
     def queued(fragment, expected):
         until = monotonic() + 3.5
         while monotonic() < until:
@@ -163,7 +178,7 @@ def verify_order_contention(base, accounts, sql, require, recipient, lock_client
     advisory = f"SELECT 1 FROM pg_advisory_xact_lock(hashtext('craftos.projects.orders'),hashtext('{tenant}/{company}'));"
     revision = t.call('a', t.root)['revision']
     with ThreadPoolExecutor(max_workers=2) as pool:
-        with hold(advisory):
+        with hold_number_lock(lock_client, lock_env, advisory):
             write = pool.submit(t.post, t.orders, generic)
             queued('pg_advisory_xact_lock', 1)
             pause = pool.submit(deactivate)
@@ -176,7 +191,7 @@ def verify_order_contention(base, accounts, sql, require, recipient, lock_client
         t.change(gate, {'enabled': True}, 'PUT')
         revision = t.call('a', t.root)['revision']
         late = generic | {'requestId': uid()}
-        with hold(f"SELECT 1 FROM tenancy.tenant WHERE id='{tenant}' FOR UPDATE;"):
+        with hold_number_lock(lock_client, lock_env, f"SELECT 1 FROM tenancy.tenant WHERE id='{tenant}' FOR UPDATE;"):
             pause = pool.submit(deactivate)
             queued('FROM tenancy.tenant', 1)
             blocked = pool.submit(t.post, t.orders, late, None)
@@ -185,7 +200,7 @@ def verify_order_contention(base, accounts, sql, require, recipient, lock_client
         require(blocked.result() == 403 and t.series()['next'] == 2031,
                 'An allocator queued after an M36 suspension observes the new state without consuming a number')
     t.change(gate, {'enabled': True}, 'PUT')
-    with hold(advisory):
+    with hold_number_lock(lock_client, lock_env, advisory):
         t.post(t.orders, late, 409)
     require(t.series()['next'] == 2031 and t.post(t.orders, late)['number'] == 'OST-2031',
             'A timed-out company lock leaves neither an assignment nor an idempotency record')

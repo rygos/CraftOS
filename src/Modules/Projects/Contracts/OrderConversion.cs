@@ -17,7 +17,8 @@ public sealed record OrderTerms(Guid QuoteId, long Revision, Guid AcceptanceId, 
     string Variant, string Currency, string Net, OrderItem[] Items, OrderPackage[] Packages);
 public sealed record ConversionResult(OrderTerms Terms, OrderEntry? Order, Guid? ConvertedBy, bool CanCreate,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NumberMode = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? SeriesRevision = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? SeriesRevision = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NumberExhausted = false);
 
 public interface IOrderConversion
 {

@@ -82,6 +82,8 @@ export function OrderBasis({ current, busy, back, create }: {
           </details>
           {order ? <p>Am {when(order.occurredAt)} aus Stand {terms.revision} übernommen.
             Der Auftrag steht auch in der Kundenakte unter „Aktivitäten und Vertrieb“.</p> :
+            current.numberExhausted ? <p>Der automatische Nummernkreis ist ausgeschöpft.
+              Eine Übernahme ist erst mit manueller Nummernvergabe möglich.</p> :
             canCreate && create ? <form className="crm-stack" autoComplete="off" onSubmit={event => {
               event.preventDefault();
               create(current.numberMode === 'manual' ? field(new FormData(event.currentTarget), 'number') : undefined);

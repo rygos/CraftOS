@@ -12,7 +12,7 @@ export type Terms = {
 export type Conversion = {
   terms: Terms; order: { id: string; number: string; occurredAt: string } | null;
   convertedBy: string | null; canCreate: boolean;
-  numberMode?: 'standard' | 'automatic' | 'manual'; seriesRevision?: number;
+  numberMode?: 'standard' | 'automatic' | 'manual'; seriesRevision?: number; numberExhausted?: boolean;
 };
 
 export const conversionPath = (quote: string) => '/projects/orders/from-quote/' + quote;

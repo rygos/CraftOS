@@ -117,13 +117,24 @@ namespace CraftOS.Projects.Migrations
                                     required.name, required.relation, required.keys)))
                     AND (SELECT count(*) = 2 FROM pg_constraint k WHERE k.confrelid = to_regclass('projects.customer_order')
                         AND k.convalidated AND k.contype = 'f' AND k.conname IN ('fk_assignment_order','fk_letter_order'))
-                    AND (SELECT count(*) = 4 AND bool_and(
+                    AND (SELECT count(*) = 5 AND bool_and(
+                        c.relowner = to_regrole('craftos_projects_owner') AND c.relrowsecurity AND c.relforcerowsecurity AND
                         c.relacl IS NOT NULL AND cardinality(c.relacl) = 2 AND c.relacl @> ARRAY[
                             'craftos_projects_owner=arwdDxtm/craftos_projects_owner',
                             'craftos_host_runtime=ar/craftos_projects_owner']::aclitem[]
                         AND NOT EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attacl IS NOT NULL))
                         FROM pg_class c WHERE c.relnamespace = 'projects'::regnamespace
-                        AND c.relname IN ('customer_order', 'order_origin', 'number_assignment', 'order_series'))
+                        AND c.relname IN ('customer_order', 'order_origin', 'number_assignment', 'order_series', 'order_letter'))
+                    -- The fifteen policies of OrderRegister, OrderConversion and OrderDocuments
+                    -- on the pinned PostgreSQL version, including both expressions. Never learn from live data.
+                    AND (SELECT count(*) = 15 AND bool_and(p.polroles = ARRAY[to_regrole('craftos_host_runtime')::oid])
+                        AND encode(sha256(convert_to(string_agg(jsonb_build_array(c.relname, p.polname, p.polcmd,
+                            p.polpermissive, pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid))::text,
+                            chr(10) ORDER BY c.relname COLLATE "C", p.polname COLLATE "C"), 'UTF8')), 'hex') =
+                            '9042eb1cf1d1266c013395648ca10f4eb334da929d67796ac9ecf24623c5b001'
+                        FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
+                        WHERE c.relnamespace = 'projects'::regnamespace AND
+                            c.relname IN ('customer_order', 'order_origin', 'number_assignment', 'order_series', 'order_letter'))
                     AND EXISTS (SELECT FROM pg_proc p WHERE p.oid = to_regprocedure('projects.enforce_order_mode()')
                         AND p.proowner = to_regrole('craftos_projects_owner') AND NOT p.prosecdef
                         AND p.prolang = (SELECT oid FROM pg_language WHERE lanname = 'plpgsql')
@@ -165,6 +176,11 @@ namespace CraftOS.Projects.Migrations
                 issued_at timestamp;
                 issued_number text;
                 expected_number text;
+                mask record;
+                widest text;
+                serial_part text;
+                matcher text;
+                historical bigint;
             BEGIN
                 IF TG_TABLE_NAME = 'order_origin' THEN
                     IF NOT EXISTS (SELECT FROM projects.number_assignment a
@@ -190,8 +206,35 @@ namespace CraftOS.Projects.Migrations
                     INTO last_issued;
                 END IF;
                 IF TG_TABLE_NAME = 'order_series' THEN
+                    -- Match both masks, including rows entered manually before assignments existed.
+                    -- Keep the same canonical padding and UTC periods as OrderNumbers.Expression.
+                    FOR mask IN SELECT DISTINCT pattern, digits FROM (VALUES
+                        (coalesce(active_pattern, 'AU-{NR}'), coalesce(active_digits, 6)),
+                        (NEW.pattern, NEW.digits)) AS masks(pattern, digits)
+                    LOOP
+                        widest := replace(replace(replace(replace(mask.pattern, '{JJJJ}', '2000'),
+                            '{JJ}', '00'), '{MM}', '12'), '{NR}', '999999999999');
+                        IF mask.digits NOT BETWEEN 1 AND 12 OR
+                            cardinality(string_to_array(mask.pattern, '{NR}')) <> 2 OR
+                            cardinality(string_to_array(mask.pattern, '{JJJJ}')) +
+                                cardinality(string_to_array(mask.pattern, '{JJ}')) > 3 OR
+                            cardinality(string_to_array(mask.pattern, '{MM}')) > 2 OR
+                            widest COLLATE "C" !~ '^[A-Z0-9][A-Z0-9_.-]{0,31}$' THEN
+                            RAISE check_violation USING CONSTRAINT = 'series_pattern';
+                        END IF;
+                        serial_part := CASE WHEN mask.digits = 12 THEN '([0-9]{12})'
+                            ELSE format('([0-9]{%s}|[1-9][0-9]{%s,11})', mask.digits, mask.digits) END;
+                        matcher := '^' || replace(replace(replace(replace(replace(mask.pattern, '.', '[.]'),
+                            '{JJJJ}', '(?:000[1-9]|00[1-9][0-9]|0[1-9][0-9]{2}|[1-9][0-9]{3})'),
+                            '{JJ}', '[0-9]{2}'), '{MM}', '(?:0[1-9]|1[0-2])'), '{NR}', serial_part) || '$';
+                        SELECT max(substring(o.number COLLATE "C" FROM matcher)::bigint) INTO historical
+                            FROM projects.customer_order o
+                            WHERE o.tenant_id = NEW.tenant_id AND o.company_id = NEW.company_id;
+                        last_issued := greatest(last_issued, historical);
+                    END LOOP;
                     IF NEW.revision <> coalesce(active_revision, 0) + 1 OR
                         (active_mode IN ('automatic', 'manual') AND NEW.mode = 'legacy') OR
+                        (NEW.first = 1000000000000 AND last_issued < 999999999999) OR
                         NEW.first <= least(last_issued, 999999999999) THEN
                         RAISE check_violation USING CONSTRAINT = 'series_floor';
                     END IF;

@@ -71,7 +71,10 @@ public sealed partial class OrderRegister : IOrderConversion
             if (input == null)
             {
                 var series = await CurrentSeries(tenant, company, ct);
-                return new(terms, null, null, scope.Rights.Activity.EditOrders, OrderMode(series), series?.Revision ?? 0);
+                var editable = scope.Rights.Activity.EditOrders;
+                var exhausted = editable && series?.Mode != "manual" &&
+                    (await NextNumber(tenant, company, series, clock.GetUtcNow().UtcDateTime, ct)).Number == null;
+                return new(terms, null, null, editable && !exhausted, OrderMode(series), series?.Revision ?? 0, exhausted);
             }
             var (row, sequence) = await Allocate(scope, company, customer, terms.Title, null, number,
                 input.SeriesRevision, true, ct);
