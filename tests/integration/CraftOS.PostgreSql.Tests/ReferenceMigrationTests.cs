@@ -206,6 +206,27 @@ public sealed class ReferenceMigrationTests
         await FeedbackInvitationRevisionChecks.VerifyAsync(connection.ConnectionString, ct, populatedPredecessor: contents);
     }
 
+    [Fact]
+    public Task FeedbackOperationsAreExactSingleUseAndProcessBound() =>
+        WithFeedbackDatabase(FeedbackAccessChecks.Operations);
+
+    [Fact]
+    public Task FeedbackStaffRequiresCurrentExplicitAuthorityAndExactRelease() =>
+        WithFeedbackDatabase(FeedbackAccessChecks.Authorization);
+
+    private static async Task WithFeedbackDatabase(Func<string, CancellationToken, Task> check)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var database = CreateContainer();
+        await StartAsync(database, ct);
+        var connection = new Npgsql.NpgsqlConnectionStringBuilder(database.GetConnectionString())
+        {
+            Host = Loopback,
+            Pooling = false
+        };
+        await check(connection.ConnectionString, ct);
+    }
+
     private static (Uri Endpoint, string Run) PodmanEndpoint()
     {
         const string message = "Start these integration tests with run-podman.sh.";
