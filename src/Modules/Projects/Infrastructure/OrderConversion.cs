@@ -53,7 +53,6 @@ public sealed partial class OrderRegister : IOrderConversion
             acceptance.HasValue && acceptance != source.AcceptanceId) throw new CustomerException(CustomerError.Conflict);
         var terms = Terms(source);
         var customer = terms.CustomerId;
-        var enabled = acceptance.HasValue && await sources.CustomNumbers(tenant, company, ct);
         return await InScope<ConversionResult>(tenant, customer, acceptance.HasValue, async (scope, orders) =>
         {
             if (!scope.Rights.Activity.ReadOrderBasis || !scope.Companies.Any(c => c.Id == company))
@@ -75,7 +74,7 @@ public sealed partial class OrderRegister : IOrderConversion
                 return new(terms, null, null, scope.Rights.Activity.EditOrders, OrderMode(series), series?.Revision ?? 0);
             }
             var (row, sequence) = await Allocate(scope, company, customer, terms.Title, null, number,
-                input.SeriesRevision, enabled, true, ct);
+                input.SeriesRevision, true, ct);
             await db.SaveChangesAsync(ct);
             db.Add(Link(tenant, row.Id, terms, sequence));
             await db.SaveChangesAsync(ct);

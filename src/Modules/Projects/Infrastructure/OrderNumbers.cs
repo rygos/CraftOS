@@ -27,18 +27,22 @@ public static class OrderNumbers
         value.Length is > 0 and <= 32 && char.IsAsciiLetterOrDigit(value[0]) &&
         value.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_');
 
-    public static string Format(string pattern, int digits, long next, DateOnly day)
+    private static string Dated(string pattern, DateOnly day)
     {
         var culture = CultureInfo.InvariantCulture;
         return pattern.Replace("{JJJJ}", day.ToString("yyyy", culture))
-            .Replace("{JJ}", day.ToString("yy", culture)).Replace("{MM}", day.ToString("MM", culture))
-            .Replace("{NR}", next.ToString("D" + digits.ToString(culture), culture));
+            .Replace("{JJ}", day.ToString("yy", culture)).Replace("{MM}", day.ToString("MM", culture));
     }
+
+    public static string Format(string pattern, int digits, long next, DateOnly day) =>
+        Dated(pattern, day).Replace("{NR}", next.ToString("D" + digits.ToString(CultureInfo.InvariantCulture),
+            CultureInfo.InvariantCulture));
 
     // The validated alphabet contains just one regex metacharacter (period). Only {NR}
     // captures. Year and month cover previous UTC periods without resetting the counter.
-    internal static string Expression(string pattern, int digits)
+    internal static string Expression(string pattern, int digits, DateOnly? day = null)
     {
+        if (day.HasValue) pattern = Dated(pattern, day.Value);
         var width = digits.ToString(CultureInfo.InvariantCulture);
         var number = digits == 12 ? "([0-9]{12})" : "([0-9]{" + width + "}|[1-9][0-9]{" + width + ",11})";
         return "^" + Validate(pattern, digits, 1).Replace(".", "[.]")
@@ -79,38 +83,59 @@ public sealed partial class OrderRegister : IOrderDocuments
             """).SingleAsync(ct);
     }
 
-    private async Task<(long Sequence, string? Number)> NextNumber(Guid tenant, Guid company,
-        OrderSeries? series, DateTime now, CancellationToken ct)
+    private async Task<long> IssuedFloor(Guid tenant, Guid company, OrderSeries? series, CancellationToken ct)
     {
         var last = await db.Set<NumberAssignment>().Where(o => o.TenantId == tenant && o.CompanyId == company)
             .MaxAsync(o => o.Sequence, ct) ?? 0;
         var migrated = await db.Set<OrderOrigin>().Where(o => o.TenantId == tenant && o.CompanyId == company)
             .MaxAsync(o => o.Sequence, ct) ?? 0;
-        var sequence = Math.Max(Math.Max(last, migrated), (series?.First ?? 1) - 1);
+        var issued = Math.Min(OrderNumbers.MaxNumber, Math.Max(last, migrated));
+        return Math.Max(issued + 1, series?.First ?? 1);
+    }
+
+    private async Task<(long Sequence, string? Number)> NextNumber(Guid tenant, Guid company,
+        OrderSeries? series, DateTime now, CancellationToken ct)
+    {
+        var sequence = await IssuedFloor(tenant, company, series, ct);
+        var pattern = series?.Pattern ?? "AU-{NR}";
+        var digits = series?.Digits ?? 6;
+        var day = DateOnly.FromDateTime(now);
         if (series is { Mode: "manual" or "automatic" })
         {
-            sequence = Math.Max(sequence, await HighestOrder(tenant, company, series.Pattern, series.Digits, ct));
-            if (series.Mode == "manual") return (Math.Min(sequence, OrderNumbers.MaxNumber) + 1, null);
+            sequence = Math.Max(sequence, await HighestOrder(tenant, company, pattern, digits, ct) + 1);
+            if (series.Mode == "manual") return (sequence, null);
         }
-        // Preserve exact collision skipping in companies still using the original mixed default.
-        var issued = db.Set<RegisteredOrder>().Where(o => o.TenantId == tenant && o.CompanyId == company);
-        while (sequence < OrderNumbers.MaxNumber)
+        else if (sequence <= OrderNumbers.MaxNumber)
         {
-            sequence++;
-            var number = OrderNumbers.Format(series?.Pattern ?? "AU-{NR}", series?.Digits ?? 6,
-                sequence, DateOnly.FromDateTime(now));
-            if (!await issued.AnyAsync(o => o.Number == number, ct)) return (sequence, number);
+            // Legacy mixed entry skips exactly the occupied run from the next counter. One
+            // query after the indexed lookup handles any length of contiguous historical data.
+            var candidate = OrderNumbers.Format(pattern, digits, sequence, day);
+            if (await db.Set<RegisteredOrder>().AnyAsync(o => o.TenantId == tenant && o.CompanyId == company &&
+                    o.Number == candidate, ct))
+            {
+                var expression = OrderNumbers.Expression(pattern, digits, day);
+                sequence = await db.Database.SqlQuery<long>($"""
+                    WITH occupied AS (
+                        SELECT substring(number COLLATE "C" FROM {expression})::bigint AS n
+                        FROM projects.customer_order WHERE tenant_id = {tenant} AND company_id = {company}
+                    ), ranked AS (
+                        SELECT n, row_number() OVER (ORDER BY n) AS position FROM occupied WHERE n >= {sequence}
+                    )
+                    SELECT {sequence} + count(*) FILTER (WHERE n = {sequence} + position - 1) AS "Value" FROM ranked
+                    """).SingleAsync(ct);
+            }
         }
-        return (OrderNumbers.MaxNumber + 1, null);
+        return (sequence, sequence <= OrderNumbers.MaxNumber ? OrderNumbers.Format(pattern, digits, sequence, day) : null);
     }
 
     private async Task<(RegisteredOrder Order, long? Sequence)> Allocate(CustomerScope scope, Guid company,
-        Guid customer, string title, Guid? request, string? manual, long? revision, bool enabled, bool fromQuote,
+        Guid customer, string title, Guid? request, string? manual, long? revision, bool fromQuote,
         CancellationToken ct)
     {
         var tenant = scope.TenantId;
         var series = await CurrentSeries(tenant, company, ct);
-        if (series != null && !enabled) throw new CustomerException(CustomerError.Forbidden);
+        if (series != null && !await sources.CustomNumbers(tenant, company, ct))
+            throw new CustomerException(CustomerError.Forbidden);
         if (revision.HasValue && revision != (series?.Revision ?? 0)) throw new CustomerException(CustomerError.Conflict);
         if (series?.Mode == "manual" && manual is null) throw new CustomerException(CustomerError.Invalid);
         if (manual != null && (series == null ? fromQuote : series.Mode != "manual"))

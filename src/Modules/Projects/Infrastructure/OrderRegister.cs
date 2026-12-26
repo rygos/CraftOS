@@ -21,7 +21,6 @@ public sealed partial class OrderRegister(ProjectsDbContext db, ICustomerLink cu
         var number = OrderNumbers.Manual(string.IsNullOrWhiteSpace(input.Number) ? null : input.Number);
         if (number == null ? input.RequestId is null || input.RequestId == Guid.Empty : input.RequestId != null)
             throw new CustomerException(CustomerError.Invalid);
-        var enabled = await sources.CustomNumbers(tenantId, input.CompanyId, ct);
         return await InScope(tenantId, customerId, true, async (scope, orders) =>
         {
             if (number == null)
@@ -50,7 +49,7 @@ public sealed partial class OrderRegister(ProjectsDbContext db, ICustomerLink cu
                 }
             }
             var (row, _) = await Allocate(scope, input.CompanyId, customerId, title, input.RequestId, number,
-                input.SeriesRevision, enabled, false, ct);
+                input.SeriesRevision, false, ct);
             await db.SaveChangesAsync(ct);
             await db.Entry(row).ReloadAsync(ct);
             return View(row);

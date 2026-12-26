@@ -70,6 +70,8 @@ namespace CraftOS.Projects.Migrations
                 LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog
                 AS $guard${ModeGuard}$guard$;
                 REVOKE ALL ON FUNCTION projects.enforce_order_mode() FROM PUBLIC;
+                CREATE TRIGGER series_floor BEFORE INSERT ON projects.order_series
+                    FOR EACH ROW EXECUTE FUNCTION projects.enforce_order_mode();
                 CREATE TRIGGER assignment_mode BEFORE INSERT ON projects.number_assignment
                     FOR EACH ROW EXECUTE FUNCTION projects.enforce_order_mode();
                 CREATE TRIGGER origin_assignment BEFORE INSERT ON projects.order_origin
@@ -92,8 +94,27 @@ namespace CraftOS.Projects.Migrations
                             FROM pg_policy p WHERE p.polrelid = c.oid))
                     FROM pg_class c WHERE c.relnamespace = 'projects'::regnamespace
                         AND c.relname IN ('order_series', 'number_assignment', 'order_letter'))
-                    AND (SELECT count(*) = 2 FROM pg_index i WHERE i.indisvalid AND i.indisunique
-                        AND i.indexrelid IN (to_regclass('projects.ux_assignment_serial'),to_regclass('projects.ux_assignment_retry')))
+                    AND NOT EXISTS (
+                        SELECT FROM (VALUES
+                            ('customer_order', 'pk_customer_order', 'tenant_id, id'),
+                            ('customer_order', 'ak_order_party', 'tenant_id, id, company_id, customer_id'),
+                            ('customer_order', 'ux_company_order', 'tenant_id, company_id, number'),
+                            ('order_series', 'pk_order_series', 'tenant_id, company_id, revision'),
+                            ('order_origin', 'pk_order_origin', 'tenant_id, order_id'),
+                            ('order_origin', 'ux_order_acceptance', 'tenant_id, acceptance_id'),
+                            ('order_origin', 'ux_order_edition', 'tenant_id, company_id, quote_id, revision'),
+                            ('order_origin', 'ux_order_sequence', 'tenant_id, company_id, sequence'),
+                            ('number_assignment', 'pk_number_assignment', 'tenant_id, order_id'),
+                            ('number_assignment', 'ux_assignment_retry', 'tenant_id, company_id, actor_id, request_id'),
+                            ('number_assignment', 'ux_assignment_serial', 'tenant_id, company_id, sequence')
+                        ) AS required(relation, name, keys)
+                        WHERE NOT EXISTS (SELECT FROM pg_index i
+                            WHERE i.indrelid = to_regclass('projects.' || required.relation)
+                                AND i.indexrelid = to_regclass('projects.' || required.name)
+                                AND i.indisvalid AND i.indisready AND i.indislive AND i.indisunique AND i.indimmediate
+                                AND i.indpred IS NULL AND i.indexprs IS NULL AND NOT i.indnullsnotdistinct
+                                AND pg_get_indexdef(i.indexrelid) = format('CREATE UNIQUE INDEX %I ON projects.%I USING btree (%s)',
+                                    required.name, required.relation, required.keys)))
                     AND (SELECT count(*) = 2 FROM pg_constraint k WHERE k.confrelid = to_regclass('projects.customer_order')
                         AND k.convalidated AND k.contype = 'f' AND k.conname IN ('fk_assignment_order','fk_letter_order'))
                     AND (SELECT count(*) = 4 AND bool_and(
@@ -108,10 +129,11 @@ namespace CraftOS.Projects.Migrations
                         AND p.prolang = (SELECT oid FROM pg_language WHERE lanname = 'plpgsql')
                         AND p.proconfig = ARRAY['search_path=pg_catalog'] AND p.prosrc = $guard${ModeGuard}$guard$
                         AND p.proacl = ARRAY['craftos_projects_owner=X/craftos_projects_owner']::aclitem[])
-                    AND (SELECT count(*) = 3 AND bool_and(
+                    AND (SELECT count(*) = 4 AND bool_and(
                         t.tgfoid = to_regprocedure('projects.enforce_order_mode()') AND t.tgenabled = 'O'
                         AND t.tgqual IS NULL AND t.tgnargs = 0 AND t.tgparentid = 0 AND
                         (t.tgrelid, t.tgname, t.tgtype, t.tgdeferrable, t.tginitdeferred) IN (
+                            ('projects.order_series'::regclass, 'series_floor', 7, false, false),
                             ('projects.number_assignment'::regclass, 'assignment_mode', 7, false, false),
                             ('projects.order_origin'::regclass, 'origin_assignment', 7, false, false),
                             ('projects.customer_order'::regclass, 'configured_order', 5, true, true)))
@@ -136,6 +158,13 @@ namespace CraftOS.Projects.Migrations
             DECLARE
                 active_revision bigint;
                 active_mode text;
+                active_first bigint;
+                active_pattern text;
+                active_digits integer;
+                last_issued bigint;
+                issued_at timestamp;
+                issued_number text;
+                expected_number text;
             BEGIN
                 IF TG_TABLE_NAME = 'order_origin' THEN
                     IF NOT EXISTS (SELECT FROM projects.number_assignment a
@@ -147,13 +176,41 @@ namespace CraftOS.Projects.Migrations
                     RETURN NEW;
                 END IF;
 
-                SELECT s.revision, s.mode INTO active_revision, active_mode FROM projects.order_series s
+                SELECT s.revision, s.mode, s.first, s.pattern, s.digits
+                    INTO active_revision, active_mode, active_first, active_pattern, active_digits
+                    FROM projects.order_series s
                     WHERE s.tenant_id = NEW.tenant_id AND s.company_id = NEW.company_id
                     ORDER BY s.revision DESC LIMIT 1;
-                IF TG_TABLE_NAME = 'number_assignment' THEN
+                IF TG_TABLE_NAME IN ('number_assignment', 'order_series') THEN
+                    SELECT greatest(coalesce(active_first, 1) - 1,
+                        (SELECT max(a.sequence) FROM projects.number_assignment a
+                            WHERE a.tenant_id = NEW.tenant_id AND a.company_id = NEW.company_id),
+                        (SELECT max(r.sequence) FROM projects.order_origin r
+                            WHERE r.tenant_id = NEW.tenant_id AND r.company_id = NEW.company_id))
+                    INTO last_issued;
+                END IF;
+                IF TG_TABLE_NAME = 'order_series' THEN
+                    IF NEW.revision <> coalesce(active_revision, 0) + 1 OR
+                        (active_mode IN ('automatic', 'manual') AND NEW.mode = 'legacy') OR
+                        NEW.first <= least(last_issued, 999999999999) THEN
+                        RAISE check_violation USING CONSTRAINT = 'series_floor';
+                    END IF;
+                ELSIF TG_TABLE_NAME = 'number_assignment' THEN
                     IF NEW.series_revision <> coalesce(active_revision, 0) OR
                         (NEW.sequence IS NULL) <> coalesce(active_mode = 'manual', false) THEN
                         RAISE check_violation USING CONSTRAINT = 'assignment_mode';
+                    END IF;
+                    IF NEW.sequence IS NOT NULL THEN
+                        SELECT o.occurred_at AT TIME ZONE 'UTC', o.number INTO issued_at, issued_number
+                            FROM projects.customer_order o
+                            WHERE o.tenant_id = NEW.tenant_id AND o.id = NEW.order_id AND o.company_id = NEW.company_id;
+                        expected_number := replace(replace(replace(replace(coalesce(active_pattern, 'AU-{NR}'),
+                            '{JJJJ}', to_char(issued_at, 'YYYY')), '{JJ}', to_char(issued_at, 'YY')),
+                            '{MM}', to_char(issued_at, 'MM')), '{NR}',
+                            lpad(NEW.sequence::text, greatest(coalesce(active_digits, 6), length(NEW.sequence::text)), '0'));
+                        IF NEW.sequence <= last_issued OR expected_number IS DISTINCT FROM issued_number THEN
+                            RAISE check_violation USING CONSTRAINT = 'assignment_mode';
+                        END IF;
                     END IF;
                 ELSIF active_revision IS NOT NULL AND NOT EXISTS (SELECT FROM projects.number_assignment a
                     WHERE a.tenant_id = NEW.tenant_id AND a.company_id = NEW.company_id

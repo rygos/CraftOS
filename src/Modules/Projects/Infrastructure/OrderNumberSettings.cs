@@ -46,14 +46,15 @@ public sealed partial class OrderRegister
     private async Task<T> WithOrderSettings<T>(Guid tenant, Guid company, bool configure, bool preview,
         Func<CustomerScope, OrderSeries?, bool, DateTime, Task<T>> action, CancellationToken ct)
     {
-        var enabled = await sources.CustomNumbers(tenant, company, ct);
-        return await access.WithAccess<T>(tenant, scope =>
+        return await access.WithAccess<T>(tenant, async scope =>
         {
             var rights = scope.Rights.Activity;
-            if (!rights.ReadOrders || !scope.Companies.Any(c => c.Id == company) ||
-                (configure || preview) && (!enabled || !rights.ManageOrderNumbers))
+            if (!scope.Companies.Any(c => c.Id == company)) throw new CustomerException(CustomerError.NotFound);
+            if (!rights.ReadOrders || (configure || preview) && !rights.ManageOrderNumbers)
                 throw new CustomerException(CustomerError.Forbidden);
-            return Transaction(scope, configure ? "configure" : "read", async () =>
+            var enabled = await sources.CustomNumbers(tenant, company, ct);
+            if ((configure || preview) && !enabled) throw new CustomerException(CustomerError.Forbidden);
+            return await Transaction(scope, configure ? "configure" : "read", async () =>
                 await action(scope, await CurrentSeries(tenant, company, ct), enabled, clock.GetUtcNow().UtcDateTime),
                 ct, company);
         }, ct);
@@ -63,12 +64,11 @@ public sealed partial class OrderRegister
         SeriesDraft draft, DateTime now, CancellationToken ct)
     {
         var tenant = scope.TenantId;
-        var (minimum, _) = await NextNumber(tenant, company, current, now, ct);
+        var minimum = await IssuedFloor(tenant, company, current, ct);
         // Include the last manual/imported values under both masks, also on first opt-in.
         var oldPattern = current?.Pattern ?? "AU-{NR}";
         var oldDigits = current?.Digits ?? 6;
-        if (current == null || current.Mode == "legacy")
-            minimum = Math.Max(minimum, await HighestOrder(tenant, company, oldPattern, oldDigits, ct) + 1);
+        minimum = Math.Max(minimum, await HighestOrder(tenant, company, oldPattern, oldDigits, ct) + 1);
         if (draft.Pattern != oldPattern || draft.Digits != oldDigits)
             minimum = Math.Max(minimum, await HighestOrder(tenant, company, draft.Pattern, draft.Digits, ct) + 1);
         var count = await db.Set<RegisteredOrder>().LongCountAsync(o =>
