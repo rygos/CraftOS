@@ -12,6 +12,11 @@ namespace CraftOS.Host.Tests;
 public sealed class RegionalIpcTests
 {
     private static readonly JsonSerializerOptions Wire = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static uint Self(string field) => uint.Parse(File.ReadLines("/proc/self/status")
+        .Single(row => row.StartsWith(field + ":", StringComparison.Ordinal))
+        .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)[1], System.Globalization.CultureInfo.InvariantCulture);
+    private static RegionalPeer Peer => new(Environment.ProcessId, Self("Uid"), Self("Gid"));
+
     private static string Vectors()
     {
         for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
@@ -110,10 +115,10 @@ public sealed class RegionalIpcTests
                 ? handle.Deserialize<RegionGeneration>(Wire)! : null;
             RegionalReply result = op switch
             {
-                "status" => await RegionalIpc.Status(client, ct),
-                "lookup" => await RegionalIpc.Lookup(client, generation!,
+                "status" => await RegionalIpc.Status(client, Peer, ct),
+                "lookup" => await RegionalIpc.Lookup(client, Peer, generation!,
                     request.GetProperty("address").Deserialize<RegionalAddress>(Wire)!, ct),
-                "matrix" => await RegionalIpc.Matrix(client, generation!,
+                "matrix" => await RegionalIpc.Matrix(client, Peer, generation!,
                     request.GetProperty("addresses").Deserialize<RegionalAddress[]>(Wire)!, ct),
                 _ => throw new InvalidOperationException()
             };
@@ -197,7 +202,7 @@ public sealed class RegionalIpcTests
             await client.ConnectAsync(endpoint, ct);
             using var server = await listener.AcceptAsync(ct);
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            var pending = RegionalIpc.Status(client, cancellation.Token);
+            var pending = RegionalIpc.Status(client, Peer, cancellation.Token);
             Assert.NotEmpty(await Receive(server, ct));
             cancellation.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);

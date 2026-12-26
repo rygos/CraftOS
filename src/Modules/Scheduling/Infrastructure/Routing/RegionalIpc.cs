@@ -9,8 +9,7 @@ using System.Text.RegularExpressions;
 
 namespace CraftOS.Scheduling;
 
-// Internal wire types only. A future host first authorizes the operation and
-// obtains a peer-authenticated connected socket from the operator boundary.
+// Untrusted wire data only. RegionalClient owns authorization and publication.
 internal sealed record RegionGeneration(string Profile, string ManifestSha256, string Instance);
 internal sealed record RegionalAddress(string Postcode, string City, string Street, string HouseNumber);
 internal sealed record RegionAttribution(string Name, string Version, string License);
@@ -27,7 +26,7 @@ internal static class RegionalIpc
     private static bool Pattern(string? value, string pattern) => value is not null &&
         Regex.IsMatch(value, pattern, RegexOptions.CultureInvariant);
 
-    private static bool Valid(RegionGeneration? value) => value is not null &&
+    internal static bool Valid(RegionGeneration? value) => value is not null &&
         Pattern(value.Profile, @"\A[a-z0-9][a-z0-9-]{0,62}[a-z0-9]\z") &&
         Pattern(value.ManifestSha256, @"\A[0-9a-f]{64}\z") &&
         Pattern(value.Instance, @"\A[0-9a-f]{32}\z");
@@ -49,19 +48,19 @@ internal static class RegionalIpc
         return value.IsNormalized(NormalizationForm.FormC);
     }
 
-    private static bool Valid(RegionalAddress? value) => value is not null &&
+    internal static bool Valid(RegionalAddress? value) => value is not null &&
         Field(value.Postcode, 12) && Field(value.City, 120) && Field(value.Street, 120) &&
         Field(value.HouseNumber, 16);
 
-    internal static Task<RegionalReply> Status(Socket socket, CancellationToken ct) =>
-        Exchange(socket, "status", null, [], ct);
+    internal static Task<RegionalReply> Status(Socket socket, RegionalPeer peer, CancellationToken ct) =>
+        Exchange(socket, peer, "status", null, [], ct);
 
-    internal static Task<RegionalReply> Lookup(Socket socket, RegionGeneration generation, RegionalAddress address,
-        CancellationToken ct) => Exchange(socket, "lookup", generation, [address], ct);
+    internal static Task<RegionalReply> Lookup(Socket socket, RegionalPeer peer, RegionGeneration generation, RegionalAddress address,
+        CancellationToken ct) => Exchange(socket, peer, "lookup", generation, [address], ct);
 
-    internal static Task<RegionalReply> Matrix(Socket socket, RegionGeneration generation,
+    internal static Task<RegionalReply> Matrix(Socket socket, RegionalPeer peer, RegionGeneration generation,
         IReadOnlyList<RegionalAddress> addresses, CancellationToken ct) =>
-        Exchange(socket, "matrix", generation, addresses.Count is >= 2 and <= 6 ? addresses.ToArray() : [], ct);
+        Exchange(socket, peer, "matrix", generation, addresses.Count is >= 2 and <= 6 ? addresses.ToArray() : [], ct);
 
     private static byte[]? Encode(string op, RegionGeneration? generation, RegionalAddress[] addresses)
     {
@@ -161,7 +160,7 @@ internal static class RegionalIpc
         catch (ArgumentException) { return Invalid(); }
     }
 
-    private static async Task<RegionalReply> Exchange(Socket socket, string op, RegionGeneration? generation,
+    private static async Task<RegionalReply> Exchange(Socket socket, RegionalPeer peer, string op, RegionGeneration? generation,
         RegionalAddress[] addresses, CancellationToken ct)
     {
         using (socket)
@@ -172,8 +171,7 @@ internal static class RegionalIpc
             try
             {
                 ct.ThrowIfCancellationRequested();
-                if (socket.AddressFamily != AddressFamily.Unix || socket.SocketType != SocketType.Stream ||
-                    !socket.Connected) return new("unavailable");
+                if (!peer.Authenticate(socket)) return new("unavailable");
                 var raw = Encode(op, generation, addresses);
                 if (raw is null) return Invalid();
                 byte[] frame = new byte[4 + raw.Length];
@@ -187,12 +185,12 @@ internal static class RegionalIpc
                 }
                 socket.Shutdown(SocketShutdown.Send);
                 var header = new byte[4];
-                if (!await ReadExactly(socket, header, deadline.Token)) return Invalid();
+                if (!await ReadExactly(socket, peer, header, deadline.Token)) return Invalid();
                 int size = BinaryPrimitives.ReadInt32BigEndian(header);
                 if (size is < 1 or > MaxFrame) return Invalid();
                 raw = new byte[size];
-                if (!await ReadExactly(socket, raw, deadline.Token) ||
-                    await socket.ReceiveAsync(header.AsMemory(0, 1), SocketFlags.None, deadline.Token) != 0)
+                if (!await ReadExactly(socket, peer, raw, deadline.Token) ||
+                    await peer.Read(socket, header, 0, deadline.Token) != 0)
                     return Invalid();
                 var result = Decode(raw, op, generation, addresses);
                 ct.ThrowIfCancellationRequested();
@@ -200,18 +198,23 @@ internal static class RegionalIpc
                     ? new("unavailable") : result;
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return new("unavailable"); }
-            catch (SocketException) { ct.ThrowIfCancellationRequested(); return new("unavailable"); }
+            catch (Exception e) when (e is SocketException or IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                ct.ThrowIfCancellationRequested();
+                return new("unavailable");
+            }
             catch (ObjectDisposedException) { ct.ThrowIfCancellationRequested(); return new("unavailable"); }
         }
     }
 
-    private static async Task<bool> ReadExactly(Socket socket, Memory<byte> raw, CancellationToken ct)
+    private static async Task<bool> ReadExactly(Socket socket, RegionalPeer peer, byte[] raw, CancellationToken ct)
     {
-        while (!raw.IsEmpty)
+        int offset = 0;
+        while (offset < raw.Length)
         {
-            int read = await socket.ReceiveAsync(raw, SocketFlags.None, ct);
+            int read = await peer.Read(socket, raw, offset, ct);
             if (read == 0) return false;
-            raw = raw[read..];
+            offset += read;
         }
         return true;
     }

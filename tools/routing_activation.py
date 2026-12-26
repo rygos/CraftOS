@@ -6,6 +6,7 @@ profile remains independent. A future host adapter must authorize each use.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from decimal import Decimal
 from hashlib import sha256
@@ -24,7 +25,7 @@ from uuid import uuid4
 
 from tools.routing_region import (Address, RegionError, FILES,
     MAX_MANIFEST, MAX_INDEX, MAX_PBF, MAX_GRAPH, MAX_PACKAGE, PROFILE, sha, open_region, parse,
-    point, require)
+    point, require, selected_package)
 
 ROUTER_SHA = '2c8f3cf3a6f48f6b07cf9b39d3a93e76a6c5721e0e5d61048b2a46eb149e6d6c'
 HOST = '127.0.0.1'
@@ -255,6 +256,56 @@ def _request(points):
         connection.close()
 
 
+@contextmanager
+def _generation_write(directory):
+    """Serialize a switch with final consumption in the trusted client.
+
+    Only the operator provisions this stable inode, never replace or create
+    it from request data. Existing standalone graph tests have no client.
+    """
+    if directory is None:
+        yield None
+        return
+    import fcntl
+
+    require(directory.is_absolute(), "invalid regional directory")
+    root = os.open(directory, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        def owned(info, mode):
+            return (info.st_uid == os.geteuid() == os.getuid() != 0 and
+                    info.st_gid == os.getegid() == os.getgid() != 0 and info.st_mode == mode)
+
+        require(owned(os.fstat(root), stat.S_IFDIR | 0o750), "invalid regional directory")
+        fd = os.open("generation", os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=root)
+        try:
+            info = os.fstat(fd)
+            require(owned(info, stat.S_IFREG | 0o640) and info.st_nlink == 1, "invalid generation file")
+            end = time.monotonic() + 1
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    require(time.monotonic() < end, "regional publication busy")
+                    time.sleep(0.01)
+            # Linearization point: a failed admission now also leaves no valid stamp.
+            os.ftruncate(fd, 0)
+
+            def publish(handle):
+                require(handle.valid() and os.path.samestat(info, os.stat(
+                    "generation", dir_fd=root, follow_symlinks=False)), "generation file changed")
+                start = Path("/proc/self/stat").read_text(encoding="ascii").rsplit(")", 1)[1].split()[19]
+                raw = (f"{os.getpid()}\n{start}\n{handle.profile}\n{handle.revision}\n"
+                       f"{handle.instance}\n").encode("ascii")
+                require(len(raw) <= 224 and os.write(fd, raw) == len(raw), "incomplete generation stamp")
+
+            yield publish
+        finally:
+            os.close(fd)
+    finally:
+        os.close(root)
+
+
 class RegionalRuntime:
     """Own exactly one graph process and its admitted immutable index.
 
@@ -263,7 +314,8 @@ class RegionalRuntime:
     independent manifest pins. Switch revokes old handles before waiting for
     a bounded in-flight read; no old result can be released after activation.
     """
-    def __init__(self, router: Path):
+    def __init__(self, router: Path, *, publication_directory: Path | None = None):
+        self._publication_directory = publication_directory
         self._router = router
         self._guard = threading.Lock()
         self._switch = threading.Lock()
@@ -295,45 +347,63 @@ class RegionalRuntime:
             stage.cleanup()
 
     def close(self):
-        with self._switch:
+        with self._switch, _generation_write(self._publication_directory):
             self._revoked.set()
             with self._guard:
                 self._stop()
 
     def activate(self, source: Path, profile: str, manifest_sha: str):
-        with self._switch:
+        return self._replace(nullcontext((source, profile, manifest_sha)))
+
+    def activate_selected(self, root: Path) -> Activation | None:
+        """Apply the operator selection, including an explicit disable."""
+        return self._replace(selected_package(root))
+
+    def _replace(self, selection):
+        with self._switch, _generation_write(self._publication_directory) as publish:
             self._revoked.set()
             with self._guard:
                 self._stop()  # No fallback to the old region even if new admission fails.
                 try:
-                    require(not _listening(), 'local router port already in use')
-                    _check_router(self._router)
-                    # Reject wrong pin before copying up to the package size limit.
-                    open_region(source, profile, manifest_sha)
-                    self._stage = tempfile.TemporaryDirectory(prefix='craftos-region-')
-                    path = Path(self._stage.name)
-                    _copy_package(source, path)
-                    region = open_region(path, profile, manifest_sha)
-                    # Both resolver and process now use exactly this private snapshot.
-                    self._child = subprocess.Popen([str(self._router), '--ip', HOST, '--port', str(PORT),
-                        '--threads', '1', '--algorithm', 'mld', '--max-table-size', '6',
-                        '--verbosity', 'NONE', str(path / 'region.osrm')], stdin=subprocess.DEVNULL,
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={'LC_ALL': 'C'},
-                        start_new_session=True)
-                    end = time.monotonic() + 10
-                    while time.monotonic() < end:
-                        require(self._child.poll() is None, 'router failed to start')
-                        if _listening():
-                            require(self._child.poll() is None, 'router failed to start')
-                            self._region = region
-                            self._handle = Activation(profile, manifest_sha, uuid4().hex)
-                            self._revoked = threading.Event()
-                            return self._handle
-                        time.sleep(0.05)
-                    raise RegionError('router did not become ready')
+                    # Resolve only after revocation. Finish the selection recheck
+                    # before unlocking the runtime for any status, lookup or matrix.
+                    with selection as candidate:
+                        if candidate is None:
+                            return None
+                        handle = self._start(*candidate)
+                    if publish is not None:
+                        publish(handle)
+                    return handle
                 except (OSError, RegionError, subprocess.SubprocessError) as err:
                     self._stop()
                     raise RegionError('regional activation unavailable') from err
+
+    def _start(self, source, profile, manifest_sha):
+        require(not _listening(), 'local router port already in use')
+        _check_router(self._router)
+        # Reject wrong pin before copying up to the package size limit.
+        open_region(source, profile, manifest_sha)
+        self._stage = tempfile.TemporaryDirectory(prefix='craftos-region-')
+        path = Path(self._stage.name)
+        _copy_package(source, path)
+        region = open_region(path, profile, manifest_sha)
+        # Both resolver and process now use exactly this private snapshot.
+        self._child = subprocess.Popen([str(self._router), '--ip', HOST, '--port', str(PORT),
+            '--threads', '1', '--algorithm', 'mld', '--max-table-size', '6',
+            '--verbosity', 'NONE', str(path / 'region.osrm')], stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={'LC_ALL': 'C'},
+            start_new_session=True)
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            require(self._child.poll() is None, 'router failed to start')
+            if _listening():
+                require(self._child.poll() is None, 'router failed to start')
+                self._region = region
+                self._handle = Activation(profile, manifest_sha, uuid4().hex)
+                self._revoked = threading.Event()
+                return self._handle
+            time.sleep(0.05)
+        raise RegionError('router did not become ready')
 
     def _current(self, handle):
         return (handle is not None and handle == self._handle and self._region is not None and
