@@ -1,0 +1,188 @@
+# Review only. Creation of the separate reserved ref needs independent approval.
+name: qa-feedback-active-f2-431
+on:
+  push:
+    branches: ['qa-once/feedback-431-active-f2-825e4f34-7a3d']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+    working-directory: candidate
+jobs:
+  synthetic-full:
+    if: >-
+      github.repository == 'rygos/CraftOS' &&
+      github.ref == 'refs/heads/qa-once/feedback-431-active-f2-825e4f34-7a3d' &&
+      github.event.created == true && github.event.forced == false &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.after == github.sha && github.run_number == 1 && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      QA: 825e4f344923b264c0d0a353d8e3eaaeb0a34b5f
+      THREE: 3d0934702ecf0b9b265e44553f765ce1b1acab56
+      GIT_NO_REPLACE_OBJECTS: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: candidate
+          fetch-depth: 40
+          persist-credentials: false
+          set-safe-directory: false
+      # The genuine three-table writer is outside the candidate's ancestry.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.THREE }}
+          path: three
+          fetch-depth: 1
+          persist-credentials: false
+          set-safe-directory: false
+      - name: Verify the sole workflow delta and all inputs before repository code
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$GITHUB_REF" = refs/heads/qa-once/feedback-431-active-f2-825e4f34-7a3d
+          test "$GITHUB_EVENT_NAME:$GITHUB_RUN_NUMBER:$GITHUB_RUN_ATTEMPT" = push:1:1
+          test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = github-hosted:Linux:X64
+          test "$(id -u)" != 0
+          test "$(git rev-list --parents -1 HEAD)" = "$GITHUB_SHA $QA"
+          workflow=.github/workflows/qa-feedback-active-f2-431.yml
+          test "$(git diff --name-status "$QA" HEAD)" = $'A\t'"$workflow"
+          test "$(git ls-tree HEAD -- "$workflow" | cut -d' ' -f1)" = 100644
+          status=$(git status --porcelain --untracked-files=all --ignored)
+          test -z "$status"
+          test "$(git -C ../three rev-parse HEAD)" = "$THREE"
+          git fetch --quiet --no-tags --no-write-fetch-head --depth=1 "$GITHUB_WORKSPACE/three" "$THREE"
+          guard=e77a07a83ec425ed0f8ed913c4a6929bd67ed4ad
+          test "$(git rev-list --parents -1 "$QA")" = "$QA 00306fbe7073c266a0232dbcd0cd0ccbf82f5381"
+          test "$(git rev-list --parents -1 "$QA^")" = '00306fbe7073c266a0232dbcd0cd0ccbf82f5381 3593dc36eca05be00b9861cfe8390239000119f8'
+          test "$(git rev-list --parents -1 "$QA~2")" = "3593dc36eca05be00b9861cfe8390239000119f8 $guard"
+          test "$(git rev-list --parents -1 "$guard")" = "$guard 759632a65802eb37964074a0d83ca0a3244e68bd"
+          git diff --exit-code --quiet "$guard" "$QA" -- . ':!tests/integration/feedback-active-v1/rehearsal/**'
+          test "$(git rev-parse "$QA^{tree}")" = f9733986d524df898be710522a6e68aabacfdf69
+          test "$(git rev-parse "$guard^{tree}")" = 7d83fc5ccec720bc274ac15931f0cb4647777ecf
+          test "$(git rev-parse '45e730d0ddedc4c48ec2cdac81e39f3a36e67b81^{tree}')" = 5a526b9ea16db47330064e52776ec0a0bc4cad03
+          test "$(git rev-parse "$THREE^{tree}")" = 4db671c73ad5485f9647f78442c1b0e7f7b2fbb9
+          test "$(git rev-parse 'f730d29e5eb1f4dfdea452fbd9701d5fdf29b8de^{tree}')" = f74b70db0a29ea8845ac819fe6172b3cee716071
+          test "$(git rev-parse HEAD:tests/integration/feedback-active-v1/rehearsal)" = 8b96453e7072640a2841473a0301aa63270e190d
+          test "$(git rev-parse HEAD:tests/integration/feedback-active-v1/portal-recovery-profile.json)" = 80139a71d2c8b775077b8e5b9c7fc1920d8a0719
+          test "$(git rev-parse HEAD:tests/integration/feedback-active-v1/rehearsal/archives.py)" = f8e6b0e14e5347e6c410d58cabeb102bbb2067d6
+          test "$(git rev-parse HEAD:tools/recovery/drill.py)" = 637c27a303d2d2b5ed7a418656fb24fc3d73d5f5
+          test "$(git rev-parse HEAD:tools/backup.py)" = ffdd16fd4caa470157709467eb090fa00b4b1971
+          test "$(git rev-parse HEAD:tools/recovery)" = 6ab660b270fddfabf42d853316a20489a227e1ab
+          test "$(git rev-parse HEAD:tools/nuget_audit.py)" = 0ec144b4d4272a04a4019d75383acec6dcb0bd2d
+          test "$(git rev-parse HEAD:tests/integration/requirements-podman-compose.txt)" = e0551af8d1cabf6fc00138811649e296c5c10421
+          test "$(git rev-parse HEAD:infrastructure/docker/compose.dev.yaml)" = 8e0a37c4548586dc26d45245e624b4eb62abf8ad
+          test ! -e "$RUNNER_TEMP/qa431-sdk"
+          test ! -L "$RUNNER_TEMP/qa431-sdk"
+          python3 -I -B tools/project_baseline.py --check
+          python3 -I -B tools/check_workflow.py
+          python3 -I -B tools/secret_scan.py
+      - name: Require an existing local unprivileged environment
+        run: |
+          set -euo pipefail
+          test -O "$XDG_RUNTIME_DIR"
+          test "$(realpath "$XDG_RUNTIME_DIR")" = "/run/user/$(id -u)"
+          test "$(stat -c %a "$XDG_RUNTIME_DIR")" = 700
+          if compgen -e | grep -E '^(CRAFTOS_|COMPOSE_|CONTAINER_|CONTAINERS_|PODMAN_|DOCKER_HOST|DOCKER_CONTEXT|DOCKER_CONFIG|REGISTRY_AUTH_FILE|XDG_(CONFIG|DATA)_HOME)' >/dev/null; then exit 1; fi
+          for file in "$HOME/.docker/config.json" "$HOME/.config/containers/auth.json" "$XDG_RUNTIME_DIR/containers/auth.json" "$HOME/.dockercfg"; do
+            test ! -e "$file"
+            test ! -L "$file"
+          done
+          test "$(podman --remote=false info --format '{{.Host.Security.Rootless}} {{.Host.ServiceIsRemote}}')" = 'true false'
+          test "$(podman info --format '{{.Host.Security.Rootless}} {{.Host.ServiceIsRemote}}')" = 'true false'
+          /usr/bin/python3.12 -I -B -c 'from cryptography.hazmat.primitives.ciphers.aead import AESGCM'
+          bwrap --unshare-all --die-with-parent --new-session --cap-drop ALL \
+            --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc \
+            /usr/bin/grep -Eq '^CapEff:[[:space:]]+0+$' /proc/self/status
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/qa431-sdk
+        with:
+          global-json-file: candidate/global.json
+      - name: Scan and run the reviewed synthetic full CLI rehearsal once
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(dotnet --version)" = 10.0.405
+          test -O "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          root=$(mktemp -d "$RUNNER_TEMP/qa431.XXXXXXXX")
+          identity=$(stat -c '%d:%i' "$root")
+          baseline=0
+          local_inventory() {
+            podman --remote=false ps -aq --no-trunc | sort > "$root/$1.containers" || return 1
+            podman --remote=false volume ls -q | sort > "$root/$1.volumes" || return 1
+            podman --remote=false network ls --format '{{.ID}}' | sort > "$root/$1.networks" || return 1
+          }
+          cleanup() {
+            local rc=$? kind
+            trap - EXIT INT TERM
+            if [[ "$root" != "$RUNNER_TEMP"/qa431.* || -L "$root" || ! -O "$root" || "$(stat -c '%d:%i' "$root")" != "$identity" ]]; then exit 1; fi
+            if (( baseline )); then
+              local_inventory after || rc=1
+              for kind in containers volumes networks; do
+                cmp -s "$root/before.$kind" "$root/after.$kind" || rc=1
+              done
+            fi
+            rm -rf -- "$root" || rc=1
+            if [[ -e "$root" || -L "$root" ]]; then rc=1; fi
+            if (( rc == 0 )); then echo 'PASS synthetic rehearsal and exact resource baseline'; fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          test "$(stat -c %a "$root")" = 700
+          mkdir "$root/tmp" "$root/registry" "$root/dotnet"
+          export TMPDIR="$root/tmp" DOTNET_CLI_HOME="$root/dotnet" NUGET_PACKAGES="$root/packages" NUGET_HTTP_CACHE_PATH="$root/http"
+          printf '%s\n' '{"auths":{}}' > "$root/registry/config.json"
+          export REGISTRY_AUTH_FILE="$root/registry/config.json" DOCKER_CONFIG="$root/registry"
+          local_inventory before
+          test ! -s "$root/before.containers"
+          test ! -s "$root/before.volumes"
+          baseline=1
+          bash tools/ci_install.sh actionlint "$root/bin"
+          "$root/bin/actionlint"
+          bash tools/ci_install.sh trivy "$root/bin"
+          export PATH="$root/bin:$PATH"
+          bash tools/ci_scan.sh source "$root/reports"
+          git switch --quiet --detach "$QA"
+          test "$(git rev-parse HEAD)" = "$QA"
+          status=$(git status --porcelain --untracked-files=all --ignored)
+          test -z "$status"
+          python3.12 -m venv "$root/compose"
+          "$root/compose/bin/python" -m pip --isolated --disable-pip-version-check install \
+            --no-cache-dir --retries 0 --index-url https://pypi.org/simple --require-hashes --only-binary=:all: \
+            -r tests/integration/requirements-podman-compose.txt > "$root/compose.log" 2>&1
+          export PATH="$root/compose/bin:$PATH"
+          podman-compose --version
+          mapfile -t images < <(awk '$1 == "image:" {print $2}' infrastructure/docker/compose.dev.yaml)
+          test "${#images[@]}" = 3
+          for image in "${images[@]}"; do
+            [[ "$image" =~ ^docker\.io/[a-z0-9/-]+@sha256:[0-9a-f]{64}$ ]]
+            podman --remote=false pull --retry=0 --policy=missing "$image" >> "$root/images.log" 2>&1
+          done
+          bash tools/ci_scan.sh dev-images "$root/reports" > "$root/image-scan.log" 2>&1
+          # The pinned runner enforces locked Release, all transitive audits and RPO 900.
+          # Only its fixed labels are emitted. No service logs or artifacts leave this job.
+          /usr/bin/python3.12 -I -B tests/integration/feedback-active-v1/rehearsal/run.py --full "$QA" > "$root/result" 2>&1
+          for label in legacy three inert active; do
+            grep -Fx "PASS locked Release and transitive audit $label" "$root/result"
+          done
+          for label in legacy three inert; do
+            grep -Fx "PASS genuine historical writer, exact Host and offline restore $label" "$root/result"
+          done
+          grep -Fx 'PASS distinct authenticated A/B sets, old writer and source stopped' "$root/result"
+          for label in A B; do
+            grep -Fx "PASS offline drill, restore and denial of all old links $label" "$root/result"
+          done
+          grep -Fx 'PASS deliberate replacement of case 8 only, repeat, restart and original checksums' "$root/result"
+          grep -Fx 'PASS full rootless rehearsal and cleanup' "$root/result"
+          test "$(git rev-parse HEAD)" = "$QA"
+          status=$(git status --porcelain --untracked-files=all --ignored)
+          test -z "$status"
