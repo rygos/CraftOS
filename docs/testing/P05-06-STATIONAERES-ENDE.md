@@ -27,6 +27,17 @@ vollständigen Nachweis der vier Ereignis-IDs in fachlicher Reihenfolge.
 Ein bereits genehmigter Vormonat bleibt unverändert. Eine erneut zugestellte
 Bestätigung verweist auf denselben Beleg und dieselbe Schicht.
 
+## Anzeige im persönlichen Webzugang
+
+Unter **Eigene Zeiten** und **Eigene Monatszeiten** zeigt die Monatsansicht
+bei `Blocked = Stamp` den Klärungsbedarf. Ohne abgeschlossene Abschnitte
+erscheinen keine Nullsummen. Bereits erfasste Zeiten werden getrennt mit
+dem Hinweis angezeigt, dass die offene Stempelung in diesen Summen fehlt.
+Ein offener eigener Monatsantrag kann weiterhin zurückgenommen werden.
+Die Einreichung bleibt bis zur Klärung gesperrt. Vorherige Entscheidungen
+bleiben im Verlauf sichtbar. Die Darstellung nutzt den vorhandenen Status und enthält
+keine Karten- oder Terminaldaten.
+
 ## Vertrauensgrenze
 
 - `PendingStampJournal.StationaryEnds` bindet serverseitig genau einen Prüfer

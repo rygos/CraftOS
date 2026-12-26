@@ -43,6 +43,54 @@ function Submission({ item, own = false }: { item: SubmittedPeriod; own?: boolea
 
 const monthLabel = (month: string) => month.slice(5) + '.' + month.slice(0, 4);
 
+function CurrentPeriodSummary({ page }: { page: OwnPeriod }) {
+  if (page.blocked === 'Stamp') return <>
+    <h3>Ungeklärte Stempelung · {monthLabel(page.month)}</h3>
+    <p role="status">{blockReasons.Stamp}</p>
+    {page.current.intervals.length > 0 && <>
+      <h4>Bisher erfasste Zeiten</h4>
+      <p>Die ungeklärte Stempelung ist in diesen Summen noch nicht enthalten.</p>
+      <Report report={page.current} />
+    </>}
+  </>;
+  return <>
+    <h3>Aktueller Stand · {monthLabel(page.month)}</h3>
+    <Report report={page.current} />
+    {page.blocked && <p>{blockReasons[page.blocked]}</p>}
+    {page.preview && !page.current.intervals.length &&
+      <p>Durch die Korrektur entfallen alle Zeitabschnitte. Sie können einen leeren Folgestand einreichen.</p>}
+  </>;
+}
+
+export function OwnPeriodResult({ page, busy, submit, withdraw }: {
+  page: OwnPeriod; busy: boolean; submit: (preview: string) => void; withdraw: (id: string) => void;
+}) {
+  return <>
+    <CurrentPeriodSummary page={page} />
+    {page.preview && !page.blocked && <button type="button" className="craft-action primary" disabled={busy}
+      onClick={() => submit(page.preview!)}>Monat einreichen</button>}
+    {page.items.length > 0 && <>
+      <h3>Verlauf</h3>
+      <ol className="time-corrections time-periods">{page.items.map(({ submission, decision, withdrawnAt, canWithdraw }) =>
+        <li key={submission.id}>
+          <strong>Version {submission.version} · {withdrawnAt ? 'Zurückgenommen' :
+            decision ? decision.approved ? 'Genehmigt' : 'Abgelehnt' : 'Offen'}</strong>
+          {decision && <> am {berlinLabel(decision.decidedAt)}</>}
+          {withdrawnAt && <> am {berlinLabel(withdrawnAt)}</>}
+          <Submission item={submission} own />
+          {canWithdraw && !decision && !withdrawnAt && <details className="time-period-intervals">
+            <summary>Monatsantrag zurücknehmen</summary>
+            <p>Diese Version bleibt ohne Entscheidung im Verlauf. {page.blocked === 'Stamp'
+              ? 'Vor einer erneuten Einreichung muss die Stempelung geklärt sein.'
+              : 'Sie können den Monat anschließend in Ihrer aktuellen Niederlassung erneut einreichen.'}</p>
+            <button type="button" className="craft-action" disabled={busy}
+              onClick={() => withdraw(submission.id)}>Rücknahme bestätigen</button>
+          </details>}
+        </li>)}</ol>
+    </>}
+  </>;
+}
+
 export function OwnPeriodPanel({ company, back, api, busy, run, clear }: Props) {
   const [month, setMonth] = useState(() => lastClosedMonth(new Date()));
   const [page, setPage] = useState<OwnPeriod>();
@@ -90,33 +138,7 @@ export function OwnPeriodPanel({ company, back, api, busy, run, clear }: Props) 
       <div className="org-actions"><button type="submit" className="craft-action" aria-disabled={busy}>
         Monatsstand laden</button></div>
     </form>
-    {page && <>
-      <h3>Aktueller Stand · {monthLabel(page.month)}</h3>
-      <Report report={page.current} />
-      {page.blocked && <p>{blockReasons[page.blocked]}</p>}
-      {page.preview && !page.current.intervals.length &&
-        <p>Durch die Korrektur entfallen alle Zeitabschnitte. Sie können einen leeren Folgestand einreichen.</p>}
-      {page.preview && !page.blocked && <button type="button" className="craft-action primary" disabled={busy}
-        onClick={() => submit(page.preview!)}>Monat einreichen</button>}
-      {page.items.length > 0 && <>
-        <h3>Verlauf</h3>
-        <ol className="time-corrections time-periods">{page.items.map(({ submission, decision, withdrawnAt, canWithdraw }) =>
-          <li key={submission.id}>
-            <strong>Version {submission.version} · {withdrawnAt ? 'Zurückgenommen' :
-              decision ? decision.approved ? 'Genehmigt' : 'Abgelehnt' : 'Offen'}</strong>
-            {decision && <> am {berlinLabel(decision.decidedAt)}</>}
-            {withdrawnAt && <> am {berlinLabel(withdrawnAt)}</>}
-            <Submission item={submission} own />
-            {canWithdraw && !decision && !withdrawnAt && <details className="time-period-intervals">
-              <summary>Monatsantrag zurücknehmen</summary>
-              <p>Diese Version bleibt ohne Entscheidung im Verlauf. Sie können den Monat anschließend
-                in Ihrer aktuellen Niederlassung erneut einreichen.</p>
-              <button type="button" className="craft-action" disabled={busy}
-                onClick={() => withdraw(submission.id)}>Rücknahme bestätigen</button>
-            </details>}
-          </li>)}</ol>
-      </>}
-    </>}
+    {page && <OwnPeriodResult page={page} busy={busy} submit={submit} withdraw={withdraw} />}
   </Panel>;
 }
 
