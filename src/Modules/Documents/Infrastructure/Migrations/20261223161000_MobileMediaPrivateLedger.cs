@@ -120,6 +120,10 @@ public sealed class MobileMediaPrivateLedger : Migration
                             'review_notice','recognized_text','search_segment')) <> 26
             THEN RAISE EXCEPTION 'Existing DMS private-media prerequisite differs'; END IF;
         END $$;
+        DO $native_references$
+        DECLARE previous_path text := current_setting('search_path');
+        BEGIN
+            PERFORM set_config('search_path','pg_catalog',true);
         CREATE POLICY mobile_contract_0 ON documents.document_record AS RESTRICTIVE TO craftos_host_runtime
                     USING (tenant_id = nullif(current_setting('craftos.tenant_id', true), '')::uuid
                        AND nullif(current_setting('craftos.actor_id', true), '')::uuid IS NOT NULL
@@ -231,9 +235,24 @@ public sealed class MobileMediaPrivateLedger : Migration
         CREATE POLICY mobile_contract_24 ON documents.search_segment FOR INSERT TO craftos_host_runtime
                     WITH CHECK (current_setting('craftos.operation', true) = 'dms.scan'
                         OR current_setting('craftos.search_backfill', true) = 'verified');
-        DO $$ BEGIN
-            IF EXISTS (
-                SELECT 1 FROM (VALUES
+        CREATE POLICY mobile_contract_25 ON documents.document_record AS RESTRICTIVE TO craftos_host_runtime
+            USING (mobile_reservation_id IS NULL) WITH CHECK (mobile_reservation_id IS NULL);
+
+            PERFORM set_config('search_path',previous_path,true);
+        END $native_references$;
+
+        -- Capture exact reviewed catalog semantics once, before the guard is
+        -- created and without any later re-pinning. All snapshots use a fixed
+        -- search path and compare role names instead of transient restore OIDs.
+        DO $private_contract$
+        DECLARE
+            old_path text := current_setting('search_path');
+            expected_columns jsonb; expected_constraints jsonb; expected_indexes jsonb;
+            expected_policies jsonb; restored_policies jsonb; actual_policies jsonb; expected_trigger text;
+            -- Map only the comparison definitions just created under ACCESS EXCLUSIVE.
+            -- No definition from the incoming database supplies either reference.
+            reference_join constant text := $refs$
+                JOIN (VALUES
                     ('document_record','document_scope','mobile_contract_0'),
                     ('document_record','document_read','mobile_contract_1'),
                     ('document_record','document_insert','mobile_contract_2'),
@@ -258,51 +277,11 @@ public sealed class MobileMediaPrivateLedger : Migration
                     ('recognized_text','recognition_add','mobile_contract_21'),
                     ('search_segment','segment_scope','mobile_contract_22'),
                     ('search_segment','segment_read','mobile_contract_23'),
-                    ('search_segment','segment_add','mobile_contract_24')
-                ) expected(table_name,policy_name,comparison_name)
-                JOIN pg_class c ON c.relnamespace='documents'::regnamespace AND c.relname=expected.table_name
-                LEFT JOIN pg_policy p ON p.polrelid=c.oid AND p.polname=expected.policy_name
-                LEFT JOIN pg_policy q ON q.polrelid=c.oid AND q.polname=expected.comparison_name
-                WHERE p.oid IS NULL OR q.oid IS NULL OR p.polpermissive<>q.polpermissive OR p.polcmd<>q.polcmd
-                    OR p.polroles<>q.polroles
-                    OR pg_get_expr(p.polqual,p.polrelid,false) IS DISTINCT FROM pg_get_expr(q.polqual,q.polrelid,false)
-                    OR pg_get_expr(p.polwithcheck,p.polrelid,false) IS DISTINCT FROM pg_get_expr(q.polwithcheck,q.polrelid,false)
-            ) THEN RAISE EXCEPTION 'Existing DMS policy definitions differ'; END IF;
-        END $$;
-        DROP POLICY mobile_contract_0 ON documents.document_record;
-        DROP POLICY mobile_contract_1 ON documents.document_record;
-        DROP POLICY mobile_contract_2 ON documents.document_record;
-        DROP POLICY mobile_contract_3 ON documents.document_record;
-        DROP POLICY mobile_contract_4 ON documents.file_version;
-        DROP POLICY mobile_contract_5 ON documents.file_version;
-        DROP POLICY mobile_contract_6 ON documents.file_version;
-        DROP POLICY mobile_contract_7 ON documents.file_version;
-        DROP POLICY mobile_contract_8 ON documents.quarantine;
-        DROP POLICY mobile_contract_9 ON documents.quarantine;
-        DROP POLICY mobile_contract_10 ON documents.quarantine;
-        DROP POLICY mobile_contract_11 ON documents.quarantine;
-        DROP POLICY mobile_contract_12 ON documents.file_index;
-        DROP POLICY mobile_contract_13 ON documents.file_index;
-        DROP POLICY mobile_contract_14 ON documents.file_index;
-        DROP POLICY mobile_contract_15 ON documents.review_notice;
-        DROP POLICY mobile_contract_16 ON documents.review_notice;
-        DROP POLICY mobile_contract_17 ON documents.review_notice;
-        DROP POLICY mobile_contract_18 ON documents.document_record;
-        DROP POLICY mobile_contract_19 ON documents.recognized_text;
-        DROP POLICY mobile_contract_20 ON documents.recognized_text;
-        DROP POLICY mobile_contract_21 ON documents.recognized_text;
-        DROP POLICY mobile_contract_22 ON documents.search_segment;
-        DROP POLICY mobile_contract_23 ON documents.search_segment;
-        DROP POLICY mobile_contract_24 ON documents.search_segment;
-
-        -- Capture exact reviewed catalog semantics once, before the guard is
-        -- created and without any later re-pinning. All snapshots use a fixed
-        -- search path and compare role names instead of transient restore OIDs.
-        DO $private_contract$
-        DECLARE
-            old_path text := current_setting('search_path');
-            expected_columns jsonb; expected_constraints jsonb; expected_indexes jsonb;
-            expected_policies jsonb; expected_trigger text;
+                    ('search_segment','segment_add','mobile_contract_24'),
+                    ('document_record','mobile_origin_hidden','mobile_contract_25')
+                ) ref(table_name,policy_name,comparison_name)
+                ON c.relname=ref.table_name AND p.polname=ref.comparison_name
+            $refs$;
             column_query text := $columns$
                 SELECT jsonb_agg(jsonb_build_object('table',c.relname,'column',a.attname,'number',a.attnum,
                     'type',format_type(a.atttypid,a.atttypmod),'notnull',a.attnotnull,'generated',a.attgenerated::text,
@@ -337,26 +316,158 @@ public sealed class MobileMediaPrivateLedger : Migration
                         ((r.relname='document_record' AND c.relname='ak_document_mobile_origin')
                          OR (r.relname='file_version' AND c.relname='ak_file_mobile_original')))
             $indexes$;
-            policy_query text := $policies$
-                SELECT jsonb_agg(jsonb_build_object('table',c.relname,'name',p.polname,
+            policy_template constant text := $policies$
+                SELECT jsonb_agg(jsonb_build_object('table',c.relname,'name',%1$s,
                     'permissive',p.polpermissive,'command',p.polcmd::text,
                     'roles',(SELECT jsonb_agg(CASE WHEN r=0 THEN 'PUBLIC' ELSE pg_get_userbyid(r)::text END
                         ORDER BY CASE WHEN r=0 THEN 'PUBLIC' ELSE pg_get_userbyid(r)::text END COLLATE "C")
                         FROM unnest(p.polroles) AS role_ids(r)),
                     'using',pg_get_expr(p.polqual,p.polrelid,false),
-                    'with_check',pg_get_expr(p.polwithcheck,p.polrelid,false))
-                    ORDER BY c.relname COLLATE "C",p.polname COLLATE "C")
+                    'with_check',pg_get_expr(p.polwithcheck,p.polrelid,false),
+                    'dependencies',(SELECT jsonb_agg(jsonb_build_array(d.deptype::text,i.type,i.identity,
+                            format_type(a.atttypid,a.atttypmod),nullif(a.attcollation,0)::regcollation::text)
+                            ORDER BY d.deptype,i.type COLLATE "C",i.identity COLLATE "C")
+                        FROM pg_depend d
+                        CROSS JOIN LATERAL pg_identify_object(d.refclassid,d.refobjid,d.refobjsubid) i
+                        LEFT JOIN pg_attribute a ON d.refclassid='pg_class'::regclass
+                            AND d.refobjid=a.attrelid AND d.refobjsubid=a.attnum
+                        WHERE d.classid='pg_policy'::regclass AND d.objid=p.oid))
+                    ORDER BY c.relname COLLATE "C",%1$s COLLATE "C")
                 FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid
+                %2$s
                 WHERE c.relnamespace='documents'::regnamespace AND c.relname IN
                     ('document_record','file_version','quarantine','file_index','review_notice',
                      'recognized_text','search_segment','mobile_media_reservation','mobile_media_receipt')
             $policies$;
+            reference_query text := format(policy_template,'ref.policy_name',reference_join);
+            policy_query text := format(policy_template,'p.polname','');
         BEGIN
             PERFORM set_config('search_path','pg_catalog',true);
+            EXECUTE reference_query INTO STRICT expected_policies;
+            -- PostgreSQL 18.7 replay of the 12 affected source definitions. Row
+            -- equality is emitted as separate comparisons. An explicit text[]
+            -- cast on a literal varchar array is reparsed at the element level.
+            -- Only update the transaction-local comparison policies. Never run
+            -- SQL taken from an existing policy or choose variants per clause.
+            ALTER POLICY mobile_contract_5 ON documents.file_version
+                USING (EXISTS (SELECT 1 FROM documents.document_record d
+                    WHERE d.tenant_id=file_version.tenant_id AND d.id=file_version.document_id)
+                    AND (state='ready' OR EXISTS (SELECT 1 FROM documents.document_record d
+                        WHERE d.tenant_id=file_version.tenant_id AND d.id=file_version.document_id
+                            AND d.owner_membership_id=nullif(current_setting('craftos.membership_id',true),'')::uuid)));
+            ALTER POLICY mobile_contract_6 ON documents.file_version
+                WITH CHECK (current_setting('craftos.operation',true)='dms.add'
+                    AND actor_id=nullif(current_setting('craftos.actor_id',true),'')::uuid AND state='pending'
+                    AND EXISTS (SELECT 1 FROM documents.document_record d
+                        WHERE d.tenant_id=file_version.tenant_id AND d.id=file_version.document_id
+                            AND d.owner_membership_id=nullif(current_setting('craftos.membership_id',true),'')::uuid));
+            ALTER POLICY mobile_contract_7 ON documents.file_version
+                USING (current_setting('craftos.operation',true)='dms.scan'
+                    AND state::text=ANY(ARRAY['pending'::varchar,'unavailable'::varchar]::text[])
+                    AND EXISTS (SELECT 1 FROM documents.document_record d
+                        WHERE d.tenant_id=file_version.tenant_id AND d.id=file_version.document_id
+                            AND d.owner_membership_id=nullif(current_setting('craftos.membership_id',true),'')::uuid))
+                WITH CHECK (current_setting('craftos.operation',true)='dms.scan'
+                    AND state::text=ANY(ARRAY['ready'::varchar,'rejected'::varchar,'unavailable'::varchar]::text[])
+                    AND EXISTS (SELECT 1 FROM documents.document_record d
+                        WHERE d.tenant_id=file_version.tenant_id AND d.id=file_version.document_id
+                            AND d.owner_membership_id=nullif(current_setting('craftos.membership_id',true),'')::uuid));
+            ALTER POLICY mobile_contract_9 ON documents.quarantine
+                USING (current_setting('craftos.operation',true) IN ('dms.add','dms.scan')
+                    AND EXISTS (SELECT 1 FROM documents.file_version v
+                        WHERE v.tenant_id=quarantine.tenant_id AND v.id=quarantine.version_id
+                            AND v.actor_id=nullif(current_setting('craftos.actor_id',true),'')::uuid));
+            ALTER POLICY mobile_contract_10 ON documents.quarantine
+                WITH CHECK (current_setting('craftos.operation',true)='dms.add' AND content IS NOT NULL
+                    AND EXISTS (SELECT 1 FROM documents.file_version v
+                        WHERE v.tenant_id=quarantine.tenant_id AND v.id=quarantine.version_id
+                            AND v.actor_id=nullif(current_setting('craftos.actor_id',true),'')::uuid));
+            ALTER POLICY mobile_contract_11 ON documents.quarantine
+                USING (current_setting('craftos.operation',true)='dms.scan' AND content IS NOT NULL
+                    AND EXISTS (SELECT 1 FROM documents.file_version v
+                        WHERE v.tenant_id=quarantine.tenant_id AND v.id=quarantine.version_id
+                            AND v.actor_id=nullif(current_setting('craftos.actor_id',true),'')::uuid))
+                WITH CHECK (current_setting('craftos.operation',true)='dms.scan' AND content IS NULL
+                    AND EXISTS (SELECT 1 FROM documents.file_version v
+                        WHERE v.tenant_id=quarantine.tenant_id AND v.id=quarantine.version_id
+                            AND v.actor_id=nullif(current_setting('craftos.actor_id',true),'')::uuid));
+            ALTER POLICY mobile_contract_13 ON documents.file_index
+                USING (EXISTS (SELECT 1 FROM documents.file_version v
+                    WHERE v.tenant_id=file_index.tenant_id AND v.id=file_index.version_id AND v.state='ready'));
+            ALTER POLICY mobile_contract_14 ON documents.file_index
+                WITH CHECK (current_setting('craftos.operation',true)='dms.scan'
+                    AND EXISTS (SELECT 1 FROM documents.file_version v
+                        WHERE v.tenant_id=file_index.tenant_id AND v.id=file_index.version_id AND v.state='ready'));
+            ALTER POLICY mobile_contract_17 ON documents.review_notice
+                WITH CHECK (current_setting('craftos.operation',true)='dms.classify'
+                    AND EXISTS (SELECT 1 FROM documents.document_record d
+                        WHERE d.tenant_id=review_notice.tenant_id AND d.id=review_notice.document_id
+                            AND d.revision=review_notice.revision AND d.responsible_id=review_notice.responsible_id
+                            AND d.due_on=review_notice.due_on
+                            AND d.owner_membership_id=nullif(current_setting('craftos.membership_id',true),'')::uuid));
+            ALTER POLICY mobile_contract_19 ON documents.recognized_text
+                USING (tenant_id=nullif(current_setting('craftos.tenant_id',true),'')::uuid
+                    AND current_setting('craftos.operation',true) IN ('dms.read','dms.add')
+                    AND EXISTS (SELECT 1 FROM documents.file_version v
+                        WHERE v.tenant_id=recognized_text.tenant_id AND v.id=recognized_text.version_id
+                            AND v.digest=recognized_text.digest AND v.state='ready'
+                            AND v.format::text=ANY(ARRAY['pdf'::varchar,'png'::varchar]::text[])));
+            ALTER POLICY mobile_contract_21 ON documents.recognized_text
+                WITH CHECK (current_setting('craftos.operation',true)='dms.add'
+                    AND actor_id=nullif(current_setting('craftos.actor_id',true),'')::uuid
+                    AND EXISTS (SELECT 1 FROM documents.file_version v JOIN documents.document_record d
+                        ON d.tenant_id=v.tenant_id AND d.id=v.document_id
+                        WHERE v.tenant_id=recognized_text.tenant_id AND v.id=recognized_text.version_id
+                            AND d.owner_membership_id=nullif(current_setting('craftos.membership_id',true),'')::uuid));
+            ALTER POLICY mobile_contract_22 ON documents.search_segment
+                USING (tenant_id=nullif(current_setting('craftos.tenant_id',true),'')::uuid
+                    AND nullif(current_setting('craftos.actor_id',true),'')::uuid IS NOT NULL
+                    AND nullif(current_setting('craftos.membership_id',true),'')::uuid IS NOT NULL
+                    AND current_setting('craftos.operation',true) IN ('dms.read','dms.scan')
+                    AND EXISTS (SELECT 1 FROM documents.file_version v
+                        WHERE v.tenant_id=search_segment.tenant_id AND v.id=search_segment.version_id
+                            AND v.digest=search_segment.digest AND v.state='ready' AND v.format='txt'));
+            EXECUTE reference_query INTO STRICT restored_policies;
+            -- Both complete profiles, including stable typed dependencies, are
+            -- fixed independently of the installation. See the #344 test record.
+            IF encode(sha256(convert_to(expected_policies::text,'UTF8')),'hex')
+                    IS DISTINCT FROM 'b00a102a9ce7279b002e49f1383f500c32d21c9d565cd1bf57f6e627e6da8888'
+                OR encode(sha256(convert_to(restored_policies::text,'UTF8')),'hex')
+                    IS DISTINCT FROM '4d107ca7eba5630be1d57c5fdaf6f81d5837622d37afcff39efdaae3494e1515'
+            THEN RAISE EXCEPTION 'Unexpected DMS reference policy profile'; END IF;
+            DROP POLICY mobile_contract_0 ON documents.document_record;
+            DROP POLICY mobile_contract_1 ON documents.document_record;
+            DROP POLICY mobile_contract_2 ON documents.document_record;
+            DROP POLICY mobile_contract_3 ON documents.document_record;
+            DROP POLICY mobile_contract_4 ON documents.file_version;
+            DROP POLICY mobile_contract_5 ON documents.file_version;
+            DROP POLICY mobile_contract_6 ON documents.file_version;
+            DROP POLICY mobile_contract_7 ON documents.file_version;
+            DROP POLICY mobile_contract_8 ON documents.quarantine;
+            DROP POLICY mobile_contract_9 ON documents.quarantine;
+            DROP POLICY mobile_contract_10 ON documents.quarantine;
+            DROP POLICY mobile_contract_11 ON documents.quarantine;
+            DROP POLICY mobile_contract_12 ON documents.file_index;
+            DROP POLICY mobile_contract_13 ON documents.file_index;
+            DROP POLICY mobile_contract_14 ON documents.file_index;
+            DROP POLICY mobile_contract_15 ON documents.review_notice;
+            DROP POLICY mobile_contract_16 ON documents.review_notice;
+            DROP POLICY mobile_contract_17 ON documents.review_notice;
+            DROP POLICY mobile_contract_18 ON documents.document_record;
+            DROP POLICY mobile_contract_19 ON documents.recognized_text;
+            DROP POLICY mobile_contract_20 ON documents.recognized_text;
+            DROP POLICY mobile_contract_21 ON documents.recognized_text;
+            DROP POLICY mobile_contract_22 ON documents.search_segment;
+            DROP POLICY mobile_contract_23 ON documents.search_segment;
+            DROP POLICY mobile_contract_24 ON documents.search_segment;
+            DROP POLICY mobile_contract_25 ON documents.document_record;
+            EXECUTE policy_query INTO STRICT actual_policies;
+            IF actual_policies IS DISTINCT FROM expected_policies
+                AND actual_policies IS DISTINCT FROM restored_policies
+            THEN RAISE EXCEPTION 'Existing DMS policy definitions differ'; END IF;
             EXECUTE column_query INTO STRICT expected_columns;
             EXECUTE constraint_query INTO STRICT expected_constraints;
             EXECUTE index_query INTO STRICT expected_indexes;
-            EXECUTE policy_query INTO STRICT expected_policies;
             SELECT prosrc INTO STRICT expected_trigger FROM pg_proc
                 WHERE oid='documents.check_mobile_media_receipt()'::regprocedure;
             -- PostgreSQL 18 catalogs table NOT NULL constraints as contype='n'.
@@ -478,7 +589,8 @@ public sealed class MobileMediaPrivateLedger : Migration
                   AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
                   AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
                   AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
-                  AND ((%s) IS NOT DISTINCT FROM %L::jsonb)
+                  AND (SELECT profile IS NOT DISTINCT FROM %L::jsonb OR profile IS NOT DISTINCT FROM %L::jsonb
+                       FROM (%s) AS current_policies(profile))
                   AND (SELECT count(*)=1 AND coalesce(bool_and(t.tgname='mobile_media_receipt_released'
                         AND t.tgfoid='documents.check_mobile_media_receipt()'::regprocedure
                         AND t.tgenabled='O' AND t.tgtype=7 AND t.tgconstraint=0 AND t.tgnargs=0
@@ -513,7 +625,7 @@ public sealed class MobileMediaPrivateLedger : Migration
                         AND set_option AND NOT inherit_option AND NOT admin_option),false)
                     FROM pg_auth_members WHERE roleid=to_regrole('craftos_documents_owner'));
             $readiness$,column_query,expected_columns::text,constraint_query,expected_constraints::text,
-                index_query,expected_indexes::text,policy_query,expected_policies::text,expected_trigger);
+                index_query,expected_indexes::text,expected_policies::text,restored_policies::text,policy_query,expected_trigger);
             PERFORM set_config('search_path',old_path,true);
         END $private_contract$;
         REVOKE ALL ON FUNCTION documents.mobile_media_private_ok() FROM PUBLIC;
