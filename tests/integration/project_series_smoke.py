@@ -118,9 +118,11 @@ def verify_project_database(sql, t, actor):
     def value(statement):
         return sql(statement, runtime).stdout.strip().splitlines()[-1]
 
+    nil = str(UUID(int=0))
     count = f'SELECT count(revision) FROM {table}; ROLLBACK;'
     require(value(scope() + count) == '3' and all(value(start + count) == '0' for start in (
-        'BEGIN;', scope(org=uid()), scope(co=uid()), scope(selection=uid()), scope(identity=''),
+        'BEGIN;', scope(org=''), scope(org=nil), scope(org=uid()), scope(co=uid()), scope(selection=uid()),
+        scope(selection=''), scope(co=nil, selection=nil), scope(identity=''),
         scope(membership=''), scope(mode='register'), scope(action=''), scope(action='issue'), scope(mode='edit'))),
         'Forced RLS requires the intended company in the eligible list, project action and current context')
     require(all(deny(scope() + statement) for statement in (
@@ -132,6 +134,14 @@ def verify_project_database(sql, t, actor):
     insert = (f"INSERT INTO {table} (tenant_id,company_id,revision,mode,pattern,digits,first,reason) "
               f"VALUES ('{tenant}','{company}',4,'manual','N-{{NR}}',4,601,'Abgleich')")
     settings = scope(action='configure')
+    # Supply matching nil values in the row, selection and eligible list. A mere
+    # comparison between these inputs would accept this otherwise valid first edition.
+    initial = insert.replace(",4,'manual'", ",1,'manual'").replace(',601,', ',1,')
+    require(deny(scope(org=nil, action='configure') + initial.replace(tenant, nil)) and
+            deny(scope(co=nil, selection=nil, action='configure') + initial.replace(company, nil)) and
+            all(deny(scope(action='configure', **fault) + insert)
+                for fault in (dict(org=''), dict(org=uid()), dict(selection=''), dict(co=''))),
+            'Absent, foreign and nil scopes cannot install project editions')
     require(deny(scope() + insert) and deny(scope(action='configure', co=uid()) + insert) and
             deny(scope(action='configure', selection=uid()) + insert) and
             deny(settings + insert.replace(',601,', ',600,'), '23514') and
@@ -150,6 +160,27 @@ def verify_project_database(sql, t, actor):
             '{actor}','{year}','{uid()}','{member}',{revision},{sequence});"""
 
     issue = scope(mode='register', action='issue')
+    # The other company is still manual, so no automatic-allocation check can
+    # mask a broken request pair. The valid control also rolls back on disconnect.
+    south = str(UUID(t.south))
+    manual = scope(co=south, selection=south, mode='register', action='issue')
+    def register(request, binding):
+        return f"""INSERT INTO projects.project
+            (tenant_id,id,customer_id,company_id,number,name,actor_id,occurred_at,request_id,request_membership_id)
+            VALUES ('{tenant}','{uid()}','{customer}','{south}','CHECK-01','Test','{actor}',now(),{request},{binding});"""
+
+    key, binding = f"'{uid()}'", f"'{member}'"
+    require(value(manual + register(key, binding) +
+                  "SELECT count(*) FROM projects.project WHERE number='CHECK-01'; ROLLBACK;") == '1' and
+            deny(manual + register(f"'{nil}'", binding), '23514') and
+            deny(manual + register('NULL', binding), '23514') and
+            deny(manual + register(key, 'NULL')) and deny(manual + register(key, f"'{nil}'")),
+            'A valid manual request succeeds while nil or incomplete request pairs are rejected')
+    require(deny(scope(org=nil, co=south, selection=south, mode='register', action='issue') +
+                 register(key, binding).replace(tenant, nil)) and
+            deny(scope(co=nil, selection=nil, mode='register', action='issue') +
+                 register(key, binding).replace(south, nil)),
+            'Project issuance also rejects nil tenant or company even when the row matches the supplied scope')
     dec = allocation('BAU-25-0601', 601, '2025-12-31 23:59:59+00')
     jan = allocation('BAU-26-0602', 602, '2026-01-01 00:00:00+00')
     require(deny(issue + jan, '23514') and deny(issue + dec.replace('BAU-25', 'BAU-26'), '23514') and
@@ -183,6 +214,21 @@ def verify_project_database(sql, t, actor):
         'sequence uniqueness': 'DROP INDEX projects.ux_project_sequence',
         'edition association': 'ALTER TABLE projects.project DROP CONSTRAINT fk_project_series',
         'issuance constraint': 'ALTER TABLE projects.project DROP CONSTRAINT ck_project_allocation',
+        'missing request binding': 'ALTER TABLE projects.project DROP CONSTRAINT ck_project_request',
+        'substituted request binding': 'ALTER TABLE projects.project DROP CONSTRAINT ck_project_request, '
+                                       'ADD CONSTRAINT ck_project_request CHECK (request_id IS NULL OR request_membership_id IS NOT NULL)',
+        'unvalidated request binding': 'ALTER TABLE projects.project DROP CONSTRAINT ck_project_request, '
+            'ADD CONSTRAINT ck_project_request CHECK ((request_id IS NULL AND request_membership_id IS NULL) OR '
+            f"(request_id IS NOT NULL AND request_membership_id IS NOT NULL AND request_id <> '{nil}'::uuid AND "
+            f"request_membership_id <> '{nil}'::uuid)) NOT VALID",
+        'project name check': 'ALTER TABLE projects.project DROP CONSTRAINT ck_project_name, '
+                              'ADD CONSTRAINT ck_project_name CHECK (length(name)>0)',
+        'project number check': 'ALTER TABLE projects.project DROP CONSTRAINT ck_project_number, '
+                                'ADD CONSTRAINT ck_project_number CHECK (length(number)>0)',
+        'primary key order': 'ALTER TABLE projects.project DROP CONSTRAINT pk_project, '
+                             'ADD CONSTRAINT pk_project PRIMARY KEY (id,tenant_id)',
+        'primary key timing': 'ALTER TABLE projects.project DROP CONSTRAINT pk_project, '
+                              'ADD CONSTRAINT pk_project PRIMARY KEY (tenant_id,id) DEFERRABLE',
         'attribution': f'ALTER TABLE {table} ALTER COLUMN actor_id DROP DEFAULT'
     }.items():
         observed = sql('BEGIN; ' + change + '; SELECT projects.directory_grants_ok(); ROLLBACK;').stdout.strip()

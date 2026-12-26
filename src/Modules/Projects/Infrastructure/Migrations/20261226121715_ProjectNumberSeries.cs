@@ -72,6 +72,8 @@ namespace CraftOS.Projects.Migrations
                     ON projects.project_series TO craftos_host_runtime;
                 CREATE POLICY project_company ON projects.project_series AS RESTRICTIVE TO craftos_host_runtime USING (
                     tenant_id = nullif(current_setting('craftos.tenant_id',true),'')::uuid
+                    AND tenant_id <> '00000000-0000-0000-0000-000000000000'::uuid
+                    AND company_id <> '00000000-0000-0000-0000-000000000000'::uuid
                     AND company_id = nullif(current_setting('craftos.project_company',true),'')::uuid
                     AND company_id = ANY(string_to_array(current_setting('craftos.companies',true),',')::uuid[])
                     AND nullif(current_setting('craftos.actor_id',true),'')::uuid <> '00000000-0000-0000-0000-000000000000'::uuid
@@ -163,11 +165,27 @@ namespace CraftOS.Projects.Migrations
                 AND (SELECT count(*)=2 AND bool_and(a.atttypid='bigint'::regtype AND NOT a.attnotnull
                         AND NOT a.atthasdef AND a.attgenerated='' AND a.attidentity='')
                      FROM pg_attribute a WHERE a.attrelid='projects.project'::regclass AND a.attname IN ('series_revision','sequence'))
-                AND (SELECT count(*)=2 FROM pg_constraint k WHERE k.conrelid='projects.project'::regclass AND k.convalidated
-                        AND k.conenforced AND NOT k.condeferrable AND NOT k.condeferred AND (
-                        (k.conname='fk_project_series' AND pg_get_constraintdef(k.oid)=
+                -- PostgreSQL 18 definitions of the original ProjectDirectory and CompanyNumbering
+                -- constraints, including the immutable request/membership pair.
+                AND (SELECT count(*)=6 FROM pg_constraint k WHERE k.conrelid='projects.project'::regclass
+                        AND k.connamespace='projects'::regnamespace AND k.convalidated AND k.conenforced
+                        AND NOT k.condeferrable AND NOT k.condeferred AND k.conislocal AND k.conparentid=0 AND (
+                        (k.conname='pk_project' AND k.contype='p' AND pg_get_constraintdef(k.oid)='PRIMARY KEY (tenant_id, id)'
+                            AND EXISTS (SELECT FROM pg_index i WHERE i.indexrelid=k.conindid AND i.indrelid=k.conrelid
+                                AND i.indisprimary AND i.indisunique AND i.indisvalid AND i.indislive AND i.indisready
+                                AND i.indimmediate AND NOT i.indnullsnotdistinct AND i.indpred IS NULL AND i.indexprs IS NULL
+                                AND pg_get_indexdef(i.indexrelid) =
+                                    'CREATE UNIQUE INDEX pk_project ON projects.project USING btree (tenant_id, id)'))
+                        OR (k.conname='ck_project_name' AND k.contype='c' AND pg_get_constraintdef(k.oid)=
+                            'CHECK ((length(btrim((name)::text)) > 0))')
+                        OR (k.conname='ck_project_number' AND k.contype='c' AND pg_get_constraintdef(k.oid)=
+                            $number$CHECK (((number)::text ~ '^[A-Z0-9][A-Z0-9_.-]{0,31}$'::text))$number$)
+                        OR (k.conname='ck_project_request' AND k.contype='c' AND pg_get_constraintdef(k.oid)=
+                            $request$CHECK ((((request_id IS NULL) AND (request_membership_id IS NULL)) OR ((request_id IS NOT NULL) AND (request_membership_id IS NOT NULL) AND (request_id <> '00000000-0000-0000-0000-000000000000'::uuid) AND (request_membership_id <> '00000000-0000-0000-0000-000000000000'::uuid))))$request$)
+                        OR (k.conname='fk_project_series' AND k.contype='f' AND k.confrelid='projects.project_series'::regclass
+                            AND k.conindid=to_regclass('projects.pk_project_series') AND pg_get_constraintdef(k.oid)=
                             'FOREIGN KEY (tenant_id, company_id, series_revision) REFERENCES projects.project_series(tenant_id, company_id, revision)')
-                        OR (k.conname='ck_project_allocation' AND pg_get_constraintdef(k.oid)=
+                        OR (k.conname='ck_project_allocation' AND k.contype='c' AND pg_get_constraintdef(k.oid)=
                             $check$CHECK ((((series_revision IS NULL) OR (series_revision > 0)) AND ((sequence IS NULL) OR ((sequence >= 1) AND (sequence <= '999999999999'::bigint) AND (series_revision IS NOT NULL) AND (request_id IS NOT NULL)))))$check$)))
                 AND (SELECT count(*)=2 FROM pg_index i WHERE i.indisvalid AND i.indisready AND i.indislive AND i.indisunique
                         AND i.indimmediate AND NOT i.indnullsnotdistinct AND i.indpred IS NULL AND i.indexprs IS NULL
@@ -211,7 +229,7 @@ namespace CraftOS.Projects.Migrations
                             k.convalidated,k.conenforced,k.condeferrable,k.condeferred)::text
                             FROM pg_constraint k WHERE k.conrelid='projects.project_series'::regclass
                     ) inventory
-                )='740eb78c737585ac9af06f7567ee57de63ddb456c98dcaa338517f02644b40a1';
+                )='ed1873c39befd349253e31dba6ffb08ef19e914306ff3be70b5e1def119e0bf0';
                 DO $verify$
                 BEGIN
                     IF projects.directory_grants_ok() IS NOT TRUE THEN
@@ -239,6 +257,8 @@ namespace CraftOS.Projects.Migrations
             BEGIN
                 IF pg_trigger_depth() <> 1 OR TG_OP <> 'INSERT' OR
                     current_setting('transaction_isolation') <> 'read committed' OR
+                    NEW.tenant_id = '00000000-0000-0000-0000-000000000000'::uuid OR
+                    NEW.company_id = '00000000-0000-0000-0000-000000000000'::uuid OR
                     NEW.company_id IS DISTINCT FROM nullif(current_setting('craftos.project_company', true),'')::uuid OR
                     NEW.tenant_id IS DISTINCT FROM nullif(current_setting('craftos.tenant_id', true),'')::uuid OR
                     NOT coalesce(NEW.company_id = ANY(string_to_array(current_setting('craftos.companies',true),',')::uuid[]),false) OR
