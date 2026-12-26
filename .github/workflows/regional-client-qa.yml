@@ -1,0 +1,97 @@
+name: Regional client isolation
+on:
+  push:
+    branches: [qa/p05-11-client-5325075]
+permissions:
+  contents: read
+jobs:
+  client:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 5325075c7574593d37ad716f15909d7226a9cba5
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Locked restore, audited build and private Unix tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "5325075c7574593d37ad716f15909d7226a9cba5"
+          test "$(git rev-parse HEAD^{tree})" = "82b887077764cfd9a9d935379e6b9a8e8d8ff745"
+          echo "product=5325075c7574593d37ad716f15909d7226a9cba5 tree=82b887077764cfd9a9d935379e6b9a8e8d8ff745"
+          git diff --exit-code
+          p=tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj
+          dotnet restore "$p" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+          dotnet build "$p" -c Release --no-restore --nologo
+          dotnet tests/unit/CraftOS.Host.Tests/bin/Release/net10.0/CraftOS.Host.Tests.dll -class CraftOS.Host.Tests.RegionalIpcTests
+          python3 -B -m unittest tests.project.test_routing_ipc tests.project.test_routing_selection -v
+      - name: Synthetic regional client and server under separate unprivileged identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "5325075c7574593d37ad716f15909d7226a9cba5"
+          QA="$RUNNER_TEMP/regional"
+          mkdir -p "$QA/probe"
+          cp src/Modules/Scheduling/Infrastructure/Routing/Regional{Peer,Client,Ipc}.cs tests/integration/regional_client/Probe.cs "$QA/probe"
+          cat > "$QA/probe/Probe.csproj" <<'PROJ'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <TargetFramework>net10.0</TargetFramework>
+              <OutputType>Exe</OutputType>
+              <ImplicitUsings>enable</ImplicitUsings>
+              <Nullable>enable</Nullable>
+              <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+            </PropertyGroup>
+          </Project>
+          PROJ
+          dotnet build "$QA/probe/Probe.csproj" -c Release -p:UseSharedCompilation=false -m:1 -p:BuildInParallel=false --nologo
+          s=$(mktemp -d /tmp/craftos-client-XXXXXXXX)
+          chmod 0755 "$s"
+          mkdir -p "$s"/{runtime/{host,shared},tools,tests/project}
+          root=$(dirname "$(readlink -f "$(command -v dotnet)")")
+          cp "$root/dotnet" "$s/runtime/"
+          cp -r "$root/host/fxr" "$s/runtime/host/"
+          cp -r "$root/shared/Microsoft.NETCore.App" "$s/runtime/shared/"
+          cp -r "$QA/probe/bin/Release/net10.0" "$s/app"
+          cp tools/routing_{ipc,activation,region}.py "$s/tools/"
+          cp tests/project/{test_routing_ipc.py,routing_ipc_vectors.json} "$s/tests/project/"
+          touch "$s/tools/__init__.py" "$s/tests/__init__.py" "$s/tests/project/__init__.py"
+          cp tests/integration/regional_client/peer.py "$s/"
+          python3 -B - "$s" <<'PY'
+          from pathlib import Path
+          import subprocess as sp
+          import sys
+          
+          root = Path(sys.argv[1])
+          def principal(uid):
+              return ["sudo", "-n", "--", "/usr/bin/setpriv", "--no-new-privs", "--clear-groups",
+                      "--inh-caps=-all", "--ambient-caps=-all", "--bounding-set=-all",
+                      "--reuid="+str(uid), "--regid=32493", "/usr/bin/env", "-i", "LANG=C.UTF-8",
+                      "PATH=/usr/bin:/bin", "DOTNET_EnableDiagnostics=0", "DOTNET_NOLOGO=1",
+                      "PYTHONPATH="+str(root), "DOTNET_ROOT="+str(root/"runtime")]
+          
+          results = []
+          for mode in ["lookup","matrix","split","denied","peer","path","revoked","switch","rights","inherited","partial","deadline"]:
+              print("checking", mode, flush=True)
+              with sp.Popen(principal(32492)+["/usr/bin/python3","-B",str(root/"peer.py"),mode],
+                            cwd=root, text=True, stdin=sp.PIPE, stdout=sp.PIPE) as server:
+                  try:
+                      identity = server.stdout.readline().strip().split()
+                      if len(identity)!=3:
+                          raise ValueError("synthetic responder did not start")
+                      client = sp.run(principal(32491)+[str(root/"runtime/dotnet"),str(root/"app/Probe.dll"),
+                                      mode,*identity], cwd=root, timeout=12)
+                      output,_ = server.communicate("done\n",timeout=10)
+                      print(output.strip(), flush=True)
+                      results.append(client.returncode==0 and server.returncode==0)
+                  finally:
+                      if server.poll() is None:
+                          server.terminate()
+                          server.wait(timeout=10)
+          assert all(results) and len(results)==12
+          print("12/12 isolated regional client cases passed")
+          PY
