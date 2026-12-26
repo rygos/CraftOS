@@ -6,6 +6,7 @@ profile remains independent. A future host adapter must authorize each use.
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass
 from decimal import Decimal
 from hashlib import sha256
@@ -24,7 +25,7 @@ from uuid import uuid4
 
 from tools.routing_region import (Address, RegionError, FILES,
     MAX_MANIFEST, MAX_INDEX, MAX_PBF, MAX_GRAPH, MAX_PACKAGE, PROFILE, sha, open_region, parse,
-    point, require)
+    point, require, selected_package)
 
 ROUTER_SHA = '2c8f3cf3a6f48f6b07cf9b39d3a93e76a6c5721e0e5d61048b2a46eb149e6d6c'
 HOST = '127.0.0.1'
@@ -301,39 +302,54 @@ class RegionalRuntime:
                 self._stop()
 
     def activate(self, source: Path, profile: str, manifest_sha: str):
+        return self._replace(nullcontext((source, profile, manifest_sha)))
+
+    def activate_selected(self, root: Path) -> Activation | None:
+        """Apply the operator selection, including an explicit disable."""
+        return self._replace(selected_package(root))
+
+    def _replace(self, selection):
         with self._switch:
             self._revoked.set()
             with self._guard:
                 self._stop()  # No fallback to the old region even if new admission fails.
                 try:
-                    require(not _listening(), 'local router port already in use')
-                    _check_router(self._router)
-                    # Reject wrong pin before copying up to the package size limit.
-                    open_region(source, profile, manifest_sha)
-                    self._stage = tempfile.TemporaryDirectory(prefix='craftos-region-')
-                    path = Path(self._stage.name)
-                    _copy_package(source, path)
-                    region = open_region(path, profile, manifest_sha)
-                    # Both resolver and process now use exactly this private snapshot.
-                    self._child = subprocess.Popen([str(self._router), '--ip', HOST, '--port', str(PORT),
-                        '--threads', '1', '--algorithm', 'mld', '--max-table-size', '6',
-                        '--verbosity', 'NONE', str(path / 'region.osrm')], stdin=subprocess.DEVNULL,
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={'LC_ALL': 'C'},
-                        start_new_session=True)
-                    end = time.monotonic() + 10
-                    while time.monotonic() < end:
-                        require(self._child.poll() is None, 'router failed to start')
-                        if _listening():
-                            require(self._child.poll() is None, 'router failed to start')
-                            self._region = region
-                            self._handle = Activation(profile, manifest_sha, uuid4().hex)
-                            self._revoked = threading.Event()
-                            return self._handle
-                        time.sleep(0.05)
-                    raise RegionError('router did not become ready')
+                    # Resolve only after revocation. Finish the selection recheck
+                    # before unlocking the runtime for any status, lookup or matrix.
+                    with selection as candidate:
+                        if candidate is None:
+                            return None
+                        return self._start(*candidate)
                 except (OSError, RegionError, subprocess.SubprocessError) as err:
                     self._stop()
                     raise RegionError('regional activation unavailable') from err
+
+    def _start(self, source, profile, manifest_sha):
+        require(not _listening(), 'local router port already in use')
+        _check_router(self._router)
+        # Reject wrong pin before copying up to the package size limit.
+        open_region(source, profile, manifest_sha)
+        self._stage = tempfile.TemporaryDirectory(prefix='craftos-region-')
+        path = Path(self._stage.name)
+        _copy_package(source, path)
+        region = open_region(path, profile, manifest_sha)
+        # Both resolver and process now use exactly this private snapshot.
+        self._child = subprocess.Popen([str(self._router), '--ip', HOST, '--port', str(PORT),
+            '--threads', '1', '--algorithm', 'mld', '--max-table-size', '6',
+            '--verbosity', 'NONE', str(path / 'region.osrm')], stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={'LC_ALL': 'C'},
+            start_new_session=True)
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            require(self._child.poll() is None, 'router failed to start')
+            if _listening():
+                require(self._child.poll() is None, 'router failed to start')
+                self._region = region
+                self._handle = Activation(profile, manifest_sha, uuid4().hex)
+                self._revoked = threading.Event()
+                return self._handle
+            time.sleep(0.05)
+        raise RegionError('router did not become ready')
 
     def _current(self, handle):
         return (handle is not None and handle == self._handle and self._region is not None and
