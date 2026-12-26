@@ -244,6 +244,48 @@ final class ProfileStore {
     }
   }
 
+  void _requireRegularWithoutSidecars() {
+    if (FileSystemEntity.typeSync(_file.path, followLinks: false) !=
+        FileSystemEntityType.file ||
+        ['-journal', '-wal', '-shm'].any((suffix) =>
+            FileSystemEntity.typeSync('${_file.path}$suffix',
+                followLinks: false) != FileSystemEntityType.notFound)) {
+      throw const OfflineUnavailable();
+    }
+  }
+
+  // Inspection only: never open readWrite, create a file, recover a journal,
+  // upgrade a schema, or access business data. PRAGMA key configures only
+  // this SQLCipher connection.
+  T _inspectReadOnly<T>(Uint8List key, T Function(Database) use) {
+    Database? db;
+
+
+    try {
+      _requireRegularWithoutSidecars();
+      if (key.length != 32) throw const OfflineUnavailable();
+      final connection = sqlite3.open(_file.path, mode: OpenMode.readOnly);
+      db = connection;
+      _requireCipher(connection);
+      final hex = key.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      connection.execute('PRAGMA key = "x\'$hex\'"');
+      connection.select('SELECT count(*) FROM sqlite_master');
+      if (connection.select('PRAGMA cipher_status').single['cipher_status'] != '1' ||
+          connection.select('PRAGMA journal_mode').single['journal_mode'] != 'delete') {
+        throw const OfflineUnavailable();
+      }
+      connection.execute('BEGIN');
+      final result = use(connection);
+      connection.execute('ROLLBACK');
+      _requireRegularWithoutSidecars();
+      return result;
+    } catch (_) {
+      throw const OfflineUnavailable();
+    } finally {
+      db?.close();
+    }
+  }
+
   T _access<T>(
     OfflineProfile profile,
     Uint8List key,

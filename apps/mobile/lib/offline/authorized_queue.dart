@@ -10,6 +10,42 @@ final class _ProfileGate {
   bool persisted = false;
   void Function()? seal;
   PersonalOnlineSession? onlineOwner;
+  int attendanceViewEpoch = 0;
+  final attendanceViewEvents = StreamController<void>.broadcast(sync: true);
+
+  void hideAttendanceView() {
+    attendanceViewEpoch++;
+    attendanceViewEvents.add(null);
+  }
+}
+
+/// One exact, previously admitted typed attendance operation. No generic
+/// queue row or caller-created acknowledgement can construct this view.
+final class OwnAttendanceReadback {
+  OwnAttendanceReadback._(this.operationId, this._status, this._gate,
+      this._epoch, this._elapsed, this._lifetime, this._queue, this._owner,
+      this._generation, this._cancellation);
+
+  final String operationId;
+  final QueueStatus _status;
+  final _ProfileGate _gate;
+  final int _epoch;
+  final Stopwatch _elapsed;
+  final Duration _lifetime;
+  final DeviceQueue _queue;
+  final PersonalOnlineSession _owner;
+  final int _generation;
+  final OrderRequest _cancellation;
+
+  // A short conservative presentation bound, not a local grant or proof of
+  // a continuously observed device clock. No timestamps or receipt data.
+  Duration get remainingViewTime => _gate.attendanceViewEpoch == _epoch &&
+      !_gate.pending && identical(_gate.onlineOwner, _owner) &&
+      _owner.offlineSelectionGeneration(_queue) == _generation &&
+      !_cancellation.isCancelled
+      ? _lifetime - _elapsed.elapsed : Duration.zero;
+
+  QueueStatus? get status => remainingViewTime > Duration.zero ? _status : null;
 }
 
 /// The resulting receipt is local access only; never server write permission.
@@ -21,6 +57,10 @@ final class DeviceQueue {
   static final _gates = <DeviceProfile, _ProfileGate>{};
   _ProfileGate get _gate => _gates.putIfAbsent(scope, _ProfileGate.new);
 
+  /// A no-data invalidation signal for a short-lived attendance display.
+  /// Every operation (including recheck/renew) invalidates earlier views.
+  Stream<void> get attendanceViewInvalidations => _gate.attendanceViewEvents.stream;
+
   Future<T> _run<T>(Future<T> Function(_ProfileGate) action) async {
     final gate = _gate;
     if (gate.active != null || gate.pending || !validOfflineOrigin(origin)) {
@@ -28,6 +68,7 @@ final class DeviceQueue {
     }
     final done = Completer<void>();
     gate.active = done.future;
+    gate.hideAttendanceView();
     try {
       final result = await action(gate);
       _checkPending(gate);
@@ -449,6 +490,286 @@ final class DeviceQueue {
     }
   });
 
+  /// Diagnostic only. No queue registration, clock advancement, migration,
+  /// renewal or business-data access. Existing owner loss is still handled
+  /// by the ordinary gate/session machinery.
+  Future<bool> inspectExistingSelection(OwnDeviceInspection choice) =>
+      _inspectExistingSelection(choice, activate: false);
+
+  /// Only the one-shot capability for an already registered exact owner
+  /// can enter the guarded, nonextending clock-budget transaction.
+  Future<bool> activateBoundSelection(OwnDeviceInspection choice) =>
+      _inspectExistingSelection(choice, activate: true);
+
+  Future<bool> _inspectExistingSelection(OwnDeviceInspection choice,
+      {required bool activate}) => _run((gate) async {
+    void current() {
+      choice.requireCurrent(this);
+      if (gate.pending || !choice.allowsOwner(gate.onlineOwner) ||
+          (activate && (!choice.isBoundQueue(this) ||
+              !choice.isBoundOwner(gate.onlineOwner)))) {
+        throw const OfflineUnavailable();
+      }
+    }
+
+    current();
+    if (activate) choice.consumeActivation(this);
+    return _device.withKey(scope, (directory, key, proof) async {
+      current();
+      if (proof != null) throw const OfflineUnavailable();
+      final store = ProfileStore(directory);
+
+      Map<String, Object?> metadata(Database db) {
+        current();
+          const bindingColumns = {
+            'id', 'membership', 'origin', 'revision', 'request', 'issued',
+            'expires', 'grant_session', 'lock_epoch', 'intent_request',
+            'intent_session', 'intent_expected', 'intent_epoch',
+            'continuity', 'intent_witness',
+          };
+          const grantColumns = {
+            'id', 'tenant', 'company', 'account', 'device', 'boot',
+            'last_utc', 'last_uptime', 'remaining',
+          };
+          // Check both actual main-schema objects before any data-table
+          // count or projection. A view or virtual/shadow table can advertise
+          // familiar column names but is not our ordinary STRICT table.
+          final objects = db.select('PRAGMA main.table_list');
+          bool ordinary(String table) {
+            final master = db.select(
+              'SELECT type FROM main.sqlite_master WHERE name = ? COLLATE BINARY',
+              [table],
+            );
+            final matches = objects.where((row) =>
+                row['schema'] == 'main' && row['name'] == table);
+            return master.length == 1 && master.single['type'] == 'table' &&
+                matches.length == 1 && matches.single['type'] == 'table' &&
+                matches.single['strict'] == 1 && matches.single['wr'] == 0;
+          }
+          if (!ordinary('offline_binding') || !ordinary('grant_state')) {
+            throw const OfflineUnavailable();
+          }
+          bool exact(String table, Set<String> expected) {
+            final columns = db.select('PRAGMA main.table_xinfo($table)');
+            final names = columns.map((row) => row['name']).toSet();
+            return columns.length == expected.length &&
+                columns.every((row) => row['hidden'] == 0) &&
+                names.length == expected.length &&
+                expected.every(names.contains) &&
+                db.select('SELECT count(*) AS n FROM main.$table').single['n'] == 1;
+          }
+          if (!exact('offline_binding', bindingColumns) ||
+              !exact('grant_state', grantColumns)) {
+            throw const OfflineUnavailable();
+          }
+          final binding = _binding(db);
+          final clock = db.select(
+            'SELECT boot,last_utc,last_uptime,remaining FROM grant_state WHERE id=1',
+          ).single;
+          final revision = binding['revision'];
+          final issued = binding['issued'];
+          final expires = binding['expires'];
+          final request = binding['request'];
+          final witness = binding['continuity'];
+          final epoch = binding['lock_epoch'];
+          final remaining = clock['remaining'];
+          final lastUtc = clock['last_utc'];
+          final lastUptime = clock['last_uptime'];
+          final boot = clock['boot'];
+          if (binding['grant_session'] != choice.session ||
+              revision is! int || revision <= 0 ||
+              issued is! int || expires is! int || expires <= issued ||
+              !choice.matchesHead(revision, issued, expires) ||
+              request is! String || !validOfflineId(request) ||
+              witness is! String || witness.length != 64 ||
+              !RegExp(r'^[0-9a-f]{64}$').hasMatch(witness) ||
+              epoch is! int || epoch < 0 ||
+              remaining is! int || remaining <= 0 ||
+              remaining > const Duration(hours: 720).inMicroseconds ||
+              remaining > expires - issued ||
+              lastUtc is! int || lastUptime is! int || lastUptime < 0 ||
+              boot is! String || boot.trim().isEmpty ||
+              ['intent_request','intent_session','intent_expected',
+                'intent_epoch','intent_witness'].any((name) => binding[name] != null)) {
+            throw const OfflineUnavailable();
+          }
+          return {...binding, ...clock};
+      }
+
+      bool exactWriterSchema(Database db) {
+        final objects = db.select(
+          "SELECT type,name,sql FROM main.sqlite_master WHERE tbl_name='grant_state' COLLATE NOCASE",
+        );
+        if (objects.length != 1 || objects.single['type'] != 'table' ||
+            objects.single['name'] != 'grant_state') {
+          return false;
+        }
+        final sql = objects.single['sql'];
+        String normalized(String ddl) =>
+            ddl.trim().replaceAll(RegExp(r'\s+'), ' ');
+        return sql is String &&
+            normalized(sql) == normalized(_grantStateSchema) &&
+            db.select('PRAGMA main.index_list(grant_state)').isEmpty &&
+            db.select('PRAGMA main.foreign_key_list(grant_state)').isEmpty;
+      }
+
+      Map<String, Object?> snapshot() {
+        current();
+        return store._inspectReadOnly(key, (db) {
+          if (activate && !exactWriterSchema(db)) {
+            throw const OfflineUnavailable();
+          }
+          return metadata(db);
+        });
+      }
+
+      bool same(Map<String, Object?> left, Map<String, Object?> right) =>
+          left.length == right.length &&
+          left.entries.every((entry) => right[entry.key] == entry.value);
+
+      final initial = snapshot();
+      current();
+      // Only a proven exact already-bound activation may install the
+      // existing active-key known-loss fallback. Read-only inspection never
+      // installs it; stale navigation alone does not set pending.
+      if (activate) gate.seal = () => _lock(store, key);
+      try {
+      final witness = initial['continuity'] as String;
+      Future<void> matchWitness() async {
+        current();
+        final actual = await _witness();
+        current();
+        if (actual != witness) throw const OfflineUnavailable();
+      }
+
+      Future<OfflineClock> sample() async {
+        await matchWitness();
+        current();
+        final clock = await _device.clock();
+        current();
+        await matchWitness();
+        current();
+        return clock;
+      }
+
+      int remaining(OfflineClock now) {
+        final wall = now.utc.microsecondsSinceEpoch - (initial['last_utc'] as int);
+        final elapsed = now.uptime.inMicroseconds - (initial['last_uptime'] as int);
+        if (!ProfileStore._valid(now) || initial['boot'] != now.boot ||
+            wall < 0 || elapsed < 0) {
+          return 0;
+        }
+        return (initial['remaining'] as int) - (wall > elapsed ? wall : elapsed);
+      }
+
+      final before = await sample();
+      current();
+      if (remaining(before) <= 0) throw const OfflineUnavailable();
+      final Duration serverBudget;
+      try {
+        serverBudget = await choice.freshRemaining(this);
+      } catch (_) {
+        // An explicitly observed current denial is not a navigation failure.
+        // Preserve the registered gate's ordinary durable loss handling.
+        if (activate && choice.observedKnownLoss &&
+            choice.isBoundQueue(this) && choice.isBoundOwner(gate.onlineOwner)) {
+          _startProfileLoss();
+        }
+        rethrow;
+      }
+      current();
+      final after = await sample();
+      current();
+      final wall = after.utc.difference(before.utc);
+      final elapsed = after.uptime - before.uptime;
+      if (before.boot != after.boot || wall.isNegative || elapsed.isNegative ||
+          remaining(after) <= 0 || serverBudget <= (wall > elapsed ? wall : elapsed)) {
+        throw const OfflineUnavailable();
+      }
+      final finalSnapshot = snapshot();
+      if (!same(initial, finalSnapshot)) {
+        throw const OfflineUnavailable();
+      }
+      current();
+      if (!activate) return true;
+
+      // No new grant or queue publication. Only the exact existing clock
+      // state may be shortened after fresh server and native proof.
+      store._requireRegularWithoutSidecars();
+      final db = store._open(scope.profile, key, create: false);
+      final outerSeal = gate.seal;
+      // A concurrent known loss must wait for this writer to roll back;
+      // do not open a second writer on the same connection's held lock.
+      gate.seal = null;
+      try {
+        db.execute('PRAGMA busy_timeout = 0');
+        db.execute('BEGIN IMMEDIATE');
+        current();
+        store._requireRegularWithoutSidecars();
+
+        if (!exactWriterSchema(db) || !same(initial, metadata(db))) {
+          throw const OfflineUnavailable();
+        }
+        final finalClock = await sample();
+        current();
+        final finalWall = finalClock.utc.difference(before.utc);
+        final finalElapsed = finalClock.uptime - before.uptime;
+        if (finalClock.boot != after.boot || finalClock.utc.isBefore(after.utc) ||
+            finalClock.uptime < after.uptime ||
+            finalWall.isNegative || finalElapsed.isNegative) {
+          throw const OfflineUnavailable();
+        }
+        final local = remaining(finalClock);
+        final remote = (serverBudget -
+            (finalWall > finalElapsed ? finalWall : finalElapsed)).inMicroseconds;
+        final budget = local < remote ? local : remote;
+        if (budget <= 0 || !exactWriterSchema(db) || !same(initial, metadata(db))) {
+          throw const OfflineUnavailable();
+        }
+        current();
+        db.execute(
+          'UPDATE main.grant_state SET last_utc=?,last_uptime=?,remaining=? WHERE id=1',
+          [finalClock.utc.microsecondsSinceEpoch, finalClock.uptime.inMicroseconds,
+            budget],
+        );
+        final expected = <String,Object?>{
+          ...initial,
+          'last_utc': finalClock.utc.microsecondsSinceEpoch,
+          'last_uptime': finalClock.uptime.inMicroseconds,
+          'remaining': budget,
+        };
+        if (db.select('SELECT changes() AS n').single['n'] != 1 ||
+            !same(expected, metadata(db))) {
+          throw const OfflineUnavailable();
+        }
+        current();
+        db.execute('COMMIT');
+        return true;
+      } finally {
+        // Any denial before COMMIT rolls back when the connection closes.
+        // Existing known-loss locking waits for the gate and retains its
+        // normal durable seal path; this code never installs a new owner.
+        try {
+          db.close();
+        } finally {
+          gate.seal = outerSeal;
+        }
+      }
+      } finally {
+        if (activate) {
+          try {
+            _persistPending(gate);
+          } catch (_) {
+            // Same existing fallback contract as _withStore: native loss
+            // remains pending and _finishLock can use its encrypted path.
+          } finally {
+            gate.seal = null;
+          }
+        }
+      }
+    }, create: false);
+  });
+
   Future<void> recheck(PersonalOnlineSession login) => _run((gate) async {
     if (login.origin.origin != origin.origin) throw const OfflineUnavailable();
     await _withStore(gate, (store, key, _) async {
@@ -501,8 +822,7 @@ final class DeviceQueue {
     });
   });
 
-  void _create(Database db, OnlineReceipt receipt,String witness) {
-    db.execute('''
+  static const _grantStateSchema = '''
       CREATE TABLE grant_state (
         id INTEGER PRIMARY KEY CHECK(id = 1),
         tenant TEXT NOT NULL, company TEXT NOT NULL,
@@ -510,7 +830,10 @@ final class DeviceQueue {
         boot TEXT NOT NULL, last_utc INTEGER NOT NULL,
         last_uptime INTEGER NOT NULL, remaining INTEGER NOT NULL
       ) STRICT
-    ''');
+    ''';
+
+  void _create(Database db, OnlineReceipt receipt,String witness) {
+    db.execute(_grantStateSchema);
     final p = scope.profile;
     db.execute('INSERT INTO grant_state VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)', [
       p.tenant,
@@ -644,6 +967,7 @@ final class DeviceQueue {
     final existing = gate.locking;
     if (existing != null) return existing;
     gate.pending = true;
+    gate.hideAttendanceView();
     gate.persisted = false;
     final task = _finishLock(gate);
     gate.locking = task;
@@ -693,6 +1017,7 @@ final class DeviceQueue {
     _ProfileGate gate, ProfileStore store, Uint8List key,
     T Function(Database, OfflineClock) operation, {
     void Function()? beforeCommit,
+    void Function(Database)? inspectBeforeCommit,
   }) async {
     _checkPending(gate);
     final outerSeal = gate.seal;
@@ -738,6 +1063,7 @@ final class DeviceQueue {
         undoChange: true,
       );
       beforeCommit?.call();
+      inspectBeforeCommit?.call(db);
       db.execute('COMMIT');
       return result;
     } finally {
@@ -799,6 +1125,89 @@ final class DeviceQueue {
       }
     });
   });
+
+  // The online screen must prove the same bound session and selection both
+  // before unlocking the profile and immediately before the local commit.
+  // This is a stricter caller of the existing capture kernel, not new authority.
+  Future<OwnAttendanceReadback> _selectedAttendance({
+    required PersonalOnlineSession login,
+    required int generation,
+    required OrderRequest cancellation,
+    required String operationId,
+    AttendanceInstant? start,
+    AttendanceInstant? end,
+    List<AttendanceInterval>? intervals,
+  }) {
+    final elapsed = Stopwatch()..start();
+    return _run((gate) async {
+      if (!validOfflineId(operationId)) throw const OfflineUnavailable();
+      _requireDeliveryOwner(this, gate, login, cancellation, generation);
+      final epoch = gate.attendanceViewEpoch;
+      var lifetime = Duration.zero;
+      final stored = await _withStore(gate, (store, key, _) =>
+          _shortTransaction(gate, store, key, (db, sampled) {
+            _requireDeliveryOwner(this, gate, login, cancellation, generation);
+            final binding = _binding(db);
+            if (binding['grant_session'] != login.sessionId) {
+              throw const OfflineUnavailable();
+            }
+            if (start != null && end != null && intervals != null) {
+              _AttendanceCaptureStore.admit(
+                db, scope, origin, binding, sampled,
+                operationId, start, end, intervals,
+              );
+            }
+            return _observeAttendance(
+              this, gate, login, cancellation, generation, db, sampled, operationId,
+            ).stored;
+          }, inspectBeforeCommit: (db) {
+            _requireDeliveryOwner(this, gate, login, cancellation, generation);
+            final remaining = db.select(
+              'SELECT remaining FROM grant_state WHERE id=1',
+            ).single['remaining'];
+            if (remaining is! int || remaining <= 0) {
+              throw const OfflineUnavailable();
+            }
+            // Final protected clock sample already advanced the grant state.
+            // Subtract the entire operation's monotonic elapsed time via the
+            // readback getter and cap presentation to five seconds.
+            lifetime = Duration(microseconds:
+                remaining < 5000000 ? remaining : 5000000);
+          }));
+      return OwnAttendanceReadback._(stored.capture.operation.operationId,
+          stored.item.status, gate, epoch, elapsed, lifetime,
+          this, login, generation, cancellation);
+    });
+  }
+
+  /// Read exactly one typed capture for the already bound personal selection.
+  /// The independent marker, original bytes and canonical receipt must agree.
+  Future<OwnAttendanceReadback> readOwnAttendance({
+    required PersonalOnlineSession login,
+    required int generation,
+    required OrderRequest cancellation,
+    required String operationId,
+  }) => _selectedAttendance(login: login, generation: generation,
+      cancellation: cancellation, operationId: operationId);
+
+  /// Restricted screen entry: same immutable admission as offline capture,
+  /// with additional bound-owner/selection checks. No generic queue operation.
+  Future<OwnAttendanceReadback> captureOwnAttendanceForSelection({
+    required PersonalOnlineSession login,
+    required int generation,
+    required OrderRequest cancellation,
+    required String operationId,
+    required AttendanceInstant start,
+    required AttendanceInstant end,
+    required List<AttendanceInterval> intervals,
+  }) {
+    if (intervals.isEmpty || intervals.length > 128) {
+      throw const OfflineUnavailable();
+    }
+    return _selectedAttendance(login: login, generation: generation,
+      cancellation: cancellation, operationId: operationId, start: start,
+      end: end, intervals: List<AttendanceInterval>.unmodifiable(intervals));
+  }
 
   Future<List<QueueItem>> entries() => _use((db) =>
       _AttendanceCaptureStore.entries(db,scope,origin));

@@ -6,6 +6,8 @@ import 'dart:math';
 
 import 'package:craftos_mobile/auth/personal_session.dart';
 import 'package:craftos_mobile/offline/own_attendance.dart';
+import 'package:craftos_mobile/offline/own_attendance_page.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:craftos_mobile/offline/profile_store.dart';
 import 'package:craftos_mobile/orders/assigned_orders.dart';
 import 'package:flutter/services.dart';
@@ -37,6 +39,7 @@ final class _DeliveryFixture {
   Duration uptime=const Duration(hours:1);
   String boot='synthetic-boot';
   int account=6,revision=0,signs=0,posts=0,clockCount=0,directoryReads=0,authorizationPosts=0;
+  int orderReads=0;
   bool dropDirectoryReply=false;
   String? grantRequest;
   DateTime? grantIssued,grantExpires;
@@ -47,6 +50,11 @@ final class _DeliveryFixture {
   int? holdClockAt;
   Completer<void>? signArrived,signRelease,signFinished,responseArrived,responseRelease,clockArrived,clockRelease;
   Completer<void>? invalidateArrived,invalidateRelease;
+  Completer<void>? accessArrived,accessRelease,directoryArrived,directoryRelease;
+  DateTime? directoryServerTime;
+  bool missingInspectionKey=false;
+  final inspectionCalls=<String>[];
+  final inspectionAccess=<Map<Object?,Object?>>[];
   late DeviceQueue queue;
   late PersonalOnlineSession owner;
   Uri get origin=>Uri.parse('https://127.0.0.1:${server.port}');
@@ -98,6 +106,7 @@ final class _DeliveryFixture {
   }
 
   Future<Object?> _native(MethodCall call) async {
+    inspectionCalls.add(call.method);
     if(call.method=='clock') {
       clockCount++;
       if(clockCount==holdClockAt) {
@@ -119,6 +128,12 @@ final class _DeliveryFixture {
       return true;
     }
     if(call.method=='access') {
+      inspectionAccess.add(Map<Object?,Object?>.of(args));
+      if(accessArrived case final arrived? when !arrived.isCompleted) {
+        arrived.complete();
+        await accessRelease!.future;
+      }
+      if(missingInspectionKey) throw PlatformException(code:'missing');
       final result=<String,Object>{'directory':directory.path,'key':key};
       final challenge=args['challenge'];
       if(challenge is List) {
@@ -185,14 +200,21 @@ final class _DeliveryFixture {
           response.write(jsonEncode({'items':[{'id':id(1),'name':'Synthetic'}],'next':null}));
         } else if(path=='/api/v1/tenants/${id(1)}/organization') {
           response.write(jsonEncode({'revision':1,'groups':[],'companies':[{'id':id(2),'name':'Synthetic','groupId':null}],'selected':null}));
+        } else if(path=='/api/v1/tenants/${id(1)}/scheduling/companies/${id(2)}/mobile-orders') {
+          orderReads++;
+          response.write(jsonEncode({'items':[],'next':null}));
         } else if(path==prefix && request.method=='GET') {
           directoryReads++;
+          if(directoryArrived case final arrived? when !arrived.isCompleted) {
+            arrived.complete();
+            await directoryRelease!.future;
+          }
           if(dropDirectoryReply) {
             dropDirectoryReply=false;
             final socket=await response.detachSocket(writeHeaders:false);
             socket.destroy();return;
           }
-          response.write(jsonEncode({'scope':identity,'hours':72,'serverTime':time.toIso8601String(),
+          response.write(jsonEncode({'scope':identity,'hours':72,'serverTime':(directoryServerTime??time).toIso8601String(),
             'devices':[if(revision>0) head],'next':null}));
         } else if(path=='$prefix/${id(5)}/authorizations' && request.method=='POST') {
           authorizationPosts++;
@@ -346,7 +368,7 @@ final class _DeliveryFixture {
     });
   }
   Future<void> close() async {
-    for(final release in [signRelease,responseRelease,clockRelease,invalidateRelease]) {
+    for(final release in [signRelease,responseRelease,clockRelease,invalidateRelease,accessRelease,directoryRelease]) {
       if(release!=null&&!release.isCompleted) release.complete();
     }
     if(signFinished case final done? when !done.isCompleted) {
@@ -372,6 +394,537 @@ void main() {
     expect(f.row()['status'],'pending');
     expect(f.row()['server_payload'],isNull);
   }
+
+  test('exact same-session device inspection is read-only and never grants or signs', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    final pendingRow=f.row(), pendingMarker=f.marker();
+    final auth=f.authorizationPosts, reads=f.directoryReads;
+    f.inspectionCalls.clear();
+    f.inspectionAccess.clear();
+    expect(await f.owner.inspectOwnDeviceProfile(page,0,cancellation:OrderRequest()),isTrue);
+    expect(f.inspectionAccess.single,{'profile':f.profile,'create':false});
+    expect(f.inspectionCalls, ['access','continuity','clock','continuity',
+      'continuity','clock','continuity']);
+    expect(f.authorizationPosts,auth);
+    expect(f.directoryReads,reads+1);
+    expect(f.posts,0);
+    expect(f.signs,0);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+    pending(f,pendingRow,pendingMarker);
+    expect(await f.owner.inspectOwnDeviceProfile(page,1,cancellation:OrderRequest()),isFalse);
+    f.missingInspectionKey=true;
+    expect(await f.owner.inspectOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    f.missingInspectionKey=false;
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+  }));
+
+  test('held key result after same-company reselection cannot inspect or bind', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    final reads=f.directoryReads;
+    f.inspectionCalls.clear();
+    f.accessArrived=Completer<void>();
+    f.accessRelease=Completer<void>();
+    final checking=f.owner.inspectOwnDeviceProfile(page,0,cancellation:OrderRequest());
+    await f.accessArrived!.future.timeout(const Duration(seconds:5));
+    f.owner.selectCompany(scope.profile.company);
+    f.accessRelease!.complete();
+    expect(await checking,isFalse);
+    expect(f.inspectionCalls,['access']);
+    expect(f.directoryReads,reads);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+  }));
+
+  test('local inspection refuses wrong issuer and changed remote head without writing', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    f.state='revoked';
+    expect(await f.owner.inspectOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+    f.state='active';
+    f.inspect((db)=>db.execute('UPDATE offline_binding SET grant_session=? WHERE id=1',[id(999)]));
+    final wrongIssuer=File('${f.directory.path}/offline.db').readAsBytesSync();
+    expect(await f.owner.inspectOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),wrongIssuer);
+    f.inspect((db)=>db.execute('UPDATE offline_binding SET grant_session=? WHERE id=1',[f.owner.sessionId]));
+    final restored=File('${f.directory.path}/offline.db').readAsBytesSync();
+    final other=await f.login();
+    final otherPage=await other.ownDeviceProfiles(cancellation:OrderRequest());
+    expect(await other.inspectOwnDeviceProfile(otherPage,0,cancellation:OrderRequest()),isFalse);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),restored);
+    expect(f.posts,0);
+    expect(f.signs,0);
+  }));
+
+  test('central GET refuses a competing order read using the active directory request', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final orders=f.owner.selectCompany(scope.profile.company);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    final request=OrderRequest();
+    f.directoryArrived=Completer<void>();
+    f.directoryRelease=Completer<void>();
+    final inspecting=f.owner.inspectOwnDeviceProfile(page,0,cancellation:request);
+    await f.directoryArrived!.future.timeout(const Duration(seconds:5));
+    await expectLater(orders.transport.get(orders.list(),request),
+        throwsA(isA<PersonalSessionException>()));
+    expect(f.orderReads,0);
+    f.directoryRelease!.complete();
+    expect(await inspecting,isTrue);
+    expect(f.orderReads,0);
+    // A completed request can be reused normally; no add/remove collision.
+    await orders.transport.get(orders.list(),request);
+    expect(f.orderReads,1);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+  }));
+
+  test('inspection rejects STRICT metadata table with extra generated column', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    f.inspect((db) => db.execute(
+      'ALTER TABLE offline_binding ADD COLUMN generated TEXT GENERATED ALWAYS AS (request) VIRTUAL',
+    ));
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    final reads=f.directoryReads;
+    expect(await f.owner.inspectOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(f.directoryReads,reads);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+    f.inspect((db)=>db.execute('ALTER TABLE offline_binding DROP COLUMN generated'));
+  }));
+
+  test('inspection refuses duplicate in-flight request both before and after native access', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    f.inspectionCalls.clear();
+    final request=OrderRequest();
+    f.directoryArrived=Completer<void>();
+    f.directoryRelease=Completer<void>();
+    final loading=f.owner.ownDeviceProfiles(cancellation:request);
+    await f.directoryArrived!.future.timeout(const Duration(seconds:5));
+    expect(await f.owner.inspectOwnDeviceProfile(page,0,cancellation:request),isFalse);
+    expect(f.inspectionCalls,isEmpty);
+    f.directoryRelease!.complete();
+    await loading;
+
+    f.accessArrived=Completer<void>();
+    f.accessRelease=Completer<void>();
+    f.directoryArrived=Completer<void>();
+    f.directoryRelease=Completer<void>();
+    final inspecting=f.owner.inspectOwnDeviceProfile(page,0,cancellation:request);
+    await f.accessArrived!.future.timeout(const Duration(seconds:5));
+    final competing=f.owner.ownDeviceProfiles(cancellation:request);
+    await f.directoryArrived!.future.timeout(const Duration(seconds:5));
+    final reads=f.directoryReads;
+    f.accessRelease!.complete();
+    expect(await inspecting,isFalse);
+    expect(f.directoryReads,reads);
+    f.directoryRelease!.complete();
+    await competing;
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+  }));
+
+  test('inspection rejects a matching-name view and virtual metadata table', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    f.inspect((db) {
+      db.execute('ALTER TABLE offline_binding RENAME TO original_binding');
+      db.execute('CREATE VIEW offline_binding AS SELECT * FROM original_binding');
+    });
+    final viewBytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    final reads=f.directoryReads;
+    expect(await f.owner.inspectOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(f.directoryReads,reads);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),viewBytes);
+    f.inspect((db) {
+      db.execute('DROP VIEW offline_binding');
+      db.execute('''CREATE VIRTUAL TABLE offline_binding USING fts5(
+        id,membership,origin,revision,request,issued,expires,grant_session,
+        lock_epoch,intent_request,intent_session,intent_expected,intent_epoch,
+        continuity,intent_witness)''');
+    });
+    final virtualBytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    expect(await f.owner.inspectOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(f.directoryReads,reads);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),virtualBytes);
+    f.inspect((db) {
+      db.execute('DROP TABLE offline_binding');
+      db.execute('ALTER TABLE original_binding RENAME TO offline_binding');
+    });
+  }));
+
+  test('inspection refuses a fresh server timestamp older than initial observation', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    final reads=f.directoryReads;
+    f.directoryServerTime=f.time.subtract(const Duration(seconds:1));
+    expect(await f.owner.inspectOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(f.directoryReads,reads+1);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+  }));
+
+  test('already-bound exact activation only shortens clock budget and preserves typed queue', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final original=f.row(),marker=f.marker();
+    final binding=f.inspect((db)=>Map<String,Object?>.of(db.select('SELECT * FROM offline_binding').single));
+    final prior=f.remaining(), auth=f.authorizationPosts, signs=f.signs;
+    f.advance(const Duration(seconds:2));
+    f.inspectionAccess.clear();
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isTrue);
+    expect(f.remaining(),lessThan(prior));
+    expect(f.inspect((db)=>Map<String,Object?>.of(db.select('SELECT * FROM offline_binding').single)),binding);
+    expect(f.inspectionAccess.single,{'profile':f.profile,'create':false});
+    expect(f.authorizationPosts,auth);
+    expect(f.signs,signs);
+    expect(f.posts,0);
+    pending(f,original,marker);
+    final read=await f.queue.readOwnAttendance(login:f.owner,
+        generation:f.owner.offlineSelectionGeneration(f.queue)!,
+        cancellation:OrderRequest(),operationId:id(60));
+    expect(read.status,QueueStatus.pending);
+  }));
+
+  test('activation final held clock cancels and duplicate is rejected without a write', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    f.holdClockAt=f.clockCount+3;
+    f.clockArrived=Completer<void>();
+    f.clockRelease=Completer<void>();
+    final running=f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest());
+    await f.clockArrived!.future.timeout(const Duration(seconds:5));
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    f.owner.selectCompany(scope.profile.company);
+    f.clockRelease!.complete();
+    expect(await running,isFalse);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+    expect(f.posts,0);
+    expect(f.signs,0);
+  }));
+
+  test('activation denies trigger/index lookalikes and competing writer without changes', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    f.inspect((db)=>db.execute('''CREATE TRIGGER wrong_clock_trigger AFTER UPDATE ON grant_state
+      BEGIN UPDATE offline_binding SET lock_epoch=lock_epoch+1; END'''));
+    final triggerBytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),triggerBytes);
+    f.inspect((db) {
+      db.execute('DROP TRIGGER wrong_clock_trigger');
+      db.execute('CREATE INDEX unexpected_clock_index ON grant_state(remaining)');
+    });
+    final indexBytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),indexBytes);
+    f.inspect((db)=>db.execute('DROP INDEX unexpected_clock_index'));
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    // A real independent writer holds RESERVED lock, without modifying
+    // anything or creating a journal. The activation must not wait/retry.
+    final writer=sqlite3.open('${f.directory.path}/offline.db');
+    try {
+      final hex=f.key.map((b)=>b.toRadixString(16).padLeft(2,'0')).join();
+      writer.execute('PRAGMA key = "x\'$hex\'"');
+      writer.execute('BEGIN IMMEDIATE');
+      expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+      writer.execute('ROLLBACK');
+    } finally {writer.close();}
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+    // Deliberate retry after the contention cleared; no new grant/POST.
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isTrue);
+    expect(f.posts,0);
+    expect(f.signs,0);
+  }));
+
+  test('activation rejects clock rollback and ordinary fresh login without opening vault', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    f.advance(const Duration(seconds:-1));
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    f.advance(const Duration(seconds:1));
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+    final other=await f.login();
+    final otherPage=await other.ownDeviceProfiles(cancellation:OrderRequest());
+    f.inspectionCalls.clear();
+    expect(await other.activateBoundOwnDeviceProfile(otherPage,0,cancellation:OrderRequest()),isFalse);
+    expect(f.inspectionCalls,isEmpty);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+  }));
+
+  test('activation inconsistent denied head is not durable loss evidence', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    final issued=f.grantIssued!, expires=f.grantExpires!, rev=f.revision;
+    final witness=Uint8List.fromList(f.witness!);
+    // Revocation must create a higher revision.
+    f.state='revoked';
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    // A same-revision denied head cannot rewrite the original grant times.
+    f.state='reauthorization-required';
+    f.grantIssued=issued.add(const Duration(seconds:1));
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    f.grantIssued=issued;
+    f.grantExpires=expires;
+    // A reported expiry before its exact expiry time is inconsistent.
+    f.state='expired';
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    // Even a higher revocation revision must have nonbackward recordedAt.
+    f.state='revoked';
+    f.revision=rev+1;
+    f.grantIssued=issued.subtract(const Duration(seconds:1));
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(f.witness,witness);
+    expect(File('${f.directory.path}/offline.db').readAsBytesSync(),bytes);
+  }));
+
+  test('activation active writer rolls back before ordinary logout seal', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final original=f.row(),marker=f.marker();
+    f.holdClockAt=f.clockCount+3;
+    f.clockArrived=Completer<void>();
+    f.clockRelease=Completer<void>();
+    f.invalidateArrived=Completer<void>();
+    f.invalidateRelease=Completer<void>();
+    final running=f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest());
+    await f.clockArrived!.future.timeout(const Duration(seconds:5));
+    final logout=f.owner.logout();
+    await f.invalidateArrived!.future.timeout(const Duration(seconds:5));
+    f.invalidateRelease!.complete();
+    f.clockRelease!.complete();
+    expect(await running,isFalse);
+    expect(await logout,isTrue);
+    expect(f.remaining(),0);
+    expect(f.witness,isNull);
+    pending(f,original,marker);
+  }));
+
+  test('activation exact server revocation keeps registered durable loss semantics', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final page=await f.owner.ownDeviceProfiles(cancellation:OrderRequest());
+    final original=f.row(),marker=f.marker();
+    f.state='revoked';
+    f.revision++;
+    f.grantIssued=f.time;
+    expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
+    expect(f.remaining(),0);
+    expect(f.witness,isNull);
+    pending(f,original,marker);
+    expect(f.posts,0);
+    expect(f.signs,0);
+  }));
+
+  test('one-operation screen readback rejects unmarked generic row and stale selection', ()=>scenario((f) async {
+    await f.prepare(historical:false);
+    final generation=f.owner.offlineSelectionGeneration(f.queue)!;
+    Future<OwnAttendanceReadback> read(String operationId, [int? selected]) =>
+      f.queue.readOwnAttendance(login:f.owner,generation:selected??generation,
+        cancellation:OrderRequest(),operationId:operationId);
+    final exact=await read(id(60));
+    expect(exact.status,QueueStatus.pending);
+    expect(exact.operationId,id(60));
+    expect(exact.remainingViewTime,greaterThan(Duration.zero));
+    expect(exact.remainingViewTime,lessThanOrEqualTo(const Duration(seconds:5)));
+    final generic=OfflineOperation(id(61),0,OperationKind.time,
+      jsonEncode({'kind':'time','status':'acknowledged'}));
+    await f.queue.enqueue(generic);
+    expect(exact.remainingViewTime,Duration.zero);
+    await expectLater(read(id(61)),denied);
+    final beforeSelectionChange=await read(id(60));
+    expect(beforeSelectionChange.status,QueueStatus.pending);
+    f.owner.clearSelection();
+    // Direct readback is also revoked before any subsequent queue operation.
+    expect(beforeSelectionChange.remainingViewTime,Duration.zero);
+    expect(beforeSelectionChange.status,isNull);
+    await expectLater(read(id(60)),denied);
+    expect(f.posts,0);
+  }));
+
+  Future<void> waitText(WidgetTester tester, String label) async {
+    final deadline=DateTime.now().add(const Duration(seconds:8));
+    while (find.text(label).evaluate().isEmpty) {
+      if(DateTime.now().isAfter(deadline)) throw StateError('Expected visible status: $label');
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds:20));
+      });
+      await tester.pump();
+    }
+  }
+
+  testWidgets('own attendance screen reads exact pending, lost response and committed receipt', (tester) async {
+    final f=(await tester.runAsync(_DeliveryFixture.create))!;
+    try {
+      await f.trusted(() async {
+        await tester.runAsync(() => f.prepare());
+        final generation=f.owner.offlineSelectionGeneration(f.queue)!;
+        Widget view({bool visible=true}) => MaterialApp(home:OwnAttendancePage(
+          owner:f.owner,queue:f.queue,selectionGeneration:generation,
+          operationId:id(60),visible:visible));
+        await tester.pumpWidget(view());
+        await tester.runAsync(() async {await tester.tap(find.text('Vorgang prüfen'));});
+        const waiting='Auf diesem Gerät gespeichert. Übertragung/Prüfung ausstehend.';
+        const confirmed='Im Büro angekommen (bestätigte Quittung).';
+        const uncertain='Aktueller Status nicht bestätigt. Vorgang erneut prüfen.';
+        await waitText(tester,waiting);
+        final original=f.row(),marker=f.marker();
+        f.dropReply=true;
+        await tester.runAsync(() async {await tester.tap(find.text('Vorgang übertragen'));});
+        await waitText(tester,uncertain);
+        expect(find.text(confirmed),findsNothing);
+        pending(f,original,marker);
+        expect(f.posts,1);expect(f.remote,hasLength(1));
+        await tester.runAsync(() async {await tester.tap(find.text('Vorgang prüfen'));});
+        await waitText(tester,waiting);
+        f.status=200;
+        await tester.runAsync(() async {await tester.tap(find.text('Vorgang übertragen'));});
+        await waitText(tester,confirmed);
+        expect(f.posts,2);expect(f.remote,hasLength(1));
+        expect(f.row()['status'],'acknowledged');
+        expect(f.marker(),marker);
+        // Change the real personal selection without rebuilding the parent.
+        f.owner.clearSelection();
+        await tester.pump();
+        expect(find.text(confirmed),findsNothing);
+        expect(find.text('Ansicht gesperrt. Persönliche Auswahl erforderlich.'),findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    } finally {await tester.runAsync(f.close);}
+  });
+
+  testWidgets('short trusted view expires and a new local lock hides status immediately', (tester) async {
+    final f=(await tester.runAsync(_DeliveryFixture.create))!;
+    try {
+      await f.trusted(() async {
+        await tester.runAsync(() => f.prepare());
+        final generation=f.owner.offlineSelectionGeneration(f.queue)!;
+        // Exact last two seconds of the already granted synthetic device time.
+        f.advance(f.grantExpires!.difference(f.time)-const Duration(seconds:2));
+        await tester.pumpWidget(MaterialApp(home:OwnAttendancePage(
+          owner:f.owner,queue:f.queue,selectionGeneration:generation,
+          operationId:id(60))));
+        await tester.runAsync(() async {await tester.tap(find.text('Vorgang prüfen'));});
+        const waiting='Auf diesem Gerät gespeichert. Übertragung/Prüfung ausstehend.';
+        await waitText(tester,waiting);
+        // No parent rebuild/click, no network or new key prompt.
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds:2100));
+        });
+        await tester.pump(const Duration(milliseconds:2100));
+        expect(find.text(waiting),findsNothing);
+        expect(find.text('Im Büro angekommen (bestätigte Quittung).'),findsNothing);
+        // Synthetic native clock intentionally stayed unchanged; an explicit
+        // new protected read may show the result, never extend the view lease.
+        await tester.runAsync(() async {await tester.tap(find.text('Vorgang prüfen'));});
+        await waitText(tester,waiting);
+        Future<void>? locking;
+        await tester.runAsync(() async {
+          f.invalidateArrived=Completer<void>();
+          f.invalidateRelease=Completer<void>();
+          locking=f.queue.lockForReauthorization();
+          await f.invalidateArrived!.future.timeout(const Duration(seconds:5));
+        });
+        await tester.pump();
+        expect(f.invalidateRelease!.isCompleted,isFalse);
+        expect(find.text(waiting),findsNothing);
+        await tester.runAsync(() async {
+          f.invalidateRelease!.complete();
+          await locking!;
+        });
+        expect(f.posts,0);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    } finally {await tester.runAsync(f.close);}
+  });
+
+  testWidgets('held delivery response cannot publish status after hiding the screen', (tester) async {
+    final f=(await tester.runAsync(_DeliveryFixture.create))!;
+    try {
+      await f.trusted(() async {
+        await tester.runAsync(() => f.prepare());
+        final generation=f.owner.offlineSelectionGeneration(f.queue)!;
+        Widget view(bool visible) => MaterialApp(home:OwnAttendancePage(
+          owner:f.owner,queue:f.queue,selectionGeneration:generation,
+          operationId:id(60),visible:visible));
+        await tester.pumpWidget(view(true));
+        await tester.runAsync(() async {await tester.tap(find.text('Vorgang prüfen'));});
+        await waitText(tester,'Auf diesem Gerät gespeichert. Übertragung/Prüfung ausstehend.');
+        final original=f.row(),marker=f.marker();
+        await tester.runAsync(() async {
+          f.responseArrived=Completer<void>();
+          f.responseRelease=Completer<void>();
+          await tester.tap(find.text('Vorgang übertragen'));
+          await f.responseArrived!.future.timeout(const Duration(seconds:5));
+        });
+        expect(f.responseArrived!.isCompleted,isTrue);
+        expect(f.responseRelease!.isCompleted,isFalse);
+        expect(f.posts,1);expect(f.remote,hasLength(1));
+        await tester.pumpWidget(view(false));
+        await tester.pump();
+        expect(find.text('Ansicht gesperrt. Persönliche Auswahl erforderlich.'),findsOneWidget);
+        await tester.runAsync(() async {
+          f.responseRelease!.complete();
+          await Future<void>.delayed(const Duration(milliseconds:20));
+        });
+        await tester.pump();
+        expect(find.text('Im Büro angekommen (bestätigte Quittung).'),findsNothing);
+        pending(f,original,marker);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    } finally {await tester.runAsync(f.close);}
+  });
+
+  testWidgets('own attendance screen captures one stable draft and shows conflict only after receipt', (tester) async {
+    final f=(await tester.runAsync(_DeliveryFixture.create))!;
+    try {
+      await f.trusted(() async {
+        await tester.runAsync(() => f.prepare(historical:false));
+        final generation=f.owner.offlineSelectionGeneration(f.queue)!;
+        await tester.pumpWidget(MaterialApp(home:OwnAttendancePage(
+          owner:f.owner,queue:f.queue,selectionGeneration:generation)));
+        await tester.enterText(find.byType(TextField).at(0),'invalid');
+        await tester.enterText(find.byType(TextField).at(1),'invalid');
+        await tester.ensureVisible(find.text('Auf diesem Gerät speichern'));
+        await tester.tap(find.text('Auf diesem Gerät speichern'));
+        await tester.pump();
+        expect(find.text('Bitte gültigen Beginn und Ende in UTC eingeben.'),findsOneWidget);
+        final start=AttendanceInstant.utc(f.time.subtract(const Duration(minutes:4)));
+        final end=AttendanceInstant.utc(f.time.subtract(const Duration(minutes:2)));
+        await tester.enterText(find.byType(TextField).at(0),start.wire);
+        await tester.enterText(find.byType(TextField).at(1),end.wire);
+        await tester.ensureVisible(find.text('Auf diesem Gerät speichern'));
+        await tester.runAsync(() async {await tester.tap(find.text('Auf diesem Gerät speichern'));});
+        await waitText(tester,'Auf diesem Gerät gespeichert. Übertragung/Prüfung ausstehend.');
+        // Inspect only this synthetic database to check the immutable ID
+        // and to arm the fixture's real signature verifier for this capture.
+        final capturedId=f.inspect((db)=>db.select(
+          "SELECT operation_id FROM attendance_capture WHERE operation_id<>?",[id(60)]).single['operation_id'] as String);
+        final operation=OwnAttendanceOperation(
+          scope:scope,operationId:capturedId,captureRevision:f.revision,
+          capturedAt:AttendanceInstant.utc(f.time),start:start,end:end,
+          intervals:[AttendanceInterval(AttendanceKind.work,start,end)]);
+        f.captured[capturedId]=AttendanceCaptureBinding(operation:operation,
+          origin:f.origin.origin,captureSession:f.owner.sessionId,captureRequest:f.grantRequest!,
+          issued:AttendanceInstant.utc(f.grantIssued!),expires:AttendanceInstant.utc(f.grantExpires!));
+        expect(f.row(capturedId)['payload'],f.captured[capturedId]!.queueOriginal.payload);
+        expect(f.posts,0);
+        f.conflict=true;
+        await tester.runAsync(() async {await tester.tap(find.text('Vorgang übertragen'));});
+        await waitText(tester,'Klärung nötig. Ursprünglicher Vorgang bleibt erhalten.');
+        expect(f.posts,1);expect(f.row(capturedId)['status'],'conflict');
+        expect(find.text('Im Büro angekommen (bestätigte Quittung).'),findsNothing);
+        expect(find.text('Vorgang übertragen'),findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    } finally {await tester.runAsync(f.close);}
+  });
 
   test('actual TLS loss, exact replay and local terminal idempotence; real typed signature and atomic SQLCipher receipt', ()=>scenario((f) async {
     await f.prepare();
