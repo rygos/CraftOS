@@ -6,7 +6,51 @@ set -euo pipefail
    $GITHUB_REF == refs/heads/qa/p05-11-ipc-reviewed-* ]]
 [[ $(uname -sm) == 'Linux x86_64' && $EUID != 0 ]]
 engine=$1
-dest=$(mktemp -d "$RUNNER_TEMP/ipc.XXXXXXXX")
+# Keep the original directory open so its inode cannot be recycled on replacement.
+cleanup() {
+    local status=${1:-$?}
+    trap - EXIT
+    trap '' INT TERM HUP
+    if ! python3 -IB - "$dest" <<'PY'
+import os, shutil, stat, sys
+
+parent, name = os.path.split(sys.argv[1])
+base = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+
+def verify():
+    pinned = os.fstat(9)
+    entry = os.stat(name, dir_fd=base, follow_symlinks=False)
+    if (not shutil.rmtree.avoids_symlink_attacks or not os.path.samestat(pinned, entry)
+            or pinned.st_uid != os.geteuid() or pinned.st_mode != stat.S_IFDIR | 0o700):
+        raise SystemExit("Refusing cleanup of changed QA directory")
+
+verify()
+for child in os.listdir(9):
+    if stat.S_ISDIR(os.stat(child, dir_fd=9, follow_symlinks=False).st_mode):
+        shutil.rmtree(child, dir_fd=9)
+    else:
+        os.unlink(child, dir_fd=9)
+verify()
+os.rmdir(name, dir_fd=base)
+PY
+    then
+        echo 'Private QA cleanup failed.' >&2
+        if (( status == 0 )); then status=1; fi
+    fi
+    exit "$status"
+}
+
+[[ $RUNNER_TEMP == /* && $RUNNER_TEMP == "$(realpath -e -- "$RUNNER_TEMP")" ]]
+dest=$(umask 077; mktemp -d "$RUNNER_TEMP/ipc.XXXXXXXX")
+readonly dest
+exec 9<"$dest"
+trap cleanup EXIT
+trap 'cleanup 129' HUP
+trap 'cleanup 130' INT
+trap 'cleanup 143' TERM
+[[ ! -L $dest && $dest -ef /proc/self/fd/9 && $(stat -Lc '%u:%a' /proc/self/fd/9) == "$EUID:700" ]]
+# Never pass the cleanup descriptor to the build, scanner or engine.
+(
 mkdir "$dest/docker" "$dest/reports"
 printf '{}\n' > "$dest/auth.json"
 printf '{}\n' > "$dest/docker/config.json"
@@ -75,3 +119,4 @@ inspect client "$client" ubuntu dotnet-core
 sha256sum "$dest"/reports/*
 "${profile[@]}" timeout --kill-after=90 210 python3 -IBu qa/regional-engine/driver.py \
     "$engine" "$dest" "$(<"$dest/peer.id")" "$(<"$dest/client.id")"
+) 9<&-
