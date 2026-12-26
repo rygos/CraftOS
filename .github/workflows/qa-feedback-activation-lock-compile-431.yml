@@ -1,0 +1,238 @@
+# Compile-only diagnostic of exact synthetic fixture; no PostgreSQL or product activation.
+name: qa-feedback-activation-lock-compile-431
+on:
+  push:
+    branches: ['test/feedback-activation-lock-compile-431']
+permissions:
+  contents: read
+concurrency:
+  group: qa-feedback-activation-lock-compile-431
+  cancel-in-progress: false
+jobs:
+  compile-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - name: Verify exact reviewed failed-check source and sole diagnostic overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$GITHUB_REF" = refs/heads/test/feedback-activation-lock-compile-431
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA 6ee2870d84a5b0f50685abe3bfcb3d28b77025a2"
+          test "$(git rev-list --parents -n1 HEAD^)" = "6ee2870d84a5b0f50685abe3bfcb3d28b77025a2 f730d29e5eb1f4dfdea452fbd9701d5fdf29b8de"
+          test "$(git rev-list --parents -n1 HEAD~2)" = "f730d29e5eb1f4dfdea452fbd9701d5fdf29b8de f328717527b0d8295acb15deaf8d0cf5f275ee4f"
+          test "$(git rev-parse 'HEAD^1^{tree}')" = 8c2461561e61172808c55d9f855579b2b49af8bf
+          test "$(git rev-parse 'HEAD~2^{tree}')" = f74b70db0a29ea8845ac819fe6172b3cee716071
+          test "$(git rev-parse 'HEAD~3^{tree}')" = f3d5465c181ea6acb726e7eac1322645c6f37096
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/qa-feedback-activation-lock-compile-431.yml')"
+          test "$(git rev-parse 'HEAD^:.github/workflows/qa-feedback-activation-lock-probe-431.yml')" = 244b933b7608dc1caebe35becf69cc43595a9884
+          test "$(git rev-parse 'HEAD^:docs/architecture/FEEDBACK-RATING-SOURCE.md')" = e79e5737b59dd87e21e37e6d089d8fe22a841654
+          test "$(git rev-parse 'HEAD^:docs/architecture/FEEDBACK-LINK-HISTORY.md')" = 400e0d285c972420d2e8ae57ccd25d68150c2b2d
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/Migrations/20261225120000_FeedbackLinkHistory.cs')" = df675e0833fd92196e5c86ea55c031d4962d6ca3
+          test "$(git rev-parse 'HEAD^:tests/integration/CraftOS.PostgreSql.Tests/FeedbackLinkHistoryChecks.cs')" = 6217edbca0485d902707cbf0ad09e66fddd59ad3
+          test "$(git rev-parse 'HEAD^:tests/integration/CraftOS.PostgreSql.Tests/ReferenceMigrationTests.cs')" = 4a932888c1f6190b3ad3a52d3019914d8c659788
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/CaseService.cs')" = fd282fdcaccdfcae663b874330aba7de50ae4a36
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/NativeReviewReadV1.cs')" = 4d36aa86f828df988dc1f58dde2ddd73adf4d8f1
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/CraftOS.CustomerPortal.csproj')" = f686c4a29805ab3cf41256407f041de777f0ef6e
+          test "$(git rev-parse 'HEAD^:tests/integration/CraftOS.PostgreSql.Tests/CraftOS.PostgreSql.Tests.csproj')" = 0d79c21de91a15b6e1e34e67ca5b3bf6fab8233c
+          test "$(git rev-parse 'HEAD^:tests/integration/CraftOS.PostgreSql.Tests/NativeReviewChecks.cs')" = 385240fe825102e194d055b768e8ae503dd0d2a5
+          test "$(git rev-parse 'HEAD^:tests/integration/CraftOS.PostgreSql.Tests/packages.lock.json')" = f347f68bdef5ea1b417eda7cae67c5aba55f6f19
+          test "$(git rev-parse 'HEAD^:src/Modules/CRM/Infrastructure/packages.lock.json')" = 2274123cdc29fae571ed24be9d2991159c68b80a
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/packages.lock.json')" = 54081b22b0ec6ef143506f2847c22a252024487f
+          test "$(git rev-parse 'HEAD^:global.json')" = 710fb8981551e7188ea5b0e4e731616a2b1e8ff4
+          test "$(git rev-parse 'HEAD^:Directory.Build.props')" = f61dbd5d273ba300c8d15a5eff5c0dd4f804de7f
+          test "$(git rev-parse 'HEAD^:tools/nuget_audit.py')" = 0ec144b4d4272a04a4019d75383acec6dcb0bd2d
+          test "$(git rev-parse 'HEAD^:tests/integration/CraftOS.PostgreSql.Tests/run-podman.sh')" = 3ca28078c9fc75778efadab116db85275831d83a
+          test "$(git rev-parse 'HEAD^:tests/integration/CraftOS.PostgreSql.Tests/test_run_podman.py')" = b974c45d457225b1604b4faad48d8e5e3bfc9e18
+          test "$(git rev-parse 'HEAD^:apps/web/src/PermissionPanels.tsx')" = 3c81b721f7b278e49fbbc535420f931d7b3c6c09
+          test "$(git rev-parse 'HEAD^:docs/architecture/FEEDBACK-INVITE-STAFF.md')" = f66d1a1ba6c9f48b3e12c378a5ec47c143fedcab
+          test "$(git rev-parse 'HEAD^:src/Host/Web/FeedbackInviteEligibility.cs')" = 54d726ccfc592ec8d84fbb1fd89f2325ae407113
+          test "$(git rev-parse 'HEAD^:src/Modules/Identity/Contracts/Permissions.cs')" = 7bf70b1d7ac939f0eec2b0bd8e9b1106878728bd
+          test "$(git rev-parse 'HEAD^:tests/integration/host_smoke.py')" = c5249afc46cf33c5f9ba94195f6cef14d40f12c9
+          test "$(git rev-parse 'HEAD^:tests/integration/permissions_smoke.py')" = 7527d8b7a5bf21308aeead819ede9c55ea240fbf
+          test "$(git rev-parse 'HEAD^:tests/integration/recovery_smoke.py')" = a4d06e4aa1368e4d47909b5b712c29f5a4d03000
+          test "$(git rev-parse 'HEAD^:tools/recovery/drill.py')" = 637c27a303d2d2b5ed7a418656fb24fc3d73d5f5
+          test "$(git rev-parse 'HEAD^:tools/recovery/source.py')" = 0c7de0128a2c68aac0a47efa6b6dd3cc3bb5eed4
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/Migrations/20261226001000_FeedbackDerivedReleaseGate.cs')" = 753cd643b9739532f76cd06ab753de7b640a75c7
+          test "$(git rev-parse 'HEAD^:tests/integration/CraftOS.PostgreSql.Tests/FeedbackDerivedReleaseGateChecks.cs')" = 8ffec5aefbe10d1f22ac51f2a92f34c809c9679f
+          test "$(git rev-parse 'HEAD^:docs/architecture/FEEDBACK-DERIVED-RELEASE-GATE.md')" = 5fcbd64ef08153b2c6e501d08c50a42342f4e440
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/Migrations/20261217041948_ReleasedCases.cs')" = 31eee441385a8f8113e5ca4153e3e51762de0ef7
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/Migrations/20261217144052_OrderPost.cs')" = e6be332f15db8bd3678c0b9e3a4394fa3508f1e7
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/CustomerPortalDbContext.cs')" = 67e4d7dc824d2bc80c6d467499e854c218df85a1
+          test "$(git rev-parse 'HEAD^:src/Modules/CustomerPortal/Infrastructure/Migrations/20261226002000_FeedbackInvitationRevisions.cs')" = 0fcdc6009070e9e6343d502e2cc3ae26961e5fbf
+          test "$(git rev-parse 'HEAD^:tests/integration/CraftOS.PostgreSql.Tests/FeedbackInvitationRevisionChecks.cs')" = a5a64066c610bf04d091e9eb8085429127249a92
+          test "$(git rev-parse 'HEAD^:docs/architecture/FEEDBACK-INVITATION-REVISIONS.md')" = f45504132b2a232af092a991705dd4eea443ea56
+          test "$(git rev-parse 'HEAD:tests/integration/CraftOS.PostgreSql.Tests/FeedbackActivationLockProbe.cs')" = f3e7cb1b395b8af0f7f84ae00896fdf21b183542
+          test "$(git rev-parse 'HEAD:tests/integration/CraftOS.PostgreSql.Tests/ReferenceMigrationTests.cs')" = 4a932888c1f6190b3ad3a52d3019914d8c659788
+          test "$(git status --porcelain --untracked-files=all)" = ''
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Same audited locked Release build with bounded diagnostic IDs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(id -u)" != 0
+          test -n "$RUNNER_TEMP"
+          test -d "$RUNNER_TEMP"
+          test -O "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test "$(realpath -- "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          umask 077
+          scratch=$(mktemp -d "$RUNNER_TEMP/craftos-feedback-link-pg.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$scratch")
+          cleanup() {
+            local rc=$?
+            trap - EXIT INT TERM
+            if [[ "$scratch" == "$RUNNER_TEMP"/craftos-feedback-link-pg.* && -d "$scratch" && ! -L "$scratch" && -O "$scratch" &&
+                  $(stat -c '%d:%i' -- "$scratch") == "$identity" ]] &&
+               rm -rf -- "$scratch" && [[ ! -e "$scratch" && ! -L "$scratch" ]]; then
+              echo 'Private feedback link QA cleanup passed.'
+            else
+              echo 'Private feedback link QA cleanup failed.'
+              rc=1
+            fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          test -O "$scratch"
+          test "$(stat -c %a "$scratch")" = 700
+          export DOTNET_CLI_TELEMETRY_OPTOUT=1
+          export NUGET_PACKAGES="$scratch/packages"
+          export NUGET_HTTP_CACHE_PATH="$scratch/http-cache"
+          config="$scratch/NuGet.Config"
+          cat > "$config" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <auditSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </auditSources>
+          </configuration>
+          XML
+          project=tests/integration/CraftOS.PostgreSql.Tests/CraftOS.PostgreSql.Tests.csproj
+          lock=tests/integration/CraftOS.PostgreSql.Tests/packages.lock.json
+          audit=(-p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905)
+          cp -- "$lock" "$scratch/generated-lock.json"
+          if ! dotnet restore "$project" --configfile "$config" --locked-mode --force "${audit[@]}" > "$scratch/locked.log" 2>&1; then
+            echo 'Audited locked restore failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          cmp -s -- "$lock" "$scratch/generated-lock.json"
+          echo 'Audited locked restore passed without changing lock bytes.'
+          if ! dotnet package list --project "$project" --source https://api.nuget.org/v3/index.json --include-transitive --vulnerable --format json --output-version 1 --no-restore > "$scratch/vulnerabilities.json" 2> "$scratch/list.log"; then
+            echo 'Vulnerable package listing failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          if ! python3 -I tools/nuget_audit.py < "$scratch/vulnerabilities.json" > "$scratch/audit.log" 2>&1; then
+            echo 'Vulnerable dependency graph audit failed; raw diagnostics withheld.'
+            exit 1
+          fi
+          python3 -I - "$scratch/vulnerabilities.json" "$project" <<'PY'
+          import json
+          import os
+          import pathlib
+          import stat
+          import sys
+          def require(value):
+              if not value:
+                  raise ValueError()
+          def unique(pairs):
+              result = {}
+              for key, value in pairs:
+                  require(key not in result)
+                  result[key] = value
+              return result
+          def bad_constant(_):
+              raise ValueError()
+          try:
+              with os.fdopen(os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                  info = os.fstat(stream.fileno())
+                  require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                          and info.st_nlink == 1 and 0 < info.st_size <= 1024 * 1024)
+                  raw = stream.read(1024 * 1024 + 1)
+                  require(len(raw) == info.st_size)
+              report = json.loads(raw.decode("utf-8-sig", "strict"), object_pairs_hook=unique, parse_constant=bad_constant)
+              require(type(report["version"]) is int and report["version"] == 1)
+              require(set(report) == {"version", "parameters", "sources", "projects"})
+              require(report["parameters"] == "--vulnerable --include-transitive")
+              require(report["sources"] == ["https://api.nuget.org/v3/index.json"])
+              require(len(report["projects"]) == 1)
+              entry = report["projects"][0]
+              require(set(entry) == {"path"} and pathlib.Path(entry["path"]).resolve() == pathlib.Path(sys.argv[2]).resolve())
+          except (OSError, ValueError, UnicodeError, KeyError, TypeError):
+              sys.exit("Unexpected audit report provenance or shape.")
+          PY
+          echo 'No vulnerable packages reported in restored test project graph.'
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          if ! dotnet build "$project" -c Release --no-restore > "$scratch/build.log" 2>&1; then
+            echo 'Release compile failed; only allowlisted source diagnostics follow.'
+            python3 -I - "$scratch/build.log" <<'PY'
+          import os
+          import pathlib
+          import re
+          import stat
+          import sys
+
+          # No message, raw path, project suffix, source text or unknown ID
+          # is ever emitted. The log stays inside the owned private tree.
+          try:
+              with os.fdopen(os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                  before = os.fstat(stream.fileno())
+                  if not (stat.S_ISREG(before.st_mode) and before.st_uid == os.getuid()
+                          and before.st_nlink == 1 and 0 < before.st_size <= 32 * 1024 * 1024):
+                      raise ValueError()
+                  raw = stream.read(32 * 1024 * 1024 + 1)
+                  after = os.fstat(stream.fileno())
+                  if not (len(raw) == before.st_size and
+                          (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+                          == (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns)):
+                      raise ValueError()
+              lines = raw.decode("utf-8-sig", "strict").splitlines()
+              root = pathlib.Path.cwd().resolve()
+              rel = pathlib.Path("tests/integration/CraftOS.PostgreSql.Tests")
+              allowed = ("FeedbackActivationLockProbe.cs", "ReferenceMigrationTests.cs")
+              found = set()
+              for name in allowed:
+                  path = root / rel / name
+                  if path.resolve() != path or not path.is_file() or path.is_symlink():
+                      raise ValueError()
+                  source = path.read_bytes().splitlines()
+                  names = (str(path), str(rel / name))
+                  location = re.compile(r"^[ \t]*(?:" + "|".join(re.escape(p) for p in names)
+                      + r")\(([1-9][0-9]{0,4}),([1-9][0-9]{0,4})\):[ \t]+(?:error|warning)[ \t]+((?:CS|CA|xUnit)[0-9]{4}):", re.ASCII)
+                  for line in lines:
+                      match = location.match(line)
+                      if not match:
+                          continue
+                      row, col = map(int, match.groups()[:2])
+                      if row > len(source) or col > len(source[row - 1]) + 1:
+                          continue
+                      found.add((name, row, col, match.group(3)))
+              if not found or len(found) > 40:
+                  print("No bounded allowlisted source diagnostics.")
+              else:
+                  for name, row, col, code in sorted(found):
+                      print(f"Diagnostic: {code} {name}({row},{col})")
+          except (OSError, ValueError, UnicodeError):
+              print("No bounded allowlisted source diagnostics.")
+          PY
+            exit 1
+          fi
+          cmp -s -- "$lock" "$scratch/generated-lock.json"
+          test "$(git status --porcelain --untracked-files=all)" = ''
+          echo 'Exact Release compile passed; no PostgreSQL or product test executed.'
