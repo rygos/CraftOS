@@ -152,6 +152,9 @@ def verify_directory_protection(sql, require):
         'future routines': 'ALTER DEFAULT PRIVILEGES FOR ROLE craftos_catalog_owner GRANT EXECUTE ON FUNCTIONS TO PUBLIC',
         'additional trigger': 'CREATE TRIGGER another_record AFTER INSERT ON catalog.product '
                               "FOR EACH ROW EXECUTE FUNCTION catalog.record_directory_number('product')",
+        'trigger in another schema': 'CREATE TEMP TABLE outside_directory (id integer); '
+                                     'CREATE TRIGGER outside_record AFTER INSERT ON outside_directory '
+                                     "FOR EACH ROW EXECUTE FUNCTION catalog.record_directory_number('product')",
         'additional signature': 'CREATE FUNCTION catalog.directory_expression(text) RETURNS text LANGUAGE sql RETURN $1',
         'changed definition check': 'CREATE OR REPLACE FUNCTION catalog.directory_definition_ok() RETURNS boolean '
                                     'LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog RETURN true',

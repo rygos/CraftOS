@@ -366,6 +366,10 @@ public sealed class DirectoryNumberLedger : Migration
                 'UTF8')),'hex')='94ac560385db840495a66a7787645c0ded46427236598669cc0795c8b4761085'
             AND encode(sha256(convert_to(pg_get_functiondef(to_regprocedure('catalog.directory_definition_ok()')),
                 'UTF8')),'hex')='72593b3aa4d943da56dd714d35b26f63b8c3112489dab2a5540ca21128c47373'
+            -- The four definitions pinned in Catalog are the only permitted callers,
+            -- including trigger bindings to either routine from a different schema.
+            AND (SELECT count(*)=4 FROM pg_trigger WHERE tgfoid IN
+                (to_regprocedure('catalog.record_directory_number()'),to_regprocedure('catalog.install_directory_edition()')))
             AND (
                 SELECT count(DISTINCT c.oid)=4 AND bool_and(
                     c.relowner=to_regrole('craftos_catalog_owner') AND c.relrowsecurity AND c.relforcerowsecurity
