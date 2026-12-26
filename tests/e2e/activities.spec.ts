@@ -1053,8 +1053,31 @@ test('schedules a project with an automatic order and switches to mobile figures
 });
 
 test('assigns a manual company number to an accepted offer after migration', async ({ page, browser }) => {
+  test.setTimeout(60_000);
   const customer = await browser.newPage({ baseURL: test.info().project.use.baseURL });
   const click = (name: string) => button(page, name).click();
+  const openNumbers = async () => {
+    await navigate(page, 'Projekte & Aufträge');
+    await click('Aufträge');
+    await page.getByRole('combobox', { name: 'Gesellschaft für den Nummernkreis', exact: true })
+      .selectOption({ label: 'Werkraum Nord' });
+    await click('Nummernkreis öffnen');
+  };
+  const confirm = async (reason: string, revision: number) => {
+    await input(page, 'Grund der Änderung').fill(reason);
+    await click('Sicheren Zähler prüfen');
+    await page.getByRole('checkbox', { name: /Altbestand, Vergabemodus und Startwert/ }).check();
+    await click('Nummernkreis speichern');
+    await expect(page.getByRole('region', { name: 'Auftragsnummern', exact: true })).toContainText('Stand ' + revision);
+  };
+  const openAccepted = async () => {
+    await navigate(page, 'Angebote');
+    await click('Werkraum Nord');
+    await click('Installation im Keller');
+    await click('Freigabe und Annahme');
+    await click('Auftrag prüfen');
+    await expect(page.locator('#agreed-order')).toBeFocused();
+  };
   try {
     const tenant = await releaseOffer(page, customer);
     await navigate(customer, 'Kundenportal');
@@ -1066,22 +1089,24 @@ test('assigns a manual company number to an accepted offer after migration', asy
     await customer.getByRole('checkbox', { name: /Ich nehme das Angebot/ }).check();
     await button(customer, 'Angebot verbindlich annehmen').click();
     await expect(customer.locator('#quote-receipt')).toBeVisible();
-    await navigate(page, 'Projekte & Aufträge');
-    await click('Aufträge');
-    await page.getByRole('combobox', { name: 'Gesellschaft für den Nummernkreis', exact: true }).selectOption({ label: 'Werkraum Nord' });
-    await click('Nummernkreis öffnen');
-    await page.getByRole('combobox', { name: 'Vergabemodus', exact: true }).selectOption('manual');
-    await input(page, 'Grund der Änderung').fill('Übernahme mit eigener Auftragsnummer');
-    await click('Sicheren Zähler prüfen');
-    await page.getByRole('checkbox', { name: /Altbestand, Vergabemodus und Startwert/ }).check();
-    await click('Nummernkreis speichern');
-    await expect(page.getByRole('region', { name: 'Auftragsnummern', exact: true })).toContainText('Stand 1');
-    await navigate(page, 'Angebote');
-    await click('Werkraum Nord');
-    await click('Installation im Keller');
-    await click('Freigabe und Annahme');
-    await click('Auftrag prüfen');
-    await expect(page.locator('#agreed-order')).toBeFocused();
+    await openNumbers();
+    await input(page, 'Nächster Zähler').fill('999999999999');
+    await confirm('Letzter freier Wert', 1);
+    await click('Zu den Aufträgen');
+    await click('Neuer Auftrag');
+    await click('Suchen');
+    await click('Bauverein Hafen');
+    await expect(page.getByText('AU-999999999999', { exact: true })).toBeVisible();
+    await input(page, 'Auftragstitel').fill('Letzte automatische Nummer');
+    await click('Auftrag speichern');
+    await expect(button(page, 'Bestätigung öffnen für AU-999999999999')).toBeVisible();
+    await openAccepted();
+    await expect(page.getByText(/Der automatische Nummernkreis ist ausgeschöpft/)).toBeVisible();
+    await expect(button(page, 'Auftrag anlegen')).toHaveCount(0);
+    await openNumbers();
+    await expect(page.getByRole('combobox', { name: 'Vergabemodus', exact: true })).toHaveValue('manual');
+    await confirm('Übernahme mit eigener Auftragsnummer', 2);
+    await openAccepted();
     await expect(input(page, 'Auftragsnummer')).toHaveAttribute('required', '');
     await click('Auftrag anlegen');
     await expect(input(page, 'Auftragsnummer')).toBeFocused();
