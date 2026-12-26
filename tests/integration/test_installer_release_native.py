@@ -22,6 +22,47 @@ def inspect_result(**fields):
 
 
 class NativeGuardTests(unittest.TestCase):
+    def test_endpoint_guard_passes_through_only_the_preflighted_engine(self):
+        with tempfile.TemporaryDirectory(prefix="test engine ") as tmp:
+            root = Path(tmp)
+            target = root / "probe"
+            target.write_text("""#!/bin/bash
+set -eu
+if [[ $1 == --host ]]; then shift 2; else shift; fi
+case "$1 $2" in
+    "container start") cat; exit 1 ;;
+    "container inspect") echo 'exited 1' ;;
+    *) exit 7 ;;
+esac
+""")
+            target.chmod(0o700)
+            for engine, good, other in (
+                ("docker", ["--host", "unix:///one"], ["--host", "unix:///two"]),
+                ("podman", ["--remote=false"], ["--remote=true"]),
+            ):
+                native.engine_guard(root, engine, [str(target), *good])
+                start = ["container", "start", "--attach", "--interactive", IMAGE]
+                for endpoint, code in ((other, 96), (good, 1)):
+                    result = subprocess.run([str(root / engine), *endpoint, *start], input=b"packet",
+                                            env={"PATH": "/usr/bin:/bin"}, capture_output=True, timeout=5)
+                    self.assertEqual(result.returncode, code)
+                    self.assertEqual(result.stdout, b"packet" if code == 1 else b"")
+                    self.assertEqual(result.stderr, b"")
+                    native.observe_exit(tmp, 1 if code == 1 else None)
+
+    def test_launcher_refusal_cannot_mask_missing_or_wrong_helper_exit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "observed"
+            with self.assertRaises(SystemExit):
+                native.observe_exit(tmp, 1)
+            for data in (b"started\n", b"started\nexited 0\n", b"started\nexited 125\n",
+                         b"started\nexited 1\nstarted\nexited 1\n"):
+                file.write_bytes(data)
+                with self.assertRaises(SystemExit):
+                    native.observe_exit(tmp, 1)
+                with self.assertRaises(SystemExit):
+                    native.observe_exit(tmp, None)
+
     def test_source_mismatch_blocks_before_import(self):
         with patch.dict(native.PINS, {native.SOURCE: "0" * 64}):
             with self.assertRaisesRegex(SystemExit, "Source differs"):
@@ -41,8 +82,9 @@ class NativeGuardTests(unittest.TestCase):
                     argv = command.call_args.args[0]
                     self.assertEqual(argv[:3], ["/usr/bin/podman", "--remote=false", "info"])
                     env = command.call_args.kwargs["env"]
-                    self.assertEqual(set(env), {"PATH", "HOME", "XDG_RUNTIME_DIR", "LC_ALL",
+                    self.assertEqual(set(env), {"PATH", "HOME", "XDG_RUNTIME_DIR", "LC_ALL", "TMPDIR",
                                                 "DOCKER_CONFIG", "REGISTRY_AUTH_FILE"})
+                    self.assertEqual(env["TMPDIR"], profile)
                     self.assertEqual(Path(env["REGISTRY_AUTH_FILE"]).read_bytes(), b"{}\n")
 
     def test_missing_import_acknowledgement_removes_only_own_untagged_image(self):

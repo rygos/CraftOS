@@ -46,21 +46,25 @@ def transferred_stage(case):
     ]))
 
 
-def exercise(case, engine, verifier, *, path=None, check_active=None):
+def exercise(case, engine, verifier, *, path=None, check_active=None, observe=None):
     case.env = {"PATH": path or os.environ["PATH"], "HOME": os.environ["HOME"], "LC_ALL": "C"}
     case.pins.update({"engine": engine, "verifier-sha256": verifier})
     transferred_stage(case)
     deadline = time.monotonic() + 300
 
-    def check(label, *, valid=False, error=BLOCKED):
+    def check(label, *, valid=False, error=BLOCKED, started=True):
         if check_active is not None:
             check_active()
         before = case.snapshot()
         remaining = int(deadline - time.monotonic())
         if remaining < 1:
             raise SystemExit("Native test time limit")
-        result = case.verify(deadline=remaining)
+        # The separate attach timeout can consume 182 s before Bash runs
+        # its EXIT trap. Allow for that wait and the bounded cleanup calls.
+        result = case.verify(deadline=remaining, grace=300)
         expected = (0, ACCEPTED, "") if valid else (1, "", error)
+        if observe is not None:
+            observe(expected[0] if started else None)
         if (case.snapshot() != before or case.log.exists() or time.monotonic() > deadline
                 or (result.returncode, result.stdout, result.stderr) != expected):
             raise SystemExit(f"Unexpected result or change during {label}")
@@ -73,17 +77,17 @@ def exercise(case, engine, verifier, *, path=None, check_active=None):
     check("first package", valid=True)
     case.pins["verifier-sha256"] = sha(b"absent synthetic test image")
     case.issue()
-    check("unavailable verifier")
+    check("unavailable verifier", started=False)
     case.pins["verifier-sha256"] = verifier
     case.issue(installer=b"synthetic\n" * 250000)
     check("streamed installer", valid=True)
     old_pin = case.pins["expected-checkpoint-sha256"]
     case.issue()
     case.pins["expected-checkpoint-sha256"] = old_pin
-    check("stale pin", error=PIN_MISMATCH)
+    check("stale pin", error=PIN_MISMATCH, started=False)
     case.issue()
     case.members[1].unlink()
-    check("absent anchor", error=INCOMPLETE)
+    check("absent anchor", error=INCOMPLETE, started=False)
     for field in ("authority", "proof", "decision"):
         case.issue(changes={field: corrupt})
         check(f"invalid {field} signature")

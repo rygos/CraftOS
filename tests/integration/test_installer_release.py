@@ -164,14 +164,14 @@ class ReleaseFixture(InstallerFixture):
             private(path, data)
         self.pins["expected-checkpoint-sha256"] = sha(current)
 
-    def verify(self, *, extra=(), env=None, deadline=30, **changes):
+    def verify(self, *, extra=(), env=None, deadline=30, grace=90, **changes):
         argv = [str(INSTALL), "verify-release"]
         for key, value in {**self.pins, **changes}.items():
             if value is not None:
                 argv += [f"--{key}", str(value)]
         # Send TERM first so the launcher's EXIT trap can clean up even
         # when a native run exhausts the remaining suite budget.
-        result = subprocess.run(["timeout", "--kill-after=90s", f"{deadline}s", *argv, *extra],
+        result = subprocess.run(["timeout", f"--kill-after={grace}s", f"{deadline}s", *argv, *extra],
                                 cwd=self.root, env=env or self.env, capture_output=True, text=True, check=False)
         self.assertIn(result.returncode, (0, 1))
         for token in (str(self.root), "REMOTE_SENTINEL", "synthetic report", self.pins["expected-checkpoint-sha256"],

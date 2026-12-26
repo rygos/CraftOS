@@ -18,7 +18,10 @@ optional und startet keinen GitHub-Workflow.
   die verwendeten Testmodule. Bei Abweichungen anhalten und den geänderten
   Stand erneut prüfen. Keine Pins aus dem zu prüfenden Paket übernehmen.
 - Bereits funktionierendes lokales Rootless-Podman und die üblichen
-  Linux-Werkzeuge. Bei fehlender Engine, Remote-Verbindung, abweichender
+  Linux-Werkzeuge unter einem eigenen, sauberen Testkonto. Das reale
+  Benutzerverzeichnis bleibt für die lokale Engine erforderlich. Keine
+  zusätzlichen Hooks, Geräte, Standard-Mounts oder fremde Konfiguration.
+  Bei fehlender Engine, Remote-Verbindung, abweichender
   Plattform oder fehlenden Rootless-Funktionen endet die Prüfung. Kein
   Ausweichen auf Docker, kein Einrichten von Benutzerzuordnungen, Diensten
   oder weiteren Berechtigungen.
@@ -44,23 +47,34 @@ env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$HOME" \
    installierter Dateien. Die Prüfsummen aus der lokalen Paketdatenbank
    dienen der Fehlererkennung. Sie belegen keine unabhängige Herkunft.
    Kein Registry-Abruf oder Build-Dienst. Das Image wird lokal aus der
-   Standardeingabe importiert. Der Import hat 60 Sekunden Zeit.
+   Standardeingabe importiert. Der Import hat 60 Sekunden Zeit. Die Engine-CLI
+   erhält ein privates `TMPDIR` für die temporäre Importdatei.
 2. Der Test erzeugt flüchtige Testschlüssel und eine übertragene
    Kandidatenablage mit dem echten Indexgenerator. Für den Aufruf des Startskripts
    sind nur Bash, Systemwerkzeuge und die angegebene Engine samt Helfern
-   im Suchpfad. Der aufgezeichnete Port wird nie geöffnet. Der Prüfcontainer
+   im Suchpfad. Ein vorgeschaltetes Bash-Skript lässt ausschließlich den
+   zuvor geprüften lokalen Endpunkt zu und reicht den Aufruf an die echte
+   Engine weiter. Der aufgezeichnete Port wird nie geöffnet. Der Prüfcontainer
    läuft mit schreibgeschütztem Dateisystem, ohne Daten-Mounts, Netzwerk
    oder zusätzliche Capabilities. Keine Paketimages starten.
 3. **Alle 57 Aufrufe müssen in 300 Sekunden abschließen.** Erwartet werden
    acht Erfolge und 49 Ablehnungen. Rückgabecode, Standardausgabe,
    Fehlermeldung, Eingabebytes und Dateirechte werden je Fall verglichen.
+   Bei 54 Starts kontrolliert das Bash-Skript zusätzlich vor der Bereinigung
+   den tatsächlichen Endzustand des jeweiligen Containers per `inspect`.
+   Erwartet werden achtmal `exited 0` und 46-mal `exited 1`. Bei fehlendem
+   Prüfimage, abweichendem Prüfstand-Digest oder fehlendem Anker darf kein
+   Container starten. Ein Engine-Fehler ersetzt keine fachliche Ablehnung.
    Der letzte Fall mit zwei frischen Schlüsseln muss nach den Ablehnungen
    erfolgreich sein. Die Fälle decken unter anderem ungültige Punkte in
    allen Rollen, unabhängige Signaturen, geänderte Artefakte, Refs und Tags,
    Wiederholung, Rückstufung, Fristgrenzen, Widerruf und die Wiederverwendung
    stillgelegter Schlüssel nach mehreren Wechseln ab.
 4. Nach Ablauf der Frist erhält der laufende Aufruf TERM und bis zu
-   90 Sekunden für seine Bereinigung. Bei Abbruch des Testprogramms wird
+   300 Sekunden, um die unabhängige Übertragungsfrist von bis zu 182
+   Sekunden und die nachfolgenden Bereinigungsschritte abzuschließen.
+   Diese Reserve verlängert nicht das Zeitfenster für einen Erfolg.
+   Bei Abbruch des Testprogramms wird
    der laufende Schritt beendet und kein weiterer Fall gestartet. Der Test
    entfernt nur das eigene, weiterhin ungetaggte Image nach Prüfung der
    vollständigen ID und der einmaligen Markierung. Kein erzwungenes Löschen,

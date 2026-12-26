@@ -12,6 +12,7 @@ from pathlib import Path
 import platform
 import re
 import secrets
+import shlex
 import shutil
 import signal
 import stat
@@ -33,9 +34,9 @@ PINS = {
     "tools/installer_index.py": "630bb8b9d214835e556db698221bece0231678fc6365c7ca97ef068dd8d71ca7",
     "tests/project/test_install_preflight.py": "7a584ee8345c68b2904482de8a1e26c4126128356f747d2e0724cd6c92fbad09",
     "tests/project/test_install_pair.py": "4f37781bb5f261d1c6965db8f34be70c72015ac812b9be9ed19a50dbd5bc87a6",
-    "tests/integration/test_installer_release.py": "ff0127414d8e3d2e31cec8b8f2ac74defbf1dd73e022b65203d96b67ad681c8c",
+    "tests/integration/test_installer_release.py": "f14c0a0f022548c2b49aa082f364334c470456fe7cc36e93cab288413732e132",
     "tests/integration/installer_release_verification.py":
-        "31aa5a381396bd9a99ed1f32da2cff36c474045731fca824656c2ec585dfcae3",
+        "281cef8f885128a0bcdde1e520cb8a7f9edc498fea1095cfa32029823ba6793d",
 }
 PROFILES = {
     ("ubuntu", "24.04", "3.12"): "1.0.18-1ubuntu0.24.04.1",
@@ -165,6 +166,7 @@ def local_engine(name, profile):
     uid = os.geteuid()
     runtime = Path(f"/run/user/{uid}")
     env = {"PATH": PATH, "HOME": os.environ["HOME"], "XDG_RUNTIME_DIR": str(runtime), "LC_ALL": "C",
+           "TMPDIR": str(profile),
            "DOCKER_CONFIG": str(profile), "REGISTRY_AUTH_FILE": str(profile / "config.json")}
     (profile / "config.json").write_text("{}\n", encoding="ascii")
     if name == "podman":
@@ -175,11 +177,14 @@ def local_engine(name, profile):
             require(socket.is_socket() and socket.resolve() == socket and socket.stat().st_uid == uid,
                     "Unexpected user Docker endpoint")
         else:
-            socket = Path("/var/run/docker.sock").resolve(strict=True)
+            standard = Path("/var/run/docker.sock")
+            socket = standard.resolve(strict=True)
             require(socket.is_socket() and re.fullmatch(r"/run/([a-zA-Z0-9._-]+/)?docker\.sock", str(socket))
                     and socket.stat().st_uid == socket.parent.stat().st_uid == Path("/run").stat().st_uid
                     and not os.access(socket.parent, os.W_OK) and not os.access("/run", os.W_OK),
                     "Unexpected system Docker endpoint")
+            if not standard.is_symlink():
+                socket = standard  # Match install.sh when only /var/run is a link.
         prefix = [binary, "--host", "unix://" + str(socket)]
 
     def cli(*args, **kwargs):
@@ -194,7 +199,7 @@ def local_engine(name, profile):
                 and "name=rootless" in json.loads(cli("info", "--format", "{{json .SecurityOptions}}")),
                 "Local rootless Docker >= 28 on linux/amd64 required")
     print(f"Confirmed local rootless {name} on linux/amd64", flush=True)
-    return cli
+    return cli, prefix
 
 
 def image_id(value):
@@ -218,17 +223,54 @@ def owned_image(cli, token):
     return digest
 
 
-def launcher_path(profile, engine):
+def engine_guard(directory, name, prefix):
+    # Forward the real CLI unchanged on the single preflighted endpoint.
+    # Observe the actual helper exit before the normal launcher removes it.
+    guard = directory / name
+    command = shlex.join(prefix)
+    guard.write_text(f"""#!/bin/bash
+set -eu
+endpoint=({shlex.join(prefix[1:])})
+for expected in "${{endpoint[@]}}"; do
+    [[ ${{1:-}} == "$expected" ]] || exit 96
+    shift
+done
+if [[ ${{1:-}} == container && ${{2:-}} == start ]]; then
+    [[ $# == 5 && $3 == --attach && $4 == --interactive && $5 =~ ^[a-f0-9]{{64}}$ ]] || exit 97
+    proof={shlex.quote(str(directory / "observed"))}
+    echo started >> "$proof"
+    status=0
+    {command} "$@" || status=$?
+    timeout --kill-after=2s 15s {command} container inspect --format '{{{{.State.Status}}}} {{{{.State.ExitCode}}}}' "$5" </dev/null >> "$proof"
+    exit "$status"
+fi
+exec {command} "$@"
+""", encoding="utf-8")
+    guard.chmod(0o700)
+
+
+def observe_exit(path, expected):
+    proof = Path(path) / "observed"
+    if expected is None:
+        require(not proof.exists(), "Unexpected container start")
+        return
+    require(proof.exists() and read_file(proof, os.geteuid(), 64) == f"started\nexited {expected}\n".encode(),
+            "Missing or unexpected verifier exit")
+    proof.unlink()
+
+
+def launcher_path(profile, engine, prefix):
     # Only Bash, GNU/Linux utilities and the existing engine with its
     # helpers are visible to install.sh. No Python, SDK or OpenSSL CLI.
     directory = profile / "bin"
     directory.mkdir(mode=0o700)
     required = ("bash", "uname", "realpath", "stat", "cmp", "sha256sum", "flock", "dd", "find", "head",
-                "mktemp", "timeout", "env", "mkdir", "rm", "cat", engine)
+                "mktemp", "timeout", "env", "mkdir", "rm", "cat")
     for name in required:
         target = shutil.which(name, path=PATH)
         require(target, "Missing launcher prerequisite")
         (directory / name).symlink_to(target)
+    engine_guard(directory, engine, prefix)
     if engine == "podman":
         for name in ("newuidmap", "newgidmap", "conmon", "crun", "runc", "fuse-overlayfs", "catatonit",
                      "slirp4netns", "pasta", "netavark", "aardvark-dns"):
@@ -260,7 +302,8 @@ def run_matrix(name, cli, payload, path):
         case = NativeFixture()
         try:
             case.setUp()
-            exercise(case, name, digest, path=path, check_active=check_active)
+            exercise(case, name, digest, path=path, check_active=check_active,
+                     observe=lambda expected: observe_exit(path, expected))
         finally:
             require(case.doCleanups(), "Test fixture cleanup failed")
     finally:
@@ -285,8 +328,8 @@ def main():
         signal.signal(signum, request_stop)
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="craftos-offline-qa-") as directory:
         profile = Path(directory)
-        cli = local_engine(options.engine, profile)
-        path = launcher_path(profile, options.engine)
+        cli, prefix = local_engine(options.engine, profile)
+        path = launcher_path(profile, options.engine, prefix)
         run_matrix(options.engine, cli, archive(check_sources()), path)
 
 
