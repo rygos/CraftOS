@@ -101,10 +101,14 @@ internal sealed class CalendarSession(SchedulingDbContext db, CalendarProfile pr
         if (Link.Status != "connected")
             return new(profile.Provider, Link.Status == "working" && !Link.InUse ? "reconnect" : Link.Status,
                 null, null, [], []);
+        var deliveries = Deliveries.Values.OrderBy(r => r.StartUtc).ToArray();
+        // Lease expiry permits recovery. It cannot certify the window left by an interrupted worker.
+        if (Link.Lease.HasValue)
+            return new(profile.Provider, Link.InUse ? "working" : "unavailable", null, null, [], deliveries);
         var now = DateTime.UtcNow;
-        var fresh = !Link.InUse && Link.Failure is null && Link.CheckedUtc <= now && Link.CheckedUtc > now.AddMinutes(-15);
-        return new(profile.Provider, Link.InUse ? "working" : Link.Failure ?? "connected",
-            Link.CheckedUtc, fresh ? Link.From : null, fresh ? Link.Busy ?? [] : [], Deliveries.Values.OrderBy(r => r.StartUtc).ToArray());
+        var fresh = Link.Failure is null && Link.CheckedUtc <= now && Link.CheckedUtc > now.AddMinutes(-15);
+        return new(profile.Provider, Link.Failure ?? "connected", Link.CheckedUtc,
+            fresh ? Link.From : null, fresh ? Link.Busy ?? [] : [], deliveries);
     }
 
     internal async Task<CalendarTransfer> Release(Guid id, long revision, CancellationToken ct)
