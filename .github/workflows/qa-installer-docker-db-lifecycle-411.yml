@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 5
       - name: Verify the exact source checkpoint and dedicated QA overlay
         run: |
           set -euo pipefail
@@ -34,16 +34,23 @@ jobs:
           test "$GITHUB_EVENT_NAME" = push
           test "$GITHUB_REF" = refs/heads/test/installer-docker-db-lifecycle-411-phase-diagnostic
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA e51dd74a4f6d9f0fd48f773d1bc88e733ce33d47"
-          test "$(git rev-parse HEAD^^)" = 35d40b68385efb0889159c4dde17e20e6a6026dc
-          test "$(git rev-list --parents -n 1 HEAD^)" = 'e51dd74a4f6d9f0fd48f773d1bc88e733ce33d47 35d40b68385efb0889159c4dde17e20e6a6026dc'
-          test "$(git rev-parse HEAD^1^{tree})" = f2c98ba5489960da543618e1983ceab7850ac21c
-          test "$(git rev-parse HEAD~2^{tree})" = 482d485b184e6b249fab50206ae8cde097246bd3
-          test "$(git diff --name-status HEAD^ HEAD)" = $'M\t.github/workflows/qa-installer-docker-db-lifecycle-411.yml\nM\ttests/integration/installer_docker_db_lifecycle_qa.py\nA\ttests/integration/installer_docker_lifecycle_diagnostics.py'
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA f3d87dd35c58642535f92032eb2941906c822700"
+          test "$(git rev-list --parents -n 1 HEAD^)" = 'f3d87dd35c58642535f92032eb2941906c822700 2fa6fb91916de072eba7e059ad6d66f3067fcd08'
+          test "$(git rev-list --parents -n 1 HEAD~2)" = '2fa6fb91916de072eba7e059ad6d66f3067fcd08 e51dd74a4f6d9f0fd48f773d1bc88e733ce33d47'
+          test "$(git rev-list --parents -n 1 HEAD~3)" = 'e51dd74a4f6d9f0fd48f773d1bc88e733ce33d47 35d40b68385efb0889159c4dde17e20e6a6026dc'
+          test "$(git rev-parse 'HEAD^1^{tree}')" = 97d0c4868b3f1524e18a8e928719b0a5e60b8d82
+          test "$(git rev-parse 'HEAD~2^{tree}')" = 201c3105bfb1fbc5fa8b101d8369619dd7a338b4
+          test "$(git rev-parse 'HEAD~3^{tree}')" = f2c98ba5489960da543618e1983ceab7850ac21c
+          test "$(git rev-parse 'HEAD~4^{tree}')" = 482d485b184e6b249fab50206ae8cde097246bd3
+          test "$(git diff --name-status HEAD^ HEAD)" = $'M\t.github/workflows/qa-installer-docker-db-lifecycle-411.yml'
+          test "$(git diff --name-status HEAD~2 HEAD^)" = $'M\ttests/integration/installer_docker_db_lifecycle_qa.py\nA\ttests/integration/test_installer_docker_role_files.py'
+          test "$(git diff --name-status HEAD~3 HEAD~2)" = $'M\t.github/workflows/qa-installer-docker-db-lifecycle-411.yml\nM\ttests/integration/installer_docker_db_lifecycle_qa.py\nA\ttests/integration/installer_docker_lifecycle_diagnostics.py'
+          test -z "$(git status --porcelain --untracked-files=normal)"
       - name: Fixed diagnostic fixture preflight (no engine)
         run: |
           set -euo pipefail
           /usr/bin/python3 -I -B tests/integration/installer_docker_lifecycle_diagnostics.py --self-test
+          /usr/bin/python3 -I -B tests/integration/test_installer_docker_role_files.py -v
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           global-json-file: global.json
@@ -120,11 +127,21 @@ jobs:
             printf '%s: exit %d\n' "$label" "$status"
             if (( status != 0 )); then return "$status"; fi
           }
+          exact_output() {
+            local expected=$1 actual
+            shift
+            actual=$("$@") || return 1
+            [[ $actual == "$expected" ]]
+          }
+          build_files() (umask 022 && exec "$@")
+          audit_graph() {
+            dotnet package list --project "$1" --include-transitive --vulnerable --format json --output-version 1 --no-restore | python3 tools/nuget_audit.py
+          }
           # No package/daemon/network/permission setup on the runner.
-          logged existing-rootless-netavark bash -c 'test "$(podman --remote=false info --format "{{.Host.Security.Rootless}} {{.Host.NetworkBackend}} {{.Host.ServiceIsRemote}}")" = "true netavark false"'
-          logged podman-build-context bash -c 'test "$(podman info --format "{{.Host.Security.Rootless}} {{.Host.OS}} {{.Host.Arch}} {{.Host.ServiceIsRemote}}")" = "true linux amd64 false"'
+          logged existing-rootless-netavark exact_output 'true netavark false' podman --remote=false info --format '{{.Host.Security.Rootless}} {{.Host.NetworkBackend}} {{.Host.ServiceIsRemote}}'
+          logged podman-build-context exact_output 'true linux amd64 false' podman info --format '{{.Host.Security.Rootless}} {{.Host.OS}} {{.Host.Arch}} {{.Host.ServiceIsRemote}}'
           logged existing-recovery-python /usr/bin/python3 -B -c 'import cryptography'
-          logged pinned-podman-archive-writer bash -c 'test "$(podman --version)" = "podman version 4.9.3"'
+          logged pinned-podman-archive-writer exact_output 'podman version 4.9.3' podman --version
           logged archive-projection-compile /usr/bin/python3 -B -c 'import pathlib; files = [pathlib.Path("tests/integration") / name for name in ("installer_docker_archive.py", "test_installer_docker_archive.py", "installer_docker_db_lifecycle_qa.py", "installer_docker_lifecycle_diagnostics.py")]; [compile(path.read_bytes(), str(path), "exec") for path in files]'
           logged archive-projection-import /usr/bin/python3 -B -c 'import sys; sys.path.insert(0, "tests/integration"); import installer_docker_db_lifecycle_qa'
           logged archive-projection-fixtures /usr/bin/python3 -B tests/integration/test_installer_docker_archive.py
@@ -141,11 +158,11 @@ jobs:
           migrator=src/Host/Migrator/CraftOS.Host.Migrator.csproj
           for type in host migrator; do
             if [[ $type == host ]]; then project=$host; else project=$migrator; fi
-            logged "$type-restore" bash -c 'umask 022; exec dotnet restore "$1" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905' _ "$project"
-            logged "$type-vulnerabilities" bash -c 'set -euo pipefail; dotnet package list --project "$1" --include-transitive --vulnerable --format json --output-version 1 --no-restore | python3 tools/nuget_audit.py' _ "$project"
-            logged "$type-release-build" bash -c 'umask 022; exec dotnet build "$1" --configuration Release --no-restore' _ "$project"
+            logged "$type-restore" build_files dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+            logged "$type-vulnerabilities" audit_graph "$project"
+            logged "$type-release-build" build_files dotnet build "$project" --configuration Release --no-restore
           done
-          logged podman-build-context-recheck bash -c 'test "$(podman info --format "{{.Host.Security.Rootless}} {{.Host.OS}} {{.Host.Arch}} {{.Host.ServiceIsRemote}}")" = "true linux amd64 false"'
+          logged podman-build-context-recheck exact_output 'true linux amd64 false' podman info --format '{{.Host.Security.Rootless}} {{.Host.OS}} {{.Host.Arch}} {{.Host.ServiceIsRemote}}'
           existing=0
           podman --remote=false image exists "$tag" > "$root/logs/existing-tag.log" 2>&1 || existing=$?
           if (( existing != 1 )); then
@@ -153,7 +170,7 @@ jobs:
             exit 1
           fi
           build_attempted=true
-          logged original-backend-bundle bash -c 'umask 022; exec bash tools/ci_bundle.sh backend-linux-amd64 "$1"' _ "$root/backend"
+          logged original-backend-bundle build_files bash tools/ci_bundle.sh backend-linux-amd64 "$root/backend"
           image_id=$(podman --remote=false image inspect --format '{{.Id}}' "$tag" 2>"$root/logs/candidate-image.log")
           if [[ ! "$image_id" =~ ^(sha256:)?[a-f0-9]{64}$ ]]; then
             image_id=''
