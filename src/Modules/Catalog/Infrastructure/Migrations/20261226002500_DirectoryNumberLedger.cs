@@ -190,15 +190,26 @@ public sealed class DirectoryNumberLedger : Migration
             END $fn$;
 
             CREATE FUNCTION catalog.directory_maximum(tenant uuid, category text, mask text, width integer) RETURNS bigint
-            LANGUAGE plpgsql STABLE STRICT SECURITY INVOKER SET search_path=pg_catalog AS $fn$
-            DECLARE expression text; highest bigint;
+            LANGUAGE plpgsql STABLE CALLED ON NULL INPUT SECURITY INVOKER SET search_path=pg_catalog AS $fn$
+            DECLARE
+                nil CONSTANT uuid := '00000000-0000-0000-0000-000000000000';
+                actor text := current_setting('craftos.actor_id',true);
+                membership text := current_setting('craftos.membership_id',true);
+                scoped_tenant text := current_setting('craftos.tenant_id',true);
+                expression text;
+                highest bigint;
             BEGIN
                 IF current_setting('craftos.directory_action',true) IS DISTINCT FROM 'configure'
                     OR current_setting('craftos.operation',true) IS DISTINCT FROM 'catalog.edit'
-                    OR nullif(current_setting('craftos.actor_id',true),'') IS NULL
-                    OR nullif(current_setting('craftos.membership_id',true),'') IS NULL
-                    OR tenant IS DISTINCT FROM nullif(current_setting('craftos.tenant_id',true),'')::uuid
+                    OR tenant IS NULL OR tenant = nil
+                    OR pg_input_is_valid(actor,'uuid') IS NOT TRUE
+                    OR pg_input_is_valid(membership,'uuid') IS NOT TRUE
+                    OR pg_input_is_valid(scoped_tenant,'uuid') IS NOT TRUE
                 THEN RAISE EXCEPTION 'invalid directory scope' USING ERRCODE='42501'; END IF;
+                IF actor::uuid = nil OR membership::uuid = nil OR tenant IS DISTINCT FROM scoped_tenant::uuid
+                THEN RAISE EXCEPTION 'invalid directory scope' USING ERRCODE='42501'; END IF;
+                -- Preserve null propagation for non-scope arguments after validating the tenant.
+                IF category IS NULL OR mask IS NULL OR width IS NULL THEN RETURN NULL; END IF;
                 expression := catalog.directory_expression(mask,width);
                 CASE category
                     WHEN 'product' THEN

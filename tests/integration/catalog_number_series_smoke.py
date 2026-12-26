@@ -557,9 +557,9 @@ def verify_catalog_number_series(base, accounts, sql, require, lock_client, lock
     runtime = 'craftos_host_runtime'
 
     def scope(action='direct', actor=owner, member_id=membership, target=tid):
-        return (f"BEGIN; SET LOCAL craftos.tenant_id='{target}'; SET LOCAL craftos.actor_id='{actor}'; "
-                f"SET LOCAL craftos.membership_id='{member_id}'; SET LOCAL craftos.operation='catalog.edit'; "
-                f"SET LOCAL craftos.directory_action='{action}'; ")
+        context = (('tenant_id', target), ('actor_id', actor), ('membership_id', member_id),
+                   ('operation', 'catalog.edit'), ('directory_action', action))
+        return 'BEGIN; ' + ''.join(f"SET LOCAL craftos.{key}='{item}'; " for key, item in context if item is not None)
 
     def value(statement, role=runtime):
         return sql(statement, role).stdout.strip().splitlines()[-1]
@@ -569,6 +569,20 @@ def verify_catalog_number_series(base, accounts, sql, require, lock_client, lock
         # A connection, syntax or constraint error must never pass as an RLS denial.
         result = sql('\\set VERBOSITY sqlstate\n' + statement + '; ROLLBACK;', runtime, allow_error=True)
         return result.returncode == 3 and result.stderr.rstrip().endswith(' ' + expected)
+
+    maximum = f"SELECT catalog.directory_maximum('{tid}','product','X-{{NR}}',4)"
+    nil = str(UUID(int=0))
+    # Each statement uses a fresh runtime session. None omits that setting entirely.
+    for field in ('actor', 'member_id', 'target'):
+        for label, item in (('absent', None), ('empty', ''), ('nil', nil), ('invalid', 'not-a-uuid')):
+            require(denied(scope('configure', **{field: item}) + maximum),
+                    f'Configure requires a valid {field} context ({label})')
+    require(denied(scope('configure', target=other[1:]) + maximum) and
+            denied(scope('configure', target=nil) + f"SELECT catalog.directory_maximum('{nil}','product','X-{{NR}}',4)") and
+            denied(scope('configure') + "SELECT catalog.directory_maximum(NULL,'product','X-{NR}',4)"),
+            'Configure requires the exact nonempty tenant')
+    require(value(scope('configure') + maximum) == '800',
+            'Configure reads the current tenant maximum for the original mask')
 
     require(value('SELECT count(tenant_id) FROM catalog.directory_series_floor') == '0' and
             value(scope(actor='') + 'SELECT count(tenant_id) FROM catalog.directory_series_floor') == '0' and
