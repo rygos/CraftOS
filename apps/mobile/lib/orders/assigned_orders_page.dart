@@ -24,6 +24,7 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
   bool _loadingDetail = false;
   OrderFailure? _failure;
   int _pageNumber = 1;
+  int _generation = 0;
 
   @override
   void initState() {
@@ -80,6 +81,7 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
   }
 
   void _discard() {
+    _generation++;
     _request?.cancel();
     _request = null;
     _page = null;
@@ -182,6 +184,13 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
 
   @override
   Widget build(BuildContext context) {
+    // A retained button from a previous page or login must never send
+    // its assignment or cursor through the newly selected session.
+    final generation = _generation;
+    VoidCallback current(VoidCallback action) => () {
+      if (mounted && _foreground && generation == _generation) action();
+    };
+
     final widgets = <Widget>[
       Semantics(
         header: true,
@@ -203,7 +212,7 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
       if (_loadingDetail) {
         widgets.add(
           OutlinedButton(
-            onPressed: _loadList,
+            onPressed: current(_loadList),
             child: const Text('Zur Auftragsliste'),
           ),
         );
@@ -220,7 +229,7 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
       widgets.add(const SizedBox(height: CraftDesign.space4));
       widgets.add(
         OutlinedButton(
-          onPressed: _loadList,
+          onPressed: current(_loadList),
           child: const Text('Liste neu laden'),
         ),
       );
@@ -250,9 +259,15 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
         Text('Zuordnungsstand: ${detail.assignment.assignmentRevision}'),
         Text('Projektstand: ${detail.projectRevision}'),
         Text('Besetzungsstand: ${detail.allocationRevision}'),
+        const SizedBox(height: CraftDesign.space2),
+        // The same order may have other assignments beyond this page.
+        const Text(
+          'Bitte Kunde und Baustelle prüfen. Die Besuchszeit wird hier '
+          'nicht angezeigt. Bleibt der Termin unklar, bitte die Disposition fragen.',
+        ),
         const SizedBox(height: CraftDesign.space4),
         OutlinedButton(
-          onPressed: _loadList,
+          onPressed: current(_loadList),
           child: const Text('Zur Auftragsliste'),
         ),
       ]);
@@ -261,17 +276,24 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
       if (page.items.isEmpty) {
         message('Keine zugewiesenen Aufträge.');
       }
+      final numbers = page.items.map((item) => item.orderNumber).toSet();
+      if (numbers.length < page.items.length) {
+        message(
+          'Mehrere Zuordnungen zur selben Auftragsnummer. '
+          'Die Reihenfolge sagt nichts über die Besuchszeit aus.',
+        );
+      }
       for (final (index, item) in page.items.indexed) {
         widgets.add(const SizedBox(height: CraftDesign.space2));
         widgets.add(
           OutlinedButton(
-            onPressed: () => _loadDetail(item),
+            onPressed: current(() => _loadDetail(item)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Auftrag ${item.orderNumber}'),
                 Text(
-                  'Zuordnung ${index + 1} · Stand ${item.assignmentRevision}',
+                  'Zeile ${index + 1} · Stand ${item.assignmentRevision}',
                 ),
               ],
             ),
@@ -282,22 +304,23 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
       if (page.next case final next?) {
         widgets.add(
           OutlinedButton(
-            onPressed: () =>
-                _loadList(after: next, pageNumber: _pageNumber + 1),
+            onPressed: current(
+              () => _loadList(after: next, pageNumber: _pageNumber + 1),
+            ),
             child: const Text('Nächste Seite'),
           ),
         );
       }
       widgets.add(
         OutlinedButton(
-          onPressed: _loadList,
+          onPressed: current(_loadList),
           child: const Text('Liste neu laden'),
         ),
       );
     } else {
       widgets.add(
         OutlinedButton(
-          onPressed: _loadList,
+          onPressed: current(_loadList),
           child: const Text('Liste neu laden'),
         ),
       );

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:craftos_mobile/design_system.dart';
 import 'package:craftos_mobile/orders/assigned_orders.dart';
 import 'package:craftos_mobile/orders/assigned_orders_page.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -54,6 +55,107 @@ Future<void> answer(
 }
 
 void main() {
+  testWidgets('same number and stand keep distinct reads without ranking visits', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    // testWidgets enables semantics for the full interaction.
+    final transport = Transport();
+    final active = session(transport);
+    await tester.pumpWidget(view(active));
+    final rows = page([summary(3), summary(4)]);
+    await answer(tester, transport.calls.single, rows);
+    final warning = find.text(
+      'Mehrere Zuordnungen zur selben Auftragsnummer. '
+      'Die Reihenfolge sagt nichts über die Besuchszeit aus.',
+    );
+    expect(warning, findsOneWidget);
+    expect(find.text('Auftrag A-01'), findsNWidgets(2));
+    expect(find.bySemanticsLabel(RegExp('Zeile 1 · Stand 1')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Zeile 2 · Stand 1')), findsOneWidget);
+    expect(transport.calls, hasLength(1));
+    // Select the second row by keyboard, then the first with touch.
+    for (final visit in [4, 3]) {
+      if (visit == 4) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      } else {
+        await tester.tap(find.text('Zeile 1 · Stand 1'));
+      }
+      await tester.pump();
+      final read = transport.calls.last;
+      expect(read.uri, active.labels(id(visit)));
+      expect(read.uri.hasQuery, isFalse);
+      expect(find.textContaining('Kunde:'), findsNothing);
+      await answer(tester, read, orderLabels(visit));
+      expect(find.text('Kunde: Nordhafen GmbH'), findsOneWidget);
+      expect(find.text('Baustelle: Heizraum West'), findsOneWidget);
+      expect(find.textContaining('Disposition fragen'), findsOneWidget);
+      expect(find.textContaining(id(visit)), findsNothing);
+      expect(find.textContaining('Zeile '), findsNothing);
+      await tester.tap(find.text('Zur Auftragsliste'));
+      await tester.pump();
+      expect(transport.calls.last.uri, active.list());
+      await answer(
+        tester,
+        transport.calls.last,
+        visit == 4 ? rows : page([summary(3)]),
+      );
+    }
+    expect(warning, findsNothing);
+    expect(find.textContaining('Kunde:'), findsNothing);
+    expect(transport.calls, hasLength(5));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('old visit and cursor callbacks cannot cross a reload or login', (
+    tester,
+  ) async {
+    final first = Transport(), second = Transport();
+    await tester.pumpWidget(view(session(first)));
+    final rows = page(List.generate(25, (i) => summary(i + 1)), next: id(25));
+    await answer(tester, first.calls.single, rows);
+    VoidCallback action(String label) => tester
+        .widget<OutlinedButton>(find.ancestor(
+          of: find.text(label),
+          matching: find.byType(OutlinedButton),
+        ))
+        .onPressed!;
+    final visit = action('Zeile 1 · Stand 1');
+    await tester.scrollUntilVisible(find.text('Nächste Seite'), 300);
+    final next = action('Nächste Seite');
+    final reload = action('Liste neu laden');
+    reload();
+    await tester.pump();
+    await answer(tester, first.calls.last, page([summary(1)]));
+    await tester.pumpAndSettle();
+    visit();
+    next();
+    reload();
+    await tester.pump();
+    expect(first.calls, hasLength(2));
+    expect(find.text('Auftrag A-01'), findsOneWidget);
+
+    final stillVisible = action('Zeile 1 · Stand 1');
+    await tester.pumpWidget(view(session(second, company: 8)));
+    await answer(tester, second.calls.single, page([summary(1)]));
+    stillVisible();
+    next();
+    await tester.pump();
+    expect(second.calls, hasLength(1));
+    expect(find.text('Auftrag A-01'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    stillVisible();
+    expect(second.calls, hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'empty, bounded next page, distinct same-number visits and exact detail',
     (tester) async {
@@ -72,8 +174,8 @@ void main() {
         page(List.generate(25, (i) => summary(i + 1)), next: id(25)),
       );
       expect(find.text('Seite 1'), findsOneWidget);
-      expect(find.text('Zuordnung 1 · Stand 1'), findsOneWidget);
-      expect(find.text('Zuordnung 2 · Stand 1'), findsOneWidget);
+      expect(find.text('Zeile 1 · Stand 1'), findsOneWidget);
+      expect(find.text('Zeile 2 · Stand 1'), findsOneWidget);
       final next = find.text('Nächste Seite');
       await tester.scrollUntilVisible(next, 400);
       await tester.tap(next);
