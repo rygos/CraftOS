@@ -194,10 +194,11 @@ def seed(base, accounts, *, walkthrough=False):
                 call(None, old, access=access) == v1 | {'schemaVersion': 2, 'visitStart': '2031-02-03T12:00:00+01:00'},
                 'Only the explicitly selected HTTPS v2 visit adds its exact planned Berlin start')
 
-        invalid = (old + '?after=' + current['assignmentId'], old + '/', prefix + '/LABELS-v2',
+        invalid = (old + '?', old + '?after=' + current['assignmentId'], old + '/', prefix + '/LABELS-v2',
                    mobile + '/' + UUID(current['assignmentId']).hex + '/labels-v2')
         require(all(call(None, path, access=access, expected=404) is None for path in invalid) and
                 call(None, old, access=access, body={}, expected=404) is None and
+                call(None, old, access=access, method='HEAD', expected=None) == 405 and
                 call(None, old, access=dispatch, expected=403) is None and
                 call(None, old, access=outsider_access, expected=404) is None and
                 call(None, old, expected=401) is None,
