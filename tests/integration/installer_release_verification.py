@@ -18,6 +18,16 @@ PIN_MISMATCH = "CraftOS: Prüfstand, Prüfprogramm oder Vertrauensanker weicht v
 INCOMPLETE = "CraftOS: Getrennte private Prüfbestände unvollständig oder ungeeignet.\n"
 
 
+class NativeFixture(ReleaseFixture):
+    def mock_podman(self):
+        # Never create a substitute in a native run.
+        pass
+
+    def setUp(self):
+        # A transferred receipt requires a recorded port, no live socket.
+        super().setUp(port=18443)
+
+
 def transferred_stage(case):
     # Model the receiving host, using the real index generator's six inputs.
     # No assertions about the engine that originally staged the files.
@@ -36,14 +46,15 @@ def transferred_stage(case):
     ]))
 
 
-def exercise(case, engine, verifier, *, path=None):
-    # Do not place the project-test engine stub on PATH.
-    case.env["PATH"] = path or os.environ["PATH"]
+def exercise(case, engine, verifier, *, path=None, check_active=None):
+    case.env = {"PATH": path or os.environ["PATH"], "HOME": os.environ["HOME"], "LC_ALL": "C"}
     case.pins.update({"engine": engine, "verifier-sha256": verifier})
     transferred_stage(case)
     deadline = time.monotonic() + 300
 
     def check(label, *, valid=False, error=BLOCKED):
+        if check_active is not None:
+            check_active()
         before = case.snapshot()
         remaining = int(deadline - time.monotonic())
         if remaining < 1:
@@ -165,7 +176,7 @@ if __name__ == "__main__":
     options = parser.parse_args()
     if not re.fullmatch(r"[a-f0-9]{64}", options.verifier_sha256) or not os.geteuid():
         sys.exit("Independent verifier image ID and non-root user required")
-    fixture = ReleaseFixture()
+    fixture = NativeFixture()
     try:
         fixture.setUp()
         exercise(fixture, options.engine, options.verifier_sha256)

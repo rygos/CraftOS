@@ -81,7 +81,7 @@ def images(*, architecture="amd64", config_size_delta=0, layer_change=False, rol
 
 
 class ReleaseFixture(InstallerFixture):
-    def setUp(self):
+    def setUp(self, *, port=None):
         super().setUp()
         self.now = int(time.time())
         self.root_key, self.origin, self.approval = (Ed25519PrivateKey.generate() for _ in range(3))
@@ -98,7 +98,7 @@ class ReleaseFixture(InstallerFixture):
             self.media / "approval.bundle", *(self.proof / f"{name}.evidence" for name in EVIDENCE),
             self.media / "release.bundle", self.media / "installer.bundle",
         )
-        self.opts = {**self.plan_options(), "https-port": free_port()}
+        self.opts = {**self.plan_options(), "https-port": free_port() if port is None else port}
         self.pins = {
             "engine": "podman", "revision": REVISION, "state-dir": self.state,
             **{name: value for name, value in self.opts.items() if name != "index"},

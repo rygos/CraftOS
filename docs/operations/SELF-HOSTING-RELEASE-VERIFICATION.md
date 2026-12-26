@@ -253,6 +253,10 @@ Sollwerte sind im Projekt voreingestellt. Die normale CI führt die erste
 Suite im Backend-Job mit unverändertem `contents: read` aus. Sie signiert
 keine echten Artefakte und veröffentlicht keine Attestierungen.
 
+Für einen [einmaligen lokalen Lauf mit Rootless-Podman](../testing/P19-14-OFFLINE-VERIFICATION.md)
+gibt es einen separaten, an den geprüften Quellstand gebundenen QA-Aufruf.
+Das dort kurzzeitig erzeugte Testimage darf nicht für den Betrieb verwendet werden.
+
 **Vor einer betrieblichen Nutzung gesondert entscheiden und prüfen**
 
 1. Ein kleines, getrennt gebautes, geprüftes und freigegebenes
