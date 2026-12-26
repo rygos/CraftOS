@@ -36,6 +36,7 @@ public sealed partial class CaseService
                 }
 
                 var issued = await FeedbackTime(ct);
+                if (prior is not null && issued < prior.Issued) throw Conflict();
                 var expires = issued + Lifetime;
                 var id = Guid.NewGuid();
                 var revision = checked((prior?.Revision ?? 0L) + 1);
@@ -84,7 +85,8 @@ public sealed partial class CaseService
             await SelectInvitation(invitation, ct);
             if (await IsRevoked(ct)) throw Conflict();
             var claim = await Claim(ct);
-            if (claim is not null && claim.Kind is not ("stars" or "skip")) throw Conflict();
+            if (claim is not null && (claim.Kind is not ("stars" or "skip") || claim.Request == request))
+                throw Conflict();
             var now = await FeedbackTime(ct);
             if (now < (claim?.At ?? latest.Issued)) throw Conflict();
             FeedbackProcess!.RetireInvitation(release, invitation);

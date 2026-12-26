@@ -8,6 +8,65 @@ namespace CraftOS.PostgreSql.Tests;
 
 internal static partial class FeedbackAccessChecks
 {
+    private sealed class ProcessClock : TimeProvider
+    {
+        internal DateTimeOffset? FixedUtc;
+        internal long Elapsed;
+        public override DateTimeOffset GetUtcNow() => FixedUtc ?? DateTimeOffset.UtcNow;
+        public override long GetTimestamp() => Elapsed;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+    }
+
+    internal static async Task Expiration(string connection, CancellationToken ct)
+    {
+        await using var op = new NpgsqlConnection(connection);
+        await using var migration = await Migrate(op, null, ct);
+        await using var db = await Runtime(connection, ct);
+        var access = new Access();
+        var clock = new ProcessClock();
+        var service = access.Service(db, new FeedbackLinkProcess(clock));
+        Task Issue(int n) => service.IssueFeedback(Scope(n), Id(11, n), Digest(n), null, ct);
+        Task<FeedbackDecision> Submit(int n) =>
+            service.RedeemFeedback(Digest(n), Id(12, n), Disposition.Stars, 2, ct);
+        for (var n = 1; n <= 6; n++) await Seed(op, n, ct);
+
+        await Issue(1);
+        await Issue(2);
+        Assert.Equal(FeedbackDecision.Applied, await Submit(1));
+        clock.Elapsed = Lifetime.Ticks;
+        Assert.Equal(FeedbackDecision.Denied, await Submit(1));
+        Assert.Equal(FeedbackDecision.Denied, await Submit(2));
+        clock.Elapsed = 0;
+        await Refuse(CustomerError.Conflict, () => Issue(3));
+        Assert.Equal(FeedbackDecision.Denied, await Submit(2));
+
+        clock = new ProcessClock();
+        service = access.Service(db, new FeedbackLinkProcess(clock));
+        Assert.Equal(FeedbackDecision.Denied, await Submit(1));
+        Assert.Equal(FeedbackDecision.Denied, await Submit(2));
+        await Issue(3);
+        clock.FixedUtc = Assert.IsType<DateTime>(await Scalar(op,
+            $"SELECT expires_at FROM portal.feedback_invitation WHERE grant_id='{Id(2, 3)}'", ct));
+        Assert.Equal(FeedbackDecision.Denied, await Submit(3));
+        clock.FixedUtc = null;
+        Assert.Equal(FeedbackDecision.Denied, await Submit(3));
+
+        clock = new ProcessClock();
+        service = access.Service(db, new FeedbackLinkProcess(clock));
+        await Issue(4);
+        await Issue(5);
+        clock.FixedUtc = DateTimeOffset.UtcNow.AddMinutes(-1);
+        Assert.Equal(FeedbackDecision.Denied, await Submit(4));
+        clock.FixedUtc = null;
+        Assert.Equal(FeedbackDecision.Denied, await Submit(5));
+        await Refuse(CustomerError.Conflict, () => Issue(6));
+        Assert.Equal(5L, await Scalar(op, "SELECT count(*) FROM portal.feedback_invitation", ct));
+        Assert.Equal(1L, await Scalar(op, "SELECT count(*) FROM portal.feedback_terminal_claim", ct));
+        Assert.Equal(1L, await Scalar(op, "SELECT count(*) FROM portal.feedback_receipt", ct));
+        Assert.Equal(1L, await Scalar(op, "SELECT count(*) FROM portal.case_rating", ct));
+        await Clean(Session(db), ct);
+    }
+
     internal static async Task Authorization(string connection, CancellationToken ct)
     {
         await using var op = new NpgsqlConnection(connection);
@@ -119,6 +178,8 @@ internal static partial class FeedbackAccessChecks
             Assert.Equal(FeedbackDecision.Denied, await cases.RedeemFeedback(digest, request, Disposition.Stars, n % 5 + 1, ct));
             Assert.Equal(FeedbackDecision.Denied, await cases.RedeemFeedback(digest, Guid.NewGuid(), Disposition.Stars, n, ct));
             await Refuse(CustomerError.Conflict, () => cases.IssueFeedback(scope, Guid.NewGuid(), Digest(100 + n), id, ct));
+            await Refuse(CustomerError.Conflict, () => cases.RevokeFeedback(scope, id, request, ct));
+            Assert.Equal(FeedbackDecision.Repeat, await cases.RedeemFeedback(digest, request, Disposition.Stars, n, ct));
             await cases.RevokeFeedback(scope, id, Guid.NewGuid(), ct);
             Assert.Equal(FeedbackDecision.Denied, await cases.RedeemFeedback(digest, request, Disposition.Stars, n, ct));
             await Refuse(CustomerError.Conflict, () => cases.RevokeFeedback(scope, id, Guid.NewGuid(), ct));
