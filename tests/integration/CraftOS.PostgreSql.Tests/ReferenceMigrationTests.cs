@@ -235,6 +235,14 @@ public sealed class ReferenceMigrationTests
     public Task FeedbackStarsAndReceiptsRequireExactDeferredReciprocity() =>
         WithFeedbackDatabase(FeedbackAccessChecks.Reciprocity);
 
+    [Fact]
+    public Task FeedbackWritersSerializeAcrossIndependentConnections() =>
+        WithFeedbackDatabase(FeedbackAccessChecks.Concurrency);
+
+    [Fact]
+    public Task FeedbackRollbackUnknownCommitAndPooledReuseFailClosed() =>
+        WithFeedbackDatabase(FeedbackAccessChecks.RollbackAndPooling);
+
     private static async Task WithFeedbackDatabase(Func<string, CancellationToken, Task> check)
     {
         var ct = TestContext.Current.CancellationToken;
