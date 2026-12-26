@@ -169,8 +169,8 @@ class ReleaseFixture(InstallerFixture):
         for key, value in {**self.pins, **changes}.items():
             if value is not None:
                 argv += [f"--{key}", str(value)]
-        # Send TERM first so the launcher's EXIT trap can clean up. Native
-        # engine QA allows more time than all the launcher's own deadlines.
+        # Send TERM first so the launcher's EXIT trap can clean up even
+        # when a native run exhausts the remaining suite budget.
         result = subprocess.run(["timeout", "--kill-after=90s", f"{deadline}s", *argv, *extra],
                                 cwd=self.root, env=env or self.env, capture_output=True, text=True, check=False)
         self.assertIn(result.returncode, (0, 1))
