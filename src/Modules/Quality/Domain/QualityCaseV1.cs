@@ -131,6 +131,45 @@ internal static class QualityCaseV1
         public override string ToString() => nameof(Outcome);
     }
 
+    // Independent observations for a single synthetic read. The caller must establish
+    // current coordinator access and assignee eligibility even at an unchanged case
+    // revision. The read ID only correlates them. No command or receipt confers access.
+    internal sealed record CoordinatorAccess(CaseIdentity Identity, long Revision, Guid ReadId,
+        MemberRef Coordinator, bool Active, bool Authorized)
+    {
+        public override string ToString() => nameof(CoordinatorAccess);
+    }
+
+    internal enum Eligibility { Unknown, Eligible, Ineligible }
+    internal sealed record AssigneeEligibility(CaseIdentity Identity, long Revision, Guid ReadId,
+        MemberRef Member, Eligibility Current)
+    {
+        public override string ToString() => nameof(AssigneeEligibility);
+    }
+
+    // Only meaningful within the already authorized case scope. No source,
+    // contact marker, employee identity, reason for withdrawal or proposed successor.
+    internal sealed record HandoffNeeded(Guid CaseId, long Revision, DateOnly Due)
+    {
+        public override string ToString() => nameof(HandoffNeeded);
+    }
+
+    internal static HandoffNeeded? FindHandoff(CaseState? current, MemberRef? viewer, Guid readId,
+        CoordinatorAccess? access, AssigneeEligibility? eligibility)
+    {
+        if (current is null || !ValidState(current) || !CanFollowUp(current.Status) ||
+            current.Assignee is not { } assigned || current.Due is not { } due ||
+            readId == Guid.Empty || viewer is null || !ValidMember(viewer) ||
+            viewer.AccountId == assigned.AccountId || viewer.MembershipId == assigned.MembershipId ||
+            access is not { Active: true, Authorized: true } || access.Coordinator != viewer ||
+            access.ReadId != readId || access.Revision != current.Revision || access.Identity != IdentityOf(current) ||
+            eligibility is not { Current: Eligibility.Ineligible } || eligibility.Member != assigned ||
+            eligibility.ReadId != readId || eligibility.Revision != current.Revision || eligibility.Identity != access.Identity)
+            return null;
+
+        return new(current.Scope.CaseId, current.Revision, due);
+    }
+
     internal static Outcome Apply(CaseState? current, Command? command, ActorObservation? actor,
         DateTime atUtc, SourceObservation? source = null, TargetObservation? target = null, Receipt? previous = null)
     {

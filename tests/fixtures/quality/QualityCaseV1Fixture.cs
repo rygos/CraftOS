@@ -550,6 +550,96 @@ internal static class QualityCaseV1Fixture
             new[] { "Actor", "After", "Before", "Command", "Identity", "OccurredAtUtc", "Revision" }));
     }
 
+    private static (CoordinatorAccess Access, AssigneeEligibility Eligibility) ReadFor(CaseState state)
+    {
+        var identity = new CaseIdentity(state.Scope, state.Source, state.Category, state.Contact);
+        return (new(identity, state.Revision, Id(200), Coordinator, true, true),
+            new(identity, state.Revision, Id(200), Assignee, Eligibility.Ineligible));
+    }
+
+    private static void WithdrawalFlagsTheSameUnresolvedCaseWithoutATransition()
+    {
+        var assigned = Assigned();
+        var ack = Step(assigned.State, new Acknowledge(), Assignee, 102);
+        var start = Cmd(ack, new Start(), 103);
+        var (work, receipt) = Applied(Run(ack, start, Assignee));
+        var (access, eligibility) = ReadFor(work);
+        var original = work with { };
+        Need(FindHandoff(work, Coordinator, Id(199), access with { ReadId = Id(199) },
+            eligibility with { ReadId = Id(199), Current = Eligibility.Eligible }) is null);
+        var flag = FindHandoff(work, Coordinator, Id(200), access, eligibility);
+        Need(flag == new HandoffNeeded(Scope.CaseId, 4, Due) &&
+            FindHandoff(work, Coordinator, Id(200), access, eligibility) == flag);
+        Need(work == original && work.Status == Status.InProgress && work.Assignee == Assignee &&
+            work.Resolution is null && work.Due == Due && work.ChangedAtUtc == At &&
+            receipt.Identity == assigned.Receipt.Identity && receipt.Command == start &&
+            receipt.Revision == work.Revision && assigned.Receipt.Command.Action == new Assign(Assignee, Due));
+        var resolve = Cmd(work, new Resolve(ResolutionCode.Addressed), 104);
+        Neutral(Apply(work, resolve, Observe(work, resolve, Assignee) with { Authorized = false }, At), Decision.Denied);
+        Neutral(Run(work, Cmd(work, new Assign(Alternate, Due), 105), Coordinator), Decision.Conflict);
+        Need(flag!.ToString() == nameof(HandoffNeeded) && access.ToString() == nameof(CoordinatorAccess) &&
+            eligibility.ToString() == nameof(AssigneeEligibility));
+    }
+
+    private static void OnlyIndependentExactCurrentObservationsCanRevealAHandoff()
+    {
+        var state = Working();
+        var (access, eligibility) = ReadFor(state);
+        void Hidden(CoordinatorAccess? a, AssigneeEligibility? e) =>
+            Need(FindHandoff(state, Coordinator, Id(200), a, e) is null);
+        Hidden(null, eligibility);
+        Hidden(access, null);
+        Hidden(access with { Active = false }, eligibility);
+        Hidden(access with { Authorized = false }, eligibility);
+        Hidden(access with { Coordinator = Alternate }, eligibility);
+        Hidden(access with { Revision = 3 }, eligibility);
+        Hidden(access, eligibility with { Revision = 3 });
+        Hidden(access with { ReadId = Id(201) }, eligibility);
+        Hidden(access, eligibility with { ReadId = Id(201) });
+        Hidden(access, eligibility with { Member = Assignee with { MembershipId = Id(201) } });
+        Hidden(access, eligibility with { Member = Assignee with { AccountId = Id(201) } });
+        foreach (var value in new[] { Eligibility.Unknown, Eligibility.Eligible, (Eligibility)99 })
+            Hidden(access, eligibility with { Current = value });
+        foreach (var viewer in new[] { Assignee, Alternate, Assignee with { MembershipId = Id(201) } })
+            Need(FindHandoff(state, viewer, Id(200), access, eligibility) is null);
+        Need(FindHandoff(state, Assignee, Id(200), access with { Coordinator = Assignee }, eligibility) is null);
+        Need(FindHandoff(state, Coordinator, Guid.Empty, access with { ReadId = Guid.Empty },
+            eligibility with { ReadId = Guid.Empty }) is null);
+        var identity = access.Identity;
+        foreach (var foreign in new[]
+        {
+            identity with { Scope = Scope with { TenantId = Id(210) } },
+            identity with { Scope = Scope with { CompanyId = Id(210) } },
+            identity with { Scope = Scope with { CustomerId = Id(210) } },
+            identity with { Scope = Scope with { CaseId = Id(210) } },
+            identity with { Source = state.Source with { SourceInstanceId = Id(210) } },
+            identity with { Source = state.Source with { ReferenceId = Id(210) } },
+            identity with { Category = Category.Other }, identity with { Contact = ContactMarker.Unknown }
+        })
+        {
+            Hidden(access with { Identity = foreign }, eligibility);
+            Hidden(access, eligibility with { Identity = foreign });
+            Hidden(access with { Identity = foreign }, eligibility with { Identity = foreign });
+        }
+    }
+
+    private static void HandoffUsesOnlyOutstandingWorkAndItsRecordedDueDate()
+    {
+        foreach (var state in new[] { Assigned().State, Acknowledged(), Working(),
+            Step(Working(), new FollowUp(Due.AddDays(2)), Assignee, 104) })
+        {
+            var (access, eligibility) = ReadFor(state);
+            Need(FindHandoff(state, Coordinator, Id(200), access, eligibility) ==
+                new HandoffNeeded(Scope.CaseId, state.Revision, state.Due!.Value));
+        }
+        foreach (var state in new[] { Opened(), Resolved(), Closed(), Working() with { Due = null },
+            Working() with { Assignee = null }, Working() with { Resolution = ResolutionCode.Withdrawn } })
+        {
+            var (access, eligibility) = ReadFor(state);
+            Need(FindHandoff(state, Coordinator, Id(200), access, eligibility) is null);
+        }
+    }
+
     public static int Main()
     {
         (string Name, Action Run)[] cases =
@@ -576,7 +666,10 @@ internal static class QualityCaseV1Fixture
             (nameof(NeutralPayloadCodesAndDatesCannotBeInvented), NeutralPayloadCodesAndDatesCannotBeInvented),
             (nameof(ReopenClearsCurrentAssignmentAndOldAssigneeReplayIsDenied), ReopenClearsCurrentAssignmentAndOldAssigneeReplayIsDenied),
             (nameof(SeparateTenantCompanyCustomerAndCaseCannotShareReceipt), SeparateTenantCompanyCustomerAndCaseCannotShareReceipt),
-            (nameof(MinimalStateAndReceiptDiagnosticsAreRedacted), MinimalStateAndReceiptDiagnosticsAreRedacted)
+            (nameof(MinimalStateAndReceiptDiagnosticsAreRedacted), MinimalStateAndReceiptDiagnosticsAreRedacted),
+            (nameof(WithdrawalFlagsTheSameUnresolvedCaseWithoutATransition), WithdrawalFlagsTheSameUnresolvedCaseWithoutATransition),
+            (nameof(OnlyIndependentExactCurrentObservationsCanRevealAHandoff), OnlyIndependentExactCurrentObservationsCanRevealAHandoff),
+            (nameof(HandoffUsesOnlyOutstandingWorkAndItsRecordedDueDate), HandoffUsesOnlyOutstandingWorkAndItsRecordedDueDate)
         ];
         var failed = 0;
         foreach (var test in cases)
