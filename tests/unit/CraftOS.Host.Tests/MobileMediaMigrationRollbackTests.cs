@@ -8,15 +8,67 @@ using Xunit;
 
 namespace CraftOS.Host.Tests;
 
-// Explicit migration test selected ONLY by the synthetic host-smoke fixture.
+// Explicit migration test selected only by the isolated Host and restore fixtures.
 // Never target the installation database or expose a downgrade command.
 public sealed class MobileMediaMigrationRollbackTests
 {
+    // Both directions of mixing must fail, even for one complete policy
+    // or for just its USING clause with the original WITH CHECK left intact.
+    private static string[] PolicyDrift(bool restored) =>
+    [
+        restored
+            ? """
+              ALTER POLICY document_read ON documents.file_index USING (EXISTS (SELECT 1 FROM documents.file_version v
+                  WHERE (v.tenant_id,v.id)=(file_index.tenant_id,file_index.version_id) AND v.state='ready'))
+              """
+            : """
+              ALTER POLICY document_read ON documents.file_index USING (EXISTS (SELECT 1 FROM documents.file_version v
+                  WHERE v.tenant_id=file_index.tenant_id AND v.id=file_index.version_id AND v.state='ready'))
+              """,
+        restored
+            ? """
+              ALTER POLICY document_update ON documents.file_version
+                  USING (current_setting('craftos.operation',true)='dms.scan' AND state IN ('pending','unavailable')
+                      AND EXISTS (SELECT 1 FROM documents.document_record d
+                          WHERE (d.tenant_id,d.id)=(file_version.tenant_id,file_version.document_id)
+                              AND d.owner_membership_id=nullif(current_setting('craftos.membership_id',true),'')::uuid))
+              """
+            : """
+              ALTER POLICY document_update ON documents.file_version
+                  USING (current_setting('craftos.operation',true)='dms.scan'
+                      AND state::text=ANY(ARRAY['pending'::varchar,'unavailable'::varchar]::text[])
+                      AND EXISTS (SELECT 1 FROM documents.document_record d
+                          WHERE d.tenant_id=file_version.tenant_id AND d.id=file_version.document_id
+                              AND d.owner_membership_id=nullif(current_setting('craftos.membership_id',true),'')::uuid))
+              """,
+        // Keep the same UUID column dependencies but change the operator or correlated column pairing.
+        """
+        ALTER POLICY document_read ON documents.review_notice USING (
+            responsible_id = nullif(current_setting('craftos.membership_id',true),'')::uuid AND EXISTS (
+                SELECT 1 FROM documents.document_record d WHERE d.tenant_id=review_notice.tenant_id AND d.id<>review_notice.document_id))
+        """,
+        """
+        ALTER POLICY document_read ON documents.review_notice USING (
+            responsible_id = nullif(current_setting('craftos.membership_id',true),'')::uuid AND EXISTS (
+                SELECT 1 FROM documents.document_record d WHERE (d.id,d.tenant_id)=(review_notice.tenant_id,review_notice.document_id)))
+        """,
+        "ALTER POLICY segment_add ON documents.search_segment WITH CHECK (current_setting('craftos.operation',true)::varchar(4)='dms.scan' OR current_setting('craftos.search_backfill',true)='verified')",
+        "ALTER POLICY segment_add ON documents.search_segment WITH CHECK (current_setting('craftos.operation',true) COLLATE \"C\"='dms.scan' OR current_setting('craftos.search_backfill',true)='verified')",
+        "ALTER POLICY segment_add ON documents.search_segment WITH CHECK (lower(current_setting('craftos.operation',true))='dms.scan' OR current_setting('craftos.search_backfill',true)='verified')",
+        "ALTER POLICY recognition_read ON documents.recognized_text TO craftos_documents_owner",
+        "DROP POLICY recognition_read ON documents.recognized_text; CREATE POLICY recognition_read ON documents.recognized_text FOR DELETE TO craftos_host_runtime USING (true)",
+        "DROP POLICY recognition_read ON documents.recognized_text; CREATE POLICY recognition_read ON documents.recognized_text AS RESTRICTIVE FOR SELECT TO craftos_host_runtime USING (true)",
+        // An absent clause is distinct from an explicit TRUE.
+        "DROP POLICY recognition_read ON documents.recognized_text; CREATE POLICY recognition_read ON documents.recognized_text FOR SELECT TO craftos_host_runtime",
+        "ALTER POLICY recognition_read ON documents.recognized_text RENAME TO renamed_read",
+        "ALTER POLICY document_update ON documents.file_version WITH CHECK (true)"
+    ];
+
     [Fact(Explicit = true)]
     public async Task ActualEfMigrationProtectsPrivateMediaHistory()
     {
         var phase = Environment.GetEnvironmentVariable("CRAFTOS_QA_MEDIA_PHASE");
-        Assert.True(phase is "legacy" or "empty" or "fresh" or "nonempty");
+        Assert.True(phase is "legacy" or "empty" or "fresh" or "nonempty" or "restored" or "restored-legacy");
         var settings = DatabaseAccess.ReadFile(Environment.GetEnvironmentVariable("CRAFTOS_QA_MEDIA_CONN"),
             DatabaseAccess.MigrationRole);
         Assert.Equal("127.0.0.1", settings.Host);
@@ -62,10 +114,14 @@ public sealed class MobileMediaMigrationRollbackTests
             Assert.True(await NoPrivateCatalog());
             return;
         }
-        if (phase == "fresh")
+        if (phase is "fresh" or "restored")
         {
-            Assert.Empty(await History());
-            await migrator.MigrateAsync(cancellationToken: ct);
+            if (phase == "fresh")
+            {
+                Assert.Empty(await History());
+                await migrator.MigrateAsync(cancellationToken: ct);
+            }
+            // A logical restore must be ready before even re-running the migrator.
             Assert.Equal(migrations, await History());
             Assert.True(await Guard());
             Assert.False(documents.Database.HasPendingModelChanges());
@@ -100,7 +156,7 @@ public sealed class MobileMediaMigrationRollbackTests
                 "ALTER TABLE documents.mobile_media_receipt ADD COLUMN drift boolean",
                 "REVOKE USAGE ON SCHEMA documents FROM craftos_host_runtime",
                 "CREATE TABLE documents.private_extra_fk (tenant_id uuid,link_id uuid,FOREIGN KEY (tenant_id,link_id) REFERENCES documents.mobile_media_reservation (tenant_id,link_id))"
-            })
+            }.Concat(PolicyDrift(phase == "restored")))
             {
                 drift++;
                 await using var transaction = await documents.Database.BeginTransactionAsync(ct);
@@ -114,33 +170,34 @@ public sealed class MobileMediaMigrationRollbackTests
             }
             return;
         }
-        if (phase == "empty")
+        if (phase is "empty" or "restored-legacy")
         {
             Assert.Equal(migrations[..^1], await History());
-            // An altered preexisting policy must fail preflight, not become
-            // a new accepted semantic snapshot. Restore the exact old policy.
-            await documents.Database.ExecuteSqlRawAsync("ALTER POLICY document_read ON documents.file_version USING (true)", ct);
-            try
+            // Run EF's exact upgrade SQL in a rollback-only transaction. Recreating a
+            // mutated policy by hand here would silently mix the two reference forms.
+            var upgrade = migrator.GenerateScript(migrations[^2], migrations[^1], MigrationsSqlGenerationOptions.NoTransactions);
+            foreach (var statement in PolicyDrift(phase == "restored-legacy")
+                .Append("ALTER POLICY document_read ON documents.file_version USING (true)"))
             {
-                var error = await Assert.ThrowsAnyAsync<Exception>(() => migrator.MigrateAsync(cancellationToken: ct));
-                var postgres = Assert.IsType<PostgresException>(error.GetBaseException());
-                Assert.Equal("P0001", postgres.SqlState);
-                Assert.Equal("Existing DMS policy definitions differ", postgres.MessageText);
+                await using var transaction = await documents.Database.BeginTransactionAsync(ct);
+                try
+                {
+                    await documents.Database.ExecuteSqlRawAsync(statement, ct);
+                    await using var command = connection.CreateCommand();
+                    command.CommandText = upgrade;
+                    var error = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync(ct));
+                    Assert.Equal("P0001", error.SqlState);
+                    Assert.Equal("Existing DMS policy definitions differ", error.MessageText);
+                }
+                finally { await transaction.RollbackAsync(ct); }
                 Assert.Equal(migrations[..^1], await History());
+                Assert.True(await NoPrivateCatalog());
             }
-            finally
-            {
-                await documents.Database.ExecuteSqlRawAsync("""
-                    ALTER POLICY document_read ON documents.file_version
-                    USING (EXISTS (SELECT 1 FROM documents.document_record d
-                        WHERE (d.tenant_id,d.id) = (file_version.tenant_id,file_version.document_id)) AND (state = 'ready' OR EXISTS (SELECT 1 FROM documents.document_record d
-                        WHERE (d.tenant_id,d.id) = (file_version.tenant_id,file_version.document_id) AND d.owner_membership_id = nullif(current_setting('craftos.membership_id', true), '')::uuid)));
-                    """, ct);
-            }
-            Assert.True(await NoPrivateCatalog());
             await migrator.MigrateAsync(cancellationToken: ct);
             Assert.Equal(migrations, await History());
             Assert.True(await Guard());
+            Assert.False(documents.Database.HasPendingModelChanges());
+            if (phase == "restored-legacy") return;
             await migrator.MigrateAsync(migrations[^2], ct);
             Assert.Equal(migrations[..^1], await History());
             Assert.True(await NoPrivateCatalog());
