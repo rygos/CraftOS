@@ -97,13 +97,78 @@ Vertrag, sichere Konfigurations-/Reload-Lebensdauer, gezielte Berechtigungs-
 Prüfung und das passende UI. Keine produktive Betriebsfreigabe, bevor dieser
 Entwurf und die tatsächliche Weiterentwicklung unabhängig geprüft wurden.
 
+## Warum die regionale Eingabe noch gesperrt bleibt
+
+Die [Routenvorschau](../../src/Modules/Scheduling/Infrastructure/Routing/LocalPreview.cs)
+prüft Mandant, Gesellschaft und `scheduling.dispatch.read`. Die
+[Weboberfläche](../../apps/web/src/RoutePreviewPanel.tsx) wählt bekannte
+öffentliche Orte im Monaco-Profil. Der [V1-Schlüssel](../../src/Modules/Scheduling/Contracts/LocalRoute.cs)
+enthält keinen Ort und keinen Bezug zu einem zugewiesenen Auftrag. Ein
+Freitextfeld für beliebige Viererschlüssel würde die bisherige Auswahl
+auf den gesamten Regionalindex ausweiten.
+
+Der [persönliche Auftrag](../../src/Modules/Scheduling/Contracts/MobileOrders.cs)
+bindet die serverseitige Momentaufnahme an Person, Mitgliedschaft, Mandant,
+Gesellschaft, Niederlassung, Zuweisung und Buchungsstand. Die
+[Prüfung](../../src/Modules/Scheduling/Infrastructure/MobileOrderSelection.cs)
+nutzt eine aktive Sitzung und aktuelle Projektdaten. Der Bezug `SiteId`
+enthält jedoch keine Anschrift. Weder [Projektort](../../src/Modules/Projects/Contracts/ProjectWork.cs)
+noch [Objektverweis](../../src/Modules/CRM/Contracts/Properties.cs)
+liefern eine freigegebene Einsatzadresse. Das
+[Adressbuch](../../src/Modules/CRM/Infrastructure/AddressBook.cs) prüft
+zusätzlich `crm.addresses.read`. Seine
+[Adressen](../../src/Modules/CRM/Contracts/Addresses.cs) gehören zum Kunden
+und haben keine eigene Hausnummer als separates Feld.
+
+Für eine auftragsbezogene Abfrage fehlt daher die fachlich bestätigte
+Zuordnung einer genauen, versionierten Einsatzadresse zum zugewiesenen
+Objekt. Beim späteren Lesen müssten die zuständigen Module sowohl diesen
+Bezug als auch die genannten Rechte vor der Abfrage und vor der Ausgabe
+bestätigen. Keine Ableitung aus Kundendaten, Freitext, Titel oder
+Rechnungsanschrift. Bis dahin bleiben die regionale Suche in API und
+Oberfläche sowie die Kopplung an echte Auftragsdaten gesperrt.
+
 ## Privater Wire-V1-Zwischenschritt (noch ohne Listener und Host-Anbindung)
 
 Der interne Baustein `tools/routing_ipc.py` und sein .NET-Gegenstück
 `RegionalIpc` behandeln ausschließlich einen bereits verbundenen lokalen
 AF_UNIX-Stream. Sie öffnen/binden selbst keinerlei produktiven Socket oder
-Adresse. Die Operator-Peer-Prüfung ist eine noch ausstehende Vorbedingung,
-kein durch den Generationsbezug ersetzter Zugriffsschutz.
+Adresse.
+
+### Linux-Empfang im Regionsprozess
+
+Bei jedem `serve_connected` muss der Betreiber die erwartete UID und GID
+der Gegenstelle im Namensraum des Empfängers unabhängig vorgeben.
+Der Empfänger verlangt einen verbundenen Unix-Stream und prüft vor
+der ersten Anfrage die vom Kernel gelieferte Gegenstelle mit
+[`SO_PEERCRED`](https://man7.org/linux/man-pages/man7/unix.7.html).
+Kennung 0, 65534 und die systemeigenen
+[Ersatzkennungen für nicht abgebildete IDs](https://man7.org/linux/man-pages/man7/user_namespaces.7.html)
+werden abgewiesen. Eine nicht sichtbare Prozess-ID oder ein nicht lesbarer
+Wert unter `/proc/sys/kernel/overflow{uid,gid}` sperrt die Anfrage.
+
+`SO_PASSCRED` muss vor dem ersten Byte eingerichtet sein. Der Empfänger
+vergleicht PID, UID und GID jedes empfangenen Datenabschnitts mit der
+ursprünglichen Gegenstelle. Zusätzliche oder abgeschnittene Kontrolldaten
+führen zum Abbruch. Die Tests verwenden zwei verbundene lokale Sockets
+unter einer unprivilegierten Linux-Kennung. Sie prüfen auch einen Wechsel
+des sendenden Prozesses nach dem Längenfeld sowie unzulässige
+Dateideskriptoren.
+
+Diese Prüfung schützt die Empfängerseite des internen Transports.
+Sie authentifiziert weder einen CraftOS-Benutzer noch den Regionsdienst
+gegenüber dem .NET-Client. Sie setzt eine eigens isolierte Dienstkennung
+ohne privilegierte Prozesse und ohne Weitergabe des verbundenen Sockets
+voraus. Vor einer Hostkopplung fehlen insbesondere der Gegenbeleg auf
+Clientseite, geschützte Socketpfade, sichtbare Prozesskennungen und der
+Nachweis der UID-/GID-Abbildung je Engine. Kein Ausweichen auf eine
+schwächere Prüfung bei getrennter PID-Sicht.
+
+```sh
+python3 -B -m unittest tests.project.test_routing_ipc tests.project.test_routing_selection -v
+```
+
+### Nachrichtenformat
 
 Ein Verbindungsversuch umfasst genau eine Nachricht je Richtung:
 vier Bytes unsigned Big-Endian Länge (1–16384), genau so viele Bytes

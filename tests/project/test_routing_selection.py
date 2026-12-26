@@ -14,7 +14,7 @@ from unittest.mock import Mock, patch
 
 from tests.project import test_routing_region as fixtures
 from tools.routing_activation import RegionalRuntime
-from tools.routing_ipc import serve_connected
+from tools.routing_ipc import RegionalPeer, serve_connected
 from tools.routing_region import RegionError, open_region, selected_package
 
 
@@ -204,11 +204,12 @@ class SelectionTests(unittest.TestCase):
         def exchange(**query):
             client, server = socket.socketpair()
             with client, server:
+                server.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
                 client.settimeout(4)
                 request = fixtures.json_bytes(dict(v=1, **query))
                 client.sendall(struct.pack("!I", len(request)) + request)
                 client.shutdown(socket.SHUT_WR)
-                serve_connected(server, live, threading.Event())
+                serve_connected(server, live, threading.Event(), RegionalPeer(os.geteuid(), os.getegid()))
                 response = bytearray()
                 while chunk := client.recv(4096):
                     response.extend(chunk)

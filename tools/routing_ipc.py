@@ -1,13 +1,17 @@
 """Inert private regional wire V1 on one already-connected Unix stream.
 
-No listener, peer authorization, activation, public endpoint or fallback.
-The future operator boundary must authenticate the transport first.
+Linux receiver with an explicit peer pin. No listener, activation, public
+endpoint or fallback. Application authorization remains with the host.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 import json
+import os
+from pathlib import Path
 import socket
 import struct
+import sys
 import time
 from decimal import Decimal
 from threading import Event
@@ -120,12 +124,60 @@ def _remaining(end, cancelled):
     return left
 
 
-def _read(sock, size, end, cancelled):
+@dataclass(frozen=True)
+class RegionalPeer:
+    """Operator pin in the receiver's user namespace, never from a request."""
+    uid: int
+    gid: int
+
+
+_CREDENTIALS = struct.Struct("=iII")
+
+
+def _authenticate(sock, peer):
+    require(sys.platform == "linux" and type(peer) is RegionalPeer, "missing regional peer")
+    for actual, name in ((peer.uid, "overflowuid"), (peer.gid, "overflowgid")):
+        overflow = int((Path("/proc/sys/kernel") / name).read_text(encoding="ascii"))
+        require(type(actual) is int and 0 < actual < 0xffffffff and actual not in (65534, overflow),
+                "invalid regional peer")
+    # Verify kernel properties of the descriptor, not just Python's socket
+    # constructor arguments. SO_PASSCRED must already cover the first byte.
+    require(sock.getsockopt(socket.SOL_SOCKET, socket.SO_DOMAIN) == socket.AF_UNIX and
+            sock.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE) == socket.SOCK_STREAM and
+            sock.getsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED) == 1, "invalid regional transport")
+    sock.getpeername()
+    credentials = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, _CREDENTIALS.size)
+    pid, uid, gid = _CREDENTIALS.unpack(credentials)
+    require(pid > 0 and uid == peer.uid and gid == peer.gid, "unexpected regional peer")
+    return credentials
+
+
+def _receive(sock, size, peer_credentials):
+    # SO_PEERCRED alone identifies the original connection, including when
+    # someone else later inherits its descriptor. Check every payload fragment.
+    data, ancillary, flags, _ = sock.recvmsg(size, socket.CMSG_LEN(_CREDENTIALS.size), socket.MSG_CMSG_CLOEXEC)
+    for level, kind, payload in ancillary:
+        if level == socket.SOL_SOCKET and kind == socket.SCM_RIGHTS:
+            # Never keep an unexpected descriptor, even on a malformed frame.
+            for fd, in struct.iter_unpack("=i", payload[:len(payload) // 4 * 4]):
+                os.close(fd)
+    require(not flags & (socket.MSG_CTRUNC | socket.MSG_TRUNC), "truncated regional message")
+    if data:
+        require(ancillary == [(socket.SOL_SOCKET, socket.SCM_CREDENTIALS, peer_credentials)],
+                "unexpected regional sender")
+    else:
+        # A zero-byte EOF may carry kernel placeholder credentials.
+        require(not ancillary or (len(ancillary) == 1 and ancillary[0][:2] ==
+                (socket.SOL_SOCKET, socket.SCM_CREDENTIALS)), "unexpected regional ancillary data")
+    return data
+
+
+def _read(sock, size, end, cancelled, credentials):
     result = bytearray()
     while len(result) < size:
         sock.settimeout(min(0.05, _remaining(end, cancelled)))
         try:
-            part = sock.recv(size - len(result))
+            part = _receive(sock, size - len(result), credentials)
         except socket.timeout:
             continue
         if not part:
@@ -134,11 +186,11 @@ def _read(sock, size, end, cancelled):
     return bytes(result)
 
 
-def _eof(sock, end, cancelled):
+def _eof(sock, end, cancelled, credentials):
     while True:
         sock.settimeout(min(0.05, _remaining(end, cancelled)))
         try:
-            require(sock.recv(1) == b"", "extra regional frame")
+            require(_receive(sock, 1, credentials) == b"", "extra regional frame")
             return
         except socket.timeout:
             continue
@@ -157,7 +209,7 @@ def _write(sock, raw, end, cancelled):
         view = view[count:]
 
 
-def serve_connected(sock: socket.socket, runtime: RegionalRuntime, cancelled: Event):
+def serve_connected(sock: socket.socket, runtime: RegionalRuntime, cancelled: Event, peer: RegionalPeer):
     """Own and close one pre-established stream. Invalid input closes silently.
 
     Deadline bounds transport and result release, not arbitrary runtime lock
@@ -167,12 +219,11 @@ def serve_connected(sock: socket.socket, runtime: RegionalRuntime, cancelled: Ev
     end = time.monotonic() + DEADLINE
     with sock:
         try:
-            require(sock.family == socket.AF_UNIX and sock.type == socket.SOCK_STREAM,
-                    "invalid regional transport")
-            size, = struct.unpack("!I", _read(sock, 4, end, cancelled))
+            credentials = _authenticate(sock, peer)
+            size, = struct.unpack("!I", _read(sock, 4, end, cancelled, credentials))
             require(0 < size <= MAX_FRAME, "invalid frame")
-            request = decode(_read(sock, size, end, cancelled))
-            _eof(sock, end, cancelled)
+            request = decode(_read(sock, size, end, cancelled, credentials))
+            _eof(sock, end, cancelled, credentials)
             _remaining(end, cancelled)
             result = dispatch(runtime, request)
             raw = json.dumps(result, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
@@ -187,5 +238,5 @@ def serve_connected(sock: socket.socket, runtime: RegionalRuntime, cancelled: Ev
             _write(sock, struct.pack("!I", len(raw)) + raw, end, cancelled)
             _remaining(end, cancelled)
             sock.shutdown(socket.SHUT_WR)
-        except (RegionError, OSError, EOFError, ArithmeticError, TypeError, ValueError):
+        except (RegionError, OSError, EOFError, ArithmeticError, TypeError, ValueError, struct.error):
             return
