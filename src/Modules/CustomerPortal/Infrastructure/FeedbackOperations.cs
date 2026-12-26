@@ -12,8 +12,9 @@ internal enum FeedbackDecision { Denied, Applied, Repeat }
 public sealed partial class CaseService
 {
     // Trusted transport supplies only a fresh digest. A successful return is
-    // required before any later one-time delivery. No raw bearer or response.
-    internal async Task IssueFeedback(Release release, Guid request, ReadOnlyMemory<byte> freshDigest,
+    // required before any later one-time delivery. The private key is only
+    // for exact staff withdrawal/replacement. Never put it in a public DTO.
+    internal async Task<Guid> IssueFeedback(Release release, Guid request, ReadOnlyMemory<byte> freshDigest,
         Guid? replace, CancellationToken ct)
     {
         if (request == Guid.Empty || replace == Guid.Empty || freshDigest.Length != DigestBytes) throw Invalid();
@@ -70,8 +71,9 @@ public sealed partial class CaseService
             if (reservation is not null) process.Confirm(reservation, binding!, digest, committed: false);
             throw;
         }
-        if (reservation is null || !process.Confirm(reservation, binding!, digest, committed: true))
+        if (reservation is null || binding is null || !process.Confirm(reservation, binding, digest, committed: true))
             throw Conflict();
+        return binding.InvitationId;
     }
 
     internal Task RevokeFeedback(Release release, Guid invitation, Guid request, CancellationToken ct)

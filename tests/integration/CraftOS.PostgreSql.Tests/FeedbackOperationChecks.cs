@@ -167,8 +167,8 @@ internal static partial class FeedbackAccessChecks
             var scope = Scope(n);
             var request = Id(12, n);
             var digest = Digest(n);
-            await cases.IssueFeedback(scope, Id(11, n), digest, null, ct);
-            var id = await Head(op, n, ct);
+            var id = await cases.IssueFeedback(scope, Id(11, n), digest, null, ct);
+            Assert.Equal(await Head(op, n, ct), id);
             await Refuse(CustomerError.Conflict, () => cases.IssueFeedback(scope, Guid.NewGuid(), Digest(100 + n), null, ct));
             await Refuse(CustomerError.Conflict, () => cases.IssueFeedback(scope, Guid.NewGuid(), Digest(100 + n), id, ct));
             Assert.Equal(FeedbackDecision.Denied, await cases.RedeemFeedback(Digest(200 + n), request, Disposition.Stars, n, ct));
@@ -199,8 +199,7 @@ internal static partial class FeedbackAccessChecks
         Assert.All(results.Items, item => Assert.Null(item.Comment));
 
         var skip = Scope(6);
-        await cases.IssueFeedback(skip, Id(11, 6), Digest(6), null, ct);
-        var skipped = await Head(op, 6, ct);
+        var skipped = await cases.IssueFeedback(skip, Id(11, 6), Digest(6), null, ct);
         foreach (var score in new int?[] { null, 0, 6 })
             Assert.Equal(FeedbackDecision.Denied, await cases.RedeemFeedback(Digest(6), Id(12, 6), Disposition.Stars, score, ct));
         Assert.Equal(FeedbackDecision.Denied, await cases.RedeemFeedback(Digest(6), Guid.Empty, Disposition.Skip, null, ct));
@@ -216,13 +215,11 @@ internal static partial class FeedbackAccessChecks
             """, ct));
         Assert.Equal(5L, await Scalar(op, "SELECT count(*) FROM portal.case_rating", ct));
 
-        await cases.IssueFeedback(Scope(7), Id(11, 7), Digest(7), null, ct);
-        var revoked = await Head(op, 7, ct);
+        var revoked = await cases.IssueFeedback(Scope(7), Id(11, 7), Digest(7), null, ct);
         await cases.RevokeFeedback(Scope(7), revoked, Guid.NewGuid(), ct);
         Assert.Equal(FeedbackDecision.Denied, await cases.RedeemFeedback(Digest(7), Id(12, 7), Disposition.Stars, 3, ct));
 
-        await cases.IssueFeedback(Scope(8), Id(11, 8), Digest(8), null, ct);
-        var old = await Head(op, 8, ct);
+        var old = await cases.IssueFeedback(Scope(8), Id(11, 8), Digest(8), null, ct);
         var restarted = access.Service(db, new FeedbackLinkProcess(TimeProvider.System));
         Assert.Equal(FeedbackDecision.Denied, await restarted.RedeemFeedback(Digest(8), Id(12, 8), Disposition.Stars, 3, ct));
         await Refuse(CustomerError.Conflict, () => restarted.IssueFeedback(Scope(7), Guid.NewGuid(), Digest(107), revoked, ct));
