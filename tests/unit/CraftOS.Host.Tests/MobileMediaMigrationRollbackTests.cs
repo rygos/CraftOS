@@ -75,13 +75,24 @@ public sealed class MobileMediaMigrationRollbackTests
             // Each deliberate mutation is synthetic, private and rolled back.
             // Verify catalog pins and exact function ACL, including generic child
             // policy drift and additional inbound references never re-pinned.
+            var drift = 0;
             foreach (var statement in new[]
             {
+                "ALTER TABLE documents.mobile_media_reservation NO FORCE ROW LEVEL SECURITY",
+                "ALTER TABLE documents.mobile_media_receipt DISABLE ROW LEVEL SECURITY",
                 "ALTER POLICY mobile_origin_hidden ON documents.document_record USING (true)",
                 "ALTER POLICY document_read ON documents.file_version USING (true)",
+                "ALTER TABLE documents.mobile_media_reservation ALTER COLUMN captured_at DROP NOT NULL",
+                "ALTER TABLE documents.mobile_media_reservation ALTER CONSTRAINT fk_mobile_media_file NOT DEFERRABLE",
                 "ALTER TABLE documents.mobile_media_receipt DROP CONSTRAINT ck_mobile_media_receipt_time",
+                "CREATE INDEX private_extra_idx ON documents.mobile_media_receipt (committed_at)",
                 "ALTER TABLE documents.mobile_media_receipt DISABLE TRIGGER mobile_media_receipt_released",
+                "ALTER FUNCTION documents.mobile_media_private_ok() VOLATILE",
+                "ALTER FUNCTION documents.mobile_media_private_ok() RESET search_path",
+                "ALTER FUNCTION documents.check_mobile_media_receipt() RESET search_path",
                 "GRANT SELECT (tenant_id) ON documents.mobile_media_reservation TO craftos_host_runtime",
+                // Only the explicit column ACL check can detect a different grantee here.
+                "GRANT SELECT (tenant_id) ON documents.mobile_media_receipt TO craftos_host_migrator",
                 "REVOKE EXECUTE ON FUNCTION documents.mobile_media_private_ok() FROM craftos_host_runtime",
                 "GRANT EXECUTE ON FUNCTION documents.mobile_media_private_ok() TO craftos_host_runtime WITH GRANT OPTION",
                 "GRANT EXECUTE ON FUNCTION documents.mobile_media_private_ok() TO PUBLIC",
@@ -91,11 +102,12 @@ public sealed class MobileMediaMigrationRollbackTests
                 "CREATE TABLE documents.private_extra_fk (tenant_id uuid,link_id uuid,FOREIGN KEY (tenant_id,link_id) REFERENCES documents.mobile_media_reservation (tenant_id,link_id))"
             })
             {
+                drift++;
                 await using var transaction = await documents.Database.BeginTransactionAsync(ct);
                 try
                 {
                     await documents.Database.ExecuteSqlRawAsync(statement, ct);
-                    Assert.False(await Guard());
+                    Assert.False(await Guard(), $"Unexpected acceptance of private media catalog drift #{drift}.");
                 }
                 finally { await transaction.RollbackAsync(ct); }
                 Assert.True(await Guard());

@@ -460,7 +460,9 @@ public sealed class MobileMediaPrivateLedger : Migration
                                 (x.grantee<>to_regrole('craftos_host_runtime') OR x.is_grantable
                                 OR c.relname IN ('mobile_media_reservation','mobile_media_receipt'))))
                         AND NOT EXISTS (SELECT 1 FROM pg_attribute a
-                            CROSS JOIN LATERAL aclexplode(coalesce(a.attacl,'{}'::aclitem[])) x
+                            -- aclexplode is strict. A column without its own ACL yields no
+                            -- rows; an empty array literal has no dimension in PostgreSQL 18.
+                            CROSS JOIN LATERAL aclexplode(a.attacl) x
                             WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
                             AND (x.grantor<>c.relowner OR (x.grantee<>c.relowner AND
                                 (x.grantee<>to_regrole('craftos_host_runtime') OR x.is_grantable
@@ -487,10 +489,11 @@ public sealed class MobileMediaPrivateLedger : Migration
                         AND NOT p.prosecdef AND p.pronargs=0
                         AND ((p.proname='check_mobile_media_receipt' AND p.provolatile='v'
                             AND p.prorettype='trigger'::regtype AND p.prosrc=%L
-                            AND p.proconfig=ARRAY['search_path=pg_catalog, documents']
+                            AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, documents']
                             AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE'))
                          OR (p.proname='mobile_media_private_ok' AND p.provolatile='s'
-                            AND p.prorettype='boolean'::regtype AND p.proconfig=ARRAY['search_path=pg_catalog']
+                            AND p.prorettype='boolean'::regtype
+                            AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog']
                             AND has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE')
                             AND NOT has_function_privilege('craftos_host_runtime',p.oid,'EXECUTE WITH GRANT OPTION')
                             AND (SELECT count(*)=1 FROM aclexplode(p.proacl) x
