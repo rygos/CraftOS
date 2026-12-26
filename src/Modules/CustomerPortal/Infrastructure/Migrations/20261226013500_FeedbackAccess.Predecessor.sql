@@ -14,17 +14,20 @@ LOCK TABLE portal.__ef_migrations_history, portal.case_grant, portal.case_rating
 DO $predecessor$
 BEGIN
     IF current_user <> 'craftos_portal_owner'
-       OR 2 <> (
+       OR 3 <> (
            SELECT count(*) FROM pg_catalog.pg_roles
-           WHERE rolname IN ('craftos_portal_owner','craftos_host_runtime')
+           WHERE rolname IN ('craftos_host_runtime','craftos_portal_owner','craftos_host_migrator')
              AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication OR rolinherit)
-             AND rolcanlogin=(rolname='craftos_host_runtime'))
+             AND rolcanlogin=(rolname<>'craftos_portal_owner'))
+       OR 1 <> (SELECT count(*) FROM pg_catalog.pg_auth_members
+                WHERE roleid='craftos_portal_owner'::regrole AND member='craftos_host_migrator'::regrole
+                  AND NOT inherit_option AND NOT admin_option AND set_option)
        OR EXISTS (
            SELECT FROM pg_catalog.pg_auth_members m
            JOIN pg_catalog.pg_roles r ON r.oid=m.member
            JOIN pg_catalog.pg_roles g ON g.oid=m.roleid
            WHERE r.rolname IN ('craftos_host_runtime','craftos_portal_owner')
-              OR g.rolname='craftos_host_runtime'
+              OR g.rolname IN ('craftos_host_runtime','craftos_host_migrator')
               OR (g.rolname='craftos_portal_owner' AND (r.rolname<>'craftos_host_migrator'
                   OR m.inherit_option OR m.admin_option OR NOT m.set_option))) THEN
         RAISE EXCEPTION 'Unexpected feedback access roles';

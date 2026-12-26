@@ -211,14 +211,32 @@ internal static partial class FeedbackAccessChecks
         const string swapped = "(tenant_id, grant_id, company_id, order_id, customer_id)";
         const string gate = " REFERENCES portal.feedback_release_gate";
         const string restore = replace + scope + gate + scope + " ON DELETE RESTRICT";
+        const string external = scope + " REFERENCES feedback_peer.feedback_release_gate" + scope;
+        // Identical relation name, key shape, columns and actions. Only the
+        // target schema differs. No rights are added to the runtime role.
+        await Exec(op, """
+            RESET ROLE;
+            CREATE SCHEMA feedback_peer AUTHORIZATION craftos_portal_owner;
+            SET ROLE craftos_portal_owner;
+            CREATE TABLE feedback_peer.feedback_release_gate (LIKE portal.feedback_release_gate INCLUDING ALL);
+            """, ct);
         foreach (var substitution in new[]
         {
+            external,
             swapped + gate + scope,
             scope + gate + swapped,
             scope + " REFERENCES portal.case_grant(tenant_id, id, company_id, customer_id, order_id)"
         })
         {
             await Exec(op, replace + substitution + " ON DELETE RESTRICT", ct);
+            if (substitution == external)
+                Assert.Equal(true, await Scalar(op, """
+                    SELECT confrelid='feedback_peer.feedback_release_gate'::regclass
+                        AND NOT condeferrable AND NOT condeferred AND confmatchtype='s'
+                        AND cardinality(conkey)=5 AND cardinality(confkey)=5
+                    FROM pg_constraint WHERE conrelid='portal.feedback_invitation'::regclass
+                      AND conname='fk_feedback_invitation_gate'
+                    """, ct));
             Assert.Equal(14L, await Scalar(op, """
                 SELECT count(*) FROM pg_constraint k
                 WHERE connamespace='portal'::regnamespace AND conrelid::regclass::text LIKE 'portal.feedback_%'
@@ -229,6 +247,8 @@ internal static partial class FeedbackAccessChecks
             await Unchanged();
             await Exec(op, restore, ct);
         }
+
+        await Exec(op, "DROP TABLE feedback_peer.feedback_release_gate; DROP SCHEMA feedback_peer RESTRICT", ct);
 
         // A substituted function must be rejected by definition, before
         // either the F2 predicate or the role preflight can execute its body.
@@ -247,6 +267,8 @@ internal static partial class FeedbackAccessChecks
                 ADD CONSTRAINT ck_feedback_invitation_digest CHECK
             """;
         const string generated = "ALTER TABLE portal.feedback_receipt ALTER COLUMN rating_origin SET EXPRESSION AS ";
+        const string restoreMembership = "RESET ROLE; GRANT craftos_portal_owner TO craftos_host_migrator " +
+            "WITH INHERIT FALSE, SET TRUE, ADMIN FALSE; SET ROLE craftos_portal_owner";
         const string journalDrift = "20261226003000_Unreviewed";
         foreach (var (drift, undo) in new[]
         {
@@ -268,6 +290,12 @@ internal static partial class FeedbackAccessChecks
             ("ALTER POLICY authorized_read ON portal.order_confirmation USING (true)",
                 "ALTER POLICY authorized_read ON portal.order_confirmation USING (current_setting('craftos.portal',true) IN ('manage','own'))"),
             ("ALTER FUNCTION portal.confirmation_grants_ok() VOLATILE", "ALTER FUNCTION portal.confirmation_grants_ok() STABLE"),
+            ("RESET ROLE; REVOKE craftos_portal_owner FROM craftos_host_migrator; SET ROLE craftos_portal_owner",
+                restoreMembership),
+            ("RESET ROLE; GRANT craftos_portal_owner TO craftos_host_migrator WITH INHERIT FALSE, SET FALSE, " +
+                "ADMIN FALSE; SET ROLE craftos_portal_owner", restoreMembership),
+            ("RESET ROLE; ALTER ROLE craftos_host_migrator NOLOGIN; SET ROLE craftos_portal_owner",
+                "RESET ROLE; ALTER ROLE craftos_host_migrator LOGIN; SET ROLE craftos_portal_owner"),
             ("RESET ROLE; ALTER ROLE craftos_host_runtime NOLOGIN; SET ROLE craftos_portal_owner",
                 "RESET ROLE; ALTER ROLE craftos_host_runtime LOGIN; SET ROLE craftos_portal_owner"),
             ("RESET ROLE; ALTER ROLE craftos_host_runtime INHERIT; SET ROLE craftos_portal_owner",

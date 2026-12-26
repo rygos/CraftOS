@@ -26,6 +26,8 @@ internal static class NativeReviewChecks
                 CREATE ROLE craftos_host_runtime LOGIN NOINHERIT PASSWORD NULL;
                 CREATE ROLE craftos_crm_owner NOLOGIN;
                 CREATE ROLE craftos_portal_owner NOLOGIN NOINHERIT;
+                CREATE ROLE craftos_host_migrator LOGIN NOINHERIT PASSWORD NULL;
+                GRANT craftos_portal_owner TO craftos_host_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
                 CREATE SCHEMA crm AUTHORIZATION craftos_crm_owner;
                 CREATE SCHEMA portal AUTHORIZATION craftos_portal_owner;
                 GRANT USAGE ON SCHEMA crm, portal TO craftos_host_runtime;

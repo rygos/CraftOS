@@ -19,12 +19,6 @@ internal static partial class FeedbackAccessChecks
         var probe = await reader.ReadToEndAsync(ct);
         await using var op = new NpgsqlConnection(connection);
         await using var migration = await Migrate(op, Prior, ct);
-        // Model the existing bootstrap membership in this otherwise minimal
-        // synthetic fixture. Never grant runtime access to the operator.
-        await Exec(op, """
-            CREATE ROLE craftos_host_migrator LOGIN NOINHERIT PASSWORD NULL;
-            GRANT craftos_portal_owner TO craftos_host_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
-            """, ct);
         await CatalogRejected("");
         await Exec(op, "SET ROLE craftos_portal_owner", ct);
         await migration.Database.MigrateAsync(Current, ct);
@@ -80,6 +74,15 @@ internal static partial class FeedbackAccessChecks
             "ALTER TABLE portal.feedback_receipt NO FORCE ROW LEVEL SECURITY",
             "ALTER TABLE portal.feedback_revocation DISABLE TRIGGER ALL",
             "ALTER TABLE portal.feedback_receipt ALTER CONSTRAINT fk_feedback_receipt_score NOT DEFERRABLE",
+            """
+            CREATE SCHEMA feedback_peer;
+            CREATE TABLE feedback_peer.feedback_release_gate (LIKE portal.feedback_release_gate INCLUDING ALL);
+            INSERT INTO feedback_peer.feedback_release_gate SELECT * FROM portal.feedback_release_gate;
+            ALTER TABLE portal.feedback_invitation DROP CONSTRAINT fk_feedback_invitation_gate,
+                ADD CONSTRAINT fk_feedback_invitation_gate FOREIGN KEY (tenant_id,grant_id,company_id,customer_id,order_id)
+                REFERENCES feedback_peer.feedback_release_gate(tenant_id,grant_id,company_id,customer_id,order_id)
+                ON DELETE RESTRICT;
+            """,
             "ALTER TABLE portal.feedback_invitation DROP CONSTRAINT fk_feedback_invitation_gate, " +
                 "ADD CONSTRAINT fk_feedback_invitation_gate FOREIGN KEY (tenant_id,grant_id,company_id,customer_id,order_id) " +
                 "REFERENCES portal.case_grant(tenant_id,id,company_id,customer_id,order_id) ON DELETE RESTRICT",
