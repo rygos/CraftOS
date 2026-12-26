@@ -1,5 +1,6 @@
 """Actual offline operator CLI and activation lifecycle using synthetic packages only."""
 from contextlib import contextmanager
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
@@ -130,7 +131,7 @@ class SelectionTests(unittest.TestCase):
         self.cli("--selection", self.base, expected=1)
 
     @contextmanager
-    def simulated_router(self):
+    def simulated_router(self, directory=None):
         # Only the pinned binary and its readiness are simulated. Real policy,
         # package admission, private copy, lookup, revocation and cleanup run.
         children = []
@@ -144,8 +145,48 @@ class SelectionTests(unittest.TestCase):
         with patch("tools.routing_activation._check_router"), \
                 patch("tools.routing_activation._listening", side_effect=[False, True] * 4), \
                 patch("tools.routing_activation.subprocess.Popen", side_effect=child), \
-                RegionalRuntime(Path("/build/osrm-routed")) as runtime:
+                RegionalRuntime(Path("/build/osrm-routed"), publication_directory=directory) as runtime:
             yield runtime, children
+
+    def test_publication_fence_serializes_switch_and_erases_failed_generation(self):
+        import fcntl
+        folder = self.fixture.root / "private"
+        folder.mkdir()
+        folder.chmod(0o750)
+        stamp = folder / "generation"
+        stamp.touch()
+        stamp.chmod(0o640)
+        attempted = threading.Event()
+        lock = fcntl.flock
+
+        def observe(fd, mode):
+            if mode & fcntl.LOCK_EX:
+                attempted.set()
+            return lock(fd, mode)
+
+        with self.simulated_router(folder) as (runtime, _), ThreadPoolExecutor(1) as pool:
+            first = runtime.activate_selected(self.base)
+            snapshot = stamp.read_text().splitlines()
+            self.assertEqual(snapshot[0], str(os.getpid()))
+            self.assertEqual(snapshot[2:], [first.profile, first.revision, first.instance])
+            with stamp.open("rb") as reader, patch("fcntl.flock", side_effect=observe):
+                lock(reader, fcntl.LOCK_SH)
+                pending = pool.submit(runtime.activate_selected, self.base)
+                self.assertTrue(attempted.wait(1))
+                self.assertFalse(pending.done())
+                self.assertEqual(first, runtime.status().info.generation)
+            second = pending.result(2)
+            self.assertNotEqual(second, first)
+            self.assertEqual(stamp.read_text().splitlines()[-1], second.instance)
+            self.write(dict(self.policy, manifest_sha256=self.fixture.b_pin))
+            with self.assertRaises(RegionError):
+                runtime.activate_selected(self.base)
+            self.assertEqual(b"", stamp.read_bytes())
+            self.write(self.policy)
+            with patch("tools.routing_activation._listening", side_effect=[False, True]):
+                runtime.activate_selected(self.base)
+            self.assertTrue(stamp.read_bytes())
+        self.assertEqual(b"", stamp.read_bytes())
 
     def test_disable_failure_and_return_never_revive_old_references(self):
         with self.simulated_router() as (runtime, children):

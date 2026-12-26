@@ -6,7 +6,7 @@ profile remains independent. A future host adapter must authorize each use.
 """
 from __future__ import annotations
 
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from decimal import Decimal
 from hashlib import sha256
@@ -256,6 +256,56 @@ def _request(points):
         connection.close()
 
 
+@contextmanager
+def _generation_write(directory):
+    """Serialize a switch with final consumption in the trusted client.
+
+    Only the operator provisions this stable inode, never replace or create
+    it from request data. Existing standalone graph tests have no client.
+    """
+    if directory is None:
+        yield None
+        return
+    import fcntl
+
+    require(directory.is_absolute(), "invalid regional directory")
+    root = os.open(directory, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        def owned(info, mode):
+            return (info.st_uid == os.geteuid() == os.getuid() != 0 and
+                    info.st_gid == os.getegid() == os.getgid() != 0 and info.st_mode == mode)
+
+        require(owned(os.fstat(root), stat.S_IFDIR | 0o750), "invalid regional directory")
+        fd = os.open("generation", os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=root)
+        try:
+            info = os.fstat(fd)
+            require(owned(info, stat.S_IFREG | 0o640) and info.st_nlink == 1, "invalid generation file")
+            end = time.monotonic() + 1
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    require(time.monotonic() < end, "regional publication busy")
+                    time.sleep(0.01)
+            # Linearization point: a failed admission now also leaves no valid stamp.
+            os.ftruncate(fd, 0)
+
+            def publish(handle):
+                require(handle.valid() and os.path.samestat(info, os.stat(
+                    "generation", dir_fd=root, follow_symlinks=False)), "generation file changed")
+                start = Path("/proc/self/stat").read_text(encoding="ascii").rsplit(")", 1)[1].split()[19]
+                raw = (f"{os.getpid()}\n{start}\n{handle.profile}\n{handle.revision}\n"
+                       f"{handle.instance}\n").encode("ascii")
+                require(len(raw) <= 224 and os.write(fd, raw) == len(raw), "incomplete generation stamp")
+
+            yield publish
+        finally:
+            os.close(fd)
+    finally:
+        os.close(root)
+
+
 class RegionalRuntime:
     """Own exactly one graph process and its admitted immutable index.
 
@@ -264,7 +314,8 @@ class RegionalRuntime:
     independent manifest pins. Switch revokes old handles before waiting for
     a bounded in-flight read; no old result can be released after activation.
     """
-    def __init__(self, router: Path):
+    def __init__(self, router: Path, *, publication_directory: Path | None = None):
+        self._publication_directory = publication_directory
         self._router = router
         self._guard = threading.Lock()
         self._switch = threading.Lock()
@@ -296,7 +347,7 @@ class RegionalRuntime:
             stage.cleanup()
 
     def close(self):
-        with self._switch:
+        with self._switch, _generation_write(self._publication_directory):
             self._revoked.set()
             with self._guard:
                 self._stop()
@@ -309,7 +360,7 @@ class RegionalRuntime:
         return self._replace(selected_package(root))
 
     def _replace(self, selection):
-        with self._switch:
+        with self._switch, _generation_write(self._publication_directory) as publish:
             self._revoked.set()
             with self._guard:
                 self._stop()  # No fallback to the old region even if new admission fails.
@@ -319,7 +370,10 @@ class RegionalRuntime:
                     with selection as candidate:
                         if candidate is None:
                             return None
-                        return self._start(*candidate)
+                        handle = self._start(*candidate)
+                    if publish is not None:
+                        publish(handle)
+                    return handle
                 except (OSError, RegionError, subprocess.SubprocessError) as err:
                     self._stop()
                     raise RegionError('regional activation unavailable') from err
