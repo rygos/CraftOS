@@ -133,6 +133,25 @@ Future<void> _visits(WidgetTester tester, String path) async {
     await waitFor('Kunde: Synthetischer Montagebetrieb');
     expect(find.text('Baustelle: Testhalle OWN'), findsOneWidget);
     expect(find.text('Geplanter Besuch · 03.02.2031 um 08:00 Uhr (Berlin, UTC+01:00)'), findsOneWidget);
+    // The same signed-in person can leave the online detail and inspect
+    // the existing own-device directory. No enrollment is involved.
+    await press('Eigene Geräteprofile');
+    await waitFor('Geräteprofile laden');
+    expect(find.textContaining('Geplanter Besuch'), findsNothing);
+    expect(find.textContaining('Kunde:'), findsNothing);
+    expect(find.textContaining('Baustelle:'), findsNothing);
+    expect(find.textContaining('Serverstand (UTC)'), findsNothing);
+    await press('Geräteprofile laden');
+    await waitFor('Beim Laden keine Geräteprofile vorhanden.');
+    expect(find.textContaining('Serverstand (UTC)'), findsOneWidget);
+    expect(find.textContaining('Ausgewählt:'), findsNothing);
+    await press('Eigene Aufträge');
+    await waitFor('Zeile 1 · Stand 1');
+    expect(find.textContaining('Serverstand (UTC)'), findsNothing);
+    expect(find.textContaining('Kunde:'), findsNothing);
+    expect(find.text('Auftrag A-LIVE-OWN'), findsOneWidget);
+    expect(find.textContaining('Geplanter Besuch'), findsNothing);
+    await tester.runAsync(() => step('directory-read'));
     await press('Abmelden');
     await waitFor('Lokal abgemeldet.');
     expect(find.textContaining('A-LIVE-OWN'), findsNothing);

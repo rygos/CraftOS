@@ -198,7 +198,9 @@ Nach dem Neuladen ist nur der Besuch um 08:00 Uhr abrufbar. Die Sitzung
 wird serverseitig beendet. Der lokale V2-Durchlauf mit `--walkthrough`
 liefert 34 Prüfmeldungen, einschließlich zweitem Faktor, simuliertem
 Sitzungsablauf, Kontrolle auf Zugangsdaten in Logs und Bereinigung.
-Diese Meldungen gehören zu zwei Flutter-Testfällen.
+Mit dem [Geräteverzeichnis aus #359](P06-03-OWN-DEVICE-DIRECTORY.md)
+kommt ein lesender Schritt hinzu. Die nun 35 Prüfmeldungen gehören zu
+zwei Flutter-Testfällen.
 
 Die tatsächlichen UUID-Pfade, Tastaturbedienung, Semantik und
 zurückgehaltenen alten Schaltflächen prüft die isolierte Widget-Suite.
