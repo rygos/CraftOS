@@ -106,6 +106,10 @@ eine laufende Engine noch die ursprünglichen Downloads benötigt.
   Engine-Typ und neutrale Meldung erfassen. Keine Pfade mit Personenbezug,
   Schlüssel, Konten, Rohlogs oder Verbindungszeichenfolgen veröffentlichen.
 
+Für die getrennte Zuordnung zu einer Sicherung vergleicht
+[`verify-pair` die externe Bestandskarte und lokale Kopien](SELF-HOSTING-PAIRING.md).
+Dieser zusätzliche synthetische Vergleich ändert die Ablage nicht.
+
 ## Was vor dem Feldtest zusätzlich belegt werden muss
 
 Die [Betreibercheckliste](https://github.com/rygos/CraftOS/blob/a027ad953b76d3f892b92076abc4f8dd409f980c/docs/operations/SELF-HOSTING-OPERATOR-ACCEPTANCE.md)
