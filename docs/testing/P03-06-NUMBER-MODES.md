@@ -1,6 +1,6 @@
 # P03-06 · Auftragsnummern und wiederholte Projektanlage
 
-Diese Prüfung gilt für die [Auftragsvergabe](../api/ORDERS-V1.md) sowie die [manuelle Projektanlage](../api/PROJECTS-V1.md). Die gemeinsame Migration `20261226023707_CompanyNumbering` ändert ausschließlich das Schema von Projects. Die automatische Projektvergabe gehört nicht zum geprüften Stand.
+Diese Prüfung gilt für die [Auftragsvergabe](../api/ORDERS-V1.md) sowie die [manuelle Projektanlage](../api/PROJECTS-V1.md). Die gemeinsame Migration `20261226023707_CompanyNumbering` ändert ausschließlich das Schema von Projects. Für den anschließenden [Projektnummernkreis](P03-06-PROJECT-SERIES.md) gibt es einen eigenen Prüfbericht.
 
 ## Voraussetzungen
 

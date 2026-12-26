@@ -1,0 +1,125 @@
+import { expect, test, type Page } from '@playwright/test';
+import axeCore from 'axe-core';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { navigate } from './navigation';
+
+declare const axe: typeof axeCore;
+
+async function checkSmallScreen(page: Page) {
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  expect(await page.getByRole('main').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+  await page.addScriptTag({ content: axeCore.source });
+  expect(await page.evaluate(async () => {
+    const report = await axe.run({ runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] });
+    return report.violations.map(v => v.id);
+  })).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 850 });
+}
+
+test('configures projects and continues in both project forms after migration', async ({ page }) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const click = (name: string) => button(name).click();
+  const field = (name: string) => page.getByLabel(name, { exact: true });
+  const name = 'Wasserwerk';
+  await page.goto('/mandanten');
+  await field('Lokaler Zugang').fill(readFileSync(join(process.env.CRAFTOS_E2E_ACCOUNTS!, 'a'), 'utf8').trim());
+  await click('Verbinden');
+  await field('Neuer Mandantenname').fill('Projektvergabe');
+  await click('Mandant anlegen');
+  await navigate(page, 'Unternehmensstruktur');
+  await click('Neue Gesellschaft');
+  await field('Firmenname').fill('Planung Nord');
+  await field('Rechtsform').fill('GmbH');
+  await field('Sitz').fill('Kiel');
+  await click('Gesellschaft speichern');
+  await click('Unternehmenskonfiguration');
+  await click('Nummernkreise und Rechenbelege aktivieren');
+  await expect(button('Auftragsnummernkreis öffnen')).toBeVisible();
+  await navigate(page, 'Mandanten');
+  await navigate(page, 'Kundenstamm');
+  await click('Kunde anlegen');
+  await field('Kundennummer').fill('K-10');
+  await field('Kundenname').fill(name);
+  await page.getByRole('combobox', { name: 'Kundenart', exact: true }).selectOption('prospect');
+  await click('Kunde speichern');
+  await expect(button('Aktivitäten und Vertrieb')).toBeVisible();
+  await navigate(page, 'Projekte & Aufträge');
+
+  async function start() {
+    await click('Neues Projekt');
+    await field('Kundenname oder Nummer').fill('K-10');
+    await click('Suchen');
+    await click(name);
+  }
+  await start();
+  await field('Projektnummer').fill('BAU-0045');
+  const reloaded = page.waitForResponse(r => r.url().endsWith('/project-series') && r.ok());
+  await click('Projektvergabe neu laden');
+  await reloaded;
+  await expect(field('Projektnummer')).toHaveValue('BAU-0045');
+  await field('Projektname').fill('Altbestand');
+  await click('Projekt speichern');
+  await expect(page.locator('#project-file')).toHaveText('Altbestand');
+  await click('Projektakten');
+  await click('Nummernkreis öffnen');
+  const panel = page.getByRole('region', { name: 'Projektnummern', exact: true });
+  await panel.getByLabel('Vergabemodus').selectOption('automatic');
+  await panel.getByLabel('Nummernformat').fill('BAU-{NR}');
+  await panel.getByLabel('Mindeststellen').fill('4');
+  await panel.getByLabel('Grund der Änderung').fill('Übernahme abgeschlossen');
+  await click('Sicheren Zähler prüfen');
+  await expect(panel).toContainText('Sichere Untergrenze 46');
+  await click('Sichere Untergrenze übernehmen');
+  await click('Sicheren Zähler prüfen');
+  await expect(button('Nummernkreis speichern')).toBeDisabled();
+  await checkSmallScreen(page);
+  const consent = panel.getByRole('checkbox');
+  await consent.check();
+  await panel.getByLabel('Nächster Zähler').fill('50');
+  await expect(consent).toHaveCount(0);
+  await click('Sicheren Zähler prüfen');
+  await expect(consent).not.toBeChecked();
+  await consent.check();
+  await click('Nummernkreis speichern');
+  await expect(panel).toContainText('Nächste freie Nummer BAU-0050');
+  await click('Zu den Projekten');
+  await start();
+  await expect(field('Projektnummer')).toHaveCount(0);
+  await expect(page.getByText('BAU-0050', { exact: true })).toBeVisible();
+  await field('Projektname').fill('Anbau');
+  const responses: { requestId: string; id: string; number: string }[] = [];
+  await page.route('**/projects/customers/*/projects', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const data = route.request().postDataJSON();
+    expect(data.number).toBeUndefined();
+    expect(data.seriesRevision).toBe(1);
+    const response = await route.fetch();
+    expect(response.status()).toBe(200);
+    const { id, number } = await response.json();
+    responses.push({ id, number, requestId: data.requestId });
+    if (responses.length === 1) return route.abort('failed');
+    return route.fulfill({ response });
+  });
+  await click('Projekt speichern');
+  await expect.poll(() => responses.length).toBe(1);
+  await expect(button('Projekt speichern')).toBeEnabled();
+  await click('Projekt speichern');
+  await expect(page.locator('#project-file')).toHaveText('Anbau');
+  expect(responses[0]).toEqual(responses[1]);
+  expect(responses[0].number).toBe('BAU-0050');
+  await navigate(page, 'Mandanten');
+  await navigate(page, 'Dokumentablage');
+  await click('Mappe auswählen');
+  await field('Kundenname oder Nummer').fill('K-10');
+  await click('Kunden suchen');
+  await click('K-10 · ' + name);
+  await click('Projekt anlegen');
+  await expect(page.getByText('BAU-0051', { exact: true })).toBeVisible();
+  await expect(field('Projektnummer')).toHaveCount(0);
+  await field('Projektname').fill('Werkstatt');
+  await click('Projekt speichern');
+  await expect(page.getByText('Projekt angelegt.')).toBeVisible();
+  expect(responses[2].number).toBe('BAU-0051');
+});

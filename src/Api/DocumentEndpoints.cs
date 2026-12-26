@@ -14,6 +14,15 @@ public static class DocumentEndpoints
         tenant.MapGet("/projects/overview", (Guid tenantId, bool? orders, Guid? companyId, string? term,
             Guid? after, IProjectWork service, CancellationToken ct) =>
                 service.Browse(tenantId, orders ?? false, companyId, term, after, ct)).WithTags("Projects");
+        var series = tenant.MapGroup("/projects/companies/{companyId:guid}/project-series").WithTags("Projects");
+        series.MapGet("", (Guid tenantId, Guid companyId, IProjectDirectory service, CancellationToken ct) =>
+            service.ProjectSettings(tenantId, companyId, ct));
+        series.MapPost("/preview", (Guid tenantId, Guid companyId, SetProjectSeries input,
+            IProjectDirectory service, CancellationToken ct) => service.PreviewProjectSeries(tenantId, companyId, input, ct))
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2048));
+        series.MapPut("", (Guid tenantId, Guid companyId, SetProjectSeries input,
+            IProjectDirectory service, CancellationToken ct) => service.ConfigureProjectSeries(tenantId, companyId, input, ct))
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2048));
         var projects = tenant.MapGroup("/projects/customers/{customerId:guid}/projects").WithTags("Projects");
         var file = projects.MapGroup("/{projectId:guid}/file");
         file.MapGet("", (Guid tenantId, Guid customerId, Guid projectId, Guid? siteId,

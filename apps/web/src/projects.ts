@@ -10,6 +10,7 @@ export type RegisterItem = {
 export type ProjectIndex = {
   items: RegisterItem[]; next: string | null; companies: Company[]; projects: boolean; orders: boolean;
   edit: boolean; editOrders: boolean; manageNumbers: boolean; share: boolean; listingOrders: boolean;
+  manageProjectNumbers: boolean;
 };
 export type Person = { userId: string; name: string };
 export type SubOrder = { id: string; number: string; title: string; responsible: Person };

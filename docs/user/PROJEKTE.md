@@ -22,10 +22,21 @@ Sie können auch dann mit Projekten und direkten Aufträgen arbeiten, wenn die �
 
 Die Einstellungen gelten nur für die gewählte Gesellschaft und für Aufträge. Projektnummern und Rechenbelege bleiben unabhängig. Ist der zwölfstellige Zähler ausgeschöpft, lässt sich die Vergabe auf **Manuell** umstellen.
 
+### Projektnummern einrichten
+
+1. Öffnen Sie **Betrieb → Projekte & Aufträge → Projekte**. Wählen Sie im Bereich **Projektnummern** die Gesellschaft und **Nummernkreis öffnen**. Zum Einrichten sind die Gründungsmitgliedschaft, Kundenleserechte, Lese- und Bearbeitungsrechte für Projekte sowie das aktive Modul M36 nötig.
+2. Neue Gesellschaften beginnen mit **Manuell**. Übernehmen Sie bestehende Projektnummern über **Neues Projekt**. Für Projekte gibt es keinen Dateiimport.
+3. Wählen Sie **Automatisch**. Tragen Sie Nummernformat, Mindeststellen, nächsten Zähler und Änderungsgrund ein. Bei `BAU-{NR}` mit vier Mindeststellen und einer vorhandenen Nummer `BAU-0045` ist 46 der kleinste mögliche Start.
+4. Wählen Sie **Sicheren Zähler prüfen**. Übernehmen Sie bei Bedarf die sichere Untergrenze und prüfen Sie erneut. Bestätigen Sie den Bestand und wählen Sie **Nummernkreis speichern**. Wenn inzwischen ein Projekt angelegt wurde, laden Sie den aktuellen Stand neu und wiederholen Sie die Prüfung.
+
+Die Nummernvergabe gilt für **Neues Projekt** und für **Projekt anlegen** in der Dokumentablage. Im automatischen Modus sehen Sie vor dem Speichern ein Beispiel. Bei gleichzeitiger Anlage kann sich die endgültige Nummer ändern. Beim Wechsel der Gesellschaft lädt das Formular deren eigenen Nummernkreis. Mit **Projektvergabe neu laden** aktualisieren Sie den Stand vor dem Speichern.
+
+Für das Jahr stehen `{JJJJ}` oder `{JJ}`, für den Monat `{MM}` zur Verfügung. Es gilt UTC. Die Zählung läuft über Jahres-, Präfix- und Moduswechsel hinweg weiter. Bei ausgeschöpfter Automatik können Sie auf **Manuell** wechseln. Frühere Nummern bleiben belegt.
+
 ## Einen Bauablauf planen
 
 1. Legen Sie die Immobilien im Kundenstamm an. Erfassen Sie die benötigten Aufträge für denselben Kunden und dieselbe Gesellschaft.
-2. Wählen Sie **Neues Projekt**, Kunde und Gesellschaft. Geben Sie eine eindeutige Projektnummer für diese Gesellschaft und einen aussagekräftigen Namen ein, zum Beispiel „Werkstattausbau am Hafen“. Bleibt nach einem Verbindungsabbruch die Bestätigung aus, wählen Sie im unveränderten Formular erneut **Projekt speichern**. Das funktioniert auch beim Anlegen in der Dokumentablage. Nach einem Seitenwechsel suchen Sie zuerst nach der Projektnummer.
+2. Wählen Sie **Neues Projekt**, Kunde und Gesellschaft. Geben Sie einen aussagekräftigen Namen ein, zum Beispiel „Werkstattausbau am Hafen“. Im manuellen Modus ergänzen Sie die Projektnummer. Bleibt nach einem Verbindungsabbruch die Bestätigung aus, wählen Sie im unveränderten Formular erneut **Projekt speichern**. Das funktioniert auch beim Anlegen in der Dokumentablage. Nach einem Seitenwechsel suchen Sie zuerst nach dem Projektnamen oder der bekannten Nummer.
 3. Wählen Sie **Leitung bestimmen**. Über **Teilauftrag zuordnen** verbinden Sie jeden Auftrag mit der zuständigen Person. Eine spätere Änderung gilt ab dem Speichern. Sie verleiht keine zusätzlichen Zugriffsrechte.
 4. Unter **Baustelle hinzufügen** wählen Sie eine Immobilie des Kunden. Eine leere Personenauswahl lässt alle fachlich Berechtigten zu. Bei eingeschränktem Zugang sehen nur ausgewählte Berechtigte und der Mandantenersteller diese Baustelle. Prüfen Sie die Auswahl, bevor Sie vertrauliche Unterlagen zuordnen.
 5. **Arbeitspaket planen** verbindet einen Teilauftrag mit einer Baustelle. Geben Sie Gewerk, Zeitraum und Verantwortung an. So können Sanitärarbeiten in der Halle und Elektroarbeiten im Nebengebäude gleichzeitig laufen. Der Bauablauf zeigt die Abschnitte mit Anfangs- und Enddatum. Über den Namen ändern Sie Termine, Verantwortung und Erledigungsstand. Baustelle und Teilauftrag bleiben fest.

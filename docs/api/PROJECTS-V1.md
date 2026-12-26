@@ -10,7 +10,10 @@ Die Basis ist `/api/v1/tenants/{tenantId}/projects`. Alle Aufrufe erfordern eine
 | --- | --- |
 | `GET /overview` | Bis 25 Projektakten, absteigend nach ID. Mit `orders=true` stattdessen Aufträge. Optionale Filter `companyId` und `term` für Nummer oder Bezeichnung, höchstens 160 Zeichen. Für die nächste Seite `next` als exklusives `after` übergeben. `completed` kennzeichnet bei Projekten den Abschluss, bei Aufträgen die ausgestellte Bestätigung. |
 | `GET /customers/{customerId}/projects` | Bestehendes Kundenverzeichnis mit 25 Einträgen je Seite, aufsteigend, ebenfalls mit `after`. |
-| `POST /customers/{customerId}/projects` | Mit `projects.directory.edit` für einen aktiven Kunden anlegen. `companyId`, `number` (1–32 Zeichen, beginnt alphanumerisch, zusätzlich Punkt, Bindestrich und Unterstrich), `name` (1–160 Zeichen) und optional `requestId` (UUID ungleich null). |
+| `POST /customers/{customerId}/projects` | Mit `projects.directory.edit` für einen aktiven Kunden anlegen. `companyId`, `name` (1–160 Zeichen), bei konfiguriertem Kreis `seriesRevision` und die unten beschriebenen Angaben für die Nummernvergabe. |
+| `GET /companies/{companyId}/project-series` | Eigene Projektnummern der Gesellschaft mit `revision`, `mode`, `pattern`, `digits`, `first`, `next`, `example`, `canChange` und `licensed`. |
+| `POST /companies/{companyId}/project-series/preview` | Sichere Untergrenze prüfen. Keine Reservierung. |
+| `PUT /companies/{companyId}/project-series` | Geprüfte Einstellungen nach Bestätigung als neue Revision speichern. |
 | `GET /customers/{customerId}/projects/{projectId}/file` | Projekt, Revision ab 0, Leitung, Teilaufträge, Baustellen, Arbeitspakete, Terminplan, Quellen, Fremdleistungen, Vergleich, Abschluss und Rechte. `siteId` grenzt die Auswahl auf eine sichtbare Baustelle ein. |
 | `GET …/file/people` und `GET …/file/orders` | Für die Bearbeitung aktive Personen der Gesellschaft und mit Auftragsrecht die Aufträge dieses Kunden in dieser Gesellschaft. Für weitere Aufträge nach 25 Zeilen `after` verwenden. |
 
@@ -18,9 +21,19 @@ Mit `crm.properties.read` sind die verknüpften Immobilien als Baustellen sichtb
 
 [Dokumente](DOCUMENTS-V1.md) werden mit `projectId` über die Dokumentenablage abgefragt. Für eine zusätzliche Immobilienbindung prüft der Host auch die Sichtbarkeit der zugehörigen Projektbaustelle. Allgemeine Projektunterlagen ohne Baustellenbindung bleiben projektweit sichtbar. Eine Mitgliedschaft, Projektleitung oder Zuordnung als Partner erteilt kein Dokumentrecht.
 
-## Wiederholung der Projektanlage
+## Projektnummern je Gesellschaft
 
-Projektnummern bleiben manuell und je Gesellschaft eindeutig. Die Vergabe ist getrennt von Auftragsnummern gesperrt. Ohne `requestId` führt eine belegte Nummer weiterhin zu 409. Mit derselben ID erhält dasselbe Konto in derselben Mitgliedschaft und Gesellschaft bei identischem Kunden, Namen und normalisierter Nummer dasselbe Projekt zurück. Geänderte Eingaben oder konkurrierende neue Anfragen für eine belegte Nummer führen zu 409. Die Rechte werden auch bei einer Wiederholung geprüft. Die Projektakte und die Dokumentablage behalten die ID bei einem erneuten Speicherversuch im unveränderten Formular.
+Vor der ersten Einstellung gilt `manual` mit Revision 0. Die Einrichtung und ihre Vorschau verlangen die aktuelle Gründungsmitgliedschaft, Zugang zur gewählten Gesellschaft, `crm.customers.read`, `projects.directory.read`, `projects.directory.edit` und aktives M36. Projektbearbeiter dürfen unter den bisherigen Bedingungen anlegen. Änderungen am Nummernkreis sind davon getrennt. Die Übersicht liefert `manageProjectNumbers` für den Einstieg. Den Lizenzstand prüft der Dienst in der jeweiligen Gesellschaft.
+
+Die Vorschau erwartet `revision`, `mode` (`manual` oder `automatic`), `pattern`, `digits` (1–12), `first` (1–999999999999) und `reason` (1–240 Zeichen). Das Muster enthält einmal `{NR}` und optional `{JJJJ}` oder `{JJ}` sowie `{MM}`. Maßgeblich ist UTC. Die Untergrenze berücksichtigt bestehende Nummern in beiden Mustern, frühere Folgenummern und bestätigte Startwerte. Überzählige führende Nullen, falsche Monate und andere Gesellschaften beeinflussen sie nicht. Ein Jahreswechsel setzt die Folge nicht zurück.
+
+Die Antwort enthält `minimum`, `next`, `example`, `canApply` und `digest`. Für PUT dieselben Angaben mit `confirmed: true` und dem unveränderten `digest` als `preview` senden. Nach einer zwischenzeitlichen Anlage oder Änderung, beim Wechsel des UTC-Monats oder bei einer anderen Gesellschaft ist die Bestätigung erneut zu prüfen. Für nicht mehr passende Bestätigungen gilt 409. Der Änderungsgrund und interne Akteurs- und Mitgliedschaftsdaten sind keine Ausgabefelder.
+
+## Projektanlage und Wiederholung
+
+Im manuellen Modus enthält `number` die gewünschte Nummer mit 1–32 Zeichen. Sie beginnt alphanumerisch und erlaubt zusätzlich Punkt, Bindestrich und Unterstrich. Ohne `requestId` bleibt eine belegte Nummer ein Konflikt. Bei Revision 0 dürfen Altanfragen die Revision weglassen. Im automatischen Modus entfallen manuelle Nummern, `requestId` muss eine UUID ungleich der Null-UUID sein und M36 muss aktiv sein. `next` ist ein Hinweis. Erst die Anlage vergibt verbindlich. Nach 999999999999 kennzeichnet 1000000000000 die Erschöpfung. Dieser Wert kann ausschließlich bei erschöpfter Folge zur manuellen Fortsetzung bestätigt werden.
+
+Bei einer Wiederholung prüft der Dienst den aktuellen Zugang sowie Mandant, Gesellschaft, Konto, Mitgliedschaft, Anfragen-ID, Kunde, Namen, normalisierte Nummer und ursprüngliche Revision. Unveränderte Anfragen liefern die ursprüngliche Projekt-ID auch nach einem Moduswechsel. Abweichende Angaben oder eine überholte Revision bei einer neuen Anlage ergeben 409. Die Projektakte und die Dokumentablage behalten die ID beim erneuten Speichern desselben Formulars. Auftragsnummern, Angebotsreferenzen und Verträge bleiben unabhängig.
 
 ## Änderungen
 

@@ -28,6 +28,9 @@ public sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> option
             {
                 t.HasCheckConstraint("ck_project_number", "number ~ '^[A-Z0-9][A-Z0-9_.-]{0,31}$'");
                 t.HasCheckConstraint("ck_project_name", "length(btrim(name)) > 0");
+                t.HasCheckConstraint("ck_project_allocation", "(series_revision IS NULL OR series_revision > 0) " +
+                    "AND (sequence IS NULL OR (sequence >= 1 AND sequence <= 999999999999 AND " +
+                    "series_revision IS NOT NULL AND request_id IS NOT NULL))");
                 t.HasCheckConstraint("ck_project_request", "(request_id IS NULL AND request_membership_id IS NULL) " +
                     "OR (request_id IS NOT NULL AND request_membership_id IS NOT NULL AND " +
                     "request_id <> '00000000-0000-0000-0000-000000000000'::uuid AND " +
@@ -44,6 +47,9 @@ public sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> option
             table.Property(c => c.OccurredAt).HasColumnName("occurred_at");
             table.Property(c => c.RequestId).HasColumnName("request_id");
             table.Property(c => c.RequestMembershipId).HasColumnName("request_membership_id");
+            table.Property(c => c.SeriesRevision).HasColumnName("series_revision");
+            table.Property(c => c.Sequence).HasColumnName("sequence");
+            table.HasIndex(c => new { c.TenantId, c.CompanyId, c.Sequence }).IsUnique().HasDatabaseName("ux_project_sequence");
             table.HasIndex(c => new { c.TenantId, c.CompanyId, c.ActorId, c.RequestId })
                 .IsUnique().HasDatabaseName("ux_project_request");
             table.HasIndex(c => new { c.TenantId, c.CompanyId, c.Number }).IsUnique().HasDatabaseName("ux_company_project");

@@ -6,7 +6,7 @@ import { EmptyState, Panel, Tag } from './design';
 import { OrderBasis } from './OrderBasis';
 import type { Conversion } from './orderBasis';
 import { OrderLetter, type Confirmation, type Grant } from './OrderLetter';
-import { OrderSettings, settingsPath, type NumberSettings } from './OrderSettings';
+import { OrderSettings, projectSettingsPath, settingsPath, type NumberSettings } from './OrderSettings';
 import { ProjectStart } from './ProjectStart';
 import { ProjectWorkspace } from './ProjectWorkspace';
 import { projectPath, orderPath, orderGrantPath, type ProjectControls, type ProjectFile,
@@ -65,14 +65,16 @@ export function ProjectPanel({ first, ...controls }: ProjectControls & { first: 
     }, 'Vertrag geladen.');
   }
   function configure(company: Company) {
-    void run(async () => setView({ kind: 'setup', company, first: await api<NumberSettings>(settingsPath(company.id)) }),
+    const path = orders ? settingsPath(company.id) : projectSettingsPath(company.id);
+    void run(async () => setView({ kind: 'setup', company, first: await api<NumberSettings>(path) }),
       'Nummernkreis geladen.');
   }
 
   if (view?.kind === 'contract') return <Suspense fallback={<p role="status">Vertrag wird geladen …</p>}>
     <ContractWorkspace {...controls} initial={view.data} item={view.item} grants={view.grants} basis={view.basis} back={back} />
   </Suspense>;
-  if (view?.kind === 'setup') return <OrderSettings {...controls} company={view.company} first={view.first} back={back} />;
+  if (view?.kind === 'setup') return <OrderSettings {...controls} company={view.company} first={view.first}
+    project={!orders} back={back} backLabel={orders ? 'Zu den Aufträgen' : 'Zu den Projekten'} />;
   if (view?.kind === 'letter') return <OrderLetter {...controls} customerId={view.item.customerId} archived={view.item.archived}
     initial={view.copy} grants={view.grants} back={back} />;
   if (view?.kind === 'basis') return <OrderBasis current={view.data} busy={busy} back={back} />;
@@ -153,8 +155,8 @@ export function ProjectPanel({ first, ...controls }: ProjectControls & { first: 
       {list.next && <div><button className="craft-action" disabled={busy} onClick={() => void run(() =>
         load(filters, list.next!), 'Weitere Einträge geladen.')}>Weitere Einträge</button></div>}
     </Panel>
-    {orders && list.manageNumbers && list.companies.length > 0 && <Panel titleId="series-settings" icon={Hash}
-      title="Nummernkreise" caption="Format und laufenden Zähler je Gesellschaft festlegen">
+    {(orders ? list.manageNumbers : list.manageProjectNumbers) && list.companies.length > 0 && <Panel titleId="series-settings" icon={Hash}
+      title={orders ? 'Nummernkreise' : 'Projektnummern'} caption="Format und laufenden Zähler je Gesellschaft festlegen">
       <div className="org-actions">
         <label>Gesellschaft für den Nummernkreis<select value={chosen} onChange={event => setChosen(event.target.value)}>
           <option value="">Bitte auswählen</option>

@@ -68,7 +68,8 @@ public sealed record RegisterItem(Guid Id, Guid CompanyId, Guid CustomerId, stri
     DateTime CreatedAt, bool Completed, bool FromQuote, bool CanInspect, string Customer, bool Archived,
     bool CanReadContract = false);
 public sealed record ProjectIndex(RegisterItem[] Items, Guid? Next, ProjectCompany[] Companies, bool Projects,
-    bool Orders, bool Edit, bool EditOrders, bool ManageNumbers, bool Share, bool ListingOrders);
+    bool Orders, bool Edit, bool EditOrders, bool ManageNumbers, bool Share, bool ListingOrders,
+    bool ManageProjectNumbers = false);
 
 public interface IProjectWork
 {

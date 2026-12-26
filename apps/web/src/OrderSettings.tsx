@@ -7,15 +7,16 @@ import type { CrmControls } from './customers';
 export type NumberSettings = {
   revision: number; mode: 'standard' | 'manual' | 'automatic'; pattern: string; digits: number;
   next: number; example: string | null; canChange: boolean; licensed: boolean;
-  changedAt: string | null; reason: string | null;
+  changedAt?: string | null; reason?: string | null;
 };
 type Preview = { minimum: number; next: number; example: string | null; canApply: boolean; digest: string };
 const modes = { standard: 'Standard mit wahlweiser Eingabe', manual: 'Manuell', automatic: 'Automatisch' };
 const maximum = 999999999999;
 export const settingsPath = (company: string) => '/projects/companies/' + company + '/order-series';
+export const projectSettingsPath = (company: string) => '/projects/companies/' + company + '/project-series';
 
-export function OrderSettings({ api, busy, run, company, first, back, backLabel = 'Zu den Aufträgen' }: CrmControls & {
-  company: Company; first: NumberSettings; back: () => void; backLabel?: string;
+export function OrderSettings({ api, busy, run, company, first, back, backLabel = 'Zu den Aufträgen', project = false }: CrmControls & {
+  company: Company; first: NumberSettings; back: () => void; backLabel?: string; project?: boolean;
 }) {
   const [settings, setSettings] = useState(first);
   const [mode, setMode] = useState(first.mode === 'manual' || first.next > maximum ? 'manual' : 'automatic');
@@ -25,7 +26,7 @@ export function OrderSettings({ api, busy, run, company, first, back, backLabel 
   const [reason, setReason] = useState('');
   const [preview, show] = useState<Preview>();
   const [confirmed, confirm] = useState(false);
-  const path = settingsPath(company.id);
+  const path = project ? projectSettingsPath(company.id) : settingsPath(company.id);
   const payload = { revision: settings.revision, mode, pattern: format, digits: Number(digits), first: Number(start), reason };
   const reset = () => { show(undefined); confirm(false); };
   const refresh = (row: NumberSettings) => {
@@ -37,7 +38,8 @@ export function OrderSettings({ api, busy, run, company, first, back, backLabel 
   return <div className="crm-stack">
     <div><button className="craft-link" disabled={busy} onClick={back}>{backLabel}</button></div>
     <div className="work-pair">
-      <Panel icon={Hash} titleId="order-number-settings" title="Auftragsnummern" caption={company.name} focusOnOpen
+      <Panel icon={Hash} titleId={project ? 'project-number-settings' : 'order-number-settings'}
+        title={project ? 'Projektnummern' : 'Auftragsnummern'} caption={company.name} focusOnOpen
         actions={<Tag>{settings.revision ? 'Stand ' + settings.revision : 'Standard'}</Tag>}>
         <p><strong>{modes[settings.mode]}</strong> · {exhausted ? 'Automatischer Zähler ausgeschöpft' :
           settings.example ? <>Nächste freie Nummer <strong>{settings.example}</strong></> :
@@ -59,7 +61,8 @@ export function OrderSettings({ api, busy, run, company, first, back, backLabel 
           <label>Vergabemodus<select value={mode} disabled={busy} onChange={event => { reset(); setMode(event.target.value); }}>
             <option value="automatic" disabled={exhausted}>Automatisch</option><option value="manual">Manuell</option>
           </select></label>
-          {mode === 'manual' && <p>Geben Sie beim Erfassen und bei jeder Angebotsübernahme eine eindeutige Auftragsnummer ein.
+          {mode === 'manual' && <p>{project ? 'Geben Sie bei der Anlage eine eindeutige Projektnummer ein.' :
+            'Geben Sie beim Erfassen und bei jeder Angebotsübernahme eine eindeutige Auftragsnummer ein.'}
             Muster und Zähler sichern den späteren Wechsel zur Automatik ab.</p>}
           <label>Nummernformat<input name="pattern" required maxLength={40} aria-describedby="pattern-guide"
             disabled={busy} value={format} onChange={event => { reset(); edit(event.target.value); }} /></label>
@@ -73,7 +76,7 @@ export function OrderSettings({ api, busy, run, company, first, back, backLabel 
           </div>
           <label>Grund der Änderung<input name="reason" maxLength={240} required value={reason} disabled={busy}
             onChange={event => { reset(); setReason(event.target.value); }} /></label>
-          {preview && <section aria-label="Geprüfte Auftragsnummern" className="crm-stack">
+          {preview && <section aria-label={project ? 'Geprüfte Projektnummern' : 'Geprüfte Auftragsnummern'} className="crm-stack">
             <div role="status">
               <p>Sichere Untergrenze <strong>{preview.minimum > maximum ? 'Ausgeschöpft' : preview.minimum}</strong></p>
               {preview.example && <p>Beispiel mit Ihren Angaben · <strong>{preview.example}</strong></p>}

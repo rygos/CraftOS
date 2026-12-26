@@ -59,7 +59,8 @@ public sealed partial class OrderRegister
             }).ToArray();
             return new(results, rows.Length > 25 ? rows[24].Id : null,
                 scope.Companies.Select(c => new ProjectCompany(c.Id, c.Name)).ToArray(),
-                a.ReadProjects, a.ReadOrders, a.EditProjects, a.EditOrders, a.ManageOrderNumbers, a.ShareCase, orders);
+                a.ReadProjects, a.ReadOrders, a.EditProjects, a.EditOrders, a.ManageOrderNumbers, a.ShareCase, orders,
+                scope.Creator && a.ReadProjects && a.EditProjects);
         }, ct);
     }, ct);
 }

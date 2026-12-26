@@ -642,12 +642,24 @@ namespace CraftOS.Projects.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("request_membership_id");
 
+                    b.Property<long?>("Sequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sequence");
+
+                    b.Property<long?>("SeriesRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("series_revision");
+
                     b.HasKey("TenantId", "Id")
                         .HasName("pk_project");
 
                     b.HasIndex("TenantId", "CompanyId", "Number")
                         .IsUnique()
                         .HasDatabaseName("ux_company_project");
+
+                    b.HasIndex("TenantId", "CompanyId", "Sequence")
+                        .IsUnique()
+                        .HasDatabaseName("ux_project_sequence");
 
                     b.HasIndex("TenantId", "CustomerId", "Id")
                         .HasDatabaseName("ix_project_customer");
@@ -658,6 +670,8 @@ namespace CraftOS.Projects.Migrations
 
                     b.ToTable("project", "projects", t =>
                         {
+                            t.HasCheckConstraint("ck_project_allocation", "(series_revision IS NULL OR series_revision > 0) AND (sequence IS NULL OR (sequence >= 1 AND sequence <= 999999999999 AND series_revision IS NOT NULL AND request_id IS NOT NULL))");
+
                             t.HasCheckConstraint("ck_project_name", "length(btrim(name)) > 0");
 
                             t.HasCheckConstraint("ck_project_number", "number ~ '^[A-Z0-9][A-Z0-9_.-]{0,31}$'");

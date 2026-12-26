@@ -5,7 +5,8 @@ using Microsoft.EntityFrameworkCore;
 namespace CraftOS.Projects;
 
 internal sealed record RegisteredProject(Guid TenantId, Guid Id, Guid CustomerId, Guid CompanyId,
-    string Number, string Name, Guid ActorId, DateTime OccurredAt, Guid? RequestId, Guid? RequestMembershipId);
+    string Number, string Name, Guid ActorId, DateTime OccurredAt, Guid? RequestId, Guid? RequestMembershipId,
+    long? SeriesRevision = null, long? Sequence = null);
 
 public sealed partial class OrderRegister : IProjectDirectory
 {
@@ -23,7 +24,7 @@ public sealed partial class OrderRegister : IProjectDirectory
         InScope(tenantId, customerId, true, async (scope, _) =>
         {
             var number = OrderNumbers.Manual(input.Number);
-            if (number == null || input.RequestId == Guid.Empty ||
+            if (input.RequestId == Guid.Empty || input.SeriesRevision < 0 ||
                 string.IsNullOrWhiteSpace(input.Name) || input.Name.Length > 160 || input.Name.Any(char.IsControl))
                 throw new CustomerException(CustomerError.Invalid);
             var name = input.Name.Trim();
@@ -35,13 +36,31 @@ public sealed partial class OrderRegister : IProjectDirectory
                 if (prior != null)
                 {
                     if (prior.RequestMembershipId != scope.MembershipId || prior.CustomerId != customerId ||
-                        prior.Number != number || prior.Name != name) throw new CustomerException(CustomerError.Conflict);
+                        (prior.SeriesRevision ?? 0) != (input.SeriesRevision ?? 0) ||
+                        (prior.Sequence == null ? prior.Number != number : number != null) || prior.Name != name)
+                        throw new CustomerException(CustomerError.Conflict);
                     return Entry(prior);
                 }
             }
+            var current = await ProjectEditionFor(tenantId, input.CompanyId, "issue", ct);
+            if ((input.SeriesRevision ?? 0) != (current?.Revision ?? 0))
+                throw new CustomerException(CustomerError.Conflict);
+            long? sequence = null;
+            if (current?.Mode == "automatic")
+            {
+                if (input.RequestId == null || number != null) throw new CustomerException(CustomerError.Invalid);
+                if (!await sources.CustomNumbers(tenantId, input.CompanyId, ct))
+                    throw new CustomerException(CustomerError.Forbidden);
+                sequence = await ProjectFloor(tenantId, input.CompanyId, current, ct);
+                if (sequence > OrderNumbers.MaxNumber) throw new CustomerException(CustomerError.Conflict);
+            }
+            else if (number == null) throw new CustomerException(CustomerError.Invalid);
+            var now = clock.GetUtcNow().UtcDateTime;
+            if (sequence is long issued)
+                number = OrderNumbers.Format(current!.Pattern, current.Digits, issued, DateOnly.FromDateTime(now));
             var row = new RegisteredProject(tenantId, Guid.CreateVersion7(), customerId, input.CompanyId,
-                number, name, scope.ActorId, clock.GetUtcNow().UtcDateTime, input.RequestId,
-                input.RequestId.HasValue ? scope.MembershipId : null);
+                number!, name, scope.ActorId, now, input.RequestId, input.RequestId.HasValue ? scope.MembershipId : null,
+                current?.Revision, sequence);
             db.Add(row);
             await db.SaveChangesAsync(ct);
             return Entry(row);

@@ -4,6 +4,7 @@ import { EmptyState, Panel } from './design';
 import { entryName, extended, values, type CatalogControls, type Entry, type Page } from './catalog';
 import type { Customer, CustomerPage } from './customers';
 import type { Folder } from './documents';
+import { ProjectNumberEntry, projectInput, useProjectEntry } from './ProjectNumberEntry';
 
 type Projects = Page<Entry> & { companies: { id: string; name: string }[]; edit: boolean };
 type Props = CatalogControls & { choose: (folder: Folder) => void; cancel: () => void; equipment: boolean };
@@ -34,6 +35,7 @@ export function DocumentFolders({ api, run, clear, busy, choose, cancel, equipme
   const [asset, setAsset] = useState('');
   const [creating, setCreating] = useState(false);
   const projectRequest = useRef('');
+  const entry = useProjectEntry(api, run);
 
   const projectPath = (row: Entry) => '/projects/customers/' + row.id + '/projects';
   const propertyPath = (row: Entry) => '/crm/customers/' + row.id + '/properties';
@@ -68,11 +70,11 @@ export function DocumentFolders({ api, run, clear, busy, choose, cancel, equipme
   }
   function add(event: FormEvent<HTMLFormElement>) {
     const get = values(event);
-    if (!projects || !customer) return;
+    if (!projects || !customer || !entry.ready || entry.choice?.company !== get('company')) return;
     void run(async () => {
       projectRequest.current ||= crypto.randomUUID();
       const row = await api<Entry>(projectPath(customer), 'POST',
-        { companyId: get('company'), name: get('name'), number: get('number'), requestId: projectRequest.current });
+        projectInput(entry.choice!, get('name'), get('number'), projectRequest.current));
       setProjects({ ...projects, items: [row, ...projects.items] });
       setCreating(false); setProject(row.id);
     }, 'Projekt angelegt.');
@@ -115,18 +117,18 @@ export function DocumentFolders({ api, run, clear, busy, choose, cancel, equipme
           {projects?.edit && projects.companies.length > 0 && (creating ?
             <form className="crm-stack" onSubmit={add} onChange={() => { projectRequest.current = ''; }}>
               <div className="crm-fields">
-                <label>Gesellschaft<select required name="company">
+                <label>Gesellschaft<select required name="company" disabled={busy} onChange={e => entry.load(e.target.value)}>
                   {projects.companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select></label>
-                <label>Projektnummer<input maxLength={32} required name="number" /></label>
+                <ProjectNumberEntry entry={entry} busy={busy} />
                 <label>Projektname<input maxLength={160} required name="name" /></label>
               </div>
               <div className="org-actions">
-                <button className="craft-action" disabled={busy}>Projekt speichern</button>
+                <button className="craft-action" disabled={busy || !entry.ready}>Projekt speichern</button>
                 <button className="craft-link" type="button" disabled={busy} onClick={() => setCreating(false)}>Zur Auswahl</button>
               </div>
             </form> : <button className="craft-link" disabled={busy}
-              onClick={() => { projectRequest.current = ''; setCreating(true); }}>Projekt anlegen</button>)}
+              onClick={() => { projectRequest.current = ''; entry.load(projects.companies[0].id); setCreating(true); }}>Projekt anlegen</button>)}
           {projects?.edit && !projects.companies.length && <p>Zum Anlegen eines Projekts ist eine zugängliche Gesellschaft erforderlich.</p>}
         </div>
         <div className="workspace-stack">
