@@ -4,7 +4,8 @@ import time
 from uuid import UUID, uuid4
 
 
-def verify_mobile_index(shop, user, person, mobile, read, send, command, require, sql, hold_writes):
+def verify_mobile_index(shop, user, person, mobile, read, send, command, require, sql, hold_writes,
+                        other_user, other_access, other_person):
     owner = shop.call('a')['userId']
     customers = shop.root + '/crm/customers'
     customer = shop.post(customers, {'requestId': str(uuid4()), 'customer': {
@@ -55,9 +56,14 @@ def verify_mobile_index(shop, user, person, mobile, read, send, command, require
     detail = mobile + '/' + key
     require(read(url=detail) == {'projectRevision': state['revision'], 'assignment': refs | selected |
                                  {'allocationRevision': 1}}, 'The selected booking resolves only its own project')
+    require(read(url=detail + '/labels-v1') == {
+        'schemaVersion': 1, 'projectRevision': state['revision'], 'assignment': refs | selected | {'allocationRevision': 1},
+        'customer': {'name': 'Werkstatt B', 'revision': 1}, 'site': {'name': 'Halle B', 'revision': 1}},
+        'A different assigned customer and site return only their own exact labels')
     archive = shop.root + '/crm/properties/' + site + '/archive'
     shop.call('a', archive, method='PUT', body={'revision': 1, 'archived': True})
     read(404, url=detail)
+    require(read(404, url=detail + '/labels-v1') is None, 'Inactive or restricted second-customer site exposes no labels')
     read(404, url=mobile + '?after=' + key)
     require(read(url=mobile) == original, 'Skipping a full batch of archived sites preserves the other customer')
     shop.call('a', archive, method='PUT', body={'revision': 2, 'archived': False})
@@ -130,26 +136,28 @@ def verify_mobile_index(shop, user, person, mobile, read, send, command, require
     appointment = sql(f"SELECT appointment_id FROM scheduling.mobile_order_assignment WHERE tenant_id='{tenant}' AND id='{stale}'").stdout.strip()
     project_id = sql(f"SELECT project_id FROM scheduling.mobile_order_assignment WHERE tenant_id='{tenant}' AND id='{stale}'").stdout.strip()
     plan_lock = UUID(tenant).hex + '/' + UUID(project_id).hex
-    with ThreadPoolExecutor(3) as pool:
+    with ThreadPoolExecutor(4) as pool:
         with hold_writes(plan_lock, project=True):
             listed = pool.submit(read, url=mobile)
             detailed = pool.submit(read, 404, url=mobile + '/' + stale)
             cursor = pool.submit(read, 404, url=mobile + '?after=' + stale)
+            labeled = pool.submit(read, 404, url=mobile + '/' + stale + '/labels-v1')
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline:
                 waiting = sql("SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND NOT granted "
                               f"AND classid=hashtext('craftos.project_plan')::oid AND objid=hashtext('{plan_lock}')::oid")
-                if waiting.stdout.strip() == '3':
+                if waiting.stdout.strip() == '4':
                     break
                 time.sleep(.05)
             else:
-                raise RuntimeError('Expected all three mobile requests to wait after discovery')
+                raise RuntimeError('Expected all four mobile requests to wait after discovery')
             require(send({'id': appointment}, {'requestId': str(uuid4()), 'revision': 1,
                         'branchId': shop.branch, 'withdraw': True}) == {'revision': 2, 'withdrawn': True},
                     'Withdrawal of a deterministic boundary assignment during lookup')
         page = listed.result()
         detailed.result()
         cursor.result()
+        require(labeled.result() is None, 'Held label lookup sees actual withdrawal after discovery and emits no labels')
     remaining = [i for i in expected if i != stale]
     require([i['assignmentId'] for i in page['items']] == remaining[:25] and page['next'] == remaining[24],
             'Final combined check must remove the withdrawn hit and refill the page')
@@ -157,3 +165,54 @@ def verify_mobile_index(shop, user, person, mobile, read, send, command, require
     read(404, url=mobile + '?after=' + stale)
     read(404, url=mobile + '?after=' + gap_id(26))
     check_gap(remaining)
+
+
+    # A separate genuinely assigned personal account, distinct customer and
+    # site. Existing primary index/cursor counts are unaffected.
+    second_customer = shop.post(customers, {'requestId': str(uuid4()), 'customer': {
+        'number': 'K-425C', 'kind': 'business', 'name': 'Werkstatt C'}}, 201)['customer']['id']
+    second_home = shop.root + '/projects/customers/' + second_customer
+    second_project = shop.post(second_home + '/projects', {'companyId': shop.company, 'number': 'P-425C', 'name': 'C'})['id']
+    second_file = second_home + '/projects/' + second_project + '/file'
+    second_state = shop.call('a', second_file)
+
+    def revise(**values):
+        nonlocal second_state
+        second_state = shop.post(second_file, {'revision': second_state['revision']} | values)
+
+    second_site = shop.post(customers + '/' + second_customer + '/properties',
+                            {'number': 'C-425', 'name': 'Halle C'})['property']['id']
+    second_order = shop.post(second_home + '/orders', {'companyId': shop.company, 'number': 'C-425', 'title': 'Montage C'})
+    revise(phase={'title': 'C'})
+    revise(order={'orderId': second_order['id'], 'responsibleId': owner})
+    revise(site={'propertyId': second_site, 'readers': []})
+    revise(package={'title': 'Werk C', 'trade': 'Bau', 'orderId': second_order['id'], 'siteId': second_site,
+                    'responsibleId': owner, 'start': '2031-02-01', 'end': '2031-04-30', 'done': False})
+    second_package = second_state['packages'][0]['id']
+    revise(task={'kind': 'task', 'title': 'Montage C', 'phaseId': second_state['schedule']['phases'][0]['id'],
+                 'packageId': second_package, 'responsibleId': other_user, 'earliest': '2031-02-01',
+                 'days': 1, 'predecessors': [], 'steps': [], 'done': False})
+    second_refs = {'taskId': second_state['schedule']['items'][0]['task']['id'], 'packageId': second_package,
+                   'orderId': second_order['id'], 'siteId': second_site}
+    row = shop.reserve(shop.work(other_person), shop.window('2031-02-20', '08:00'))
+    grant = command(row, second_refs, account=other_user)
+    grant['link'].update(customerId=second_customer, projectId=second_project, projectRevision=second_state['revision'])
+    send(row, grant, employee=other_person['id'])
+    personal = read(token=other_access, url=mobile)
+    require(len(personal['items']) == 1 and personal['items'][0]['orderNumber'] == 'C-425',
+            'Second real personal account sees only its explicit booking')
+    own = personal['items'][0]
+    own_path = mobile + '/' + own['assignmentId'] + '/labels-v1'
+    expected = {'schemaVersion': 1, 'projectRevision': second_state['revision'],
+                'assignment': second_refs | own | {'allocationRevision': row['revision']},
+                'customer': {'name': 'Werkstatt C', 'revision': 1}, 'site': {'name': 'Halle C', 'revision': 1}}
+    require(read(token=other_access, url=own_path) == expected
+            and read(404, url=own_path) is None
+            and read(404, token=other_access, url=mobile + '/' + original['items'][0]['assignmentId'] + '/labels-v1') is None,
+            'Separate real personal sessions obtain only their own assigned customer and site labels')
+    customer_archive = customers + '/' + second_customer + '/archive'
+    shop.call('a', customer_archive, method='PUT', body={'revision': 1, 'archived': True})
+    require(read(404, token=other_access, url=own_path) is None, 'Archived customer exposes no assigned labels')
+    shop.call('a', customer_archive, method='PUT', body={'revision': 2, 'archived': False})
+    require(read(token=other_access, url=own_path) == expected | {'customer': {'name': 'Werkstatt C', 'revision': 3}},
+            'Restored active customer is observed with its exact new revision')

@@ -1,15 +1,13 @@
-# P06-02 · Isolierte mobile Auftragsliste und Detail
+# P06-02 · Persönliche Online-Auftragsliste und Detail
 
 [Issue #294](https://github.com/rygos/CraftOS/issues/294) ·
 [Server-PR #311](https://github.com/rygos/CraftOS/pull/311) ·
-P06-02 (noch offen)
+[Online-Bezeichnungen #425](https://github.com/rygos/CraftOS/issues/425)
 
-**Abhängiger Stand, keine Freigabe.** Die Flutter-Komponente
-`AssignedOrdersPage` ist unabhängig von der Startseite. Sie richtet sich nach dem
-veröffentlichten HTTP-Vertrag des Server-PR #311, Stand
-`a78bd9131df9ab1fefb16814b5084ca85c3a794a`. Vor Integration in die
-Anwendung müssen der Serververtrag erfolgreich integriert und der tatsächliche
-persönliche Sitzungstransport angebunden und getestet sein.
+Der Einstieg führt in der App über „Persönlich anmelden“, Mandant und
+Gesellschaft zu „Meine Aufträge“. Der integrierte Auftragsindex aus #311
+bleibt die Grundlage. Der gesonderte Quellstand für #425 ergänzt die Anzeige
+von Kunde und Baustelle. P06-02 und die Geräteabnahme bleiben offen.
 
 ## Verhalten
 
@@ -24,9 +22,10 @@ persönliche Sitzungstransport angebunden und getestet sein.
 - Das Detail verwendet ausschließlich die ID aus der geladenen Liste. Es
   akzeptiert die Antwort nur, wenn ID, Revision und Auftragsnummer mit der
   ausgewählten Zeile übereinstimmen. Das DTO enthält Projekt- und
-  Besetzungsrevision, Aufgaben-, Paket-, Auftrags- und Baustellen-ID; die
-  Ansicht zeigt die Auftragsnummer und die drei Stände. Es werden weder
-  Anschriften noch Termin-/Kundendaten, Verlauf oder Navigation angefragt.
+  Besetzungsrevision, Aufgaben-, Paket-, Auftrags- und Baustellen-ID. Die
+  Ansicht zeigt die Auftragsnummer und die drei Stände sowie mit #425 die
+  beiden Bezeichnungen. Anschriften, Termine, Kontakte, Verlauf und
+  Navigation bleiben außerhalb der Abfrage.
 - Leere Liste, ungültige Sitzung (401), kein Zugriff (403), unbekannte oder
   entzogene Zuordnung beziehungsweise Cursor (404), ungültige Antwort und
   Transportfehler sind getrennte, neutrale Zustände. Fehlerantwortkörper werden
@@ -90,10 +89,97 @@ flutter --suppress-analytics analyze --no-pub
 flutter --suppress-analytics test --no-pub
 ```
 
-Die neuen Tests verwenden einen injizierten synthetischen Transport, keine
-simulierte echte Anmeldung. Sie prüfen die genaue URI-/DTO-Auswertung,
-Seitengröße, Cursor, mehrere Zuordnungen, Fehlersituationen, Sitzung/Abbruch
-einschließlich absichtlich verspäteter Antworten, Zeitüberschreitung und
-Bedienung bei schmaler Anzeige mit größerer Schrift. Keine echte Server-,
-physische Geräte- oder vollständige Produktabnahme; diese bleibt nach
-Integration von #311 und der persönlichen Authentifizierung erforderlich.
+Die Komponententests prüfen mit einem synthetischen Transport die genaue
+URI-/DTO-Auswertung, Seitengröße, Cursor, mehrere Zuordnungen, Fehler,
+Sitzungswechsel, Abbruch, verspätete Antworten, Zeitüberschreitung und
+Bedienung bei schmaler Anzeige mit größerer Schrift. Der gesonderte
+Entwicklertest unten ergänzt echte persönliche HTTPS-Anmeldungen.
+
+## Kandidat #425 – Online-Bezeichnungen der gewählten Zuordnung
+
+Die ausdrückliche Detailauswahl sendet genau einen
+GET unter `/api/v1/tenants/{tenantId}/scheduling/companies/{companyId}/mobile-orders/{assignmentId}/labels-v1`.
+Die bestehende Liste und der separate unveränderte Detailvertrag v1 bleiben
+für bisherige Aufrufer erhalten. Die Ansicht zeigt wie bisher Auftragsnummer,
+Zuordnungs-, Projekt- und Besetzungsstand; zusätzlich ausschließlich die
+autorisierten Anzeigenamen von Kunde und Baustelle. Keine Adresse,
+Kontaktdaten, neue Kennung oder Historie. Kein Abruf pro Listenzeile,
+kein Ersatz durch Rohkennungen oder Ausweichabruf auf einen alten Endpunkt.
+
+Der strikt gebundene Antwortvertrag enthält genau `schemaVersion=1`,
+`projectRevision`, die bisherigen acht Zuordnungsfelder und je
+`customer`/`site` mit `name` und positiver `revision`. Zuordnungs-ID,
+-Revision und Auftragsnummer müssen zur ausdrücklich ausgewählten Listenzeile
+passen. Beide Namen sind nicht leer oder ausschließlich Unicode-Whitespace,
+höchstens 160 UTF-16-Code-Einheiten lang, besitzen gültige Surrogatpaare und
+enthalten keine C0/C1-Steuerzeichen. Der validierte Wert wird nicht gekürzt,
+getrimmt oder umgeschrieben. Zusätzliche/fehlende/doppelte Schlüssel,
+ungültige Fassungen, fremde Zuordnung und ungültige Zeichen sperren die
+gesamte Detailanzeige. Die bestehende persönliche HTTPS-Sitzung erlaubt nur
+den exakten neuen Pfad für die aktuell ausgewählte Gesellschaft/Zuordnungs-ID
+ohne Query; bestehende Listen-/Detailpfade bleiben unverändert.
+
+Die Angaben sind ausdrücklich der Online-Stand **beim Laden**, keine
+behauptete spätere Aktualität, kein Offline- oder Schreibrecht. Ein Rückweg
+zur Liste auch während eines wartenden Detailabrufs verwirft den Abruf und
+lädt die Liste auf ausdrückliche Bedienung neu. Wechsel, Hintergrund,
+Abmeldung und der beobachtete 401 sperren die bisherige Ansicht; späte
+Antworten dürfen dieselbe oder eine andere Sitzung nicht neu befüllen.
+Es gibt keinen dauerhaften Speicher oder Cache für diese Namen.
+
+## Zwei Folgebesuche im selben Auftrag
+
+„Zeile“ ist die momentane Position auf der angezeigten Seite. Der Index
+sortiert nach der Zuordnungs-ID. Er liefert keine Besuchszeit. Bei mehreren
+gleichen Auftragsnummern auf dieser Seite weist die Liste darauf hin.
+Ein weiterer Besuch kann auch erst auf einer Folgeseite stehen. Deshalb
+weist jedes Detail auf die fehlende Besuchszeit hin. Nur ein ausdrückliches
+Öffnen lädt die zwei Bezeichnungen. Es gibt keinen Vorabruf und keinen
+Vergleichsspeicher. Frühere Schaltflächen verlieren beim Neuladen und
+beim Wechsel der Sitzung ihre Wirkung, auch für den Seitenwechsel.
+
+**Grenze der Auswahl.** Bei identischer Auftragsnummer, Revision, Kunde und
+Baustelle kann ein Monteur beide Besuche getrennt öffnen, aber den gemeinten
+Termin nicht zuverlässig erkennen. Mit der Disposition klären, bevor eine
+Tätigkeit zugeordnet wird. Die App führt hier keine Buchung aus. Eine
+eindeutige Zuordnung nach Termin erfordert eine eigene fachliche und
+datenschutzbezogene Entscheidung zu einem zusätzlichen, freigegebenen
+Merkmal. Dafür ist in #425 weder ein weiteres Feld noch ein Abruf vorgesehen.
+
+## Reproduzierbarer Durchlauf über die App
+
+Voraussetzungen sind der Release-Build von Host und Migrator, die gepinnte
+Flutter-Umgebung mit installiertem Lockfile, OpenSSL, die Python-Testpakete
+und PostgreSQL 18.7 für einen privaten, lokalen Cluster. Als unprivilegierter
+Benutzer im Repository-Root ausführen. Die Pfade bezeichnen die lokale
+Testinstallation.
+
+```sh
+python3 -B tests/integration/mobile_personal_https_smoke.py \
+  --pg-bin /usr/lib/postgresql/18/bin --pg-share /usr/share/postgresql/18 \
+  --walkthrough
+```
+
+Ohne `--walkthrough` bleibt der bisherige Ablauf mit 17 Nachweisen erhalten
+([früherer Lauf auf 139f00bf8](https://github.com/rygos/CraftOS/actions/runs/51703540938)).
+Mit dem Schalter erzeugt die flüchtige Testumgebung eine zweite unabhängige
+Buchung zur selben Aufgabe und Zuweisungsrevision. Der Entwicklerlauf umfasst
+20 Nachweise einschließlich der bisherigen Fremd- und Entzugsprüfungen,
+TOTP, serverseitigem Logout, simuliertem Sitzungsablauf, Prüfung auf
+Zugangsdaten in den Logs und Bereinigung.
+
+Der Widget-Test startet `MainApp` bei 390 logischen Pixeln mit lokalem Kestrel
+im Produktionsmodus und synthetischen Konten. Er öffnet beide Zeilen in
+umgekehrter Reihenfolge und prüft die gleichen Bezeichnungen. Die
+Testdisposition entzieht genau einen Besuch. Nur der Test kennt dessen
+Zeile aus dem Vergleich der beiden synthetischen Antworten. Ein Antippen
+dieser noch sichtbaren Zeile liefert keine Bezeichnungen. Nach dem Neuladen
+ist nur der andere Besuch abrufbar. Die Sitzung wird serverseitig beendet.
+
+Die tatsächlichen UUID-Pfade, Tastaturbedienung, Semantik und
+zurückgehaltenen alten Schaltflächen prüft die isolierte Widget-Suite.
+Der Durchlauf verwendet ausschließlich die private TLS-Testumgebung.
+Er erteilt weder ein Offline-Recht noch eine Freigabe für den Kanal #338.
+Für die Integration gelten unabhängige Reviews und die vier regulären
+CI-Prüfungen einschließlich der Sperre #420. Eine reale Geräteprüfung und
+der Nachweis über 72 Stunden stehen aus.

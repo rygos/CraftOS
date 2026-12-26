@@ -3,10 +3,11 @@ import 'dart:async';
 import 'package:craftos_mobile/design_system.dart';
 import 'package:craftos_mobile/orders/assigned_orders.dart';
 import 'package:craftos_mobile/orders/assigned_orders_page.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'assigned_orders_test.dart' show id, detail, page, summary;
+import 'assigned_orders_test.dart' show id, orderLabels, page, summary;
 
 final class Pending {
   Pending(this.uri, this.request);
@@ -45,10 +46,116 @@ Future<void> answer(
   OrderHttpReply reply,
 ) async {
   pending.reply.complete(reply);
+  // AutomatedTestWidgetsFlutterBinding.pump may flush response microtasks
+  // only at the end when no frame was scheduled on entry. Render any frame
+  // scheduled by those microtasks before checking the actual UI. Neither
+  // pump advances the fake clock or waits out a request deadline.
+  await tester.pump();
   await tester.pump();
 }
 
 void main() {
+  testWidgets('same number and stand keep distinct reads without ranking visits', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    // testWidgets enables semantics for the full interaction.
+    final transport = Transport();
+    final active = session(transport);
+    await tester.pumpWidget(view(active));
+    final rows = page([summary(3), summary(4)]);
+    await answer(tester, transport.calls.single, rows);
+    final warning = find.text(
+      'Mehrere Zuordnungen zur selben Auftragsnummer. '
+      'Die Reihenfolge sagt nichts über die Besuchszeit aus.',
+    );
+    expect(warning, findsOneWidget);
+    expect(find.text('Auftrag A-01'), findsNWidgets(2));
+    expect(find.bySemanticsLabel(RegExp('Zeile 1 · Stand 1')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Zeile 2 · Stand 1')), findsOneWidget);
+    expect(transport.calls, hasLength(1));
+    // Select the second row by keyboard, then the first with touch.
+    for (final visit in [4, 3]) {
+      if (visit == 4) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      } else {
+        await tester.tap(find.text('Zeile 1 · Stand 1'));
+      }
+      await tester.pump();
+      final read = transport.calls.last;
+      expect(read.uri, active.labels(id(visit)));
+      expect(read.uri.hasQuery, isFalse);
+      expect(find.textContaining('Kunde:'), findsNothing);
+      await answer(tester, read, orderLabels(visit));
+      expect(find.text('Kunde: Nordhafen GmbH'), findsOneWidget);
+      expect(find.text('Baustelle: Heizraum West'), findsOneWidget);
+      expect(find.textContaining('Disposition fragen'), findsOneWidget);
+      expect(find.textContaining(id(visit)), findsNothing);
+      expect(find.textContaining('Zeile '), findsNothing);
+      await tester.tap(find.text('Zur Auftragsliste'));
+      await tester.pump();
+      expect(transport.calls.last.uri, active.list());
+      await answer(
+        tester,
+        transport.calls.last,
+        visit == 4 ? rows : page([summary(3)]),
+      );
+    }
+    expect(warning, findsNothing);
+    expect(find.textContaining('Kunde:'), findsNothing);
+    expect(transport.calls, hasLength(5));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('old visit and cursor callbacks cannot cross a reload or login', (
+    tester,
+  ) async {
+    final first = Transport(), second = Transport();
+    await tester.pumpWidget(view(session(first)));
+    final rows = page(List.generate(25, (i) => summary(i + 1)), next: id(25));
+    await answer(tester, first.calls.single, rows);
+    VoidCallback action(String label) => tester
+        .widget<OutlinedButton>(find.ancestor(
+          of: find.text(label),
+          matching: find.byType(OutlinedButton),
+        ))
+        .onPressed!;
+    final visit = action('Zeile 1 · Stand 1');
+    await tester.scrollUntilVisible(find.text('Nächste Seite'), 300);
+    final next = action('Nächste Seite');
+    final reload = action('Liste neu laden');
+    reload();
+    await tester.pump();
+    await answer(tester, first.calls.last, page([summary(1)]));
+    await tester.pumpAndSettle();
+    visit();
+    next();
+    reload();
+    await tester.pump();
+    expect(first.calls, hasLength(2));
+    expect(find.text('Auftrag A-01'), findsOneWidget);
+
+    final stillVisible = action('Zeile 1 · Stand 1');
+    await tester.pumpWidget(view(session(second, company: 8)));
+    await answer(tester, second.calls.single, page([summary(1)]));
+    stillVisible();
+    next();
+    await tester.pump();
+    expect(second.calls, hasLength(1));
+    expect(find.text('Auftrag A-01'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    stillVisible();
+    expect(second.calls, hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'empty, bounded next page, distinct same-number visits and exact detail',
     (tester) async {
@@ -67,8 +174,8 @@ void main() {
         page(List.generate(25, (i) => summary(i + 1)), next: id(25)),
       );
       expect(find.text('Seite 1'), findsOneWidget);
-      expect(find.text('Zuordnung 1 · Stand 1'), findsOneWidget);
-      expect(find.text('Zuordnung 2 · Stand 1'), findsOneWidget);
+      expect(find.text('Zeile 1 · Stand 1'), findsOneWidget);
+      expect(find.text('Zeile 2 · Stand 1'), findsOneWidget);
       final next = find.text('Nächste Seite');
       await tester.scrollUntilVisible(next, 400);
       await tester.tap(next);
@@ -85,11 +192,15 @@ void main() {
       await tester.pump();
       expect(
         transport.calls.last.uri.path,
-        endsWith('/mobile-orders/${id(26)}'),
+        endsWith('/mobile-orders/${id(26)}/labels-v1'),
       );
-      await answer(tester, transport.calls.last, detail(26, number: 'B-01'));
+      await answer(tester, transport.calls.last, orderLabels(26, number: 'B-01'));
       expect(find.text('Projektstand: 7'), findsOneWidget);
       expect(find.text('Besetzungsstand: 2'), findsOneWidget);
+      expect(find.text('Kunde: Nordhafen GmbH'), findsOneWidget);
+      expect(find.text('Baustelle: Heizraum West'), findsOneWidget);
+      expect(find.text('Online-Stand beim Laden, keine Offline-Freigabe.'), findsOneWidget);
+      expect(find.textContaining(id(103)), findsNothing);
       await tester.tap(find.text('Zur Auftragsliste'));
       await tester.pump();
       expect(transport.calls.last.uri.query, isEmpty);
@@ -146,8 +257,10 @@ void main() {
       // Same company but different personal session: the object itself changes.
       await tester.pumpWidget(view(session(third, company: 9)));
       expect(oldDetail.request.isCancelled, isTrue);
-      await answer(tester, oldDetail, detail(8, number: 'ACTIVE'));
+      await answer(tester, oldDetail, orderLabels(8, number: 'ACTIVE', customer: 'VERALTET', site: 'ALT'));
       expect(find.text('Auftrag ACTIVE'), findsNothing);
+      expect(find.textContaining('VERALTET'), findsNothing);
+      expect(find.text('Baustelle: ALT'), findsNothing);
       await answer(
         tester,
         third.calls.single,
@@ -189,7 +302,7 @@ void main() {
     final pending = transport.calls.last;
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));
     expect(pending.request.isCancelled, isTrue);
-    await answer(tester, pending, detail(4, number: 'FRESH'));
+    await answer(tester, pending, orderLabels(4, number: 'FRESH'));
     expect(tester.takeException(), isNull);
   });
 
@@ -444,18 +557,219 @@ void main() {
       await answer(
         tester,
         detailTransport.calls.last,
-        detail(9, number: 'DETAIL'),
+        orderLabels(9, number: 'DETAIL'),
       );
       expect(find.text('Projektstand: 7'), findsOneWidget);
+      expect(find.text('Kunde: Nordhafen GmbH'), findsOneWidget);
+      expect(find.text('Baustelle: Heizraum West'), findsOneWidget);
       detailSession.invalidate();
       await tester.pump();
       expect(find.text('Auftrag DETAIL'), findsNothing);
       expect(find.text('Projektstand: 7'), findsNothing);
+      expect(find.text('Kunde: Nordhafen GmbH'), findsNothing);
+      expect(find.text('Baustelle: Heizraum West'), findsNothing);
       expect(find.text('Zur Auftragsliste'), findsNothing);
       expect(find.text('Liste neu laden'), findsNothing);
       expect(detailTransport.calls, hasLength(2));
     },
   );
+
+  testWidgets('back from a held label read cancels; fresh selection only', (
+    tester,
+  ) async {
+    final transport = Transport();
+    await tester.pumpWidget(view(session(transport)));
+    await answer(tester, transport.calls.single, page([summary(3, number: 'OLD')]));
+    await tester.tap(find.text('Auftrag OLD'));
+    await tester.pump();
+    final pending = transport.calls.last;
+    expect(pending.uri.path, endsWith('/mobile-orders/${id(3)}/labels-v1'));
+    expect(find.textContaining('Kunde:'), findsNothing);
+    await tester.tap(find.text('Zur Auftragsliste'));
+    await tester.pump();
+    expect(pending.request.isCancelled, isTrue);
+    expect(transport.calls.last.uri.path, endsWith('/mobile-orders'));
+    await answer(tester, transport.calls.last, page([summary(4, number: 'NEW')]));
+    expect(find.text('Auftrag NEW'), findsOneWidget);
+    expect(transport.calls, hasLength(3));
+    await tester.tap(find.text('Auftrag NEW'));
+    await tester.pump();
+    final selected = transport.calls.last;
+    expect(selected.uri.path, endsWith('/mobile-orders/${id(4)}/labels-v1'));
+    await answer(tester, pending, orderLabels(3, number: 'OLD', customer: 'VERALTET'));
+    expect(find.textContaining('VERALTET'), findsNothing);
+    await answer(tester, selected, orderLabels(4, number: 'NEW', customer: 'Aktuell'));
+    expect(find.text('Kunde: Aktuell'), findsOneWidget);
+    expect(find.text('Baustelle: Heizraum West'), findsOneWidget);
+    expect(transport.calls, hasLength(4));
+  });
+
+  testWidgets('background and logout discard held and previously visible names', (
+    tester,
+  ) async {
+    final transport = Transport();
+    final active = session(transport);
+    await tester.pumpWidget(view(active));
+    await answer(tester, transport.calls.single, page([summary(3)]));
+    await tester.tap(find.text('Auftrag A-01'));
+    await tester.pump();
+    final pending = transport.calls.last;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(pending.request.isCancelled, isTrue);
+    await answer(tester, pending, orderLabels(3, customer: 'VERALTET'));
+    expect(find.textContaining('VERALTET'), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(transport.calls.last.uri.path, endsWith('/mobile-orders'));
+    await answer(tester, transport.calls.last, page([summary(4)]));
+    expect(find.text('Auftrag A-01'), findsOneWidget);
+    expect(transport.calls, hasLength(3));
+    await tester.tap(find.text('Auftrag A-01'));
+    await tester.pump();
+    expect(transport.calls.last.uri.path, endsWith('/mobile-orders/${id(4)}/labels-v1'));
+    expect(transport.calls, hasLength(4));
+    await answer(tester, transport.calls.last, orderLabels(4, customer: 'Neu'));
+    expect(find.text('Kunde: Neu'), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(find.text('Kunde: Neu'), findsNothing);
+    expect(find.text('Baustelle: Heizraum West'), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await answer(tester, transport.calls.last, page([summary(5)]));
+    expect(find.text('Auftrag A-01'), findsOneWidget);
+    expect(transport.calls, hasLength(5));
+    await tester.tap(find.text('Auftrag A-01'));
+    await tester.pump();
+    final logoutPending = transport.calls.last;
+    expect(logoutPending.uri.path, endsWith('/mobile-orders/${id(5)}/labels-v1'));
+    expect(transport.calls, hasLength(6));
+    await tester.pumpWidget(view(null));
+    expect(logoutPending.request.isCancelled, isTrue);
+    await answer(tester, logoutPending, orderLabels(5, customer: 'ABGEMELDET'));
+    expect(find.textContaining('ABGEMELDET'), findsNothing);
+    expect(find.text('Persönliche Online-Sitzung erforderlich.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('late label 401 after back invalidates only its captured session', (
+    tester,
+  ) async {
+    final transport = Transport();
+    final active = session(transport);
+    await tester.pumpWidget(view(active));
+    await answer(tester, transport.calls.single, page([summary(3)]));
+    await tester.tap(find.text('Auftrag A-01'));
+    await tester.pump();
+    final pending = transport.calls.last;
+    await tester.tap(find.text('Zur Auftragsliste'));
+    await tester.pump();
+    final replacement = transport.calls.last;
+    await answer(tester, replacement, page([summary(4)]));
+    await tester.tap(find.text('Auftrag A-01'));
+    await tester.pump();
+    await answer(tester, transport.calls.last, orderLabels(4, customer: 'Neu'));
+    expect(find.text('Kunde: Neu'), findsOneWidget);
+    await answer(tester, pending, const OrderHttpReply(401, 'text/plain', 'secret'));
+    await tester.pumpAndSettle();
+    expect(active.isValid, isFalse);
+    expect(find.text('Kunde: Neu'), findsNothing);
+    expect(find.text('Baustelle: Heizraum West'), findsNothing);
+    expect(find.textContaining('secret'), findsNothing);
+    expect(find.textContaining('persönlich neu anmelden'), findsOneWidget);
+    expect(transport.calls, hasLength(4));
+  });
+
+  testWidgets('obsolete label 401 cannot clear a replacement personal session', (
+    tester,
+  ) async {
+    final oldTransport = Transport(), freshTransport = Transport();
+    final oldSession = session(oldTransport);
+    final freshSession = session(freshTransport, company: 9);
+    await tester.pumpWidget(view(oldSession));
+    await answer(tester, oldTransport.calls.single, page([summary(3)]));
+    await tester.tap(find.text('Auftrag A-01'));
+    await tester.pump();
+    final old = oldTransport.calls.last;
+    await tester.pumpWidget(view(freshSession));
+    expect(old.request.isCancelled, isTrue);
+    await answer(tester, freshTransport.calls.single, page([summary(4)]));
+    await tester.tap(find.text('Auftrag A-01'));
+    await tester.pump();
+    await answer(tester, freshTransport.calls.last, orderLabels(4, customer: 'Neu'));
+    await answer(tester, old, const OrderHttpReply(401, 'text/plain', 'secret'));
+    expect(oldSession.isValid, isFalse);
+    expect(freshSession.isValid, isTrue);
+    expect(find.text('Kunde: Neu'), findsOneWidget);
+    expect(find.text('Baustelle: Heizraum West'), findsOneWidget);
+    expect(find.textContaining('secret'), findsNothing);
+    expect(freshTransport.calls, hasLength(2));
+  });
+
+  testWidgets('invalid or denied labels never display partial detail or fallback', (
+    tester,
+  ) async {
+    final transport = Transport();
+    await tester.pumpWidget(view(session(transport)));
+    for (final (reply, message) in [
+      (orderLabels(9, customer: 'FOREIGN'), 'Antwort konnte nicht sicher gelesen werden.'),
+      (orderLabels(3, customer: 'SECRET', site: ''), 'Antwort konnte nicht sicher gelesen werden.'),
+      (const OrderHttpReply(403, 'text/plain', 'SECRET'), 'Kein Zugriff auf diese Auswahl.'),
+      (const OrderHttpReply(404, 'text/plain', 'SECRET'), 'Zuordnung oder Seite nicht mehr verfügbar.'),
+    ]) {
+      await answer(tester, transport.calls.last, page([summary(3)]));
+      await tester.tap(find.text('Auftrag A-01'));
+      await tester.pump();
+      final pending = transport.calls.last;
+      final count = transport.calls.length;
+      await answer(tester, pending, reply);
+      expect(find.text(message), findsOneWidget);
+      expect(find.textContaining('FOREIGN'), findsNothing);
+      expect(find.textContaining('SECRET'), findsNothing);
+      expect(find.textContaining('Kunde:'), findsNothing);
+      expect(find.textContaining('Baustelle:'), findsNothing);
+      expect(find.text('Projektstand: 7'), findsNothing);
+      expect(transport.calls, hasLength(count));
+      await tester.tap(find.text('Liste neu laden'));
+      await tester.pump();
+    }
+    await answer(tester, transport.calls.last, page([]));
+    expect(transport.calls, hasLength(9));
+  });
+
+  testWidgets('long labels at 390px and 150 percent text remain accessible', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final semantics = tester.ensureSemantics();
+    try {
+      final transport = Transport();
+      await tester.pumpWidget(view(session(transport)));
+      await answer(tester, transport.calls.single, page([summary(3)]));
+      await tester.tap(find.text('Auftrag A-01'));
+      await tester.pump();
+      final customer = 'Ämter Nord ' * 14;
+      final site = 'Heizraum West ' * 11;
+      await answer(tester, transport.calls.last, orderLabels(3, customer: customer, site: site));
+      expect(find.text('Online-Stand beim Laden, keine Offline-Freigabe.'), findsOneWidget);
+      expect(find.text('Kunde: $customer'), findsOneWidget);
+      expect(find.bySemanticsLabel('Kunde: $customer'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Baustelle: $site'), 200);
+      expect(find.bySemanticsLabel('Baustelle: $site'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Zur Auftragsliste'), 200);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      expect(tester.takeException(), isNull);
+    } finally {
+      semantics.dispose();
+    }
+  });
 
   testWidgets(
     'small viewport at large text supports touch-target and semantic guidelines',

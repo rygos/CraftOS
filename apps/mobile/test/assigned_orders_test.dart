@@ -20,18 +20,51 @@ OrderHttpReply jsonReply(Object? value) =>
     OrderHttpReply(200, 'application/json', jsonEncode(value));
 OrderHttpReply page(List<Map<String, Object>> rows, {String? next}) =>
     jsonReply({'items': rows, 'next': next});
+Map<String, Object> detailJson(
+  int value, {
+  int revision = 1,
+  String number = 'A-01',
+}) => {
+  'projectRevision': 7,
+  'assignment': {
+    ...summary(value, revision: revision, number: number),
+    'allocationRevision': 2,
+    'taskId': id(100),
+    'packageId': id(101),
+    'orderId': id(102),
+    'siteId': id(103),
+  },
+};
 OrderHttpReply detail(int value, {int revision = 1, String number = 'A-01'}) =>
-    jsonReply({
-      'projectRevision': 7,
-      'assignment': {
-        ...summary(value, revision: revision, number: number),
-        'allocationRevision': 2,
-        'taskId': id(100),
-        'packageId': id(101),
-        'orderId': id(102),
-        'siteId': id(103),
-      },
-    });
+    jsonReply(detailJson(value, revision: revision, number: number));
+
+Map<String, Object> labelsJson(
+  int value, {
+  int revision = 1,
+  String number = 'A-01',
+  String customer = 'Nordhafen GmbH',
+  String site = 'Heizraum West',
+}) => {
+  'schemaVersion': 1,
+  ...detailJson(value, revision: revision, number: number),
+  'customer': {'name': customer, 'revision': 8},
+  'site': {'name': site, 'revision': 9},
+};
+OrderHttpReply orderLabels(
+  int value, {
+  int revision = 1,
+  String number = 'A-01',
+  String customer = 'Nordhafen GmbH',
+  String site = 'Heizraum West',
+}) => jsonReply(
+  labelsJson(
+    value,
+    revision: revision,
+    number: number,
+    customer: customer,
+    site: site,
+  ),
+);
 
 class NeverTransport implements AssignedOrderTransport {
   @override
@@ -56,6 +89,12 @@ void main() {
     );
     expect(session.list(after: id(3)).queryParameters, {'after': id(3)});
     expect(session.detail(id(3)).path, endsWith('/mobile-orders/${id(3)}'));
+    expect(
+      session.labels(id(3)).toString(),
+      '/api/v1/tenants/${id(1)}/scheduling/companies/${id(2)}/mobile-orders/${id(3)}/labels-v1',
+    );
+    expect(session.labels(id(3)).hasQuery, isFalse);
+    expect(() => session.labels('../another'), failsWith(OrderFailure.invalid));
     expect(session.list().hasAuthority, isFalse);
     expect(() => session.detail('../another'), failsWith(OrderFailure.invalid));
     expect(
@@ -273,6 +312,7 @@ void main() {
     await subscription.cancel();
     expect(() => active.list(), failsWith(OrderFailure.unauthorized));
     expect(() => active.detail(id(3)), failsWith(OrderFailure.unauthorized));
+    expect(() => active.labels(id(3)), failsWith(OrderFailure.unauthorized));
   });
 
   test(
@@ -322,6 +362,130 @@ void main() {
       }
     },
   );
+
+  test('labels v1 retains exact legacy detail and unmodified Unicode names', () {
+    final selected = AssignedOrder.fromJson(summary(3));
+    final result = AssignedOrderLabels.fromReply(
+      orderLabels(3, customer: ' Ämter Nord ', site: '🏠' * 80),
+      selected,
+    );
+    expect(result.detail.assignment.assignmentId, id(3));
+    expect(result.detail.assignment.assignmentRevision, 1);
+    expect(result.detail.assignment.orderNumber, 'A-01');
+    expect(result.detail.projectRevision, 7);
+    expect(result.detail.allocationRevision, 2);
+    expect(result.detail.taskId, id(100));
+    expect(result.detail.packageId, id(101));
+    expect(result.detail.orderId, id(102));
+    expect(result.detail.siteId, id(103));
+    expect(result.customer.name, ' Ämter Nord ');
+    expect(result.customer.revision, 8);
+    expect(result.site.name.length, 160);
+    expect(result.site.name, '🏠' * 80);
+    expect(result.site.revision, 9);
+  });
+
+  test('labels v1 rejects foreign, stale or incomplete exact assignment', () {
+    final selected = AssignedOrder.fromJson(summary(3));
+    final raw = labelsJson(3);
+    final assignment = raw['assignment']! as Map<String, Object>;
+    for (final reply in [
+      orderLabels(4),
+      orderLabels(3, revision: 2),
+      orderLabels(3, number: 'B-01'),
+      detail(3),
+      jsonReply({...raw, 'schemaVersion': 2}),
+      jsonReply({...raw, 'schemaVersion': 1.0}),
+      jsonReply({...raw, 'projectRevision': 0}),
+      jsonReply({...raw, 'tenantId': id(1)}),
+      jsonReply({...raw, 'assignment': {...assignment, 'siteId': 'bad'}}),
+      jsonReply({
+        ...raw,
+        'assignment': {...assignment, 'allocationRevision': 0},
+      }),
+      jsonReply({...raw, 'assignment': summary(3)}),
+      jsonReply({...raw, 'assignment': {...assignment, 'address': 'forbidden'}}),
+      jsonReply({...raw}..remove('site')),
+    ]) {
+      expect(
+        () => AssignedOrderLabels.fromReply(reply, selected),
+        failsWith(OrderFailure.invalid),
+      );
+    }
+    expect(
+      () => AssignedOrderDetail.fromReply(orderLabels(3), selected),
+      failsWith(OrderFailure.invalid),
+    );
+  });
+
+  test('both labels require bounded valid Unicode, exact keys and revisions', () {
+    final selected = AssignedOrder.fromJson(summary(3));
+    final raw = labelsJson(3);
+    for (final key in ['customer', 'site']) {
+      for (final invalid in [
+        null,
+        'untyped',
+        {'name': 'Name'},
+        {'name': 'Name', 'revision': 0},
+        {'name': 'Name', 'revision': -1},
+        {'name': 'Name', 'revision': 1.0},
+        {'name': 'Name', 'revision': '1'},
+        {'name': 'Name', 'revision': 1, 'address': 'secret'},
+        {'name': 'Name', 'revision': 1, 'id': id(1)},
+        {'name': 7, 'revision': 1},
+        {'name': '', 'revision': 1},
+        {'name': ' 　 ', 'revision': 1},
+        {'name': 'x' * 161, 'revision': 1},
+        {'name': '🏠' * 81, 'revision': 1},
+        {'name': 'Name\n', 'revision': 1},
+        {'name': 'Name\u007f', 'revision': 1},
+        {'name': 'Name\u0085', 'revision': 1},
+      ]) {
+        expect(
+          () => AssignedOrderLabels.fromReply(
+            jsonReply({...raw, key: invalid}),
+            selected,
+          ),
+          failsWith(OrderFailure.invalid),
+        );
+      }
+    }
+    final encoded = jsonEncode(raw);
+    for (final body in [
+      encoded.replaceFirst('"Nordhafen GmbH"', r'"\ud800"'),
+      encoded.replaceFirst('"Heizraum West"', r'"\udc00"'),
+      encoded.replaceFirst('"name":', '"name":"duplicate","name":'),
+      encoded.replaceFirst('"name":', r'"name":"duplicate","na\u006de":'),
+      encoded.replaceFirst('"schemaVersion":', '"schemaVersion":1,"schemaVersion":'),
+    ]) {
+      expect(
+        () => AssignedOrderLabels.fromReply(
+          OrderHttpReply(200, 'application/json', body),
+          selected,
+        ),
+        failsWith(OrderFailure.invalid),
+      );
+    }
+  });
+
+  test('labels errors are neutral and no alternate detail is accepted', () {
+    final selected = AssignedOrder.fromJson(summary(3));
+    for (final (status, failure) in [
+      (401, OrderFailure.unauthorized),
+      (403, OrderFailure.forbidden),
+      (404, OrderFailure.notFound),
+      (302, OrderFailure.unavailable),
+      (500, OrderFailure.unavailable),
+    ]) {
+      expect(
+        () => AssignedOrderLabels.fromReply(
+          OrderHttpReply(status, 'text/plain', 'secret'),
+          selected,
+        ),
+        failsWith(failure),
+      );
+    }
+  });
 
   test('cancellation is observable and idempotent', () async {
     final request = OrderRequest();

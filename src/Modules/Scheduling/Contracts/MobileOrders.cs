@@ -18,11 +18,16 @@ public sealed record MobileOrderPage(long? ProjectRevision, MobileOrderItem[] It
 public sealed record MobileOrderSummary(Guid AssignmentId, long AssignmentRevision, string OrderNumber);
 public sealed record MobileOrderList(MobileOrderSummary[] Items, Guid? Next);
 public sealed record MobileOrderDetail(long ProjectRevision, MobileOrderItem Assignment);
+// Separate versioned read projection; the existing List/Detail wire shape is unchanged.
+public sealed record MobileOrderLabel(string Name, long Revision);
+public sealed record MobileOrderLabelsDetail(int SchemaVersion, long ProjectRevision, MobileOrderItem Assignment,
+    MobileOrderLabel Customer, MobileOrderLabel Site);
 
 public interface IMobileOrders
 {
     Task<MobileOrderList> List(Guid tenant, Guid company, Guid? after, CancellationToken ct);
     Task<MobileOrderDetail> Detail(Guid tenant, Guid company, Guid assignmentId, CancellationToken ct);
+    Task<MobileOrderLabelsDetail> Labels(Guid tenant, Guid company, Guid assignmentId, CancellationToken ct);
     Task<MobileOrderReceipt> Change(Guid tenant, Guid company, Guid appointment, Guid employee,
         ChangeMobileOrder input, CancellationToken ct);
     Task<MobileOrderPage> Read(Guid tenant, Guid company, Guid customer, Guid project, Guid? after,
@@ -52,11 +57,15 @@ public interface IMobileOrderCapture
 public sealed record ReleasedTask(Guid TaskId, Guid PackageId, Guid OrderId, string OrderNumber, Guid SiteId, bool Direct);
 public delegate ReleasedTask[] MobileTasks(Guid user, Guid membership);
 public sealed record MobileTaskKey(Guid Customer, Guid Project, Guid Task, Guid Site);
+public sealed record MobileSiteLabels(Guid CustomerId, Guid SiteId, string CustomerName, long CustomerRevision,
+    string SiteName, long SiteRevision);
 public sealed record MobileTaskRelease(Guid Tenant, Guid Company, Guid User, Guid Membership, Guid Customer,
-    Guid Project, long Revision, ReleasedTask Task);
+    Guid Project, long Revision, ReleasedTask Task, MobileSiteLabels? Labels = null);
 
 public interface IMobileOrderSource
 {
+    Task<T> WithLabelSelection<T>(Guid tenant, Guid company, MobileTaskKey key,
+        Func<MobileTaskRelease[], Task<T>> read, CancellationToken ct);
     Task<T> WithSelection<T>(Guid tenant, Guid company, MobileTaskKey[] keys,
         Func<MobileTaskRelease[], Task<T>> read, CancellationToken ct);
     bool IsSession { get; }
