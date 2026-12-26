@@ -135,10 +135,10 @@ Fremdschlüssel, Uhren, unabhängige Verbindungen, Abbruch, unbekannten Commit
 und Poolwiederverwendung. Die bestehenden historischen Tests behalten ihre
 jeweiligen Migrationsziele.
 
-Vor einer Aktivierung sind die echte Personal- und Berechtigungsbindung im
-Host, die geprüfte kanonische Quellenprojektion für Linkbewertungen und ein
-eigenes authentifiziertes Sicherungsprofil mit vollständiger privater Historie
-nötig. Der bestehende inaktive Prüfer darf dafür nicht gelockert werden.
+Vor einer Aktivierung sind die echte [Personal- und Berechtigungsbindung](FEEDBACK-STAFF-ADAPTER-PLAN.md)
+im Host, die geprüfte kanonische Quellenprojektion für Linkbewertungen und ein
+eigenes [authentifiziertes Sicherungsprofil](FEEDBACK-ACTIVE-RECOVERY.md)
+mit vollständiger privater Historie nötig. Der bestehende inaktive Prüfer darf dafür nicht gelockert werden.
 Neustart, Update und Wiederherstellung erfordern einen leeren Prozessschutz.
 Alte Schreiber müssen vorher beendet sein. Eine Datenbankkopie darf das
 Register nie wiederherstellen. Derzeit ist nur ein einzelner Prozess vorgesehen.
