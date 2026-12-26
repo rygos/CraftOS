@@ -395,6 +395,31 @@ def verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports,
                 google.mode = ''
                 if browser:
                     prior = [p.posts for p in providers]
+                    consent(google)
+                    for p in providers:
+                        assert poll(p)['busy'] and find(get(p), first)['status'] == 'conflict'
+                    abandon(google)
+                    saved = shipments()
+                    # Interrupt one real paginated read, allow one, then revoke while page two is in flight.
+                    steps = iter(('cycle', 'complete', 'revoke'))
+
+                    def second_page():
+                        step = next(steps)
+                        google.mode = 'cycle' if step == 'cycle' else ''
+                        if step == 'revoke':
+                            post(google, 'revoke')
+
+                    google.before_second_page = second_page
+                    try:
+                        verify_ui(accounts, api, web, keys, port, browser_process, require, recovery=True)
+                    finally:
+                        google.before_second_page = None
+                        google.mode = ''
+                    require(next(steps, None) is None and get(google)['status'] == 'disconnected'
+                            and get(outlook)['status'] == 'connected' and not get(outlook)['busy']
+                            and get(outlook)['from'] == '2031-07-07' and shipments() == saved and local() == edited
+                            and [p.posts for p in providers] == prior,
+                            'Calendar UI recovery preserves receipts, conflicts, appointments and provider create counts')
                     for p in providers:
                         post(p, 'revoke')
                     verify_ui(accounts, api, web, keys, port, browser_process, require)
@@ -501,7 +526,7 @@ def verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports,
                 'Host log and durable scheduling records contain no plaintext credentials or local appointment titles')
 
 
-def verify_ui(accounts, api, web, keys, port, browser_process, require):
+def verify_ui(accounts, api, web, keys, port, browser_process, require, *, recovery=False):
     import hashlib
     import os
     from cryptography import x509
@@ -533,9 +558,14 @@ def verify_ui(accounts, api, web, keys, port, browser_process, require):
             raise RuntimeError('Test calendar preview unavailable')
         payload = {'address': f'http://127.0.0.1:{web}', 'provider': f'https://127.0.0.1:{port}',
                    'owner': (accounts / 'a').read_text().strip(), 'certificate': b64(fingerprint)}
+        if recovery:
+            payload['member'] = (accounts / 'b').read_text().strip()
         result = subprocess.run(['node', 'dedicated-calendar.ts'], env=browser_env, cwd=checkout / 'tests/e2e',
                                 input=json.dumps(payload), text=True, timeout=100,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if result.returncode:
             raise RuntimeError(f'Test calendar browser failed at stage {result.returncode}')
+        if recovery:
+            require(True, 'Chromium distinguishes missing, partial and empty windows, aborts safely and clears stale scope')
+            return
         require(True, 'Both calendar consents, keyboard access, neutral release, conflict review and mobile accessibility')

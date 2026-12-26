@@ -17,3 +17,11 @@ Die [Ausführung des Kalenderabgleichs](P05-12-KALENDERABGLEICH.md#ausführen) u
 3. Während die zweite Google-Seite noch aussteht, muss das alte Fenster bereits aus der Datenbank entfernt sein. Das Zeitlimit darf anschließend keine Teilansicht freigeben.
 
 Die künstliche Ablaufzeit ist ausschließlich Teil der isolierten Prüfung. Im Betrieb keine Sperren oder Zustellschlüssel manuell ändern. [#296](https://github.com/rygos/CraftOS/issues/296) bleibt für die gesondert freizugebende Prüfung mit dedizierten Testkonten offen.
+
+## Browserprüfung
+
+In der [Kalenderprüfung mit Chromium](../../tests/e2e/dedicated-calendar.ts) greifen beide Testanbieter über eigene Verbindungen auf getrennte synthetische Kalender zu. Die Oberfläche zeigt während „Sieben Tage prüfen“ für den gewählten Kalender „Prüfung läuft“. Die bisherigen Zeiten verschwinden sofort. „Keine aktuelle Prüfung“ darf weder während der Anfrage noch nach einem unvollständigen Abruf als freier Zeitraum erscheinen. Erst eine vollständige Antwort für die angezeigte Woche kann „Keine externen Belegtzeiten im geprüften Zeitraum“ ergeben.
+
+Der Test prüft die Wiederaufnahme nach einer abgelaufenen Reservierung, eine wiederholte Folgeseite und den anschließenden vollständigen Abruf. Er bricht eine Browseranfrage vor der Weitergabe an den Host ab und lädt die Verbindungen bewusst neu. Während eines späteren Abrufs trennt die Testvorrichtung die Google-Verbindung vor Auslieferung der zweiten Seite. Die veraltete Operation muss mit HTTP 403 enden. Nach dem Abmelden darf ein anderes Mitglied mit betrieblichen Kalenderrechten ohne Zugriff auf die Testkalender weder deren Anzeige noch deren API-Aufruf erhalten.
+
+Der [Integrationstest](../../tests/integration/dedicated_calendar_smoke.py) vergleicht für diesen Abschnitt die gespeicherten Zustellungen einschließlich Konflikten, die internen Termine und die Anzahl der externen Anlagen. Die bestehende separate Prüfung der Einwilligungen, Einzelübertragung, Tastaturbedienung und schmalen Ansicht läuft weiterhin mit den beiden lokalen HTTPS-Anbietern.
