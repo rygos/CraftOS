@@ -12,11 +12,17 @@ public sealed class FeedbackAccess : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        // Frozen into this migration. Never consult a working copy, an
+        // archive, or a configurable path for the predecessor contract.
+        using var resource = typeof(FeedbackAccess).Assembly.GetManifestResourceStream(
+            "CraftOS.CustomerPortal.FeedbackAccess.Predecessor.sql")
+            ?? throw new InvalidOperationException("Missing feedback migration guard.");
+        using var reader = new StreamReader(resource);
+        migrationBuilder.Sql(reader.ReadToEnd());
         migrationBuilder.Sql("""
-            -- Format 2 permits populated grants and account ratings, but NO
+            -- Inactive Format 2 permits populated grants and account ratings, but NO
             -- private history. Validate physical emptiness under FORCE RLS.
             -- Check dependents first. Keep the table locks through commit.
-            LOCK TABLE portal.case_grant, portal.case_rating IN ACCESS EXCLUSIVE MODE;
             ALTER TABLE portal.feedback_receipt ADD CONSTRAINT ck_feedback_access_receipt_empty CHECK (false);
             ALTER TABLE portal.feedback_revocation ADD CONSTRAINT ck_feedback_access_revocation_empty CHECK (false);
             ALTER TABLE portal.feedback_terminal_claim ADD CONSTRAINT ck_feedback_access_terminal_empty CHECK (false);
@@ -27,85 +33,6 @@ public sealed class FeedbackAccess : Migration
             ALTER TABLE portal.feedback_terminal_claim DROP CONSTRAINT ck_feedback_access_terminal_empty;
             ALTER TABLE portal.feedback_invitation DROP CONSTRAINT ck_feedback_access_invitation_empty;
             ALTER TABLE portal.feedback_release_gate DROP CONSTRAINT ck_feedback_access_gate_empty;
-
-            -- No repair or silent removal of a foreign grant, policy or owner.
-            DO $access$
-            BEGIN
-                IF current_user <> 'craftos_portal_owner' OR portal.runtime_grants_ok() IS NOT TRUE
-                   OR EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname='craftos_host_runtime'
-                              AND (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication))
-                   OR pg_catalog.pg_has_role('craftos_host_runtime','craftos_portal_owner','MEMBER')
-                   OR EXISTS (SELECT FROM pg_catalog.pg_auth_members
-                              WHERE member='craftos_host_runtime'::regrole)
-                   OR 5 <> (
-                    SELECT count(*) FROM pg_catalog.pg_class c
-                    WHERE c.relnamespace = 'portal'::regnamespace
-                      AND c.relname IN ('feedback_release_gate','feedback_invitation','feedback_terminal_claim',
-                                        'feedback_receipt','feedback_revocation')
-                      AND c.relkind='r' AND c.relowner='craftos_portal_owner'::regrole
-                      AND c.relrowsecurity AND c.relforcerowsecurity
-                      AND NOT EXISTS (SELECT FROM pg_catalog.pg_policy p WHERE p.polrelid=c.oid)
-                      AND NOT EXISTS (SELECT FROM pg_catalog.aclexplode(c.relacl) x
-                                      WHERE x.grantee<>c.relowner OR x.grantor<>c.relowner)
-                      AND NOT EXISTS (SELECT FROM pg_catalog.pg_attribute a,
-                                          LATERAL pg_catalog.aclexplode(a.attacl) x
-                                      WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
-                                        AND (x.grantee<>c.relowner OR x.grantor<>c.relowner))
-                   ) THEN
-                    RAISE EXCEPTION 'Unexpected feedback access predecessor';
-                END IF;
-
-                -- Do not activate on a missing or weakened account boundary.
-                -- Compare the original restrictive USING expressions as
-                -- deparsed by PG18. No policy is repaired on the way in.
-                IF 10 <> (SELECT count(*) FROM pg_catalog.pg_policy
-                          WHERE polrelid IN ('portal.case_grant'::regclass,'portal.case_rating'::regclass))
-                   OR EXISTS (
-                    SELECT FROM (VALUES
-                        ('portal.case_grant'::regclass, $g$
-                          ((tenant_id = (NULLIF(current_setting('craftos.tenant_id'::text, true), ''::text))::uuid)
-                          AND (NULLIF(current_setting('craftos.actor_id'::text, true), ''::text) IS NOT NULL)
-                          AND (((current_setting('craftos.portal'::text, true) = 'own'::text)
-                          AND (user_id = (NULLIF(current_setting('craftos.actor_id'::text, true), ''::text))::uuid)
-                          AND (revoked_at IS NULL)) OR ((current_setting('craftos.portal'::text, true)
-                          = ANY (ARRAY['manage'::text, 'results'::text])) AND (company_id = ANY
-                          ((string_to_array(current_setting('craftos.companies'::text, true), ','::text))::uuid[])))))$g$),
-                        ('portal.case_rating'::regclass, $r$
-                          ((tenant_id = (NULLIF(current_setting('craftos.tenant_id'::text, true), ''::text))::uuid)
-                          AND (NULLIF(current_setting('craftos.actor_id'::text, true), ''::text) IS NOT NULL)
-                          AND (current_setting('craftos.portal'::text, true) = ANY (ARRAY['own'::text, 'results'::text]))
-                          AND (EXISTS ( SELECT FROM portal.case_grant g WHERE
-                          ((g.tenant_id = case_rating.tenant_id) AND (g.id = case_rating.grant_id)))))$r$)
-                    ) expected(rel, original) WHERE NOT EXISTS (
-                        SELECT FROM pg_catalog.pg_policy p WHERE p.polrelid=expected.rel AND p.polname='tenant_scope'
-                          AND NOT p.polpermissive AND p.polcmd='*' AND p.polwithcheck IS NULL
-                          AND p.polroles=ARRAY['craftos_host_runtime'::regrole::oid]
-                          AND regexp_replace(pg_catalog.pg_get_expr(p.polqual,p.polrelid),'[[:space:]]+',' ','g')
-                              =btrim(regexp_replace(expected.original,'[[:space:]]+',' ','g'))))
-                   OR NOT EXISTS (
-                       SELECT FROM pg_catalog.pg_policy WHERE polrelid='portal.case_rating'::regclass
-                         AND polname='feedback_account_origin' AND NOT polpermissive AND polcmd='a'
-                         AND polroles=ARRAY['craftos_host_runtime'::regrole::oid]
-                         AND pg_catalog.pg_get_expr(polwithcheck,polrelid)='(feedback_origin = ''account-session''::text)')
-                   OR NOT EXISTS (
-                       SELECT FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_attrdef d
-                         ON a.attrelid=d.adrelid AND d.adnum=a.attnum
-                       WHERE a.attrelid='portal.case_grant'::regclass AND a.attname='feedback_release_active'
-                         AND a.attgenerated='s' AND a.attnotnull
-                         AND pg_catalog.pg_get_expr(d.adbin,d.adrelid)='(revoked_at IS NULL)')
-                   OR 14 <> (
-                       SELECT count(*) FROM pg_catalog.pg_constraint k
-                       WHERE k.conrelid IN ('portal.feedback_release_gate'::regclass,'portal.feedback_invitation'::regclass,
-                           'portal.feedback_receipt'::regclass,'portal.feedback_revocation'::regclass,
-                           'portal.feedback_terminal_claim'::regclass)
-                         AND k.contype='f' AND k.convalidated AND k.conenforced AND k.confdeltype='r'
-                         AND k.confupdtype=CASE WHEN k.conname='fk_feedback_gate_release' THEN 'c' ELSE 'a' END
-                         AND 4=(SELECT count(*) FROM pg_catalog.pg_trigger t
-                             WHERE t.tgconstraint=k.oid AND t.tgisinternal AND t.tgenabled='O')
-                   ) THEN
-                    RAISE EXCEPTION 'Unexpected feedback access boundary';
-                END IF;
-            END; $access$;
 
             -- Keep the old receipt -> rating FK. The new pair additionally
             -- binds score in BOTH directions, without a public invitation ID.

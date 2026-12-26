@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <EmbeddedResource Include="Migrations/20261226013500_FeedbackAccess.Predecessor.sql"
+                      LogicalName="CraftOS.CustomerPortal.FeedbackAccess.Predecessor.sql" />
     <InternalsVisibleTo Include="CraftOS.PostgreSql.Tests" />
     <ProjectReference Include="../Contracts/CraftOS.CustomerPortal.Contracts.csproj" />
     <ProjectReference Include="../../CRM/Contracts/CraftOS.CRM.Contracts.csproj" />

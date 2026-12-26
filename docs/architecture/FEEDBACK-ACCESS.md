@@ -83,10 +83,23 @@ auch bei fehlendem oder unsicherem Commit gesperrt.
 
 ## Unveränderliche Historie
 
-Die Migration prüft alle fünf zuvor inaktiven Tabellen unter Sperren physisch
-auf Leerstand. Sie weist unerwartete private Rechte, Richtlinien und Abweichungen
-an den geprüften Schutzbedingungen zurück. Bestehende Kontobewertungen, ihr
-Primärschlüssel und die bisherigen Leseregeln bleiben erhalten.
+Vor der ersten Schemaänderung sperrt die Eigentümertransaktion alle neun
+Portaltabellen einschließlich des Migrationsjournals bis zum Commit. Sie
+prüft die Rollen, alle fünf Migrationskennungen und den unveränderten
+Katalogausdruck des inaktiven F2-Stands aus `feedback_current.py`. Der
+Ausdruck liegt fest eingebettet in der Migration. Ein zusätzlicher Abgleich
+umfasst sämtliche Portalrichtlinien, Rechte und Funktionsdefinitionen, bevor
+die beiden vorhandenen Prüffunktionen aufgerufen werden. Die festen SHA-256-
+Werte stammen vom geprüften PostgreSQL-18.7-Vorgänger. Der Abgleich verwendet
+Objektnamen anstelle physischer OIDs, die Spaltenreihenfolge und die Bindung
+der internen Trigger an den jeweiligen Fremdschlüssel.
+
+Die erzwungene Zeilensicherheit kann Daten vor dem Eigentümer verbergen.
+Deshalb prüfen danach validierte, vorübergehende `CHECK (false)`-Bedingungen
+den physischen Leerstand jeder privaten Tabelle unter denselben Sperren.
+Abweichungen brechen die Transaktion ab. Der Migrator übernimmt niemals
+eine neue Referenz aus der zu prüfenden Installation. Bestehende
+Kontobewertungen, ihr Primärschlüssel und ihre Leseregeln bleiben erhalten.
 
 Die beiden verzögert geprüften Fremdschlüssel zwischen `case_rating` und
 `feedback_receipt` verbinden Mandant, Freigabe, Herkunft, Zeitpunkt und

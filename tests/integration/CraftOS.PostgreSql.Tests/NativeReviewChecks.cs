@@ -21,12 +21,15 @@ internal static class NativeReviewChecks
         {
             await connection.OpenAsync(ct);
             await using var setup = new NpgsqlCommand("""
-                CREATE ROLE craftos_host_runtime NOLOGIN;
+                -- Match the bootstrap attributes. No password or runtime
+                -- connection is provisioned by this isolated SET ROLE fixture.
+                CREATE ROLE craftos_host_runtime LOGIN NOINHERIT PASSWORD NULL;
                 CREATE ROLE craftos_crm_owner NOLOGIN;
-                CREATE ROLE craftos_portal_owner NOLOGIN;
+                CREATE ROLE craftos_portal_owner NOLOGIN NOINHERIT;
                 CREATE SCHEMA crm AUTHORIZATION craftos_crm_owner;
                 CREATE SCHEMA portal AUTHORIZATION craftos_portal_owner;
                 GRANT USAGE ON SCHEMA crm, portal TO craftos_host_runtime;
+                ALTER DEFAULT PRIVILEGES FOR ROLE craftos_portal_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
                 SET ROLE craftos_crm_owner;
                 """, connection);
             await setup.ExecuteNonQueryAsync(ct);

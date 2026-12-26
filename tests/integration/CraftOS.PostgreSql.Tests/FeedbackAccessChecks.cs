@@ -60,7 +60,8 @@ internal static partial class FeedbackAccessChecks
         await op.OpenAsync(ct);
         Assert.Equal("180007", await Scalar(op, "SHOW server_version_num", ct));
         await Exec(op, """
-            CREATE ROLE craftos_host_runtime NOLOGIN NOINHERIT;
+            -- Match the bootstrap attributes without provisioning credentials.
+            CREATE ROLE craftos_host_runtime LOGIN NOINHERIT PASSWORD NULL;
             CREATE ROLE craftos_portal_owner NOLOGIN NOINHERIT;
             CREATE SCHEMA portal AUTHORIZATION craftos_portal_owner;
             GRANT USAGE ON SCHEMA portal TO craftos_host_runtime;
