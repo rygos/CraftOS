@@ -214,6 +214,27 @@ public sealed class ReferenceMigrationTests
     public Task FeedbackStaffRequiresCurrentExplicitAuthorityAndExactRelease() =>
         WithFeedbackDatabase(FeedbackAccessChecks.Authorization);
 
+    [Fact]
+    public Task FeedbackAccessPreservesAccountHistoryAndExactPrivileges() =>
+        WithFeedbackDatabase((connection, ct) => FeedbackAccessChecks.Upgrade(connection, ct, null));
+
+    [Theory]
+    [InlineData("gate")]
+    [InlineData("invitation")]
+    [InlineData("terminal")]
+    [InlineData("receipt")]
+    [InlineData("revocation")]
+    public Task FeedbackAccessRejectsUnexpectedPrivateHistory(string contents) =>
+        WithFeedbackDatabase((connection, ct) => FeedbackAccessChecks.Upgrade(connection, ct, contents));
+
+    [Fact]
+    public Task FeedbackAccessPoliciesEnforceExactScopeAndLocks() =>
+        WithFeedbackDatabase(FeedbackAccessChecks.Policies);
+
+    [Fact]
+    public Task FeedbackStarsAndReceiptsRequireExactDeferredReciprocity() =>
+        WithFeedbackDatabase(FeedbackAccessChecks.Reciprocity);
+
     private static async Task WithFeedbackDatabase(Func<string, CancellationToken, Task> check)
     {
         var ct = TestContext.Current.CancellationToken;
