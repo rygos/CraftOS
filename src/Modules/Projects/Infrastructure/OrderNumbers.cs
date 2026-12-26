@@ -34,12 +34,32 @@ public static class OrderNumbers
             .Replace("{JJ}", day.ToString("yy", culture)).Replace("{MM}", day.ToString("MM", culture))
             .Replace("{NR}", next.ToString("D" + digits.ToString(culture), culture));
     }
+
+    // The validated alphabet contains just one regex metacharacter (period). Only {NR}
+    // captures. Year and month cover previous UTC periods without resetting the counter.
+    internal static string Expression(string pattern, int digits)
+    {
+        var width = digits.ToString(CultureInfo.InvariantCulture);
+        var number = digits == 12 ? "([0-9]{12})" : "([0-9]{" + width + "}|[1-9][0-9]{" + width + ",11})";
+        return "^" + Validate(pattern, digits, 1).Replace(".", "[.]")
+            .Replace("{JJJJ}", "(?:000[1-9]|00[1-9][0-9]|0[1-9][0-9]{2}|[1-9][0-9]{3})")
+            .Replace("{JJ}", "[0-9]{2}").Replace("{MM}", "(?:0[1-9]|1[0-2])")
+            .Replace("{NR}", number) + "$";
+    }
+
+    internal static string? Manual(string? input)
+    {
+        if (input is null) return null;
+        var number = input.Trim().ToUpperInvariant();
+        if (!ValidNumber(number)) throw new CustomerException(CustomerError.Invalid);
+        return number;
+    }
 }
 
-internal sealed record OrderSeries(Guid TenantId, Guid CompanyId, long Revision, string Pattern,
-    int Digits, long First, Guid ActorId, DateTime OccurredAt, string Reason);
+internal sealed record OrderSeries(Guid TenantId, Guid CompanyId, long Revision, string Pattern, int Digits,
+    long First, Guid ActorId, DateTime OccurredAt, string Reason, string Mode);
 internal sealed record NumberAssignment(Guid TenantId, Guid CompanyId, Guid OrderId, Guid CustomerId,
-    long Sequence, long SeriesRevision, Guid ActorId, Guid? RequestId);
+    long? Sequence, long SeriesRevision, Guid ActorId, Guid? RequestId);
 
 public sealed partial class OrderRegister : IOrderDocuments
 {
@@ -47,14 +67,32 @@ public sealed partial class OrderRegister : IOrderDocuments
         db.Set<OrderSeries>().AsNoTracking().Where(s => s.TenantId == tenant && s.CompanyId == company)
             .OrderByDescending(s => s.Revision).FirstOrDefaultAsync(ct);
 
-    private async Task<(long Sequence, string Number)> NextNumber(Guid tenant, Guid company,
+    private static string OrderMode(OrderSeries? series) =>
+        series == null ? "standard" : series.Mode == "manual" ? "manual" : "automatic";
+
+    private Task<long> HighestOrder(Guid tenant, Guid company, string pattern, int digits, CancellationToken ct)
+    {
+        var expression = OrderNumbers.Expression(pattern, digits);
+        return db.Database.SqlQuery<long>($"""
+            SELECT coalesce(max(substring(number COLLATE "C" FROM {expression})::bigint), 0) AS "Value"
+            FROM projects.customer_order WHERE tenant_id = {tenant} AND company_id = {company}
+            """).SingleAsync(ct);
+    }
+
+    private async Task<(long Sequence, string? Number)> NextNumber(Guid tenant, Guid company,
         OrderSeries? series, DateTime now, CancellationToken ct)
     {
         var last = await db.Set<NumberAssignment>().Where(o => o.TenantId == tenant && o.CompanyId == company)
-            .MaxAsync(o => (long?)o.Sequence, ct) ?? 0;
+            .MaxAsync(o => o.Sequence, ct) ?? 0;
         var migrated = await db.Set<OrderOrigin>().Where(o => o.TenantId == tenant && o.CompanyId == company)
-            .MaxAsync(o => (long?)o.Sequence, ct) ?? 0;
+            .MaxAsync(o => o.Sequence, ct) ?? 0;
         var sequence = Math.Max(Math.Max(last, migrated), (series?.First ?? 1) - 1);
+        if (series is { Mode: "manual" or "automatic" })
+        {
+            sequence = Math.Max(sequence, await HighestOrder(tenant, company, series.Pattern, series.Digits, ct));
+            if (series.Mode == "manual") return (Math.Min(sequence, OrderNumbers.MaxNumber) + 1, null);
+        }
+        // Preserve exact collision skipping in companies still using the original mixed default.
         var issued = db.Set<RegisteredOrder>().Where(o => o.TenantId == tenant && o.CompanyId == company);
         while (sequence < OrderNumbers.MaxNumber)
         {
@@ -63,62 +101,34 @@ public sealed partial class OrderRegister : IOrderDocuments
                 sequence, DateOnly.FromDateTime(now));
             if (!await issued.AnyAsync(o => o.Number == number, ct)) return (sequence, number);
         }
-        throw new CustomerException(CustomerError.Conflict);
+        return (OrderNumbers.MaxNumber + 1, null);
     }
 
-    public Task<OrderSeriesView> Series(Guid tenantId, Guid companyId, CancellationToken ct) =>
-        Settings(tenantId, companyId, null, ct);
-
-    public Task<OrderSeriesView> Configure(Guid tenantId, Guid companyId, SetOrderSeries input, CancellationToken ct) =>
-        Settings(tenantId, companyId, input, ct);
-
-    private async Task<OrderSeriesView> Settings(Guid tenant, Guid company, SetOrderSeries? input, CancellationToken ct)
-    {
-        var enabled = await sources.CustomNumbers(tenant, company, ct);
-        return await access.WithAccess<OrderSeriesView>(tenant, scope =>
-        {
-            var rights = scope.Rights.Activity;
-            if (!rights.ReadOrders || !scope.Companies.Any(c => c.Id == company) ||
-                input != null && (!enabled || !rights.ManageOrderNumbers)) throw new CustomerException(CustomerError.Forbidden);
-            return Transaction<OrderSeriesView>(scope, input is null ? "read" : "configure", async () =>
-            {
-                var current = await CurrentSeries(tenant, company, ct);
-                var now = clock.GetUtcNow().UtcDateTime;
-                if (input != null)
-                {
-                    if (input.Revision != (current?.Revision ?? 0)) throw new CustomerException(CustomerError.Conflict);
-                    var pattern = OrderNumbers.Validate(input.Pattern, input.Digits, input.First);
-                    if (string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Length > 240 ||
-                        input.Reason.Any(char.IsControl)) throw new CustomerException(CustomerError.Invalid);
-                    var last = await NextNumber(tenant, company, current, now, ct);
-                    if (input.First < last.Sequence) throw new CustomerException(CustomerError.Conflict);
-                    current = new OrderSeries(tenant, company, checked(input.Revision + 1), pattern, input.Digits,
-                        input.First, scope.ActorId, now, input.Reason.Trim());
-                    db.Add(current);
-                    await db.SaveChangesAsync(ct);
-                    await db.Entry(current).ReloadAsync(ct);
-                }
-                var next = await NextNumber(tenant, company, current, now, ct);
-                return new(current?.Revision ?? 0, current?.Pattern ?? "AU-{NR}", current?.Digits ?? 6,
-                    current?.First ?? 1, next.Sequence, next.Number, enabled && rights.ManageOrderNumbers, enabled,
-                    current?.OccurredAt, rights.ManageOrderNumbers ? current?.ActorId : null,
-                    rights.ManageOrderNumbers ? current?.Reason : null);
-            }, ct, company);
-        }, ct);
-    }
-
-    private async Task<(RegisteredOrder Order, long Sequence)> Allocate(CustomerScope scope, Guid company,
-        Guid customer, string title, Guid? request, bool enabled, CancellationToken ct)
+    private async Task<(RegisteredOrder Order, long? Sequence)> Allocate(CustomerScope scope, Guid company,
+        Guid customer, string title, Guid? request, string? manual, long? revision, bool enabled, bool fromQuote,
+        CancellationToken ct)
     {
         var tenant = scope.TenantId;
         var series = await CurrentSeries(tenant, company, ct);
         if (series != null && !enabled) throw new CustomerException(CustomerError.Forbidden);
+        if (revision.HasValue && revision != (series?.Revision ?? 0)) throw new CustomerException(CustomerError.Conflict);
+        if (series?.Mode == "manual" && manual is null) throw new CustomerException(CustomerError.Invalid);
+        if (manual != null && (series == null ? fromQuote : series.Mode != "manual"))
+            throw new CustomerException(CustomerError.Conflict);
+
         var now = clock.GetUtcNow().UtcDateTime;
-        var (sequence, number) = await NextNumber(tenant, company, series, now, ct);
+        long? sequence = null;
+        var number = manual;
+        if (number is null)
+        {
+            (sequence, number) = await NextNumber(tenant, company, series, now, ct);
+            if (number is null) throw new CustomerException(CustomerError.Conflict);
+        }
         var row = new RegisteredOrder(tenant, Guid.CreateVersion7(), customer, company, number, title, scope.ActorId, now);
         db.Add(row);
-        db.Add(new NumberAssignment(tenant, company, row.Id, customer, sequence, series?.Revision ?? 0,
-            scope.ActorId, request));
+        if (sequence.HasValue || series != null)
+            db.Add(new NumberAssignment(tenant, company, row.Id, customer, sequence, series?.Revision ?? 0,
+                scope.ActorId, request));
         return (row, sequence);
     }
 }

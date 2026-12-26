@@ -4,7 +4,7 @@ namespace CraftOS.Projects;
 
 internal sealed record OrderOrigin(Guid TenantId, Guid OrderId, Guid CompanyId, Guid CustomerId, Guid QuoteId,
     long Revision, Guid AcceptanceId, Guid ReleaseId, Guid VariantId, DateTime AcceptedAt, string Digest,
-    string Currency, string Net, long Sequence);
+    string Currency, string Net, long? Sequence);
 
 internal static class OrderOriginModel
 {

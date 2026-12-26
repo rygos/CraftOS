@@ -1,0 +1,171 @@
+﻿using Microsoft.EntityFrameworkCore.Migrations;
+
+#nullable disable
+
+namespace CraftOS.Projects.Migrations
+{
+    /// <inheritdoc />
+    public partial class ExplicitOrderNumberModes : Migration
+    {
+        /// <inheritdoc />
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.DropCheckConstraint(
+                name: "ck_series_counter",
+                schema: "projects",
+                table: "order_series");
+
+            migrationBuilder.DropCheckConstraint(
+                name: "ck_number_assignment",
+                schema: "projects",
+                table: "number_assignment");
+
+            migrationBuilder.AddColumn<string>(
+                name: "mode",
+                schema: "projects",
+                table: "order_series",
+                type: "character varying(9)",
+                maxLength: 9,
+                nullable: false,
+                defaultValue: "legacy");
+
+            migrationBuilder.AlterColumn<long>(
+                name: "sequence",
+                schema: "projects",
+                table: "order_origin",
+                type: "bigint",
+                nullable: true,
+                oldClrType: typeof(long),
+                oldType: "bigint");
+
+            migrationBuilder.AlterColumn<long>(
+                name: "sequence",
+                schema: "projects",
+                table: "number_assignment",
+                type: "bigint",
+                nullable: true,
+                oldClrType: typeof(long),
+                oldType: "bigint");
+
+            migrationBuilder.AddCheckConstraint(
+                name: "ck_series_counter",
+                schema: "projects",
+                table: "order_series",
+                sql: "revision >= 1 AND digits BETWEEN 1 AND 12 AND (first BETWEEN 1 AND 999999999999 OR (mode = 'manual' AND first = 1000000000000))");
+
+            migrationBuilder.AddCheckConstraint(
+                name: "ck_series_mode",
+                schema: "projects",
+                table: "order_series",
+                sql: "mode IN ('legacy', 'automatic', 'manual')");
+
+            migrationBuilder.AddCheckConstraint(
+                name: "ck_number_assignment",
+                schema: "projects",
+                table: "number_assignment",
+                sql: "series_revision >= 0 AND (sequence IS NOT NULL AND sequence BETWEEN 1 AND 999999999999 OR sequence IS NULL AND series_revision > 0 AND request_id IS NULL)");
+
+            migrationBuilder.Sql($"""
+                CREATE FUNCTION projects.enforce_order_mode() RETURNS trigger
+                LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog
+                AS $guard${ModeGuard}$guard$;
+                REVOKE ALL ON FUNCTION projects.enforce_order_mode() FROM PUBLIC;
+                CREATE TRIGGER assignment_mode BEFORE INSERT ON projects.number_assignment
+                    FOR EACH ROW EXECUTE FUNCTION projects.enforce_order_mode();
+                CREATE TRIGGER origin_assignment BEFORE INSERT ON projects.order_origin
+                    FOR EACH ROW EXECUTE FUNCTION projects.enforce_order_mode();
+                CREATE CONSTRAINT TRIGGER configured_order AFTER INSERT ON projects.customer_order
+                    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION projects.enforce_order_mode();
+
+                -- Preserve the original readiness entry point, checks and grants.
+                CREATE OR REPLACE FUNCTION projects.order_documents_grants_ok() RETURNS boolean
+                LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog
+                RETURN projects.order_origin_grants_ok() AND (
+                    SELECT count(*) = 3 AND bool_and(
+                        c.relowner = to_regrole('craftos_projects_owner') AND c.relrowsecurity AND c.relforcerowsecurity
+                        AND has_table_privilege('craftos_host_runtime', c.oid, 'SELECT')
+                        AND has_table_privilege('craftos_host_runtime', c.oid, 'INSERT')
+                        AND NOT has_table_privilege('craftos_host_runtime', c.oid, 'DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                        AND NOT has_any_column_privilege('craftos_host_runtime', c.oid,
+                            'UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
+                        AND (SELECT count(*) = 3 AND count(*) FILTER (WHERE NOT p.polpermissive) = 1
+                            FROM pg_policy p WHERE p.polrelid = c.oid))
+                    FROM pg_class c WHERE c.relnamespace = 'projects'::regnamespace
+                        AND c.relname IN ('order_series', 'number_assignment', 'order_letter'))
+                    AND (SELECT count(*) = 2 FROM pg_index i WHERE i.indisvalid AND i.indisunique
+                        AND i.indexrelid IN (to_regclass('projects.ux_assignment_serial'),to_regclass('projects.ux_assignment_retry')))
+                    AND (SELECT count(*) = 2 FROM pg_constraint k WHERE k.confrelid = to_regclass('projects.customer_order')
+                        AND k.convalidated AND k.contype = 'f' AND k.conname IN ('fk_assignment_order','fk_letter_order'))
+                    AND (SELECT count(*) = 4 AND bool_and(
+                        c.relacl IS NOT NULL AND cardinality(c.relacl) = 2 AND c.relacl @> ARRAY[
+                            'craftos_projects_owner=arwdDxtm/craftos_projects_owner',
+                            'craftos_host_runtime=ar/craftos_projects_owner']::aclitem[]
+                        AND NOT EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attacl IS NOT NULL))
+                        FROM pg_class c WHERE c.relnamespace = 'projects'::regnamespace
+                        AND c.relname IN ('customer_order', 'order_origin', 'number_assignment', 'order_series'))
+                    AND EXISTS (SELECT FROM pg_proc p WHERE p.oid = to_regprocedure('projects.enforce_order_mode()')
+                        AND p.proowner = to_regrole('craftos_projects_owner') AND NOT p.prosecdef
+                        AND p.prolang = (SELECT oid FROM pg_language WHERE lanname = 'plpgsql')
+                        AND p.proconfig = ARRAY['search_path=pg_catalog'] AND p.prosrc = $guard${ModeGuard}$guard$
+                        AND p.proacl = ARRAY['craftos_projects_owner=X/craftos_projects_owner']::aclitem[])
+                    AND (SELECT count(*) = 3 AND bool_and(
+                        t.tgfoid = to_regprocedure('projects.enforce_order_mode()') AND t.tgenabled = 'O'
+                        AND t.tgqual IS NULL AND t.tgnargs = 0 AND t.tgparentid = 0 AND
+                        (t.tgrelid, t.tgname, t.tgtype, t.tgdeferrable, t.tginitdeferred) IN (
+                            ('projects.number_assignment'::regclass, 'assignment_mode', 7, false, false),
+                            ('projects.order_origin'::regclass, 'origin_assignment', 7, false, false),
+                            ('projects.customer_order'::regclass, 'configured_order', 5, true, true)))
+                        FROM pg_trigger t WHERE NOT t.tgisinternal AND (t.tgrelid IN (
+                            'projects.order_series'::regclass, 'projects.number_assignment'::regclass,
+                            'projects.customer_order'::regclass, 'projects.order_origin'::regclass)
+                            OR t.tgfoid = to_regprocedure('projects.enforce_order_mode()')));
+
+                DO $check$
+                BEGIN
+                    IF projects.order_documents_grants_ok() IS NOT TRUE THEN
+                        RAISE EXCEPTION 'Invalid order permissions or number guards';
+                    END IF;
+                END
+                $check$;
+                """);
+        }
+
+        // NULL marks manual entry. Keep historic origins without an assignment readable,
+        // but require each new origin to match the order's immutable assignment.
+        private const string ModeGuard = """
+            DECLARE
+                active_revision bigint;
+                active_mode text;
+            BEGIN
+                IF TG_TABLE_NAME = 'order_origin' THEN
+                    IF NOT EXISTS (SELECT FROM projects.number_assignment a
+                        WHERE a.tenant_id = NEW.tenant_id AND a.company_id = NEW.company_id
+                            AND a.customer_id = NEW.customer_id AND a.order_id = NEW.order_id
+                            AND a.sequence IS NOT DISTINCT FROM NEW.sequence) THEN
+                        RAISE check_violation USING CONSTRAINT = 'origin_assignment';
+                    END IF;
+                    RETURN NEW;
+                END IF;
+
+                SELECT s.revision, s.mode INTO active_revision, active_mode FROM projects.order_series s
+                    WHERE s.tenant_id = NEW.tenant_id AND s.company_id = NEW.company_id
+                    ORDER BY s.revision DESC LIMIT 1;
+                IF TG_TABLE_NAME = 'number_assignment' THEN
+                    IF NEW.series_revision <> coalesce(active_revision, 0) OR
+                        (NEW.sequence IS NULL) <> coalesce(active_mode = 'manual', false) THEN
+                        RAISE check_violation USING CONSTRAINT = 'assignment_mode';
+                    END IF;
+                ELSIF active_revision IS NOT NULL AND NOT EXISTS (SELECT FROM projects.number_assignment a
+                    WHERE a.tenant_id = NEW.tenant_id AND a.company_id = NEW.company_id
+                        AND a.order_id = NEW.id AND a.series_revision = active_revision) THEN
+                    RAISE check_violation USING CONSTRAINT = 'configured_order';
+                END IF;
+                RETURN NEW;
+            END
+            """;
+
+        /// <inheritdoc />
+        protected override void Down(MigrationBuilder migrationBuilder) =>
+            throw new System.NotSupportedException("Manual assignments and their origins must remain immutable.");
+    }
+}

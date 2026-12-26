@@ -13,7 +13,9 @@ internal static class OrderDocumentsModel
         {
             row.ToTable("order_series", rules =>
             {
-                rules.HasCheckConstraint("ck_series_counter", "revision >= 1 AND digits BETWEEN 1 AND 12 AND first BETWEEN 1 AND 999999999999");
+                rules.HasCheckConstraint("ck_series_counter", "revision >= 1 AND digits BETWEEN 1 AND 12 AND " +
+                    "(first BETWEEN 1 AND 999999999999 OR (mode = 'manual' AND first = 1000000000000))");
+                rules.HasCheckConstraint("ck_series_mode", "mode IN ('legacy', 'automatic', 'manual')");
                 rules.HasCheckConstraint("ck_series_reason", "length(btrim(reason)) > 0");
             });
             row.HasKey(r => new { r.TenantId, r.CompanyId, r.Revision }).HasName("pk_order_series");
@@ -21,6 +23,7 @@ internal static class OrderDocumentsModel
             row.Property(r => r.CompanyId).HasColumnName("company_id");
             row.Property(r => r.Revision).HasColumnName("revision");
             row.Property(r => r.Pattern).HasColumnName("pattern").HasMaxLength(40);
+            row.Property(r => r.Mode).HasColumnName("mode").HasMaxLength(9).HasDefaultValue("legacy");
             row.Property(r => r.Digits).HasColumnName("digits");
             row.Property(r => r.First).HasColumnName("first");
             row.Property(r => r.ActorId).HasColumnName("actor_id");
@@ -30,7 +33,8 @@ internal static class OrderDocumentsModel
         builder.Entity<NumberAssignment>(row =>
         {
             row.ToTable("number_assignment", rules => rules.HasCheckConstraint("ck_number_assignment",
-                "series_revision >= 0 AND sequence BETWEEN 1 AND 999999999999"));
+                "series_revision >= 0 AND (sequence IS NOT NULL AND sequence BETWEEN 1 AND 999999999999 " +
+                "OR sequence IS NULL AND series_revision > 0 AND request_id IS NULL)"));
             row.HasKey(r => new { r.TenantId, r.OrderId }).HasName("pk_number_assignment");
             row.HasIndex(r => new { r.TenantId, r.CompanyId, r.Sequence }).IsUnique().HasDatabaseName("ux_assignment_serial");
             row.HasIndex(r => new { r.TenantId, r.CompanyId, r.ActorId, r.RequestId })

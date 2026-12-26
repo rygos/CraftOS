@@ -16,6 +16,9 @@ public static class OrderEndpoints
         var settings = tenant.MapGroup("/projects/companies/{companyId:guid}/order-series").WithTags("Projects");
         settings.MapGet("", (Guid tenantId, Guid companyId, IOrderDocuments service, CancellationToken ct) =>
             service.Series(tenantId, companyId, ct));
+        settings.MapPost("/preview", (Guid tenantId, Guid companyId, SetOrderSeries input, IOrderDocuments service,
+            CancellationToken ct) => service.Preview(tenantId, companyId, input, ct))
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2048));
         settings.MapPut("", (Guid tenantId, Guid companyId, SetOrderSeries input, IOrderDocuments service,
             CancellationToken ct) => service.Configure(tenantId, companyId, input, ct))
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2048));

@@ -172,7 +172,7 @@ namespace CraftOS.Projects.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("request_id");
 
-                    b.Property<long>("Sequence")
+                    b.Property<long?>("Sequence")
                         .HasColumnType("bigint")
                         .HasColumnName("sequence");
 
@@ -196,7 +196,7 @@ namespace CraftOS.Projects.Migrations
 
                     b.ToTable("number_assignment", "projects", t =>
                         {
-                            t.HasCheckConstraint("ck_number_assignment", "series_revision >= 0 AND sequence BETWEEN 1 AND 999999999999");
+                            t.HasCheckConstraint("ck_number_assignment", "series_revision >= 0 AND (sequence IS NOT NULL AND sequence BETWEEN 1 AND 999999999999 OR sequence IS NULL AND series_revision > 0 AND request_id IS NULL)");
                         });
                 });
 
@@ -316,7 +316,7 @@ namespace CraftOS.Projects.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("revision");
 
-                    b.Property<long>("Sequence")
+                    b.Property<long?>("Sequence")
                         .HasColumnType("bigint")
                         .HasColumnName("sequence");
 
@@ -378,6 +378,14 @@ namespace CraftOS.Projects.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("first");
 
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(9)
+                        .HasColumnType("character varying(9)")
+                        .HasDefaultValue("legacy")
+                        .HasColumnName("mode");
+
                     b.Property<DateTime>("OccurredAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("occurred_at");
@@ -399,7 +407,9 @@ namespace CraftOS.Projects.Migrations
 
                     b.ToTable("order_series", "projects", t =>
                         {
-                            t.HasCheckConstraint("ck_series_counter", "revision >= 1 AND digits BETWEEN 1 AND 12 AND first BETWEEN 1 AND 999999999999");
+                            t.HasCheckConstraint("ck_series_counter", "revision >= 1 AND digits BETWEEN 1 AND 12 AND (first BETWEEN 1 AND 999999999999 OR (mode = 'manual' AND first = 1000000000000))");
+
+                            t.HasCheckConstraint("ck_series_mode", "mode IN ('legacy', 'automatic', 'manual')");
 
                             t.HasCheckConstraint("ck_series_reason", "length(btrim(reason)) > 0");
                         });

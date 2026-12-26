@@ -18,15 +18,13 @@ public sealed partial class OrderRegister(ProjectsDbContext db, ICustomerLink cu
         if (string.IsNullOrWhiteSpace(input.Title) || input.Title.Length > 160 || input.Title.Any(char.IsControl))
             throw new CustomerException(CustomerError.Invalid);
         var title = input.Title.Trim();
-        var number = input.Number?.Trim().ToUpperInvariant();
-        var automatic = string.IsNullOrEmpty(number);
-        if (automatic ? input.RequestId is null || input.RequestId == Guid.Empty :
-            input.RequestId != null || !OrderNumbers.ValidNumber(number!)) throw new CustomerException(CustomerError.Invalid);
-        var enabled = automatic && await sources.CustomNumbers(tenantId, input.CompanyId, ct);
+        var number = OrderNumbers.Manual(string.IsNullOrWhiteSpace(input.Number) ? null : input.Number);
+        if (number == null ? input.RequestId is null || input.RequestId == Guid.Empty : input.RequestId != null)
+            throw new CustomerException(CustomerError.Invalid);
+        var enabled = await sources.CustomNumbers(tenantId, input.CompanyId, ct);
         return await InScope(tenantId, customerId, true, async (scope, orders) =>
         {
-            RegisteredOrder row;
-            if (automatic)
+            if (number == null)
             {
                 var prior = await db.Set<NumberAssignment>().AsNoTracking().SingleOrDefaultAsync(i =>
                     i.TenantId == tenantId && i.CompanyId == input.CompanyId && i.ActorId == scope.ActorId &&
@@ -37,23 +35,22 @@ public sealed partial class OrderRegister(ProjectsDbContext db, ICustomerLink cu
                     if (existing == null || existing.Title != title) throw new CustomerException(CustomerError.Conflict);
                     return View(existing);
                 }
-                (row, _) = await Allocate(scope, input.CompanyId, customerId, title, input.RequestId, enabled, ct);
             }
             else
             {
                 var existing = await orders.SingleOrDefaultAsync(o => o.CompanyId == input.CompanyId && o.Number == number, ct);
                 if (existing != null)
                 {
-                    if (existing.ActorId != scope.ActorId || existing.Title != title)
+                    if (existing.ActorId != scope.ActorId || existing.Title != title ||
+                        await Origins(tenantId, customerId).AnyAsync(o => o.OrderId == existing.Id, ct) ||
+                        await db.Set<NumberAssignment>().AnyAsync(a => a.TenantId == tenantId &&
+                            a.OrderId == existing.Id && a.Sequence != null, ct))
                         throw new CustomerException(CustomerError.Conflict);
                     return View(existing);
                 }
-                if (await CurrentSeries(tenantId, input.CompanyId, ct) != null)
-                    throw new CustomerException(CustomerError.Conflict);
-                row = new RegisteredOrder(tenantId, Guid.CreateVersion7(), customerId, input.CompanyId,
-                    number!, title, scope.ActorId, clock.GetUtcNow().UtcDateTime);
-                db.Add(row);
             }
+            var (row, _) = await Allocate(scope, input.CompanyId, customerId, title, input.RequestId, number,
+                input.SeriesRevision, enabled, false, ct);
             await db.SaveChangesAsync(ct);
             await db.Entry(row).ReloadAsync(ct);
             return View(row);
@@ -129,6 +126,7 @@ public sealed partial class OrderRegister(ProjectsDbContext db, ICustomerLink cu
             {
                 // Read committed gives the next query a fresh snapshot after another allocator commits.
                 var series = tenantId.ToString("D") + "/" + company.ToString("D");
+                await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '5s'", ct);
                 await db.Database.ExecuteSqlAsync(
                     $"SELECT pg_advisory_xact_lock(hashtext('craftos.projects.orders'), hashtext({series}))", ct);
             }
@@ -136,7 +134,8 @@ public sealed partial class OrderRegister(ProjectsDbContext db, ICustomerLink cu
             await tx.CommitAsync(ct);
             return result;
         }
-        catch (Exception e) when (e.GetBaseException() is PostgresException { SqlState: "23505" or "40001" or "40P01" })
+        catch (Exception e) when (e.GetBaseException() is PostgresException
+            { SqlState: "23505" or "40001" or "40P01" or "55P03" })
         {
             throw new CustomerException(CustomerError.Conflict);
         }

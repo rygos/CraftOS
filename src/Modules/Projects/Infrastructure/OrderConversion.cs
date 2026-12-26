@@ -22,7 +22,7 @@ public sealed partial class OrderRegister : IOrderConversion
     public Task<ConversionResult> Convert(Guid tenantId, Guid quoteId, ConvertQuote input, CancellationToken ct)
     {
         if (input.AcceptanceId == Guid.Empty) throw new CustomerException(CustomerError.Invalid);
-        return Resolve(tenantId, input.CompanyId, quoteId, input.Revision, input.AcceptanceId, ct);
+        return Resolve(tenantId, input.CompanyId, quoteId, input.Revision, input, ct);
     }
 
     private IQueryable<OrderOrigin> Origins(Guid tenant, Guid customer) =>
@@ -43,9 +43,11 @@ public sealed partial class OrderRegister : IOrderConversion
     }
 
     private async Task<ConversionResult> Resolve(Guid tenant, Guid company, Guid quote, long revision,
-        Guid? acceptance, CancellationToken ct)
+        ConvertQuote? input, CancellationToken ct)
     {
         if (revision < 1 || company == Guid.Empty || quote == Guid.Empty) throw new CustomerException(CustomerError.Invalid);
+        var acceptance = input?.AcceptanceId;
+        var number = OrderNumbers.Manual(input?.Number);
         var source = await offers.OrderSource(tenant, company, quote, revision, ct);
         if (source.TenantId != tenant || source.CompanyId != company || source.Id != quote || source.Revision != revision ||
             acceptance.HasValue && acceptance != source.AcceptanceId) throw new CustomerException(CustomerError.Conflict);
@@ -63,10 +65,18 @@ public sealed partial class OrderRegister : IOrderConversion
                 if (prior != Link(tenant, prior.OrderId, terms, prior.Sequence))
                     throw new CustomerException(CustomerError.Unavailable);
                 var existing = await orders.SingleAsync(row => row.Id == prior.OrderId, ct);
+                if (input != null && (prior.Sequence.HasValue ? number != null : number != existing.Number))
+                    throw new CustomerException(CustomerError.Conflict);
                 return new(terms, View(existing) with { FromQuote = true }, existing.ActorId, false);
             }
-            if (!acceptance.HasValue) return new(terms, null, null, scope.Rights.Activity.EditOrders);
-            var (row, sequence) = await Allocate(scope, company, customer, terms.Title, null, enabled, ct);
+            if (input == null)
+            {
+                var series = await CurrentSeries(tenant, company, ct);
+                return new(terms, null, null, scope.Rights.Activity.EditOrders, OrderMode(series), series?.Revision ?? 0);
+            }
+            var (row, sequence) = await Allocate(scope, company, customer, terms.Title, null, number,
+                input.SeriesRevision, enabled, true, ct);
+            await db.SaveChangesAsync(ct);
             db.Add(Link(tenant, row.Id, terms, sequence));
             await db.SaveChangesAsync(ct);
             await db.Entry(row).ReloadAsync(ct);
@@ -74,7 +84,7 @@ public sealed partial class OrderRegister : IOrderConversion
         }, ct, allocation: acceptance.HasValue ? company : null);
     }
 
-    private static OrderOrigin Link(Guid tenant, Guid order, OrderTerms q, long sequence) =>
+    private static OrderOrigin Link(Guid tenant, Guid order, OrderTerms q, long? sequence) =>
         new(tenant, order, q.CompanyId, q.CustomerId, q.QuoteId, q.Revision, q.AcceptanceId, q.ReleaseId,
             q.VariantId, q.AcceptedAt, q.Digest, q.Currency, q.Net, sequence);
 }
