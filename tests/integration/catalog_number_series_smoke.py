@@ -123,12 +123,64 @@ def await_row_locks(sql, holder, count):
     raise RuntimeError('Expected replay and edit to wait for the same product')
 
 
+def verify_directory_access(sql, require, runtime):
+    """Compare PostgreSQL's ACL entries with the approved inventory independently of readiness."""
+    owner = 'craftos_catalog_owner'
+    matrix = {
+        'directory_series_edition': {
+            'SELECT': 'tenant_id kind revision mode pattern digits',
+            'INSERT': 'tenant_id kind revision mode pattern digits previous_next start_floor actor_id membership_id reason'},
+        'directory_series_floor': {
+            'SELECT': 'tenant_id kind revision next', 'INSERT': 'tenant_id kind next', 'UPDATE': 'revision next'},
+        'directory_number_assignment': {
+            'INSERT': 'tenant_id kind number product_id manufacturer_id group_id origin edition sequence actor_id membership_id'},
+        'directory_create_receipt': {
+            'SELECT': 'tenant_id kind request_id subject_id digest',
+            'INSERT': 'tenant_id kind request_id subject_id actor_id membership_id digest'}
+    }
+    expected = sorted(f'{table}|{column}|{op}|{owner}|{runtime}|f'
+                      for table, ops in matrix.items() for op, names in ops.items() for column in names.split())
+    actual = sql("""
+        SELECT c.relname, a.attname, g.privilege_type, g.grantor::regrole, g.grantee::regrole, g.is_grantable
+        FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid CROSS JOIN LATERAL aclexplode(a.attacl) g
+        WHERE c.relnamespace='catalog'::regnamespace AND c.relname IN
+            ('directory_series_edition','directory_series_floor','directory_number_assignment','directory_create_receipt')
+    """, runtime).stdout.splitlines()
+    require(sorted(actual) == expected and len(expected) == 49,
+            'The owner granted runtime exactly 15 reads, 32 inserts and two updates on individual columns')
+    routines = ['directory_expression(text,integer)', 'directory_maximum(uuid,text,text,integer)',
+                'directory_definition_ok()', 'runtime_grants_ok()', 'original_runtime_grants_ok()']
+    actual = sql("""
+        SELECT p.oid::regprocedure, p.proowner::regrole, p.prosecdef, g.privilege_type,
+               g.grantor::regrole, g.grantee::regrole, g.is_grantable
+        FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) g
+        WHERE p.pronamespace='catalog'::regnamespace AND g.grantee<>p.proowner AND
+            (starts_with(p.proname,'directory_') OR p.proname IN ('record_directory_number',
+                'install_directory_edition','runtime_grants_ok','original_runtime_grants_ok'))
+    """, runtime).stdout.splitlines()
+    require(sorted(actual) == sorted(f'catalog.{f}|{owner}|f|EXECUTE|{owner}|{runtime}|f' for f in routines),
+            'Only the four invoker functions and the preserved original check grant runtime execution')
+    require(sql("""
+        SELECT NOT has_database_privilege(current_database(),'CREATE,TEMPORARY')
+            AND NOT EXISTS (SELECT FROM pg_namespace WHERE has_schema_privilege(oid,'CREATE'))
+            AND NOT EXISTS (SELECT FROM pg_class WHERE relkind IN ('r','p','v','f')
+                            AND has_table_privilege(oid,'TRIGGER'))
+    """, runtime).stdout.strip() == 't', 'Runtime cannot add trigger paths or create temporary relations')
+
+
 def verify_directory_protection(sql, require):
     """Each change is isolated in a transaction on the disposable database."""
     other = 'craftos_crm_owner'
     runtime = 'craftos_host_runtime'
+    verify_directory_access(sql, require, runtime)
     original = 'catalog.directory_expression(text,integer)'
     cases = {
+        'changed table owner': f'ALTER TABLE catalog.directory_series_floor OWNER TO {other}',
+        'changed trigger owner': f'ALTER FUNCTION catalog.record_directory_number() OWNER TO {other}',
+        'changed readiness owner': f'ALTER FUNCTION catalog.runtime_grants_ok() OWNER TO {other}',
+        'same trigger count, different category':
+            'CREATE OR REPLACE TRIGGER directory_group_record AFTER INSERT ON catalog.article_group '
+            "FOR EACH ROW EXECUTE FUNCTION catalog.record_directory_number('product')",
         'unrelated table reader': f'GRANT SELECT ON catalog.directory_series_edition TO {other}',
         'unrelated receipt column': f'GRANT SELECT(digest) ON catalog.directory_create_receipt TO {other}',
         'unrelated assignment column': f'GRANT INSERT(number) ON catalog.directory_number_assignment TO {other}',
@@ -512,9 +564,11 @@ def verify_catalog_number_series(base, accounts, sql, require, lock_client, lock
     def value(statement, role=runtime):
         return sql(statement, role).stdout.strip().splitlines()[-1]
 
-    def denied(statement):
-        result = sql(statement + '; ROLLBACK;', runtime, allow_error=True)
-        return result.returncode != 0
+    def denied(statement, expected='42501'):
+        # With ON_ERROR_STOP, only a SQL script error exits psql with code 3.
+        # A connection, syntax or constraint error must never pass as an RLS denial.
+        result = sql('\\set VERBOSITY sqlstate\n' + statement + '; ROLLBACK;', runtime, allow_error=True)
+        return result.returncode == 3 and result.stderr.rstrip().endswith(' ' + expected)
 
     require(value('SELECT count(tenant_id) FROM catalog.directory_series_floor') == '0' and
             value(scope(actor='') + 'SELECT count(tenant_id) FROM catalog.directory_series_floor') == '0' and
@@ -546,15 +600,21 @@ def verify_catalog_number_series(base, accounts, sql, require, lock_client, lock
         'UPDATE catalog.article_group SET number=number',
         'DELETE FROM catalog.product', 'DELETE FROM catalog.manufacturer', 'DELETE FROM catalog.article_group']),
         'Runtime cannot list history, read change reasons, alter claims, rename roots or remove originals')
-    require(denied(scope('import') + "UPDATE catalog.directory_series_floor SET next=1 WHERE kind='product'") and
-            denied(scope('feed') + "UPDATE catalog.directory_series_floor SET next=900 WHERE kind='product'") and
-            denied(scope() + "INSERT INTO catalog.directory_number_assignment "
+    require(all(value(scope(action) + "SELECT next FROM catalog.directory_series_floor WHERE kind='product' FOR UPDATE")
+                == '802' for action in ('import', 'feed')) and
+            all(denied(scope(action) + f"UPDATE catalog.directory_series_floor SET {change} WHERE kind='product'")
+                for action in ('import', 'feed') for change in ('next=1', 'next=900', 'revision=revision')) and
+            all(value(scope(action) + "WITH changed AS (UPDATE catalog.directory_series_floor SET next=900 "
+                      "WHERE kind='product' RETURNING next) SELECT count(*) FROM changed") == '0'
+                for action in ('direct', 'configure')) and numbers() == (802, 802, 802),
+            'Import and feed can lock the current floor, but no direct statement can advance or rewind it')
+    require(denied(scope() + "INSERT INTO catalog.directory_number_assignment "
                    "(tenant_id,kind,number,product_id,origin,actor_id,membership_id) "
                    f"VALUES ('{tid}','product','FORGED','{imported['product']['id']}','manual','{owner}','{membership}')") and
             denied(scope() + "INSERT INTO catalog.directory_create_receipt "
                    "(tenant_id,kind,request_id,subject_id,actor_id,membership_id,digest) "
                    f"VALUES ('{tid}','product','{uid()}','{imported['product']['id']}','{owner}','{membership}',repeat('F',64))"),
-            'Even an in-scope writer cannot fabricate assignments, invent receipts or directly move counters')
+            'Even an in-scope writer cannot fabricate assignments or invent receipts')
     raw = ("INSERT INTO catalog.manufacturer(tenant_id,id,number,name) "
            f"VALUES ('{tid}','{uid()}','Y.809/2','Falsch')")
     attempt = uid()
@@ -565,7 +625,7 @@ def verify_catalog_number_series(base, accounts, sql, require, lock_client, lock
             'The same rolled-back trigger insert requires the exact receipt type before recording a retry')
     require(denied(scope('') + raw) and denied(scope('feed') + raw) and
             denied(bound(attempt, 'manufacturer') +
-                   f"SET LOCAL craftos.directory_digest='{'A' * 64}'; " + raw) and
+                   f"SET LOCAL craftos.directory_digest='{'A' * 64}'; " + raw, '40001') and
             denied(scope('configure') + f"SELECT catalog.directory_maximum('{other[1:]}','product','X-{{NR}}',4)"),
             'Missing scope, wrong path, skipped automatic number and foreign maximum are rejected')
     require(value("SELECT catalog.runtime_grants_ok()") == 't' and all(
