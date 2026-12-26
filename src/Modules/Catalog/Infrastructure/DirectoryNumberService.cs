@@ -173,6 +173,10 @@ public sealed partial class CatalogService
             if (requestId is Guid request)
             {
                 var digest = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input)));
+                await db.Database.ExecuteSqlAsync($"""
+                    SELECT pg_catalog.set_config('craftos.directory_kind',{kind},true),
+                           pg_catalog.set_config('craftos.directory_request',{request.ToString()},true)
+                    """, ct);
                 var receipt = await db.Database.SqlQuery<CreationReceipt>($"""
                     SELECT subject_id AS "SubjectId", digest AS "Digest" FROM catalog.directory_create_receipt
                     WHERE tenant_id={tenant} AND kind={kind} AND request_id={request}
@@ -183,8 +187,7 @@ public sealed partial class CatalogService
                     return await read(receipt.SubjectId);
                 }
                 await db.Database.ExecuteSqlAsync($"""
-                    SELECT pg_catalog.set_config('craftos.directory_request',{request.ToString()},true),
-                           pg_catalog.set_config('craftos.directory_digest',{digest},true)
+                    SELECT pg_catalog.set_config('craftos.directory_digest',{digest},true)
                     """, ct);
             }
             var state = (await DirectorySettings(tenant, ct)).GetValueOrDefault(kind);

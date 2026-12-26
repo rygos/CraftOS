@@ -523,11 +523,19 @@ def verify_catalog_number_series(base, accounts, sql, require, lock_client, lock
             value(scope() + f"SELECT count(tenant_id) FROM catalog.directory_series_floor WHERE tenant_id='{other[1:]}'") == '0'
             and value(scope() + 'SELECT count(tenant_id) FROM catalog.directory_series_floor') == '3',
             'Forced RLS requires the current tenant, actor, membership and action for all three floors')
-    receipt = f"SELECT count(request_id) FROM catalog.directory_create_receipt WHERE request_id='{failed['requestId']}'"
-    require(value(scope() + receipt) == '1' and value(scope('import') + receipt) == '0' and
-            value(scope(actor=peer, member_id=member) + receipt) == '0' and
-            value(scope(member_id=uid()) + receipt) == '0',
-            'A retry is visible only to the same user and membership in the direct writer scope')
+    def bound(request=failed['requestId'], kind='product', **context):
+        return (scope(**context) + f"SET LOCAL craftos.directory_kind='{kind}'; "
+                f"SET LOCAL craftos.directory_request='{request}'; ")
+
+    receipts = 'SELECT count(request_id) FROM catalog.directory_create_receipt'
+    require(value(bound() + receipts) == '1' and
+            value(bound() + "SELECT subject_id FROM catalog.directory_create_receipt") == repaired['product']['id'] and
+            all(value(context + receipts) == '0' for context in (
+                scope(), bound(request=''), bound(request=uid()), bound(kind=''), bound(kind='manufacturer'),
+                bound(actor=peer), bound(member_id=uid()), bound(target=other[1:]),
+                bound(action='import'), bound(action='feed'))) and
+            send(products, failed)['product']['id'] == repaired['product']['id'],
+            'Only the exact direct request, type, actor, membership and tenant expose one receipt and replay its ID')
     require(all(denied(scope() + query) for query in [
         'SELECT reason FROM catalog.directory_series_edition', 'SELECT number FROM catalog.directory_number_assignment',
         'SELECT actor_id FROM catalog.directory_create_receipt', 'DELETE FROM catalog.directory_series_floor',
@@ -549,8 +557,14 @@ def verify_catalog_number_series(base, accounts, sql, require, lock_client, lock
             'Even an in-scope writer cannot fabricate assignments, invent receipts or directly move counters')
     raw = ("INSERT INTO catalog.manufacturer(tenant_id,id,number,name) "
            f"VALUES ('{tid}','{uid()}','Y.809/2','Falsch')")
+    attempt = uid()
+    valid = f"SET LOCAL craftos.directory_digest='{'A' * 64}'; " + raw.replace('Y.809/2', 'Y.802/2')
+    require(denied(bound(attempt, 'product') + valid) and
+            value(bound(attempt, 'manufacturer') + valid + '; ' + receipts) == '1' and
+            numbers() == (802, 802, 802),
+            'The same rolled-back trigger insert requires the exact receipt type before recording a retry')
     require(denied(scope('') + raw) and denied(scope('feed') + raw) and
-            denied(scope() + f"SET LOCAL craftos.directory_request='{uid()}'; "
+            denied(bound(attempt, 'manufacturer') +
                    f"SET LOCAL craftos.directory_digest='{'A' * 64}'; " + raw) and
             denied(scope('configure') + f"SELECT catalog.directory_maximum('{other[1:]}','product','X-{{NR}}',4)"),
             'Missing scope, wrong path, skipped automatic number and foreign maximum are rejected')
@@ -562,6 +576,8 @@ def verify_catalog_number_series(base, accounts, sql, require, lock_client, lock
             'ALTER TABLE catalog.directory_series_edition ALTER COLUMN occurred_at SET DEFAULT now()',
             'ALTER TABLE catalog.directory_number_assignment ALTER COLUMN subject_id DROP EXPRESSION',
             'ALTER POLICY receipt_read ON catalog.directory_create_receipt USING (true)',
+            'ALTER POLICY receipt_request ON catalog.directory_create_receipt USING (true)',
+            'ALTER POLICY receipt_request ON catalog.directory_create_receipt WITH CHECK (true)',
             'ALTER TRIGGER directory_product_record ON catalog.product RENAME TO changed_record',
             'ALTER TABLE catalog.directory_series_edition NO FORCE ROW LEVEL SECURITY'
         ]) and value("SELECT catalog.runtime_grants_ok()") == 't',

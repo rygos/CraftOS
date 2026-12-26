@@ -155,6 +155,14 @@ public sealed class DirectoryNumberLedger : Migration
                 WITH CHECK (pg_trigger_depth()=1 AND current_setting('craftos.directory_action',true) IN ('direct','import','feed')
                     AND actor_id=nullif(current_setting('craftos.actor_id',true),'')::uuid
                     AND membership_id=nullif(current_setting('craftos.membership_id',true),'')::uuid);
+            -- AND this restriction with both receipt policies. Bind the request before reading
+            -- the stored digest so a changed payload still conflicts instead of missing the row.
+            CREATE POLICY receipt_request ON catalog.directory_create_receipt AS RESTRICTIVE
+                FOR ALL TO craftos_host_runtime
+                USING (kind=current_setting('craftos.directory_kind',true)
+                    AND request_id=nullif(current_setting('craftos.directory_request',true),'')::uuid)
+                WITH CHECK (kind=current_setting('craftos.directory_kind',true)
+                    AND request_id=nullif(current_setting('craftos.directory_request',true),'')::uuid);
             CREATE POLICY receipt_read ON catalog.directory_create_receipt FOR SELECT TO craftos_host_runtime USING (
                 current_setting('craftos.directory_action',true)='direct'
                 AND actor_id=nullif(current_setting('craftos.actor_id',true),'')::uuid
@@ -312,13 +320,14 @@ public sealed class DirectoryNumberLedger : Migration
             -- the installation's current definitions as a new baseline during migration.
             CREATE FUNCTION catalog.directory_definition_ok() RETURNS boolean
             LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog
-            RETURN (
+            AS $definition$
+            SELECT (
                     SELECT encode(sha256(convert_to(string_agg(entry,E'\n' ORDER BY entry COLLATE "C"),'UTF8')),'hex')
                     FROM (
                         SELECT jsonb_build_array('policy',c.relname,p.polname,p.polcmd,p.polpermissive,
                             pg_get_expr(p.polqual,p.polrelid),pg_get_expr(p.polwithcheck,p.polrelid))::text AS entry
                         FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid
-                        WHERE c.relnamespace='catalog'::regnamespace AND c.relname IN
+                        WHERE c.relnamespace='catalog'::regnamespace AND p.polname <> 'receipt_request' AND c.relname IN
                             ('directory_series_floor','directory_series_edition','directory_number_assignment','directory_create_receipt')
                         UNION ALL
                         SELECT jsonb_build_array('column',c.relname,a.attname,format_type(a.atttypid,a.atttypmod),
@@ -355,7 +364,15 @@ public sealed class DirectoryNumberLedger : Migration
                         FROM pg_proc p WHERE p.pronamespace='catalog'::regnamespace AND p.proname IN
                             ('directory_expression','directory_maximum','install_directory_edition','record_directory_number')
                     ) members
-            ) = '737f1905f480bfd5361d384ec3fdf620e8a82bf49ad0b370b23cb29f9032ff71';
+            ) = '737f1905f480bfd5361d384ec3fdf620e8a82bf49ad0b370b23cb29f9032ff71'
+            -- Pin the additional policy separately from the unchanged original inventory.
+            AND EXISTS (SELECT FROM pg_policy p WHERE p.polrelid='catalog.directory_create_receipt'::regclass
+                AND p.polname='receipt_request' AND p.polcmd='*' AND NOT p.polpermissive
+                AND p.polroles=ARRAY[to_regrole('craftos_host_runtime')::oid]
+                AND pg_get_expr(p.polqual,p.polrelid) =
+                    $binding$((kind = current_setting('craftos.directory_kind'::text, true)) AND (request_id = (NULLIF(current_setting('craftos.directory_request'::text, true), ''::text))::uuid))$binding$
+                AND pg_get_expr(p.polwithcheck,p.polrelid)=pg_get_expr(p.polqual,p.polrelid));
+            $definition$;
 
             -- Preserve all existing Catalog checks at the original bootstrap/readiness entry point.
             ALTER FUNCTION catalog.runtime_grants_ok() RENAME TO original_runtime_grants_ok;
@@ -365,7 +382,7 @@ public sealed class DirectoryNumberLedger : Migration
             AND encode(sha256(convert_to(pg_get_functiondef(to_regprocedure('catalog.original_runtime_grants_ok()')),
                 'UTF8')),'hex')='94ac560385db840495a66a7787645c0ded46427236598669cc0795c8b4761085'
             AND encode(sha256(convert_to(pg_get_functiondef(to_regprocedure('catalog.directory_definition_ok()')),
-                'UTF8')),'hex')='72593b3aa4d943da56dd714d35b26f63b8c3112489dab2a5540ca21128c47373'
+                'UTF8')),'hex')='a725541a549c29409b3d337095a8a8b0c27a7a06ef63ab600845560d967b6d27'
             -- The four definitions pinned in Catalog are the only permitted callers,
             -- including trigger bindings to either routine from a different schema.
             AND (SELECT count(*)=4 FROM pg_trigger WHERE tgfoid IN
@@ -402,7 +419,7 @@ public sealed class DirectoryNumberLedger : Migration
                 WHERE c.relnamespace='catalog'::regnamespace AND a.attnum>0 AND NOT a.attisdropped
                     AND c.relname IN ('directory_series_floor','directory_series_edition','directory_number_assignment','directory_create_receipt')
             ) AND (
-                SELECT count(*)=12 AND bool_and(p.polroles=ARRAY[to_regrole('craftos_host_runtime')::oid])
+                SELECT count(*)=13 AND bool_and(p.polroles=ARRAY[to_regrole('craftos_host_runtime')::oid])
                 FROM pg_policy p JOIN pg_class c ON p.polrelid=c.oid
                 WHERE c.relnamespace='catalog'::regnamespace AND c.relname IN
                     ('directory_series_floor','directory_series_edition','directory_number_assignment','directory_create_receipt')
