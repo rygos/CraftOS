@@ -505,15 +505,18 @@ def verify_catalog_number_series(base, accounts, sql, require, lock_client, lock
     # A serializable writer reads the catalog and rewrites an unchanged matched row while the
     # HTTP import waits with its older snapshot. PostgreSQL then detects a dependency cycle on
     # insertion. Replaying a fully verified, unchanged proof once must create exactly one row.
+    def concurrent_write(existing):
+        transaction = scope().replace('BEGIN;', 'BEGIN ISOLATION LEVEL SERIALIZABLE;')
+        sql(transaction + f"SELECT count(*) FROM catalog.product WHERE tenant_id='{tid}'; "
+            f"UPDATE catalog.product SET name=name WHERE tenant_id='{tid}' AND number='{existing}'; COMMIT;", runtime)
+
     def overlap(path, file, kind, existing, rename=None):
         proof = confirmed(file, send(path + '/preview', file))
         with ThreadPoolExecutor(1) as pool:
             with directory_lock(lock_client, lock_env, tid, kind):
                 result = pool.submit(send, path + '/commit', proof, 409 if rename else 200)
                 await_writers(sql, tid, kind, 1)
-                transaction = scope().replace('BEGIN;', 'BEGIN ISOLATION LEVEL SERIALIZABLE;')
-                sql(transaction + f"SELECT count(*) FROM catalog.product WHERE tenant_id='{tid}'; "
-                    f"UPDATE catalog.product SET name=name WHERE tenant_id='{tid}' AND number='{existing}'; COMMIT;", runtime)
+                concurrent_write(existing)
                 if rename:
                     subject = find(existing)['product']
                     send(products + '/' + subject['id'], {'revision': subject['revision'], 'name': rename}, method='PUT')
@@ -537,3 +540,28 @@ def verify_catalog_number_series(base, accounts, sql, require, lock_client, lock
     find('Y.980/2', 404)
     require(find('X-0100')['product']['name'] == 'Geprüfter neuer Name' and numbers() == (803, 802, 952),
             'A changed matched article invalidates the retried proof without creating the other row or advancing the floor')
+
+    # Queue another lock holder directly behind the first HTTP attempt. Once the first
+    # transaction aborts, its single retry must also take the lock and encounter a new conflict.
+    retry_file = csv_file('Y.900/2;Weitere Übernahme;X-0200;Nordwerk;EX-900;X-0300;Bögen',
+                          'Y.990/2;Zweifacher Abbruch;X-0200;Nordwerk;EX-990;X-0300;Bögen')
+    proof = confirmed(retry_file, send(preview, retry_file))
+
+    def block_retry():
+        with directory_lock(lock_client, lock_env, tid, 'manufacturer'):
+            await_writers(sql, tid, 'manufacturer', 1)
+            concurrent_write('Y.900/2')
+
+    with ThreadPoolExecutor(2) as pool:
+        with directory_lock(lock_client, lock_env, tid, 'manufacturer'):
+            writing = pool.submit(send, commit, proof, None)
+            await_writers(sql, tid, 'manufacturer', 1)
+            waiter = pool.submit(block_retry)
+            await_writers(sql, tid, 'manufacturer', 2)
+            concurrent_write('Y.900/2')
+        waiter.result()
+        require(writing.result() == 409 and numbers() == (803, 802, 952),
+                'Two forced serialization failures exhaust the single retry without advancing any floor')
+    find('Y.990/2', 404)
+    require(send(commit, proof)['counts']['created'] == 1 and numbers() == (803, 802, 991),
+            'The same evidence remains valid for an explicit new request after two complete rollbacks')

@@ -132,8 +132,15 @@ def main():
     parser.add_argument('--previous', type=Path, help='Trusted Release build of the pre-migration checkout for upgrade tests')
     args = parser.parse_args()
     if args.engine == 'docker':
-        dev.require_supported_docker('docker', os.environ.copy(), 'up')
-        engine = ['docker']
+        # A saved remote context must never redirect this disposable test, including
+        # the initial engine-version check. Only use the machine's local Unix socket.
+        socket = Path('/var/run/docker.sock')
+        endpoint = 'unix://' + str(socket)
+        if (os.environ.get('DOCKER_HOST') not in (None, '', endpoint) or
+                os.environ.get('DOCKER_CONTEXT') not in (None, '', 'default') or not socket.is_socket()):
+            raise RuntimeError('Use the local Docker Unix socket without a host or context override')
+        dev.require_supported_docker('docker', environment(DOCKER_HOST=endpoint, DOCKER_CONTEXT=''), 'up')
+        engine = ['docker', '--host', endpoint]
     else:
         if bootstrap_host_db.podman('info', '--format', '{{.Host.Security.Rootless}}') != 'true':
             raise RuntimeError('Use the local rootless Podman account')
