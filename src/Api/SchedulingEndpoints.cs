@@ -57,7 +57,7 @@ public static class SchedulingEndpoints
             var target = $"/api/v1/tenants/{tenantId:D}/scheduling/companies/{companyId:D}/mobile-orders/{assignmentId:D}/labels-v2";
             if (!request.IsHttps || request.Method != "GET" ||
                 request.HttpContext.Features.Get<IHttpRequestFeature>()?.RawTarget != target ||
-                request.HttpContext.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
+                request.HttpContext.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody is not false)
                 return Results.NotFound();
             return Results.Ok(await service.Visit(tenantId, companyId, assignmentId, ct));
         });
