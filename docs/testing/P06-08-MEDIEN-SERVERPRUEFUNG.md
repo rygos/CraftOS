@@ -1,8 +1,8 @@
 # P06-08 — DMS-Scan- und Objektnachweis, geplante Empfängertransaktion
 
-## PostgreSQL 18.7 · Logische Wiederherstellung der Policies
+## PostgreSQL 18.7 · Wiederherstellung von Policies und Markerspalte
 
-**Der isolierte Policy-Vergleich besteht. Die Integration bleibt gesperrt.**
+**Die isolierten Katalog- und Wiederherstellungsprüfungen bestehen. Die Integration bleibt gesperrt.**
 Für [#344](https://github.com/rygos/CraftOS/issues/344) gelten die
 [engen Rechte der Runtime](https://github.com/rygos/CraftOS/issues/344#issuecomment-8042875776).
 Die Korrektur betrifft nur die noch nicht integrierte siebte Documents-Migration.
@@ -72,17 +72,69 @@ durch die unabhängig ermittelten SHA-256-Werte des UTF-8-JSONB-Textes gebunden.
 | Mit neuem Marker | 26 / 154 | `b00a102a9ce7279b002e49f1383f500c32d21c9d565cd1bf57f6e627e6da8888` | `4d107ca7eba5630be1d57c5fdaf6f81d5837622d37afcff39efdaae3494e1515` |
 
 Beim Upgrade ergänzt die Transaktion den festen Marker. Danach vergleichen
-Upgrade und laufender Prüfer jeweils das vollständige sortierte 26er-Profil
-mit beiden vollständigen Referenzen. Zum Tupel gehören Tabelle, Name, Rollen,
+die Upgradeprüfung und der Laufzeitprüfer das vollständige sortierte 26er-Profil
+mit den für den jeweiligen Aufbau zulässigen Referenzen. Zum Tupel gehören Tabelle, Name, Rollen,
 Modus, Befehl, `USING` und `WITH CHECK` einschließlich NULL sowie die geordneten
 Abhängigkeiten mit Art, Objektidentität, Spaltentyp samt Typmodifikator und Kollation.
 Die Identität kommt aus `pg_identify_object`. Lokale OIDs und interne Parsebäume
 sind keine dauerhaften Vergleichswerte. Ein gemischtes Profil bleibt gesperrt.
 
+### Leerer Rückbau und Wiederherstellung
+
+Beim unveränderten [Stand c4172554](https://github.com/rygos/CraftOS/commit/c4172554f67861b0dd7b54a5cc3fede7bbb38d84)
+lieferten Eigentümer und Runtime nach 6 → 7 → 6 → 7 zunächst `true`,
+nach der ersten und zweiten logischen Wiederherstellung jeweils `false`.
+PostgreSQL behält beim Löschen einen anonymen Platz in `pg_attribute`.
+Er hat dann `attisdropped=true`, Typ-OID 0, Länge 16 und Ausrichtung `c`.
+Der Dump schreibt nur die sichtbaren Spalten in ihrer bisherigen Reihenfolge.
+Drei aufeinanderfolgende leere Rücknahmen mit erneutem Aufbau ergaben am
+Quellstand die Positionen 20, 21 und 22. Alle sechs logischen Kopien hatten
+wieder die Position 19 für `document_record.mobile_reservation_id`.
+
+| Bindung an den Marker | Nach einem leeren Rückbau | Nach logischem Restore |
+| --- | --- | --- |
+| `ak_document_mobile_origin`, lokaler Schlüssel und eindeutiger Index | 1, 2, 20 | 1, 2, 19 |
+| `ck_document_mobile_origin`, lokaler Schlüssel | 20, 4, 5, 6, 9, 12, 18, 13, 14, 15, 16, 17 | 19, 4, 5, 6, 9, 12, 18, 13, 14, 15, 16, 17 |
+| `fk_document_mobile_reservation`, lokaler Schlüssel | 1, 20, 2, 7, 8, 3, 4, 5 | 1, 19, 2, 7, 8, 3, 4, 5 |
+| `fk_mobile_media_root`, referenzierter Schlüssel | 1, 2, 20 | 1, 2, 19 |
+
+Die Migration behält die vollständigen physischen Vergleiche für 42 Spalten,
+60 Constraints und neun Indizes. Sie bildet beim Anlegen eine zweite Referenz
+mit Position 19. Nur der Marker und die drei genannten lokalen Schlüssellisten
+können darin abweichen. Der feste SHA-256-Wert der frischen Installation von
+`c4172554` ist `4ffffcb1731d2f697abc9f88efabe622a54f0b59af90c92773116a49cb4758b3`.
+Er bindet den UTF-8-JSONB-Text der drei vollständigen Inventare und der
+geordneten Spalten- und Schlüsselbindungen unter `search_path=pg_catalog`.
+Die sieben Bindungen umfassen die lokalen Schlüssel der vier Constraints,
+die beiden Fremdschlüsselziele und den Index. Jede Position wird über die
+jeweilige Relation und ihre aktive Spalte aufgelöst. Typ, Typmodifikator,
+Kollation, NULL-Eigenschaft, Operatoren und Indexklasse werden mitgeprüft.
+
+Der Prüfer vergleicht zur Laufzeit nur vollständige Kombinationen.
+
+- Auf der ursprünglichen Datenbank und ihrer physischen Kopie müssen die bei
+  der Installation geprüften Positionen und Policies stimmen. Beide privaten
+  Tabellen haben durch `REVOKE` die explizite Eigentümer-ACL `acldefault('r',relowner)`.
+- Nach logischem Restore müssen Position 19, das vollständige Restore-Policyprofil
+  und zwei implizite Eigentümer-ACLs (`relacl IS NULL`) zusammenpassen.
+  PostgreSQL 18.7 gibt für diese beiden Standard-ACLs keine Tabellen-Grants aus.
+  Die wirksamen Rechte bleiben gleich. Ein gemischtes Paar sperrt die Prüfung.
+  Das gilt auch nach dem Upgrade eines bereits wiederhergestellten Vorgängers,
+  dessen Policyprofil allein eine nachträglich neu angelegte Spalte an Position 20
+  nicht vom ursprünglichen Stand unterscheiden könnte.
+
+Die 18 ursprünglichen Felder bleiben an ihren Positionen. Hinter ihnen sind bis
+zum abschließenden Marker nur zusammenhängende Löschplätze ohne Spaltenrechte
+und mit dem geprüften physischen Aufbau zulässig. Ein später hinzugefügter
+und wieder gelöschter Platz hinter dem Marker scheitert ebenfalls.
+Der Katalog belegt den aktuellen Aufbau. Den früheren Namen und Ursprung einer
+bereits vor dem Upgrade anonymisierten Spalte kann er nicht belegen.
+
 ### Wiederholung im isolierten Entwicklerprüfstand
 
 Voraussetzungen sind ein Release-Build mit dem gepinnten SDK und die lokalen
-PostgreSQL-18.7-Werkzeuge. Aus dem Repository-Root zum Beispiel mit `PG_BIN`
+PostgreSQL-18.7-Werkzeuge einschließlich `pg_dump`, `pg_restore`, `pg_basebackup`,
+`pg_verifybackup` und `pg_waldump`. Aus dem Repository-Root mit `PG_BIN`
 und `PG_SHARE` als Verzeichnissen der Testinstallation ausführen.
 
 ```sh
@@ -93,35 +145,42 @@ python3 -B tests/integration/mobile_media_restore_smoke.py --pg-bin "$PG_BIN" --
 
 Bei separat entpackten Bibliotheken zusätzlich `--pg-lib "$PG_LIB"` verwenden.
 Der [Prüflauf](../../tests/integration/mobile_media_restore_smoke.py) erzeugt
-einen eigenen Loopback-Cluster mit SCRAM und synthetischen Daten. Er nimmt
-keine vorhandene Datenbank oder Sicherung als Eingabe an. Die beiden Kopien
-des Vorgängers entstehen vor der ersten Upgradeprüfung. Beide werden mit EF
-aktualisiert. Der zuletzt aktualisierte und der direkt neu erstellte Stand
-durchlaufen je zwei weitere logische Restores des Schemas `documents`.
+einen eigenen Loopback-Cluster mit SCRAM und synthetischen Daten. Für die
+physische Kopie startet er kurz einen zweiten eigenen Cluster. Er akzeptiert
+ausschließlich selbst angelegte Datenbanken und eigene temporäre Sicherungen.
 
-- Sechs Restores mit `pg_restore --single-transaction --exit-on-error`, acht
-  explizite EF-Phasen und die Fingerabdrücke aller sieben bzw. neun Tabellen
-  bestanden. Beide Rollen prüften den Stand vor erneuter Migration. Der
-  Runtime-Login benötigte weder Geschäftskontext noch Scans von Nutzertabellen.
-  Die Triggerfunktion blieb dem NOLOGIN-Eigentümer vorbehalten.
-- Die [EF-Negativfälle](../../tests/unit/CraftOS.Host.Tests/MobileMediaMigrationRollbackTests.cs)
-  umfassen die bisherigen 21 Abweichungen und 13 zusätzliche Policy-Varianten.
-  Dazu zählen eine einzelne fremde Darstellungsform, eine abweichende Hälfte
-  eines Policy-Paares, Operator, korrelierte Spalte, Cast, Kollation, Funktion,
-  Rolle, Befehl, Modus, fehlende Klausel, Name und abweichendes `WITH CHECK`.
-  Beim Upgrade werden die 13 Fälle und die bisherige veränderte Lesebedingung
-  einzeln mit der generierten EF-Migrations-SQL abgewiesen und zurückgerollt.
-- Ein getrennter Lauf mit dem gebauten Host-Migrator bestätigte den zweifachen
-  logischen Restore der 18 Schemas der Projektsicherung und den Katalogvergleich
-  für die privaten Dokumente. Das ist ein Datenbanknachweis ohne Objektspeicher.
+| Geprüfter Weg | Beobachtung |
+| --- | --- |
+| Sechs Migrationen, zwei aufeinanderfolgende logische Restores | Beide Kopien lassen sich mit EF auf sieben Migrationen aktualisieren. |
+| Aktualisierte zweite Kopie sowie frischer Aufbau | Je zwei erneute logische Kopien mit befüllten privaten Tabellen bleiben lesegeschützt. |
+| Aktualisierte erste Kopie sowie direkter Vorgänger, je ein leerer Rückbau mit erneutem Upgrade | Physisch 20, in je zwei logischen Kopien 19. Erneutes Anlegen des Markers nach dem Restore wird auch mit den richtigen Constraints abgewiesen. |
+| Weiterer leerer Rückbau im direkten Aufbau, danach synthetische Reservierung und Quittung | Physisch 21, in beiden logischen Kopien 19. Befüllter Rückbau scheitert vor und nach beiden Restores. |
+| `pg_basebackup` und `pg_verifybackup` mit Start der Kopie | Position 21 und alle neun Tabellenfingerabdrücke bleiben erhalten. |
 
-**Offene Grenze nach leerem Rückbau.** Der zusätzliche Ablauf 6 → 7 → 6 → 7
-erzeugt durch die gelöschte Spalte die physische Position 20 für den Marker.
-Beim logischen Restore verdichtet PostgreSQL sie auf 19. Genau dieser
-Spalteneintrag und die `conkey`-Listen von `ak_document_mobile_origin`,
-`ck_document_mobile_origin` und `fk_document_mobile_reservation` unterscheiden sich.
-Der unveränderte Strukturvergleich meldet weiterhin `false`. Die Behandlung
-dieser gesonderten Schemahistorie erfordert eine eigene Prüfung.
+Der isolierte Lauf bestand mit 304 Prüfpunkten, zwölf logischen Restores
+(`pg_restore --single-transaction --exit-on-error`) und 22 expliziten EF-Phasen.
+Geprüft wurden die Fingerabdrücke der sieben bzw. neun Tabellen und beide
+Rollen vor erneutem Migratorlauf. Der Runtime-Login benötigt keinen
+Geschäftskontext und liest keine Nutzertabellen. Die Triggerfunktion bleibt
+dem NOLOGIN-Eigentümer vorbehalten.
+
+Die [EF-Gegenproben](../../tests/unit/CraftOS.Host.Tests/MobileMediaMigrationRollbackTests.cs)
+behalten die 21 bisherigen Abweichungen und 13 Policy-Fälle bei. Hinzu kommen
+neun Markerfälle, fünf gezielte Umbauten bei leeren privaten Tabellen sowie
+die NOT-NULL-Prüfung beim Neuaufbau und gemischte Tabellen-ACLs nach Restore.
+Der Kontrollfall baut dieselben Constraints und die Policy am unveränderten
+Marker wieder auf. Die Gegenproben verändern einzeln Position, Typ, Typmodifikator,
+Vorgabe, Check, Spaltenrecht, Zielrelation oder Spaltenreihenfolge im Fremdschlüssel.
+Der Upgradeversuch scheitert bei 14 Policy- und drei Layoutabweichungen
+jeweils mit `P0001`. Die Testtransaktionen werden zurückgerollt.
+
+Separat bestanden die 167 Prüfungen der bestehenden Rückbau-Fixture.
+Der gebaute Host-Migrator wurde mit den 18 Schemas der Projektsicherung
+zwischen zwei frischen Clustern mit unterschiedlichen Rollen-IDs und
+`en_US.UTF-8` → `C` → `en_US.UTF-8` geprüft. Sowohl beim direkten Aufbau
+als auch nach zwei leeren Rücknahmen blieben bei beiden logischen Kopien
+die neun Fingerabdrücke, die Trennung der Sichtbarkeit und die Prüfung
+vor und nach dem erneuten Migratorlauf erhalten.
 
 Die gemeinsamen Host- und Recovery-Pfade warten auf Abstimmung mit
 [#413](https://github.com/rygos/CraftOS/pull/413) und [#348](https://github.com/rygos/CraftOS/issues/348).
