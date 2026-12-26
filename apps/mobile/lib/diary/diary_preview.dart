@@ -125,8 +125,8 @@ final class DiaryUtcInstant implements Comparable<DiaryUtcInstant> {
 }
 
 /// Independently supplied synthetic Berlin day and its exact UTC bounds.
-/// The client checks structure and plausible midnight offsets (+01/+02),
-/// never decides which timezone rule or offset is authoritative for a date.
+/// Reject inconsistent fixture dates. Matching the calendar rule never
+/// establishes the authority of the supplied day or its assignment.
 final class DiaryDayWindow {
   factory DiaryDayWindow({
     required String day,
@@ -155,18 +155,29 @@ final class DiaryDayWindow {
         midnight.day != number) {
       throw ArgumentError('Invalid diary date');
     }
-    final midnightTicks =
-        _epochTicks +
-        BigInt.from(midnight.millisecondsSinceEpoch) * _ticksPerMillisecond;
-    final offsets = [_ticksPerHour, _ticksPerHour * BigInt.from(2)];
-    if (!offsets.contains(midnightTicks - start.ticks) ||
-        !offsets.contains(
-          midnightTicks + _ticksPerHour * BigInt.from(24) - end.ticks,
-        )) {
+    if (start.ticks != _berlinMidnight(midnight) ||
+        end.ticks != _berlinMidnight(midnight.add(const Duration(days: 1)))) {
       throw ArgumentError('Invalid diary day boundaries');
     }
     return DiaryDayWindow._(day, start, end);
   }
+
+  // Synthetic 2000–2199 pilot only. Both EU changes happen after
+  // midnight on the last Sunday, so that midnight still uses the old offset.
+  // Check both supplied bounds independently, never assume a 24-hour day.
+  static BigInt _berlinMidnight(DateTime date) {
+    DateTime lastSunday(int month) {
+      final last = DateTime.utc(date.year, month + 1, 0);
+      return last.subtract(Duration(days: last.weekday % DateTime.daysPerWeek));
+    }
+
+    final summer = date.isAfter(lastSunday(DateTime.march)) &&
+        !date.isAfter(lastSunday(DateTime.october));
+    return _epochTicks +
+        BigInt.from(date.millisecondsSinceEpoch) * _ticksPerMillisecond -
+        _ticksPerHour * BigInt.from(summer ? 2 : 1);
+  }
+
   const DiaryDayWindow._(this.day, this.start, this.end);
   final String day;
   final DiaryUtcInstant start, end;

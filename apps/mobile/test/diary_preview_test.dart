@@ -156,6 +156,49 @@ void main() {
     }
   });
 
+  test('only the Berlin midnight pair fits a supplied synthetic date', () {
+    String utc7(DateTime instant) =>
+        instant.toIso8601String().replaceFirst('.000Z', '.0000000Z');
+
+    // Hours east of UTC at this midnight and the following one.
+    for (final (date, first, next) in [
+      ('2000-01-01', 1, 1),
+      ('2024-02-29', 1, 1),
+      ('2026-03-28', 1, 1),
+      ('2026-03-29', 1, 2),
+      ('2026-03-30', 2, 2),
+      ('2026-07-01', 2, 2),
+      ('2026-10-24', 2, 2),
+      ('2026-10-25', 2, 1),
+      ('2026-10-26', 1, 1),
+      ('2026-12-24', 1, 1),
+      ('2030-03-31', 1, 2),
+      ('2032-10-31', 2, 1),
+      ('2199-12-31', 1, 1),
+    ]) {
+      final midnight = DateTime.parse('${date}T00:00:00Z');
+      for (final start in [1, 2]) {
+        for (final end in [1, 2]) {
+          DiaryDayWindow supplied() => day(
+            date: date,
+            start: utc7(midnight.subtract(Duration(hours: start))),
+            end: utc7(midnight.add(Duration(hours: 24 - end))),
+          );
+          if (start != first || end != next) {
+            expect(supplied, throwsArgumentError, reason: '$date +$start/+$end');
+            continue;
+          }
+          final d = definition(window: supplied());
+          final a = basis(d, window: supplied());
+          final draft = DiaryPreviewDraft.start(d, a)
+              .editSummary('Synthetischer Prüftag')
+              .choose(DiaryObstructionChoice.none);
+          expect(previewDiary(d, a, draft), DiaryPreviewStatus.provisional);
+        }
+      }
+    }
+  });
+
   test('supplied Berlin 23/25 hour days and distinct autumn UTC times', () {
     final spring = day(
       date: '2026-03-29',
@@ -196,6 +239,8 @@ void main() {
       () => day(date: '2026-02-30'),
       () => day(date: '1999-12-24'),
       () => day(date: '2200-12-24'),
+      // A wrong offset for the same date is now rejected before basis comparison.
+      () => day(start: '2026-12-23T22:00:00.0000000Z'),
       () => day(start: '2026-12-24T00:00:00.0000000Z'),
       () => day(start: '2026-12-23T23:00:00.0000001Z'),
       () => day(end: '2026-12-25T23:00:00.0000000Z'),
@@ -361,8 +406,6 @@ void main() {
       basis(d, owner: assignment(team: 90)),
       basis(d, expected: head(diary: 90)),
       basis(d, expected: head(revision: 1)),
-      // Same date and plausible offset, not the independently supplied day.
-      basis(d, window: day(start: '2026-12-23T22:00:00.0000000Z')),
       basis(d, window: day(date: '2026-12-25',
           start: '2026-12-24T23:00:00.0000000Z',
           end: '2026-12-25T23:00:00.0000000Z')),
