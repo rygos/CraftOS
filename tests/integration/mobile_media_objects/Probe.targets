@@ -1,0 +1,17 @@
+<Project>
+  <!-- Opt-in addition to the existing internal unit-test assembly in disposable output only.
+       Use the same two adapter files and the same locked SDK assemblies as the Release host. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'CraftOS.Host.Tests' And '$(MediaProbeDir)' != ''">
+    <IntermediateOutputPath>$(MediaProbeDir)/obj/</IntermediateOutputPath>
+    <OutDir>$(MediaProbeDir)/bin/</OutDir>
+    <MediaWeb>$(MSBuildThisFileDirectory)../../../src/Host/Web/</MediaWeb>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MediaWeb)' != '' And '$(MSBuildProjectName)' == 'CraftOS.Host.Tests'">
+    <Compile Include="$(MSBuildThisFileDirectory)Probe.cs" />
+    <Compile Include="$(MediaWeb)DocumentObjects.cs;$(MediaWeb)ClamScanner.cs" />
+    <Reference Include="AWSSDK.Core;AWSSDK.Extensions.Numerics;AWSSDK.S3">
+      <HintPath>$(MediaWeb)bin/Release/net10.0/%(Identity).dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+</Project>
