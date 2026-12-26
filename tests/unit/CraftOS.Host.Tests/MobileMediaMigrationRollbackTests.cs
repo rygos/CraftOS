@@ -64,11 +64,80 @@ public sealed class MobileMediaMigrationRollbackTests
         "ALTER POLICY document_update ON documents.file_version WITH CHECK (true)"
     ];
 
+    // Even a redundant direct column grant, or an invisible dropped tail,
+    // must not be accepted as the supported physical or compact layout.
+    private static string[] MarkerDrift() =>
+    [
+        "ALTER TABLE documents.document_record RENAME COLUMN mobile_reservation_id TO moved_marker",
+        "ALTER TABLE documents.document_record ADD COLUMN extra uuid",
+        "ALTER TABLE documents.document_record ADD COLUMN extra uuid; ALTER TABLE documents.document_record DROP COLUMN extra",
+        "ALTER TABLE documents.document_record ALTER COLUMN title TYPE varchar(159)",
+        "ALTER TABLE documents.document_record ALTER COLUMN mobile_reservation_id SET DEFAULT '00000000-0000-0000-0000-000000000001'",
+        "ALTER TABLE documents.document_record DROP CONSTRAINT ck_document_mobile_origin, ADD CONSTRAINT ck_document_mobile_origin CHECK (mobile_reservation_id IS NULL OR property_id IS NOT NULL)",
+        "GRANT SELECT (mobile_reservation_id) ON documents.document_record TO craftos_host_runtime",
+        "GRANT UPDATE (mobile_reservation_id) ON documents.document_record TO craftos_host_runtime",
+        "GRANT SELECT (mobile_reservation_id) ON documents.document_record TO craftos_host_migrator"
+    ];
+
+    // Only on the disposable, still empty ledgers. Put all original definitions
+    // back around a re-added marker so its new physical slot is the only change.
+    private const string DetachMarker = """
+        ALTER TABLE documents.mobile_media_reservation DROP CONSTRAINT fk_mobile_media_root;
+        ALTER TABLE documents.document_record DROP CONSTRAINT fk_document_mobile_reservation,
+            DROP CONSTRAINT ak_document_mobile_origin, DROP CONSTRAINT ck_document_mobile_origin;
+        DROP POLICY mobile_origin_hidden ON documents.document_record;
+        """;
+    private const string AttachMarker = """
+        ALTER TABLE documents.document_record ADD CONSTRAINT ck_document_mobile_origin CHECK (
+            mobile_reservation_id IS NULL OR (mobile_reservation_id <> '00000000-0000-0000-0000-000000000000'::uuid
+                AND property_id IS NOT NULL AND project_id IS NOT NULL AND equipment_id IS NULL AND NOT team
+                AND revision=1 AND NOT incoming AND category IS NULL AND document_date IS NULL
+                AND responsible_id IS NULL AND due_on IS NULL AND completed_at IS NULL));
+        ALTER TABLE documents.document_record ADD CONSTRAINT ak_document_mobile_origin UNIQUE (tenant_id,id,mobile_reservation_id);
+        ALTER TABLE documents.mobile_media_reservation ADD CONSTRAINT fk_mobile_media_root FOREIGN KEY (tenant_id,document_id,link_id)
+            REFERENCES documents.document_record(tenant_id,id,mobile_reservation_id) DEFERRABLE INITIALLY DEFERRED;
+        ALTER TABLE documents.document_record ADD CONSTRAINT fk_document_mobile_reservation FOREIGN KEY
+            (tenant_id,mobile_reservation_id,id,actor_id,owner_membership_id,customer_id,property_id,project_id)
+            REFERENCES documents.mobile_media_reservation(tenant_id,link_id,document_id,actor_id,membership_id,customer_id,site_id,project_id)
+            DEFERRABLE INITIALLY DEFERRED;
+        CREATE POLICY mobile_origin_hidden ON documents.document_record AS RESTRICTIVE TO craftos_host_runtime
+            USING (mobile_reservation_id IS NULL) WITH CHECK (mobile_reservation_id IS NULL);
+        """;
+    private static string[] EmptyMarkerDrift() =>
+    [
+        DetachMarker + """
+            ALTER TABLE documents.document_record DROP COLUMN mobile_reservation_id;
+            ALTER TABLE documents.document_record ADD COLUMN mobile_reservation_id uuid;
+            """ + AttachMarker,
+        DetachMarker + """
+            CREATE DOMAIN documents.marker_uuid AS uuid;
+            ALTER TABLE documents.document_record ALTER COLUMN mobile_reservation_id TYPE documents.marker_uuid;
+            """ + AttachMarker,
+        """
+        ALTER TABLE documents.mobile_media_reservation DROP CONSTRAINT fk_mobile_media_root,
+            ADD CONSTRAINT fk_mobile_media_root FOREIGN KEY (tenant_id,document_id,link_id)
+            REFERENCES documents.document_record(tenant_id,mobile_reservation_id,id) DEFERRABLE INITIALLY DEFERRED
+        """,
+        """
+        CREATE TABLE documents.other_root (tenant_id uuid,id uuid,mobile_reservation_id uuid,UNIQUE (tenant_id,id,mobile_reservation_id));
+        ALTER TABLE documents.mobile_media_reservation DROP CONSTRAINT fk_mobile_media_root,
+            ADD CONSTRAINT fk_mobile_media_root FOREIGN KEY (tenant_id,document_id,link_id)
+            REFERENCES documents.other_root(tenant_id,id,mobile_reservation_id) DEFERRABLE INITIALLY DEFERRED
+        """,
+        """
+        ALTER TABLE documents.document_record DROP CONSTRAINT fk_document_mobile_reservation,
+            ADD CONSTRAINT fk_document_mobile_reservation FOREIGN KEY
+            (tenant_id,mobile_reservation_id,id,owner_membership_id,actor_id,customer_id,property_id,project_id)
+            REFERENCES documents.mobile_media_reservation(tenant_id,link_id,document_id,actor_id,membership_id,customer_id,site_id,project_id)
+            DEFERRABLE INITIALLY DEFERRED
+        """
+    ];
+
     [Fact(Explicit = true)]
     public async Task ActualEfMigrationProtectsPrivateMediaHistory()
     {
         var phase = Environment.GetEnvironmentVariable("CRAFTOS_QA_MEDIA_PHASE");
-        Assert.True(phase is "legacy" or "empty" or "fresh" or "nonempty" or "restored" or "restored-legacy");
+        Assert.True(phase is "legacy" or "empty" or "fresh" or "nonempty" or "restored" or "restored-legacy" or "reapplied" or "repeat" or "restored-reapply" or "restored-empty");
         var settings = DatabaseAccess.ReadFile(Environment.GetEnvironmentVariable("CRAFTOS_QA_MEDIA_CONN"),
             DatabaseAccess.MigrationRole);
         Assert.Equal("127.0.0.1", settings.Host);
@@ -114,13 +183,27 @@ public sealed class MobileMediaMigrationRollbackTests
             Assert.True(await NoPrivateCatalog());
             return;
         }
-        if (phase is "fresh" or "restored")
+        async Task Reapply()
+        {
+            Assert.Equal(migrations, await History());
+            Assert.True(await Guard());
+            await migrator.MigrateAsync(migrations[^2], ct);
+            Assert.Equal(migrations[..^1], await History());
+            Assert.True(await NoPrivateCatalog());
+            await migrator.MigrateAsync(cancellationToken: ct);
+            Assert.Equal(migrations, await History());
+            Assert.True(await Guard());
+            Assert.False(documents.Database.HasPendingModelChanges());
+        }
+
+        if (phase is "fresh" or "restored" or "restored-empty" or "reapplied" or "repeat" or "restored-reapply")
         {
             if (phase == "fresh")
             {
                 Assert.Empty(await History());
                 await migrator.MigrateAsync(cancellationToken: ct);
             }
+            if (phase is "repeat" or "restored-reapply") await Reapply();
             // A logical restore must be ready before even re-running the migrator.
             Assert.Equal(migrations, await History());
             Assert.True(await Guard());
@@ -131,6 +214,17 @@ public sealed class MobileMediaMigrationRollbackTests
             // Each deliberate mutation is synthetic, private and rolled back.
             // Verify catalog pins and exact function ACL, including generic child
             // policy drift and additional inbound references never re-pinned.
+            // Control: exact constraints and policy, unchanged column and slot.
+            if (phase != "restored")
+            {
+                await using var control = await documents.Database.BeginTransactionAsync(ct);
+                try
+                {
+                    await documents.Database.ExecuteSqlRawAsync(DetachMarker + AttachMarker, ct);
+                    Assert.True(await Guard());
+                }
+                finally { await control.RollbackAsync(ct); }
+            }
             var drift = 0;
             foreach (var statement in new[]
             {
@@ -156,7 +250,12 @@ public sealed class MobileMediaMigrationRollbackTests
                 "ALTER TABLE documents.mobile_media_receipt ADD COLUMN drift boolean",
                 "REVOKE USAGE ON SCHEMA documents FROM craftos_host_runtime",
                 "CREATE TABLE documents.private_extra_fk (tenant_id uuid,link_id uuid,FOREIGN KEY (tenant_id,link_id) REFERENCES documents.mobile_media_reservation (tenant_id,link_id))"
-            }.Concat(PolicyDrift(phase == "restored")))
+            }.Concat(PolicyDrift(phase is "restored" or "restored-empty" or "restored-reapply"))
+                .Concat(MarkerDrift())
+                .Concat(phase == "restored" ? [] : EmptyMarkerDrift())
+                .Concat(phase is "restored" or "restored-empty"
+                    ? new[] { "REVOKE ALL ON documents.mobile_media_receipt FROM PUBLIC" } : [])
+                .Concat(phase == "fresh" ? new[] { "ALTER TABLE documents.document_record ALTER COLUMN mobile_reservation_id SET NOT NULL" } : []))
             {
                 drift++;
                 await using var transaction = await documents.Database.BeginTransactionAsync(ct);
@@ -176,8 +275,14 @@ public sealed class MobileMediaMigrationRollbackTests
             // Run EF's exact upgrade SQL in a rollback-only transaction. Recreating a
             // mutated policy by hand here would silently mix the two reference forms.
             var upgrade = migrator.GenerateScript(migrations[^2], migrations[^1], MigrationsSqlGenerationOptions.NoTransactions);
-            foreach (var statement in PolicyDrift(phase == "restored-legacy")
-                .Append("ALTER POLICY document_read ON documents.file_version USING (true)"))
+            var changes = PolicyDrift(phase == "restored-legacy")
+                .Append("ALTER POLICY document_read ON documents.file_version USING (true)")
+                .Select(statement => (statement, "Existing DMS policy definitions differ"))
+                .Append(("ALTER TABLE documents.document_record ADD COLUMN before_marker uuid", "Unexpected private media marker layout"))
+                .Append(("ALTER TABLE documents.document_record ADD COLUMN unrelated integer; ALTER TABLE documents.document_record DROP COLUMN unrelated",
+                    "Unexpected private media marker layout"))
+                .Append(("ALTER TABLE documents.document_record ALTER COLUMN title TYPE varchar(159)", "Unexpected private media marker bindings"));
+            foreach (var (statement, expected) in changes)
             {
                 await using var transaction = await documents.Database.BeginTransactionAsync(ct);
                 try
@@ -187,7 +292,7 @@ public sealed class MobileMediaMigrationRollbackTests
                     command.CommandText = upgrade;
                     var error = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync(ct));
                     Assert.Equal("P0001", error.SqlState);
-                    Assert.Equal("Existing DMS policy definitions differ", error.MessageText);
+                    Assert.Equal(expected, error.MessageText);
                 }
                 finally { await transaction.RollbackAsync(ct); }
                 Assert.Equal(migrations[..^1], await History());
@@ -197,14 +302,7 @@ public sealed class MobileMediaMigrationRollbackTests
             Assert.Equal(migrations, await History());
             Assert.True(await Guard());
             Assert.False(documents.Database.HasPendingModelChanges());
-            if (phase == "restored-legacy") return;
-            await migrator.MigrateAsync(migrations[^2], ct);
-            Assert.Equal(migrations[..^1], await History());
-            Assert.True(await NoPrivateCatalog());
-            await migrator.MigrateAsync(cancellationToken: ct);
-            Assert.Equal(migrations, await History());
-            Assert.True(await Guard());
-            Assert.False(documents.Database.HasPendingModelChanges());
+            if (phase == "empty") await Reapply();
             return;
         }
 
