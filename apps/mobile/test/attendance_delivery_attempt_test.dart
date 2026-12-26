@@ -715,10 +715,13 @@ void main() {
     expect(f.remaining(),greaterThan(0));
     expect(f.witness,isNotNull);
     // Only the freshly fetched directory crosses the expiry boundary.
+    f.inspectionAccess.clear();
     f.directoryServerTime=f.grantExpires;
     f.state='expired';
     expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
     expect(f.directoryReads,reads+1);
+    expect(f.inspectionAccess,isNotEmpty);
+    expect(f.inspectionAccess,everyElement({'profile':f.profile,'create':false}));
     expect(f.owner.isValid,isTrue);
     expect(f.remaining(),0);
     expect(f.witness,isNull);
@@ -735,10 +738,13 @@ void main() {
     final auth=f.authorizationPosts,reads=f.directoryReads,prior=f.remaining();
     final witness=Uint8List.fromList(f.witness!);
     final bytes=File('${f.directory.path}/offline.db').readAsBytesSync();
+    f.inspectionAccess.clear();
     f.directoryServerTime=f.grantIssued!.subtract(const Duration(microseconds:1));
     f.state='reauthorization-required';
     expect(await f.owner.activateBoundOwnDeviceProfile(page,0,cancellation:OrderRequest()),isFalse);
     expect(f.directoryReads,reads+1);
+    expect(f.inspectionAccess,isNotEmpty);
+    expect(f.inspectionAccess,everyElement({'profile':f.profile,'create':false}));
     expect(f.owner.isValid,isTrue);
     expect(f.remaining(),prior);
     expect(f.witness,witness);
