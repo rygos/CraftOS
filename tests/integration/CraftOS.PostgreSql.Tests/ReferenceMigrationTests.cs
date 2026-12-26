@@ -211,6 +211,10 @@ public sealed class ReferenceMigrationTests
         WithFeedbackDatabase(FeedbackAccessChecks.Operations);
 
     [Fact]
+    public Task FeedbackProcessExpiryAndClockReversalArePermanent() =>
+        WithFeedbackDatabase(FeedbackAccessChecks.Expiration);
+
+    [Fact]
     public Task FeedbackStaffRequiresCurrentExplicitAuthorityAndExactRelease() =>
         WithFeedbackDatabase(FeedbackAccessChecks.Authorization);
 
@@ -242,6 +246,10 @@ public sealed class ReferenceMigrationTests
     [Fact]
     public Task FeedbackRollbackUnknownCommitAndPooledReuseFailClosed() =>
         WithFeedbackDatabase(FeedbackAccessChecks.RollbackAndPooling);
+
+    [Fact]
+    public Task FeedbackWritersFirstTakeOnlyTransactionLocksAndRespectCancellation() =>
+        WithFeedbackDatabase(FeedbackAccessChecks.LockCommands);
 
     private static async Task WithFeedbackDatabase(Func<string, CancellationToken, Task> check)
     {

@@ -61,7 +61,7 @@ internal static partial class FeedbackAccessChecks
         var process = new FeedbackLinkProcess(TimeProvider.System);
         var left = accessA.Service(dbA, process);
         var right = accessB.Service(dbB, process);
-        for (var n = 1; n <= 10; n++)
+        for (var n = 1; n <= 13; n++)
         {
             await Seed(op, n, ct);
             if (n <= 8) await left.IssueFeedback(Scope(n), Id(11, n), Digest(n), null, ct);
@@ -126,18 +126,40 @@ internal static partial class FeedbackAccessChecks
             });
         await Queue(op, 10, a, () => Withdraw(10),
             b, () => Refuse(CustomerError.NotFound, () => Issue(right, 10, 10)), ct);
+        // Existing Serializable withdrawal has a pre-wait snapshot. A
+        // concurrent first gate makes its FK cascade fail with 40001. Keep
+        // the conflict visible, burn locally and require an explicit retry.
+        await Queue(op, 11, b, () => Issue(right, 11, 11), a,
+            () => Refuse(CustomerError.Conflict, () => Withdraw(11)), ct);
+        Assert.Equal(true, await Scalar(op, $"""
+            SELECT g.revoked_at IS NULL AND f.active FROM portal.case_grant g
+            JOIN portal.feedback_release_gate f ON f.tenant_id=g.tenant_id AND f.grant_id=g.id
+            WHERE g.id='{Id(2, 11)}'
+            """, ct));
+        await Respond(right, 11, FeedbackDecision.Denied);
+        await Withdraw(11);
+        await Respond(right, 11, FeedbackDecision.Denied);
+        accessB.SessionUser = Recipient;
+        Task Account(int n) => right.Rate(Tenant, Scope(n).GrantId, new(3, null), ct);
+        await Queue(op, 12, a, () => Withdraw(12), b,
+            () => Refuse(CustomerError.Conflict, () => Account(12)), ct);
+        await Refuse(CustomerError.NotFound, () => Account(12));
+        await Queue(op, 13, b, () => Account(13), a, () => Withdraw(13), ct);
+        await Refuse(CustomerError.NotFound, () => Account(13));
 
-        Assert.Equal(9L, await Scalar(op, "SELECT count(*) FROM portal.feedback_invitation", ct));
-        Assert.Equal(2L, await Scalar(op, "SELECT count(*) FROM portal.feedback_release_gate WHERE NOT active", ct));
+        Assert.Equal(10L, await Scalar(op, "SELECT count(*) FROM portal.feedback_invitation", ct));
+        Assert.Equal(3L, await Scalar(op, "SELECT count(*) FROM portal.feedback_release_gate WHERE NOT active", ct));
         Assert.Equal(2L, await Scalar(op, "SELECT count(*) FROM portal.feedback_revocation", ct));
         Assert.Equal(6L, await Scalar(op, "SELECT count(*) FROM portal.feedback_terminal_claim", ct));
         Assert.Equal(5L, await Scalar(op, "SELECT count(*) FROM portal.feedback_receipt", ct));
-        Assert.Equal(5L, await Scalar(op, "SELECT count(*) FROM portal.case_rating", ct));
+        Assert.Equal(6L, await Scalar(op, "SELECT count(*) FROM portal.case_rating", ct));
         Assert.Equal(true, await Scalar(op, $"""
             SELECT (SELECT feedback_origin='account-session' AND score=3 FROM portal.case_rating WHERE grant_id='{Id(2)}')
                AND NOT EXISTS (SELECT FROM portal.feedback_receipt WHERE grant_id='{Id(2)}')
                AND (SELECT outcome='skip' AND score IS NULL FROM portal.feedback_receipt WHERE grant_id='{Id(2, 4)}')
                AND NOT EXISTS (SELECT FROM portal.case_rating WHERE grant_id='{Id(2, 4)}')
+               AND NOT EXISTS (SELECT FROM portal.case_rating WHERE grant_id='{Id(2, 12)}')
+               AND (SELECT feedback_origin='account-session' FROM portal.case_rating WHERE grant_id='{Id(2, 13)}')
                AND (SELECT count(*)=4 FROM portal.feedback_receipt c
                     JOIN portal.case_rating r USING(tenant_id,grant_id)
                     WHERE r.feedback_origin='feedback-link' AND r.score=5 AND r.score=c.score AND r.submitted_at=c.recorded_at)
