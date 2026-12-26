@@ -122,6 +122,21 @@ internal static partial class FeedbackAccessChecks
         }
 
         await Exec(op, "SET ROLE craftos_portal_owner", ct);
+        foreach (var table in new[] { "case_grant", "case_rating" })
+        {
+            var originalScope = Assert.IsType<string>(await Scalar(op, $"""
+                SELECT pg_get_expr(polqual,polrelid) FROM pg_policy
+                WHERE polrelid='portal.{table}'::regclass AND polname='tenant_scope'
+                """, ct));
+            await Exec(op, $"ALTER POLICY tenant_scope ON portal.{table} USING (true)", ct);
+            await Reject("P0001", () => db.Database.MigrateAsync(Current, ct));
+            Assert.Equal(originalJournal, await Scalar(op, Journal, ct));
+            Assert.Equal("true", await Scalar(op, $"""
+                SELECT pg_get_expr(polqual,polrelid) FROM pg_policy
+                WHERE polrelid='portal.{table}'::regclass AND polname='tenant_scope'
+                """, ct));
+            await Exec(op, $"ALTER POLICY tenant_scope ON portal.{table} USING ({originalScope})", ct);
+        }
         foreach (var (drift, restore) in new[]
         {
             ("GRANT SELECT ON portal.feedback_invitation TO PUBLIC", "REVOKE SELECT ON portal.feedback_invitation FROM PUBLIC"),
@@ -129,6 +144,12 @@ internal static partial class FeedbackAccessChecks
                 "REVOKE SELECT (digest) ON portal.feedback_invitation FROM craftos_host_runtime"),
             ("CREATE POLICY unexpected ON portal.feedback_revocation USING (true)",
                 "DROP POLICY unexpected ON portal.feedback_revocation"),
+            ("CREATE POLICY unexpected ON portal.case_rating FOR INSERT WITH CHECK (true)",
+                "DROP POLICY unexpected ON portal.case_rating"),
+            ("ALTER POLICY feedback_account_origin ON portal.case_rating WITH CHECK (true)",
+                "ALTER POLICY feedback_account_origin ON portal.case_rating WITH CHECK (feedback_origin='account-session')"),
+            ("RESET ROLE; ALTER TABLE portal.feedback_release_gate DISABLE TRIGGER ALL; SET ROLE craftos_portal_owner",
+                "RESET ROLE; ALTER TABLE portal.feedback_release_gate ENABLE TRIGGER ALL; SET ROLE craftos_portal_owner"),
             ("ALTER TABLE portal.feedback_receipt NO FORCE ROW LEVEL SECURITY",
                 "ALTER TABLE portal.feedback_receipt FORCE ROW LEVEL SECURITY")
         })

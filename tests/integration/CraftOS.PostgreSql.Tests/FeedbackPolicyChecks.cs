@@ -66,7 +66,8 @@ internal static partial class FeedbackAccessChecks
         foreach (var invalid in new[]
         {
             Purpose(1), Lock(2) + Purpose(1), Lock(1, shared: true) + Purpose(1),
-            "SELECT pg_advisory_xact_lock(1::bigint);" + Purpose(1), Lock(1),
+            // Same high and low words as release 1, but the wrong key family.
+            "SELECT pg_advisory_xact_lock(7012771480561149089::bigint);" + Purpose(1), Lock(1),
             redeem + Setting("tenant_id", Id(1, 2)), redeem + Setting("feedback_grant_id", Id(2, 2)),
             redeem + Setting("feedback_customer_id", Id(4, 2)), redeem + Setting("feedback_company_id", Id(5, 2)),
             redeem + Setting("feedback_order_id", Id(6, 2)), redeem + Setting("feedback_invitation_id", ""),
@@ -85,6 +86,15 @@ internal static partial class FeedbackAccessChecks
         Assert.Null(await Read(runtime, redeem + Setting("feedback_invitation_id", Id(3, 2)), invite, ct));
         Assert.Null(await Read(runtime, redeem, gate, ct, IsolationLevel.RepeatableRead));
         Assert.Null(await Read(runtime, staff, gate, ct, IsolationLevel.Serializable));
+        foreach (var (n, offset) in new[] { (6, "-interval '8 days'"), (7, "+interval '1 day'") })
+        {
+            await Seed(op, n, ct);
+            var time = $"({At}{offset})";
+            await Atomic(op, GateRow(n) + InvitationRow(n).Replace(At, time), ct);
+            Assert.Equal(Id(3, n), await Read(runtime, Lock(n) + Purpose(n, true), invite, ct));
+            Assert.Null(await Read(runtime, Lock(n) + Purpose(n), invite, ct));
+            await Deny(Lock(n) + Purpose(n) + ClaimRow(n, "skip").Replace(At, time));
+        }
 
         foreach (var sql in new[]
         {
@@ -110,6 +120,8 @@ internal static partial class FeedbackAccessChecks
         var fourth = Lock(4) + Purpose(4, true);
         await Deny(Lock(4) + Purpose(4) + GateRow(4));
         await Deny(fourth + GateRow(4, active: false));
+        await Deny(fourth.Replace(Customer.ToString(), Guid.Empty.ToString()) +
+            GateRow(4).Replace(Customer.ToString(), Guid.Empty.ToString()));
         await Deny(staff + GateRow(4));
         await Deny(fourth + GateRow(4) + InvitationRow(4).Replace(Actor.ToString(), Recipient.ToString()));
         await Deny(fourth + GateRow(4) + InvitationRow(4).Replace(Member.ToString(), Employee.ToString()));
