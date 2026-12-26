@@ -62,7 +62,7 @@ jobs:
           sudo apt-get update
           printf '%s\n' 'slapd slapd/no_configuration boolean true' | sudo debconf-set-selections
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            podman postgresql-client uidmap slirp4netns passt fuse-overlayfs acl slapd python3-lxml python3-cryptography gcc libc6-dev bubblewrap clamav-daemon apparmor \
+            podman postgresql-client uidmap slirp4netns passt fuse-overlayfs acl slapd python3-lxml python3-cryptography libsodium23 gcc libc6-dev bubblewrap clamav-daemon apparmor \
             tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng poppler-utils qpdf zbar-tools ghostscript fonts-urw-base35 fonts-dejavu-core
           # Permit the disposable scanner sandbox to create its own user and network namespaces.
           sudo install -D -m 0755 /usr/bin/bwrap /usr/local/lib/craftos-ci/bin/bwrap
@@ -86,7 +86,10 @@ jobs:
             -r tests/integration/requirements-podman-compose.txt
           "$RUNNER_TEMP/compose-venv/bin/podman-compose" --version
           printf '%s\n' "$RUNNER_TEMP/compose-venv/bin" >> "$GITHUB_PATH"
-      - run: /usr/bin/python3 -I -B tests/integration/test_installer_release.py
+      - name: Check synthetic offline release verification
+        run: |
+          dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libsodium23)" ge 1.0.18-1ubuntu0.24.04.1
+          /usr/bin/python3 -I -B tests/integration/test_installer_release.py
       - run: dotnet restore CraftOS.slnx --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
       - run: dotnet build CraftOS.slnx --configuration Release --no-restore
       - run: python3 -B tests/integration/monitoring_smoke.py

@@ -118,6 +118,11 @@ leere Historie enthält `last_sequence=0`.
   `status.sig` über die exakten Bytes von `status.v1`. Dieser Status legt
   Anker-ID, Generation, gemeinsamen Gültigkeitsbereich, zwei getrennte
   öffentliche Ed25519-Schlüssel und ihren jeweiligen Status fest.
+  Vor jeder Verwendung eines der drei öffentlichen Schlüssel verlangt der
+  Prüfer die [Punktprüfung von libsodium](https://doc.libsodium.org/advanced/point-arithmetic).
+  Nur kanonische Punkte der Hauptuntergruppe sind zulässig. Identität und
+  Punkte kleiner Ordnung sind gesperrt. Fehlt die Bibliothek, die Funktion
+  oder eine erfolgreiche Initialisierung, scheitert die Prüfung.
   Nur `active` ist zulässig. Keine Rollengleichheit oder Wiederverwendung
   des Ankers als Signierer. Schlüssel-IDs sind SHA-256 der öffentlichen
   Rohbytes. Ein Schlüsselwechsel erfordert den genau nächsten Generationsstand,
@@ -185,8 +190,17 @@ Restore die Historie zurücksetzen.
 
 ## Synthetische Prüfung und offene Entscheidungen
 
-Nur im isolierten Entwicklungs- oder CI-Prüfstand mit dem bereits im
-Backend-Job verwendeten `python3-cryptography` ausführen. Die Tests erzeugen
+Nur im isolierten Entwicklungs- oder CI-Prüfstand mit `python3-cryptography`
+und Sicherheitsupdates für `libsodium23` ausführen. Im Prüfimage muss
+`/usr/lib/x86_64-linux-gnu/libsodium.so.23` aus der unabhängig geprüften
+Laufzeit stammen. Vor Bereitstellung die Korrektur für CVE-2025-69277
+anhand des vollständigen Paketstands prüfen. Mindeststand für
+[Ubuntu 24.04](https://ubuntu.com/security/CVE-2025-69277) ist
+`1.0.18-1ubuntu0.24.04.1`, für
+[Debian 13](https://security-tracker.debian.org/tracker/CVE-2025-69277)
+`1.0.18-1+deb13u1`. Die Bibliotheksversionsnummer allein belegt das
+Distributionsupdate nicht. Auf dem Zielhost wird nichts installiert.
+Die Tests erzeugen
 flüchtige Ed25519-Schlüssel im Prozess, speichern keine privaten Schlüssel
 und entfernen die eigenen temporären Dateien. Die erste Suite nutzt echte
 Kryptografie und einen Engine-Ersatz. Der zweite Aufruf verlangt die
@@ -204,7 +218,8 @@ modelliert eine übertragene Ablage mit dem echten Indexgenerator. Er ruft
 Eingaben auch bei Fehlern. Der Aufruf setzt im isolierten Testimage
 `/usr/bin/python3 -I -B /opt/craftos/verify.py` voraus. Dort muss exakt der
 separat geprüfte [Quellstand](../../tools/installer_release.py) mit einer
-unabhängig geprüften Laufzeit samt `cryptography` liegen. Das Image darf
+unabhängig geprüften Laufzeit samt `cryptography`, `ctypes` und dem
+aktualisierten `libsodium23` liegen. Das Image darf
 keine impliziten Volumes benötigen. Weder Prüfimage noch Schlüssel oder
 Sollwerte sind im Projekt voreingestellt. Die normale CI führt die erste
 Suite im Backend-Job mit unverändertem `contents: read` aus. Sie signiert

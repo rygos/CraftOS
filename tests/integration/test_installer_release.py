@@ -25,6 +25,12 @@ HELPER = ROOT / "tools/installer_release.py"
 VERIFIER = sha(b"separate synthetic verifier")
 SCOPE = dict(profile="synthetic-only", repository="rygos/CraftOS", channel="synthetic", platform="linux/amd64")
 EVIDENCE = ("tests", "scan", "sbom", "licences")
+INVALID_POINTS = {
+    "identity": b"\x01" + bytes(31),
+    "noncanonical": b"\xff" * 32,
+    "small-order": b"\xec" + b"\xff" * 30 + b"\x7f",
+    "zero": bytes(32),
+}
 
 
 def public(key):
@@ -97,10 +103,9 @@ class ReleaseFixture(InstallerFixture):
         self.issue()
 
     def issue(self, *, status=None, checkpoint=None, release=None, media=None, image_args=None,
-              installer=b"synthetic installer bytes", signers=None, changes=None):
+              installer=b"synthetic installer bytes", signers=None, changes=None, public_keys=None):
         """Independent test issuer. Re-sign and re-pin malformed cases deliberately."""
-        anchor = public(self.root_key)
-        origin, approval = public(self.origin), public(self.approval)
+        anchor, origin, approval = public_keys or (public(self.root_key), public(self.origin), public(self.approval))
         alter = changes or {}
 
         def changed(name, data):
@@ -217,6 +222,49 @@ class SignedReleaseTests(ReleaseFixture):
             self.check()
         self.issue(changes={"decision": lambda _: self.approval.sign(self.members[4].read_bytes())})
         self.check()
+
+    def test_invalid_public_points_refused_before_trust_or_signature_use(self):
+        with patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
+            import installer_release as verifier
+        for label, raw in INVALID_POINTS.items():
+            for role in range(3):
+                with self.subTest(vector=label, role=role):
+                    keys = [public(self.root_key), public(self.origin), public(self.approval)]
+                    keys[role] = raw
+                    self.pins["expected-anchor-sha256"] = sha(keys[0])
+                    self.previous = sha(keys[1]), sha(keys[2])
+                    self.issue(public_keys=keys)
+                    self.check()
+                    pins = verifier.Pins(VERIFIER, sha(keys[0]), self.pins["expected-checkpoint-sha256"],
+                                         self.pins["installation"], REVISION, INSTALLER,
+                                         self.pins["expected-index-sha256"])
+                    # Isolate key validation. Even assuming every signature
+                    # succeeds, no malformed key may enter a trust decision.
+                    with patch.object(verifier.VerificationKey, "verify") as signatures:
+                        with self.assertRaises(verifier.Refused):
+                            verifier.verify_trust(io.BytesIO(self.stream()), pins, self.now)
+                    self.assertEqual(signatures.call_count, 0 if role == 0 else 1)
+
+    def test_point_validator_required_without_fallback(self):
+        with patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
+            import installer_release as verifier
+        raw = public(self.root_key)
+        self.assertEqual(verifier.VerificationKey.load(raw).fingerprint, sha(raw))
+        for data in (raw[:-1], raw + b"\x00"):
+            with self.assertRaises(verifier.Refused):
+                verifier.VerificationKey.load(data)
+        with patch.object(verifier.ctypes, "CDLL", side_effect=OSError):
+            with self.assertRaises(verifier.Refused):
+                verifier.VerificationKey.load(raw)
+        with patch.object(verifier.ctypes, "CDLL", return_value=object()):
+            with self.assertRaises(verifier.Refused):
+                verifier.VerificationKey.load(raw)
+        for initialized, valid in ((-1, 1), (0, -1), (1, 2)):
+            with patch.object(verifier.ctypes, "CDLL") as library:
+                library.return_value.sodium_init.return_value = initialized
+                library.return_value.crypto_core_ed25519_is_valid_point.return_value = valid
+                with self.assertRaises(verifier.Refused):
+                    verifier.VerificationKey.load(raw)
 
     def test_different_authorised_bytes_still_need_the_specific_external_checkpoint(self):
         old = self.members[0].read_bytes()

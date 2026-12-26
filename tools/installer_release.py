@@ -3,6 +3,7 @@
 The trusted launcher binds a private stage to the explicit revision and index.
 The only other inputs are fixed, length-delimited byte strings on standard input.
 """
+import ctypes
 from dataclasses import dataclass
 import hashlib
 import io
@@ -118,9 +119,32 @@ class Pins:
                              self.installation) is not None)
 
 
-def verify_signature(key: bytes, signature: bytes, message: bytes) -> None:
-    require(len(key) == 32 and any(key) and len(signature) == 64)
-    Ed25519PublicKey.from_public_bytes(key).verify(signature, message)
+@dataclass(frozen=True)
+class VerificationKey:
+    fingerprint: str
+    value: Ed25519PublicKey
+
+    @classmethod
+    def load(cls, raw: bytes) -> "VerificationKey":
+        require(len(raw) == 32)
+        # This fixed ABI belongs to the independently pinned linux/amd64
+        # helper. No library lookup in the delivery, no permissive fallback.
+        try:
+            sodium = ctypes.CDLL("/usr/lib/x86_64-linux-gnu/libsodium.so.23")
+            initialize = sodium.sodium_init
+            valid = sodium.crypto_core_ed25519_is_valid_point
+        except (AttributeError, OSError) as exc:
+            raise Refused from exc
+        initialize.argtypes = ()
+        initialize.restype = ctypes.c_int
+        valid.argtypes = (ctypes.POINTER(ctypes.c_ubyte),)
+        valid.restype = ctypes.c_int
+        require(initialize() in (0, 1) and valid((ctypes.c_ubyte * 32).from_buffer_copy(raw)) == 1)
+        return cls(sha(raw), Ed25519PublicKey.from_public_bytes(raw))
+
+    def verify(self, signature: bytes, message: bytes) -> None:
+        require(len(signature) == 64)
+        self.value.verify(signature, message)
 
 
 def version(value: str) -> tuple[int, ...]:
@@ -162,8 +186,8 @@ def image_records(bundle: bytes, revision: str) -> list[str]:
 
 @dataclass(frozen=True)
 class Trust:
-    origin: bytes
-    approval: bytes
+    origin: VerificationKey
+    approval: VerificationKey
     epoch: int
     start: int
     expiry: int
@@ -189,23 +213,23 @@ def verify_trust(stream: BinaryIO, pins: Pins, now: int) -> tuple[Trust, Record]
     status = read(stream, 4096)
     require(sha(anchor) == pins.anchor)
     checkpoint.match(f"status_sha256={sha(status)}")
-    verify_signature(anchor, read(stream, 64), status)
+    VerificationKey.load(anchor).verify(read(stream, 64), status)
     trust = Record(status, "trust")
     trust.match(*SCOPE, f"anchor_sha256={pins.anchor}")
     epoch = trust.number("epoch")
     start = trust.number("valid_from")
     expiry = trust.number("expires")
     require(anchor_start <= start <= observed and fresh_until <= expiry <= anchor_expiry)
-    origin = bytes.fromhex(trust.field("origin_key"))
+    origin = VerificationKey.load(bytes.fromhex(trust.field("origin_key")))
     trust.match("origin_status=active")
-    approval = bytes.fromhex(trust.field("approval_key"))
+    approval = VerificationKey.load(bytes.fromhex(trust.field("approval_key")))
     trust.match("approval_status=active")
     trust.end()
-    require(len({anchor, origin, approval}) == 3)
+    active = origin.fingerprint, approval.fingerprint
+    require(len({pins.anchor, *active}) == 3)
 
     previous_epoch = checkpoint.number("previous_epoch")
     previous = checkpoint.field("previous_origin"), checkpoint.field("previous_approval")
-    active = sha(origin), sha(approval)
     require(previous[0] != previous[1] and pins.anchor not in previous)
     if active == previous:
         require(epoch == previous_epoch)
@@ -250,14 +274,14 @@ def verify(stream: BinaryIO, pins: Pins) -> None:
     proof = read(stream, 64)
     decision = read(stream, 64)
     signed = frame(statement) + frame(media)
-    verify_signature(trust.origin, proof, b"craftos-origin-v1\n" + signed)
-    verify_signature(trust.approval, decision, b"craftos-approval-v1\n" + signed + proof)
+    trust.origin.verify(proof, b"craftos-origin-v1\n" + signed)
+    trust.approval.verify(decision, b"craftos-approval-v1\n" + signed + proof)
     checkpoint.match(f"statement_sha256={sha(statement)}", f"provenance_sha256={sha(proof)}",
                      f"approval_sha256={sha(decision)}")
     checkpoint.end()
 
     release = Record(statement, "release")
-    release.match(*SCOPE, f"origin_sha256={sha(trust.origin)}", f"approval_sha256={sha(trust.approval)}",
+    release.match(*SCOPE, f"origin_sha256={trust.origin.fingerprint}", f"approval_sha256={trust.approval.fingerprint}",
                   f"epoch={trust.epoch}")
     require(release.number("sequence") == history.sequence + 1)
     valid_from = release.number("valid_from")
