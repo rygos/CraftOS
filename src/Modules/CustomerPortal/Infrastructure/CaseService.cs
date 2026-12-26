@@ -39,6 +39,8 @@ public sealed partial class CaseService(CustomerPortalDbContext db, IPortalPrinc
         Manage(tenantId, customerId, orderId, false, async (scope, _, grants) =>
         {
             var grant = await grants.SingleOrDefaultAsync(g => g.Id == grantId, ct) ?? throw Missing();
+            // A failed or uncertain withdrawal must not re-open local links.
+            FeedbackProcess?.RetireRelease(new(tenantId, grantId, grant.CompanyId, customerId, orderId));
             db.Entry(grant).CurrentValues.SetValues(grant with { RevokedBy = scope.ActorId, RevokedAt = DateTime.UtcNow });
             await db.SaveChangesAsync(ct);
             return true;
