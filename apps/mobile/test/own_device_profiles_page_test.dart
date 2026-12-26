@@ -72,6 +72,7 @@ void main() {
 
       final fixture = (await tester.runAsync(Fixture.create))!;
       Completer<void>? pending;
+      late Completer<void> finished;
       try {
         await fixture.trusted(() async {
           fixture.orderNumber = 'A-01';
@@ -111,6 +112,7 @@ void main() {
           await tester.runAsync(() async {
             fixture.arrived = Completer<void>();
             pending = fixture.release = Completer<void>();
+            finished = fixture.deviceFinished = Completer<void>();
             await tester.tap(find.text('Geräteprofile laden'));
             await tester.pump();
             await fixture.arrived!.future.timeout(const Duration(seconds: 5));
@@ -118,16 +120,27 @@ void main() {
           expect(find.text('Profile werden geladen.'), findsOneWidget);
           fixture.release = null;
           fixture.arrived = null;
+          fixture.deviceFinished = null;
           await press('Eigene Aufträge');
           await _waitFor(tester, order);
-          pending!.complete();
+          fixture.devicesReply = deviceReply([21]);
           await press('Eigene Geräteprofile');
-          final row = find.textContaining(id(20));
+          final oldRow = find.textContaining(id(20));
+          final row = find.textContaining(id(21));
+          expect(oldRow, findsNothing);
           expect(row, findsNothing);
           expect(find.textContaining('Serverstand (UTC)'), findsNothing);
           expect(fixture.deviceMethods, ['GET']);
           await press('Geräteprofile laden');
           await _waitFor(tester, row);
+          expect(finished.isCompleted, isFalse);
+          await tester.runAsync(() async {
+            pending!.complete();
+            await finished.future.timeout(const Duration(seconds: 5));
+          });
+          await tester.pumpAndSettle();
+          expect(oldRow, findsNothing);
+          expect(row, findsOneWidget);
           await tester.ensureVisible(row);
           await tester.pumpAndSettle();
           await tester.tap(row);
@@ -155,6 +168,7 @@ void main() {
           ]);
           expect(fixture.deviceMethods, ['GET', 'GET']);
           expect(fixture.deviceQueries, [null, null]);
+          expect(fixture.deviceHasQuery, [false, false]);
           await tester.runAsync(() async {
             fixture.logoutArrived = Completer<void>();
             await tester.tap(find.text('Abmelden'));

@@ -50,11 +50,13 @@ remain hidden. Before logout, the driver checks that the same personal
 login remains active and that the private PostgreSQL database still has
 no offline revisions, mobile attendance receipts or conflict claims.
 A second MainApp test uses a local TLS fixture with nonempty pages.
-It holds a directory read across navigation back to orders, checks that
-reopening the screen neither reuses that response nor starts another
-read, then loads and selects a device and changes the tenant selection.
+It freezes the first response before holding it across navigation back
+to orders. Reopening the screen starts no read. A second explicit load
+returns a different device. Only then is the first response released.
+After the server finishes or observes cancellation, only the second
+device may be visible. The user selects it and changes the tenant selection.
 The test checks the complete personal path sequence through that change,
-including the precise label path and two directory GETs with no cursor.
+including the precise label path and two directory GETs without a query.
 This also detects unexpected calls that would leave no database receipt.
 Only system readiness is injected in this fixture. The Kestrel run checks
 actual readiness. Neither test requires a physical device profile.

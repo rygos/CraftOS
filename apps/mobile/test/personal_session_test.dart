@@ -40,6 +40,8 @@ class Fixture {
   Map<String, Object?>? devicesReply;
   final deviceMethods = <String>[];
   final deviceQueries = <String?>[];
+  final deviceHasQuery = <bool>[];
+  Completer<void>? deviceFinished;
   Duration lifetime = const Duration(minutes: 30);
   Completer<void>? arrived, release;
   Completer<void>? logoutArrived, logoutRelease;
@@ -110,6 +112,7 @@ class Fixture {
 
   Future<void> _handle(HttpRequest request) async {
     final path = request.uri.path;
+    Completer<void>? finished;
     paths.add(path);
     final response = request.response;
     response.headers.contentType = ContentType.json;
@@ -230,9 +233,13 @@ class Fixture {
       } else if (path == '/api/v1/tenants/${id(4)}/identity/companies/${id(6)}/offline-access') {
         deviceMethods.add(request.method);
         deviceQueries.add(request.uri.queryParameters['after']);
+        deviceHasQuery.add(request.uri.hasQuery);
+        // Keep this response independent of a newer in-flight request.
+        final body = jsonEncode(devicesReply);
+        finished = deviceFinished;
         arrived?.complete();
         await release?.future;
-        response.write(jsonEncode(devicesReply));
+        response.write(body);
       } else if (path.contains('/mobile-orders')) {
         arrived?.complete();
         await release?.future;
@@ -262,6 +269,8 @@ class Fixture {
       completedPaths.add(path);
     } catch (_) {
       /* canceled test request */
+    } finally {
+      finished?.complete();
     }
   }
 }
