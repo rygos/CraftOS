@@ -375,7 +375,7 @@ public sealed class DirectoryNumberLedger : Migration
                         FROM pg_proc p WHERE p.pronamespace='catalog'::regnamespace AND p.proname IN
                             ('directory_expression','directory_maximum','install_directory_edition','record_directory_number')
                     ) members
-            ) = '737f1905f480bfd5361d384ec3fdf620e8a82bf49ad0b370b23cb29f9032ff71'
+            ) = '22ba21522202547de48820fe2ca989d7e2e74ae7e7c5d3940e93f5ee7237476a'
             -- Pin the additional policy separately from the unchanged original inventory.
             AND EXISTS (SELECT FROM pg_policy p WHERE p.polrelid='catalog.directory_create_receipt'::regclass
                 AND p.polname='receipt_request' AND p.polcmd='*' AND NOT p.polpermissive
@@ -393,7 +393,7 @@ public sealed class DirectoryNumberLedger : Migration
             AND encode(sha256(convert_to(pg_get_functiondef(to_regprocedure('catalog.original_runtime_grants_ok()')),
                 'UTF8')),'hex')='94ac560385db840495a66a7787645c0ded46427236598669cc0795c8b4761085'
             AND encode(sha256(convert_to(pg_get_functiondef(to_regprocedure('catalog.directory_definition_ok()')),
-                'UTF8')),'hex')='a725541a549c29409b3d337095a8a8b0c27a7a06ef63ab600845560d967b6d27'
+                'UTF8')),'hex')='c6a39621e5ce138265793b2851b09a5f2c351ca444098a12605b57f4ab0d19b8'
             -- The four definitions pinned in Catalog are the only permitted callers,
             -- including trigger bindings to either routine from a different schema.
             AND (SELECT count(*)=4 FROM pg_trigger WHERE tgfoid IN

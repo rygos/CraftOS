@@ -208,6 +208,7 @@ def verify_directory_protection(sql, require):
                                      'CREATE TRIGGER outside_record AFTER INSERT ON outside_directory '
                                      "FOR EACH ROW EXECUTE FUNCTION catalog.record_directory_number('product')",
         'additional signature': 'CREATE FUNCTION catalog.directory_expression(text) RETURNS text LANGUAGE sql RETURN $1',
+        'strict maximum': 'ALTER FUNCTION catalog.directory_maximum(uuid,text,text,integer) STRICT',
         'changed definition check': 'CREATE OR REPLACE FUNCTION catalog.directory_definition_ok() RETURNS boolean '
                                     'LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog RETURN true',
         'changed previous check': 'CREATE OR REPLACE FUNCTION catalog.original_runtime_grants_ok() RETURNS boolean '
@@ -583,6 +584,14 @@ def verify_catalog_number_series(base, accounts, sql, require, lock_client, lock
             'Configure requires the exact nonempty tenant')
     require(value(scope('configure') + maximum) == '800',
             'Configure reads the current tenant maximum for the original mask')
+    for field, args in (('category', "NULL,'X-{NR}',4"), ('mask', "'product',NULL,4"),
+                        ('width', "'product','X-{NR}',NULL")):
+        nullable = f"SELECT catalog.directory_maximum('{tid}',{args}) IS NULL"
+        require(value(scope('configure') + nullable) == 't',
+                f'Configure preserves NULL {field} in a valid scope')
+        require(denied(scope('configure', actor=None) + nullable) and
+                denied(scope('configure') + f"SELECT catalog.directory_maximum(NULL,{args})"),
+                f'NULL {field} cannot bypass actor or tenant validation')
 
     require(value('SELECT count(tenant_id) FROM catalog.directory_series_floor') == '0' and
             value(scope(actor='') + 'SELECT count(tenant_id) FROM catalog.directory_series_floor') == '0' and
