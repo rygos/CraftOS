@@ -3,8 +3,12 @@
 **Planungsstand · nicht ausgeführt · keine Installations-, Daten- oder Betriebsfreigabe.**
 Die Altsoftware bleibt für sämtliche Entscheidungen und Buchungen führend.
 CraftOS läuft getrennt und persistent. Nur manuell vergleichen. Keine automatische
-Übertragung zwischen Systemen, keine externen Nachrichten, echten Rechnungen,
-verbindlichen Angebote, Lager-, Lohn- oder abrechnungswirksamen Buchungen in CraftOS.
+Übertragung zwischen Systemen, keine externen Nachrichten, echten Rechnungen
+oder verbindlichen Angebote aus CraftOS. Keine Wirkung auf reale Bestände,
+Buchhaltung, Lohn, Abrechnung oder Rechte betroffener Personen.
+Für den exakten Vergleich können isolierte Schattenbuchungen oder Entwürfe
+in der CraftOS-Testinstanz nötig sein. Sie erfordern eine spätere ausdrückliche
+Freigabe für den jeweiligen Pilotumfang und dürfen das führende System nicht verändern.
 
 ## Startentscheidung nach P06
 
@@ -26,8 +30,8 @@ Funktion und Entscheidung fest. Bei fehlendem Nachweis bleibt der Start gesperrt
   bleiben Sperren.
 - Bis zur gesonderten Freigabe ausschließlich synthetische Daten. Vor jeder
   Verarbeitung echter Kunden- oder Personaldaten Zweck, Datenumfang, zulässige
-  Zugriffe, Aufbewahrung und Löschung ausdrücklich freigeben lassen. Dieses
-  Vergleichsblatt bleibt frei von Echtinhalten, Zuordnungsschlüsseln und Rohbelegen.
+  Zugriffe, Aufbewahrung und Löschung ausdrücklich freigeben lassen. Das veröffentlichte
+  Blatt und alle Beispiele bleiben frei von Echtinhalten, Zuordnungsschlüsseln und Rohbelegen.
 - Pilotleitung und Fachverantwortliche legen Zeitraum, Fallauswahl, tägliche
   Stichtage mit Zeitzone, Statuszuordnung, Einheiten, Berechnungsgrundlagen,
   Zuständigkeiten und Eskalationsweg vorab fest. Keine zusätzlichen Rechte.
@@ -36,16 +40,20 @@ Funktion und Entscheidung fest. Bei fehlendem Nachweis bleibt der Start gesperrt
 
 Das Büro legt vor Sichtung des Ergebnisses je Fall die erwarteten Prüfzeilen fest.
 Am selben Stichtag vergleichen die zuständigen Stellen die jeweilige Fassung
-der Altsoftware (Soll) mit CraftOS (Ist). Nur neutrale synthetische Fall- und
-Belegreferenzen verwenden. Werte nur in freigegebener synthetischer Form eintragen.
-Fehlt eine vergleichbare Grundlage, den Grund festhalten.
+der Altsoftware (Soll) mit CraftOS (Ist). Beim später gesondert freigegebenen
+Echtvergleich die tatsächlichen Werte beider Systeme exakt vergleichen.
+In der geschützten, zweckgebundenen Pilot-Nachweisablage dafür nur eine minimale
+neutrale Fallreferenz und die ausdrücklich freigegebenen Vergleichswerte erfassen.
+Keine Zuordnung veröffentlichen oder ungeschützt ablegen. Fehlen Freigabe oder
+Schutz, ausschließlich synthetisch testen und den Echtvergleich mit Begründung
+als **nicht prüfbar** ausweisen. Keine Ersatzwerte erfinden.
 
 | Wer prüft was? | Jeweils getrennt vergleichen |
 | --- | --- |
 | Büro · Auftragsstatus | Statuspaar nach vereinbarter Zuordnung, fehlende oder doppelte Übergänge |
-| Disposition · Einsatzplanung | Geplanter Beginn und Schluss, Zuordnung zum synthetischen Team, Verschiebung oder Absage |
+| Disposition · Einsatzplanung | Geplanter Beginn und Schluss, Teamzuordnung, Verschiebung oder Absage |
 | Einsatzleitung · tatsächliche Zeiten | Erfasster Beginn, Schluss und Dauer je Zeitart, Arbeit, Fahrt und Pause getrennt vom Plan |
-| Materialverantwortliche · Material | Je synthetischer Position Menge und Einheit, Verbrauch und Rückgabe getrennt |
+| Materialverantwortliche · Material | Je Position Menge und Einheit, Verbrauch und Rückgabe getrennt |
 | Kalkulation · Entwürfe | Angebot und Rechnung je eigene Zeilen, gleiche Fassung, Währung und Rundungsbasis, Netto, Steuer und Brutto nur soweit vergleichbar |
 
 **Eine Zeile je Merkmal** in der freigegebenen Nachweisablage führen.
