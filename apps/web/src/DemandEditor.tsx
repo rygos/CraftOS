@@ -116,7 +116,7 @@ export function DemandEditor({ data, board, cancel, receive, name, company, api,
             {projects && board.access.rights.plans && <option value="plan">Aus Planung</option>}
           </select></label>
           {source === 'stock' ? <label>Lagerkürzel<input name="warehouse" required readOnly={busy} maxLength={48}
-            pattern="[A-Za-z0-9][A-Za-z0-9._\\/\\-]*" title="Kürzel wie HH-01, ohne Leerzeichen" /></label>
+            pattern="[A-Za-z0-9][A-Za-z0-9._\/\-]{0,47}" title="Kürzel wie HH-01, ohne Leerzeichen" /></label>
             : <label>Projekt<select value={projectId} disabled={busy} required onChange={event => chooseProject(event.currentTarget.value)}>
               <option value="">Projekt wählen…</option>
               {projects?.items.map(p => <option value={p.projectId} key={p.projectId}>{p.number} · {p.name}</option>)}
