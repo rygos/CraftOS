@@ -23,7 +23,7 @@ public sealed class TenantTests
         public bool Licensed(Guid tenantId, Guid companyId, string code) => throw new InvalidOperationException();
         public bool SyntheticProfiles => throw new InvalidOperationException();
         public string? Prefix(string? value) => throw new InvalidOperationException();
-        public string? Format(string prefix, long sequence) => throw new InvalidOperationException();
+        public string? Format(string prefix, long sequence, string separator = "-", int digits = 6) => throw new InvalidOperationException();
     }
 
     // No provider: these preconditions have to hold even before opening a connection.

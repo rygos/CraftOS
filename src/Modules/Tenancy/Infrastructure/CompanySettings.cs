@@ -35,9 +35,11 @@ public sealed partial class TenantService : ICompanySettings
         var headers = await db.Set<Letterhead>().Where(h => h.TenantId == tenant.Id && h.CompanyId == companyId)
             .OrderBy(h => h.Id).Select(h => new LetterheadView(h.Id, h.Lines)).ToArrayAsync(ct);
         var series = await db.Set<NumberSeries>().Where(s => s.TenantId == tenant.Id && s.CompanyId == companyId)
-            .OrderBy(s => s.Prefix).Select(s => new SeriesView(s.Id, s.Prefix, s.Next, s.LetterheadId, s.Profile,
-                db.Set<NumberEdition>().Where(e => e.TenantId == s.TenantId && e.CompanyId == s.CompanyId
-                    && e.SeriesId == s.Id).Max(e => e.Revision)))
+            .OrderBy(s => s.Prefix)
+            .SelectMany(s => db.Set<NumberEdition>().Where(e => e.TenantId == s.TenantId && e.CompanyId == s.CompanyId
+                    && e.SeriesId == s.Id).OrderByDescending(e => e.Revision).Take(1),
+                (s, e) => new SeriesView(s.Id, s.Prefix, s.Next, s.LetterheadId, s.Profile, e.Revision,
+                    e.Mode, e.Separator, e.Digits, e.Next, e.ChangeReason))
             .ToArrayAsync(ct);
         return new(tenant.Revision, companyId, modules, headers, series, Jurisdictions.Available(features.SyntheticProfiles));
     }
@@ -90,14 +92,25 @@ public sealed partial class TenantService : ICompanySettings
         }, ct);
 
     public Task<CompanySetup> SaveSeries(Guid tenantId, Guid companyId, long revision, Guid? id, string? prefix,
-        long next, Guid letterheadId, string? profile, CancellationToken ct) => InTransaction(async () =>
+        long next, Guid letterheadId, string? profile, NumberingChange? numberingChange,
+        CancellationToken ct) => InTransaction(async () =>
     {
         var tenant = await BeginChange(tenantId, revision, Operation.Manage, ct);
         await OpenSettings(tenant, companyId, ct);
         await RequireModule(tenantId, companyId, "M36", ct);
         var version = Jurisdictions.Select(features.SyntheticProfiles, profile);
         var normalized = numbering.Prefix(prefix) ?? throw new TenantException(Reason.Invalid);
-        if (numbering.Format(normalized, next) is null) throw new TenantException(Reason.Invalid);
+        var mode = "automatic";
+        var separator = "-";
+        var digits = 6;
+        string? reason = null;
+        if (numberingChange is { } change)
+        {
+            if (change.Mode is not ("automatic" or "manual") || change.Separator is null || change.ConfirmedNext != next)
+                throw new TenantException(Reason.Invalid);
+            (mode, separator, digits, reason) = (change.Mode, change.Separator, change.Digits, Normalize(change.Reason));
+        }
+        if (numbering.Format(normalized, next, separator, digits) is null) throw new TenantException(Reason.Invalid);
         if (!await db.Set<Letterhead>().AnyAsync(h => h.TenantId == tenantId && h.CompanyId == companyId
             && h.Id == letterheadId, ct)) throw new TenantException(Reason.NotFound);
 
@@ -112,10 +125,13 @@ public sealed partial class TenantService : ICompanySettings
         {
             var current = await rows.SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw new TenantException(Reason.NotFound);
             if (current.Prefix != normalized || current.Next > next) throw new TenantException(Reason.Conflict);
+            // Never let an old client implicitly revert an explicitly configured edition to D6.
+            if (numberingChange is null && (await CurrentEdition(tenantId, companyId, current.Id, ct)).ChangeReason is not null)
+                throw new TenantException(Reason.Conflict);
             db.Entry(current).CurrentValues.SetValues(series);
         }
         db.Add(new NumberEdition(tenantId, companyId, series.Id, tenant.Revision, next, letterheadId, version.Version,
-            version.Evidence, version.Review));
+            version.Evidence, version.Review, mode, separator, digits, reason));
         Record(tenant, id is null ? "series.created" : "series.updated", series.Id, companyId);
         await db.SaveChangesAsync(ct);
         return await Settings(tenant, companyId, ct);

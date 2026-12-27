@@ -243,3 +243,75 @@ def verify_settings(base, accounts, sql, require, host, env, checkout, get, brow
             and call('a', docs_b) == [continued] + south_history
             and call('a', docs_a) == north_history and call('a', a)['series'] == north_series,
             'A distinct prefix stays independent of the existing series and other company')
+
+    # The last delimiter separates the immutable prefix from the decimal counter.
+    rule = {'mode': 'manual', 'separator': '.', 'digits': 5, 'confirmedNext': 41, 'reason': 'Prüfreihe'}
+    custom = series | {'prefix': 'N-1', 'numbering': rule}
+    for invalid in ({'mode': 'free'}, {'digits': 0}, {'digits': 10}, {'separator': ''},
+                    {'confirmedNext': 42}, {'reason': ' '}):
+        change(a + '/series', custom | {'numbering': rule | invalid}, expected=400)
+    created = change(a + '/series', custom)
+    manual = next(row for row in created['series'] if row['prefix'] == 'N-1')
+    path = a + '/series/' + manual['id']
+    docs = path + '/documents'
+    editions[docs] = manual['edition']
+    change(a + '/series', custom | {'prefix': 'n-1'}, expected=409)
+    change(path, series | {'prefix': 'N-1'}, 'PUT', 409)
+    require(manual['mode'] == 'manual' and manual['digits'] == 5 and manual['separator'] == '.'
+            and manual['changeReason'] == rule['reason'] and manual['start'] == manual['next'] == 41,
+            'Explicit manual format and confirmed starting point are versioned')
+    manual_order = input_for() | {'manualNumber': 'N-1.00120', 'edition': manual['edition']}
+    call('b', docs, method='POST', body=manual_order, expected=403)
+    call('a', b + '/series/' + manual['id'] + '/documents', method='POST', body=manual_order, expected=404)
+    issue(docs, input_for(), 400)
+    for malformed in ('N-1.0041', 'N-1.000041', 'N-1-00041', 'N-1.00000', 'N-1.1000000000',
+                      'n-1.00041', 'N-1.00041 ', 'N-1.00+41', 'NW-000041'):
+        issue(docs, input_for() | {'manualNumber': malformed}, 400)
+    issue(docs, input_for() | {'manualNumber': 'N-1.00040'}, 409)
+    require(call('a', a) == created and not call('a', docs), 'Invalid or unauthorized requests consume nothing')
+    sql("""ALTER TABLE tenancy.audit ADD CONSTRAINT test_manual_failure
+           CHECK (action <> 'document.issued') NOT VALID""")
+    try:
+        issue(docs, manual_order, 503)
+        require(call('a', a) == created and not call('a', docs),
+                'A failed manual jump leaves the original edition and counter available for retry')
+    finally:
+        sql('ALTER TABLE tenancy.audit DROP CONSTRAINT test_manual_failure')
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        replies = list(pool.map(lambda _: issue(docs, manual_order), range(2)))
+    saved = replies[0]['document']
+    require(replies[0] == replies[1] and saved['number'] == 'N-1.00120' and saved['sequence'] == 120
+            and saved['letterhead'] == lines[0] and call('a', docs) == [saved],
+            'Concurrent manual jump retains the exact document and consumes once')
+    issue(docs, manual_order | {'manualNumber': 'N-1.00121'}, 409)
+    issue(docs, manual_order | {'manualNumber': None}, 409)
+    issue(docs, input_for() | {'manualNumber': 'N-1.00120'}, 409)
+    issue(docs, input_for() | {'manualNumber': 'N-1.00119'}, 409)
+
+    def compete(_):
+        return call('a', docs, method='POST', expected=None,
+                    body=input_for() | {'edition': manual['edition'], 'manualNumber': 'N-1.00121'})
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        require(sorted(pool.map(compete, range(2))) == [200, 409],
+                'Separate concurrent requests cannot both claim the same visible number')
+    automatic = rule | {'mode': 'automatic', 'confirmedNext': 122, 'reason': 'Fortsetzen'}
+    updated = change(path, custom | {'next': 122, 'numbering': automatic}, 'PUT')
+    editions[docs] = next(row['edition'] for row in updated['series'] if row['id'] == manual['id'])
+    issue(docs, input_for() | {'manualNumber': 'N-1.00122'}, 400)
+    issue(docs, manual_order | {'requestId': str(uuid4())}, 409)
+    following = issue(docs, input_for())['document']
+    require(following['number'] == 'N-1.00122' and issue(docs, manual_order)['document'] == saved
+            and call('a', docs + '?before=121') == [saved] and call('a', docs_a) == north_history,
+            'Automatic continuation, historical replay and cursor preserve manual and legacy documents')
+    final = automatic | {'confirmedNext': 999999999, 'reason': 'Grenzprüfung'}
+    last = change(path, custom | {'next': 999999999, 'numbering': final}, 'PUT')
+    editions[docs] = next(row['edition'] for row in last['series'] if row['id'] == manual['id'])
+    last_order = input_for()
+    last_doc = issue(docs, last_order)
+    issue(docs, input_for(), 409)
+    change(path, custom | {'next': 999999999, 'numbering': final}, 'PUT', 409)
+    require(issue(docs, last_order) == last_doc and last_doc['document']['number'] == 'N-1.999999999'
+            and issue(docs, manual_order)['document'] == saved and len(call('a', docs)) == 4
+            and next(row['next'] for row in call('a', a)['series'] if row['id'] == manual['id']) == 1000000000,
+            'Exhaustion forbids new allocations but preserves exact manual and automatic retries')
