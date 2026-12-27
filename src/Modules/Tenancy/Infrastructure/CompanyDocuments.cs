@@ -33,8 +33,9 @@ public sealed partial class TenantService
                 throw new TenantException(Reason.Conflict);
             var saved = DecodeDocument(prior.Snapshot);
             if (saved.Edition != edition) throw new TenantException(Reason.Conflict);
-            var original = await db.Set<NumberEdition>().SingleAsync(e => e.TenantId == tenantId
-                && e.CompanyId == companyId && e.SeriesId == seriesId && e.Revision == edition, ct);
+            var original = await db.Set<NumberEdition>().SingleOrDefaultAsync(e => e.TenantId == tenantId
+                && e.CompanyId == companyId && e.SeriesId == seriesId && e.Revision == edition, ct)
+                ?? throw new TenantException(Reason.Conflict);
             if (manualNumber != (original.Mode == "manual" ? saved.Number : null))
                 throw new TenantException(Reason.Conflict);
             return new(tenant.Revision, saved);
