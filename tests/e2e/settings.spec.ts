@@ -30,6 +30,8 @@ test('configures a company and retains a numbered document after migration', asy
   await button('Briefkopf hinzufügen').click();
   await page.getByLabel('Präfix').fill('we');
   await page.getByRole('spinbutton', { name: 'Nächste Nummer' }).fill('120');
+  await page.getByLabel('Grund für diese Fassung').fill('Prüfreihe');
+  await page.getByLabel('Startwert bestätigen').check();
   await button('Nummernkreis speichern').click();
   await expect(overview).toContainText('WE-000120');
   await button('Auftragsnummernkreis öffnen').click();
@@ -60,6 +62,37 @@ test('configures a company and retains a numbered document after migration', asy
   await page.getByLabel('Nummernkreis auswählen').selectOption({ index: 1 });
   await button('Belege anzeigen').click();
   await expect(result).toContainText('Arbeitsprobe');
+
+  const confirm = async (reason: string) => {
+    await page.getByLabel('Grund für diese Fassung').fill(reason);
+    await page.getByLabel('Startwert bestätigen').check();
+    await button('Nummernkreis speichern').click();
+    await expect(page.getByLabel('Grund für diese Fassung')).toHaveValue('');
+  };
+  await page.getByRole('combobox', { name: 'Vergabe', exact: true }).selectOption('manual');
+  await page.getByLabel('Nummernmuster').selectOption('.');
+  await page.getByLabel('Mindeststellen').fill('5');
+  await expect(page.getByText('Vorschau ohne Reservierung · WE.00121')).toBeVisible();
+  await expect(overview).toContainText('WE-000121');
+  await confirm('Manuell weiter');
+  await expect(overview).toContainText('WE.00121');
+  const create = async (title: string) => {
+    await page.getByLabel('Vorgang').fill(title);
+    await page.getByLabel('Belegdatum').fill('2026-03-20');
+    await page.getByLabel('Nettobetrag in Euro').fill('10,00');
+    await button('Rechenbeleg erstellen').click();
+  };
+  await page.getByLabel('Manuelle Belegnummer').fill('WE.00130');
+  await create('Sprung');
+  await expect(page.getByRole('article', { name: 'Rechenbeleg WE.00130' })).toContainText('Sprung');
+  await page.getByRole('combobox', { name: 'Vergabe', exact: true }).selectOption('automatic');
+  await confirm('Automatisch weiter');
+  await expect(page.getByLabel('Manuelle Belegnummer')).toHaveCount(0);
+  await create('Fortsetzung');
+  await expect(page.getByRole('article', { name: 'Rechenbeleg WE.00131' })).toContainText('Fortsetzung');
+  await button('Belege anzeigen').click();
+  await expect(result).toContainText('Arbeitsprobe');
+  await expect(page.getByRole('article', { name: 'Rechenbeleg WE.00130' })).toContainText('Sprung');
   await button('Zur Gesellschaft').click();
   await expect(page.locator('#company-profile')).toHaveText('Weser GmbH');
 });

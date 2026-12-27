@@ -37,9 +37,10 @@ export const numberTypes: readonly Entry[] = [
   { title: 'Berichte / eigene Lieferscheine / weitere Fachbelege', scope: 'Je Fachmodul', status: noSeries, note: 'Noch kein eigener fachlicher Nummernvertrag.' },
 ];
 
-export function internalPreview(prefix: string, next: number) {
+export function internalPreview(prefix: string, next: number, separator = '-', digits = 6) {
   return Number.isInteger(next) && next >= 1 && next <= 999999999
-    ? `${prefix}-${String(next).padStart(6, '0')}` : 'Kein vergebbarer Zählerstand';
+    && Number.isInteger(digits) && digits >= 1 && digits <= 9
+    ? `${prefix}${separator}${String(next).padStart(digits, '0')}` : 'Kein vergebbarer Zählerstand';
 }
 
 export function NumberSeriesOverview({ view, company, access, api, busy, run }: CrmControls & {
@@ -65,10 +66,11 @@ export function NumberSeriesOverview({ view, company, access, api, busy, run }: 
       <div className="work-pair">
         <section aria-labelledby="rechenbeleg-series-title">
           <h3 id="rechenbeleg-series-title">Interne Rechenbelege (M36)</h3>
-          <p>Gesellschaft und Präfix · Automatisch konfigurierbar</p>
+          <p>Gesellschaft und Präfix · Automatisch oder manuell</p>
           {!m36 ? <p>M36 nicht aktiv oder nicht lizenziert.</p> : <>
             {view.series.length ? <ul>{view.series.map(series => <li key={series.id}>
-              {series.prefix} · Beispiel: <strong>{internalPreview(series.prefix, series.next)}</strong>
+              {series.prefix} · {series.mode === 'manual' ? 'Manuell ab' : 'Automatisch'} · <strong>
+                {internalPreview(series.prefix, series.next, series.separator, series.digits)}</strong>
             </li>)}</ul> : <p>Noch kein Rechenbelegkreis eingerichtet.</p>}
             {view.letterheads.length > 0 ? <a href="#series">Rechenbelegkreise verwalten</a> : <a href="#letterheads">Zuerst Briefkopf anlegen</a>}
           </>}
