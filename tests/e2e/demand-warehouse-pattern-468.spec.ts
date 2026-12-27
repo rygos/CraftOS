@@ -66,6 +66,31 @@ test('warehouse codes block invalid demand submissions in the browser (mock API)
     await expect(warehouse).toHaveValue(code);
     expect(await validity(), code).toEqual([false, true, true]);
   }
+  const source = page.getByRole('combobox', { name: 'Art des Bedarfs', exact: true });
+  await expect(source.getByRole('option')).toHaveText(['Lager']);
+  const values = () => page.locator('form input, form select').evaluateAll(fields =>
+    fields.map(field => (field as HTMLInputElement | HTMLSelectElement).value));
+  const before = await values();
+  const requests: string[] = [];
+  page.on('request', request => requests.push(request.method()));
+  for (const [topic, description] of [
+    ['Art des Bedarfs', 'Lager: Geben Sie Lagerkürzel, Menge und Einheit ein. ' +
+      'Ein Bedarf ändert keinen Bestand, löst keine Bestellung aus und gibt keinen Versand frei.'],
+    ['Einzelpreis netto in EUR', 'Geben Sie den Nettopreis pro Einheit vor Abzug eines Rahmenrabatts ein.']
+  ]) {
+    const help = button('Hilfe: ' + topic);
+    await help.focus();
+    await page.keyboard.press('Enter');
+    await expect(help).toHaveAttribute('aria-expanded', 'true');
+    await expect(help).toHaveAccessibleDescription(description);
+    await expect(page.getByText(description, { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(help).toHaveAttribute('aria-expanded', 'false');
+    await expect(help).toBeFocused();
+    expect(await values()).toEqual(before);
+    expect(await validity()).toEqual([false, true, true]);
+  }
+  expect(requests).toEqual([]);
   expect(patternErrors).toEqual([]);
   expect(writes).toEqual([]);
   await save.click();
