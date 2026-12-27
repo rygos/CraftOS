@@ -10,9 +10,9 @@ public sealed partial class TenantService
     private static ConfiguredDocument DecodeDocument(string snapshot) =>
         JsonSerializer.Deserialize<ConfiguredDocument>(snapshot) ?? throw new TenantException(Reason.Conflict);
 
-    private Task<NumberEdition> CurrentEdition(Guid tenantId, Guid companyId, Guid seriesId, CancellationToken ct) =>
-        db.Set<NumberEdition>().Where(e => e.TenantId == tenantId && e.CompanyId == companyId && e.SeriesId == seriesId)
-            .OrderByDescending(e => e.Revision).FirstAsync(ct);
+    private async Task<NumberEdition> CurrentEdition(Guid tenantId, Guid companyId, Guid seriesId, CancellationToken ct) =>
+        await db.Set<NumberEdition>().Where(e => e.TenantId == tenantId && e.CompanyId == companyId && e.SeriesId == seriesId)
+            .OrderByDescending(e => e.Revision).FirstOrDefaultAsync(ct) ?? throw new TenantException(Reason.Conflict);
 
     public Task<DocumentResult> IssueDocument(Guid tenantId, Guid companyId, Guid seriesId, long edition, Guid requestId, DateOnly date,
         string? title, long netCents, string? manualNumber, CancellationToken ct) => InTransaction<DocumentResult>(async () =>

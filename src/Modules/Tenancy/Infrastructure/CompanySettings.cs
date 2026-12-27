@@ -34,14 +34,24 @@ public sealed partial class TenantService : ICompanySettings
             return new(tenant.Revision, companyId, modules, [], [], []);
         var headers = await db.Set<Letterhead>().Where(h => h.TenantId == tenant.Id && h.CompanyId == companyId)
             .OrderBy(h => h.Id).Select(h => new LetterheadView(h.Id, h.Lines)).ToArrayAsync(ct);
-        var series = await db.Set<NumberSeries>().Where(s => s.TenantId == tenant.Id && s.CompanyId == companyId)
-            .OrderBy(s => s.Prefix)
-            .SelectMany(s => db.Set<NumberEdition>().Where(e => e.TenantId == s.TenantId && e.CompanyId == s.CompanyId
-                    && e.SeriesId == s.Id).OrderByDescending(e => e.Revision).Take(1),
-                (s, e) => new SeriesView(s.Id, s.Prefix, s.Next, s.LetterheadId, s.Profile, e.Revision,
-                    e.Mode, e.Separator, e.Digits, e.Next, e.ChangeReason))
-            .ToArrayAsync(ct);
+        var series = await SeriesWithEditions(
+            db.Set<NumberSeries>().Where(s => s.TenantId == tenant.Id && s.CompanyId == companyId),
+            db.Set<NumberEdition>()).ToArrayAsync(ct);
         return new(tenant.Revision, companyId, modules, headers, series, Jurisdictions.Available(features.SyntheticProfiles));
+    }
+
+    internal static IQueryable<SeriesView> SeriesWithEditions(IQueryable<NumberSeries> series,
+        IQueryable<NumberEdition> editions) =>
+        series.OrderBy(s => s.Prefix)
+            .SelectMany(s => editions.Where(e => e.TenantId == s.TenantId && e.CompanyId == s.CompanyId
+                    && e.SeriesId == s.Id).OrderByDescending(e => e.Revision).Take(1).DefaultIfEmpty(),
+                (s, e) => DescribeSeries(s, e));
+
+    private static SeriesView DescribeSeries(NumberSeries s, NumberEdition? e)
+    {
+        if (e is null) throw new TenantException(Reason.Conflict);
+        return new(s.Id, s.Prefix, s.Next, s.LetterheadId, s.Profile, e.Revision,
+            e.Mode, e.Separator, e.Digits, e.Next, e.ChangeReason);
     }
 
     private async Task RequireModule(Guid tenantId, Guid companyId, string code, CancellationToken ct)
@@ -126,7 +136,8 @@ public sealed partial class TenantService : ICompanySettings
             var current = await rows.SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw new TenantException(Reason.NotFound);
             if (current.Prefix != normalized || current.Next > next) throw new TenantException(Reason.Conflict);
             // Never let an old client implicitly revert an explicitly configured edition to D6.
-            if (numberingChange is null && (await CurrentEdition(tenantId, companyId, current.Id, ct)).ChangeReason is not null)
+            var previous = await CurrentEdition(tenantId, companyId, current.Id, ct);
+            if (numberingChange is null && previous.ChangeReason is not null)
                 throw new TenantException(Reason.Conflict);
             db.Entry(current).CurrentValues.SetValues(series);
         }

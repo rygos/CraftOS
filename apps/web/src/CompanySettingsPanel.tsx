@@ -62,8 +62,6 @@ function NumberFields({ current, busy }: { current: Series | undefined; busy: bo
       max={999999999} value={next} onChange={e => setNext(e.target.value)} disabled={busy} /></label>
     <label>Grund für diese Fassung<input name="reason" required maxLength={120} disabled={busy} /></label>
     <p aria-live="polite">Vorschau ohne Reservierung · {preview}</p>
-    <label><input key={next} type="checkbox" required disabled={busy} /> Startwert bestätigen.
-      Übersprungene Nummern bleiben frei und können nicht nachgeholt werden.</label>
   </>;
 }
 
@@ -86,6 +84,8 @@ function Receipt({ document: doc }: { readonly document: Document }) {
 
 export function CompanySettingsPanel({ api, setView, view, run, busy }: Props) {
   const [selected, setSelected] = useState('');
+  const [confirmedSetup, setConfirmedSetup] = useState<CompanySetup>();
+  const confirmed = confirmedSetup === view;
   const [latest, setLatest] = useState<Document>();
   const [history, setHistory] = useState<Document[]>();
   const request = useRef('');
@@ -96,6 +96,7 @@ export function CompanySettingsPanel({ api, setView, view, run, busy }: Props) {
 
   function choose(id: string) {
     request.current = '';
+    setConfirmedSetup(undefined);
     setSelected(id);
     setLatest(undefined);
     setHistory(undefined);
@@ -113,6 +114,7 @@ export function CompanySettingsPanel({ api, setView, view, run, busy }: Props) {
 
   function saveSeries(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!confirmed) return;
     const data = new FormData(event.currentTarget);
     save('/series' + (current ? '/' + current.id : ''), current ? 'PUT' : 'POST',
       { prefix: current?.prefix ?? data.get('prefix'), next: Number(data.get('next')),
@@ -204,7 +206,12 @@ export function CompanySettingsPanel({ api, setView, view, run, busy }: Props) {
         </select></label>
         {current && <p>Fassung {current.edition} · Start {current.start} · {current.changeReason ?? 'Bisherige Automatik'}</p>}
         {exhausted ? <p>Nummernkreis erschöpft. Legen Sie für neue Belege einen anderen Kreis an.</p> :
-        <form className="org-fields settings-series" key={view.revision + ':' + selected} onSubmit={saveSeries}>
+        <form className="org-fields settings-series" onSubmit={saveSeries}
+          key={[view.companyId, selected, current?.edition, current?.next].join(':')}
+          onChange={event => {
+            if (!(event.target instanceof HTMLInputElement && event.target.name === 'confirmStart'))
+              setConfirmedSetup(undefined);
+          }}>
           <NumberFields current={current} busy={busy} />
           <label>Briefkopf auswählen<select name="letterheadId" required disabled={busy} defaultValue={current?.letterheadId}>
             {view.letterheads.map((h, i) => <option value={h.id} key={h.id}>{i + 1} · {h.lines.split('\n')[0]}</option>)}
@@ -212,7 +219,10 @@ export function CompanySettingsPanel({ api, setView, view, run, busy }: Props) {
           <label>Länderprofil<select name="profile" required disabled={busy} defaultValue={current?.profile}>
             {view.profiles.map(p => <option value={p.version} key={p.version}>{p.version} · {p.standardRateBasisPoints / 100} %</option>)}
           </select></label>
-          <div className="org-actions"><button type="submit" className="craft-action primary" disabled={busy}>Nummernkreis speichern</button></div>
+          <label><input name="confirmStart" type="checkbox" required disabled={busy} checked={confirmed}
+            onChange={e => setConfirmedSetup(e.target.checked ? view : undefined)} /> Startwert bestätigen.
+            Übersprungene Nummern bleiben frei und können nicht nachgeholt werden.</label>
+          <div className="org-actions"><button type="submit" className="craft-action primary" disabled={busy || !confirmed}>Nummernkreis speichern</button></div>
         </form>}
         <details><summary>Regelversionen und Nachweise</summary>
           <ul>{view.profiles.map(p => <li key={p.version}><strong>{p.version} · {p.purpose}</strong>
