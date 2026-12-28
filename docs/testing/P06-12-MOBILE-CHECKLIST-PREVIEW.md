@@ -56,3 +56,47 @@ mit vergrößerter Schrift, Semantik und Hintergrund-/Freigabewechsel ab.
 Die tatsächliche Dokumentvorschau, Live-Autorisierung, Speicherung, Konflikte,
 Sync, physische Geräte-/Screenreaderprüfung und echte Abnahme bleiben offen.
 P06-12 und M13 L698/L699 nicht als vollständig ausweisen.
+
+## Ergänzung: Pflichtfortschritt und Hinweise je Feld (#440)
+
+Die isolierte Vorschau zeigt nur bei **derselben aktuell freigegebenen
+Definition** den lokalen Eingabefortschritt: gültige Pflichtangaben von
+allen Pflichtangaben, ausdrücklich offene Schritte und ungültige Angaben.
+Eine einzelne Auswertung liefert sowohl die bisherigen vier
+Vorschau-Zustände als auch die Feldhinweise.
+
+- **Pflichtangabe fehlt**: kein Wert angegeben; **Optional nicht ausgefüllt**:
+  keine freiwillige Angabe.
+- **Schritt offen**: ausdrückliches Nein bei einem Arbeitsschritt, auch bei
+  einem optionalen Schritt. Bei einer echten Ja/Nein-Frage ist Nein dagegen
+  eine gültige Antwort.
+- **Ungültige Eingabe**: eingegebener Wert ist nicht im vorgesehenen Typ,
+  zu lang oder außerhalb der bisherigen Format-/Wertebereichsregeln.
+  Ein zurückgewiesener zu langer Eingabeversuch bleibt ungültig.
+- **Angabe gültig**: nur die lokale Eingabeprüfung ist erfüllt. Die Zahl
+  Null ist dabei eine gültige Zahlenangabe. Auch wenn alle Pflichtangaben
+  gültig sind, kann die Vorschau wegen eines offenen optionalen Schritts
+  oder einer ungültigen freiwilligen Angabe noch offen oder ungültig
+  sein. Eine Liste mit ausschließlich optionalen Feldern ohne irgendeine
+  Antwort bleibt wie bisher offen.
+
+Die angezeigten Erklärungen verändern die Fachregeln nicht. Es gelten
+weiterhin die oben beschriebenen exakten Dezimalgrenzen (maximal 31
+Zeichen, 28 Nachkommastellen und ein Ganzzahlkoeffizient von höchstens
+79228162514264337593543950335). Die lokal dargestellte Feldreihenfolge
+entspricht exakt der unveränderlichen Vorlage. Die Semantik-ID der
+Editierfelder nutzt ausschließlich den Index dieser Vorlage und enthält
+keine Kunden-/Auftrags-/Feld-ID. Nach fehlender oder entzogener Freigabe,
+Hintergrundwechsel oder nicht passender Definition verschwinden die
+Feldtitel und sämtliche Fortschrittszahlen; alte Eingabecallbacks gelten
+nicht mehr. Die bestehende Sperr- und Freigabeprüfung bleibt unverändert.
+
+Vorgesehene zusätzliche Regressionen:
+`test/checklist_review_test.dart` und `test/checklist_review_page_test.dart`
+neben den bestehenden acht gezielten Fällen. Sie prüfen insbesondere die
+Unterscheidung der Feldzustände, exakt gebundene Freigabe, unbekannte und
+verworfen lange Antworten, unveränderliche Reihenfolge und 100 Felder,
+320 Pixel bei 200 Prozent Schriftgröße und eindeutige Editiersemantik.
+Ergebnisse sind mit dem exakten geprüften Quellstand und tatsächlichem
+Runner gesondert nachzuweisen. Kein Navigationsanschluss, keine Speicherung,
+keine Offline-Auftragsveröffentlichung, keine echte Abnahme oder Gerätefreigabe.

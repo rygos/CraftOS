@@ -240,10 +240,58 @@ final class ChecklistDraft {
   }
 }
 
-/// No completion status or submission function. A stale draft cannot become
-/// locally ready against another definition or authorization snapshot, even
-/// when the field IDs happen to be identical.
-ChecklistPreviewStatus previewChecklist(
+/// A local diagnosis of one field, never an authorization or completion.
+enum ChecklistFieldStatus {
+  valid,
+  missingRequired,
+  optionalUnset,
+  unfinishedStep,
+  invalid,
+}
+
+typedef ChecklistFieldDiagnostic = ({
+  ChecklistField field,
+  ChecklistFieldStatus status,
+});
+
+/// This read-only summary deliberately contains no answer values. Blocked
+/// reviews have no fields or counts, so stale definitions cannot leak progress.
+final class ChecklistReview {
+  ChecklistReview._(
+    this.status,
+    Iterable<ChecklistFieldDiagnostic> fields,
+    this.unknownAnswerCount,
+  ) : fields = List.unmodifiable(fields);
+
+  final ChecklistPreviewStatus status;
+  final List<ChecklistFieldDiagnostic> fields;
+  final int? unknownAnswerCount;
+
+  int? get requiredTotal => status == ChecklistPreviewStatus.blocked
+      ? null
+      : fields.where((item) => item.field.required).length;
+  int? get requiredValid => status == ChecklistPreviewStatus.blocked
+      ? null
+      : fields
+            .where(
+              (item) =>
+                  item.field.required && item.status == ChecklistFieldStatus.valid,
+            )
+            .length;
+  int? get openSteps => status == ChecklistPreviewStatus.blocked
+      ? null
+      : fields
+            .where((item) => item.status == ChecklistFieldStatus.unfinishedStep)
+            .length;
+  int? get invalidCount => status == ChecklistPreviewStatus.blocked
+      ? null
+      : unknownAnswerCount! +
+            fields.where((item) => item.status == ChecklistFieldStatus.invalid).length;
+}
+
+/// One validation pass supplies both the canonical preview status and local
+/// field diagnostics. No completion status, authority or submission function.
+ChecklistReview reviewChecklist(
   ChecklistDefinition definition,
   ChecklistAccessSnapshot? access,
   ChecklistDraft? draft,
@@ -253,35 +301,59 @@ ChecklistPreviewStatus previewChecklist(
       (draft != null &&
           (!identical(draft.definition, definition) ||
               !identical(draft.access, access)))) {
-    return ChecklistPreviewStatus.blocked;
+    return ChecklistReview._(ChecklistPreviewStatus.blocked, [], null);
   }
-  if (draft == null || draft.answers.isEmpty) {
-    return ChecklistPreviewStatus.incomplete;
-  }
-  final answers = draft.answers;
-  final fields = {for (final field in definition.fields) field.id: field};
-  var open = false;
-  for (final entry in answers.entries) {
-    final field = fields[entry.key];
-    final answer = entry.value;
-    if (field == null ||
-        !(switch (field.kind) {
-          ChecklistFieldKind.step ||
-          ChecklistFieldKind.yesNo => answer is ChecklistFlag,
-          ChecklistFieldKind.number =>
-            answer is ChecklistNumber && answer.valid,
-          ChecklistFieldKind.text => answer is ChecklistText && answer.valid,
-        })) {
-      return ChecklistPreviewStatus.invalid;
-    }
-    if (field.kind == ChecklistFieldKind.step &&
+
+  final answers = draft?.answers ?? const <String, ChecklistAnswer>{};
+  final ids = definition.fields.map((field) => field.id).toSet();
+  final unknown = answers.keys.where((id) => !ids.contains(id)).length;
+  final diagnostics = <ChecklistFieldDiagnostic>[];
+  var invalid = unknown != 0;
+  var incomplete = answers.isEmpty;
+
+  for (final field in definition.fields) {
+    final answer = answers[field.id];
+    final ChecklistFieldStatus status;
+    if (answer == null) {
+      status = field.required
+          ? ChecklistFieldStatus.missingRequired
+          : ChecklistFieldStatus.optionalUnset;
+    } else if (!(switch (field.kind) {
+      ChecklistFieldKind.step || ChecklistFieldKind.yesNo =>
+        answer is ChecklistFlag,
+      ChecklistFieldKind.number => answer is ChecklistNumber && answer.valid,
+      ChecklistFieldKind.text => answer is ChecklistText && answer.valid,
+    })) {
+      status = ChecklistFieldStatus.invalid;
+    } else if (field.kind == ChecklistFieldKind.step &&
         answer is ChecklistFlag &&
         !answer.value) {
-      open = true;
+      status = ChecklistFieldStatus.unfinishedStep;
+    } else {
+      status = ChecklistFieldStatus.valid;
     }
+    diagnostics.add((field: field, status: status));
+    invalid = invalid || status == ChecklistFieldStatus.invalid;
+    incomplete = incomplete ||
+        status == ChecklistFieldStatus.missingRequired ||
+        status == ChecklistFieldStatus.unfinishedStep;
   }
-  return open ||
-          definition.fields.any((f) => f.required && !answers.containsKey(f.id))
-      ? ChecklistPreviewStatus.incomplete
-      : ChecklistPreviewStatus.provisional;
+
+  return ChecklistReview._(
+    invalid
+        ? ChecklistPreviewStatus.invalid
+        : incomplete
+        ? ChecklistPreviewStatus.incomplete
+        : ChecklistPreviewStatus.provisional,
+    diagnostics,
+    unknown,
+  );
 }
+
+/// A stale draft cannot become locally ready against another definition or
+/// authorization snapshot, even when field IDs happen to be identical.
+ChecklistPreviewStatus previewChecklist(
+  ChecklistDefinition definition,
+  ChecklistAccessSnapshot? access,
+  ChecklistDraft? draft,
+) => reviewChecklist(definition, access, draft).status;

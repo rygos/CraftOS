@@ -14,7 +14,7 @@
 | Grundfläche | 4 m × 3 m | 12 m² |
 | Volumen | 12 m² × 2,5 m | 30 m³ |
 
-Beim Wechsel zu **cm** erscheinen 400, 300 und 250. Bei **mm** erscheinen 4000, 3000 und 2500. Die Ergebnisse bleiben gleich. Sobald ein Maß fehlt oder ungültig wird oder die Kontur wieder offen ist, verschwinden alle drei Ergebnisse. Falsche Eingaben vor dem Einheitenwechsel berichtigen oder leeren. **Zurücksetzen** leert den Entwurf. **Zurück** verwirft ihn und führt zum Systemstatus.
+Beim Wechsel zu **cm** erscheinen 400, 300 und 250. Bei **mm** erscheinen 4000, 3000 und 2500. Die Ergebnisse bleiben gleich. Bei geschlossener Kontur genügen gültige Länge und Breite für Umfang und Grundfläche. Das Höhenfeld darf leer sein; dann zeigt die Ansicht ausdrücklich **Ohne Höhe kein Volumenergebnis.** Erst eine gültig eingetragene Höhe ergänzt das Volumen. Eine ungültig eingetragene Höhe, eine fehlende oder ungültige Länge oder Breite oder eine wieder offene Kontur unterdrückt alle Ergebnisse. Diese Regel gilt für Rechteck und L-Form gleichermaßen. Falsche Eingaben vor dem Einheitenwechsel berichtigen oder leeren. **Zurücksetzen** leert den Entwurf. **Zurück** verwirft ihn und führt zum Systemstatus.
 
 Die Schaltflächen lassen sich antippen oder mit Tab und Umschalt-Tab erreichen. Eingabe oder Leertaste aktiviert eine Schaltfläche. Die Leertaste schaltet die Kontur um. Auf schmalen Bildschirmen folgt die Skizze unter den Eingaben. Ein Wechsel zwischen Hell und Dunkel erhält alle Maße.
 
@@ -44,7 +44,7 @@ flutter --suppress-analytics test --no-pub
 flutter --suppress-analytics build linux --release --no-pub
 ```
 
-Die [Rechentests](../../apps/mobile/test/rectangle_sketch_test.dart) prüfen Einheiten, Grenzwerte, offene Konturen, fehlende und ungültige Maße. Die [Widgettests](../../apps/mobile/test/measurement_page_test.dart) gehen über die Statusseite, prüfen die Rechenwege, den Einheitenwechsel, die Tastatureingabe, beschriftete Felder, die Ergebnisansage im Semantikbaum sowie die Bedienung mit 320 logischen Pixeln Breite bei 200 Prozent Schriftgröße.
+Die [Rechentests](../../apps/mobile/test/rectangle_sketch_test.dart) prüfen Einheiten, Grenzwerte, offene Konturen, fehlende und ungültige Maße sowie den geschlossenen Grundriss ohne Höhe in allen drei Einheiten. Die [Widgettests](../../apps/mobile/test/measurement_page_test.dart) gehen über die Statusseite, prüfen die Rechenwege, den Einheitenwechsel, die Tastatureingabe, beschriftete Felder, die Ergebnisansage im Semantikbaum sowie die Bedienung mit 320 logischen Pixeln Breite bei 200 Prozent Schriftgröße. Die gezielte Rechteckprüfung durchläuft zusätzlich die Wechsel zwischen leerer, gültiger und ungültiger Höhe, exakte Einheitenwechsel und den unveränderten Höhen-Semantikknoten.
 
 ### Android-Feldbeschriftung (#355)
 
@@ -60,3 +60,23 @@ Für den noch ausstehenden nativen Nachweis auf API 34 den exakten App-Commit im
 Der Flutter-Widgettest prüft den Semantikvertrag, ersetzt aber weder den nativen Android-Probe noch die physische TalkBack-Prüfung. Diese Prüfungen sind offen, bis sie für den exakten Commit tatsächlich protokolliert sind.
 
 Die [Ansicht](../../apps/mobile/lib/measurement/measurement_page.dart) verwendet ausschließlich temporäre Eingaben ohne Projekt- oder Personenbezug. Keine Speicherung, Dateiübernahme, Geräteanbindung, Auftragszuordnung oder Übertragung an Belege. Kein Heizlast- oder Normnachweis. Kalibrierter Grundrissimport, IFC/BIM, Projekt- und Belegrevisionen, echte Geräte und Screenreader sind getrennt zu prüfen. P06-14 und der [Meilenstein #267](https://github.com/rygos/CraftOS/issues/267) bleiben offen.
+
+## Ergänzung: L-förmiger Raum (#438)
+
+Im manuellen Aufmaß unter den Rechteck-Eingaben **L-förmigen Raum ausmessen** wählen. Das Rechteck bleibt als separater Entwurf erhalten. Beim Rückwechsel bleiben auch die L-Maße erhalten; **L-Form zurücksetzen** betrifft nur die L-Form. Beim Verlassen des Aufmaßes werden beide Entwürfe verworfen.
+
+Das fest rechtwinklige Schema stellt einen Ausschnitt oben rechts dar. Außenlänge verläuft waagerecht, Außenbreite senkrecht. Beide Außenmaße schließen den Ausschnitt mit ein. Die Ausschnittslänge und -breite müssen jeweils strikt positiv und kleiner als das gleichgerichtete Außenmaß sein. Es gibt keine automatische Erkennung, Drehung oder aus Bildpunkten abgeleitete Maßangabe.
+
+| Eingabe (m) | Beispiel |
+| --- | ---: |
+| Außenlänge | 5 |
+| Außenbreite | 4 |
+| Ausschnitt L | 2 |
+| Ausschnitt B | 1 |
+| Höhe (optional) | 2,5 |
+
+Die sechs Kanten ab oben links im Uhrzeigersinn betragen 3 / 1 / 2 / 3 / 5 / 4 m. Erst nach **Kontur schließen** werden Umfang 18 m und Grundfläche 18 m² berechnet. Mit gültiger Höhe ergibt sich 45 m³; ein leeres Höhenfeld zeigt ausdrücklich kein Volumenergebnis. Eine ungültig eingetragene Höhe, unvollständiges oder ungültiges Maß, entarteter Ausschnitt oder offene Kontur liefert keine Summen. Einheitenwechsel erhalten gültige Maße ohne Rundung.
+
+Der Rechner nutzt wie das Rechteck ganzzahlige Millimeter und exakte `BigInt`-Produkte. Die Skizze ist ausschließlich schematisch und nicht kalibriert. Kein Auftrags-/Personenbezug, keine Speicherung, keine Belege, kein Gerätezugriff oder externe Datei.
+
+Für den Quellstand der Ergänzung vorgesehen: gepinnter Flutter-Analyzer, die bestehenden Rechteck-Domain-/Widgettests sowie `test/l_shape_sketch_test.dart` und `test/l_shape_page_test.dart`. Erfolgsnachweise sind separat mit exaktem Runner und Commit zu dokumentieren; native Android-/iOS-/physische Geräteabnahme bleiben eigene Prüftore.

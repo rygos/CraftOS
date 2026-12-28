@@ -10,6 +10,15 @@ import zlib
 FEED = 'https://security-tracker.debian.org/tracker/debsecan/release/1/sid'
 
 
+class OpenDebianSource(ValueError):
+    """An explicitly open source row still rejects the original distribution package."""
+
+    def __init__(self, identifier, row):
+        super().__init__('review Debian security status before updating the routing image')
+        self.identifier = identifier
+        self.row = row
+
+
 def verify_debian(data, version):
     stream = zlib.decompressobj()
     raw = stream.decompress(data, 64 * 1024 * 1024)
@@ -23,10 +32,16 @@ def verify_debian(data, version):
     for line in packages.splitlines():
         if line.partition(',')[0] != 'rapidjson':
             continue
-        _, index, status, fixed, _ = line.split(',', 4)
+        _, index, status, fixed, extra = line.split(',', 4)
         if (not index.isdigit() or int(index) >= len(entries) or status != 'S  F'
                 or not re.fullmatch(r'[0-9][0-9A-Za-z.+:~-]*', fixed)
                 or subprocess.run(['dpkg', '--compare-versions', version, 'ge', fixed], timeout=5).returncode):
+            # Same rejection. Only an exact open source record has a typed diagnostic.
+            if (status == 'S   ' and not fixed and not extra and re.fullmatch('0|[1-9][0-9]{0,8}', index)
+                    and int(index) < len(entries)):
+                identifier = entries[int(index)].partition(',')[0]
+                if re.fullmatch(r'CVE-[0-9]{4}-[0-9]{4,}', identifier):
+                    raise OpenDebianSource(identifier, line)
             raise ValueError('review Debian security status before updating the routing image')
         identifier = entries[int(index)].partition(',')[0]
         if not re.fullmatch(r'CVE-[0-9]{4}-[0-9]{4,}', identifier) or identifier in checked:
