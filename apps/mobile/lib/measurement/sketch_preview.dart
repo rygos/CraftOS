@@ -65,8 +65,8 @@ class SketchPreview extends StatelessWidget {
               ? Text(
                   a == null || b == null
                       ? 'Einheit, Länge und Breite bestimmen die Skizze.'
-                      : sketch.heightMm == null
-                      ? 'Für die Berechnung fehlt eine gültige Höhe.'
+                      : sketch.heightProvided && sketch.heightMm == null
+                      ? 'Die eingetragene Höhe ist ungültig.'
                       : 'Die Kontur ist offen. Zum Berechnen die Kontur schließen.',
                 )
               : Column(
@@ -84,12 +84,15 @@ class SketchPreview extends StatelessWidget {
                       '$length m × $width m',
                       '${totals.area} m²',
                     ),
-                    _result(
-                      theme,
-                      'Volumen',
-                      '${totals.area} m² × ${LengthUnit.metres.format(sketch.heightMm!)} m',
-                      '${totals.volume} m³',
-                    ),
+                    if (totals.volume != null)
+                      _result(
+                        theme,
+                        'Volumen',
+                        '${totals.area} m² × ${LengthUnit.metres.format(sketch.heightMm!)} m',
+                        '${totals.volume} m³',
+                      )
+                    else
+                      const Text('Ohne Höhe kein Volumenergebnis.'),
                   ],
                 ),
         ),

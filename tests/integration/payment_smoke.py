@@ -214,6 +214,9 @@ def verify_payments(invoices, foreign, prepare, command, approve, post, call, do
     for channel, label in [('online', 'Testshop'), ('till', 'Testkasse')]:
         file, view, *_ = issue(label)
         url = account(view)
+        issued_item = file['invoices'][0]
+        original_path = copies + issued_item['document']['id'] + '/original'
+        issued_bytes = download(original_path, issued_item, 'application/xml')
         change(view, 'connect', 409, channel=channel, amount='140.00')
         change(view, 'connect', 400, channel='other', amount='1437.52')
         view = change(view, 'connect', channel=channel, amount='1437.52')
@@ -229,10 +232,24 @@ def verify_payments(invoices, foreign, prepare, command, approve, post, call, do
         pending = post(url + '/confirm', waiting)
         require(pending == post(url + '/confirm', waiting) and pending['claim']['paid'] == '0.00' and
                 pending['intent'] == view['intent'], 'Pending replies cannot settle a bill or duplicate an entry')
+        # A genuine, authenticated confirmation may already be in flight
+        # when this synthetic transaction is declined. It was never committed.
+        delayed = reply(pending, 'confirmed')
         rejected = post(url + '/confirm', reply(pending, 'declined'))
         require(not rejected['intent'] and rejected['claim']['open'] == '1437.52',
                 'A declined test transaction leaves no claim reduction')
+        post(url + '/confirm', delayed, 409)
+        require(rejected['status'] == 'open' and rejected['claim']['paid'] == '0.00' and
+                rejected['history'][-1]['kind'] == 'declined' and
+                not any(entry['kind'] == 'receipt' for entry in rejected['history']) and
+                call('a', url) == rejected, 'A delayed valid reply cannot settle a declined test intent: ' + channel)
         retry = change(rejected, 'connect', channel=channel, amount='1437.52')
+        require(retry['intent']['id'] != delayed['intentId'] and retry['claim']['paid'] == '0.00',
+                'The replacement intent has its own identity: ' + channel)
+        post(url + '/confirm', delayed, 409)
+        require(call('a', url) == retry and retry['status'] == 'open' and
+                not any(entry['kind'] == 'receipt' for entry in retry['history']),
+                'A delayed valid reply cannot change the replacement intent: ' + channel)
         success = reply(retry, 'confirmed')
         post(url + '/confirm', success | {'amount': '1.00'}, 403)
         post(url + '/confirm', success | {'signature': ''}, 403)
@@ -244,3 +261,9 @@ def verify_payments(invoices, foreign, prepare, command, approve, post, call, do
                 and a['history'][-1]['channel'] == channel and a['history'][-1]['reference'] == success['reference']
                 and sum(1 for entry in a['history'] if entry['kind'] == 'receipt') == 1 and
                 success['signature'] not in str(a), 'Single authenticated test receipt linked to the exact bill for ' + channel)
+        post(url + '/confirm', delayed, 409)
+        final_file = call('a', invoices + '/files/' + file['id'])
+        require(call('a', url) == a and final_file['account'] == a and
+                final_file['invoices'][0] == issued_item and
+                download(original_path, issued_item, 'application/xml') == issued_bytes,
+                'A late discarded intent cannot alter the settled account, receipt or invoice original: ' + channel)
