@@ -1,11 +1,11 @@
 # P05-11 · Quellenprüfung zum RapidJSON-Backport (#420)
 
-**Messkandidat für Linux/amd64. Die CI-Sperre bleibt bestehen.** Der [Laborbau](../../../test.sh)
-verwendet die abgeleiteten Header nur bei `--routing`. Der ursprüngliche
-[Debian-Prüfer](../../ci_debian.py) läuft weiterhin auf dem unveränderten
-Debsecan-Datenstrom. Mit dem offenen Befund scheitert der Lauf auch dann,
-wenn die Messung der separaten Komponente vollständig ist. Die vorhandenen
-Referenzen für die vier Programme und zehn Builddateien gelten unverändert.
+**Prüfkandidat für Linux/amd64. Die reguläre CI und die unabhängige Prüfung stehen aus.**
+Der [Laborbau](../../../test.sh) verwendet den abgeleiteten Headerbaum nur bei
+`--routing`. Der [Debian-Prüfer](../../ci_debian.py) weist das Originalpaket
+weiterhin zurück. Nur die getrennte Komponente `craftos-rapidjson-headers`
+in Version `backport.1` hat einen eigenen [Quellnachweis](qualify.py).
+Die Referenzen für die vier Programme und zehn Builddateien bleiben unverändert.
 
 ## Herkunft und Umfang
 
@@ -90,17 +90,16 @@ Die MIT- und BSD-3-Clause-Hinweise der Header gelten weiter.
    verwenden zusammen 20 unveränderte Header. Der Schematest benötigt 25 einschließlich
    `schema.h`, die regionale Prüfung 18. Nur der vollständige Abgleich kann die
    Korrektur am ungenutzten Header für dieses Image belegen.
-2. Zwei getrennte, frische Linux/amd64-Runner bauen jeweils das Ziel `build`
-   ohne Cache. [stage.py](stage.py) liest direkt aus dieser Image-ID die beiden
-   Headerbäume, das Eingabepaket, die CMake-Dateien, den Compiler einschließlich
-   C++-Frontend und alle vier Programme. Die beiden Compilerhashes stammen aus dem
-   signierten Ubuntu-Snapshot vom 23.12.2026, `resolute/main`,
-   `g++-15-x86-64-linux-gnu` 15.2.0-16ubuntu1. Kopierte Programme werden auf dem
-   Runner ausschließlich als Dateien untersucht. Anschließend startet der
-   [reguläre Labortest](../../../tests/integration/local_lab_smoke.py) die
-   Anwendung mit und ohne Routing. Das Laufzeitimage wird über die tatsächlich
-   gestartete ID identifiziert. Die Beobachtung verknüpft Graphnachweis,
-   Dateinamen, Prüfsummen, geladene Bibliotheken und Schichten.
+2. Die [reguläre CI](../../../.github/workflows/ci.yml) baut das Ziel `build`
+   mit [Rootless Podman ohne Cache](build_stage.sh). Der
+   [Labortest](../../../tests/integration/local_lab_smoke.py) startet die Anwendung
+   mit und ohne Routing. Für den Vergleich liest [stage.py](stage.py) aus der
+   separaten Build-ID die beiden Headerbäume, das Eingabepaket, die CMake-Dateien,
+   den Compiler einschließlich C++-Frontend und alle vier Programme. Die beiden
+   Compilerhashes stammen aus dem signierten Ubuntu-Snapshot vom 23.12.2026,
+   `resolute/main`, `g++-15-x86-64-linux-gnu` 15.2.0-16ubuntu1. Kopierte Programme
+   werden auf dem Runner ausschließlich als Dateien untersucht. Maßgeblich für
+   das Laufzeitimage ist die im Browser- und HTTP-Test gestartete ID.
 3. [ci_scan.sh](../../ci_scan.sh) prüft die beiden Basisimages, das gestartete
    Image und beide nativen Paketkataloge. [verify_image.py](verify_image.py)
    rekonstruiert die Header unabhängig, prüft die echte Compilerbelegung und
@@ -109,23 +108,37 @@ Die MIT- und BSD-3-Clause-Hinweise der Header gelten weiter.
    und Debsecan. Beide Veröffentlichungen stammen von Debian. Bei fehlenden,
    veralteten, zusätzlichen, umbenannten oder geänderten RapidJSON-Einträgen ist
    eine neue Prüfung nötig, auch bei einem neu als behoben gemeldeten Eintrag.
-4. [receipt.py](receipt.py) schreibt erst nach den fünf Scans, Bestands- und
-   Schwellenprüfungen eine vorläufige `routing-measurement.json`. Dabei muss die
-   Trivy-Datenbank höchstens 24 Stunden alt und vor höchstens sechs Stunden
-   geladen sein. `UpdatedAt` darf nicht nach `DownloadedAt` liegen, `NextUpdate`
-   muss noch ausstehen. Der anschließende ursprüngliche Paketabgleich bleibt
-   verbindlich. Ein Teilbericht oder eine Messdatei erteilt keine Freigabe.
+4. [receipt.py](receipt.py) verlangt bei allen fünf Scans eine höchstens 24
+   Stunden alte, vor höchstens sechs Stunden geladene Trivy-Datenbank.
+   `UpdatedAt` darf nicht nach `DownloadedAt` liegen, `NextUpdate` muss noch
+   ausstehen. [qualify.py](qualify.py) gleicht die Scans mit den Stücklisten,
+   dem realen Prozess, den ELF-Abhängigkeiten und den Buildbelegen ab. Ausschließlich
+   die konkret erwartete Zurückweisung der Debian-Originalquelle ist mit diesem
+   Profil vereinbar. Diese Zurückweisung bleibt im Bericht als `blocked` sichtbar.
+   Die abgeleitete Komponente erfordert zusätzlich die vollständige Beweiskette
+   für alle sechs Befunde am aktuellen Image.
 
-Nach Prüfung der Herkunft und Prüfsummen der zwei QA-Archive im exakt gemessenen
-Checkout die entpackten Berichte in der Reihenfolge Docker, Rootless Podman vergleichen.
+## Nachvollziehen und Ablösen der Referenzen
 
-```sh
-python3 -B tools/probes/p05-11/stage.py compare "$docker_reports" "$podman_reports"
-```
+Die [einmalige Doppelmessung](https://github.com/rygos/CraftOS/actions/runs/52198928597)
+für `4e0345fdced371bc0c7ebb851d67d92d129efc88` blieb am ursprünglichen
+Debian-Abgleich rot. Die beiden unabhängigen Builds lieferten übereinstimmende
+Messwerte. Die SHA-256-Werte der geprüften `measurement.json` waren
+`e3eb645682f4344765f792711320ea79a9ab9d791a6cd13938a8c31aad012c0c` (Docker) und
+`a2887e8351e82c7d4cf55fc2358f41021f609ad2a8f3e3619c7ba9bae7597528` (Rootless Podman).
 
-Der Vergleich verlangt erneut die vollständigen Messdaten und identische native
-Ergebnisse. Die Image-IDs und Schichten werden je Engine getrennt geprüft.
-Vor einer Freigabe bleiben die unabhängige Nachprüfung, die Entscheidung über
-die gemessenen Referenzen und der vollständige grüne reguläre CI-Lauf erforderlich.
-Sobald Debian eine korrigierte Version ausliefert, die neue signierte Paketkette
-mit allen Fixständen prüfen, den Backport entfernen und beide Builds wiederholen.
+[Die Zusatzreferenzen](qualify.py) verwenden SHA-256 über [encode](preflight.py)
+für `common.source`, für das übrige Objekt `common` ohne `source` und für die
+Zuordnung jedes Scannamens zu `inventorySha256`. Die vierte Referenz ist der
+Dateihash der kombinierten Stückliste (`records["build.cdx"]`). Die reguläre
+Prüfung berechnet diese Werte neu. Sie liest keine QA-Archive ein.
+
+Im [regulären Bericht](../../../docs/operations/CI.md#sicherheits--und-lizenznachweise)
+stehen die entsprechenden Objekte unter `source`, `build` und `scans`.
+Die Originalmeldungen und Versionsstände aus beiden Debian-Veröffentlichungen
+bleiben den einzelnen Patch- und Dateihashes zugeordnet. Bei einer Änderung
+an Quellen, Meldungen oder Referenzen ist eine neue unabhängige Prüfung nötig.
+Sobald Debian einen korrigierten Stand anbietet, sperrt dieses Profil die
+weitere Nutzung. Dann die neue signierte Paketkette mit allen Fixständen prüfen,
+den Backport entfernen, wieder die reguläre Debian-Quelle verwenden und beide
+Builds sowie die vollständige CI wiederholen.

@@ -1,4 +1,4 @@
-"""QA only. Read a freshly built target by immutable ID. Never run copied executables."""
+"""Read a freshly built target by immutable ID. Never run copied executables."""
 
 from datetime import datetime, timezone
 import gzip

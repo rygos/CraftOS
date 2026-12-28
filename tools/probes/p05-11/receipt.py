@@ -134,8 +134,7 @@ def finish(reports, temporary, engine):
     path = reports / 'routing-measurement.json'
     require(not path.exists(), 'pre-existing measurement')
     write_json(path, measurement(reports, engine, datetime.now(timezone.utc)))
-    # No option, mutable pin or exception to release this measurement. Until a
-    # separately reviewed dual-engine proof is pinned, the raw check still fails.
+    # The standalone diagnostic always enforces the original Debian package gate.
     require_distribution_fix(reports, raw, VERSION)
 
 

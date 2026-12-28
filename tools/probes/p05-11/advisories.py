@@ -8,6 +8,7 @@ import zlib
 from lineage import VERSION, fetch, require, run, sha
 
 
+NAME = re.compile(r'rapid[ ._-]*json', re.I)
 FEED = 'https://security-tracker.debian.org/tracker/debsecan/release/1/sid'
 # Closed observation profile, including the exact advisory texts. Even a new
 # fixed record or Debian closing the open record requires a new review.
@@ -52,7 +53,7 @@ def observation(data, modified):
         source, names = mapping.split(',')
         require(re.fullmatch(r'[a-z0-9+.-]+,[a-z0-9+. -]*', mapping) and source not in owners, 'bad aliases')
         owners[source] = set(names.split())
-        require(source == 'rapidjson' or not owners[source] & aliases, 'unexpected binary mapping')
+        require(source == 'rapidjson' or not NAME.search(mapping), 'unexpected binary mapping')
     require(owners.get('rapidjson') == aliases, 'incomplete source mapping')
 
     require([m for m in mappings if m.startswith('rapidjson,')] ==
@@ -68,6 +69,7 @@ def observation(data, modified):
         require((name, index) not in seen, 'duplicate package advisory')
         seen.add((name, index))
         if name != 'rapidjson':
+            require(not NAME.search(name) and ids[index] not in TEXT, 'unmapped package or advisory')
             continue
         key = ids[index]
         require(key in TEXT and key not in result and sha(entries[index].encode()) == TEXT[key],
@@ -79,7 +81,7 @@ def observation(data, modified):
             run('dpkg', '--compare-versions', VERSION, 'ge', version)
         result[key] = {'vendorRow': line, 'entrySha256': TEXT[key], 'vendorFixedVersion': version or None}
     require(result.keys() == TEXT.keys(), 'incomplete RapidJSON coverage')
-    require({ids[i] for i, e in enumerate(entries) if 'rapidjson' in e.lower()} == result.keys(),
+    require({ids[i] for i, e in enumerate(entries) if NAME.search(e)} == result.keys(),
             'unmapped RapidJSON advisory')
     return {'url': FEED, 'lastModified': modified, 'sha256': sha(data), 'records': result}
 

@@ -5,13 +5,12 @@ import re
 from datetime import datetime, timezone
 from email.utils import format_datetime, parsedate_to_datetime
 
-from advisories import BACKPORT, FIXES, current
+from advisories import BACKPORT, FIXES, NAME, current
 from lineage import VERSION, fetch, pinned, regular, require, sha
 
 TRACKER = 'https://security-tracker.debian.org/tracker/data/json'
 # Full source record (including descriptions and all suites). Not an exception list.
 PROFILE = 'bfcb3761549accad887dc92d6ba0f638d5c6ee266e5079ef4da22ed295973401'
-NAME = re.compile(r'rapid[ ._-]*json', re.I)
 IDENTIFIER = re.compile(r'(CVE-[0-9]{4}-[0-9]{4,}|TEMP-[0-9]+-[A-F0-9]+)')
 RELEASE = {'status': str, 'urgency': str, 'repositories': dict, 'fixed_version': str,
            'nodsa': str, 'nodsa_reason': str, 'next_point_update': bool}
