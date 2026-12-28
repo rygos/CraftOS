@@ -112,16 +112,20 @@ def materialize(directory, release, contents, packages, docs):
         shutil.copyfile(docs / name / 'copyright', target / 'copyright')
 
 
-def evidence(reports, temporary, docs):
+def measure(reports, temporary, docs):
     meta = docs / 'osrm/native-build'
     record = json.loads((reports / 'routing-tested.json').read_text())
     for name in ('sources.lock', 'prepare.sh', 'build.sh', 'package.sh'):
         if digest(meta / name) != digest(ROUTING / name):
             raise ValueError('native build recipe differs from checkout')
+    measured = {name: digest(meta / name) for name in REFERENCE}
+    programs = sums((meta / 'tools.sha256').read_text())
+    write_json(reports / 'routing-reference-observation.json', {
+        'releaseApproved': False, 'measured': measured, 'programs': programs})
     for name, checksum in REFERENCE.items():
-        if digest(meta / name) != checksum:
+        if measured[name] != checksum:
             raise ValueError(f'unreviewed native build input: {name}')
-    if sums((meta / 'tools.sha256').read_text()) != PROGRAMS or record['osrm'] != PROGRAMS['osrm-routed']:
+    if programs != PROGRAMS or record['osrm'] != programs['osrm-routed']:
         raise ValueError('native program hash mismatch')
 
     inputs = (meta / 'native.status').read_text()
@@ -144,8 +148,6 @@ def evidence(reports, temporary, docs):
     if (rapid['source'] != 'rapidjson' or rapid['arch'] != 'all' or source['libosmium2-dev']['version'] != '2.23.1-1'
             or source['libvtzero-dev']['version'] != '1.2.0-2'):
         raise ValueError('unexpected header package')
-    debian_check = verify_debian(download(temporary / 'sid.debsecan'), rapid['version'])
-    write_json(reports / 'routing-debian.json', debian_check)
     packages = ubuntu | source | debian | abi_input
     notices = sums((meta / 'notices.sha256').read_text())
     for name, entry in packages.items():
@@ -202,14 +204,25 @@ def evidence(reports, temporary, docs):
     for tool, libs in catalog.items():
         if {v['owner'] for v in libs.values()} - ubuntu.keys():
             raise ValueError('untracked ELF package')
-        proof[tool] = verify_link(meta, tool, libs) | {'libraries': libs, 'sha256': PROGRAMS[tool]}
+        proof[tool] = verify_link(meta, tool, libs) | {'libraries': libs, 'sha256': programs[tool]}
     shutil.copytree(meta, reports / 'routing-build')
     write_json(reports / 'routing-native.json', {
         'tools': proof, 'headers': sorted(owners), 'packages': packages,
-        'ubuntu': sorted(ubuntu), 'sources': sorted(source), 'reference': REFERENCE,
+        'ubuntu': sorted(ubuntu), 'sources': sorted(source), 'reference': measured,
     })
-    print(f'ok - {len(compiler)} compiler inputs, {len(headers)} headers, {len(packages)} package records, '
-          f'{len(debian_check["fixed"])} Debian advisory records checked')
+    print(f'ok - {len(compiler)} compiler inputs, {len(headers)} headers, {len(packages)} package records')
+    return rapid, compiler, headers
+
+
+def require_distribution_fix(reports, data, version):
+    checked = verify_debian(data, version)
+    write_json(reports / 'routing-debian.json', checked)
+    print(f'ok - {len(checked["fixed"])} Debian advisory records checked')
+
+
+def evidence(reports, temporary, docs):
+    rapid, _, _ = measure(reports, temporary, docs)
+    require_distribution_fix(reports, download(temporary / 'sid.debsecan'), rapid['version'])
 
 
 if __name__ == '__main__':
