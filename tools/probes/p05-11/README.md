@@ -118,6 +118,26 @@ Die MIT- und BSD-3-Clause-Hinweise der Header gelten weiter.
    Die abgeleitete Komponente erfordert zusätzlich die vollständige Beweiskette
    für alle sechs Befunde am aktuellen Image.
 
+## Debian-Bugverweis vom 28.12.2026 (#420)
+
+Der [Debian-Diff vom 28.12.2026, 16:24 UTC](https://salsa.debian.org/security-tracker-team/security-tracker/-/commit/f0fea6a1ec7aa4d1ec8eaf38e51f9910245b51d8)
+ergänzt bei `CVE-2026-151564` den [Bug #1159518](https://bugs.debian.org/1159518).
+Im vollständigen `rapidjson`-Objekt ist ausschließlich das ganzzahlige Feld
+`debianbug` mit dem Wert `1159518` hinzugekommen. Alle sechs Meldungen behalten
+ihre Einstufungen. Sid führt weiterhin `1.1.0+dfsg2-7.8` mit fünf behobenen
+Meldungen und dieser offenen Meldung. Das Original bleibt gesperrt.
+
+| Last-Modified des Tracker-Exports (28.12.2026 UTC) | SHA-256 des gesamten Exports | SHA-256 des kanonischen `rapidjson`-Objekts |
+| --- | --- | --- |
+| 01:12:39 | `3b6cf1d5449a43495897217a9f1ef10574ef5574a55da48ee4d01341319bfa96` | `bfcb3761549accad887dc92d6ba0f638d5c6ee266e5079ef4da22ed295973401` |
+| 16:45:28 | `c5f778628db40bd8ad955a1da1e99f425d0939fea8a1c342d3929e7dbfe2abcf` | `579383e0bed2acbf674516fc4b4757218fee17d06a0e7c084e8fedf43d48fed4` |
+
+Die Export-Hashes dokumentieren die beiden Beobachtungen. [reconcile.py](reconcile.py)
+akzeptiert nur das zweite vollständige Objekt einschließlich aller Suites.
+Auch eine ältere Cache-Antwort ohne Bugverweis sperrt die Prüfung. Die neue
+Referenz allein qualifiziert kein Image. Dafür bleibt der vollständige Nachweis
+in der regulären CI erforderlich.
+
 ## Nachvollziehen und Ablösen der Referenzen
 
 Die [einmalige Doppelmessung](https://github.com/rygos/CraftOS/actions/runs/52198928597)
