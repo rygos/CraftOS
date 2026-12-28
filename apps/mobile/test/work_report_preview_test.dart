@@ -107,6 +107,71 @@ ReportDraft readyDraft(ReportDefinition d, ReportAccessSnapshot a) =>
 
 void main() {
   test(
+    'one validation result distinguishes missing, invalid and rejected edits',
+    () {
+      final d = definition();
+      final a = access(d);
+      final empty = reportFeedback(d, a, null)!;
+      expect(empty.validInputs, 0);
+      expect(empty.problems.keys, containsAll(ReportInput.values));
+      expect(
+        empty.problems.values.every((p) => p.issue == ReportIssue.missing),
+        isTrue,
+      );
+      expect(() => empty.problems.clear(), throwsUnsupportedError);
+      final ready = readyDraft(d, a);
+      final changed = ready
+          .edit(ReportInput.work, 'x' * (reportTextLimit + 1))
+          .edit(ReportInput.result, '')
+          .edit(ReportInput.findings, 'Prüfen\n\nTauschen');
+      final check = reportFeedback(d, a, changed)!;
+      expect(check.status, ReportPreviewStatus.invalid);
+      expect(check.validInputs, 0);
+      expect(check.problems, {
+        ReportInput.work: (issue: ReportIssue.rejected, line: null),
+        ReportInput.result: (issue: ReportIssue.missing, line: null),
+        ReportInput.findings: (issue: ReportIssue.blank, line: 2),
+      });
+      expect(changed.work, ready.work);
+      final fixed = changed
+          .edit(ReportInput.work, 'Geprüft')
+          .choose(OpenFindings.none);
+      expect(reportFeedback(d, a, fixed)!.validInputs, 2);
+      expect(previewReport(d, a, fixed), ReportPreviewStatus.incomplete);
+      expect(reportFeedback(d, a, ready)!.validInputs, 3);
+      expect(ready.findings, 'Druck prüfen\nDichtung tauschen');
+      expect(check.problems, hasLength(3));
+    },
+  );
+
+  test('first offending line and exact UTF-8 boundaries are actionable', () {
+    final d = definition();
+    final a = access(d);
+    final draft = readyDraft(d, a);
+    ReportProblem? finding(String text) => reportFeedback(
+      d,
+      a,
+      draft.edit(ReportInput.findings, text),
+    )!.problems[ReportInput.findings];
+    expect(finding(List.filled(32, 'ä' * 256).join('\n')), isNull);
+    expect(finding(List.filled(33, 'Punkt').join('\n')), (
+      issue: ReportIssue.tooMany,
+      line: null,
+    ));
+    expect(finding('A\nB\n'), (issue: ReportIssue.blank, line: 3));
+    expect(finding('A\n${'ä' * 257}\n'), (issue: ReportIssue.tooLong, line: 2));
+    expect(finding('A\nB\u0000'), (
+      issue: ReportIssue.invalidCharacter,
+      line: 2,
+    ));
+    expect(finding(String.fromCharCode(0xd800)), (
+      issue: ReportIssue.invalidCharacter,
+      line: 1,
+    ));
+    expect(finding(''), (issue: ReportIssue.missing, line: null));
+  });
+
+  test(
     'work, result and explicit findings; none and multiple findings differ',
     () {
       final d = definition();
@@ -196,6 +261,7 @@ void main() {
     final draft = readyDraft(old, a);
     expect(previewReport(old, a, draft), ReportPreviewStatus.provisional);
     expect(previewReport(old, access(old), draft), ReportPreviewStatus.blocked);
+    expect(reportFeedback(old, access(old), draft), isNull);
     for (final fresh in [
       definition(),
       definition(branch: 99),
@@ -206,6 +272,7 @@ void main() {
     ]) {
       final b = access(fresh);
       expect(previewReport(fresh, b, draft), ReportPreviewStatus.blocked);
+      expect(reportFeedback(fresh, b, draft), isNull);
       expect(previewReport(fresh, b, null), ReportPreviewStatus.incomplete);
     }
     expect(old.media.single, photo());
@@ -253,6 +320,7 @@ void main() {
       ),
     ]) {
       expect(previewReport(d, denied, draft), ReportPreviewStatus.blocked);
+      expect(reportFeedback(d, denied, draft), isNull);
       if (denied != null) {
         expect(() => ReportDraft.start(d, denied), throwsArgumentError);
       }
