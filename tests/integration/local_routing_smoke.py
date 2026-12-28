@@ -18,13 +18,14 @@ def record_image(cli, router):
         raise RuntimeError('Missing immutable routing image ID')
     metadata, = json.loads(subprocess.check_output([*cli, 'image', 'inspect', image], timeout=15))
     if __package__:
-        from .routing_binary import inspect_native
+        from .routing_binary import evidence_hash, inspect_native
     else:
-        from routing_binary import inspect_native
-    digest, closure = inspect_native(cli, router, Path(target).with_suffix('.native'))
+        from routing_binary import evidence_hash, inspect_native
+    docs = Path(target).with_suffix('.native')
+    digest, closure = inspect_native(cli, router, docs)
     with Path(target).open('x', encoding='utf-8') as output:
         json.dump({'image': image, 'layers': metadata['RootFS']['Layers'],
-                   'osrm': digest, 'libraries': closure}, output)
+                   'osrm': digest, 'libraries': closure, 'buildEvidenceSha256': evidence_hash(docs)}, output)
     print(f'ok - routing image={image} osrm-routed sha256={digest}', flush=True)
 
 
