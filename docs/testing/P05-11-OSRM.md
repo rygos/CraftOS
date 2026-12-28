@@ -68,7 +68,7 @@ Der [Quellbuild](../../infrastructure/routing/build.sh) verwendet [osrm-backend 
 | Eingaben in den Build | Versionen und Nachweis |
 | --- | --- |
 | OSRM-Archive, Startobjekte und statische Bibliotheken | Die Linkerkarten zeigen OSRM aus dem gepinnten Quellarchiv, GCC 15.2 und glibc 2.43. Die Archive `libgcc.a`, `libc_nonshared.a` und je nach Ziel `librt.a` erscheinen in der Linkereingabe. |
-| C++-Header und Kartenverarbeitung | Boost 1.90.0, libosmium 2.23.1, vtzero 1.2.0, protozero 1.8.1, FlatBuffers 23.5.26, sol2 3.5.0 und [RapidJSON 1.1.0+dfsg2-7.8](https://security-tracker.debian.org/tracker/source-package/rapidjson). Die Dateiliste umfasst die Eingaben aller vier Programme gemeinsam. |
+| C++-Header und Kartenverarbeitung | Boost 1.90.0, libosmium 2.23.1, vtzero 1.2.0, protozero 1.8.1, FlatBuffers 23.5.26, sol2 3.5.0 und [RapidJSON 1.1.0+dfsg2-7.8](https://security-tracker.debian.org/tracker/source-package/rapidjson). Im [Messkandidaten](../../tools/probes/p05-11/README.md) bleibt diese Version als Originaleingabe erhalten. Der Compiler verwendet den gesondert ausgewiesenen Headerbaum `craftos-rapidjson-headers` in Version `backport.1`. Die Dateiliste umfasst die Eingaben aller vier Programme gemeinsam. |
 | Werkzeuge für den Graphen | `osrm-extract`, `osrm-partition` und `osrm-customize` laden TBB 2022.3.0. Der Extraktor lädt zusätzlich Lua 5.4.8 für das feste Pkw-Profil. |
 | Router und indirekt geladene Bibliotheken | Boost.Program_options und Boost.Iostreams, zlib, LibArchive, die C- und C++-Laufzeit, der Loader sowie ACL, bzip2, LZ4, LZMA, Nettle, libxml2, xxHash und Zstandard. |
 

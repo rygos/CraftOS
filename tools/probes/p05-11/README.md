@@ -1,16 +1,17 @@
 # P05-11 · Quellenprüfung zum RapidJSON-Backport (#420)
 
-**Lokaler Prüfkandidat für Linux/amd64. Die CI-Sperre bleibt bestehen.** Das
-[Labor](../../../test.sh), die [Containerrezepte](../../../infrastructure/routing/Containerfile),
-die [Debian-Prüfung](../../ci_debian.py) und die Referenzwerte verwenden diese Probe nicht.
-Ein erfolgreicher Lauf beantwortet nur die Frage, welche Quelldateien der Kandidat enthält
-und ob er die hier beschriebenen Funktionstests besteht.
+**Messkandidat für Linux/amd64. Die CI-Sperre bleibt bestehen.** Der [Laborbau](../../../test.sh)
+verwendet die abgeleiteten Header nur bei `--routing`. Der ursprüngliche
+[Debian-Prüfer](../../ci_debian.py) läuft weiterhin auf dem unveränderten
+Debsecan-Datenstrom. Mit dem offenen Befund scheitert der Lauf auch dann,
+wenn die Messung der separaten Komponente vollständig ist. Die vorhandenen
+Referenzen für die vier Programme und zehn Builddateien gelten unverändert.
 
 ## Herkunft und Umfang
 
 - [Debian-Snapshot vom 23.12.2026](https://snapshot.debian.org/archive/debian/20261223T060000Z/),
   Sid, `rapidjson-dev` 1.1.0+dfsg2-7.8, Architektur `all`. Die Probe prüft die
-  Debian-13-Archivsignatur von InRelease und folgt den SHA-256-Verweisen über Packages
+  beiden Debian-Archivsignaturen (12 und 13) von InRelease und folgt den SHA-256-Verweisen über Packages
   und Sources zu Binär- und Quellarchiven. Das ist ein historischer Herkunftsnachweis.
   Die vollständige Debian-Patchfolge auf der Originalquelle muss dieselben 35 Header
   wie das [festgelegte Eingabepaket](../../../infrastructure/routing/sources.lock) liefern.
@@ -44,9 +45,10 @@ und ob er die hier beschriebenen Funktionstests besteht.
 
 ## Wiederholung im isolierten Prüfstand
 
-Nur mit vorhandenem Python 3, aktuellem Debian-Archivschlüsselbund, GnuPG, dpkg,
+Nur mit vorhandenem Python 3, GnuPG, dpkg,
 curl, tar, patch und C++20-Compiler auf einem vertrauenswürdigen Linux/amd64-Prüfrechner.
-Leere private Zielpfade ohne Leerzeichen verwenden. Die Befehle installieren nichts.
+Die beiden festgelegten Archivschlüssel stammen von Debian. GnuPG verwendet dafür
+ein leeres privates Verzeichnis. Die Befehle installieren nichts.
 
 ```sh
 probe=tools/probes/p05-11
@@ -69,7 +71,7 @@ erhalten. `vendor.json` enthält seine Prüfsumme, Last-Modified und alle sechs 
 Der vollständige Transfer, die Struktur und das bekannte RapidJSON-Profil müssen stimmen.
 Eine fehlende Zeitangabe, mehr als sechs Stunden Alter, geänderte oder zusätzliche
 Zuordnungen oder Meldungen erfordern neue Prüfung. Der Feed ist keine signierte
-Vollständigkeitsgarantie des Herausgebers. Die Zeitgrenze gilt für die lokale Probe.
+Vollständigkeitsgarantie des Herausgebers. Auch der Imageabgleich verlangt frische Daten.
 
 `candidate/` erhält Kontrollfelder, Copyright und CMake-Dateien unverändert sowie
 das ursprüngliche license.txt. `headers.cdx.json` trennt das Debian-Paket vom
@@ -79,17 +81,51 @@ Der Lizenztext erwähnt JSON_checker. Debian schließt dessen Dateien laut
 `Files-Excluded: bin/jsonchecker/*` aus. Der Lizenzhinweis bleibt erhalten.
 Die MIT- und BSD-3-Clause-Hinweise der Header gelten weiter.
 
-## Vor einer Integration
+## Getrennte Prüfung der Images
 
-1. Quelle, Korrektur, Lizenzen und Abdeckung unabhängig prüfen. Bei neuer
-   oder zweifelhafter Meldung bleibt die Freigabe gesperrt. Sobald Debian eine
-   offiziell korrigierte Version ausliefert, die neue signierte Paketkette und
-   alle Fixstände prüfen und den lokalen Backport wieder entfernen.
-2. Erst dann den exakten Baum separat im isolierten Build verankern, vor jeder
-   Kartennutzung prüfen und die tatsächlich konsumierten Dateien, Originalkontrollen,
-   eigene Komponente, Hinweise und SBOM mit dem getesteten Image verbinden.
-   Eine unveränderte OSRM-Binärdatei allein kann den Austausch eines ungenutzten
-   Headers nicht belegen. Der ursprüngliche Debian-Befund muss erhalten bleiben.
-3. Docker und Podman aus sauberem Zustand, echte Laufzeit-, Regions-, Lizenz-,
-   Geheimnis- und alle fünf Routing-Scans sowie die vollständige CI am geprüften
-   Commit bleiben erforderlich. Bis dahin keine Änderung am Freigabepfad.
+1. Im [Containerbau](../../../infrastructure/routing/Containerfile) wird ausschließlich die
+   Compilerkopie geändert. [rapidjson.sh](../../../infrastructure/routing/rapidjson.sh)
+   vergleicht beide Headerbäume und führt vor dem Kartenimport den Schema- und
+   Schreibtest netzlos aus. Die drei betroffenen OSRM-Übersetzungseinheiten
+   verwenden zusammen 20 unveränderte Header. Der Schematest benötigt 25 einschließlich
+   `schema.h`, die regionale Prüfung 18. Nur der vollständige Abgleich kann die
+   Korrektur am ungenutzten Header für dieses Image belegen.
+2. Zwei getrennte, frische Linux/amd64-Runner bauen jeweils das Ziel `build`
+   ohne Cache. [stage.py](stage.py) liest direkt aus dieser Image-ID die beiden
+   Headerbäume, das Eingabepaket, die CMake-Dateien, den Compiler einschließlich
+   C++-Frontend und alle vier Programme. Die beiden Compilerhashes stammen aus dem
+   signierten Ubuntu-Snapshot vom 23.12.2026, `resolute/main`,
+   `g++-15-x86-64-linux-gnu` 15.2.0-16ubuntu1. Kopierte Programme werden auf dem
+   Runner ausschließlich als Dateien untersucht. Anschließend startet der
+   [reguläre Labortest](../../../tests/integration/local_lab_smoke.py) die
+   Anwendung mit und ohne Routing. Das Laufzeitimage wird über die tatsächlich
+   gestartete ID identifiziert. Die Beobachtung verknüpft Graphnachweis,
+   Dateinamen, Prüfsummen, geladene Bibliotheken und Schichten.
+3. [ci_scan.sh](../../ci_scan.sh) prüft die beiden Basisimages, das gestartete
+   Image und beide nativen Paketkataloge. [verify_image.py](verify_image.py)
+   rekonstruiert die Header unabhängig, prüft die echte Compilerbelegung und
+   erstellt die getrennten Komponenten im CycloneDX-Bericht. Zusätzlich prüft
+   [reconcile.py](reconcile.py) den [Tracker-Export](https://security-tracker.debian.org/tracker/data/json)
+   und Debsecan. Beide Veröffentlichungen stammen von Debian. Bei fehlenden,
+   veralteten, zusätzlichen, umbenannten oder geänderten RapidJSON-Einträgen ist
+   eine neue Prüfung nötig, auch bei einem neu als behoben gemeldeten Eintrag.
+4. [receipt.py](receipt.py) schreibt erst nach den fünf Scans, Bestands- und
+   Schwellenprüfungen eine vorläufige `routing-measurement.json`. Dabei muss die
+   Trivy-Datenbank höchstens 24 Stunden alt und vor höchstens sechs Stunden
+   geladen sein. `UpdatedAt` darf nicht nach `DownloadedAt` liegen, `NextUpdate`
+   muss noch ausstehen. Der anschließende ursprüngliche Paketabgleich bleibt
+   verbindlich. Ein Teilbericht oder eine Messdatei erteilt keine Freigabe.
+
+Nach Prüfung der Herkunft und Prüfsummen der zwei QA-Archive im exakt gemessenen
+Checkout die entpackten Berichte in der Reihenfolge Docker, Rootless Podman vergleichen.
+
+```sh
+python3 -B tools/probes/p05-11/stage.py compare "$docker_reports" "$podman_reports"
+```
+
+Der Vergleich verlangt erneut die vollständigen Messdaten und identische native
+Ergebnisse. Die Image-IDs und Schichten werden je Engine getrennt geprüft.
+Vor einer Freigabe bleiben die unabhängige Nachprüfung, die Entscheidung über
+die gemessenen Referenzen und der vollständige grüne reguläre CI-Lauf erforderlich.
+Sobald Debian eine korrigierte Version ausliefert, die neue signierte Paketkette
+mit allen Fixständen prüfen, den Backport entfernen und beide Builds wiederholen.
