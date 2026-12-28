@@ -1,0 +1,126 @@
+name: Preliminary routing measurement 420
+
+on:
+  push:
+    branches: ['qa/p05-11-rapidjson-420-4e0345fdced3']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+# Single-use QA branch. The ordinary workflow and all its gates stay unchanged.
+jobs:
+  measure:
+    name: Preliminary ${{ matrix.engine }} evidence only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [docker, podman]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      CANDIDATE: '4e0345fdced371bc0c7ebb851d67d92d129efc88'
+      EXPECTED_TREE: '0c21d7b27eca9c11e0b1cf73bc651b5d14fae6aa'
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: '4e0345fdced371bc0c7ebb851d67d92d129efc88'
+          persist-credentials: false
+      - name: Require exact source and prepare fresh anonymous job directories
+        run: |
+          set -u
+          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
+          test -z "$(git status --porcelain)"
+          test "$(uname -m)" = x86_64
+          umask 077
+          mkdir "$RUNNER_TEMP/reports" "$RUNNER_TEMP/registry" "$RUNNER_TEMP/trivy-cache"
+          printf '%s\n' '{"auths":{}}' > "$RUNNER_TEMP/registry/config.json"
+          printf 'REGISTRY_AUTH_FILE=%s/registry/config.json\nDOCKER_CONFIG=%s/registry\n' \
+              "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          python3 -B - <<'PY'
+          import json, os
+          from pathlib import Path
+          env = os.environ
+          event = json.loads(Path(env['GITHUB_EVENT_PATH']).read_bytes())
+          if event.get('created') is not True or event.get('forced') is not False or event['after'] != env['GITHUB_SHA']:
+              raise SystemExit('expected creation of the dedicated QA ref')
+          data = {'commit': env['CANDIDATE'], 'tree': env['EXPECTED_TREE'], 'workflow': env['GITHUB_SHA'],
+                  'run': env['GITHUB_RUN_ID'], 'attempt': env['GITHUB_RUN_ATTEMPT']}
+          Path(env['RUNNER_TEMP'], 'reports/routing-job.json').write_text(json.dumps(data) + '\n')
+          PY
+      - name: Check source, pinned Trivy and local contract
+        run: |
+          bash tools/ci_install.sh trivy "$RUNNER_TEMP/ci-bin"
+          export PATH="$RUNNER_TEMP/ci-bin:$PATH"
+          python3 -B tools/secret_scan.py
+          bash tools/ci_scan.sh source "$RUNNER_TEMP/reports"
+          python3 -B -m unittest tests.project.test_routing_backport tests.project.test_routing_proof
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - name: Verify the locked browser client
+        working-directory: tests/e2e
+        run: |
+          npm ci --ignore-scripts --engine-strict --registry=https://registry.npmjs.org
+          npm audit --registry=https://registry.npmjs.org --audit-level=moderate
+          npm run typecheck
+          npm exec --no -- playwright install --only-shell chromium
+      - name: Measure the four programs from the exact uncached Ubuntu build stage
+        id: stage
+        run: |
+          set -u
+          git diff --quiet HEAD
+          case "$ENGINE" in
+            podman)
+              cli=(podman --remote=false)
+              test "$("${cli[@]}" info --format '{{.Host.Security.Rootless}}')" = true
+              ;;
+            docker)
+              cli=(docker --host unix:///var/run/docker.sock)
+              version=$("${cli[@]}" version --format '{{.Server.Version}}')
+              test "${version%%.*}" -ge 28
+              ;;
+            *) exit 2 ;;
+          esac
+          "${cli[@]}" --version
+          stage_id="$RUNNER_TEMP/stage-id"
+          tar -cf - infrastructure/routing/{Containerfile,sources.lock,prepare.sh,build.sh,package.sh,OSRM-LICENSE.txt,NOTICE.txt,monaco.osm.pbf} \
+              infrastructure/routing/rapidjson.sh tools/probes/p05-11/{rapidjson.patch,check.cpp} \
+              infrastructure/routing/region-proof/{SHA256SUMS,prove.sh,verify_table.cpp,covered.osm.pbf,clipped.osm.pbf,covered.addresses.json,clipped.addresses.json} \
+              | "${cli[@]}" build --no-cache --target build --iidfile "$stage_id" -f infrastructure/routing/Containerfile -
+          python3 -B tools/probes/p05-11/stage.py "$ENGINE" "$(<"$stage_id")" "$RUNNER_TEMP/reports/routing-stage.json"
+      - name: Run both real lab starts, routing HTTP, graph proofs, Chromium and cleanup
+        run: |
+          export CRAFTOS_ROUTING_IMAGE_RECORD="$RUNNER_TEMP/craftos-routing.json"
+          python3 -B tests/integration/local_lab_smoke.py --engine "$ENGINE" --browser
+          git diff --quiet HEAD
+      - name: Scan the tested ID and enforce all checks including the raw Debian verdict
+        run: |
+          export PATH="$RUNNER_TEMP/ci-bin:$PATH"
+          trivy --config '' --cache-dir "$RUNNER_TEMP/trivy-cache" --timeout 5m image \
+              --disable-telemetry --skip-version-check --ignorefile '' --no-progress --download-db-only
+          bash tools/ci_scan.sh routing-images "$RUNNER_TEMP/reports" "$ENGINE" "$RUNNER_TEMP/craftos-routing.json"
+      - name: Inspect only the preliminary evidence before archival
+        id: audit
+        if: ${{ !cancelled() && steps.stage.outcome != 'skipped' }}
+        run: |
+          test -s "$RUNNER_TEMP/reports/routing-stage.json"
+          test -z "$(find "$RUNNER_TEMP/reports" ! -type d ! -type f -print -quit)"
+          "$RUNNER_TEMP/ci-bin/trivy" --config '' --cache-dir "$RUNNER_TEMP/trivy-cache" --timeout 5m fs \
+              --disable-telemetry --skip-version-check --ignorefile '' --no-progress --scanners secret \
+              --secret-config '' --exit-code 1 --format json "$RUNNER_TEMP/reports" >/dev/null 2>/dev/null
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() && steps.audit.outcome == 'success' }}
+        with:
+          name: preliminary-420-${{ matrix.engine }}-4e0345fdced3
+          path: ${{ runner.temp }}/reports/
+          if-no-files-found: error
+          retention-days: 3
