@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zlib
 
 from tools.ci_debian import OpenDebianSource, verify_debian
@@ -22,6 +23,7 @@ try:
     from lineage import NEW, OLD, VERSION
     from preflight import encode, evidence
     from qualify import original_rejection, scan_view, verified_source, verify_vendor
+    import reconcile
 finally:
     sys.path[:] = previous
 
@@ -107,6 +109,37 @@ class RoutingQualificationTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'digest'):
                     verify_vendor(folder, observed)
                 path.write_bytes(original)
+
+    def test_tracker_profile_binds_bug_reference_and_all_releases(self):
+        fixed = {k: v[0] for k, v in FIXES.items()} | {BACKPORT: None}
+        vendor = {'records': {k: {'vendorFixedVersion': v} for k, v in fixed.items()}}
+        sid = {k: dict(repositories={'sid': VERSION}, urgency='low', status='resolved' if v else 'open',
+                       **({'fixed_version': v} if v else {})) for k, v in fixed.items()}
+        other = dict(repositories={'trixie': '1'}, urgency='low', status='open')
+        entries = {k: dict(description='fixture', releases=dict(sid=row, trixie=other)) for k, row in sid.items()}
+        entries[BACKPORT]['debianbug'] = 42
+        # Only this synthetic six-entry fixture, never a live feed.
+        fixture = '0ad347adcb1ff1bd52d002628106414995f146770d4aaf86179cb5504554c846'
+        with patch.object(reconcile, 'PROFILE', fixture):
+            self.assertEqual(reconcile.reconcile(entries, vendor), sid)
+            current = entries[BACKPORT]
+            for change in (dict(debianbug=41), dict(debianbug=43), dict(description='changed'),
+                           dict(releases={'sid': sid[BACKPORT]})):
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, 'source record'):
+                    reconcile.reconcile(entries | {BACKPORT: current | change}, vendor)
+            missing_bug = deepcopy(entries)
+            del missing_bug[BACKPORT]['debianbug']
+            with self.assertRaisesRegex(ValueError, 'source record'):
+                reconcile.reconcile(missing_bug, vendor)
+            for key, change in ((BACKPORT, dict(status='resolved')), (BACKPORT, dict(repositories={'sid': '2'})),
+                                ('CVE-2024-38517', dict(fixed_version=VERSION))):
+                changed = deepcopy(entries)
+                changed[key]['releases']['sid'].update(change)
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, 'source requirements'):
+                    reconcile.reconcile(changed, vendor)
+            for changed in (entries | {'CVE-2099-1000': current}, {k: v for k, v in entries.items() if k != BACKPORT}):
+                with self.assertRaisesRegex(ValueError, 'coverage changed'):
+                    reconcile.reconcile(changed, vendor)
 
     def test_closed_projection_and_unknown_severity(self):
         stamp = '2026-12-28T01:08:34Z'

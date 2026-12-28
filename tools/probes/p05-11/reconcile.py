@@ -10,7 +10,7 @@ from lineage import VERSION, fetch, pinned, regular, require, sha
 
 TRACKER = 'https://security-tracker.debian.org/tracker/data/json'
 # Full source record (including descriptions and all suites). Not an exception list.
-PROFILE = 'bfcb3761549accad887dc92d6ba0f638d5c6ee266e5079ef4da22ed295973401'
+PROFILE = '579383e0bed2acbf674516fc4b4757218fee17d06a0e7c084e8fedf43d48fed4'
 IDENTIFIER = re.compile(r'(CVE-[0-9]{4}-[0-9]{4,}|TEMP-[0-9]+-[A-F0-9]+)')
 RELEASE = {'status': str, 'urgency': str, 'repositories': dict, 'fixed_version': str,
            'nodsa': str, 'nodsa_reason': str, 'next_point_update': bool}
