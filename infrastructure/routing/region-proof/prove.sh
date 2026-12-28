@@ -74,9 +74,10 @@ main() {
     trap 'exit 143' TERM HUP
     trap 'exit 130' INT
     sha256sum --strict -c SHA256SUMS
+    (cd /build && sha256sum --strict -c /out/usr/share/doc/osrm/native-build/tools.sha256)
     # Test-only executable built after native runtime packaging, using the
     # already-pinned RapidJSON headers, never copied into the runtime image.
-    g++ -std=c++17 -O2 -Wall -Wextra verify_table.cpp -o verify_table
+    g++ -std=c++17 -O2 -Wall -Wextra verify_table.cpp -o verify_table -MD -MF verify_table.d
     ./verify_table self-test
     # Compare against the same independently tested pinned native router binary.
     printf '%s  %s\n' '2c8f3cf3a6f48f6b07cf9b39d3a93e76a6c5721e0e5d61048b2a46eb149e6d6c' "$router" \
@@ -118,7 +119,7 @@ main() {
         printf 'schema=2\nrouter_sha256=%s\ncovered=%s\nclipped=%s\nsnap_verified=both-arrays-at-1m\nmissing=NoSegment\ndisconnected=%s\nstopped=unavailable\n' \
             '2c8f3cf3a6f48f6b07cf9b39d3a93e76a6c5721e0e5d61048b2a46eb149e6d6c' "$covered" "$clipped" "$disconnected"
         cat SHA256SUMS
-    } > proof.txt
+    } > region-proof.txt
     printf 'ok - synthetic regional graph (A->B B->A seconds): covered=%s clipped=%s; missing snap, disconnected, stopped router\n' \
         "$covered" "$clipped"
 }

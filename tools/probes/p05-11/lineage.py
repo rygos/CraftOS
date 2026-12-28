@@ -1,4 +1,4 @@
-"""Private P05-11 source experiment. No image/CI authorization or dpkg installation."""
+"""Reproduce both RapidJSON source trees from the exact distribution inputs."""
 
 import hashlib
 import lzma
@@ -25,11 +25,17 @@ SCHEMA = 'include/rapidjson/schema.h'
 PATCH = '72b1f6bbe3861c380a4d9843e569a6ab3eea172b27810f428b869a5bb464c818'
 OLD = '10584b601bdcab607ff6b441c35a381e6f63df76be5841228b4d6176117d580c'
 NEW = '644f6637723e7d59327da0e557fce4d036ac795e8b234f744544a23c4a8317a7'
+LOCK = 'b393e7b2664d7a87623ff5bbabdcb53edf928e3ac2df755d88146a6ff93b6a1d'
 ORIGINAL = '84248930d970a86f1176bc70b39cf3206074db8641765163eabba5d7d67a7f48'
 DERIVED = '4c1257f0027972e61da67c1840a217383f91beea3dafdf0b5bc62e8742ab2f3d'
 CONTROL = '73e17ee9a8feeb9b22f36b255589339172bc2059ff51e6955eccbb913643fae5'
 NOTICE = 'b04eaef6dc4f21c9f33ecefdaf045553cdf58681a2d1b613fccc45c58cae27b8'
+ARCHIVE_KEYS = 'https://ftp-master.debian.org/keys/'
 FILES = {
+    'archive-key-12.asc': (ARCHIVE_KEYS + 'archive-key-12.asc',
+                           'c2a9a16fde95e037bafd0fa6b7e31f41b4ff1e85851de5558f19a2a2f0e955e2'),
+    'archive-key-13.asc': (ARCHIVE_KEYS + 'archive-key-13.asc',
+                           '6f1d277429dd7ffedcc6f8688a7ad9a458859b1139ffa026d1eeaadcbffb0da7'),
     DEB: (SNAPSHOT + POOL + DEB, 'eea1f5f48d7e7f4fdc63a430ddbd1687b20fb5b27acb8136f7bf08f86095d492'),
     DSC: (SNAPSHOT + POOL + DSC, 'a2d93ba4338166a0e3a5bfb244bd83fa0854236511e496fb503ce416bc7b45bd'),
     ORIG: (SNAPSHOT + POOL + ORIG, '92aa6402743012e5f2c3db17def1ff5273df4f3ca7a8f8ed9f1041d392c14ce7'),
@@ -86,16 +92,20 @@ def acquire(inputs):
 def authenticate(inputs, work):
     for name, (_, digest) in FILES.items():
         pinned(inputs / name, digest)
-    lock = (ROOT / 'infrastructure/routing/sources.lock').read_text().splitlines()
+    lock = pinned(ROOT / 'infrastructure/routing/sources.lock', LOCK).decode().splitlines()
     require([line for line in lock if 'rapidjson' in line] ==
-            [f'{FILES[DEB][1]}  debian  {POOL}{DEB}'], 'routing source lock drift')
+            [f'{FILES[n][1]}  debian  {POOL}{n}' for n in (DEB, ORIG)], 'routing source lock drift')
     # Only this historical snapshot, never an assertion about current advisories.
     release = inputs / 'InRelease'
-    keys = '/usr/share/keyrings/debian-archive-keyring.gpg'
+    # Ubuntu runners need the exact signing keys too. Never import into a user keyring.
+    keys = work / 'archive.gpg'
+    keys.write_bytes(b''.join(run('gpg', '--no-options', '--batch', '--homedir', work, '--dearmor',
+                                 '--output', '-', inputs / f'archive-key-{v}.asc') for v in (12, 13)))
     status = run('gpg', '--no-options', '--batch', '--homedir', work, '--no-default-keyring',
                  '--keyring', keys, '--status-fd', '1', '--verify', release)
-    require(b'[GNUPG:] VALIDSIG B8E5F13176D2A7A75220028078DBA3BC47EF2265 ' in status,
-            'missing Debian 13 archive signature')
+    require([line.split()[2] for line in status.splitlines() if line.startswith(b'[GNUPG:] VALIDSIG ')] ==
+            [b'4CB50190207B4758A3F73A796ED0E7B82643E131', b'B8E5F13176D2A7A75220028078DBA3BC47EF2265'],
+            'missing Debian 12/13 archive signatures')
     for index, package, names in [('binary-amd64/Packages.xz', 'rapidjson-dev', [DEB]),
                                   ('source/Sources.xz', 'rapidjson', [DSC, ORIG, QUILT])]:
         path = inputs / Path(index).name

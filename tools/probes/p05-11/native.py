@@ -8,7 +8,7 @@ import shlex
 import subprocess
 import sys
 
-from lineage import ROOT, apply, pinned, regular, require, run, sha
+from lineage import LOCK, ROOT, apply, pinned, regular, require, run, sha
 from preflight import COMMON, check_outputs, consumption, encode, main
 
 sys.path.insert(0, str(ROOT))
@@ -20,7 +20,7 @@ def build_source(inputs, work):
     recipe = pinned(ROOT / ROUTING / 'build.sh',
                     'f6e06bbcb150137834cee0b4efe63ce62fe6e42741a3edbc9c359a2fd1521ec1').decode()
     lock = pinned(ROOT / ROUTING / 'sources.lock',
-                  '55ed29f6875df35735a9ff09be947acbce9429bf145857a72e4fc83eeeb2f5a2')
+                  'b393e7b2664d7a87623ff5bbabdcb53edf928e3ac2df755d88146a6ff93b6a1d')
     for line in lock.decode().splitlines():
         digest, distro, path = line.split()
         if distro == 'ubuntu':
