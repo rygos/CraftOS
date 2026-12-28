@@ -13,3 +13,12 @@ Adapted from the Geofabrik Monaco extract dated 2026-01-01.
 https://download.geofabrik.de/europe/monaco.html
 The accompanying CraftOS sources contain the filtered extract and the filter.
 See docs/testing/P05-11-OSRM.md for provenance, hashes and reproduction.
+
+CraftOS RapidJSON headers, backport.1 for Linux/amd64.
+Input: Debian rapidjson-dev 1.1.0+dfsg2-7.8. Original control and copyright
+are retained. Two expression changes in schema.h adapt Tencent/rapidjson
+PR 2432 (1e180061197dbeb8030104e5fbe8ef86664f99ce) as used in NixOS/nixpkgs
+d2c2109b97bcbec90bdfc4a7bbc3e7d14d549147. This derivative is maintained
+by CraftOS. Neither Debian nor NixOS distributes this CraftOS component.
+See native-build/rapidjson for the patch, header manifests and license.txt,
+and /usr/share/doc/rapidjson-dev/copyright for the Debian notices.
