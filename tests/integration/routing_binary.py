@@ -35,6 +35,21 @@ def libraries(daemon, directory, loaded):
     return files
 
 
+def evidence_hash(docs):
+    # Bind the build and regional records to the same live copy as the ELF census.
+    root = docs / 'osrm'
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError('missing routing evidence')
+    result = hashlib.sha256()
+    for path in sorted(root.rglob('*')):
+        if path.is_symlink() or not (path.is_dir() or path.is_file()):
+            raise ValueError('unexpected routing evidence type')
+        if path.is_file():
+            result.update(path.relative_to(root).as_posix().encode() + b'\0')
+            result.update(hashlib.sha256(path.read_bytes()).digest())
+    return result.hexdigest()
+
+
 def inspect_native(cli, router, evidence):
     loader = '/lib64/ld-linux-x86-64.so.2'
     program = '/usr/local/bin/osrm-routed'
