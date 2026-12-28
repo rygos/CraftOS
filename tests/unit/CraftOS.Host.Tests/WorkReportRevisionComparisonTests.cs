@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Reflection;
 using System.Security.Cryptography;
 using CraftOS.FieldService;
 using Xunit;
@@ -95,6 +96,61 @@ public sealed class WorkReportRevisionComparisonTests
         Assert.Equal(Photo, Assert.Single(before.Media));
         Assert.Equal(oldChecklist.Pin, Assert.Single(before.Checklists));
         Assert.NotEqual(oldReference, after.Reference);
+    }
+
+    [Fact]
+    public void RepeatingTheSamePairPreservesBothVersionsAndReturnsOnlyNeutralFields()
+    {
+        // WorkReportVersion has no timestamp. Adjacency is defined by revision and predecessor digest.
+        var checklist = Checklist(Assignment);
+        var first = Prepare(new(ReportId), Draft() with { Media = [Photo] });
+        var second = Prepare(first, Draft(1) with
+        {
+            Result = "Test ergänzt", Checklists = [checklist.Pin]
+        }, checklist.Release);
+        var before = first.Latest!;
+        var after = second.Latest!;
+        var left = before.Reference;
+        var right = after.Reference;
+        var originals = (before.Draft, before.PreviousDigest, after.Draft, after.PreviousDigest);
+
+        var initial = WorkReportRevisionComparison.Compare(before, left, after, right);
+        var repeat = WorkReportRevisionComparison.Compare(before, left, after, right);
+        Assert.Equal(new ReportRevisionComparisonResult(ReportRevisionComparisonStatus.Compared,
+            new(false, true, false, 1, 1, new(0, 1, 0), new(1, 0, 0), false, false, false, false)), initial);
+        Assert.Equal(initial, repeat);
+
+        var foreign = new WorkReportVersion(Draft(1, Assignment with
+            { Context = Context with { CompanyId = Id(99) } }), left.Digest);
+        foreach (var (version, pin) in new[] { (foreign, foreign.Reference), (after, left) })
+        {
+            var rejected = WorkReportRevisionComparison.Compare(before, left, version, pin);
+            Assert.Equal(new ReportRevisionComparisonResult(ReportRevisionComparisonStatus.Unavailable), rejected);
+            Assert.Equal(rejected, WorkReportRevisionComparison.Compare(before, left, version, pin));
+        }
+
+        Assert.Same(before, second.History[0]);
+        Assert.Same(after, second.Latest);
+        Assert.Equal((left, right), (before.Reference, after.Reference));
+        Assert.Equal(originals, (before.Draft, before.PreviousDigest, after.Draft, after.PreviousDigest));
+
+        static void Shape<T>(params (string Name, Type Type)[] expected)
+        {
+            const BindingFlags members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            Assert.DoesNotContain(typeof(T).GetFields(members), f => !f.IsPrivate);
+            var properties = typeof(T).GetProperties(members).Where(p => p.GetMethod is { IsPrivate: false });
+            Assert.Equal(expected.OrderBy(x => x.Name, StringComparer.Ordinal),
+                properties.Select(p => (p.Name, p.PropertyType)).OrderBy(x => x.Name, StringComparer.Ordinal));
+        }
+
+        Shape<ReportRevisionComparisonResult>(("Status", typeof(ReportRevisionComparisonStatus)),
+            ("Changes", typeof(ReportRevisionChanges)));
+        Shape<ReportRevisionChanges>(("WorkChanged", typeof(bool)), ("ResultChanged", typeof(bool)),
+            ("OpenPointsChanged", typeof(bool)), ("OpenPointsBefore", typeof(int)), ("OpenPointsAfter", typeof(int)),
+            ("Media", typeof(ReportReferenceChanges)), ("Checklists", typeof(ReportReferenceChanges)),
+            ("PlanRevisionChanged", typeof(bool)), ("EmployeeRevisionChanged", typeof(bool)),
+            ("AssignmentRevisionChanged", typeof(bool)), ("AllocationRevisionChanged", typeof(bool)));
+        Shape<ReportReferenceChanges>(("Added", typeof(int)), ("Removed", typeof(int)), ("Changed", typeof(int)));
     }
 
     [Fact]
