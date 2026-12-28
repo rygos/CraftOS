@@ -27,14 +27,42 @@ jobs:
       EXPECTED_TREE: '0c21d7b27eca9c11e0b1cf73bc651b5d14fae6aa'
       TZ: UTC
     steps:
+      - name: Require the first attempt of exactly one new branch before checkout
+        run: |
+          python3 -I -B - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          env = os.environ
+          event = json.loads(Path(env['GITHUB_EVENT_PATH']).read_bytes())
+          ref = 'refs/heads/qa/p05-11-rapidjson-420-4e0345fdced3'
+          sha = env['GITHUB_SHA']
+          if not (
+              env['GITHUB_EVENT_NAME'] == 'push' and env['GITHUB_RUN_ATTEMPT'] == '1'
+              and env['GITHUB_REPOSITORY'] == event['repository']['full_name'] == 'rygos/CraftOS'
+              and env['GITHUB_REF'] == event['ref'] == ref
+              and event['created'] is True and event['forced'] is False and event['deleted'] is False
+              and event['before'] == '0' * 40 and re.fullmatch('[0-9a-f]{40}', sha) and sha != event['before']
+              and sha == event['after'] == event['head_commit']['id']
+              and env['CANDIDATE'] == '4e0345fdced371bc0c7ebb851d67d92d129efc88'
+              and env['EXPECTED_TREE'] == '0c21d7b27eca9c11e0b1cf73bc651b5d14fae6aa'
+          ):
+              raise SystemExit('Only the initial QA branch creation is eligible')
+          PY
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: '4e0345fdced371bc0c7ebb851d67d92d129efc88'
+          ref: ${{ github.sha }}
+          fetch-depth: 3
           persist-credentials: false
-      - name: Require exact source and prepare fresh anonymous job directories
+      - name: Bind the workflow and its sole parent to the reviewed candidate
         run: |
           set -u
-          test "$GITHUB_REPOSITORY" = rygos/CraftOS
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = d010cceff7bf4c61b0fbfe159db45e6ad8730060
+          test "$(git show -s --format=%P HEAD^)" = "$CANDIDATE"
+          test "$(git rev-parse 'HEAD~2^{tree}')" = "$EXPECTED_TREE"
+          test -z "$(git status --porcelain)"
+          install -m 0600 tools/probes/p05-11/public_420.py "$RUNNER_TEMP/public_420.py"
+          git switch --detach "$CANDIDATE"
           test "$(git rev-parse HEAD)" = "$CANDIDATE"
           test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
           test -z "$(git status --porcelain)"
@@ -48,13 +76,21 @@ jobs:
           import json, os
           from pathlib import Path
           env = os.environ
-          event = json.loads(Path(env['GITHUB_EVENT_PATH']).read_bytes())
-          if event.get('created') is not True or event.get('forced') is not False or event['after'] != env['GITHUB_SHA']:
-              raise SystemExit('expected creation of the dedicated QA ref')
           data = {'commit': env['CANDIDATE'], 'tree': env['EXPECTED_TREE'], 'workflow': env['GITHUB_SHA'],
                   'run': env['GITHUB_RUN_ID'], 'attempt': env['GITHUB_RUN_ATTEMPT']}
           Path(env['RUNNER_TEMP'], 'reports/routing-job.json').write_text(json.dumps(data) + '\n')
           PY
+      - name: Require the ordinary rootless Podman prerequisites on the disposable runner
+        if: ${{ matrix.engine == 'podman' }}
+        run: |
+          packages=(podman uidmap slirp4netns passt fuse-overlayfs)
+          if ! dpkg-query -W -f='${Status}\n' "${packages[@]}" | grep -Fxc 'install ok installed' | grep -Fx 5; then
+            sudo apt-get update
+            sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
+          fi
+          dpkg-query -W -f='${Status}\n' "${packages[@]}" | grep -Fxc 'install ok installed' | grep -Fx 5
+          test "$(id -u)" -ne 0
+          podman --remote=false info --format '{{.Host.Security.Rootless}}' | grep -Fx true
       - name: Check source, pinned Trivy and local contract
         run: |
           bash tools/ci_install.sh trivy "$RUNNER_TEMP/ci-bin"
@@ -95,7 +131,7 @@ jobs:
           tar -cf - infrastructure/routing/{Containerfile,sources.lock,prepare.sh,build.sh,package.sh,OSRM-LICENSE.txt,NOTICE.txt,monaco.osm.pbf} \
               infrastructure/routing/rapidjson.sh tools/probes/p05-11/{rapidjson.patch,check.cpp} \
               infrastructure/routing/region-proof/{SHA256SUMS,prove.sh,verify_table.cpp,covered.osm.pbf,clipped.osm.pbf,covered.addresses.json,clipped.addresses.json} \
-              | "${cli[@]}" build --no-cache --target build --iidfile "$stage_id" -f infrastructure/routing/Containerfile -
+              | "${cli[@]}" build --no-cache --target build --iidfile "$stage_id" -f infrastructure/routing/Containerfile - > "$RUNNER_TEMP/build.log" 2>&1
           python3 -B tools/probes/p05-11/stage.py "$ENGINE" "$(<"$stage_id")" "$RUNNER_TEMP/reports/routing-stage.json"
       - name: Run both real lab starts, routing HTTP, graph proofs, Chromium and cleanup
         run: |
@@ -103,24 +139,34 @@ jobs:
           python3 -B tests/integration/local_lab_smoke.py --engine "$ENGINE" --browser
           git diff --quiet HEAD
       - name: Scan the tested ID and enforce all checks including the raw Debian verdict
+        id: scans
         run: |
           export PATH="$RUNNER_TEMP/ci-bin:$PATH"
           trivy --config '' --cache-dir "$RUNNER_TEMP/trivy-cache" --timeout 5m image \
               --disable-telemetry --skip-version-check --ignorefile '' --no-progress --download-db-only
-          bash tools/ci_scan.sh routing-images "$RUNNER_TEMP/reports" "$ENGINE" "$RUNNER_TEMP/craftos-routing.json"
-      - name: Inspect only the preliminary evidence before archival
+          bash tools/ci_scan.sh routing-images "$RUNNER_TEMP/reports" "$ENGINE" "$RUNNER_TEMP/craftos-routing.json" \
+              > "$RUNNER_TEMP/private-scan.log" 2>&1
+      - name: Verify the entire private evidence before generating one bounded public record
         id: audit
-        if: ${{ !cancelled() && steps.stage.outcome != 'skipped' }}
+        if: ${{ failure() && !cancelled() && steps.scans.outcome == 'failure' }}
         run: |
-          test -s "$RUNNER_TEMP/reports/routing-stage.json"
+          set -u
           test -z "$(find "$RUNNER_TEMP/reports" ! -type d ! -type f -print -quit)"
-          "$RUNNER_TEMP/ci-bin/trivy" --config '' --cache-dir "$RUNNER_TEMP/trivy-cache" --timeout 5m fs \
-              --disable-telemetry --skip-version-check --ignorefile '' --no-progress --scanners secret \
-              --secret-config '' --exit-code 1 --format json "$RUNNER_TEMP/reports" >/dev/null 2>/dev/null
+          check_private() {
+            "$RUNNER_TEMP/ci-bin/trivy" --config '' --cache-dir "$RUNNER_TEMP/trivy-cache" --timeout 5m fs \
+                --disable-telemetry --skip-version-check --ignorefile '' --no-progress --scanners secret \
+                --secret-config '' --exit-code 1 --format json "$1" >/dev/null 2>/dev/null
+          }
+          check_private "$RUNNER_TEMP/reports"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          git diff --quiet HEAD
+          python3 -I -B "$RUNNER_TEMP/public_420.py" collect
+          check_private "$RUNNER_TEMP/public"
+          (cd "$RUNNER_TEMP/public" && sha256sum measurement.json)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: ${{ !cancelled() && steps.audit.outcome == 'success' }}
+        if: ${{ failure() && !cancelled() && steps.audit.outcome == 'success' }}
         with:
           name: preliminary-420-${{ matrix.engine }}-4e0345fdced3
-          path: ${{ runner.temp }}/reports/
+          path: ${{ runner.temp }}/public/measurement.json
           if-no-files-found: error
           retention-days: 3
