@@ -17,6 +17,7 @@ class _PreviewState extends State<SketchCalibrationPreview> {
   final _session = SketchCalibration(1);
   late SketchRevision? _revision;
   LengthUnit? _unit;
+  Object _editor = Object();
   String _input = '';
   ScaleReference? _pending;
   bool _invalid = false;
@@ -35,6 +36,7 @@ class _PreviewState extends State<SketchCalibrationPreview> {
     _discard();
     _revision = _session.beginRevision(widget.revision);
     _unit = null;
+    _editor = Object();
     _input = '';
   }
 
@@ -67,6 +69,7 @@ class _PreviewState extends State<SketchCalibrationPreview> {
 
   Widget _panel(SketchRevision r) {
     final edit = _edit;
+    final editor = _editor;
     final selected = _unit;
     final confirmed = _session.confirmed;
     final ref = confirmed ?? _pending;
@@ -117,6 +120,7 @@ class _PreviewState extends State<SketchCalibrationPreview> {
                         _discard();
                         _input = '';
                         _unit = unit;
+                        _editor = Object();
                       });
                     },
                     child: Text(unit.symbol, semanticsLabel: unit.label),
@@ -125,7 +129,7 @@ class _PreviewState extends State<SketchCalibrationPreview> {
             ],
           ),
           TextField(
-            key: ValueKey(_unit),
+            key: ObjectKey(editor),
             enabled: _unit != null,
             decoration: InputDecoration(
               labelText: _unit == null ? 'Länge' : 'Länge in ${_unit!.symbol}',
@@ -133,6 +137,7 @@ class _PreviewState extends State<SketchCalibrationPreview> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             onChanged: (text) {
               if (!editable() || selected != _unit) return;
+              if (!identical(editor, _editor)) return;
               setState(() {
                 _discard();
                 _input = text;

@@ -76,6 +76,44 @@ void main() {
     },
   );
 
+  testWidgets('returning to metres rejects input from the old editor', (
+    t,
+  ) async {
+    await show(t, 1);
+    final field = find.byType(TextField);
+    EditableText editor() => t.widget<EditableText>(find.byType(EditableText));
+    await tap(t, 'm');
+    await t.enterText(field, '1');
+    await t.pumpAndSettle();
+    final stale = t.widget<TextField>(field).onChanged!;
+    await tap(t, 'cm');
+    expect(editor().controller.text, isEmpty);
+    await t.enterText(field, '100');
+    await t.pumpAndSettle();
+    await tap(t, 'm');
+    final current = editor().controller;
+    expect(current.text, isEmpty);
+    await t.enterText(field, '20');
+    await t.pump();
+    expect(editor().controller.text, '20');
+    await t.enterText(field, '2');
+    await t.pumpAndSettle();
+    expect(editor().controller, same(current));
+    expect(editor().controller.text, '2');
+
+    stale('1');
+    await t.pumpAndSettle();
+    expect(editor().controller.text, '2');
+    expect(button(confirm), findsNothing);
+    await tap(t, check);
+    expect(find.text('Vorschlag · 2 m\n2000 mm / 10 RE'), findsOneWidget);
+    expect(find.textContaining('Vorschlag · 1 m'), findsNothing);
+    expect(find.textContaining('Bestätigt'), findsNothing);
+    expect(find.textContaining('Fläche'), findsNothing);
+    await tap(t, confirm);
+    expect(find.textContaining('48000000 mm²'), findsOneWidget);
+  });
+
   testWidgets('touch, exact derivation and live result at 320 px and 200%', (
     t,
   ) async {
