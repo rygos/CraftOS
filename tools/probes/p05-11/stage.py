@@ -15,7 +15,7 @@ from reconcile import decode
 from verify_image import COMPILER, verify_copy
 
 sys.path.insert(0, str(ROOT))
-from tests.integration.routing_binary import dynamic
+from tests.integration.routing_binary import dynamic, libraries
 from tools.ci_native import PROGRAMS, REFERENCE, ROUTING, digest, sums, write_json
 from tools.ci_routing import BUILDER
 
@@ -34,6 +34,18 @@ def tree(folder):
 def identity(value):
     require(re.fullmatch('(?:sha256:)?[0-9a-f]{64}', value), 'invalid immutable ID')
     return value.removeprefix('sha256:')
+
+
+def verify_programs(programs, tools, live):
+    require(programs.keys() == tools.keys() == PROGRAMS.keys(), 'wrong set of programs')
+    for name, program in programs.items():
+        tool = tools[name]
+        require(program['sha256'] == tool['sha256'] == PROGRAMS[name]
+                and program['needed'] == sorted(tool['needed'])
+                and {k: v['sha256'] for k, v in program['closure'].items()}
+                == {k: v['sha256'] for k, v in tool['libraries'].items()},
+                'stage and image ELF measurements differ')
+    require(programs['osrm-routed']['closure'] == live['libraries'], 'different runtime dependencies')
 
 
 def inspect(engine, image, out):
@@ -75,10 +87,21 @@ def inspect(engine, image, out):
             check = copy('/build/rapidjson/check', 'check')
             require(sums(regular(meta / 'rapidjson/check.sha256').decode()) == {'check': digest(check)},
                     'wrong schema test output')
+            # Resolve each ELF graph again from the actual stage files. This
+            # includes extraction-only libraries absent from the running daemon.
+            directory = copy('/usr/lib/x86_64-linux-gnu', 'lib')
+            loaded = {name: {} for name in PROGRAMS}
+            for line in regular(meta / 'libraries.tsv').decode().splitlines():
+                tool, link, _, value = line.split('\t')
+                require(link not in loaded[tool], 'duplicate build library')
+                loaded[tool][link] = value
             programs = {}
             for name in PROGRAMS:
                 path = copy('/build/' + name, name)
-                programs[name] = {'sha256': digest(path), 'needed': dynamic(path)}
+                closure = libraries(path, directory, set(loaded[name]))
+                require(loaded[name] == {lib: item['sha256'] for lib, item in closure.items()},
+                        'build library differs from package record')
+                programs[name] = {'sha256': digest(path), 'needed': dynamic(path), 'closure': closure}
             measured = tree(meta)
             write_json(out, {
                 'releaseApproved': False, 'commit': run('git', 'rev-parse', 'HEAD', cwd=ROOT).decode().strip(),
@@ -139,8 +162,7 @@ def compare(first, second):
         require(stage['native'] == tree(reports / 'routing-build'), 'build and live evidence differ')
         readback(reports, live)
         actual = decode(regular(reports / 'routing-native.json'))['tools']
-        require({n: {'sha256': p['sha256'], 'needed': sorted(p['needed'])} for n, p in actual.items()}
-                == stage['programs'], 'stage and image program evidence differ')
+        verify_programs(stage['programs'], actual, live)
         matching.append((job, stage['programs'], stage['compilerSha256'], stage['native']))
     require(matching[0] == matching[1], 'cross-engine native outputs differ')
     print('Matching preliminary measurements only. No release or CI approval.')

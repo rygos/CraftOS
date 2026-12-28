@@ -10,7 +10,7 @@ import unittest
 import zlib
 
 from tests.integration.routing_binary import evidence_hash
-from tools.ci_native import require_distribution_fix, write_json
+from tools.ci_native import PROGRAMS, require_distribution_fix, write_json
 from tools.ci_routing import sbom as combined_sbom
 
 PROBE = Path(__file__).resolve().parents[2] / 'tools/probes/p05-11'
@@ -21,7 +21,7 @@ try:
     from lineage import DEB, FILES, LOCK, NEW, NOTICE, PATCH, ROOT, VERSION, pinned
     from preflight import sbom
     from receipt import ENTRY, clock, components, config, instant
-    from stage import identity, tree
+    from stage import identity, tree, verify_programs
     from reconcile import decode, reconcile, tracker, validate
     from verify_image import CHECK, COMMON, CONSUMERS, PREFIX, USED, compilation, dependencies
 finally:
@@ -170,6 +170,26 @@ class RoutingCandidateTests(unittest.TestCase):
             (root / 'alias').symlink_to(file)
             with self.assertRaises(ValueError):
                 tree(root)
+
+    def test_extraction_only_library_and_actual_runtime_must_match(self):
+        programs = {}
+        tools = {}
+        for name, value in PROGRAMS.items():
+            lib = 'libfixture_' + name + '.so'
+            item = {'sha256': value, 'needed': [lib]}
+            programs[name] = item | {'closure': {lib: {'sha256': 'b' * 64, 'needed': []}}}
+            tools[name] = item | {'libraries': {lib: {'sha256': 'b' * 64, 'owner': 'fixture'}}}
+        live = {'libraries': programs['osrm-routed']['closure']}
+        verify_programs(programs, tools, live)
+        for name in PROGRAMS:
+            other = deepcopy(programs)
+            next(iter(other[name]['closure'].values()))['sha256'] = 'f' * 64
+            with self.assertRaisesRegex(ValueError, 'ELF'):
+                verify_programs(other, tools, live)
+        changed = deepcopy(live)
+        next(iter(changed['libraries'].values()))['needed'] = ['additional.so']
+        with self.assertRaisesRegex(ValueError, 'runtime'):
+            verify_programs(programs, tools, changed)
 
     def test_full_runtime_not_just_first_entrypoint_argument(self):
         live = {'image': 'b' * 64, 'layers': ['sha256:' + 'a' * 64]}
