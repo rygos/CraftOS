@@ -25,6 +25,14 @@ case "$1" in
             a9dbd55962500549dcb933d8bce44a5c20eb3aca77e4ff45870d32f0d66bf948 /usr/share/cmake/RapidJSON/RapidJSONConfig.cmake \
             c48d9a87162d1d9c011059e377b440d2b296a8999f7905405d757f01b880c73a /usr/share/cmake/RapidJSON/RapidJSONConfigVersion.cmake \
             | sha256sum --strict -c -
+        # Compare the compiler actually selected in this image, including
+        # the C++ frontend. These are signed Ubuntu package bytes.
+        driver=/usr/bin/x86_64-linux-gnu-g++-15
+        frontend=/usr/libexec/gcc/x86_64-linux-gnu/15/cc1plus
+        test "$(readlink -e "$(command -v g++)")" = "$driver"
+        test "$(readlink -e "$(command -v c++)")" = "$driver"
+        test "$(readlink -e "$(g++ -print-prog-name=cc1plus)")" = "$frontend"
+        sha256sum "$driver" "$frontend" > compiler.sha256
         test "$(g++ -dumpmachine)" = x86_64-linux-gnu
         { g++ -dumpmachine; g++ -dumpfullversion; } > compiler.txt
         g++ -std=c++20 -O2 -Wall -Wextra -Werror -DNDEBUG -MD -MF check.d /src/check.cpp -o check
@@ -46,7 +54,8 @@ case "$1" in
         mkdir -p "$target/include"
         manifest /usr/include | cmp - "$evidence/patched.sha256"
         cp -R /usr/include/rapidjson "$target/include/"
-        cp "$evidence"/{original.sha256,patched.sha256,check.sha256,compiler.txt,check.d,commands.gz,consumers.tsv} "$target/"
+        cp "$evidence"/{original.sha256,patched.sha256,check.sha256,compiler.txt,compiler.sha256,check.d,commands.gz,consumers.tsv} "$target/"
+        cp /out/usr/share/doc/rapidjson-dev/copyright "$target/"
         cp /src/{rapidjson.patch,rapidjson.sh} "$target/"
         tar -xOf /src/rapidjson_1.1.0+dfsg2.orig.tar.gz rapidjson-1.1.0/license.txt > "$target/license.txt"
         printf '%s  %s\n' a140e5d46fe734a1c78f1a3c3ef207871dd75648be71fdda8e309b23ab8b1f32 "$target/license.txt" \

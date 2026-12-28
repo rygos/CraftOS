@@ -1,4 +1,4 @@
-"""Standalone evidence for one candidate only. No input or exemption for CI."""
+"""Shared source checks for one candidate. The standalone run grants no CI exemption."""
 
 import json
 import os

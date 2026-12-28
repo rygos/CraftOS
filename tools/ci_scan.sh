@@ -67,6 +67,7 @@ case "$kind" in
     builder=$(awk '$1 == "FROM" && $4 == "build" {print $2}' infrastructure/routing/Containerfile)
     [[ "$builder" =~ ^mcr\.microsoft\.com/dotnet/runtime-deps@sha256:[0-9a-f]{64}$ ]]
     [[ "$base" =~ ^mcr\.microsoft\.com/dotnet/runtime-deps@sha256:[0-9a-f]{64}$ ]]
+    date -u +%Y-%m-%dT%H:%M:%SZ > "$reports/routing-started.utc"
     cp -- "$record" "$reports/routing-tested.json"
     runtime=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["image"])' "$reports/routing-tested.json")
     [[ "$runtime" =~ ^(sha256:)?[0-9a-f]{64}$ ]]
@@ -87,18 +88,33 @@ case "$kind" in
       else
         "${cli[@]}" image save --output "$input" "${!name}"
       fi
+      # Preserve only a digest of the exact scan input, never export the images.
+      if [[ $engine == podman ]]; then
+        (cd "$input" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum) \
+          | sha256sum | cut -d' ' -f1 > "$reports/routing-$name.archive.sha256"
+      else
+        sha256sum < "$input" | cut -d' ' -f1 > "$reports/routing-$name.archive.sha256"
+      fi
       report "routing-$name" image --input "$input" --exit-on-eol 1
+      cp "$reports/trivy-version.json" "$reports/routing-$name.version.json"
       secrets image --input "$input" --image-config-scanners secret
       echo "ok - routing-$name secret and image configuration scan"
     done
-    python3 tools/ci_native.py "$reports" "$temp" "${record%.json}.native"
+    python3 -B tools/probes/p05-11/verify_image.py "$reports" "$temp" "${record%.json}.native"
+    secrets fs "$temp/headers"
+    "${scan[@]}" fs "${options[@]}" --scanners license --license-full --format json \
+      --output "$reports/routing-header-licenses.json" "$temp/headers"
     for name in native sources; do
       report "routing-$name" rootfs "$temp/$name" --exit-on-eol 1
+      cp "$reports/trivy-version.json" "$reports/routing-$name.version.json"
+      secrets rootfs "$temp/$name"
     done
     python3 tools/ci_routing.py "$reports"
     for name in builder base runtime native sources; do
       python3 tools/ci_scan_gate.py "$reports/routing-$name.scan.json" ubuntu
     done
+    # Write measurements before the still-mandatory raw Debian check. No override.
+    python3 -B tools/probes/p05-11/receipt.py "$reports" "$temp" "$engine"
     ;;
   web)
     report web-inputs fs apps/web --include-dev-deps --skip-dirs dist

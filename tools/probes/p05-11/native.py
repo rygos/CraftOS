@@ -19,8 +19,7 @@ def build_source(inputs, work):
     # Reuse only hash-checked archive inputs, never an existing object or executable.
     recipe = pinned(ROOT / ROUTING / 'build.sh',
                     'f6e06bbcb150137834cee0b4efe63ce62fe6e42741a3edbc9c359a2fd1521ec1').decode()
-    lock = pinned(ROOT / ROUTING / 'sources.lock',
-                  'b393e7b2664d7a87623ff5bbabdcb53edf928e3ac2df755d88146a6ff93b6a1d')
+    lock = pinned(ROOT / ROUTING / 'sources.lock', LOCK)
     for line in lock.decode().splitlines():
         digest, distro, path = line.split()
         if distro == 'ubuntu':

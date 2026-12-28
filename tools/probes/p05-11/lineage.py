@@ -157,6 +157,7 @@ def derive(inputs, out):
         run('tar', '--no-same-owner', '-xf', inputs / ORIG, cwd=work)
         run('tar', '--no-same-owner', '-xf', inputs / QUILT, 'debian/patches', cwd=work)
         source = work / 'rapidjson-1.1.0'
+        require(not any((source / 'bin/jsonchecker').iterdir()), 'unexpected JSON_checker payload')
         patches = work / 'debian/patches'
         series = (patches / 'series').read_text().splitlines()
         for name in series:
