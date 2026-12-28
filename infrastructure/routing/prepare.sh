@@ -40,6 +40,18 @@ for library in *.deb; do
     dpkg-deb -f "$library" Package Version Architecture
 done
 # Only headers and the build-system interface, no archive executable or maintainer script.
+test ! -e /usr/include/rapidjson && test ! -L /usr/include/rapidjson || exit 1
+test ! -e /usr/share/cmake/RapidJSON && test ! -L /usr/share/cmake/RapidJSON || exit 1
 cp -R headers/usr/include/. /usr/include/
 cp -R headers/usr/share/cmake/RapidJSON /usr/share/cmake/
 dpkg-query -W -f='${binary:Package}\t${Version}\n' | sort > /installed.tsv
+
+# Only the compiler copy becomes a CraftOS derivative. Keep /src/headers
+# and every Debian control/notice byte intact as the original evidence.
+printf '%s  %s\n' \
+    72b1f6bbe3861c380a4d9843e569a6ab3eea172b27810f428b869a5bb464c818 rapidjson.patch \
+    10584b601bdcab607ff6b441c35a381e6f63df76be5841228b4d6176117d580c /usr/include/rapidjson/schema.h \
+    | sha256sum --strict -c -
+patch --directory=/usr --batch --forward --fuzz=0 --no-backup-if-mismatch -p1 < rapidjson.patch
+printf '%s  %s\n' 644f6637723e7d59327da0e557fce4d036ac795e8b234f744544a23c4a8317a7 /usr/include/rapidjson/schema.h \
+    | sha256sum --strict -c -
