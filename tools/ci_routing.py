@@ -60,6 +60,8 @@ def sbom(reports, proof, catalogs):
                 if result.get('Type') == 'ubuntu' for p in result.get('Packages', [])}
     components = []
     uapi = json.loads((reports / 'routing-uapi.json').read_text())
+    provenance = json.loads((reports / 'routing-rapidjson.cdx.json').read_text())
+    original, derivative = provenance['components']
     licenses['rapidjson-dev'] = ['MIT', 'BSD-3-Clause']
     licenses['linux-libc-dev'] = ['See /usr/share/doc/linux-libc-dev/copyright and per-header syscall notes']
     for name, metadata in proof['packages'].items():
@@ -73,11 +75,21 @@ def sbom(reports, proof, catalogs):
                                           {'name': 'craftos:package:source', 'value': metadata['source']}]})
         if 'sourceSha256' in metadata:
             components[-1]['properties'].append({'name': 'craftos:input:sha256', 'value': metadata['sourceSha256']})
+        if name == 'rapidjson-dev':
+            if original['name'] != name or original['version'] != metadata['version'] or (
+                    original['hashes'] != [{'alg': 'SHA-256', 'content': metadata['sourceSha256']}]):
+                raise ValueError('wrong RapidJSON package input')
+            components[-1]['components'] = original['components']
+            components[-1]['properties'].extend(original['properties'])
         if name == 'linux-libc-dev':
             components[-1]['components'] = [
                 {'name': path, 'type': 'file', 'hashes': [{'alg': 'SHA-256', 'content': checksum}]}
                 for path, checksum in sorted(uapi['headers'].items())]
-    dependencies = []
+    derived = 'craftos-rapidjson-headers'
+    if derivative['name'] != derived or derivative['version'] != 'backport.1':
+        raise ValueError('wrong RapidJSON derivative')
+    components.append(derivative | {'bom-ref': derived})
+    dependencies = [{'ref': derived, 'dependsOn': ['rapidjson-dev']}]
     for name, program in proof['tools'].items():
         components.append({'type': 'application', 'name': name, 'bom-ref': name, 'version': VERSION,
                            'hashes': [{'alg': 'SHA-256', 'content': program['sha256']}],
@@ -85,8 +97,11 @@ def sbom(reports, proof, catalogs):
         owners = {v['owner'] for v in program['libraries'].values()}
         dependencies.append({'ref': name, 'dependsOn': sorted(owners | {'osrm-backend'})})
     # Compiler depfiles span all targets, so describe them at the shared build level.
-    dependencies.append({'ref': 'osrm-backend',
-                         'dependsOn': sorted(set(proof['headers']) | {'libc6-dev', 'libgcc-15-dev'})})
+    # The original package owns the unchanged bytes. The build consumes the
+    # separately identified complete tree, including the patched schema header
+    # used by the compatibility check, not by the OSRM translation units.
+    owners = (set(proof['headers']) - {'rapidjson-dev'}) | {derived, 'libc6-dev', 'libgcc-15-dev'}
+    dependencies.append({'ref': 'osrm-backend', 'dependsOn': sorted(owners)})
     write_json(reports / 'routing-build.cdx.json', {'bomFormat': 'CycloneDX', 'specVersion': '1.6',
                                                    'version': 1, 'components': components,
                                                    'dependencies': dependencies})

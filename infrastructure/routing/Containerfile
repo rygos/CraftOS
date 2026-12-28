@@ -2,14 +2,14 @@
 FROM mcr.microsoft.com/dotnet/runtime-deps@sha256:1228dfaa3b33fdf50312af13033c90ed3fc8fe26751d90528791a306d67911b5 AS runtime
 FROM mcr.microsoft.com/dotnet/runtime-deps@sha256:2b1fed5a2d335585554b335d47631beb36b5348c798f2b96c68a7d9035322385 AS build
 WORKDIR /src
-COPY infrastructure/routing/sources.lock infrastructure/routing/prepare.sh ./
+COPY infrastructure/routing/sources.lock infrastructure/routing/prepare.sh tools/probes/p05-11/rapidjson.patch ./
 RUN --mount=type=secret,id=lab_ca bash prepare.sh && mkdir /build /out && chown 1654 /src /build /out
 USER 1654:1654
-COPY infrastructure/routing/build.sh ./
-RUN --network=none bash build.sh
+COPY infrastructure/routing/build.sh infrastructure/routing/rapidjson.sh tools/probes/p05-11/check.cpp ./
+RUN --network=none bash rapidjson.sh check && bash build.sh && bash rapidjson.sh consumers
 COPY --from=runtime / /base/
 COPY infrastructure/routing/package.sh ./
-RUN --network=none bash package.sh
+RUN --network=none bash package.sh && bash rapidjson.sh package
 
 FROM build AS graph
 WORKDIR /build
@@ -19,14 +19,14 @@ RUN --network=none echo '337f78a5e5192f58e87bdf2b80aa506e4e874ffe8455cb8bceff05a
     /build/osrm-partition -t 2 monaco.osrm && /build/osrm-customize -t 2 monaco.osrm
 
 # Synthetic coverage regression only. These graph files and the probe never
-# enter the runtime stage; only a small text evidence file is copied.
+# enter the runtime stage; only the result and parser depfile are copied.
 COPY --chown=1654:1654 infrastructure/routing/region-proof/ /build/region-proof/
 RUN --network=none timeout --kill-after=5 180 bash /build/region-proof/prove.sh
 
 FROM runtime
 COPY --from=build /out/ /
 COPY --from=graph --chown=65532:65532 /build/monaco.osrm.* /routing/
-COPY --from=graph --chown=65532:65532 /build/region-proof/proof.txt /usr/share/doc/osrm/region-proof.txt
+COPY --from=graph --chown=65532:65532 /build/region-proof/region-proof.txt /build/region-proof/verify_table.d /usr/share/doc/osrm/
 COPY infrastructure/routing/OSRM-LICENSE.txt infrastructure/routing/NOTICE.txt /usr/share/doc/osrm/
 USER 65532:65532
 RUN --network=none ["/usr/local/bin/osrm-routed","--ip","127.0.0.1","--algorithm","mld","--trial=1","/routing/monaco.osrm"]
