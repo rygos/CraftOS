@@ -11,9 +11,11 @@ jobs:
   owned:
     if: >-
       github.repository == 'rygos/CraftOS' &&
+      github.event.repository.visibility == 'public' &&
       toJSON(github.event.repository.private) == 'false' &&
       github.event_name == 'push' && github.ref == 'refs/heads/qa/first-admin-owned-411-7d9051ea-run1' &&
-      github.event.created == true && toJSON(github.event.forced) == 'false' &&
+      toJSON(github.event.created) == 'true' && toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
       github.event.before == '0000000000000000000000000000000000000000' &&
       github.event.after == github.sha && github.run_number == 1 && github.run_attempt == 1
     runs-on: ubuntu-24.04
@@ -26,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 4
+          fetch-depth: 6
       - name: Require the reviewed checkpoint, overlay and single activation file
         env:
           HOST_KIND: ${{ runner.environment }}
@@ -42,20 +44,28 @@ jobs:
           [[ $(git rev-parse 'HEAD^{commit}') == "$GITHUB_SHA" && $(git rev-parse 'HEAD^1^{tree}') == "$tree" ]]
           overlay=$(git rev-parse HEAD^^)
           [[ $(git rev-list -1 --parents HEAD^) == "$parent $overlay" ]]
-          [[ $(git rev-list -1 --parents HEAD^^) == "$overlay $base" ]]
+          previous=$(git rev-parse HEAD~3)
+          original=$(git rev-parse HEAD~4)
+          [[ $(git rev-list -1 --parents HEAD^^) == "$overlay $previous" ]]
+          [[ $(git rev-list -1 --parents HEAD~3) == "$previous $original" ]]
+          [[ $(git rev-list -1 --parents HEAD~4) == "$original $base" ]]
           [[ $(git rev-parse "$base^{tree}") == 692eb22a9282c7983c2af102c1331a57ae14dac5 ]]
-          [[ $(git rev-parse "$overlay^{tree}") == 8c39376478026c84972f499d22ce8a90232c84e4 ]]
-          [[ $(git diff --name-status HEAD^^ HEAD^) == $'A\t'"$draft" ]]
+          [[ $(git rev-parse "$original^{tree}") == 8c39376478026c84972f499d22ce8a90232c84e4 ]]
+          [[ $(git rev-parse "$previous^{tree}") == 6b2dde7fd98c75b2063122f7479c520e65efda1e ]]
+          [[ $(git rev-parse "$overlay^{tree}") == 4b3b3ee6b7f684f42ee41f7f7f63f8227e5f1a8c ]]
+          [[ $(git diff --name-status HEAD^^ HEAD^) == $'M\t'"$draft" ]]
           [[ $(git diff --name-status HEAD^ HEAD) == $'A\t'"$workflow" ]]
+          [[ $(git ls-tree HEAD -- "$workflow") == "100644 blob "* ]]
           [[ -f $workflow && ! -L $workflow && -f $draft && ! -L $draft ]]
           sed -e "s/@INERT[_]PARENT@/$parent/g" -e "s/@INERT[_]TREE@/$tree/g" "$draft" | cmp - "$workflow"
           status=$(git status --porcelain)
           [[ -z $status ]]
           cd "$SUITE"
           sha256sum --check --strict <<'PINS'
-          3295e85dacef2e38e04c35939425d8d8d5f0608eb647392b4d0f70e6bb0f5b6b  FirstAdminOperatorChecks.cs
+          52cefe29ef331f32bbdb7ab9181a75712776862d703ba70dd08d85a9710cc6c2  FirstAdminOperatorChecks.cs
           3e3c35cd59f2d97c1e148f7ff7fbf038b9298844a1154d9acaaca553a8fe8217  ReferenceMigrationTests.cs
-          4d3e5013b6ca4ff1ce3275fc27caf9404c013069051fc1d8af7c85392fcb6c29  first_admin_runner.py
+          9256313e93152141634663f99f4fbd6f11aec2f475fede7c3125782f431bb675  first_admin_runner.py
+          2408bb235099451bbdf52321a60780847014c1663a526a6dfdd332f50548d960  test_first_admin_runner.py
           5e54745d08abbfadcf3fbcd18e73aac0f2a50c4c7ff1221fe543fd2eb941ad76  run-podman.sh
           f8728536fa769a65d57258bfdcf800064a9f4c23209662e04e251461b8de8714  ../first_admin_reservation.sql
           PINS
@@ -100,6 +110,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          python3 -B "$SUITE/test_first_admin_runner.py"
           python3 -B "$SUITE/test_run_podman.py"
           python3 -B - <<'PY'
           import os, re, subprocess
