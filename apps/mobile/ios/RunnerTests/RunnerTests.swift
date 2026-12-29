@@ -1,3 +1,4 @@
+import Darwin
 import Flutter
 import Foundation
 import Testing
@@ -298,3 +299,263 @@ struct RunnerTests {
   }
   #endif
 }
+
+#if targetEnvironment(simulator)
+// Test target only. Never call the attribute-setting Vault open path.
+private enum OfflineProfileFiles {
+  private struct Entry: Equatable {
+    let volume: dev_t
+    let inode: ino_t
+    let size: off_t
+    let mode: mode_t
+  }
+
+  private static func entry(_ url: URL, directory: Bool, protected: Bool = false) throws -> Entry {
+    let path = url.path.hasSuffix("/") ? String(url.path.dropLast()) : url.path
+    var s = stat()
+    guard lstat(path, &s) == 0, s.st_uid == getuid(), s.st_ino != 0,
+          s.st_mode & 0o002 == 0,
+          s.st_mode & mode_t(S_IFMT) == mode_t(directory ? S_IFDIR : S_IFREG),
+          directory || (s.st_nlink == 1 && s.st_size > 0)
+    else { throw DeviceError.unavailable }
+    if protected {
+      let attrs = try FileManager.default.attributesOfItem(atPath: path)
+      var fresh = URL(fileURLWithPath: path, isDirectory: directory)
+      fresh.removeAllCachedResourceValues()
+      guard (attrs[.systemNumber] as? NSNumber)?.int32Value == s.st_dev,
+            (attrs[.systemFileNumber] as? NSNumber)?.uint64Value == s.st_ino,
+            (attrs[.ownerAccountID] as? NSNumber)?.uint32Value == s.st_uid,
+            attrs[.protectionKey] as? FileProtectionType == .complete,
+            try fresh.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true
+      else { throw DeviceError.unavailable }
+    }
+    return Entry(volume: s.st_dev, inode: s.st_ino, size: s.st_size, mode: s.st_mode)
+  }
+
+  private static func observe(_ request: OfflineRequest) throws -> [Entry] {
+    let fs = FileManager.default
+    let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+    let library = home.appendingPathComponent("Library", isDirectory: true)
+    let base = library.appendingPathComponent("Application Support", isDirectory: true)
+    let roots = fs.urls(for: .applicationSupportDirectory, in: .userDomainMask)
+    guard roots.count == 1, roots.first?.path == base.path else { throw DeviceError.unavailable }
+    let dir = base.appendingPathComponent("Offline-" + request.name, isDirectory: true)
+    var entries = try [entry(home, directory: true), entry(library, directory: true),
+                       entry(base, directory: true), entry(dir, directory: true, protected: true)]
+    guard try fs.contentsOfDirectory(atPath: dir.path) == ["offline.db"]
+    else { throw DeviceError.unavailable }
+    let file = dir.appendingPathComponent("offline.db", isDirectory: false)
+    entries.append(try entry(file, directory: false, protected: true))
+    guard Set(entries.map { $0.volume }).count == 1,
+          Set(entries.map { $0.inode }).count == entries.count else { throw DeviceError.unavailable }
+    return entries
+  }
+
+  static func matches(_ request: OfflineRequest) -> Bool {
+    guard !request.create, request.proof == nil else { return false }
+    do { return try observe(request) == observe(request) } catch { return false }
+  }
+}
+
+struct ProfileFiles359 {
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] == "CraftOS-359-Disposable"))
+  func noCreationOrRepair() {
+    do { try probe() } catch { Issue.record("Profile fixture or protection unavailable") }
+  }
+
+  private func probe() throws {
+    let fs = FileManager.default
+    let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+    let library = home.appendingPathComponent("Library", isDirectory: true)
+    let root = library.appendingPathComponent("Application Support", isDirectory: true)
+    let roots = fs.urls(for: .applicationSupportDirectory, in: .userDomainMask)
+    guard roots.count == 1, roots.first?.path == root.path else { throw DeviceError.unavailable }
+    let ids = (0..<5).map { _ in UUID().uuidString.lowercased() }
+    let own = try OfflineRequest(["profile": ids, "create": false])
+    let other = try OfflineRequest(["profile": Array(ids.reversed()), "create": false])
+    let dir = root.appendingPathComponent("Offline-" + own.name, isDirectory: true)
+    let db = dir.appendingPathComponent("offline.db", isDirectory: false)
+    func matches() -> Bool { OfflineProfileFiles.matches(own) }
+    let sibling = root.appendingPathComponent("Offline-" + other.name, isDirectory: false)
+    let aliases = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    let alias = aliases.appendingPathComponent("copy", isDirectory: false)
+    let fixture = Fixture(home: home.path)
+    defer { fixture.cleanup() }
+    try fixture.anchor(home)
+    try fixture.anchor(library)
+    let before = try fixture.find(root.path)
+    #expect(!matches())
+    guard try fixture.find(root.path) == before else { throw DeviceError.unavailable }
+    if let before { try fixture.anchor(root, expected: before) }
+    else { try fixture.mkdir(root) }
+    guard try fixture.find(dir.path) == nil else { throw DeviceError.unavailable }
+    try fixture.mkdir(aliases)
+    try fixture.mkdir(dir)
+    func exclude(_ url: URL, _ flag: Bool) throws {
+      _ = try fixture.verify(url.path)
+      var item = url
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = flag
+      try item.setResourceValues(values)
+    }
+    func protect(_ url: URL, _ level: FileProtectionType) throws {
+      _ = try fixture.verify(url.path)
+      try fs.setAttributes([.protectionKey: level], ofItemAtPath: url.path)
+    }
+    try protect(dir, .complete)
+    try exclude(dir, true)
+    #expect(!matches())
+    guard try fs.contentsOfDirectory(atPath: dir.path).isEmpty else { throw DeviceError.unavailable }
+    let sample = Data([1, 2, 3])
+    try fixture.file(db, sample)
+    try protect(db, .complete)
+    try exclude(db, true)
+    #expect(matches())
+    #expect(!OfflineProfileFiles.matches(other))
+    try fixture.symlink(dir, sibling)
+    #expect(!OfflineProfileFiles.matches(other))
+    try fixture.drop(sibling)
+    for create in [false, true] {
+      let challenge: [Any] = [ids[0], ids[1], Int64(0)]
+      let signing = try OfflineRequest(["profile": ids, "create": create, "challenge": challenge])
+      #expect(!OfflineProfileFiles.matches(signing))
+    }
+    try exclude(db, false)
+    #expect(!matches())
+    var fresh = db
+    fresh.removeAllCachedResourceValues()
+    let excluded = try fresh.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup
+    #expect(excluded != true)
+    try exclude(db, true)
+    try protect(db, .none)
+    #expect(!matches())
+    let attrs = try fs.attributesOfItem(atPath: db.path)
+    #expect(attrs[.protectionKey] as? FileProtectionType == FileProtectionType.none)
+    try protect(db, .complete)
+    #expect(matches())
+    for suffix in ["-wal", "-shm", "-journal", ".extra"] {
+      let sidecar = dir.appendingPathComponent("offline.db" + suffix)
+      try fixture.file(sidecar, Data())
+      #expect(!matches())
+      try fixture.drop(sidecar)
+    }
+    try fixture.link(db, alias)
+    #expect(!matches())
+    try fixture.drop(db)
+    try fixture.symlink(alias, db)
+    #expect(!matches())
+    _ = try fixture.verify(alias.path)
+    let observed = try Data(contentsOf: alias)
+    #expect(observed == sample)
+  }
+
+  private struct ID: Equatable {
+    let device: dev_t
+    let inode: ino_t
+    let kind: mode_t
+  }
+
+  private final class Fixture {
+    let home: String
+    private var known: [String: ID] = [:]
+    private var owned: [String] = []
+
+    init(home: String) { self.home = home }
+
+    private func identity(_ s: stat) throws -> ID {
+      guard s.st_uid == getuid(), s.st_ino != 0 else { throw DeviceError.unavailable }
+      return ID(device: s.st_dev, inode: s.st_ino, kind: s.st_mode & mode_t(S_IFMT))
+    }
+
+    func find(_ path: String) throws -> ID? {
+      var s = stat()
+      if lstat(path, &s) == 0 { return try identity(s) }
+      guard errno == ENOENT else { throw DeviceError.unavailable }
+      return nil
+    }
+
+    func anchor(_ url: URL, expected: ID? = nil) throws {
+      guard let id = try find(url.path), id.kind == mode_t(S_IFDIR),
+            expected == nil || expected == id else { throw DeviceError.unavailable }
+      known[url.path] = id
+    }
+
+    private func parent(_ path: String) throws {
+      let pathParent = (path as NSString).deletingLastPathComponent
+      guard pathParent != path, try verify(pathParent).kind == mode_t(S_IFDIR)
+      else { throw DeviceError.unavailable }
+    }
+
+    func verify(_ path: String) throws -> ID {
+      guard let id = known[path] else { throw DeviceError.unavailable }
+      if path != home { try parent(path) }
+      guard try find(path) == id else { throw DeviceError.unavailable }
+      return id
+    }
+
+    private func remember(_ path: String, _ kind: mode_t, expected: ID? = nil) throws {
+      guard known[path] == nil, let id = try find(path), id.kind == kind,
+            expected == nil || expected == id else { throw DeviceError.unavailable }
+      known[path] = id
+      owned.append(path)
+    }
+
+    func mkdir(_ url: URL) throws {
+      try parent(url.path)
+      guard Darwin.mkdir(url.path, 0o700) == 0 else { throw DeviceError.unavailable }
+      try remember(url.path, mode_t(S_IFDIR))
+    }
+
+    func file(_ url: URL, _ bytes: Data) throws {
+      try parent(url.path)
+      let fd = Darwin.open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+      guard fd >= 0 else { throw DeviceError.unavailable }
+      defer { if Darwin.close(fd) != 0 { Issue.record("Fixture close failed") } }
+      var s = stat()
+      guard fstat(fd, &s) == 0 else { throw DeviceError.unavailable }
+      try remember(url.path, mode_t(S_IFREG), expected: identity(s))
+      if !bytes.isEmpty {
+        let count = bytes.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
+        guard count == bytes.count else { throw DeviceError.unavailable }
+      }
+    }
+
+    func link(_ source: URL, _ url: URL) throws {
+      try parent(url.path)
+      let id = try verify(source.path)
+      guard owned.contains(source.path), id.kind == mode_t(S_IFREG),
+            Darwin.link(source.path, url.path) == 0 else { throw DeviceError.unavailable }
+      try remember(url.path, mode_t(S_IFREG), expected: id)
+    }
+
+    func symlink(_ source: URL, _ url: URL) throws {
+      try parent(url.path)
+      _ = try verify(source.path)
+      guard owned.contains(source.path), Darwin.symlink(source.path, url.path) == 0
+      else { throw DeviceError.unavailable }
+      try remember(url.path, mode_t(S_IFLNK))
+    }
+
+    func drop(_ url: URL) throws { try remove(url.path) }
+
+    private func remove(_ path: String) throws {
+      guard owned.contains(path) else { throw DeviceError.unavailable }
+      let id = try verify(path)
+      let result = id.kind == mode_t(S_IFDIR) ? Darwin.rmdir(path) : Darwin.unlink(path)
+      guard result == 0 else { throw DeviceError.unavailable }
+      known.removeValue(forKey: path)
+      owned.removeAll { $0 == path }
+      guard try find(path) == nil else { throw DeviceError.unavailable }
+    }
+
+    func cleanup() {
+      for path in Array(owned.reversed()) {
+        do { try remove(path) } catch { Issue.record("Fixture cleanup failed") }
+      }
+      for path in known.keys where !owned.contains(path) {
+        do { _ = try verify(path) } catch { Issue.record("Fixture root changed") }
+      }
+    }
+  }
+}
+#endif

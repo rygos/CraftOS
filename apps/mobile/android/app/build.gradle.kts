@@ -15,6 +15,7 @@ android {
 
     defaultConfig {
         applicationId = "de.craftos.craftos_mobile"
+        testInstrumentationRunner = "de.craftos.craftos_mobile.ProfileFiles359"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
