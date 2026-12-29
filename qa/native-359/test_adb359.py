@@ -109,6 +109,78 @@ class Handshake(unittest.TestCase):
             self.assertEqual(finish.call_count, 3)
         self.assertNotIn('private', self.log.getvalue())
 
+    def test_observer_categories(self):
+        with patch('session.sp.Popen') as spawn, patch('session.os.getsid') as sid:
+            ps = spawn.return_value
+            ps.pid = 900001
+            for data, code, error, reason in [
+                    (b'', 1, None, 'PS_EXIT'), (b'', 0, None, 'PS_SELF'),
+                    (b'private', 0, None, 'PS_FIELDS'), (b'private 1 2 3 S', 0, None, 'PS_NUMBER'),
+                    (b'900002 1 2 3 S', 0, PermissionError(), 'PS_SID'),
+                    (b'900002 1 2 3 S', 0, ProcessLookupError(), 'ANCHOR_LOOKUP')]:
+                ps.communicate.return_value = (data, None)
+                ps.returncode, sid.side_effect = code, error
+                with self.assertRaises(session.ObservationError) as caught:
+                    session.snapshot(900002)
+                self.assertEqual(caught.exception.args, (session.Fault[reason],))
+            ps.communicate.side_effect = session.sp.TimeoutExpired('private', 5)
+            with self.assertRaises(session.ObservationError) as caught:
+                session.snapshot()
+            self.assertEqual(caught.exception.args, (session.Fault.PS_TIMEOUT,))
+            ps.kill.assert_called_once()
+            ps.wait.assert_called_once_with(3)
+        self.trace.failure(session.ObservationError('private'))
+        self.assertEqual(self.trace.first, 'FAIL ENTRY CHECK')
+        self.assertNotIn('private', self.log.getvalue())
+
+    def test_wait_and_cleanup_never_signal_uncertain_family(self):
+        leader = 900002
+        anchor = session.Row(os.getpid(), leader, os.getuid(), leader, False)
+        member = anchor._replace(parent=leader)
+        outside = member._replace(group=900003, sid=900003)
+        with (patch('session.ctypes.CDLL') as lib, patch('session.sp.Popen') as spawn,
+              patch('session.snapshot') as snapshot, patch('session.os.killpg') as send):
+            lib.return_value.prctl.return_value = 0
+            spawn.return_value = NS(pid=leader)
+            for row, child, reason in [
+                    (None, None, 'ANCHOR_MISSING'), (anchor._replace(parent=0), None, 'ANCHOR_PARENT'),
+                    (anchor._replace(group=1), None, 'ANCHOR_GROUP'),
+                    (anchor._replace(uid=anchor.uid+1), None, 'ANCHOR_UID'),
+                    (anchor._replace(sid=1), None, 'ANCHOR_SID'),
+                    (anchor, member._replace(group=1), 'MEMBER_GROUP'),
+                    (anchor, member._replace(uid=anchor.uid+1), 'MEMBER_UID'),
+                    (anchor, member._replace(sid=1), 'MEMBER_SID'),
+                    (anchor, outside, 'CHILD_OUTSIDE'),
+                    (anchor, outside._replace(zombie=True, sid=None), 'CHILD_ZOMBIE')]:
+                trace = Trace()
+                snapshot.return_value = {leader: row} if row else {}
+                if child:
+                    snapshot.return_value[900003] = child
+                with self.assertRaises(session.ObservationError) as caught:
+                    session.call('private', trace=BuildSteps(trace, 'BASE_').step('APK'))
+                trace.failure(caught.exception)
+                self.assertEqual(trace.first, 'FAIL BASE_APK_WAIT '+reason)
+                self.assertIn('ALSO FAIL BASE_APK_CLEANUP '+reason, trace.seen)
+                self.assertNotIn('CHECK BASE_APK_CLEAN', trace.seen)
+            send.assert_not_called()
+        for raw in ('private', '900002', '900003'):
+            self.assertNotIn(raw, self.log.getvalue())
+
+    def test_cleanup_rechecks(self):
+        leader = 900002
+        row = session.Row(os.getpid(), leader, os.getuid(), leader, False)
+        with (patch('session.snapshot', return_value={leader: row}),
+              patch('session.os.getpgid') as group, patch('session.os.getsid') as sid,
+              patch('session.os.killpg') as send):
+            for pg, session_id, reason in [(1, leader, 'CLEAN_GROUP'), (leader, 1, 'CLEAN_SID'),
+                                           (leader, None, 'CLEAN_LOOKUP')]:
+                group.return_value, sid.return_value = pg, session_id
+                sid.side_effect = ProcessLookupError() if session_id is None else None
+                with self.assertRaises(session.ObservationError) as caught:
+                    session.finish(NS(pid=leader))
+                self.assertEqual(caught.exception.args, (session.Fault[reason],))
+            send.assert_not_called()
+
     def test_window(self):
         run.await_adb(self.server, self.trace)
         self.assertEqual(self.sleep.call_count, 50)

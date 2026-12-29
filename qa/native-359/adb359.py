@@ -1,6 +1,7 @@
 """Bounded, fixed diagnostics for the private ADB handshake and Android builds."""
 import os, signal, subprocess
 from evidence import require
+from session import Fault, ObservationError
 
 SIGNALS = {s: s.name for s in (signal.SIGABRT, signal.SIGSEGV, signal.SIGILL, signal.SIGBUS,
                                 signal.SIGSYS, signal.SIGKILL, signal.SIGTERM)}
@@ -73,6 +74,8 @@ class Trace:
             (PermissionError, 'DENIED'), (FileNotFoundError, 'ABSENT'),
             (OSError, 'OS'), (UnicodeError, 'TEXT'), (ValueError, 'CHECK'),
             (KeyError, 'MISSING'), (RuntimeError, 'STATE')) if isinstance(error, cls)), 'OTHER')
+        if type(error) is ObservationError and len(error.args) == 1 and type(error.args[0]) is Fault:
+            kind = error.args[0].name
         message = 'FAIL '+self.current+' '+kind
         if self.first is None:
             self.first = message
