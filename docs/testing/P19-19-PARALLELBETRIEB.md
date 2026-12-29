@@ -99,6 +99,34 @@ ist jede unbelegte Bewegung **nicht prüfbar**. Keine Null einsetzen und keine
 Buchung auslösen. Die Katalogabfrage aus [#423](https://github.com/rygos/CraftOS/issues/423)
 liefert keinen Bewegungsbeleg.
 
+### Nachträgliche Arbeitszeit · synthetische Büroprobe, noch nicht ausgeführt
+
+Für die spätere Büroprobe den bereits technisch geprüften Oktober-Fall aus
+[PR #478](https://github.com/rygos/CraftOS/pull/478) wiederverwenden.
+Die [PostgreSQL-Prüfung](https://github.com/rygos/CraftOS/blob/bd3290b5b68d0d67fee2512385e54802549850fe/tests/integration/CraftOS.PostgreSql.Tests/PeriodChecks.cs#L88-L203)
+hat eine unveränderliche Monatsfreigabe von zehn Minuten und einen danach
+eingehenden eigenen Arbeitszeitbeleg geprüft. Im synthetischen Beispiel
+am 26.10.2025 liegt die Arbeit zwischen 02:30 Uhr MESZ (UTC+02:00) und
+02:30 Uhr MEZ (UTC+01:00) plus 100 ns. Das sind exakt eine Stunde und
+100 ns, nicht null Minuten. Die aktuelle Berechnung steigt auf 70 Minuten
+und 100 ns; die alte Freigabe über zehn Minuten bleibt unverändert.
+
+| Büro-Nachweis | Erwartung im späteren isolierten Bedienlauf |
+| --- | --- |
+| Erste Monatsfreigabe | Zehn Minuten; ursprüngliche Fassung und Entscheidung erhalten. |
+| Eingang und Wiederholung desselben Belegs | Genau eine zusätzliche Arbeitszeit; identische Quittung bei Wiederholung. |
+| Aktuelle Berechnung | 70 Minuten und 100 ns; keine automatische neue Freigabe. |
+| Erneute Einreichung und Entscheidung | Verknüpfte Nachfolgerfassung, separate berechtigte Entscheidung; Original unverändert. |
+| Getrennte interne Übergaben | Payroll und Projects jeweils separat nachweisen; Eingang oder Freigabe allein ist kein Übergabebeleg. |
+
+Der vorhandene Datenbanktest verwendet eine inerte synthetische
+Prüfberechtigung und belegt weder ein physisches Gerät noch die Büroansicht
+oder die tatsächliche Weitergabe an Payroll/Projects. Im späteren Lauf die
+Fassungen, die passenden Quittungen, die Zeitversätze und die sichtbaren
+Status vergleichen; fehlt eine Beobachtung, diese ausdrücklich als
+**nicht prüfbar** erfassen. Keine echte Lohnabrechnung oder bestätigte
+Projekt-Istbuchung auslösen.
+
 ## Wochenentscheidungen und Stopp
 
 Die Pilotleitung protokolliert wöchentlich je Bereich die vier Anzahlen,
