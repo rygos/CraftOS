@@ -89,15 +89,63 @@ def check_document(row, edition, prefix, lines):
     require(natural(snap['TaxCents'], 0) == tax and natural(snap['GrossCents']) == net + tax)
     for field, cents in [('net_amount', net), ('tax_amount', tax), ('gross_amount', net + tax)]:
         amount = row[field]
+        if type(amount) is Decimal:
+            # numeric(12,2) at most. Even zero can carry an extreme exponent and compare equal.
+            require(amount.is_finite() and -2 <= amount.adjusted() <= 9)
         require(type(amount) in (int, Decimal) and amount == Decimal(cents).scaleb(-2))
     return sequence
 
 
-def history(data):
+def history(data, *, legacy=False):
     try:
+        if legacy:
+            return _legacy(data)
         _history(data)
     except (KeyError, ValueError, TypeError) as error:
         raise RecoveryError('Ungültige Rechenbeleg-Historie im Mandantenexport.') from error
+
+
+def _legacy(data):
+    # Only recorded references and the old D6 format. Never infer intervening issues or a start.
+    issues = keyed((r for r in data['tenancy.audit'] if r.get('action') == 'document.issued'),
+                   lambda r: (identifier(r['company_id']), identifier(r['subject_id'])))
+    if not issues and not any(data['tenancy.' + t] for t in ('number_series', 'number_edition', 'company_document')):
+        return
+    identifier(data['tenancy.tenant'][0]['id'])
+    companies = keyed(data['tenancy.company'], lambda r: identifier(r['id']))
+
+    def key(row):
+        return identifier(row['company_id']), identifier(row['id'])
+
+    headers = keyed(data['tenancy.letterhead'], key)
+    series = keyed(data['tenancy.number_series'], key)
+    keyed(series.values(), lambda r: (r['company_id'], r['prefix']))
+    for (company, _), head in series.items():
+        require(company in companies and (company, identifier(head['letterhead_id'])) in headers
+                and re.fullmatch('[A-Z][A-Z0-9-]{0,15}', head['prefix']))
+        natural(head['next_number'], 1, LIMIT)
+    editions = keyed(data['tenancy.number_edition'], lambda r: natural(r['revision']))
+    covered = set()
+    for row in editions.values():
+        require(row.keys() == OLD_EDITION)
+        scope = identifier(row['company_id']), identifier(row['series_id'])
+        require((scope[0], identifier(row['letterhead_id'])) in headers
+                and natural(row['next_number'], 1, LIMIT - 1) <= series[scope]['next_number'])
+        covered.add(scope)
+    require(covered == series.keys())
+    documents = keyed(data['tenancy.company_document'], key)
+    require(issues.keys() <= documents.keys())
+    keyed(documents.values(), lambda r: (r['company_id'], identifier(r['request_id'])))
+    keyed(documents.values(), lambda r: (r['company_id'], r['series_id'], r['sequence_number']))
+    for (company, doc_id), row in documents.items():
+        scope = company, identifier(row['series_id'])
+        head, snap = series[scope], row['snapshot']
+        sequence = natural(row['sequence_number'], 1, LIMIT - 1)
+        edition = editions[natural(snap['Edition'])]
+        require(scope == (edition['company_id'], edition['series_id'])
+                and edition['next_number'] <= sequence < head['next_number']
+                and snap['Id'] == doc_id and natural(snap['Sequence']) == sequence
+                and snap['Number'] == head['prefix'] + '-' + str(sequence).zfill(6))
 
 
 def _history(data):
@@ -108,9 +156,10 @@ def _history(data):
     creator = identifier(tenant['creator_id'])
     last_revision = natural(tenant['revision'])
     companies = keyed(data['tenancy.company'], lambda row: identifier(row['id']))
+    groups = keyed(data['tenancy.company_group'], lambda row: identifier(row['id']))
     for company in companies.values():
         label(company['name'])
-        identifier(company['group_id'], optional=True)
+        require(company['group_id'] is None or identifier(company['group_id']) in groups)
     for name, columns in SCHEMA.items():
         for row in data['tenancy.' + name]:
             require(row.keys() == columns.keys())
@@ -196,6 +245,7 @@ def _history(data):
                 label(row['change_reason'])
             active[scope], floors[scope] = row, start
 
+    require(issuers.keys() == companies.keys())
     for company, issuer in issuers.items():
         require(issuer is None or issuer == companies[company]['name'])
     require(enabled == {company: row['enabled'] for (company, code), row in modules.items() if code == 'M36'})
