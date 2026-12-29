@@ -1,0 +1,60 @@
+name: native-profile-359-f236d80-once
+on:
+  push:
+    branches: [test/native-profile-359-f236d80-once]
+permissions:
+  contents: read
+jobs:
+  native:
+    if: >-
+      github.repository == 'rygos/CraftOS' && github.event.repository.visibility == 'public' &&
+      github.event.repository.private == false && github.event.created == true &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.forced == false && github.event.deleted == false &&
+      github.run_number == 1 && github.run_attempt == 1
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 4
+          persist-credentials: false
+      - name: Verify sole activation and exact ancestry
+        shell: bash
+        env:
+          INERT: '@INERT@'
+          TREE: '@TREE@'
+        run: |
+          set -eu
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_ARCH" = X64
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P)" = "$INERT"
+          test "$(git rev-parse HEAD~1^{tree})" = "$TREE"
+          product=f236d8004ac73b78b8eaf300048e75929454cf3b
+          test "$(git show -s --format=%P HEAD~1)" = "$product"
+          test "$(git rev-parse HEAD~2^{tree})" = c14d67a344d79875c914ccdea4df62a5e4a1aaf3
+          test "$(git show -s --format=%P HEAD~2)" = 3bd0c81d93b525160459276e86d1baaee0363446
+          test "$(git rev-parse HEAD~3^{tree})" = a0a582cd0c5af5162c743062de5aac3d4e38e68a
+          file=.github/workflows/native-profile-359-f236d80.yml
+          test "$(git diff --name-only HEAD~1 HEAD)" = "$file"
+          git diff --quiet "$product" HEAD~1 -- . ':(exclude)qa/native-359/**'
+          test -z "$(git status --porcelain)"
+          sed -e "s/@INER[T]@/$INERT/" -e "s/@TRE[E]@/$TREE/" qa/native-359/once.yml.in | cmp - "$file"
+          cd qa/native-359
+          shasum -a 256 -c <<'PINS'
+          b7f19d54fc5c2924d661d1df8cc02fa0a9eff433612431687544f616b5a8a986  run.py
+          0a3b7b19a25ea00321511991154ea96464ac50e8b5eb36db75431a086b443887  evidence.py
+          6b88a5dddddb63324aa398647f02f2a5c507612ee51279b1f34e19ceddf1d2c8  test_evidence.py
+          PINS
+          python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'
+          python3 -B test_evidence.py
+          echo "Source $product QA $INERT activation $GITHUB_SHA"
+      - name: Single native probe
+        shell: bash
+        run: python3 -B qa/native-359/run.py
