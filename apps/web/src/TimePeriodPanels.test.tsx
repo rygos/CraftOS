@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
-import { OwnPeriodPanel, PeriodReviewPanel } from './TimePeriodPanels';
-import { lastClosedMonth, periodPath, withdrawalPath, type SubmittedPeriod } from './timePeriods';
+import { OwnPeriodResult, OwnPeriodPanel, PeriodReviewPanel } from './TimePeriodPanels';
+import { lastClosedMonth, periodPath, withdrawalPath, type OwnPeriod, type SubmittedPeriod } from './timePeriods';
 
 const controls = { company: { id: 'betrieb', name: 'Beispielwerk' }, back: () => {}, busy: false, clear: () => {},
   run: async () => {}, api: async () => { throw Error('Keine automatische Anfrage'); } };
@@ -55,4 +55,63 @@ test('outdated submissions allow only rejection and pagination stays available',
   expect(stale).toContain('Ablehnen');
   expect(stale).toContain('Stand überholt');
   expect(stale).toContain('Weitere Anträge');
+});
+
+function loadedMonth(page: OwnPeriod) {
+  const noAction = () => { throw Error('Keine automatische Monatsaktion'); };
+  return renderToStaticMarkup(<OwnPeriodResult page={page} busy={false} submit={noAction} withdraw={noAction} />);
+}
+
+test('an unresolved stamp has no zero totals or correction prompt when no shift is recorded', () => {
+  const empty = { totalsTicks: { work: '0', travel: '0', break: '0', gaps: '0' }, intervals: [] };
+  const page: OwnPeriod = { month: item.month, current: empty, blocked: 'Stamp', preview: null, items: [] };
+  const html = loadedMonth(page);
+  expect(html).toContain('Ungeklärte Stempelung · 10.2027');
+  expect(html).toContain('Eine Monatsfreigabe ist erst nach der Klärung möglich.');
+  expect(html).not.toContain('own-time-totals');
+  expect(html).not.toContain('0 Min.');
+  const stale = loadedMonth({ ...page, preview: 'alter-stand' });
+  expect(stale).not.toContain('leeren Folgestand');
+  expect(stale).not.toContain('Monat einreichen');
+  const cleared = loadedMonth({ ...page, blocked: null, preview: 'neu' });
+  expect(cleared).toContain('leeren Folgestand');
+  expect(cleared).toContain('Monat einreichen');
+});
+
+test('existing work stays visible as a partial total until all stamps are resolved', () => {
+  const page: OwnPeriod = { month: item.month, current: item.report, blocked: 'Stamp', preview: null, items: [] };
+  const html = loadedMonth(page);
+  expect(html).toContain('Bisher erfasste Zeiten');
+  expect(html).toContain('Die ungeklärte Stempelung ist in diesen Summen noch nicht enthalten.');
+  expect(html).toContain('1 Std. 0,0000001 Sek.');
+  expect(html).toContain('02:30:00,0000001 UTC+01:00');
+  const cleared = loadedMonth({ ...page, blocked: null, preview: 'neu' });
+  expect(cleared).toContain('Aktueller Stand · 10.2027');
+  expect(cleared).not.toContain('Ungeklärte Stempelung');
+  expect(cleared).toContain('1 Std. 0,0000001 Sek.');
+});
+
+test('a prior decision stays visible and withdrawal does not promise immediate resubmission', () => {
+  const open = { submission: { ...item, stale: true }, decision: null, withdrawnAt: null, canWithdraw: true };
+  const earlier = {
+    submission: { ...item, id: 'freigabe-id', version: 1, previousId: null },
+    decision: { approved: true, decidedAt: '2027-11-01T11:00:00Z' }, withdrawnAt: null, canWithdraw: false
+  };
+  const page: OwnPeriod = { month: item.month, current: item.report, blocked: 'Stamp', preview: null,
+    items: [open, earlier] };
+  const html = loadedMonth(page);
+  expect(html).toContain('Version 1 · Genehmigt');
+  expect(html).toContain('Version 2 · Offen');
+  expect(html).toContain('Stand überholt.');
+  expect(html.match(/Rücknahme bestätigen/g)).toHaveLength(1);
+  expect(html).toContain('Vor einer erneuten Einreichung muss die Stempelung geklärt sein.');
+  expect(html).not.toContain('Monat einreichen');
+  const withdrawn = loadedMonth({ ...page, items: [
+    { ...open, submission: item, withdrawnAt: '2027-11-03T11:00:00Z', canWithdraw: false }, earlier
+  ] });
+  expect(withdrawn).toContain('Version 2 · Zurückgenommen');
+  expect(withdrawn).toContain('Version 1 · Genehmigt');
+  expect(withdrawn).not.toContain('Rücknahme bestätigen');
+  expect(withdrawn).not.toContain('Monat einreichen');
+  expect(loadedMonth({ ...page, blocked: 'Pending' })).toContain('in Ihrer aktuellen Niederlassung erneut einreichen');
 });

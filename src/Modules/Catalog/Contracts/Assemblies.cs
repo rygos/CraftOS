@@ -5,7 +5,8 @@ namespace CraftOS.Catalog.Contracts.V1;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AssemblyInput(string? Name, string? Reason, PartInput[]? Parts, SampleInput[]? Samples);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record NewAssembly(string? Number, string? Kind, string? Unit, Guid? VariantId, AssemblyInput? Contents);
+public sealed record NewAssembly(string? Number, string? Kind, string? Unit, Guid? VariantId, AssemblyInput? Contents,
+    Guid? RequestId = null, long? NumberSeriesRevision = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ReviseAssembly(long Revision, AssemblyInput? Contents);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -27,6 +28,24 @@ public sealed record MaterialTotal(ProductLink Variant, string Unit, string Quan
 public sealed record LaborTotal(AssemblyRow Service, string Quantity, string MinutesPerUnit, string Minutes);
 public sealed record AssemblyTotals(AssemblyRow Root, string Quantity, MaterialTotal[] Materials, LaborTotal[] Services,
     string TotalMinutes, string Rule);
+
+
+public sealed record AssemblyNumberSeriesView(string Kind, long Revision, string Mode,
+    string? Pattern, int? Digits, long? Next, string? Example, bool CanChange);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SetAssemblyNumberSeries(long Revision, string? Mode, string? Pattern, int Digits,
+    long? First, string? PreviewToken = null, string? Reason = null);
+
+public sealed record AssemblyNumberSeriesPreview(long Revision, long Minimum, long Next,
+    string? Example, string Token);
+
+public interface IAssemblyNumberSeries
+{
+    Task<AssemblyNumberSeriesView> NumberSeries(Guid tenantId, CancellationToken ct);
+    Task<AssemblyNumberSeriesPreview> PreviewNumberSeries(Guid tenantId, SetAssemblyNumberSeries input, CancellationToken ct);
+    Task<AssemblyNumberSeriesView> ConfigureNumberSeries(Guid tenantId, SetAssemblyNumberSeries input, CancellationToken ct);
+}
 
 public interface IAssemblies
 {

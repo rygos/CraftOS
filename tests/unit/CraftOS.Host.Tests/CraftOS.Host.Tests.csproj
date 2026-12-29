@@ -4,6 +4,11 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Source-only Quality model and fixture. The scratch entry point stays outside xUnit. -->
+    <Compile Include="../../../src/Modules/Quality/Domain/QualityCaseV1.cs" Link="Quality/QualityCaseV1.cs" />
+    <Compile Include="../../fixtures/quality/QualityCaseV1Fixture.cs" Link="Quality/QualityCaseV1Fixture.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../../src/Modules/Payroll/Infrastructure/CraftOS.Payroll.csproj" />
     <ProjectReference Include="../../../src/Modules/Scheduling/Contracts/CraftOS.Scheduling.Contracts.csproj" />
     <ProjectReference Include="../../../src/Modules/Scheduling/Infrastructure/CraftOS.Scheduling.csproj" />
