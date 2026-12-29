@@ -187,6 +187,8 @@ class InstallerStatePlanTests(unittest.TestCase):
         self.file.chmod(0o600)
         directory = self.root / "public-plan"
         directory.mkdir(mode=0o755)
+        directory.chmod(0o755)
+        self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o755)
         copied = directory / "plan.json"
         copied.write_bytes(self.content())
         copied.chmod(0o600)
