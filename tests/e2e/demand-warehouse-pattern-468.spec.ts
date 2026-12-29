@@ -52,16 +52,22 @@ test('warehouse codes block invalid demand submissions in the browser (mock API)
   const validity = () => warehouse.evaluate((input: HTMLInputElement) =>
     [input.validity.patternMismatch, input.form!.checkValidity(), input.form!.reportValidity()]);
   await expect(warehouse).toHaveAttribute('maxlength', '48');
-  for (const code of ['H H', '-HH', '/HH', '_HH', '.HH', 'H@H', 'HÄ', 'H\\H']) {
+  for (const code of ['H H', '-HH', '/HH', '_HH', '.HH', 'H@H', 'HÄ', 'H\\H',
+    ' \u00a0 ', 'H\u00a0H', '\ufeffHH', 'HH\t']) {
     await warehouse.fill(code);
     expect(await validity(), code).toEqual([true, false, false]);
     await save.click();
     await expect(warehouse).toBeFocused();
   }
   // A scripted value can exceed the interactive maxlength.
-  await warehouse.evaluate((input: HTMLInputElement) => { input.value = 'A'.repeat(49); });
-  expect(await validity()).toEqual([true, false, false]);
-  for (const code of ['1', 'a.b_c/D-2', 'A'.repeat(48), 'HH-01']) {
+  for (const code of ['A'.repeat(49), ' ' + 'A'.repeat(47) + '\u00a0']) {
+    await warehouse.evaluate((input: HTMLInputElement, value) => { input.value = value; }, code);
+    expect(await validity(), code).toEqual([true, false, false]);
+    await save.click();
+    await expect(warehouse).toBeFocused();
+  }
+  for (const code of ['1', 'a.b_c/D-2', 'A'.repeat(48), 'HH-01', ' HH-01 ',
+    ' ' + 'A'.repeat(46) + '\u00a0', '\u00a0HH-01 ']) {
     await warehouse.fill(code);
     await expect(warehouse).toHaveValue(code);
     expect(await validity(), code).toEqual([false, true, true]);
