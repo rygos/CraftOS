@@ -12,10 +12,12 @@ import 'order_package_test.dart' show Fixture, content, id, ref, scope;
 final _order = content('["CraftOS offline order metadata v1","AU-42","00000000-0000-4000-8000-000000000010",7,3,5,"00000000-0000-4000-8000-000000000013","00000000-0000-4000-8000-000000000014","00000000-0000-4000-8000-000000000015","00000000-0000-4000-8000-000000000016"]');
 final _checklist = content('["CraftOS offline checklist metadata v1","00000000-0000-4000-8000-000000000021",3,"00000000-0000-4000-8000-000000000022",2,1,[["00000000-0000-4000-8000-000000000023","Inspect",1,true],["00000000-0000-4000-8000-000000000024","Note",4,false]],[["00000000-0000-4000-8000-000000000030","00000000-0000-4000-8000-000000000031",1,"4ec187582a9450526a285240a49e9d26613861fa3a2ab0301dade29904d7d08b"],["00000000-0000-4000-8000-000000000032","00000000-0000-4000-8000-000000000033",2,"b189093becb206a49828eaaf4ef0c5d8d6c98903aa616e8ffa6f7f720bead96a"]]]');
 
-OfflineOrderManifest _manifest(Uint8List order, Uint8List checklist) {
+OfflineOrderManifest _manifest(Uint8List order, Uint8List checklist, {
+  bool teamPresent = true,
+}) {
   final f = Fixture();
   return OfflineOrderManifest(
-    scope: scope(),
+    scope: scope(teamPresent: teamPresent),
     generation: id(20),
     downloadGrantRevision: 4,
     checklist: (list: id(21), revision: 3, template: id(22), templateRevision: 2),
@@ -82,6 +84,19 @@ void main() {
     ]);
     expect(() => list.fields.clear(), throwsUnsupportedError);
     expect(() => list.sheets.clear(), throwsUnsupportedError);
+  });
+
+  test('V1 without a team uses the other exact shared manifest vector', () {
+    final manifest = _manifest(_order, _checklist, teamPresent: false);
+    expect(manifest.digest,
+        '24cd9aaf5a8e4b01e18e123f07dad6459c25c3084f9999e2192b132112c2a948');
+    final result = _read(pinned: manifest);
+    expect(result.scope, scope(teamPresent: false));
+    expect(result.scope.team, isNull);
+    expect(result.orderNumber, 'AU-42');
+    expect(result.checklist.version.kind, ChecklistKind.installation);
+    expect(result.checklist.fields, hasLength(2));
+    expect(result.checklist.sheets.map((s) => s.documentId), [id(30), id(32)]);
   });
 
   test('maps one-based server kinds explicitly', () {
