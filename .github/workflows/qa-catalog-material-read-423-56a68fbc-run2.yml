@@ -1,0 +1,119 @@
+name: Catalog material read QA 423 56a68fbc run2
+on:
+  push:
+    branches: [qa/catalog-material-read-423-56a68fbc-run2]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  catalog-pg:
+    if: >-
+      github.repository == 'rygos/CraftOS' &&
+      github.event.repository.visibility == 'public' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/qa/catalog-material-read-423-56a68fbc-run2' &&
+      toJSON(github.event.created) == 'true' && toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.after == github.sha && github.run_number == 1 && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - name: Require exact reviewed product, inert QA overlay and activation
+        env:
+          HOST_KIND: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          [[ $EUID != 0 && $HOST_KIND == github-hosted && $RUNNER_ARCH == X64 ]]
+          parent='c21cc14e21aa3e8e50381032bc748f7bd737eb02'
+          tree='b4f6fd0b6b3d37e6171f04891b2df38682909e1d'
+          product=2d7da9fb9d35b72fd51668993d3a58e95122f571
+          base=3344568dcd75bef0a0eae76b17e855053525d1a8
+          workflow=.github/workflows/qa-catalog-material-read-423-56a68fbc-run2.yml
+          draft=tests/integration/catalog_material_read_423_run2.yml.in
+          harness=tests/integration/catalog_material_read_diagnostic.py
+          fixtures=tests/unit/CraftOS.Host.Tests/CatalogMaterialLookupPgDiagnostic.cs
+          [[ $(git rev-list -1 --parents HEAD) == "$GITHUB_SHA $parent" ]]
+          [[ $(git rev-parse 'HEAD^{commit}') == "$GITHUB_SHA" && $(git rev-parse 'HEAD^1^{tree}') == "$tree" ]]
+          [[ $(git rev-list -1 --parents HEAD^) == "$parent $product" ]]
+          [[ $(git rev-list -1 --parents HEAD^^) == "$product $base" ]]
+          [[ $(git rev-parse "$base^{tree}") == ecb092f2b5d76b7cf387215debdfff38cbb9dfae ]]
+          [[ $(git rev-parse "$product^{tree}") == 56a68fbcb0fe6f21053722d9ffb6f47b9b0725fb ]]
+          [[ $(git diff --name-status HEAD^^ HEAD^) == $'A\t'"$draft"$'\nA\t'"$harness"$'\nA\t'"$fixtures" ]]
+          [[ $(git diff --name-status HEAD^ HEAD) == $'A\t'"$workflow" ]]
+          [[ $(git ls-tree HEAD^ -- "$draft") == "100644 blob "* ]]
+          [[ $(git ls-tree HEAD^ -- "$harness") == "100644 blob b90bbd2ab3b81a4956e911f60c92df58b0f5beb6"$'\t'"$harness" ]]
+          [[ $(git ls-tree HEAD^ -- "$fixtures") == "100644 blob b452b625d7b520a0dba5c4bdde77d98a52bef87c"$'\t'"$fixtures" ]]
+          [[ $(git ls-tree HEAD -- "$workflow") == "100644 blob "* ]]
+          [[ -f $workflow && ! -L $workflow && -f $draft && ! -L $draft && -f $harness && ! -L $harness && -f $fixtures && ! -L $fixtures ]]
+          sed -e "s/@INERT[_]PARENT@/$parent/g" -e "s/@INERT[_]TREE@/$tree/g" "$draft" | cmp - "$workflow"
+          [[ -z $(git status --porcelain) ]]
+          command -v docker >/dev/null
+      - name: Keep existing source and security checks
+        run: |
+          set -euo pipefail
+          python3 -B tools/project_baseline.py --check
+          python3 -B -m unittest discover -s tests/project
+          python3.12 -m venv "$RUNNER_TEMP/architecture-venv"
+          python="$RUNNER_TEMP/architecture-venv/bin/python"
+          "$python" -m pip --isolated --disable-pip-version-check install --index-url https://pypi.org/simple \
+            --require-hashes --only-binary=:all: -r tests/architecture/requirements.txt
+          "$python" -B -m unittest discover -s tests/architecture
+          python3 -B tools/secret_scan.py
+          python3 -B tools/check_workflow.py
+          bash tools/ci_install.sh actionlint "$RUNNER_TEMP/ci-bin"
+          "$RUNNER_TEMP/ci-bin/actionlint"
+          bash tools/ci_install.sh trivy "$RUNNER_TEMP/ci-bin"
+          PATH="$RUNNER_TEMP/ci-bin:$PATH" bash tools/ci_scan.sh source "$RUNNER_TEMP/source-reports"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Locked audited builds and actual catalog/PG cases
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = 10.0.405
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" != 0
+          umask 077
+          root=$(mktemp -d "$RUNNER_TEMP/craftos-catalog-read.XXXXXXXX")
+          identity=$(stat -c '%d:%i' -- "$root")
+          cleanup() {
+            local status=$?
+            trap - EXIT
+            if [[ -d "$root" && ! -L "$root" && $(stat -c '%d:%i' -- "$root") == "$identity" ]]; then
+              rm -rf -- "$root" || status=1
+            else
+              status=1
+            fi
+            if (( status == 0 )); then
+              printf '%s\n' 'Isolated catalog material read diagnostic passed; full CI remains separate.'
+            fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+          logged() {
+            local label=$1 status=0
+            shift
+            "$@" > "$root/$label.log" 2>&1 || status=$?
+            printf '%s: exit %d\n' "$label" "$status"
+            if (( status != 0 )); then return "$status"; fi
+          }
+          audit_project() {
+            dotnet package list --project "$1" --include-transitive --vulnerable --format json --output-version 1 --no-restore \
+              | python3 tools/nuget_audit.py
+          }
+          for role in migrator tests; do
+            if [[ "$role" == migrator ]]; then project=src/Host/Migrator/CraftOS.Host.Migrator.csproj; else project=tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj; fi
+            logged "$role-restore" dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+            logged "$role-vulnerabilities" audit_project "$project"
+            logged "$role-build" dotnet build "$project" --configuration Release --no-restore
+          done
+          # Harness prints fixed stages and exact per-method results only.
+          python3 -B tests/integration/catalog_material_read_diagnostic.py "$root"
