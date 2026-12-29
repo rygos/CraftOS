@@ -29,8 +29,10 @@ function Receipt({ row, busy, send }: { row: Shipment; busy: boolean; send: (act
       {row.status === 'uncertain' && <span>Es wird nur nach der ursprünglichen Anlage gesucht.</span>}
     </div>
     <div className="org-actions">
-      <Tag tone={row.status === 'conflict' || row.status === 'uncertain' ? 'warning' :
-        row.status === 'pending' ? 'neutral' : 'success'}>{labels[row.status]}</Tag>
+      <span role="status">
+        <Tag tone={row.status === 'conflict' || row.status === 'uncertain' ? 'warning' :
+          row.status === 'pending' ? 'neutral' : 'success'}>{labels[row.status]}</Tag>
+      </span>
       {(row.status === 'pending' || row.status === 'uncertain') &&
         <ActionButton disabled={busy} onClick={() => send('send/' + row.ticket)}>
           {row.status === 'pending' ? 'Neutralen Termin senden' : 'Zuordnung nachprüfen'}</ActionButton>}
@@ -44,6 +46,7 @@ type Controls = { company: string; page: CalendarPage } & Pick<StockControls, 'a
 
 export function TestCalendars({ company, page, api, busy, run }: Controls) {
   const [links, setLinks] = useState<Connection[]>();
+  const [refreshing, setRefreshing] = useState<Provider | 'both'>();
   const [now, setNow] = useState(() => Date.now());
   const pending = useRef<AbortController | null>(null);
   const path = '/scheduling/companies/' + company + '/test-calendars';
@@ -58,16 +61,18 @@ export function TestCalendars({ company, page, api, busy, run }: Controls) {
     return () => { clearInterval(interval); pending.current?.abort(); };
   }, []);
 
-  function execute(work: () => Promise<void>) {
+  function execute(work: () => Promise<void>, reading?: Provider | 'both') {
     if (busy) return;
     void run(async () => {
+      setRefreshing(reading);
       try { await work(); setNow(Date.now()); }
       catch (error) { setLinks(undefined); throw error; }
-    }, 'Stand der Testkalender aktualisiert.', 'Bitte prüfen Sie Zeitraum und Freigabe.', notice);
+      finally { setRefreshing(undefined); }
+    }, '', 'Bitte prüfen Sie Zeitraum und Freigabe.', notice);
   }
 
   function load() {
-    execute(async () => setLinks(await api<Connection[]>(path)));
+    execute(async () => setLinks(await api<Connection[]>(path)), 'both');
   }
 
   function update(connection: Connection) {
@@ -104,15 +109,19 @@ export function TestCalendars({ company, page, api, busy, run }: Controls) {
     {links?.length === 0 && <EmptyState>Für diese Gesellschaft ist kein Testkalender eingerichtet.</EmptyState>}
     {links?.map(link => {
       const name = providers[link.provider];
+      const checking = refreshing === 'both' || refreshing === link.provider;
+      const status = checking ? 'working' : link.status;
       const active = ['connected', 'unavailable', 'incomplete', 'duplicate'].includes(link.status);
       const send = (action: string, data?: object) => execute(async () => update(
-        await api<Connection>(path + '/' + link.provider + '/' + action, 'POST', data)));
+        await api<Connection>(path + '/' + link.provider + '/' + action, 'POST', data)), action === 'poll' ? link.provider : undefined);
       const candidates = eligible(page.entries, link.deliveries);
       return <section className="test-calendar" key={link.provider} aria-label={name}>
         <div className="record-tools">
           <h3>{name}</h3>
-          <Tag tone={link.status === 'connected' ? 'success' : link.status === 'disconnected' ? 'neutral' : 'warning'}>
-            {connectionStates[link.status]}</Tag>
+          <span role="status">
+            <Tag tone={status === 'connected' ? 'success' : status === 'disconnected' ? 'neutral' : 'warning'}>
+              {connectionStates[status]}</Tag>
+          </span>
         </div>
         <p>{link.provider === 'outlook' ? 'Outlook erlaubt technisch weitere Kalender. Nur ein separates Testkonto verwenden.' :
           'Nur ein von dieser App erstellter Testkalender ist zugelassen.'} Beim Trennen zusätzlich die Einwilligung im Testkonto entfernen.</p>
@@ -126,7 +135,7 @@ export function TestCalendars({ company, page, api, busy, run }: Controls) {
         </div>
         {active && <>
           <h4>Externe Belegung · {dateLabel(page.from)} bis {dateLabel(shiftDay(page.from, 6))} (UTC)</h4>
-          {recent(link, page.from, now)
+          {!checking && recent(link, page.from, now)
             ? link.busy.length > 0 ? <ul>{link.busy.map(slot => <li key={slot.startUtc}>{span(slot)}</li>)}</ul> :
               <p>Keine externen Belegtzeiten im geprüften Zeitraum.</p>
             : <p>Keine aktuelle Prüfung. Belegtzeiten dienen nur als Planungshinweis.</p>}

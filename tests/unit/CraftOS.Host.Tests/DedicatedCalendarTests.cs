@@ -165,6 +165,36 @@ public class DedicatedCalendarTests
     private static DeliveryStatus Pending() => new(Guid.NewGuid(), Guid.NewGuid(), 2, "pending",
         Start, Start.AddHours(1), "Europe/Berlin", null, null, null, null, null, null, null);
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AbandonedWorkCannotRevealAnEarlierWindowOrLoseDeliveryKeys(bool google)
+    {
+        using var db = new SchedulingDbContext(new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<SchedulingDbContext>().Options);
+        var session = new CalendarSession(db, Parse(Example(google)).Single(), Guid.NewGuid());
+        var delivery = Pending() with { Status = "uncertain" };
+        session.Deliveries[delivery.Ticket] = delivery;
+        var prior = new LinkState(Guid.NewGuid(), "connected", CheckedUtc: DateTime.UtcNow.AddMinutes(-1),
+            From: DateOnly.FromDateTime(Start), Busy: [new(Start, Start.AddHours(1))]);
+        session.Link = prior;
+        Assert.Single(session.View().Busy);
+        foreach (var (until, status) in new (DateTime?, string)[]
+        {
+            (DateTime.UtcNow.AddMinutes(-1), "unavailable"),
+            (DateTime.UtcNow.AddMinutes(1), "working"),
+            (null, "unavailable")
+        })
+        {
+            session.Link = prior with { Lease = Guid.NewGuid(), Until = until };
+            var view = session.View();
+            Assert.Equal(status, view.Status);
+            Assert.Null(view.CheckedUtc);
+            Assert.Null(view.From);
+            Assert.Empty(view.Busy);
+            Assert.Equal(delivery, Assert.Single(view.Deliveries));
+        }
+    }
+
     [Fact]
     public void SeparateVersionsKeepTheOriginalAndRequireTheExactManualDecision()
     {
